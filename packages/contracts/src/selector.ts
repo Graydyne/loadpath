@@ -1,0 +1,219 @@
+import { Result, Schema, SchemaGetter } from "effect"
+import { loadpathError } from "./errors"
+import { DirectionSchema, FaceIdSchema, Vec3Schema } from "./geometry"
+import { rangeSchema } from "./quantities"
+import { hasKey, stringCodec } from "./schema-util"
+import {
+  type FaceExpression,
+  FaceExpressionSchema,
+  formatFaceExpression,
+  looksLikeFaceExpression,
+} from "./selector-grammar"
+import { quoteList } from "./text"
+
+/*
+ * A selector is how commands refer to geometry (supports, loads, refinements, probes):
+ *   1. a name: "hole3", "face.top", "f12", a named set "holes.mount", "holes.mount[*]", "holes.mount[0]"
+ *   2. explicit face ids: { "faces": ["f12", "f13"] }
+ *   3. several names: { "names": ["hole1", "hole3"] } (what the UI sends when the user picks
+ *      several features, so sentences keep the names)
+ *   4. a query: { "query": { "kind": "hole", "diameter": "8 mm ± 0.5 mm", "largest": 2 } }, or
+ *      its CadQuery-style alias { "query": ">Z[-2]" } (see selector-grammar.ts)
+ */
+
+/** `member`: null for the bare name, "all" for `[*]`, a zero-based index for `[n]`. */
+export interface NameSelector {
+  readonly name: string
+  readonly member: "all" | number | null
+}
+
+const NAME_RE = /^([A-Za-z][A-Za-z0-9_.+-]*)(?:\[(\*|[0-9]+)\])?$/
+
+export const formatNameSelector = (s: NameSelector): string =>
+  s.member === null ? s.name : `${s.name}[${s.member === "all" ? "*" : s.member}]`
+
+export const NameSelectorSchema = stringCodec<NameSelector>({
+  identifier: "NameSelector",
+  description:
+    'A geometry name: a derived feature ("hole1", "boss1", "face.top", "face.bottom", "face.+X", "faces.+Z"), a face id ("f12"), or a named set ("holes.mount"). Append [*] for every member of a set or [n] for one member (zero-based).',
+  examples: ["face.top", "holes.mount[*]", "hole1"],
+  is: hasKey<NameSelector>("member"),
+  parse: (s) => {
+    const match = NAME_RE.exec(s.trim())
+    if (match === null || match[1] === undefined) {
+      return Result.fail(
+        loadpathError(
+          "SelectorInvalid",
+          `"${s}" is not a valid geometry name.`,
+          looksLikeFaceExpression(s)
+            ? `CadQuery-style selectors go in a query: {"query": ${JSON.stringify(s.trim())}}.`
+            : 'Names start with a letter and may contain letters, digits, ".", "_", "+", "-", optionally followed by [*] or [n], e.g. "holes.mount[0]". Run geometry.query to list names.',
+        ),
+      )
+    }
+    const index = match[2]
+    return Result.succeed({
+      name: match[1],
+      member: index === undefined ? null : index === "*" ? "all" : Number(index),
+    })
+  },
+  format: formatNameSelector,
+})
+
+export const FacesSelectorSchema = Schema.Struct({
+  faces: Schema.NonEmptyArray(FaceIdSchema).annotate({
+    description: 'Explicit face ids from the geometry index, e.g. ["f12", "f13"].',
+  }),
+})
+export type FacesSelector = typeof FacesSelectorSchema.Type
+
+export const NamesSelectorSchema = Schema.Struct({
+  names: Schema.NonEmptyArray(NameSelectorSchema).annotate({
+    description:
+      'Several geometry names at once, each as a name selector would take it, e.g. ["hole1", "hole3"] or ["holes.mount[*]", "face.top"]. The target is every face they name.',
+  }),
+})
+export type NamesSelector = typeof NamesSelectorSchema.Type
+
+export const QUERY_KINDS = [
+  "hole",
+  "boss",
+  "face",
+  "plane",
+  "cylinder",
+  "cone",
+  "sphere",
+  "torus",
+  "bspline",
+  "other",
+] as const
+export type QueryKind = (typeof QUERY_KINDS)[number]
+
+/**
+ * Words agents and people write for a kind, each meaning exactly one kind. Ambiguous words
+ * ("round" could be a hole, a boss or a cylinder) are left out on purpose. Decoding replaces an
+ * alias with its kind, so nothing past the boundary (or in a saved study) ever sees an alias.
+ */
+export const QUERY_KIND_ALIASES = {
+  holes: "hole",
+  bosses: "boss",
+  faces: "face",
+  planes: "plane",
+  planar: "plane",
+  flat: "plane",
+  cylinders: "cylinder",
+  cylindrical: "cylinder",
+  cones: "cone",
+  conical: "cone",
+  spheres: "sphere",
+  spherical: "sphere",
+  toroidal: "torus",
+} as const satisfies Readonly<Record<string, QueryKind>>
+type QueryKindAlias = keyof typeof QUERY_KIND_ALIASES
+
+const isAlias = (word: string): word is QueryKindAlias => Object.hasOwn(QUERY_KIND_ALIASES, word)
+
+const QueryKindSchema = Schema.Literals([
+  ...QUERY_KINDS,
+  ...(Object.keys(QUERY_KIND_ALIASES) as QueryKindAlias[]),
+])
+  .annotate({
+    // Errors list the kinds only; the aliases are a convenience, not the vocabulary.
+    expected: `one of ${quoteList(QUERY_KINDS)}`,
+    description:
+      'What to find: "hole" (concave cylinder groups), "boss" (convex cylinder groups), "face" (any face, the default), or a surface type "plane", "cylinder", "cone", "sphere", "torus", "bspline", "other". Holes and bosses are returned as whole features. Plurals and adjectives such as "holes" or "planar" mean the same kind.',
+  })
+  .pipe(
+    Schema.decodeTo(Schema.Literals(QUERY_KINDS), {
+      decode: SchemaGetter.transform((word) => (isAlias(word) ? QUERY_KIND_ALIASES[word] : word)),
+      encode: SchemaGetter.transform((kind) => kind),
+    }),
+  )
+
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+
+export const QuerySchema = Schema.Struct({
+  kind: Schema.optionalKey(QueryKindSchema),
+  diameter: Schema.optionalKey(rangeSchema("length")),
+  radius: Schema.optionalKey(rangeSchema("length")),
+  area: Schema.optionalKey(rangeSchema("area")),
+  normal: Schema.optionalKey(
+    DirectionSchema.annotate({
+      description:
+        'Planar faces whose outward normal points this way (within 5°); for holes, bosses and cylinders, those whose axis is parallel to it. E.g. "+Z".',
+    }),
+  ),
+  near: Schema.optionalKey(
+    Vec3Schema.annotate({
+      description:
+        "Order matches by distance from this point [x, y, z] in mm, closest first. Combine with count: 1 for the single closest.",
+    }),
+  ),
+  largest: Schema.optionalKey(
+    Count.annotate({
+      description: "Keep only the N largest matches (by diameter for holes/bosses, else area).",
+    }),
+  ),
+  smallest: Schema.optionalKey(
+    Count.annotate({
+      description: "Keep only the N smallest matches (by diameter for holes/bosses, else area).",
+    }),
+  ),
+  count: Schema.optionalKey(
+    Count.annotate({
+      description: "Keep only the first N matches after ordering (use with near).",
+    }),
+  ),
+}).check(
+  Schema.makeFilter(
+    (q) =>
+      q.largest === undefined ||
+      q.smallest === undefined ||
+      'Use either "largest" or "smallest", not both.',
+  ),
+)
+export type Query = typeof QuerySchema.Type
+
+/** A query object, or its CadQuery-style string alias decoded into a FaceExpression. */
+export const AnyQuerySchema = Schema.Union([FaceExpressionSchema, QuerySchema]).annotate({
+  expected:
+    'a query object such as {"kind": "hole"} or a CadQuery-style selector string such as ">Z[-2]"',
+})
+export type AnyQuery = Query | FaceExpression
+
+export const QuerySelectorSchema = Schema.Struct({ query: AnyQuerySchema })
+export type QuerySelector = typeof QuerySelectorSchema.Type
+
+export const SelectorSchema = Schema.Union([
+  NameSelectorSchema,
+  FacesSelectorSchema,
+  NamesSelectorSchema,
+  QuerySelectorSchema,
+]).annotate({
+  identifier: "Selector",
+  expected:
+    'a selector: a name ("face.top", "hole1", "holes.mount[*]"), {"names": ["hole1", "hole3"]}, {"faces": ["f12"]}, or {"query": {...}}',
+  description:
+    'Which geometry: a name string ("face.top", "hole1", "holes.mount[*]"), several names {"names": ["hole1", "hole3"]}, explicit ids {"faces": ["f12"]}, or a query {"query": {"kind": "hole", "diameter": "8 mm ± 0.5 mm"}} (or a CadQuery-style string {"query": "%CYLINDER and |Z"}). Run geometry.query to discover names.',
+})
+export type Selector = typeof SelectorSchema.Type
+
+/** Short human form of a selector for sentences and errors. */
+export const formatSelector = (s: Selector): string => {
+  if ("name" in s) return formatNameSelector(s)
+  if ("names" in s) return s.names.map(formatNameSelector).join(", ")
+  if ("faces" in s) return s.faces.length <= 3 ? s.faces.join(", ") : `${s.faces.length} faces`
+  const q = s.query
+  if ("op" in q) return `"${formatFaceExpression(q)}"`
+  const parts: string[] = []
+  if (q.largest !== undefined) parts.push(`${q.largest} largest`)
+  if (q.smallest !== undefined) parts.push(`${q.smallest} smallest`)
+  parts.push(q.kind === undefined ? "faces" : q.kind === "face" ? "faces" : `${q.kind}s`)
+  if (q.diameter !== undefined) parts.push(`⌀${q.diameter.text}`)
+  if (q.radius !== undefined) parts.push(`R${q.radius.text}`)
+  if (q.area !== undefined) parts.push(`area ${q.area.text}`)
+  if (q.normal !== undefined) parts.push(`facing ${q.normal.label ?? "vector"}`)
+  if (q.near !== undefined) parts.push(`near (${q.near.join(", ")})`)
+  if (q.count !== undefined) parts.push(`first ${q.count}`)
+  return parts.join(" ")
+}

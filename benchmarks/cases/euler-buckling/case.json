@@ -1,0 +1,17 @@
+{
+  "id": "euler-buckling",
+  "tier": 1,
+  "status": "not-supported",
+  "title": "Euler buckling of a pinned column",
+  "summary": "Steel column 10 x 10 mm, 500 mm long, pinned at both ends. Needs linear buckling analysis, which Loadpath does not have yet.",
+  "requires": "H4 linear buckling",
+  "checks": [
+    {
+      "quantity": "Critical load (N)",
+      "reference": {
+        "formula": "eulerBucklingLoad",
+        "args": { "E": 210000, "b": 10, "h": 10, "L": 500, "K": 1 }
+      }
+    }
+  ]
+}

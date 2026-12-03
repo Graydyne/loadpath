@@ -1,0 +1,58 @@
+{
+  "id": "torsion-shaft",
+  "tier": 1,
+  "status": "supported",
+  "title": "Torsion of a circular shaft",
+  "summary": "Steel shaft, radius 10 mm, 100 mm long, root face fixed. A torque of 100 N·m is applied as two equal and opposite 1 kN remote loads on the end face, 50 mm either side of the axis (a pure couple; remote loads spread linearly over the face, which is the Saint-Venant shear distribution). Surface twist and shear stress at mid-length against the Saint-Venant solution. Probes sit on the cylinder's seam line, which lies exactly on the mesh.",
+  "meshSizes": ["3 mm", "2 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "part.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": { "query": { "kind": "plane", "normal": "+Z" } },
+      "value": "1 kN",
+      "direction": "+X",
+      "point": [0, -50, 100],
+      "name": "Couple, first force"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": { "query": { "kind": "plane", "normal": "+Z" } },
+      "value": "1 kN",
+      "direction": "-X",
+      "point": [0, 50, 100],
+      "name": "Couple, second force"
+    }
+  ],
+  "checks": [
+    {
+      "id": "twist-displacement",
+      "quantity": "Surface twist displacement at mid-length (mm)",
+      "at": [10, 0, 50],
+      "field": { "displacement": [0, 1, 0] },
+      "reference": {
+        "formula": "torsionSurfaceDisplacement",
+        "args": { "T": 100000, "z": 50, "R": 10, "E": 210000, "nu": 0.3 }
+      }
+    },
+    {
+      "id": "shear-stress",
+      "quantity": "Surface shear stress at mid-length (MPa)",
+      "at": [10, 0, 50],
+      "field": "principalMax",
+      "reference": { "formula": "torsionShearStress", "args": { "T": 100000, "R": 10 } }
+    }
+  ]
+}

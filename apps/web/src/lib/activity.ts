@@ -1,0 +1,126 @@
+import type { Author } from "@loadpath/contracts"
+import type { HistorySnapshot } from "../protocol/snapshot"
+import type { ActivityEvent } from "../state/session-store"
+
+/**
+ * One activity row: a history entry from the snapshot (so undo removes it and its sentence is
+ * the server's), or a session event this client saw (run outcomes, undo and redo).
+ */
+export type ActivityItem =
+  { readonly kind: "change"; readonly entry: HistorySnapshot } | ActivityEvent
+
+/** History entries and session events, oldest first. */
+export function activityItems(
+  history: readonly HistorySnapshot[],
+  events: readonly ActivityEvent[],
+): ActivityItem[] {
+  const changes: ActivityItem[] = history.map((entry) => ({ kind: "change", entry }))
+  return [...changes, ...events].toSorted((a, b) => atOf(a).localeCompare(atOf(b)))
+}
+
+export const idOf = (a: ActivityItem) => (a.kind === "change" ? a.entry.id : a.id)
+export const atOf = (a: ActivityItem) => (a.kind === "change" ? a.entry.at : a.at)
+
+export type ActivityFilter = "all" | "changes" | "agents"
+
+/** Consecutive items by one author: an agent's burst of changes reads (and undoes) as one set. */
+export interface ActivityGroup {
+  readonly key: string
+  readonly author: Author | null
+  readonly items: readonly ActivityItem[]
+  /** History ids of the group's changes, oldest first. */
+  readonly changes: readonly string[]
+  /** The group's changes are the newest in history, so undoing them loses nothing else. */
+  readonly atTail: boolean
+}
+
+export const authorOf = (a: ActivityItem): Author | null =>
+  a.kind === "change" ? a.entry.author : null
+
+const sameAuthor = (a: Author | null, b: Author | null) =>
+  a?.kind === b?.kind && a?.name === b?.name
+
+export function filterActivity(
+  items: readonly ActivityItem[],
+  filter: ActivityFilter,
+): ActivityItem[] {
+  if (filter === "changes") return items.filter((a) => a.kind === "change")
+  if (filter === "agents") return items.filter((a) => authorOf(a)?.kind === "agent")
+  return [...items]
+}
+
+export function groupActivity(
+  items: readonly ActivityItem[],
+  history: readonly HistorySnapshot[],
+): ActivityGroup[] {
+  const runs: { key: string; author: Author | null; items: ActivityItem[] }[] = []
+  for (const it of items) {
+    const author = authorOf(it)
+    const last = runs.at(-1)
+    if (last && sameAuthor(last.author, author)) last.items.push(it)
+    else runs.push({ key: idOf(it), author, items: [it] })
+  }
+  const ids = history.map((h) => h.id as string)
+  return runs.map((r) => {
+    const changes = r.items.flatMap((i) => (i.kind === "change" ? [i.entry.id as string] : []))
+    const set = new Set(changes)
+    const first = changes[0]
+    const atTail = first !== undefined && ids.slice(ids.indexOf(first)).every((id) => set.has(id))
+    return { ...r, changes, atTail }
+  })
+}
+
+/**
+ * A change as a sentence with its author, for the one-line activity pill: "Claude Code set target
+ * safety factor 2". The history sentence is "Claude Code (agent): Set …"; the pill has no column
+ * for the author, so the name leads and the verb follows in the past tense the server wrote.
+ */
+export function bylineOf(entry: HistorySnapshot): string {
+  const prefix = `${entry.author.name} (${entry.author.kind}): `
+  const what = entry.sentence.startsWith(prefix)
+    ? entry.sentence.slice(prefix.length)
+    : entry.sentence
+  // "Set" → "set", but an acronym or a name ("STEP", "Fixed-1") keeps its case.
+  const lowered = /^[A-Z][a-z]/.test(what) ? what[0]?.toLowerCase() + what.slice(1) : what
+  return `${entry.author.name} ${lowered}`
+}
+
+/** How long the latest change stays news in the activity pill before the pill fades out. */
+export const PILL_SETTLE_MS = 5000
+
+/** Who the pill's sentence is about: an agent's spark, a person, or the history clock for runs. */
+export type PillGlyph = "agent" | "person" | "history"
+
+export interface ActivityPill {
+  readonly glyph: PillGlyph
+  /** Visible. Hidden, the pill is out of the at-rest layout until hovered or focused. */
+  readonly shown: boolean
+  /** Milliseconds until a shown pill fades on its own; null when it is held or already hidden. */
+  readonly settlesIn: number | null
+}
+
+const glyphOf = (item: ActivityItem | undefined): PillGlyph => {
+  const author = item?.kind === "run-cancelled" ? item.by : item ? authorOf(item) : null
+  return author === null ? "history" : author.kind === "agent" ? "agent" : "person"
+}
+
+/**
+ * The pill's state: the latest item shows while it is news (younger than PILL_SETTLE_MS), while an
+ * agent works, or while the feed is open; otherwise the pill fades out of the at-rest budget.
+ */
+export function activityPill(i: {
+  readonly latest: ActivityItem | undefined
+  readonly now: number
+  readonly working: boolean
+  readonly open: boolean
+}): ActivityPill {
+  const glyph = glyphOf(i.latest)
+  if (i.working || i.open) return { glyph, shown: true, settlesIn: null }
+  if (i.latest === undefined) return { glyph, shown: false, settlesIn: null }
+  // A change newer than the clock passed in (a clock read before it arrived) is just made.
+  const age = Math.max(0, i.now - Date.parse(atOf(i.latest)))
+  const left = PILL_SETTLE_MS - age
+  return left > 0
+    ? { glyph, shown: true, settlesIn: left }
+    : { glyph, shown: false, settlesIn: null }
+}

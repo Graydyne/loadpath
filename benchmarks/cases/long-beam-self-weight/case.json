@@ -1,0 +1,80 @@
+{
+  "id": "long-beam-self-weight",
+  "tier": 1,
+  "status": "supported",
+  "title": "Slender cantilever under self-weight",
+  "summary": "Steel beam 1 x 1 x 32 m (L/h = 32), density 7.9 g/cm³, root face fixed, standard gravity along -Z (the model of FreeCAD's constraint_selfweight_cantilever example). Tip deflection against beam theory for a uniform load, q L⁴ / 8 E I plus shear, and the bending stress 2.5 m from the clamp (the clamp itself is a stress singularity in a solid model; the 238 MPa root value of beam theory is not a point value of the solid).",
+  "meshSizes": ["250 mm", "167 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.9 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "gravity",
+      "value": "9.81 m/s^2",
+      "direction": "-Z",
+      "name": "Self weight"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-deflection",
+      "quantity": "Tip deflection (mm, downwards)",
+      "at": [32000, 0, 0],
+      "field": {
+        "displacement": [0, 0, -1]
+      },
+      "reference": {
+        "formula": "cantileverSelfWeightDeflection",
+        "args": {
+          "L": 32000,
+          "b": 1000,
+          "h": 1000,
+          "E": 210000,
+          "nu": 0.3,
+          "rho": 7.9e-9,
+          "g": 9810
+        }
+      }
+    },
+    {
+      "id": "bending-stress",
+      "quantity": "Bending stress at x = 2.5 m, top fibre (MPa)",
+      "at": [2500, 0, 500],
+      "field": "principalMax",
+      "reference": {
+        "formula": "cantileverSelfWeightStress",
+        "args": {
+          "L": 32000,
+          "x": 2500,
+          "b": 1000,
+          "h": 1000,
+          "rho": 7.9e-9,
+          "g": 9810
+        }
+      }
+    }
+  ]
+}

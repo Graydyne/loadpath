@@ -1,0 +1,416 @@
+import { readFileSync, readdirSync, existsSync } from "node:fs"
+import { basename, join, resolve } from "node:path"
+import { type Command, decodeCommand } from "@loadpath/contracts"
+import { Result, Schema } from "effect"
+import { SOURCE_NOTE, referenceDisplacement } from "./calculix-tests.ts"
+import { type Reference, evaluateReference } from "./formulas.ts"
+
+/*
+ * Benchmark cases live in `benchmarks/cases/<id>/case.json`. This module is the boundary: it reads
+ * every case file, decodes it, decodes every command of its script with the product's own command
+ * decoder, and computes each reference value from its formula (or reads it from CalculiX's test
+ * suite). Everything past this point works on
+ * typed, validated cases.
+ */
+
+export const CASES_DIR = resolve(import.meta.dirname, "..", "cases")
+
+/**
+ * Pass tolerances from the PRD (Verification and trust): displacement within 2 %, stress within
+ * 5 %, cross-checks against CalculiX within 3 %. A case cannot choose its own tolerance.
+ */
+export const TOLERANCE = { displacement: 0.02, stress: 0.05, crossCheck: 0.03 } as const
+
+export type QuantityKind = "displacement" | "stress"
+
+/** PRD tiers: 1 textbook solutions, 2 industry benchmarks, 3 cross-checks against other solvers. */
+export type Tier = 1 | 2 | 3
+
+export interface LoadContext {
+  /** The extracted CalculiX test folder, or null when those references are not available. */
+  readonly calculixTests: string | null
+}
+
+const Vec3 = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite])
+export type Vec3 = readonly [number, number, number]
+
+/**
+ * What a check reads from `results.probe` at its point: the displacement projected on a direction,
+ * or a stress measure. The field decides the quantity kind and so the tolerance.
+ */
+const FieldSchema = Schema.Union([
+  Schema.Struct({ displacement: Vec3 }),
+  Schema.Literals(["principalMax", "principalMin", "vonMises"]),
+])
+export type Field = typeof FieldSchema.Type
+
+export const kindOf = (field: Field): QuantityKind =>
+  typeof field === "string" ? "stress" : "displacement"
+
+const ReferenceSchema = Schema.Struct({ formula: Schema.NonEmptyString, args: Schema.Unknown })
+
+/**
+ * A reference read from CalculiX's own test suite: the mean of one displacement component of a
+ * deck's .dat.ref over its printed nodes on a coordinate plane. Compared within the tier 3
+ * tolerance (3 %), since it is another solver's answer rather than a closed form.
+ */
+const CalculixReferenceSchema = Schema.Struct({
+  calculix: Schema.Struct({
+    deck: Schema.String.check(Schema.isPattern(/^[a-z0-9]+$/)),
+    plane: Schema.Struct({ axis: Schema.Literals(["x", "y", "z"]), value: Schema.Finite }),
+    component: Schema.Literals([1, 2, 3]),
+  }),
+})
+type CalculixReferenceSpec = typeof CalculixReferenceSchema.Type
+
+/**
+ * A reference value published in another code's validation manual (e.g. code_aster's V-series),
+ * converted to Loadpath's units. `published` is the value as printed and `scale` the unit
+ * conversion (1000 for m to mm), so the transcription can be checked against the document.
+ */
+const DocumentedReferenceSchema = Schema.Struct({
+  documented: Schema.Struct({
+    published: Schema.Finite,
+    scale: Schema.Finite,
+    text: Schema.NonEmptyString,
+    source: Schema.NonEmptyString,
+  }),
+})
+
+const CheckSchema = Schema.Struct({
+  id: Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/)),
+  quantity: Schema.NonEmptyString,
+  at: Vec3,
+  field: FieldSchema,
+  reference: Schema.Union([ReferenceSchema, CalculixReferenceSchema, DocumentedReferenceSchema]),
+})
+
+const MeshSize = Schema.String.check(Schema.isPattern(/^\d+(\.\d+)? mm$/))
+
+/** Tier 3: an independent CalculiX deck on the same mesh, with ccx's own load keywords. */
+const PlaneSchema = Schema.Struct({ axis: Schema.Literals(["x", "y", "z"]), value: Schema.Finite })
+const SurfaceSchema = Schema.Union([
+  Schema.Struct({ plane: PlaneSchema }),
+  Schema.Struct({
+    cylinder: Schema.Struct({ origin: Vec3, direction: Vec3, radius: Schema.Finite }),
+  }),
+  Schema.Struct({ sphere: Schema.Struct({ centre: Vec3, radius: Schema.Finite }) }),
+])
+export type Surface = typeof SurfaceSchema.Type
+
+const Dof = Schema.Literals([1, 2, 3])
+const CrossCheckSchema = Schema.Struct({
+  material: Schema.Struct({ E: Schema.Finite, nu: Schema.Finite, density: Schema.Finite }),
+  /** Single-dof constraints on every node of a plane (`*BOUNDARY`). */
+  boundaries: Schema.Array(Schema.Struct({ plane: PlaneSchema, dofs: Schema.Array(Dof) })),
+  /** `*DLOAD` pressure on element faces lying on a surface, or `GRAV` on every element. */
+  loads: Schema.Array(
+    Schema.Union([
+      Schema.Struct({ pressure: Schema.Finite, on: SurfaceSchema }),
+      Schema.Struct({ gravity: Schema.Finite, direction: Vec3 }),
+    ]),
+  ),
+  /** Displacement components compared at the mesh node nearest each point. */
+  points: Schema.NonEmptyArray(
+    Schema.Struct({ quantity: Schema.NonEmptyString, at: Vec3, direction: Vec3 }),
+  ),
+})
+export type CrossCheckSpec = typeof CrossCheckSchema.Type
+
+const CommonFields = {
+  id: Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/)),
+  tier: Schema.Literals([1, 2, 3]),
+  title: Schema.NonEmptyString,
+  summary: Schema.NonEmptyString,
+}
+
+const SupportedCaseSchema = Schema.Struct({
+  ...CommonFields,
+  status: Schema.Literal("supported"),
+  /** Coarse to fine; the last size is the reference (converged) mesh. */
+  meshSizes: Schema.NonEmptyArray(MeshSize),
+  script: Schema.NonEmptyArray(Schema.Unknown),
+  checks: Schema.NonEmptyArray(CheckSchema),
+  crossCheck: Schema.optionalKey(CrossCheckSchema),
+})
+
+const UnsupportedCaseSchema = Schema.Struct({
+  ...CommonFields,
+  status: Schema.Literal("not-supported"),
+  /** The PRD requirement that must ship before this case can run, e.g. "H3 modal analysis". */
+  requires: Schema.NonEmptyString,
+  checks: Schema.NonEmptyArray(
+    Schema.Struct({ quantity: Schema.NonEmptyString, reference: ReferenceSchema }),
+  ),
+})
+
+const CaseFileSchema = Schema.Union([SupportedCaseSchema, UnsupportedCaseSchema])
+
+export interface Check {
+  readonly id: string
+  readonly quantity: string
+  readonly at: Vec3
+  readonly field: Field
+  readonly kind: QuantityKind
+  readonly tolerance: number
+  readonly reference: Reference
+}
+
+interface CaseBase {
+  readonly id: string
+  readonly tier: Tier
+  readonly title: string
+  readonly summary: string
+  readonly dir: string
+}
+
+export interface SupportedCase extends CaseBase {
+  readonly status: "supported"
+  /** Absolute path of the STEP file the script imports. */
+  readonly geometry: string
+  readonly meshSizes: readonly [string, ...string[]]
+  /**
+   * The script as written (sent to the session as is, like a client would) with each command's
+   * decoded form, which proved it valid at load time.
+   */
+  readonly script: readonly { readonly json: unknown; readonly command: Command }[]
+  readonly checks: readonly Check[]
+  readonly crossCheck: CrossCheckSpec | null
+}
+
+export interface UnsupportedCase extends CaseBase {
+  readonly status: "not-supported"
+  readonly requires: string
+  readonly checks: readonly { readonly quantity: string; readonly reference: Reference }[]
+}
+
+/** A case whose reference data is not available in this run (e.g. offline, --no-exemplars). */
+export interface SkippedCase extends CaseBase {
+  readonly status: "skipped"
+  readonly reason: string
+}
+
+export type BenchCase = SupportedCase | UnsupportedCase | SkippedCase
+
+/** Commands the runner sends itself; a case script that contains them is rejected. */
+const RUNNER_COMMANDS = new Set<Command["cmd"]>([
+  "mesh.set",
+  "study.run",
+  "results.summary",
+  "results.probe",
+  "results.render",
+  "study.sweep",
+  "study.save",
+  "study.open",
+  "report.export",
+  "history.undo",
+  "history.redo",
+])
+
+const collect = <A>(results: readonly Result.Result<A, string>[]): Result.Result<A[], string> => {
+  const out: A[] = []
+  for (const r of results) {
+    if (Result.isFailure(r)) return Result.fail(r.failure)
+    out.push(r.success)
+  }
+  return Result.succeed(out)
+}
+
+const decodeScript = (
+  script: readonly unknown[],
+  dir: string,
+): Result.Result<{ script: Command[]; geometry: string }, string> =>
+  Result.flatMap(
+    collect(
+      script.map((raw, i) =>
+        Result.mapError(
+          decodeCommand(raw),
+          (e) => `script[${i}] is not a valid command: ${e.message} ${e.fix}`,
+        ),
+      ),
+    ),
+    (commands) => {
+      const first = commands[0]
+      if (first?.cmd !== "geometry.import") {
+        return Result.fail("the script must start with geometry.import")
+      }
+      const runnerOwned = commands.find((c) => RUNNER_COMMANDS.has(c.cmd))
+      if (runnerOwned !== undefined) {
+        return Result.fail(
+          `the script must not contain ${runnerOwned.cmd}: the runner sets the mesh size, runs the study and reads the results`,
+        )
+      }
+      const geometry = resolve(dir, first.path)
+      return existsSync(geometry)
+        ? Result.succeed({ script: commands, geometry })
+        : Result.fail(
+            `${first.path} does not exist; generate it with pnpm --filter @loadpath/benchmarks geometry`,
+          )
+    },
+  )
+
+/**
+ * The material and gravity in the script and the formula arguments must agree, so a reference
+ * cannot silently describe a different model from the one that was solved.
+ */
+const consistent = (
+  script: readonly Command[],
+  checks: readonly Check[],
+): Result.Result<void, string> => {
+  const scriptValues: Record<string, number> = {}
+  for (const c of script) {
+    if (c.cmd === "material.assign" && "custom" in c) {
+      scriptValues["E"] = c.custom.E.value
+      scriptValues["nu"] = c.custom.nu
+      scriptValues["rho"] = c.custom.density.value
+    }
+    if (c.cmd === "load.add" && c.kind === "gravity") scriptValues["g"] = c.value.value
+  }
+  for (const check of checks) {
+    for (const [key, expected] of Object.entries(scriptValues)) {
+      const given = check.reference.args[key]
+      if (given !== undefined && Math.abs(given - expected) > 1e-9 * Math.abs(expected)) {
+        return Result.fail(
+          `check ${check.id}: formula argument ${key} = ${given} but the script uses ${expected}`,
+        )
+      }
+    }
+  }
+  return Result.succeed(undefined)
+}
+
+const calculixReference = (
+  spec: CalculixReferenceSpec["calculix"],
+  testDir: string,
+): Result.Result<Reference, string> => {
+  let files: { inp: string; datRef: string }
+  try {
+    files = {
+      inp: readFileSync(join(testDir, `${spec.deck}.inp`), "utf8"),
+      datRef: readFileSync(join(testDir, `${spec.deck}.dat.ref`), "utf8"),
+    }
+  } catch (error) {
+    return Result.fail(`cannot read CalculiX test deck ${spec.deck}: ${String(error)}`)
+  }
+  return Result.map(referenceDisplacement(spec, files), ({ value, nodes }) => ({
+    formula: `calculix:${spec.deck}`,
+    text: `mean u${"xyz"[spec.component - 1]} over the ${nodes} printed nodes on ${spec.plane.axis} = ${spec.plane.value} in ${spec.deck}.dat.ref`,
+    source: SOURCE_NOTE,
+    args: {},
+    value,
+  }))
+}
+
+const decodeCase = (
+  raw: unknown,
+  dir: string,
+  context: LoadContext,
+): Result.Result<BenchCase, string> =>
+  Result.flatMap(
+    Result.mapError(
+      Schema.decodeUnknownResult(CaseFileSchema)(raw, { onExcessProperty: "error" }),
+      (e) => e.message,
+    ),
+    (file): Result.Result<BenchCase, string> => {
+      if (basename(dir) !== file.id) {
+        return Result.fail(`id "${file.id}" must match the folder name "${basename(dir)}"`)
+      }
+      const base = { id: file.id, tier: file.tier, title: file.title, summary: file.summary, dir }
+      if (file.status === "not-supported") {
+        return Result.map(
+          collect(
+            file.checks.map((c) =>
+              Result.map(evaluateReference(c.reference), (reference) => ({
+                quantity: c.quantity,
+                reference,
+              })),
+            ),
+          ),
+          (checks) => ({ ...base, status: "not-supported", requires: file.requires, checks }),
+        )
+      }
+      const needsCalculix = file.checks.some((c) => "calculix" in c.reference)
+      const testDir = context.calculixTests
+      if (needsCalculix && testDir === null) {
+        return Result.succeed({
+          ...base,
+          status: "skipped",
+          reason: "its reference comes from the CalculiX test suite, which was not loaded",
+        })
+      }
+      const checks = collect(
+        file.checks.map((c) => {
+          const kind = kindOf(c.field)
+          const ref = c.reference
+          if ("documented" in ref) {
+            const d = ref.documented
+            return Result.succeed<Check>({
+              ...c,
+              kind,
+              tolerance: TOLERANCE[kind],
+              reference: {
+                formula: "documented",
+                text: d.text,
+                source: d.source,
+                args: { published: d.published, scale: d.scale },
+                value: d.published * d.scale,
+              },
+            })
+          }
+          return "calculix" in ref
+            ? Result.map(calculixReference(ref.calculix, testDir ?? ""), (reference): Check => ({
+                ...c,
+                kind,
+                tolerance: TOLERANCE.crossCheck,
+                reference,
+              }))
+            : Result.map(evaluateReference(ref), (reference): Check => ({
+                ...c,
+                kind,
+                tolerance: TOLERANCE[kind],
+                reference,
+              }))
+        }),
+      )
+      return Result.flatMap(checks, (decoded) =>
+        Result.flatMap(decodeScript(file.script, dir), ({ script, geometry }) =>
+          Result.map(consistent(script, decoded), () => ({
+            ...base,
+            status: "supported" as const,
+            geometry,
+            meshSizes: file.meshSizes,
+            script: script.map((command, i) => ({ json: file.script[i], command })),
+            checks: decoded,
+            crossCheck: file.crossCheck ?? null,
+          })),
+        ),
+      )
+    },
+  )
+
+export const loadCase = (
+  dir: string,
+  context: LoadContext = { calculixTests: null },
+): Result.Result<BenchCase, string> => {
+  let raw: unknown
+  try {
+    raw = JSON.parse(readFileSync(join(dir, "case.json"), "utf8"))
+  } catch (error) {
+    return Result.fail(`cannot read ${join(dir, "case.json")}: ${String(error)}`)
+  }
+  return Result.mapError(decodeCase(raw, dir, context), (message) => `${dir}: ${message}`)
+}
+
+/** Every case under `cases/`, sorted by tier then id. Fails on the first invalid case file. */
+export const loadCases = (
+  context: LoadContext = { calculixTests: null },
+  root: string = CASES_DIR,
+): Result.Result<BenchCase[], string> =>
+  Result.map(
+    collect(
+      readdirSync(root, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && existsSync(join(root, d.name, "case.json")))
+        .map((d) => loadCase(join(root, d.name), context)),
+    ),
+    (cases) => cases.toSorted((a, b) => a.tier - b.tier || a.id.localeCompare(b.id)),
+  )

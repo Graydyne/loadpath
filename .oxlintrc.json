@@ -1,0 +1,70 @@
+{
+  "plugins": ["typescript", "react", "import", "unicorn"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "no-console": [
+      "warn",
+      {
+        "allow": ["error", "warn"]
+      }
+    ],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "eqeqeq": "error",
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["**/*.css"]
+      }
+    ]
+  },
+  "ignorePatterns": ["dist", "out", ".tools", "node_modules"],
+  "overrides": [
+    {
+      "files": ["apps/web/src/**/*.tsx"],
+      "rules": {
+        "react/forbid-elements": [
+          "error",
+          {
+            "forbid": [
+              {
+                "element": "button",
+                "message": "Use the shadcn component from @/components/ui (see apps/web/COMPONENTS.md)."
+              },
+              {
+                "element": "input",
+                "message": "Use the shadcn component from @/components/ui (see apps/web/COMPONENTS.md)."
+              },
+              {
+                "element": "select",
+                "message": "Use the shadcn component from @/components/ui (see apps/web/COMPONENTS.md)."
+              },
+              {
+                "element": "textarea",
+                "message": "Use the shadcn component from @/components/ui (see apps/web/COMPONENTS.md)."
+              },
+              {
+                "element": "table",
+                "message": "Use the shadcn component from @/components/ui (see apps/web/COMPONENTS.md)."
+              },
+              {
+                "element": "dialog",
+                "message": "Use the shadcn component from @/components/ui (see apps/web/COMPONENTS.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/src/components/ui/**/*.tsx"],
+      "rules": {
+        "react/forbid-elements": "off"
+      }
+    }
+  ]
+}

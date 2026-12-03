@@ -1,0 +1,141 @@
+{
+  "id": "code-aster-sslv100",
+  "tier": 2,
+  "status": "supported",
+  "title": "code_aster SSLV100: hollow cylinder, plane strain",
+  "summary": "code_aster validation test SSLV100: the SSLV04 cylinder (inner radius 0.1 m, outer 0.2 m, E = 200 GPa, ν = 0.3, internal pressure 60 MPa) in plane strain. Modelled in mm as a quarter of a 20 mm slice with sliding supports on both symmetry planes and on both end faces, which holds the axial strain at zero. Radial displacement and hoop stress at the bore (point A) and outer surface (point B), against the reference values printed in the code_aster validation manual.",
+  "meshSizes": ["10 mm", "5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel (code_aster test)",
+        "E": "200 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Bottom"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "name": "Top (plane strain)"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "cylinder",
+          "radius": "100 mm"
+        }
+      },
+      "value": "60 MPa",
+      "name": "Bore pressure"
+    }
+  ],
+  "checks": [
+    {
+      "id": "radial-displacement-a",
+      "quantity": "Radial displacement at A, r = 100 mm (mm)",
+      "at": [100, 0, 10],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 5.72e-5,
+          "scale": 1000,
+          "text": "u_r = 5,72·10⁻⁵ m at r = 0.1 m (point A), converted to mm",
+          "source": "code_aster validation manual V3.04.100, SSLV100 \"Cylindre creux en déformations planes\" (EDF R&D, 20/07/2017, rev. b29d674967e4), §2.1 Solution de référence. Document under GNU FDL"
+        }
+      }
+    },
+    {
+      "id": "hoop-stress-a",
+      "quantity": "Hoop stress at A, r = 100 mm (MPa)",
+      "at": [100, 0, 10],
+      "field": "principalMax",
+      "reference": {
+        "documented": {
+          "published": 100,
+          "scale": 1,
+          "text": "σθθ = 100 MPa at r = 0.1 m (point A); σzz = 12 MPa, σrr = −60 MPa",
+          "source": "code_aster validation manual V3.04.100, SSLV100 \"Cylindre creux en déformations planes\" (EDF R&D, 20/07/2017, rev. b29d674967e4), §2.1 Solution de référence. Document under GNU FDL"
+        }
+      }
+    },
+    {
+      "id": "radial-displacement-b",
+      "quantity": "Radial displacement at B, r = 200 mm (mm)",
+      "at": [200, 0, 10],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 3.64e-5,
+          "scale": 1000,
+          "text": "u_r = 3,64·10⁻⁵ m at r = 0.2 m (point B), converted to mm",
+          "source": "code_aster validation manual V3.04.100, SSLV100 \"Cylindre creux en déformations planes\" (EDF R&D, 20/07/2017, rev. b29d674967e4), §2.1 Solution de référence. Document under GNU FDL"
+        }
+      }
+    },
+    {
+      "id": "hoop-stress-b",
+      "quantity": "Hoop stress at B, r = 200 mm (MPa)",
+      "at": [200, 0, 10],
+      "field": "principalMax",
+      "reference": {
+        "documented": {
+          "published": 40,
+          "scale": 1,
+          "text": "σθθ = 40 MPa at r = 0.2 m (point B); σzz = 12 MPa, σrr = 0",
+          "source": "code_aster validation manual V3.04.100, SSLV100 \"Cylindre creux en déformations planes\" (EDF R&D, 20/07/2017, rev. b29d674967e4), §2.1 Solution de référence. Document under GNU FDL"
+        }
+      }
+    }
+  ]
+}

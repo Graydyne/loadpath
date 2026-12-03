@@ -1,0 +1,21 @@
+{
+  "name": "@loadpath/study",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@loadpath/contracts": "workspace:*",
+    "effect": "4.1.7"
+  },
+  "devDependencies": {
+    "@loadpath/mesher-gmsh": "workspace:*"
+  }
+}

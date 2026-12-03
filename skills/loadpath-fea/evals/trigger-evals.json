@@ -1,0 +1,36 @@
+{
+  "skill_name": "loadpath-fea",
+  "evals": [
+    {
+      "query": "Will this aluminium bracket hold 500 N with a safety factor of 2? The STEP is bracket.step.",
+      "should_trigger": true
+    },
+    {
+      "query": "Run a stress analysis on hook.step printed in PLA holding a 5 kg bag.",
+      "should_trigger": true
+    },
+    {
+      "query": "Fix the two mount holes of the plate and put 2 MPa on the top face, then tell me the peak von Mises stress.",
+      "should_trigger": true
+    },
+    {
+      "query": "Make this bracket as light as possible while keeping deflection under 0.5 mm.",
+      "should_trigger": true
+    },
+    {
+      "query": "Set up a Loadpath study for part.step and export the report.",
+      "should_trigger": true
+    },
+    {
+      "query": "Is the singularity at the bolt hole edge real, or a meshing artefact?",
+      "should_trigger": true
+    },
+    { "query": "Convert this STEP file to STL.", "should_trigger": false },
+    {
+      "query": "Write a Python script that computes the bending stress of a beam from a formula.",
+      "should_trigger": false
+    },
+    { "query": "Model a two-bedroom apartment floor plan in 3D.", "should_trigger": false },
+    { "query": "Fillet the edges of this CAD part by 2 mm.", "should_trigger": false }
+  ]
+}

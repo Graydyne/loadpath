@@ -1,0 +1,155 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Result } from "effect"
+import { describe, expect, it } from "vitest"
+import { CASES_DIR, TOLERANCE, loadCase, loadCases } from "../src/cases.ts"
+import { evaluateReference } from "../src/formulas.ts"
+
+const value = (formula: string, args: Record<string, number>) => {
+  const r = evaluateReference({ formula, args })
+  if (Result.isFailure(r)) throw new Error(r.failure)
+  return r.success.value
+}
+
+const caseDir = (json: object) => {
+  const root = mkdtempSync(join(tmpdir(), "loadpath-bench-case-"))
+  const dir = join(root, "bad-case")
+  mkdirSync(dir)
+  writeFileSync(join(dir, "part.step"), "")
+  writeFileSync(join(dir, "case.json"), JSON.stringify(json))
+  return dir
+}
+
+describe("case files", () => {
+  it("all decode, with valid command scripts and computable references", () => {
+    const cases = loadCases()
+    if (Result.isFailure(cases)) throw new Error(cases.failure)
+    expect(cases.success.length).toBeGreaterThanOrEqual(10)
+    for (const c of cases.success.filter((x) => x.status === "supported")) {
+      for (const check of c.checks) {
+        expect(check.tolerance).toBe(TOLERANCE[check.kind])
+        expect(Number.isFinite(check.reference.value)).toBe(true)
+      }
+    }
+  })
+
+  const base = {
+    id: "bad-case",
+    tier: 1,
+    status: "supported",
+    title: "t",
+    summary: "s",
+    meshSizes: ["2 mm"],
+    checks: [
+      {
+        id: "elongation",
+        quantity: "q",
+        at: [0, 0, 0],
+        field: { displacement: [1, 0, 0] },
+        reference: { formula: "axialBarElongation", args: { F: 1, L: 1, A: 1, E: 210000 } },
+      },
+    ],
+  }
+  const steel = {
+    cmd: "material.assign",
+    custom: { name: "s", E: "210 GPa", nu: 0.3, density: "7.85 g/cm^3" },
+  }
+
+  it("rejects a script that sets the mesh or runs the study itself", () => {
+    const dir = caseDir({
+      ...base,
+      script: [
+        { cmd: "geometry.import", path: "part.step" },
+        { cmd: "mesh.set", size: "1 mm" },
+      ],
+    })
+    expect(Result.isFailure(loadCase(dir))).toBe(true)
+  })
+
+  it("rejects a reference whose material differs from the solved model", () => {
+    const dir = caseDir({
+      ...base,
+      script: [
+        { cmd: "geometry.import", path: "part.step" },
+        { ...steel, custom: { ...steel.custom, E: "200 GPa" } },
+      ],
+    })
+    const loaded = loadCase(dir)
+    expect(Result.isFailure(loaded) ? loaded.failure : "").toMatch(/argument E/)
+  })
+
+  it("rejects a tolerance in the case file: tolerances come from the PRD", () => {
+    const dir = caseDir({
+      ...base,
+      script: [{ cmd: "geometry.import", path: "part.step" }, steel],
+      checks: [{ ...base.checks[0], tolerance: 0.5 }],
+    })
+    expect(Result.isFailure(loadCase(dir))).toBe(true)
+  })
+})
+
+describe("reference formulas reproduce published tables", () => {
+  const E = 210000
+  const nu = 0.3
+  const D = (h: number) => (E * h ** 3) / (12 * (1 - nu ** 2))
+
+  it("simply supported square plate: α = 0.00406, β = 0.0479 (Timoshenko, Table 8)", () => {
+    const [q, a, h] = [1, 100, 1]
+    const alpha = (value("ssPlateCentreDeflection", { q, a, h, E, nu }) * D(h)) / (q * a ** 4)
+    const beta = (value("ssPlateCentreStress", { q, a, h, nu }) * h ** 2) / 6 / (q * a ** 2)
+    expect(alpha).toBeCloseTo(0.00406, 5)
+    expect(beta).toBeCloseTo(0.0479, 4)
+  })
+
+  it("plate with a hole: Kt tends to 3 for a small hole and is 2.51 (net) at d/W = 0.2", () => {
+    expect(value("plateHoleMaxStress", { sigma: 1, d: 1e-6, W: 1 })).toBeCloseTo(3, 4)
+    expect(value("plateHoleMaxStress", { sigma: 1, d: 0.2, W: 1 }) * 0.8).toBeCloseTo(2.51, 2)
+  })
+
+  it("thin-walled limits: Lamé and sphere hoop stress approach p r / t and p r / 2t", () => {
+    const [p, ri, t] = [1, 1000, 1]
+    expect(value("lameHoopStress", { p, ri, ro: ri + t, r: ri }) / ((p * ri) / t)).toBeCloseTo(1, 2)
+    expect(
+      value("thickSphereHoopStress", { p, ri, ro: ri + t, r: ri }) / ((p * ri) / (2 * t)),
+    ).toBeCloseTo(1, 2)
+  })
+})
+
+const reference = (id: string, check: string) => {
+  const loaded = loadCase(join(CASES_DIR, id))
+  if (Result.isFailure(loaded)) throw new Error(loaded.failure)
+  if (loaded.success.status !== "supported") throw new Error(`${id} is not supported`)
+  const found = loaded.success.checks.find((c) => c.id === check)
+  if (found === undefined) throw new Error(`${id} has no check ${check}`)
+  return found.reference.value
+}
+
+describe("documented references", () => {
+  // Guards the transcription of values printed in other codes' validation manuals: each must agree
+  // with the closed form it was derived from (code_aster SSLV04 and SSLV100 print 3 digits).
+  const [p, ri, ro, E, nu] = [60, 100, 200, 200000, 0.3]
+
+  it("SSLV04 (plane stress) matches Lamé with open ends", () => {
+    for (const [point, r] of [
+      ["a", ri],
+      ["b", ro],
+    ] as const) {
+      expect(reference("code-aster-sslv04", `radial-displacement-${point}`)).toBeCloseTo(
+        value("lameRadialDisplacement", { p, ri, ro, r, E, nu }),
+        6,
+      )
+      expect(reference("code-aster-sslv04", `hoop-stress-${point}`)).toBeCloseTo(
+        value("lameHoopStress", { p, ri, ro, r }),
+        6,
+      )
+    }
+  })
+
+  it("SSLV100 (plane strain) matches Lamé with zero axial strain", () => {
+    const planeStrain = (r: number) =>
+      ((p * ri ** 2) / (E * (ro ** 2 - ri ** 2))) * (1 + nu) * ((1 - 2 * nu) * r + ro ** 2 / r)
+    expect(reference("code-aster-sslv100", "radial-displacement-a")).toBeCloseTo(planeStrain(ri), 6)
+    expect(reference("code-aster-sslv100", "radial-displacement-b")).toBeCloseTo(planeStrain(ro), 6)
+  })
+})

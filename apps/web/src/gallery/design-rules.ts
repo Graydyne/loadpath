@@ -1,0 +1,471 @@
+import { COMMAND_VALUE_SCHEMAS, formatNumber } from "@loadpath/contracts"
+/**
+ * Automated checks for the hard rules in docs/DESIGN.md, run over rendered DOM (the /states gallery,
+ * in both themes). Each rule is small and names the DESIGN.md rule it enforces. The DOM walk is
+ * `checkDesignRules`; the colour and number logic below it is pure and unit-tested.
+ */
+
+export type RuleId =
+  | "no-eyebrows"
+  | "no-badges"
+  | "no-label-above-value"
+  | "no-subtext"
+  | "one-accent-only-fail"
+  | "facts-wrap-whole"
+  | "consistent-precision"
+  | "contrast-aa"
+  | "never-truncated"
+  | "no-command-ids"
+
+export interface Violation {
+  readonly rule: RuleId
+  readonly message: string
+  /** A short path to the element, e.g. "section[aria-label=Verdict] > p.text-xs". */
+  readonly where: string
+  readonly text: string
+}
+
+const DESIGN = "docs/DESIGN.md"
+const RULE_TEXT: Record<RuleId, string> = {
+  "no-eyebrows": `${DESIGN} Hard rules, "No eyebrows": small uppercase or letter-spaced label`,
+  "no-badges": `${DESIGN} Hard rules, "No badges": pill-shaped element with text`,
+  "no-label-above-value": `${DESIGN} Hard rules, "no label-above-value stat blocks": muted label stacked over a value`,
+  "no-subtext": `${DESIGN} Hard rules, "no subtext": muted line directly under a value`,
+  "one-accent-only-fail": `${DESIGN} Hard rules, "One colour accent per card at most, and only for fail"`,
+  "facts-wrap-whole": `${DESIGN} Hard rules, "Say it in one sentence or one plain row": a "·"-separated fact breaks across lines`,
+  "consistent-precision": `${DESIGN} Visual language, "instrument-panel precision": numbers in one list with mixed decimals`,
+  "contrast-aa": `${DESIGN} Visual language, "Every text token pair is held to WCAG AA"`,
+  "no-command-ids": `${DESIGN} Copy, "plain, short, specific": a command id like support.add shown to a person`,
+  "never-truncated": `${DESIGN} Outside references, "the solver run shows its real stage": text marked data-never-truncate is cut off`,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pure helpers
+
+/** Every command id, from the contract: file names and geometry names (face.top) are not ids. */
+const COMMAND_IDS: ReadonlySet<string> = new Set(Object.keys(COMMAND_VALUE_SCHEMAS))
+
+/** The first command id in a text ("support.add"), or null. */
+export function commandIdIn(text: string): string | null {
+  for (const m of text.matchAll(/\b[a-z]+\.[a-zA-Z]+\b/g)) if (COMMAND_IDS.has(m[0])) return m[0]
+  return null
+}
+
+/**
+ * A two-column table whose first column names each row ("Young's modulus | 68.9") is a property
+ * sheet: every row is a different quantity with its own precision, not one list of numbers.
+ */
+export function isPropertySheet(rows: readonly (readonly string[])[]): boolean {
+  return (
+    rows.length > 0 &&
+    rows.every(
+      (r) => r.length === 2 && decimalsOf(r[0] ?? "") === null && /\p{L}/u.test(r[0] ?? ""),
+    )
+  )
+}
+
+export type Rgba = readonly [number, number, number, number]
+
+/** Parse a computed CSS colour: rgb()/rgba(), or color(srgb …) as Chrome reports some. */
+export function parseColor(css: string): Rgba | null {
+  const rgb = /^rgba?\(([^)]+)\)$/.exec(css.trim())
+  if (rgb) {
+    const parts = (rgb[1] ?? "")
+      .split(/[\s,/]+/)
+      .filter(Boolean)
+      .map(Number)
+    const [r = 0, g = 0, b = 0, a = 1] = parts
+    return [r, g, b, a]
+  }
+  const srgb = /^color\(srgb ([^)]+)\)$/.exec(css.trim())
+  if (srgb) {
+    const parts = (srgb[1] ?? "")
+      .split(/[\s/]+/)
+      .filter(Boolean)
+      .map(Number)
+    const [r = 0, g = 0, b = 0, a = 1] = parts
+    return [r * 255, g * 255, b * 255, a]
+  }
+  return null
+}
+
+/** The colours of a CSS gradient's stops, as computed ("linear-gradient(90deg, rgb(…) 25%, …)"). */
+export function gradientStops(image: string): Rgba[] {
+  return [...image.matchAll(/(?:rgba?|color)\([^)]*\)/g)].flatMap((m) => {
+    const c = parseColor(m[0])
+    return c ? [c] : []
+  })
+}
+
+/** `top` drawn over an opaque `bottom`. */
+export const over = (top: Rgba, bottom: Rgba): Rgba => {
+  const a = top[3]
+  return [
+    top[0] * a + bottom[0] * (1 - a),
+    top[1] * a + bottom[1] * (1 - a),
+    top[2] * a + bottom[2] * (1 - a),
+    1,
+  ]
+}
+
+const lin = (c: number) => {
+  const s = c / 255
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+}
+const luminance = (c: Rgba) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+
+export function contrastRatio(a: Rgba, b: Rgba): number {
+  const [hi, lo] = [luminance(a), luminance(b)].toSorted((x, y) => y - x) as [number, number]
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/** HSL-style chroma, 0..1: how far a colour is from grey. */
+export const chroma = (c: Rgba) => (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2])) / 255
+
+const distance = (a: Rgba, b: Rgba) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+/** The token a chromatic colour comes from, by nearest match; null when it matches none. */
+export function nearestToken(c: Rgba, tokens: ReadonlyMap<string, Rgba>): string | null {
+  let best: string | null = null
+  let bestD = 40
+  for (const [name, t] of tokens) {
+    const d = distance(c, t)
+    if (d < bestD) [best, bestD] = [name, d]
+  }
+  return best
+}
+
+/** Decimals a number label shows: "50.98" → 2, "5.10" → 2, "1,234" → 0. Null when not a number. */
+export function decimalsOf(text: string): number | null {
+  const m = /^[−-]?[\d,]+(?:\.(\d+))?(?:\s?[A-Za-z%/^()0-9]*)?$/.exec(text.trim())
+  if (!m) return null
+  return m[1]?.length ?? 0
+}
+
+/** Status colours: only fail may be an accent (DESIGN.md). */
+const STATUS_TOKENS = ["fail", "warn", "pass"] as const
+/**
+ * Colours that are conventions, not accents: SolidWorks fixture green and load magenta, the agent's
+ * violet, the interaction blue. They mark what a thing is, never how it is doing.
+ */
+const CONVENTION_TOKENS = [
+  "fixture",
+  "load",
+  "agent",
+  "agent-ink",
+  "brand",
+  "brand-ink",
+  "vp-selected",
+  "vp-preview",
+  "vp-axis-x",
+  "vp-axis-y",
+  "vp-axis-z",
+]
+
+// ---------------------------------------------------------------------------------------------
+// DOM walk
+
+const CARD =
+  ".dock, .float, [data-slot=card], [data-slot=popover-content], [role=dialog], [data-gallery-card]"
+const INTERACTIVE =
+  "button, a, input, select, textarea, [role=button], [role=tab], [role=option], [role=menuitem], [role=treeitem], [data-slot=kbd], kbd"
+
+function where(el: Element): string {
+  const parts: string[] = []
+  let e: Element | null = el
+  for (let i = 0; e && i < 3; i++, e = e.parentElement) {
+    const label = e.getAttribute("aria-label")
+    const cls = [...e.classList].slice(0, 2).join(".")
+    parts.unshift(
+      `${e.tagName.toLowerCase()}${label ? `[aria-label=${label}]` : cls ? `.${cls}` : ""}`,
+    )
+  }
+  return parts.join(" > ")
+}
+
+/** Text directly inside the element (not in child elements), collapsed. */
+const ownText = (el: Element) =>
+  [...el.childNodes]
+    .filter((n) => n.nodeType === Node.TEXT_NODE)
+    .map((n) => n.textContent ?? "")
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim()
+
+const visible = (el: Element) => {
+  const r = el.getBoundingClientRect()
+  const s = getComputedStyle(el)
+  return (
+    r.width > 0 &&
+    r.height > 0 &&
+    s.visibility !== "hidden" &&
+    s.display !== "none" &&
+    Number(s.opacity) > 0.05
+  )
+}
+
+function backgroundOf(el: Element): Rgba {
+  const layers: Rgba[] = []
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const c = parseColor(getComputedStyle(e).backgroundColor)
+    if (c && c[3] > 0) {
+      layers.push(c)
+      if (c[3] >= 1) break
+    }
+  }
+  const page = parseColor(getComputedStyle(document.body).backgroundColor) ?? [0, 0, 0, 1]
+  return layers.reduceRight<Rgba>(
+    (acc, c) => over(c, acc),
+    page[3] >= 1 ? page : [255, 255, 255, 1],
+  )
+}
+
+function readTokens(names: readonly string[]): Map<string, Rgba> {
+  const probe = document.createElement("span")
+  document.body.append(probe)
+  const out = new Map<string, Rgba>()
+  for (const n of names) {
+    probe.style.color = `var(--${n})`
+    const c = parseColor(getComputedStyle(probe).color)
+    if (c && chroma(c) > 0.12) out.set(n, c)
+  }
+  probe.remove()
+  return out
+}
+
+/** Muted = drawn in the dim or faint ink (or close to it). */
+function mutedTest(): (c: Rgba) => boolean {
+  const probe = document.createElement("span")
+  document.body.append(probe)
+  const dims: Rgba[] = []
+  for (const n of ["text-dim", "text-faint"]) {
+    probe.style.color = `var(--${n})`
+    const c = parseColor(getComputedStyle(probe).color)
+    if (c) dims.push(c)
+  }
+  probe.remove()
+  return (c) => dims.some((d) => distance(c, d) < 12)
+}
+
+const isValue = (t: string) => /\d/.test(t) && t.length <= 24
+const isLabel = (t: string) => !/\d/.test(t) && t.split(" ").length <= 3 && t.length <= 24
+
+/** Colour tokens the element or its nearby ancestors name in classes or attributes. */
+export function declaredTokens(el: Element): string[] {
+  const out: string[] = []
+  let e: Element | null = el
+  for (let i = 0; e && i < 4; i++, e = e.parentElement) {
+    const text = ["class", "style", "fill", "stroke", "color"]
+      .map((a) => e?.getAttribute(a) ?? "")
+      .join(" ")
+    for (const m of text.matchAll(
+      /(?:var\(--|\b(?:text|bg|fill|stroke|ring|border)-)([a-z][a-z-]*)/g,
+    ))
+      if (m[1]) out.push(m[1])
+  }
+  return out
+}
+
+/** Run every rule over `root` (an entry in the gallery, or any rendered subtree). */
+export function checkDesignRules(root: Element): Violation[] {
+  const out: Violation[] = []
+  const add = (rule: RuleId, el: Element, text: string, detail = "") =>
+    out.push({
+      rule,
+      message: `${RULE_TEXT[rule]}${detail ? ` (${detail})` : ""}.`,
+      where: where(el),
+      text,
+    })
+  const isMuted = mutedTest()
+  const status = readTokens(STATUS_TOKENS)
+  const convention = readTokens(CONVENTION_TOKENS)
+  const all = [...root.querySelectorAll("*")].filter(visible)
+  const texts = all.filter(
+    (el) => ownText(el) !== "" && !el.closest("svg, canvas, [aria-hidden=true]"),
+  )
+
+  for (const el of texts) {
+    const text = ownText(el)
+    const s = getComputedStyle(el)
+    const size = parseFloat(s.fontSize)
+
+    // Command ids belong to agents and the wire; people read what is happening in words.
+    const id = commandIdIn(text)
+    if (id !== null) add("no-command-ids", el, text, id)
+    const color = parseColor(s.color) ?? [0, 0, 0, 1]
+
+    // Eyebrows: small text set in capitals or tracked out.
+    const tracked = parseFloat(s.letterSpacing) / size > 0.04
+    if (size <= 13 && /[a-z]{2}/i.test(text) && (s.textTransform === "uppercase" || tracked))
+      add(
+        "no-eyebrows",
+        el,
+        text,
+        s.textTransform === "uppercase" ? "uppercase" : `letter-spacing ${s.letterSpacing}`,
+      )
+
+    // Contrast AA against what is actually behind the text.
+    if (!el.closest(":disabled, [aria-disabled=true], [data-disabled]")) {
+      const bg = backgroundOf(el)
+      // Gradient-clipped text (the shimmer) is as legible as its dimmest stop.
+      const inks =
+        s.backgroundClip === "text" || s.webkitBackgroundClip === "text"
+          ? gradientStops(s.backgroundImage)
+          : [color]
+      const ratio = Math.min(...inks.map((ink) => contrastRatio(over(ink, bg), bg)))
+      const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700)
+      if (ratio < (large ? 3 : 4.5)) add("contrast-aa", el, text, `${formatNumber(ratio, 3)}:1`)
+    }
+
+    // A "·"-separated row must break between facts, never inside one.
+    if (text.includes(" · ")) {
+      for (const node of el.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE) continue
+        const value = node.textContent ?? ""
+        let start = 0
+        for (const fact of value.split(" · ")) {
+          const range = document.createRange()
+          range.setStart(node, start)
+          range.setEnd(node, start + fact.length)
+          const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)))
+          if (tops.size > 1) add("facts-wrap-whole", el, fact.trim())
+          start += fact.length + 3
+        }
+      }
+    }
+  }
+
+  // Badges: a non-interactive pill (fully rounded, own fill or ring) holding text.
+  for (const el of all) {
+    if (el.matches(INTERACTIVE) || el.closest(INTERACTIVE)) continue
+    const text = el.textContent?.trim() ?? ""
+    if (text === "" || text.length > 40) continue
+    const s = getComputedStyle(el)
+    const r = el.getBoundingClientRect()
+    const radius = parseFloat(s.borderTopLeftRadius)
+    const filled =
+      (parseColor(s.backgroundColor)?.[3] ?? 0) > 0 ||
+      parseFloat(s.borderTopWidth) > 0 ||
+      s.boxShadow !== "none"
+    if (filled && r.height <= 28 && r.width > r.height * 1.4 && radius >= r.height / 2 - 1)
+      add("no-badges", el, text)
+  }
+
+  // Stacked label/value and subtext: muted short text directly above or below a value.
+  for (const a of texts) {
+    const ta = ownText(a)
+    const ca = parseColor(getComputedStyle(a).color)
+    // A table's column header over its column is a table, not a stat block.
+    if (!ca || !isMuted(ca) || a.closest("th, thead, tfoot")) continue
+    const ra = a.getBoundingClientRect()
+    for (const b of texts) {
+      if (a === b || a.contains(b) || b.contains(a)) continue
+      const tb = ownText(b)
+      const cb = parseColor(getComputedStyle(b).color)
+      if (!cb || isMuted(cb) || !isValue(tb)) continue
+      const rb = b.getBoundingClientRect()
+      if (Math.abs(ra.left - rb.left) > 2) continue
+      if (isLabel(ta) && rb.top - ra.bottom >= -1 && rb.top - ra.bottom <= 6)
+        add("no-label-above-value", a, `${ta} / ${tb}`)
+      if (ra.top - rb.bottom >= -1 && ra.top - rb.bottom <= 6) add("no-subtext", a, `${tb} / ${ta}`)
+    }
+  }
+
+  // Accents per card: status colours other than fail, unknown colours, or more than one.
+  const cards = new Map<Element, Map<string, Element>>()
+  for (const el of all) {
+    if (el.closest("canvas")) continue
+    const s = getComputedStyle(el)
+    const colors = [
+      s.color,
+      s.backgroundColor,
+      el instanceof SVGElement ? s.fill : "",
+      el instanceof SVGElement ? s.stroke : "",
+    ]
+    const own =
+      el.matches("svg *, svg") ||
+      ownText(el) !== "" ||
+      (parseColor(s.backgroundColor)?.[3] ?? 0) > 0
+    if (!own) continue
+    for (const css of colors) {
+      const c = css ? parseColor(css) : null
+      if (!c || c[3] < 0.3 || chroma(c) < 0.18) continue
+      if (css === s.color && !el.matches("svg, svg *") && ownText(el) === "") continue
+      // The token the markup names (text-fixture, var(--fail)) decides; two tokens can share a
+      // hue (fixture green and pass green), so the colour alone is a fallback.
+      const named = declaredTokens(el).find((t) => convention.has(t) || status.has(t))
+      const token =
+        named ?? nearestToken(c, status) ?? nearestToken(c, convention) ?? `unknown ${css}`
+      if (CONVENTION_TOKENS.includes(token)) continue
+      const card = el.closest(CARD) ?? root
+      const seen = cards.get(card) ?? new Map<string, Element>()
+      if (!seen.has(token)) seen.set(token, el)
+      cards.set(card, seen)
+    }
+  }
+  for (const [card, seen] of cards) {
+    for (const [token, el] of seen)
+      if (token !== "fail")
+        add("one-accent-only-fail", el, el.textContent?.trim().slice(0, 40) ?? "", token)
+    if (seen.size > 1)
+      add(
+        "one-accent-only-fail",
+        card,
+        [...seen.keys()].join(", "),
+        `${seen.size} accents in one card`,
+      )
+  }
+
+  // Numbers in one list (siblings, or one table column) share a precision.
+  // Keyed by the element itself (a table plus column, or a parent), never by a path string: two
+  // tables with the same path are still two lists.
+  const columns = new Map<Element, Map<number, Element[]>>()
+  const siblings = new Map<Element, Element[]>()
+  for (const el of texts) {
+    if (decimalsOf(ownText(el)) === null || !el.parentElement) continue
+    const cell = el.closest("td")
+    const table = cell?.closest("table")
+    const sheet = (t: Element) =>
+      isPropertySheet(
+        [...t.querySelectorAll("tbody tr")].map((tr) =>
+          [...tr.children].map((c) => c.textContent?.trim() ?? ""),
+        ),
+      )
+    if (cell && table && cell.parentElement) {
+      if (sheet(table)) continue
+      const col = [...cell.parentElement.children].indexOf(cell)
+      const byCol = columns.get(table) ?? new Map<number, Element[]>()
+      byCol.set(col, [...(byCol.get(col) ?? []), el])
+      columns.set(table, byCol)
+    } else if (!el.closest("th")) {
+      siblings.set(el.parentElement, [...(siblings.get(el.parentElement) ?? []), el])
+    }
+  }
+  const groups = [...siblings.values(), ...[...columns.values()].flatMap((m) => [...m.values()])]
+  for (const els of groups) {
+    if (els.length < 3) continue
+    const decimals = new Set(els.map((e) => decimalsOf(ownText(e))))
+    if (decimals.size > 1) {
+      const first = els[0] as Element
+      add(
+        "consistent-precision",
+        first.parentElement ?? first,
+        els.map((e) => ownText(e)).join(", "),
+      )
+    }
+  }
+
+  // Words that must be read whole (the running stage) are never ellipsized or clipped.
+  for (const el of root.querySelectorAll("[data-never-truncate]")) {
+    const r = el.getBoundingClientRect()
+    let clipped = el.scrollWidth > el.clientWidth + 1
+    for (let a = el.parentElement; a && !clipped; a = a.parentElement) {
+      if (getComputedStyle(a).overflowX === "visible") continue
+      const ra = a.getBoundingClientRect()
+      clipped = r.left < ra.left - 1 || r.right > ra.right + 1
+    }
+    if (clipped) add("never-truncated", el, el.textContent?.trim() ?? "")
+  }
+
+  return out
+}

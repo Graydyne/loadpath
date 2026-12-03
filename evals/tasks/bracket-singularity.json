@@ -1,0 +1,32 @@
+{
+  "id": "bracket-singularity",
+  "scenario": "1",
+  "fixture": "l-bracket.step",
+  "prompt": "I fixed l-bracket.step (steel A36) rigidly by the two base holes and put 2 kN down on the top face of the upright. My last tool showed a huge stress right at the edge of the holes that got bigger every time I refined the mesh. Set it up in Loadpath, run it and explain what that stress is and whether I should trust it.",
+  "checks": [
+    {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": "force",
+      "newtons": 2000,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.top"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "answer",
+      "mentions": ["singular", "support|fastener|bolt"]
+    }
+  ]
+}

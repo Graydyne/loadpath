@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest"
+import type { SuggestedFix } from "@loadpath/contracts"
+import { fixLabel } from "../src/lib/suggested-fix"
+
+// The server attaches a SuggestedFix (a setup command) to checks, singular spots and the verdict.
+// People see it as one verb phrase; they never see the command or its JSON.
+
+/** One fix per command id: adding a command to the union fails here until it has a label. */
+const ONE_OF_EACH = {
+  "geometry.import": { cmd: "geometry.import", path: "l-bracket.step" },
+  "study.new": { cmd: "study.new" },
+  "selection.name": { cmd: "selection.name", name: "holes.mount", target: "f3" },
+  "selection.remove": { cmd: "selection.remove", name: "holes.mount" },
+  "material.assign": { cmd: "material.assign", material: "al-6061-t6" },
+  "support.add": { cmd: "support.add", kind: "fixed", target: "holes.mount[*]" },
+  "load.add": {
+    cmd: "load.add",
+    kind: "force",
+    target: "face.top",
+    value: "500 N",
+    direction: "-Z",
+  },
+  "mesh.set": { cmd: "mesh.set", size: "fine" },
+  "mesh.refine": { cmd: "mesh.refine", target: "f12", size: "0.5 mm" },
+  "study.set": { cmd: "study.set", targetSafetyFactor: 2 },
+  "item.update": { cmd: "item.update", id: "load-1", patch: { value: "750 N" } },
+  "item.remove": { cmd: "item.remove", id: "load-1" },
+  "item.suppress": { cmd: "item.suppress", id: "load-1", suppressed: true },
+} as const satisfies { readonly [K in SuggestedFix["cmd"]]: SuggestedFix & { cmd: K } }
+
+describe("fixLabel", () => {
+  it.each(Object.entries(ONE_OF_EACH))("names %s as a plain verb phrase", (_id, fix) => {
+    const label = fixLabel(fix as SuggestedFix)
+    expect(label).toMatch(/^[A-Z][a-z]+ [a-z]/)
+    expect(label).not.toMatch(/[{}":]|\b[a-z]+\.[a-z]+\b/)
+    expect(label.length).toBeLessThanOrEqual(24)
+  })
+
+  it("says what the fix does where the command alone does not", () => {
+    expect(fixLabel({ cmd: "mesh.set", size: "fine" })).toBe("Use a finer mesh")
+    expect(fixLabel({ cmd: "mesh.set", size: "coarse" })).toBe("Use a coarser mesh")
+    expect(fixLabel({ cmd: "mesh.refine", target: "f12", size: "0.5 mm" })).toBe("Refine here")
+    expect(fixLabel({ cmd: "study.set", targetSafetyFactor: 2 })).toBe("Set a target")
+  })
+})

@@ -1,0 +1,261 @@
+{
+  "schema_version": 1,
+  "required_hints": ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"],
+  "tools": [
+    {
+      "name": "commands_describe",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Returns command schemas and examples from the built-in catalog; nothing is changed.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The catalog is fixed for a server version, so the same name gives the same answer.",
+        "openWorldHint": "Reads only the catalog compiled into the server; no network or outside system."
+      }
+    },
+    {
+      "name": "geometry_import",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Loads a STEP file into the study, replacing its geometry.",
+        "destructiveHint": "Can replace the open geometry; supports and loads re-match and may be lost.",
+        "idempotentHint": "Each import is a new history entry and re-matches every target, so repeating it is not a no-op.",
+        "openWorldHint": "Reads a local file and runs the local Gmsh helper; no network."
+      }
+    },
+    {
+      "name": "geometry_query",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Resolves a selector against the loaded geometry and lists the matches; the study is unchanged.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The same selector on the same geometry gives the same matches.",
+        "openWorldHint": "Reads the in-memory study only."
+      }
+    },
+    {
+      "name": "history_undo",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Reverts (or with redo replays) study changes.",
+        "destructiveHint": "Moves through the local, recorded history; redo restores what undo reverted.",
+        "idempotentHint": "Each call moves one more step through history, so repeating it undoes more.",
+        "openWorldHint": "Acts on the in-memory study history only."
+      }
+    },
+    {
+      "name": "report_export",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Writes an HTML report file.",
+        "destructiveHint": "Overwrites an existing file at the given path.",
+        "idempotentHint": "Exporting the same run to the same path again writes the same report.",
+        "openWorldHint": "Writes a local file only."
+      }
+    },
+    {
+      "name": "results_probe",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Reads result values at points of the last run.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The same points on the same results give the same values.",
+        "openWorldHint": "Reads the in-memory results only."
+      }
+    },
+    {
+      "name": "results_render",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Draws a picture of the setup, mesh or results and returns it inline; nothing is saved or changed.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The same view of the same study renders the same image.",
+        "openWorldHint": "Renders in process from the in-memory study."
+      }
+    },
+    {
+      "name": "results_summary",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Returns (or waits for) the verdict, quality checks and peaks of the last run.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The same results give the same summary.",
+        "openWorldHint": "Reads the in-memory results only."
+      }
+    },
+    {
+      "name": "skill_reference",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Returns the bundled playbook text.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The playbook is fixed for a server version.",
+        "openWorldHint": "Reads a file shipped with the server."
+      }
+    },
+    {
+      "name": "study_apply",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Applies setup commands (sets, material, supports, loads, mesh, criteria) to the study.",
+        "destructiveHint": "Local edits recorded in history; history_undo reverts the whole call, so nothing is lost for good.",
+        "idempotentHint": "Adding the same load twice creates two loads, so repeating a call changes the study again.",
+        "openWorldHint": "Edits the in-memory study only."
+      }
+    },
+    {
+      "name": "study_cancel",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Stops the mesher and solver of the run or sweep in progress.",
+        "destructiveHint": "The setup and the last results stay; only unfinished computation is dropped and can be rerun.",
+        "idempotentHint": "Once nothing is running, calling it again changes nothing (it answers NothingToCancel).",
+        "openWorldHint": "Stops local processes it started; no network."
+      }
+    },
+    {
+      "name": "study_check",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Runs pre-solve checks and lists problems; the study is unchanged.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The same study gives the same problems.",
+        "openWorldHint": "Reads the in-memory study only."
+      }
+    },
+    {
+      "name": "study_open",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Loads a study file in place of the current study.",
+        "destructiveHint": "Can replace the open study and clear its results; changes made before opening cannot be undone.",
+        "idempotentHint": "Each open reloads geometry and re-matches targets, and the file may have changed in between.",
+        "openWorldHint": "Reads local files only."
+      }
+    },
+    {
+      "name": "study_run",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Meshes and solves, storing new results in the study.",
+        "destructiveHint": "Leaves the setup alone; it only adds results, which a rerun reproduces.",
+        "idempotentHint": "Running an unchanged setup again gives the same results; a call during a run attaches to it.",
+        "openWorldHint": "Runs local Gmsh and CalculiX processes; no network."
+      }
+    },
+    {
+      "name": "study_save",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Writes the study to a *.loadpath.json file.",
+        "destructiveHint": "Overwrites an existing study file at the path.",
+        "idempotentHint": "Saving the same study to the same path writes the same bytes.",
+        "openWorldHint": "Writes a local file only."
+      }
+    },
+    {
+      "name": "study_snapshot",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Describes the current study, items, history and agents.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The same study gives the same description.",
+        "openWorldHint": "Reads the in-memory study only."
+      }
+    },
+    {
+      "name": "study_sweep",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Runs the solver once per value and returns a table.",
+        "destructiveHint": "The study itself is not changed; only sweep results are produced.",
+        "idempotentHint": "The same sweep on the same study gives the same table; a repeat call attaches to a running sweep.",
+        "openWorldHint": "Runs local Gmsh and CalculiX processes; no network."
+      }
+    }
+  ]
+}

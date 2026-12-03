@@ -1,0 +1,59 @@
+import { join } from "node:path"
+import { describe, expect, it } from "vitest"
+import { type LaunchInput, parseLaunch } from "../src/launch.ts"
+
+const fromRepo: LaunchInput = {
+  env: {},
+  argv: ["electron", "."],
+  isPackaged: false,
+  appPath: "/repo/apps/desktop",
+  resourcesPath: "/electron/resources",
+  documentsPath: "/home/me/Documents",
+}
+
+describe("parseLaunch", () => {
+  it("runs the built web app with repo examples and tools from the repo", () => {
+    const launch = parseLaunch(fromRepo)
+    expect(launch).toEqual({
+      ok: true,
+      config: {
+        renderer: { kind: "dist", root: join("/repo", "apps", "web", "dist") },
+        workDir: join("/repo", "examples"),
+        toolBinDir: join("/repo", ".tools", "env", "bin"),
+        screenshot: null,
+      },
+    })
+  })
+
+  it("uses bundled resources, tools and ~/Documents/Loadpath when packaged", () => {
+    const launch = parseLaunch({ ...fromRepo, isPackaged: true })
+    expect(launch).toMatchObject({
+      ok: true,
+      config: {
+        renderer: { kind: "dist", root: join("/electron/resources", "web") },
+        workDir: join("/home/me/Documents", "Loadpath"),
+        toolBinDir: join("/electron/resources", "tools", "bin"),
+      },
+    })
+  })
+
+  it("loads the Vite dev server with --dev or LOADPATH_WEB_URL", () => {
+    const dev = parseLaunch({ ...fromRepo, argv: ["electron", ".", "--dev"] })
+    expect(dev.ok && dev.config.renderer).toEqual({
+      kind: "dev",
+      url: new URL("http://127.0.0.1:5178/"),
+    })
+    const custom = parseLaunch({ ...fromRepo, env: { LOADPATH_WEB_URL: "http://localhost:3000" } })
+    expect(custom.ok && custom.config.renderer).toEqual({
+      kind: "dev",
+      url: new URL("http://localhost:3000/"),
+    })
+  })
+
+  it("rejects a dev URL that is not http(s)", () => {
+    expect(parseLaunch({ ...fromRepo, env: { LOADPATH_WEB_URL: "file:///etc" } })).toEqual({
+      ok: false,
+      error: 'LOADPATH_WEB_URL must be an http(s) URL, got "file:///etc".',
+    })
+  })
+})

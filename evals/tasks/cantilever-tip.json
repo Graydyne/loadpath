@@ -1,0 +1,32 @@
+{
+  "id": "cantilever-tip",
+  "scenario": "textbook",
+  "fixture": "cantilever.step",
+  "prompt": "cantilever.step is a 100 mm steel (A36) bar, clamped at its x = 0 end. 100 N pushes down (-Z) on the free end face. How far does the tip deflect, and is the stress OK?",
+  "checks": [
+    {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
+      "kind": "support",
+      "type": "fixed",
+      "covers": ["face.-X"]
+    },
+    {
+      "kind": "load",
+      "type": "force",
+      "newtons": 100,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.+X"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "answer",
+      "mentions": ["0\\.\\d+\\s?mm"]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "thick-sphere",
+  "tier": 1,
+  "status": "supported",
+  "title": "Thick-walled sphere under internal pressure",
+  "summary": "One eighth of a steel sphere, inner radius 50 mm, outer radius 100 mm, 100 MPa inside. Three symmetry planes slide. Probes sit on the vertices where the spheres meet the x axis, which are mesh nodes.",
+  "meshSizes": ["10 mm", "5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "part.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Symmetry z = 0"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": { "query": { "kind": "sphere", "radius": "50 mm" } },
+      "value": "100 MPa",
+      "name": "Internal pressure"
+    }
+  ],
+  "checks": [
+    {
+      "id": "hoop-stress-inner",
+      "quantity": "Hoop stress at the inner surface (MPa)",
+      "at": [50, 0, 0],
+      "field": "principalMax",
+      "reference": {
+        "formula": "thickSphereHoopStress",
+        "args": { "p": 100, "ri": 50, "ro": 100, "r": 50 }
+      }
+    },
+    {
+      "id": "hoop-stress-outer",
+      "quantity": "Hoop stress at the outer surface (MPa)",
+      "at": [100, 0, 0],
+      "field": "principalMax",
+      "reference": {
+        "formula": "thickSphereHoopStress",
+        "args": { "p": 100, "ri": 50, "ro": 100, "r": 100 }
+      }
+    },
+    {
+      "id": "radial-displacement-inner",
+      "quantity": "Radial displacement of the inner surface (mm)",
+      "at": [50, 0, 0],
+      "field": { "displacement": [1, 0, 0] },
+      "reference": {
+        "formula": "thickSphereRadialDisplacement",
+        "args": { "p": 100, "ri": 50, "ro": 100, "r": 50, "E": 210000, "nu": 0.3 }
+      }
+    }
+  ],
+  "crossCheck": {
+    "material": { "E": 210000, "nu": 0.3, "density": 7.85e-9 },
+    "boundaries": [
+      { "plane": { "axis": "x", "value": 0 }, "dofs": [1] },
+      { "plane": { "axis": "y", "value": 0 }, "dofs": [2] },
+      { "plane": { "axis": "z", "value": 0 }, "dofs": [3] }
+    ],
+    "loads": [{ "pressure": 100, "on": { "sphere": { "centre": [0, 0, 0], "radius": 50 } } }],
+    "points": [
+      { "quantity": "Inner radial displacement", "at": [50, 0, 0], "direction": [1, 0, 0] },
+      { "quantity": "Outer radial displacement", "at": [0, 0, 100], "direction": [0, 0, 1] }
+    ]
+  }
+}

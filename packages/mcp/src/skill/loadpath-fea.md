@@ -1,0 +1,172 @@
+# Loadpath FEA: how to set up, run and report a linear static study
+
+Loadpath answers "does this part hold, by how much, and how sure are we". You describe the part
+(STEP), how it is held (supports), what it carries (loads) and what it must survive (criteria);
+Loadpath meshes, solves with CalculiX and returns a verdict with a quality block.
+
+## The loop
+
+1. `geometry_import {"path": "part.step"}`: read the reply. It lists holes and bosses with
+   diameter, axis and position, and the outermost planar faces (`face.top` is the face with the
+   highest Z, `face.+X` the one furthest along +X, and so on) with their area and centroid.
+2. `geometry_query` to find anything else: `{"target": {"query": {"kind": "plane", "normal":
+"+Z"}}}` lists every upward face with its centroid, so you can pick the one the user means.
+   `{"target": {"query": ">Z[-2]"}}` does the same in CadQuery's selector syntax.
+3. `study_apply` with the whole setup in one call. Name the faces you will reuse first
+   (`selection.name`), then target the name. The reply shows what every target resolved to: check
+   that the faces are the ones the user described before running.
+4. `study_run`. Read the verdict line, then every quality check that is not `pass`.
+5. Report: verdict, the key numbers with units, the quality status and what any warning means.
+   Optionally `results_render` and `report_export`.
+
+## Targets (selectors)
+
+- A name: `"hole1"`, `"face.top"`, `"f12"`, a named set `"holes.mount"`, every member
+  `"holes.mount[*]"`, one member `"holes.mount[0]"`.
+- Face ids: `{"faces": ["f12", "f13"]}`.
+- A query: `{"query": {"kind": "hole", "diameter": "8 mm ± 0.5 mm", "normal": "+Z", "largest": 2}}`.
+  `normal` on holes and bosses means the axis direction. `near: [x, y, z]` with `count: 1` gives
+  the single closest match. Tolerances: `"6.5 mm ± 0.5 mm"`, comparisons `"< 10 mm"`.
+
+- A CadQuery-style selector string as the query: `{"query": ">Z[-2]"}`,
+  `{"query": "%CYLINDER and |Z"}`. Every term looks at the whole part; `and`, `or`, `not` and
+  parentheses combine them.
+  - `>Z` / `<Z`: the faces whose centre is furthest along +Z / -Z (any surface type).
+  - `>Z[n]` / `<Z[n]`: the n-th level of planar faces normal to Z, counted from the bottom for `>`
+    and from the top for `<` (CadQuery's order); `>Z[-2]` is the second level from the top.
+  - `+Z` / `-Z`: planar faces whose outward normal points that way.
+  - `|Z` / `#Z`: planar faces whose normal is parallel / perpendicular to Z; on cylinders and cones
+    the axis is tested, so `%CYLINDER and |Z` is every round face along Z (whole holes come back
+    by name, `hole1`).
+  - `%PLANE`, `%CYLINDER`, `%CONE`, `%SPHERE`, `%TORUS`, `%BSPLINE`, `%OTHER`.
+  - Refused, with the equivalent in the error: `>>Z`/`<<Z`, vector and diagonal directions
+    (`>(1,0,1)`, `|XY`), CadQuery's named views (`top` means `>Y` there), edge types (`%CIRCLE`),
+    `exc` (write `A and not B`), and `not A and B` without parentheses.
+
+`face.top` is the topmost planar face of the whole part, which is not always the face a person
+calls "the top" (on a hook it is the top of the back plate, not the arm). When in doubt, query by
+normal and pick by centroid.
+
+## Units
+
+Every value carries a unit; a bare number is refused. Forces `"500 N"`, `"1.2 kN"`, `"50 lbf"`.
+A mass is accepted where a force is: `"5 kg"` means its weight under standard gravity (49.0 N).
+Pressure `"2 MPa"`, `"50 psi"`. Lengths `"0.5 mm"`, `"0.02 in"`. Moduli `"69 GPa"`. Density
+`"2.7 g/cm^3"`. Gravity `"9.81 m/s^2"`. Coordinates in `near`, `point` and probes are plain mm.
+
+## Supports
+
+- `fixed`: no movement at all. Right for bolted or bonded faces in a first check.
+- `pinned`: a hole that may only rotate about its axis (a pin, or a bolt with clearance).
+- `sliding`: no movement normal to a face (symmetry planes, a part resting on a surface).
+
+A rigid `fixed` support concentrates stress at its edge that a real bolt would not: Loadpath
+flags it as a singularity and leaves it out of the peak. That is expected; say so in the answer.
+
+## Loads
+
+- `force`: a total force spread over the target faces, e.g. a weight resting on a face.
+- `pressure`: normal to the faces, positive into the part (fluid, a clamp spread over a face).
+- `bearing`: a bolt or pin in a hole that pulls or pushes the part. Only the side of the hole
+  facing the load carries it, as with a real pin. Use it whenever a load comes through a bolt or
+  pin, not `force` on the hole, which pulls on the whole bore.
+- `remote`: a force applied at a `point` off the part (a lever arm, a bracket holding a load at
+  a distance), carried to the target faces with its moment.
+- `gravity`: the part's own weight; no target.
+
+Every change after a run makes its results stale; the `study_apply` reply says so. If you try a
+variant and then change the setup back, run again before you report the numbers.
+
+## Reading the result
+
+- The first line is the verdict: PASS, FAIL, REFUSED, or no pass/fail when no criteria are set.
+  Set criteria with `study.set` (`targetSafetyFactor`, `maxDisplacement`) so the verdict answers
+  the user's question.
+- Quality badge: green (all checks pass), amber (something to mention), red (do not trust).
+- Singularity: a stress that keeps rising as the mesh is refined, at a sharp inside corner or the
+  edge of a support or load. Its value is meaningless (it depends on the mesh and the real corner
+  radius), so it is left out of the peak and safety factor. Advise a fillet on a sharp corner, or a
+  pinned support for a bolt edge. Never quote the singular value as the part's stress.
+- Equilibrium: reactions must balance the loads within 0.1%; a failure means the result is wrong.
+- Never give a number without its quality status: "minimum safety factor 5.7 (quality amber: two
+  support-edge singularities excluded)".
+- 3D-printed materials (`pla`, `abs`, `petg`, `nylon-pa12`) use in-plane strength; across layers
+  a print can be about half as strong. Say that the result is optimistic for printed parts.
+
+## Worked example 1: a bracket by hand (scenario 1)
+
+User: "Aluminium 6061 bracket, bolted through the two base holes, 500 N down on the tab. Target a
+safety factor of 2."
+
+```json
+geometry_import {"path": "l-bracket.step"}
+// reply: hole1 and hole3 (diameter 6.5 mm, axis Z) in the base; hole2 (8 mm, axis Y) in the
+// upright; face.top is the top of the upright (300 mm² at z = 30): the tab.
+study_apply {"commands": [
+  {"cmd": "selection.name", "name": "holes.mount", "target": {"query": {"kind": "hole", "normal": "+Z"}}},
+  {"cmd": "material.assign", "material": "al-6061-t6"},
+  {"cmd": "support.add", "kind": "fixed", "target": "holes.mount[*]", "name": "Bolt holes"},
+  {"cmd": "load.add", "kind": "force", "target": "face.top", "value": "500 N", "direction": "-Z", "name": "Tab load"},
+  {"cmd": "study.set", "targetSafetyFactor": 2, "name": "Bracket static"}
+]}
+// reply: set holes.mount = hole1, hole3; support-1 on hole1, hole3; load-1 on face.top; Check: no problems.
+study_run {}
+```
+
+Answer shape: "It holds: minimum safety factor 5.7 against your target of 2 (quality amber).
+Peak trusted stress 49 MPa where the upright meets the base; deflection 0.09 mm. The stress at the
+edges of the bolt holes was left out as a singularity of the rigid support; with real bolts it
+is lower." Use the numbers and regions of your own run. Then offer `report_export`.
+
+## Worked example 2: make it lighter with SolidCraft (scenario 2)
+
+User: "Make this bracket as light as possible with a safety factor of at least 2 and deflection
+under 0.5 mm." Loadpath does not change geometry; SolidCraft does (its own MCP server).
+
+1. Set up and run the study once as in example 1, with
+   `{"cmd": "study.set", "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm"}`.
+2. Loop: in SolidCraft change a parameter (thickness, fillet radius) and export STEP over the
+   same file; then `geometry_import` the same path. Supports and loads re-match to the new faces;
+   read the re-match lines (an AMBIGUOUS or LOST target must be fixed before running).
+   `study_run`, and record mass (volume from the import reply × density), safety factor,
+   deflection and quality per variant.
+3. Stop when the lightest variant that PASSes with a non-red badge is found. Return a table of
+   variants and recommend one, with its quality status.
+
+For a pure load or criteria sweep without geometry changes, `study_sweep` does the loop in one
+call: `{"parameter": {"item": "load-1", "field": "value"}, "values": ["250 N", "500 N", "750 N"]}`.
+
+## Worked example 3: a printed hook described in words (scenario 3)
+
+User: "It holds a 5 kg bag, printed in PLA."
+
+```json
+geometry_import {"path": "hook.step"}
+// reply: hole1 and hole2 (4.5 mm, axis Y): screw holes in the back plate. face.-Y (y = 0) is the
+// back that sits against the wall. face.top is the top of the back plate: NOT where the bag hangs.
+geometry_query {"target": {"query": {"kind": "plane", "normal": "+Z"}}}
+// reply lists the upward faces: the arm top is the large one at z = 6 (720 mm²).
+study_apply {"commands": [
+  {"cmd": "selection.name", "name": "holes.screws", "target": {"query": {"kind": "hole"}}},
+  {"cmd": "selection.name", "name": "arm.top", "target": {"query": {"kind": "plane", "normal": "+Z", "near": [15, 20, 6], "count": 1}}},
+  {"cmd": "material.assign", "material": "pla"},
+  {"cmd": "support.add", "kind": "fixed", "target": "holes.screws[*]", "name": "Screws"},
+  {"cmd": "support.add", "kind": "sliding", "target": "face.-Y", "name": "Wall"},
+  {"cmd": "load.add", "kind": "force", "target": "arm.top", "value": "5 kg", "direction": "-Z", "name": "Bag"},
+  {"cmd": "study.set", "targetSafetyFactor": 2}
+]}
+study_run {}
+```
+
+Answer shape: pass or fail with the safety factor and quality, plus: "PLA is printed in layers and
+is weaker across them, so this result is optimistic; print with the arm along the bed, or keep a
+larger margin." If the user gave no target safety factor, say which one you assumed.
+
+## Errors
+
+Every error has a code, a message and a `Fix:` line. Do what the fix says; it names the field and
+shows a valid example. `study_apply` is all-or-nothing: after a failure the study is unchanged,
+so correct the failing command and send the whole list again.
+
+A reply that starts with `still running:` is not a failure: the job keeps going. Call
+`results_summary` (for a run) or the same `study_sweep` again to wait for it; never start it twice.

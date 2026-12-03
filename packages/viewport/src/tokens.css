@@ -1,0 +1,48 @@
+/* Generated from packages/viewport/src/tokens.ts by scripts/generate-tokens.ts. Do not edit. */
+
+:root,
+[data-theme="dark"] {
+  --vp-top: #1c1c20;
+  --vp-bottom: #0c0c0e;
+  --vp-grid: #222226;
+  --vp-grid-major: #2d2d33;
+  --vp-part: #a6a8ae;
+  --vp-edge: #07070a;
+  --vp-mesh: #1b1b1f;
+  --vp-hover: #ffffff;
+  --vp-selected: #4c8dff;
+  --vp-preview: #9cc4ff;
+  --vp-above: #6b6b74;
+  --vp-cube: #26262b;
+  --vp-cube-ink: #e4e4e7;
+  --vp-cube-line: #45454d;
+  --vp-axis-x: #e5484d;
+  --vp-axis-y: #30a46c;
+  --vp-axis-z: #3e8cf0;
+  --fixture: #3ecf8e;
+  --load: #d65bf0;
+  --fail: #ff6b6b;
+}
+
+[data-theme="light"] {
+  --vp-top: #f4f4f6;
+  --vp-bottom: #d6d8de;
+  --vp-grid: #c9ccd3;
+  --vp-grid-major: #b1b5be;
+  --vp-part: #b9bcc3;
+  --vp-edge: #18181b;
+  --vp-mesh: #3a3c44;
+  --vp-hover: #ffffff;
+  --vp-selected: #2678da;
+  --vp-preview: #4c8dff;
+  --vp-above: #8d9099;
+  --vp-cube: #c4c7cf;
+  --vp-cube-ink: #0b0b0d;
+  --vp-cube-line: #3f3f46;
+  --vp-axis-x: #e5484d;
+  --vp-axis-y: #30a46c;
+  --vp-axis-z: #3e8cf0;
+  --fixture: #13a26a;
+  --load: #b23fd0;
+  --fail: #c42b2b;
+}

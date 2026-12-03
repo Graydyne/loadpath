@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "loadpath",
+  "displayName": "Loadpath",
+  "version": "0.1.0",
+  "description": "Structural analysis (linear static FEA) through MCP: import a STEP part, set up supports, loads and a material, run it, and report whether it holds with a safety factor and a quality check.",
+  "author": {
+    "name": "Loadpath"
+  },
+  "keywords": ["loadpath", "fea", "structural-analysis", "step", "calculix", "mcp"],
+  "skills": ["./loadpath-fea"]
+}

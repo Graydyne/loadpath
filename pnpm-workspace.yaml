@@ -1,0 +1,11 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "benchmarks"
+  - "evals"
+  - "packaging"
+
+allowBuilds:
+  electron: true
+  electron-winstaller: false
+  esbuild: true

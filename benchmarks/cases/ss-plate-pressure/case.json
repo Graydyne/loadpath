@@ -1,0 +1,74 @@
+{
+  "id": "ss-plate-pressure",
+  "tier": 1,
+  "status": "supported",
+  "title": "Simply supported square plate under uniform pressure",
+  "summary": "Quarter of a steel plate, span 200 mm, 5 mm thick (a/h = 40, where Kirchhoff theory is within about 0.4 % of shear-deformable theory), 0.1 MPa on the span. Each edge rests on a frictionless hinge line on the mid-plane: a 2 mm hole along the edge, pinned. A pin holds the hinge line in place but lets the plate rotate about it, which is the simple support of plate theory; a face strip held flat would add rotational stiffness. Two symmetry planes slide. Centre deflection and bottom-fibre stress against the Navier solution.",
+  "meshSizes": ["2.5 mm", "1.67 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "part.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "pinned",
+      "target": { "query": { "kind": "hole", "normal": "+Y" } },
+      "name": "Hinge at x = 100"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "pinned",
+      "target": { "query": { "kind": "hole", "normal": "+X" } },
+      "name": "Hinge at y = 100"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": { "query": { "kind": "plane", "normal": "+Z", "largest": 1 } },
+      "value": "0.1 MPa",
+      "name": "Uniform pressure"
+    },
+    {
+      "cmd": "mesh.refine",
+      "target": { "query": { "kind": "hole" } },
+      "size": "0.6 mm",
+      "name": "Hinge lines"
+    }
+  ],
+  "checks": [
+    {
+      "id": "centre-deflection",
+      "quantity": "Centre deflection, mid-plane (mm, downwards)",
+      "at": [0, 0, 2.5],
+      "field": { "displacement": [0, 0, -1] },
+      "reference": {
+        "formula": "ssPlateCentreDeflection",
+        "args": { "q": 0.1, "a": 200, "h": 5, "E": 210000, "nu": 0.3 }
+      }
+    },
+    {
+      "id": "centre-stress",
+      "quantity": "Centre bending stress, bottom fibre (MPa)",
+      "at": [0, 0, 0],
+      "field": "principalMax",
+      "reference": {
+        "formula": "ssPlateCentreStress",
+        "args": { "q": 0.1, "a": 200, "h": 5, "nu": 0.3 }
+      }
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "id": "lame-cylinder",
+  "tier": 1,
+  "status": "supported",
+  "title": "Thick-walled cylinder under internal pressure (Lamé)",
+  "summary": "Quarter of an open-ended steel cylinder, bore radius 50 mm, outer radius 100 mm, 20 mm long, 100 MPa in the bore. Symmetry planes and the bottom face slide; the top is free, so the axial stress is zero and the Lamé solution is exact. Probes sit on the straight edges where the bore and outer surface meet the y = 0 plane.",
+  "meshSizes": ["8 mm", "4 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/thick-cylinder.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Bottom"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": { "query": { "kind": "cylinder", "radius": "50 mm" } },
+      "value": "100 MPa",
+      "name": "Bore pressure"
+    }
+  ],
+  "checks": [
+    {
+      "id": "hoop-stress-bore",
+      "quantity": "Hoop stress at the bore (MPa)",
+      "at": [50, 0, 10],
+      "field": "principalMax",
+      "reference": {
+        "formula": "lameHoopStress",
+        "args": { "p": 100, "ri": 50, "ro": 100, "r": 50 }
+      }
+    },
+    {
+      "id": "hoop-stress-outer",
+      "quantity": "Hoop stress at the outer surface (MPa)",
+      "at": [100, 0, 10],
+      "field": "principalMax",
+      "reference": {
+        "formula": "lameHoopStress",
+        "args": { "p": 100, "ri": 50, "ro": 100, "r": 100 }
+      }
+    },
+    {
+      "id": "radial-displacement-bore",
+      "quantity": "Radial displacement of the bore (mm)",
+      "at": [50, 0, 10],
+      "field": { "displacement": [1, 0, 0] },
+      "reference": {
+        "formula": "lameRadialDisplacement",
+        "args": { "p": 100, "ri": 50, "ro": 100, "r": 50, "E": 210000, "nu": 0.3 }
+      }
+    }
+  ],
+  "crossCheck": {
+    "material": { "E": 210000, "nu": 0.3, "density": 7.85e-9 },
+    "boundaries": [
+      { "plane": { "axis": "x", "value": 0 }, "dofs": [1] },
+      { "plane": { "axis": "y", "value": 0 }, "dofs": [2] },
+      { "plane": { "axis": "z", "value": 0 }, "dofs": [3] }
+    ],
+    "loads": [
+      {
+        "pressure": 100,
+        "on": { "cylinder": { "origin": [0, 0, 0], "direction": [0, 0, 1], "radius": 50 } }
+      }
+    ],
+    "points": [
+      { "quantity": "Bore radial displacement", "at": [50, 0, 10], "direction": [1, 0, 0] },
+      { "quantity": "Outer radial displacement", "at": [0, 100, 10], "direction": [0, 1, 0] }
+    ]
+  }
+}

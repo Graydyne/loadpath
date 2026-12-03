@@ -1,0 +1,48 @@
+{
+  "id": "ccx-beam-tension",
+  "tier": 3,
+  "status": "supported",
+  "title": "CalculiX test beam under end tension",
+  "summary": "The cantilever of CalculiX's own beamd and beamd3 test decks, rebuilt as STEP and set up through Loadpath commands: steel beam 1 x 1 x 8 mm, root face fixed, 1 MPa tension on the tip face. End elongation against the decks' reference results (C3D20R, 2 x 2 x 8 elements; beamd loads element faces, beamd3 a named surface), within the cross-check tolerance.",
+  "meshSizes": ["0.25 mm", "0.17 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "part.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": { "query": { "kind": "plane", "normal": "+Z" } },
+      "value": "-1 MPa",
+      "name": "End tension"
+    }
+  ],
+  "checks": [
+    {
+      "id": "elongation-beamd",
+      "quantity": "End elongation against beamd (mm)",
+      "at": [0.5, 0.5, 8],
+      "field": { "displacement": [0, 0, 1] },
+      "reference": {
+        "calculix": { "deck": "beamd", "plane": { "axis": "z", "value": 8 }, "component": 3 }
+      }
+    },
+    {
+      "id": "elongation-beamd3",
+      "quantity": "End elongation against beamd3 (mm)",
+      "at": [0.5, 0.5, 8],
+      "field": { "displacement": [0, 0, 1] },
+      "reference": {
+        "calculix": { "deck": "beamd3", "plane": { "axis": "z", "value": 8 }, "component": 3 }
+      }
+    }
+  ]
+}

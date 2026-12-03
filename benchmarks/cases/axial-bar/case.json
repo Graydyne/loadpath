@@ -1,0 +1,60 @@
+{
+  "id": "axial-bar",
+  "tier": 1,
+  "status": "supported",
+  "title": "Bar in axial tension",
+  "summary": "Steel bar 100 x 10 x 10 mm pulled with 10 kN spread over its end face. The root and two side faces slide (normal displacement zero), which holds the bar without restraining its Poisson contraction, so the stress is uniform and PL/AE is exact.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Side y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Side z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X" } },
+      "value": "10 kN",
+      "direction": "+X",
+      "name": "Pull"
+    }
+  ],
+  "checks": [
+    {
+      "id": "elongation",
+      "quantity": "End displacement (mm)",
+      "at": [100, 0, 0],
+      "field": { "displacement": [1, 0, 0] },
+      "reference": {
+        "formula": "axialBarElongation",
+        "args": { "F": 10000, "L": 100, "A": 100, "E": 210000 }
+      }
+    },
+    {
+      "id": "axial-stress",
+      "quantity": "Axial stress at mid-length (MPa)",
+      "at": [50, 0, 0],
+      "field": "principalMax",
+      "reference": { "formula": "axialBarStress", "args": { "F": 10000, "A": 100 } }
+    }
+  ]
+}

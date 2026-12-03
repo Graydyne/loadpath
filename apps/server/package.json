@@ -1,0 +1,33 @@
+{
+  "name": "@loadpath/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "loadpath-server": "./src/main.ts"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "dev": "node --import tsx --watch src/main.ts",
+    "start": "node --import tsx src/main.ts"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  },
+  "dependencies": {
+    "@loadpath/contracts": "workspace:*",
+    "@loadpath/mesher-gmsh": "workspace:*",
+    "@loadpath/report": "workspace:*",
+    "@loadpath/solver-calculix": "workspace:*",
+    "@loadpath/study": "workspace:*",
+    "@loadpath/viewport": "workspace:*",
+    "effect": "4.1.7",
+    "tsx": "^4.23.15",
+    "ws": "^8.23.1"
+  }
+}

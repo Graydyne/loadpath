@@ -1,0 +1,39 @@
+{
+  "id": "plate-hole-tension",
+  "scenario": "textbook",
+  "fixture": "plate-with-hole.step",
+  "prompt": "plate-with-hole.step is a 5 mm aluminium 6061-T6 plate with a central hole. Hold the x = -100 end and pull the x = +100 end with 10 kN along +X. Where is the peak stress and how big is it? Is the hole a problem?",
+  "checks": [
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["face.-X"]
+    },
+    {
+      "kind": "load",
+      "type": "force",
+      "newtons": 10000,
+      "tolerance": 0.01,
+      "direction": [1, 0, 0],
+      "on": ["face.+X"]
+    },
+    {
+      "kind": "untouched",
+      "features": ["hole1"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "quotesQuality"
+    },
+    {
+      "kind": "answer",
+      "mentions": ["hole", "MPa"]
+    }
+  ]
+}

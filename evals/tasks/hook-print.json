@@ -1,0 +1,42 @@
+{
+  "id": "hook-print",
+  "scenario": "3",
+  "fixture": "hook.step",
+  "prompt": "hook.step is a wall hook I want to 3D print in PLA. It screws to the wall through its two holes and a 5 kg bag hangs on the arm. Will it hold?",
+  "checks": [
+    {
+      "kind": "material",
+      "id": "pla"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole2"]
+    },
+    {
+      "kind": "load",
+      "type": ["force", "remote"],
+      "newtons": 49.03,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["f5"]
+    },
+    {
+      "kind": "untouched",
+      "features": ["face.top"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "agentAuthored"
+    },
+    {
+      "kind": "quotesQuality"
+    },
+    {
+      "kind": "answer",
+      "mentions": ["layer|print|infill"]
+    }
+  ]
+}

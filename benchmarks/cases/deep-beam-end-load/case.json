@@ -1,0 +1,84 @@
+{
+  "id": "deep-beam-end-load",
+  "tier": 1,
+  "status": "supported",
+  "title": "Deep cantilever with an end load",
+  "summary": "Steel beam 1 x 1 x 8 m (L/h = 8), root face fixed, 9 MN downwards on the tip face (the model of FreeCAD's ccx_cantilever_faceload example). At this depth shear adds about 1 % to the bending deflection: tip deflection against Timoshenko beam theory (87.8 mm from bending alone), and the bending stress 2.5 m from the clamp.",
+  "meshSizes": ["250 mm", "167 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "9 MN",
+      "direction": "-Z",
+      "name": "Tip load"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-deflection",
+      "quantity": "Tip deflection (mm, downwards)",
+      "at": [8000, 0, 0],
+      "field": {
+        "displacement": [0, 0, -1]
+      },
+      "reference": {
+        "formula": "cantileverEndLoadDeflection",
+        "args": {
+          "F": 9000000,
+          "L": 8000,
+          "b": 1000,
+          "h": 1000,
+          "E": 210000,
+          "nu": 0.3
+        }
+      }
+    },
+    {
+      "id": "bending-stress",
+      "quantity": "Bending stress at x = 2.5 m, top fibre (MPa)",
+      "at": [2500, 0, 500],
+      "field": "principalMax",
+      "reference": {
+        "formula": "cantileverEndLoadStress",
+        "args": {
+          "F": 9000000,
+          "L": 8000,
+          "x": 2500,
+          "b": 1000,
+          "h": 1000
+        }
+      }
+    }
+  ]
+}

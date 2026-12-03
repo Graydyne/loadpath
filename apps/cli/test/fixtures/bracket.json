@@ -1,0 +1,26 @@
+[
+  { "cmd": "geometry.import", "path": "../../../../examples/l-bracket.step" },
+  {
+    "cmd": "selection.name",
+    "name": "holes.mount",
+    "target": { "query": { "kind": "hole", "normal": "+Z" } }
+  },
+  { "cmd": "material.assign", "material": "al-6061-t6" },
+  { "cmd": "support.add", "kind": "fixed", "target": "holes.mount[*]", "name": "Bolt holes" },
+  {
+    "cmd": "load.add",
+    "kind": "force",
+    "target": "face.top",
+    "value": "500 N",
+    "direction": "-Z",
+    "name": "Tab load"
+  },
+  {
+    "cmd": "study.set",
+    "targetSafetyFactor": 2,
+    "maxDisplacement": "0.5 mm",
+    "name": "Bracket static"
+  },
+  { "cmd": "mesh.set", "size": "4 mm" },
+  { "cmd": "study.run" }
+]

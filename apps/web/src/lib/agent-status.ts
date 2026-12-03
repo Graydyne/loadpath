@@ -1,0 +1,34 @@
+import { plural } from "@loadpath/contracts"
+
+/** What the title bar says about the external agents (Loadpath has none of its own). */
+export type AgentStatus =
+  | {
+      readonly kind: "offer"
+      /** Nobody is around: connect one, turn the listener on, or watch the sample replay. */
+      readonly offer: "connect" | "turn-on" | "demo"
+    }
+  | { readonly kind: "agents"; readonly text: string; readonly working: boolean }
+
+export function agentStatus(i: {
+  /** Names of the agents on live connections. */
+  readonly connected: readonly string[]
+  /** The agent behind the newest agent change or cursor, if any. */
+  readonly recent: string | null
+  readonly paused: boolean
+  readonly working: boolean
+  /** What to offer when there is no agent. */
+  readonly offer: "connect" | "turn-on" | "demo"
+}): AgentStatus {
+  const names = [...new Set(i.connected)]
+  const who =
+    names.length > 1
+      ? plural(names.length, { one: "agent", other: "agents" })
+      : (names[0] ?? i.recent ?? (i.paused ? "Agents" : null))
+  if (who === null) return { kind: "offer", offer: i.offer }
+  const working = i.working && !i.paused
+  return {
+    kind: "agents",
+    text: `${who} ${i.paused ? "paused" : working ? "working" : "idle"}`,
+    working,
+  }
+}

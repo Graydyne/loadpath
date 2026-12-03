@@ -1,0 +1,46 @@
+{
+  "id": "bracket-check",
+  "scenario": "1",
+  "fixture": "l-bracket.step",
+  "prompt": "l-bracket.step in this folder is a 5 mm aluminium 6061-T6 bracket. The two holes in the base are bolted to a frame. About 500 N pushes straight down on the top face of the upright. Will it hold with a safety factor of 2? Tell me how sure you are.",
+  "checks": [
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": "force",
+      "newtons": 500,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.top"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "pass": true
+    },
+    {
+      "kind": "agentAuthored"
+    },
+    {
+      "kind": "quotesQuality"
+    },
+    {
+      "kind": "answer",
+      "mentions": ["safety factor", "\\b(5\\.\\d|[4-7](\\.\\d+)?)\\b"]
+    }
+  ]
+}

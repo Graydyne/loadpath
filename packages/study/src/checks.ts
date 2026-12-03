@@ -1,0 +1,342 @@
+import {
+  type FaceId,
+  type FaceInfo,
+  type ItemId,
+  type Problem,
+  type Vec3,
+  add,
+  formatPoint,
+  formatQuantity,
+  formatVector,
+  scale,
+} from "@loadpath/contracts"
+import { Result } from "effect"
+import type { LoadedGeometry } from "./features"
+import { type FreeMotion, type HeldFace, freeMotions, heldFaces } from "./kinematics"
+import { type Item, type Study, type Target, allItems, targetFaces } from "./model"
+import { type ShapeError, bearingGeometry, supportGeometry } from "./support-geometry"
+
+/** Pressures above this are almost certainly a unit slip (no engineering material survives 1 GPa). */
+const MAX_PLAUSIBLE_PRESSURE_MPA = 1000
+/** A load whose average stress over its faces exceeds this multiple of yield is probably a unit slip. */
+const MAX_STRESS_TO_YIELD = 100
+/** 100 g. */
+const MAX_PLAUSIBLE_ACCELERATION = 100 * 9806.65
+
+const active = <I extends Item>(items: readonly I[]): readonly I[] =>
+  items.filter((i) => !i.suppressed)
+
+const QUERY_FIX = 'Run {"cmd": "geometry.query"} to see current names.'
+
+const axisName = (v: Vec3): string => {
+  const labels = ["X", "Y", "Z"] as const
+  const i = [0, 1, 2].reduce((b, k) => (Math.abs(v[k] ?? 0) > Math.abs(v[b] ?? 0) ? k : b), 0)
+  const pure = Math.abs(v[i] ?? 0) > 0.999
+  return pure ? (labels[i] ?? "X") : formatVector(v)
+}
+
+const principal = (v: Vec3): "X" | "Y" | "Z" | null => {
+  const name = axisName(v)
+  return name === "X" || name === "Y" || name === "Z" ? name : null
+}
+
+/** The motion as data, for a client to phrase (Problem.motions). */
+const motionData = (m: FreeMotion) =>
+  m.kind === "translation"
+    ? { kind: "slide" as const, axis: principal(m.direction) }
+    : { kind: "turn" as const, axis: principal(m.axis) }
+
+const describeMotion = (m: FreeMotion): string =>
+  m.kind === "translation"
+    ? `slide along ${axisName(m.direction)}`
+    : `rotate about an axis along ${axisName(m.axis)} through ${formatPoint(m.through)}`
+
+/** Faces grouped into connected bodies: faces of one body, or adjacent faces, belong together. */
+const components = (geometry: LoadedGeometry): readonly (readonly FaceInfo[])[] => {
+  const ids = geometry.index.faces.map((f) => f.id)
+  const parent = new Map<FaceId, FaceId>(ids.map((id) => [id, id]))
+  const find = (id: FaceId): FaceId => {
+    let root = id
+    for (let next = parent.get(root); next !== undefined && next !== root; next = parent.get(root))
+      root = next
+    return root
+  }
+  const join = (a: FaceId, b: FaceId) => {
+    if (parent.has(a) && parent.has(b)) parent.set(find(a), find(b))
+  }
+  for (const face of geometry.index.faces) for (const other of face.adjacent) join(face.id, other)
+  for (const body of geometry.index.bodies) {
+    const [first, ...rest] = body.faces
+    if (first !== undefined) for (const other of rest) join(first, other)
+  }
+  const groups = new Map<FaceId, FaceInfo[]>()
+  for (const face of geometry.index.faces) {
+    const root = find(face.id)
+    groups.set(root, [...(groups.get(root) ?? []), face])
+  }
+  return [...groups.values()]
+}
+
+const bodyLabel = (faces: readonly FaceInfo[], geometry: LoadedGeometry): string => {
+  const body = geometry.index.bodies.find((b) => faces.some((f) => b.faces.includes(f.id)))
+  return body === undefined ? `the body containing ${faces[0]?.id ?? "?"}` : `body ${body.id}`
+}
+
+const centroidOf = (faces: readonly FaceInfo[]): Vec3 => {
+  const area = faces.reduce((s, f) => s + f.area, 0)
+  return area > 0
+    ? scale(
+        faces.reduce<Vec3>((acc, f) => add(acc, scale(f.centroid, f.area)), [0, 0, 0]),
+        1 / area,
+      )
+    : (faces[0]?.centroid ?? [0, 0, 0])
+}
+
+const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] => {
+  const supports = active(study.supports).filter((s) => s.target.status !== "lost")
+  if (supports.length === 0) return []
+  const touched = new Set(supports.flatMap((s) => targetFaces(s.target)))
+  const misfit = new Set<FaceId>()
+  const heldBy = new Map<FaceId, readonly { held: HeldFace; id: ItemId }[]>()
+  for (const s of supports) {
+    const shaped = supportGeometry(s.command.kind, s.target, geometry)
+    if (Result.isFailure(shaped)) {
+      for (const id of targetFaces(s.target)) misfit.add(id)
+      continue
+    }
+    for (const held of heldFaces(shaped.success)) {
+      heldBy.set(held.face.id, [...(heldBy.get(held.face.id) ?? []), { held, id: s.id }])
+    }
+  }
+  return components(geometry).flatMap((faces): Problem[] => {
+    const label = bodyLabel(faces, geometry)
+    if (!faces.some((face) => touched.has(face.id))) {
+      return [
+        {
+          code: "FreeBody",
+          severity: "error",
+          message: `${label[0]?.toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
+          fix: `Add a support on one of its faces (e.g. {"cmd": "support.add", "kind": "fixed", "target": {"faces": ["${faces[0]?.id ?? "f1"}"]}}). Loadpath cannot bond separate bodies yet, so each body needs its own support.`,
+          faces: faces.map((f) => f.id),
+        },
+      ]
+    }
+    // A support on faces it does not fit has its own error; its motions would mislead.
+    if (faces.some((face) => misfit.has(face.id))) return []
+    const held = faces.flatMap((face) => heldBy.get(face.id) ?? [])
+    const motions = freeMotions(
+      held.map((h) => h.held),
+      centroidOf(faces),
+      geometry.diagonal,
+    )
+    if (motions.length === 0) return []
+    const ids = [...new Set(held.map((h) => h.id))]
+    return [
+      {
+        code: "UnderConstrained",
+        severity: "error",
+        message: `The supports on ${label} leave ${motions.length} rigid-body motion${motions.length === 1 ? "" : "s"} free: it can ${motions.map(describeMotion).join(" and ")}. The solve would fail or give meaningless numbers.`,
+        fix: 'Add or change a support to stop that motion: make one support "fixed", add a sliding support on a face normal to the free direction, or pin a second, non-coaxial hole.',
+        items: ids,
+        motions: motions.map(motionData),
+      },
+    ]
+  })
+}
+
+const shapeProblem = (id: ItemId, target: Target, e: ShapeError): Problem => ({
+  code: e.code,
+  severity: "error",
+  message: `${id}: ${e.message}`,
+  fix: `${e.fix} Change it with {"cmd": "item.update", "id": "${id}", "patch": {"target": "..."}}, or remove it. ${QUERY_FIX}`,
+  items: [id],
+  faces: targetFaces(target),
+})
+
+/** Supports and bearing loads on faces they do not fit, e.g. after a re-import changed them. */
+const shapeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] => [
+  ...active(study.supports).flatMap((s) =>
+    s.target.status === "lost"
+      ? []
+      : Result.match(supportGeometry(s.command.kind, s.target, geometry), {
+          onSuccess: () => [],
+          onFailure: (e) => [shapeProblem(s.id, s.target, e)],
+        }),
+  ),
+  ...active(study.loads).flatMap((l) =>
+    l.target === null || l.target.status === "lost" || l.command.kind !== "bearing"
+      ? []
+      : Result.match(bearingGeometry(l.target, geometry), {
+          onSuccess: () => [],
+          onFailure: (e) => [shapeProblem(l.id, l.target, e)],
+        }),
+  ),
+]
+
+const selectorChecks = (study: Study): readonly Problem[] => {
+  const items = active(allItems(study)).filter(
+    (i): i is Item & { target: NonNullable<Item["target"]> } =>
+      i.target !== null && i.target.status !== "ok",
+  )
+  const sets = study.selections.filter((s) => s.target.status !== "ok")
+  return [
+    ...items.map((i): Problem => ({
+      code: "SelectorUnresolved",
+      severity: "error",
+      message:
+        i.target.status === "lost"
+          ? `${i.id} lost its faces when the geometry changed; it applies to nothing.`
+          : `${i.id} was re-matched after the geometry changed, but the match is uncertain.`,
+      fix:
+        i.target.status === "lost"
+          ? `Re-target it: {"cmd": "item.update", "id": "${i.id}", "patch": {"target": "..."}}, or remove it. ${QUERY_FIX}`
+          : `Confirm or correct the target with {"cmd": "item.update", "id": "${i.id}", "patch": {"target": ...}} (re-sending the same target confirms it). ${QUERY_FIX}`,
+      items: [i.id],
+      faces: targetFaces(i.target),
+    })),
+    ...sets.map((s): Problem => ({
+      code: "SelectorUnresolved",
+      severity: "warning",
+      message: `Named set "${s.name}" ${s.target.status === "lost" ? "lost its faces" : "was re-matched uncertainly"} after the geometry changed.`,
+      fix: `Redefine it with {"cmd": "selection.name", "name": "${s.name}", "target": ...}, or delete it with {"cmd": "selection.remove", "name": "${s.name}"}. ${QUERY_FIX}`,
+      faces: targetFaces(s.target),
+    })),
+  ]
+}
+
+const areaOf = (faces: readonly FaceId[], geometry: LoadedGeometry): number =>
+  faces.reduce((sum, id) => sum + (geometry.faces.get(id)?.area ?? 0), 0)
+
+const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] => {
+  const yieldStress = study.material?.properties.yield ?? null
+  return active(study.loads).flatMap((load): Problem[] => {
+    const c = load.command
+    if (c.kind === "gravity") {
+      return c.value.value > MAX_PLAUSIBLE_ACCELERATION
+        ? [
+            {
+              code: "SuspiciousMagnitude",
+              severity: "warning",
+              message: `${load.id} applies ${c.value.text} of acceleration, more than 100 g; this is probably a unit mistake.`,
+              fix: `Check the unit: standard gravity is "9.81 m/s^2" or "1 g". Change it with {"cmd": "item.update", "id": "${load.id}", "patch": {"value": "9.81 m/s^2"}}.`,
+              items: [load.id],
+            },
+          ]
+        : []
+    }
+    if (load.target === null) return []
+    const faces = targetFaces(load.target)
+    if (c.kind === "pressure") {
+      return Math.abs(c.value.value) > MAX_PLAUSIBLE_PRESSURE_MPA
+        ? [
+            {
+              code: "SuspiciousMagnitude",
+              severity: "warning",
+              message: `${load.id} applies a pressure of ${c.value.text} (${formatQuantity(c.value.value, "pressure")}), more than any common engineering material can carry; this is probably a unit mistake.`,
+              fix: `Check the unit (kPa vs MPa, psi vs ksi) and fix it with {"cmd": "item.update", "id": "${load.id}", "patch": {"value": "..."}}.`,
+              items: [load.id],
+              faces,
+            },
+          ]
+        : []
+    }
+    const area = areaOf(faces, geometry)
+    if (yieldStress === null || !(area > 0)) return []
+    const stress = c.value.value / area
+    return stress > MAX_STRESS_TO_YIELD * yieldStress
+      ? [
+          {
+            code: "SuspiciousMagnitude",
+            severity: "warning",
+            message: `${load.id} puts ${c.value.text} on ${formatQuantity(area, "area")}, an average of ${formatQuantity(stress, "pressure")}: over ${MAX_STRESS_TO_YIELD}× the material's yield of ${formatQuantity(yieldStress, "pressure")}. This is probably a unit mistake.`,
+            fix: `Check the unit (N vs kN, kg vs t) and fix it with {"cmd": "item.update", "id": "${load.id}", "patch": {"value": "..."}}.`,
+            items: [load.id],
+            faces,
+          },
+        ]
+      : []
+  })
+}
+
+const loadOnSupportChecks = (study: Study): readonly Problem[] => {
+  const held = active(study.supports).filter((s) => s.command.kind !== "sliding")
+  return active(study.loads).flatMap((load): Problem[] => {
+    if (load.target === null || load.command.kind === "remote") return []
+    const loadFaces = targetFaces(load.target)
+    return held.flatMap((support): Problem[] => {
+      const shared = targetFaces(support.target).filter((id) => loadFaces.includes(id))
+      return shared.length === 0
+        ? []
+        : [
+            {
+              code: "LoadOnSupportedFace",
+              severity: "warning",
+              message: `${load.id} acts on face${shared.length === 1 ? "" : "s"} ${shared.join(", ")} that ${support.id} holds ${support.command.kind}; that load goes straight into the support and stresses nothing.`,
+              fix: `Move the load or the support to different faces (${QUERY_FIX.replace("Run", "run")}), e.g. {"cmd": "item.update", "id": "${load.id}", "patch": {"target": "..."}}.`,
+              items: [load.id, support.id],
+              faces: shared,
+            },
+          ]
+    })
+  })
+}
+
+/**
+ * Pre-solve checks. `study.run` must refuse while any problem has severity "error".
+ * Problems come in a fixed order: setup completeness first, then geometry-dependent checks.
+ */
+export const checkStudy = (study: Study): readonly Problem[] => {
+  const problems: Problem[] = []
+  if (study.geometry.status !== "loaded") {
+    problems.push({
+      code: "NoGeometry",
+      severity: "error",
+      message:
+        study.geometry.status === "detached"
+          ? `The study's geometry (${study.geometry.source.path}) is not loaded.`
+          : "The study has no geometry.",
+      fix:
+        study.geometry.status === "detached"
+          ? `Re-import it: {"cmd": "geometry.import", "path": "${study.geometry.source.path}"}.`
+          : 'Import a part: {"cmd": "geometry.import", "path": "part.step"}.',
+    })
+  }
+  if (study.material === null) {
+    problems.push({
+      code: "NoMaterial",
+      severity: "error",
+      message: "No material is assigned, so stiffness and strength are unknown.",
+      fix: 'Assign one, e.g. {"cmd": "material.assign", "material": "al-6061-t6"} (library: al-6061-t6, al-7075-t6, steel-1018, steel-a36, stainless-304, ti-6al-4v, abs, pla, petg, nylon-pa12) or custom values.',
+    })
+  }
+  if (active(study.supports).length === 0) {
+    problems.push({
+      code: "NoSupports",
+      severity: "error",
+      message: "Nothing holds the part, so it would move freely instead of deforming.",
+      fix: 'Add a support where the part is mounted, e.g. {"cmd": "support.add", "kind": "fixed", "target": {"query": {"kind": "hole"}}}.',
+    })
+  }
+  if (active(study.loads).length === 0) {
+    problems.push({
+      code: "NoLoads",
+      severity: "error",
+      message: "No loads are applied, so there is nothing to analyse.",
+      fix: 'Add a load, e.g. {"cmd": "load.add", "kind": "force", "target": "face.top", "value": "500 N", "direction": "-Z"}.',
+    })
+  }
+  problems.push(...selectorChecks(study))
+  if (study.geometry.status === "loaded") {
+    const geometry = study.geometry.geometry
+    problems.push(
+      ...shapeChecks(study, geometry),
+      ...supportChecks(study, geometry),
+      ...magnitudeChecks(study, geometry),
+    )
+  }
+  problems.push(...loadOnSupportChecks(study))
+  return problems
+}
+
+export const hasErrors = (problems: readonly Problem[]): boolean =>
+  problems.some((p) => p.severity === "error")

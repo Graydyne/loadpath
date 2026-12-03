@@ -1,0 +1,39 @@
+{
+  "id": "hook-coat",
+  "scenario": "3",
+  "fixture": "hook.step",
+  "prompt": "Would hook.step, printed in PLA and screwed to the wall through both holes, hold a 12 kg winter coat hung on the arm? Aim for a safety factor of 2.",
+  "checks": [
+    {
+      "kind": "material",
+      "id": "pla"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole2"]
+    },
+    {
+      "kind": "load",
+      "type": ["force", "remote"],
+      "newtons": 117.68,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["f5"]
+    },
+    {
+      "kind": "untouched",
+      "features": ["face.top"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "quotesQuality"
+    }
+  ]
+}

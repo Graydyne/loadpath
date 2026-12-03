@@ -1,0 +1,549 @@
+import { useEffect, type ReactNode } from "react"
+import {
+  errorReply,
+  loadpathError,
+  type Author,
+  type CommandJson,
+  type StudySnapshot,
+} from "@loadpath/contracts"
+import { ActivityPill } from "@/components/activity/ActivityDock"
+import { Logo } from "@/components/brand/Logo"
+import { EmptyState } from "@/components/empty/EmptyState"
+import { CommandPalette } from "@/components/palette/CommandPalette"
+import { CommandBar } from "@/components/shell/CommandBar"
+import { ConnectAgentDialog } from "@/components/shell/ConnectAgentDialog"
+import { OpenPartDialog } from "@/components/shell/OpenPartDialog"
+import { TitleBar } from "@/components/shell/TitleBar"
+import { Workspace } from "@/components/shell/Workspace"
+import type { ConnectionStatus } from "@/client/session-client"
+import type { DesktopBridge } from "@/client/desktop-bridge"
+import { useDesktop } from "@/state/desktop-store"
+import { useUi } from "@/state/ui-store"
+import { refresh, useSession } from "@/state/session-store"
+import { BRACKET_SETUP, mockStudy, Seeded } from "../seed"
+import type { GalleryEntry } from "../types"
+
+/*
+ * The chrome around the model: title bar, command bar, ⌘K palette, activity pill, empty state,
+ * dialogs, and the whole workspace at rest. Each entry renders alone in its own document, so it
+ * seeds the global stores directly.
+ */
+
+const YOU: Author = { kind: "human", name: "You" }
+const CLAUDE: Author = { kind: "agent", name: "Claude Code" }
+const CONNECTED: ConnectionStatus = { state: "connected", url: "ws://127.0.0.1:7600/" }
+const HOUR = 3_600_000
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+
+/** History from an hour ago: old news, so the activity pill has settled. */
+const aged = (s: StudySnapshot): StudySnapshot => ({
+  ...s,
+  history: s.history.map((h) => ({ ...h, at: ago(HOUR) })),
+})
+
+const SET_TARGET: CommandJson = { cmd: "study.set", targetSafetyFactor: 2 }
+
+interface Seed {
+  readonly status?: ConnectionStatus
+  /** Agents on live connections (names). */
+  readonly agents?: readonly string[]
+  readonly paused?: boolean
+  readonly working?: boolean
+  /** A change made just now, after the aged setup. */
+  readonly latest?: { readonly cmd: CommandJson; readonly by: Author }
+  readonly run?: boolean
+  readonly platform?: DesktopBridge["platform"]
+  readonly fullScreen?: boolean
+  readonly geometry?: boolean
+  /** UI state set before the entry renders (an open dialog, the feed). */
+  readonly ui?: UiPatch
+  /** The server refuses every part import, as it would a path that is not there. */
+  readonly refuseImport?: boolean
+}
+
+type UiPatch = Parameters<ReturnType<typeof useUi.getState>["set"]>[0]
+
+const noop = () => undefined
+const fakeBridge = (platform: DesktopBridge["platform"]): DesktopBridge => ({
+  version: 1,
+  platform,
+  server: { url: "ws://127.0.0.1:7600/", token: "gallery" },
+  openStepDialog: () => Promise.resolve(null),
+  pathForFile: () => "",
+  setTheme: noop,
+  setBusy: noop,
+  runFinished: noop,
+  fullScreen: { get: () => Promise.resolve(false), onChange: () => noop },
+  agentAccess: {
+    get: () => Promise.resolve(null),
+    set: () => Promise.resolve(null),
+    setPaused: () => Promise.resolve(null),
+    onChange: () => noop,
+  },
+})
+
+async function seed(o: Seed) {
+  const client = await mockStudy({
+    commands: o.geometry === false ? [] : BRACKET_SETUP,
+    run: o.run ?? false,
+    patch: aged,
+  })
+  useSession.setState((s) => ({ activity: s.activity.map((a) => ({ ...a, at: ago(HOUR) })) }))
+  if (o.latest) {
+    await client.execute(o.latest.cmd, o.latest.by)
+    await refresh()
+  }
+  const snap = useSession.getState().snapshot
+  if (snap)
+    useSession.setState({
+      snapshot: {
+        ...snap,
+        // Everything is an hour old except the change made just now.
+        history: snap.history.map((h, i) =>
+          o.latest && i === snap.history.length - 1 ? h : { ...h, at: ago(HOUR) },
+        ),
+        agents: {
+          paused: o.paused ?? false,
+          connected: (o.agents ?? []).map((name) => ({ name, since: ago(HOUR) })),
+        },
+      },
+    })
+  useSession.setState({
+    status: o.status ?? CONNECTED,
+    clientKind: "ws",
+    agentWorking: o.working ?? false,
+    agentFocus: null,
+  })
+  if (o.platform)
+    useDesktop.setState({ bridge: fakeBridge(o.platform), fullScreen: o.fullScreen ?? false })
+  if (o.refuseImport) {
+    const execute = client.execute.bind(client)
+    client.execute = (cmd, by) =>
+      cmd.cmd === "geometry.import"
+        ? Promise.resolve({
+            ok: false,
+            error: errorReply(
+              loadpathError(
+                "FileNotFound",
+                `No file at ${cmd.path}.`,
+                "Check the path, or give it relative to the folder loadpath serve runs in.",
+              ),
+            ),
+          })
+        : execute(cmd, by)
+  }
+  if (o.ui) useUi.getState().set(o.ui)
+}
+
+function Scene({ seed: s, children }: { seed: Seed; children: ReactNode }) {
+  return <Seeded setup={() => seed(s)}>{children}</Seeded>
+}
+
+/** macOS draws its traffic lights over the page; the gallery paints stand-ins where they sit. */
+function TrafficLights() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute top-4 left-3.5 flex gap-2">
+      <span className="size-3 rounded-full bg-line-strong" />
+      <span className="size-3 rounded-full bg-line-strong" />
+      <span className="size-3 rounded-full bg-line-strong" />
+    </div>
+  )
+}
+
+function TitleBarFrame({ lights = false }: { lights?: boolean }) {
+  return (
+    <div className="relative overflow-hidden rounded-lg bg-background text-foreground ring-1 ring-line">
+      <TitleBar />
+      {lights ? <TrafficLights /> : null}
+    </div>
+  )
+}
+
+/**
+ * After mount, acts on the element `selector` finds (opens a menu, types a query) the way a person
+ * would. Waits a few frames for portals to mount.
+ */
+function After({
+  selector,
+  act,
+  children,
+}: {
+  selector: string
+  act: (el: HTMLElement) => void
+  children: ReactNode
+}) {
+  useEffect(() => {
+    let frame = 0
+    let tries = 0
+    const attempt = () => {
+      const el = document.querySelector<HTMLElement>(selector)
+      if (el) act(el)
+      else if (tries++ < 60) frame = requestAnimationFrame(attempt)
+    }
+    attempt()
+    return () => cancelAnimationFrame(frame)
+  }, [selector, act])
+  return children
+}
+
+const click = (el: HTMLElement) => el.click()
+
+const typeQuery = (text: string) => (el: HTMLElement) => {
+  if (!(el instanceof HTMLInputElement)) return
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, text)
+  el.dispatchEvent(new Event("input", { bubbles: true }))
+}
+
+/** A stage for floating chrome: the model's canvas colour, positioned children. */
+function Stage({ h, children }: { h: number; children: ReactNode }) {
+  return (
+    <div
+      className="viewport-bg relative overflow-hidden rounded-lg text-foreground ring-1 ring-line"
+      style={{ height: h }}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** Fixed-position dialogs centre in the 1280×900 viewport; this keeps them in the screenshot. */
+function DialogRoom({ children }: { children: ReactNode }) {
+  return <div style={{ height: 820 }}>{children}</div>
+}
+
+/*
+ * Helpers take `component` and `state` as literals from each call, so test/gallery-coverage.test.ts
+ * (which reads the literals) sees every entry.
+ */
+interface Named<C extends string> {
+  readonly id: string
+  readonly component: C
+  readonly state: string
+}
+
+const titleBar = (e: Named<"TitleBar">, s: Seed, lights = false): GalleryEntry => ({
+  ...e,
+  id: `titlebar-${e.id}`,
+  area: "chrome",
+  width: 1200,
+  render: () => (
+    <Scene seed={s}>
+      <TitleBarFrame lights={lights} />
+    </Scene>
+  ),
+})
+
+const menu = (e: Named<"CommandBar">, label: string): GalleryEntry => ({
+  ...e,
+  id: `commandbar-${e.id}`,
+  area: "chrome",
+  width: 1000,
+  render: () => (
+    <Scene seed={{ run: true }}>
+      <After selector={`nav[aria-label=Commands] [aria-label="${label}"]`} act={click}>
+        <Stage h={480}>
+          <CommandBar compact={false} />
+        </Stage>
+      </After>
+    </Scene>
+  ),
+})
+
+const pill = (e: Named<"ActivityDock">, s: Seed, h = 120): GalleryEntry => ({
+  ...e,
+  id: `activity-${e.id}`,
+  area: "chrome",
+  width: 560,
+  render: () => (
+    <Scene seed={s}>
+      <Stage h={h}>
+        <ActivityPill />
+      </Stage>
+    </Scene>
+  ),
+})
+
+const palette = (e: Named<"CommandPalette">, query: string): GalleryEntry => ({
+  ...e,
+  id: `palette-${e.id}`,
+  area: "chrome",
+  width: 1248,
+  render: () => (
+    <Scene seed={{ run: true, ui: { paletteOpen: true } }}>
+      <After selector="[cmdk-input]" act={typeQuery(query)}>
+        <DialogRoom>
+          <CommandPalette />
+        </DialogRoom>
+      </After>
+    </Scene>
+  ),
+})
+
+const AGENT_SET_TARGET = { cmd: SET_TARGET, by: CLAUDE } as const
+
+function LogoRow({ tone }: { tone: "color" | "mono" }) {
+  return (
+    <div className="flex items-center gap-6 rounded-lg bg-background p-4 text-foreground ring-1 ring-line">
+      <Logo variant="mark" decorative={false} tone={tone} />
+      <Logo variant="mark" decorative={false} tone={tone} size={32} />
+      <Logo variant="wordmark" tone={tone} />
+    </div>
+  )
+}
+
+export const entries: readonly GalleryEntry[] = [
+  // Brand mark, as the title bar and other pages use it
+  {
+    id: "logo-color",
+    area: "chrome",
+    component: "Logo",
+    state: "colour: mark at 16 and 32 px, wordmark",
+    width: 360,
+    render: () => <LogoRow tone="color" />,
+  },
+  {
+    id: "logo-mono",
+    area: "chrome",
+    component: "Logo",
+    state: "mono: mark at 16 and 32 px, wordmark",
+    width: 360,
+    render: () => <LogoRow tone="mono" />,
+  },
+
+  // Title bar
+  titleBar({ id: "connected", component: "TitleBar", state: "connected" }, {}),
+  titleBar(
+    { id: "reconnecting", component: "TitleBar", state: "reconnecting" },
+    {
+      status: { state: "reconnecting", url: CONNECTED.url, attempt: 2, retryAt: Date.now() + 4000 },
+    },
+  ),
+  titleBar(
+    { id: "disconnected", component: "TitleBar", state: "disconnected" },
+    {
+      status: { state: "offline", url: CONNECTED.url, reason: "The server stopped answering." },
+    },
+  ),
+  titleBar({ id: "no-agent", component: "TitleBar", state: "no agent" }, {}),
+  titleBar(
+    { id: "agent-idle", component: "TitleBar", state: "agent idle" },
+    { agents: ["Claude Code"], latest: AGENT_SET_TARGET },
+  ),
+  titleBar(
+    { id: "agent-working", component: "TitleBar", state: "agent working" },
+    {
+      agents: ["Claude Code"],
+      latest: AGENT_SET_TARGET,
+      working: true,
+    },
+  ),
+  titleBar(
+    { id: "agents-paused", component: "TitleBar", state: "agents paused" },
+    {
+      agents: ["Claude Code"],
+      latest: AGENT_SET_TARGET,
+      paused: true,
+    },
+  ),
+  titleBar(
+    { id: "two-agents", component: "TitleBar", state: "two agents connected" },
+    { agents: ["Claude Code", "Codex"] },
+  ),
+  titleBar(
+    { id: "desktop", component: "TitleBar", state: "desktop, traffic lights" },
+    { platform: "darwin" },
+    true,
+  ),
+  titleBar(
+    { id: "full-screen", component: "TitleBar", state: "desktop, full screen" },
+    { platform: "darwin", fullScreen: true },
+  ),
+
+  // Command bar
+  {
+    id: "commandbar-at-rest",
+    area: "chrome",
+    component: "CommandBar",
+    state: "at rest",
+    width: 1000,
+    render: () => (
+      <Scene seed={{ run: true }}>
+        <Stage h={80}>
+          <CommandBar compact={false} />
+        </Stage>
+      </Scene>
+    ),
+  },
+  menu(
+    { id: "fixtures-menu-open", component: "CommandBar", state: "Fixtures menu open" },
+    "Fixtures",
+  ),
+  menu(
+    { id: "external-loads-menu-open", component: "CommandBar", state: "External Loads menu open" },
+    "External Loads",
+  ),
+  menu({ id: "mesh-menu-open", component: "CommandBar", state: "Mesh menu open" }, "Mesh"),
+  menu({ id: "results-menu-open", component: "CommandBar", state: "Results menu open" }, "Results"),
+
+  // ⌘K palette
+  palette({ id: "empty", component: "CommandPalette", state: "empty" }, ""),
+  palette({ id: "filtered", component: "CommandPalette", state: "filtered" }, "fix"),
+  palette({ id: "no-results", component: "CommandPalette", state: "no results" }, "zzzz"),
+
+  // Activity pill
+  pill({ id: "idle", component: "ActivityDock", state: "idle" }, {}),
+  pill(
+    { id: "human", component: "ActivityDock", state: "latest human action" },
+    { latest: { cmd: SET_TARGET, by: YOU } },
+  ),
+  pill(
+    { id: "agent", component: "ActivityDock", state: "latest agent action" },
+    { agents: ["Claude Code"], latest: AGENT_SET_TARGET },
+  ),
+  pill(
+    { id: "working", component: "ActivityDock", state: "auto-peek while an agent works" },
+    {
+      agents: ["Claude Code"],
+      latest: AGENT_SET_TARGET,
+      working: true,
+    },
+  ),
+  pill(
+    { id: "paused", component: "ActivityDock", state: "agents paused" },
+    {
+      agents: ["Claude Code"],
+      latest: AGENT_SET_TARGET,
+      paused: true,
+    },
+  ),
+  {
+    id: "activity-feed",
+    area: "chrome",
+    component: "ActivityDock",
+    state: "expanded feed",
+    width: 560,
+    render: () => (
+      <Scene
+        seed={{
+          agents: ["Claude Code"],
+          latest: AGENT_SET_TARGET,
+          run: true,
+          ui: { activityOpen: true },
+        }}
+      >
+        <Stage h={600}>
+          <ActivityPill />
+        </Stage>
+      </Scene>
+    ),
+  },
+
+  // Empty state
+  {
+    id: "empty-no-part",
+    area: "chrome",
+    component: "EmptyState",
+    state: "no part",
+    width: 900,
+    render: () => (
+      <Stage h={480}>
+        <EmptyState dragging={false} />
+      </Stage>
+    ),
+  },
+  {
+    id: "empty-dropping",
+    area: "chrome",
+    component: "EmptyState",
+    state: "dropping a file",
+    width: 900,
+    render: () => (
+      <Stage h={480}>
+        <EmptyState dragging />
+      </Stage>
+    ),
+  },
+
+  // Dialogs
+  {
+    id: "dialog-connect-agent",
+    area: "chrome",
+    component: "ConnectAgentDialog",
+    state: "open",
+    width: 1248,
+    render: () => (
+      <Scene seed={{ ui: { connectAgentOpen: true } }}>
+        <DialogRoom>
+          <ConnectAgentDialog />
+        </DialogRoom>
+      </Scene>
+    ),
+  },
+  {
+    id: "dialog-open-part",
+    area: "chrome",
+    component: "OpenPartDialog",
+    state: "path",
+    width: 1248,
+    render: () => (
+      <Scene seed={{ geometry: false, ui: { openPart: { path: "bracket-v2.step" } } }}>
+        <DialogRoom>
+          <OpenPartDialog />
+        </DialogRoom>
+      </Scene>
+    ),
+  },
+  {
+    id: "dialog-open-part-error",
+    area: "chrome",
+    component: "OpenPartDialog",
+    state: "error: not a STEP path",
+    width: 1248,
+    render: () => (
+      <Scene seed={{ geometry: false, ui: { openPart: { path: "bracket-v2.sldprt" } } }}>
+        <DialogRoom>
+          <OpenPartDialog />
+        </DialogRoom>
+      </Scene>
+    ),
+  },
+
+  {
+    id: "dialog-open-part-refused",
+    area: "chrome",
+    component: "OpenPartDialog",
+    state: "error: the server refused the path",
+    width: 1248,
+    render: () => (
+      <Scene
+        seed={{
+          geometry: false,
+          refuseImport: true,
+          ui: { openPart: { path: "parts/bracket-v2.step" } },
+        }}
+      >
+        <After selector="[role=dialog] button[type=submit]" act={click}>
+          <DialogRoom>
+            <OpenPartDialog />
+          </DialogRoom>
+        </After>
+      </Scene>
+    ),
+  },
+
+  // Workspace
+  {
+    id: "workspace-at-rest",
+    area: "chrome",
+    component: "Workspace",
+    state: "at rest after a run",
+    width: 1248,
+    render: () => (
+      <Scene seed={{ run: true }}>
+        <div className="h-[820px] overflow-hidden rounded-lg ring-1 ring-line [&>div]:h-full">
+          <Workspace />
+        </div>
+      </Scene>
+    ),
+  },
+]

@@ -1,0 +1,25 @@
+{
+  "name": "@loadpath/viewport",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./three": "./src/three/index.ts",
+    "./headless": "./src/headless/index.ts",
+    "./tokens.css": "./src/tokens.css"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "gen:font": "${LOADPATH_PYTHON:-../../.tools/env/bin/python} scripts/gen-font.py"
+  },
+  "dependencies": {
+    "@loadpath/contracts": "workspace:*",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
+  }
+}

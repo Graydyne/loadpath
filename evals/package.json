@@ -1,0 +1,24 @@
+{
+  "name": "@loadpath/evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "eval": "node --import tsx src/main.ts",
+    "measure": "node --import tsx src/measure.ts"
+  },
+  "dependencies": {
+    "@loadpath/contracts": "workspace:*",
+    "effect": "4.1.7",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0"
+  }
+}

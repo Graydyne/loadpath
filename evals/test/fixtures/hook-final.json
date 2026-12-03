@@ -1,0 +1,423 @@
+{
+  "version": 18,
+  "name": null,
+  "file": null,
+  "geometry": {
+    "status": "loaded",
+    "path": "hook.step",
+    "sha256": "2ae4f68f17be0340f2e331febe832910f16207c9a834530b65c5f7b6f035597b",
+    "bbox": {
+      "min": [0, 0, 0],
+      "max": [30, 40, 60]
+    },
+    "bodies": [
+      {
+        "id": "b1",
+        "volume": 17356.841864,
+        "bbox": {
+          "min": [0, 0, 0],
+          "max": [30, 40, 60]
+        }
+      }
+    ],
+    "faces": 14,
+    "edges": 36,
+    "features": [
+      {
+        "kind": "hole",
+        "name": "hole1",
+        "faces": ["f13"],
+        "radius": 2.25,
+        "diameter": 4.5,
+        "axis": {
+          "origin": [15, 2.5, 15],
+          "direction": [0, 1, 0]
+        },
+        "length": 5,
+        "area": 70.685835,
+        "centroid": [15, 2.5, 15]
+      },
+      {
+        "kind": "hole",
+        "name": "hole2",
+        "faces": ["f14"],
+        "radius": 2.25,
+        "diameter": 4.5,
+        "axis": {
+          "origin": [15, 2.5, 45],
+          "direction": [0, 1, 0]
+        },
+        "length": 5,
+        "area": 70.685835,
+        "centroid": [15, 2.5, 45]
+      },
+      {
+        "kind": "planar",
+        "name": "face.top",
+        "faces": ["f11"],
+        "normal": [0, 0, 1],
+        "area": 150,
+        "centroid": [15.000000000000002, 2.5, 60.00000000000001]
+      },
+      {
+        "kind": "planar",
+        "name": "face.bottom",
+        "faces": ["f8"],
+        "normal": [0, 0, -1],
+        "area": 1200,
+        "centroid": [15.000000000000002, 20, 0]
+      },
+      {
+        "kind": "planar",
+        "name": "face.+X",
+        "faces": ["f12"],
+        "normal": [1, 0, 0],
+        "area": 583.862833,
+        "centroid": [30, 14.005441, 18.096314999999997]
+      },
+      {
+        "kind": "planar",
+        "name": "face.-X",
+        "faces": ["f1"],
+        "normal": [-1, 0, 0],
+        "area": 583.862833,
+        "centroid": [0, 14.005441, 18.096314999999997]
+      },
+      {
+        "kind": "planar",
+        "name": "face.+Y",
+        "faces": ["f6"],
+        "normal": [0, 1, 0],
+        "area": 600,
+        "centroid": [15.000000000000002, 40, 10]
+      },
+      {
+        "kind": "planar",
+        "name": "face.-Y",
+        "faces": ["f10"],
+        "normal": [0, -1, 0],
+        "area": 1768.191374,
+        "centroid": [15, 0, 30]
+      },
+      {
+        "kind": "planar",
+        "name": "faces.+Z",
+        "faces": ["f4", "f5", "f11"],
+        "normal": [0, 0, 1],
+        "area": 1020,
+        "centroid": [15, 20, 16]
+      },
+      {
+        "kind": "planar",
+        "name": "faces.-Z",
+        "faces": ["f8"],
+        "normal": [0, 0, -1],
+        "area": 1200,
+        "centroid": [15.000000000000002, 20, 0]
+      },
+      {
+        "kind": "planar",
+        "name": "faces.+X",
+        "faces": ["f12"],
+        "normal": [1, 0, 0],
+        "area": 583.862833,
+        "centroid": [30, 14.005441, 18.096314999999997]
+      },
+      {
+        "kind": "planar",
+        "name": "faces.-X",
+        "faces": ["f1"],
+        "normal": [-1, 0, 0],
+        "area": 583.862833,
+        "centroid": [0, 14.005441, 18.096314999999997]
+      },
+      {
+        "kind": "planar",
+        "name": "faces.+Y",
+        "faces": ["f6", "f9"],
+        "normal": [0, 1, 0],
+        "area": 2098.191374,
+        "centroid": [14.999999999999998, 15.008619928679586, 27.56218609116412]
+      },
+      {
+        "kind": "planar",
+        "name": "faces.-Y",
+        "faces": ["f2", "f10"],
+        "normal": [0, -1, 0],
+        "area": 2098.191374,
+        "centroid": [14.999999999999998, 5.504740960773772, 27.56218614594304]
+      }
+    ],
+    "tessellation": null
+  },
+  "selections": [
+    {
+      "name": "holes.screws",
+      "status": "ok",
+      "members": [
+        {
+          "label": "hole1",
+          "faces": ["f13"]
+        },
+        {
+          "label": "hole2",
+          "faces": ["f14"]
+        }
+      ]
+    }
+  ],
+  "material": {
+    "id": "pla",
+    "name": "PLA (FDM printed)",
+    "E": 3500,
+    "nu": 0.36,
+    "density": 1.24e-9,
+    "yield": 50,
+    "printed": true
+  },
+  "items": [
+    {
+      "id": "support-1",
+      "kind": "support",
+      "type": "fixed",
+      "name": null,
+      "sentence": "Fixed support on holes.screws[*] (hole1, hole2)",
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude Code"
+      },
+      "faces": ["f13", "f14"],
+      "status": "ok",
+      "command": {
+        "cmd": "support.add",
+        "kind": "fixed",
+        "target": "holes.screws[*]"
+      }
+    },
+    {
+      "id": "load-1",
+      "kind": "load",
+      "type": "force",
+      "name": null,
+      "sentence": "Force 5 kg (49.03 N) on f5, −Z",
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude Code"
+      },
+      "faces": ["f5"],
+      "status": "ok",
+      "command": {
+        "cmd": "load.add",
+        "kind": "force",
+        "target": {
+          "faces": ["f5"]
+        },
+        "value": "5 kg",
+        "direction": "-Z"
+      }
+    }
+  ],
+  "mesh": {
+    "size": "auto",
+    "lastGlobalSize": 1.9525624189766635
+  },
+  "criteria": {
+    "targetSafetyFactor": 2,
+    "maxDisplacement": null
+  },
+  "problems": [],
+  "history": [
+    {
+      "id": "h-1",
+      "at": "2026-12-03T04:15:12.849Z",
+      "author": {
+        "kind": "agent",
+        "name": "Claude Code"
+      },
+      "sentence": "Claude Code (agent): Imported geometry hook.step",
+      "cmd": {
+        "cmd": "geometry.import",
+        "path": "hook.step"
+      }
+    },
+    {
+      "id": "h-2",
+      "at": "2026-12-03T04:15:12.852Z",
+      "author": {
+        "kind": "agent",
+        "name": "Claude Code"
+      },
+      "sentence": "Claude Code (agent): Named holes as \"holes.screws\"",
+      "cmd": {
+        "cmd": "selection.name",
+        "name": "holes.screws",
+        "target": {
+          "query": {
+            "kind": "hole"
+          }
+        }
+      }
+    },
+    {
+      "id": "h-3",
+      "at": "2026-12-03T04:15:12.853Z",
+      "author": {
+        "kind": "agent",
+        "name": "Claude Code"
+      },
+      "sentence": "Claude Code (agent): Set material pla",
+      "cmd": {
+        "cmd": "material.assign",
+        "material": "pla"
+      }
+    },
+    {
+      "id": "h-4",
+      "at": "2026-12-03T04:15:12.853Z",
+      "author": {
+        "kind": "agent",
+        "name": "Claude Code"
+      },
+      "sentence": "Claude Code (agent): Added fixed support on holes.screws[*]",
+      "cmd": {
+        "cmd": "support.add",
+        "kind": "fixed",
+        "target": "holes.screws[*]"
+      }
+    },
+    {
+      "id": "h-5",
+      "at": "2026-12-03T04:15:12.854Z",
+      "author": {
+        "kind": "agent",
+        "name": "Claude Code"
+      },
+      "sentence": "Claude Code (agent): Added force 5 kg on f5",
+      "cmd": {
+        "cmd": "load.add",
+        "kind": "force",
+        "target": {
+          "faces": ["f5"]
+        },
+        "value": "5 kg",
+        "direction": "-Z"
+      }
+    },
+    {
+      "id": "h-6",
+      "at": "2026-12-03T04:15:12.854Z",
+      "author": {
+        "kind": "agent",
+        "name": "Claude Code"
+      },
+      "sentence": "Claude Code (agent): Set target safety factor 2",
+      "cmd": {
+        "cmd": "study.set",
+        "targetSafetyFactor": 2
+      }
+    }
+  ],
+  "canUndo": true,
+  "canRedo": false,
+  "run": {
+    "state": "idle"
+  },
+  "results": {
+    "finishedAt": "2026-12-03T04:15:20.809Z",
+    "summary": {
+      "status": "warning",
+      "verdict": {
+        "headline": "Holds. Minimum safety factor 4.35 against a target of 2.0.",
+        "detail": "Weakest at the edge of hole1 on the inner face of the −Y wall: von Mises 11.5 MPa against a yield strength of 50.0 MPa. Largest displacement 0.418 mm at the edge between the top of the +Y wall and the outer face of the +Y wall. The stress at the edge of hole1 on the inner face of the −Y wall (+33%) is a singularity: it kept growing when the mesh there was halved, where a support ends. A perfectly rigid support concentrates stress at its edge that a real fastener would not, so it is left out of the peak and safety factor. Treat it as a support artefact: model the fastener with a pinned support, or read the stress a short distance away from the edge. Not converged at the R3 mm fillet between the base and the −Y wall (+12%). Use a finer mesh ({\"cmd\": \"mesh.set\", \"size\": \"fine\"}) or refine there (mesh.refine) for a reliable number. PLA (FDM printed) is a printed material: printed parts are weaker across layers (often half the strength) than these isotropic properties assume, so this result is optimistic. Orient the print so loads run along the layers, or use a larger safety target.",
+        "pass": true
+      },
+      "quality": {
+        "badge": "amber",
+        "checks": [
+          {
+            "id": "rigidBody",
+            "status": "pass",
+            "message": "The supports hold the part: no free rigid-body motion."
+          },
+          {
+            "id": "equilibrium",
+            "status": "pass",
+            "message": "Reactions balance the applied loads within 0.0001% (limit 0.1%).",
+            "value": 1.2127641506887648e-10
+          },
+          {
+            "id": "mesh",
+            "status": "pass",
+            "message": "18237 elements, 0.0001% poorly shaped (limit 1%), minimum quality 0.27.",
+            "value": 0
+          },
+          {
+            "id": "singularity",
+            "status": "warn",
+            "message": "1 stress singularity excluded from the peak: the edge of hole1 on the inner face of the −Y wall (+33%).",
+            "value": 33.309293158912425
+          },
+          {
+            "id": "convergence",
+            "status": "warn",
+            "message": "Not converged at the R3 mm fillet between the base and the −Y wall (+12%). Use a finer mesh ({\"cmd\": \"mesh.set\", \"size\": \"fine\"}) or refine there (mesh.refine) for a reliable number.",
+            "value": -0.614633036949952
+          }
+        ]
+      },
+      "peaks": {
+        "vonMises": {
+          "value": 11.498385816316473,
+          "unit": "MPa",
+          "at": [14.319665608418642, 5, 11.061090614300682],
+          "region": "the edge of hole1 on the inner face of the −Y wall",
+          "trusted": true
+        },
+        "displacement": {
+          "value": 0.41755036655113476,
+          "unit": "mm",
+          "at": [15.937500000000014, 40, 20],
+          "region": "the edge between the top of the +Y wall and the outer face of the +Y wall"
+        },
+        "safetyFactor": {
+          "min": 4.348436450014476,
+          "target": 2,
+          "at": [14.319665608418642, 5, 11.061090614300682]
+        }
+      },
+      "reactions": [
+        {
+          "itemId": "support-1",
+          "name": "fixed support",
+          "force": [5.924352e-11, 5.133826e-12, 49.03325],
+          "magnitude": 49.03325
+        }
+      ],
+      "appliedTotal": [0, 0, -49.03324999999984],
+      "mesh": {
+        "nodes": 31726,
+        "elements": 18237,
+        "size": 1.9525624189766635
+      },
+      "singularities": [
+        {
+          "at": [15.582342851480663, 5, 12.826666890849594],
+          "region": "the edge of hole1 on the inner face of the −Y wall",
+          "growthPct": 33.309293158912425,
+          "advice": "Treat it as a support artefact: model the fastener with a pinned support, or read the stress a short distance away from the edge."
+        }
+      ],
+      "units": {
+        "length": "mm",
+        "force": "N",
+        "stress": "MPa"
+      }
+    },
+    "skin": null,
+    "fields": null,
+    "stale": false
+  },
+  "sweepLimit": 25
+}

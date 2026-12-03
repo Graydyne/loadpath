@@ -1,0 +1,247 @@
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { TOOLS } from "../src/index.ts"
+import { BRACKET_SETUP, type Harness, connect, example } from "./harness.ts"
+
+/*
+ * What the tool surface costs and gives an agent, held to the rules in
+ * docs/exemplars/agent-tool-design.md: definitions within a token budget and free of repeated
+ * text, structured content only where the agent asked for JSON (Claude Code shows the model
+ * structuredContent instead of the text, so the readable verdict-first text must stay alone),
+ * errors in the same JSON shape as `loadpath --json`, files as resource links, and no progress
+ * for a request the client cancelled.
+ */
+
+let h: Harness
+beforeAll(async () => {
+  h = await connect()
+})
+afterAll(() => h.close())
+
+/** What one tool costs in the agent's prompt: name, description and input schema. */
+const definitionChars = (t: {
+  name: string
+  description?: string | undefined
+  inputSchema: unknown
+}) =>
+  JSON.stringify({ name: t.name, description: t.description, input_schema: t.inputSchema }).length
+
+interface Sub {
+  readonly schema: Record<string, unknown>
+  /** The schema of a named field: it keeps its own description even when a sibling's matches. */
+  readonly isProperty: boolean
+}
+
+/** Every subschema of a JSON Schema, in document order (property maps are not schemas). */
+const subschemas = (node: unknown, isProperty = false): Sub[] => {
+  if (Array.isArray(node)) return node.flatMap((n) => subschemas(n))
+  if (typeof node !== "object" || node === null) return []
+  const out: Sub[] = [{ schema: node as Record<string, unknown>, isProperty }]
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "properties" && typeof v === "object" && v !== null) {
+      out.push(...Object.values(v).flatMap((p) => subschemas(p, true)))
+    } else if (k !== "examples" && k !== "enum" && k !== "required") {
+      out.push(...subschemas(v))
+    }
+  }
+  return out
+}
+
+describe("tool definitions", () => {
+  // About 4 characters per token: 2,500 characters is roughly 600 tokens per tool.
+  const PER_TOOL = 2_500
+  const ALLOWANCE: Readonly<Record<string, number>> = {
+    // The full face-selector schema (names, ids, queries, CadQuery strings) is about 3.5k.
+    geometry_query: 5_000,
+    results_probe: 5_200,
+    // One example per setup command and every load kind: its whole input documentation.
+    study_apply: 3_600,
+  }
+  // Was 30,974 before docs/exemplars/agent-tool-design.md; raise it only with a reason.
+  const TOTAL = 25_000
+
+  it("stay within the token budget, per tool and in total", async () => {
+    const { tools } = await h.client.listTools()
+    const over = tools
+      .map((t) => ({ name: t.name, chars: definitionChars(t) }))
+      .filter((t) => t.chars > (ALLOWANCE[t.name] ?? PER_TOOL))
+    expect(over).toEqual([])
+    expect(tools.reduce((n, t) => n + definitionChars(t), 0)).toBeLessThanOrEqual(TOTAL)
+  })
+
+  it("say each nested description and example once per tool", async () => {
+    const { tools } = await h.client.listTools()
+    for (const tool of tools) {
+      const seen = new Set<string>()
+      for (const { schema, isProperty } of subschemas(tool.inputSchema)) {
+        for (const key of ["description", "examples"] as const) {
+          if (schema[key] === undefined) continue
+          const text = JSON.stringify(schema[key])
+          if (!isProperty) {
+            expect(seen.has(text), `${tool.name} repeats ${key} ${text.slice(0, 60)}`).toBe(false)
+          }
+          seen.add(text)
+        }
+      }
+    }
+  })
+
+  it("carry no bounds or tuples that say nothing", async () => {
+    const { tools } = await h.client.listTools()
+    for (const tool of tools) {
+      for (const { schema: s } of subschemas(tool.inputSchema)) {
+        expect(s["maximum"], tool.name).not.toBe(Number.MAX_SAFE_INTEGER)
+        expect(s["minimum"], tool.name).not.toBe(Number.MIN_SAFE_INTEGER)
+        const prefix = s["prefixItems"]
+        if (Array.isArray(prefix)) {
+          const same = prefix.every((p) => JSON.stringify(p) === JSON.stringify(prefix[0]))
+          expect(same, `${tool.name} has a prefixItems tuple of one repeated type`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it("declare no outputSchema: it would force structuredContent on every reply", async () => {
+    const { tools } = await h.client.listTools()
+    expect(tools.filter((t) => t.outputSchema !== undefined).map((t) => t.name)).toEqual([])
+  })
+
+  it("keep geometry_query's top-level query shorthand working, though only target is advertised", async () => {
+    await h.call("geometry_import", { path: example("l-bracket") })
+    const { tools } = await h.client.listTools()
+    const schema = tools.find((t) => t.name === "geometry_query")?.inputSchema
+    expect(Object.keys(schema?.properties ?? {})).not.toContain("query")
+    const short = await h.call("geometry_query", { query: { kind: "hole", normal: "+Z" } })
+    const long = await h.call("geometry_query", {
+      target: { query: { kind: "hole", normal: "+Z" } },
+    })
+    expect(short.isError).toBe(false)
+    expect(short.text).toBe(long.text)
+  })
+})
+
+describe("replies", () => {
+  it("keep the readable text alone by default, without structuredContent", async () => {
+    await h.call("geometry_import", { path: example("l-bracket") })
+    const reply = await h.call("study_snapshot")
+    expect(reply.text).toMatch(/^Study /)
+    expect(reply.structured).toBeUndefined()
+  })
+
+  it("carry structuredContent and the same JSON as text when format is json", async () => {
+    const reply = await h.call("study_snapshot", { format: "json" })
+    expect(reply.structured).toEqual(JSON.parse(reply.text))
+    const check = await h.call("study_check", { format: "json" })
+    // A list is wrapped, as MCP structured content is an object for 2025-era clients.
+    expect(check.structured).toEqual({ result: JSON.parse(check.text) })
+  })
+
+  it("answer a json-format error in the shape loadpath --json uses", async () => {
+    const reply = await h.call("results_summary", { format: "json" })
+    expect(reply.isError).toBe(true)
+    const expected = {
+      ok: false,
+      error: {
+        code: "NoResults",
+        message: expect.any(String),
+        fix: expect.any(String),
+        retry: "after-fix",
+      },
+    }
+    expect(JSON.parse(reply.text)).toMatchObject(expected)
+    expect(reply.structured).toMatchObject(expected)
+  })
+
+  it("link the file study_save wrote", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "loadpath-mcp-save-")), "bracket.loadpath.json")
+    const reply = await h.call("study_save", { path })
+    expect(reply.isError).toBe(false)
+    expect(reply.links).toEqual([
+      {
+        uri: pathToFileURL(path).href,
+        name: "bracket.loadpath.json",
+        mimeType: "application/json",
+      },
+    ])
+  })
+})
+
+describe("study_apply after a run", () => {
+  it("says the last results no longer match the setup, so the agent runs again before quoting them", async () => {
+    const c = await connect()
+    try {
+      await c.call("geometry_import", { path: example("l-bracket") })
+      await c.call("study_apply", { commands: BRACKET_SETUP })
+      const before = await c.call("study_apply", {
+        commands: [{ cmd: "study.set", targetSafetyFactor: 2 }],
+      })
+      expect(before.text).not.toContain("Results:")
+      await c.call("study_run")
+      const changed = await c.call("study_apply", {
+        commands: [{ cmd: "item.update", id: "load-1", patch: { value: "600 N" } }],
+      })
+      expect(changed.text).toMatch(
+        /\nResults: the last run no longer matches this setup\. Run study_run again before quoting its numbers\.$/,
+      )
+      const dry = await c.call("study_apply", {
+        commands: [{ cmd: "item.update", id: "load-1", patch: { value: "700 N" } }],
+        dry_run: true,
+      })
+      expect(dry.text).not.toContain("Results:")
+    } finally {
+      await c.close()
+    }
+  })
+})
+
+describe("cancelled requests", () => {
+  it("stop sending progress for a study_run the client cancelled, and leave the run going", async () => {
+    const c = await connect({ waitMs: 120_000 })
+    try {
+      await c.call("geometry_import", { path: example("l-bracket") })
+      await c.call("study_apply", { commands: BRACKET_SETUP })
+      const controller = new AbortController()
+      let progressAfterAbort = 0
+      let eventsAfterAbort = 0
+      const firstProgress = new Promise<void>((resolve) => {
+        const stop = c.session.subscribe((e) => {
+          if (e.type !== "run.progress") return
+          stop()
+          resolve()
+        })
+      })
+      const counting = c.session.subscribe((e) => {
+        if (e.type === "run.progress" && controller.signal.aborted) eventsAfterAbort += 1
+      })
+      c.onServerMessage((m) => {
+        if (m.method === "notifications/progress" && controller.signal.aborted) {
+          progressAfterAbort += 1
+        }
+      })
+      const call = c.call("study_run", {}, () => undefined, controller.signal)
+      await firstProgress
+      controller.abort()
+      await expect(call).rejects.toThrow()
+      let reply = await c.call("results_summary")
+      for (let i = 0; i < 600 && reply.text.startsWith("still running:"); i++) {
+        reply = await c.call("results_summary")
+      }
+      counting()
+      // The run went on to its result and kept emitting progress; none reached the client.
+      expect(reply.text).toMatch(/^(PASS|FAIL), quality /)
+      expect(eventsAfterAbort).toBeGreaterThan(0)
+      expect(progressAfterAbort).toBe(0)
+    } finally {
+      await c.close()
+    }
+  })
+})
+
+describe("tool list", () => {
+  it("is the documented 17 tools", () => {
+    expect(TOOLS.length).toBe(17)
+  })
+})

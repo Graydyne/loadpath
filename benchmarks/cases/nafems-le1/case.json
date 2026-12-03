@@ -1,0 +1,84 @@
+{
+  "id": "nafems-le1",
+  "tier": 2,
+  "status": "supported",
+  "title": "NAFEMS LE1: elliptic membrane",
+  "summary": "NAFEMS standard benchmark LE1: an elliptic membrane, inner ellipse semi-axes 2 m and 1 m, outer 3.25 m and 2.75 m, 0.1 m thick, E = 210 GPa, ν = 0.3, 10 MPa outward pressure on the outer edge. Modelled as a solid (the outer edge is the larger of the two elliptic faces): a quarter, half the thickness, with sliding supports on the two symmetry planes and the mid-plane. Hoop stress σyy at point D (2000, 0) on the mid-plane against the NAFEMS target. The target is for plane stress; the solid model is 0.1 m thick against a 0.5 m notch radius at D, so through-thickness effects are small but not zero.",
+  "meshSizes": ["100 mm", "60 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel (NAFEMS)",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Mid-plane"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "other",
+          "largest": 1
+        }
+      },
+      "value": "-10 MPa",
+      "name": "Outward pressure"
+    }
+  ],
+  "checks": [
+    {
+      "id": "stress-d",
+      "quantity": "σyy at D (2000, 0), mid-plane (MPa)",
+      "at": [2000, 0, 0],
+      "field": "principalMax",
+      "reference": {
+        "documented": {
+          "published": 92.7,
+          "scale": 1,
+          "text": "σyy = 92.7 MPa at point D (2, 0) m",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, 1990, test LE1; value as reproduced in the Abaqus Benchmarks Guide §4.2.1 (LE1: Plane stress elements—elliptic membrane) and the COMSOL Application Gallery model elliptic_membrane"
+        }
+      }
+    }
+  ]
+}

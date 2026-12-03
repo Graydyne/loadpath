@@ -1,0 +1,1694 @@
+{
+  "headline": "16 of 16 cases pass; 2 more pending (they need analysis types Loadpath does not have yet)",
+  "environment": {
+    "generatedAt": "2026-12-03T23:05:22.738Z",
+    "node": "24.22.1",
+    "platform": "darwin-arm64"
+  },
+  "mode": "reference",
+  "cases": [
+    {
+      "id": "axial-bar",
+      "tier": 1,
+      "title": "Bar in axial tension",
+      "summary": "Steel bar 100 x 10 x 10 mm pulled with 10 kN spread over its end face. The root and two side faces slide (normal displacement zero), which holds the bar without restraining its Poisson contraction, so the stress is uniform and PL/AE is exact.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "axialBarElongation",
+          "text": "δ = F L / (A E)",
+          "source": "Hooke's law for a prismatic bar, Timoshenko & Gere, Mechanics of Materials §2.2",
+          "args": {
+            "F": 10000,
+            "L": 100,
+            "A": 100,
+            "E": 210000
+          },
+          "value": 0.047619047619047616,
+          "check": "elongation"
+        },
+        {
+          "formula": "axialBarStress",
+          "text": "σ = F / A",
+          "source": "Timoshenko & Gere, Mechanics of Materials §1.2",
+          "args": {
+            "F": 10000,
+            "A": 100
+          },
+          "value": 100,
+          "check": "axial-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 100 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0000032229393326045076
+          },
+          "mesh": {
+            "nodes": 9878,
+            "elements": 5601,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "elongation",
+              "quantity": "End displacement (mm)",
+              "kind": "displacement",
+              "reference": 0.047619047619047616,
+              "tolerance": 0.02,
+              "computed": 0.047618999999999995,
+              "error": -0.0000010000000000565112,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "axial-stress",
+              "quantity": "Axial stress at mid-length (MPa)",
+              "kind": "stress",
+              "reference": 100,
+              "tolerance": 0.05,
+              "computed": 99.99900000000001,
+              "error": -0.00000999999999990564,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 4.030098625000001
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "cantilever-end-load",
+      "tier": 1,
+      "title": "Cantilever under an end load",
+      "summary": "Steel bar 100 x 10 x 10 mm, root face fixed, 100 N downwards spread over the tip face. Tip deflection against Timoshenko beam theory and the bending stress 2.5 depths from the clamp, where the fixed face no longer disturbs it.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "cantileverEndLoadDeflection",
+          "text": "δ = F L³ / (3 E I) + F L / (κ G A), I = b h³/12",
+          "source": "Timoshenko & Gere, Mechanics of Materials (beam deflection tables); shear term with Cowper's coefficient κ = 10(1+ν)/(12+11ν), J. Appl. Mech. 33 (1966) 335",
+          "args": {
+            "L": 100,
+            "b": 10,
+            "h": 10,
+            "E": 210000,
+            "nu": 0.3,
+            "F": 100
+          },
+          "value": 0.19193333333333332,
+          "check": "tip-deflection"
+        },
+        {
+          "formula": "cantileverEndLoadStress",
+          "text": "σx = F (L − x) (h/2) / I on the top fibre",
+          "source": "Euler–Bernoulli flexure formula, Timoshenko & Gere, Mechanics of Materials",
+          "args": {
+            "F": 100,
+            "L": 100,
+            "x": 25,
+            "b": 10,
+            "h": 10
+          },
+          "value": 45,
+          "check": "bending-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 56.95 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 3.3772336897685935e-7
+          },
+          "mesh": {
+            "nodes": 13998,
+            "elements": 8036,
+            "size": 2
+          },
+          "checks": [
+            {
+              "id": "tip-deflection",
+              "quantity": "Tip deflection (mm, downwards)",
+              "kind": "displacement",
+              "reference": 0.19193333333333332,
+              "tolerance": 0.02,
+              "computed": 0.19063598948557645,
+              "error": -0.006759346202276161,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "bending-stress",
+              "quantity": "Bending stress at x = 25 mm, top fibre (MPa)",
+              "kind": "stress",
+              "reference": 45,
+              "tolerance": 0.05,
+              "computed": 45.028345248674306,
+              "error": 0.0006298944149845751,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 5.784338666000001
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "cantilever-natural-frequency",
+      "tier": 1,
+      "title": "First natural frequency of a cantilever",
+      "summary": "Steel bar 100 x 10 x 10 mm clamped at one end. Needs modal analysis, which Loadpath does not have yet.",
+      "status": "not-supported",
+      "requires": "H3 modal analysis",
+      "references": [
+        {
+          "formula": "cantileverFirstFrequency",
+          "text": "f1 = (1.87510² / (2π)) √(E I / (ρ A L⁴))",
+          "source": "Euler–Bernoulli beam vibration, Blevins, Formulas for Natural Frequency and Mode Shape, Table 8-1",
+          "args": {
+            "E": 210000,
+            "rho": 7.85e-9,
+            "b": 10,
+            "h": 10,
+            "L": 100
+          },
+          "value": 835.5165944440803,
+          "quantity": "First bending frequency (Hz)"
+        }
+      ]
+    },
+    {
+      "id": "cantilever-self-weight",
+      "tier": 1,
+      "title": "Cantilever under its own weight",
+      "summary": "Steel bar 100 x 10 x 10 mm, root face fixed, standard gravity along -Z. Tip deflection against Timoshenko beam theory for a uniform load and the bending stress 2.5 depths from the clamp.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "cantileverSelfWeightDeflection",
+          "text": "δ = q L⁴ / (8 E I) + q L² / (2 κ G A), q = ρ g b h",
+          "source": "Timoshenko & Gere, Mechanics of Materials (beam deflection tables); shear term with Cowper's coefficient κ = 10(1+ν)/(12+11ν), J. Appl. Mech. 33 (1966) 335",
+          "args": {
+            "L": 100,
+            "b": 10,
+            "h": 10,
+            "E": 210000,
+            "nu": 0.3,
+            "rho": 7.85e-9,
+            "g": 9810
+          },
+          "value": 0.0005556713335714286,
+          "check": "tip-deflection"
+        },
+        {
+          "formula": "cantileverSelfWeightStress",
+          "text": "σx = q (L − x)² / 2 · (h/2) / I on the top fibre, q = ρ g b h",
+          "source": "Euler–Bernoulli flexure formula, Timoshenko & Gere, Mechanics of Materials",
+          "args": {
+            "L": 100,
+            "x": 25,
+            "b": 10,
+            "h": 10,
+            "rho": 7.85e-9,
+            "g": 9810
+          },
+          "value": 0.12995184375000002,
+          "check": "bending-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 0.2126 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 6.903755492949475e-7
+          },
+          "mesh": {
+            "nodes": 13998,
+            "elements": 8036,
+            "size": 2
+          },
+          "checks": [
+            {
+              "id": "tip-deflection",
+              "quantity": "Tip deflection (mm, downwards)",
+              "kind": "displacement",
+              "reference": 0.0005556713335714286,
+              "tolerance": 0.02,
+              "computed": 0.000550784,
+              "error": -0.008795367470221216,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "bending-stress",
+              "quantity": "Bending stress at x = 25 mm, top fibre (MPa)",
+              "kind": "stress",
+              "reference": 0.12995184375000002,
+              "tolerance": 0.05,
+              "computed": 0.12992916572783902,
+              "error": -0.000174510968883375,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 7.802853542
+        }
+      ],
+      "convergence": null,
+      "crossCheck": {
+        "failure": null,
+        "tolerance": 0.03,
+        "quantities": [
+          {
+            "quantity": "Tip deflection at node 1193",
+            "loadpath": 0.0005507840000000001,
+            "calculix": 0.000550784,
+            "error": 1.9684707117227523e-16,
+            "pass": true
+          },
+          {
+            "quantity": "Mid-span deflection at node 7424",
+            "loadpath": 0.00019508500000014003,
+            "calculix": 0.000195085,
+            "error": 7.177625679908906e-13,
+            "pass": true
+          },
+          {
+            "quantity": "peak displacement magnitude",
+            "loadpath": 0.000551989544672445,
+            "calculix": 0.000551989544672445,
+            "error": 0,
+            "pass": true
+          }
+        ],
+        "pass": true
+      }
+    },
+    {
+      "id": "deep-beam-end-load",
+      "tier": 1,
+      "title": "Deep cantilever with an end load",
+      "summary": "Steel beam 1 x 1 x 8 m (L/h = 8), root face fixed, 9 MN downwards on the tip face (the model of FreeCAD's ccx_cantilever_faceload example). At this depth shear adds about 1 % to the bending deflection: tip deflection against Timoshenko beam theory (87.8 mm from bending alone), and the bending stress 2.5 m from the clamp.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "cantileverEndLoadDeflection",
+          "text": "δ = F L³ / (3 E I) + F L / (κ G A), I = b h³/12",
+          "source": "Timoshenko & Gere, Mechanics of Materials (beam deflection tables); shear term with Cowper's coefficient κ = 10(1+ν)/(12+11ν), J. Appl. Mech. 33 (1966) 335",
+          "args": {
+            "L": 8000,
+            "b": 1000,
+            "h": 1000,
+            "E": 210000,
+            "nu": 0.3,
+            "F": 9000000
+          },
+          "value": 88.82057142857143,
+          "check": "tip-deflection"
+        },
+        {
+          "formula": "cantileverEndLoadStress",
+          "text": "σx = F (L − x) (h/2) / I on the top fibre",
+          "source": "Euler–Bernoulli flexure formula, Timoshenko & Gere, Mechanics of Materials",
+          "args": {
+            "F": 9000000,
+            "L": 8000,
+            "x": 2500,
+            "b": 1000,
+            "h": 1000
+          },
+          "value": 297,
+          "check": "bending-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "167 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 405.2 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.6686284926069693e-7
+          },
+          "mesh": {
+            "nodes": 27154,
+            "elements": 16223,
+            "size": 167
+          },
+          "checks": [
+            {
+              "id": "tip-deflection",
+              "quantity": "Tip deflection (mm, downwards)",
+              "kind": "displacement",
+              "reference": 88.82057142857143,
+              "tolerance": 0.02,
+              "computed": 88.07844099068664,
+              "error": -0.00835538913957107,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "bending-stress",
+              "quantity": "Bending stress at x = 2.5 m, top fibre (MPa)",
+              "kind": "stress",
+              "reference": 297,
+              "tolerance": 0.05,
+              "computed": 296.9908597398146,
+              "error": -0.00003077528681954296,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 9.082441959
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "elliptic-shaft-torsion",
+      "tier": 1,
+      "title": "Torsion of an elliptic shaft",
+      "summary": "Steel shaft of elliptic section, semi-axes 100 mm and 50 mm, 1000 mm long, root face fixed; a torque of 1 kN·m on the end face as two equal and opposite 1 kN remote loads 500 mm either side of the axis (the model of FreeCAD's ccx_rigid_body example). A non-circular section: the shear peaks at the ends of the minor axis, not at the farthest point. Shear on the minor axis at mid-length against Saint-Venant's elliptic solution; the probe sits 5 mm inside the surface (on the curved face it would fall between mesh nodes), where the exact solution is 0.9 of the peak.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "ellipticTorsionShearStress",
+          "text": "τ = 2 T y / (π a b³) on the minor axis (x = 0), semi-axes a ≥ b; at y = b this is τmax = 2 T / (π a b²) (the shear equals the largest principal stress)",
+          "source": "Saint-Venant torsion of a bar of elliptic cross section, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., ch. 10; Roark's Formulas for Stress and Strain, Table 10.1",
+          "args": {
+            "T": 1000000,
+            "a": 100,
+            "b": 50,
+            "y": 45
+          },
+          "value": 2.2918311805232925,
+          "check": "minor-axis-shear"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "10 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 5.008 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 3.273748579794979e-7
+          },
+          "mesh": {
+            "nodes": 101456,
+            "elements": 66654,
+            "size": 10
+          },
+          "checks": [
+            {
+              "id": "minor-axis-shear",
+              "quantity": "Shear stress on the minor axis, y = 45 mm, mid-length (MPa)",
+              "kind": "stress",
+              "reference": 2.2918311805232925,
+              "tolerance": 0.05,
+              "computed": 2.2919038573449093,
+              "error": 0.00003171124567745414,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 35.646638792
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "euler-buckling",
+      "tier": 1,
+      "title": "Euler buckling of a pinned column",
+      "summary": "Steel column 10 x 10 mm, 500 mm long, pinned at both ends. Needs linear buckling analysis, which Loadpath does not have yet.",
+      "status": "not-supported",
+      "requires": "H4 linear buckling",
+      "references": [
+        {
+          "formula": "eulerBucklingLoad",
+          "text": "Pcr = π² E I / (K L)², I = b h³/12",
+          "source": "Euler column buckling, Timoshenko & Gere, Theory of Elastic Stability, 2nd ed., §2.1",
+          "args": {
+            "E": 210000,
+            "b": 10,
+            "h": 10,
+            "L": 500,
+            "K": 1
+          },
+          "value": 6908.72308076255,
+          "quantity": "Critical load (N)"
+        }
+      ]
+    },
+    {
+      "id": "lame-cylinder",
+      "tier": 1,
+      "title": "Thick-walled cylinder under internal pressure (Lamé)",
+      "summary": "Quarter of an open-ended steel cylinder, bore radius 50 mm, outer radius 100 mm, 20 mm long, 100 MPa in the bore. Symmetry planes and the bottom face slide; the top is free, so the axial stress is zero and the Lamé solution is exact. Probes sit on the straight edges where the bore and outer surface meet the y = 0 plane.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "lameHoopStress",
+          "text": "σθ(r) = p ri² / (ro² − ri²) · (1 + ro² / r²)",
+          "source": "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
+          "args": {
+            "p": 100,
+            "ri": 50,
+            "ro": 100,
+            "r": 50
+          },
+          "value": 166.66666666666669,
+          "check": "hoop-stress-bore"
+        },
+        {
+          "formula": "lameHoopStress",
+          "text": "σθ(r) = p ri² / (ro² − ri²) · (1 + ro² / r²)",
+          "source": "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
+          "args": {
+            "p": 100,
+            "ri": 50,
+            "ro": 100,
+            "r": 100
+          },
+          "value": 66.66666666666667,
+          "check": "hoop-stress-outer"
+        },
+        {
+          "formula": "lameRadialDisplacement",
+          "text": "u(r) = p ri² / (E (ro² − ri²)) · ((1 − ν) r + (1 + ν) ro² / r), open ends (σz = 0)",
+          "source": "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
+          "args": {
+            "p": 100,
+            "ri": 50,
+            "ro": 100,
+            "r": 50,
+            "E": 210000,
+            "nu": 0.3
+          },
+          "value": 0.046825396825396826,
+          "check": "radial-displacement-bore"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "4 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 233.4 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 3.7776696454836217e-7
+          },
+          "mesh": {
+            "nodes": 20473,
+            "elements": 12371,
+            "size": 4
+          },
+          "checks": [
+            {
+              "id": "hoop-stress-bore",
+              "quantity": "Hoop stress at the bore (MPa)",
+              "kind": "stress",
+              "reference": 166.66666666666669,
+              "tolerance": 0.05,
+              "computed": 166.64807313365085,
+              "error": -0.0001115611980949893,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "hoop-stress-outer",
+              "quantity": "Hoop stress at the outer surface (MPa)",
+              "kind": "stress",
+              "reference": 66.66666666666667,
+              "tolerance": 0.05,
+              "computed": 66.66050371109964,
+              "error": -0.00009244433350552583,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "radial-displacement-bore",
+              "quantity": "Radial displacement of the bore (mm)",
+              "kind": "displacement",
+              "reference": 0.046825396825396826,
+              "tolerance": 0.02,
+              "computed": 0.0468253,
+              "error": -0.000002067796610167796,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 11.578762874999999
+        }
+      ],
+      "convergence": null,
+      "crossCheck": {
+        "failure": null,
+        "tolerance": 0.03,
+        "quantities": [
+          {
+            "quantity": "Bore radial displacement at node 466",
+            "loadpath": 0.0468253,
+            "calculix": 0.0468254,
+            "error": -0.000002135593075614422,
+            "pass": true
+          },
+          {
+            "quantity": "Outer radial displacement at node 182",
+            "loadpath": 0.031746,
+            "calculix": 0.031746,
+            "error": 0,
+            "pass": true
+          },
+          {
+            "quantity": "peak displacement magnitude",
+            "loadpath": 0.04686427783630086,
+            "calculix": 0.04686427783630086,
+            "error": 0,
+            "pass": true
+          }
+        ],
+        "pass": true
+      }
+    },
+    {
+      "id": "long-beam-self-weight",
+      "tier": 1,
+      "title": "Slender cantilever under self-weight",
+      "summary": "Steel beam 1 x 1 x 32 m (L/h = 32), density 7.9 g/cm³, root face fixed, standard gravity along -Z (the model of FreeCAD's constraint_selfweight_cantilever example). Tip deflection against beam theory for a uniform load, q L⁴ / 8 E I plus shear, and the bending stress 2.5 m from the clamp (the clamp itself is a stress singularity in a solid model; the 238 MPa root value of beam theory is not a point value of the solid).",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "cantileverSelfWeightDeflection",
+          "text": "δ = q L⁴ / (8 E I) + q L² / (2 κ G A), q = ρ g b h",
+          "source": "Timoshenko & Gere, Mechanics of Materials (beam deflection tables); shear term with Cowper's coefficient κ = 10(1+ν)/(12+11ν), J. Appl. Mech. 33 (1966) 335",
+          "args": {
+            "L": 32000,
+            "b": 1000,
+            "h": 1000,
+            "E": 210000,
+            "nu": 0.3,
+            "rho": 7.9e-9,
+            "g": 9810
+          },
+          "value": 581.0324112822858,
+          "check": "tip-deflection"
+        },
+        {
+          "formula": "cantileverSelfWeightStress",
+          "text": "σx = q (L − x)² / 2 · (h/2) / I on the top fibre, q = ρ g b h",
+          "source": "Euler–Bernoulli flexure formula, Timoshenko & Gere, Mechanics of Materials",
+          "args": {
+            "L": 32000,
+            "x": 2500,
+            "b": 1000,
+            "h": 1000,
+            "rho": 7.9e-9,
+            "g": 9810
+          },
+          "value": 202.33051425,
+          "check": "bending-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "167 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 229.7 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 3.245746304664412e-7
+          },
+          "mesh": {
+            "nodes": 79344,
+            "elements": 47390,
+            "size": 167
+          },
+          "checks": [
+            {
+              "id": "tip-deflection",
+              "quantity": "Tip deflection (mm, downwards)",
+              "kind": "displacement",
+              "reference": 581.0324112822858,
+              "tolerance": 0.02,
+              "computed": 579.3959999999998,
+              "error": -0.0028163855415131683,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "bending-stress",
+              "quantity": "Bending stress at x = 2.5 m, top fibre (MPa)",
+              "kind": "stress",
+              "reference": 202.33051425,
+              "tolerance": 0.05,
+              "computed": 202.3100753162309,
+              "error": -0.000101017554593102,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 36.456421833
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "plate-hole-kt",
+      "tier": 1,
+      "title": "Plate with a central hole in tension (stress concentration)",
+      "summary": "One eighth of a steel plate 200 x 100 x 5 mm with a 20 mm hole (d/W = 0.2), pulled with 10 MPa on its end. Three symmetry planes slide, one of them the mid-plane. Peak hoop stress at the hole edge against Howland's finite-width solution; the 3D value is slightly higher at the mid-plane and lower at the free surface, and both must be within 5 %.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "plateHoleMaxStress",
+          "text": "σmax = Ktn σ W / (W − d), Ktn = 3 − 3.13 (d/W) + 3.66 (d/W)² − 1.53 (d/W)³",
+          "source": "Pilkey & Pilkey, Peterson's Stress Concentration Factors, 3rd ed., Chart 4.1 (Howland's finite-width solution, plane stress)",
+          "args": {
+            "sigma": 10,
+            "d": 20,
+            "W": 100
+          },
+          "value": 31.352000000000004,
+          "check": "peak-stress-midplane"
+        },
+        {
+          "formula": "plateHoleMaxStress",
+          "text": "σmax = Ktn σ W / (W − d), Ktn = 3 − 3.13 (d/W) + 3.66 (d/W)² − 1.53 (d/W)³",
+          "source": "Pilkey & Pilkey, Peterson's Stress Concentration Factors, 3rd ed., Chart 4.1 (Howland's finite-width solution, plane stress)",
+          "args": {
+            "sigma": 10,
+            "d": 20,
+            "W": 100
+          },
+          "value": 31.352000000000004,
+          "check": "peak-stress-surface"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "1.25 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 31.71 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.1406341925772701e-7
+          },
+          "mesh": {
+            "nodes": 86915,
+            "elements": 50457,
+            "size": 1.25
+          },
+          "checks": [
+            {
+              "id": "peak-stress-midplane",
+              "quantity": "Hole-edge stress at the mid-plane (MPa)",
+              "kind": "stress",
+              "reference": 31.352000000000004,
+              "tolerance": 0.05,
+              "computed": 31.907001314017357,
+              "error": 0.01770226186582525,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "peak-stress-surface",
+              "quantity": "Hole-edge stress at the free surface (MPa)",
+              "kind": "stress",
+              "reference": 31.352000000000004,
+              "tolerance": 0.05,
+              "computed": 30.9890015342679,
+              "error": -0.0115781597898732,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 53.25543020800001
+        }
+      ],
+      "convergence": null,
+      "crossCheck": {
+        "failure": null,
+        "tolerance": 0.03,
+        "quantities": [
+          {
+            "quantity": "End displacement at node 7",
+            "loadpath": 0.00496543,
+            "calculix": 0.00496543,
+            "error": 0,
+            "pass": true
+          },
+          {
+            "quantity": "Hole contraction at node 3",
+            "loadpath": 0.000537406,
+            "calculix": 0.000537406,
+            "error": 0,
+            "pass": true
+          },
+          {
+            "quantity": "peak displacement magnitude",
+            "loadpath": 0.005024218012209279,
+            "calculix": 0.005024218012209279,
+            "error": 0,
+            "pass": true
+          }
+        ],
+        "pass": true
+      }
+    },
+    {
+      "id": "ss-plate-pressure",
+      "tier": 1,
+      "title": "Simply supported square plate under uniform pressure",
+      "summary": "Quarter of a steel plate, span 200 mm, 5 mm thick (a/h = 40, where Kirchhoff theory is within about 0.4 % of shear-deformable theory), 0.1 MPa on the span. Each edge rests on a frictionless hinge line on the mid-plane: a 2 mm hole along the edge, pinned. A pin holds the hinge line in place but lets the plate rotate about it, which is the simple support of plate theory; a face strip held flat would add rotational stiffness. Two symmetry planes slide. Centre deflection and bottom-fibre stress against the Navier solution.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "ssPlateCentreDeflection",
+          "text": "w = (16 q a⁴ / (π⁶ D)) Σ (−1)^((m+n)/2−1) / (m n (m² + n²)²), m, n odd; D = E h³ / (12 (1 − ν²))",
+          "source": "Navier solution, Timoshenko & Woinowsky-Krieger, Theory of Plates and Shells, 2nd ed., §30 and Table 8 (α = 0.00406 for ν = 0.3)",
+          "args": {
+            "q": 0.1,
+            "a": 200,
+            "h": 5,
+            "E": 210000,
+            "nu": 0.3
+          },
+          "value": 0.2703901930944469,
+          "check": "centre-deflection"
+        },
+        {
+          "formula": "ssPlateCentreStress",
+          "text": "σx = 6 Mx / h², Mx = (16 q a² / π⁴) Σ (−1)^((m+n)/2−1) (m² + ν n²) / (m n (m² + n²)²), m, n odd",
+          "source": "Navier solution, Timoshenko & Woinowsky-Krieger, Theory of Plates and Shells, 2nd ed., §30 and Table 8 (β = 0.0479 for ν = 0.3)",
+          "args": {
+            "q": 0.1,
+            "a": 200,
+            "h": 5,
+            "nu": 0.3
+          },
+          "value": 45.9709231904025,
+          "check": "centre-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "1.67 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 82.63 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.9290636132885208e-7
+          },
+          "mesh": {
+            "nodes": 190398,
+            "elements": 115948,
+            "size": 1.67
+          },
+          "checks": [
+            {
+              "id": "centre-deflection",
+              "quantity": "Centre deflection, mid-plane (mm, downwards)",
+              "kind": "displacement",
+              "reference": 0.2703901930944469,
+              "tolerance": 0.02,
+              "computed": 0.267548,
+              "error": -0.010511450367040915,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "centre-stress",
+              "quantity": "Centre bending stress, bottom fibre (MPa)",
+              "kind": "stress",
+              "reference": 45.9709231904025,
+              "tolerance": 0.05,
+              "computed": 45.50724576465059,
+              "error": -0.010086319646691676,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 121.27990733300001
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "thick-sphere",
+      "tier": 1,
+      "title": "Thick-walled sphere under internal pressure",
+      "summary": "One eighth of a steel sphere, inner radius 50 mm, outer radius 100 mm, 100 MPa inside. Three symmetry planes slide. Probes sit on the vertices where the spheres meet the x axis, which are mesh nodes.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "thickSphereHoopStress",
+          "text": "σθ(r) = p ri³ (ro³ + 2 r³) / (2 r³ (ro³ − ri³))",
+          "source": "Thick-walled sphere, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §137",
+          "args": {
+            "p": 100,
+            "ri": 50,
+            "ro": 100,
+            "r": 50
+          },
+          "value": 71.42857142857143,
+          "check": "hoop-stress-inner"
+        },
+        {
+          "formula": "thickSphereHoopStress",
+          "text": "σθ(r) = p ri³ (ro³ + 2 r³) / (2 r³ (ro³ − ri³))",
+          "source": "Thick-walled sphere, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §137",
+          "args": {
+            "p": 100,
+            "ri": 50,
+            "ro": 100,
+            "r": 100
+          },
+          "value": 21.428571428571427,
+          "check": "hoop-stress-outer"
+        },
+        {
+          "formula": "thickSphereRadialDisplacement",
+          "text": "u(r) = p ri³ / (E (ro³ − ri³)) · ((1 − 2ν) r + (1 + ν) ro³ / (2 r²))",
+          "source": "Thick-walled sphere, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §137",
+          "args": {
+            "p": 100,
+            "ri": 50,
+            "ro": 100,
+            "r": 50,
+            "E": 210000,
+            "nu": 0.3
+          },
+          "value": 0.019047619047619046,
+          "check": "radial-displacement-inner"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 171.5 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 3.6422264936204924e-7
+          },
+          "mesh": {
+            "nodes": 35705,
+            "elements": 22746,
+            "size": 5
+          },
+          "checks": [
+            {
+              "id": "hoop-stress-inner",
+              "quantity": "Hoop stress at the inner surface (MPa)",
+              "kind": "stress",
+              "reference": 71.42857142857143,
+              "tolerance": 0.05,
+              "computed": 71.42351251239516,
+              "error": -0.00007082482646774224,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "hoop-stress-outer",
+              "quantity": "Hoop stress at the outer surface (MPa)",
+              "kind": "stress",
+              "reference": 21.428571428571427,
+              "tolerance": 0.05,
+              "computed": 21.428537660538417,
+              "error": -0.0000015758415404576455,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "radial-displacement-inner",
+              "quantity": "Radial displacement of the inner surface (mm)",
+              "kind": "displacement",
+              "reference": 0.019047619047619046,
+              "tolerance": 0.02,
+              "computed": 0.019047699999999983,
+              "error": 0.000004249999999220155,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 19.121450082999996
+        }
+      ],
+      "convergence": null,
+      "crossCheck": {
+        "failure": null,
+        "tolerance": 0.03,
+        "quantities": [
+          {
+            "quantity": "Inner radial displacement at node 6",
+            "loadpath": 0.0190477,
+            "calculix": 0.0190476,
+            "error": 0.0000052500052499740705,
+            "pass": true
+          },
+          {
+            "quantity": "Outer radial displacement at node 2",
+            "loadpath": 0.00714284,
+            "calculix": 0.00714284,
+            "error": 0,
+            "pass": true
+          },
+          {
+            "quantity": "peak displacement magnitude",
+            "loadpath": 0.01904904776936632,
+            "calculix": 0.019049102657933786,
+            "error": -0.000002881425359036838,
+            "pass": true
+          }
+        ],
+        "pass": true
+      }
+    },
+    {
+      "id": "torsion-shaft",
+      "tier": 1,
+      "title": "Torsion of a circular shaft",
+      "summary": "Steel shaft, radius 10 mm, 100 mm long, root face fixed. A torque of 100 N·m is applied as two equal and opposite 1 kN remote loads on the end face, 50 mm either side of the axis (a pure couple; remote loads spread linearly over the face, which is the Saint-Venant shear distribution). Surface twist and shear stress at mid-length against the Saint-Venant solution. Probes sit on the cylinder's seam line, which lies exactly on the mesh.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "torsionSurfaceDisplacement",
+          "text": "uθ = T z R / (G J), J = π R⁴ / 2",
+          "source": "Saint-Venant torsion of a circular shaft, Timoshenko & Gere, Mechanics of Materials §3.3",
+          "args": {
+            "T": 100000,
+            "z": 50,
+            "R": 10,
+            "E": 210000,
+            "nu": 0.3
+          },
+          "value": 0.03940979543227885,
+          "check": "twist-displacement"
+        },
+        {
+          "formula": "torsionShearStress",
+          "text": "τmax = T R / J = 2 T / (π R³) (equal to the largest principal stress)",
+          "source": "Saint-Venant torsion of a circular shaft, Timoshenko & Gere, Mechanics of Materials §3.3",
+          "args": {
+            "T": 100000,
+            "R": 10
+          },
+          "value": 63.66197723675814,
+          "check": "shear-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 110.6 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.1762564791822061e-7
+          },
+          "mesh": {
+            "nodes": 34463,
+            "elements": 21691,
+            "size": 2
+          },
+          "checks": [
+            {
+              "id": "twist-displacement",
+              "quantity": "Surface twist displacement at mid-length (mm)",
+              "kind": "displacement",
+              "reference": 0.03940979543227885,
+              "tolerance": 0.02,
+              "computed": 0.039410040902106855,
+              "error": 0.0000062286501442917806,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "shear-stress",
+              "quantity": "Surface shear stress at mid-length (MPa)",
+              "kind": "stress",
+              "reference": 63.66197723675814,
+              "tolerance": 0.05,
+              "computed": 63.67908798543783,
+              "error": 0.0002687750117476974,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 14.834499042000003
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "code-aster-sslv04",
+      "tier": 2,
+      "title": "code_aster SSLV04: hollow cylinder, plane stress",
+      "summary": "code_aster validation test SSLV04 (from the VPCS guide): hollow cylinder, inner radius 0.1 m, outer 0.2 m, E = 200 GPa, ν = 0.3, internal pressure 60 MPa, ends free (plane stress). Modelled in mm as a quarter of a 20 mm slice: sliding supports on the two symmetry planes and the bottom face, top face free. Radial displacement and hoop stress at the bore (point A) and outer surface (point B), against the reference values printed in the code_aster validation manual. Probes sit on the straight edges where the cylinders meet the y = 0 plane, which lie exactly on the mesh.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "u_r = 59·10⁻⁶ m at r = 0.1 m (point A), converted to mm",
+          "source": "code_aster validation manual V3.04.004, SSLV04 \"Cylindre creux en contraintes planes\" (EDF R&D, 14/09/2017, rev. 54f6701b8b6b), §2.1 Solution de référence; from Guide VPCS SSLV04/89. Document under GNU FDL",
+          "args": {
+            "published": 0.000059,
+            "scale": 1000
+          },
+          "value": 0.059,
+          "check": "radial-displacement-a"
+        },
+        {
+          "formula": "documented",
+          "text": "σθθ = 100 MPa at r = 0.1 m (point A)",
+          "source": "code_aster validation manual V3.04.004, SSLV04 \"Cylindre creux en contraintes planes\" (EDF R&D, 14/09/2017, rev. 54f6701b8b6b), §2.1 Solution de référence; from Guide VPCS SSLV04/89. Document under GNU FDL",
+          "args": {
+            "published": 100,
+            "scale": 1
+          },
+          "value": 100,
+          "check": "hoop-stress-a"
+        },
+        {
+          "formula": "documented",
+          "text": "u_r = 40·10⁻⁶ m at r = 0.2 m (point B), converted to mm",
+          "source": "code_aster validation manual V3.04.004, SSLV04 \"Cylindre creux en contraintes planes\" (EDF R&D, 14/09/2017, rev. 54f6701b8b6b), §2.1 Solution de référence; from Guide VPCS SSLV04/89. Document under GNU FDL",
+          "args": {
+            "published": 0.00004,
+            "scale": 1000
+          },
+          "value": 0.04,
+          "check": "radial-displacement-b"
+        },
+        {
+          "formula": "documented",
+          "text": "σθθ = 40 MPa at r = 0.2 m (point B)",
+          "source": "code_aster validation manual V3.04.004, SSLV04 \"Cylindre creux en contraintes planes\" (EDF R&D, 14/09/2017, rev. 54f6701b8b6b), §2.1 Solution de référence; from Guide VPCS SSLV04/89. Document under GNU FDL",
+          "args": {
+            "published": 40,
+            "scale": 1
+          },
+          "value": 40,
+          "check": "hoop-stress-b"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 140 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 4.08406099121146e-7
+          },
+          "mesh": {
+            "nodes": 38918,
+            "elements": 23456,
+            "size": 5
+          },
+          "checks": [
+            {
+              "id": "radial-displacement-a",
+              "quantity": "Radial displacement at A, r = 100 mm (mm)",
+              "kind": "displacement",
+              "reference": 0.059,
+              "tolerance": 0.02,
+              "computed": 0.05900010324031651,
+              "error": 0.0000017498358730685431,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "hoop-stress-a",
+              "quantity": "Hoop stress at A, r = 100 mm (MPa)",
+              "kind": "stress",
+              "reference": 100,
+              "tolerance": 0.05,
+              "computed": 99.98799686953622,
+              "error": -0.00012003130463781986,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "radial-displacement-b",
+              "quantity": "Radial displacement at B, r = 200 mm (mm)",
+              "kind": "displacement",
+              "reference": 0.04,
+              "tolerance": 0.02,
+              "computed": 0.04,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "hoop-stress-b",
+              "quantity": "Hoop stress at B, r = 200 mm (MPa)",
+              "kind": "stress",
+              "reference": 40,
+              "tolerance": 0.05,
+              "computed": 40.00010052600859,
+              "error": 0.0000025131502146891193,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 15.533935084000005
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "code-aster-sslv100",
+      "tier": 2,
+      "title": "code_aster SSLV100: hollow cylinder, plane strain",
+      "summary": "code_aster validation test SSLV100: the SSLV04 cylinder (inner radius 0.1 m, outer 0.2 m, E = 200 GPa, ν = 0.3, internal pressure 60 MPa) in plane strain. Modelled in mm as a quarter of a 20 mm slice with sliding supports on both symmetry planes and on both end faces, which holds the axial strain at zero. Radial displacement and hoop stress at the bore (point A) and outer surface (point B), against the reference values printed in the code_aster validation manual.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "u_r = 5,72·10⁻⁵ m at r = 0.1 m (point A), converted to mm",
+          "source": "code_aster validation manual V3.04.100, SSLV100 \"Cylindre creux en déformations planes\" (EDF R&D, 20/07/2017, rev. b29d674967e4), §2.1 Solution de référence. Document under GNU FDL",
+          "args": {
+            "published": 0.0000572,
+            "scale": 1000
+          },
+          "value": 0.0572,
+          "check": "radial-displacement-a"
+        },
+        {
+          "formula": "documented",
+          "text": "σθθ = 100 MPa at r = 0.1 m (point A); σzz = 12 MPa, σrr = −60 MPa",
+          "source": "code_aster validation manual V3.04.100, SSLV100 \"Cylindre creux en déformations planes\" (EDF R&D, 20/07/2017, rev. b29d674967e4), §2.1 Solution de référence. Document under GNU FDL",
+          "args": {
+            "published": 100,
+            "scale": 1
+          },
+          "value": 100,
+          "check": "hoop-stress-a"
+        },
+        {
+          "formula": "documented",
+          "text": "u_r = 3,64·10⁻⁵ m at r = 0.2 m (point B), converted to mm",
+          "source": "code_aster validation manual V3.04.100, SSLV100 \"Cylindre creux en déformations planes\" (EDF R&D, 20/07/2017, rev. b29d674967e4), §2.1 Solution de référence. Document under GNU FDL",
+          "args": {
+            "published": 0.0000364,
+            "scale": 1000
+          },
+          "value": 0.036399999999999995,
+          "check": "radial-displacement-b"
+        },
+        {
+          "formula": "documented",
+          "text": "σθθ = 40 MPa at r = 0.2 m (point B); σzz = 12 MPa, σrr = 0",
+          "source": "code_aster validation manual V3.04.100, SSLV100 \"Cylindre creux en déformations planes\" (EDF R&D, 20/07/2017, rev. b29d674967e4), §2.1 Solution de référence. Document under GNU FDL",
+          "args": {
+            "published": 40,
+            "scale": 1
+          },
+          "value": 40,
+          "check": "hoop-stress-b"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 138.8 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.4674073706683035e-7
+          },
+          "mesh": {
+            "nodes": 38918,
+            "elements": 23456,
+            "size": 5
+          },
+          "checks": [
+            {
+              "id": "radial-displacement-a",
+              "quantity": "Radial displacement at A, r = 100 mm (mm)",
+              "kind": "displacement",
+              "reference": 0.0572,
+              "tolerance": 0.02,
+              "computed": 0.0572001032403165,
+              "error": 0.000001804900638062347,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "hoop-stress-a",
+              "quantity": "Hoop stress at A, r = 100 mm (MPa)",
+              "kind": "stress",
+              "reference": 100,
+              "tolerance": 0.05,
+              "computed": 99.98809363019816,
+              "error": -0.00011906369801835126,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "radial-displacement-b",
+              "quantity": "Radial displacement at B, r = 200 mm (mm)",
+              "kind": "displacement",
+              "reference": 0.036399999999999995,
+              "tolerance": 0.02,
+              "computed": 0.03640000000000001,
+              "error": 3.8125790680808955e-16,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "hoop-stress-b",
+              "quantity": "Hoop stress at B, r = 200 mm (MPa)",
+              "kind": "stress",
+              "reference": 40,
+              "tolerance": 0.05,
+              "computed": 40.00010052627783,
+              "error": 0.0000025131569458380907,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 15.632546333000006
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "nafems-le1",
+      "tier": 2,
+      "title": "NAFEMS LE1: elliptic membrane",
+      "summary": "NAFEMS standard benchmark LE1: an elliptic membrane, inner ellipse semi-axes 2 m and 1 m, outer 3.25 m and 2.75 m, 0.1 m thick, E = 210 GPa, ν = 0.3, 10 MPa outward pressure on the outer edge. Modelled as a solid (the outer edge is the larger of the two elliptic faces): a quarter, half the thickness, with sliding supports on the two symmetry planes and the mid-plane. Hoop stress σyy at point D (2000, 0) on the mid-plane against the NAFEMS target. The target is for plane stress; the solid model is 0.1 m thick against a 0.5 m notch radius at D, so through-thickness effects are small but not zero.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "σyy = 92.7 MPa at point D (2, 0) m",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, 1990, test LE1; value as reproduced in the Abaqus Benchmarks Guide §4.2.1 (LE1: Plane stress elements—elliptic membrane) and the COMSOL Application Gallery model elliptic_membrane",
+          "args": {
+            "published": 92.7,
+            "scale": 1
+          },
+          "value": 92.7,
+          "check": "stress-d"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "60 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 92.67 MPa; no safety factor because Steel (NAFEMS) has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 3.8375800878209164e-7
+          },
+          "mesh": {
+            "nodes": 31350,
+            "elements": 16038,
+            "size": 60
+          },
+          "checks": [
+            {
+              "id": "stress-d",
+              "quantity": "σyy at D (2000, 0), mid-plane (MPa)",
+              "kind": "stress",
+              "reference": 92.7,
+              "tolerance": 0.05,
+              "computed": 92.71674024510244,
+              "error": 0.00018058516831111218,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 14.939769000000007
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "ccx-beam-shear",
+      "tier": 3,
+      "title": "CalculiX test beam under tip shear",
+      "summary": "The cantilever of CalculiX's own beam20p and beampset test decks, rebuilt as STEP and set up through Loadpath commands: steel beam 1 x 1 x 8 mm, root face fixed, 9 N transverse load on the tip face (the decks put 1 N on each of 9 tip nodes). Tip deflection against the deck's reference results (C3D20 and C3D20R, 2 x 2 x 8 elements), within the cross-check tolerance.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "calculix:beam20p",
+          "text": "mean uy over the 21 printed nodes on z = 8 in beam20p.dat.ref",
+          "source": "CalculiX 2.24 test suite, https://www.dhondt.de/ccx_2.24.test.tar.bz2 (SHA-256 788bfafbfd2b…)",
+          "args": {},
+          "value": 0.08717913142857142,
+          "check": "tip-deflection-c3d20"
+        },
+        {
+          "formula": "calculix:beampset",
+          "text": "mean uy over the 21 printed nodes on z = 8 in beampset.dat.ref",
+          "source": "CalculiX 2.24 test suite, https://www.dhondt.de/ccx_2.24.test.tar.bz2 (SHA-256 788bfafbfd2b…)",
+          "args": {},
+          "value": 0.0876111104761905,
+          "check": "tip-deflection-c3d20r"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "0.17 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 405.8 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.0221580743542837e-7
+          },
+          "mesh": {
+            "nodes": 26411,
+            "elements": 15780,
+            "size": 0.17
+          },
+          "checks": [
+            {
+              "id": "tip-deflection-c3d20",
+              "quantity": "Tip deflection against beam20p, C3D20 (mm)",
+              "kind": "displacement",
+              "reference": 0.08717913142857142,
+              "tolerance": 0.03,
+              "computed": 0.08807944494644003,
+              "error": 0.010327167787927135,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "tip-deflection-c3d20r",
+              "quantity": "Tip deflection against beampset, C3D20R (mm)",
+              "kind": "displacement",
+              "reference": 0.0876111104761905,
+              "tolerance": 0.03,
+              "computed": 0.08807944494644003,
+              "error": 0.0053456059134966765,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 17.399716291999997
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    },
+    {
+      "id": "ccx-beam-tension",
+      "tier": 3,
+      "title": "CalculiX test beam under end tension",
+      "summary": "The cantilever of CalculiX's own beamd and beamd3 test decks, rebuilt as STEP and set up through Loadpath commands: steel beam 1 x 1 x 8 mm, root face fixed, 1 MPa tension on the tip face. End elongation against the decks' reference results (C3D20R, 2 x 2 x 8 elements; beamd loads element faces, beamd3 a named surface), within the cross-check tolerance.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "calculix:beamd",
+          "text": "mean uz over the 21 printed nodes on z = 8 in beamd.dat.ref",
+          "source": "CalculiX 2.24 test suite, https://www.dhondt.de/ccx_2.24.test.tar.bz2 (SHA-256 788bfafbfd2b…)",
+          "args": {},
+          "value": 0.000037921025238095236,
+          "check": "elongation-beamd"
+        },
+        {
+          "formula": "calculix:beamd3",
+          "text": "mean uz over the 21 printed nodes on z = 8 in beamd3.dat.ref",
+          "source": "CalculiX 2.24 test suite, https://www.dhondt.de/ccx_2.24.test.tar.bz2 (SHA-256 788bfafbfd2b…)",
+          "args": {},
+          "value": 0.000037921025238095236,
+          "check": "elongation-beamd3"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "0.17 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 1.003 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 8.558360169821504e-7
+          },
+          "mesh": {
+            "nodes": 29015,
+            "elements": 17407,
+            "size": 0.17
+          },
+          "checks": [
+            {
+              "id": "elongation-beamd",
+              "quantity": "End elongation against beamd (mm)",
+              "kind": "displacement",
+              "reference": 0.000037921025238095236,
+              "tolerance": 0.03,
+              "computed": 0.00003795330000000001,
+              "error": 0.0008511046761560003,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "elongation-beamd3",
+              "quantity": "End elongation against beamd3 (mm)",
+              "kind": "displacement",
+              "reference": 0.000037921025238095236,
+              "tolerance": 0.03,
+              "computed": 0.00003795330000000001,
+              "error": 0.0008511046761560003,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "seconds": 16.538627500000004
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
+    }
+  ],
+  "passed": 16,
+  "supported": 16,
+  "pending": 2,
+  "skipped": 0,
+  "decks": {
+    "rows": [
+      {
+        "maxError": 3.0739267061327424e-9,
+        "worst": "stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set EALL, row 21/1, column 5",
+        "blocks": 2,
+        "values": 13563,
+        "failure": null,
+        "deck": "beam8p",
+        "what": "C3D8 cantilever, tip shear",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.12773337500001072
+      },
+      {
+        "maxError": 3.1037695555555554e-12,
+        "worst": "forces (fx,fy,fz) for set NALL, row 52, column 2",
+        "blocks": 3,
+        "values": 1284,
+        "failure": null,
+        "deck": "beam10p",
+        "what": "C3D10 cantilever, tip shear",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.10627220900001703
+      },
+      {
+        "maxError": 2.5399888391602613e-10,
+        "worst": "displacements (vx,vy,vz) for set NALL, row 22, column 1",
+        "blocks": 2,
+        "values": 5967,
+        "failure": null,
+        "deck": "beam20p",
+        "what": "C3D20 cantilever, tip shear",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.12112754200000199
+      },
+      {
+        "maxError": 3.1934597962057455e-9,
+        "worst": "stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set EALL, row 14/6, column 5",
+        "blocks": 2,
+        "values": 2319,
+        "failure": null,
+        "deck": "beampset",
+        "what": "C3D20R cantilever, tip shear",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.12339933300000848
+      },
+      {
+        "maxError": 3.1934597962057455e-9,
+        "worst": "stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set FIX, row 14/6, column 5",
+        "blocks": 2,
+        "values": 2319,
+        "failure": null,
+        "deck": "beamidset",
+        "what": "C3D20R cantilever, tip shear (set names)",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.110861791000003
+      },
+      {
+        "maxError": 3.1934597962057455e-9,
+        "worst": "stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set EALL, row 14/6, column 5",
+        "blocks": 2,
+        "values": 2319,
+        "failure": null,
+        "deck": "beamp2stage",
+        "what": "C3D20R cantilever, tip shear (two-card set)",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.12232133400000748
+      },
+      {
+        "maxError": 0.00004112121949918271,
+        "worst": "stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set EALL, row 26/5, column 4",
+        "blocks": 2,
+        "values": 2319,
+        "failure": null,
+        "deck": "beampic",
+        "what": "C3D20R cantilever, iterative Cholesky solver",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.1312789160000102
+      },
+      {
+        "maxError": 0.000023359272167678532,
+        "worst": "stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set EALL, row 15/5, column 4",
+        "blocks": 2,
+        "values": 2319,
+        "failure": null,
+        "deck": "beampis",
+        "what": "C3D20R cantilever, iterative scaling solver",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.11234904099997949
+      },
+      {
+        "maxError": 1.2122447621485522e-10,
+        "worst": "displacements (vx,vy,vz) for set NALL, row 25, column 2",
+        "blocks": 2,
+        "values": 2319,
+        "failure": null,
+        "deck": "beamd",
+        "what": "C3D20R cantilever, end tension (element face pressure)",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.10924654200000805
+      },
+      {
+        "maxError": 1.2122447621485522e-10,
+        "worst": "displacements (vx,vy,vz) for set NALL, row 25, column 2",
+        "blocks": 2,
+        "values": 2319,
+        "failure": null,
+        "deck": "beamd3",
+        "what": "C3D20R cantilever, end tension (surface pressure)",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.11173958299998776
+      },
+      {
+        "maxError": 0,
+        "worst": "",
+        "blocks": 3,
+        "values": 635,
+        "failure": null,
+        "deck": "achtelp",
+        "what": "C3D20R cube, nodal forces",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.10958262500001001
+      },
+      {
+        "maxError": 0,
+        "worst": "",
+        "blocks": 2,
+        "values": 627,
+        "failure": null,
+        "deck": "achtelg",
+        "what": "C3D20R cube, gravity",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.10723670800001128
+      }
+    ]
+  },
+  "crossChecks": {
+    "passed": 4,
+    "total": 4
+  },
+  "seconds": 138.77558975000002
+}

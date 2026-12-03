@@ -1,0 +1,79 @@
+{
+  "id": "elliptic-shaft-torsion",
+  "tier": 1,
+  "status": "supported",
+  "title": "Torsion of an elliptic shaft",
+  "summary": "Steel shaft of elliptic section, semi-axes 100 mm and 50 mm, 1000 mm long, root face fixed; a torque of 1 kN·m on the end face as two equal and opposite 1 kN remote loads 500 mm either side of the axis (the model of FreeCAD's ccx_rigid_body example). A non-circular section: the shear peaks at the ends of the minor axis, not at the farthest point. Shear on the minor axis at mid-length against Saint-Venant's elliptic solution; the probe sits 5 mm inside the surface (on the curved face it would fall between mesh nodes), where the exact solution is 0.9 of the peak.",
+  "meshSizes": ["15 mm", "10 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "value": "1 kN",
+      "direction": "+X",
+      "point": [0, -500, 1000],
+      "name": "Couple, first force"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "value": "1 kN",
+      "direction": "-X",
+      "point": [0, 500, 1000],
+      "name": "Couple, second force"
+    }
+  ],
+  "checks": [
+    {
+      "id": "minor-axis-shear",
+      "quantity": "Shear stress on the minor axis, y = 45 mm, mid-length (MPa)",
+      "at": [0, 45, 500],
+      "field": "principalMax",
+      "reference": {
+        "formula": "ellipticTorsionShearStress",
+        "args": {
+          "T": 1000000,
+          "a": 100,
+          "b": 50,
+          "y": 45
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest"
+import { plotCallouts, probeCallout, type ProbeAnchor } from "../src/lib/probe"
+import { plotModel } from "@loadpath/viewport"
+import type { PlotField } from "../src/lib/plot"
+
+// A probe used to store the value under the cursor at click time. Switching the plot left the
+// old number on screen (MPa captioned as displacement), and the label stayed on the undeformed
+// shape. A probe is now a place on the mesh; its value and position are read on every render.
+
+const positions = new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 0])
+const displacement = new Float32Array([0, 0, 0, 0, 0, -1, 0, 0, -2])
+
+/** A plot on the three-vertex mesh above: "MPa" stress, "mm" displacement, "" factor of safety. */
+const field = (unit: string, values: number[], trusted = [1, 1, 1]): PlotField => {
+  const v = Float32Array.from(values)
+  const plot = unit === "" ? "safetyFactor" : unit === "mm" ? "displacement" : "vonMises"
+  const common = {
+    values: v,
+    positions,
+    yieldStrength: null,
+    targetSafetyFactor: null,
+    extremes: [
+      { label: "Max", at: [0, 9, 0], value: Math.max(...values) },
+      { label: "Min", at: [0, 0, 0], value: Math.min(...values) },
+    ] as const,
+    deformation: null,
+  }
+  const model =
+    plot === "displacement"
+      ? plotModel({ ...common, field: plot, trusted: null })
+      : plotModel({ ...common, field: plot, trusted: Uint8Array.from(trusted), singularities: [] })
+  return {
+    plot,
+    model,
+    trusted: Float32Array.from(trusted),
+    unit,
+    valueAt: (i) => values[i] ?? 0,
+    trustedAt: (i) => trusted[i] === 1,
+  }
+}
+const probe: ProbeAnchor = { id: 1, resultKey: "r1", nodes: [0, 1, 2], weights: [0.5, 0.25, 0.25] }
+
+describe("probeCallout", () => {
+  it("reads the active plot, so switching plots changes the number and unit", () => {
+    const stress = probeCallout(probe, field("MPa", [100, 200, 300]), positions, displacement, 0)
+    const disp = probeCallout(probe, field("mm", [0, 1, 2]), positions, displacement, 0)
+    expect([stress.value, stress.unit]).toEqual([175, "MPa"])
+    expect([disp.value, disp.unit]).toEqual([0.75, "mm"])
+  })
+
+  it("sits on the deformed shape", () => {
+    const flat = probeCallout(probe, field("mm", [0, 1, 2]), positions, displacement, 0)
+    const bent = probeCallout(probe, field("mm", [0, 1, 2]), positions, displacement, 10)
+    expect(flat.at).toEqual([2.5, 2.5, 0])
+    expect(bent.at).toEqual([2.5, 2.5, -7.5])
+  })
+
+  it("says when the spot touches an excluded singular region", () => {
+    const f = field("MPa", [100, 200, 900], [1, 1, 0])
+    expect(probeCallout(probe, f, positions, displacement, 0).singular).toBe(true)
+  })
+})
+
+describe("plotCallouts", () => {
+  const mesh = { key: "r1", positions, displacement }
+
+  it("drops probes placed on another run", () => {
+    const keys = plotCallouts(
+      field("MPa", [1, 2, 3]),
+      [probe, { ...probe, id: 2, resultKey: "r0" }],
+      mesh,
+    )
+    expect(keys.map((c) => c.key)).toEqual(["Max", "probe1"])
+  })
+
+  it("moves Max/Min callouts with the nearest vertex's displacement", () => {
+    const [max] = plotCallouts(field("MPa", [1, 2, 3]), [], mesh)
+    expect(max?.shift).toEqual([0, 0, -2])
+  })
+})
+
+// The trusted peak is the number an engineer looks for first; it was once lost to a render race.
+describe("Max/Min callouts", () => {
+  const mesh = { key: "r1", positions, displacement }
+  it("always show the trusted Max for stress and displacement, and not the Min", () => {
+    const c = plotCallouts(field("MPa", [0, 150, 300]), [], mesh)
+    expect(c.map((x) => x.label)).toEqual(["Max"])
+    expect(c[0]?.text).toBe("300.0 MPa")
+  })
+  it("show the Min for factor of safety, where the low end is the one that matters", () => {
+    const c = plotCallouts(field("", [1, 2, 3]), [], mesh)
+    expect(c.map((x) => x.label)).toEqual(["Min"])
+  })
+})

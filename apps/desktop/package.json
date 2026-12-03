@@ -1,0 +1,98 @@
+{
+  "name": "@loadpath/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "productName": "Loadpath",
+  "description": "Loadpath: agent-native finite element analysis",
+  "main": "out/main/main.js",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "dev": "pnpm build && electron . --dev",
+    "start": "electron .",
+    "dist": "pnpm build && electron-builder",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@loadpath/server": "workspace:*",
+    "effect": "4.1.7",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "dev.loadpath.app",
+    "productName": "Loadpath",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "!out/python/**",
+      "package.json"
+    ],
+    "asar": true,
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../../packaging/build/${os}-${arch}/tools",
+        "to": "tools",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "afterPack": "build/after-pack.mjs",
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "hardenedRuntime": true,
+      "entitlements": "../../packaging/macos/entitlements.plist",
+      "entitlementsInherit": "../../packaging/macos/entitlements.plist",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "category": "Science",
+      "maintainer": "Loadpath contributors",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}

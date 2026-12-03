@@ -1,0 +1,28 @@
+{
+  "id": "bracket-max-load",
+  "scenario": "2",
+  "fixture": "l-bracket.step",
+  "prompt": "l-bracket.step is aluminium 6061-T6, bolted through the two base holes, loaded straight down on the top face of the upright. What is the largest load it can take while keeping a safety factor of 2? Give a number in newtons.",
+  "checks": [
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "answer",
+      "mentions": ["\\d[\\d,.]*\\s?(k?N)\\b"]
+    }
+  ]
+}

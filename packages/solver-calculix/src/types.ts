@@ -1,0 +1,162 @@
+/**
+ * Input and output types of the CalculiX adapter. Units: mm, N, MPa, tonne/mm³, s.
+ * Node and element indices are 0-based (the deck writer adds 1).
+ */
+
+export type Vec3 = readonly [number, number, number]
+
+export interface Axis {
+  readonly origin: Vec3
+  /** Need not be unit length; must be non-zero. */
+  readonly direction: Vec3
+}
+
+/** [element index, CalculiX local face 1..4] (F1 = 1-2-3, F2 = 1-4-2, F3 = 2-4-3, F4 = 3-4-1). */
+export type ElementFace = readonly [number, number]
+
+/** C3D10 mesh: xyz per node; 10 node indices per element in CalculiX order. */
+export interface SolverMesh {
+  readonly nodes: Float64Array
+  readonly elements: Uint32Array
+}
+
+export interface Material {
+  /** Young's modulus, MPa */
+  readonly E: number
+  /** Poisson's ratio, in (-1, 0.5) */
+  readonly nu: number
+  /** tonne/mm³ (steel: 7.85e-9) */
+  readonly density: number
+}
+
+export type Support =
+  /** All displacement components zero. */
+  | { readonly kind: "fixed"; readonly nodes: readonly number[] }
+  /** Zero displacement along `normal`; free in the plane. Any orientation. */
+  | { readonly kind: "sliding"; readonly nodes: readonly number[]; readonly normal: Vec3 }
+  /** Cylinder pin: radial and axial displacement zero, free to turn about the axis. */
+  | { readonly kind: "pinned"; readonly nodes: readonly number[]; readonly axis: Axis }
+
+export type Load =
+  /** Total force spread as a uniform traction over the faces (consistent nodal loads). N. */
+  | { readonly kind: "faceForce"; readonly faces: readonly ElementFace[]; readonly total: Vec3 }
+  /** Pressure normal to the faces, positive pushing into the material. MPa. */
+  | { readonly kind: "pressure"; readonly faces: readonly ElementFace[]; readonly value: number }
+  /** Acceleration of gravity, mm/s² (9.81 m/s² downward = [0, 0, -9810]). */
+  | { readonly kind: "gravity"; readonly accel: Vec3 }
+  /**
+   * Pin bearing on a hole: contact pressure p(θ) = p0·cos θ over the half of the hole facing
+   * `total`, with a resultant of exactly `total`, also on part of a hole. `total` must be
+   * perpendicular to the axis. N.
+   */
+  | {
+      readonly kind: "bearing"
+      readonly faces: readonly ElementFace[]
+      readonly total: Vec3
+      readonly axis: Axis
+    }
+  /**
+   * Force (and optional moment) at `point`, transferred to the faces like a distributing
+   * coupling: the face nodes share it in proportion to their tributary area. N, N·mm.
+   */
+  | {
+      readonly kind: "remote"
+      readonly faces: readonly ElementFace[]
+      readonly total: Vec3
+      readonly point: Vec3
+      readonly moment?: Vec3
+    }
+
+/**
+ * CalculiX linear equation solvers that meet the 0.1% equilibrium check. PaStiX is linked only in
+ * the ccx built by scripts/build-ccx-pastix.sh; `ccxSolvers` finds out which ones a binary has.
+ * (ITERATIVE CHOLESKY stops at a fixed loose tolerance and leaves up to 1% force imbalance, so it
+ * is not offered; PARDISO needs Intel MKL.)
+ */
+export type LinearSolver = "pastix" | "spooles" | "iterative-scaling"
+
+export interface SolveRequest {
+  readonly mesh: SolverMesh
+  readonly material: Material
+  readonly supports: readonly Support[]
+  readonly loads: readonly Load[]
+  readonly workDir: string
+  /** OpenMP threads for ccx; default: available parallelism (max 8). */
+  readonly threads?: number
+  /** Default 30 minutes. */
+  readonly timeoutMs?: number
+  /** Default: chosen from the problem size and the solvers the ccx binary has (`chooseSolver`). */
+  readonly solver?: LinearSolver
+}
+
+/** Wall time per stage, ms. */
+export interface StageTimings {
+  /** Validation, constraint and load compilation, rigid-body check. */
+  readonly prepareMs: number
+  /** Formatting and writing the .inp deck. */
+  readonly deckWriteMs: number
+  /** The ccx process. */
+  readonly ccxMs: number
+  /** Reading and parsing the result files. */
+  readonly readMs: number
+  /** Von Mises, principal stresses, reactions. */
+  readonly postMs: number
+}
+
+export interface SolveResult {
+  /** 3 per node: ux uy uz, mm */
+  readonly displacement: Float64Array
+  /** 6 per node, extrapolated and averaged by ccx: xx yy zz xy yz zx, MPa */
+  readonly stress: Float64Array
+  /** 1 per node, MPa */
+  readonly vonMises: Float64Array
+  /** 3 per node: σ1 ≥ σ2 ≥ σ3, MPa */
+  readonly principal: Float64Array
+  /** 1 per element: the largest von Mises stress over its integration points, MPa */
+  readonly elementPeakVonMises: Float64Array
+  /** Reaction force of each support (same order as `supports`), N. A node shared by two supports counts for the first. */
+  readonly reactions: readonly Vec3[]
+  /** Sum of all applied loads, N. Equilibrium: Σ reactions + appliedTotal ≈ 0. */
+  readonly appliedTotal: Vec3
+  /** Reaction force at each supported node (node index → force), N. Sums to `reactions`. */
+  readonly nodalReactions: ReadonlyMap<number, Vec3>
+  /** Every applied load as consistent nodal forces (node index → force), N. Sums to `appliedTotal`. */
+  readonly nodalLoads: ReadonlyMap<number, Vec3>
+  /**
+   * Warnings CalculiX printed in a run that otherwise succeeded, one line each. Warnings that
+   * mean the model changed (a skipped card) fail the solve instead. Show these to the user.
+   */
+  readonly warnings: readonly string[]
+  readonly logTail: string
+  /** Whole call, ms. */
+  readonly wallTimeMs: number
+  readonly timings: StageTimings
+  readonly solver: LinearSolver
+}
+
+export type SolverErrorCode =
+  | "ToolMissing"
+  | "BadRequest"
+  | "RigidBodyMotion"
+  | "SolverFailed"
+  | "SolverTimeout"
+  | "ResultsUnreadable"
+
+export interface SolverError {
+  readonly _tag: "SolverError"
+  readonly code: SolverErrorCode
+  readonly message: string
+  readonly fix: string
+  /** Solver log tail or other diagnostics. */
+  readonly details?: string
+}
+
+export const solverError = (
+  code: SolverErrorCode,
+  message: string,
+  fix: string,
+  details?: string,
+): SolverError =>
+  details === undefined
+    ? { _tag: "SolverError", code, message, fix }
+    : { _tag: "SolverError", code, message, fix, details }

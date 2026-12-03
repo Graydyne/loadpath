@@ -1,0 +1,51 @@
+{
+  "id": "cantilever-end-load",
+  "tier": 1,
+  "status": "supported",
+  "title": "Cantilever under an end load",
+  "summary": "Steel bar 100 x 10 x 10 mm, root face fixed, 100 N downwards spread over the tip face. Tip deflection against Timoshenko beam theory and the bending stress 2.5 depths from the clamp, where the fixed face no longer disturbs it.",
+  "meshSizes": ["4 mm", "2 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X" } },
+      "value": "100 N",
+      "direction": "-Z",
+      "name": "Tip load"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-deflection",
+      "quantity": "Tip deflection (mm, downwards)",
+      "at": [100, 0, 0],
+      "field": { "displacement": [0, 0, -1] },
+      "reference": {
+        "formula": "cantileverEndLoadDeflection",
+        "args": { "F": 100, "L": 100, "b": 10, "h": 10, "E": 210000, "nu": 0.3 }
+      }
+    },
+    {
+      "id": "bending-stress",
+      "quantity": "Bending stress at x = 25 mm, top fibre (MPa)",
+      "at": [25, 0, 5],
+      "field": "principalMax",
+      "reference": {
+        "formula": "cantileverEndLoadStress",
+        "args": { "F": 100, "L": 100, "x": 25, "b": 10, "h": 10 }
+      }
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+---
+name: loadpath-fea
+description: Set up, run and report structural analyses (linear static FEA) with Loadpath's MCP tools. Use it whenever someone asks whether a part holds, how much it deflects, what its safety factor is, where it is weakest, how to make it lighter at a given safety factor, or to set up supports and loads on a STEP file, including 3D-printed parts and bolted brackets. It also covers connecting Loadpath to the agent.
+compatibility: Needs the Loadpath CLI on PATH (`loadpath mcp` starts the server) and its native tools (CalculiX, Gmsh) installed with scripts/setup-tools.sh.
+---
+
+# Loadpath FEA
+
+Loadpath answers "does this part hold, by how much, and how sure are we". Treat its verdict and
+quality block as the authority: never quote a number without its quality status, and never
+invent a load, support or material the user did not give. Ask, or state the assumption.
+
+## Connect
+
+1. If tools such as `geometry_import` and `study_run` are available, Loadpath is connected: read
+   its server instructions and go on.
+2. If not, the server is not registered. The user runs, once, in a terminal:
+   `loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>` (add `--dry-run` to see the
+   change first), then restarts the agent. With the running Loadpath app the agent drives the
+   app the user watches; without it, a headless session in the current folder.
+3. Read `skill_reference` (or [references/playbook.md](references/playbook.md), the same text)
+   once at the start of a task: selectors, units, supports and worked examples.
+
+## Set up a study
+
+1. `geometry_import {"path": "part.step"}`. Read the reply: holes and bosses with diameter, axis
+   and position, and the outermost planar faces (`face.top`, `face.+X`, ...).
+2. Find the faces the user means. `face.top` is the highest planar face of the whole part, not
+   always "the top" a person means. Names first (`hole1`, `face.top`); otherwise a query:
+   - `{"query": {"kind": "plane", "normal": "+Z", "near": [x, y, z], "count": 1}}`, or
+   - the CadQuery-style string `{"query": ">Z[-2]"}` (the second-highest level of flat faces
+     normal to Z) or `{"query": "%CYLINDER and |Z"}` (every round face along Z; whole holes come
+     back by name). `geometry_query` shows what a selector picks before you use it.
+3. One `study_apply` with the whole setup: `selection.name` for faces you reuse, then
+   `material.assign`, `support.add`, `load.add` and `study.set` with the user's criteria
+   (`targetSafetyFactor`, `maxDisplacement`). Read what every target resolved to. A load that
+   comes through a bolt or pin is a `bearing` load on its hole, not a `force`.
+4. `study_check` if unsure, then `study_run`.
+
+## Report
+
+Lead with the verdict and the quality badge, then the numbers with units and where they are
+(place words such as "the top of the base", never face ids). Explain any warning: a singular
+stress at a rigid support or sharp corner is left out of the peak on purpose; printed plastics are
+weaker across layers than the result assumes. Offer `report_export` for a shareable report.
+
+## Change and compare
+
+- Fix one wrong value with `item.update` in `study_apply`; `history_undo` reverts whole changes.
+- For a load or criterion sweep, `study_sweep` runs every value in one call.
+- Geometry changes come from the CAD tool: re-export the STEP to the same path and call
+  `geometry_import` again; supports and loads re-match, and the reply says what moved or was lost.

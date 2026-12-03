@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "loadpath": {
+      "type": "stdio",
+      "command": "loadpath",
+      "args": ["mcp"]
+    }
+  }
+}

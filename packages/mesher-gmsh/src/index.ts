@@ -1,0 +1,22 @@
+export { autoSize, importGeometry, mesh } from "./api.ts"
+export type {
+  BodyId,
+  BodyInfo,
+  Box,
+  EdgeId,
+  EdgeInfo,
+  ElementFace,
+  FaceId,
+  FaceInfo,
+  FaceKind,
+  FaceTessellation,
+  GeometryIndexRaw,
+  MeshQuality,
+  MeshRequest,
+  MesherError,
+  MesherErrorCode,
+  Refinement,
+  Tessellation,
+  Vec3,
+  VolumeMesh,
+} from "./types.ts"

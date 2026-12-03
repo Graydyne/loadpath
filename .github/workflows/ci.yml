@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check and verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            micromamba: linux-64
+          - os: macos-latest
+            micromamba: osx-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      # Native tools (CalculiX, Gmsh + Python API) live in .tools/env, built by
+      # scripts/setup-tools.sh. The conda env is cached; it only rebuilds when that script changes.
+      - name: Restore native tools
+        id: tools
+        uses: actions/cache@v6
+        with:
+          path: .tools/env
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup-tools.sh') }}
+
+      - name: Install micromamba and the native tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/micromamba"
+          curl -Ls "https://micro.mamba.pm/api/micromamba/${{ matrix.micromamba }}/latest" \
+            | tar -xj -C "$RUNNER_TEMP/micromamba" bin/micromamba
+          export PATH="$RUNNER_TEMP/micromamba/bin:$PATH"
+          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba-root"
+          scripts/setup-tools.sh
+
+      - name: Check the native tools
+        run: |
+          .tools/env/bin/ccx -v | head -2
+          .tools/env/bin/python -c "import gmsh; print('gmsh', gmsh.__version__)"
+
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm fmt:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+      # CalculiX's own test suite (tier 3 references), downloaded by `pnpm bench` and pinned by
+      # SHA-256 in benchmarks/src/calculix-tests.ts; cached so CI does not fetch it every run.
+      - name: Cache the CalculiX test suite
+        uses: actions/cache@v6
+        with:
+          path: benchmarks/runs/calculix-tests
+          key: calculix-tests-${{ hashFiles('benchmarks/src/calculix-tests.ts') }}
+
+      # Full verification suite (M16): every case through the product path at two mesh sizes
+      # (convergence), plus tier 3: the CalculiX cross-checks, CalculiX's own test decks and the
+      # cases built from them. Fails the job if a tier 1 or tier 3 check fails.
+      - name: Benchmark suite
+        run: pnpm bench --convergence --concurrency 2
+
+      - name: Upload the verification report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: verification-report-${{ matrix.os }}
+          path: |
+            benchmarks/REPORT.md
+            benchmarks/report.json
+          if-no-files-found: ignore

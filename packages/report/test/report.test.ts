@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest"
+import { buildReport, DISCLAIMER, ReportInputError } from "../src"
+import { CLAUDE, CODEX, input, MAYA, snapshot, summary, TINY_PNG } from "./fixture"
+
+const text = (html: string) =>
+  html
+    .replace(/<style>[\s\S]*?<\/style>/, "")
+    .replace(/<\/?strong[^>]*>/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+
+describe("buildReport", () => {
+  const html = buildReport(input())
+
+  it("is one complete HTML document", () => {
+    expect(html.startsWith("<!doctype html>")).toBe(true)
+    expect(html.trimEnd().endsWith("</html>")).toBe(true)
+  })
+
+  it("puts the verdict and quality checks before any result number", () => {
+    const verdict = html.indexOf('id="verdict"')
+    const results = html.indexOf('id="results"')
+    expect(verdict).toBeGreaterThan(0)
+    expect(results).toBeGreaterThan(verdict)
+    const before = html.slice(0, results)
+    expect(text(before)).toContain(summary.verdict.headline)
+    for (const label of ["Equilibrium", "Mesh quality", "Singularities", "Convergence"])
+      expect(text(before)).toContain(label)
+    // The quality is a word in the sentence, and the verdict's notes come with it.
+    expect(text(before)).toContain(`${summary.verdict.detail} Trusted with caveats.`)
+    for (const n of summary.verdict.notes) expect(text(before)).toContain(n)
+    expect(before).not.toContain("194.3")
+    expect(html.indexOf("194.3")).toBeGreaterThan(results)
+  })
+
+  it("names every person and agent who set up an item or ran a command", () => {
+    for (const a of [MAYA, CLAUDE, CODEX]) expect(html).toContain(a.name)
+    const setup = html.slice(html.indexOf('id="setup"'), html.indexOf('id="singularities"'))
+    expect(setup).toContain("Set up by")
+    // Agent rows carry the agent glyph and label.
+    expect(setup).toMatch(/class="author agent"\s*><svg[^>]*aria-label="Agent"[\s\S]*?Claude/)
+    expect(setup).toMatch(/class="author human"\s*><svg[^>]*aria-label="Person"[\s\S]*?Maya Chen/)
+  })
+
+  it("inlines every image and references nothing on the network", () => {
+    expect(html.match(/<img src="data:image\/png;base64,/g)).toHaveLength(3)
+    // An SVG namespace is a name, not a request; anything else with a scheme would be fetched.
+    expect(html.replaceAll('xmlns="http://www.w3.org/2000/svg"', "")).not.toMatch(/https?:\/\//)
+    expect(html).not.toMatch(/url\(/)
+    expect(html).not.toMatch(/<link\b|<script\b/)
+  })
+
+  it("explains singularities, shows the disclaimer and the study hash", () => {
+    expect(text(html)).toContain("The sharp edge by hole2")
+    for (const s of summary.singularities) expect(text(html)).toContain(`${s.why} ${s.advice}`)
+    expect(text(html)).toContain(DISCLAIMER)
+    expect(html).toContain(snapshot.file?.studyFileSha256 ?? "?")
+    expect(html).toContain(snapshot.geometry?.sha256 ?? "?")
+    expect(html).toContain("Loadpath 0.1.0")
+  })
+
+  it("lists each result next to its limit and leaves the judgment to the headline", () => {
+    const t = text(html)
+    expect(t).toContain(
+      "Minimum factor of safety 1.42 against a target of 2, where the stress peaks.",
+    )
+    expect(t).toContain(
+      "Maximum displacement 0.181 mm of a 0.5 mm limit, at the top of the upright.",
+    )
+    expect(t).not.toMatch(/Below target|Within limit|Over limit|Meets target/)
+    expect(t).toMatch(/Bolt holes 0\.4 −0\.2 500\.1 500\.1/)
+  })
+
+  it("marks an untrusted peak instead of presenting it as a result", () => {
+    const untrusted = buildReport(
+      input({
+        summary: {
+          ...summary,
+          peaks: { ...summary.peaks, vonMises: { ...summary.peaks.vonMises, trusted: false } },
+        },
+      }),
+    )
+    expect(text(untrusted)).toContain("Approximate: it did not converge on refinement.")
+  })
+
+  it("shows no peak numbers or result images when the run was refused", () => {
+    const refused = buildReport(
+      input({
+        summary: {
+          ...summary,
+          status: "refused",
+          verdict: {
+            outcome: "refused",
+            headline: "No result: the part can move freely.",
+            detail: "Add a fixture.",
+            pass: null,
+            notes: [],
+          },
+          quality: {
+            badge: "red",
+            checks: [{ id: "rigidBody", status: "fail", message: "Free to translate along X." }],
+          },
+        },
+      }),
+    )
+    expect(refused).not.toContain("194.3")
+    expect(refused).not.toContain("1.42")
+    expect(refused.match(/<img /g)).toHaveLength(1) // setup only
+    expect(text(refused)).toContain("No numbers are reported")
+  })
+
+  it("escapes text written by authors", () => {
+    const evil = { kind: "agent" as const, name: '<script>alert("x")</script>' }
+    const out = buildReport(
+      input({
+        snapshot: {
+          ...snapshot,
+          supports: [
+            {
+              ...(snapshot.supports[0] ?? {
+                id: "s",
+                name: "s",
+                type: "t",
+                description: "d",
+                suppressed: false,
+              }),
+              createdBy: evil,
+            },
+          ],
+        },
+      }),
+    )
+    expect(out).not.toContain("<script>")
+    expect(out).toContain("&lt;script&gt;")
+  })
+
+  it("rejects images that are not PNG and is deterministic", () => {
+    expect(() => buildReport(input({ images: { vonMises: new Uint8Array([1, 2, 3]) } }))).toThrow(
+      ReportInputError,
+    )
+    expect(buildReport(input())).toBe(html)
+    expect(buildReport(input({ images: { vonMises: TINY_PNG } }))).not.toBe(html)
+  })
+})

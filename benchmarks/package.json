@@ -1,0 +1,24 @@
+{
+  "name": "@loadpath/benchmarks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "bench": "node --import tsx src/main.ts",
+    "geometry": "../.tools/env/bin/python geometry/make_geometry.py",
+    "bench:simjeb": "node --import tsx src/simjeb-main.ts"
+  },
+  "dependencies": {
+    "@loadpath/contracts": "workspace:*",
+    "@loadpath/server": "workspace:*",
+    "@loadpath/solver-calculix": "workspace:*",
+    "effect": "4.1.7",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1"
+  }
+}

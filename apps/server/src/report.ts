@@ -1,0 +1,92 @@
+import { createHash } from "node:crypto"
+import { basename } from "node:path"
+import { type Author, type HistoryEntry, type MutatingCommandName } from "@loadpath/contracts"
+import type { ReportInput, StudyReportInput } from "@loadpath/report"
+import {
+  type Item,
+  describeCommand,
+  itemSnapshot,
+  materialSource,
+  meshDescription,
+  setupItem,
+  studyTitle,
+} from "@loadpath/study"
+import type { Analysis } from "./pipeline/run.ts"
+
+/*
+ * Flattens a solved study into the report builder's input. The report package defines the shape
+ * and @loadpath/study writes each row (the app's report page uses the same helpers); this module
+ * is the only place the server meets it, so the compiler checks every field.
+ */
+
+/** Version written into reports; matches the server package. */
+export const LOADPATH_VERSION = "0.0.0"
+
+/** Who last ran a command of this kind, or null if nobody did. */
+const lastAuthor = (history: readonly HistoryEntry[], cmd: MutatingCommandName): Author | null =>
+  history.findLast((e) => e.cmd.cmd === cmd)?.author ?? null
+
+export interface ReportSources {
+  /** The run, including the study exactly as it was solved. */
+  readonly analysis: Analysis
+  /** The study file text as it would be saved, for the fingerprint in the footer. */
+  readonly studyFile: string
+  readonly images: Readonly<Record<string, Uint8Array>>
+  readonly generatedAt: string
+}
+
+export const reportInput = (sources: ReportSources): ReportInput => {
+  const { analysis } = sources
+  const ready = analysis.ready
+  const { study, material } = ready
+  const source = study.geometry.status === "none" ? null : study.geometry.source
+  const meshSize = study.mesh.size
+  const row = (item: Item) => setupItem(itemSnapshot(study, item))
+  const snapshot: StudyReportInput = {
+    studyName: studyTitle(study),
+    partName: source === null ? "Part" : basename(source.path).replace(/\.(step|stp)$/i, ""),
+    geometry:
+      source === null
+        ? null
+        : {
+            file: source.path,
+            sha256: source.sha256,
+            createdBy: lastAuthor(study.history, "geometry.import"),
+          },
+    material: {
+      ...material.properties,
+      source: materialSource(material.id),
+      createdBy: lastAuthor(study.history, "material.assign") ?? {
+        kind: "human",
+        name: "unknown",
+      },
+    },
+    supports: study.supports.map(row),
+    loads: study.loads.map(row),
+    mesh: {
+      description: meshDescription(meshSize.preset ?? meshSize.size.text),
+      createdBy: lastAuthor(study.history, "mesh.set"),
+      refinements: study.mesh.refinements.map(row),
+    },
+    settings: {
+      targetSafetyFactor: study.criteria.targetSafetyFactor,
+      maxDisplacement: study.criteria.maxDisplacement?.value ?? null,
+      createdBy: lastAuthor(study.history, "study.set"),
+    },
+    history: study.history.map((h) => ({
+      at: h.at,
+      author: h.author,
+      text: h.sentence ?? describeCommand(h.cmd),
+    })),
+    file: {
+      loadpathVersion: LOADPATH_VERSION,
+      studyFileSha256: createHash("sha256").update(sources.studyFile).digest("hex"),
+    },
+  }
+  return {
+    snapshot,
+    summary: analysis.summary,
+    images: sources.images,
+    generatedAt: sources.generatedAt,
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "$comment": "Characters baked into every headless font atlas: scripts/gen-font.py reads this, test/headless/font.test.ts checks it covers what the renderer prints.",
+  "ranges": [[32, 126]],
+  "chars": "²³°±×·−–—…µ↑↓≥≤‘’“”"
+}

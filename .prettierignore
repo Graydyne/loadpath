@@ -1,0 +1,7 @@
+node_modules
+dist
+out
+.tools
+pnpm-lock.yaml
+benchmarks/runs
+packages/viewport/src/headless/generated

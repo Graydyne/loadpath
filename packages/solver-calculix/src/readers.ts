@@ -1,0 +1,155 @@
+/** Readers for CalculiX ASCII result files (.frd nodal fields, .dat printed forces and totals). */
+
+import { vonMises } from "./math.ts"
+
+/**
+ * Fortran may drop the E for 3-digit exponents ("1.234-100"). A NaN may be written "NaN", "NAN"
+ * or, by some C runtimes, "NAN(IND)": all read as NaN.
+ */
+const fortranNumber = (text: string): number => {
+  const t = text.trim().replace(/^-?nan(\(ind\))?$/i, "NaN")
+  const fixed = /[0-9][+-][0-9]{3}$/.test(t) ? t.replace(/([0-9])([+-][0-9]{3})$/, "$1E$2") : t
+  return Number(fixed)
+}
+
+export interface FrdFields {
+  /** 3 per node */
+  readonly displacement: Float64Array
+  /** 6 per node: xx yy zz xy yz zx */
+  readonly stress: Float64Array
+}
+
+/**
+ * Parse the DISP and STRESS blocks of an ASCII .frd file. Node ids are 1-based and map to index
+ * id - 1. Returns a message when a block is missing or a node has no value.
+ */
+export const parseFrd = (text: string, nodeCount: number): FrdFields | string => {
+  const displacement = new Float64Array(3 * nodeCount)
+  const stress = new Float64Array(6 * nodeCount)
+  // Per node: bit 1 when DISP has a line for it, bit 2 when STRESS has.
+  const written = new Uint8Array(nodeCount)
+  let target: { array: Float64Array; width: number; bit: number } | undefined
+  const seen = new Set<string>()
+  let start = 0
+  while (start < text.length) {
+    let end = text.indexOf("\n", start)
+    if (end < 0) end = text.length
+    const line = text.slice(start, end)
+    start = end + 1
+    if (line.startsWith(" -4")) {
+      const name = line.slice(3).trim().split(/\s+/)[0] ?? ""
+      target =
+        name === "DISP"
+          ? { array: displacement, width: 3, bit: 1 }
+          : name === "STRESS"
+            ? { array: stress, width: 6, bit: 2 }
+            : undefined
+      if (target !== undefined) seen.add(name)
+      continue
+    }
+    if (line.startsWith(" -3")) {
+      target = undefined
+      continue
+    }
+    if (target === undefined || !line.startsWith(" -1")) continue
+    const id = Number.parseInt(line.slice(3, 13), 10)
+    if (!(id >= 1 && id <= nodeCount)) continue
+    written[id - 1] = (written[id - 1] ?? 0) | target.bit
+    for (let k = 0; k < target.width; k++) {
+      target.array[target.width * (id - 1) + k] = fortranNumber(
+        line.slice(13 + 12 * k, 25 + 12 * k),
+      )
+    }
+  }
+  if (!seen.has("DISP") || !seen.has("STRESS")) {
+    return `the .frd file has no ${seen.has("DISP") ? "STRESS" : "DISP"} block`
+  }
+  if (written.some((bits) => bits !== 3)) return "the .frd file is missing values for some nodes"
+  if (!displacement.every(Number.isFinite) || !stress.every(Number.isFinite)) {
+    return "the .frd file holds values that are not a number (NaN or infinite): the solution diverged"
+  }
+  return { displacement, stress }
+}
+
+export interface DatResults {
+  /** Total reaction force per node set name (upper case, as ccx prints it). */
+  readonly totals: ReadonlyMap<string, readonly [number, number, number]>
+  /** RF of every printed node (index = id - 1), from all sets. */
+  readonly nodeForces: ReadonlyMap<number, readonly [number, number, number]>
+  /** Per element (index = id - 1): the largest von Mises stress over its integration points. */
+  readonly elementPeakVonMises: Float64Array
+}
+
+const TOTAL_RE = /^\s*total force \(fx,fy,fz\) for set (\S+) and time/
+const NODE_FORCES_RE = /^\s*forces \(fx,fy,fz\) for set \S+ and time/
+const STRESS_RE = /^\s*stresses \(elem, integ\.pnt\.,sxx,syy,szz,sxy,sxz,syz\) for set/
+
+/**
+ * Parse the printed reaction forces and integration point stresses. Returns a message when an
+ * element has no stresses or a stress is not a number, so a peak is never a silent zero.
+ */
+export const parseDat = (text: string, elementCount: number): DatResults | string => {
+  const lines = text.split("\n")
+  const totals = new Map<string, readonly [number, number, number]>()
+  const nodeForces = new Map<number, readonly [number, number, number]>()
+  const peak = new Float64Array(elementCount)
+  const printed = new Uint8Array(elementCount)
+  let notANumber = false
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? ""
+    if (NODE_FORCES_RE.test(line)) {
+      let j = i + 1
+      while (j < lines.length && (lines[j] ?? "").trim() === "") j++
+      for (; j < lines.length; j++) {
+        const parts = (lines[j] ?? "").trim().split(/\s+/)
+        if (parts.length !== 4) break
+        const [id, fx, fy, fz] = parts.map(fortranNumber) as [number, number, number, number]
+        nodeForces.set(id - 1, [fx, fy, fz])
+      }
+      i = j - 1
+      continue
+    }
+    const total = TOTAL_RE.exec(line)
+    if (total !== null) {
+      let j = i + 1
+      while (j < lines.length && (lines[j] ?? "").trim() === "") j++
+      const values = (lines[j] ?? "").trim().split(/\s+/).map(fortranNumber)
+      totals.set(total[1]?.toUpperCase() ?? "", [
+        values[0] ?? NaN,
+        values[1] ?? NaN,
+        values[2] ?? NaN,
+      ])
+      i = j
+      continue
+    }
+    if (!STRESS_RE.test(line)) continue
+    let j = i + 1
+    while (j < lines.length && (lines[j] ?? "").trim() === "") j++
+    for (; j < lines.length; j++) {
+      const parts = (lines[j] ?? "").trim().split(/\s+/)
+      if (parts.length !== 8) break
+      const [e, , xx, yy, zz, xy, xz, yz] = parts.map(fortranNumber) as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ]
+      if (!(e >= 1 && e <= elementCount)) continue
+      const vm = vonMises(xx, yy, zz, xy, yz, xz)
+      if (!Number.isFinite(vm)) notANumber = true
+      printed[e - 1] = 1
+      if (vm > (peak[e - 1] ?? 0)) peak[e - 1] = vm
+    }
+    i = j - 1
+  }
+  if (notANumber) {
+    return "the .dat file holds stresses that are not a number (NaN or infinite): the solution diverged"
+  }
+  const missing = printed.indexOf(0)
+  if (missing >= 0) return `the .dat file has no stresses for element ${missing + 1}`
+  return { totals, nodeForces, elementPeakVonMises: peak }
+}

@@ -1,0 +1,177 @@
+import { commandCatalog } from "@loadpath/contracts"
+import { fromJsonSchema } from "@modelcontextprotocol/server"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { INSTRUCTIONS, SKILL_URI, TOOLS } from "../src/index.ts"
+import { hoistRepeats } from "../src/schemas.ts"
+import { type Harness, connect, example } from "./harness.ts"
+
+/*
+ * The tool surface without solving anything: names, schemas generated from the catalog,
+ * instructions, resources, prompts and the error shape.
+ */
+
+let h: Harness
+beforeAll(async () => {
+  h = await connect()
+})
+afterAll(() => h.close())
+
+const validate = async (schema: unknown, value: unknown) => {
+  const validator = fromJsonSchema(schema as Parameters<typeof fromJsonSchema>[0])
+  const result = await validator["~standard"].validate(value)
+  return "issues" in result && result.issues !== undefined
+    ? result.issues.map((i) => i.message)
+    : []
+}
+
+/** Tools that send exactly one command take that command's fields. */
+const SINGLE: Readonly<Record<string, string>> = {
+  geometry_import: "geometry.import",
+  geometry_query: "geometry.query",
+  results_probe: "results.probe",
+  results_render: "results.render",
+  study_sweep: "study.sweep",
+  report_export: "report.export",
+  study_save: "study.save",
+  study_open: "study.open",
+}
+
+describe("tools/list", () => {
+  it("lists every tool with a name every client accepts", async () => {
+    const { tools } = await h.client.listTools()
+    expect(tools.map((t) => t.name).toSorted()).toEqual(TOOLS.map((t) => t.name).toSorted())
+    for (const tool of tools) {
+      // Anthropic and OpenAI tool names: no dots, at most 64 characters.
+      expect(tool.name).toMatch(/^[a-z][a-z0-9_]{0,63}$/)
+      expect(tool.inputSchema.type).toBe("object")
+      expect(tool.description?.length ?? 0).toBeGreaterThan(80)
+      expect(tool.annotations?.title).toBeTruthy()
+    }
+  })
+
+  it("generates single-command schemas from the catalog: every catalog example validates", async () => {
+    const { tools } = await h.client.listTools()
+    for (const [tool, command] of Object.entries(SINGLE)) {
+      const schema = tools.find((t) => t.name === tool)?.inputSchema
+      const spec = commandCatalog.find((c) => c.name === command)
+      expect(schema, tool).toBeDefined()
+      for (const { cmd: _cmd, ...catalogExample } of spec?.examples ?? []) {
+        // geometry_query advertises one form: the command's {"query": …} shorthand as a target.
+        const { query, ...rest } = catalogExample as Readonly<Record<string, unknown>>
+        const fields =
+          tool === "geometry_query" && query !== undefined
+            ? { ...rest, target: { query } }
+            : catalogExample
+        expect(await validate(schema, fields), `${tool} ${JSON.stringify(fields)}`).toEqual([])
+      }
+      expect(await validate(schema, { bogus: 1 }), tool).not.toEqual([])
+    }
+  })
+
+  it("accepts every setup example in one study_apply call and rejects read commands", async () => {
+    const { tools } = await h.client.listTools()
+    const schema = tools.find((t) => t.name === "study_apply")?.inputSchema
+    const setup = commandCatalog.filter((c) => c.mutating).flatMap((c) => c.examples)
+    expect(await validate(schema, { commands: setup })).toEqual([])
+    expect(await validate(schema, { commands: [{ cmd: "study.run" }] })).not.toEqual([])
+  })
+})
+
+describe("instructions and references", () => {
+  it("names only tools that exist", () => {
+    const named = new Set(INSTRUCTIONS.match(/\b[a-z]+_[a-z_]+\b/g) ?? [])
+    const tools = new Set(TOOLS.map((t) => t.name))
+    expect([...named].filter((n) => !tools.has(n))).toEqual([])
+    expect(h.client.getInstructions()).toContain("Backend: headless session")
+  })
+
+  it("serves the skill as a resource and a tool, naming only real tools", async () => {
+    const { resources } = await h.client.listResources()
+    expect(resources.map((r) => r.uri)).toEqual([SKILL_URI])
+    const read = await h.client.readResource({ uri: SKILL_URI })
+    const doc = read.contents[0] && "text" in read.contents[0] ? read.contents[0].text : ""
+    expect(doc).toContain("Worked example 3")
+    const tool = await h.call("skill_reference")
+    expect(tool.text).toBe(doc)
+    const tools = new Set(TOOLS.map((t) => t.name))
+    const named = new Set(doc.match(/`([a-z]+_[a-z_]+)\b/g)?.map((n) => n.slice(1)) ?? [])
+    expect([...named].filter((n) => !tools.has(n))).toEqual([])
+  })
+
+  it("fills prompts", async () => {
+    const { prompts } = await h.client.listPrompts()
+    expect(prompts.map((p) => p.name)).toEqual(["check-part", "lighten-part"])
+    const got = await h.client.getPrompt({
+      name: "check-part",
+      arguments: { part: "hook.step", situation: "holds a 5 kg bag" },
+    })
+    const message = got.messages[0]?.content
+    expect(message?.type === "text" ? message.text : "").toContain("holds a 5 kg bag")
+  })
+
+  it("describes commands from the catalog", async () => {
+    const all = await h.call("commands_describe")
+    expect(all.text.split("\n").length).toBe(commandCatalog.length + 2)
+    const one = await h.call("commands_describe", { name: "load.add" })
+    expect(one.text).toContain("setup command")
+    expect(one.text).toContain('"kind":"force"')
+  })
+
+  it("hoists repeated subschemas so each shape is read once, and every example still validates", async () => {
+    for (const spec of commandCatalog) {
+      const hoisted = hoistRepeats(spec.jsonSchema as Parameters<typeof hoistRepeats>[0])
+      for (const e of spec.examples)
+        expect(await validate(hoisted, e), `${spec.name} ${JSON.stringify(e)}`).toEqual([])
+      expect(await validate(hoisted, { cmd: spec.name, bogus: 1 }), spec.name).not.toEqual([])
+    }
+    const loadAdd = commandCatalog.find((c) => c.name === "load.add")?.jsonSchema
+    const before = JSON.stringify(loadAdd).length
+    const after = JSON.stringify(hoistRepeats(loadAdd as Parameters<typeof hoistRepeats>[0])).length
+    expect(after).toBeLessThan(before / 2)
+  })
+})
+
+describe("errors", () => {
+  it("returns tool errors with the message and the fix verbatim", async () => {
+    const reply = await h.call("geometry_query")
+    expect(reply.isError).toBe(true)
+    expect(reply.text).toMatch(/^NoGeometry: /)
+    expect(reply.text).toContain("\nFix: Import a part first")
+    expect(reply.text).toMatch(/\nRetry: after-fix$/)
+  })
+
+  it("tells the agent never to retry an MCP-layer error that only the user can fix", async () => {
+    const reply = await h.call("study_apply", { commands: [{ cmd: "study.run" }] })
+    expect(reply.text).toMatch(/\nRetry: never$/)
+  })
+
+  it("says in its instructions when to retry", () => {
+    expect(INSTRUCTIONS).toContain("Retry only when error.retry is safe")
+  })
+
+  it("rejects a command without units before anything runs, with the field and a valid example", async () => {
+    await h.call("geometry_import", { path: example("l-bracket") })
+    const reply = await h.call("study_apply", {
+      commands: [
+        { cmd: "load.add", kind: "force", target: "face.top", value: "500", direction: "-Z" },
+      ],
+    })
+    expect(reply.isError).toBe(true)
+    expect(reply.text).toContain("commands[0] (load.add)")
+    expect(reply.text).toContain('"500" has no unit')
+    expect(reply.text).toContain('Fix: Write a force or a mass with its unit, e.g. "500 N"')
+  })
+
+  it("tells the agent which tool to use for a non-setup command", async () => {
+    const reply = await h.call("study_apply", { commands: [{ cmd: "study.run" }] })
+    expect(reply.isError).toBe(true)
+    expect(reply.text).toContain("NotASetupCommand")
+    expect(reply.text).toContain("Use the study_run tool")
+  })
+
+  it("names an unknown tool and lists the real ones", async () => {
+    const reply = await h.call("study.run")
+    expect(reply.isError).toBe(true)
+    expect(reply.text).toContain("study_run")
+  })
+})

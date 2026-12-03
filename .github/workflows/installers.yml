@@ -1,0 +1,151 @@
+# Offline installers (PRD O5): the Electron app with CalculiX, Gmsh and Python bundled.
+#
+# STATUS: a sketch. Only the osx-arm64 path has been run, on a developer Mac, never on CI.
+# Untested: every job below on GitHub runners; osx-64, linux-64 and win-64 bundles at all;
+# Developer ID signing and notarisation; Windows code signing; the post-install checks.
+# See docs/exemplars/freecad-bundle.md ("CI") for what to expect on the first runs.
+#
+# Signing secrets (all optional; without them the job builds unsigned installers):
+#   MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD        Developer ID Application certificate (.p12, base64)
+#   APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER   App Store Connect API key for notarytool
+#                                             (APPLE_API_KEY: the .p8 contents, base64, one line)
+#   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD        Windows Authenticode certificate (.pfx, base64)
+
+name: Installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  installer:
+    name: ${{ matrix.conda }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest # arm64
+            conda: osx-arm64
+            builder: --mac dmg --arm64
+          - os: macos-15-intel # UNTESTED
+            conda: osx-64
+            builder: --mac dmg --x64
+          - os: ubuntu-22.04 # UNTESTED; oldest supported glibc keeps the AppImage portable
+            conda: linux-64
+            builder: --linux AppImage deb --x64
+          - os: windows-latest # UNTESTED
+            conda: win-64
+            builder: --win nsis --x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install micromamba
+        run: |
+          mkdir -p "$RUNNER_TEMP/micromamba"
+          curl -Ls "https://micro.mamba.pm/api/micromamba/${{ matrix.conda }}/latest" \
+            | tar -xj -C "$RUNNER_TEMP/micromamba"
+          # Linux/macOS archives hold bin/micromamba, Windows' Library/bin/micromamba.exe.
+          echo "$RUNNER_TEMP/micromamba/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/micromamba/Library/bin" >> "$GITHUB_PATH"
+          echo "MAMBA_ROOT_PREFIX=$RUNNER_TEMP/mamba-root" >> "$GITHUB_ENV"
+
+      - name: Install patchelf (Linux rpath fixes)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y patchelf
+
+      # The locked env only changes with its lock file.
+      - name: Restore the locked conda env
+        uses: actions/cache@v6
+        with:
+          path: packaging/build/${{ matrix.conda }}-env
+          key: packaging-env-${{ matrix.conda }}-${{ hashFiles(format('packaging/env/locks/{0}.txt', matrix.conda)) }}
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Stage, trim, relocate and hash the tools into packaging/build/<os>-<arch>/tools.
+      - name: Build the tools bundle
+        run: node packaging/src/build.ts
+
+      # Clean-env runs of ccx, gmsh and Python, then examples/l-bracket.step through the CLI
+      # with only the bundled tools (expects the dev result, SF 5.41).
+      - name: Verify the tools bundle
+        run: node packaging/src/verify.ts --solve
+
+      - name: Build the app
+        run: |
+          pnpm --filter @loadpath/web build
+          pnpm --filter @loadpath/desktop build
+
+      # electron-builder signs and notarises when the secrets are set. Its afterPack hook
+      # (packaging/electron/after-pack.mjs) fails the build if the tools are missing or altered.
+      - name: Package
+        working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || secrets.WIN_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          pnpm exec electron-builder ${{ matrix.builder }} --publish never
+
+      # Run the tools from the installed artifact, as a user gets them. Signing rewrites Mach-O
+      # files, so hashes are checked by afterPack before signing, not here.
+      - name: Verify the installer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          dmg=$(ls apps/desktop/dist/*.dmg)
+          mount=$(hdiutil attach -nobrowse -readonly "$dmg" | tail -1 | cut -f3-)
+          node packaging/src/verify.ts --skip-hashes --solve \
+            --tools "$mount/Loadpath.app/Contents/Resources/tools"
+          spctl --assess --type open --context context:primary-signature -v "$dmg" || true
+          hdiutil detach "$mount"
+
+      - name: Verify the installer (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE"/apps/desktop/dist/*.AppImage --appimage-extract > /dev/null
+          node "$GITHUB_WORKSPACE/packaging/src/verify.ts" --solve --tools "$RUNNER_TEMP/squashfs-root/resources/tools"
+
+      - name: Verify the installer (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          installer=$(ls apps/desktop/dist/*.exe | head -1)
+          "$installer" /S "/D=$(cygpath -w "$RUNNER_TEMP/Loadpath")"
+          node packaging/src/verify.ts --skip-hashes --solve --tools "$RUNNER_TEMP/Loadpath/resources/tools"
+
+      - name: Checksums
+        run: |
+          cd apps/desktop/dist
+          for f in *.dmg *.AppImage *.deb *.exe; do
+            [ -f "$f" ] && shasum -a 256 "$f" > "$f.sha256"
+          done
+          true
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: loadpath-${{ matrix.conda }}
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.sha256
+            packaging/build/*/tools/manifest.json
+          if-no-files-found: error

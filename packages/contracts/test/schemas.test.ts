@@ -1,0 +1,194 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { Result } from "effect"
+import { describe, expect, it } from "vitest"
+import {
+  GeometryIndexSchema,
+  LOADPATH_ERROR_CODES,
+  LoadpathErrorSchema,
+  ResultSummarySchema,
+  SessionEventSchema,
+  decodeOrError,
+  formatDirection,
+  parseDirection,
+} from "../src"
+
+describe("Direction", () => {
+  it("accepts axes and normalises vectors", () => {
+    const r = parseDirection([3, 0, 4])
+    expect(Result.isSuccess(r) && r.success.vector).toEqual([0.6, 0, 0.8])
+    expect(Result.isSuccess(r) && formatDirection(r.success)).toBe("(0.6, 0, 0.8)")
+    const axis = parseDirection("-Z")
+    expect(Result.isSuccess(axis) && formatDirection(axis.success)).toBe("−Z")
+  })
+
+  it("rejects zero vectors and unknown strings", () => {
+    expect(Result.isFailure(parseDirection([0, 0, 0]))).toBe(true)
+    expect(Result.isFailure(parseDirection("down"))).toBe(true)
+  })
+})
+
+describe("boundary schemas", () => {
+  it("decodes a geometry index and names a bad field", () => {
+    const index = {
+      source: { kind: "step", path: "a.step", sha256: "x", units: "mm" },
+      bodies: [],
+      faces: [
+        {
+          id: "f1",
+          kind: "plane",
+          area: 1,
+          centroid: [0, 0, 0],
+          normal: [0, 0, 1],
+          bbox: { min: [0, 0, 0], max: [1, 1, 0] },
+          adjacent: [],
+          fingerprint: "p",
+        },
+      ],
+      edges: [],
+    }
+    expect(
+      Result.isSuccess(
+        decodeOrError(GeometryIndexSchema, index, {
+          what: "geometry index",
+          code: "InvalidCommand",
+        }),
+      ),
+    ).toBe(true)
+    const bad = { ...index, faces: [{ ...index.faces[0], kind: "nurbs" }] }
+    const r = decodeOrError(GeometryIndexSchema, bad, {
+      what: "geometry index",
+      code: "MesherOutputInvalid",
+    })
+    expect(Result.isFailure(r) && r.failure.message).toContain(
+      'field "faces[0].kind" must be one of "plane"',
+    )
+  })
+
+  it("requires the quality block in a result summary", () => {
+    const summary = {
+      status: "ok",
+      verdict: {
+        outcome: "holds",
+        headline: "Holds: safety factor 2.1.",
+        detail: "SF 2.1",
+        pass: true,
+        notes: [],
+      },
+      peaks: {
+        vonMises: { value: 120, unit: "MPa", at: [0, 0, 0], region: "hole1 edge", trusted: true },
+        displacement: { value: 0.2, unit: "mm", at: [0, 0, 0], region: "tab" },
+        safetyFactor: { min: 2.3, target: 2, at: [0, 0, 0] },
+      },
+      reactions: [],
+      appliedTotal: [0, 0, -500],
+      mesh: { nodes: 1, elements: 1, size: 1 },
+      singularities: [],
+      units: { length: "mm", force: "N", stress: "MPa" },
+    }
+    const r = decodeOrError(ResultSummarySchema, summary, {
+      what: "result summary",
+      code: "InvalidCommand",
+    })
+    expect(Result.isFailure(r) && r.failure.message).toBe(
+      'Invalid result summary: field "quality" is required.',
+    )
+  })
+
+  it("decodes session events by type", () => {
+    const r = decodeOrError(
+      SessionEventSchema,
+      { type: "run.progress", stage: "meshing", pct: 40 },
+      { what: "event", code: "InvalidCommand" },
+    )
+    expect(Result.isSuccess(r)).toBe(true)
+  })
+
+  it("decodes study.changed events with their reason", () => {
+    for (const reason of ["undo", "redo", "open"]) {
+      const r = decodeOrError(
+        SessionEventSchema,
+        { type: "study.changed", reason },
+        { what: "event", code: "InvalidCommand" },
+      )
+      expect(Result.isSuccess(r), reason).toBe(true)
+    }
+    const bad = decodeOrError(
+      SessionEventSchema,
+      { type: "study.changed", reason: "reload" },
+      { what: "event", code: "InvalidCommand" },
+    )
+    expect(Result.isFailure(bad)).toBe(true)
+  })
+
+  it("accepts a refused summary with no displacement peak", () => {
+    const refused = {
+      status: "refused",
+      verdict: {
+        outcome: "refused",
+        headline: "No result",
+        detail: "Equilibrium failed.",
+        pass: null,
+        notes: [],
+      },
+      quality: { badge: "red", checks: [] },
+      peaks: {
+        vonMises: {
+          value: null,
+          unit: "MPa",
+          at: [0, 0, 0],
+          region: "",
+          trusted: false,
+          min: null,
+        },
+        displacement: { value: null, unit: "mm", at: [0, 0, 0], region: "", min: null },
+        safetyFactor: { min: null, target: 2, at: [0, 0, 0] },
+      },
+      reactions: [],
+      appliedTotal: [0, 0, 0],
+      mesh: { nodes: 0, elements: 0, size: 0 },
+      singularities: [],
+      units: { length: "mm", force: "N", stress: "MPa" },
+    }
+    const r = decodeOrError(ResultSummarySchema, refused, {
+      what: "result summary",
+      code: "InvalidCommand",
+    })
+    expect(Result.isSuccess(r)).toBe(true)
+  })
+
+  it("rejects error codes outside the closed list", () => {
+    const ok = { code: "Busy", message: "Busy.", fix: "Wait.", retry: "safe" }
+    const what = { what: "error", code: "InvalidCommand" } as const
+    expect(Result.isSuccess(decodeOrError(LoadpathErrorSchema, ok, what))).toBe(true)
+    const typo = { ...ok, code: "Bussy" }
+    const r = decodeOrError(LoadpathErrorSchema, typo, what)
+    expect(Result.isFailure(r) && r.failure.message).toContain('did you mean "Busy"')
+  })
+})
+
+describe("LOADPATH_ERROR_CODES", () => {
+  it("includes the codes the MCP layer raises, so every Loadpath error is one closed union", () => {
+    expect(LOADPATH_ERROR_CODES).toEqual(
+      expect.arrayContaining([
+        "InvalidArguments",
+        "NotASetupCommand",
+        "UnknownTool",
+        "UnexpectedResult",
+        "AppNotRunning",
+        "AppDisconnected",
+        "BridgeError",
+        "InternalError",
+      ]),
+    )
+  })
+
+  it("is the table in docs/ARCHITECTURE.md, code for code", () => {
+    const doc = readFileSync(join(import.meta.dirname, "../../../docs/ARCHITECTURE.md"), "utf8")
+    const section = doc.slice(doc.indexOf("### Error codes"), doc.indexOf("## Study file"))
+    const documented = [...section.matchAll(/^\|[^|]+\|(.+)\|$/gm)]
+      .flatMap((m) => [...(m[1] ?? "").matchAll(/`([A-Za-z]+)`/g)].map((c) => c[1]))
+      .toSorted()
+    expect(documented).toEqual([...LOADPATH_ERROR_CODES].toSorted())
+  })
+})

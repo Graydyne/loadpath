@@ -1,0 +1,49 @@
+{
+  "id": "ccx-beam-shear",
+  "tier": 3,
+  "status": "supported",
+  "title": "CalculiX test beam under tip shear",
+  "summary": "The cantilever of CalculiX's own beam20p and beampset test decks, rebuilt as STEP and set up through Loadpath commands: steel beam 1 x 1 x 8 mm, root face fixed, 9 N transverse load on the tip face (the decks put 1 N on each of 9 tip nodes). Tip deflection against the deck's reference results (C3D20 and C3D20R, 2 x 2 x 8 elements), within the cross-check tolerance.",
+  "meshSizes": ["0.25 mm", "0.17 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "part.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+Z" } },
+      "value": "9 N",
+      "direction": "+Y",
+      "name": "Tip shear"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-deflection-c3d20",
+      "quantity": "Tip deflection against beam20p, C3D20 (mm)",
+      "at": [0.5, 0.5, 8],
+      "field": { "displacement": [0, 1, 0] },
+      "reference": {
+        "calculix": { "deck": "beam20p", "plane": { "axis": "z", "value": 8 }, "component": 2 }
+      }
+    },
+    {
+      "id": "tip-deflection-c3d20r",
+      "quantity": "Tip deflection against beampset, C3D20R (mm)",
+      "at": [0.5, 0.5, 8],
+      "field": { "displacement": [0, 1, 0] },
+      "reference": {
+        "calculix": { "deck": "beampset", "plane": { "axis": "z", "value": 8 }, "component": 2 }
+      }
+    }
+  ]
+}

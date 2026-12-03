@@ -1,0 +1,23 @@
+{
+  "name": "@loadpath/report",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@loadpath/brand": "workspace:*",
+    "@loadpath/contracts": "workspace:*",
+    "@loadpath/study": "workspace:*",
+    "@loadpath/viewport": "workspace:*"
+  },
+  "devDependencies": {
+    "effect": "4.1.7"
+  }
+}

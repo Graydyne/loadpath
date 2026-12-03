@@ -1,0 +1,75 @@
+{
+  "id": "plate-hole-kt",
+  "tier": 1,
+  "status": "supported",
+  "title": "Plate with a central hole in tension (stress concentration)",
+  "summary": "One eighth of a steel plate 200 x 100 x 5 mm with a 20 mm hole (d/W = 0.2), pulled with 10 MPa on its end. Three symmetry planes slide, one of them the mid-plane. Peak hoop stress at the hole edge against Howland's finite-width solution; the 3D value is slightly higher at the mid-plane and lower at the free surface, and both must be within 5 %.",
+  "meshSizes": ["2.5 mm", "1.25 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "part.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Mid-plane"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": { "query": { "kind": "plane", "normal": "+X" } },
+      "value": "-10 MPa",
+      "name": "End tension"
+    },
+    {
+      "cmd": "mesh.refine",
+      "target": { "query": { "kind": "cylinder" } },
+      "size": "0.5 mm",
+      "name": "Hole edge"
+    }
+  ],
+  "checks": [
+    {
+      "id": "peak-stress-midplane",
+      "quantity": "Hole-edge stress at the mid-plane (MPa)",
+      "at": [0, 10, 0],
+      "field": "principalMax",
+      "reference": { "formula": "plateHoleMaxStress", "args": { "sigma": 10, "d": 20, "W": 100 } }
+    },
+    {
+      "id": "peak-stress-surface",
+      "quantity": "Hole-edge stress at the free surface (MPa)",
+      "at": [0, 10, 2.5],
+      "field": "principalMax",
+      "reference": { "formula": "plateHoleMaxStress", "args": { "sigma": 10, "d": 20, "W": 100 } }
+    }
+  ],
+  "crossCheck": {
+    "material": { "E": 210000, "nu": 0.3, "density": 7.85e-9 },
+    "boundaries": [
+      { "plane": { "axis": "x", "value": 0 }, "dofs": [1] },
+      { "plane": { "axis": "y", "value": 0 }, "dofs": [2] },
+      { "plane": { "axis": "z", "value": 0 }, "dofs": [3] }
+    ],
+    "loads": [{ "pressure": -10, "on": { "plane": { "axis": "x", "value": 100 } } }],
+    "points": [
+      { "quantity": "End displacement", "at": [100, 50, 2.5], "direction": [1, 0, 0] },
+      { "quantity": "Hole contraction", "at": [0, 10, 0], "direction": [0, -1, 0] }
+    ]
+  }
+}

@@ -1,0 +1,256 @@
+import { Result, Schema } from "effect"
+
+/*
+ * Closed-form reference solutions. Units are Loadpath's internal system: mm, N, MPa, tonne/mm³,
+ * mm/s². A case names a formula and gives its arguments; the reference value is computed here, so
+ * the number in the report always follows from the cited formula and the stated inputs.
+ */
+
+export interface Reference {
+  readonly formula: string
+  /** The formula in words and symbols, as printed in the report. */
+  readonly text: string
+  readonly source: string
+  readonly args: Readonly<Record<string, number>>
+  readonly value: number
+}
+
+interface FormulaSpec<A> {
+  readonly text: string
+  readonly source: string
+  readonly args: Schema.ConstraintDecoder<A>
+  readonly value: (args: A) => number
+}
+
+export interface Formula {
+  readonly text: string
+  readonly source: string
+  /** Decode the arguments and compute the reference value. */
+  readonly evaluate: (name: string, args: unknown) => Result.Result<Reference, string>
+}
+
+const define = <A extends Readonly<Record<string, number>>>(spec: FormulaSpec<A>): Formula => ({
+  text: spec.text,
+  source: spec.source,
+  evaluate: (name, raw) =>
+    Result.mapError(
+      Result.map(
+        Schema.decodeUnknownResult(spec.args)(raw, { onExcessProperty: "error" }),
+        (args) => ({
+          formula: name,
+          text: spec.text,
+          source: spec.source,
+          args,
+          value: spec.value(args),
+        }),
+      ),
+      (error) => `arguments for ${name}: ${error.message}`,
+    ),
+})
+
+const Positive = Schema.Finite.check(Schema.isGreaterThan(0))
+const Poisson = Schema.Finite.check(
+  Schema.isBetween({ minimum: 0, maximum: 0.5, exclusiveMaximum: true }),
+)
+const NonNegative = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
+
+const shearModulus = (E: number, nu: number) => E / (2 * (1 + nu))
+/** Cowper (1966) shear coefficient of a rectangular section. */
+const cowperRectangle = (nu: number) => (10 * (1 + nu)) / (12 + 11 * nu)
+const rectI = (b: number, h: number) => (b * h ** 3) / 12
+
+const TIMOSHENKO_GERE =
+  "Timoshenko & Gere, Mechanics of Materials (beam deflection tables); shear term with Cowper's coefficient κ = 10(1+ν)/(12+11ν), J. Appl. Mech. 33 (1966) 335"
+
+const Beam = Schema.Struct({ L: Positive, b: Positive, h: Positive, E: Positive, nu: Poisson })
+
+/** Navier double series for a simply supported square plate under uniform load (odd m, n). */
+const navierSquare = (term: (m: number, n: number) => number): number => {
+  let sum = 0
+  for (let m = 1; m < 400; m += 2) {
+    for (let n = 1; n < 400; n += 2) {
+      const sign = ((m + n) / 2 - 1) % 2 === 0 ? 1 : -1
+      sum += sign * term(m, n)
+    }
+  }
+  return sum
+}
+
+export const FORMULAS: Readonly<Record<string, Formula>> = {
+  cantileverEndLoadDeflection: define({
+    text: "δ = F L³ / (3 E I) + F L / (κ G A), I = b h³/12",
+    source: TIMOSHENKO_GERE,
+    args: Schema.Struct({ ...Beam.fields, F: Positive }),
+    value: ({ F, L, b, h, E, nu }) =>
+      (F * L ** 3) / (3 * E * rectI(b, h)) +
+      (F * L) / (cowperRectangle(nu) * shearModulus(E, nu) * b * h),
+  }),
+  cantileverEndLoadStress: define({
+    text: "σx = F (L − x) (h/2) / I on the top fibre",
+    source: "Euler–Bernoulli flexure formula, Timoshenko & Gere, Mechanics of Materials",
+    args: Schema.Struct({ F: Positive, L: Positive, x: NonNegative, b: Positive, h: Positive }),
+    value: ({ F, L, x, b, h }) => (F * (L - x) * (h / 2)) / rectI(b, h),
+  }),
+  cantileverSelfWeightDeflection: define({
+    text: "δ = q L⁴ / (8 E I) + q L² / (2 κ G A), q = ρ g b h",
+    source: TIMOSHENKO_GERE,
+    args: Schema.Struct({ ...Beam.fields, rho: Positive, g: Positive }),
+    value: ({ L, b, h, E, nu, rho, g }) => {
+      const q = rho * g * b * h
+      return (
+        (q * L ** 4) / (8 * E * rectI(b, h)) +
+        (q * L ** 2) / (2 * cowperRectangle(nu) * shearModulus(E, nu) * b * h)
+      )
+    },
+  }),
+  cantileverSelfWeightStress: define({
+    text: "σx = q (L − x)² / 2 · (h/2) / I on the top fibre, q = ρ g b h",
+    source: "Euler–Bernoulli flexure formula, Timoshenko & Gere, Mechanics of Materials",
+    args: Schema.Struct({
+      L: Positive,
+      x: NonNegative,
+      b: Positive,
+      h: Positive,
+      rho: Positive,
+      g: Positive,
+    }),
+    value: ({ L, x, b, h, rho, g }) =>
+      (((rho * g * b * h * (L - x) ** 2) / 2) * (h / 2)) / rectI(b, h),
+  }),
+  axialBarElongation: define({
+    text: "δ = F L / (A E)",
+    source: "Hooke's law for a prismatic bar, Timoshenko & Gere, Mechanics of Materials §2.2",
+    args: Schema.Struct({ F: Positive, L: Positive, A: Positive, E: Positive }),
+    value: ({ F, L, A, E }) => (F * L) / (A * E),
+  }),
+  axialBarStress: define({
+    text: "σ = F / A",
+    source: "Timoshenko & Gere, Mechanics of Materials §1.2",
+    args: Schema.Struct({ F: Positive, A: Positive }),
+    value: ({ F, A }) => F / A,
+  }),
+  plateHoleMaxStress: define({
+    text: "σmax = Ktn σ W / (W − d), Ktn = 3 − 3.13 (d/W) + 3.66 (d/W)² − 1.53 (d/W)³",
+    source:
+      "Pilkey & Pilkey, Peterson's Stress Concentration Factors, 3rd ed., Chart 4.1 (Howland's finite-width solution, plane stress)",
+    args: Schema.Struct({ sigma: Positive, d: Positive, W: Positive }),
+    value: ({ sigma, d, W }) => {
+      const r = d / W
+      const ktn = 3 - 3.13 * r + 3.66 * r ** 2 - 1.53 * r ** 3
+      return (ktn * sigma * W) / (W - d)
+    },
+  }),
+  lameHoopStress: define({
+    text: "σθ(r) = p ri² / (ro² − ri²) · (1 + ro² / r²)",
+    source: "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
+    args: Schema.Struct({ p: Positive, ri: Positive, ro: Positive, r: Positive }),
+    value: ({ p, ri, ro, r }) => ((p * ri ** 2) / (ro ** 2 - ri ** 2)) * (1 + ro ** 2 / r ** 2),
+  }),
+  lameRadialDisplacement: define({
+    text: "u(r) = p ri² / (E (ro² − ri²)) · ((1 − ν) r + (1 + ν) ro² / r), open ends (σz = 0)",
+    source: "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
+    args: Schema.Struct({
+      p: Positive,
+      ri: Positive,
+      ro: Positive,
+      r: Positive,
+      E: Positive,
+      nu: Poisson,
+    }),
+    value: ({ p, ri, ro, r, E, nu }) =>
+      ((p * ri ** 2) / (E * (ro ** 2 - ri ** 2))) * ((1 - nu) * r + ((1 + nu) * ro ** 2) / r),
+  }),
+  thickSphereHoopStress: define({
+    text: "σθ(r) = p ri³ (ro³ + 2 r³) / (2 r³ (ro³ − ri³))",
+    source: "Thick-walled sphere, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §137",
+    args: Schema.Struct({ p: Positive, ri: Positive, ro: Positive, r: Positive }),
+    value: ({ p, ri, ro, r }) =>
+      (p * ri ** 3 * (ro ** 3 + 2 * r ** 3)) / (2 * r ** 3 * (ro ** 3 - ri ** 3)),
+  }),
+  thickSphereRadialDisplacement: define({
+    text: "u(r) = p ri³ / (E (ro³ − ri³)) · ((1 − 2ν) r + (1 + ν) ro³ / (2 r²))",
+    source: "Thick-walled sphere, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §137",
+    args: Schema.Struct({
+      p: Positive,
+      ri: Positive,
+      ro: Positive,
+      r: Positive,
+      E: Positive,
+      nu: Poisson,
+    }),
+    value: ({ p, ri, ro, r, E, nu }) =>
+      ((p * ri ** 3) / (E * (ro ** 3 - ri ** 3))) *
+      ((1 - 2 * nu) * r + ((1 + nu) * ro ** 3) / (2 * r ** 2)),
+  }),
+  torsionSurfaceDisplacement: define({
+    text: "uθ = T z R / (G J), J = π R⁴ / 2",
+    source:
+      "Saint-Venant torsion of a circular shaft, Timoshenko & Gere, Mechanics of Materials §3.3",
+    args: Schema.Struct({ T: Positive, z: NonNegative, R: Positive, E: Positive, nu: Poisson }),
+    value: ({ T, z, R, E, nu }) => (T * z * R) / (shearModulus(E, nu) * ((Math.PI * R ** 4) / 2)),
+  }),
+  torsionShearStress: define({
+    text: "τmax = T R / J = 2 T / (π R³) (equal to the largest principal stress)",
+    source:
+      "Saint-Venant torsion of a circular shaft, Timoshenko & Gere, Mechanics of Materials §3.3",
+    args: Schema.Struct({ T: Positive, R: Positive }),
+    value: ({ T, R }) => (2 * T) / (Math.PI * R ** 3),
+  }),
+  ellipticTorsionShearStress: define({
+    text: "τ = 2 T y / (π a b³) on the minor axis (x = 0), semi-axes a ≥ b; at y = b this is τmax = 2 T / (π a b²) (the shear equals the largest principal stress)",
+    source:
+      "Saint-Venant torsion of a bar of elliptic cross section, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., ch. 10; Roark's Formulas for Stress and Strain, Table 10.1",
+    args: Schema.Struct({ T: Positive, a: Positive, b: Positive, y: NonNegative }),
+    value: ({ T, a, b, y }) => (2 * T * y) / (Math.PI * a * b ** 3),
+  }),
+  ssPlateCentreDeflection: define({
+    text: "w = (16 q a⁴ / (π⁶ D)) Σ (−1)^((m+n)/2−1) / (m n (m² + n²)²), m, n odd; D = E h³ / (12 (1 − ν²))",
+    source:
+      "Navier solution, Timoshenko & Woinowsky-Krieger, Theory of Plates and Shells, 2nd ed., §30 and Table 8 (α = 0.00406 for ν = 0.3)",
+    args: Schema.Struct({ q: Positive, a: Positive, h: Positive, E: Positive, nu: Poisson }),
+    value: ({ q, a, h, E, nu }) => {
+      const D = (E * h ** 3) / (12 * (1 - nu ** 2))
+      return (
+        ((16 * q * a ** 4) / (Math.PI ** 6 * D)) *
+        navierSquare((m, n) => 1 / (m * n * (m ** 2 + n ** 2) ** 2))
+      )
+    },
+  }),
+  ssPlateCentreStress: define({
+    text: "σx = 6 Mx / h², Mx = (16 q a² / π⁴) Σ (−1)^((m+n)/2−1) (m² + ν n²) / (m n (m² + n²)²), m, n odd",
+    source:
+      "Navier solution, Timoshenko & Woinowsky-Krieger, Theory of Plates and Shells, 2nd ed., §30 and Table 8 (β = 0.0479 for ν = 0.3)",
+    args: Schema.Struct({ q: Positive, a: Positive, h: Positive, nu: Poisson }),
+    value: ({ q, a, h, nu }) => {
+      const M =
+        ((16 * q * a ** 2) / Math.PI ** 4) *
+        navierSquare((m, n) => (m ** 2 + nu * n ** 2) / (m * n * (m ** 2 + n ** 2) ** 2))
+      return (6 * M) / h ** 2
+    },
+  }),
+  eulerBucklingLoad: define({
+    text: "Pcr = π² E I / (K L)², I = b h³/12",
+    source: "Euler column buckling, Timoshenko & Gere, Theory of Elastic Stability, 2nd ed., §2.1",
+    args: Schema.Struct({ E: Positive, b: Positive, h: Positive, L: Positive, K: Positive }),
+    value: ({ E, b, h, L, K }) => (Math.PI ** 2 * E * rectI(b, h)) / (K * L) ** 2,
+  }),
+  cantileverFirstFrequency: define({
+    text: "f1 = (1.87510² / (2π)) √(E I / (ρ A L⁴))",
+    source:
+      "Euler–Bernoulli beam vibration, Blevins, Formulas for Natural Frequency and Mode Shape, Table 8-1",
+    args: Schema.Struct({ E: Positive, rho: Positive, b: Positive, h: Positive, L: Positive }),
+    value: ({ E, rho, b, h, L }) =>
+      (1.875104068711961 ** 2 / (2 * Math.PI)) *
+      Math.sqrt((E * rectI(b, h)) / (rho * b * h * L ** 4)),
+  }),
+}
+
+export const evaluateReference = (input: {
+  readonly formula: string
+  readonly args: unknown
+}): Result.Result<Reference, string> => {
+  const formula = FORMULAS[input.formula]
+  return formula === undefined
+    ? Result.fail(`unknown formula "${input.formula}"; known: ${Object.keys(FORMULAS).join(", ")}`)
+    : formula.evaluate(input.formula, input.args)
+}

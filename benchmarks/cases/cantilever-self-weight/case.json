@@ -1,0 +1,59 @@
+{
+  "id": "cantilever-self-weight",
+  "tier": 1,
+  "status": "supported",
+  "title": "Cantilever under its own weight",
+  "summary": "Steel bar 100 x 10 x 10 mm, root face fixed, standard gravity along -Z. Tip deflection against Timoshenko beam theory for a uniform load and the bending stress 2.5 depths from the clamp.",
+  "meshSizes": ["4 mm", "2 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "gravity",
+      "value": "9.81 m/s^2",
+      "direction": "-Z",
+      "name": "Self weight"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-deflection",
+      "quantity": "Tip deflection (mm, downwards)",
+      "at": [100, 0, 0],
+      "field": { "displacement": [0, 0, -1] },
+      "reference": {
+        "formula": "cantileverSelfWeightDeflection",
+        "args": { "L": 100, "b": 10, "h": 10, "E": 210000, "nu": 0.3, "rho": 7.85e-9, "g": 9810 }
+      }
+    },
+    {
+      "id": "bending-stress",
+      "quantity": "Bending stress at x = 25 mm, top fibre (MPa)",
+      "at": [25, 0, 5],
+      "field": "principalMax",
+      "reference": {
+        "formula": "cantileverSelfWeightStress",
+        "args": { "L": 100, "x": 25, "b": 10, "h": 10, "rho": 7.85e-9, "g": 9810 }
+      }
+    }
+  ],
+  "crossCheck": {
+    "material": { "E": 210000, "nu": 0.3, "density": 7.85e-9 },
+    "boundaries": [{ "plane": { "axis": "x", "value": 0 }, "dofs": [1, 2, 3] }],
+    "loads": [{ "gravity": 9810, "direction": [0, 0, -1] }],
+    "points": [
+      { "quantity": "Tip deflection", "at": [100, 0, 0], "direction": [0, 0, -1] },
+      { "quantity": "Mid-span deflection", "at": [50, 0, 0], "direction": [0, 0, -1] }
+    ]
+  }
+}

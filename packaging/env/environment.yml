@@ -1,0 +1,12 @@
+# The native tools Loadpath ships in its installers. packaging/src/lock.ts solves this spec for
+# each platform into env/locks/<platform>.txt (exact versions, build strings and md5 hashes);
+# installers are built from those lock files only, never from this file.
+name: loadpath-tools
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - calculix=2.24
+  - gmsh=4.15.2
+  - python-gmsh=4.15.2
+  - numpy

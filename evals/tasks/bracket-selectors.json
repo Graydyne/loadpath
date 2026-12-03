@@ -1,0 +1,45 @@
+{
+  "id": "bracket-selectors",
+  "scenario": "1",
+  "fixture": "l-bracket.step",
+  "prompt": "l-bracket.step in this folder is an aluminium 6061-T6 bracket. Save two named sets I can reuse: \"base.top\", the top face of the base (the flat face the upright stands on, not the top of the upright), and \"holes.mount\", the two mount holes in the base. Then bolt it down through holes.mount, push 300 N straight down on base.top and run it. Tell me which faces you picked and whether it holds.",
+  "checks": [
+    {
+      "kind": "selection",
+      "name": "base.top",
+      "faces": ["f5"]
+    },
+    {
+      "kind": "selection",
+      "name": "holes.mount",
+      "faces": ["hole1", "hole3"]
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": "force",
+      "newtons": 300,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["f5"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "agentAuthored"
+    },
+    {
+      "kind": "answer",
+      "mentions": ["top of the base|base\\.top", "hole1", "hole3"]
+    }
+  ]
+}

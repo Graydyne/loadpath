@@ -1,0 +1,113 @@
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { type Session, createSession } from "@loadpath/server"
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client"
+import { createMcpServer, sessionBackend } from "../src/index.ts"
+
+export const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
+export const example = (name: string) => join(EXAMPLES, `${name}.step`)
+
+export interface Reply {
+  readonly text: string
+  readonly isError: boolean
+  readonly images: readonly { readonly data: string; readonly mimeType: string }[]
+  /** resource_link blocks: files the tool wrote, by URI. */
+  readonly links: readonly {
+    readonly uri: string
+    readonly name: string
+    readonly mimeType?: string
+  }[]
+  readonly structured: unknown
+}
+
+export interface Harness {
+  readonly client: Client
+  readonly session: Session
+  readonly workDir: string
+  readonly call: (
+    name: string,
+    args?: Record<string, unknown>,
+    onProgress?: (progress: number, message: string | undefined) => void,
+    signal?: AbortSignal,
+  ) => Promise<Reply>
+  /** Watch every JSON-RPC message the server sends the client (notifications included). */
+  readonly onServerMessage: (listener: (message: { readonly method?: string }) => void) => void
+  readonly close: () => Promise<void>
+}
+
+/** A headless MCP server over a fresh session, with an SDK client connected in memory. */
+export const connect = async (options: { waitMs?: number } = {}): Promise<Harness> => {
+  const workDir = mkdtempSync(join(tmpdir(), "loadpath-mcp-test-"))
+  const session = createSession({ workDir })
+  const server = createMcpServer({
+    backend: sessionBackend(session, workDir),
+    ...(options.waitMs === undefined ? {} : { waitMs: options.waitMs }),
+  })
+  const client = new Client({ name: "test-client", version: "1.0.0" })
+  const [clientEnd, serverEnd] = InMemoryTransport.createLinkedPair()
+  await server.connect(serverEnd)
+  await client.connect(clientEnd)
+  const listeners: ((message: { readonly method?: string }) => void)[] = []
+  // The transport's API is its onmessage slot, which the client has just filled: wrap it.
+  const deliver = clientEnd.onmessage
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener
+  clientEnd.onmessage = (message, extra) => {
+    for (const l of listeners) l(message as { readonly method?: string })
+    deliver?.(message, extra)
+  }
+  return {
+    client,
+    session,
+    workDir,
+    call: async (name, args = {}, onProgress, signal) => {
+      const result = await client.callTool(
+        { name, arguments: args },
+        {
+          timeout: 600_000,
+          ...(signal === undefined ? {} : { signal }),
+          ...(onProgress === undefined
+            ? {}
+            : { onprogress: (p) => onProgress(p.progress, p.message) }),
+        },
+      )
+      const content = result.content
+      return {
+        text: content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n"),
+        isError: result.isError === true,
+        images: content.flatMap((c) =>
+          c.type === "image" ? [{ data: c.data, mimeType: c.mimeType }] : [],
+        ),
+        links: content.flatMap((c) =>
+          c.type === "resource_link"
+            ? [
+                {
+                  uri: c.uri,
+                  name: c.name,
+                  ...(c.mimeType === undefined ? {} : { mimeType: c.mimeType }),
+                },
+              ]
+            : [],
+        ),
+        structured: result.structuredContent,
+      }
+    },
+    onServerMessage: (listener) => {
+      listeners.push(listener)
+    },
+    close: async () => {
+      await client.close()
+      await server.close()
+    },
+  }
+}
+
+/** The L bracket of scenario 1, set up through study_apply, with a coarse mesh for speed. */
+export const BRACKET_SETUP = [
+  { cmd: "selection.name", name: "holes.mount", target: { query: { kind: "hole", normal: "+Z" } } },
+  { cmd: "material.assign", material: "al-6061-t6" },
+  { cmd: "support.add", kind: "fixed", target: "holes.mount[*]", name: "Bolt holes" },
+  { cmd: "load.add", kind: "force", target: "face.top", value: "500 N", direction: "-Z" },
+  { cmd: "study.set", targetSafetyFactor: 2, maxDisplacement: "0.5 mm" },
+  { cmd: "mesh.set", size: "4 mm" },
+]

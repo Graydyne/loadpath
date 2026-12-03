@@ -1,0 +1,295 @@
+import { mkdir } from "node:fs/promises"
+import { join } from "node:path"
+import {
+  type LoadpathError,
+  type RUN_STAGES,
+  type ResultSummary,
+  loadpathError,
+} from "@loadpath/contracts"
+import {
+  type MeshQuality,
+  type MesherError,
+  type VolumeMesh,
+  mesh as meshStep,
+} from "@loadpath/mesher-gmsh"
+import { type SolverError, solveLinearStatic } from "@loadpath/solver-calculix"
+import { Effect, Result } from "effect"
+import { type Extremes, resultExtremes, spanOver, surfaceNodes } from "./extremes.ts"
+import { type Skin, buildSkin, displacementMagnitude, safetyFactorField } from "./fields.ts"
+import { type MeshPlan, type ReadyStudy, boundaryFaces, meshPlan, solveRequest } from "./request.ts"
+import {
+  type CheckPlan,
+  type HotSpot,
+  type SpotAssessment,
+  RESOLVE_NODE_FACTOR,
+  assessSpots,
+  featureAnchors,
+  findHotSpots,
+  planCheck,
+  trustedMask,
+  withoutWeakest,
+} from "./singularity.ts"
+import { type Solved, buildSummary, refusedSummary } from "./summary.ts"
+
+/*
+ * The results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) → solve →
+ * quality → summary.
+ * `runAnalysis` is the only entry point; it never returns numbers without their quality block.
+ */
+
+export type RunStage = (typeof RUN_STAGES)[number]
+
+export interface AnalysisInput {
+  readonly ready: ReadyStudy
+  /** Absolute path of the study's STEP file. */
+  readonly stepPath: string
+  /** Scratch directory for this run (created if missing). */
+  readonly workDir: string
+  readonly onProgress: (stage: RunStage, pct: number) => void
+  /** Aborted by study.cancel: interrupts the mesher and solver, which kill their child processes. */
+  readonly signal: AbortSignal
+}
+
+/** Everything a solved study offers besides its summary: fields for display, probes and renders. */
+export interface Solution {
+  readonly solved: Solved
+  readonly assessments: readonly SpotAssessment[]
+  /** 1 per node outside every singular region. */
+  readonly trusted: Uint8Array
+  readonly displacementMagnitude: Float64Array
+  /** yield / von Mises per node (capped), or null when the material has no yield strength. */
+  readonly safetyFactor: Float64Array | null
+  /** The outer surface the fields are drawn on. */
+  readonly skin: Skin
+  /** The one source of every peak, minimum and legend range (see extremes.ts). */
+  readonly extremes: Extremes
+}
+
+export interface Analysis {
+  /** The study as solved, with the geometry and material the run used. */
+  readonly ready: ReadyStudy
+  readonly summary: ResultSummary
+  /** Null when the summary is refused before any numbers exist (e.g. rigid-body motion). */
+  readonly solution: Solution | null
+}
+
+const fromAdapter = (e: MesherError | SolverError): LoadpathError =>
+  loadpathError(e.code, e.message, e.fix, e.details === undefined ? undefined : { log: e.details })
+
+const run = async <A, E extends MesherError | SolverError>(
+  effect: Effect.Effect<A, E>,
+  signal: AbortSignal,
+): Promise<Result.Result<A, E>> => Effect.runPromise(Effect.result(effect), { signal })
+
+type Step<A> = Result.Result<A, LoadpathError> | { readonly refused: ResultSummary }
+
+interface Meshed {
+  readonly mesh: VolumeMesh
+  readonly quality: MeshQuality
+}
+
+const meshOn = async (
+  input: AnalysisInput,
+  plan: MeshPlan,
+  dir: string,
+  progress: [RunStage, number],
+): Promise<Result.Result<Meshed, LoadpathError>> => {
+  await mkdir(dir, { recursive: true })
+  input.onProgress(...progress)
+  const meshed = await run(
+    meshStep({
+      stepPath: input.stepPath,
+      workDir: dir,
+      globalSize: plan.globalSize,
+      refinements: plan.refinements,
+      order: 2,
+    }),
+    input.signal,
+  )
+  return Result.isFailure(meshed) ? Result.fail(fromAdapter(meshed.failure)) : meshed
+}
+
+const solveMeshed = async (
+  input: AnalysisInput,
+  plan: MeshPlan,
+  meshed: Meshed,
+  dir: string,
+  progress: [RunStage, number],
+): Promise<Step<Solved>> => {
+  const mapped = solveRequest(input.ready, meshed.mesh, dir)
+  if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
+  input.onProgress(...progress)
+  const solved = await run(solveLinearStatic(mapped.success.request), input.signal)
+  if (Result.isFailure(solved)) {
+    const error = solved.failure
+    if (error.code === "RigidBodyMotion") {
+      return {
+        refused: refusedSummary(
+          "No result: the part is not held.",
+          error.message,
+          [error.fix],
+          [{ id: "rigidBody", status: "fail", message: `${error.message} ${error.fix}` }],
+          [0, 0, 0],
+          {
+            nodes: meshed.quality.nodes,
+            elements: meshed.quality.elements,
+            size: plan.globalSize,
+          },
+          input.ready.study.criteria.targetSafetyFactor,
+        ),
+      }
+    }
+    return Result.fail(fromAdapter(error))
+  }
+  return Result.succeed({
+    mesh: meshed.mesh,
+    quality: meshed.quality,
+    globalSize: plan.globalSize,
+    result: solved.success,
+    reactionOwners: mapped.success.reactionOwners,
+  })
+}
+
+const solveOn = async (
+  input: AnalysisInput,
+  plan: MeshPlan,
+  dir: string,
+  progress: { meshing: [RunStage, number]; solving: [RunStage, number] },
+): Promise<Step<Solved>> => {
+  const meshed = await meshOn(input, plan, dir, progress.meshing)
+  return Result.isFailure(meshed)
+    ? Result.fail(meshed.failure)
+    : solveMeshed(input, plan, meshed.success, dir, progress.solving)
+}
+
+/**
+ * Mesh for the singularity check within the re-solve's node budget: the estimate in `planCheck`
+ * picks the spots, and if the real mesh still comes out too large the weakest spot is dropped
+ * and the part re-meshed. Null mesh when no spot fits.
+ */
+const meshCheck = async (
+  input: AnalysisInput,
+  plan: MeshPlan,
+  initial: CheckPlan,
+  firstNodes: number,
+  dir: string,
+): Promise<Result.Result<{ check: CheckPlan; meshed: Meshed | null }, LoadpathError>> => {
+  let check = initial
+  while (check.checked.length > 0) {
+    const meshed = await meshOn(input, check.plan, dir, ["checking-singularities", 55])
+    if (Result.isFailure(meshed)) return Result.fail(meshed.failure)
+    if (meshed.success.quality.nodes <= RESOLVE_NODE_FACTOR * firstNodes)
+      return Result.succeed({ check, meshed: meshed.success })
+    check = withoutWeakest(plan, check)
+  }
+  return Result.succeed({ check, meshed: null })
+}
+
+export const runAnalysis = async (
+  input: AnalysisInput,
+): Promise<Result.Result<Analysis, LoadpathError>> => {
+  const plan = meshPlan(input.ready)
+  const first = await solveOn(input, plan, join(input.workDir, "pass1"), {
+    meshing: ["meshing", 0],
+    solving: ["solving", 20],
+  })
+  if ("refused" in first)
+    return Result.succeed({ ready: input.ready, summary: first.refused, solution: null })
+  if (Result.isFailure(first)) return Result.fail(first.failure)
+
+  input.onProgress("checking-singularities", 50)
+  const boundary = boundaryFaces(input.ready.study)
+  const anchors = featureAnchors(first.success.mesh, input.ready.geometry, boundary)
+  const spots = findHotSpots(
+    first.success.mesh,
+    first.success.result.vonMises,
+    plan.globalSize,
+    anchors,
+    input.ready.geometry,
+  )
+  let final = first.success
+  let assessments: readonly SpotAssessment[] = []
+  let unchecked: readonly HotSpot[] = []
+  let trustedPeakBefore: number | null = null
+  if (spots.length > 0) {
+    const volume = input.ready.geometry.index.bodies.reduce((sum, b) => sum + b.volume, 0)
+    const firstNodes = first.success.quality.nodes
+    const dir = join(input.workDir, "pass2")
+    const planned = await meshCheck(
+      input,
+      plan,
+      planCheck(plan, spots, { nodes: firstNodes, volume }, input.ready.geometry),
+      firstNodes,
+      dir,
+    )
+    if (Result.isFailure(planned)) return Result.fail(planned.failure)
+    const { check, meshed } = planned.success
+    unchecked = check.unchecked
+    if (meshed !== null) {
+      const second = await solveMeshed(input, check.plan, meshed, dir, [
+        "checking-singularities",
+        70,
+      ])
+      if ("refused" in second)
+        return Result.succeed({ ready: input.ready, summary: second.refused, solution: null })
+      if (Result.isFailure(second)) return Result.fail(second.failure)
+      assessments = assessSpots(
+        check.checked,
+        { mesh: first.success.mesh, vonMises: first.success.result.vonMises },
+        { mesh: second.success.mesh, vonMises: second.success.result.vonMises },
+      )
+      final = second.success
+      // Found the same way as the final peak (trusted surface nodes), so the two compare.
+      const mesh = first.success.mesh
+      trustedPeakBefore =
+        spanOver(
+          mesh,
+          first.success.result.vonMises,
+          surfaceNodes(mesh),
+          trustedMask(mesh, assessments, anchors),
+        )?.max.value ?? null
+    }
+  }
+
+  input.onProgress("post", 95)
+  const trusted = trustedMask(
+    final.mesh,
+    assessments,
+    final === first.success ? anchors : featureAnchors(final.mesh, input.ready.geometry, boundary),
+  )
+  const magnitude = displacementMagnitude(final.result.displacement)
+  const yieldStrength = input.ready.material.properties.yield
+  const safetyFactor =
+    yieldStrength === null ? null : safetyFactorField(final.result.vonMises, yieldStrength)
+  const skin = buildSkin(final.mesh)
+  const extremes = resultExtremes({
+    mesh: final.mesh,
+    surface: skin.nodes,
+    trusted,
+    vonMises: final.result.vonMises,
+    displacementMagnitude: magnitude,
+    safetyFactor,
+    principal: final.result.principal,
+  })
+  const summary = buildSummary({
+    ready: input.ready,
+    solved: final,
+    assessments,
+    unchecked,
+    extremes,
+    trustedPeakBefore,
+  })
+  return Result.succeed({
+    ready: input.ready,
+    summary,
+    solution: {
+      solved: final,
+      assessments,
+      trusted,
+      displacementMagnitude: magnitude,
+      safetyFactor,
+      skin,
+      extremes,
+    },
+  })
+}

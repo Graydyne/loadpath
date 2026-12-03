@@ -1,0 +1,130 @@
+{
+  "id": "code-aster-sslv04",
+  "tier": 2,
+  "status": "supported",
+  "title": "code_aster SSLV04: hollow cylinder, plane stress",
+  "summary": "code_aster validation test SSLV04 (from the VPCS guide): hollow cylinder, inner radius 0.1 m, outer 0.2 m, E = 200 GPa, ν = 0.3, internal pressure 60 MPa, ends free (plane stress). Modelled in mm as a quarter of a 20 mm slice: sliding supports on the two symmetry planes and the bottom face, top face free. Radial displacement and hoop stress at the bore (point A) and outer surface (point B), against the reference values printed in the code_aster validation manual. Probes sit on the straight edges where the cylinders meet the y = 0 plane, which lie exactly on the mesh.",
+  "meshSizes": ["10 mm", "5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel (code_aster test)",
+        "E": "200 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Bottom"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "cylinder",
+          "radius": "100 mm"
+        }
+      },
+      "value": "60 MPa",
+      "name": "Bore pressure"
+    }
+  ],
+  "checks": [
+    {
+      "id": "radial-displacement-a",
+      "quantity": "Radial displacement at A, r = 100 mm (mm)",
+      "at": [100, 0, 10],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 5.9e-5,
+          "scale": 1000,
+          "text": "u_r = 59·10⁻⁶ m at r = 0.1 m (point A), converted to mm",
+          "source": "code_aster validation manual V3.04.004, SSLV04 \"Cylindre creux en contraintes planes\" (EDF R&D, 14/09/2017, rev. 54f6701b8b6b), §2.1 Solution de référence; from Guide VPCS SSLV04/89. Document under GNU FDL"
+        }
+      }
+    },
+    {
+      "id": "hoop-stress-a",
+      "quantity": "Hoop stress at A, r = 100 mm (MPa)",
+      "at": [100, 0, 10],
+      "field": "principalMax",
+      "reference": {
+        "documented": {
+          "published": 100,
+          "scale": 1,
+          "text": "σθθ = 100 MPa at r = 0.1 m (point A)",
+          "source": "code_aster validation manual V3.04.004, SSLV04 \"Cylindre creux en contraintes planes\" (EDF R&D, 14/09/2017, rev. 54f6701b8b6b), §2.1 Solution de référence; from Guide VPCS SSLV04/89. Document under GNU FDL"
+        }
+      }
+    },
+    {
+      "id": "radial-displacement-b",
+      "quantity": "Radial displacement at B, r = 200 mm (mm)",
+      "at": [200, 0, 10],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 4e-5,
+          "scale": 1000,
+          "text": "u_r = 40·10⁻⁶ m at r = 0.2 m (point B), converted to mm",
+          "source": "code_aster validation manual V3.04.004, SSLV04 \"Cylindre creux en contraintes planes\" (EDF R&D, 14/09/2017, rev. 54f6701b8b6b), §2.1 Solution de référence; from Guide VPCS SSLV04/89. Document under GNU FDL"
+        }
+      }
+    },
+    {
+      "id": "hoop-stress-b",
+      "quantity": "Hoop stress at B, r = 200 mm (MPa)",
+      "at": [200, 0, 10],
+      "field": "principalMax",
+      "reference": {
+        "documented": {
+          "published": 40,
+          "scale": 1,
+          "text": "σθθ = 40 MPa at r = 0.2 m (point B)",
+          "source": "code_aster validation manual V3.04.004, SSLV04 \"Cylindre creux en contraintes planes\" (EDF R&D, 14/09/2017, rev. 54f6701b8b6b), §2.1 Solution de référence; from Guide VPCS SSLV04/89. Document under GNU FDL"
+        }
+      }
+    }
+  ]
+}

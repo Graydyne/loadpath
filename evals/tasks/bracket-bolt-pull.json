@@ -1,0 +1,39 @@
+{
+  "id": "bracket-bolt-pull",
+  "scenario": "1",
+  "fixture": "l-bracket.step",
+  "prompt": "Check l-bracket.step (aluminium 6061-T6). Its base is bolted down through the two base holes. A bolt through the hole in the upright pulls 1 kN horizontally, away from the base (along +Y). Does it keep a safety factor of 2?",
+  "checks": [
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["force", "remote"],
+      "newtons": 1000,
+      "tolerance": 0.01,
+      "direction": [0, 1, 0],
+      "on": ["hole2", "face.-Y"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "quotesQuality"
+    },
+    {
+      "kind": "answer",
+      "mentions": ["safety factor"]
+    }
+  ]
+}

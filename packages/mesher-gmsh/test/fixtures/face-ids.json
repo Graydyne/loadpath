@@ -1,0 +1,276 @@
+{
+  "recordedWith": "import_step.py before the OpenCASCADE display triangulation (Gmsh 2D mesh); never regenerate from the current helper",
+  "parts": {
+    "benchmarks/cases/ccx-beam-shear/part.step": {
+      "faces": ["f1 plane", "f2 plane", "f3 plane", "f4 plane", "f5 plane", "f6 plane"],
+      "holes": []
+    },
+    "benchmarks/cases/ccx-beam-tension/part.step": {
+      "faces": ["f1 plane", "f2 plane", "f3 plane", "f4 plane", "f5 plane", "f6 plane"],
+      "holes": []
+    },
+    "benchmarks/cases/code-aster-sslv04/part.step": {
+      "faces": ["f1 cylinder", "f2 plane", "f3 plane", "f4 plane", "f5 plane", "f6 cylinder"],
+      "holes": [
+        {
+          "id": "f6",
+          "radius": 100.0,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [0.0, 0.0, 10.0]
+        }
+      ]
+    },
+    "benchmarks/cases/code-aster-sslv100/part.step": {
+      "faces": ["f1 cylinder", "f2 plane", "f3 plane", "f4 plane", "f5 plane", "f6 cylinder"],
+      "holes": [
+        {
+          "id": "f6",
+          "radius": 100.0,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [0.0, 0.0, 10.0]
+        }
+      ]
+    },
+    "benchmarks/cases/deep-beam-end-load/part.step": {
+      "faces": ["f1 plane", "f2 plane", "f3 plane", "f4 plane", "f5 plane", "f6 plane"],
+      "holes": []
+    },
+    "benchmarks/cases/elliptic-shaft-torsion/part.step": {
+      "faces": ["f1 other", "f2 plane", "f3 plane"],
+      "holes": []
+    },
+    "benchmarks/cases/long-beam-self-weight/part.step": {
+      "faces": ["f1 plane", "f2 plane", "f3 plane", "f4 plane", "f5 plane", "f6 plane"],
+      "holes": []
+    },
+    "benchmarks/cases/nafems-le1/part.step": {
+      "faces": ["f1 plane", "f2 other", "f3 plane", "f4 other", "f5 plane", "f6 plane"],
+      "holes": []
+    },
+    "benchmarks/cases/plate-hole-kt/part.step": {
+      "faces": [
+        "f1 plane",
+        "f2 plane",
+        "f3 plane",
+        "f4 plane",
+        "f5 cylinder",
+        "f6 plane",
+        "f7 plane"
+      ],
+      "holes": [
+        {
+          "id": "f5",
+          "radius": 10.0,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [0.0, 0.0, 1.25]
+        }
+      ]
+    },
+    "benchmarks/cases/ss-plate-pressure/part.step": {
+      "faces": [
+        "f1 plane",
+        "f2 plane",
+        "f3 plane",
+        "f4 plane",
+        "f5 plane",
+        "f6 plane",
+        "f7 cylinder",
+        "f8 plane",
+        "f9 plane",
+        "f10 cylinder",
+        "f11 plane",
+        "f12 cylinder",
+        "f13 cylinder"
+      ],
+      "holes": [
+        {
+          "id": "f7",
+          "radius": 1.0,
+          "direction": [1.0, 0.0, 0.0],
+          "origin": [49.682167, 100.0, 2.5]
+        },
+        {
+          "id": "f10",
+          "radius": 1.0,
+          "direction": [0.0, 1.0, 0.0],
+          "origin": [100.0, 49.682167, 2.5]
+        },
+        {
+          "id": "f12",
+          "radius": 1.0,
+          "direction": [0.0, 1.0, 0.0],
+          "origin": [100.0, 101.542895, 2.5]
+        },
+        {
+          "id": "f13",
+          "radius": 1.0,
+          "direction": [1.0, 0.0, 0.0],
+          "origin": [101.542895, 100.0, 2.5]
+        }
+      ]
+    },
+    "benchmarks/cases/thick-sphere/part.step": {
+      "faces": ["f1 sphere", "f2 plane", "f3 plane", "f4 plane", "f5 sphere"],
+      "holes": []
+    },
+    "benchmarks/cases/torsion-shaft/part.step": {
+      "faces": ["f1 cylinder", "f2 plane", "f3 plane"],
+      "holes": []
+    },
+    "examples/cantilever.step": {
+      "faces": ["f1 plane", "f2 plane", "f3 plane", "f4 plane", "f5 plane", "f6 plane"],
+      "holes": []
+    },
+    "examples/hook.step": {
+      "faces": [
+        "f1 plane",
+        "f2 plane",
+        "f3 cylinder",
+        "f4 plane",
+        "f5 plane",
+        "f6 plane",
+        "f7 cylinder",
+        "f8 plane",
+        "f9 plane",
+        "f10 plane",
+        "f11 plane",
+        "f12 plane",
+        "f13 cylinder",
+        "f14 cylinder"
+      ],
+      "holes": [
+        {
+          "id": "f3",
+          "radius": 3.0,
+          "direction": [1.0, 0.0, 0.0],
+          "origin": [15.0, 32.0, 9.0]
+        },
+        {
+          "id": "f7",
+          "radius": 3.0,
+          "direction": [1.0, 0.0, 0.0],
+          "origin": [15.0, 8.0, 9.0]
+        },
+        {
+          "id": "f13",
+          "radius": 2.25,
+          "direction": [0.0, 1.0, 0.0],
+          "origin": [15.0, 2.5, 15.0]
+        },
+        {
+          "id": "f14",
+          "radius": 2.25,
+          "direction": [0.0, 1.0, 0.0],
+          "origin": [15.0, 2.5, 45.0]
+        }
+      ]
+    },
+    "examples/l-bracket-fillet.step": {
+      "faces": [
+        "f1 plane",
+        "f2 plane",
+        "f3 cylinder",
+        "f4 plane",
+        "f5 plane",
+        "f6 plane",
+        "f7 plane",
+        "f8 plane",
+        "f9 plane",
+        "f10 cylinder",
+        "f11 cylinder",
+        "f12 cylinder"
+      ],
+      "holes": [
+        {
+          "id": "f3",
+          "radius": 5.0,
+          "direction": [1.0, 0.0, 0.0],
+          "origin": [30.0, 10.0, 10.0]
+        },
+        {
+          "id": "f10",
+          "radius": 3.25,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [15.0, 25.0, 2.5]
+        },
+        {
+          "id": "f11",
+          "radius": 3.25,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [45.0, 25.0, 2.5]
+        },
+        {
+          "id": "f12",
+          "radius": 4.0,
+          "direction": [0.0, 1.0, 0.0],
+          "origin": [30.0, 2.5, 20.0]
+        }
+      ]
+    },
+    "examples/l-bracket.step": {
+      "faces": [
+        "f1 plane",
+        "f2 plane",
+        "f3 plane",
+        "f4 plane",
+        "f5 plane",
+        "f6 plane",
+        "f7 plane",
+        "f8 plane",
+        "f9 cylinder",
+        "f10 cylinder",
+        "f11 cylinder"
+      ],
+      "holes": [
+        {
+          "id": "f9",
+          "radius": 4.0,
+          "direction": [0.0, 1.0, 0.0],
+          "origin": [30.0, 2.5, 20.0]
+        },
+        {
+          "id": "f10",
+          "radius": 3.25,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [15.0, 25.0, 2.5]
+        },
+        {
+          "id": "f11",
+          "radius": 3.25,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [45.0, 25.0, 2.5]
+        }
+      ]
+    },
+    "examples/plate-with-hole.step": {
+      "faces": [
+        "f1 plane",
+        "f2 plane",
+        "f3 plane",
+        "f4 plane",
+        "f5 plane",
+        "f6 plane",
+        "f7 cylinder"
+      ],
+      "holes": [
+        {
+          "id": "f7",
+          "radius": 10.0,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [0.0, 0.0, 2.5]
+        }
+      ]
+    },
+    "examples/thick-cylinder.step": {
+      "faces": ["f1 cylinder", "f2 plane", "f3 plane", "f4 plane", "f5 plane", "f6 cylinder"],
+      "holes": [
+        {
+          "id": "f6",
+          "radius": 50.0,
+          "direction": [0.0, 0.0, 1.0],
+          "origin": [0.0, 0.0, 10.0]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,84 @@
+--- a/pastix.c
++++ b/pastix.c
+@@ -57,6 +57,9 @@
+ ITG inputformatPrev=-1;
+ ITG basePrev=1;
+ char noScale=1;
++// Loadpath: factor symmetric matrices as LDL^T from their lower triangle instead of LU on both
++// (half the memory and flops). CCX_PASTIX_LU=1 restores the upstream LU path.
++char ldlt=0;
+ 
+ // Current sparse matrix in CSC
+ double *aupastix=NULL;
+@@ -264,7 +267,7 @@
+     piparm[IPARM_GPU_NBR]   			= (int) gpu;
+     piparm[IPARM_MIN_BLOCKSIZE] 		= 1024;
+     piparm[IPARM_MAX_BLOCKSIZE] 		= 2048;
+-    piparm[IPARM_FACTORIZATION] 		= PastixFactLU;
++    piparm[IPARM_FACTORIZATION] 		= ldlt ? PastixFactLDLT : PastixFactLU;
+     piparm[IPARM_TASKS2D_WIDTH] 		= globDoublePrecision ? 256 : 128;
+     piparm[IPARM_REFINEMENT]             	= PastixRefineGMRES;
+     piparm[IPARM_MIXED]             	        = globDoublePrecision ? 0 : 1;
+@@ -298,9 +301,9 @@
+     spm->fmttype = SpmCSC;
+     spm->nexp = spm->gNexp = spm->gN = spm->n = *neq;
+     spm->baseval = 1;
+-    spm->mtxtype = SpmGeneral;
++    spm->mtxtype = ldlt ? SpmSymmetric : SpmGeneral;
+ 
+-    if( *inputformat == 3 ){
++    if( *inputformat == 3 || ldlt ){
+ 	    spm->nnzexp = spm->gnnzexp = spm->gnnz = spm->nnz = nzsTotal + *neq;
+     } else{
+ 	    spm->nnzexp = spm->gnnzexp = spm->gnnz = spm->nnz = nzsTotal * 2 + *neq;
+@@ -588,6 +591,7 @@
+     
+     
+     // Convert Matrix Format
++    ldlt = *symmetryflag == 0 && *inputformat != 1 && *inputformat != 3 && getenv("CCX_PASTIX_LU") == NULL;
+     if(*inputformat==1 || *symmetryflag==0) {
+     
+     /* lower triangular matrix is stored column by column in
+@@ -644,14 +648,14 @@
+             icolpastix[0] = 1;
+     
+             for(i=0;i<*neq;i++) {
+-                icolpastix[i+1] = icolpastix[i] + icol[i] + irowacc[i] + 1;
++                icolpastix[i+1] = icolpastix[i] + icol[i] + (ldlt ? 0 : irowacc[i]) + 1;
+             }
+         }
+     	
+         // copy lower triangular values to the right position in the CSC
+         #pragma omp parallel for private(j) shared(aupastix)
+         for(i=0;i<*neq;i++) {
+-            ITG k_pastix = icolpastix[i] + irowacc[i];
++            ITG k_pastix = icolpastix[i] + (ldlt ? 0 : irowacc[i]);
+             ITG k = jqTotal[i] - 1;
+             aupastix[k_pastix-1] = ad[i] - (merged != 0 ? 0.0 : (*sigma == 0.0 ? 0.0 : (*sigma)*adb[i]));
+             memcpy(aupastix + k_pastix, au + k, sizeof(double) * icol[i]);
+@@ -666,7 +670,7 @@
+     	
+         // copy the upper triangular values to the right position in the CSC
+         #pragma omp parallel for private(j) shared(aupastix)
+-        for(i=0;i<*neq;i++) {
++        for(i=0;i<(ldlt ? 0 : *neq);i++) {
+             ITG k = jqTotal[i] - 1;
+     
+             for(j=0;j<icol[i];j++) {
+@@ -679,14 +683,14 @@
+         if(redo) {
+             #pragma omp parallel for
+             for(i=0;i<*neq;i++) {
+-                ITG k_pastix = icolpastix[i] + irowacc[i];
++                ITG k_pastix = icolpastix[i] + (ldlt ? 0 : irowacc[i]);
+                 ITG k = jqTotal[i] - 1;
+                 irowpastix[k_pastix-1] = i+1;
+                 memcpy(irowpastix + k_pastix, irow + k, sizeof(ITG) * icol[i]);
+             }
+             
+             #pragma omp parallel for private(j) shared(irowpastix)
+-            for(i=0;i<*neq;i++) {
++            for(i=0;i<(ldlt ? 0 : *neq);i++) {
+                 ITG k = jqTotal[i] - 1;
+     
+                 for(j=0;j<icol[i];j++) {

@@ -1,0 +1,288 @@
+import { join } from "node:path"
+import { type DeckCheckResult, runDeckChecks } from "./calculix-tests.ts"
+import { type BenchCase, type SupportedCase, TOLERANCE, type Tier } from "./cases.ts"
+import { type CrossCheckResult, crossCheck } from "./crosscheck.ts"
+import type { Reference } from "./formulas.ts"
+import { type MeshRun, meshSlug, runCase } from "./run.ts"
+
+/*
+ * A suite run: every case at its mesh sizes, in parallel up to a limit, judged against the PRD's
+ * pass rules. A supported case passes when its final (finest) run produced a result, the
+ * equilibrium check passed, every quantity is within tolerance and, in convergence mode, no
+ * quantity moved by more than its tolerance between the last two meshes. Cases that need an analysis
+ * Loadpath does not have yet are reported as pending: neither passed nor failed. Alongside the
+ * cases, the CalculiX test-suite decks are run with our ccx and compared with their references.
+ */
+
+/** Where the CalculiX test suite is, or why it could not be loaded. */
+export type CalculixTests = { readonly testDir: string } | { readonly unavailable: string }
+
+export type MeshMode = "reference" | "convergence" | "quick"
+
+export interface SuiteOptions {
+  /** reference: finest mesh only. convergence: every mesh size. quick: coarsest only (tests). */
+  readonly mode: MeshMode
+  readonly concurrency: number
+  /** Run tier 3 cross-checks for the cases that define one. */
+  readonly crossChecks: boolean
+  /** Where each run's scratch files go (`<runsDir>/<case>/<mesh>`). */
+  readonly runsDir: string
+  /** Run the CalculiX test-suite decks (null: skip them). */
+  readonly calculixTests: CalculixTests | null
+  readonly onProgress?: (line: string) => void
+}
+
+export interface ConvergenceRow {
+  readonly id: string
+  readonly coarse: number | null
+  readonly fine: number | null
+  /** (fine − coarse) / |fine|. */
+  readonly change: number | null
+}
+
+export interface SupportedResult {
+  readonly id: string
+  readonly tier: Tier
+  readonly title: string
+  readonly summary: string
+  readonly status: "supported"
+  readonly pass: boolean
+  /** Why the case failed, in words; empty when it passed. */
+  readonly reasons: readonly string[]
+  readonly references: readonly (Reference & { readonly check: string })[]
+  /** Coarse to fine; the last run is the one judged. */
+  readonly runs: readonly MeshRun[]
+  readonly convergence: readonly ConvergenceRow[] | null
+  readonly crossCheck: CrossCheckResult | null
+}
+
+export interface PendingResult {
+  readonly id: string
+  readonly tier: Tier
+  readonly title: string
+  readonly summary: string
+  readonly status: "not-supported"
+  readonly requires: string
+  readonly references: readonly (Reference & { readonly quantity: string })[]
+}
+
+export interface SkippedResult {
+  readonly id: string
+  readonly tier: Tier
+  readonly title: string
+  readonly summary: string
+  readonly status: "skipped"
+  readonly reason: string
+  readonly references: readonly []
+}
+
+export type CaseResult = SupportedResult | PendingResult | SkippedResult
+
+export type DeckChecks =
+  { readonly rows: readonly DeckCheckResult[] } | { readonly unavailable: string }
+
+export interface SuiteResult {
+  readonly mode: MeshMode
+  readonly cases: readonly CaseResult[]
+  readonly passed: number
+  readonly supported: number
+  readonly pending: number
+  readonly skipped: number
+  /** CalculiX test-suite decks run with our ccx; null when not run. */
+  readonly decks: DeckChecks | null
+  readonly crossChecks: { readonly passed: number; readonly total: number }
+  readonly seconds: number
+}
+
+const sizesFor = (bench: SupportedCase, mode: MeshMode): readonly string[] => {
+  const coarse = bench.meshSizes[0]
+  const fine = bench.meshSizes[bench.meshSizes.length - 1] ?? coarse
+  return mode === "convergence" ? bench.meshSizes : mode === "quick" ? [coarse] : [fine]
+}
+
+const pct = (x: number) => `${(100 * x).toFixed(2)} %`
+
+const judge = (final: MeshRun): string[] => {
+  if (final.failure !== null) return [`${final.failure.code}: ${final.failure.message}`]
+  const reasons: string[] = []
+  if (final.status === "refused") reasons.push(`result refused: ${final.headline ?? ""}`)
+  // A refusal without fields leaves nothing to probe; the refusal itself is the reason.
+  if (final.status === "refused" && final.checks.every((c) => c.computed === null)) return reasons
+  if (final.equilibrium.status !== "pass") {
+    reasons.push(
+      `equilibrium check ${final.equilibrium.status}${final.equilibrium.value === null ? "" : ` (${final.equilibrium.value.toPrecision(3)} %)`}`,
+    )
+  }
+  for (const c of final.checks) {
+    if (c.pass) continue
+    reasons.push(
+      c.computed === null || c.error === null
+        ? `${c.quantity}: no value (${c.note ?? "probe failed"})`
+        : `${c.quantity}: error ${pct(c.error)} exceeds ${pct(c.tolerance)}${c.note === null ? "" : ` (${c.note})`}`,
+    )
+  }
+  return reasons
+}
+
+const convergenceOf = (runs: readonly MeshRun[]): ConvergenceRow[] | null => {
+  const fine = runs[runs.length - 1]
+  const coarse = runs[runs.length - 2]
+  if (fine === undefined || coarse === undefined) return null
+  return fine.checks.map((f) => {
+    const c = coarse.checks.find((x) => x.id === f.id)
+    const coarseValue = c?.computed ?? null
+    return {
+      id: f.id,
+      coarse: coarseValue,
+      fine: f.computed,
+      change:
+        coarseValue === null || f.computed === null
+          ? null
+          : (f.computed - coarseValue) / Math.abs(f.computed),
+    }
+  })
+}
+
+const runSupported = async (
+  bench: SupportedCase,
+  options: SuiteOptions,
+): Promise<SupportedResult> => {
+  const sizes = sizesFor(bench, options.mode)
+  const runs: MeshRun[] = []
+  let cross: CrossCheckResult | null = null
+  for (const [i, size] of sizes.entries()) {
+    const last = i === sizes.length - 1
+    const spec = options.crossChecks && last ? bench.crossCheck : null
+    const scratch = join(options.runsDir, bench.id, meshSlug(size))
+    const { run, extra } = await runCase(
+      bench,
+      size,
+      scratch,
+      spec === null ? undefined : (context) => crossCheck(context, spec),
+    )
+    runs.push(run)
+    if (extra !== undefined) cross = extra
+    options.onProgress?.(
+      `${bench.id} @ ${size}: ${run.failure === null ? (run.status ?? "") : run.failure.code} in ${run.seconds.toFixed(1)} s`,
+    )
+  }
+  const final = runs[runs.length - 1]
+  const convergence = options.mode === "convergence" ? convergenceOf(runs) : null
+  // On a converged mesh (PRD): halving the mesh must not move a quantity by more than its tolerance.
+  const unconverged = (convergence ?? []).flatMap((row) => {
+    const tolerance = final?.checks.find((c) => c.id === row.id)?.tolerance ?? 0
+    return row.change !== null && Math.abs(row.change) > tolerance
+      ? [`${row.id}: not converged, changed ${pct(row.change)} between the last two meshes`]
+      : []
+  })
+  const reasons = final === undefined ? ["no run"] : [...judge(final), ...unconverged]
+  return {
+    id: bench.id,
+    tier: bench.tier,
+    title: bench.title,
+    summary: bench.summary,
+    status: "supported",
+    pass: reasons.length === 0,
+    reasons,
+    references: bench.checks.map((c) => ({ ...c.reference, check: c.id })),
+    runs,
+    convergence,
+    crossCheck: cross,
+  }
+}
+
+/** Run `tasks` with at most `limit` in flight, keeping the input order in the output. */
+const pool = async <A, B>(items: readonly A[], limit: number, task: (a: A) => Promise<B>) => {
+  const out: B[] = Array.from({ length: items.length })
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      const item = items[i]
+      if (item !== undefined) out[i] = await task(item)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker))
+  return out
+}
+
+const describe = (bench: BenchCase) => ({
+  id: bench.id,
+  tier: bench.tier,
+  title: bench.title,
+  summary: bench.summary,
+})
+
+const runDecks = async (options: SuiteOptions): Promise<DeckChecks | null> => {
+  const source = options.calculixTests
+  if (source === null) return null
+  if ("unavailable" in source) return source
+  const rows = await runDeckChecks(
+    source.testDir,
+    join(options.runsDir, "calculix-decks"),
+    TOLERANCE.crossCheck,
+  )
+  for (const r of rows) {
+    options.onProgress?.(`calculix deck ${r.deck}: ${r.pass ? "pass" : "FAIL"}`)
+  }
+  return { rows }
+}
+
+/** Passed and total CalculiX test-suite decks (0 of 0 when not run). */
+export const deckCount = (result: SuiteResult) => {
+  const rows = result.decks !== null && "rows" in result.decks ? result.decks.rows : []
+  return { passed: rows.filter((r) => r.pass).length, total: rows.length }
+}
+
+export const runSuite = async (
+  cases: readonly BenchCase[],
+  options: SuiteOptions,
+): Promise<SuiteResult> => {
+  const started = performance.now()
+  const results = await pool(cases, options.concurrency, async (bench): Promise<CaseResult> =>
+    bench.status === "supported"
+      ? runSupported(bench, options)
+      : bench.status === "skipped"
+        ? { ...describe(bench), status: "skipped", reason: bench.reason, references: [] }
+        : {
+            ...describe(bench),
+            status: "not-supported",
+            requires: bench.requires,
+            references: bench.checks.map((c) => ({ ...c.reference, quantity: c.quantity })),
+          },
+  )
+  const decks = await runDecks(options)
+  const supported = results.filter((r) => r.status === "supported")
+  const crossChecks = supported.flatMap((r) => (r.crossCheck === null ? [] : [r.crossCheck]))
+  return {
+    mode: options.mode,
+    cases: results,
+    passed: supported.filter((r) => r.pass).length,
+    supported: supported.length,
+    pending: results.filter((r) => r.status === "not-supported").length,
+    skipped: results.filter((r) => r.status === "skipped").length,
+    decks,
+    crossChecks: { passed: crossChecks.filter((c) => c.pass).length, total: crossChecks.length },
+    seconds: (performance.now() - started) / 1000,
+  }
+}
+
+/**
+ * The suite fails when a supported tier 1 or tier 3 case fails, a cross-check fails, or a CalculiX
+ * test-suite deck disagrees with its reference. Tier 2 cases are reported but do not gate.
+ */
+export const suiteFailed = (result: SuiteResult): boolean => {
+  const decks = deckCount(result)
+  return (
+    result.cases.some((c) => c.status === "supported" && c.tier !== 2 && !c.pass) ||
+    result.crossChecks.passed < result.crossChecks.total ||
+    decks.passed < decks.total
+  )
+}
+
+export const headline = (result: SuiteResult): string =>
+  `${result.passed} of ${result.supported} cases pass` +
+  (result.pending > 0
+    ? `; ${result.pending} more pending (they need analysis types Loadpath does not have yet)`
+    : "") +
+  (result.skipped > 0 ? `; ${result.skipped} skipped (reference data not loaded)` : "")

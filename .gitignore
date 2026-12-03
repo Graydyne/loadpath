@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+.tools/
+*.tsbuildinfo
+.DS_Store
+.loadpath-cache/
+coverage/
+benchmarks/runs/
+packaging/build/

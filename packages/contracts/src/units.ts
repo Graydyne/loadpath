@@ -1,0 +1,494 @@
+import { type Brand, Result } from "effect"
+import { type LoadpathError, loadpathError } from "./errors"
+import { formatNumber } from "./format"
+
+/*
+ * Internal unit system: mm, N, MPa, tonne, s. It is consistent, so CalculiX needs no scale
+ * factors: 1 t · 1 mm/s² = 1 N and 1 N/mm² = 1 MPa. Every quantity crosses into the system as
+ * a string with its unit and leaves this module as a branded number in internal units.
+ */
+
+export type Millimetres = number & Brand.Brand<"Millimetres">
+export type SquareMillimetres = number & Brand.Brand<"SquareMillimetres">
+export type Newtons = number & Brand.Brand<"Newtons">
+export type Megapascals = number & Brand.Brand<"Megapascals">
+/** Acceleration in mm/s². Standard gravity is 9806.65. */
+export type MillimetresPerSecondSquared = number & Brand.Brand<"MillimetresPerSecondSquared">
+/** Density in tonne/mm³. Aluminium is about 2.7e-9. */
+export type TonnesPerCubicMillimetre = number & Brand.Brand<"TonnesPerCubicMillimetre">
+/** Mass in tonnes. 5 kg is 0.005. Mass is not a force: use {@link parseForceOrMass} to convert. */
+export type Tonnes = number & Brand.Brand<"Tonnes">
+
+export interface InternalUnits {
+  readonly length: Millimetres
+  readonly area: SquareMillimetres
+  readonly force: Newtons
+  readonly pressure: Megapascals
+  readonly acceleration: MillimetresPerSecondSquared
+  readonly density: TonnesPerCubicMillimetre
+  readonly mass: Tonnes
+}
+
+export type Dimension = keyof InternalUnits
+
+/** A parsed quantity: the internal value plus the text the author wrote, kept for display and files. */
+export interface Quantity<D extends Dimension> {
+  readonly value: InternalUnits[D]
+  readonly text: string
+}
+
+/** A force that may have been written as a mass ("5 kg" under standard gravity). */
+export interface ForceQuantity extends Quantity<"force"> {
+  /** The mass the author wrote, or null when they wrote a force. */
+  readonly mass: Tonnes | null
+}
+
+/**
+ * A closed or half-open interval for queries: "8 mm ± 0.5 mm", "<10 mm", ">= 50 mm^2", "8 mm".
+ * A bound of null means unbounded on that side.
+ */
+export interface QuantityRange<D extends Dimension> {
+  readonly min: InternalUnits[D] | null
+  readonly max: InternalUnits[D] | null
+  /** True for strict comparisons: "> 5 mm" excludes 5 mm itself. */
+  readonly exclusive: boolean
+  readonly text: string
+}
+
+/** Standard gravity, mm/s². */
+export const STANDARD_GRAVITY = 9806.65 as MillimetresPerSecondSquared
+
+interface DimensionInfo {
+  readonly noun: string
+  readonly example: string
+  readonly internal: string
+  readonly units: Readonly<Record<string, number>>
+}
+
+const DIMENSIONS: Readonly<Record<Dimension, DimensionInfo>> = {
+  length: {
+    noun: "a length",
+    example: "2 mm",
+    internal: "mm",
+    units: { mm: 1, cm: 10, m: 1000, um: 1e-3, in: 25.4, inch: 25.4, ft: 304.8 },
+  },
+  area: {
+    noun: "an area",
+    example: "50 mm^2",
+    internal: "mm^2",
+    units: { "mm^2": 1, "cm^2": 100, "m^2": 1e6, "in^2": 645.16 },
+  },
+  force: {
+    noun: "a force",
+    example: "500 N",
+    internal: "N",
+    units: {
+      N: 1,
+      mN: 1e-3,
+      kN: 1e3,
+      MN: 1e6,
+      lbf: 4.4482216152605,
+      kip: 4448.2216152605,
+      kgf: 9.80665,
+    },
+  },
+  pressure: {
+    noun: "a pressure or stress",
+    example: "2 MPa",
+    internal: "MPa",
+    units: {
+      Pa: 1e-6,
+      kPa: 1e-3,
+      MPa: 1,
+      GPa: 1e3,
+      "N/mm^2": 1,
+      "N/m^2": 1e-6,
+      bar: 0.1,
+      psi: 0.006894757293168361,
+      ksi: 6.894757293168361,
+      Msi: 6894.757293168361,
+    },
+  },
+  acceleration: {
+    noun: "an acceleration",
+    example: "9.81 m/s^2",
+    internal: "mm/s^2",
+    units: { "mm/s^2": 1, "m/s^2": 1000, "ft/s^2": 304.8, "in/s^2": 25.4, g: 9806.65 },
+  },
+  density: {
+    noun: "a density",
+    example: "2.7 g/cm^3",
+    internal: "t/mm^3",
+    units: {
+      "t/mm^3": 1,
+      "g/cm^3": 1e-9,
+      "g/mm^3": 1e-6,
+      "kg/m^3": 1e-12,
+      "lb/in^3": 2.767990471e-8,
+    },
+  },
+  mass: {
+    noun: "a mass",
+    example: "5 kg",
+    internal: "t",
+    units: { t: 1, kg: 1e-3, g: 1e-6, lb: 4.5359237e-4 },
+  },
+}
+
+const DIMENSION_ORDER: readonly Dimension[] = [
+  "force",
+  "length",
+  "pressure",
+  "acceleration",
+  "density",
+  "mass",
+  "area",
+]
+
+export const dimensionNoun = (dimension: Dimension): string => DIMENSIONS[dimension].noun
+export const dimensionExample = (dimension: Dimension): string => DIMENSIONS[dimension].example
+export const unitsOf = (dimension: Dimension): readonly string[] =>
+  Object.keys(DIMENSIONS[dimension].units)
+
+const NUMBER = String.raw`[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`
+const QUANTITY_RE = new RegExp(String.raw`^(${NUMBER})\s*(.*)$`)
+
+const normaliseUnit = (unit: string): string =>
+  unit
+    .trim()
+    .replaceAll("²", "^2")
+    .replaceAll("³", "^3")
+    .replaceAll("µ", "u")
+    .replaceAll("μ", "u")
+    .replace(/\s+/g, "")
+    .replace(/\*\*/g, "^")
+    .replace(/([a-zA-Z])([23])$/, "$1^$2")
+
+const lookupUnit = (dimension: Dimension, unit: string): number | undefined => {
+  const units = DIMENSIONS[dimension].units
+  const exact = units[unit]
+  if (exact !== undefined) return exact
+  const folded = Object.keys(units).filter((u) => u.toLowerCase() === unit.toLowerCase())
+  return folded.length === 1 && folded[0] !== undefined ? units[folded[0]] : undefined
+}
+
+const dimensionOfUnit = (unit: string): Dimension | undefined =>
+  DIMENSION_ORDER.find((d) => lookupUnit(d, unit) !== undefined)
+
+const unitList = (dimensions: readonly Dimension[]): string =>
+  dimensions.flatMap((d) => unitsOf(d)).join(", ")
+
+const expectedNoun = (dimensions: readonly Dimension[]): string =>
+  dimensions.map((d) => DIMENSIONS[d].noun).join(" or ")
+
+interface Parsed {
+  readonly value: number
+  readonly dimension: Dimension
+}
+
+/** Units of quantities Loadpath does not take anywhere, named so a slip can be called by name. */
+const OTHER_QUANTITIES: Readonly<Record<string, string>> = Object.fromEntries(
+  [
+    ...["Nm", "N.m", "N*m", "N·m", "kNm", "kN.m", "kN·m", "Nmm", "N.mm", "N·mm"].map((u) => [
+      u,
+      "a moment",
+    ]),
+    ...["lbf.ft", "lbf·ft", "lbfft", "ftlbf", "ft.lbf", "lbf.in", "lbf·in", "inlbf", "in.lbf"].map(
+      (u) => [u, "a moment"],
+    ),
+    ...["J", "kJ", "mJ"].map((u) => [u, "an energy"]),
+    ...["W", "kW"].map((u) => [u, "a power"]),
+  ].map(([u, noun]) => [(u ?? "").toLowerCase(), noun ?? ""]),
+)
+
+/**
+ * Why a quantity was refused, as data. Agents get it phrased by `quantityError` (with every
+ * accepted unit); a UI phrases it in one short line.
+ */
+export type QuantityProblem =
+  | { readonly kind: "not-a-quantity"; readonly expected: Dimension }
+  | { readonly kind: "not-finite"; readonly expected: Dimension }
+  | { readonly kind: "no-unit"; readonly number: string; readonly expected: Dimension }
+  | {
+      readonly kind: "unknown-unit"
+      readonly number: string
+      readonly unit: string
+      readonly expected: Dimension
+    }
+  | {
+      readonly kind: "wrong-quantity"
+      readonly number: string
+      readonly unit: string
+      readonly expected: Dimension
+      /** Another dimension Loadpath knows, or the noun of one it doesn't ("a moment"). */
+      readonly actual: Dimension | { readonly noun: string }
+    }
+  | { readonly kind: "not-positive"; readonly expected: Dimension }
+  | { readonly kind: "zero"; readonly expected: Dimension }
+
+/** The agent's error for a refused quantity: what is wrong, and a fix listing every accepted unit. */
+const quantityError = (
+  input: string,
+  problem: QuantityProblem,
+  accepted: readonly [Dimension, ...Dimension[]],
+): LoadpathError => {
+  const example = DIMENSIONS[accepted[0]].example
+  const noun = expectedNoun(accepted)
+  const text = input.trim()
+  switch (problem.kind) {
+    case "not-a-quantity":
+      return loadpathError(
+        "QuantityInvalid",
+        `"${input}" is not a quantity; expected ${noun} such as "${example}".`,
+        `Write a number followed by a unit, e.g. "${example}". Accepted units: ${unitList(accepted)}.`,
+      )
+    case "no-unit":
+      return loadpathError(
+        "UnitMissing",
+        `"${input}" has no unit; Loadpath never guesses units.`,
+        `Write ${noun} with its unit, e.g. "${text} ${DIMENSIONS[accepted[0]].internal}". Accepted units: ${unitList(accepted)}.`,
+      )
+    case "not-finite":
+      return loadpathError(
+        "QuantityInvalid",
+        `"${input}" is not a finite number.`,
+        `Write a finite number, e.g. "${example}".`,
+      )
+    case "wrong-quantity": {
+      const actual =
+        typeof problem.actual === "string" ? DIMENSIONS[problem.actual].noun : problem.actual.noun
+      return loadpathError(
+        "UnitWrongDimension",
+        `"${input}" is ${actual}, but ${noun} is expected here.`,
+        `Use ${noun} unit, e.g. "${example}". Accepted units: ${unitList(accepted)}.`,
+        typeof problem.actual === "string"
+          ? { expected: accepted, actual: problem.actual }
+          : { expected: accepted },
+      )
+    }
+    case "unknown-unit":
+      return loadpathError(
+        "UnitUnknown",
+        `Unknown unit "${problem.unit}" in "${input}"; expected ${noun}.`,
+        `Use one of: ${unitList(accepted)}. Example: "${example}".`,
+      )
+    case "not-positive": {
+      const d = problem.expected
+      const hint =
+        d === "force" || d === "acceleration"
+          ? ' Give the magnitude here and set the sense with `direction` (e.g. "-Z").'
+          : ""
+      return loadpathError(
+        "QuantityOutOfRange",
+        `"${input}" must be greater than zero.`,
+        `Write a positive value such as "${DIMENSIONS[d].example}".${hint}`,
+      )
+    }
+    case "zero":
+      return loadpathError(
+        "QuantityOutOfRange",
+        `"${input}" is zero, which would have no effect.`,
+        `Write a non-zero value such as "${DIMENSIONS[problem.expected].example}", or remove the item.`,
+      )
+  }
+}
+
+/**
+ * Parse "<number> <unit>" where the unit belongs to one of `accepted`. Returns the value in
+ * internal units and which dimension matched, or why not as a QuantityProblem.
+ */
+const parseIn = (
+  input: string,
+  accepted: readonly [Dimension, ...Dimension[]],
+): Result.Result<Parsed, QuantityProblem> => {
+  const text = input.trim()
+  const expected = accepted[0]
+  const match = QUANTITY_RE.exec(text)
+  if (text === "" || match === null) return Result.fail({ kind: "not-a-quantity", expected })
+  const number = match[1] ?? ""
+  const value = Number(number)
+  const rawUnit = (match[2] ?? "").trim()
+  if (rawUnit === "") return Result.fail({ kind: "no-unit", number, expected })
+  if (!Number.isFinite(value)) return Result.fail({ kind: "not-finite", expected })
+  const unit = normaliseUnit(rawUnit)
+  for (const dimension of accepted) {
+    const factor = lookupUnit(dimension, unit)
+    if (factor !== undefined) return Result.succeed({ value: value * factor, dimension })
+  }
+  const actual = dimensionOfUnit(unit)
+  if (actual !== undefined)
+    return Result.fail({ kind: "wrong-quantity", number, unit: rawUnit, expected, actual })
+  const other = OTHER_QUANTITIES[unit.toLowerCase()]
+  if (other !== undefined)
+    return Result.fail({
+      kind: "wrong-quantity",
+      number,
+      unit: rawUnit,
+      expected,
+      actual: { noun: other },
+    })
+  return Result.fail({ kind: "unknown-unit", number, unit: rawUnit, expected })
+}
+
+/** parseIn with the agent's error, for parsers that have no field to phrase it. */
+const parseInError = (
+  input: string,
+  accepted: readonly [Dimension, ...Dimension[]],
+): Result.Result<Parsed, LoadpathError> =>
+  Result.mapError(parseIn(input, accepted), (p) => quantityError(input, p, accepted))
+
+/** Sign rule for a quantity field. Forces have a magnitude here; their direction is separate. */
+export type SignRule = "positive" | "nonzero" | "any"
+
+const checkSign = (
+  value: number,
+  dimension: Dimension,
+  sign: SignRule,
+): Result.Result<number, QuantityProblem> => {
+  if (sign === "positive" && !(value > 0))
+    return Result.fail({ kind: "not-positive", expected: dimension })
+  if (sign === "nonzero" && value === 0) return Result.fail({ kind: "zero", expected: dimension })
+  return Result.succeed(value)
+}
+
+/** A refused quantity: the problem as data, and the agent's error built from it. */
+export interface QuantityRefusal {
+  readonly problem: QuantityProblem
+  readonly error: LoadpathError
+}
+
+const parseChecked = (
+  input: string,
+  accepted: readonly [Dimension, ...Dimension[]],
+  sign: SignRule,
+): Result.Result<Parsed, QuantityRefusal> =>
+  Result.mapError(
+    Result.flatMap(parseIn(input, accepted), (parsed) =>
+      Result.map(checkSign(parsed.value, parsed.dimension, sign), (value) => ({
+        ...parsed,
+        value,
+      })),
+    ),
+    (problem) => ({ problem, error: quantityError(input, problem, accepted) }),
+  )
+
+/**
+ * Parse a quantity for a form field: like parseQuantity / parseForceOrMass, but a refusal also
+ * carries its QuantityProblem, so the field can phrase it for people. `force-or-mass` takes a mass
+ * as its weight.
+ */
+export const parseQuantityField = (
+  input: string,
+  dimension: Dimension | "force-or-mass",
+  sign: SignRule,
+): Result.Result<Parsed, QuantityRefusal> =>
+  parseChecked(input, dimension === "force-or-mass" ? ["force", "mass"] : [dimension], sign)
+
+/**
+ * Parse a quantity string ("500 N", "0.5 in", "69 GPa") into internal units. Bare numbers and
+ * wrong dimensions are rejected with a fix that names the expected dimension.
+ */
+export const parseQuantity = <D extends Dimension>(
+  input: string,
+  dimension: D,
+  sign: SignRule = "any",
+): Result.Result<Quantity<D>, LoadpathError> =>
+  Result.mapBoth(parseChecked(input, [dimension], sign), {
+    onSuccess: (parsed) => ({ value: parsed.value as InternalUnits[D], text: input.trim() }),
+    onFailure: (r) => r.error,
+  })
+
+/**
+ * Parse a force, also accepting a mass ("5 kg"), which is converted to its weight under
+ * standard gravity. Used where a command allows "it holds a 5 kg bag".
+ */
+export const parseForceOrMass = (
+  input: string,
+  sign: SignRule = "positive",
+): Result.Result<ForceQuantity, LoadpathError> =>
+  Result.mapBoth(parseChecked(input, ["force", "mass"], sign), {
+    onSuccess: ({ value, dimension }): ForceQuantity =>
+      dimension === "mass"
+        ? {
+            value: (value * STANDARD_GRAVITY) as Newtons,
+            text: input.trim(),
+            mass: value as Tonnes,
+          }
+        : { value: value as Newtons, text: input.trim(), mass: null },
+    onFailure: (r) => r.error,
+  })
+
+/** Relative tolerance applied to an exact query value such as "8 mm". */
+export const EXACT_MATCH_TOLERANCE = 1e-3
+
+const COMPARISON_RE = /^(<=|>=|≤|≥|<|>)\s*(.+)$/
+const TOLERANCE_RE = /^(.+?)\s*(?:±|\+\/-|\+-)\s*(.+)$/
+
+/**
+ * Parse a query range: "8 mm" (within 0.1%), "8 mm ± 0.5 mm", "8 mm +/- 0.5 mm", "<10 mm",
+ * "<= 10 mm", "> 50 mm^2".
+ */
+export const parseRange = <D extends Dimension>(
+  input: string,
+  dimension: D,
+): Result.Result<QuantityRange<D>, LoadpathError> => {
+  const text = input.trim()
+  const asInternal = (n: number): InternalUnits[D] => n as InternalUnits[D]
+  const comparison = COMPARISON_RE.exec(text)
+  if (comparison !== null) {
+    const op = comparison[1] ?? ""
+    const exclusive = op === "<" || op === ">"
+    return Result.map(parseInError(comparison[2] ?? "", [dimension]), ({ value }) =>
+      op.startsWith("<") || op === "≤"
+        ? { min: null, max: asInternal(value), exclusive, text }
+        : { min: asInternal(value), max: null, exclusive, text },
+    )
+  }
+  const tolerance = TOLERANCE_RE.exec(text)
+  if (tolerance !== null) {
+    return Result.flatMap(parseInError(tolerance[1] ?? "", [dimension]), (centre) =>
+      Result.map(parseInError(tolerance[2] ?? "", [dimension]), (plusMinus) => {
+        const band = Math.abs(plusMinus.value)
+        return {
+          min: asInternal(centre.value - band),
+          max: asInternal(centre.value + band),
+          exclusive: false,
+          text,
+        }
+      }),
+    )
+  }
+  return Result.match(parseInError(text, [dimension]), {
+    onSuccess: ({ value }) => {
+      const band = Math.abs(value) * EXACT_MATCH_TOLERANCE
+      return Result.succeed({
+        min: asInternal(value - band),
+        max: asInternal(value + band),
+        exclusive: false,
+        text,
+      })
+    },
+    onFailure: (error) =>
+      Result.fail(
+        error.code === "QuantityInvalid"
+          ? loadpathError(
+              "QuantityInvalid",
+              `"${input}" is not a range of ${DIMENSIONS[dimension].noun}.`,
+              `Write an exact value ("${DIMENSIONS[dimension].example}"), a band ("${DIMENSIONS[dimension].example} ± ${DIMENSIONS[dimension].example}"), or a comparison ("< ${DIMENSIONS[dimension].example}", ">= ${DIMENSIONS[dimension].example}").`,
+            )
+          : error,
+      ),
+  })
+}
+
+export const rangeContains = <D extends Dimension>(
+  range: QuantityRange<D>,
+  value: number,
+): boolean =>
+  range.exclusive
+    ? (range.min === null || value > range.min) && (range.max === null || value < range.max)
+    : (range.min === null || value >= range.min) && (range.max === null || value <= range.max)
+
+/** Format an internal value with its internal unit: 500 → "500 N", 0.123456 → "0.1235 mm". */
+export const formatQuantity = (value: number, dimension: Dimension): string =>
+  `${formatNumber(value)} ${DIMENSIONS[dimension].internal}`

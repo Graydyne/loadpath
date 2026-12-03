@@ -1,0 +1,266 @@
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Ellipsis } from "lucide-react"
+import type { FaceId } from "@loadpath/contracts"
+import { Logo } from "@/components/brand/Logo"
+import { AuthorBadge } from "@/components/common/AuthorBadge"
+import { ActionMenu } from "@/components/common/menus"
+import { PanelBoundary } from "@/components/common/PanelBoundary"
+import { SelectionBox } from "@/components/common/SelectionBox"
+import { Tip } from "@/components/common/Tip"
+import { UnitInput } from "@/components/common/UnitInput"
+import { Button } from "@/components/ui/button"
+import type { QueryPreview } from "@/components/common/useQueryPreview"
+import type { Token } from "@/lib/selection"
+import { useSession } from "../../state/session-store"
+import { holdReady, mockStudy, Seeded } from "../seed"
+import type { GalleryEntry } from "../types"
+
+// Shared building blocks from components/common. They live in the chrome area of the gallery.
+
+/** Clicks the first button inside once mounted, to show a menu or tooltip open. */
+function OpenOnMount({ children, hover = false }: { children: ReactNode; hover?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current?.querySelector("button, [tabindex]")
+    if (!(el instanceof HTMLElement)) return
+    if (hover) el.focus()
+    else el.click()
+  }, [hover])
+  return <div ref={ref}>{children}</div>
+}
+
+/** Types into the first text field once mounted, as a person would (input events and all). */
+function TypeOnMount({
+  text,
+  until,
+  children,
+}: {
+  text: string
+  /** The preview state the entry shows; "ready" waits for it, not for a guess at timing. */
+  until: QueryPreview["state"]
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const input = ref.current?.querySelector("input")
+    if (!input) return
+    input.focus()
+    document.execCommand("insertText", false, text)
+    // The live preview is debounced and asks the session: "ready" waits until it has landed.
+    holdReady(
+      new Promise<void>((resolve) => {
+        const settled = () =>
+          ref.current?.querySelector(`[data-query-preview=${until}]`)
+            ? resolve()
+            : requestAnimationFrame(settled)
+        requestAnimationFrame(settled)
+      }),
+    )
+  }, [text, until])
+  return <div ref={ref}>{children}</div>
+}
+
+function Unit({ value, help }: { value: string; help?: string }) {
+  const [v, setV] = useState(value)
+  return (
+    <UnitInput
+      label="Force"
+      kind={{ dimension: "force-or-mass", sign: "positive" }}
+      value={v}
+      onChange={setV}
+      help={help}
+      defaultValue="500 N"
+    />
+  )
+}
+
+function Throws(): ReactNode {
+  throw new Error("Gallery: a panel that fails to draw")
+}
+
+function Selection() {
+  const snap = useSession((s) => s.snapshot)
+  if (!snap) return null
+  return (
+    <SelectionBox
+      label="Faces"
+      tone="fixture"
+      tokens={[
+        { kind: "name", name: "hole1", faces: ["f-1" as FaceId] },
+        { kind: "face", face: "f-7" as FaceId },
+      ]}
+      onChange={() => {}}
+      snapshot={snap}
+    />
+  )
+}
+
+function SelectionEmpty() {
+  const snap = useSession((s) => s.snapshot)
+  const [tokens, setTokens] = useState<Token[]>([])
+  if (!snap) return null
+  return (
+    <SelectionBox
+      label="Faces"
+      tone="fixture"
+      tokens={tokens}
+      onChange={setTokens}
+      snapshot={snap}
+    />
+  )
+}
+
+export const entries: GalleryEntry[] = [
+  {
+    id: "logo-mark",
+    area: "chrome",
+    component: "Logo",
+    state: "mark, colour, 16 and 32",
+    render: () => (
+      <div className="flex items-center gap-4">
+        <Logo variant="mark" decorative={false} />
+        <Logo variant="mark" decorative={false} size={32} />
+      </div>
+    ),
+  },
+  {
+    id: "logo-wordmark",
+    area: "chrome",
+    component: "Logo",
+    state: "wordmark, colour and mono",
+    render: () => (
+      <div className="flex items-center gap-6">
+        <Logo variant="wordmark" size={20} />
+        <Logo variant="wordmark" tone="mono" size={20} />
+      </div>
+    ),
+  },
+  {
+    id: "author-badge-agent",
+    area: "chrome",
+    component: "AuthorBadge",
+    state: "agent",
+    render: () => <AuthorBadge author={{ kind: "agent", name: "Claude Code" }} />,
+  },
+  {
+    id: "author-badge-human",
+    area: "chrome",
+    component: "AuthorBadge",
+    state: "human",
+    render: () => <AuthorBadge author={{ kind: "human", name: "You" }} />,
+  },
+  {
+    id: "unit-input-valid",
+    area: "chrome",
+    component: "UnitInput",
+    state: "valid, with help",
+    width: 320,
+    render: () => <Unit value="750 N" help="Total force, shared by the faces by area." />,
+  },
+  {
+    id: "unit-input-invalid",
+    area: "chrome",
+    component: "UnitInput",
+    state: "invalid unit",
+    width: 320,
+    render: () => <Unit value="750 kg/m" />,
+  },
+  {
+    id: "unit-input-empty",
+    area: "chrome",
+    component: "UnitInput",
+    state: "empty",
+    width: 320,
+    render: () => <Unit value="" />,
+  },
+  {
+    id: "tip-open",
+    area: "chrome",
+    component: "Tip",
+    state: "open, with shortcut",
+    width: 280,
+    render: () => (
+      <div className="pt-12 pl-16">
+        <OpenOnMount hover>
+          <Tip label="Run study" shortcut="mod+r" side="top">
+            <Button variant="outline" size="sm">
+              Run
+            </Button>
+          </Tip>
+        </OpenOnMount>
+      </div>
+    ),
+  },
+  {
+    id: "menus-open",
+    area: "chrome",
+    component: "menus",
+    state: "action menu open",
+    width: 280,
+    render: () => (
+      <div className="h-56">
+        <OpenOnMount>
+          <ActionMenu
+            trigger={
+              <Button variant="ghost" size="icon" aria-label="More">
+                <Ellipsis />
+              </Button>
+            }
+            items={[
+              { label: "Edit", onSelect: () => {}, shortcut: "Enter" },
+              { label: "Suppress", onSelect: () => {}, checked: false },
+              { label: "Rename", onSelect: () => {}, disabled: true, hint: "Not for results" },
+              { label: "Delete", onSelect: () => {}, danger: true, separatorBefore: true },
+            ]}
+          />
+        </OpenOnMount>
+      </div>
+    ),
+  },
+  {
+    id: "panel-boundary-error",
+    area: "chrome",
+    component: "PanelBoundary",
+    state: "error",
+    width: 320,
+    render: () => (
+      <PanelBoundary name="inspector">
+        <Throws />
+      </PanelBoundary>
+    ),
+  },
+  ...(
+    [
+      ["selection-box-query-suggestions", "query, suggestions open", "%CY", "idle"],
+      ["selection-box-query-match", "query, live match preview", "%CYLINDER and |Z", "match"],
+      ["selection-box-query-error", "query, parse error", ">>Z", "error"],
+    ] as const
+  ).map(([id, state, text, until]): GalleryEntry => ({
+    id,
+    area: "chrome",
+    component: "SelectionBox",
+    state,
+    width: 320,
+    render: () => (
+      <div className="h-72">
+        <Seeded setup={() => mockStudy().then(() => undefined)}>
+          <TypeOnMount text={text} until={until}>
+            <SelectionEmpty />
+          </TypeOnMount>
+        </Seeded>
+      </div>
+    ),
+  })),
+  {
+    id: "selection-box-fixture",
+    area: "chrome",
+    component: "SelectionBox",
+    state: "fixture, two picks",
+    width: 320,
+    render: () => (
+      <Seeded setup={() => mockStudy().then(() => undefined)}>
+        <Selection />
+      </Seeded>
+    ),
+  },
+]

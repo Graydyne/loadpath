@@ -1,0 +1,70 @@
+import {
+  type Dimension,
+  type ForceQuantity,
+  type Quantity,
+  type QuantityRange,
+  type SignRule,
+  dimensionExample,
+  dimensionNoun,
+  parseForceOrMass,
+  parseQuantity,
+  parseRange,
+  unitsOf,
+} from "./units"
+import { hasKey, stringCodec } from "./schema-util"
+
+/** Schema for a unit-bearing string ("500 N") that decodes to a {@link Quantity}. */
+export const quantitySchema = <D extends Dimension>(
+  dimension: D,
+  sign: SignRule,
+  description?: string,
+) =>
+  stringCodec<Quantity<D>>({
+    identifier: `Quantity.${dimension}`,
+    description:
+      description ??
+      `${capitalise(dimensionNoun(dimension))} with its unit, e.g. "${dimensionExample(dimension)}". Units: ${unitsOf(dimension).join(", ")}.`,
+    examples: [dimensionExample(dimension)],
+    is: hasKey<Quantity<D>>("text"),
+    parse: (s) => parseQuantity(s, dimension, sign),
+    format: (q) => q.text,
+  })
+
+/** A force magnitude, also accepting a mass ("5 kg") that becomes its weight under 1 g. */
+export const ForceOrMassSchema = stringCodec<ForceQuantity>({
+  identifier: "Quantity.forceOrMass",
+  description:
+    'Force magnitude with its unit, e.g. "500 N", "1 kN", "100 lbf". A mass such as "5 kg" is accepted and converted to its weight under standard gravity. Must be positive; the sense comes from `direction`.',
+  examples: ["500 N", "5 kg"],
+  is: hasKey<ForceQuantity>("mass"),
+  parse: (s) => parseForceOrMass(s, "positive"),
+  format: (q) => q.text,
+})
+
+export const rangeSchema = <D extends Dimension>(dimension: D) =>
+  stringCodec<QuantityRange<D>>({
+    identifier: `Range.${dimension}`,
+    description: `${capitalise(dimensionNoun(dimension))} to match: exact "${dimensionExample(dimension)}" (within 0.1%), a band "${dimensionExample(dimension)} ± ${dimensionExample(dimension)}", or a comparison "< ${dimensionExample(dimension)}", ">= ${dimensionExample(dimension)}".`,
+    examples: [dimensionExample(dimension)],
+    is: hasKey<QuantityRange<D>>("min"),
+    parse: (s) => parseRange(s, dimension),
+    format: (r) => r.text,
+  })
+
+export const LengthSchema = quantitySchema("length", "positive")
+export const PressureSchema = quantitySchema(
+  "pressure",
+  "nonzero",
+  'Pressure with its unit, e.g. "2 MPa", "50 psi", "100 kPa". Acts normal to the face; positive pushes into the face, negative pulls (suction).',
+)
+export const StressSchema = quantitySchema("pressure", "positive")
+export const AccelerationSchema = quantitySchema(
+  "acceleration",
+  "positive",
+  'Acceleration magnitude with its unit, e.g. "9.81 m/s^2" or "1 g" (standard gravity). The sense comes from `direction`.',
+)
+export const DensitySchema = quantitySchema("density", "positive")
+
+function capitalise(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}

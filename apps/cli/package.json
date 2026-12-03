@@ -1,0 +1,26 @@
+{
+  "name": "@loadpath/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "loadpath": "./bin/loadpath.js"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "start": "node --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "@loadpath/contracts": "workspace:*",
+    "@loadpath/mcp": "workspace:*",
+    "@loadpath/server": "workspace:*",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "effect": "4.1.7",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0"
+  }
+}
