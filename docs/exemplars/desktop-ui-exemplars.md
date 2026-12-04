@@ -4,11 +4,11 @@ Three desktop apps the user likes, read at the code level and mapped onto Loadpa
 borrow how they feel (chrome, depth, type, status and inspector controls), not to change Loadpath's
 FEA information architecture or its Pascal Graphite identity (`docs/DESIGN.md`).
 
-| Repo | Commit read | Stack | Licence |
-|---|---|---|---|
-| [anomalyco/opencode](https://github.com/anomalyco/opencode) `packages/desktop`, `app`, `ui` | `6e2ed79` | Electron + SolidJS | MIT |
-| [hardbeat920/monocode](https://github.com/hardbeat920/monocode) | `09d0443` | Tauri + React 19 + Tailwind v4 | MIT (the GPUI native app pulls in Apache-2.0 Zed code; see `NOTICE`) |
-| [diffusionstudio/editor](https://github.com/diffusionstudio/editor) `apps/web`, `apps/desktop` | `af570c1` | Electron + SolidJS + Kobalte/shadcn-solid + Tailwind v4 | **MPL-2.0** |
+| Repo                                                                                           | Commit read | Stack                                                   | Licence                                                              |
+| ---------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
+| [anomalyco/opencode](https://github.com/anomalyco/opencode) `packages/desktop`, `app`, `ui`    | `6e2ed79`   | Electron + SolidJS                                      | MIT                                                                  |
+| [hardbeat920/monocode](https://github.com/hardbeat920/monocode)                                | `09d0443`   | Tauri + React 19 + Tailwind v4                          | MIT (the GPUI native app pulls in Apache-2.0 Zed code; see `NOTICE`) |
+| [diffusionstudio/editor](https://github.com/diffusionstudio/editor) `apps/web`, `apps/desktop` | `af570c1`   | Electron + SolidJS + Kobalte/shadcn-solid + Tailwind v4 | **MPL-2.0**                                                          |
 
 On licences: code from the two MIT repos can be adapted with a credit line. MPL-2.0 is file-level
 copyleft, so any Diffusion Studio file we copy keeps its MPL header and must stay MPL. Take patterns
@@ -50,6 +50,7 @@ and dark surfaces get a top highlight. Colour is used almost only for state, and
 off-grid weights. Running work is shown as motion inside existing slots, not as new elements.
 
 ### Window chrome
+
 - macOS: `titleBarStyle: "hidden"`, `trafficLightPosition {x:14, y:14}`.
 - Windows: `frame:false` plus `titleBarOverlay` with `color "#00000000"`, white or black symbols,
   and height `max(44, round(44*zoom))` (`packages/desktop/src/main/windows/defaults.ts:16-17, 49-81`).
@@ -73,6 +74,7 @@ off-grid weights. Running work is shown as motion inside existing slots, not as 
   edge fades are driven by CSS `scroll-timeline` (`titlebar.css:173-197`).
 
 ### Shell
+
 - The shell is `bg-deep` with 8px insets. The sidebar defaults to 240px and ranges 136–640px; it
   sits directly on `bg-deep` with no border (`shell/shell.tsx:150, 292-311, 376-383`).
 - Each pane is a card: `rounded-[10px] bg-base shadow-[elevation-raised]`
@@ -81,48 +83,51 @@ off-grid weights. Running work is shown as motion inside existing slots, not as 
   (`packages/ui/src/components/resize-handle.css:1-40`).
 
 ### Tokens (`packages/ui/src/styles/tokens/colors.css:4-16`, `tokens/theme.css`)
+
 The grey ramp has 13 steps:
 
-| Step | Hex |
-|---|---|
-| 50 | #ffffff |
-| 100 | #fafafa |
-| 200 | #f2f2f2 |
-| 300 | #eeeeee |
-| 400 | #dbdbdb |
-| 500 | #aeaeae |
-| 600 | #808080 |
-| 700 | #5c5c5c |
-| 800 | #3a3a3a |
-| 900 | #2e2e2e |
+| Step | Hex     |
+| ---- | ------- |
+| 50   | #ffffff |
+| 100  | #fafafa |
+| 200  | #f2f2f2 |
+| 300  | #eeeeee |
+| 400  | #dbdbdb |
+| 500  | #aeaeae |
+| 600  | #808080 |
+| 700  | #5c5c5c |
+| 800  | #3a3a3a |
+| 900  | #2e2e2e |
 | 1000 | #242424 |
 | 1100 | #161616 |
 | 1200 | #080808 |
 
 Semantic tokens map onto it (`theme.css:5-70` light, `:395-455` dark):
 
-| Role | Dark | Light |
-|---|---|---|
-| shell (`bg-deep`) / card (`bg-base`) | #080808 / #161616 | #fafafa / #ffffff |
-| layers 01–04 | #242424 #2e2e2e #3a3a3a #5c5c5c | #fafafa #f2f2f2 #eeeeee #dbdbdb |
-| text base / muted / faint | #fafafa / #aeaeae / #808080 | #161616 / #5c5c5c / #808080 |
-| border muted / base / strong | white 8 / 10 / 20% | black 8 / 10 / 20% |
-| hover / pressed overlay | white 6% / 10% | black 4% / 8% |
-| focus ring | #a2bcff | #7698fd |
-| accent | #3b5cf6 | #3b5cf6 |
-| success / warning / danger text | #6bd586 / #f2cf76 / #f17471 | #198b43 / #cb9f34 / #b82d35 |
-| scrim | black 60% | black 40% |
+| Role                                 | Dark                            | Light                           |
+| ------------------------------------ | ------------------------------- | ------------------------------- |
+| shell (`bg-deep`) / card (`bg-base`) | #080808 / #161616               | #fafafa / #ffffff               |
+| layers 01–04                         | #242424 #2e2e2e #3a3a3a #5c5c5c | #fafafa #f2f2f2 #eeeeee #dbdbdb |
+| text base / muted / faint            | #fafafa / #aeaeae / #808080     | #161616 / #5c5c5c / #808080     |
+| border muted / base / strong         | white 8 / 10 / 20%              | black 8 / 10 / 20%              |
+| hover / pressed overlay              | white 6% / 10%                  | black 4% / 8%                   |
+| focus ring                           | #a2bcff                         | #7698fd                         |
+| accent                               | #3b5cf6                         | #3b5cf6                         |
+| success / warning / danger text      | #6bd586 / #f2cf76 / #f17471     | #198b43 / #cb9f34 / #b82d35     |
+| scrim                                | black 60%                       | black 40%                       |
 
 The other 44 themes generate their ramps in OKLCH and enforce contrast by searching lightness
 (`ui/src/theme/color.ts:188-312`). The default theme pins the static values.
 
 **Elevation in dark mode** (`theme.css:488-494`):
+
 - raised: `0 -0.5px 0 white6%, 0 0 0 0.5px white16%, 0 1px 2px black30%, 0 2px 4px black30%`
 - floating: the same top highlight and ring, with drops of `0 4px 8px` and `0 8px 16px`
 
 In light mode the recipe is a 0.5px black-12% ring plus soft drops.
 
 ### Type, spacing, radii
+
 - Fonts: Inter variable and "OpenMono", a ligature-free mono.
 - Sizes 13/14/16/20px; weights **440 regular, 530 medium, 670 bold**
   (`packages/ui/src/styles/theme.css:2-14`). Fixed 12/16/20px line heights. Body is `13px/440`.
@@ -131,6 +136,7 @@ In light mode the recipe is a 0.5px black-12% ring plus soft drops.
   (`theme.css:19-20`). Don't copy them.
 
 ### Status without badges
+
 - **The tab close slot doubles as the status slot.** It is 20×20 and shows one of four states,
   swapped back to the close button on hover (`tab-nav.css:12-90`):
   - busy: a 14px `ActivityRing`
@@ -148,6 +154,7 @@ In light mode the recipe is a 0.5px black-12% ring plus soft drops.
 - One lapse: failed tools use a `Badge variant="danger"` (`tools/error-card.tsx:138`).
 
 ### Rows, palette, kbd, scrollbars, focus, motion
+
 - **File-tree row** (`ui/src/styles/file-tree.css:40-285`):
   - 28px tall, 6px gap, 6px radius, muted text.
   - Hover uses the hover overlay; selected uses the pressed overlay plus base text.
@@ -186,6 +193,7 @@ background. There is macOS glass under a 40px titlebar that holds the tabs. Type
 there are no pills. Primary actions are white on black; the accent blue is kept for "live".
 
 ### Window chrome
+
 - Tauri window (`src-tauri/tauri.conf.json:18-29`):
   - `titleBarStyle "Overlay"`, `hiddenTitle`, `transparent`.
   - `backgroundColor "#171717"`, which equals the dark background, so there is no flash.
@@ -206,6 +214,7 @@ there are no pills. Primary actions are white on black; the accent blue is kept 
   - Long titles fade out through a mask instead of an ellipsis (`src/styles/index.css:910-919`).
 
 ### Shell
+
 - Session sidebar: 260px by default, 200–560px (`src/app/shell/Sidebar.tsx:248-259`). Hovering
   within 6px of the left edge peeks a collapsed sidebar out, with a 180ms grace before it closes.
 - **Resize handle**: a 6px invisible strip over a 1px border. Hover shows `content/10`, dragging
@@ -215,6 +224,7 @@ there are no pills. Primary actions are white on black; the accent blue is kept 
 - **Scroll edges fade** over the last 2.5rem with a mask (`index.css:921-958`).
 
 ### Tokens (`src/styles/index.css:30-230`)
+
 - Every colour comes from one formula:
   - `--color-background-base: hsl(var(--theme-hue) var(--theme-saturation) var(--background-lightness))`
   - `--color-content`: the same, with `--content-lightness`
@@ -236,6 +246,7 @@ there are no pills. Primary actions are white on black; the accent blue is kept 
   e.g. the composer's `0 6px 24px content/9%, 0 2px 6px content/6%` (`index.css:596-605, 1949-1955`).
 
 ### Type
+
 - The system font on macOS; mono is `ui-monospace, SFMono-Regular`.
 - Sizes by frequency: 12px (448 uses), 11px (337), 13px (249).
 - Weights: `font-medium` 205 uses, `font-semibold` 64, bold once. Almost no tracking.
@@ -243,6 +254,7 @@ there are no pills. Primary actions are white on black; the accent blue is kept 
 - Icons are 14px with `strokeWidth 1.75` throughout.
 
 ### Status without badges
+
 - **Braille spinner** `⠋⠙⠹…`, 80ms per frame, 11px, in the accent colour
   (`src/features/sessions/ui/TerminalSpinner.tsx:3-28`). **It replaces the item's own icon while
   the item is busy, then becomes an emerald check until the user has seen the result**
@@ -258,6 +270,7 @@ there are no pills. Primary actions are white on black; the accent blue is kept 
 - **Pending approvals** show as a red count on the macOS Dock icon (`macos.rs:114-116`).
 
 ### Rows, empty and loading states, palette, focus, motion
+
 - **Rows** never get a bordered box; each is a tinted `rounded-md` fill. Rest is `/80` or opacity
   0.65; hover is `content/5`; selected is `bg-selection`.
 - **File tree**: 30px rows, 12px indent per level, keyboard focus as an inset 1px accent/40 outline
@@ -291,6 +304,7 @@ accent, `#008CFF`, marks only what can be acted on. Type is 10–11px at weight 
 inspector holds dense 28px fields. Every numeric field can be scrubbed.
 
 ### Window chrome (`apps/desktop/src/main.ts`)
+
 - macOS: `titleBarStyle "hiddenInset"`, `trafficLightPosition {x:14,y:14}`, `vibrancy "sidebar"`,
   `backgroundColor "#00000000"` (`:286-292`). A native addon sets an 18px window corner radius.
 - Windows: `titleBarOverlay` 40px tall in `#121212` with `#a1a1a1` symbols, recoloured when the
@@ -301,6 +315,7 @@ inspector holds dense 28px fields. Every numeric field can be scrubbed.
   render keeps going (`app.tsx` `ReportRendering`, `WINDOW_SET_BUSY`).
 
 ### Shell and canvas framing
+
 - The editor is one CSS grid:
   - columns: `${left}px 1px 1fr 1px 264px`
   - rows: `1fr 1px ${timeline}px` (`pages/editor.tsx:200-206`)
@@ -325,21 +340,22 @@ inspector holds dense 28px fields. Every numeric field can be scrubbed.
 
 ### Tokens (`index.css:120-217`, dark under `[data-kb-theme="dark"]`)
 
-| Role | Dark | Light |
-|---|---|---|
-| background (panels and canvas) | hsl 0 0% 7% (#121212) | #fff |
-| canvas / popover | 9% | 91% / 95% |
-| foreground / muted | 95% / 95% at 64% alpha | 9% / 45% |
-| hover, `accent`, `secondary`, input fill | white 6% | 95% |
-| border / strong / input | **white 3% / 6% / 9%** | 91% / – / 88% |
-| primary, ring | `hsl(207 100% 50%)` = #008CFF | same |
-| selection ("on" button) | `hsl(207 99% 22%)`, text 207/100/90 | – |
-| destructive | `hsl(0 79% 54%)`, tint at 24% | – |
+| Role                                     | Dark                                | Light         |
+| ---------------------------------------- | ----------------------------------- | ------------- |
+| background (panels and canvas)           | hsl 0 0% 7% (#121212)               | #fff          |
+| canvas / popover                         | 9%                                  | 91% / 95%     |
+| foreground / muted                       | 95% / 95% at 64% alpha              | 9% / 45%      |
+| hover, `accent`, `secondary`, input fill | white 6%                            | 95%           |
+| border / strong / input                  | **white 3% / 6% / 9%**              | 91% / – / 88% |
+| primary, ring                            | `hsl(207 100% 50%)` = #008CFF       | same          |
+| selection ("on" button)                  | `hsl(207 99% 22%)`, text 207/100/90 | –             |
+| destructive                              | `hsl(0 79% 54%)`, tint at 24%       | –             |
 
 The timeline is drawn on a canvas with hardcoded colours: bg `#1C1C1C`, playhead `#008CFF`, snap
 and scrubber `#F43535` (`engine/timeline/constants.ts:64-133`).
 
 ### Type and density
+
 - Fonts: Inter variable with optical sizing, and JetBrains Mono with a slashed zero
   (`index.css:6-31`).
 - `--text-xs 11px`, `--text-xxs 10px`. Chrome is almost all 10–11px.
@@ -351,6 +367,7 @@ and scrubber `#F43535` (`engine/timeline/constants.ts:64-133`).
   a key cap ("Move V") (`ui/tooltip.tsx:18-75`).
 
 ### Inspector controls
+
 - **Property row**: a `w-16` muted, truncated label on the left, then a `flex-1` field with
   `gap-2`. X/Y pairs use a two-column grid. **Right-clicking a row opens Reset**, disabled when the
   value is already the default (`ui/control-group.tsx:29-33`, `transform/offset-row.tsx:49-80`).
@@ -373,6 +390,7 @@ and scrubber `#F43535` (`engine/timeline/constants.ts:64-133`).
 - **Focus**: an inset 1px ring box-shadow, 0.2s (`index.css:296-305`).
 
 ### Timeline and history
+
 - The timeline is canvas-drawn (`engine/timeline/config.ts`):
   - 36px ruler, clips 28–116px tall (default 40), 4px clip radius.
   - Selected clip: 2px ring. Unselected: 1px dark stroke.
@@ -383,6 +401,7 @@ and scrubber `#F43535` (`engine/timeline/constants.ts:64-133`).
   agent-attributed history is already ahead here.
 
 ### Long-running work
+
 - **Export takes over the whole window** (`components/sidebar-right/inspector/export-progress.tsx:47-100`):
   - a 14px title
   - a 6px `rounded-full bg-foreground/10` track with an accent fill
@@ -399,6 +418,7 @@ and scrubber `#F43535` (`engine/timeline/constants.ts:64-133`).
   - "Thinking" uses a stepped ellipsis on a fixed 1.2em tail, so the label doesn't jitter.
 
 ### Other
+
 - Menus: 28px items. The highlighted item is filled accent with white text, as on macOS
   (`ui/context-menu.tsx:109, 227`).
 - Palette: at 20vh, `max-w-xl`, 36px rows with the highlight drawn as an inset 32px fill, opening
@@ -410,16 +430,16 @@ and scrubber `#F43535` (`engine/timeline/constants.ts:64-133`).
 
 ## Where they conflict with DESIGN.md (our hard rules win)
 
-| Exemplar does | Our rule | What we do |
-|---|---|---|
-| opencode `Badge variant="danger"` "Failed"; the "DEV" pill; Diffusion's duration chips and "Active" tag; Monocode's "+1 −1" diff counts and the counter bubble next to "CHANGES" | No badges or pills | Put the state in the sentence or the icon slot, with at most a small dot. |
-| Monocode's uppercase "CHANGES" header; opencode's 12px faint section headers in the palette | No eyebrows | Use the heading alone. Palette groups may keep a plain sentence-case heading if it is the group's only title. |
-| Monocode's two-line tabs and session cards (title, then /45 meta line); opencode's settings rows (label, then grey description); Diffusion's empty state (title, hint, two buttons) | No grey subtext; empty states have one line and one button | Show meta on hover or inline in the same row. Empty states stay at one line and one button. |
-| opencode dark elevation drops `black30%` shadows | Dark mode has no drop shadows (Clerk rule) | Take only the 0.5px ring and the −0.5px top highlight. |
-| Monocode and Diffusion hide scrollbars; Diffusion suppresses focus outlines and selects everything with `user-select:none` | Visible focus on every control | Use opencode's hover-reveal scrollbar and keep the 2px focus ring. |
-| Diffusion shows export as a full-screen takeover | Progress is inline, never a modal; the run shows its real stage | Use the progress-row design inside RunControl, not the takeover. |
-| Diffusion fills highlighted menu items with the accent; tooltips open with 0ms delay | Blue means selection and focus; one primary | Highlight with the neutral `--hover` fill. Delay the first tooltip, then open the rest instantly. |
-| Diffusion type at 10–11px | 13px base, 12px dense, 11px caption (type-scale test) | Keep our scale. Borrow the weights, not the sizes. |
+| Exemplar does                                                                                                                                                                       | Our rule                                                        | What we do                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| opencode `Badge variant="danger"` "Failed"; the "DEV" pill; Diffusion's duration chips and "Active" tag; Monocode's "+1 −1" diff counts and the counter bubble next to "CHANGES"    | No badges or pills                                              | Put the state in the sentence or the icon slot, with at most a small dot.                                     |
+| Monocode's uppercase "CHANGES" header; opencode's 12px faint section headers in the palette                                                                                         | No eyebrows                                                     | Use the heading alone. Palette groups may keep a plain sentence-case heading if it is the group's only title. |
+| Monocode's two-line tabs and session cards (title, then /45 meta line); opencode's settings rows (label, then grey description); Diffusion's empty state (title, hint, two buttons) | No grey subtext; empty states have one line and one button      | Show meta on hover or inline in the same row. Empty states stay at one line and one button.                   |
+| opencode dark elevation drops `black30%` shadows                                                                                                                                    | Dark mode has no drop shadows (Clerk rule)                      | Take only the 0.5px ring and the −0.5px top highlight.                                                        |
+| Monocode and Diffusion hide scrollbars; Diffusion suppresses focus outlines and selects everything with `user-select:none`                                                          | Visible focus on every control                                  | Use opencode's hover-reveal scrollbar and keep the 2px focus ring.                                            |
+| Diffusion shows export as a full-screen takeover                                                                                                                                    | Progress is inline, never a modal; the run shows its real stage | Use the progress-row design inside RunControl, not the takeover.                                              |
+| Diffusion fills highlighted menu items with the accent; tooltips open with 0ms delay                                                                                                | Blue means selection and focus; one primary                     | Highlight with the neutral `--hover` fill. Delay the first tooltip, then open the rest instantly.             |
+| Diffusion type at 10–11px                                                                                                                                                           | 13px base, 12px dense, 11px caption (type-scale test)           | Keep our scale. Borrow the weights, not the sizes.                                                            |
 
 ---
 
@@ -428,6 +448,7 @@ and scrubber `#F43535` (`engine/timeline/constants.ts:64-133`).
 Each item names the file to change and what to change. Roughly ordered by impact per effort.
 
 ### Window chrome: `apps/desktop/src/window.ts`, `apps/web/src/components/shell/TitleBar.tsx`, `apps/web/src/styles.css`
+
 1. **Hide the native title bar and put the traffic lights in our 44px bar.** The window currently
    uses the default frame (`window.ts:79-95`).
    - On darwin, set `titleBarStyle: "hidden"` and `trafficLightPosition: { x: 14, y: 15 }`, which
@@ -453,6 +474,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
      `no-drag`, so a new button can't silently become undraggable.
 
 ### Tokens and depth: `apps/web/src/styles.css`
+
 4. **Dark elevation as ring plus highlight, without drops.** Replace dark `--shadow-float` with
    `0 -0.5px 0 rgb(255 255 255/0.06), 0 0 0 0.5px rgb(255 255 255/0.12)` (opencode raised minus
    its black drops, as our no-drop-shadow rule requires). Do the same for `--shadow-pop`. Keep
@@ -470,6 +492,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
    `font-medium`. Keep 600 for card headlines.
 
 ### Rows, tree and status: `components/tree/TreeRow.tsx`, `components/activity/ActivityDock.tsx`, `components/shell/RunControl.tsx`, `components/ui/spinner.tsx`
+
 7. **Show status in the icon slot.** While a tree item's work runs (mesh, solve, result plot), swap
    its 16px icon for the loading.dev spinner. When the work finishes, swap in a check in `--pass`
    until the user selects the item, then return the normal icon (Monocode
@@ -489,6 +512,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
    - Use a stepped ellipsis on a fixed-width tail for "Thinking…".
 
 ### Long runs: `components/shell/RunControl.tsx`, `apps/desktop/src/main.ts`
+
 10. **Progress row.**
     - Keep progress inline. Add the remaining-time estimate on the left and the percent on the
       right, both `.tnum`, under a 6px `rounded-full` track (`bg-press` track, `bg-primary-fill`
@@ -506,6 +530,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
       apply to it.
 
 ### Inspector: `components/common/UnitInput.tsx`, inspector PMs
+
 12. **Scrubbable quantities.**
     - Make the unit text (or a leading icon) inside `UnitInput` a scrub handle with
       `cursor-ew-resize`.
@@ -526,6 +551,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
     - Show the unit inside the field, as we already do.
 
 ### Shell: `components/ui/resizable.tsx`, `components/ui/scroll-area.tsx`, `styles.css`
+
 14. **Resize handles.** Give them a 6–8px invisible hit strip over a 1px `--line`. Show
     `--brand` on hover and while dragging, after a 150ms hover delay so passing over it doesn't
     flash. Double-click resets the width. Keep `role="separator"` with aria values (Diffusion
@@ -535,7 +561,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
     - the thumb invisible until the container is hovered, then `--line-strong`, and `--text-faint`
       on hover or drag;
     - a 32px minimum thumb.
-    Apply it in `scroll-area.tsx` too.
+      Apply it in `scroll-area.tsx` too.
 16. **Fade scroll edges.** Add a `.fade-edges` utility: a mask over the last 2rem at whichever end
     has more content. Use it on the StudyTree, ActivityDock list and palette results instead of
     hard cuts (Monocode `index.css:921-958`).
@@ -543,6 +569,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
     `control-scrollarea.tsx`). Do this in the PropertyManager scroll body.
 
 ### Command bar, palette, kbd, tooltips: `components/shell/CommandBar.tsx`, `components/palette/CommandPalette.tsx`, `components/ui/kbd.tsx`, `components/common/Tip.tsx`
+
 18. **Command bar density** (Diffusion `toolbar.tsx:207-264`):
     - `rounded-xl p-1.5`, with `.float` for the surface.
     - Buttons are 28px; groups use `gap-1` inside and `gap-2` between, with a `min-h-5` 1px
@@ -560,6 +587,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
     `min(100vw-32px, 640px)`. Open in 150ms from scale .98 and 8px.
 
 ### Motion and focus: `styles.css`
+
 22. **Focus ring.** Change `:focus-visible` to `outline-offset: 2px`, as DESIGN asks; today it is
     1px. Inside clipped containers (title bar, full-width rows, the palette list) use
     `outline-offset: -2px` (opencode `titlebar.css:136-140`). Mouse clicks must not leave rings
@@ -573,6 +601,7 @@ Each item names the file to change and what to change. Roughly ordered by impact
     results shows one line.
 
 ### Guard rails (automation, not review comments)
+
 - Add a test that every `-webkit-app-region`/`app-region` use goes through `[data-drag-region]`.
   Fail on raw `app-region` in components.
 - Extend `test/no-raw-palette.test.ts` to reject `shadow-*` utilities inside dark-only selectors

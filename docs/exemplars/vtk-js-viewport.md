@@ -56,6 +56,7 @@ user is looking at. Today a click on the deformed part resolves against the unde
 (see `prepomax-ux.md` rec. 1).
 
 **In three/R3F:**
+
 - Loadpath's geometry is already flattened, so the triangle index is `gl_VertexID / 3` in GLSL ES
   3.0: no new attribute. Write `triangle + 1` into an `RGBAIntegerFormat`/`IntType` render target
   (`0` = background) and the window depth (or view-space z) into a second channel, as the three.js
@@ -89,6 +90,7 @@ With raw values in attributes and the range in uniforms, range, invert, log and 
 uniform writes plus one `invalidate()`.
 
 **In three/R3F:**
+
 - Upload each field once per result as its own attribute (`aVonMises`, `aDisp`, `aSafety`,
   ~1.2 MB each at 300k vertices) or one attribute swapped per plot; keep `Float32Array`s from the
   blob loader and expand them once in `buildSurfaceGeometry` alongside position.
@@ -111,6 +113,7 @@ missing value never blends into a real colour.
 
 **Where Loadpath stands:** it already samples the colormap per fragment and bands with
 `floor`, so smooth and banded plots are exact. The gap is the sentinel encoding of special values:
+
 - Excluded (singular) vertices are `-1` and trusted ones are in `[0,1]`. Across a triangle that
   touches the excluded region the interpolated value passes through `[-0.5, 0)`, which the shader
   clamps to 0 and paints with the **minimum** colour (blue). Every singular region therefore gets a
@@ -181,6 +184,7 @@ legend draw from the same list instead of special-casing yield.
 pause, first/last, previous/next frame, frame slider) or a CPU warp filter. PrePoMax precomputes
 frames. Loadpath's `uDeform` uniform loop (`frame.ts` `deformAt`, `FrameDemand.tsx`) is already
 the cheapest possible: zero uploads per frame. Two refinements:
+
 - Probes, Max/Min callouts and singular markers should move with `deformAt(t)` (they are
   `drei/Html` at undeformed positions today). Compute their deformed position on the CPU once per
   frame for the handful of callouts; never per vertex.

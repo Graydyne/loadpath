@@ -49,7 +49,10 @@ Which solvers a `ccx` binary has is found by running it (`scripts/ccx-solver-pro
 parsing its version string: an unlinked solver makes ccx print `*ERROR ... library is not linked`.
 
 `LOADPATH_GMSH_HELPERS` lets a packaged app (Electron with asar) point the mesher at helper
-scripts unpacked outside the archive; `createSession({ tools: { gmshHelpers } })` sets it.
+scripts unpacked outside the archive. Hosts resolve every tool once, at their edge
+(`resolveTools` in `@loadpath/tools`; the desktop with its bundle prefix), and pass the paths to
+`createSession({ tools })`; the session provides them to the mesher and solver as the `Tools`
+service layer. Nothing inside the session reads or writes `process.env`.
 
 Installers ship the tools as a trimmed conda prefix in `<resources>/tools` (`bin/ccx`,
 `bin/python`, `bin/gmsh`; on Windows `Library/bin/ccx.exe`, `python.exe`,
@@ -60,6 +63,28 @@ repo the prefix is `.tools/env`). `packaging/` builds the prefix from per-platfo
 relocatable, and writes `tools/manifest.json` (versions, sizes, sha256 of every file).
 `node packaging/src/verify.ts --solve` proves a bundle with an empty environment. See
 [exemplars/freecad-bundle.md](exemplars/freecad-bundle.md).
+
+The Windows bundle builds on any machine (`node packaging/src/build.ts --platform win-64`
+installs the lock into `.tools/win-64`; PE files need no relocation), then `notices.ts
+--platform win-64` and `electron-builder --win`. conda-forge has no Windows PaStiX, so Windows
+ships the SPOOLES/iterative ccx. PE closures include forwarded exports (conda's `libblas.dll`
+forwards to `openblas.dll`), and the build fails when a binary names, as a string, a DLL the prefix
+has but the bundle lacks (a run-time `LoadLibrary`, as MKL does; the locks pin OpenBLAS).
+`packaging/WINDOWS-TEST.md` is the manual check on a Windows PC.
+
+Every bundled file is traced to the conda package (or source build) that installed it, and its
+licence texts, recipe and a source offer go into `tools/licenses` (`packaging/src/licenses.ts`).
+`notices.ts` adds `<resources>/licenses` (THIRD-PARTY-LICENSES.txt with the shipped npm
+packages, SOURCE-OFFER.txt, NOTICE) and refuses copyleft npm packages. The build, `verify.ts`
+and the installer's afterPack hook fail a bundle with an unlicensed file.
+
+**Platform differences** (paths, PATH syntax, stop signals, process-tree kill, keeping the agent
+token private) live in `packaging/src/os.ts`, re-exported by `@loadpath/tools`: callers take an
+`Os` (`currentOs()`, or `osFor("win32", fakes)` in tests). oxlint bans `process.platform` and
+platform imports elsewhere. On Windows a tool's process tree is killed with `taskkill /T /F`,
+the host also stops on SIGBREAK (Windows never delivers SIGTERM), and the agent token gets an
+ACL with one entry, the user, and no inherited ones (`icacls /inheritance:r /grant:r`); on
+macOS and Linux it is mode 0600.
 
 They are GPL: run them as separate processes only, never link them. A missing tool is a
 `ToolMissing` error whose `fix` names the install command (`scripts/setup-tools.sh`).
@@ -164,7 +189,9 @@ is ambiguous (PRD risk table).
 
 Every change is a JSON command. UI, CLI scripts, MCP and the desktop app send the same objects.
 Schemas live in `@loadpath/contracts` and are the single source; the MCP tool schemas and the
-command reference doc are generated from them.
+command reference doc are generated from them. Each family has its own file under
+`contracts/src/commands/` (geometry, material, support, load, mesh, study, results, view,
+report); `commands.ts` only composes the unions.
 
 ```jsonc
 { "cmd": "geometry.import", "path": "bracket.step" }
@@ -191,6 +218,16 @@ command reference doc are generated from them.
 and the name in one undoable history entry. Geometry, history (the audit trail) and the item id
 counters stay, so ids are never reused within a study. To change parts, follow it with
 `geometry.import`.
+
+`study.apply { commands, dryRun? }` applies setup commands (every mutating command but
+`geometry.import`) as one change. The session folds them over the study in memory
+(`applyCommands` in `@loadpath/study`) and commits once: each command keeps its own history
+entry and sentence, and one `history.undo` takes them all back. If any fails, nothing changes
+and the error is that command's own, its message prefixed `commands[i] (cmd): ` and
+`details.step` and `details.cmd` set. `dryRun: true` answers the same value (`StudyApplied`:
+what each command did, the items and named sets made, `study.check` after them) and commits
+nothing. The MCP `study_apply` tool sends it; no client applies commands one by one and undoes
+on failure.
 
 Read/run commands (no state change, not in undo history): `geometry.query`, `study.check`,
 `study.run`, `results.summary`, `results.probe`, `results.render`, `study.sweep`,
@@ -231,9 +268,14 @@ Every command's `value` has a published schema, `COMMAND_VALUE_SCHEMAS[cmd]` in
 `geometry.import`), `GeometryQueryResult`, `Problem[]`, `ResultSummary` (`study.run`,
 `results.summary`), `ProbeResult`, `RenderResult`, `SweepResult`, `ReportResult`, `Saved`,
 `Opened`, `HistoryMove`. The session's dispatch is typed against them (`CommandValue<K>`), so the
-server cannot answer with a shape the schema does not describe, and clients decode with
-`decodeCommandValue(cmd, value)` (unknown fields ignored; a mismatch is `UnexpectedResult`).
-No client keeps a private copy of a result shape.
+server cannot answer with a shape the schema does not describe. Clients run commands through one
+`CommandClient` (`client.ts` in contracts): `commandClient(send, author).run<K>(command:
+CommandInput<K>): Promise<Result<CommandOutput<K>, LoadpathError>>` decodes the value once, at the
+transport (`send`: the WebSocket, or `sessionSend(session)` in process), so its type follows the
+command name (unknown fields ignored; a mismatch is `UnexpectedResult`). MCP tools, the CLI and the
+web client (`commandsOf` in `apps/web/src/client`) use it; outside input (agent arguments, script
+lines, argv) is checked first with `parseCommand` / `commandInput`, which give the session's own
+errors. No client keeps a private copy of a result shape or decodes one itself.
 
 `geometry.query` takes a `target` selector or, as shorthand, a top-level `query`:
 `{ "cmd": "geometry.query", "query": { "kind": "hole" } }` means `target: { query: { kind: "hole" } }`.
@@ -243,20 +285,23 @@ that they all decode.
 
 ### Error codes
 
-`LoadpathErrorCode` is a closed union (`LOADPATH_ERROR_CODES` in `@loadpath/contracts`), so a
-misspelt code does not compile and clients can switch on it exhaustively. Adapter codes
+Each code is one `Schema.TaggedError` class in `@loadpath/contracts` (`errors.ts`), carrying
+`message`, `fix` and optional `details`; `LoadpathError` is their union and `LoadpathErrorCode`
+(`LOADPATH_ERROR_CODES`) the closed set of tags, so a misspelt code does not compile, clients can
+switch on `_tag` exhaustively, and Effect code recovers with `catchTag`. Adapter codes
 (`MesherError`, `SolverError`) pass through unchanged and must be members, and so do the codes
 the MCP layer raises itself: `@loadpath/mcp` has no error union of its own. A contracts test
 checks that this table and the union list the same codes.
 
-| Group       | Codes                                                                                                                                                                                                                                                                                                                                        |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Input       | `InvalidCommand`, `UnknownCommand`, `InvalidAuthor`, `QuantityInvalid`, `QuantityOutOfRange`, `UnitMissing`, `UnitUnknown`, `UnitWrongDimension`, `SelectorInvalid`, `SelectorUnresolved`, `DirectionInvalid`                                                                                                                                |
-| Study state | `NoGeometry`, `ItemNotFound`, `SelectionNotFound`, `SelectionInUse`, `TargetNotCylindrical`, `NothingToUndo`, `NothingToRedo`, `StudyFileInvalid`, `NoStudyPath`, `FileNotFound`, `Busy`, `CheckFailed`, `SweepTooLarge`, `SolidCraftUnavailable`, `MeshFaceMissing`, `SlidingNeedsPlane`, `AgentsPaused`, `NothingToCancel`, `RunCancelled` |
-| Results     | `NoResults`, `ResultsStale`, `NoSafetyFactor`, `RenderFailed`, `ReportFailed`, `UnsupportedFormat`, `WriteFailed`                                                                                                                                                                                                                            |
-| Mesher      | `ToolMissing`, `GeometryImportFailed`, `NoSolid`, `TessellationFailed`, `MeshingFailed`, `UnknownFace`, `BadRequest`, `HelperCrashed`, `ImportTimeout`, `MeshTimeout`, `ProtocolError`, `MesherOutputInvalid`                                                                                                                                |
-| Solver      | `RigidBodyMotion`, `SolverFailed`, `SolverTimeout`, `ResultsUnreadable`                                                                                                                                                                                                                                                                      |
-| MCP         | `InvalidArguments`, `NotASetupCommand`, `UnknownTool`, `UnexpectedResult`, `AppNotRunning`, `AppDisconnected`, `BridgeError`, `InternalError`                                                                                                                                                                                                |
+| Group       | Codes                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input       | `InvalidCommand`, `UnknownCommand`, `InvalidAuthor`, `QuantityInvalid`, `QuantityOutOfRange`, `UnitMissing`, `UnitUnknown`, `UnitWrongDimension`, `SelectorInvalid`, `SelectorUnresolved`, `DirectionInvalid`                                                                                                                                                                       |
+| Study state | `NoGeometry`, `ItemNotFound`, `SelectionNotFound`, `SelectionInUse`, `TargetNotCylindrical`, `NothingToUndo`, `NothingToRedo`, `StudyFileInvalid`, `NoStudyPath`, `RecoveryRefused`, `FileNotFound`, `Busy`, `CheckFailed`, `SweepTooLarge`, `SolidCraftUnavailable`, `MeshFaceMissing`, `SlidingNeedsPlane`, `AgentsPaused`, `NothingToCancel`, `RunCancelled`, `PathOutsideStudy` |
+| Results     | `NoResults`, `ResultsStale`, `NoSafetyFactor`, `AnalysisNotAvailable`, `RenderFailed`, `ReportFailed`, `UnsupportedFormat`, `WriteFailed`                                                                                                                                                                                                                                           |
+| Mesher      | `ToolMissing`, `GeometryImportFailed`, `NoSolid`, `TessellationFailed`, `MeshingFailed`, `UnknownFace`, `BadRequest`, `HelperCrashed`, `ImportTimeout`, `MeshTimeout`, `HealFailed`, `ProtocolError`, `MesherOutputInvalid`                                                                                                                                                         |
+| Solver      | `RigidBodyMotion`, `SolverFailed`, `SolverTimeout`, `ResultsUnreadable`                                                                                                                                                                                                                                                                                                             |
+| MCP         | `InvalidArguments`, `NotASetupCommand`, `UnknownTool`, `UnexpectedResult`, `AppNotRunning`, `AppDisconnected`, `BridgeError`, `InternalError`                                                                                                                                                                                                                                       |
+| CLI         | `Usage`, `ScriptInvalid`, `PortInUse`, `ClientConfigUnreadable`                                                                                                                                                                                                                                                                                                                     |
 
 Every error that leaves Loadpath also carries `retry`, the code's disposition from the
 exhaustive `ERROR_RETRY` map (a new code without one does not compile): `"safe"` means send the
@@ -264,16 +309,25 @@ same request again (`Busy`, `WriteFailed`, `RenderFailed`, `AppDisconnected`, `B
 `"after-fix"` means only after acting on `fix` (bad input, `BadRequest`, `MeshingFailed`,
 `RigidBodyMotion`, ...), `"never"` means retrying cannot help: ask the user (`AgentsPaused`,
 `InvalidCommand`, `UnknownCommand`, `ToolMissing`, `InternalError`, ...). Inside the server an
-error is a plain `LoadpathError`; the wire type `LoadpathErrorReply` (and so
-`LoadpathErrorSchema`, `CommandResult`, `run.failed` and failed sweep rows) requires `retry`, so
-an error that skipped `errorReply` does not compile. WebSocket replies carry it as
+error is a `LoadpathError` class instance; the wire type `LoadpathErrorReply` is that class's
+schema encoding (`LoadpathErrorReplySchema`: `_tag` goes out as `code`, `retry` is added), and
+`CommandResult`, `run.failed` and failed sweep rows require it, so an error that skipped
+`errorReply` does not compile. WebSocket replies carry it as
 `error.retry`, MCP error text ends with a `Retry:` line, and CLI `--json` errors carry
-`error.retry` (usage errors are `"after-fix"`).
+`error.retry` (usage errors are code `Usage`, `"after-fix"`).
 
-`report.export` fails with `RenderFailed` (an image could not be drawn), `ReportFailed` (the
-builder threw), `WriteFailed` (the file could not be written) or `UnsupportedFormat` (only
-`html`). There are no "unavailable" codes: the renderer and report builder are ordinary typed
-dependencies of the server.
+`report.export { format?: "html" | "pdf" | "docx", path?, show? }` writes one report model
+(`reportModel` in `@loadpath/report`) in any format: HTML directly, PDF by printing that HTML with
+headless Chromium (Electron's `printToPDF` in the desktop app, playwright-core with an installed
+Chrome or Edge, or `LOADPATH_CHROMIUM`, elsewhere; the host passes a `PrintPdf` to
+`createSession`), and Word (`docx`) from the model's rows. The format is `format`, else the
+path's extension, else HTML; an extension naming another format is `InvalidCommand`. Without a
+path the file is `<part>-report.<ext>` in the study folder. Printed formats lay out on A4 or
+Letter by the host's locale (`paperFor`) and draw pictures at print resolution. `show: true`
+emits `report.show`, on which a connected app opens its report view; the value's `app` says
+`"shown"` or `"no-app"`. It fails with `RenderFailed` (an image could not be drawn),
+`ReportFailed` (the builder threw), `ToolMissing` (a PDF, and no Chromium could be started) or
+`WriteFailed` (the file could not be written).
 
 ## Study file (M15)
 
@@ -285,6 +339,33 @@ supports, loads, mesh settings, study settings, items' `createdBy`, and the comm
 geometry (reporting any re-match). The geometry path is written relative to the study file and
 resolved against the study file's folder on open, so a study folder can be moved or shared; an
 absolute path in a hand-written file is accepted as is.
+
+Format version 3 stores the study type and its criteria as `analysis`:
+`{ "type": "static", "criteria": { "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm" } }`.
+Version 2 files (top-level `criteria`) open as static studies with those criteria, and version 1
+files migrate through version 2 (`file-v1.ts`, `file-v2.ts`); both save as version 3.
+
+### Analysis types
+
+A study is one of `static`, `modal`, `buckling`, `thermal`, `thermalStress`
+(`contracts/src/analysis.ts`). Settings and criteria are a union per type, so a frequency study
+cannot hold a safety-factor target; `study.set` keeps flat criterion keys and refuses one the
+study's type does not judge by (`InvalidCommand`). Each layer says what a type does in one table
+keyed by the type, and dispatches through `matchAnalysis` / `matchSummary`:
+
+| Layer          | Table                                                         |
+| -------------- | ------------------------------------------------------------- |
+| Study          | `study/src/analysis-kinds.ts` (`ANALYSIS_KIND`)               |
+| Solver adapter | `solver-calculix/src/steps.ts` (`STEPS`, by step kind)        |
+| Server         | `server/src/pipeline/kinds.ts` (`PIPELINES`)                  |
+| Results        | `contracts/src/results.ts` (`SUMMARY_SCHEMAS`)                |
+| Text (MCP/CLI) | `text/src/analysis-text.ts` (`SUMMARY_TEXT`, `CRITERIA_TEXT`) |
+| Report         | `report/src/analysis-sections.ts` (`REPORT_SECTIONS`)         |
+| App            | `web/src/lib/analysis-kinds.ts` (`VERDICT_NUMBERS`, targets)  |
+
+`test/no-kind-switch.test.ts` fails on a comparison or `case` on a type anywhere else. This build
+solves `static` only: `study.check` lists `AnalysisNotAvailable` for the others and `study.run`
+fails with it.
 
 ## Pre-solve checks (M3)
 
@@ -322,7 +403,15 @@ mesh(req: { stepPath; workDir; globalSize: number; refinements: { faces: FaceId[
   triangles → render as 4 linear triangles each) with node indices, for result display.
 - `MeshQuality`: element count, node count, min/mean scaled Jacobian or gmsh SICN, fraction of
   elements below 0.2 and the centroids of the worst 20.
-- `auto` size: global size = bbox diagonal / 40, clamped so small features get ≥ 2 elements across.
+- `auto` mesh (`autoMesh(index, preset)`): global size = bbox diagonal / 40 (×2 coarse, ×½ fine);
+  every concave cylinder or sphere face of radius below it (small holes, inside fillets) is refined
+  on its own faces to its radius, and both faces of a wall thinner than two elements (opposing
+  planar faces that overlap) are refined to half its thickness, within a budget of 150k quadratic
+  tets for the whole mesh (tiny fillets are refined less first). A small hole never shrinks the
+  whole part.
+- Deterministic: the same request gives the same `mesh.bin`, byte for byte (the singularity
+  re-solve and caching rely on it). Gmsh's high-order optimizer is not used (it orders its work by
+  heap address); curved elements below quality 0.1 are straightened instead.
 
 ### `@loadpath/solver-calculix`
 
@@ -374,14 +463,18 @@ of failing.
 
 ## Results and quality (M4, M11, M13, principle 1–2)
 
-`results.summary` returns `ResultSummary`. The quality block is part of the type, not optional;
-there is no API that returns numbers without it.
+`results.summary` returns `ResultSummary`, a union tagged by `analysis` with one member per study
+type. The common part (status, verdict, quality, mesh, units) is in every member; the static
+member is shown below, and `staticResultsOf` gives the static solve inside a static or thermal
+stress summary. The quality block is part of the type, not optional; there is no API that returns
+numbers without it.
 
 ```ts
-interface ResultSummary {
+interface StaticSummary {
+  analysis: "static"
   status: "ok" | "warning" | "refused"
   verdict: {
-    outcome: "holds" | "fails" | "yields" | "unchecked" | "refused" // pass follows from it
+    outcome: "holds" | "fails" | "yields" | "buckles" | "unchecked" | "refused" // pass follows from it
     headline: string // holds or not, safety factor, deflection limit
     detail: string // one short sentence: where it is weakest (or why there are no numbers)
     pass: boolean | null
@@ -397,11 +490,13 @@ interface ResultSummary {
     }[]
   }
   peaks: {
+    // Where the part is weakest: the trusted von Mises peak, which is also the lowest safety
+    // factor. The verdict ("Weakest at …"), the Max/Min callouts, results_* replies, the report
+    // and view.focus "weakest" all read this one point. Null exactly when vonMises.value is.
+    governing: { at: Vec3; region: string; faces: [FaceId, ...FaceId[]] } | null
     vonMises: {
       value: number | null
       unit: "MPa"
-      at: Vec3
-      region: string
       trusted: boolean
       min: { value: number; at: Vec3; region: string } | null // legend Min marker
     }
@@ -412,7 +507,7 @@ interface ResultSummary {
       region: string
       min: { value: number; at: Vec3; region: string } | null
     }
-    safetyFactor: { min: number | null; target: number | null; at: Vec3 }
+    safetyFactor: { min: number | null; target: number | null } // at peaks.governing
   }
   reactions: { itemId: string; name: string; force: Vec3; magnitude: number }[]
   appliedTotal: Vec3
@@ -456,11 +551,13 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
   (no numbers exist); `region` is then `""`. There are no placeholder numbers.
 - **Region names** are words from derived features and geometry (`@loadpath/study` `places.ts`,
   branded `PlaceName`): plates are found as opposite parallel planar faces and called the base,
-  wall, tab or plate; holes and bosses by their names. Examples: "the top of the base, next to
-  hole1", "the inside corner between the base and the wall", "the edge of hole1 on the top of the
-  base", "the R5 mm fillet between the base and the wall", "the corner where the top of the wall,
+  wall, tab or plate; holes and bosses by where they sit in their plate ("the front hole in the
+  base"; `hole1` is a handle for commands, not words). Examples: "the top of the base, next to the
+  front hole", "the inside corner between the base and the wall", "the edge of the front hole on
+  the top of the base", "the R5 mm fillet between the base and the wall", "the corner where the top of the wall,
   the outer face of the wall and the −X side of the part meet". Raw face ids (`f12`) never appear
-  in verdicts, check messages or regions; tests assert no text matches `/\bf\d+\b/`.
+  in verdicts, check messages or regions; tests assert no text matches `/\bf\d+\b/`. The agent
+  cursor says faces through the same namer (`facesPlace`), never a selector such as `faces.-Z`.
 - Safety factor = yield / von Mises (nodal), minimum over trusted surface nodes; `at` is where.
 - `results.probe { at: Vec3 | selector }` → values at a point (interpolated) or min/max/mean over
   faces (`PointProbe | RegionProbe`). Each carries `trusted`; `trusted: false` comes with
@@ -486,10 +583,10 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
     (`apps/web` `lib/plot.ts` is a thin adapter), the headless renderer (`renderImage({ plot })`)
     and the server all draw from it, so they cannot drift. Singular fields (vonMises,
     safetyFactor) need the trusted mask and singularity points (`PlotInput` will not compile
-    without them); the range uses trusted vertices only. Factor of safety is anchored to the
-    target, not the data: the scale is [0, 2·target] ([0, 2] with no target), red at or below
-    the target, blue at 2·target and above (drawn blue, not grey, with "Above 4: shown blue"),
-    and the target marked like the yield (`model.barColour` maps bar position to colour, so
+    without them); the range uses trusted vertices only. Factor of safety runs from its trusted
+    minimum (red, as SolidWorks scales from the minimum) to max(2·target, 2·minimum) (the target
+    is 1 when unset), blue at the cap and above (drawn blue, not grey, with "Above 4: shown
+    blue"), and the target marked like the yield ("Target 2 below scale" on a part that passes) (`model.barColour` maps bar position to colour, so
     both legends draw the same bar); displacement starts at 0. Callouts quote the summary's extremes (`summaryExtremes`), anchored
     to the nearest surface vertex, only the extreme that matters (`callouts` in `fields.ts`):
     "Max 274.1 MPa" for stress and displacement, "Min 1.44" for the factor of safety, in the
@@ -506,44 +603,120 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
 
 ## Core service (`apps/server`)
 
-A library first, a process second.
+A library first, a process second. The session itself (command handlers, jobs, history, agents)
+is `@loadpath/session-core`, which imports nothing from Node: it takes its host's capabilities as
+services (Effect's `FileSystem`, `Path` and `Clock`, and its own `Mesher`, `Solver`, `Renderer`
+and `Blobs`). `createSession` runs it on Node layers (`apps/server/src/node-layers.ts`: gmsh,
+CalculiX, the headless renderer, the disk); the web app's in-browser demo runs the same core on
+in-memory layers with a canned mesher and solver (`apps/web/src/client/mock/demo-layers.ts`), so
+the demo answers every command in the server's words. `apps/web/test/contract.test.ts` runs one
+script through both and compares replies, events, history and problems line by line; a lint rule
+and a bundle test keep Node modules out of the core and the web build.
 
 ```ts
 createSession(opts: {
   workDir: string        // study folder: relative geometry and study paths resolve against it
-  tools?: ToolPaths      // ccx, python, gmsh overrides (else LOADPATH_* env, else PATH)
+  tools?: ToolPaths      // ccx, python, gmsh, gmshHelpers, resolved by the host (resolveTools); any left out are resolved once here
   scratchDir?: string    // meshes and decks; default a fresh OS temp folder
   sweepLimit?: number    // largest study.sweep accepted; default 25
+  allowedRoots?: string[] // folders besides the study folder that agents may read and write
 }): Session
 session.connect(): SessionClient   // one live connection: { execute, close }; agents on it count as connected
 session.execute(command: unknown, author: Author): Promise<CommandResult>   // decodes, validates, applies
 session.subscribe(listener: (e: SessionEvent) => void): () => void   // returns unsubscribe
 session.snapshot(): StudySnapshot   // everything the UI needs to draw: tree, geometry tessellation ref, results ref
+session.selection(): SelectionView  // the user's selection in the app, in target words
 ```
 
-`SessionEvent`: `command.applied { entry }`, `run.progress { stage: "meshing" | "solving" | "checking-singularities" | "post", pct }`,
-`run.finished { summary }`, `run.failed { error }`, `run.cancelled { kind: "run" | "sweep", by }`, `geometry.changed`, `selection.rematched`,
+The app reports the user's selection (picked faces, the tree item being edited) on its connection
+(`client.select(selection)`, RPC `select`). It is UI state: not in the study or history, and gone
+when that connection closes. `SelectionView` names every derived feature whose faces are all
+selected (`hole1`, `face.top`; largest first), each other face by id, and the item with its label.
+
+`SessionEvent`: `command.applied { entry }`, `run.progress { author, progress }`,
+`run.finished { author, summary }`, `run.failed { author, error }`, `run.cancelled { author, kind: "run" | "sweep", by }`
+(every run event names who started the run as `author`; `by` is who cancelled it), `job.ended
+{ author, kind, outcome: "done" | "failed" | "cancelled" }` (the session's job ended and it is idle:
+sent after the job's own events and before its reply, for every job), `geometry.changed`, `selection.rematched`,
 `study.changed { reason: "undo" | "redo" | "open" }` (the whole study was replaced: clients
-re-read the snapshot), `command.read { cmd, author, faces, at? }` (a look command answered:
+re-read the snapshot), `command.read { cmd, author, faces, at?, place? }` (a look command answered:
 `geometry.query`, `study.check`, `results.summary`, `results.probe`, `results.render`; nothing
 changed and the snapshot is not rebuilt, so clients can show where an agent is looking),
-`agents.paused { paused, by }`, `agents.connected { connected }`. Events are returned in the
+`agents.paused { paused, by }`, `agents.connected { connected }`, `view.focus { author, at,
+faces, camera }`, `view.turn { author, view, camera }`, `view.set { author, ...settings }`,
+`probe.pinned { author, at }` and `selection.set { author, faces }`. Events are returned in the
 command's `events` and pushed to subscribers.
+
+**The user's view.** `view.focus { target: "weakest" | "max" | item id | selector }` shows the
+user a spot (the verdict's "Show weakest spot"): the app eases its camera there, from a direction
+the part does not hide it from, with the whole part still in view (`spotFrame`, which
+`results.render { frame: "weakest" }` follows too), and the agent cursor lands on the point and
+says its place ("showing you the weakest spot, the underside of the base"). A spot lights up no
+face; only a target that is faces does; `view.focus { view: "iso" |
+"front" | ... | "fit" }` turns to a standard view. `view.set { plot?, deformed?, animate?,
+meshView?, colormap?, banded?, edges?, probes?: [], verdictDetails? }` draws the results as the
+app's menus do. `selection.set { target }` selects faces in the app, in view.focus's target words.
+`results.probe { pin: true }` also puts a probe marker up, and `results.probe { at: "weakest" }`
+probes the spot view.focus finds (`resultSpot`, one resolver for every command that takes it). None of them changes the study. Every
+UI command maps to a catalog command or is app chrome on a short, reasoned list
+(`apps/web/test/agent-parity.test.ts`), so a new button cannot leave agents behind. An app
+reports on its connection that it shows a viewport (RPC `viewer { cameraTouched }`), and again
+when the user moves the camera; for `CAMERA_GRACE_MS` (3 s) after that, `view.focus` leaves the
+camera alone and replies `camera: "held"` (Pascal's follow rule). With no app connected the reply
+is `camera: "no-app"` / `app: "no-app"`, not an error. Whether a point is hidden from a view is one
+function, `hiddenFrom` (`packages/viewport/src/visibility.ts`): the app's callouts and camera use
+it, and a test holds it to the headless renderer's "hidden in this view".
 
 **Busy.** While an import, `study.open`, `study.run` or `study.sweep` is in progress, only reads
 answer (`geometry.query`, `study.check`, `results.summary`, `results.probe`, `results.render`,
 `study.save`); every other command fails with `Busy`, whose message names the job and stage and
-whose fix says, in terms every client has, how to know it ended: for a run, the `run.finished` or
-`run.failed` event, or `results.summary`, which waits for a run in progress and answers with its
-result.
+whose fix says, in terms every client has, how to know it ended: the `job.ended` event, or for a
+run `results.summary`, which waits for a run in progress and answers with its result. The MCP tools
+await `job.ended` (a bounded time) after a Busy refusal and send the command once more.
+
+**Progress.** `progress` has one meaning everywhere: `{ stage, withinStage, overall }`, both
+fractions 0..1, made only by `progressOf(stage, withinStage, part?)` in contracts. Solvers report a
+stage and how far into it; a sweep places each variant's run as `{ index, of }`; every surface (the
+Run area, MCP progress notifications, the CLI) shows `overall`, which never goes back within a job.
+The snapshot's busy `run` carries the same `progress` (null until the job reports).
+
+**Snapshot order.** A snapshot names its session (`session`, new at every start) and a `version`
+that counts within it. Clients compare snapshots only with `snapshotOrder`; one from another
+session (the server restarted) replaces what the client held, run and activity included.
+
+**Jobs.** The session owns its one long job (import, open, run, sweep): a forked fiber held in
+the session's `JobState`, with a `Deferred` that every caller awaits. `setJob` (session-core
+`jobs.ts`) is the only writer of the job state, and every job's end is announced as `job.ended`. A `study.run` or
+`study.sweep` identical to the job in progress attaches to it and answers with its result
+instead of `Busy`. `study.run` answers `{ outcome, summary }`: `"solved"` when it ran or attached to a solve,
+`"alreadyFresh"` when the results are fresh for the current study (same setup and mesh settings)
+and it answers them again without solving or emitting events, so a client that
+asks again after "still running:" never solves twice; only a changed study solves again; `results.summary` during a run does the same. After a run that failed or
+was cancelled, `results.summary` answers with that run's error until a run succeeds or another
+study is opened. Progress reaches clients only as `run.progress` events and the snapshot's
+`run`; no client keeps its own copy of a job (the MCP tools wait a bounded time on the command
+itself, then answer "still running:" from the snapshot).
+
+**Paths.** Relative paths resolve against the study folder. Anyone may read any file:
+`geometry.import` and `study.open` overwrite nothing, so an agent may import a part from the
+user's Downloads or CAD folder. A person may also write anywhere. A file an agent writes
+(`study.save`, including saving over the open file, and `report.export`; `results.render`
+returns its picture and writes nothing) must be inside the session's `workDir`, one of
+`allowedRoots` (`loadpath serve` and `loadpath mcp` take `--allow <dir>`), or the folder of a
+study file a person opened or saved. Opening a study from elsewhere does not let an agent write
+next to it. Otherwise the command fails with `PathOutsideStudy`, whose fix says "Save inside
+<study folder>, or ask the user to allow the folder".
 
 **Cancel.** `study.cancel` stops the running `study.run` or `study.sweep`. It is allowed while
 Busy, from people and agents, and is never recorded in history. The session aborts the job's
 `AbortSignal` (`AnalysisInput.signal`), which interrupts the mesher and solver effects: their
-child processes are killed and the solver's per-folder lock is released. The job's scratch
+child processes are killed and the solver's per-folder lock is released. (The job's fiber is
+interrupted, which aborts that signal and waits for the work to stop; `study.cancel` answers
+once it has.) The job's scratch
 folders are then removed, `run.cancelled` is emitted, and the run's own reply fails with
 `RunCancelled` (retry `never`: ask the user before running again). With nothing to cancel it
-fails with `NothingToCancel`. The MCP tool is `study_cancel`; in the CLI, Ctrl-C during a run
+fails with `NothingToCancel`, also when the run finished while the cancel was on its way: the
+cancel answers with what happened, and the finished run keeps its fresh results. The MCP tool is `study_cancel`; in the CLI, Ctrl-C during a run
 cancels it, and a second Ctrl-C quits.
 
 **Kept results.** A run that fails or is cancelled never clears the last good result. The
@@ -553,7 +726,7 @@ opened study clears the reason. Result reads (`results.probe`, `results.render`)
 only when the study changed (`ResultsStale`).
 
 **Verdict.** `verdict.outcome` is one of `VERDICT_OUTCOMES`, and both `pass` and the
-headline's opening verb come from it through exhaustive maps (`verdictOf` in `@loadpath/study`, browser-safe, re-exported by the server and used by the web mock).
+headline's opening verb come from it through exhaustive maps (`verdictOf` in `@loadpath/study`, browser-safe, re-exported by the server and used by the demo solver).
 `holds` ("Holds:", pass true) means every criterion set is met. `fails` ("Fails:", pass false)
 means at least one is not. `yields` ("Yields:", pass false) means the trusted safety factor is
 below 1, target or not. `unchecked` (pass null) means nothing could be judged: no criteria, or
@@ -584,8 +757,24 @@ client decodes it at its boundary (the browser without importing Node code, the 
 instead of casting).
 
 Process mode: `loadpath serve --port 7878` serves the same session over **WebSocket JSON-RPC 2.0**
-on `127.0.0.1` only: methods `execute { command, author }`, `snapshot`, `subscribe` (then
-`{ method: "event", params }` notifications) and `unsubscribe`; closing the socket unsubscribes.
+on `127.0.0.1` only. The methods are one table, `RPC_METHODS` in `@loadpath/contracts`
+(`rpc.ts`), each with a params and a result schema: `execute { command, author }`, `snapshot`,
+`subscribe` (then `{ method: "event", params }` notifications, `RpcEventSchema`),
+`unsubscribe`, `select { faces, item }`, `selection` and `viewer { cameraTouched }`. The server decodes params and encodes
+results and events with it; the MCP bridge and the web client encode params and decode results
+with the same entries. Closing the socket unsubscribes. There is no other entry point: the
+desktop app starts the same server in process, and `pnpm dev:server` runs `loadpath serve`.
+
+**Token.** Every server has a bearer token made at launch (`startServer` requires one): requests
+without it, or with a wrong one, get 401 with a message saying where agents find it.
+`loadpath serve` writes `{ port, token, pid }` to `~/.loadpath/agent-token-<port>`
+(`$LOADPATH_HOME`), and the desktop's "Let AI agents connect" listener to
+`<userData>/agent-token-<port>`, mode 0600 in a 0700 folder, one file per server so two never
+overwrite each other, removed when the server stops (`agent-token.ts` in the server).
+`loadpath mcp` reads the newest file for the port it connects to, at every connection attempt
+(the app makes a new token each launch). Given no address, it drives the newest server whose
+process is still running, else port 7878. `--token` or `LOADPATH_TOKEN` override the file. The web app in Electron gets the
+renderer server's own token through the bootstrap IPC; in a browser it is `?token=`.
 Each WebSocket is one `session.connect()` client: the distinct agent authors that sent commands
 on open sockets are `snapshot.agents.connected`. `startServer({ onClientsChanged })` reports the
 number of open sockets. `OPTIONS` preflights from allowed origins get 204 with CORS headers
@@ -604,12 +793,24 @@ The apps ship no chat panel, model SDK or API keys; in-app agent features only s
 an external agent (activity, cursor, author badges, pause, undo).
 
 - `apps/web`: the UI (React 19, TanStack Router, Zustand, Tailwind v4, Base UI, React Three Fiber).
-- `apps/desktop`: Electron shell that starts the server and loads the web UI.
+- `apps/desktop`: Electron shell that starts the server and loads the web UI. Its main/preload IPC is
+  one typed table, `DESKTOP_IPC` in `@loadpath/contracts/desktop`; "Let AI agents connect" serves
+  the session on 127.0.0.1:7878 behind its per-launch token, and its "Pause Agents" menu sends
+  `agents.pause`.
 - `apps/cli`: `loadpath run script.json`, `loadpath check`, `loadpath serve`, `loadpath mcp [--connect]`,
   `loadpath bench`. Exit code ≠ 0 when a script fails or a `--assert "sf>=2"` fails (scenario 4).
+  Agents are its main users, so a command whose stdout is not a terminal prints one JSON
+  document (`--human` forces text, `--json` forces JSON, both together is a `Usage` error);
+  `serve` and `mcp` print no document and keep stdout for the protocol. A failure is
+  `{ok: false, error}` with the closed error reply, and every error in text mode ends with
+  `Fix:` and `Retry:` lines. Assertions and sweep rows read `ResultMetrics` (`metricsOf`), so
+  an unconverged peak stress fails `vm<X` in both.
 - `packages/mcp`: MCP tools (PRD list) over `session.execute`, built with `@modelcontextprotocol/sdk`.
   Tool input schemas generated from contracts. `results.render` returns an MCP image content block.
-  Agent-authored commands get `author.kind = "agent"` and the client name.
+  Agent-authored commands get `author.kind = "agent"` and the client name. Bridged to the app,
+  every reply ends with one line naming the user's selection (`Selected in the app: hole1; item
+Force-1 (load-2).`, or `nothing`), or a `selection` field on a `format: "json"` reply, so an
+  agent can resolve "this hole"; headless replies have none.
 
 ## Layout
 
@@ -617,6 +818,7 @@ an external agent (activity, cursor, author badges, pause, undo).
 apps/desktop apps/web apps/server apps/cli
 packages/contracts       command + result schemas, units, selectors, errors
 packages/study           study model, apply/undo, derived features, selector resolution, checks, file format
+packages/session-core    the session (handlers, jobs, history, agents) over host services; browser-safe
 packages/viewport        three.js scene pieces (contours, legend, picking) + headless rasteriser
 packages/mesher-gmsh     Gmsh adapter (+ python helpers)
 packages/solver-calculix CalculiX adapter + .frd/.dat readers

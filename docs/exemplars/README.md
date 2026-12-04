@@ -22,3 +22,8 @@ Patterns only from GPL projects; no code copied.
 - [agent-tool-design.md](agent-tool-design.md): Anthropic, OpenAI, Google and MCP-spec guidance
   on tool and MCP design as 20 rules, with an audit of the 17 MCP tools and the CLI against them,
   what was changed, before/after token and eval measurements, and proposed server changes.
+- [solidcraft.md](solidcraft.md): SolidCraft (Rust CAD with MCP): agent safety, licence infrastructure, verification, the live link.
+- [solid-glass.md](solid-glass.md): Solid Glass (shadcn design system for AI apps): showing agent and background work.
+- [pascal.md](pascal.md): Pascal Editor, second pass: unsaved changes and autosave, camera follow, see-through highlights, doctor, section view, test harness.
+- [ansys-mechanical.md](ansys-mechanical.md): Ansys Mechanical (public info only): trust, error estimate, automation, textbook benchmark candidates.
+- [free-fea-tools.md](free-fea-tools.md): Range FEA (GPL, ideas only) and Z88Aurora (freeware): onboarding, presets, trust.

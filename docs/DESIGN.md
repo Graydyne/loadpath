@@ -17,7 +17,7 @@ Keep these conventions exactly:
   Results, Report. Icon-over-label buttons, grouped, group label under each group (like SolidCraft's
   screenshot `docs/screenshots/sample-plate.png` in the SolidCraft repo). "Fixtures Advisor" and
   "External Loads Advisor" naming.
-- **PropertyManager** panel opens when you add or edit an item (fixture type cards: Fixed Geometry,
+- **Properties panel** opens when you add or edit an item (fixture type cards: Fixed Geometry,
   Roller/Slider, Fixed Hinge; selection box listing picked faces as chips; value with unit; direction
   picker; OK ✓ / Cancel ✕). In SolidWorks it replaces the tree; we show it as a right-side inspector
   so the tree stays visible.
@@ -85,7 +85,7 @@ elevation shadows, floating overlay docks over a full-bleed canvas, squircle cor
 Mono at a 13px base, shadcn-style components. Credit Pascal in ATTRIBUTION for any adapted code.
 
 What stays from the FEA world (the information architecture engineers rely on): the SolidWorks study
-tree order, the PropertyManager editing model, the CommandManager command groups (restyled in
+tree order, the Properties panel editing model, the CommandManager command groups (restyled in
 Graphite, may become a floating command bar), fixture green / load magenta glyphs, the rainbow
 contour with its vertical legend and SolidWorks titles, units notation, the verdict card.
 
@@ -122,7 +122,7 @@ build shows too much at once. Rules for the redesign:
 
 - The ribbon is gone. A floating command bar at the bottom centre carries Material, Fixtures,
   External Loads, Mesh, Run study and Results; it drops its labels when the right dock is open.
-- The right dock shows one thing at a time (`lib/panels.ts`): the PropertyManager while editing,
+- The right dock shows one thing at a time (`lib/panels.ts`): the Properties panel while editing,
   the setup guide while the study cannot run, the verdict card after a run, otherwise nothing.
 - The verdict card is sentences: "Fails: safety factor 1.44 against a target of 2." (the verdict
   word red only on a fail), "Weakest at …. Trusted." with caveats as a text link that opens the
@@ -198,7 +198,7 @@ Clerk's mono eyebrows and pill badges), the hard rules win.
   every panel, card, empty state and dialog.
 - Every action in the UI is a command sent through the session (`docs/ARCHITECTURE.md`). The UI holds
   no study state the server does not have. Undo = `history.undo`.
-- Keyboard: ⌘K palette, ⌘Z/⇧⌘Z, ⌘R run, Esc cancels PropertyManager, F fits view, number keys for
+- Keyboard: ⌘K palette, ⌘Z/⇧⌘Z, ⌘R run, Esc cancels Properties panel, F fits view, number keys for
   standard views. Every control reachable by keyboard with a visible focus ring.
 - Empty states teach the next step in one line with one button. The no-part state is one filled
   "Open a STEP file" button (the line under the title says a file can also be dropped) and one quiet
