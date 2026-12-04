@@ -50,7 +50,8 @@ export const LOAD_CASES: readonly { readonly key: LoadCaseKey; readonly name: st
 export interface Coupling {
   /** The independent node: bolt centre (fixed) or pin centre (loaded). */
   readonly centre: Vec3
-  /** The coupled surface nodes, as coordinates. */
+  /** The coupled surface nodes: their GRID ids and coordinates, in the same order. */
+  readonly ids: readonly number[]
   readonly nodes: readonly Vec3[]
 }
 
@@ -62,9 +63,14 @@ export interface BracketModel {
   /** The RBE3 the loads act on: the pin (clevis) holes. */
   readonly pin: Coupling
   readonly loads: Readonly<Record<LoadCaseKey, { force: Vec3; moment: Vec3 }>>
+  /** OptiStruct's own mesh: GRID points and four-node CTETRA elements (node ids, 4 per element). */
+  readonly grid: ReadonlyMap<number, Vec3>
+  readonly tets: Int32Array
 }
 
 export interface ReferenceField {
+  /** The GRID id of each row, the same ids as the deck's nodes. */
+  readonly ids: readonly number[]
   readonly points: readonly Vec3[]
   readonly surface: readonly boolean[]
   readonly displacement: Readonly<Record<LoadCaseKey, readonly number[]>>
@@ -95,23 +101,28 @@ export const parseDeck = (id: number, text: string): BracketModel => {
   let rbe3: { ind: number; deps: number[] } | null = null
   const cards: { kind: string; f: string[] }[] = []
   let material: BracketModel["material"] | null = null
+  const tets: number[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? ""
     if (line.startsWith("GRID")) {
       const f = fields(line)
       grid.set(Number(f[0]), [real(f[2] ?? ""), real(f[3] ?? ""), real(f[4] ?? "")])
+    } else if (line.startsWith("CTETRA")) {
+      const f = fields(line)
+      for (let k = 2; k < 6; k++) tets.push(Number(f[k]))
     } else if (line.startsWith("RBE2") || line.startsWith("RBE3")) {
       const f = fields(line)
-      while ((lines[i + 1] ?? "").startsWith("+")) f.push(...fields(lines[++i] ?? ""))
+      while ((lines[i + 1] ?? "").startsWith("+"))
+        for (const x of fields(lines[++i] ?? "")) f.push(x)
       const ints = (from: number) =>
         f
           .slice(from)
           .map((x) => x.trim())
           .filter((x) => /^\d+$/.test(x))
           .map(Number)
-      // RBE2: EID GN CM GM1...; RBE3: EID blank REFGRID REFC WT1 C1 G1,1 ...
+      // RBE2: EID GN CM GM1...; RBE3: EID blank REFGRID REFC WT1 C1 G1,1 ... (one weight group)
       if (line.startsWith("RBE2")) rbe2.push({ ind: Number(f[1]), deps: ints(3) })
-      else rbe3 = { ind: Number(f[2]), deps: ints(5) }
+      else rbe3 = { ind: Number(f[2]), deps: ints(6) }
     } else if (line.startsWith("MAT1")) {
       const f = fields(line)
       material = { E: real(f[1] ?? ""), nu: real(f[3] ?? ""), density: real(f[4] ?? "") }
@@ -122,12 +133,15 @@ export const parseDeck = (id: number, text: string): BracketModel => {
   const coupling = (c: { ind: number; deps: number[] }): Coupling => {
     const centre = grid.get(c.ind)
     if (centre === undefined) throw new Error(`bracket ${id}: no GRID ${c.ind}`)
+    const ids: number[] = []
     const nodes: Vec3[] = []
     for (const n of c.deps) {
       const point = grid.get(n)
-      if (point !== undefined) nodes.push(point)
+      if (point === undefined) throw new Error(`bracket ${id}: coupling node ${n} has no GRID`)
+      ids.push(n)
+      nodes.push(point)
     }
-    return { centre, nodes }
+    return { centre, ids, nodes }
   }
   if (material === null || rbe3 === null || rbe2.length !== 4) {
     throw new Error(`bracket ${id}: expected MAT1, one RBE3 and four RBE2 (got ${rbe2.length})`)
@@ -149,6 +163,8 @@ export const parseDeck = (id: number, text: string): BracketModel => {
     bolts: rbe2.map(coupling),
     pin: coupling(rbe3),
     loads: { ver: set(2), hor: set(3), dia: set(4), tor: set(5) },
+    grid,
+    tets: Int32Array.from(tets),
   }
 }
 
@@ -160,7 +176,8 @@ export const parseField = (text: string): ReferenceField => {
     if (i < 0) throw new Error(`result field has no column ${name}`)
     return i
   }
-  const [x, y, z, surf] = [col("x"), col("y"), col("z"), col("surf")]
+  const [idCol, x, y, z, surf] = [col("id"), col("x"), col("y"), col("z"), col("surf")]
+  const ids: number[] = []
   const points: Vec3[] = []
   const surface: boolean[] = []
   const displacement = { ver: [], hor: [], dia: [], tor: [] } as Record<LoadCaseKey, number[]>
@@ -172,6 +189,7 @@ export const parseField = (text: string): ReferenceField => {
   }))
   for (const line of lines.slice(1)) {
     const v = line.split(",").map(Number)
+    ids.push(v[idCol] ?? NaN)
     points.push([v[x] ?? NaN, v[y] ?? NaN, v[z] ?? NaN])
     surface.push(v[surf] === 1)
     for (const c of cols) {
@@ -179,7 +197,7 @@ export const parseField = (text: string): ReferenceField => {
       stress[c.key].push(v[c.s] ?? NaN)
     }
   }
-  return { points, surface, displacement, stress }
+  return { ids, points, surface, displacement, stress }
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -9,16 +9,21 @@
     "test": "vitest run",
     "bench": "node --import tsx src/main.ts",
     "geometry": "../.tools/env/bin/python geometry/make_geometry.py",
-    "bench:simjeb": "node --import tsx src/simjeb-main.ts"
+    "bench:simjeb": "node --import tsx src/simjeb-main.ts",
+    "bench:import": "node --import tsx src/import-main.ts"
   },
   "dependencies": {
     "@loadpath/contracts": "workspace:*",
+    "@loadpath/mesher-gmsh": "workspace:*",
     "@loadpath/server": "workspace:*",
     "@loadpath/solver-calculix": "workspace:*",
+    "@loadpath/tools": "workspace:*",
     "effect": "4.1.7",
     "tsx": "^4.23.15"
   },
   "devDependencies": {
     "prettier": "^3.10.1"
-  }
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

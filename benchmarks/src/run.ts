@@ -1,8 +1,9 @@
 import { existsSync, readdirSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
-import type { ResultSummary } from "@loadpath/contracts"
-import { type PointProbe, type Session, createSession } from "@loadpath/server"
+import type { StaticSummary } from "@loadpath/contracts"
+import { type PointProbe, type Session, createSession, resolveTools } from "@loadpath/server"
+import { staticSummaryOf } from "./study-answer.ts"
 import type { Check, Field, QuantityKind, SupportedCase, Vec3 } from "./cases.ts"
 
 /*
@@ -10,6 +11,9 @@ import type { Check, Field, QuantityKind, SupportedCase, Vec3 } from "./cases.ts
  * mesh.set, study.run, then results.summary and results.probe. Nothing here touches the mesher or
  * solver adapters directly, so the benchmark checks what a user (or agent) gets.
  */
+
+/** The native tools, resolved once for every case this process runs. */
+const TOOLS = resolveTools()
 
 export const BENCH_AUTHOR = { kind: "agent", name: "loadpath-bench" } as const
 
@@ -32,7 +36,7 @@ export interface MeshRun {
   readonly meshSize: string
   /** Null when the run produced a summary; otherwise the command that failed and why. */
   readonly failure: { readonly code: string; readonly message: string } | null
-  readonly status: ResultSummary["status"] | null
+  readonly status: StaticSummary["status"] | null
   readonly headline: string | null
   readonly equilibrium: { readonly status: CheckStatus; readonly value: number | null }
   readonly mesh: { readonly nodes: number; readonly elements: number; readonly size: number } | null
@@ -43,7 +47,7 @@ export interface MeshRun {
 export interface RunContext {
   readonly session: Session
   readonly scratchDir: string
-  readonly summary: ResultSummary | null
+  readonly summary: StaticSummary | null
 }
 
 const dot = (a: Vec3, b: readonly number[]): number =>
@@ -121,7 +125,7 @@ export const runCase = async <A = undefined>(
   const started = performance.now()
   await rm(scratchDir, { recursive: true, force: true })
   await mkdir(scratchDir, { recursive: true })
-  const session = createSession({ workDir: bench.dir, scratchDir })
+  const session = createSession({ workDir: bench.dir, scratchDir, tools: TOOLS })
   const seconds = () => (performance.now() - started) / 1000
   const failed = (code: string, message: string): { run: MeshRun; extra: undefined } => ({
     run: {
@@ -149,7 +153,9 @@ export const runCase = async <A = undefined>(
   }
   const ran = await session.execute({ cmd: "study.run" }, BENCH_AUTHOR)
   if (!ran.ok) return failed(ran.error.code, `study.run: ${ran.error.message} ${ran.error.fix}`)
-  const summary = ran.value as ResultSummary
+  const answered = staticSummaryOf(ran.value)
+  if (!answered.ok) return failed("UnexpectedAnswer", answered.failure)
+  const { summary } = answered
   const equilibrium = summary.quality.checks.find((c) => c.id === "equilibrium")
   const checks: CheckResult[] = []
   for (const check of bench.checks) checks.push(await evaluateCheck(session, check))

@@ -2,12 +2,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { availableParallelism } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { currentOs, exitOnSignals } from "@loadpath/tools"
 import { Result } from "effect"
 import { format, resolveConfig } from "prettier"
 import { ensureCalculixTests } from "./calculix-tests.ts"
 import { loadCases } from "./cases.ts"
 import { acquireRunLock } from "./lock.ts"
-import { reportJson, reportMarkdown, updateReadme } from "./report.ts"
+import { reportJson, reportMarkdown, simjebBlock, updateReadme, withSimjebBlock } from "./report.ts"
 import {
   type CalculixTests,
   type MeshMode,
@@ -56,6 +57,8 @@ if (Result.isFailure(lock)) {
   process.exit(2)
 }
 process.on("exit", lock.success)
+// Ctrl-C, SIGTERM, SIGHUP: kill the solver and mesher of every case in flight, then exit.
+exitOnSignals()
 
 let calculixTests: CalculixTests | null = null
 if (!values["no-cross-check"]) {
@@ -102,7 +105,7 @@ const result = await runSuite(cases, {
 const env = {
   generatedAt: new Date().toISOString(),
   node: process.versions.node,
-  platform: `${process.platform}-${process.arch}`,
+  platform: `${currentOs().name}-${process.arch}`,
 }
 // Only a full run replaces the published report; partial runs write next to their scratch files.
 const published = only === undefined && mode !== "quick"
@@ -113,7 +116,13 @@ const writeFormatted = async (path: string, text: string) =>
 
 mkdirSync(outDir, { recursive: true })
 await writeFormatted(join(outDir, "report.json"), reportJson(result, env))
-await writeFormatted(join(outDir, "REPORT.md"), reportMarkdown(result, env))
+// The SimJEB section comes from `pnpm bench:simjeb`; keep it when the suite rewrites the report.
+const reportPath = join(outDir, "REPORT.md")
+const previous = existsSync(reportPath) ? readFileSync(reportPath, "utf8") : ""
+await writeFormatted(
+  reportPath,
+  withSimjebBlock(reportMarkdown(result, env), simjebBlock(previous)),
+)
 if (published) {
   const readmePath = join(ROOT, "..", "README.md")
   const updated = existsSync(readmePath)

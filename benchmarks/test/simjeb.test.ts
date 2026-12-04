@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { couple } from "../src/simjeb.ts"
+import { SIMJEB_END, SIMJEB_START, simjebBlock, withSimjebBlock } from "../src/report.ts"
+import { couple, couplingFaces, voteFaces } from "../src/simjeb.ts"
+import { stage, verdict } from "../src/simjeb-report.ts"
+import type { LoadCaseResult, LoadpathCase } from "../src/simjeb.ts"
 import { parseDeck, parseField, sample } from "../src/simjeb-data.ts"
 
 // Fixed-width OptiStruct cards in SimJEB's layout (8-character fields, "+" continuations).
@@ -9,6 +12,8 @@ const DECK = [
   card("GRID", "1", "", "0.0", "0.0", "0.0"),
   card("GRID", "2", "", "1.0", "0.0", "0.0"),
   card("GRID", "3", "", "0.0", "1.0", "0.0"),
+  // A node whose id equals the RBE3's DOF code (123): it must not join the coupling.
+  card("GRID", "123", "", "9.0", "9.0", "9.0"),
   ...[10, 11, 12, 13].map((g, i) => card("GRID", String(g), "", String(i), "-1.5-1", "4.43-9")),
   card("GRID", "20", "", "-21.0", "-75.0", "44.8"),
   ...[10, 11, 12, 13].map((g, i) => card("RBE2", String(100 + i), String(g), "123456", "1", "2")),
@@ -32,7 +37,7 @@ describe("SimJEB files", () => {
       [1, 0, 0],
     ])
     expect(model.pin.centre).toEqual([-21, -75, 44.8])
-    expect(model.pin.nodes).toHaveLength(3)
+    expect(model.pin.ids).toEqual([1, 2, 3])
     expect(model.loads.dia.force).toEqual([-28276.2, 0, 31403.9])
     expect(model.loads.tor.moment).toEqual([0, 0, 564924.2])
   })
@@ -78,5 +83,148 @@ describe("SimJEB files", () => {
     const ids = Array.from({ length: 381 }, (_, i) => i * 2)
     expect(sample(ids, 4)).toEqual([0, 190, 380, 570])
     expect(sample(ids, 4)).toEqual(sample(ids, 4))
+  })
+
+  it("picks coupled faces only from nodes that touch exactly one face", () => {
+    const hole = { faces: ["f7"], distance: 0 }
+    const rim = [hole, { faces: ["f8"], distance: 0 }] // a node on the hole's edge: a tie
+    const far = { faces: ["f9"], distance: 3 }
+    expect(voteFaces([[hole, far], [hole], rim, rim, rim])).toEqual(["f7"])
+    // A single vote is not enough; freeform faces measured to their bounding box all tie.
+    expect(voteFaces([[{ faces: ["f2"], distance: 0 }], rim, rim])).toEqual([])
+  })
+})
+
+describe("SimJEB report", () => {
+  it("names the stage a bracket stopped at", () => {
+    expect(stage("geometry.import: HelperTimeout: did not finish")).toBe("import")
+    expect(stage("study.run: MeshFailed: periodic surface 106")).toBe("mesh")
+    expect(stage("study.run: SolverFailed: zero pivot")).toBe("solve")
+    expect(stage("could not find the coupled faces in the STEP file")).toBe("set-up")
+    expect(stage("not run, ver did not mesh: study.run: MeshTimeout: 900 s")).toBe("mesh")
+  })
+
+  it("keeps the SimJEB block when the suite rewrites the report", () => {
+    const block = `${SIMJEB_START}\nSimJEB table\n${SIMJEB_END}`
+    const old = `# Report\n\nold tables\n\n${block}\n`
+    const rewritten = withSimjebBlock("# Report\n\nnew tables\n", simjebBlock(old))
+    expect(rewritten).toContain("new tables")
+    expect(rewritten).toContain("SimJEB table")
+    expect(withSimjebBlock(rewritten, `${SIMJEB_START}\nnewer\n${SIMJEB_END}`)).not.toContain(
+      "SimJEB table",
+    )
+  })
+})
+
+const ran = (displacement: number, median: number, hotspot: number): LoadpathCase => ({
+  ran: true,
+  displacement,
+  vonMises: 900,
+  stress: {
+    rough: 5,
+    probed: 60,
+    trusted: 40,
+    median,
+    p90: median * 2,
+    hotspot: { loadpath: 1000 * (1 + hotspot), reference: 1000, error: hotspot },
+  },
+  convergence: { status: "pass", growthPct: 1.2 },
+  seconds: 50,
+})
+const result = (peaks: LoadCaseResult["peaks"], loadpath: LoadpathCase): LoadCaseResult => ({
+  key: "ver",
+  peaks,
+  loadpath,
+})
+describe("judging a SimJEB load case", () => {
+  // OptiStruct's linear tetrahedra 12 % stiffer than the C3D10 reference, as on bracket 65.
+  const peaks = { optistruct: 1.8259, c3d4: 1.8259, c3d10: 2.0503 }
+
+  it("judges against the C3D10 reference, not OptiStruct", () => {
+    expect(verdict(result(peaks, ran(2.043, 0.03, 0.06)))).toBe("agrees")
+    expect(verdict(result(peaks, ran(1.8259, 0.03, 0.06)))).toBe("differs")
+  })
+
+  it("needs displacement within 2 %, stress within 5 % median and 10 % at the hotspot", () => {
+    expect(verdict(result(peaks, ran(2.0503 * 1.025, 0.03, 0.06)))).toBe("differs")
+    expect(verdict(result(peaks, ran(2.0503, 0.06, 0.06)))).toBe("differs")
+    expect(verdict(result(peaks, ran(2.0503, 0.03, -0.11)))).toBe("differs")
+  })
+
+  it("refuses to judge when C3D4 does not reproduce OptiStruct's boundary conditions", () => {
+    expect(verdict(result({ ...peaks, c3d4: 1.8259 * 1.01 }, ran(2.0503, 0, 0)))).toBe(
+      "boundary conditions differ",
+    )
+  })
+
+  it("without a C3D10 reference, judges Loadpath against its own finer mesh", () => {
+    const noReference = { ...peaks, c3d10: null }
+    const coarse = result(noReference, ran(2.03, 0, 0))
+    expect(verdict(coarse, result(noReference, ran(2.04, 0, 0)))).toBe("converged")
+    expect(verdict(coarse, result(noReference, ran(2.1, 0, 0)))).toBe("not converged")
+    // No finer run: its own convergence check decides.
+    expect(verdict(coarse)).toBe("converged")
+    const drifting: LoadpathCase = {
+      ...ran(2.03, 0, 0),
+      convergence: { status: "warn", growthPct: 9 },
+    } as LoadpathCase
+    expect(verdict(result(noReference, drifting))).toBe("not converged")
+  })
+
+  it("reports a load case Loadpath could not run as not run", () => {
+    const failed: LoadpathCase = { ran: false, failure: "study.run: MeshTimeout", seconds: 120 }
+    expect(verdict(result(peaks, failed))).toBe("not run")
+  })
+})
+
+/** A part without cylinder faces: the cylinder query is refused, any face answers. */
+const noCylinders = async (command: object) => {
+  const query = (command as { query: { kind: string } }).query
+  if (query.kind === "cylinder") {
+    throw new Error("geometry.query: SelectorUnresolved: The geometry has no cylinder faces.")
+  }
+  return { matches: [{ faces: ["f7"], distance: 0.01 }] }
+}
+/** A part without cylinders whose faces all touch every node (bounding-box distances). */
+const ambiguous = async (command: object) => {
+  if ((command as { query: { kind: string } }).query.kind === "cylinder") {
+    throw new Error("geometry.query: SelectorUnresolved: The geometry has no cylinder faces.")
+  }
+  return {
+    matches: [
+      { faces: ["f1"], distance: 0 },
+      { faces: ["f2"], distance: 0 },
+    ],
+  }
+}
+
+describe("finding a coupling's faces", () => {
+  it("falls back to any face when the part has no cylinders", async () => {
+    const faces = await couplingFaces(noCylinders, {
+      centre: [0, 0, 0],
+      ids: [1, 2, 3],
+      nodes: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [-1, 0, 0],
+      ],
+    })
+    expect(faces).toEqual({ ok: true, faces: ["f7"] })
+  })
+
+  it("says why when the holes are freeform faces measured only to their bounding boxes", async () => {
+    const found = await couplingFaces(ambiguous, {
+      centre: [0, 0, 0],
+      ids: [1, 2],
+      nodes: [
+        [1, 0, 0],
+        [0, 1, 0],
+      ],
+    })
+    expect(found).toEqual({
+      ok: false,
+      reason:
+        "the part has no cylinder faces, and geometry.query measures freeform faces only to their bounding boxes, so the hole cannot be told from its neighbours",
+    })
   })
 })

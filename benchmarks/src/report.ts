@@ -240,7 +240,7 @@ export const reportMarkdown = (result: SuiteResult, env: ReportEnvironment): str
     }
     out.push("")
   }
-  out.push(...decksSection(result))
+  for (const x of decksSection(result)) out.push(x)
   out.push("## Cases and reference solutions", "")
   for (const c of result.cases) {
     out.push(`### ${c.title}`, "", c.summary, "")
@@ -260,6 +260,23 @@ export const reportMarkdown = (result: SuiteResult, env: ReportEnvironment): str
   }
   out.push("Units: mm, N, MPa, tonne/mm³, mm/s².", "")
   return out.join("\n")
+}
+
+export const SIMJEB_START = "<!-- simjeb:start -->"
+export const SIMJEB_END = "<!-- simjeb:end -->"
+
+/** The SimJEB block of a report (written by `pnpm bench:simjeb`), or "" when there is none. */
+export const simjebBlock = (report: string): string => {
+  const start = report.indexOf(SIMJEB_START)
+  const end = report.indexOf(SIMJEB_END)
+  return start < 0 || end < start ? "" : report.slice(start, end + SIMJEB_END.length)
+}
+
+/** `report` with its SimJEB block replaced by `block` (appended when it has none). */
+export const withSimjebBlock = (report: string, block: string): string => {
+  if (block === "") return report
+  const old = simjebBlock(report)
+  return old === "" ? `${report.trimEnd()}\n\n${block}\n` : report.replace(old, block)
 }
 
 const README_START = "<!-- verification:start -->"
