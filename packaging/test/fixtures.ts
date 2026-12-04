@@ -133,7 +133,16 @@ export const elf = (spec: ElfSpec): Buffer => {
 }
 
 /** A PE32+ image with an import directory and a delay-import directory. */
-export const pe = (imports: readonly string[], delayed: readonly string[] = []): Buffer => {
+/**
+ * A PE32+ image with one section holding the import and delay-import directories and, when
+ * `forwards` is given, an export directory whose functions forward to other DLLs
+ * ("openblas.dgemm_": the loader loads openblas.dll to resolve them, with no import entry).
+ */
+export const pe = (
+  imports: readonly string[],
+  delayed: readonly string[] = [],
+  forwards: readonly string[] = [],
+): Buffer => {
   const peOff = 0x80
   const optOff = peOff + 24
   const optSize = 112 + 16 * 8
@@ -142,8 +151,11 @@ export const pe = (imports: readonly string[], delayed: readonly string[] = []):
   const va = 0x1000
   const impSize = (imports.length + 1) * 20
   const delaySize = (delayed.length + 1) * 32
-  const names = cstrings([...imports, ...delayed])
-  const namesOff = impSize + delaySize
+  const exportDir = 40
+  const exportFunctions = forwards.length * 4
+  const names = cstrings([...imports, ...delayed, ...forwards])
+  const exportOff = impSize + delaySize
+  const namesOff = exportOff + exportDir + exportFunctions
   const section = Buffer.alloc(namesOff + names.data.length)
   imports.forEach((_, i) =>
     section.writeUInt32LE(va + namesOff + (names.offsets[i] ?? 0), i * 20 + 12),
@@ -152,6 +164,16 @@ export const pe = (imports: readonly string[], delayed: readonly string[] = []):
     section.writeUInt32LE(
       va + namesOff + (names.offsets[imports.length + i] ?? 0),
       impSize + i * 32 + 4,
+    ),
+  )
+  // IMAGE_EXPORT_DIRECTORY: NumberOfFunctions at +20, AddressOfFunctions at +28. A function RVA
+  // inside the export directory's range is a forwarder string.
+  section.writeUInt32LE(forwards.length, exportOff + 20)
+  section.writeUInt32LE(va + exportOff + exportDir, exportOff + 28)
+  forwards.forEach((_, i) =>
+    section.writeUInt32LE(
+      va + namesOff + (names.offsets[imports.length + delayed.length + i] ?? 0),
+      exportOff + exportDir + i * 4,
     ),
   )
   names.data.copy(section, namesOff)
@@ -163,6 +185,10 @@ export const pe = (imports: readonly string[], delayed: readonly string[] = []):
   b.writeUInt16LE(optSize, peOff + 4 + 16)
   b.writeUInt16LE(0x20b, optOff)
   const dirs = optOff + 112
+  if (forwards.length > 0) {
+    b.writeUInt32LE(va + exportOff, dirs)
+    b.writeUInt32LE(section.length - exportOff, dirs + 4)
+  }
   if (imports.length > 0) b.writeUInt32LE(va, dirs + 8)
   if (delayed.length > 0) b.writeUInt32LE(va + impSize, dirs + 13 * 8)
   b.write(".rdata", secTable, "latin1")

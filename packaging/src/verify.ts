@@ -1,17 +1,20 @@
 /*
  * Prove a tools bundle works on its own:
  *
- *   node packaging/src/verify.ts [--tools <dir>] [--solve] [--expect-sf 5.41]
+ *   node packaging/src/verify.ts [--tools <dir>] [--solve] [--expect-sf 5.41] [--static]
  *
  * --tools defaults to this machine's packaging/build/<os>-<arch>/tools; point it at an
  * installed app (Loadpath.app/Contents/Resources/tools) to check what users get.
  *
  * 1. Every file matches tools/manifest.json (size and sha256). Skipped for a signed app, whose
  *    Mach-O files codesign has changed; electron-builder's afterPack hook checks before signing.
- * 2. ccx, gmsh and Python run with an empty environment (no PATH, no PYTHONHOME, no
+ * 2. Every file is covered by a licence in tools/licenses/index.json (licenses.ts), and every
+ *    component there has its licence text. --static stops here: it checks a bundle built for
+ *    another platform (a Windows bundle made on a Mac) without running it.
+ * 3. ccx, gmsh and Python run with an empty environment (no PATH, no PYTHONHOME, no
  *    DYLD_ or LD_ variables), from a scratch folder: Python imports numpy and gmsh, reads a STEP file
  *    through OpenCASCADE and meshes it.
- * 3. --solve: the repo CLI solves examples/l-bracket.step with only the bundled tools
+ * 4. --solve: the repo CLI solves examples/l-bracket.step with only the bundled tools
  *    (LOADPATH_* pointing into the bundle, PATH=/usr/bin:/bin) and the safety factor must match
  *    the dev setup's (5.41 with the default mesh).
  */
@@ -22,15 +25,18 @@ import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
 import { bundleDir } from "./build.ts"
+import { TOOLS, TOOL_NAMES } from "./layout.ts"
+import { LICENSE_INDEX, type LicenseIndex, licenseProblems } from "./licenses.ts"
 import { MANIFEST, type Manifest, checkFiles } from "./manifest.ts"
+import { currentOs } from "./os.ts"
 import { hostPlatform } from "./platform.ts"
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const STEP = join(REPO, "examples", "l-bracket.step")
 
+const os = currentOs()
 /** A clean environment: only what the OS needs to start a process. */
-const cleanEnv = (): Record<string, string> =>
-  process.platform === "win32" ? { SystemRoot: process.env["SystemRoot"] ?? "C:\\Windows" } : {}
+const cleanEnv = (): Record<string, string> => os.bareEnv()
 
 interface Check {
   readonly name: string
@@ -62,7 +68,27 @@ print("ok", gmsh.__version__, numpy.__version__, len(gmsh.model.getEntities(3)),
 gmsh.finalize()
 `
 
-export const verifyTools = (root: string, options: { readonly hashes: boolean }): Check[] => {
+/** The licence check: every bundled file has a licence, every licence its text. */
+export const verifyLicenses = (root: string): Check => {
+  const manifest = JSON.parse(readFileSync(join(root, MANIFEST), "utf8")) as Manifest
+  if (!existsSync(join(root, LICENSE_INDEX)))
+    return { name: "licenses", ok: false, detail: `${LICENSE_INDEX} is missing` }
+  const index = JSON.parse(readFileSync(join(root, LICENSE_INDEX), "utf8")) as LicenseIndex
+  const problems = licenseProblems(manifest, index)
+  return {
+    name: "licenses",
+    ok: problems.length === 0,
+    detail:
+      problems.length === 0
+        ? `${index.components.length} components cover every file`
+        : problems.slice(0, 10).join("; "),
+  }
+}
+
+export const verifyTools = (
+  root: string,
+  options: { readonly hashes: boolean; readonly run: boolean },
+): Check[] => {
   const manifest = JSON.parse(readFileSync(join(root, MANIFEST), "utf8")) as Manifest
   const tool = (rel: string) => join(root, rel)
   const scratch = mkdtempSync(join(tmpdir(), "loadpath-verify-"))
@@ -79,6 +105,8 @@ export const verifyTools = (root: string, options: { readonly hashes: boolean })
             : problems.slice(0, 10).join("; "),
       })
     }
+    checks.push(verifyLicenses(root))
+    if (!options.run) return checks
     const env = cleanEnv()
     const ccx = run(tool(manifest.tools.ccx), ["-v"], scratch, env)
     checks.push({
@@ -138,11 +166,10 @@ export const solveBracket = (root: string, expectSf: number): Check => {
     const env = {
       ...cleanEnv(),
       HOME: scratch,
-      PATH: process.platform === "win32" ? "" : "/usr/bin:/bin",
-      LOADPATH_CCX: join(root, manifest.tools.ccx),
-      LOADPATH_PYTHON: join(root, manifest.tools.python),
-      LOADPATH_GMSH: join(root, manifest.tools.gmsh),
-      LOADPATH_GMSH_HELPERS: join(root, manifest.tools.gmshHelpers),
+      PATH: os.windows ? "" : "/usr/bin:/bin",
+      ...Object.fromEntries(
+        TOOL_NAMES.map((name) => [TOOLS[name].envVar, join(root, manifest.tools[name])]),
+      ),
     }
     const out = execFileSync(
       process.execPath,
@@ -179,12 +206,13 @@ const main = () => {
       solve: { type: "boolean", default: false },
       "expect-sf": { type: "string", default: "5.41" },
       "skip-hashes": { type: "boolean", default: false },
+      static: { type: "boolean", default: false },
     },
   })
   const host = hostPlatform()
   if (values.tools === undefined && host === null) throw new Error("Pass --tools <dir>.")
   const root = values.tools ?? bundleDir(host ?? "osx-arm64")
-  const checks = verifyTools(root, { hashes: !values["skip-hashes"] })
+  const checks = verifyTools(root, { hashes: !values["skip-hashes"], run: !values.static })
   if (values.solve) checks.push(solveBracket(root, Number(values["expect-sf"])))
   for (const c of checks)
     console.warn(`${c.ok ? "pass" : "FAIL"}  ${c.name.padEnd(12)} ${c.detail}`)

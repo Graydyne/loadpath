@@ -3,11 +3,17 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./layout": "./src/layout.ts",
+    "./os": "./src/os.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run",
     "lock": "node src/lock.ts",
     "tools": "node src/build.ts",
-    "verify": "node src/verify.ts"
-  }
+    "verify": "node src/verify.ts",
+    "notices": "node src/notices.ts"
+  },
+  "license": "MIT OR Apache-2.0"
 }

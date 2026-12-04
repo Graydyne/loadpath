@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { readBinary } from "../src/binary.ts"
+import { dllNamesIn, readBinary } from "../src/binary.ts"
 import { elf, fatMachO, machO, pe } from "./fixtures.ts"
 
 describe("readBinary", () => {
@@ -62,6 +62,22 @@ describe("readBinary", () => {
       format: "pe",
       deps: ["gmsh.dll", "KERNEL32.dll", "ole32.dll"],
     })
+  })
+
+  it("reads the DLLs a PE's exports forward to (conda's libblas.dll forwards to openblas.dll)", () => {
+    const forwards = ["openblas.dll.dgemm_", "openblas.#12", "NTDLL.RtlFoo", "lapack.dsyev_"]
+    expect(readBinary(pe(["KERNEL32.dll"], [], forwards))).toEqual({
+      format: "pe",
+      deps: ["KERNEL32.dll", "openblas.dll", "NTDLL.dll", "lapack.dll"],
+    })
+  })
+
+  it("finds the ASCII DLL names a binary may load by name, not its UTF-16 version resource", () => {
+    const image = Buffer.concat([
+      Buffer.from("\0\0mkl_core.2.dll\0Kernels\\MKL_AVX2.2.DLL\0", "latin1"),
+      Buffer.from("\0OriginalFilename\0zlib1.dll\0", "utf16le"),
+    ])
+    expect(dllNamesIn(image).toSorted()).toEqual(["mkl_avx2.2.dll", "mkl_core.2.dll"])
   })
 
   it("returns null for anything else", () => {

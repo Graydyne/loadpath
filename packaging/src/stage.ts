@@ -53,6 +53,8 @@ export interface Source {
   readonly entries: readonly string[]
   /** Prefix-relative files to bundle as they are (Python sources and native modules). */
   readonly data: readonly string[]
+  /** Python sources bundled under another path: bundle-relative path to prefix-relative one. */
+  readonly renamed?: ReadonlyMap<string, string>
 }
 
 /** The Python files to bundle from a prefix: the kept stdlib, numpy and gmsh.py. */
@@ -62,6 +64,20 @@ export const pythonFiles = (prefix: string, layout: ToolLayout): string[] => {
     .filter((dir) => existsSync(join(prefix, dir)))
     .flatMap((dir) => listFiles(join(prefix, dir)).map((f) => posix.join(dir, f)))
     .filter((rel) => keepPythonFile(layout, rel))
+}
+
+/**
+ * `noarch: python` files that a cross-platform install left at the Unix site-packages path
+ * (`layout.crossSitePackages`), keyed by where the target's Python looks for them.
+ */
+export const crossInstalledPython = (prefix: string, layout: ToolLayout): Map<string, string> => {
+  const from = layout.crossSitePackages
+  if (from === null || !existsSync(join(prefix, from))) return new Map()
+  return new Map(
+    listFiles(join(prefix, from))
+      .map((f) => [posix.join(layout.sitePackages, f), posix.join(from, f)] as const)
+      .filter(([to]) => keepPythonFile(layout, to)),
+  )
 }
 
 /** Windows loads a DLL's dependencies from the executable's folder, not from MinGW's. */
@@ -113,6 +129,10 @@ export const plan = (format: BinaryFormat, sources: readonly Source[]): Staged =
       add(posix.join(bundleFolder(posix.dirname(real)), name), join(source.prefix, real))
     }
     for (const rel of source.data) if (!isNativeModule(rel)) add(rel, join(source.prefix, rel))
+    for (const [to, from] of source.renamed ?? []) {
+      if (isNativeModule(to)) throw new Error(`${from}: only Python sources can be moved.`)
+      add(to, join(source.prefix, from))
+    }
   }
   return { files, aliases, system: [...system].toSorted() }
 }

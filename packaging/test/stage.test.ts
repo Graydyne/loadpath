@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { plan } from "../src/stage.ts"
+import { keepPythonFile, toolLayout } from "../src/layout.ts"
+import { crossInstalledPython, plan } from "../src/stage.ts"
 import { machO } from "./fixtures.ts"
 
 const prefix = (files: Record<string, Buffer | string>, links: Record<string, string> = {}) => {
@@ -86,5 +87,29 @@ describe("plan", () => {
     const env = prefix({ "lib/python3.12/os.py": "import sys\n" })
     const staged = plan("macho", [{ prefix: env, entries: [], data: ["lib/python3.12/os.py"] }])
     expect([...staged.files.keys()]).toEqual(["lib/python3.12/os.py"])
+  })
+})
+
+describe("crossInstalledPython", () => {
+  it("moves noarch files a cross install left at lib/python3.12 to Windows' Lib/site-packages", () => {
+    const env = prefix({
+      "lib/python3.12/site-packages/gmsh.py": "# gmsh\n",
+      "lib/python3.12/site-packages/__pycache__/gmsh.cpython-312.pyc": "",
+      "lib/python3.12/site-packages/pip/__init__.py": "",
+      "Lib/os.py": "",
+    })
+    const win = toolLayout("win-64")
+    const moved = crossInstalledPython(env, win)
+    expect(Object.fromEntries(moved)).toEqual({
+      "Lib/site-packages/gmsh.py": "lib/python3.12/site-packages/gmsh.py",
+    })
+    const staged = plan("pe", [{ prefix: env, entries: [], data: [], renamed: moved }])
+    expect([...staged.files.keys()]).toEqual(["Lib/site-packages/gmsh.py"])
+    expect(keepPythonFile(win, "Lib/python3.12/site-packages/gmsh.py")).toBe(false)
+  })
+
+  it("moves nothing for a Unix layout", () => {
+    const env = prefix({ "lib/python3.12/site-packages/gmsh.py": "" })
+    expect(crossInstalledPython(env, toolLayout("osx-arm64")).size).toBe(0)
   })
 })

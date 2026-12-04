@@ -178,8 +178,36 @@ const readPe = (buf: Buffer): Pe => {
     }
     return out
   }
+  /**
+   * DLLs named by forwarded exports (directory 0). A function whose RVA lies inside the export
+   * directory is the string "module.function" (or "module.#ordinal"; the module name may keep
+   * its ".dll"): the loader loads that DLL to
+   * resolve it, though no import entry names it.
+   */
+  const forwarded = (): string[] => {
+    const rva = buf.readUInt32LE(dirs)
+    const size = buf.readUInt32LE(dirs + 4)
+    if (rva === 0) return []
+    const dir = toOffset(rva)
+    const count = buf.readUInt32LE(dir + 20)
+    const functions = toOffset(buf.readUInt32LE(dir + 28))
+    const out: string[] = []
+    for (let i = 0; i < count; i++) {
+      const f = buf.readUInt32LE(functions + 4 * i)
+      if (f < rva || f >= rva + size) continue
+      const target = cstring(buf, toOffset(f))
+      const dot = target.lastIndexOf(".")
+      const dll = target.slice(0, dot)
+      // Usually the module name alone ("openblas"); some linkers keep the extension.
+      if (dot > 0) out.push(/\.dll$/i.test(dll) ? dll : `${dll}.dll`)
+    }
+    return out
+  }
   // Import directory (1): 20-byte descriptors, Name at +12. Delay imports (13): 32 bytes, +4.
-  return { format: "pe", deps: [...new Set([...names(1, 20, 12), ...names(13, 32, 4)])] }
+  return {
+    format: "pe",
+    deps: [...new Set([...names(1, 20, 12), ...names(13, 32, 4), ...forwarded()])],
+  }
 }
 
 /** The binary in `buf`, or null when it is not a Mach-O, ELF or PE file. */
@@ -195,3 +223,13 @@ export const readBinary = (buf: Buffer): Binary | null => {
   }
   return null
 }
+
+/**
+ * DLL file names written as ASCII anywhere in a binary, lower case: the libraries it may load by
+ * name at run time with LoadLibraryA, which no import table lists (MKL's mkl_rt loads its
+ * kernels this way). UTF-16 is not scanned: every version resource holds its own file name in
+ * UTF-16, which would flag zlib.dll for naming zlib1.dll.
+ */
+export const dllNamesIn = (buf: Buffer): string[] => [
+  ...new Set((buf.toString("latin1").match(/[\w.+-]+\.dll\b/gi) ?? []).map((n) => n.toLowerCase())),
+]

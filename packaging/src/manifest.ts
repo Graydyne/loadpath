@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { readFileSync, readdirSync, lstatSync } from "node:fs"
 import { join, posix } from "node:path"
+import type { ToolName } from "./layout.ts"
 import type { Platform } from "./platform.ts"
 
 export interface ManifestFile {
@@ -13,13 +14,8 @@ export interface ManifestFile {
 export interface Manifest {
   readonly schema: 1
   readonly platform: Platform
-  /** Prefix-relative paths of the tools, the same keys as @loadpath/server's ToolPaths. */
-  readonly tools: {
-    readonly ccx: string
-    readonly python: string
-    readonly gmsh: string
-    readonly gmshHelpers: string
-  }
+  /** Prefix-relative paths of the tools (`toolPaths`), keyed like the TOOLS table. */
+  readonly tools: { readonly [K in ToolName]: string }
   readonly versions: { readonly ccx: string; readonly gmsh: string; readonly python: string }
   readonly source: {
     /** packaging/env/locks/<platform>.txt and its sha256. */

@@ -7,7 +7,66 @@
 import { posix } from "node:path"
 import { type Platform, formatOf } from "./platform.ts"
 
-/** Prefix-relative paths of the tools a Loadpath session runs. */
+/** Where the mesher's helper scripts go inside the tools bundle (and, under `packages/`, the repo). */
+export const HELPERS_DIR = "mesher-gmsh/python"
+
+export const TOOL_NAMES = ["ccx", "python", "gmsh", "gmshHelpers"] as const
+export type ToolName = (typeof TOOL_NAMES)[number]
+
+/** One native tool a Loadpath session runs, and every place it can come from. */
+export interface ToolSpec {
+  /** Overrides every other place when set and non-empty. */
+  readonly envVar: string
+  /** Path inside a conda-layout prefix: macOS and Linux, then Windows. */
+  readonly unix: string
+  readonly windows: string
+  /** A folder (the mesher helpers), so it is never looked up on PATH. */
+  readonly folder: boolean
+  /** Repo-relative prefixes holding it in development, most preferred first. */
+  readonly devPrefixes: readonly string[]
+}
+
+/**
+ * The single table of native tools. The runtime resolver (@loadpath/tools), the desktop, the
+ * bundle build and verify all read it, so a tool's path cannot differ between them.
+ */
+export const TOOLS: { readonly [K in ToolName]: ToolSpec } = {
+  ccx: {
+    envVar: "LOADPATH_CCX",
+    unix: "bin/ccx",
+    windows: "Library/bin/ccx.exe",
+    folder: false,
+    // The PaStiX build (scripts/build-ccx-pastix.sh) before conda-forge's SPOOLES-only ccx.
+    devPrefixes: [".tools/ccx-pastix", ".tools/env"],
+  },
+  python: {
+    envVar: "LOADPATH_PYTHON",
+    unix: "bin/python",
+    windows: "python.exe",
+    folder: false,
+    devPrefixes: [".tools/env"],
+  },
+  gmsh: {
+    envVar: "LOADPATH_GMSH",
+    unix: "bin/gmsh",
+    windows: "Library/bin/gmsh.exe",
+    folder: false,
+    devPrefixes: [".tools/env"],
+  },
+  gmshHelpers: {
+    envVar: "LOADPATH_GMSH_HELPERS",
+    unix: HELPERS_DIR,
+    windows: HELPERS_DIR,
+    folder: true,
+    devPrefixes: ["packages"],
+  },
+}
+
+/** A tool's path inside a conda-layout prefix. */
+export const toolPathIn = (name: ToolName, windows: boolean): string =>
+  windows ? TOOLS[name].windows : TOOLS[name].unix
+
+/** Prefix-relative paths of the tools a Loadpath session runs, plus what bundling needs. */
 export interface ToolLayout {
   readonly ccx: string
   readonly python: string
@@ -18,37 +77,55 @@ export interface ToolLayout {
   readonly pythonLib: string
   readonly pythonDynload: string
   readonly sitePackages: string
+  /**
+   * Where micromamba puts `noarch: python` packages (python-gmsh's gmsh.py) when it installs a
+   * Windows prefix on macOS or Linux: the Unix site-packages path, not `Lib/site-packages`. The
+   * stager moves them back; null where the install and the target agree.
+   */
+  readonly crossSitePackages: string | null
 }
 
 export const PYTHON_VERSION = "3.12"
 
 export const toolLayout = (p: Platform): ToolLayout => {
-  if (formatOf(p) === "pe") {
+  const windows = formatOf(p) === "pe"
+  const tools = {
+    ccx: toolPathIn("ccx", windows),
+    python: toolPathIn("python", windows),
+    gmsh: toolPathIn("gmsh", windows),
+  }
+  if (windows) {
     return {
-      ccx: "Library/bin/ccx.exe",
-      python: "python.exe",
-      gmsh: "Library/bin/gmsh.exe",
+      ...tools,
       libgmsh: "Library/bin/gmsh.dll",
       pythonLib: "Lib",
       pythonDynload: "DLLs",
       sitePackages: "Lib/site-packages",
+      crossSitePackages: `lib/python${PYTHON_VERSION}/site-packages`,
     }
   }
   const lib = `lib/python${PYTHON_VERSION}`
   return {
-    ccx: "bin/ccx",
-    // bin/python is a symlink to python3.12 in conda; the stager writes the real file here.
-    python: "bin/python",
-    gmsh: "bin/gmsh",
+    // bin/python is a symlink to python3.12 in conda; the stager writes the real file there.
+    ...tools,
     libgmsh: formatOf(p) === "macho" ? "lib/libgmsh.4.15.dylib" : "lib/libgmsh.so.4.15",
     pythonLib: lib,
     pythonDynload: `${lib}/lib-dynload`,
     sitePackages: `${lib}/site-packages`,
+    crossSitePackages: null,
   }
 }
 
-/** Where the mesher's helper scripts go inside the tools bundle. */
-export const HELPERS_DIR = "mesher-gmsh/python"
+/** Every tool's prefix-relative path on a platform: what tools/manifest.json records. */
+export const toolPaths = (p: Platform): { readonly [K in ToolName]: string } => {
+  const windows = formatOf(p) === "pe"
+  return {
+    ccx: toolPathIn("ccx", windows),
+    python: toolPathIn("python", windows),
+    gmsh: toolPathIn("gmsh", windows),
+    gmshHelpers: toolPathIn("gmshHelpers", windows),
+  }
+}
 
 /** Folder names dropped anywhere under Python's lib: tests, GUIs, installers, dev headers. */
 const DROP_DIRS = new Set([
@@ -110,6 +187,12 @@ export const keepPythonFile = (layout: ToolLayout, rel: string): boolean => {
   }
   const parts = rel.split("/")
   const name = parts.at(-1) ?? ""
+  if (
+    layout.crossSitePackages !== null &&
+    rel.toLowerCase().startsWith(`${layout.crossSitePackages.toLowerCase()}/`)
+  ) {
+    return false // copied to its Windows place by the stager, never kept here
+  }
   if (parts.some((part) => DROP_DIRS.has(part))) return false
   if (parts.some((part) => /^config-\d/.test(part))) return false // libpython.a, Makefile
   if (DROP_EXTENSIONS.some((ext) => name.endsWith(ext))) return false

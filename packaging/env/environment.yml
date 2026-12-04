@@ -10,3 +10,7 @@ dependencies:
   - gmsh=4.15.2
   - python-gmsh=4.15.2
   - numpy
+  # OpenBLAS everywhere. On win-64 the solver otherwise picks MKL, whose libblas.dll loads
+  # mkl_core and its kernels with LoadLibrary at run time: no import table names them, so the
+  # bundle's closure cannot see them, and it ships three 26 MB copies of mkl_rt.
+  - libblas=*=*openblas
