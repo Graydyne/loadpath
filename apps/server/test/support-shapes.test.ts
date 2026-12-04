@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { Problem } from "@loadpath/contracts"
+import type { Problem, StudyChecked } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { example, fail, newSession, ok, tempDir } from "./helpers.ts"
 
@@ -34,7 +34,7 @@ describe("session: support face shapes", () => {
     const reopened = newSession()
     await ok(reopened, { cmd: "study.open", path: file })
     const checked = await ok(reopened, { cmd: "study.check" })
-    const problems = checked.value as Problem[]
+    const { problems } = checked.value as StudyChecked
     const shape = problems.find((p) => p.items?.some((id) => id === "support-2"))
     expect(shape).toMatchObject({ code: "SlidingNeedsPlane", severity: "error" })
 

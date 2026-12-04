@@ -143,7 +143,7 @@ The agent is a first-class user, so its interface is designed with the same care
 | `geometry.import` | Load STEP or link a SolidCraft part.                                                                                      |
 | `geometry.query`  | Find faces, edges and holes by type, size, position or feature name. Returns stable names with area, normal and centroid. |
 | `study.apply`     | Apply a list of commands (materials, supports, loads, mesh settings).                                                     |
-| `study.check`     | Run pre-solve checks and return problems with suggested fixes.                                                            |
+| `study.check`     | Run pre-solve checks and restate the setup in words; given the request's facts, report every mismatch. Fixes suggested.   |
 | `study.run`       | Mesh and solve. Long runs are async, with progress.                                                                       |
 | `results.summary` | Peak values, safety factor, reactions, verdict and quality status as JSON.                                                |
 | `results.probe`   | Values at named points or regions.                                                                                        |

@@ -53,9 +53,24 @@ export const PROBLEM_CODES = [
   "SelectorUnresolved",
   "SuspiciousMagnitude",
   "LoadOnSupportedFace",
-  // A support or bearing load on faces of the wrong shape; the same codes support.add fails with.
+  // A support or bearing load on faces of the wrong shape, or a bearing load pushing along its
+  // hole; the same codes support.add and load.add fail with.
   "SlidingNeedsPlane",
   "TargetNotCylindrical",
+  "BearingAlongAxis",
+  "BearingFacesMissLoad",
+  // The setup does not match study.check's `expect`: the request's facts.
+  "LoadMissing",
+  "LoadUnexpected",
+  "LoadKindMismatch",
+  "LoadValueMismatch",
+  "LoadDirectionMismatch",
+  "LoadPlaceMismatch",
+  "SupportMissing",
+  "SupportUnexpected",
+  "SupportKindMismatch",
+  "MaterialMismatch",
+  "CriterionMismatch",
 ] as const
 export type ProblemCode = (typeof PROBLEM_CODES)[number]
 

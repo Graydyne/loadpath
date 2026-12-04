@@ -177,3 +177,31 @@ describe("errors", () => {
     expect(reply.text).toContain("study_run")
   })
 })
+
+describe("study_check with expect", () => {
+  it("reports how the setup differs from the request, and the setup in words with handles", async () => {
+    const c = await connect()
+    try {
+      await c.call("geometry_import", { path: example("l-bracket") })
+      await c.call("study_apply", {
+        commands: [
+          { cmd: "material.assign", material: "al-6061-t6" },
+          { cmd: "support.add", kind: "fixed", target: { names: ["hole1", "hole3"] } },
+          { cmd: "load.add", kind: "force", target: "hole2", value: "1 N", direction: "+Y" },
+        ],
+      })
+      const pull = { kind: "force", value: "1 kN", direction: "+Y", on: "hole2" }
+      const reply = await c.call("study_check", { expect: { loads: [pull] } })
+      expect(reply.isError).toBe(false)
+      expect(reply.text).toMatch(/error LoadValueMismatch: .*1,000× too small/)
+      expect(reply.text).toContain(
+        "Held fixed at the left hole in the base (hole1) and the right hole in the base (hole3).",
+      )
+      const wrong = await c.call("study_check", { expect: { loads: [{ ...pull, on: "hole9" }] } })
+      expect(wrong.isError).toBe(true)
+      expect(wrong.text).toMatch(/^SelectorUnresolved: expect\.loads\[0\]\.on/)
+    } finally {
+      await c.close()
+    }
+  })
+})

@@ -61,7 +61,7 @@ const studyRun: ToolDef = {
   name: "study_run",
   sends: ["study.run"],
   description:
-    'Mesh and solve the study, check equilibrium, mesh quality and stress singularities, and return the verdict, quality checks and peak values (the same reply as results_summary). Refuses with the list of problems while study_check reports errors. Takes seconds to minutes; progress is sent as MCP progress notifications when the client asks for them. If it takes longer than this call may wait, the reply starts with "still running:" and the run keeps going: then call results_summary to wait for the result instead of running again. Calling study_run while a run is in progress attaches to that run, and calling it when the results are up to date answers them without solving again.',
+    'Mesh and solve the study, check equilibrium, mesh quality and stress singularities, and return the verdict, quality checks and peak values (the same reply as results_summary). Refuses with the list of problems while study_check reports errors. Takes seconds to minutes, with MCP progress notifications if the client asks. If it takes longer than this call may wait, the reply starts with "still running:" and the run keeps going: then call results_summary to wait for the result instead of running again. Called during a run it attaches to it; with up-to-date results it answers them without solving again.',
   inputSchema: objectSchema({ format: FORMAT_PROPERTY }),
   annotations: annotations("Run the analysis", mcpCategory("study.run")),
   run: async (args, ctx) => {

@@ -9,6 +9,8 @@ export {
 } from "./apply"
 export { type AppliedBatch, type StepFailure, applyCommands } from "./batch"
 export { checkStudy, hasErrors } from "./checks"
+export { checkAgainst, expectationProblems } from "./expect"
+export { intentOf } from "./intent"
 export {
   describeCommand,
   describeEntry,

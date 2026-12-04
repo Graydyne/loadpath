@@ -137,8 +137,7 @@ describe("replies", () => {
     const reply = await h.call("study_snapshot", { format: "json" })
     expect(reply.structured).toEqual(JSON.parse(reply.text))
     const check = await h.call("study_check", { format: "json" })
-    // A list is wrapped, as MCP structured content is an object for 2025-era clients.
-    expect(check.structured).toEqual({ result: JSON.parse(check.text) })
+    expect(check.structured).toEqual(JSON.parse(check.text))
   })
 
   it("answer a json-format error in the shape loadpath --json uses", async () => {

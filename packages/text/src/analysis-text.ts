@@ -1,5 +1,6 @@
 import {
   ANALYSIS_TITLE,
+  type AnalysisSettings,
   type AnalysisTable,
   type AnalysisType,
   type StaticResults,
@@ -11,6 +12,7 @@ import {
   formatGrowth,
   formatNumber,
   formatVector,
+  matchAnalysis,
 } from "@loadpath/contracts"
 import { magnitude } from "./numbers.ts"
 
@@ -157,6 +159,10 @@ export const CRITERIA_TEXT: AnalysisTable<readonly string[]> = {
     ...(c.maxTemperature === null ? [] : [`temperature <= ${c.maxTemperature.text}`]),
   ],
 }
+
+/** The study's criteria as phrases ("safety factor >= 2"); empty when none is set. */
+export const criteriaPhrases = (analysis: AnalysisSettings): readonly string[] =>
+  matchAnalysis(analysis, CRITERIA_TEXT)
 
 /** "Static", "Frequency": the type as a snapshot names it. */
 export const analysisTitle = (type: AnalysisType): string => ANALYSIS_TITLE[type]

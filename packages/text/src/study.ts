@@ -3,9 +3,11 @@ import type {
   GeometryMatch,
   GeometryQueryResult,
   Imported,
+  IntentLine,
   LoadpathError,
   Problem,
   RematchReport,
+  StudyChecked,
   StudySnapshot,
 } from "@loadpath/contracts"
 import {
@@ -100,6 +102,26 @@ export const formatProblems = (problems: readonly Problem[]): string => {
     ...problems.map(problemLine),
   ].join("\n")
 }
+
+/** "Held fixed at the left hole in the base. [support-1, set by h-4 support.add, Claude]" */
+const intentLine = (l: IntentLine): string => {
+  const source = [
+    ...(l.item === undefined ? [] : [l.item]),
+    ...(l.setBy === null ? [] : [`set by ${l.setBy.entry} ${l.setBy.cmd}, ${l.setBy.author.name}`]),
+  ]
+  return `  ${l.sentence}${source.length === 0 ? "" : ` [${source.join(", ")}]`}`
+}
+
+/**
+ * study.check: the problems, then the setup in words, so an agent reads what the study models
+ * next to what was asked and passes the request's facts as `expect` to have them compared.
+ */
+export const formatChecked = (checked: StudyChecked): string =>
+  [
+    formatProblems(checked.problems),
+    "The setup models (compare with the request):",
+    ...checked.intent.map(intentLine),
+  ].join("\n")
 
 const rematchName = (t: RematchReport["lost"][number]["target"]) =>
   "selection" in t ? `selection ${t.selection}` : t.item

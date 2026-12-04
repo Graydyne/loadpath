@@ -81,6 +81,80 @@ describe("support and bearing face shapes", () => {
     expect(hasErrors(problems)).toBe(true)
   })
 
+  // The solver refuses a bearing force with any component along the hole axis, so apply and
+  // check refuse it first, with the same code a run would.
+  it.each<string | readonly number[]>(["-Z", [1, 0, 1]])(
+    "refuses a bearing load directed %j, partly along hole1's axis",
+    (dir) => {
+      const e = expectFailure(
+        tryApply(withGeometry(), {
+          cmd: "load.add",
+          kind: "bearing",
+          target: "hole1",
+          value: "1 kN",
+          direction: dir,
+        }),
+      )
+      expect(e._tag).toBe("BearingAlongAxis")
+      expect(e.message).not.toMatch(FACE_ID)
+      expect(e.fix).toContain("perpendicular")
+    },
+  )
+
+  it("refuses an item.update that turns a bearing load along its hole's axis", () => {
+    const study = applyAll(withGeometry(), [
+      ...holdAndLoad,
+      { cmd: "load.add", kind: "bearing", target: "hole1", value: "1 kN", direction: "+X" },
+    ])
+    const e = expectFailure(
+      tryApply(study, { cmd: "item.update", id: "load-2", patch: { direction: "+Z" } }),
+    )
+    expect(e._tag).toBe("BearingAlongAxis")
+  })
+
+  it("check reports a bearing load along its hole's axis as an error, with a fix", () => {
+    const study = applyAll(withGeometry(), [
+      ...holdAndLoad,
+      { cmd: "load.add", kind: "bearing", target: "hole1", value: "1 kN", direction: "+X" },
+    ])
+    const file = JSON.parse(serializeStudy(study)) as {
+      items: { id: string; command: { direction?: string } }[]
+    }
+    for (const i of file.items) if (i.id === "load-2") i.command.direction = "-Z"
+    const parsed = parseStudy(JSON.stringify(file), "old.loadpath.json")
+    if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+    const problems = checkStudy(attachGeometry(parsed.success, bracket()).study)
+    const problem = problems.find((p) => p.code === "BearingAlongAxis")
+    expect(problem).toMatchObject({ severity: "error", items: ["load-2"] })
+    expect(problem?.message).not.toMatch(FACE_ID)
+    expect(problem?.fix).toContain('"id":"load-2"')
+  })
+
+  // On half a bore, contact pressure can only push the side the faces cover; the solver refuses a
+  // load that points away from them, so apply and check refuse it first.
+  it("accepts a bearing load on half a bore that points into it", () => {
+    const study = applyAll(withGeometry(), [
+      ...holdAndLoad,
+      { cmd: "load.add", kind: "bearing", target: "f9", value: "1 kN", direction: "+Y" },
+    ])
+    expect(checkStudy(study)).toEqual([])
+  })
+
+  it("refuses a bearing load on half a bore that points away from it", () => {
+    const e = expectFailure(
+      tryApply(withGeometry(), {
+        cmd: "load.add",
+        kind: "bearing",
+        target: "f9",
+        value: "1 kN",
+        direction: "-Y",
+      }),
+    )
+    expect(e._tag).toBe("BearingFacesMissLoad")
+    expect(e.message).not.toMatch(FACE_ID)
+    expect(e.fix).toContain("hole1")
+  })
+
   // A re-exported bore that comes back as a spline changes its fingerprint (the kind is part of
   // it), so the item is lost and reported, never kept on faces that cannot carry it.
   it.each([

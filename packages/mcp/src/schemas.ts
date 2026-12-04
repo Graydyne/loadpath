@@ -29,6 +29,16 @@ export const FORMAT_PROPERTY: JsonObject = {
 }
 
 /**
+ * study_check's `expect`, in a sentence and an example instead of its generated schema (the
+ * selector alone is 3.5k): the command decodes it, and commands_describe gives the full form.
+ */
+export const EXPECT_PROPERTY: JsonObject = {
+  type: "object",
+  description:
+    'The user\'s facts in their words; omit what they did not say. Load kinds: force, pressure, gravity. E.g. {"loads":[{"kind":"force","value":"1 kN","direction":"+Y","on":"hole2"}],"held":[{"on":"hole1"},{"on":"hole3"}],"material":"al-6061-t6","targetSafetyFactor":2}',
+}
+
+/**
  * The input schema for a tool that sends one command: its fields without "cmd" (and without
  * `omit`, a command's shorthand fields the tool does not advertise), plus extras, compacted.
  */

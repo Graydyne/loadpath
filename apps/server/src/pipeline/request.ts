@@ -154,7 +154,7 @@ const loadsOf = (
   const c = item.command
   if (c.kind === "bearing") {
     // Several holes share the load in proportion to their bearing area.
-    return Result.flatMap(bearingGeometry(item.target, geometry), ({ members }) => {
+    return Result.flatMap(bearingGeometry(item.target, c.direction, geometry), ({ members }) => {
       const totalArea = members.reduce((sum, m) => sum + m.area, 0)
       return allOf(
         members.map((m) =>

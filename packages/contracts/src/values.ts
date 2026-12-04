@@ -14,6 +14,7 @@ import { FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
 import { HealedRepairSchema } from "./import-report"
 import {
   AgentsStateSchema,
+  AuthorSchema,
   GeometryQueryResultSchema,
   ProblemSchema,
   RematchReportSchema,
@@ -75,6 +76,43 @@ export const HistoryMoveSchema = Schema.Struct({
 export type HistoryMove = typeof HistoryMoveSchema.Type
 
 export const ProblemsSchema = Schema.Array(ProblemSchema)
+
+// ---------------------------------------------------------------------------------------------
+// study.check
+
+export const INTENT_TOPICS = ["material", "support", "load", "criteria"] as const
+export type IntentTopic = (typeof INTENT_TOPICS)[number]
+
+/** The history entry that last set a line's value: who set it, and how far to undo it. */
+export const SetBySchema = Schema.Struct({
+  entry: Schema.String.check(Schema.isPattern(/^h-[1-9][0-9]*$/)),
+  cmd: Schema.String,
+  author: AuthorSchema,
+}).annotate({ identifier: "SetBy" })
+export type SetBy = typeof SetBySchema.Type
+
+/**
+ * One fact of the setup in plain words ("Held fixed at the left hole in the base"), never a face
+ * id. `item` is the support or load it describes; `setBy` is null when nothing in the study's
+ * history set it (a study file written before history was kept, or the empty default).
+ */
+export const IntentLineSchema = Schema.Struct({
+  topic: Schema.Literals(INTENT_TOPICS),
+  sentence: Schema.String,
+  item: Schema.optionalKey(ItemIdSchema),
+  setBy: Schema.NullOr(SetBySchema),
+}).annotate({ identifier: "IntentLine" })
+export type IntentLine = typeof IntentLineSchema.Type
+
+/**
+ * study.check: the problems (with `expect`, every way the setup differs from the request too)
+ * and the setup restated in words, material, supports, loads, then criteria.
+ */
+export const StudyCheckedSchema = Schema.Struct({
+  problems: ProblemsSchema,
+  intent: Schema.Array(IntentLineSchema),
+}).annotate({ identifier: "StudyChecked" })
+export type StudyChecked = typeof StudyCheckedSchema.Type
 
 // ---------------------------------------------------------------------------------------------
 // results.probe
@@ -347,7 +385,7 @@ interface CommandValueSchemas {
   readonly "item.remove": typeof AppliedSchema
   readonly "item.suppress": typeof AppliedSchema
   readonly "geometry.query": typeof GeometryQueryResultSchema
-  readonly "study.check": typeof ProblemsSchema
+  readonly "study.check": typeof StudyCheckedSchema
   readonly "study.run": typeof RunAnsweredSchema
   readonly "results.summary": typeof ResultSummarySchema
   readonly "results.probe": typeof ProbeResultSchema
@@ -382,7 +420,7 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "item.remove": AppliedSchema,
   "item.suppress": AppliedSchema,
   "geometry.query": GeometryQueryResultSchema,
-  "study.check": ProblemsSchema,
+  "study.check": StudyCheckedSchema,
   "study.run": RunAnsweredSchema,
   "results.summary": ResultSummarySchema,
   "results.probe": ProbeResultSchema,

@@ -7,7 +7,7 @@ import {
   allowedDuringJob,
   loadpathError,
 } from "@loadpath/contracts"
-import { checkStudy, queryGeometry } from "@loadpath/study"
+import { checkAgainst, queryGeometry } from "@loadpath/study"
 import { Result } from "effect"
 import {
   type Connections,
@@ -81,7 +81,9 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
       return looked(core, c.cmd, call, result, (r) => queryFaces(r, c.target !== undefined))
     },
     "study.check": (c, call) =>
-      looked(core, c.cmd, call, Result.succeed(checkStudy(core.timeline.present)), problemFaces),
+      looked(core, c.cmd, call, checkAgainst(core.timeline.present, c.expect), (checked) =>
+        problemFaces(checked.problems),
+      ),
     "study.run": (_c, call) => runStudy(core, call),
     "results.summary": async (c, call) => looked(core, c.cmd, call, await summary(core), nowhere),
     "results.probe": (c, call) =>

@@ -37,6 +37,8 @@ export interface Deadline<E> {
 export class ProcessFailed extends Data.TaggedError("ProcessFailed")<{
   readonly command: string
   readonly reason: string
+  /** What the process printed to stderr before it failed: empty if it never started. */
+  readonly stderr: string
 }> {}
 
 /**
@@ -51,7 +53,7 @@ export const runProcess = <E>(
   let stdout = ""
   let stderr = ""
   const failed = (error: { readonly message: string }) =>
-    new ProcessFailed({ command: spec.command, reason: error.message })
+    new ProcessFailed({ command: spec.command, reason: error.message, stderr })
   const run = Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const handle = yield* spawner.spawn(

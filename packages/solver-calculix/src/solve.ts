@@ -1,5 +1,10 @@
 import { totalmem } from "node:os"
-import { formatNumber, formatPoint, formatVector } from "@loadpath/contracts"
+import {
+  BEARING_AXIAL_TOLERANCE,
+  formatNumber,
+  formatPoint,
+  formatVector,
+} from "@loadpath/contracts"
 import { type ToolServices, Tools } from "@loadpath/tools"
 import { Effect } from "effect"
 import { compileConstraints, freeRigidMotions, type FreeMotion } from "./constraints.ts"
@@ -69,9 +74,6 @@ export const chooseSolver = (
 }
 
 const badRequest = (message: string, fix: string) => solverError("BadRequest", message, fix)
-
-/** Largest axial share of a bearing force that is dropped rather than refused (0.01%). */
-const BEARING_AXIAL_TOLERANCE = 1e-4
 
 const finiteVec = (v: Vec3) => v.every(Number.isFinite)
 

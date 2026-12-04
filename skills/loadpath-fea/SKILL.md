@@ -35,7 +35,13 @@ invent a load, support or material the user did not give. Ask, or state the assu
    `material.assign`, `support.add`, `load.add` and `study.set` with the user's criteria
    (`targetSafetyFactor`, `maxDisplacement`). Read what every target resolved to. A load that
    comes through a bolt or pin is a `bearing` load on its hole, not a `force`.
-4. `study_check` if unsure, then `study_run`.
+4. Before `study_run`, `study_check` with `expect`: the user's facts typed from their words, not
+   from the setup you built: `{"loads": [{"kind": "force", "value": "1 kN", "direction": "+Y",
+"on": "hole2"}], "held": [{"on": "hole1"}, {"on": "hole3"}], "material": "al-6061-t6",
+"targetSafetyFactor": 2}`. Leave out what they did not say. Each mismatch (wrong hole, sign
+   flipped, N for kN, wrong material, held faces swapped, pressure for force, a missing load) is
+   an error with its fix; fix and check again. Read the setup in words it returns against the
+   request as well.
 
 ## Report
 

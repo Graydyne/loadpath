@@ -202,7 +202,7 @@ const shapeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[]
   ...active(itemsOf(study, "load")).flatMap((l) =>
     l.target === null || l.target.status === "lost" || l.command.kind !== "bearing"
       ? []
-      : Result.match(bearingGeometry(l.target, geometry), {
+      : Result.match(bearingGeometry(l.target, l.command.direction, geometry), {
           onSuccess: () => [],
           onFailure: (e) => [shapeProblem(l.id, l.target, e)],
         }),

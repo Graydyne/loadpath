@@ -21,6 +21,7 @@ import { Result } from "effect"
 import { plural } from "@loadpath/text"
 import {
   authorText,
+  formatChecked,
   formatImported,
   formatProblems,
   formatQuery,
@@ -28,6 +29,7 @@ import {
   formatSnapshot,
 } from "@loadpath/text"
 import {
+  EXPECT_PROPERTY,
   FORMAT_PROPERTY,
   commandArgsSchema,
   objectSchema,
@@ -71,7 +73,7 @@ const geometryImport: ToolDef = {
   name: "geometry_import",
   sends: ["geometry.import"],
   description:
-    "Load a STEP file (.step/.stp) as the study geometry and list what Loadpath found in it: size, holes and bosses with diameters and axes, and the named outermost planar faces (face.top, face.+X, ...). Re-importing a changed file keeps supports and loads by re-matching their faces, and reports anything it could not match. Paths are relative to the study folder or absolute. Linking a live SolidCraft part is not available yet; export STEP from SolidCraft instead.",
+    "Load a STEP file (.step/.stp) as the study geometry and list what Loadpath found in it: size, holes and bosses with diameters and axes, and the named outermost planar faces (face.top, face.+X, ...). Re-importing a changed file keeps supports and loads by re-matching their faces, and reports anything it could not match. Paths are relative to the study folder or absolute. A live SolidCraft link is not available yet; export STEP instead.",
   inputSchema: commandArgsSchema("geometry.import"),
   annotations: annotations("Import geometry", mcpCategory("geometry.import")),
   run: (args, ctx) =>
@@ -208,7 +210,7 @@ const STALE_RESULTS =
 const studyApply: ToolDef = {
   name: "study_apply",
   sends: ["study.apply", ...SETUP_COMMAND_NAMES],
-  description: `Apply setup commands (material, named sets, supports, loads, mesh, criteria, edits) in one all-or-nothing step: if any command fails, the ones already applied are undone and the reply names the failing commands[i], its error and the fix. Each applied command is recorded as yours in the study history. The reply says what each command did (with the faces a target resolved to and new item ids) and the study_check result, so a separate check is not needed. Values need units ("500 N", "5 kg", "2 MPa", "0.5 mm").
+  description: `Apply setup commands (material, named sets, supports, loads, mesh, criteria, edits) in one all-or-nothing step: if any command fails, the ones already applied are undone and the reply names the failing commands[i], its error and the fix. Each applied command is recorded as yours in the study history. The reply says what each command did (the faces a target resolved to, new item ids) and the study_check result; call study_check only to pass expect. Values need units ("500 N", "5 kg", "2 MPa", "0.5 mm").
 Supports: fixed (bolted, clamped or welded faces), pinned (a hole on a pin or bolt that lets it turn), sliding (a face resting on a flat surface). Loads: force (a total force spread over faces), pressure (normal to faces), bearing (a bolt or pin pulling or pushing on a hole: the side of the hole facing the load carries it), remote (a force applied at a point off the part), gravity (the part's own weight).
 Examples:
 ${setupExamples()}
@@ -287,11 +289,14 @@ const studyCheck: ToolDef = {
   name: "study_check",
   sends: ["study.check"],
   description:
-    "Run the pre-solve checks: missing geometry, material, supports or loads, an under-constrained or free part, targets that no longer resolve, suspicious magnitudes (likely unit mistakes), loads on supported faces. Returns each problem with its fix. study_run refuses while any error remains; study_apply already reports this check after every change. Read-only.",
-  inputSchema: objectSchema({ format: FORMAT_PROPERTY }),
+    "Pre-solve checks (missing setup, under-held or free parts, unresolved targets, likely unit slips, loads on held faces) with fixes, then the setup in words. Before study_run, pass the user's facts as expect; each mismatch is an error. Read-only.",
+  // expect is decoded by the command's own schema; its full form is in commands_describe.
+  inputSchema: commandArgsSchema("study.check", {
+    format: FORMAT_PROPERTY,
+    expect: EXPECT_PROPERTY,
+  }),
   annotations: annotations("Check the study", mcpCategory("study.check")),
-  run: (args, ctx) =>
-    single(ctx, args, "study.check", (problems) => text(formatProblems(problems))),
+  run: (args, ctx) => single(ctx, args, "study.check", (checked) => text(formatChecked(checked))),
 }
 
 const trimSnapshot = (snap: StudySnapshot): unknown => ({
@@ -321,7 +326,7 @@ const studySnapshot: ToolDef = {
   name: "study_snapshot",
   sends: [],
   description:
-    "Show the current study as a compact tree: geometry, named sets, material, supports, loads and refinements (with item ids, the faces they resolved to, and who set up each one, human or agent), criteria, mesh, open problems, whether a run is in progress, the last verdict and the recent history. Call it first in a session bridged to the app, and whenever the user may have changed something. Read-only.",
+    "Show the current study as a compact tree: geometry, named sets, material, supports, loads and refinements (with item ids, the faces they resolved to, and who set up each one), criteria, mesh, open problems, whether a run is in progress, the last verdict and the recent history. Call it first in a session bridged to the app, and whenever the user may have changed something. Read-only.",
   inputSchema: objectSchema({ format: FORMAT_PROPERTY }),
   annotations: annotations("Show the study", "read"),
   run: async (args, ctx) => {
@@ -339,7 +344,7 @@ const historyUndo: ToolDef = {
   name: "history_undo",
   sends: ["history.undo", "history.redo"],
   description:
-    'Undo the last study change(s), or redo with redo: true, as one step. "steps" moves that many changes; "to" moves through a history entry id (e.g. "h-4", from study_snapshot), inclusive. It undoes the newest changes whoever made them: in a session bridged to the app they can be the user\'s, so read study_snapshot first. The reply names each change undone and who made it. To fix one wrong value it is usually better to send item.update through study_apply.',
+    'Undo the last study change(s), or redo with redo: true, as one step. History entry ids for "to" are in study_snapshot. It undoes the newest changes whoever made them: in a session bridged to the app they can be the user\'s, so read study_snapshot first. The reply names each change undone and who made it. To fix one wrong value it is usually better to send item.update through study_apply.',
   inputSchema: objectSchema({
     steps: {
       type: "integer",

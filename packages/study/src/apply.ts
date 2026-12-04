@@ -160,7 +160,7 @@ const buildLoad = (
   return Result.flatMap(resolveOn(study, command.target, "add a load"), ({ target, geometry }) => {
     const item: LoadItem = { ...base, kind: "load", command, target }
     return command.kind === "bearing"
-      ? Result.map(bearingGeometry(target, geometry), () => item)
+      ? Result.map(bearingGeometry(target, command.direction, geometry), () => item)
       : Result.succeed(item)
   })
 }

@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { AnalysisInputSchema, CRITERION_FIELDS, CRITERION_KEYS } from "../analysis"
 import { commandText } from "../fix"
 import { ItemIdSchema } from "../geometry"
+import { ExpectationsSchema } from "../intent"
 import { OptionalName } from "./shared"
 
 /*
@@ -72,7 +73,14 @@ export const ItemSuppressSchema = Schema.Struct({
   }),
 })
 
-export const StudyCheckSchema = Schema.Struct({ cmd: Schema.Literal("study.check") })
+/**
+ * The pre-solve checks and the setup in words. With `expect`, the request's facts, each one the
+ * setup does not match is a problem too.
+ */
+export const StudyCheckSchema = Schema.Struct({
+  cmd: Schema.Literal("study.check"),
+  expect: Schema.optionalKey(ExpectationsSchema),
+})
 
 export const StudyRunSchema = Schema.Struct({ cmd: Schema.Literal("study.run") })
 
@@ -176,6 +184,7 @@ export type StudySet = typeof StudySetSchema.Type
 export type ItemUpdate = typeof ItemUpdateSchema.Type
 export type ItemRemove = typeof ItemRemoveSchema.Type
 export type ItemSuppress = typeof ItemSuppressSchema.Type
+export type StudyCheck = typeof StudyCheckSchema.Type
 export type StudySweep = typeof StudySweepSchema.Type
 export type StudySave = typeof StudySaveSchema.Type
 export type StudyOpen = typeof StudyOpenSchema.Type

@@ -391,11 +391,30 @@ const SESSION_SOURCES = {
   },
   "study.check": {
     summary:
-      "Run pre-solve checks (missing material, supports or loads, under-constrained or free bodies, unresolved selections, suspicious magnitudes) and return problems with fixes.",
+      "Run pre-solve checks (missing material, supports or loads, under-constrained or free bodies, unresolved selections, suspicious magnitudes) and return problems with fixes and the setup in words; with expect, the request's facts, also every way the setup differs from them.",
     doing: "checking the study",
     access: "look",
     schema: StudyCheckSchema,
-    examples: [{ cmd: "study.check" }],
+    examples: [
+      { cmd: "study.check" },
+      {
+        cmd: "study.check",
+        expect: {
+          loads: [{ kind: "force", value: "1 kN", direction: "+Y", on: "hole2" }],
+          held: [{ on: "hole1" }, { on: "hole3" }],
+          material: "al-6061-t6",
+          targetSafetyFactor: 2,
+        },
+      },
+      {
+        cmd: "study.check",
+        expect: {
+          loads: [{ kind: "pressure", value: "50 psi", on: "face.top" }],
+          held: [{ on: { query: { kind: "hole", normal: "+Z" } }, kind: "fixed" }],
+          maxDisplacement: "0.5 mm",
+        },
+      },
+    ],
   },
   "study.run": {
     summary:

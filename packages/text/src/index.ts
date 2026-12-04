@@ -4,6 +4,7 @@
  */
 export {
   authorText,
+  formatChecked,
   formatError,
   formatImported,
   formatProblems,
@@ -29,5 +30,6 @@ export {
   changeText,
 } from "./change.ts"
 export { axisName, direction, magnitude, plural } from "./numbers.ts"
+export { criteriaPhrases } from "./analysis-text.ts"
 export { formatSelectionShown, formatViewFocused, formatViewSet } from "./view.ts"
 export { type FeatureHandle, withHandles } from "./handles.ts"

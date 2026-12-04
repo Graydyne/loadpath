@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import {
   GeometryIndexSchema,
   LOADPATH_ERROR_CODES,
+  PROBLEM_CODES,
   LoadpathErrorReplySchema,
   ResultSummarySchema,
   SessionEventSchema,
@@ -212,5 +213,12 @@ describe("LOADPATH_ERROR_CODES", () => {
       .flatMap((m) => [...(m[1] ?? "").matchAll(/`([A-Za-z]+)`/g)].map((c) => c[1]))
       .toSorted()
     expect(documented).toEqual([...LOADPATH_ERROR_CODES].toSorted())
+  })
+
+  it("lists every pre-solve problem code in docs/ARCHITECTURE.md, code for code", () => {
+    const doc = readFileSync(join(import.meta.dirname, "../../../docs/ARCHITECTURE.md"), "utf8")
+    const section = doc.slice(doc.indexOf("## Pre-solve checks"), doc.indexOf("## Adapters"))
+    const documented = [...section.matchAll(/^\| `([A-Za-z]+)` +\|/gm)].map((m) => m[1]).toSorted()
+    expect(documented).toEqual([...PROBLEM_CODES].toSorted())
   })
 })

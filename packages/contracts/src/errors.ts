@@ -71,6 +71,14 @@ export class TargetNotCylindrical extends Schema.TaggedError<TargetNotCylindrica
   "TargetNotCylindrical",
   ErrorFields,
 ) {}
+export class BearingAlongAxis extends Schema.TaggedError<BearingAlongAxis>()(
+  "BearingAlongAxis",
+  ErrorFields,
+) {}
+export class BearingFacesMissLoad extends Schema.TaggedError<BearingFacesMissLoad>()(
+  "BearingFacesMissLoad",
+  ErrorFields,
+) {}
 export class NothingToUndo extends Schema.TaggedError<NothingToUndo>()(
   "NothingToUndo",
   ErrorFields,
@@ -243,6 +251,8 @@ export const LOADPATH_ERRORS = {
   SelectionNotFound,
   SelectionInUse,
   TargetNotCylindrical,
+  BearingAlongAxis,
+  BearingFacesMissLoad,
   NothingToUndo,
   NothingToRedo,
   StudyFileInvalid,
@@ -341,6 +351,8 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   SelectionNotFound: "after-fix",
   SelectionInUse: "after-fix",
   TargetNotCylindrical: "after-fix",
+  BearingAlongAxis: "after-fix",
+  BearingFacesMissLoad: "after-fix",
   NothingToUndo: "never",
   NothingToRedo: "never",
   StudyFileInvalid: "after-fix",

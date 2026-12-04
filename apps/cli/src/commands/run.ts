@@ -20,7 +20,7 @@ import {
 import {
   formatImported,
   formatProbe,
-  formatProblems,
+  formatChecked,
   formatQuery,
   formatSummary,
   formatSelectionShown,
@@ -140,7 +140,7 @@ const STEP_LINES: {
   "item.remove": change,
   "item.suppress": change,
   "study.apply": (value) => value.applied.map((step) => step.change).join("; "),
-  "study.check": formatProblems,
+  "study.check": formatChecked,
   "study.save": wrote,
   "report.export": wrote,
   "geometry.query": (value, { command }) => formatQuery(value, command.target === undefined),

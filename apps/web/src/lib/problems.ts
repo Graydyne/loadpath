@@ -76,10 +76,28 @@ export function problemText(p: Problem, snap: Labelled): string {
       return `${first ?? "A Roller/Slider"} holds curved faces; it needs flat ones.`
     case "TargetNotCylindrical":
       return `${first ?? "An item"} needs cylindrical faces such as holes.`
+    case "BearingAlongAxis":
+      return `${first ?? "A bearing load"} points along its hole; it must push across it.`
+    case "BearingFacesMissLoad":
+      return `${first ?? "A bearing load"} points away from the faces it presses on. Select the whole hole.`
     case "LoadOnSupportedFace": {
       const support = labelOf(snap, p.items?.[1])
       return `${first ?? "A load"} acts on faces ${support ?? "a fixture"} holds, so it stresses nothing.`
     }
+    // A setup that differs from the request an agent checked it against: the study's sentence
+    // already names places in words and items by their labels, never a command.
+    case "LoadMissing":
+    case "LoadUnexpected":
+    case "LoadKindMismatch":
+    case "LoadValueMismatch":
+    case "LoadDirectionMismatch":
+    case "LoadPlaceMismatch":
+    case "SupportMissing":
+    case "SupportUnexpected":
+    case "SupportKindMismatch":
+    case "MaterialMismatch":
+    case "CriterionMismatch":
+      return p.message
   }
 }
 
@@ -103,6 +121,19 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   LoadOnSupportedFace: null,
   SlidingNeedsPlane: null,
   TargetNotCylindrical: null,
+  BearingAlongAxis: null,
+  BearingFacesMissLoad: null,
+  LoadMissing: "loads",
+  LoadUnexpected: null,
+  LoadKindMismatch: null,
+  LoadValueMismatch: null,
+  LoadDirectionMismatch: null,
+  LoadPlaceMismatch: null,
+  SupportMissing: "fixtures",
+  SupportUnexpected: null,
+  SupportKindMismatch: null,
+  MaterialMismatch: "part",
+  CriterionMismatch: null,
 }
 
 /** The warning a tree row shows for the study's problems, in problemText's words; null if none. */

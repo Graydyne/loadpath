@@ -299,7 +299,7 @@ describe("agent parity with the app on the L-bracket", () => {
   })
 
   it("suggests the Fixtures and External Loads Advisors' targets in study_check", () => {
-    const list = (firstCheck as { result: unknown[] }).result
+    const list = (firstCheck as { problems: unknown[] }).problems
     const suggested = (code: string) =>
       (list as { code: string; suggestTargets?: string[] }[]).find((p) => p.code === code)
         ?.suggestTargets

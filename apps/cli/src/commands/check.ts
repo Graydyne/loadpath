@@ -1,5 +1,5 @@
 import type { Host } from "@loadpath/tools"
-import { formatProblems } from "@loadpath/text"
+import { formatChecked } from "@loadpath/text"
 import { Result } from "effect"
 import { EXIT, defaultAuthor, report, start, toolFailure, usage } from "../cli.ts"
 import { openStudy } from "../study.ts"
@@ -8,7 +8,8 @@ export const CHECK_HELP = `Usage: loadpath check <study.loadpath.json> [--json |
 
 Open a study, re-match its geometry and run the pre-solve checks (missing material, supports or
 loads, under-constrained parts, unresolved targets, suspicious magnitudes). Prints each problem
-with its fix. Exit code 1 when any error is found, 0 when the study is ready to run.`
+with its fix, then the setup in words. Exit code 1 when any error is found, 0 when the study is
+ready to run. To compare the setup with a request, send study.check with "expect" in a script.`
 
 export const check = async (argv: readonly string[], host: Host): Promise<number> => {
   const started = start(argv, {}, "check", CHECK_HELP)
@@ -27,9 +28,9 @@ export const check = async (argv: readonly string[], host: Host): Promise<number
   out.nameFrom(() => study.success.session.snapshot())
   const checked = await study.success.client.run({ cmd: "study.check" })
   if (Result.isFailure(checked)) return report(out, toolFailure(checked.failure))
-  const problems = checked.success
+  const { problems, intent } = checked.success
   const errors = problems.filter((p) => p.severity === "error").length
-  out.text(formatProblems(problems))
-  out.result({ ok: errors === 0, problems })
+  out.text(formatChecked(checked.success))
+  out.result({ ok: errors === 0, problems, intent })
   return errors === 0 ? EXIT.ok : EXIT.failed
 }

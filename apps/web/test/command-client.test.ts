@@ -11,7 +11,9 @@ describe("the web app's CommandClient", () => {
   it("answers each command's own value type, as a plain Promise", async () => {
     const client = commandsOf(new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 }), you)
     const checked = await client.run({ cmd: "study.check" })
-    expect(Result.isSuccess(checked) && checked.success.map((p) => p.code)).toContain("NoGeometry")
+    expect(Result.isSuccess(checked) && checked.success.problems.map((p) => p.code)).toContain(
+      "NoGeometry",
+    )
     const types = () =>
       expectTypeOf(client.run({ cmd: "results.summary" })).resolves.toEqualTypeOf<
         Result.Result<ResultSummary, LoadpathError>

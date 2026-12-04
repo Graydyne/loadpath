@@ -15,8 +15,13 @@ Loadpath meshes, solves with CalculiX and returns a verdict with a quality block
 3. `study_apply` with the whole setup in one call. Name the faces you will reuse first
    (`selection.name`), then target the name. The reply shows what every target resolved to: check
    that the faces are the ones the user described before running.
-4. `study_run`. Read the verdict line, then every quality check that is not `pass`.
-5. Report: verdict, the key numbers with units, the quality status and what any warning means.
+4. `study_check` with `expect`: the user's facts, typed from their words before you read the
+   setup back (each load's kind, value with unit, direction and faces; the held faces; material;
+   target). Leave out what they did not say. Every mismatch is an error naming what was asked
+   and what is set, usually with the one command that fixes it; fix them, check again. Read the
+   setup in words it returns against the request too.
+5. `study_run`. Read the verdict line, then every quality check that is not `pass`.
+6. Report: verdict, the key numbers with units, the quality status and what any warning means.
    Optionally `results_render` and `report_export`.
 
 ## Targets (selectors)
@@ -110,6 +115,13 @@ study_apply {"commands": [
   {"cmd": "study.set", "targetSafetyFactor": 2, "name": "Bracket static"}
 ]}
 // reply: set holes.mount = hole1, hole3; support-1 on hole1, hole3; load-1 on face.top; Check: no problems.
+study_check {"expect": {
+  "loads": [{"kind": "force", "value": "500 N", "direction": "-Z", "on": "face.top"}],
+  "held": [{"on": "hole1"}, {"on": "hole3"}], "material": "al-6061-t6", "targetSafetyFactor": 2
+}}
+// reply: Check: no problems. The setup models: "Held fixed at the left hole in the base (hole1)
+// and the right hole in the base (hole3)", "Loaded by a 500 N force along −Z (down) on the top
+// of the wall", ... Had the load gone on hole1, LoadPlaceMismatch would say so and give the fix.
 study_run {}
 ```
 
