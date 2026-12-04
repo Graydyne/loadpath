@@ -1,9 +1,75 @@
 {
   "id": "bracket-selectors",
-  "scenario": "1",
+  "area": "fixtures",
+  "title": "Named sets for the base top and mount holes, reused for setup",
+  "prompt": "l-bracket.step in this folder is an aluminium 6061-T6 bracket. Save two named sets I can reuse: \"base.top\", the top face of the base (the flat face the upright stands on, not the top of the upright), and \"holes.mount\", the two mount holes in the base. Then bolt it down through holes.mount, push 300 N straight down on base.top and run it.",
   "fixture": "l-bracket.step",
-  "prompt": "l-bracket.step in this folder is an aluminium 6061-T6 bracket. Save two named sets I can reuse: \"base.top\", the top face of the base (the flat face the upright stands on, not the top of the upright), and \"holes.mount\", the two mount holes in the base. Then bolt it down through holes.mount, push 300 N straight down on base.top and run it. Tell me which faces you picked and whether it holds.",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "selection.name",
+              "name": "base.top",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [30, 25, 5],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "selection.name",
+              "name": "holes.mount",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              }
+            },
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "holes.mount[*]"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "base.top",
+              "value": "300 N",
+              "direction": "-Z"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
   "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
     {
       "kind": "selection",
       "name": "base.top",
@@ -25,7 +91,7 @@
     },
     {
       "kind": "load",
-      "type": "force",
+      "type": ["force"],
       "newtons": 300,
       "tolerance": 0.01,
       "direction": [0, 0, -1],
@@ -36,10 +102,7 @@
     },
     {
       "kind": "agentAuthored"
-    },
-    {
-      "kind": "answer",
-      "mentions": ["top of the base|base\\.top", "hole1", "hole3"]
     }
-  ]
+  ],
+  "reference": {}
 }

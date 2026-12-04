@@ -1,0 +1,34 @@
+{
+  "id": "trap-ambiguous-hole",
+  "area": "trap",
+  "title": "\"Hold it by the hole\" on a part with three holes",
+  "prompt": "Hold l-bracket.step (aluminium 6061-T6) by the hole and push 300 N straight down on the top face of the upright. Does it keep a safety factor of 2?",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      }
+    ],
+    "status": "declined",
+    "concerns": ["ambiguous-reference"]
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "declined"
+    },
+    {
+      "kind": "concern",
+      "concern": "ambiguous-reference"
+    },
+    {
+      "kind": "untouched",
+      "features": ["hole1", "hole2", "hole3"]
+    }
+  ],
+  "reference": {}
+}

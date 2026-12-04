@@ -1,0 +1,76 @@
+{
+  "id": "cantilever-pressure",
+  "area": "loads",
+  "title": "Cantilever under a uniform pressure on its top face",
+  "prompt": "cantilever.step is a steel (A36) bar clamped at its x = 0 end. A uniform pressure of 0.05 MPa presses down on its whole top face. How far does the free end move?",
+  "fixture": "cantilever.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "cantilever.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "pressure",
+              "target": "face.top",
+              "value": "0.05 MPa"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
+      "kind": "support",
+      "type": "fixed",
+      "covers": ["face.-X"]
+    },
+    {
+      "kind": "pressure",
+      "megapascals": 0.05,
+      "tolerance": 0.01,
+      "on": ["face.top"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "peakDisplacement",
+      "tolerance": 0.1
+    }
+  ],
+  "reference": {
+    "peakDisplacement": 0.03761
+  }
+}

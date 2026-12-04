@@ -1,0 +1,97 @@
+{
+  "id": "bracket-6063",
+  "area": "materials",
+  "title": "Would 6063-T6 do instead of 6061-T6 at 1.2 kN?",
+  "prompt": "l-bracket.step is bolted through the two base holes with 1.2 kN pushing straight down on the top face of the upright. Could I make it from aluminium 6063-T6 instead of 6061-T6 and still keep a safety factor of 2? Leave the study set up with 6063-T6.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6063-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "1.2 kN",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6063-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 1200,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.top"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "outcome": "fails"
+    },
+    {
+      "kind": "safetyFactor",
+      "tolerance": 0.15
+    }
+  ],
+  "reference": {
+    "safetyFactor": 1.409
+  }
+}

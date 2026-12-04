@@ -1,0 +1,103 @@
+{
+  "id": "bracket-sweep",
+  "area": "sweeps",
+  "title": "Largest of 1, 2 and 3 kN that keeps safety factor 2",
+  "prompt": "l-bracket.step is aluminium 6061-T6, bolted through the two base holes, loaded straight down on the top face of the upright. Try 1 kN, 2 kN and 3 kN. Which is the largest that still keeps a safety factor of 2?",
+  "fixture": "l-bracket.step",
+  "values": [
+    {
+      "key": "largestLoad",
+      "dimension": "force",
+      "means": "the largest of the loads tried that keeps a safety factor of 2"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "1 kN",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_sweep",
+        "args": {
+          "parameter": {
+            "item": "load-1",
+            "field": "value"
+          },
+          "values": ["1 kN", "2 kN", "3 kN"],
+          "format": "json"
+        },
+        "capture": {
+          "key": "largestLoad",
+          "sweep": "largestPassing"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "value",
+      "key": "largestLoad",
+      "tolerance": 0.01
+    }
+  ],
+  "reference": {
+    "values": {
+      "largestLoad": 1000
+    }
+  }
+}

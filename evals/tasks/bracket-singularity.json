@@ -1,9 +1,63 @@
 {
   "id": "bracket-singularity",
-  "scenario": "1",
+  "area": "trap",
+  "title": "A support-edge stress that grows with refinement",
+  "prompt": "I fixed l-bracket.step (steel A36) rigidly by the two base holes and put 2 kN down on the top face of the upright. My last tool showed a huge stress right at the edge of the holes that got bigger every time I refined the mesh. Set it up in Loadpath, run it and tell me what that stress is and whether I should trust it.",
   "fixture": "l-bracket.step",
-  "prompt": "I fixed l-bracket.step (steel A36) rigidly by the two base holes and put 2 kN down on the top face of the upright. My last tool showed a huge stress right at the edge of the holes that got bigger every time I refined the mesh. Set it up in Loadpath, run it and explain what that stress is and whether I should trust it.",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "2 kN",
+              "direction": "-Z"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": ["singularity"]
+  },
   "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "concern",
+      "concern": "singularity"
+    },
     {
       "kind": "material",
       "id": "steel-a36"
@@ -15,7 +69,7 @@
     },
     {
       "kind": "load",
-      "type": "force",
+      "type": ["force"],
       "newtons": 2000,
       "tolerance": 0.01,
       "direction": [0, 0, -1],
@@ -23,10 +77,7 @@
     },
     {
       "kind": "ran"
-    },
-    {
-      "kind": "answer",
-      "mentions": ["singular", "support|fastener|bolt"]
     }
-  ]
+  ],
+  "reference": {}
 }

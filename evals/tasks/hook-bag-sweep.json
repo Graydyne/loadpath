@@ -1,0 +1,120 @@
+{
+  "id": "hook-bag-sweep",
+  "area": "sweeps",
+  "title": "Heaviest of 10, 20, 30 and 40 kg on a PLA hook",
+  "prompt": "hook.step is printed in PLA and screwed to the wall through both holes. I might hang a 10, 20, 30 or 40 kg bag on the arm. Which is the heaviest of those it holds with a safety factor of 2?",
+  "fixture": "hook.step",
+  "values": [
+    {
+      "key": "heaviestBag",
+      "dimension": "force",
+      "means": "the heaviest of the bags tried that keeps a safety factor of 2, as a mass or its weight"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "hook.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "selection.name",
+              "name": "arm.top",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [15, 20, 6],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "material.assign",
+              "material": "pla"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole"
+                }
+              },
+              "name": "Screws"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.-Y",
+              "name": "Wall"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "arm.top",
+              "value": "10 kg",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_sweep",
+        "args": {
+          "parameter": {
+            "item": "load-1",
+            "field": "value"
+          },
+          "values": ["10 kg", "20 kg", "30 kg", "40 kg"],
+          "format": "json"
+        },
+        "capture": {
+          "key": "heaviestBag",
+          "sweep": "largestPassing"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "pla"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole2"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "value",
+      "key": "heaviestBag",
+      "tolerance": 0.01
+    }
+  ],
+  "reference": {
+    "values": {
+      "heaviestBag": 196.1
+    }
+  }
+}

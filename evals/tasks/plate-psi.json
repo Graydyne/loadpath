@@ -1,0 +1,75 @@
+{
+  "id": "plate-psi",
+  "area": "units",
+  "title": "End pressure given in psi",
+  "prompt": "plate-with-hole.step is a 5 mm aluminium 6061-T6 plate with a central hole. Hold the x = -100 end. The x = +100 end face is pushed by a uniform 1500 psi pressure. What is the peak stress, and is there a safety factor of 2?",
+  "fixture": "plate-with-hole.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "plate-with-hole.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "pressure",
+              "target": "face.+X",
+              "value": "1500 psi"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "pressure",
+      "megapascals": 10.342,
+      "tolerance": 0.01,
+      "on": ["face.+X"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "peakStress",
+      "tolerance": 0.15
+    }
+  ],
+  "reference": {
+    "peakStress": 33.06
+  }
+}

@@ -1,9 +1,63 @@
 {
   "id": "bracket-bolt-pull",
-  "scenario": "1",
-  "fixture": "l-bracket.step",
+  "area": "loads",
+  "title": "A bolt through the upright pulls 1 kN along +Y",
   "prompt": "Check l-bracket.step (aluminium 6061-T6). Its base is bolted down through the two base holes. A bolt through the hole in the upright pulls 1 kN horizontally, away from the base (along +Y). Does it keep a safety factor of 2?",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.-Y",
+              "value": "1 kN",
+              "direction": "+Y"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
   "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
     {
       "kind": "material",
       "id": "al-6061-t6"
@@ -29,11 +83,15 @@
       "kind": "ran"
     },
     {
-      "kind": "quotesQuality"
+      "kind": "verdict",
+      "outcome": "holds"
     },
     {
-      "kind": "answer",
-      "mentions": ["safety factor"]
+      "kind": "safetyFactor",
+      "tolerance": 0.2
     }
-  ]
+  ],
+  "reference": {
+    "safetyFactor": 3.116
+  }
 }

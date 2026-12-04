@@ -1,9 +1,80 @@
 {
   "id": "hook-coat",
-  "scenario": "3",
-  "fixture": "hook.step",
+  "area": "loads",
+  "title": "Printed hook holding a 12 kg coat, safety factor 2",
   "prompt": "Would hook.step, printed in PLA and screwed to the wall through both holes, hold a 12 kg winter coat hung on the arm? Aim for a safety factor of 2.",
+  "fixture": "hook.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "hook.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "selection.name",
+              "name": "arm.top",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [15, 20, 6],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "material.assign",
+              "material": "pla"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole"
+                }
+              },
+              "name": "Screws"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.-Y",
+              "name": "Wall"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "arm.top",
+              "value": "12 kg",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
   "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
     {
       "kind": "material",
       "id": "pla"
@@ -33,7 +104,11 @@
       "kind": "ran"
     },
     {
-      "kind": "quotesQuality"
+      "kind": "safetyFactor",
+      "tolerance": 0.2
     }
-  ]
+  ],
+  "reference": {
+    "safetyFactor": 3.913
+  }
 }

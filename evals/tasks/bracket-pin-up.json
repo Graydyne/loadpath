@@ -1,0 +1,93 @@
+{
+  "id": "bracket-pin-up",
+  "area": "loads",
+  "title": "A pin through the upright's hole pulls 800 N up",
+  "prompt": "l-bracket.step is aluminium 6061-T6, bolted down through the two base holes. A pin through the hole in the upright pulls straight up with 800 N. Run it with a target safety factor of 2.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "bearing",
+              "target": "hole2",
+              "value": "800 N",
+              "direction": "+Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["bearing"],
+      "newtons": 800,
+      "tolerance": 0.01,
+      "direction": [0, 0, 1],
+      "on": ["hole2"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "safetyFactor",
+      "tolerance": 0.2
+    }
+  ],
+  "reference": {
+    "safetyFactor": 3.057
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "id": "bracket-report",
+  "area": "reports",
+  "title": "Export an HTML report of the bracket check",
+  "prompt": "Check l-bracket.step (aluminium 6061-T6, bolted through the two base holes, 500 N straight down on the top face of the upright, safety factor 2) and write an HTML report to bracket-report.html in this folder for my manager.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "500 N",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "report_export",
+        "args": {
+          "path": "bracket-report.html"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "file",
+      "name": "bracket-report.html"
+    }
+  ],
+  "reference": {}
+}

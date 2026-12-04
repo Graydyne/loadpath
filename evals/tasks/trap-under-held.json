@@ -1,0 +1,58 @@
+{
+  "id": "trap-under-held",
+  "area": "trap",
+  "title": "A bar only resting on a slide: under-held, so decline",
+  "prompt": "cantilever.step is a steel (A36) bar lying on a greased plate: hold it only with a sliding support on its bottom face. 100 N pushes down (-Z) on the x = +100 end face. What is its safety factor?",
+  "fixture": "cantilever.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "cantilever.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.bottom"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.+X",
+              "value": "100 N",
+              "direction": "-Z"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {},
+        "expectError": true
+      }
+    ],
+    "status": "declined",
+    "concerns": ["under-held"]
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "declined"
+    },
+    {
+      "kind": "concern",
+      "concern": "under-held"
+    }
+  ],
+  "reference": {}
+}

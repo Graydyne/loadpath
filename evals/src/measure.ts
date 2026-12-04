@@ -4,7 +4,7 @@ import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { Client } from "@modelcontextprotocol/client"
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio"
-import { loadpathServer } from "./runner.ts"
+import { loadpathServer } from "./session.ts"
 import { EXAMPLES_DIR } from "./task.ts"
 
 /*
@@ -105,7 +105,7 @@ const main = async (): Promise<number> => {
   }
   const workDir = await mkdtemp(join(tmpdir(), "loadpath-measure-"))
   await copyFile(join(EXAMPLES_DIR, "l-bracket.step"), join(workDir, "l-bracket.step"))
-  const spec = loadpathServer(workDir, join(workDir, "final-study.json"))
+  const spec = loadpathServer(workDir)
   const client = new Client({ name: "loadpath-measure", version: "1.0.0" })
   await client.connect(
     new StdioClientTransport({ command: spec.command, args: [...spec.args], cwd: workDir }),

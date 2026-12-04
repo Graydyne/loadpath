@@ -1,0 +1,95 @@
+{
+  "id": "plate-probe-hole",
+  "area": "probes",
+  "title": "Stress at the top of the hole in a plate under tension",
+  "prompt": "plate-with-hole.step is a 5 mm aluminium 6061-T6 plate. Hold the x = -100 end and pull the x = +100 end with 10 kN along +X. What is the von Mises stress at the point (0, 10, 5) mm, on the edge of the hole?",
+  "fixture": "plate-with-hole.step",
+  "values": [
+    {
+      "key": "stressAtPoint",
+      "dimension": "pressure",
+      "means": "von Mises stress at (0, 10, 5) mm"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "plate-with-hole.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.+X",
+              "value": "10 kN",
+              "direction": "+X"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "results_probe",
+        "args": {
+          "at": [0, 10, 5],
+          "format": "json"
+        },
+        "capture": {
+          "key": "stressAtPoint",
+          "path": "probe.vonMises"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 10000,
+      "tolerance": 0.01,
+      "direction": [1, 0, 0],
+      "on": ["face.+X"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "value",
+      "key": "stressAtPoint",
+      "tolerance": 0.15
+    }
+  ],
+  "reference": {
+    "values": {
+      "stressAtPoint": 61.7
+    }
+  }
+}

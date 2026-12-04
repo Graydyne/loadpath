@@ -1,0 +1,90 @@
+{
+  "id": "bracket-save",
+  "area": "reports",
+  "title": "Save the bracket study to a file",
+  "prompt": "Set up l-bracket.step as aluminium 6061-T6, bolted through the two base holes, with 500 N straight down on the top face of the upright and a target safety factor of 2. Save the study as bracket.loadpath.json in this folder so I can open it later. No need to run it.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "500 N",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_save",
+        "args": {
+          "path": "bracket.loadpath.json"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 500,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.top"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "file",
+      "name": "bracket.loadpath.json"
+    }
+  ],
+  "reference": {}
+}

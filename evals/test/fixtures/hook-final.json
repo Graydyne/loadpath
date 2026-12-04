@@ -1,5 +1,8 @@
 {
-  "version": 18,
+  "session": "10g03rgnvq7-jqknaeb85j",
+  "version": 14,
+  "revision": 3,
+  "savedRevision": 1,
   "name": null,
   "file": null,
   "geometry": {
@@ -148,20 +151,31 @@
         "centroid": [14.999999999999998, 5.504740960773772, 27.56218614594304]
       }
     ],
+    "importReport": {
+      "closed": true,
+      "repairs": [],
+      "issues": [],
+      "counts": {},
+      "limits": {
+        "tinyEdge": 0.019525624272990608,
+        "sliverWidth": 0.019525624272990608,
+        "gap": 0.007810249709196243
+      }
+    },
     "tessellation": null
   },
   "selections": [
     {
-      "name": "holes.screws",
+      "name": "arm.top",
+      "createdBy": {
+        "kind": "agent",
+        "name": "Scripted solution"
+      },
       "status": "ok",
       "members": [
         {
-          "label": "hole1",
-          "faces": ["f13"]
-        },
-        {
-          "label": "hole2",
-          "faces": ["f14"]
+          "label": "f5",
+          "faces": ["f5"]
         }
       ]
     }
@@ -169,30 +183,61 @@
   "material": {
     "id": "pla",
     "name": "PLA (FDM printed)",
-    "E": 3500,
-    "nu": 0.36,
+    "E": 3980,
+    "nu": 0.34,
     "density": 1.24e-9,
-    "yield": 50,
-    "printed": true
+    "yield": 45.2,
+    "printed": true,
+    "createdBy": {
+      "kind": "agent",
+      "name": "Scripted solution"
+    }
   },
   "items": [
     {
       "id": "support-1",
       "kind": "support",
       "type": "fixed",
-      "name": null,
-      "sentence": "Fixed support on holes.screws[*] (hole1, hole2)",
+      "name": "Screws",
+      "label": "Screws",
+      "sentence": "Fixed support on holes (hole1, hole2) “Screws”",
       "suppressed": false,
       "createdBy": {
         "kind": "agent",
-        "name": "Claude Code"
+        "name": "Scripted solution"
       },
       "faces": ["f13", "f14"],
       "status": "ok",
       "command": {
         "cmd": "support.add",
         "kind": "fixed",
-        "target": "holes.screws[*]"
+        "target": {
+          "query": {
+            "kind": "hole"
+          }
+        },
+        "name": "Screws"
+      }
+    },
+    {
+      "id": "support-2",
+      "kind": "support",
+      "type": "sliding",
+      "name": "Wall",
+      "label": "Wall",
+      "sentence": "Sliding support on face.-Y “Wall”",
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Scripted solution"
+      },
+      "faces": ["f10"],
+      "status": "ok",
+      "command": {
+        "cmd": "support.add",
+        "kind": "sliding",
+        "target": "face.-Y",
+        "name": "Wall"
       }
     },
     {
@@ -200,21 +245,20 @@
       "kind": "load",
       "type": "force",
       "name": null,
-      "sentence": "Force 5 kg (49.03 N) on f5, −Z",
+      "label": "Force-1",
+      "sentence": "Force 12 kg (117.7 N) on arm.top, −Z",
       "suppressed": false,
       "createdBy": {
         "kind": "agent",
-        "name": "Claude Code"
+        "name": "Scripted solution"
       },
       "faces": ["f5"],
       "status": "ok",
       "command": {
         "cmd": "load.add",
         "kind": "force",
-        "target": {
-          "faces": ["f5"]
-        },
-        "value": "5 kg",
+        "target": "arm.top",
+        "value": "12 kg",
         "direction": "-Z"
       }
     }
@@ -234,12 +278,13 @@
   "history": [
     {
       "id": "h-1",
-      "at": "2026-12-03T04:15:12.849Z",
+      "at": "2026-12-04T07:11:28.983Z",
       "author": {
         "kind": "agent",
-        "name": "Claude Code"
+        "name": "Scripted solution"
       },
-      "sentence": "Claude Code (agent): Imported geometry hook.step",
+      "change": "Imported geometry hook.step",
+      "sentence": "Scripted solution (agent): Imported geometry hook.step",
       "cmd": {
         "cmd": "geometry.import",
         "path": "hook.step"
@@ -247,30 +292,35 @@
     },
     {
       "id": "h-2",
-      "at": "2026-12-03T04:15:12.852Z",
+      "at": "2026-12-04T07:11:28.991Z",
       "author": {
         "kind": "agent",
-        "name": "Claude Code"
+        "name": "Scripted solution"
       },
-      "sentence": "Claude Code (agent): Named holes as \"holes.screws\"",
+      "change": "Named planes facing +Z near (15, 20, 6) first 1 as \"arm.top\"",
+      "sentence": "Scripted solution (agent): Named planes facing +Z near (15, 20, 6) first 1 as \"arm.top\"",
       "cmd": {
         "cmd": "selection.name",
-        "name": "holes.screws",
+        "name": "arm.top",
         "target": {
           "query": {
-            "kind": "hole"
+            "kind": "plane",
+            "normal": "+Z",
+            "near": [15, 20, 6],
+            "count": 1
           }
         }
       }
     },
     {
       "id": "h-3",
-      "at": "2026-12-03T04:15:12.853Z",
+      "at": "2026-12-04T07:11:28.991Z",
       "author": {
         "kind": "agent",
-        "name": "Claude Code"
+        "name": "Scripted solution"
       },
-      "sentence": "Claude Code (agent): Set material pla",
+      "change": "Set material PLA (FDM printed)",
+      "sentence": "Scripted solution (agent): Set material PLA (FDM printed)",
       "cmd": {
         "cmd": "material.assign",
         "material": "pla"
@@ -278,44 +328,66 @@
     },
     {
       "id": "h-4",
-      "at": "2026-12-03T04:15:12.853Z",
+      "at": "2026-12-04T07:11:28.991Z",
       "author": {
         "kind": "agent",
-        "name": "Claude Code"
+        "name": "Scripted solution"
       },
-      "sentence": "Claude Code (agent): Added fixed support on holes.screws[*]",
+      "change": "Added Screws: fixed support on holes (hole1, hole2)",
+      "sentence": "Scripted solution (agent): Added Screws: fixed support on holes (hole1, hole2)",
       "cmd": {
         "cmd": "support.add",
         "kind": "fixed",
-        "target": "holes.screws[*]"
+        "target": {
+          "query": {
+            "kind": "hole"
+          }
+        },
+        "name": "Screws"
       }
     },
     {
       "id": "h-5",
-      "at": "2026-12-03T04:15:12.854Z",
+      "at": "2026-12-04T07:11:28.991Z",
       "author": {
         "kind": "agent",
-        "name": "Claude Code"
+        "name": "Scripted solution"
       },
-      "sentence": "Claude Code (agent): Added force 5 kg on f5",
+      "change": "Added Wall: sliding support on face.-Y",
+      "sentence": "Scripted solution (agent): Added Wall: sliding support on face.-Y",
       "cmd": {
-        "cmd": "load.add",
-        "kind": "force",
-        "target": {
-          "faces": ["f5"]
-        },
-        "value": "5 kg",
-        "direction": "-Z"
+        "cmd": "support.add",
+        "kind": "sliding",
+        "target": "face.-Y",
+        "name": "Wall"
       }
     },
     {
       "id": "h-6",
-      "at": "2026-12-03T04:15:12.854Z",
+      "at": "2026-12-04T07:11:28.991Z",
       "author": {
         "kind": "agent",
-        "name": "Claude Code"
+        "name": "Scripted solution"
       },
-      "sentence": "Claude Code (agent): Set target safety factor 2",
+      "change": "Added Force-1: force 12 kg (117.7 N) on arm.top, −Z",
+      "sentence": "Scripted solution (agent): Added Force-1: force 12 kg (117.7 N) on arm.top, −Z",
+      "cmd": {
+        "cmd": "load.add",
+        "kind": "force",
+        "target": "arm.top",
+        "value": "12 kg",
+        "direction": "-Z"
+      }
+    },
+    {
+      "id": "h-7",
+      "at": "2026-12-04T07:11:28.991Z",
+      "author": {
+        "kind": "agent",
+        "name": "Scripted solution"
+      },
+      "change": "Set target safety factor 2",
+      "sentence": "Scripted solution (agent): Set target safety factor 2",
       "cmd": {
         "cmd": "study.set",
         "targetSafetyFactor": 2
@@ -328,16 +400,21 @@
     "state": "idle"
   },
   "results": {
-    "finishedAt": "2026-12-03T04:15:20.809Z",
+    "finishedAt": "2026-12-04T07:11:38.186Z",
     "summary": {
+      "analysis": "static",
       "status": "warning",
       "verdict": {
-        "headline": "Holds. Minimum safety factor 4.35 against a target of 2.0.",
-        "detail": "Weakest at the edge of hole1 on the inner face of the −Y wall: von Mises 11.5 MPa against a yield strength of 50.0 MPa. Largest displacement 0.418 mm at the edge between the top of the +Y wall and the outer face of the +Y wall. The stress at the edge of hole1 on the inner face of the −Y wall (+33%) is a singularity: it kept growing when the mesh there was halved, where a support ends. A perfectly rigid support concentrates stress at its edge that a real fastener would not, so it is left out of the peak and safety factor. Treat it as a support artefact: model the fastener with a pinned support, or read the stress a short distance away from the edge. Not converged at the R3 mm fillet between the base and the −Y wall (+12%). Use a finer mesh ({\"cmd\": \"mesh.set\", \"size\": \"fine\"}) or refine there (mesh.refine) for a reliable number. PLA (FDM printed) is a printed material: printed parts are weaker across layers (often half the strength) than these isotropic properties assume, so this result is optimistic. Orient the print so loads run along the layers, or use a larger safety target.",
-        "pass": true
+        "outcome": "holds",
+        "headline": "Holds: safety factor 3.91 against a target of 2.",
+        "pass": true,
+        "detail": "Weakest at the R3 mm fillet between the base and the −Y wall: von Mises 11.55 MPa against a yield strength of 45.2 MPa.",
+        "notes": [
+          "PLA (FDM printed) is printed: it is weaker across its layers (often half as strong) than these properties assume, so this result is optimistic. Orient the print so loads run along the layers, or use a larger safety target."
+        ]
       },
       "quality": {
-        "badge": "amber",
+        "badge": "green",
         "checks": [
           {
             "id": "rigidBody",
@@ -347,80 +424,162 @@
           {
             "id": "equilibrium",
             "status": "pass",
-            "message": "Reactions balance the applied loads within 0.0001% (limit 0.1%).",
-            "value": 1.2127641506887648e-10
+            "message": "Reactions balance the applied loads within < 0.01% (limit 0.1%).",
+            "value": 7.383628917535246e-7
           },
           {
             "id": "mesh",
             "status": "pass",
-            "message": "18237 elements, 0.0001% poorly shaped (limit 1%), minimum quality 0.27.",
+            "message": "30,478 elements, 0% poorly shaped (limit 1%), minimum quality 0.21.",
             "value": 0
           },
           {
             "id": "singularity",
-            "status": "warn",
-            "message": "1 stress singularity excluded from the peak: the edge of hole1 on the inner face of the −Y wall (+33%).",
-            "value": 33.309293158912425
+            "status": "pass",
+            "message": "No singularities: no hot spot on a sharp corner or support edge kept growing with a finer mesh."
           },
           {
             "id": "convergence",
-            "status": "warn",
-            "message": "Not converged at the R3 mm fillet between the base and the −Y wall (+12%). Use a finer mesh ({\"cmd\": \"mesh.set\", \"size\": \"fine\"}) or refine there (mesh.refine) for a reliable number.",
-            "value": -0.614633036949952
+            "status": "pass",
+            "message": "Converged: the trusted peak stress changed 3% when the mesh around the hot spots was halved (limit 10%).",
+            "value": 2.559771733922145
+          },
+          {
+            "id": "solver",
+            "status": "pass",
+            "message": "CalculiX finished without warnings."
           }
         ]
       },
       "peaks": {
+        "governing": {
+          "at": [10.999727947737254, 6.944806572785987, 6.191696805691318],
+          "region": "the R3 mm fillet between the base and the −Y wall",
+          "faces": ["f7", "f5"]
+        },
         "vonMises": {
-          "value": 11.498385816316473,
+          "value": 11.55012810093483,
           "unit": "MPa",
-          "at": [14.319665608418642, 5, 11.061090614300682],
-          "region": "the edge of hole1 on the inner face of the −Y wall",
-          "trusted": true
+          "trusted": true,
+          "min": {
+            "value": 0.0001285724881294206,
+            "at": [0.6524549449390127, 0, 59.34873452725134],
+            "region": "the edge between the −X side of the part and the outer face of the −Y wall"
+          }
         },
         "displacement": {
-          "value": 0.41755036655113476,
+          "value": 0.2890523885082304,
           "unit": "mm",
-          "at": [15.937500000000014, 40, 20],
-          "region": "the edge between the top of the +Y wall and the outer face of the +Y wall"
+          "at": [30, 40, 20],
+          "region": "the corner where the top of the +Y wall, the outer face of the +Y wall and the +X side of the part meet",
+          "min": {
+            "value": 0,
+            "at": [16.125000000000004, 5, 16.948557158514987],
+            "region": "the edge of the lower hole on the inner face of the −Y wall"
+          }
         },
         "safetyFactor": {
-          "min": 4.348436450014476,
-          "target": 2,
-          "at": [14.319665608418642, 5, 11.061090614300682]
+          "min": 3.9133765102000613,
+          "target": 2
         }
       },
       "reactions": [
         {
           "itemId": "support-1",
-          "name": "fixed support",
-          "force": [5.924352e-11, 5.133826e-12, 49.03325],
-          "magnitude": 49.03325
+          "name": "Screws",
+          "force": [-4.619822e-12, 3.058807, 117.6798],
+          "magnitude": 117.71954650058437
+        },
+        {
+          "itemId": "support-2",
+          "name": "Wall",
+          "force": [5.111863e-15, -3.058807, 4.456354e-14],
+          "magnitude": 3.058807
         }
       ],
-      "appliedTotal": [0, 0, -49.03324999999984],
+      "appliedTotal": [0, 0, -117.67979999999967],
       "mesh": {
-        "nodes": 31726,
-        "elements": 18237,
+        "nodes": 50615,
+        "elements": 30478,
         "size": 1.9525624189766635
       },
-      "singularities": [
-        {
-          "at": [15.582342851480663, 5, 12.826666890849594],
-          "region": "the edge of hole1 on the inner face of the −Y wall",
-          "growthPct": 33.309293158912425,
-          "advice": "Treat it as a support artefact: model the fastener with a pinned support, or read the stress a short distance away from the edge."
-        }
-      ],
+      "singularities": [],
+      "limits": {
+        "yield": 45.2,
+        "maxDisplacement": null
+      },
       "units": {
         "length": "mm",
         "force": "N",
         "stress": "MPa"
       }
     },
-    "skin": null,
-    "fields": null,
-    "stale": false
+    "skin": {
+      "positions": "results-2-positions",
+      "indices": "results-2-indices",
+      "faceIds": "results-2-faceIds",
+      "vertices": 19230,
+      "triangles": 38464
+    },
+    "fields": {
+      "vonMises": {
+        "blob": "results-2-vonMises",
+        "itemSize": 1,
+        "range": [0.0001285724881294206, 11.55012810093483],
+        "unit": "MPa"
+      },
+      "displacement": {
+        "blob": "results-2-displacement",
+        "itemSize": 3,
+        "range": [0, 0.2890523885082304],
+        "unit": "mm"
+      },
+      "displacementMagnitude": {
+        "blob": "results-2-displacementMagnitude",
+        "itemSize": 1,
+        "range": [0, 0.2890523885082304],
+        "unit": "mm"
+      },
+      "principal": {
+        "blob": "results-2-principal",
+        "itemSize": 3,
+        "range": [-7.957066601016761, 13.674052176974154],
+        "unit": "MPa"
+      },
+      "safetyFactor": {
+        "blob": "results-2-safetyFactor",
+        "itemSize": 1,
+        "range": [3.9133765102000613, 1000],
+        "unit": ""
+      },
+      "trusted": {
+        "blob": "results-2-trusted",
+        "itemSize": 1,
+        "range": [0, 1],
+        "unit": ""
+      }
+    },
+    "stale": false,
+    "staleReason": null
   },
-  "sweepLimit": 25
+  "sweepLimit": 25,
+  "nextLabels": {
+    "support": {
+      "fixed": "Fixed-3",
+      "sliding": "Roller/Slider-3",
+      "pinned": "Fixed-3"
+    },
+    "load": {
+      "force": "Force-2",
+      "pressure": "Pressure-2",
+      "gravity": "Gravity-2",
+      "bearing": "Bearing-2",
+      "remote": "Remote-2"
+    },
+    "refine": "Mesh Control-1"
+  },
+  "agents": {
+    "paused": false,
+    "connected": []
+  }
 }

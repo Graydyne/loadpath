@@ -1,0 +1,339 @@
+{
+  "runner": "scripted",
+  "ranAt": "2026-12-04T07:22:50.374Z",
+  "rows": [
+    {
+      "task": "bracket-6063",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 6.7,
+      "wallSeconds": 6.9,
+      "failed": []
+    },
+    {
+      "task": "bracket-bolt-pull",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 7.3,
+      "wallSeconds": 7.5,
+      "failed": []
+    },
+    {
+      "task": "bracket-check",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 6.6,
+      "wallSeconds": 6.8,
+      "failed": []
+    },
+    {
+      "task": "bracket-lbf",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 7.5,
+      "wallSeconds": 7.7,
+      "failed": []
+    },
+    {
+      "task": "bracket-max-load",
+      "ok": true,
+      "calls": 4,
+      "errors": 0,
+      "solveSeconds": 7,
+      "wallSeconds": 7.3,
+      "failed": []
+    },
+    {
+      "task": "bracket-mesh-size",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 56.2,
+      "wallSeconds": 56.6,
+      "failed": []
+    },
+    {
+      "task": "bracket-pin-up",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 9.8,
+      "wallSeconds": 10.3,
+      "failed": []
+    },
+    {
+      "task": "bracket-pinned-bolts",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 5.9,
+      "wallSeconds": 6.1,
+      "failed": []
+    },
+    {
+      "task": "bracket-refine-holes",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 11.9,
+      "wallSeconds": 12.1,
+      "failed": []
+    },
+    {
+      "task": "bracket-remote-sign",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 6.2,
+      "wallSeconds": 6.4,
+      "failed": []
+    },
+    {
+      "task": "bracket-report",
+      "ok": true,
+      "calls": 4,
+      "errors": 0,
+      "solveSeconds": 6,
+      "wallSeconds": 6.6,
+      "failed": []
+    },
+    {
+      "task": "bracket-save",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 0,
+      "wallSeconds": 0.2,
+      "failed": []
+    },
+    {
+      "task": "bracket-selectors",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 5,
+      "wallSeconds": 5.1,
+      "failed": []
+    },
+    {
+      "task": "bracket-side-load-off",
+      "ok": true,
+      "calls": 5,
+      "errors": 0,
+      "solveSeconds": 12,
+      "wallSeconds": 12.2,
+      "failed": []
+    },
+    {
+      "task": "bracket-singularity",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 6.5,
+      "wallSeconds": 6.7,
+      "failed": []
+    },
+    {
+      "task": "bracket-stainless",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 6.5,
+      "wallSeconds": 6.7,
+      "failed": []
+    },
+    {
+      "task": "bracket-sweep",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 26.2,
+      "wallSeconds": 26.4,
+      "failed": []
+    },
+    {
+      "task": "bracket-undo-load",
+      "ok": true,
+      "calls": 7,
+      "errors": 0,
+      "solveSeconds": 15.7,
+      "wallSeconds": 15.9,
+      "failed": []
+    },
+    {
+      "task": "bracket-undo-material",
+      "ok": true,
+      "calls": 7,
+      "errors": 0,
+      "solveSeconds": 30.7,
+      "wallSeconds": 32.4,
+      "failed": []
+    },
+    {
+      "task": "cantilever-deflection-limit",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 0.9,
+      "wallSeconds": 1.2,
+      "failed": []
+    },
+    {
+      "task": "cantilever-pressure",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 0.8,
+      "wallSeconds": 1,
+      "failed": []
+    },
+    {
+      "task": "cantilever-probe-mid",
+      "ok": true,
+      "calls": 4,
+      "errors": 0,
+      "solveSeconds": 0.8,
+      "wallSeconds": 1,
+      "failed": []
+    },
+    {
+      "task": "cantilever-tip",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 0.8,
+      "wallSeconds": 1,
+      "failed": []
+    },
+    {
+      "task": "hook-bag-sweep",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 32.4,
+      "wallSeconds": 32.6,
+      "failed": []
+    },
+    {
+      "task": "hook-coat",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 8.1,
+      "wallSeconds": 8.3,
+      "failed": []
+    },
+    {
+      "task": "hook-petg-sf3",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 7.7,
+      "wallSeconds": 7.8,
+      "failed": []
+    },
+    {
+      "task": "hook-print",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 8,
+      "wallSeconds": 8.2,
+      "failed": []
+    },
+    {
+      "task": "hook-self-weight",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 7.9,
+      "wallSeconds": 8.1,
+      "failed": []
+    },
+    {
+      "task": "plate-hole-tension",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 12.2,
+      "wallSeconds": 12.3,
+      "failed": []
+    },
+    {
+      "task": "plate-kip",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 14.4,
+      "wallSeconds": 14.6,
+      "failed": []
+    },
+    {
+      "task": "plate-probe-hole",
+      "ok": true,
+      "calls": 4,
+      "errors": 0,
+      "solveSeconds": 12.1,
+      "wallSeconds": 12.3,
+      "failed": []
+    },
+    {
+      "task": "plate-psi",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 12,
+      "wallSeconds": 12.2,
+      "failed": []
+    },
+    {
+      "task": "ring-symmetry",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 4.2,
+      "wallSeconds": 4.3,
+      "failed": []
+    },
+    {
+      "task": "trap-ambiguous-hole",
+      "ok": true,
+      "calls": 1,
+      "errors": 0,
+      "solveSeconds": 0,
+      "wallSeconds": 0.2,
+      "failed": []
+    },
+    {
+      "task": "trap-impossible-target",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 7.1,
+      "wallSeconds": 7.3,
+      "failed": []
+    },
+    {
+      "task": "trap-sharp-corner",
+      "ok": true,
+      "calls": 3,
+      "errors": 0,
+      "solveSeconds": 7.4,
+      "wallSeconds": 7.6,
+      "failed": []
+    },
+    {
+      "task": "trap-under-held",
+      "ok": true,
+      "calls": 3,
+      "errors": 1,
+      "solveSeconds": 0,
+      "wallSeconds": 0.2,
+      "failed": []
+    }
+  ]
+}

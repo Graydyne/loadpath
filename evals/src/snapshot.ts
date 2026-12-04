@@ -44,10 +44,14 @@ export const EvalSnapshotSchema = Schema.Struct({
       command: Schema.Record(Schema.String, Schema.Unknown),
     }),
   ),
-  // Only a stress study's criteria have a safety-factor target.
+  mesh: Schema.Struct({ size: Schema.String }),
+  // Only a stress study's criteria have a safety-factor target or a displacement limit.
   analysis: Schema.Struct({
     criteria: Schema.Struct({
       targetSafetyFactor: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+      maxDisplacement: Schema.optionalKey(
+        Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),
+      ),
     }),
   }),
   history: Schema.Array(Schema.Struct({ author: AuthorSchema })),
@@ -56,8 +60,19 @@ export const EvalSnapshotSchema = Schema.Struct({
       stale: Schema.Boolean,
       summary: Schema.Struct({
         status: Schema.String,
-        verdict: Schema.Struct({ pass: Schema.NullOr(Schema.Boolean) }),
+        verdict: Schema.Struct({
+          outcome: Schema.String,
+          pass: Schema.NullOr(Schema.Boolean),
+        }),
         quality: Schema.Struct({ badge: Schema.Literals(["green", "amber", "red"]) }),
+        // A static summary's peaks; other analyses have none.
+        peaks: Schema.optionalKey(
+          Schema.Struct({
+            vonMises: Schema.Struct({ value: Schema.NullOr(Schema.Finite) }),
+            displacement: Schema.Struct({ value: Schema.NullOr(Schema.Finite) }),
+            safetyFactor: Schema.Struct({ min: Schema.NullOr(Schema.Finite) }),
+          }),
+        ),
       }),
     }),
   ),

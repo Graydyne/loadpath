@@ -1,0 +1,102 @@
+{
+  "id": "bracket-side-load-off",
+  "area": "loads",
+  "title": "Keep a side load in the study but leave it out of the run",
+  "prompt": "l-bracket.step is aluminium 6061-T6, bolted through the two base holes. Put 500 N straight down on the top face of the upright and a 200 N side load along +X on the +X end face of the base, and run it. Then keep the side load in the study but switch it off, and run again without it.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "500 N",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.+X",
+              "value": "200 N",
+              "direction": "+X"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "item.suppress",
+              "id": "load-2",
+              "suppressed": true
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 500,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.top"]
+    },
+    {
+      "kind": "suppressedLoad",
+      "on": ["face.+X"]
+    },
+    {
+      "kind": "ran"
+    }
+  ],
+  "reference": {}
+}

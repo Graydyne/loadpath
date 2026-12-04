@@ -1,0 +1,95 @@
+{
+  "id": "ring-symmetry",
+  "area": "fixtures",
+  "title": "Quarter ring under bore pressure, held by its symmetry planes",
+  "prompt": "thick-cylinder.step is a quarter of a thick steel (A36) ring, cut along the planes x = 0 and y = 0, with a 100 mm bore. The bore carries 50 MPa of oil pressure. Model the quarter with symmetry on both cut faces and stop it sliding along its axis without clamping it. What is the peak stress?",
+  "fixture": "thick-cylinder.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "thick-cylinder.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.-Y"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.bottom"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "pressure",
+              "target": {
+                "query": {
+                  "kind": "cylinder",
+                  "diameter": "100 mm"
+                }
+              },
+              "value": "50 MPa"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
+      "kind": "support",
+      "type": "sliding",
+      "covers": ["face.-X", "face.-Y"]
+    },
+    {
+      "kind": "pressure",
+      "megapascals": 50,
+      "tolerance": 0.01,
+      "on": ["f6"]
+    },
+    {
+      "kind": "untouched",
+      "features": ["f1"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "peakStress",
+      "tolerance": 0.1
+    }
+  ],
+  "reference": {
+    "peakStress": 116.7
+  }
+}

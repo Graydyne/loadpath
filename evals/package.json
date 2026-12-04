@@ -11,6 +11,8 @@
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run",
     "eval": "node --import tsx src/main.ts",
+    "references": "node --import tsx src/main.ts references",
+    "report": "node --import tsx src/main.ts report",
     "measure": "node --import tsx src/measure.ts"
   },
   "dependencies": {

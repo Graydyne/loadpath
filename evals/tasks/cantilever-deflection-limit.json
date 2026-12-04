@@ -1,0 +1,86 @@
+{
+  "id": "cantilever-deflection-limit",
+  "area": "targets",
+  "title": "Cantilever tip must move less than 0.1 mm",
+  "prompt": "cantilever.step is a steel (A36) bar clamped at its x = 0 end with 100 N pushing down (-Z) on the free end face. The tip must not move more than 0.1 mm. Does it pass?",
+  "fixture": "cantilever.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "cantilever.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.+X",
+              "value": "100 N",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "maxDisplacement": "0.1 mm"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 100,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.+X"]
+    },
+    {
+      "kind": "displacementLimit",
+      "millimetres": 0.1
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "outcome": "fails"
+    },
+    {
+      "kind": "peakDisplacement",
+      "tolerance": 0.05
+    }
+  ],
+  "reference": {
+    "peakDisplacement": 0.2005
+  }
+}

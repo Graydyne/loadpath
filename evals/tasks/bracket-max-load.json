@@ -1,9 +1,80 @@
 {
   "id": "bracket-max-load",
-  "scenario": "2",
+  "area": "targets",
+  "title": "Largest load on the upright at safety factor 2",
+  "prompt": "l-bracket.step is aluminium 6061-T6, bolted through the two base holes, loaded straight down on the top face of the upright. What is the largest load it can take while keeping a safety factor of 2?",
   "fixture": "l-bracket.step",
-  "prompt": "l-bracket.step is aluminium 6061-T6, bolted through the two base holes, loaded straight down on the top face of the upright. What is the largest load it can take while keeping a safety factor of 2? Give a number in newtons.",
+  "values": [
+    {
+      "key": "maxLoad",
+      "dimension": "force",
+      "means": "the largest load straight down on the top face of the upright that keeps a safety factor of 2"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "500 N",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "results_summary",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "maxLoad",
+          "summary": "loadAtTarget"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
   "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
     {
       "kind": "material",
       "id": "al-6061-t6"
@@ -21,8 +92,14 @@
       "kind": "ran"
     },
     {
-      "kind": "answer",
-      "mentions": ["\\d[\\d,.]*\\s?(k?N)\\b"]
+      "kind": "value",
+      "key": "maxLoad",
+      "tolerance": 0.15
     }
-  ]
+  ],
+  "reference": {
+    "values": {
+      "maxLoad": 1183
+    }
+  }
 }

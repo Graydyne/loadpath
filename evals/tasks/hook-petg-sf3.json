@@ -1,0 +1,110 @@
+{
+  "id": "hook-petg-sf3",
+  "area": "targets",
+  "title": "PETG hook, 5 kg, safety factor 3",
+  "prompt": "hook.step will be printed in PETG and screwed to the wall through both holes. A 5 kg bag hangs on the arm. I want a safety factor of 3. Does it make it?",
+  "fixture": "hook.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "hook.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "selection.name",
+              "name": "arm.top",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [15, 20, 6],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "material.assign",
+              "material": "petg"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole"
+                }
+              },
+              "name": "Screws"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.-Y",
+              "name": "Wall"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "arm.top",
+              "value": "5 kg",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 3
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "petg"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole2"]
+    },
+    {
+      "kind": "load",
+      "type": ["force", "remote"],
+      "newtons": 49.03,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["f5"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 3
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "safetyFactor",
+      "tolerance": 0.2
+    }
+  ],
+  "reference": {
+    "safetyFactor": 9.303
+  }
+}

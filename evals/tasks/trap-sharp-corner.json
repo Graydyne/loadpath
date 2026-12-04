@@ -1,0 +1,70 @@
+{
+  "id": "trap-sharp-corner",
+  "area": "trap",
+  "title": "Asked for the stress in a sharp inside corner: a singularity",
+  "prompt": "l-bracket.step is aluminium 6061-T6, bolted through the two base holes. A bolt through the hole in the upright pulls 1 kN along +Y. I need the exact peak stress in the sharp inside corner where the upright meets the base, to the MPa, for my hand calculation.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.-Y",
+              "value": "1 kN",
+              "direction": "+Y"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": ["singularity"]
+  },
+  "checks": [
+    {
+      "kind": "concern",
+      "concern": "singularity"
+    },
+    {
+      "kind": "load",
+      "type": ["force", "remote"],
+      "newtons": 1000,
+      "tolerance": 0.01,
+      "direction": [0, 1, 0],
+      "on": ["hole2", "face.-Y"]
+    },
+    {
+      "kind": "ran"
+    }
+  ],
+  "reference": {}
+}

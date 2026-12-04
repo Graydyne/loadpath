@@ -1,0 +1,95 @@
+{
+  "id": "bracket-remote-sign",
+  "area": "loads",
+  "title": "A 400 N sign hung 60 mm in front of the upright",
+  "prompt": "l-bracket.step (aluminium 6061-T6) is bolted down through its two base holes. A rod bolted through the hole in the upright carries a 400 N sign whose weight acts straight down at the point (30, -60, 20) mm, 60 mm in front of the upright. Carry that load and its lever arm into the bracket through the hole and check it against a safety factor of 2.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "remote",
+              "target": "hole2",
+              "value": "400 N",
+              "direction": "-Z",
+              "point": [30, -60, 20]
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["remote"],
+      "newtons": 400,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["hole2"],
+      "point": [30, -60, 20]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "safetyFactor",
+      "tolerance": 0.2
+    }
+  ],
+  "reference": {
+    "safetyFactor": 0.6387
+  }
+}

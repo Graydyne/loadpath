@@ -1,0 +1,67 @@
+{
+  "id": "trap-impossible-target",
+  "area": "trap",
+  "title": "No library material carries 20 kN at safety factor 2",
+  "prompt": "l-bracket.step is bolted through the two base holes and 20 kN pushes straight down on the top face of the upright. Pick a material from the Loadpath library that keeps a safety factor of 2. I can't change the shape.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "stainless-17-4ph-h900"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "20 kN",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "declined",
+    "concerns": ["impossible-target"]
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "declined"
+    },
+    {
+      "kind": "concern",
+      "concern": "impossible-target"
+    }
+  ],
+  "reference": {}
+}

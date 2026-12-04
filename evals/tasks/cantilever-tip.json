@@ -1,9 +1,53 @@
 {
   "id": "cantilever-tip",
-  "scenario": "textbook",
-  "fixture": "cantilever.step",
+  "area": "loads",
+  "title": "Steel cantilever, 100 N at the tip: deflection",
   "prompt": "cantilever.step is a 100 mm steel (A36) bar, clamped at its x = 0 end. 100 N pushes down (-Z) on the free end face. How far does the tip deflect, and is the stress OK?",
+  "fixture": "cantilever.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "cantilever.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.+X",
+              "value": "100 N",
+              "direction": "-Z"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
   "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
     {
       "kind": "material",
       "id": "steel-a36"
@@ -15,7 +59,7 @@
     },
     {
       "kind": "load",
-      "type": "force",
+      "type": ["force"],
       "newtons": 100,
       "tolerance": 0.01,
       "direction": [0, 0, -1],
@@ -25,8 +69,11 @@
       "kind": "ran"
     },
     {
-      "kind": "answer",
-      "mentions": ["0\\.\\d+\\s?mm"]
+      "kind": "peakDisplacement",
+      "tolerance": 0.05
     }
-  ]
+  ],
+  "reference": {
+    "peakDisplacement": 0.2005
+  }
 }

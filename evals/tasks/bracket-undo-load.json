@@ -1,0 +1,112 @@
+{
+  "id": "bracket-undo-load",
+  "area": "undo",
+  "title": "Replace a wrong load with a pin load through the upright",
+  "prompt": "l-bracket.step is aluminium 6061-T6, bolted through the two base holes. First put 500 N straight down on the top face of the upright and run it. Then I realise the load really comes from a pin through the hole in the upright pulling straight down with 500 N: take the top-face load back out, add the pin load instead and run again.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "500 N",
+              "direction": "-Z"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "history_undo",
+        "args": {}
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "load.add",
+              "kind": "bearing",
+              "target": "hole2",
+              "value": "500 N",
+              "direction": "-Z"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["bearing"],
+      "newtons": 500,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["hole2"]
+    },
+    {
+      "kind": "untouched",
+      "features": ["face.top"]
+    },
+    {
+      "kind": "ran"
+    }
+  ],
+  "reference": {}
+}

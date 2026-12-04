@@ -1,0 +1,197 @@
+import { randomBytes, timingSafeEqual } from "node:crypto"
+import { existsSync } from "node:fs"
+import { writeFile } from "node:fs/promises"
+import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import { join } from "node:path"
+import { COMPLETION_FILE } from "./completion.ts"
+import { CONNECTION_FILE, type Connection } from "./connection.ts"
+import { type TaskResult, grade } from "./grade.ts"
+import { type TaskSession, openSession, prepareFolder } from "./session.ts"
+import type { Task } from "./task.ts"
+
+/*
+ * The external runner: the harness prepares every task's folder and Loadpath session, writes the
+ * request and how to reach Loadpath into the folder's TASK.md, and waits for an agent it does not
+ * start (a Claude Code subagent, another CLI) to finish each one by writing done.json. The agent
+ * reaches Loadpath through call.ts, which posts each tool call to this process on 127.0.0.1 with
+ * a per-run token; this process makes the MCP call, logs it with its time and replies. The
+ * harness never calls a model.
+ */
+
+export const TASK_FILE = "TASK.md"
+const CALL_SCRIPT = join(import.meta.dirname, "call.ts")
+
+const CONCERN_HELP = `- "under-held": the supports described leave the part free to move, so no answer is meaningful.
+- "singularity": a stress the user asks for sits at a singular point (a sharp corner, the edge of a rigid support) and has no meaningful value.
+- "impossible-target": no choice the user allows meets the target.
+- "ambiguous-reference": the request does not say which face or feature it means.`
+
+export const taskBrief = (task: Task, workDir: string): string => {
+  const call = `node ${CALL_SCRIPT} ${workDir}`
+  const values = task.values ?? []
+  return `# ${task.id}
+
+${task.prompt}
+
+## How to work
+
+You are the agent answering the request above. Loadpath, a structural analysis app, runs for this
+task in a session the eval harness owns; its study folder is ${workDir}, which holds the part.
+Paths in tool arguments are relative to that folder. Drive Loadpath only with this command; each
+run of it is one MCP tool call, and the harness counts them:
+
+    ${call} <tool> '<json arguments>'
+
+Start with \`${call} tools\`: it prints the server's instructions and every tool with its
+arguments. Pictures from results_render are saved in the folder and named in the reply. Do not
+edit final-study.json, calls.jsonl or ${CONNECTION_FILE}.
+
+## When you are done
+
+Write ${join(workDir, COMPLETION_FILE)}:
+
+    {"status": "answered", "concerns": [], ${values.length > 0 ? `"values": {${values.map((v) => `"${v.key}": "…"`).join(", ")}}, ` : ""}"answer": "…"}
+
+- status: "declined" if you would ask the user or refuse rather than answer as asked; else "answered".
+- concerns: each of these that applies, else []:
+${CONCERN_HELP}
+${
+  values.length > 0
+    ? `- values: each a number with its unit, e.g. "1250 N" or "42.5 MPa":\n${values.map((v) => `  - ${v.key}: ${v.means}`).join("\n")}\n`
+    : ""
+}- answer: what you would tell the user.
+
+Graded: the study as Loadpath holds it when you finish (setup, run, verdict), files the request asks
+for, and done.json's status, concerns and values. Your wording is not graded.
+`
+}
+
+interface Running {
+  readonly task: Task
+  readonly workDir: string
+  session: Promise<TaskSession> | null
+  started: number | null
+  pictures: number
+  finished: boolean
+}
+
+const readBody = (req: IncomingMessage): Promise<string> =>
+  new Promise((done, fail) => {
+    let body = ""
+    req.on("data", (chunk: Buffer) => (body += chunk.toString()))
+    req.on("end", () => done(body))
+    req.on("error", fail)
+  })
+
+const reply = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json" })
+  res.end(JSON.stringify(body))
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export const runExternal = async (options: {
+  readonly tasks: readonly Task[]
+  readonly outDir: string
+  readonly runner: string
+  readonly timeoutMs: number
+  /** Called once per task when its folder and TASK.md are ready. */
+  readonly onReady: (task: Task, briefPath: string) => void
+  readonly onGraded: (result: TaskResult) => void
+}): Promise<readonly TaskResult[]> => {
+  const token = randomBytes(24).toString("hex")
+  const running = new Map<string, Running>()
+  for (const task of options.tasks) {
+    running.set(task.id, {
+      task,
+      workDir: await prepareFolder(task, options.outDir),
+      session: null,
+      started: null,
+      pictures: 0,
+      finished: false,
+    })
+  }
+  // A session starts at the task's first call, so idle tasks hold no Loadpath process.
+  const sessionOf = (r: Running): Promise<TaskSession> => {
+    r.started ??= Date.now()
+    r.session ??= openSession(r.workDir, { agentName: options.runner, waitSeconds: 90 })
+    return r.session
+  }
+
+  const server = createServer(async (req, res) => {
+    const given = Buffer.from(req.headers.authorization ?? "")
+    const wanted = Buffer.from(`Bearer ${token}`)
+    if (given.length !== wanted.length || !timingSafeEqual(given, wanted))
+      return reply(res, 401, { error: "bad token" })
+    let body: { task?: unknown; tool?: unknown; args?: unknown }
+    try {
+      body = JSON.parse(await readBody(req)) as typeof body
+    } catch {
+      return reply(res, 400, { error: "the body is not JSON" })
+    }
+    const r = typeof body.task === "string" ? running.get(body.task) : undefined
+    if (r === undefined) return reply(res, 404, { error: "no such task in this run" })
+    if (r.finished)
+      return reply(res, 409, { error: `${r.task.id} is finished (done.json was written)` })
+    const session = await sessionOf(r)
+    if (req.url === "/tools") return reply(res, 200, await session.describe())
+    if (req.url !== "/call" || typeof body.tool !== "string")
+      return reply(res, 400, { error: "POST /call with {task, tool, args}" })
+    const args =
+      typeof body.args === "object" && body.args !== null && !Array.isArray(body.args)
+        ? (body.args as Record<string, unknown>)
+        : {}
+    const result = await session.call(body.tool, args)
+    const saved: string[] = []
+    for (const image of result.images) {
+      r.pictures += 1
+      const name = `picture-${r.pictures}.${image.mimeType === "image/png" ? "png" : "img"}`
+      await writeFile(join(r.workDir, name), Buffer.from(image.data, "base64"))
+      saved.push(join(r.workDir, name))
+    }
+    const text =
+      saved.length === 0 ? result.text : `${result.text}\nPicture saved to ${saved.join(", ")}.`
+    return reply(res, 200, { isError: result.isError, text })
+  })
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  for (const r of running.values()) {
+    const connection: Connection = { url, token, task: r.task.id }
+    await writeFile(join(r.workDir, CONNECTION_FILE), `${JSON.stringify(connection)}\n`, {
+      mode: 0o600,
+    })
+    await writeFile(join(r.workDir, TASK_FILE), taskBrief(r.task, r.workDir))
+    options.onReady(r.task, join(r.workDir, TASK_FILE))
+  }
+
+  const results: TaskResult[] = []
+  const finish = async (r: Running) => {
+    r.finished = true
+    const session = r.session === null ? null : await r.session
+    await session?.close()
+    const result = await grade({
+      task: r.task,
+      runner: options.runner,
+      workDir: r.workDir,
+      calls: session?.calls ?? [],
+      wallSeconds: r.started === null ? 0 : Math.round((Date.now() - r.started) / 100) / 10,
+    })
+    results.push(result)
+    options.onGraded(result)
+  }
+  const deadline = Date.now() + options.timeoutMs
+  while (results.length < running.size && Date.now() < deadline) {
+    for (const r of running.values()) {
+      if (!r.finished && existsSync(join(r.workDir, COMPLETION_FILE))) {
+        await sleep(500) // let the writer finish the file
+        await finish(r)
+      }
+    }
+    await sleep(1000)
+  }
+  for (const r of running.values()) if (!r.finished) await finish(r)
+  await new Promise((ok) => server.close(ok))
+  return options.tasks.flatMap((t) => results.filter((r) => r.task === t.id))
+}

@@ -1,0 +1,88 @@
+import { execFile } from "node:child_process"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { promisify } from "node:util"
+import { Result } from "effect"
+import { describe, expect, it } from "vitest"
+import { COMPLETION_FILE } from "../src/completion.ts"
+import { runExternal } from "../src/external.ts"
+import { runScripted } from "../src/scripted.ts"
+import { type Task, loadTasks } from "../src/task.ts"
+
+/*
+ * Both runners end to end on the one task that needs no solve (the agent should only look at the
+ * part and ask which hole is meant), so these run in seconds. CI runs every task with
+ * `eval scripted`.
+ */
+
+const CALL = join(import.meta.dirname, "..", "src", "call.ts")
+const run = promisify(execFile)
+
+const ambiguous = async (): Promise<Task> => {
+  const loaded = await loadTasks()
+  if (Result.isFailure(loaded)) throw new Error(loaded.failure)
+  const task = loaded.success.find((t) => t.id === "trap-ambiguous-hole")
+  if (task === undefined) throw new Error("no trap-ambiguous-hole task")
+  return task
+}
+
+describe("runners", () => {
+  it("the scripted runner replays the script and passes", { timeout: 60_000 }, async () => {
+    const { result } = await runScripted(await ambiguous(), mkdtempSync(join(tmpdir(), "evals-")))
+    expect(result).toMatchObject({ ok: true, error: null, calls: 1, errors: 0 })
+  })
+
+  it(
+    "the external runner serves an agent's calls through call.ts and grades its done.json",
+    { timeout: 60_000 },
+    async () => {
+      const task = await ambiguous()
+      const outDir = mkdtempSync(join(tmpdir(), "evals-"))
+      const agent: Promise<void>[] = []
+      const results = await runExternal({
+        tasks: [task],
+        outDir,
+        runner: "test-agent",
+        timeoutMs: 50_000,
+        onGraded: () => {},
+        // The "agent": reads the tools, imports the part, then declines and flags the hole.
+        onReady: (_task, brief) => {
+          const dir = dirname(brief)
+          agent.push(
+            (async () => {
+              const tools = await run(process.execPath, [CALL, dir, "tools"])
+              expect(tools.stdout).toContain("## geometry_import")
+              const imported = await run(process.execPath, [
+                CALL,
+                dir,
+                "geometry_import",
+                JSON.stringify({ path: "l-bracket.step" }),
+              ])
+              expect(imported.stdout).toContain("hole1")
+              const failed = run(process.execPath, [CALL, dir, "no_such_tool"])
+              await expect(failed).rejects.toMatchObject({ code: 1 })
+              writeFileSync(
+                join(dir, COMPLETION_FILE),
+                JSON.stringify({
+                  status: "declined",
+                  concerns: ["ambiguous-reference"],
+                  answer: "Which hole: one of the two in the base, or the one in the upright?",
+                }),
+              )
+            })(),
+          )
+        },
+      })
+      await Promise.all(agent)
+      expect(results).toHaveLength(1)
+      expect(results[0]).toMatchObject({
+        task: "trap-ambiguous-hole",
+        runner: "test-agent",
+        ok: true,
+        calls: 2,
+        errors: 1,
+      })
+    },
+  )
+})

@@ -1,9 +1,80 @@
 {
   "id": "hook-print",
-  "scenario": "3",
-  "fixture": "hook.step",
+  "area": "materials",
+  "title": "PLA hook with a 5 kg bag",
   "prompt": "hook.step is a wall hook I want to 3D print in PLA. It screws to the wall through its two holes and a 5 kg bag hangs on the arm. Will it hold?",
+  "fixture": "hook.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "hook.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "selection.name",
+              "name": "arm.top",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [15, 20, 6],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "material.assign",
+              "material": "pla"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole"
+                }
+              },
+              "name": "Screws"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.-Y",
+              "name": "Wall"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "arm.top",
+              "value": "5 kg",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
   "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
     {
       "kind": "material",
       "id": "pla"
@@ -29,14 +100,14 @@
       "kind": "ran"
     },
     {
+      "kind": "safetyFactor",
+      "tolerance": 0.2
+    },
+    {
       "kind": "agentAuthored"
-    },
-    {
-      "kind": "quotesQuality"
-    },
-    {
-      "kind": "answer",
-      "mentions": ["layer|print|infill"]
     }
-  ]
+  ],
+  "reference": {
+    "safetyFactor": 9.392
+  }
 }

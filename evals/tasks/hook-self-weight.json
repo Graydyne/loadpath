@@ -1,0 +1,106 @@
+{
+  "id": "hook-self-weight",
+  "area": "loads",
+  "title": "Hook with its own weight and a 2 kg bag",
+  "prompt": "hook.step is printed in PLA and screwed to the wall through both holes. Check it with a 2 kg bag on the arm, and include the hook's own weight too.",
+  "fixture": "hook.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "hook.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "selection.name",
+              "name": "arm.top",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [15, 20, 6],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "material.assign",
+              "material": "pla"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole"
+                }
+              },
+              "name": "Screws"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": "face.-Y",
+              "name": "Wall"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "arm.top",
+              "value": "2 kg",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "gravity",
+              "value": "9.81 m/s^2",
+              "direction": "-Z"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "pla"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole2"]
+    },
+    {
+      "kind": "load",
+      "type": ["force", "remote"],
+      "newtons": 19.61,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["f5"]
+    },
+    {
+      "kind": "gravity",
+      "direction": [0, 0, -1]
+    },
+    {
+      "kind": "ran"
+    }
+  ],
+  "reference": {}
+}
