@@ -1,139 +1,78 @@
-import type { Backend } from "./backend.ts"
-import type { BackendResult } from "./errors.ts"
+import { type RunSnapshot, percentOf } from "@loadpath/contracts"
+import type { ToolContext } from "./tool.ts"
 
 /*
- * Long calls (study.run, study.sweep) outlive MCP client timeouts. A tool starts the command as a
- * job and waits a bounded time; if the job is still going, the tool answers "still running" and
- * the job keeps going. A later call attaches to the same job instead of starting another, and a
- * finished job's result is handed to the next call that asks for it.
+ * Long calls (study.run, study.sweep) outlive MCP client timeouts. The session owns the job: a
+ * tool sends the command and waits a bounded time, forwarding the session's progress events. If
+ * the job is still going, the tool answers "still running" and the job keeps going in the
+ * session; a later identical call (or results.summary for a run) attaches to it there.
  */
 
-export type JobKind = "run" | "sweep"
-
-export interface Job {
-  readonly kind: JobKind
-  /** What was asked (the sweep's arguments); a call with another key cannot attach. */
-  readonly key: string
-  readonly startedAt: number
-  readonly promise: Promise<BackendResult>
-  readonly state: () => { readonly stage: string | null; readonly pct: number }
-  readonly result: () => BackendResult | null
-}
-
-export interface Jobs {
-  /** The job of this kind still in flight, if any. */
-  readonly active: (kind: JobKind) => Job | null
-  /** A finished job of this kind and key whose result nobody has read yet; reading clears it. */
-  readonly takeFinished: (kind: JobKind, key: string) => BackendResult | null
-  readonly start: (kind: JobKind, key: string, work: () => Promise<BackendResult>) => Job
-  /**
-   * Wait for the job up to `ms`, reporting progress; "timeout" if it is still running when the
-   * time is up or `signal` aborts (the client cancelled the call; the job keeps going).
-   */
-  readonly wait: (
-    job: Job,
-    ms: number,
-    onProgress: (pct: number, message: string) => Promise<void>,
-    signal: AbortSignal,
-  ) => Promise<BackendResult | "timeout">
-}
-
-export const createJobs = (backend: Backend): Jobs => {
-  const jobs = new Map<JobKind, { job: Job; collected: boolean }>()
-
-  const active = (kind: JobKind): Job | null => {
-    const entry = jobs.get(kind)
-    return entry !== undefined && entry.job.result() === null ? entry.job : null
-  }
-
-  return {
-    active,
-    takeFinished: (kind, key) => {
-      const entry = jobs.get(kind)
-      if (entry === undefined || entry.collected || entry.job.key !== key) return null
-      const result = entry.job.result()
-      if (result === null) return null
-      entry.collected = true
-      return result
-    },
-    start: (kind, key, work) => {
-      let result: BackendResult | null = null
-      let stage: string | null = null
-      let pct = 0
-      const stop = backend.subscribe((event) => {
-        if (event.type === "run.progress") {
-          stage = event.stage
-          pct = event.pct
-        }
-      })
-      const promise = work().then(
-        (r) => {
-          result = r
-          stop()
-          return r
-        },
-        (error: unknown) => {
-          stop()
-          result = {
-            ok: false,
-            error: {
-              code: "InternalError",
-              message: `The ${kind} failed unexpectedly: ${error instanceof Error ? error.message : String(error)}.`,
-              fix: "Call study_snapshot to see the study state, then try again.",
-            },
-          }
-          return result
-        },
-      )
-      const job: Job = {
-        kind,
-        key,
-        startedAt: Date.now(),
-        promise,
-        state: () => ({ stage, pct }),
-        result: () => result,
-      }
-      jobs.set(kind, { job, collected: false })
-      return job
-    },
-    wait: async (job, ms, onProgress, signal) => {
-      let last = -1
-      const report = (stage: string | null, pct: number) => {
-        if (pct <= last) return
-        last = pct
-        void onProgress(pct, stage === null ? job.kind : `${job.kind}: ${stage}`)
-      }
-      const initial = job.state()
-      report(initial.stage, initial.pct)
-      const stop = backend.subscribe((event) => {
-        if (event.type === "run.progress") report(event.stage, event.pct)
-      })
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const timeout = new Promise<"timeout">((resolve) => {
-        timer = setTimeout(() => resolve("timeout"), ms)
-      })
-      const cancelled = new Promise<"timeout">((resolve) => {
-        if (signal.aborted) resolve("timeout")
-        else signal.addEventListener("abort", () => resolve("timeout"), { once: true })
-      })
-      try {
-        const outcome = await Promise.race([job.promise, timeout, cancelled])
-        if (outcome !== "timeout") {
-          const entry = jobs.get(job.kind)
-          if (entry?.job === job) entry.collected = true
-        }
-        return outcome
-      } finally {
-        clearTimeout(timer)
-        stop()
-      }
-    },
+/**
+ * The answer, or "timeout" if the time is up or the client cancelled the call (the job goes on).
+ * Progress is forwarded for this call's own job only: the session runs one job at a time, so the
+ * call's job is the one in progress while it waits, and its job.ended closes the forwarding.
+ */
+export const waitFor = async <A>(ctx: ToolContext, call: Promise<A>): Promise<A | "timeout"> => {
+  let last = -1
+  let ended = false
+  const stop = ctx.backend.subscribe((event) => {
+    if (event.type === "job.ended") ended = true
+    if (ended || event.type !== "run.progress") return
+    const pct = percentOf(event.progress)
+    if (pct <= last) return
+    last = pct
+    void ctx.progress(pct, event.progress.stage)
+  })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), ctx.waitMs)
+  })
+  const cancelled = new Promise<"timeout">((resolve) => {
+    if (ctx.signal.aborted) resolve("timeout")
+    else ctx.signal.addEventListener("abort", () => resolve("timeout"), { once: true })
+  })
+  try {
+    return await Promise.race([call, timeout, cancelled])
+  } finally {
+    clearTimeout(timer)
+    stop()
   }
 }
 
-/** What a timed-out call says. Starts with "still running:" so agents recognise it. */
-export const stillRunning = (job: Job, retry: string): string => {
-  const { stage, pct } = job.state()
-  const seconds = Math.round((Date.now() - job.startedAt) / 1000)
-  return `still running: the ${job.kind === "run" ? "study run" : "sweep"} is at ${stage ?? "starting"}, ${Math.round(pct)}%, after ${seconds} s. It was not cancelled and keeps going on its own. Do not start it again: ${retry}`
+/** What a timed-out call says, from the session's own job state. Starts with "still running:". */
+export const stillRunning = (run: RunSnapshot, retry: string): string => {
+  if (run.state === "idle")
+    return `still running: the job had just finished when this call stopped waiting. ${retry}`
+  const what = run.kind === "run" ? "study run" : run.kind
+  const seconds = Math.round((Date.now() - Date.parse(run.startedAt)) / 1000)
+  const where =
+    run.progress === null ? "starting" : `${run.progress.stage}, ${percentOf(run.progress)}%`
+  return `still running: the ${what} is at ${where}, after ${seconds} s. It was not cancelled and keeps going on its own. Do not start it again: ${retry}`
+}
+
+/**
+ * Resolves true when the session's job ends (job.ended), false when the call may wait no longer.
+ * Subscribe before sending the command that may be refused as Busy, so an end between the refusal
+ * and the wait is not missed.
+ */
+export const jobEnd = (
+  ctx: ToolContext,
+): { readonly ended: Promise<boolean>; readonly stop: () => void } => {
+  let settle: ((ended: boolean) => void) | undefined
+  const ended = new Promise<boolean>((r) => (settle = r))
+  const resolve = (value: boolean) => settle?.(value)
+  const off = ctx.backend.subscribe((event) => {
+    if (event.type === "job.ended") resolve(true)
+  })
+  const timer = setTimeout(() => resolve(false), ctx.waitMs)
+  const abort = () => resolve(false)
+  ctx.signal.addEventListener("abort", abort, { once: true })
+  const stop = () => {
+    off()
+    clearTimeout(timer)
+    ctx.signal.removeEventListener("abort", abort)
+    resolve(false)
+  }
+  return { ended, stop }
 }

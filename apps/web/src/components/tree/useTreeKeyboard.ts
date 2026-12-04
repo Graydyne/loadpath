@@ -1,13 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from "react"
 import { treeKey, type TreeKeyRow } from "./tree-keys"
 
-/** Handlers a row offers to the keyboard; a key only works where its handler exists. */
-export interface TreeKeyHandlers {
-  readonly onToggle?: (() => void) | undefined
-  readonly onEdit?: (() => void) | undefined
-  readonly onRename?: (() => void) | undefined
-  readonly onDelete?: (() => void) | undefined
-}
+/** A verb the keyboard sends to a row; `treeKey` only returns one the row offers. */
+export type TreeKeyAction = "toggle" | "edit" | "rename" | "delete"
 
 export interface TreeKeyboard {
   /** The one row in the tab order. */
@@ -21,7 +16,8 @@ export interface TreeKeyboard {
 
 /** Roving focus over the visible rows (WAI-ARIA tree pattern): one tab stop, arrows move it. */
 export function useTreeKeyboard(
-  rows: readonly (TreeKeyRow & { readonly handlers: TreeKeyHandlers })[],
+  rows: readonly TreeKeyRow[],
+  onAction: (id: string, action: TreeKeyAction) => void,
 ): TreeKeyboard {
   const [active, setActive] = useState<string | null>(null)
   const els = useRef(new Map<string, HTMLElement>())
@@ -46,17 +42,13 @@ export function useTreeKeyboard(
       const result = treeKey(rows, id, e.key)
       if (!result) return
       e.preventDefault()
-      const h = rows.find((r) => r.id === id)?.handlers
-      if ("action" in result) {
-        if (result.action === "delete") {
-          if (result.focus) focus(result.focus)
-          h?.onDelete?.()
-        } else if (result.action === "toggle") h?.onToggle?.()
-        else if (result.action === "edit") h?.onEdit?.()
-        else h?.onRename?.()
+      if (!("action" in result)) {
+        focus(result.focus)
         return
       }
-      focus(result.focus)
+      // Deleting moves focus to the neighbour first, so it isn't lost with the row.
+      if (result.action === "delete" && result.focus) focus(result.focus)
+      onAction(id, result.action)
     },
   }
 }

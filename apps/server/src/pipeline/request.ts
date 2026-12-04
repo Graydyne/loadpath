@@ -6,7 +6,7 @@ import {
   loadpathError,
   scale,
 } from "@loadpath/contracts"
-import { autoSize, type Refinement, type VolumeMesh } from "@loadpath/mesher-gmsh"
+import { type Refinement, type VolumeMesh, autoMesh } from "@loadpath/mesher-gmsh"
 import type { Load, SolveRequest, Support } from "@loadpath/solver-calculix"
 import {
   type LoadedGeometry,
@@ -14,22 +14,14 @@ import {
   type Study,
   type SupportItem,
   bearingGeometry,
+  itemsOf,
   supportGeometry,
   targetFaces,
 } from "@loadpath/study"
+import type { ReadyStudy } from "@loadpath/session-core"
 import { Result } from "effect"
 
-/** A study that passed `checkStudy`: geometry loaded and a material assigned. */
-export interface ReadyStudy {
-  readonly study: Study
-  readonly geometry: LoadedGeometry
-  readonly material: NonNullable<Study["material"]>
-}
-
-export const readyStudy = (study: Study): ReadyStudy | null =>
-  study.geometry.status === "loaded" && study.material !== null
-    ? { study, geometry: study.geometry.geometry, material: study.material }
-    : null
+export { type ReadyStudy, readyStudy } from "@loadpath/session-core"
 
 export interface MeshPlan {
   /** Global element size, mm. */
@@ -37,40 +29,29 @@ export interface MeshPlan {
   readonly refinements: readonly Refinement[]
 }
 
-const COARSE_FACTOR = 2
-const FINE_FACTOR = 0.5
-
-const unionBox = (geometry: LoadedGeometry) => {
-  const boxes = geometry.index.bodies.map((b) => b.bbox)
-  const min: [number, number, number] = [Infinity, Infinity, Infinity]
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity]
-  for (const box of boxes) {
-    for (const i of [0, 1, 2] as const) {
-      min[i] = Math.min(min[i], box.min[i])
-      max[i] = Math.max(max[i], box.max[i])
-    }
-  }
-  return { min, max }
-}
-
-/** Global size from the study's mesh setting, and refinements from its mesh.refine items. */
+/**
+ * Global size and refinements from the study's mesh setting (a preset gets `autoMesh`'s size and its
+ * refinement of small holes and fillets), plus the study's own mesh.refine items.
+ */
 export const meshPlan = ({ study, geometry }: ReadyStudy): MeshPlan => {
-  const diameters = geometry.features.flatMap((f) => (f.kind === "planar" ? [] : [f.diameter]))
-  const smallest = diameters.length === 0 ? undefined : Math.min(...diameters)
-  const auto = autoSize(unionBox(geometry), smallest)
   const size = study.mesh.size
-  const globalSize =
+  const base =
     size.preset === null
-      ? size.size.value
-      : size.preset === "coarse"
-        ? auto * COARSE_FACTOR
-        : size.preset === "fine"
-          ? auto * FINE_FACTOR
-          : auto
-  const refinements = study.mesh.refinements
+      ? { globalSize: size.size.value, refinements: [] }
+      : autoMesh(geometry.index, size.preset)
+  const refinements = itemsOf(study, "refine")
     .filter((r) => !r.suppressed)
-    .map((r) => ({ faces: [...targetFaces(r.target)], size: r.command.size.value }))
-  return { globalSize, refinements }
+    .map((r): Refinement => {
+      const local = r.command.size.value
+      return r.target === null
+        ? {
+            by: "around",
+            around: { center: r.command.around.center, radius: r.command.around.radius.value },
+            size: local,
+          }
+        : { by: "faces", faces: [...targetFaces(r.target)], size: local }
+    })
+  return { globalSize: base.globalSize, refinements: [...base.refinements, ...refinements] }
 }
 
 /** A solver request plus, for each solver support, the study item it came from. */
@@ -94,7 +75,7 @@ const collect = <A>(
   for (const face of faces) {
     const entries = lookup[face]
     if (entries === undefined) return Result.fail(meshFaceMissing(face))
-    out.push(...entries)
+    for (const x of entries) out.push(x)
   }
   return Result.succeed(out)
 }
@@ -224,7 +205,7 @@ export const solveRequest = (
   const { study, geometry, material } = ready
   const supports: Support[] = []
   const reactionOwners: ItemId[] = []
-  for (const item of study.supports) {
+  for (const item of itemsOf(study, "support")) {
     if (item.suppressed) continue
     const mapped = supportsOf(item, geometry, mesh)
     if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
@@ -234,11 +215,11 @@ export const solveRequest = (
     }
   }
   const loads: Load[] = []
-  for (const item of study.loads) {
+  for (const item of itemsOf(study, "load")) {
     if (item.suppressed) continue
     const mapped = loadsOf(item, geometry, mesh)
     if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
-    loads.push(...mapped.success)
+    for (const x of mapped.success) loads.push(x)
   }
   return Result.succeed({
     request: {
@@ -261,10 +242,12 @@ export const boundaryFaces = (
   study: Study,
 ): { readonly supported: ReadonlySet<FaceId>; readonly loaded: ReadonlySet<FaceId> } => ({
   supported: new Set(
-    study.supports.filter((s) => !s.suppressed).flatMap((s) => [...targetFaces(s.target)]),
+    itemsOf(study, "support")
+      .filter((s) => !s.suppressed)
+      .flatMap((s) => [...targetFaces(s.target)]),
   ),
   loaded: new Set(
-    study.loads
+    itemsOf(study, "load")
       .filter((l) => !l.suppressed && l.target !== null)
       .flatMap((l) => (l.target === null ? [] : [...targetFaces(l.target)])),
   ),

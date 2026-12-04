@@ -10,7 +10,9 @@ import type { SolverMesh, Support, Vec3 } from "../src/index.ts"
 const body = (points: readonly Vec3[]): SolverMesh => {
   const elements: number[] = []
   for (let i = 1; i < points.length; i += 9) {
-    elements.push(0, ...Array.from({ length: 9 }, (_, k) => Math.min(i + k, points.length - 1)))
+    elements.push(0)
+    for (const x of Array.from({ length: 9 }, (_, k) => Math.min(i + k, points.length - 1)))
+      elements.push(x)
   }
   return { nodes: Float64Array.from(points.flat()), elements: Uint32Array.from(elements) }
 }

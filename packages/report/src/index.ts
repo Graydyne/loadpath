@@ -1,6 +1,10 @@
+import type { ReportFormat } from "@loadpath/contracts"
+import { toDocx } from "./docx"
 import { html, isPng, raw } from "./html"
 import { type ReportInput, ReportInputError } from "./input"
 import { type ReportDocument, reportModel } from "./model"
+import type { Paper } from "./paper"
+import { type PrintPdf, pdfJob } from "./pdf-page"
 import {
   footer,
   header,
@@ -25,6 +29,10 @@ export {
   type StudyReportInput,
 } from "./input"
 export * from "./model"
+export { reportFacts } from "./facts"
+export { toDocx } from "./docx"
+export { PAPERS, PAPER_MM, PAPER_TWIPS, PRINT_IMAGE_PX, type Paper, paperFor } from "./paper"
+export { PAGE_MARGIN_MM, type PdfJob, type PrintPdf, pdfJob } from "./pdf-page"
 
 function validate(input: ReportInput): void {
   for (const [key, bytes] of Object.entries(input.images)) {
@@ -75,4 +83,32 @@ export function toHtml(m: ReportDocument): string {
 export function buildReport(input: ReportInput): string {
   validate(input)
   return toHtml(reportModel(input))
+}
+
+/** What writing a format needs besides the report input. */
+export interface ExportOptions {
+  readonly paper: Paper
+  /** Prints the HTML to PDF with headless Chromium; only the "pdf" format calls it. */
+  readonly printPdf: PrintPdf
+}
+
+/**
+ * The report in one format, as its file's bytes. Every format comes from one model: HTML is
+ * written from it, the PDF is that HTML printed, and the Word file is written from its rows.
+ */
+export async function exportReport(
+  input: ReportInput,
+  format: ReportFormat,
+  options: ExportOptions,
+): Promise<Uint8Array> {
+  validate(input)
+  const m = reportModel(input)
+  switch (format) {
+    case "html":
+      return new TextEncoder().encode(toHtml(m))
+    case "pdf":
+      return options.printPdf(pdfJob(m, toHtml(m), options.paper))
+    case "docx":
+      return toDocx(m, options.paper)
+  }
 }

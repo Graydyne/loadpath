@@ -1,16 +1,27 @@
 import { Result, Schema } from "effect"
-import { type CommandName, RENDER_FIELDS, RENDER_VIEWS, SweepParameterSchema } from "./commands"
+import {
+  type CommandName,
+  REPORT_FORMATS,
+  RENDER_FIELDS,
+  RENDER_VIEWS,
+  SweepParameterSchema,
+  APP_VIEWS,
+  VIEW_SETTING_FIELDS,
+} from "./commands"
 import { issueToError } from "./decode"
-import { type LoadpathError, LoadpathErrorSchema } from "./errors"
+import { type LoadpathError, LoadpathErrorReplyJsonSchema } from "./errors"
 import { FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
+import { HealedRepairSchema } from "./import-report"
 import {
   AgentsStateSchema,
   GeometryQueryResultSchema,
   ProblemSchema,
   RematchReportSchema,
+  type ResultSummary,
   ResultSummarySchema,
 } from "./results"
-import { HistorySnapshotSchema } from "./snapshot"
+import { ResultMetricsSchema, metricsOf } from "./metrics"
+import { HistorySnapshotSchema, ItemSnapshotSchema, SelectionSnapshotSchema } from "./snapshot"
 
 /*
  * The `value` of a successful command result, per command. The server's answers are typed by
@@ -24,7 +35,9 @@ import { HistorySnapshotSchema } from "./snapshot"
 /** Any mutating command except geometry.import. */
 export const AppliedSchema = Schema.Struct({
   entry: HistorySnapshotSchema,
-  /** The history sentence without its author: "Set material al-6061-t6". */
+  /** What the change did, without its author: "Set material al-6061-t6" (the entry's `change`). */
+  change: Schema.String,
+  /** `change` with its author, for display. */
   sentence: Schema.String,
   /** Ids of items the command created (support.add, load.add, mesh.refine). */
   created: Schema.Array(ItemIdSchema),
@@ -38,6 +51,15 @@ export const ImportedSchema = Schema.Struct({
   rematch: RematchReportSchema,
 }).annotate({ identifier: "Imported" })
 export type Imported = typeof ImportedSchema.Type
+
+/** geometry.heal: the healed file, imported as the study geometry, and what healing changed. */
+export const HealedSchema = Schema.Struct({
+  ...ImportedSchema.fields,
+  /** The healed STEP file Loadpath wrote and imported. */
+  path: Schema.String,
+  repair: HealedRepairSchema,
+}).annotate({ identifier: "Healed" })
+export type Healed = typeof HealedSchema.Type
 
 /** history.undo and history.redo: every change undone or redone, in the order it happened. */
 export const HistoryMoveSchema = Schema.Struct({
@@ -72,8 +94,12 @@ const trust = <F extends Schema.Struct.Fields>(fields: F) =>
     Schema.Struct({ ...fields, trusted: Schema.Literal(false), untrustedReason: Schema.String }),
   ])
 
+/** results.probe with pin: whether a probe marker went up in an app ("no-app": none is open). */
+const pinned = Schema.optionalKey(Schema.Literals(["shown", "no-app"]))
+
 export const PointProbeSchema = trust({
   at: Vec3Schema,
+  pinned,
   method: Schema.Literals(["interpolated", "nearest-node"]),
   /** Distance from the point to the nearest node, when the point is outside the part. */
   distance: Schema.optionalKey(Schema.Finite),
@@ -96,6 +122,7 @@ const StatsFields = { min: Schema.Finite, max: Schema.Finite, mean: Schema.Finit
  */
 export const RegionProbeSchema = trust({
   faces: Schema.Array(FaceIdSchema),
+  pinned,
   nodes: Schema.Finite,
   vonMises: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
   displacementMagnitude: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
@@ -159,18 +186,24 @@ export const SweepRowSchema = Schema.Union([
   Schema.Struct({
     value: SweepValueSchema,
     ok: Schema.Literal(true),
-    status: Schema.Literals(["ok", "warning", "refused"]),
-    badge: Schema.Literals(["green", "amber", "red"]),
-    pass: Schema.NullOr(Schema.Boolean),
-    minSafetyFactor: Schema.NullOr(Schema.Finite),
-    peakVonMises: Schema.NullOr(Schema.Finite),
-    maxDisplacement: Schema.NullOr(Schema.Finite),
-    singularities: Schema.Finite,
+    metrics: ResultMetricsSchema,
     headline: Schema.String,
   }),
-  Schema.Struct({ value: SweepValueSchema, ok: Schema.Literal(false), error: LoadpathErrorSchema }),
+  Schema.Struct({
+    value: SweepValueSchema,
+    ok: Schema.Literal(false),
+    error: LoadpathErrorReplyJsonSchema,
+  }),
 ]).annotate({ identifier: "SweepRow" })
 export type SweepRow = typeof SweepRowSchema.Type
+
+/** The sweep row for one value that ran. */
+export const sweepRow = (value: string | number, summary: ResultSummary): SweepRow => ({
+  value,
+  ok: true,
+  metrics: metricsOf(summary),
+  headline: summary.verdict.headline,
+})
 
 export const SweepResultSchema = Schema.Struct({
   parameter: SweepParameterSchema,
@@ -184,9 +217,12 @@ export type SweepResult = typeof SweepResultSchema.Type
 
 export const ReportResultSchema = Schema.Struct({
   path: Schema.String,
+  format: Schema.Literals(REPORT_FORMATS),
   bytes: Schema.Finite,
   /** The pictures in the report: "setup", "vonMises", "displacement", "safetyFactor". */
   images: Schema.Array(Schema.String),
+  /** Only with `show: true`: whether an app opened its report view ("no-app": none is open). */
+  app: Schema.optionalKey(Schema.Literals(["shown", "no-app"])),
 }).annotate({ identifier: "ReportResult" })
 export type ReportResult = typeof ReportResultSchema.Type
 
@@ -209,14 +245,130 @@ export type Opened = typeof OpenedSchema.Type
 // Per command
 
 /** The schema of each command's result value. */
+/**
+ * study.run's answer, never a silent ok: "solved" when this request ran (or attached to) a solve,
+ * "alreadyFresh" when the results were already of this very study and no job ran.
+ */
+export const RunAnsweredSchema = Schema.Struct({
+  outcome: Schema.Literals(["solved", "alreadyFresh"]),
+  summary: ResultSummarySchema,
+}).annotate({ identifier: "RunAnswered" })
+export type RunAnswered = typeof RunAnsweredSchema.Type
+
 /** What study.cancel stopped. */
 export const CancelledSchema = Schema.Struct({
   cancelled: Schema.Literals(["run", "sweep"]),
 }).annotate({ identifier: "Cancelled" })
 export type Cancelled = typeof CancelledSchema.Type
 
-export const COMMAND_VALUE_SCHEMAS = {
+/** study.apply: what each command did, the items and sets it made, and the check after it. */
+export const StudyAppliedSchema = Schema.Struct({
+  /** True when nothing was committed (the answer is what applying would do). */
+  dryRun: Schema.Boolean,
+  /** One per command, in order. */
+  applied: Schema.Array(AppliedSchema),
+  /** The items the commands created, as they would appear in the snapshot. */
+  items: Schema.Array(ItemSnapshotSchema),
+  /** The named sets the commands named. */
+  selections: Schema.Array(SelectionSnapshotSchema),
+  /** study.check of the study after the commands. */
+  problems: Schema.Array(ProblemSchema),
+}).annotate({ identifier: "StudyApplied" })
+export type StudyApplied = typeof StudyAppliedSchema.Type
+
+// ---------------------------------------------------------------------------------------------
+// view.focus
+
+/** What view.focus showed: the point, the faces highlighted and the place in words. */
+const FocusedSpot = {
+  at: Vec3Schema,
+  faces: Schema.Array(FaceIdSchema),
+  place: Schema.String,
+}
+
+/**
+ * Whether the user's camera moved: "moved" (it eases to the spot), "held" (the user moved the
+ * camera `userMovedMsAgo` ms ago, so it stays; the agent's cursor still points there) or
+ * "no-app" (no app is showing this session; nothing on screen changed).
+ */
+export const ViewFocusedSchema = Schema.Union([
+  Schema.Struct({ ...FocusedSpot, camera: Schema.Literal("moved") }),
+  Schema.Struct({
+    ...FocusedSpot,
+    camera: Schema.Literal("held"),
+    userMovedMsAgo: Schema.Finite,
+  }),
+  Schema.Struct({ ...FocusedSpot, camera: Schema.Literal("no-app") }),
+  /** A standard view of the whole part (view.focus with `view`). */
+  Schema.Struct({ view: Schema.Literals(APP_VIEWS), camera: Schema.Literal("moved") }),
+  Schema.Struct({
+    view: Schema.Literals(APP_VIEWS),
+    camera: Schema.Literal("held"),
+    userMovedMsAgo: Schema.Finite,
+  }),
+  Schema.Struct({ view: Schema.Literals(APP_VIEWS), camera: Schema.Literal("no-app") }),
+]).annotate({ identifier: "ViewFocused" })
+export type ViewFocused = typeof ViewFocusedSchema.Type
+
+/** How the app is asked to draw the results (view.set's fields, as given). */
+export const ViewSettingsSchema = Schema.Struct(VIEW_SETTING_FIELDS).annotate({
+  identifier: "ViewSettings",
+})
+export type ViewSettings = typeof ViewSettingsSchema.Type
+
+/** view.set: what was asked, and whether an app is showing it ("no-app": nothing changed). */
+export const ViewSettingsSetSchema = Schema.Struct({
+  settings: ViewSettingsSchema,
+  app: Schema.Literals(["shown", "no-app"]),
+}).annotate({ identifier: "ViewSettingsSet" })
+export type ViewSettingsSet = typeof ViewSettingsSetSchema.Type
+
+/** selection.set: the faces now selected in the app, the place in words, and whether an app is open. */
+export const SelectionShownSchema = Schema.Struct({
+  ...FocusedSpot,
+  app: Schema.Literals(["shown", "no-app"]),
+}).annotate({ identifier: "SelectionShown" })
+export type SelectionShown = typeof SelectionShownSchema.Type
+
+/** The value schema per command, by name (an inferred type would be too long to emit). */
+interface CommandValueSchemas {
+  readonly "geometry.import": typeof ImportedSchema
+  readonly "geometry.heal": typeof HealedSchema
+  readonly "study.new": typeof AppliedSchema
+  readonly "selection.name": typeof AppliedSchema
+  readonly "selection.remove": typeof AppliedSchema
+  readonly "material.assign": typeof AppliedSchema
+  readonly "support.add": typeof AppliedSchema
+  readonly "load.add": typeof AppliedSchema
+  readonly "mesh.set": typeof AppliedSchema
+  readonly "mesh.refine": typeof AppliedSchema
+  readonly "study.set": typeof AppliedSchema
+  readonly "item.update": typeof AppliedSchema
+  readonly "item.remove": typeof AppliedSchema
+  readonly "item.suppress": typeof AppliedSchema
+  readonly "geometry.query": typeof GeometryQueryResultSchema
+  readonly "study.check": typeof ProblemsSchema
+  readonly "study.run": typeof RunAnsweredSchema
+  readonly "results.summary": typeof ResultSummarySchema
+  readonly "results.probe": typeof ProbeResultSchema
+  readonly "results.render": typeof RenderResultSchema
+  readonly "study.sweep": typeof SweepResultSchema
+  readonly "report.export": typeof ReportResultSchema
+  readonly "study.save": typeof SavedSchema
+  readonly "study.open": typeof OpenedSchema
+  readonly "history.undo": typeof HistoryMoveSchema
+  readonly "history.redo": typeof HistoryMoveSchema
+  readonly "agents.pause": typeof AgentsStateSchema
+  readonly "study.cancel": typeof CancelledSchema
+  readonly "study.apply": typeof StudyAppliedSchema
+  readonly "view.focus": typeof ViewFocusedSchema
+  readonly "view.set": typeof ViewSettingsSetSchema
+  readonly "selection.set": typeof SelectionShownSchema
+}
+
+export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "geometry.import": ImportedSchema,
+  "geometry.heal": HealedSchema,
   "study.new": AppliedSchema,
   "selection.name": AppliedSchema,
   "selection.remove": AppliedSchema,
@@ -231,7 +383,7 @@ export const COMMAND_VALUE_SCHEMAS = {
   "item.suppress": AppliedSchema,
   "geometry.query": GeometryQueryResultSchema,
   "study.check": ProblemsSchema,
-  "study.run": ResultSummarySchema,
+  "study.run": RunAnsweredSchema,
   "results.summary": ResultSummarySchema,
   "results.probe": ProbeResultSchema,
   "results.render": RenderResultSchema,
@@ -243,7 +395,11 @@ export const COMMAND_VALUE_SCHEMAS = {
   "history.redo": HistoryMoveSchema,
   "agents.pause": AgentsStateSchema,
   "study.cancel": CancelledSchema,
-} as const satisfies { readonly [K in CommandName]: Schema.Top }
+  "study.apply": StudyAppliedSchema,
+  "view.focus": ViewFocusedSchema,
+  "view.set": ViewSettingsSetSchema,
+  "selection.set": SelectionShownSchema,
+} satisfies { readonly [K in CommandName]: Schema.Top }
 
 /** What a successful command `K` returns as its `value`. */
 export type CommandValue<K extends CommandName> = (typeof COMMAND_VALUE_SCHEMAS)[K]["Type"]
@@ -258,8 +414,11 @@ export const decodeCommandValue = <K extends CommandName>(
   value: unknown,
 ): Result.Result<CommandValue<K>, LoadpathError> => {
   const schema = COMMAND_VALUE_SCHEMAS[cmd] as Schema.Codec<CommandValue<K>, unknown>
-  return Result.mapError(Schema.decodeUnknownResult(schema)(value), (error) => ({
-    ...issueToError(error.issue, { what: `${cmd} result`, code: "UnexpectedResult" }),
-    fix: "The client and the Loadpath session are probably different versions; update both to the same version.",
-  }))
+  return Result.mapError(Schema.decodeUnknownResult(schema)(value), (error) =>
+    issueToError(error.issue, {
+      what: `${cmd} result`,
+      code: "UnexpectedResult",
+      fix: "The client and the Loadpath session are probably different versions; update both to the same version.",
+    }),
+  )
 }

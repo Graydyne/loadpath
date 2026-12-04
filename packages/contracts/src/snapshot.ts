@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { AnalysisSettingsSchema } from "./analysis"
 import { CommandSchema } from "./commands"
 import {
   BoxSchema,
@@ -8,11 +9,13 @@ import {
   ITEM_KINDS,
   ItemIdSchema,
 } from "./geometry"
+import { ImportReportSchema } from "./import-report"
+import { ProgressSchema } from "./progress"
 import {
   AgentsStateSchema,
   AuthorSchema,
   ProblemSchema,
-  RUN_STAGES,
+  JOB_KINDS,
   ResultSummarySchema,
 } from "./results"
 
@@ -57,6 +60,8 @@ export const GeometrySnapshotSchema = Schema.Union([
     faces: Schema.Array(FaceInfoSchema),
     edges: Schema.Array(EdgeInfoSchema),
     features: Schema.Array(FeatureSchema),
+    /** What import found wrong with the file and what it repaired (geometry.heal can fix some). */
+    importReport: Schema.optionalKey(ImportReportSchema),
     /** Null only if the tessellation is not cached (e.g. geometry restored by undo after eviction). */
     tessellation: Schema.NullOr(TessellationRefSchema),
   }),
@@ -87,23 +92,21 @@ export const HistorySnapshotSchema = Schema.Struct({
   id: Schema.String,
   at: Schema.String,
   author: AuthorSchema,
-  /** "Claude (agent): Added fixed support on holes.mount[*]". */
+  /** What the change did, without its author: "Added fixed support on holes.mount[*]". */
+  change: Schema.String,
+  /** `change` with its author, for display: "Claude (agent): Added fixed support on …". */
   sentence: Schema.String,
   cmd: CommandJsonSchema,
 }).annotate({ identifier: "HistorySnapshot" })
 export type HistorySnapshot = typeof HistorySnapshotSchema.Type
-
-export type RunStage = (typeof RUN_STAGES)[number]
-export const JOB_KINDS = ["import", "open", "run", "sweep", "report"] as const
-export type JobKind = (typeof JOB_KINDS)[number]
 
 export const RunSnapshotSchema = Schema.Union([
   Schema.Struct({ state: Schema.Literal("idle") }),
   Schema.Struct({
     state: Schema.Literal("busy"),
     kind: Schema.Literals(JOB_KINDS),
-    stage: Schema.NullOr(Schema.Literals(RUN_STAGES)),
-    pct: Schema.Finite,
+    /** Null until the job reports progress (an import or open never does). */
+    progress: Schema.NullOr(ProgressSchema),
     startedAt: Schema.String,
   }),
 ]).annotate({ identifier: "RunSnapshot" })
@@ -125,13 +128,13 @@ export type FieldRef = typeof FieldRefSchema.Type
 
 export const ResultsSnapshotSchema = Schema.Struct({
   /**
-   * True when these results may not describe the current study: it changed after this run, or a
+   * True when these results may not describe the current study: the study changed since the run, or a
    * later run failed or was cancelled (the last good result is kept rather than cleared).
    */
   stale: Schema.Boolean,
   /**
-   * Why, in one sentence, when stale: "Last run failed: …", "Last run was cancelled.", or "The
-   * study changed after this run.". Null when not stale.
+   * Why, in one sentence, when stale: "Last run failed: …", "Last run was cancelled.", or study's
+   * STALE_CHANGED. Null when not stale.
    */
   staleReason: Schema.NullOr(Schema.String),
   finishedAt: Schema.String,
@@ -167,24 +170,48 @@ export const ResultsSnapshotSchema = Schema.Struct({
 }).annotate({ identifier: "ResultsSnapshot" })
 export type ResultsSnapshot = typeof ResultsSnapshotSchema.Type
 
+/** A named set as the snapshot shows it. */
+export const SelectionSnapshotSchema = Schema.Struct({
+  name: Schema.String,
+  /** Who last named this set. */
+  createdBy: AuthorSchema,
+  status: TargetStatusSchema,
+  members: Schema.Array(
+    Schema.Struct({ label: Schema.String, faces: Schema.Array(Schema.String) }),
+  ),
+}).annotate({ identifier: "SelectionSnapshot" })
+export type SelectionSnapshot = typeof SelectionSnapshotSchema.Type
+
+/**
+ * Names one session. A restarted server is a new session whose versions count from 0 again, so a
+ * version orders snapshots only within its session (`snapshotOrder`).
+ */
+export const SessionIdSchema = Schema.NonEmptyString.pipe(Schema.brand("SessionId"))
+export type SessionId = typeof SessionIdSchema.Type
+
 export const StudySnapshotSchema = Schema.Struct({
-  /** Increments on every change to anything in the snapshot. */
+  /** The session this snapshot is of. */
+  session: SessionIdSchema,
+  /**
+   * Increments on every change to anything in the snapshot, within `session`. Compare snapshots
+   * with `snapshotOrder`, never with `<` on this number.
+   */
   version: Schema.Finite,
+  /**
+   * Names the study as it is now (its setup, not the run or the agents). Undoing back to an earlier
+   * study gives that study's revision again.
+   */
+  revision: Schema.Finite,
+  /**
+   * The revision that the study file holds (or the empty study a session starts with); null when
+   * no state in history matches the file, as after restoring unsaved changes.
+   */
+  savedRevision: Schema.NullOr(Schema.Finite),
   name: Schema.NullOr(Schema.String),
   /** The *.loadpath.json file this study was opened from or saved to. */
   file: Schema.NullOr(Schema.String),
   geometry: GeometrySnapshotSchema,
-  selections: Schema.Array(
-    Schema.Struct({
-      name: Schema.String,
-      /** Who last named this set. */
-      createdBy: AuthorSchema,
-      status: TargetStatusSchema,
-      members: Schema.Array(
-        Schema.Struct({ label: Schema.String, faces: Schema.Array(Schema.String) }),
-      ),
-    }),
-  ),
+  selections: Schema.Array(SelectionSnapshotSchema),
   material: Schema.NullOr(
     Schema.Struct({
       id: Schema.NullOr(Schema.String),
@@ -208,10 +235,8 @@ export const StudySnapshotSchema = Schema.Struct({
     /** Global element size of the last run, mm; null before a run. */
     lastGlobalSize: Schema.NullOr(Schema.Finite),
   }),
-  criteria: Schema.Struct({
-    targetSafetyFactor: Schema.NullOr(Schema.Finite),
-    maxDisplacement: Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),
-  }),
+  /** The analysis type, its settings and its own pass/fail criteria. */
+  analysis: AnalysisSettingsSchema,
   problems: Schema.Array(ProblemSchema),
   history: Schema.Array(HistorySnapshotSchema),
   canUndo: Schema.Boolean,
@@ -239,3 +264,27 @@ export const StudySnapshotSchema = Schema.Struct({
   agents: AgentsStateSchema,
 }).annotate({ identifier: "StudySnapshot" })
 export type StudySnapshot = typeof StudySnapshotSchema.Type
+
+/** Whether the study has changes its file does not hold: close and quit ask to save them. */
+export const hasUnsavedChanges = (
+  snapshot: Pick<StudySnapshot, "revision" | "savedRevision">,
+): boolean => snapshot.revision !== snapshot.savedRevision
+
+/** How a snapshot that arrived relates to the one a client holds. */
+export type SnapshotOrder = "newer" | "same" | "older" | "other-session"
+
+/**
+ * The one comparison of snapshots. Versions only order snapshots of one session: one from another
+ * session (the server restarted) is never "older", whatever its version says.
+ */
+export const snapshotOrder = (
+  held: Pick<StudySnapshot, "session" | "version">,
+  arrived: Pick<StudySnapshot, "session" | "version">,
+): SnapshotOrder =>
+  held.session !== arrived.session
+    ? "other-session"
+    : arrived.version > held.version
+      ? "newer"
+      : arrived.version === held.version
+        ? "same"
+        : "older"

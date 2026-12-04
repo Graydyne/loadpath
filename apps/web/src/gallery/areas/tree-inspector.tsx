@@ -1,11 +1,22 @@
-import type { Author, CommandJson, Problem } from "@loadpath/contracts"
+import { STALE_CHANGED } from "@loadpath/study"
+import {
+  progressOf,
+  type Author,
+  type CommandJson,
+  type Problem,
+  type RunStage,
+} from "@loadpath/contracts"
 import type { ReactNode } from "react"
 import { CLAUDE } from "../../client/mock/agent-demo"
-import { Inspector } from "../../components/inspector/Inspector"
+import { Dock, Inspector } from "../../components/inspector/Inspector"
+import { FixturePanel } from "../../components/inspector/FixturePanel"
+import { LoadPanel } from "../../components/inspector/LoadPanel"
+import { MaterialPanel } from "../../components/inspector/MaterialPanel"
 import { StudyTree } from "../../components/tree/StudyTree"
 import { geometryNames } from "../../lib/study-view"
 import type { Token } from "../../lib/selection"
 import type { StudySnapshot } from "../../protocol"
+import type { Run } from "../../state/run"
 import { refresh, useSession } from "../../state/session-store"
 import { useUi, type Editor } from "../../state/ui-store"
 import { mockStudy, Seeded } from "../seed"
@@ -18,6 +29,13 @@ import type { GalleryEntry } from "../types"
  */
 
 const YOU: Author = { kind: "human", name: "You" }
+/** A run at this stage, as its progress events leave it. */
+const runningAt = (stage: RunStage, pct: number): Run => ({
+  state: "running",
+  progress: { progress: progressOf(stage, pct / 100), at: 0 },
+  startedAt: 0,
+  by: YOU,
+})
 const IMPORT: CommandJson = { cmd: "geometry.import", path: "l-bracket.step" }
 const MATERIAL: CommandJson = { cmd: "material.assign", material: "al-6061-t6" }
 const FIXED: CommandJson = {
@@ -100,12 +118,15 @@ function typeInto(input: HTMLInputElement, text: string) {
   set?.call(input, text)
   input.dispatchEvent(new Event("input", { bubbles: true }))
 }
+/** The text input a label names (a choice such as the load type's "Force" is not one). */
+const inputsLabelled = (label: string): HTMLInputElement[] =>
+  [...document.querySelectorAll<HTMLLabelElement>("label")]
+    .filter((l) => l.textContent?.trim() === label && l.htmlFor !== "")
+    .map((l) => document.getElementById(l.htmlFor))
+    .filter((el): el is HTMLInputElement => el instanceof HTMLInputElement)
 const inputLabelled = (label: string): HTMLInputElement => {
-  const el = [...document.querySelectorAll<HTMLLabelElement>("label")].find(
-    (l) => l.textContent?.trim() === label,
-  )
-  const input = el?.htmlFor ? document.getElementById(el.htmlFor) : null
-  if (!(input instanceof HTMLInputElement)) throw new Error(`gallery: no input "${label}"`)
+  const input = inputsLabelled(label)[0]
+  if (input === undefined) throw new Error(`gallery: no input "${label}"`)
   return input
 }
 
@@ -274,20 +295,20 @@ const treeEntries: GalleryEntry[] = [
   ),
   tree({ id: "meshing", component: "TreeRow", state: "busy: running: meshing" }, async () => {
     await study({ commands: SETUP })
-    useSession.setState({ progress: { stage: "meshing", pct: 40 } })
+    useSession.setState({ run: runningAt("meshing", 40) })
   }),
   tree(
     { id: "solving", component: "StudyTree", state: "running: solving, mesh done" },
     async () => {
       await study({ commands: SETUP, run: true })
-      useSession.setState({ progress: { stage: "solving", pct: 41 } })
+      useSession.setState({ run: runningAt("solving", 41) })
     },
   ),
   tree(
     { id: "done", component: "TreeRow", state: "done-unseen: done, not looked at yet" },
     async () => {
       await study({ commands: SETUP, run: true })
-      useUi.getState().set({ unseenDone: ["mesh", "results"] })
+      useUi.setState({ unseenDone: ["mesh", "results"] })
     },
   ),
   tree(
@@ -303,7 +324,7 @@ const treeEntries: GalleryEntry[] = [
             results: lostLoad.results && {
               ...lostLoad.results,
               stale: true,
-              staleReason: "The study changed after this run.",
+              staleReason: STALE_CHANGED,
             },
           }
         },
@@ -341,7 +362,7 @@ const treeEntries: GalleryEntry[] = [
     async () => {
       await study({ commands: SETUP })
       const load = snap().items.find((i) => i.kind === "load")
-      if (load) useUi.getState().openEditor({ kind: "load", itemId: load.id })
+      if (load) useUi.getState().openEditor({ kind: "load", target: { edit: load.id } })
     },
   ),
   tree(
@@ -388,34 +409,95 @@ const treeEntries: GalleryEntry[] = [
 const setup = () => study({ commands: SETUP })
 const itemOf = (type: string) => snap().items.find((i) => i.type === type)?.id
 
+/**
+ * Several panels in one frame, each in a dock the height of the right column: OK and Cancel sit
+ * at the same place in all of them, whatever the panel holds (layout audit A2-A5: they moved 43 to
+ * 234px on a tab, type or unit-error change). The stable-slot rule compares them.
+ */
+function FooterStages() {
+  const s = snap()
+  const custom: StudySnapshot = {
+    ...s,
+    material: s.material === null ? null : { ...s.material, id: null, name: "My alloy" },
+  }
+  const stages = [
+    <MaterialPanel key="lib" snap={s} />,
+    <MaterialPanel key="custom" snap={custom} />,
+    <LoadPanel key="force" snap={s} target={{ new: "force" }} />,
+    <LoadPanel key="force-error" snap={s} target={{ new: "force" }} />,
+    <LoadPanel key="gravity" snap={s} target={{ new: "gravity" }} />,
+    <FixturePanel key="fixed" snap={s} target={{ new: "fixed" }} />,
+  ]
+  return (
+    <div className="flex gap-3 bg-sunken p-3">
+      {stages.map((body) => (
+        <div
+          key={body.key}
+          data-stable-slot="properties"
+          className="flex h-[620px] w-[336px] shrink-0 flex-col"
+        >
+          <Dock panel="editor">{body}</Dock>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const pmEntries: GalleryEntry[] = [
+  {
+    id: "pm-footer-every-panel",
+    area: "tree-inspector",
+    component: "PropertiesPanel",
+    state:
+      "OK and Cancel in every panel: library, custom, force, force with a unit error, gravity, fixture",
+    width: 2100,
+    render: () => (
+      <Seeded
+        setup={async () => {
+          await setup()
+          useUi.getState().setPick(nameTokens("hole3"))
+        }}
+      >
+        <FooterStages />
+        <Then
+          act={() => {
+            // The fourth stage: a force with no unit, after blur, shows its error line.
+            const input = inputsLabelled("Force")[1]
+            if (input === undefined) throw new Error("gallery: no second Force")
+            typeInto(input, "1250")
+            input.blur()
+          }}
+        />
+      </Seeded>
+    ),
+  },
   pm(
     { id: "fixture-fixed", component: "FixturePanel", state: "fixed: new, faces picked" },
     setup,
-    { kind: "fixture", preset: "fixed" },
+    { kind: "fixture", target: { new: "fixed" } },
     { pick: () => nameTokens("hole1") },
   ),
   pm(
     { id: "fixture-sliding", component: "FixturePanel", state: "sliding: new, faces picked" },
     setup,
-    { kind: "fixture", preset: "sliding" },
+    { kind: "fixture", target: { new: "sliding" } },
     { pick: () => nameTokens("face.-X") },
   ),
   pm(
     { id: "fixture-pinned", component: "FixturePanel", state: "pinned: new, faces picked" },
     setup,
-    { kind: "fixture", preset: "pinned" },
+    { kind: "fixture", target: { new: "pinned" } },
     { pick: () => nameTokens("hole1") },
   ),
 
   pm(
     { id: "fixture-edit", component: "FixturePanel", state: "editing an existing fixture" },
     setup,
-    { kind: "fixture" },
+    { kind: "fixture", target: { new: "fixed" } },
     {
       act: () => {
         const id = itemOf("fixed")
-        if (id) useUi.getState().openEditor({ kind: "fixture", itemId: id })
+        if (id) useUi.getState().openEditor({ kind: "fixture", target: { edit: id } })
       },
     },
   ),
@@ -428,49 +510,49 @@ const pmEntries: GalleryEntry[] = [
     setup,
     {
       kind: "fixture",
-      preset: "pinned",
+      target: { new: "pinned" },
     },
     { pick: () => nameTokens("face.-X") },
   ),
   pm(
     { id: "load-force", component: "LoadPanel", state: "force: new" },
     setup,
-    { kind: "load", preset: "force" },
+    { kind: "load", target: { new: "force" } },
     { pick: () => nameTokens("hole3") },
   ),
   pm(
     { id: "load-pressure", component: "LoadPanel", state: "pressure: new" },
     setup,
-    { kind: "load", preset: "pressure" },
+    { kind: "load", target: { new: "pressure" } },
     { pick: () => nameTokens("face.top") },
   ),
   pm(
     { id: "load-gravity", component: "LoadPanel", state: "gravity: new" },
     setup,
-    { kind: "load", preset: "gravity" },
+    { kind: "load", target: { new: "gravity" } },
     { pick: () => [] },
   ),
   pm(
     { id: "load-bearing", component: "LoadPanel", state: "bearing: new" },
     setup,
-    { kind: "load", preset: "bearing" },
+    { kind: "load", target: { new: "bearing" } },
     { pick: () => nameTokens("hole3") },
   ),
   pm(
     { id: "load-remote", component: "LoadPanel", state: "remote: new" },
     setup,
-    { kind: "load", preset: "remote" },
+    { kind: "load", target: { new: "remote" } },
     { pick: () => nameTokens("hole3") },
   ),
 
   pm(
     { id: "load-edit", component: "LoadPanel", state: "editing an existing force" },
     setup,
-    { kind: "load" },
+    { kind: "load", target: { new: "force" } },
     {
       act: () => {
         const id = itemOf("force")
-        if (id) useUi.getState().openEditor({ kind: "load", itemId: id })
+        if (id) useUi.getState().openEditor({ kind: "load", target: { edit: id } })
       },
     },
   ),
@@ -538,7 +620,7 @@ const pmEntries: GalleryEntry[] = [
   pm(
     { id: "refine", component: "RefinePanel", state: "new mesh control" },
     setup,
-    { kind: "refine" },
+    { kind: "refine", target: { new: "refine" } },
     {
       pick: () => nameTokens("hole3"),
     },
@@ -559,7 +641,7 @@ const pmEntries: GalleryEntry[] = [
     setup,
     {
       kind: "fixture",
-      preset: "fixed",
+      target: { new: "fixed" },
     },
   ),
   pm(
@@ -571,7 +653,7 @@ const pmEntries: GalleryEntry[] = [
     setup,
     {
       kind: "load",
-      preset: "force",
+      target: { new: "force" },
     },
     {
       pick: () => nameTokens("hole3"),
@@ -590,7 +672,7 @@ const pmEntries: GalleryEntry[] = [
     setup,
     {
       kind: "load",
-      preset: "force",
+      target: { new: "force" },
     },
     {
       pick: () => nameTokens("hole3"),
@@ -607,7 +689,7 @@ const pmEntries: GalleryEntry[] = [
     setup,
     {
       kind: "load",
-      preset: "pressure",
+      target: { new: "pressure" },
     },
     {
       pick: () => nameTokens("face.top"),
@@ -638,7 +720,7 @@ const pmEntries: GalleryEntry[] = [
         },
       })
     },
-    { kind: "fixture", preset: "pinned" },
+    { kind: "fixture", target: { new: "pinned" } },
     {
       pick: () => nameTokens("face.-X"),
       act: () => {

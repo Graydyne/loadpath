@@ -1,0 +1,117 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { join, relative } from "node:path"
+import { fileURLToPath } from "node:url"
+import { beforeEach, describe, expect, it } from "vitest"
+import type { Editor, Mode } from "../src/state/editor"
+import { useUi } from "../src/state/ui-store"
+
+const FORCE: Editor = { kind: "load", target: { new: "force" } }
+const EDIT_FIXED: Editor = { kind: "fixture", target: { edit: "support-1" } }
+
+const ui = () => useUi.getState()
+
+beforeEach(() => useUi.setState(useUi.getInitialState(), true))
+
+describe("impossible UI states do not build", () => {
+  it("an editor works on a new item or an existing one, never both or neither", () => {
+    // @ts-expect-error: new and existing at once
+    const both: Editor = { kind: "fixture", target: { new: "fixed", edit: "support-1" } }
+    // @ts-expect-error: neither
+    const neither: Editor = { kind: "load", target: {} }
+    // @ts-expect-error: a fixture editor can't start a load kind
+    const wrongKind: Editor = { kind: "fixture", target: { new: "force" } }
+    // @ts-expect-error: material has no item to target
+    const targeted: Editor = { kind: "material", target: { new: "fixed" } }
+    expect([both, neither, wrongKind, targeted]).toHaveLength(4)
+  })
+
+  it("the pointer edits, probes or neither, never both", () => {
+    // @ts-expect-error: probing with an editor open
+    const probingEditor: Mode = { kind: "probing", editor: FORCE }
+    // @ts-expect-error: editing nothing
+    const editingNothing: Mode = { kind: "editing" }
+    expect([probingEditor, editingNothing]).toHaveLength(2)
+  })
+
+  it("has no public patch, only named actions", () => {
+    // @ts-expect-error: `set` is gone
+    expect(useUi.getState().set).toBeUndefined()
+  })
+})
+
+describe("the UI mode", () => {
+  it("opening an editor stops probing, and probing closes the editor", () => {
+    ui().toggleProbing()
+    ui().openEditor(FORCE, [])
+    expect(ui().mode).toEqual({ kind: "editing", editor: FORCE })
+    ui().toggleProbing()
+    expect(ui().mode).toEqual({ kind: "probing" })
+    ui().toggleProbing()
+    expect(ui().mode).toEqual({ kind: "idle" })
+  })
+
+  it("closing an editor or showing a plot leaves probing alone", () => {
+    ui().toggleProbing()
+    ui().closeEditor()
+    ui().showPlot("displacement")
+    expect(ui().mode).toEqual({ kind: "probing" })
+  })
+
+  it("showing a plot closes the editor", () => {
+    ui().openEditor(EDIT_FIXED, [])
+    ui().showPlot("safetyFactor")
+    expect(ui()).toMatchObject({ mode: { kind: "idle" }, plot: "safetyFactor" })
+  })
+})
+
+// The store's raw setState would skip the named actions and their invariants; only the stores
+// themselves, the states gallery and tests (which seed fixed states) may call it.
+describe("store patches", () => {
+  const src = fileURLToPath(new URL("../src", import.meta.url))
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory()
+        ? files(join(dir, d.name))
+        : /\.tsx?$/.test(d.name)
+          ? [join(dir, d.name)]
+          : [],
+    )
+  it("stay inside src/state and the gallery", () => {
+    const outside = files(src)
+      .map((f) => relative(src, f))
+      .filter((f) => !f.startsWith("state/") && !f.startsWith("gallery/"))
+      .filter((f) => /\buse(Ui|Session)\.setState\(/.test(readFileSync(join(src, f), "utf8")))
+    expect(outside).toEqual([])
+  })
+})
+
+// State-machine audit #7: Deformed and Animate were two switches, so "animating, not deformed" was
+// reachable (Animate pressed, nothing moving, frames drawn nonstop). One value holds the three
+// states there are.
+const resetDeformation = () => useUi.setState({ deformation: "deformed" })
+
+describe("deformation", () => {
+  it("turning Deformed off stops the animation", () => {
+    resetDeformation()
+    useUi.getState().toggleAnimate()
+    expect(useUi.getState().deformation).toBe("animating")
+    useUi.getState().toggleDeformed()
+    expect(useUi.getState().deformation).toBe("undeformed")
+  })
+  it("animating draws the deformed shape; stopping it keeps the shape deformed", () => {
+    useUi.setState({ deformation: "undeformed" })
+    useUi.getState().toggleAnimate()
+    expect(useUi.getState().deformation).toBe("animating")
+    useUi.getState().toggleAnimate()
+    expect(useUi.getState().deformation).toBe("deformed")
+  })
+  it("reads an agent's view.set as one of the three, however its two fields combine", () => {
+    resetDeformation()
+    useUi.getState().applyView({ deformed: false, animate: true })
+    expect(useUi.getState().deformation).toBe("animating")
+    useUi.getState().applyView({ animate: false })
+    expect(useUi.getState().deformation).toBe("deformed")
+    useUi.getState().applyView({ deformed: false })
+    expect(useUi.getState().deformation).toBe("undeformed")
+  })
+})

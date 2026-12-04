@@ -1,10 +1,5 @@
 import { create } from "zustand"
-import {
-  decodeAgentAccess,
-  readDesktopBridge,
-  type AgentAccess,
-  type DesktopBridge,
-} from "../client/desktop-bridge"
+import { readDesktopBridge, type AgentAccess, type DesktopBridge } from "../client/desktop-bridge"
 
 /** The desktop shell's state: null bridge in a plain browser. */
 interface DesktopState {
@@ -20,13 +15,12 @@ export const useDesktop = create<DesktopState>(() => ({
   fullScreen: false,
 }))
 
-const applyFullScreen = (raw: unknown) => {
-  if (typeof raw === "boolean") useDesktop.setState({ fullScreen: raw })
+const applyFullScreen = (fullScreen: boolean | null) => {
+  if (fullScreen !== null) useDesktop.setState({ fullScreen })
 }
 
-const apply = (raw: unknown) => {
-  const status = decodeAgentAccess(raw)
-  if (status !== null) useDesktop.setState({ agentAccess: status })
+const apply = (agentAccess: AgentAccess | null) => {
+  if (agentAccess !== null) useDesktop.setState({ agentAccess })
 }
 
 /** Read the preload bridge once and follow the agent listener's status. */
@@ -45,9 +39,4 @@ export function initDesktop(): DesktopBridge | null {
 export async function setAgentAccess(enabled: boolean) {
   const bridge = useDesktop.getState().bridge
   if (bridge !== null) apply(await bridge.agentAccess.set(enabled))
-}
-
-export async function setAgentsPaused(paused: boolean) {
-  const bridge = useDesktop.getState().bridge
-  if (bridge !== null) apply(await bridge.agentAccess.setPaused(paused))
 }

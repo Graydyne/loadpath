@@ -10,6 +10,7 @@ import {
   setPartDisplay,
   setPartFrame,
   setPartPalette,
+  setPartPixelRatio,
   writeFaceStates,
   writeSurfaceFields,
   type PartMaterial,
@@ -19,9 +20,10 @@ import type { PlotField } from "../../lib/plot"
 import { facesToTokens, tokenFaces } from "../../lib/selection"
 import type { FaceId } from "@loadpath/contracts"
 import { useSession } from "../../state/session-store"
-import { nextProbeId, useUi } from "../../state/ui-store"
+import { editorOf, picksFaces } from "../../state/editor"
+import { nextProbeId, previewFacesOf, useUi } from "../../state/ui-store"
 import { deformAt } from "./frame"
-import type { DrawnSurface } from "./scene-data"
+import { faceStateOf, type DrawnSurface } from "./scene-data"
 
 const CLICK_SLOP_PX = 4
 
@@ -35,27 +37,40 @@ interface Props {
   colormap: ColormapName
   banded: boolean
   meshView: boolean
+  /** The result is out of date (the study changed since the run): the contour fades. */
+  stale: boolean
   /** Full deformation scale (0 = undeformed) and whether to loop it. */
   deform: number
   animate: boolean
 }
 
-/** Face state from UI + agent focus. Higher states win (see FaceState). */
-function stateSource(faceIds: readonly FaceId[]) {
+type Ui = ReturnType<typeof useUi.getState>
+
+/** The UI state face highlighting reads; the part redraws when, and only when, one changes. */
+const faceInputs = (s: Ui) => [s.mode, s.pick, s.selection, s.preview, s.hoverFace] as const
+const faceInputsChanged = (s: Ui, prev: Ui) => {
+  const a = faceInputs(s)
+  const b = faceInputs(prev)
+  return a.some((x, i) => x !== b[i])
+}
+
+/** Face state from UI + agent focus (`faceStateOf`: over a contour, only the agent's focus). */
+function stateSource(faceIds: readonly FaceId[], contour: boolean) {
   return () => {
     const ui = useUi.getState()
     const ses = useSession.getState()
-    const selected = new Set<FaceId>(ui.editor ? tokenFaces(ui.pick) : ui.selection)
-    const preview = new Set(ui.previewFaces)
-    const agent = new Set(ses.agentWorking ? ses.agentFocus?.faces : [])
+    const at = faceStateOf(
+      {
+        agent: new Set(ses.agentWorking ? ses.agentFocus?.faces : []),
+        selected: new Set<FaceId>(ui.mode.kind === "editing" ? tokenFaces(ui.pick) : ui.selection),
+        preview: new Set(previewFacesOf(ui)),
+        hover: ui.hoverFace,
+      },
+      contour,
+    )
     return (i: number): FaceState => {
       const f = faceIds[i]
-      if (f === undefined) return FaceState.none
-      if (agent.has(f)) return FaceState.agent
-      if (selected.has(f)) return FaceState.selected
-      if (preview.has(f)) return FaceState.preview
-      if (ui.hoverFace === f) return FaceState.hover
-      return FaceState.none
+      return f === undefined ? FaceState.none : at(f)
     }
   }
 }
@@ -69,6 +84,7 @@ export function PartMesh({
   colormap,
   banded,
   meshView,
+  stale,
   deform,
   animate,
 }: Props) {
@@ -76,6 +92,7 @@ export function PartMesh({
   const built = useMemo(() => buildSurfaceGeometry(surface), [surface])
   const invalidate = useThree((s) => s.invalidate)
   const clock = useThree((s) => s.clock)
+  const dpr = useThree((s) => s.viewport.dpr)
   // The shader material is a three.js object owned by this mesh: created once with the first
   // palette and colormap, then mutated in the effects below. Each write asks for a frame.
   const [material] = useState<PartMaterial>(() => createPartMaterial(palette, colormap))
@@ -88,6 +105,10 @@ export function PartMesh({
     invalidate()
   }, [material, palette, invalidate])
   useEffect(() => {
+    setPartPixelRatio(material, dpr)
+    invalidate()
+  }, [material, dpr, invalidate])
+  useEffect(() => {
     setPartColormap(material, colormap)
     invalidate()
   }, [material, colormap, invalidate])
@@ -96,9 +117,10 @@ export function PartMesh({
       contour: field !== null,
       bands: banded ? 10 : 0,
       meshLines: meshView ? 0.6 : 0,
+      stale,
     })
     invalidate()
-  }, [material, field, banded, meshView, invalidate])
+  }, [material, field, banded, meshView, stale, invalidate])
   useEffect(() => {
     writeSurfaceFields(built, {
       ...(field ? { scalar: field.model.t, trusted: field.trusted } : {}),
@@ -120,7 +142,9 @@ export function PartMesh({
       dirty.current = true
       invalidate()
     }
-    const a = useUi.subscribe(mark)
+    const a = useUi.subscribe((s, p) => {
+      if (faceInputsChanged(s, p)) mark()
+    })
     const b = useSession.subscribe((s, p) => {
       if (s.agentFocus !== p.agentFocus || s.agentWorking !== p.agentWorking) mark()
     })
@@ -131,7 +155,12 @@ export function PartMesh({
     }
   }, [built, invalidate])
 
-  const source = useMemo(() => stateSource(built.faceIds as readonly FaceId[]), [built])
+  const contour = field !== null
+  const drawnWith = useRef<(() => (i: number) => FaceState) | null>(null)
+  const source = useMemo(
+    () => stateSource(built.faceIds as readonly FaceId[], contour),
+    [built, contour],
+  )
 
   // The shader draws position + displacement · deform, so hover, select and probe hit-test a
   // copy displaced the same way; otherwise a click on the deformed part picks the wrong spot.
@@ -176,8 +205,10 @@ export function PartMesh({
       state.clock.elapsedTime,
       deformAt(state.clock.elapsedTime, deform, animate),
     )
-    if (dirty.current) {
+    // Switching between setup and a contour changes which highlights show: redraw them too.
+    if (dirty.current || drawnWith.current !== source) {
       dirty.current = false
+      drawnWith.current = source
       writeFaceStates(built, source())
     }
   })
@@ -191,7 +222,7 @@ export function PartMesh({
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
     const f = faceAt(e)
-    if (useUi.getState().hoverFace !== f) useUi.getState().set({ hoverFace: f })
+    useUi.getState().setHoverFace(f)
   }
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
@@ -200,7 +231,7 @@ export function PartMesh({
     const f = faceAt(e)
     if (!f) return
     const ui = useUi.getState()
-    if (ui.probeMode && field && resultKey && e.face && mesh.current) {
+    if (ui.mode.kind === "probing" && field && resultKey && e.face && mesh.current) {
       // The hit is on the shape as drawn (deformed when Deformed is on), so are the corners.
       const local = mesh.current.worldToLocal(e.point.clone())
       const pos = (picker?.geometry ?? built.geometry).getAttribute("position")
@@ -210,32 +241,20 @@ export function PartMesh({
         new Triangle(corner(a), corner(b), corner(c)).getBarycoord(local, new Vector3()) ??
         new Vector3(1 / 3, 1 / 3, 1 / 3)
       const node = (k: number) => built.sourceVertex[k] ?? 0
-      ui.set({
-        probes: [
-          ...ui.probes,
-          {
-            id: nextProbeId(),
-            resultKey,
-            nodes: [node(a), node(b), node(c)],
-            weights: [w.x, w.y, w.z],
-          },
-        ],
+      ui.addProbe({
+        id: nextProbeId(),
+        resultKey,
+        nodes: [node(a), node(b), node(c)],
+        weights: [w.x, w.y, w.z],
       })
       return
     }
     const snap = useSession.getState().snapshot
-    const pickable =
-      ui.editor &&
-      ui.editor.kind !== "material" &&
-      ui.editor.kind !== "mesh" &&
-      ui.editor.kind !== "study"
-    if (pickable && snap) {
+    if (picksFaces(editorOf(ui.mode)) && snap) {
       const has = tokenFaces(ui.pick).includes(f)
       if (has)
-        ui.set({
-          pick: ui.pick.filter((t) => (t.kind === "face" ? t.face !== f : !t.faces.includes(f))),
-        })
-      else ui.set({ pick: [...ui.pick, ...facesToTokens([f], snap)] })
+        ui.setPick(ui.pick.filter((t) => (t.kind === "face" ? t.face !== f : !t.faces.includes(f))))
+      else ui.setPick([...ui.pick, ...facesToTokens([f], snap)])
       return
     }
     ui.toggleFace(f, e.shiftKey || e.metaKey)
@@ -247,9 +266,7 @@ export function PartMesh({
       geometry={built.geometry}
       material={material}
       onPointerMove={onMove}
-      onPointerOut={() =>
-        useUi.getState().hoverFace !== null && useUi.getState().set({ hoverFace: null })
-      }
+      onPointerOut={() => useUi.getState().setHoverFace(null)}
       onClick={onClick}
     />
   )

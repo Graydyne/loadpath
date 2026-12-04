@@ -1,10 +1,10 @@
-import { type ResultSummary, materialLibrary, parseQuantity } from "@loadpath/contracts"
-import type { Criteria } from "@loadpath/study"
+import { type StaticSummary, materialLibrary, parseQuantity } from "@loadpath/contracts"
+import type { StaticCriteria } from "@loadpath/study"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 // The web app's in-browser mock: it must say the same verdict as the server for the same numbers.
 import { judge } from "../../web/src/client/mock/solve.ts"
-import { example, newSession, ok } from "./helpers.ts"
+import { example, newSession, ok, solve } from "./helpers.ts"
 
 const solved = async (criteria: Record<string, unknown>, load: string) => {
   const session = newSession()
@@ -25,22 +25,23 @@ const solved = async (criteria: Record<string, unknown>, load: string) => {
   })
   await ok(session, { cmd: "mesh.set", size: "4 mm" })
   if (Object.keys(criteria).length > 0) await ok(session, { cmd: "study.set", ...criteria })
-  return (await ok(session, { cmd: "study.run" })).value as ResultSummary
+  return await solve(session)
 }
 
 const ORIGIN = [0, 0, 0] as const
 
 /** The mock's verdict for the server's numbers. */
-const mockVerdict = (summary: ResultSummary, criteria: Criteria) => {
+const mockVerdict = (summary: StaticSummary, criteria: StaticCriteria) => {
   const vm = summary.peaks.vonMises
   const d = summary.peaks.displacement
-  if (vm.value === null || d.value === null) throw new Error("expected trusted peaks")
+  const weakest = summary.peaks.governing
+  if (vm.value === null || d.value === null || weakest === null)
+    throw new Error("expected trusted peaks")
   return judge({
     criteria,
     material: materialLibrary["al-6061-t6"],
     trustedPeak: vm.value,
-    trustedAt: vm.at,
-    trustedRegion: vm.region,
+    weakest,
     dispPeak: d.value,
     dispAt: d.at,
     dispRegion: d.region,

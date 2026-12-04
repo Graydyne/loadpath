@@ -1,14 +1,16 @@
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { type Server, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createSession, startServer } from "@loadpath/server"
 import { afterEach, describe, expect, it } from "vitest"
 import {
-  type AgentAccess,
   type AgentAccessController,
   createAgentAccess,
+  followPaused,
+  pauseAgents,
 } from "../src/agent-access.ts"
+import { startCore } from "../src/server.ts"
 
 const freePort = async (): Promise<number> => {
   const server = createServer()
@@ -30,120 +32,142 @@ const until = async (check: () => boolean) => {
   expect(check()).toBe(true)
 }
 
-/** An agent access controller over a real token-less core server. */
+/** Agent access over a real core, wired as the desktop main process wires it. */
 const setup = async () => {
   const workDir = await mkdtemp(join(tmpdir(), "loadpath-agent-"))
-  const session = createSession({ workDir })
+  const tokenDir = await mkdtemp(join(tmpdir(), "loadpath-userdata-"))
+  const core = await startCore({
+    workDir,
+    tools: {},
+    allowedOrigins: [],
+    tokenDir,
+    recoveryDir: join(tokenDir, "recovery"),
+    // These tests export no reports; the app passes Electron's printer.
+    printPdf: () => Promise.reject(new Error("No PDF printing in this test.")),
+    paper: "A4",
+  })
   const port = await freePort()
-  const changes: AgentAccess[] = []
   const agents = createAgentAccess({
     port,
-    startBackend: () => startServer({ session, port: 0, host: "127.0.0.1" }),
-    onChange: (status) => changes.push(status),
+    startServer: core.startAgentServer,
+    onChange: () => undefined,
   })
-  return { agents, port, changes }
+  controller = agents
+  closeCore = core.close
+  return { agents, port, session: core.session, tokenFile: join(tokenDir, `agent-token-${port}`) }
 }
 
-/** Open a WebSocket; resolves once the handshake is done. */
-const openSocket = (port: number) =>
-  new Promise<WebSocket>((resolve, reject) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/`)
-    socket.addEventListener("open", () => resolve(socket))
-    socket.addEventListener("error", () => reject(new Error("WebSocket failed")))
-  })
+/** The token `loadpath mcp` reads from the app's token file. */
+const tokenIn = (file: string): string =>
+  (JSON.parse(readFileSync(file, "utf8")) as { token: string }).token
 
-/** Open a WebSocket and call the JSON-RPC `snapshot` method, as `loadpath mcp --connect` does. */
-const snapshotOver = async (port: number) => {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/`)
-  const reply = await new Promise<unknown>((resolve, reject) => {
-    socket.addEventListener("open", () =>
-      socket.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "snapshot" })),
-    )
-    socket.addEventListener("message", (event) => resolve(JSON.parse(String(event.data))))
+/** A WebSocket JSON-RPC client, as `loadpath mcp --connect` opens one. */
+const connectAgent = async (port: number, token: string) => {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`)
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve())
     socket.addEventListener("error", () => reject(new Error("WebSocket failed")))
   })
-  return { socket, reply }
+  let id = 0
+  const call = (method: string, params?: unknown) =>
+    new Promise<unknown>((resolve) => {
+      id += 1
+      const mine = id
+      const onMessage = (event: MessageEvent) => {
+        const reply: unknown = JSON.parse(String(event.data))
+        if (typeof reply === "object" && reply !== null && "id" in reply && reply.id === mine) {
+          socket.removeEventListener("message", onMessage)
+          resolve(reply)
+        }
+      }
+      socket.addEventListener("message", onMessage)
+      socket.send(JSON.stringify({ jsonrpc: "2.0", id: mine, method, params }))
+    })
+  const execute = (command: unknown) =>
+    call("execute", { command, author: { kind: "agent", name: "Claude" } })
+  return { socket, call, execute }
 }
 
 let controller: AgentAccessController | null = null
+let closeCore: (() => Promise<void>) | null = null
 afterEach(async () => {
   await controller?.close()
+  await closeCore?.()
   controller = null
+  closeCore = null
 })
 
 describe("agent access", () => {
   it("is off until enabled", async () => {
     const { agents, port } = await setup()
-    controller = agents
     expect(agents.status()).toEqual({
       enabled: false,
       port,
       listening: false,
       clients: 0,
-      paused: false,
       error: null,
     })
   })
 
-  it("serves the session on the agent port and counts connected agents", async () => {
-    const { agents, port } = await setup()
-    controller = agents
+  it("serves the session on the agent port and counts sockets as they open and close", async () => {
+    const { agents, port, tokenFile } = await setup()
     expect(await agents.setEnabled(true)).toEqual({
       enabled: true,
       port,
       listening: true,
       clients: 0,
-      paused: false,
       error: null,
     })
+    // The per-launch token, with the port, in a file only the user can read.
+    expect(statSync(tokenFile).mode & 0o777).toBe(0o600)
+    expect(JSON.parse(readFileSync(tokenFile, "utf8"))).toMatchObject({ port })
+    await expect(connectAgent(port, "wrong")).rejects.toThrow()
 
-    const { socket, reply } = await snapshotOver(port)
-    expect(reply).toMatchObject({ jsonrpc: "2.0", id: 1, result: expect.any(Object) })
-    expect(agents.status().clients).toBe(1)
+    const agent = await connectAgent(port, tokenIn(tokenFile))
+    await until(() => agents.status().clients === 1)
+    expect(await agent.call("snapshot")).toMatchObject({ id: 1, result: expect.any(Object) })
 
-    socket.close()
+    agent.socket.close()
     await until(() => agents.status().clients === 0)
 
+    const token = tokenIn(tokenFile)
     expect(await agents.setEnabled(false)).toMatchObject({ enabled: false, listening: false })
-    await expect(snapshotOver(port)).rejects.toThrow()
+    expect(existsSync(tokenFile)).toBe(false)
+    await expect(connectAgent(port, token)).rejects.toThrow()
   })
 
   it("reports a taken port as a plain error and recovers once it is free", async () => {
-    const { agents, port, changes } = await setup()
-    controller = agents
+    const { agents, port } = await setup()
     const blocker = await occupy(port)
     expect(await agents.setEnabled(true)).toEqual({
       enabled: true,
       port,
       listening: false,
       clients: 0,
-      paused: false,
       error: `Port ${port} is in use by another app.`,
     })
-    expect(changes.at(-1)?.error).toBe(`Port ${port} is in use by another app.`)
 
     await new Promise<void>((resolve) => blocker.close(() => resolve()))
     expect(await agents.setEnabled(true)).toMatchObject({ listening: true, error: null })
   })
 
-  it("holds agent requests while paused and delivers them on resume", async () => {
-    const { agents, port, changes } = await setup()
-    controller = agents
+  it("pausing from the menu refuses the agent's next command with AgentsPaused", async () => {
+    const { agents, port, session, tokenFile } = await setup()
+    const paused: boolean[] = []
+    followPaused(session, (p) => paused.push(p))
     await agents.setEnabled(true)
-    expect(agents.setPaused(true)).toMatchObject({ listening: true, paused: true })
-    expect(changes.at(-1)?.paused).toBe(true)
+    const agent = await connectAgent(port, tokenIn(tokenFile))
+    expect(await agent.execute({ cmd: "study.check" })).toMatchObject({ result: { ok: true } })
 
-    const socket = await openSocket(port)
-    const replies: unknown[] = []
-    socket.addEventListener("message", (event) => replies.push(JSON.parse(String(event.data))))
-    socket.send(JSON.stringify({ jsonrpc: "2.0", id: 7, method: "snapshot" }))
-    await new Promise((r) => setTimeout(r, 300))
-    expect(replies).toEqual([])
+    expect(await pauseAgents(session, true, "maya")).toMatchObject({ ok: true })
+    expect(await agent.execute({ cmd: "study.check" })).toMatchObject({
+      result: { ok: false, error: { code: "AgentsPaused" } },
+    })
+    expect(session.snapshot().agents.paused).toBe(true)
 
-    expect(agents.setPaused(false)).toMatchObject({ paused: false })
-    expect(changes.at(-1)?.paused).toBe(false)
-    await until(() => replies.length === 1)
-    expect(replies[0]).toMatchObject({ jsonrpc: "2.0", id: 7, result: expect.any(Object) })
-    socket.close()
+    await pauseAgents(session, false, "maya")
+    expect(await agent.execute({ cmd: "study.check" })).toMatchObject({ result: { ok: true } })
+    expect(paused).toEqual([false, true, false])
+    agent.socket.close()
   })
 })

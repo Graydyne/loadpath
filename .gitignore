@@ -8,3 +8,4 @@ out/
 coverage/
 benchmarks/runs/
 packaging/build/
+.local/

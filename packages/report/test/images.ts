@@ -1,4 +1,4 @@
-import type { ResultSummary } from "@loadpath/contracts"
+import type { StaticSummary } from "@loadpath/contracts"
 import { plotModel, summaryExtremes } from "@loadpath/viewport"
 import { renderPng } from "@loadpath/viewport/headless"
 import { bracket } from "../../viewport/test/headless/fixtures"
@@ -14,7 +14,7 @@ import { bracket } from "../../viewport/test/headless/fixtures"
 const SINGULAR_RADIUS = 4
 
 export function fixtureImages(
-  summary: ResultSummary,
+  summary: StaticSummary,
   yieldStress: number | null,
   title: string,
 ): Record<string, Uint8Array> {

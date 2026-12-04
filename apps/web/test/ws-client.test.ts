@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ConnectionStatus } from "../src/client/session-client"
 import { backoffDelay, WsSessionClient } from "../src/client/ws-client"
 import { blobOf } from "../src/protocol/blobs"
-import { parseFrame } from "../src/protocol/rpc"
 
 /** A WebSocket stand-in the test drives: open, close, and the server's replies. */
 class FakeSocket extends EventTarget {
@@ -78,39 +77,36 @@ describe("backoffDelay", () => {
   })
 })
 
-describe("parseFrame", () => {
-  it("decodes events and rejects ones this version does not know", () => {
-    const ok = parseFrame(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "event",
-        params: { type: "run.progress", stage: "solving", pct: 40 },
-      }),
-    )
-    expect(ok).toEqual({
-      kind: "event",
-      event: { type: "run.progress", stage: "solving", pct: 40 },
-    })
-    const bad = parseFrame(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "event",
-        params: { type: "run.progress", pct: 400 },
-      }),
-    )
-    expect(bad.kind).toBe("invalid")
-    expect(parseFrame("{").kind).toBe("invalid")
-  })
-})
-
 describe("WsSessionClient", () => {
-  it("sends the token in the socket URL and subscribes on open", async () => {
+  it("sends the token in the socket URL, subscribes and says it shows a viewport on open", async () => {
     const c = client()
     const connected = c.connect()
     expect(new URL(last().url).searchParams.get("token")).toBe("s3cret")
     last().open()
     await connected
-    expect(last().sent.map((m) => m.method)).toEqual(["subscribe"])
+    expect(last().sent.map((m) => [m.method, m.params])).toEqual([
+      ["subscribe", undefined],
+      ["viewer", { cameraTouched: false }],
+    ])
+  })
+
+  it("sends the user's selection, and again on a new socket", async () => {
+    const c = client()
+    const connected = c.connect()
+    last().open()
+    await connected
+    const selection = { faces: ["f3" as never], item: "load-1" as never }
+    c.select(selection)
+    expect(last().sent.at(-1)).toMatchObject({ method: "select", params: selection })
+    last().close()
+    await vi.advanceTimersByTimeAsync(200)
+    last().open()
+    expect(last().sent.map((m) => [m.method, m.params])).toEqual([
+      ["subscribe", undefined],
+      ["select", selection],
+      ["viewer", { cameraTouched: false }],
+    ])
+    c.close()
   })
 
   it("reconnects with backoff, re-subscribes, and reports each state", async () => {
@@ -132,7 +128,10 @@ describe("WsSessionClient", () => {
     await vi.advanceTimersByTimeAsync(1500)
     last().open()
     expect(states.at(-1)).toBe("connected")
-    expect(last().sent.map((m) => m.method)).toEqual(["subscribe"])
+    expect(last().sent.map((m) => [m.method, m.params])).toEqual([
+      ["subscribe", undefined],
+      ["viewer", { cameraTouched: false }],
+    ])
     c.close()
   })
 

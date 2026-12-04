@@ -149,31 +149,28 @@ const MAX_DECIMALS = 9
  * The number format for a legend, chosen from its range so every label on the scale has the same
  * precision and notation: the fewest decimals that write every tick exactly (a 0–4 safety-factor
  * scale reads 4.0, 3.6 … 0.4), else 4 significant digits of the largest tick, and more when the
- * span is too narrow to tell ticks apart (100.0000 … 100.0010). Outside 1e-3 … 1e6 the whole
- * scale shares one exponent (2.500e6 … 0.250e6). Shared by the app legend, its callouts and the PNG
- * renderer. Prose numbers go through @loadpath/contracts `formatNumber` instead.
+ * span is too narrow to tell ticks apart (100.0000 … 100.0010). Never exponent form, as
+ * formatNumber: a big scale is grouped digits (2,500,000), a tiny one plain decimals (0.00050).
+ * Shared by the app legend, its callouts and the PNG renderer. Prose numbers go through @loadpath/contracts `formatNumber` instead.
  */
 export function legendFormat(range: LegendRange, ticks = 11): LegendFormat {
   const values = legendTicks(range, ticks)
   const maxAbs = Math.max(...values.map((v) => (Number.isFinite(v) ? Math.abs(v) : 0)))
   if (maxAbs === 0) return (v) => (v === 0 ? "0" : formatNumber(v))
-  const exponent = maxAbs >= 1e6 || maxAbs < 1e-3 ? Math.floor(Math.log10(maxAbs)) : 0
-  const scale = 10 ** exponent
-  const scaled = values.map((v) => v / scale)
+  const scaled = values
   // The fewest decimals that write every tick exactly (0–4 reads 4.0, 3.6 … 0.4); ticks that are
   // not round numbers get 4 significant digits of the largest instead.
-  const significant = Math.min(MAX_DECIMALS, Math.max(0, 3 - Math.floor(Math.log10(maxAbs / scale))))
+  const significant = Math.min(MAX_DECIMALS, Math.max(0, 3 - Math.floor(Math.log10(maxAbs))))
   const span = Math.max(...scaled) - Math.min(...scaled)
-  const exact = (d: number) => scaled.every((v) => Math.abs(Number(v.toFixed(d)) - v) <= span * 1e-9)
+  const exact = (d: number) =>
+    scaled.every((v) => Math.abs(Number(v.toFixed(d)) - v) <= span * 1e-9)
   let decimals = Array.from({ length: significant + 1 }, (_, d) => d).find(exact) ?? significant
   while (
     decimals < MAX_DECIMALS &&
     new Set(scaled.map((v) => withDecimals(v, decimals))).size < new Set(scaled).size
   )
     decimals += 1
-  if (exponent === 0) return (v) => (Number.isFinite(v) ? withDecimals(v, decimals) : "—")
-  return (v) =>
-    !Number.isFinite(v) ? "—" : v === 0 ? "0" : `${withDecimals(v / scale, decimals)}e${exponent}`
+  return (v) => (Number.isFinite(v) ? withDecimals(v, decimals) : "—")
 }
 
 /**

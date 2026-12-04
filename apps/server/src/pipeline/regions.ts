@@ -56,7 +56,7 @@ export const sharedNodes = (mesh: VolumeMesh, a: FaceId, b: FaceId): number[] =>
 }
 
 export interface Region {
-  /** Words for the place, from derived features: "the top of the base, next to hole1". */
+  /** Words for the place, from derived features: "the top of the base, next to the left hole". */
   readonly name: PlaceName
   /** Faces touching the point, closest first. */
   readonly faces: readonly FaceId[]

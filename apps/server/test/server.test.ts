@@ -1,8 +1,8 @@
 import { request } from "node:http"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { WebSocket } from "ws"
-import { type RunningServer, type StudySnapshot, startServer } from "../src/index.ts"
-import { example, maya, newSession } from "./helpers.ts"
+import { type RunningServer, type StudySnapshot, createSession, startServer } from "../src/index.ts"
+import { example, maya, newSession, tempDir } from "./helpers.ts"
 
 const TOKEN = "s3cret"
 let server: RunningServer
@@ -73,7 +73,11 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
       author: maya,
     })) as { result: { ok: boolean; events: { type: string; entry?: { cmd: { cmd: string } } }[] } }
     expect(reply.result.ok).toBe(true)
-    expect(reply.result.events.map((e) => e.type)).toEqual(["command.applied", "geometry.changed"])
+    expect(reply.result.events.map((e) => e.type)).toEqual([
+      "command.applied",
+      "geometry.changed",
+      "job.ended",
+    ])
     expect(reply.result.events[0]?.entry?.cmd).toEqual({
       cmd: "geometry.import",
       path: example("cantilever"),
@@ -120,6 +124,9 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
       connect(`${server.url}?token=${TOKEN}`, { Origin: "https://evil.example" }),
     ).rejects.toThrow("403")
     await expect(connect(server.url)).rejects.toThrow("401")
+    await expect(connect(`${server.url}?token=wrong`)).rejects.toThrow("401")
+    await expect(connect(server.url, { Authorization: "Bearer wrong" })).rejects.toThrow("401")
+    expect((await get("/health", { Authorization: "Bearer s3cre" })).status).toBe(401)
     expect((await get("/blob/nope", auth)).status).toBe(404)
   })
 
@@ -148,9 +155,9 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
   })
 
   it("refuses to listen on a non-loopback address", async () => {
-    await expect(startServer({ session: newSession(), port: 0, host: "0.0.0.0" })).rejects.toThrow(
-      /loopback/,
-    )
+    await expect(
+      startServer({ session: newSession(), port: 0, host: "0.0.0.0", token: TOKEN }),
+    ).rejects.toThrow(/loopback/)
   })
 })
 
@@ -161,10 +168,11 @@ describe("process mode: connections", () => {
     const local = await startServer({
       session,
       port: 0,
+      token: TOKEN,
       onClientsChanged: (n) => counts.push(n),
     })
     try {
-      const rpc = await connect(local.url)
+      const rpc = await connect(local.url, auth)
       await rpc.call("execute", {
         command: { cmd: "study.check" },
         author: { kind: "agent", name: "Claude" },
@@ -173,6 +181,98 @@ describe("process mode: connections", () => {
       rpc.close()
       await vi.waitFor(() => expect(counts).toEqual([1, 0]))
       expect(session.snapshot().agents.connected).toEqual([])
+    } finally {
+      await local.close()
+    }
+  })
+})
+
+describe("process mode: the RPC table", () => {
+  it("refuses params that do not match the method's schema", async () => {
+    const rpc = await connect(server.url, auth)
+    expect(await rpc.call("select", { faces: "f1" })).toMatchObject({
+      error: { code: -32602, message: expect.stringContaining("select") },
+    })
+    expect(await rpc.call("snapshot", { extra: 1 })).toMatchObject({ error: { code: -32602 } })
+    rpc.close()
+  })
+
+  it("keeps the app's selection, in target words, until its connection closes", async () => {
+    const session = newSession()
+    const local = await startServer({ session, port: 0, token: TOKEN })
+    try {
+      const app = await connect(local.url, auth)
+      await app.call("execute", {
+        command: { cmd: "geometry.import", path: example("l-bracket") },
+        author: maya,
+      })
+      await app.call("execute", {
+        command: { cmd: "support.add", kind: "fixed", target: "hole1" },
+        author: maya,
+      })
+      const snap = session.snapshot()
+      if (snap.geometry.status !== "loaded") throw new Error("no geometry")
+      const feature = (name: string) => {
+        const found = snap.geometry.status === "loaded" ? snap.geometry.features : []
+        const f = found.find((x) => x.name === name)
+        if (f === undefined) throw new Error(`no ${name}`)
+        return f
+      }
+      const [hole, top] = [feature("hole1"), feature("face.top")]
+      const reply = await app.call("select", {
+        faces: [...hole.faces, ...top.faces],
+        item: "support-1",
+      })
+      const expected = {
+        features: ["hole1", "face.top"],
+        faces: [],
+        item: { id: "support-1", label: "Fixed-1" },
+      }
+      expect(reply).toMatchObject({ result: expected })
+      // Part of a feature is named by its face ids.
+      if (hole.faces.length > 1) {
+        expect(await app.call("select", { faces: [hole.faces[0]], item: null })).toMatchObject({
+          result: { features: [], faces: [hole.faces[0]], item: null },
+        })
+        await app.call("select", { faces: [...hole.faces, ...top.faces], item: "support-1" })
+      }
+      const agent = await connect(local.url, auth)
+      expect(await agent.call("selection")).toMatchObject({ result: expected })
+      app.close()
+      await vi.waitFor(() =>
+        expect(session.selection()).toEqual({ features: [], faces: [], item: null }),
+      )
+      agent.close()
+    } finally {
+      await local.close()
+    }
+  })
+})
+
+describe("process mode: recovery copies for the restore prompt", () => {
+  it("offers, restores and discards an earlier launch's unsaved changes", async () => {
+    const workDir = tempDir()
+    const recoveryDir = tempDir()
+    const launch = () => createSession({ workDir, recoveryDir, recoveryDebounceMs: 10 })
+    const earlier = launch()
+    await earlier.execute({ cmd: "mesh.set", size: "fine" }, maya)
+    await earlier.recovery.flush()
+
+    const local = await startServer({ session: launch(), port: 0, token: TOKEN })
+    try {
+      const app = await connect(local.url, auth)
+      const offer = (await app.call("recovery")) as { result: { file: null; savedAt: string } }
+      expect(offer.result.file).toBeNull()
+      expect(await app.call("recoveryRestore")).toMatchObject({ result: { ok: true } })
+      expect(await app.call("snapshot")).toMatchObject({ result: { mesh: { size: "fine" } } })
+      expect(await app.call("recovery")).toMatchObject({ result: null })
+
+      const another = launch()
+      await another.execute({ cmd: "mesh.set", size: "coarse" }, maya)
+      await another.recovery.flush()
+      expect(await app.call("recoveryDiscard")).toMatchObject({ result: { discarded: true } })
+      expect(await app.call("recovery")).toMatchObject({ result: null })
+      app.close()
     } finally {
       await local.close()
     }

@@ -1,46 +1,64 @@
-/** IPC channel names shared by main and preload. */
-export const IPC = {
-  /** sendSync at preload time → Bootstrap. */
-  bootstrap: "loadpath:bootstrap",
-  /** invoke → absolute path or null. */
-  openStepDialog: "loadpath:open-step-dialog",
-  /** invoke → AgentAccess. */
-  agentAccessGet: "loadpath:agent-access:get",
-  /** invoke(enabled: boolean) → AgentAccess. */
-  agentAccessSet: "loadpath:agent-access:set",
-  /** invoke(paused: boolean) → AgentAccess. */
-  agentAccessSetPaused: "loadpath:agent-access:set-paused",
-  /** main → renderer push of AgentAccess. */
-  agentAccessChanged: "loadpath:agent-access:changed",
-  /** send("dark" | "light"): follow the UI theme (native theme, first paint, caption buttons). */
-  setTheme: "loadpath:set-theme",
-  /** send(busy: boolean): a solve is running; closing the window hides it instead. */
-  setBusy: "loadpath:set-busy",
-  /** send(ok: boolean): a run finished; bounce the Dock and count failures when unfocused. */
-  runFinished: "loadpath:run-finished",
-  /** invoke → boolean: the window is in full screen. */
-  fullScreenGet: "loadpath:full-screen:get",
-  /** main → renderer push of the full-screen boolean on every change. */
-  fullScreenChanged: "loadpath:full-screen:changed",
-} as const
+import {
+  DESKTOP_IPC,
+  type IpcArg,
+  type IpcKindOf,
+  type IpcNameOf,
+  type IpcReply,
+} from "@loadpath/contracts/desktop"
+import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent, WebContents } from "electron"
+import { Option, Schema } from "effect"
 
-/** What the preload needs from main before the page runs. */
-export interface Bootstrap {
-  readonly platform: "darwin" | "win32" | "linux"
-  readonly server: { readonly url: string; readonly token: string }
+/*
+ * Main's side of the DESKTOP_IPC table (@loadpath/contracts/desktop): it checks the sender and
+ * decodes every argument before a handler runs. The preload's side is ipc-renderer.ts.
+ */
+
+type MainEvent = IpcMainEvent | IpcMainInvokeEvent
+
+type Handler<N extends IpcNameOf<"sync" | "invoke" | "send">> = (
+  arg: IpcArg<N>,
+  event: MainEvent,
+) => IpcKindOf<N> extends "send" ? void : IpcReply<N> | Promise<IpcReply<N>>
+
+export interface IpcMainSide {
+  /** Serve one entry. A sender outside the renderer or a malformed argument gets null. */
+  readonly handle: <N extends IpcNameOf<"sync" | "invoke" | "send">>(
+    name: N,
+    handler: Handler<N>,
+  ) => void
 }
 
-export const isBootstrap = (raw: unknown): raw is Bootstrap => {
-  if (typeof raw !== "object" || raw === null) return false
-  const r = raw as Record<string, unknown>
-  const server = r["server"]
-  if (typeof server !== "object" || server === null) return false
-  const s = server as Record<string, unknown>
-  return (
-    (r["platform"] === "darwin" || r["platform"] === "win32" || r["platform"] === "linux") &&
-    typeof s["url"] === "string" &&
-    /^ws:\/\/127\.0\.0\.1:\d+\/$/.test(s["url"]) &&
-    typeof s["token"] === "string" &&
-    s["token"] !== ""
-  )
+export const ipcMainSide = (
+  ipcMain: Pick<IpcMain, "on" | "handle">,
+  fromRenderer: (event: MainEvent) => boolean,
+): IpcMainSide => ({
+  handle: (name, handler) => {
+    const { channel, kind, arg, reply } = DESKTOP_IPC[name]
+    const decode = Schema.decodeUnknownOption(arg)
+    const encode = Schema.encodeUnknownSync(reply)
+    const accept = (event: MainEvent, raw: unknown) =>
+      fromRenderer(event) ? decode(raw) : Option.none()
+    if (kind === "invoke") {
+      ipcMain.handle(channel, async (event, raw: unknown) => {
+        const input = accept(event, raw)
+        return Option.isSome(input) ? encode(await handler(input.value, event)) : null
+      })
+    } else {
+      ipcMain.on(channel, (event, raw: unknown) => {
+        const input = accept(event, raw)
+        const result = Option.isSome(input) ? handler(input.value, event) : null
+        if (kind === "sync") event.returnValue = result === null ? null : encode(result)
+      })
+    }
+  },
+})
+
+/** Main → renderer. */
+export const push = <N extends IpcNameOf<"push">>(
+  target: Pick<WebContents, "send">,
+  name: N,
+  value: IpcArg<N>,
+) => {
+  const { channel, arg } = DESKTOP_IPC[name]
+  target.send(channel, Schema.encodeUnknownSync(arg)(value))
 }

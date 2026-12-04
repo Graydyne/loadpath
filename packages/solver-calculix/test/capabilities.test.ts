@@ -4,7 +4,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Fiber } from "effect"
 import { describe, expect, it } from "vitest"
-import { ccxSolvers, resolveCcx } from "../src/index.ts"
+import { ccxSolvers } from "../src/index.ts"
+import { runLive } from "./fixtures.ts"
+import { resolveTools, ToolsLive } from "@loadpath/tools"
 
 /** ccx processes this test process started, zombies included. */
 const ccxChildren = (): string[] =>
@@ -14,7 +16,7 @@ const ccxChildren = (): string[] =>
     .filter(([ppid, comm]) => ppid === String(process.pid) && (comm ?? "").includes("ccx"))
     .map((parts) => parts.join(" "))
 
-const ccx = resolveCcx()
+const ccx = resolveTools().ccx
 
 /** A path no earlier probe has cached, for the same binary. */
 const freshPath = (): string => {
@@ -23,18 +25,18 @@ const freshPath = (): string => {
   return link
 }
 
-describe.skipIf(ccx === undefined)("ccxSolvers", () => {
+describe.skipIf(ccx === null)("ccxSolvers", () => {
   it("leaves no ccx process behind", async () => {
-    await Effect.runPromise(ccxSolvers(freshPath()))
+    await runLive(ccxSolvers(freshPath()))
     expect(ccxChildren()).toEqual([])
   })
 
   it.each([0, 5, 15, 30, 60])(
     "leaves no ccx process behind when the caller is interrupted %i ms into the probe",
     async (ms) => {
-      const fiber = Effect.runFork(ccxSolvers(freshPath()))
+      const fiber = Effect.runFork(Effect.provide(ccxSolvers(freshPath()), ToolsLive))
       await new Promise((resolve) => setTimeout(resolve, ms))
-      await Effect.runPromise(Fiber.interrupt(fiber))
+      await runLive(Fiber.interrupt(fiber))
       expect(ccxChildren()).toEqual([])
     },
   )

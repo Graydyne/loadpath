@@ -42,7 +42,7 @@ export const stringCodec = <T>(options: {
   )
 
 export const issueFromError = (error: LoadpathError, input: unknown): SchemaIssue.Issue =>
-  new SchemaIssue.InvalidValue({ message: error.message, fix: error.fix, code: error.code }, input)
+  new SchemaIssue.InvalidValue({ message: error.message, fix: error.fix, code: error._tag }, input)
 
 export const isRecord = (u: unknown): u is Readonly<Record<string, unknown>> =>
   typeof u === "object" && u !== null && !Array.isArray(u)
@@ -52,3 +52,29 @@ export const hasKey =
   <T>(key: string) =>
   (u: unknown): u is T =>
     isRecord(u) && key in u
+
+/**
+ * Add a decoded-only discriminator `by` to a struct codec: decoding sets it, encoding drops it, so
+ * the wire form (and its JSON Schema) stay exactly `schema`'s while code switches on `by`.
+ */
+export const withBy = <const By extends string, S extends Schema.Codec<object, unknown>>(
+  by: By,
+  schema: S,
+  identifier = `${by}Selector`,
+) => {
+  type Tagged = { readonly by: By } & S["Type"]
+  return schema.pipe(
+    Schema.decodeTo(
+      Schema.declare((u: unknown): u is Tagged => isRecord(u) && u["by"] === by, {
+        identifier,
+      }),
+      {
+        decode: SchemaGetter.transform((value: S["Type"]): Tagged => ({ ...value, by })),
+        encode: SchemaGetter.transform((tagged: Tagged): S["Type"] => {
+          const { by: _by, ...rest } = tagged
+          return rest
+        }),
+      },
+    ),
+  )
+}

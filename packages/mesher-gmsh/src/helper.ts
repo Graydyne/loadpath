@@ -1,19 +1,11 @@
-import { spawn, type ChildProcess } from "node:child_process"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { type ToolServices, Tools, runProcess } from "@loadpath/tools"
 import { Effect, Exit, Schema } from "effect"
-import { resolveTool } from "./tools.ts"
 import type { MesherError, MesherErrorCode } from "./types.ts"
 
+/** This package's own python/, for when the session's Tools name no helpers folder. */
 const BUNDLED_HELPERS = join(dirname(fileURLToPath(import.meta.url)), "..", "python")
-/**
- * Folder holding the Python helpers: LOADPATH_GMSH_HELPERS when set, else this package's own
- * python/. Read on every run, so a host (the packaged app) can set it after this module loads.
- */
-const helpersDir = (): string => {
-  const override = process.env["LOADPATH_GMSH_HELPERS"]
-  return override === undefined || override === "" ? BUNDLED_HELPERS : override
-}
 const LOG_TAIL_LINES = 30
 
 /**
@@ -21,33 +13,72 @@ const LOG_TAIL_LINES = 30
  * timeout error comes only from here, so an import timeout cannot carry meshing advice.
  */
 export interface HelperJob {
-  readonly script: "import_step.py" | "mesh_step.py"
+  readonly script: "import_step.py" | "mesh_step.py" | "heal_step.py"
   readonly timeoutMs: number
   readonly timeoutCode: Extract<MesherErrorCode, "ImportTimeout" | "MeshTimeout">
   /** What did not finish, as the subject of "... did not finish within N s." */
   readonly task: string
-  readonly timeoutFix: string
+  /**
+   * What to do, given the stage the helper last announced (a "stage: ..." line on stderr), or
+   * null when it announced none.
+   */
+  readonly timeoutFix: (stage: string | null) => string
 }
 
-export const IMPORT_JOB: HelperJob = {
+/** The stage a helper's stderr last announced with "stage: <what it is doing>". */
+export const lastStage = (stderr: string): string | null =>
+  stderr
+    .split("\n")
+    .flatMap((line) =>
+      line.startsWith(STAGE_PREFIX) ? [line.slice(STAGE_PREFIX.length).trim()] : [],
+    )
+    .at(-1) ?? null
+const STAGE_PREFIX = "stage: "
+
+const READING_STAGE = "reading the STEP file"
+
+/** Seconds an import gets: 120 s up to 1 MB of STEP, and 30 s for each further MB, up to 900 s. */
+const IMPORT_BASE_MS = 120_000
+const IMPORT_MS_PER_MB = 30_000
+const IMPORT_MAX_MS = 900_000
+
+/**
+ * The import job for a STEP file of `fileBytes`. A 25 MB aircraft (the NASA CRM) reads in seconds
+ * but takes minutes to describe and check; a fixed 120 s timed it out.
+ */
+export const importJob = (fileBytes: number): HelperJob => ({
   script: "import_step.py",
-  timeoutMs: 120_000,
+  timeoutMs: Math.min(
+    IMPORT_MAX_MS,
+    IMPORT_BASE_MS + IMPORT_MS_PER_MB * Math.max(0, Math.ceil(fileBytes / 1_000_000) - 1),
+  ),
   timeoutCode: "ImportTimeout",
   task: "Importing the STEP file",
-  timeoutFix:
-    "Import does not depend on any mesh or study setting, so retrying unchanged will not help. " +
-    "The geometry is unusually hard for OpenCASCADE (often many tiny or degenerate faces): heal " +
-    "or simplify the part in CAD, re-export it as STEP AP214 or AP242, and import it again. If " +
-    "it still times out, report the file.",
-}
+  timeoutFix: (stage) =>
+    stage === null || stage === READING_STAGE
+      ? "OpenCASCADE could not read the file in time, so retrying unchanged will not help. Simplify " +
+        "the part in CAD (or split an assembly), re-export it as STEP AP214 or AP242, and import it again."
+      : `OpenCASCADE read the file; Loadpath's own processing ran out of time while ${stage}. ` +
+        "The part is not at fault: report the file. Importing a single part or a section of the " +
+        "model is quicker.",
+})
 
 export const MESH_JOB: HelperJob = {
   script: "mesh_step.py",
   timeoutMs: 900_000,
   timeoutCode: "MeshTimeout",
   task: "Meshing the part",
-  timeoutFix:
+  timeoutFix: () =>
     "Use a coarser global mesh size or fewer and larger local refinements, then run the study again.",
+}
+
+export const HEAL_JOB: HelperJob = {
+  script: "heal_step.py",
+  timeoutMs: 300_000,
+  timeoutCode: "ImportTimeout",
+  task: "Healing the STEP file",
+  timeoutFix: () =>
+    "Healing ran out of time on this part. Keep the part as imported, or repair it in CAD and import it again.",
 }
 
 export const mesherError = (
@@ -66,6 +97,7 @@ const HelperErrorCode = Schema.Literals([
   "NoSolid",
   "TessellationFailed",
   "MeshingFailed",
+  "HealFailed",
   "UnknownFace",
   "BadRequest",
   "HelperCrashed",
@@ -82,90 +114,54 @@ const decodeEnvelope = Schema.decodeUnknownExit(Envelope)
 
 const tail = (log: string): string => log.trimEnd().split("\n").slice(-LOG_TAIL_LINES).join("\n")
 
-interface RawRun {
-  readonly stdout: string
-  readonly stderr: string
-  readonly exitCode: number | null
-  readonly timedOut: boolean
-}
-
-/** Children still running, killed when Node exits (normally or on an uncaught error) so none is orphaned. A server that handles SIGTERM should call process.exit() to trigger this. */
-const running = new Set<ChildProcess>()
-process.on("exit", () => {
-  for (const child of running) child.kill("SIGKILL")
-})
-
-const run = (python: string, script: string, input: string, timeoutMs: number) =>
-  Effect.callback<RawRun, MesherError>((resume, signal) => {
-    const dir = helpersDir()
-    const child = spawn(python, [join(dir, script)], {
-      cwd: dir,
-      stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
-    })
-    let stdout = ""
-    let stderr = ""
-    running.add(child)
-    let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
-      child.kill("SIGKILL")
-    }, timeoutMs)
-    const onAbort = () => child.kill("SIGKILL")
-    signal.addEventListener("abort", onAbort, { once: true })
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk))
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk))
-    child.on("error", (error) => {
-      running.delete(child)
-      clearTimeout(timer)
-      resume(
-        Effect.fail(
-          mesherError(
-            "ToolMissing",
-            `Could not start Python at ${python}: ${error.message}`,
-            "Run scripts/setup-tools.sh to install the native tools, or set LOADPATH_PYTHON.",
-          ),
-        ),
-      )
-    })
-    child.on("close", (exitCode) => {
-      running.delete(child)
-      clearTimeout(timer)
-      signal.removeEventListener("abort", onAbort)
-      resume(Effect.succeed({ stdout, stderr, exitCode, timedOut }))
-    })
-    child.stdin.end(input)
-  })
+const pythonMissing = (message: string, details?: string) =>
+  mesherError(
+    "ToolMissing",
+    message,
+    "Run scripts/setup-tools.sh to install the native tools, or set LOADPATH_PYTHON.",
+    details,
+  )
 
 /** Run one Python helper: send `request` as JSON, return its decoded `value`. */
 export const runHelper = <A>(
   job: HelperJob,
   request: unknown,
   response: Schema.Codec<A, unknown>,
-): Effect.Effect<A, MesherError> =>
+): Effect.Effect<A, MesherError, ToolServices> =>
   Effect.gen(function* () {
     const { script } = job
-    const python = resolveTool("python", "LOADPATH_PYTHON")
-    if (python === undefined) {
-      return yield* Effect.fail(
-        mesherError(
-          "ToolMissing",
-          "Python with the gmsh module was not found.",
-          "Run scripts/setup-tools.sh to install the native tools, or set LOADPATH_PYTHON.",
-        ),
-      )
+    const tools = yield* Tools
+    const python = tools.python
+    if (python === null) {
+      return yield* Effect.fail(pythonMissing("Python with the gmsh module was not found."))
     }
-    const raw = yield* run(python, script, JSON.stringify(request), job.timeoutMs)
-    if (raw.timedOut) {
-      return yield* Effect.fail(
-        mesherError(
-          job.timeoutCode,
-          `${job.task} did not finish within ${formatSeconds(job.timeoutMs)} s.`,
-          job.timeoutFix,
-          tail(raw.stderr),
-        ),
-      )
-    }
+    const dir = tools.gmshHelpers ?? BUNDLED_HELPERS
+    const raw = yield* runProcess(
+      {
+        command: python,
+        args: [join(dir, script)],
+        cwd: dir,
+        env: { PYTHONDONTWRITEBYTECODE: "1" },
+        stdin: JSON.stringify(request),
+      },
+      {
+        after: job.timeoutMs,
+        onTimeout: (printed) => {
+          const stage = lastStage(printed.stderr)
+          const where = stage === null ? "" : `; it stopped while ${stage}`
+          return mesherError(
+            job.timeoutCode,
+            `${job.task} did not finish within ${formatSeconds(job.timeoutMs)} s${where}.`,
+            job.timeoutFix(stage),
+            tail(printed.stderr),
+          )
+        },
+      },
+    ).pipe(
+      Effect.catchTag("ProcessFailed", (e) =>
+        Effect.fail(pythonMissing(`Could not start Python at ${python}: ${e.reason}`)),
+      ),
+    )
     if (raw.stderr.includes("No module named 'gmsh'")) {
       return yield* Effect.fail(
         mesherError(

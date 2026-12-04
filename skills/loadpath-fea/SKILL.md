@@ -48,5 +48,8 @@ weaker across layers than the result assumes. Offer `report_export` for a sharea
 
 - Fix one wrong value with `item.update` in `study_apply`; `history_undo` reverts whole changes.
 - For a load or criterion sweep, `study_sweep` runs every value in one call.
+- Without the MCP tools, the `loadpath` CLI runs the same commands from a JSON script
+  (`loadpath run study.json --assert "sf>=2"`). Captured output is one JSON document; add
+  `--human` only to show a person the text.
 - Geometry changes come from the CAD tool: re-export the STEP to the same path and call
   `geometry_import` again; supports and loads re-match, and the reply says what moved or was lost.

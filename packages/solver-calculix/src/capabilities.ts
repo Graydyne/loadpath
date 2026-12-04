@@ -1,8 +1,9 @@
-import { execFile } from "node:child_process"
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { runProcess } from "@loadpath/tools"
 import { Effect } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 import type { LinearSolver } from "./types.ts"
 
 const KEYWORDS: Record<LinearSolver, string> = {
@@ -55,54 +56,56 @@ const apexUz = (dat: string): number => {
 }
 
 /** Whether `ccx` solves the probe deck with `solver`: exit 0, no *ERROR, a finite result. */
-const solves = (ccx: string, solver: LinearSolver): Promise<boolean> =>
-  mkdtemp(join(tmpdir(), "loadpath-ccx-probe-")).then(async (dir) => {
-    try {
-      await writeFile(join(dir, "probe.inp"), probeDeck(solver))
-      const log = await new Promise<string | null>((resolve) => {
-        execFile(
-          ccx,
-          ["-i", "probe"],
-          {
-            cwd: dir,
-            timeout: 30_000,
-            killSignal: "SIGKILL",
-            env: { ...process.env, OMP_NUM_THREADS: "1" },
-          },
-          (error, stdout, stderr) => resolve(error === null ? stdout + stderr : null),
+const solves = (ccx: string, solver: LinearSolver) =>
+  Effect.acquireUseRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "loadpath-ccx-probe-"))),
+    (dir) =>
+      Effect.gen(function* () {
+        yield* Effect.promise(() => writeFile(join(dir, "probe.inp"), probeDeck(solver)))
+        const out = yield* runProcess(
+          { command: ccx, args: ["-i", "probe"], cwd: dir, env: { OMP_NUM_THREADS: "1" } },
+          { after: "30 seconds", onTimeout: () => "timeout" as const },
         )
-      })
-      if (log === null || log.includes("*ERROR")) return false
-      const uz = apexUz(await readFile(join(dir, "probe.dat"), "utf8").catch(() => ""))
-      return Number.isFinite(uz) && uz < 0
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  })
+        const log = out.stdout + out.stderr
+        if (out.exitCode !== 0 || log.includes("*ERROR")) return false
+        const dat = yield* Effect.promise(() =>
+          readFile(join(dir, "probe.dat"), "utf8").catch(() => ""),
+        )
+        const uz = apexUz(dat)
+        return Number.isFinite(uz) && uz < 0
+      }).pipe(Effect.orElseSucceed(() => false)),
+    (dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
+  )
 
-const cache = new Map<string, Promise<ReadonlySet<LinearSolver>>>()
+type Probe = Effect.Effect<
+  ReadonlySet<LinearSolver>,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner
+>
+const cache = new Map<string, Probe>()
+
+const probeAll = (ccx: string): Probe => {
+  const all = Object.keys(KEYWORDS) as LinearSolver[]
+  return Effect.all(
+    all.map((s) => solves(ccx, s)),
+    { concurrency: "unbounded" },
+  ).pipe(Effect.map((ok) => new Set(all.filter((_, i) => ok[i]))))
+}
 
 /**
  * The linear solvers a ccx binary can run, found by solving a one-element deck with each (about
  * 50 ms, once per binary: cached by path, size and modification time). An unlinked solver makes
- * ccx print "*ERROR ... library is not linked", so no version string is parsed. Uninterruptible:
- * a cancelled caller waits for the probes to exit (each is killed after 30 s), so no ccx is left
- * running or unreaped.
+ * ccx print "*ERROR ... library is not linked", so no version string is parsed. Uninterruptible,
+ * so the cached answer is always complete; each probe is killed after 30 s.
  */
-export const ccxSolvers = (ccx: string): Effect.Effect<ReadonlySet<LinearSolver>> =>
-  Effect.uninterruptible(Effect.promise(() => probeOnce(ccx)))
-
-const probeOnce = async (ccx: string): Promise<ReadonlySet<LinearSolver>> => {
-  const info = await stat(ccx).catch(() => null)
-  if (info === null) return new Set<LinearSolver>()
-  const key = `${ccx}\0${info.size}\0${info.mtimeMs}`
-  let found = cache.get(key)
-  if (found === undefined) {
-    const all = Object.keys(KEYWORDS) as LinearSolver[]
-    found = Promise.all(all.map((s) => solves(ccx, s))).then(
-      (ok) => new Set(all.filter((_, i) => ok[i])),
-    )
-    cache.set(key, found)
-  }
-  return found
-}
+export const ccxSolvers = (ccx: string): Probe =>
+  Effect.uninterruptible(
+    Effect.gen(function* () {
+      const info = yield* Effect.promise(() => stat(ccx).catch(() => null))
+      if (info === null) return new Set<LinearSolver>()
+      const key = `${ccx}\0${info.size}\0${info.mtimeMs}`
+      const cached = cache.get(key) ?? (yield* Effect.cached(probeAll(ccx)))
+      cache.set(key, cached)
+      return yield* cached
+    }),
+  )

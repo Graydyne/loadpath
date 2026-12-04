@@ -1,15 +1,14 @@
 import {
   type ResultSummary,
   type SuggestedFix,
-  type VerdictOutcome,
-  formatFactor,
-  formatGrowth,
   formatNumber,
+  matchSummary,
   plural,
   tidyNumbers,
 } from "@loadpath/contracts"
 import { QUALITY_WORD, type ReportCheck, reportCheck } from "@loadpath/report"
-import { type HeadlineParts, VERDICT_PASS, splitHeadline } from "@loadpath/study"
+import { type HeadlineParts, splitHeadline, verdictTitle } from "@loadpath/study"
+import { VERDICT_NUMBERS } from "./analysis-kinds"
 
 /*
  * The verdict as the UI shows it: one headline, three figures, short check lines and the
@@ -51,7 +50,12 @@ export interface SingularSpot {
 export type Headline = HeadlineParts
 
 export interface VerdictView {
+  /** The server's full sentence: the report and agents read it. */
   readonly headline: Headline
+  /** The card's short title from study's verdict model: "Fails on displacement and safety factor". */
+  readonly title: Headline
+  /** The judged numbers, one sentence each: "Displacement 4.94 mm, limit 3 mm.", "Safety factor 1.36, target 2." */
+  readonly facts: readonly string[]
   /** The command that acts on the verdict's notes (e.g. setting a target). */
   readonly fix: SuggestedFix | null
   /** Where it is weakest, without numbers the figures row already gives. */
@@ -84,54 +88,13 @@ function placeSentence(detail: string): string {
   return first
 }
 
-const capitalise = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s)
+/** A note that asks for what the verdict's fix does: "Set a target safety factor to …". */
+const restatesFix = (note: string): boolean => /^Set a target\b/i.test(note)
 
-const isFailure = (o: VerdictOutcome): boolean => VERDICT_PASS[o] === false
+export const capitalise = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s)
 
-/**
- * Which criteria the headline names: a failing headline names exactly the failing criteria; any
- * other names every criterion set, or the safety factor when none is (docs/ARCHITECTURE.md).
- */
-function namedInHeadline(
-  s: ResultSummary,
-  limit: { readonly value: number } | null,
-): { readonly safetyFactor: boolean; readonly displacement: boolean } {
-  const { min, target } = s.peaks.safetyFactor
-  const disp = s.peaks.displacement.value
-  const sfFails = min !== null && ((target !== null && min < target) || min < 1)
-  const dispFails = limit !== null && disp !== null && disp > limit.value
-  if (isFailure(s.verdict.outcome)) return { safetyFactor: sfFails, displacement: dispFails }
-  return {
-    safetyFactor: target !== null || limit === null,
-    displacement: limit !== null,
-  }
-}
-
-function figuresOf(
-  s: ResultSummary,
-  limit: { readonly value: number; readonly text: string } | null,
-  yieldStress: number | null,
-): string[] {
-  const vm = s.peaks.vonMises
-  const disp = s.peaks.displacement
-  const sf = s.peaks.safetyFactor.min
-  const named = namedInHeadline(s, limit)
-  const parts: string[] = []
-  if (sf !== null && !named.safetyFactor) parts.push(`safety factor ${formatFactor(sf)}`)
-  if (vm.value !== null)
-    parts.push(
-      `von Mises ${formatNumber(vm.value)} MPa${yieldStress !== null ? ` of ${formatNumber(yieldStress)} yield` : ""}`,
-    )
-  if (disp.value !== null && !named.displacement)
-    parts.push(`displacement ${formatNumber(disp.value, 3)} mm${limit ? ` of ${limit.text}` : ""}`)
-  return parts
-}
-
-export function verdictView(
-  s: ResultSummary,
-  criteria: { readonly maxDisplacement: { readonly value: number; readonly text: string } | null },
-  yieldStress: number | null,
-): VerdictView {
+/** The verdict as the card shows it, judged against the limits the run itself was solved with. */
+export function verdictView(s: ResultSummary): VerdictView {
   const checks = s.quality.checks.map((c): CheckLine => ({
     ...reportCheck(c, s),
     // A pass needs no paragraph, singularities explain themselves below, and a check with a
@@ -142,24 +105,25 @@ export function verdictView(
         : tidyNumbers(c.message),
     fix: c.status === "pass" ? null : (c.fix ?? null),
   }))
+  // The type's own numbers: one table entry per analysis type (analysis-kinds.ts).
+  const numbers = matchSummary(s, VERDICT_NUMBERS)
+  const refused = s.verdict.outcome === "refused"
   return {
-    headline: splitHeadline(s.verdict.outcome, s.verdict.headline),
+    headline: splitHeadline(s.verdict.outcome, tidyNumbers(s.verdict.headline)),
+    title: splitHeadline(s.verdict.outcome, verdictTitle(s.verdict.outcome, numbers.order)),
+    // A refused run has no numbers: its facts are the reason the server gives.
+    facts: refused
+      ? [tidyNumbers(capitalise(s.verdict.headline.replace(/^[^:]*:\s*/, "")))]
+      : numbers.facts,
     fix: s.verdict.fix ?? null,
     place: tidyNumbers(placeSentence(s.verdict.detail)),
     badge: s.quality.badge,
     quality: BADGE[s.quality.badge].label,
-    figures: figuresOf(s, criteria.maxDisplacement, yieldStress),
+    figures: numbers.figures,
     checks,
-    singular: s.singularities.map((x, i) => ({
-      key: `${x.at.join()}-${i}`,
-      place: capitalise(x.region),
-      growth: formatGrowth(x.growthPct),
-      why: tidyNumbers(x.why),
-      advice: tidyNumbers(x.advice),
-      at: x.at,
-      fix: x.fix ?? null,
-    })),
-    notes: s.verdict.notes.map(tidyNumbers),
+    singular: numbers.singular,
+    // A note that only says what the fix action does ("Set a target …") is the action's job.
+    notes: s.verdict.notes.filter((n) => !(s.verdict.fix && restatesFix(n))).map(tidyNumbers),
     mesh: `${plural(s.mesh.elements, { one: "element", other: "elements" })} · ${formatNumber(s.mesh.size, 3)} mm`,
   }
 }

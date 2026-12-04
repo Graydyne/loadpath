@@ -1,18 +1,9 @@
-import type { Vec3 } from "@loadpath/contracts"
+import { type Vec3, formatVector, plural as countOf } from "@loadpath/contracts"
 
-/** Three significant figures, no exponent for everyday magnitudes, "0" for float noise. */
-export const num = (x: number): string => {
-  if (!Number.isFinite(x)) return String(x)
-  if (Math.abs(x) < 1e-12) return "0"
-  if (Math.abs(x) >= 100) return String(Math.round(x))
-  const p = x.toPrecision(3)
-  return p.includes("e") ? x.toExponential(2) : String(Number(p))
-}
-
-/** A coordinate: millimetres to 2 decimals. */
-const coord = (x: number): string => String(Number(x.toFixed(2)) + 0)
-
-export const point = (v: Vec3): string => `(${v.map(coord).join(", ")})`
+/*
+ * Words around numbers for agent and terminal text. The numbers themselves are formatted by
+ * @loadpath/contracts (format.ts), as everywhere else in Loadpath.
+ */
 
 const AXES: readonly [string, Vec3][] = [
   ["+X", [1, 0, 0]],
@@ -23,12 +14,10 @@ const AXES: readonly [string, Vec3][] = [
   ["-Z", [0, 0, -1]],
 ]
 
-/** "+Z" for an axis-aligned unit vector, else the rounded vector. */
+/** "+Z" for an axis-aligned unit vector, else the vector. */
 export const direction = (v: Vec3): string => {
   const axis = AXES.find(([, a]) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2] > 0.9995)
-  return axis === undefined
-    ? `(${v.map((c) => String(Number(c.toFixed(3)) + 0)).join(", ")})`
-    : axis[0]
+  return axis === undefined ? formatVector(v) : axis[0]
 }
 
 /** Axis of a hole or boss: the sign is arbitrary, so "Z" rather than "+Z". */
@@ -39,5 +28,6 @@ export const axisName = (v: Vec3): string => {
 
 export const magnitude = (v: Vec3): number => Math.hypot(v[0], v[1], v[2])
 
+/** "1 face", "3 faces", "26,001 nodes". */
 export const plural = (n: number, word: string, many = `${word}s`): string =>
-  `${n} ${n === 1 ? word : many}`
+  countOf(n, { one: word, other: many })

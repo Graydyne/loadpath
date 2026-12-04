@@ -1,6 +1,8 @@
 import { type Brand, Result, Schema } from "effect"
 import { type LoadpathError, loadpathError } from "./errors"
-import { formatVector } from "./format"
+import { formatKey, formatVector } from "./format"
+import { BodyIdSchema, EdgeIdSchema, FaceIdSchema } from "./ids"
+import { ImportReportSchema } from "./import-report"
 import { hasKey, parsedCodec } from "./schema-util"
 
 export type Vec3 = readonly [number, number, number]
@@ -104,17 +106,10 @@ export const formatDirection = (d: Direction): string =>
 // ---------------------------------------------------------------------------------------------
 // Ids
 
-export type FaceId = string & Brand.Brand<"FaceId">
-export type EdgeId = string & Brand.Brand<"EdgeId">
-export type BodyId = string & Brand.Brand<"BodyId">
+export type { BodyId, EdgeId, FaceId } from "./ids"
+export { BodyIdSchema, EdgeIdSchema, FaceIdSchema } from "./ids"
 /** A study item (support, load, refinement): "support-1", "load-2", "refine-1". */
 export type ItemId = string & Brand.Brand<"ItemId">
-
-export const FaceIdSchema = Schema.NonEmptyString.pipe(Schema.brand("FaceId")).annotate({
-  description: 'A face id from the geometry index, e.g. "f12".',
-})
-export const EdgeIdSchema = Schema.NonEmptyString.pipe(Schema.brand("EdgeId"))
-export const BodyIdSchema = Schema.NonEmptyString.pipe(Schema.brand("BodyId"))
 
 export const ITEM_KINDS = ["support", "load", "refine"] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
@@ -151,20 +146,122 @@ export type FaceKind = (typeof FACE_KINDS)[number]
 export const AxisSchema = Schema.Struct({ origin: Vec3Schema, direction: Vec3Schema })
 export type Axis = typeof AxisSchema.Type
 
-export const FaceInfoSchema = Schema.Struct({
+/** What every face kind has: its size and place. */
+const placed = { area: Schema.Finite, centroid: Vec3Schema }
+
+/** A face's identity within one import, and its neighbourhood. */
+const identity = {
   id: FaceIdSchema,
-  kind: Schema.Literals(FACE_KINDS),
-  area: Schema.Finite,
-  centroid: Vec3Schema,
-  normal: Schema.optionalKey(Vec3Schema),
-  axis: Schema.optionalKey(AxisSchema),
-  radius: Schema.optionalKey(Schema.Finite),
-  concave: Schema.optionalKey(Schema.Boolean),
   bbox: BoxSchema,
   adjacent: Schema.Array(FaceIdSchema),
-  fingerprint: Schema.String,
-}).annotate({ identifier: "FaceInfo" })
+  /**
+   * The face's name in the CAD system that exported it, when the file carries one (STEP
+   * ADVANCED_FACE names). Stable across that system's rebuilds, so it re-matches first.
+   */
+  persistentName: Schema.optionalKey(Schema.String),
+}
+
+/** Kind-specific geometry, one entry per surface type the mesher emits. */
+const shapes = {
+  /** `normal`: outward unit normal. */
+  plane: { kind: Schema.Literal("plane"), normal: Vec3Schema },
+  /** `axis.direction` is a unit vector with its largest component positive. `concave`: a hole. */
+  cylinder: {
+    kind: Schema.Literal("cylinder"),
+    axis: AxisSchema,
+    radius: Schema.Finite,
+    concave: Schema.Boolean,
+  },
+  cone: { kind: Schema.Literal("cone"), axis: AxisSchema, concave: Schema.Boolean },
+  sphere: { kind: Schema.Literal("sphere"), radius: Schema.Finite, concave: Schema.Boolean },
+  torus: { kind: Schema.Literal("torus") },
+  /** Spline and other surfaces: nothing beyond size and place is known. */
+  freeform: { kind: Schema.Literals(["bspline", "other"]) },
+} as const
+
+/**
+ * What a face is, independent of which import produced it: its kind, size, place and
+ * kind-specific geometry. The input to {@link fingerprintOf}.
+ */
+export const FaceSignatureSchema = Schema.Union([
+  Schema.Struct({ ...shapes.plane, ...placed }),
+  Schema.Struct({ ...shapes.cylinder, ...placed }),
+  Schema.Struct({ ...shapes.cone, ...placed }),
+  Schema.Struct({ ...shapes.sphere, ...placed }),
+  Schema.Struct({ ...shapes.torus, ...placed }),
+  Schema.Struct({ ...shapes.freeform, ...placed }),
+]).annotate({ identifier: "FaceSignature" })
+export type FaceSignature = typeof FaceSignatureSchema.Type
+
+/** A face as the mesher's helper reports it: everything but the fingerprint, which TS makes. */
+export const FaceDraftSchema = Schema.Union([
+  Schema.Struct({ ...shapes.plane, ...placed, ...identity }),
+  Schema.Struct({ ...shapes.cylinder, ...placed, ...identity }),
+  Schema.Struct({ ...shapes.cone, ...placed, ...identity }),
+  Schema.Struct({ ...shapes.sphere, ...placed, ...identity }),
+  Schema.Struct({ ...shapes.torus, ...placed, ...identity }),
+  Schema.Struct({ ...shapes.freeform, ...placed, ...identity }),
+]).annotate({ identifier: "FaceDraft" })
+export type FaceDraft = typeof FaceDraftSchema.Type
+
+/** `fingerprintOf` the face's signature; equal fingerprints re-match a face after re-import. */
+const matched = { ...placed, ...identity, fingerprint: Schema.String }
+
+export const PlaneFaceSchema = Schema.Struct({ ...shapes.plane, ...matched })
+export const CylinderFaceSchema = Schema.Struct({ ...shapes.cylinder, ...matched })
+export const ConeFaceSchema = Schema.Struct({ ...shapes.cone, ...matched })
+export const SphereFaceSchema = Schema.Struct({ ...shapes.sphere, ...matched })
+export const TorusFaceSchema = Schema.Struct({ ...shapes.torus, ...matched })
+export const FreeformFaceSchema = Schema.Struct({ ...shapes.freeform, ...matched })
+
+/** One face of the geometry index, tagged on `kind`: narrowing on it gives that kind's fields. */
+export const FaceInfoSchema = Schema.Union([
+  PlaneFaceSchema,
+  CylinderFaceSchema,
+  ConeFaceSchema,
+  SphereFaceSchema,
+  TorusFaceSchema,
+  FreeformFaceSchema,
+]).annotate({ identifier: "FaceInfo" })
 export type FaceInfo = typeof FaceInfoSchema.Type
+export type PlaneFace = typeof PlaneFaceSchema.Type
+export type CylinderFace = typeof CylinderFaceSchema.Type
+
+/**
+ * The fingerprint of a face: kind, area and centroid to 0.1, then the normal (planes), axis
+ * direction (cylinders, cones) and radius (cylinders, spheres) to 0.01, joined by "|". Equal
+ * for the same face across imports; the only place a fingerprint is made.
+ */
+export const fingerprintOf = (s: FaceSignature): string => {
+  const extra = ((): readonly number[] => {
+    switch (s.kind) {
+      case "plane":
+        return s.normal
+      case "cylinder":
+        return [...s.axis.direction, s.radius]
+      case "cone":
+        return s.axis.direction
+      case "sphere":
+        return [s.radius]
+      case "torus":
+      case "bspline":
+      case "other":
+        return []
+    }
+  })()
+  return [
+    s.kind,
+    formatKey(s.area, 1),
+    s.centroid.map((c) => formatKey(c, 1)).join(","),
+    ...extra.map((x) => formatKey(x, 2)),
+  ].join("|")
+}
+
+/** A helper's face with its fingerprint: the one way a FaceInfo gets one. */
+export const withFingerprint = (face: FaceDraft): FaceInfo => ({
+  ...face,
+  fingerprint: fingerprintOf(face),
+})
 
 export const EdgeInfoSchema = Schema.Struct({
   id: EdgeIdSchema,
@@ -200,6 +297,8 @@ export const GeometryIndexSchema = Schema.Struct({
   bodies: Schema.Array(BodySchema),
   faces: Schema.Array(FaceInfoSchema),
   edges: Schema.Array(EdgeInfoSchema),
+  /** What import found wrong with the file and what it repaired; absent when it was not checked. */
+  report: Schema.optionalKey(ImportReportSchema),
 }).annotate({ identifier: "GeometryIndex" })
 export type GeometryIndex = typeof GeometryIndexSchema.Type
 

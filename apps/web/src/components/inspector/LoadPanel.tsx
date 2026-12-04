@@ -1,45 +1,23 @@
 import { AXIS_LABELS, type AxisLabel, type LoadKind, type Vec3 } from "@loadpath/contracts"
 import { useState } from "react"
 import { loadCommand, type DirectionJson, type LoadDraft } from "../../lib/load-command"
-import { parseField, type QuantityKind } from "../../lib/quantity"
+import { LOAD_KIND_UI, LOAD_UI } from "../../lib/item-kinds"
+import { parseField } from "../../lib/quantity"
 import { tokensToSelector } from "../../lib/selection"
-import { directionText, LOAD_TITLE, loadsOf } from "../../lib/study-view"
+import { directionText, loadsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { exec } from "../../state/session-store"
+import type { Target } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
 import { SelectionBox } from "@/components/common/SelectionBox"
 import { UnitInput } from "@/components/common/UnitInput"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { GroupRow } from "@/components/common/FieldRow"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { LOAD_ICON } from "../icons"
-import { PropertiesPanel, Section, TextField } from "./PropertiesPanel"
+import { KindList, PropertiesPanel, Section, TextField } from "./PropertiesPanel"
 
-const KINDS: readonly LoadKind[] = ["force", "pressure", "gravity", "bearing", "remote"]
-const DEFAULTS: Record<LoadKind, string> = {
-  force: "500 N",
-  pressure: "1 MPa",
-  gravity: "9.81 m/s^2",
-  bearing: "1 kN",
-  remote: "200 N",
-}
-/** What each kind's value field accepts: the same rules as load.add. */
-const VALUE_KIND: Record<LoadKind, QuantityKind> = {
-  force: { dimension: "force-or-mass", sign: "positive" },
-  pressure: { dimension: "pressure", sign: "positive" },
-  gravity: { dimension: "acceleration", sign: "positive" },
-  bearing: { dimension: "force-or-mass", sign: "positive" },
-  remote: { dimension: "force-or-mass", sign: "positive" },
-}
-const OPPOSITE: Record<AxisLabel, AxisLabel> = {
-  "+X": "-X",
-  "-X": "+X",
-  "+Y": "-Y",
-  "-Y": "+Y",
-  "+Z": "-Z",
-  "-Z": "+Z",
-}
+/** The direction buttons in reading order: a column per axis, + above −. */
+const AXIS_GRID: readonly AxisLabel[] = ["+X", "+Y", "+Z", "-X", "-Y", "-Z"]
 
 /** An axis the user picks, or a vector an agent set (kept as is unless changed). */
 type DirChoice = AxisLabel | "custom"
@@ -48,19 +26,17 @@ const negate = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]]
 
 export function LoadPanel({
   snap,
-  itemId,
-  preset,
+  target: opened,
 }: {
   snap: StudySnapshot
-  itemId?: string | undefined
-  preset?: LoadKind | undefined
+  target: Target<LoadKind>
 }) {
-  const item = itemId ? loadsOf(snap).find((l) => l.id === itemId) : undefined
+  const item = loadsOf(snap).find((l) => l.id === opened.edit)
   const c = item?.command
-  const initialKind = c?.kind ?? preset ?? "force"
+  const initialKind = c?.kind ?? opened.new ?? "force"
   const [kind, setKind] = useState<LoadKind>(initialKind)
-  // A pressure written negative is suction: show its size and tick "Reverse".
-  const initialValue = c?.value ?? DEFAULTS[initialKind]
+  // A pressure written negative is suction: show its size, with Pull out chosen.
+  const initialValue = c?.value ?? LOAD_UI[initialKind].defaultValue
   const suction = c?.kind === "pressure" && initialValue.trim().startsWith("-")
   const [value, setValue] = useState(suction ? initialValue.trim().slice(1).trim() : initialValue)
   const initialDir = c !== undefined && "direction" in c ? c.direction : "-Z"
@@ -72,10 +48,11 @@ export function LoadPanel({
   )
   const [name, setName] = useState(item?.name ?? "")
   const pick = useUi((s) => s.pick)
-  const setUi = useUi((s) => s.set)
+  const setPick = useUi((s) => s.setPick)
   const close = useUi((s) => s.closeEditor)
 
-  const parsed = parseField(value, VALUE_KIND[kind])
+  const ui = LOAD_UI[kind]
+  const parsed = parseField(value, ui.quantity)
   const target = tokensToSelector(pick)
   const needsFaces = kind !== "gravity"
   const pointVec: Vec3 = [Number(point[0]), Number(point[1]), Number(point[2])]
@@ -93,11 +70,9 @@ export function LoadPanel({
       ? reversed
         ? negate(custom)
         : custom
-      : reversed
-        ? OPPOSITE[dir === "custom" ? "-Z" : dir]
-        : dir === "custom"
-          ? "-Z"
-          : dir
+      : dir === "custom"
+        ? "-Z"
+        : dir
 
   const draft = (text: string): LoadDraft | null => {
     if (kind === "gravity") return { kind, value: text, direction, name }
@@ -115,52 +90,33 @@ export function LoadPanel({
 
   return (
     <PropertiesPanel
-      icon={LOAD_ICON[kind]}
+      icon={ui.icon}
       tone="load"
-      title={item ? `Edit ${item.label}` : LOAD_TITLE[kind]}
-      subtitle={item ? LOAD_TITLE[initialKind] : "Where the load acts, how big, which way."}
+      title={item ? `Edit ${item.label}` : ui.title}
+      about={item ? LOAD_UI[initialKind].title : "Where the load acts, how big, which way."}
       okDisabled={reason !== null}
       okReason={reason}
       onOk={ok}
       onCancel={close}
     >
       {!item ? (
-        <Section title="Type">
-          <ToggleGroup
-            aria-label="Load type"
-            variant="outline"
-            value={[kind]}
-            onValueChange={(v: string[]) => {
-              const k = v[0] as LoadKind | undefined
-              if (!k) return
-              setKind(k)
-              setValue(DEFAULTS[k])
-            }}
-            className="grid w-full grid-cols-5 gap-1"
-          >
-            {KINDS.map((k) => {
-              const IconC = LOAD_ICON[k]
-              return (
-                <ToggleGroupItem
-                  key={k}
-                  value={k}
-                  aria-label={LOAD_TITLE[k]}
-                  className="h-[54px] flex-col gap-0.5 px-1 text-caption leading-tight font-normal"
-                >
-                  <IconC size={22} className="size-[22px]! text-icon" />
-                  {LOAD_TITLE[k].replace(" Load", "")}
-                </ToggleGroupItem>
-              )
-            })}
-          </ToggleGroup>
-        </Section>
+        <KindList
+          label="Load type"
+          kinds={LOAD_KIND_UI}
+          value={kind}
+          onChange={(k) => {
+            setKind(k)
+            setValue(LOAD_UI[k].defaultValue)
+          }}
+          tone="load"
+        />
       ) : null}
       {needsFaces ? (
         <SelectionBox
-          label={kind === "bearing" ? "Hole the pin pushes on" : "Faces the load acts on"}
+          label={kind === "bearing" ? "Hole" : "Faces"}
           tone="load"
           tokens={pick}
-          onChange={(t) => setUi({ pick: t })}
+          onChange={setPick}
           snapshot={snap}
           placeholder={
             kind === "bearing" ? "Click a hole, or type hole3" : "Click faces, or type face.top…"
@@ -168,89 +124,91 @@ export function LoadPanel({
         />
       ) : null}
       <UnitInput
-        label={kind === "pressure" ? "Pressure" : kind === "gravity" ? "Acceleration" : "Force"}
-        kind={VALUE_KIND[kind]}
+        label={ui.valueLabel}
+        kind={ui.quantity}
         value={value}
         onChange={setValue}
-        help={
-          kind === "force"
-            ? "Total force, spread over the faces. Units like N, kN or lbf; a mass such as 5 kg is taken as its weight."
-            : kind === "pressure"
-              ? "Pressure on the faces, in MPa, kPa, psi, bar…"
-              : kind === "gravity"
-                ? "Acceleration due to gravity."
-                : kind === "bearing"
-                  ? "Total bearing force."
-                  : "Force at the point."
-        }
-        defaultValue={kind === "gravity" ? "9.81 m/s^2" : undefined}
+        help={ui.help}
+        // Only gravity has a physical default to reset to; other values are the user's.
+        defaultValue={kind === "gravity" ? ui.defaultValue : undefined}
       />
       <Section title="Direction">
         {kind === "pressure" ? (
-          <p className="text-xs">
-            {reversed
-              ? "Normal to each face, pulling it out of the part (suction)."
-              : "Normal to each face, pushing into the part."}
-          </p>
-        ) : (
+          // Pressure acts along each face's normal: the only choice is into the part or out of it.
           <ToggleGroup
             aria-label="Direction"
             variant="outline"
             size="sm"
-            value={[dir]}
+            value={[reversed ? "pull" : "push"]}
+            onValueChange={(v: string[]) => {
+              if (v[0] === "push" || v[0] === "pull") setReversed(v[0] === "pull")
+            }}
+            className="grid w-full grid-cols-2 gap-1"
+          >
+            <ToggleGroupItem value="push">Push in</ToggleGroupItem>
+            <ToggleGroupItem value="pull">Pull out</ToggleGroupItem>
+          </ToggleGroup>
+        ) : (
+          // Axes by column (X, Y, Z), sign by row, so each ± pair sits one above the other.
+          <ToggleGroup
+            aria-label="Direction"
+            variant="outline"
+            size="sm"
+            value={[dir === "custom" && reversed ? "custom-reversed" : dir]}
             onValueChange={(v: string[]) => {
               const d = AXIS_LABELS.find((a) => a === v[0])
-              if (d) setDir(d)
-              else if (v[0] === "custom" && custom !== null) setDir("custom")
+              if (d) {
+                setDir(d)
+                setReversed(false)
+              } else if (custom !== null && (v[0] === "custom" || v[0] === "custom-reversed")) {
+                setDir("custom")
+                setReversed(v[0] === "custom-reversed")
+              }
             }}
             className="grid w-full grid-cols-3 gap-1"
           >
-            {AXIS_LABELS.map((d) => (
+            {AXIS_GRID.map((d) => (
               <ToggleGroupItem key={d} value={d} className="num">
                 {d.replace("-", "−")}
               </ToggleGroupItem>
             ))}
             {custom !== null ? (
-              <ToggleGroupItem value="custom" className="num col-span-3">
-                {directionText(custom)}
-              </ToggleGroupItem>
+              <>
+                <ToggleGroupItem value="custom" className="num col-span-3">
+                  {directionText(custom)}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="custom-reversed" className="num col-span-3">
+                  {directionText(negate(custom))}
+                </ToggleGroupItem>
+              </>
             ) : null}
           </ToggleGroup>
         )}
-        <Field orientation="horizontal" className="mt-1">
-          <Checkbox
-            id="load-reverse"
-            checked={reversed}
-            onCheckedChange={(on) => setReversed(on)}
-          />
-          <FieldLabel htmlFor="load-reverse" className="text-xs font-normal">
-            Reverse direction
-          </FieldLabel>
-        </Field>
       </Section>
       {kind === "remote" ? (
         // One row like every other field: the label, then x, y and z.
-        <Field className="grid grid-cols-[7rem_repeat(3,minmax(0,1fr))] items-center gap-x-1.5">
-          <FieldLabel className="text-xs font-normal text-dim">Point (mm)</FieldLabel>
-          {(["x", "y", "z"] as const).map((axis, i) => (
-            <Input
-              key={axis}
-              aria-label={`Point ${axis} (mm)`}
-              placeholder={axis}
-              inputMode="decimal"
-              spellCheck={false}
-              value={point[i] ?? "0"}
-              aria-invalid={!Number.isFinite(Number(point[i]))}
-              onChange={(e) =>
-                setPoint(
-                  (p) =>
-                    p.map((x, j) => (j === i ? e.target.value : x)) as [string, string, string],
-                )
-              }
-              className="num h-7 px-2"
-            />
-          ))}
-        </Field>
+        <GroupRow label="Point (mm)">
+          <div className="grid grid-cols-3 gap-1.5">
+            {(["x", "y", "z"] as const).map((axis, i) => (
+              <Input
+                key={axis}
+                aria-label={`Point ${axis} (mm)`}
+                placeholder={axis}
+                inputMode="decimal"
+                spellCheck={false}
+                value={point[i] ?? "0"}
+                aria-invalid={!Number.isFinite(Number(point[i]))}
+                onChange={(e) =>
+                  setPoint(
+                    (p) =>
+                      p.map((x, j) => (j === i ? e.target.value : x)) as [string, string, string],
+                  )
+                }
+                className="num h-7 px-2"
+              />
+            ))}
+          </div>
+        </GroupRow>
       ) : null}
       <TextField
         label="Name"

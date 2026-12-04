@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { currentOs } from "@loadpath/tools"
 import { BrowserWindow, type Session, app, net, protocol, shell } from "electron"
 import { windowChrome } from "./chrome.ts"
 import type { Theme } from "./prefs.ts"
@@ -85,7 +86,7 @@ export const createMainWindow = (source: RendererSource, theme: Theme): BrowserW
     minHeight: 600,
     show: false,
     title: "Loadpath",
-    ...windowChrome(process.platform, theme),
+    ...windowChrome(currentOs().name, theme),
     webPreferences: {
       preload: join(import.meta.dirname, "..", "preload", "preload.cjs"),
       contextIsolation: true,

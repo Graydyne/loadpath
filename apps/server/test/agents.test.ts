@@ -102,10 +102,10 @@ describe("history moves and who set things", () => {
     expect(session.snapshot().material).toBeNull()
 
     await ok(session, { cmd: "history.redo", to: ids[2] })
-    expect(session.snapshot().criteria.targetSafetyFactor).toBe(2)
+    expect(session.snapshot().analysis).toMatchObject({ criteria: { targetSafetyFactor: 2 } })
     expect(session.snapshot().canRedo).toBe(true)
     expect((await fail(session, { cmd: "history.undo", steps: 9 })).code).toBe("NothingToUndo")
-    expect(session.snapshot().criteria.targetSafetyFactor).toBe(2)
+    expect(session.snapshot().analysis).toMatchObject({ criteria: { targetSafetyFactor: 2 } })
   })
 
   it("shows who set the material and each named set, and clears criteria with null", async () => {
@@ -118,9 +118,9 @@ describe("history moves and who set things", () => {
     const snap = session.snapshot()
     expect(snap.material?.createdBy).toEqual(claude)
     expect(snap.selections[0]?.createdBy).toEqual(maya)
-    expect(snap.criteria).toEqual({
-      targetSafetyFactor: null,
-      maxDisplacement: { value: 1, text: "1 mm" },
+    expect(snap.analysis).toEqual({
+      type: "static",
+      criteria: { targetSafetyFactor: null, maxDisplacement: { value: 1, text: "1 mm" } },
     })
     expect(snap.history.at(-1)?.sentence).toBe("Maya (human): Cleared target safety factor (was 2)")
   })

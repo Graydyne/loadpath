@@ -9,10 +9,10 @@ export interface LaunchConfig {
   /** Study folder: relative geometry and study paths resolve against it. */
   readonly workDir: string
   /**
-   * `bin/` of the tools prefix: `<repo>/.tools/env/bin` from the repo, `<resources>/tools/bin`
-   * in a packaged app (the conda prefix packaging/src/build.ts stages).
+   * Where @loadpath/tools looks for the native tools: a packaged app's bundled prefix
+   * (`<resources>/tools`, staged by packaging/src/build.ts), or the repo whose `.tools` holds them.
    */
-  readonly toolBinDir: string | null
+  readonly tools: { readonly prefix: string | null; readonly root: string | null }
   /** When set, capture the window to this PNG after load and quit (smoke test). */
   readonly screenshot: string | null
 }
@@ -42,7 +42,7 @@ const parseDevUrl = (raw: string): URL | null => {
 
 /**
  * Dev (`--dev` or LOADPATH_WEB_URL) loads the Vite dev server; otherwise the built apps/web.
- * From the repo, studies live in `<repo>/examples` and tools in `<repo>/.tools/env`; a
+ * From the repo, studies live in `<repo>/examples` and tools in `<repo>/.tools`; a
  * packaged app uses ~/Documents/Loadpath and its bundled resources and tools.
  */
 export const parseLaunch = (input: LaunchInput): LaunchResult => {
@@ -68,10 +68,10 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
     config: {
       renderer,
       workDir: repo === null ? join(input.documentsPath, "Loadpath") : join(repo, "examples"),
-      toolBinDir:
+      tools:
         repo === null
-          ? join(input.resourcesPath, "tools", "bin")
-          : join(repo, ".tools", "env", "bin"),
+          ? { prefix: join(input.resourcesPath, "tools"), root: null }
+          : { prefix: null, root: repo },
       screenshot: screenshot === undefined || screenshot === "" ? null : resolve(screenshot),
     },
   }

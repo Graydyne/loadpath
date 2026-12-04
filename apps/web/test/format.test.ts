@@ -10,7 +10,7 @@ import {
   plural,
   tidyNumbers,
 } from "@loadpath/contracts"
-import { formatDuration } from "../src/lib/format"
+import { formatDuration, partDisplayName, tidyPartRefs } from "../src/lib/format"
 
 const ITEM = { one: "item", other: "items" }
 
@@ -49,12 +49,12 @@ describe("numbers", () => {
     expect(formatNumber(1.5)).toBe("1.5")
     expect(formatNumber(0.25)).toBe("0.25")
   })
-  // Scientific notation once kept the padding zeros and an ASCII hyphen: "3.120e-5".
-  it("trim exponent notation too, and write minus as a true minus", () => {
-    expect(formatNumber(1_250_000)).toBe("1.25e6")
-    expect(formatNumber(0.0000312)).toBe("3.12e−5")
-    expect(formatNumber(-0.0000312)).toBe("−3.12e−5")
-    expect(formatNumber(2e-7)).toBe("2e−7")
+  // Audit #8: "1.25e6 yield" next to "1,204" in one sentence. Never exponent form in the UI.
+  it("never write exponent form, and write minus as a true minus", () => {
+    expect(formatNumber(1_250_000)).toBe("1,250,000")
+    expect(formatNumber(0.0000312)).toBe("0.0000312")
+    expect(formatNumber(-0.0000312)).toBe("−0.0000312")
+    expect(formatNumber(2e-7)).toBe("0.0000002")
   })
   it("give safety factors two decimals, big ones none", () => {
     expect(formatFactor(5.4123)).toBe("5.41")
@@ -71,18 +71,29 @@ describe("numbers", () => {
       "26,001 elements, 17.55% growth",
     )
   })
+  // Audit #8: the headline said "1500 mm" beside "1,204": a quantity groups its thousands, and a
+  // number someone else wrote in exponent form reads as plain digits.
+  it("group four-digit quantities and spell out exponent form in sentences", () => {
+    expect(tidyNumbers("displacement 1234.6 mm against a limit of 1500 mm")).toBe(
+      "displacement 1,235 mm against a limit of 1,500 mm",
+    )
+    expect(tidyNumbers("yield 1.25e6 MPa, size 3.1e-5 mm")).toBe(
+      "yield 1,250,000 MPa, size 0.000031 mm",
+    )
+    expect(tidyNumbers("Run 3 Dec 2026, 12:05")).toBe("Run 3 Dec 2026, 12:05")
+  })
 })
 
 // "26001" next to "26,001" shipped because components formatted numbers their own way. Components
-// format through src/lib/format (the Triad writes SVG coordinates, not text).
+// format through @loadpath/contracts (the Triad writes SVG coordinates, not text).
 describe("number formatting in components", () => {
-  it("goes through lib/format", () => {
+  it("goes through @loadpath/contracts", () => {
     const raw = files(join(src, "components"))
       .filter((f) => !f.endsWith("Triad.tsx") && !f.includes("/ui/"))
       .flatMap((f) =>
         [
           ...readFileSync(f, "utf8").matchAll(
-            /\.toFixed\(|\.toLocaleString\(|\.toLocaleTimeString\(|Intl\.NumberFormat|\bformatValue\b/g,
+            /\.toFixed\(|\.toLocaleString\(|\.toLocaleTimeString\(|Intl\.NumberFormat/g,
           ),
         ].map((m) => `${f.slice(src.length + 1)}: ${m[0]}`),
       )
@@ -101,12 +112,18 @@ const GUARDED = [
   "packages/report/src",
   "packages/study/src",
   "packages/solver-calculix/src",
-  "packages/viewport/src/headless",
+  "packages/viewport/src",
+  "packages/text/src",
+  "packages/mcp/src",
+  "apps/cli/src",
 ]
 /** Files whose format is truly different, with why. */
 const ALLOWED: Record<string, string> = {
   "packages/contracts/src/format.ts": "the formatter itself",
   "apps/web/src/components/viewport/Triad.tsx": "SVG attribute coordinates, not text",
+  "packages/viewport/src/colormap.ts": "legendFormat's tick rule, and CSS gradient stops",
+  "packages/viewport/src/plot.ts": "CSS gradient stops, not text",
+  "packages/viewport/src/three/part-material.ts": "GLSL float literals, not text",
 }
 
 describe("number formatting outside contracts/format.ts", () => {
@@ -125,6 +142,25 @@ describe("number formatting outside contracts/format.ts", () => {
   })
 })
 
+// "21:11" reached a person whose clock reads "9:11 PM", because times were formatted by hand
+// with a fixed locale. Every time prints through formatTime (and its siblings) in
+// @loadpath/contracts format.ts, in the system's locale, zone and clock style.
+const TIME_GUARDED = [...GUARDED, "apps/desktop/src"]
+const HAND_TIME =
+  /Intl\.DateTimeFormat|\.getHours\(|\.getMinutes\(|\.toTimeString\(|\.toLocaleTimeString\(|\.toLocaleDateString\(|\.toISOString\(\)\.slice|hour12/g
+
+describe("time formatting outside contracts/format.ts", () => {
+  it("never formats a time by hand", () => {
+    const raw = TIME_GUARDED.flatMap((dir) => files(join(root, dir)))
+      .map((f) => f.slice(root.length))
+      .filter((f) => f !== "packages/contracts/src/format.ts")
+      .flatMap((f) =>
+        [...readFileSync(join(root, f), "utf8").matchAll(HAND_TIME)].map((m) => `${f}: ${m[0]}`),
+      )
+    expect(raw).toEqual([])
+  })
+})
+
 describe("formatDuration", () => {
   it.each([
     [400, "0 s"],
@@ -134,5 +170,28 @@ describe("formatDuration", () => {
     [3_900_000, "1 h 5 min"],
   ])("%i ms reads %s", (ms, text) => {
     expect(formatDuration(ms)).toBe(text)
+  })
+})
+
+// Audit #5: after an agent replaced the geometry from SolidCraft, the title bar, the tree root and
+// the activity feed all named the part "l-bracket?t=6&fillet=5" (or the whole solidcraft:// URI).
+describe("partDisplayName", () => {
+  it("names a file by its file name, without folders", () => {
+    expect(partDisplayName("/demo/parts/l-bracket.step")).toEqual({
+      name: "l-bracket.step",
+      params: null,
+    })
+    expect(partDisplayName("C:\\parts\\plate.stp").name).toBe("plate.stp")
+  })
+  it("names a SolidCraft part by its stem and keeps the parameters for hover", () => {
+    expect(partDisplayName("solidcraft://l-bracket?t=6&fillet=5")).toEqual({
+      name: "l-bracket",
+      params: "t 6, fillet 5",
+    })
+  })
+  it("tidies part references inside a sentence someone else wrote", () => {
+    expect(tidyPartRefs("Imported solidcraft://l-bracket?t=5&fillet=3")).toBe("Imported l-bracket")
+    expect(tidyPartRefs("Imported /demo/l-bracket.step")).toBe("Imported l-bracket.step")
+    expect(tidyPartRefs("Set target safety factor 2")).toBe("Set target safety factor 2")
   })
 })

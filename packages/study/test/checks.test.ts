@@ -138,6 +138,6 @@ describe("checkStudy", () => {
     }
     const p = checkStudy(detached)[0]
     expect(p?.code).toBe("NoGeometry")
-    expect(p?.fix).toContain('"path": "bracket.step"')
+    expect(p?.fix).toContain('"path":"bracket.step"')
   })
 })

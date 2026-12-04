@@ -1,12 +1,12 @@
 import { useState } from "react"
-import { formatNumber } from "../../lib/format"
+import { formatNumber } from "@loadpath/contracts"
 import { tokensToSelector } from "../../lib/selection"
 import { parseField } from "../../lib/quantity"
 import { refinementsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { exec } from "../../state/session-store"
+import type { Target } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
-import { MeshControlIcon } from "../icons"
 import { SelectionBox } from "@/components/common/SelectionBox"
 import { UnitInput } from "@/components/common/UnitInput"
 import { PropertiesPanel, TextField } from "./PropertiesPanel"
@@ -15,16 +15,16 @@ const LENGTH = { dimension: "length", sign: "positive" } as const
 
 export function RefinePanel({
   snap,
-  itemId,
+  target: opened,
 }: {
   snap: StudySnapshot
-  itemId?: string | undefined
+  target: Target<"refine">
 }) {
-  const item = itemId ? refinementsOf(snap).find((r) => r.id === itemId) : undefined
+  const item = refinementsOf(snap).find((r) => r.id === opened.edit)
   const [size, setSize] = useState(item?.command.size ?? "0.8 mm")
   const [name, setName] = useState(item?.name ?? "")
   const pick = useUi((s) => s.pick)
-  const setUi = useUi((s) => s.set)
+  const setPick = useUi((s) => s.setPick)
   const close = useUi((s) => s.closeEditor)
   const target = tokensToSelector(pick)
   const parsed = parseField(size, LENGTH)
@@ -47,9 +47,9 @@ export function RefinePanel({
   }
   return (
     <PropertiesPanel
-      icon={MeshControlIcon}
+      icon="mesh-control"
       title={item ? `Edit ${item.label}` : "Mesh Control"}
-      subtitle="Smaller elements on the faces you pick."
+      about="Smaller elements on the faces you pick."
       okDisabled={reason !== null}
       okReason={reason}
       onOk={ok}
@@ -58,7 +58,7 @@ export function RefinePanel({
       <SelectionBox
         label="Faces to refine"
         tokens={pick}
-        onChange={(t) => setUi({ pick: t })}
+        onChange={setPick}
         snapshot={snap}
         placeholder="Click faces, or type hole1…"
       />

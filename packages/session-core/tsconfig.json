@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    // No Node types: the core runs in the browser, so Buffer, process or a node: import do not compile.
+    "types": []
+  },
+  "include": ["src"]
+}

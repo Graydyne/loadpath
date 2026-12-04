@@ -10,5 +10,7 @@
     "build": "tsc -p . --noEmit",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run"
-  }
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

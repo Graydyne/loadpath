@@ -1,25 +1,39 @@
+import type { Host } from "@loadpath/tools"
 import { writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { type Backend, createMcpServer, sessionBackend, wsBackend, wsUrl } from "@loadpath/mcp"
-import { DEFAULT_SWEEP_LIMIT, type StudySnapshot, createSession } from "@loadpath/server"
+import {
+  agentTokenFile,
+  DEFAULT_SWEEP_LIMIT,
+  type StudySnapshot,
+  cliTokenDir,
+  desktopTokenDir,
+  readAgentToken,
+} from "@loadpath/server"
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio"
 import { Result } from "effect"
-import { EXIT, cliError, output, parse, positiveInt, report } from "../cli.ts"
+import { EXIT, defaultAuthor, output, parse, positiveInt, report, usage } from "../cli.ts"
+import { hostedSession } from "../study.ts"
 import { mcpSetup } from "./mcp-setup.ts"
 
 export const MCP_HELP = `Usage: loadpath mcp [--connect [host:port]] [--headless] [options]
        loadpath mcp setup <client> [--dry-run]
 
 Serve Loadpath to an AI agent over MCP (stdio). Three modes:
-  (default)               Auto: drive the running Loadpath app at 127.0.0.1:7878 if one answers,
-                          so the user watches the agent work; otherwise a headless session.
-  --connect [host:port]   Always drive the app (default 127.0.0.1:7878). If it is not running yet,
-                          every tool says how to start it, and the next call connects.
+  (default)               Auto: drive the running Loadpath app if one answers, so the user
+                          watches the agent work; otherwise a headless session. The app is the
+                          newest running server with a token file, else 127.0.0.1:7878.
+  --connect [host:port]   Always drive the app (by default found as above). If it is not running
+                          yet, every tool says how to start it, and the next call connects.
   --headless              Always use a session inside this process (CI, evals).
 
 Options:
   --workdir <dir>         Study folder for relative paths, headless only (default: current folder)
-  --token <secret>        Token of the app's server (or LOADPATH_TOKEN)
+  --allow <dir>           Another folder the agent may write files in, headless only (repeatable;
+                          by default only the study folder)
+  --token <secret>        Token of the app's server (or LOADPATH_TOKEN). By default it is read,
+                          for the port connected to, from the agent-token-<port> file that
+                          \`loadpath serve\` and the desktop app write (readable only by you)
   --wait <seconds>        How long study_run, study_sweep and results_summary wait before
                           answering "still running" (default 50; keep it under the client's
                           tool timeout)
@@ -31,12 +45,12 @@ Options:
 Register this server with an agent (idempotent; --dry-run shows the change first):
   loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>`
 
-/** `--connect` may be given without a value; give it the default before parsing. */
+/** `--connect` may be given without a value, meaning "find the app"; mark that before parsing. */
 const withConnectDefault = (argv: readonly string[]): string[] =>
   argv.flatMap((arg, i) => {
     if (arg !== "--connect") return [arg]
     const next = argv[i + 1]
-    return next === undefined || next.startsWith("-") ? [arg, "127.0.0.1:7878"] : [arg]
+    return next === undefined || next.startsWith("-") ? [arg, ""] : [arg]
   })
 
 const trimmed = (snap: StudySnapshot): unknown => ({
@@ -56,7 +70,8 @@ const trimmed = (snap: StudySnapshot): unknown => ({
 const mirror = (backend: Backend, file: string): (() => Promise<void>) => {
   const write = async () => {
     const snap = await backend.snapshot()
-    if (snap.ok) writeFileSync(file, `${JSON.stringify(trimmed(snap.value), null, 2)}\n`)
+    if (Result.isSuccess(snap))
+      writeFileSync(file, `${JSON.stringify(trimmed(snap.success), null, 2)}\n`)
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const stop = backend.subscribe(() => {
@@ -71,7 +86,7 @@ const mirror = (backend: Backend, file: string): (() => Promise<void>) => {
   }
 }
 
-export const mcp = async (argv: readonly string[]): Promise<number> => {
+export const mcp = async (argv: readonly string[], host: Host): Promise<number> => {
   if (argv[0] === "setup") return mcpSetup(argv.slice(1))
   const args = parse(
     withConnectDefault(argv),
@@ -79,6 +94,7 @@ export const mcp = async (argv: readonly string[]): Promise<number> => {
       connect: { type: "string" },
       headless: { type: "boolean", default: false },
       workdir: { type: "string" },
+      allow: { type: "string", multiple: true },
       token: { type: "string" },
       wait: { type: "string" },
       "sweep-limit": { type: "string" },
@@ -88,7 +104,8 @@ export const mcp = async (argv: readonly string[]): Promise<number> => {
     },
     "mcp",
   )
-  const out = output(false)
+  // stdout carries the MCP protocol: errors go to stderr as text.
+  const out = output("human")
   if (Result.isFailure(args)) return report(out, args.failure)
   const { values } = args.success
   if (values.help === true) {
@@ -98,8 +115,7 @@ export const mcp = async (argv: readonly string[]): Promise<number> => {
   if (values.headless === true && values.connect !== undefined) {
     return report(
       out,
-      cliError(
-        "usage",
+      usage(
         "--headless and --connect contradict each other.",
         "Give one of them, or neither for auto mode.",
       ),
@@ -109,29 +125,47 @@ export const mcp = async (argv: readonly string[]): Promise<number> => {
   if (Result.isFailure(wait)) return report(out, wait.failure)
   const sweepLimit = positiveInt(values["sweep-limit"], "--sweep-limit", DEFAULT_SWEEP_LIMIT)
   if (Result.isFailure(sweepLimit)) return report(out, sweepLimit.failure)
-  const token = values.token ?? process.env["LOADPATH_TOKEN"]
-  const tokenOption = token === undefined || token === "" ? {} : { token }
+  const given = values.token ?? process.env["LOADPATH_TOKEN"]
+  const dirs = [cliTokenDir(), desktopTokenDir()]
+  /**
+   * The app to drive and its token. A given address uses the token file for its port, read again
+   * at every connection; with none, the newest server whose token file is live, else the app's
+   * default port.
+   */
+  const target = async (address: string) => {
+    const found = address === "" ? await readAgentToken(dirs) : null
+    const url = wsUrl(address === "" ? `127.0.0.1:${found?.port ?? 7878}` : address)
+    if (given !== undefined && given !== "")
+      return { url, token: () => Promise.resolve(given), tokenSource: "--token" }
+    const port = Number(new URL(url).port || 80)
+    return {
+      url,
+      token: async () => (await readAgentToken(dirs, port))?.token ?? null,
+      tokenSource: dirs.map((dir) => `${dir}/${agentTokenFile(port)}`).join(" or "),
+    }
+  }
 
   const headless = (): Backend => {
     const workDir = resolve(values.workdir ?? process.cwd())
-    return sessionBackend(createSession({ workDir, sweepLimit: sweepLimit.success }), workDir)
+    const session = hostedSession(host, defaultAuthor(undefined), {
+      workDir,
+      sweepLimit: sweepLimit.success,
+      allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),
+    })
+    return sessionBackend(session, workDir)
   }
 
   let backend: Backend
   if (values.headless === true) {
     backend = headless()
   } else if (values.connect !== undefined) {
-    const bridged = wsBackend({ url: wsUrl(values.connect), ...tokenOption })
+    const bridged = wsBackend(await target(values.connect))
     const failed = await bridged.connect()
     if (failed !== null)
       out.note(`loadpath mcp: ${failed.message} Tools will say so until it starts.`)
     backend = bridged
   } else {
-    const bridged = wsBackend({
-      url: wsUrl("127.0.0.1:7878"),
-      connectTimeoutMs: 500,
-      ...tokenOption,
-    })
+    const bridged = wsBackend({ ...(await target("")), connectTimeoutMs: 500 })
     backend = (await bridged.connect()) === null ? bridged : headless()
   }
   out.note(`loadpath mcp: ${backend.describe()}`)
@@ -145,11 +179,9 @@ export const mcp = async (argv: readonly string[]): Promise<number> => {
   })
   const transport = new StdioServerTransport()
   await server.connect(transport)
-  await new Promise<void>((done) => {
-    process.stdin.once("end", () => done())
-    process.once("SIGTERM", () => done())
-    process.once("SIGINT", () => done())
-  })
+  // The client closing stdin ends the server like a signal: a headless run is cancelled first.
+  host.stopWhenStdinCloses()
+  await host.stopped
   await stopMirror?.()
   await backend.close()
   return EXIT.ok

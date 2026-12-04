@@ -69,7 +69,7 @@ describe("resolveSelector: names", () => {
 
   it("rejects an out-of-range member with the valid range", () => {
     const e = expectFailure(resolve("holes.mount[2]"))
-    expect(e.code).toBe("SelectorUnresolved")
+    expect(e._tag).toBe("SelectorUnresolved")
     expect(e.message).toContain("has 2 members (indices 0 to 1)")
     expect(e.fix).toContain('"holes.mount[1]"')
   })

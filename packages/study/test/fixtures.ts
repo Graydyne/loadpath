@@ -229,3 +229,35 @@ export const bracketWithLooseBlock = (): GeometryIndex => {
     faces: [...base.faces, ...cube],
   }
 }
+
+/**
+ * A frame: a base x 0..100, y 0..40, z 0..5 whose top is split in two faces, and two walls on its
+ * +X half, x 60..65 and x 90..95, up to z 50. Both walls are on the same side of the part, as the
+ * rails of a CubeSat frame are.
+ */
+export const twoWallFrame = (): GeometryIndex => {
+  const faces: FaceInfo[] = [
+    plane("f1", [0, 0, -1], [50, 20, 0], 4000, [0, 0, 0], [100, 40, 0], ["f3", "f4", "f5", "f6"]),
+    plane("f2", [0, 0, 1], [30, 20, 5], 2400, [0, 0, 5], [60, 40, 5], ["f3"]),
+    plane("f9", [0, 0, 1], [77.5, 20, 5], 1000, [65, 0, 5], [90, 40, 5], ["f4", "f5"]),
+    plane("f3", [-1, 0, 0], [60, 20, 27.5], 1800, [60, 0, 5], [60, 40, 50], ["f2", "f7"]),
+    plane("f4", [1, 0, 0], [65, 20, 27.5], 1800, [65, 0, 5], [65, 40, 50], ["f9", "f7"]),
+    plane("f5", [-1, 0, 0], [90, 20, 27.5], 1800, [90, 0, 5], [90, 40, 50], ["f9", "f8"]),
+    plane("f6", [1, 0, 0], [95, 20, 25], 2000, [95, 0, 0], [95, 40, 50], ["f1", "f8"]),
+    plane("f7", [0, 0, 1], [62.5, 20, 50], 200, [60, 0, 50], [65, 40, 50], ["f3", "f4"]),
+    plane("f8", [0, 0, 1], [92.5, 20, 50], 200, [90, 0, 50], [95, 40, 50], ["f5", "f6"]),
+  ]
+  return {
+    source: { kind: "step", path: "/work/frame.step", sha256: "sha-frame", units: "mm" },
+    bodies: [
+      {
+        id: "b1" as BodyId,
+        volume: 100 * 40 * 5 + 2 * 5 * 40 * 45,
+        bbox: { min: [0, 0, 0], max: [100, 40, 50] },
+        faces: faces.map((x) => x.id),
+      },
+    ],
+    faces,
+    edges: [],
+  }
+}

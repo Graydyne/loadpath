@@ -15,15 +15,23 @@ export function Tip({ label, shortcut, detail, side = "bottom", children }: TipP
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent side={side} className="max-w-72 flex-col items-start gap-0.5">
-        {/* "Run study ⌘R": the shortcut is dim text after the label, not a key cap. */}
-        <span className="font-medium">
-          {label}
+      <TooltipContent side={side} className="max-w-72">
+        {/* One line of words: "Run study ⌘R", or "Label. Detail." as one sentence, never a grey
+            second line. The shortcut is a key hint after the label, not a key cap. */}
+        <span className="text-pretty">
+          <span className="font-medium">{label}</span>
+          {detail ? (
+            <>
+              {typeof label === "string" && !/[.?!:…]$/.test(label) ? ". " : " "}
+              {detail}
+            </>
+          ) : null}
           {shortcut ? (
-            <span className="ml-1.5 font-normal text-tip-dim">{shortcutLabel(shortcut)}</span>
+            <span data-shortcut className="ml-1.5 text-tip-dim">
+              {shortcutLabel(shortcut)}
+            </span>
           ) : null}
         </span>
-        {detail ? <span className="text-tip-dim">{detail}</span> : null}
       </TooltipContent>
     </Tooltip>
   )

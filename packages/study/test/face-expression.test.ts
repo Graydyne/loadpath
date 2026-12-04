@@ -7,6 +7,7 @@ import { Effect, Result } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type LoadedGeometry, type Study, faceName, loadGeometry, resolveSelector } from "../src"
 import { applyAll, withGeometry } from "./helpers"
+import { ToolsLive } from "@loadpath/tools"
 
 /*
  * CadQuery-style selector strings resolved against real imported parts (the example L-bracket and
@@ -31,7 +32,9 @@ const scratch = mkdtempSync(join(tmpdir(), "loadpath-cq-"))
 
 beforeAll(async () => {
   for (const [part, path] of Object.entries(PARTS) as [Part, string][]) {
-    const raw = await Effect.runPromise(importGeometry(join(ROOT, path), join(scratch, part)))
+    const raw = await Effect.runPromise(
+      Effect.provide(importGeometry(join(ROOT, path), join(scratch, part)), ToolsLive),
+    )
     const index: GeometryIndex = {
       source: { kind: "step", path, sha256: "test", units: "mm" },
       bodies: raw.index.bodies,
@@ -197,7 +200,7 @@ describe("CadQuery selector strings on real parts", () => {
 const unresolved = (part: Part, query: string) => {
   const r = resolve(part, query)
   if (Result.isSuccess(r)) throw new Error(`${query} resolved`)
-  expect(r.failure.code).toBe("SelectorUnresolved")
+  expect(r.failure._tag).toBe("SelectorUnresolved")
   return r.failure
 }
 

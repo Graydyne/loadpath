@@ -3,7 +3,8 @@ import { autoDeformationScale, type ColormapName, colormapTable } from "../color
 import { plotTitle, RESULT_FIELD_PRESENTATION } from "../fields"
 import { ABOVE_T, type PlotModel } from "../plot"
 import {
-  fitProjection,
+  focusOn,
+  placePart,
   type Projection,
   project,
   type V3,
@@ -67,6 +68,8 @@ export interface RenderOptions {
   readonly title?: string
   readonly colormap?: ColormapName
   readonly background?: "dark" | "light"
+  /** A model point to close in on, centred: the weakest spot. Omitted, the whole part is fitted. */
+  readonly focus?: V3
 }
 
 /** Thrown when the caller passes inconsistent buffers or sizes. Carries an agent-actionable fix. */
@@ -261,7 +264,7 @@ export function renderImage(o: RenderOptions): RenderedImage {
   const titleBottom = 18 * d + titleLines
   let legendRight = 0
   if (plot) {
-    const tickW = Math.max(...plot.ticks.map((tk) => measureText(fonts.mono, tk.label)))
+    const tickW = Math.max(...plot.ticks.map((tk) => measureText(fonts.numbers, tk.label)))
     const footerW = Math.max(0, ...plot.notes.map((n) => measureText(fonts.sans, n.text)))
     legendRight = Math.max(
       30 * d + 18 * d + 8 * d + tickW + 24 * d,
@@ -269,13 +272,16 @@ export function renderImage(o: RenderOptions): RenderedImage {
       Math.min(measureText(fonts.semibold, plot.heading) + 28 * d, 220 * d),
     )
   }
-  const left = Math.max(legendRight, 16 * d)
   const top = t ? Math.max(titleBottom, 24 * d) : Math.max(titleBottom + 8 * d, 24 * d)
-  const rect = { x: left, y: top, w: o.width - left - 16 * d, h: o.height - top - 28 * d }
+  const area = { x: 16 * d, y: top, w: o.width - 32 * d, h: o.height - top - 28 * d }
   const glyphs = o.glyphs ?? []
   const basis = viewBasis(o.view)
   const reach = faceIds && glyphs.length > 0 ? glyphReach(glyphs, mesh, faceIds) : []
-  const fit = fitProjection(basis, mesh.positions, reach, rect)
+  const whole = placePart(basis, mesh.positions, reach, area, legendRight)
+  // A close-up keeps clear of the legend: it may not fill the space beside it.
+  const clear = Math.max(area.x, legendRight)
+  const beside = { ...area, x: clear, w: area.x + area.w - clear }
+  const fit = o.focus === undefined ? whole : focusOn(whole, mesh.positions, o.focus, beside)
 
   // 3D pass at 2× for antialiasing.
   const S = SUPERSAMPLE
@@ -341,7 +347,7 @@ export function renderImage(o: RenderOptions): RenderedImage {
     { x: o.width - 180 * d, y: o.height - 76 * d, w: 180 * d, h: 76 * d },
   ]
   if (plot) {
-    notes.push(...plot.notes.map((n) => n.text))
+    for (const x of plot.notes.map((n) => n.text)) notes.push(x)
     const right = drawLegend(ctx, { plot, lut, top: titleBottom })
     occupied.push({ x: 0, y: 0, w: right, h: o.height })
     const center = project(
@@ -394,7 +400,7 @@ export function renderImage(o: RenderOptions): RenderedImage {
       .map((e) => `${e.text}, hidden in this view`)
     if (hiddenNotes.length > 0) {
       occupied.push(drawNotes(ctx, hiddenNotes))
-      notes.push(...hiddenNotes)
+      for (const x of hiddenNotes) notes.push(x)
     }
     for (const e of extremes) if (visible(e.at)) callout(e.at, e.text, e.marker)
     const excluded = plot.hatched
@@ -433,7 +439,7 @@ export function renderImage(o: RenderOptions): RenderedImage {
       })
     if (highlighted) entries.push({ label: "Selected faces", color: theme.selected })
     if (entries.length) drawKey(ctx, entries)
-    key.push(...entries.map((e) => e.label))
+    for (const x of entries.map((e) => e.label)) key.push(x)
   }
   drawTriad(ctx, basis, viewLabel(o.view))
 

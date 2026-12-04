@@ -1,0 +1,185 @@
+import { Schema } from "effect"
+import { AnalysisInputSchema, CRITERION_FIELDS, CRITERION_KEYS } from "../analysis"
+import { commandText } from "../fix"
+import { ItemIdSchema } from "../geometry"
+import { OptionalName } from "./shared"
+
+/*
+ * The study as a whole: start over, settings and criteria, item edits, runs, sweeps, files,
+ * history moves and session control.
+ */
+
+/**
+ * Start over on the same part: clears named sets, material, supports, loads, refinements, mesh
+ * settings, criteria and the study name. Geometry and history stay (history is the audit trail),
+ * and it is one undoable change like any other.
+ */
+export const StudyNewSchema = Schema.Struct({ cmd: Schema.Literal("study.new") })
+
+export const StudySetSchema = Schema.Struct({
+  cmd: Schema.Literal("study.set"),
+  name: OptionalName,
+  analysis: Schema.optionalKey(AnalysisInputSchema),
+  // Criteria stay flat; the study parses them into its analysis type's criteria and refuses a
+  // key that type does not judge by.
+  targetSafetyFactor: Schema.optionalKey(CRITERION_FIELDS.targetSafetyFactor),
+  maxDisplacement: Schema.optionalKey(CRITERION_FIELDS.maxDisplacement),
+  minFrequency: Schema.optionalKey(CRITERION_FIELDS.minFrequency),
+  avoid: Schema.optionalKey(CRITERION_FIELDS.avoid),
+  minLoadFactor: Schema.optionalKey(CRITERION_FIELDS.minLoadFactor),
+  maxTemperature: Schema.optionalKey(CRITERION_FIELDS.maxTemperature),
+}).check(
+  Schema.makeFilter(
+    (s) =>
+      Object.keys(s).some((k) => k !== "cmd") ||
+      `study.set needs at least one of "name", "analysis", ${CRITERION_KEYS.map((k) => `"${k}"`).join(", ")}.`,
+  ),
+)
+
+const ITEM_ID = ItemIdSchema
+
+export const ItemUpdateSchema = Schema.Struct({
+  cmd: Schema.Literal("item.update"),
+  id: ITEM_ID,
+  patch: Schema.Record(Schema.String, Schema.Unknown)
+    .check(
+      Schema.makeFilter(
+        (p) => Object.keys(p).length > 0 || "patch is empty; give the fields to change.",
+      ),
+      Schema.makeFilter(
+        (p) =>
+          !("cmd" in p || "id" in p) ||
+          'patch cannot change "cmd" or "id"; remove the item and add a new one instead.',
+      ),
+    )
+    .annotate({
+      description:
+        'Fields to change, using the same names and formats as the command that created the item, e.g. {"value": "750 N"} or {"target": "hole2"}.',
+    }),
+})
+
+export const ItemRemoveSchema = Schema.Struct({
+  cmd: Schema.Literal("item.remove"),
+  id: ITEM_ID,
+})
+
+export const ItemSuppressSchema = Schema.Struct({
+  cmd: Schema.Literal("item.suppress"),
+  id: ITEM_ID,
+  suppressed: Schema.Boolean.annotate({
+    description:
+      "true to leave the item out of the solve (kept in the study), false to restore it.",
+  }),
+})
+
+export const StudyCheckSchema = Schema.Struct({ cmd: Schema.Literal("study.check") })
+
+export const StudyRunSchema = Schema.Struct({ cmd: Schema.Literal("study.run") })
+
+export const SweepParameterSchema = Schema.Union([
+  Schema.Struct({
+    item: ITEM_ID,
+    field: Schema.NonEmptyString.annotate({ description: 'The item field to vary, e.g. "value".' }),
+  }),
+  Schema.Struct({
+    solidcraft: Schema.NonEmptyString.annotate({
+      description: 'A SolidCraft parameter name, e.g. "wall_thickness".',
+    }),
+  }),
+])
+
+export const StudySweepSchema = Schema.Struct({
+  cmd: Schema.Literal("study.sweep"),
+  parameter: SweepParameterSchema.annotate({
+    description:
+      'What to vary: an item field {"item": "load-1", "field": "value"} or a SolidCraft parameter {"solidcraft": "wall_thickness"}.',
+  }),
+  values: Schema.NonEmptyArray(Schema.Union([Schema.String, Schema.Finite])).annotate({
+    description:
+      'Values to try, in the same format the field takes, e.g. ["250 N", "500 N", "750 N"]. The server enforces the user\'s sweep size limit.',
+  }),
+})
+
+export const StudySaveSchema = Schema.Struct({
+  cmd: Schema.Literal("study.save"),
+  path: Schema.optionalKey(
+    Schema.NonEmptyString.annotate({
+      description: "Where to write the *.loadpath.json file; omit to save over the current file.",
+    }),
+  ),
+})
+
+export const StudyOpenSchema = Schema.Struct({
+  cmd: Schema.Literal("study.open"),
+  path: Schema.NonEmptyString.annotate({ description: "A *.loadpath.json study file." }),
+})
+
+const HistoryEntryIdSchema = Schema.String.check(
+  Schema.isPattern(/^h-[1-9][0-9]*$/, {
+    message: 'History entry ids look like "h-3"; take one from the study history.',
+  }),
+)
+
+/** `steps` and `to` are two ways to say how far to move; giving both is ambiguous. */
+const historyMove = <C extends "history.undo" | "history.redo">(cmd: C, verb: string) =>
+  Schema.Struct({
+    cmd: Schema.Literal(cmd),
+    steps: Schema.optionalKey(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+        description: `How many changes to ${verb} in one step (default 1).`,
+      }),
+    ),
+    to: Schema.optionalKey(
+      HistoryEntryIdSchema.annotate({
+        description: `A history entry id, e.g. "h-4": ${verb} every change up to and including it in one step.`,
+      }),
+    ),
+  }).check(
+    Schema.makeFilter((c) => c.steps === undefined || c.to === undefined || stepsOrToMessage(cmd)),
+  )
+
+export const HistoryUndoSchema = historyMove("history.undo", "undo")
+export const HistoryRedoSchema = historyMove("history.redo", "redo")
+
+/**
+ * Pause or resume every agent connected to this session. While paused, commands from authors of
+ * kind "agent" fail with AgentsPaused; people keep working. Only a person can send it.
+ */
+export const AgentsPauseSchema = Schema.Struct({
+  cmd: Schema.Literal("agents.pause"),
+  paused: Schema.Boolean.annotate({
+    description: "true to pause agents, false to let them continue.",
+  }),
+})
+
+/**
+ * Cancel the running mesh or solve (study.run or study.sweep): its child processes are killed,
+ * its scratch files removed, and the study and last results stay as they were before it. Allowed
+ * while Busy, from people and agents. Never recorded in history.
+ */
+export const StudyCancelSchema = Schema.Struct({ cmd: Schema.Literal("study.cancel") })
+
+function stepsOrToMessage(cmd: "history.undo" | "history.redo"): string {
+  return `give "steps" or "to", not both, e.g. ${commandText({ cmd, steps: 2 })}.`
+}
+
+/** This family's setup commands (after study.new), in the order the command unions list them. */
+export const STUDY_SETUP = [
+  StudySetSchema,
+  ItemUpdateSchema,
+  ItemRemoveSchema,
+  ItemSuppressSchema,
+] as const
+
+export type StudyNew = typeof StudyNewSchema.Type
+export type StudySet = typeof StudySetSchema.Type
+export type ItemUpdate = typeof ItemUpdateSchema.Type
+export type ItemRemove = typeof ItemRemoveSchema.Type
+export type ItemSuppress = typeof ItemSuppressSchema.Type
+export type StudySweep = typeof StudySweepSchema.Type
+export type StudySave = typeof StudySaveSchema.Type
+export type StudyOpen = typeof StudyOpenSchema.Type
+export type HistoryUndo = typeof HistoryUndoSchema.Type
+export type HistoryRedo = typeof HistoryRedoSchema.Type
+export type AgentsPause = typeof AgentsPauseSchema.Type
+export type StudyCancel = typeof StudyCancelSchema.Type

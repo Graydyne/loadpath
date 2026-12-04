@@ -7,6 +7,7 @@ import {
   type Feature,
   type GeometryIndex,
   type PlanarFeature,
+  type PlaneFace,
   type Vec3,
   axisVector,
   cross,
@@ -17,7 +18,8 @@ import {
   add,
   vecLength,
 } from "@loadpath/contracts"
-import type { FaceRef, FaceSignature, NonEmpty } from "./model"
+import type { FaceRef, MatchSignature, NonEmpty } from "./model"
+import { type DrawnFaces, NO_DRAWN_FACES } from "./drawn"
 import { type PartPlaces, derivePlaces } from "./places"
 
 /** A geometry index plus everything derived from it once at load time. */
@@ -29,6 +31,8 @@ export interface LoadedGeometry {
   readonly diagonal: number
   /** Every face described in words ("the top of the base"), for verdicts and reports. */
   readonly places: PartPlaces
+  /** The triangles each face is drawn with, for measuring freeform faces (empty if unknown). */
+  readonly drawn: DrawnFaces
 }
 
 const PARALLEL_COS = Math.cos((0.5 * Math.PI) / 180)
@@ -102,8 +106,7 @@ interface Cylinder {
 }
 
 const asCylinder = (face: FaceInfo): Cylinder | null => {
-  if (face.kind !== "cylinder" || face.axis === undefined || face.radius === undefined) return null
-  if (face.concave === undefined) return null
+  if (face.kind !== "cylinder") return null
   return {
     face,
     radius: face.radius,
@@ -220,9 +223,7 @@ const planarFeature = (
 }
 
 const planarFeatures = (faces: readonly FaceInfo[], lengthTol: number): PlanarFeature[] => {
-  const planes = faces.filter(
-    (f): f is FaceInfo & { readonly normal: Vec3 } => f.kind === "plane" && f.normal !== undefined,
-  )
+  const planes = faces.filter((f): f is PlaneFace => f.kind === "plane")
   const facing = (axis: AxisLabel) =>
     planes.filter((f) => dot(normalise(f.normal) ?? f.normal, axisVector(axis)) >= FACING_COS)
   const extremes = EXTREME_FACES.flatMap(({ axis, name }) => {
@@ -261,8 +262,21 @@ const indexDiagonal = (index: GeometryIndex): number => {
   return box === null ? 0 : boxDiagonal(box)
 }
 
+/**
+ * Words for every face of a part as a snapshot carries it (its faces, features and box): the
+ * same words the session says, so the app can say where an agent is working.
+ */
+export const placesOf = (
+  faces: readonly FaceInfo[],
+  features: readonly Feature[],
+  box: Box,
+): PartPlaces => derivePlaces({ faces }, features, box, boxDiagonal(box))
+
 /** Load an index: derive features, place names and lookups. */
-export const loadGeometry = (index: GeometryIndex): LoadedGeometry => {
+export const loadGeometry = (
+  index: GeometryIndex,
+  drawn: DrawnFaces = NO_DRAWN_FACES,
+): LoadedGeometry => {
   const features = deriveFeatures(index)
   const box = indexBox(index) ?? { min: [0, 0, 0], max: [0, 0, 0] }
   const diagonal = boxDiagonal(box)
@@ -271,17 +285,26 @@ export const loadGeometry = (index: GeometryIndex): LoadedGeometry => {
     features,
     faces: new Map(index.faces.map((f) => [f.id, f])),
     diagonal,
-    places: derivePlaces(index, features, box, diagonal),
+    places: placesOf(index.faces, features, box),
+    drawn,
   }
 }
 
-export const signatureOf = (face: FaceInfo): FaceSignature => ({
-  kind: face.kind,
-  area: face.area,
-  centroid: face.centroid,
-  ...(face.normal === undefined ? {} : { normal: face.normal }),
-  ...(face.radius === undefined ? {} : { radius: face.radius }),
-})
+export const signatureOf = (face: FaceInfo): MatchSignature => {
+  const { area, centroid } = face
+  switch (face.kind) {
+    case "plane":
+      return { kind: face.kind, area, centroid, normal: face.normal }
+    case "cylinder":
+    case "sphere":
+      return { kind: face.kind, area, centroid, radius: face.radius }
+    case "cone":
+    case "torus":
+    case "bspline":
+    case "other":
+      return { kind: face.kind, area, centroid }
+  }
+}
 
 export const faceRefOf = (face: FaceInfo): FaceRef => ({
   id: face.id,

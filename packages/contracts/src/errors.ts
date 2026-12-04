@@ -1,82 +1,319 @@
-import { Schema } from "effect"
+import { Schema, SchemaGetter } from "effect"
 
-/**
- * Every error code any Loadpath package returns. Closed on purpose: a misspelt code is a compile
- * error, and clients can switch over codes exhaustively. Adding a code means adding it here and to
- * the table in docs/ARCHITECTURE.md.
+/*
+ * Every error in Loadpath is a value with three parts: `message` says what went wrong in plain
+ * words, `fix` says what to do next (written so an agent can act on it), and `_tag` is the stable,
+ * machine-matchable code. `details` carries structured context such as closest matches.
+ *
+ * One Schema.TaggedError class per code, so Effect code recovers with `catchTag` and a misspelt
+ * code is a compile error. The set is closed: adding a code means adding a class here, its entry
+ * in LOADPATH_ERRORS and ERROR_RETRY (both exhaustive), and the table in docs/ARCHITECTURE.md.
  */
-export const LOADPATH_ERROR_CODES = [
-  // Commands and authors (contracts decoding)
-  "InvalidCommand",
-  "UnknownCommand",
-  "InvalidAuthor",
-  // Values inside commands (contracts units, selectors, directions)
-  "QuantityInvalid",
-  "QuantityOutOfRange",
-  "UnitMissing",
-  "UnitUnknown",
-  "UnitWrongDimension",
-  "SelectorInvalid",
-  "SelectorUnresolved",
-  "DirectionInvalid",
-  // Study model (study)
-  "NoGeometry",
-  "ItemNotFound",
-  "SelectionNotFound",
-  "SelectionInUse",
-  "TargetNotCylindrical",
-  "NothingToUndo",
-  "NothingToRedo",
-  "StudyFileInvalid",
-  // Session (server)
-  "Busy",
-  "CheckFailed",
-  "NoResults",
-  "ResultsStale",
-  "NoSafetyFactor",
-  "SweepTooLarge",
-  "SolidCraftUnavailable",
-  "UnsupportedFormat",
-  "NoStudyPath",
-  "MeshFaceMissing",
-  "SlidingNeedsPlane",
-  "RenderFailed",
-  "ReportFailed",
-  "WriteFailed",
-  "FileNotFound",
-  "AgentsPaused",
-  "NothingToCancel",
-  "RunCancelled",
-  // Mesher adapter (passed through by the server)
-  "ToolMissing",
-  "GeometryImportFailed",
-  "NoSolid",
-  "TessellationFailed",
-  "MeshingFailed",
-  "UnknownFace",
-  "BadRequest",
-  "HelperCrashed",
-  "ImportTimeout",
-  "MeshTimeout",
-  "ProtocolError",
-  "MesherOutputInvalid",
-  // Solver adapter (passed through by the server)
-  "RigidBodyMotion",
-  "SolverFailed",
-  "SolverTimeout",
-  "ResultsUnreadable",
-  // MCP layer (packages/mcp): tool arguments and the bridge to a running app
-  "InvalidArguments",
-  "NotASetupCommand",
-  "UnknownTool",
-  "UnexpectedResult",
-  "AppNotRunning",
-  "AppDisconnected",
-  "BridgeError",
-  "InternalError",
-] as const
 
-export type LoadpathErrorCode = (typeof LOADPATH_ERROR_CODES)[number]
+const ErrorFields = {
+  message: Schema.String,
+  fix: Schema.String,
+  details: Schema.optionalKey(Schema.Unknown),
+}
+
+// Commands and authors (contracts decoding)
+export class InvalidCommand extends Schema.TaggedError<InvalidCommand>()(
+  "InvalidCommand",
+  ErrorFields,
+) {}
+export class UnknownCommand extends Schema.TaggedError<UnknownCommand>()(
+  "UnknownCommand",
+  ErrorFields,
+) {}
+export class InvalidAuthor extends Schema.TaggedError<InvalidAuthor>()(
+  "InvalidAuthor",
+  ErrorFields,
+) {}
+// Values inside commands (contracts units, selectors, directions)
+export class QuantityInvalid extends Schema.TaggedError<QuantityInvalid>()(
+  "QuantityInvalid",
+  ErrorFields,
+) {}
+export class QuantityOutOfRange extends Schema.TaggedError<QuantityOutOfRange>()(
+  "QuantityOutOfRange",
+  ErrorFields,
+) {}
+export class UnitMissing extends Schema.TaggedError<UnitMissing>()("UnitMissing", ErrorFields) {}
+export class UnitUnknown extends Schema.TaggedError<UnitUnknown>()("UnitUnknown", ErrorFields) {}
+export class UnitWrongDimension extends Schema.TaggedError<UnitWrongDimension>()(
+  "UnitWrongDimension",
+  ErrorFields,
+) {}
+export class SelectorInvalid extends Schema.TaggedError<SelectorInvalid>()(
+  "SelectorInvalid",
+  ErrorFields,
+) {}
+export class SelectorUnresolved extends Schema.TaggedError<SelectorUnresolved>()(
+  "SelectorUnresolved",
+  ErrorFields,
+) {}
+export class DirectionInvalid extends Schema.TaggedError<DirectionInvalid>()(
+  "DirectionInvalid",
+  ErrorFields,
+) {}
+// Study model (study)
+export class NoGeometry extends Schema.TaggedError<NoGeometry>()("NoGeometry", ErrorFields) {}
+export class ItemNotFound extends Schema.TaggedError<ItemNotFound>()("ItemNotFound", ErrorFields) {}
+export class SelectionNotFound extends Schema.TaggedError<SelectionNotFound>()(
+  "SelectionNotFound",
+  ErrorFields,
+) {}
+export class SelectionInUse extends Schema.TaggedError<SelectionInUse>()(
+  "SelectionInUse",
+  ErrorFields,
+) {}
+export class TargetNotCylindrical extends Schema.TaggedError<TargetNotCylindrical>()(
+  "TargetNotCylindrical",
+  ErrorFields,
+) {}
+export class NothingToUndo extends Schema.TaggedError<NothingToUndo>()(
+  "NothingToUndo",
+  ErrorFields,
+) {}
+export class NothingToRedo extends Schema.TaggedError<NothingToRedo>()(
+  "NothingToRedo",
+  ErrorFields,
+) {}
+export class StudyFileInvalid extends Schema.TaggedError<StudyFileInvalid>()(
+  "StudyFileInvalid",
+  ErrorFields,
+) {}
+// Session (server)
+export class Busy extends Schema.TaggedError<Busy>()("Busy", ErrorFields) {}
+export class CheckFailed extends Schema.TaggedError<CheckFailed>()("CheckFailed", ErrorFields) {}
+export class NoResults extends Schema.TaggedError<NoResults>()("NoResults", ErrorFields) {}
+export class ResultsStale extends Schema.TaggedError<ResultsStale>()("ResultsStale", ErrorFields) {}
+export class NoSafetyFactor extends Schema.TaggedError<NoSafetyFactor>()(
+  "NoSafetyFactor",
+  ErrorFields,
+) {}
+/** The study's analysis type has no solver in this build yet (wave 0 stubs). */
+export class AnalysisNotAvailable extends Schema.TaggedError<AnalysisNotAvailable>()(
+  "AnalysisNotAvailable",
+  ErrorFields,
+) {}
+export class SweepTooLarge extends Schema.TaggedError<SweepTooLarge>()(
+  "SweepTooLarge",
+  ErrorFields,
+) {}
+export class SolidCraftUnavailable extends Schema.TaggedError<SolidCraftUnavailable>()(
+  "SolidCraftUnavailable",
+  ErrorFields,
+) {}
+export class UnsupportedFormat extends Schema.TaggedError<UnsupportedFormat>()(
+  "UnsupportedFormat",
+  ErrorFields,
+) {}
+export class NoStudyPath extends Schema.TaggedError<NoStudyPath>()("NoStudyPath", ErrorFields) {}
+/** No recovery copy to restore, or restoring it would replace a part with no part. */
+export class RecoveryRefused extends Schema.TaggedError<RecoveryRefused>()(
+  "RecoveryRefused",
+  ErrorFields,
+) {}
+export class MeshFaceMissing extends Schema.TaggedError<MeshFaceMissing>()(
+  "MeshFaceMissing",
+  ErrorFields,
+) {}
+export class SlidingNeedsPlane extends Schema.TaggedError<SlidingNeedsPlane>()(
+  "SlidingNeedsPlane",
+  ErrorFields,
+) {}
+export class RenderFailed extends Schema.TaggedError<RenderFailed>()("RenderFailed", ErrorFields) {}
+export class ReportFailed extends Schema.TaggedError<ReportFailed>()("ReportFailed", ErrorFields) {}
+export class WriteFailed extends Schema.TaggedError<WriteFailed>()("WriteFailed", ErrorFields) {}
+export class FileNotFound extends Schema.TaggedError<FileNotFound>()("FileNotFound", ErrorFields) {}
+export class AgentsPaused extends Schema.TaggedError<AgentsPaused>()("AgentsPaused", ErrorFields) {}
+export class NothingToCancel extends Schema.TaggedError<NothingToCancel>()(
+  "NothingToCancel",
+  ErrorFields,
+) {}
+export class RunCancelled extends Schema.TaggedError<RunCancelled>()("RunCancelled", ErrorFields) {}
+export class PathOutsideStudy extends Schema.TaggedError<PathOutsideStudy>()(
+  "PathOutsideStudy",
+  ErrorFields,
+) {}
+// Mesher adapter (passed through by the server)
+export class ToolMissing extends Schema.TaggedError<ToolMissing>()("ToolMissing", ErrorFields) {}
+export class GeometryImportFailed extends Schema.TaggedError<GeometryImportFailed>()(
+  "GeometryImportFailed",
+  ErrorFields,
+) {}
+export class NoSolid extends Schema.TaggedError<NoSolid>()("NoSolid", ErrorFields) {}
+export class TessellationFailed extends Schema.TaggedError<TessellationFailed>()(
+  "TessellationFailed",
+  ErrorFields,
+) {}
+export class MeshingFailed extends Schema.TaggedError<MeshingFailed>()(
+  "MeshingFailed",
+  ErrorFields,
+) {}
+export class HealFailed extends Schema.TaggedError<HealFailed>()("HealFailed", ErrorFields) {}
+export class UnknownFace extends Schema.TaggedError<UnknownFace>()("UnknownFace", ErrorFields) {}
+export class BadRequest extends Schema.TaggedError<BadRequest>()("BadRequest", ErrorFields) {}
+export class HelperCrashed extends Schema.TaggedError<HelperCrashed>()(
+  "HelperCrashed",
+  ErrorFields,
+) {}
+export class ImportTimeout extends Schema.TaggedError<ImportTimeout>()(
+  "ImportTimeout",
+  ErrorFields,
+) {}
+export class MeshTimeout extends Schema.TaggedError<MeshTimeout>()("MeshTimeout", ErrorFields) {}
+export class ProtocolError extends Schema.TaggedError<ProtocolError>()(
+  "ProtocolError",
+  ErrorFields,
+) {}
+export class MesherOutputInvalid extends Schema.TaggedError<MesherOutputInvalid>()(
+  "MesherOutputInvalid",
+  ErrorFields,
+) {}
+// Solver adapter (passed through by the server)
+export class RigidBodyMotion extends Schema.TaggedError<RigidBodyMotion>()(
+  "RigidBodyMotion",
+  ErrorFields,
+) {}
+export class SolverFailed extends Schema.TaggedError<SolverFailed>()("SolverFailed", ErrorFields) {}
+export class SolverTimeout extends Schema.TaggedError<SolverTimeout>()(
+  "SolverTimeout",
+  ErrorFields,
+) {}
+export class ResultsUnreadable extends Schema.TaggedError<ResultsUnreadable>()(
+  "ResultsUnreadable",
+  ErrorFields,
+) {}
+// MCP layer (packages/mcp): tool arguments and the bridge to a running app
+export class InvalidArguments extends Schema.TaggedError<InvalidArguments>()(
+  "InvalidArguments",
+  ErrorFields,
+) {}
+export class NotASetupCommand extends Schema.TaggedError<NotASetupCommand>()(
+  "NotASetupCommand",
+  ErrorFields,
+) {}
+export class UnknownTool extends Schema.TaggedError<UnknownTool>()("UnknownTool", ErrorFields) {}
+export class UnexpectedResult extends Schema.TaggedError<UnexpectedResult>()(
+  "UnexpectedResult",
+  ErrorFields,
+) {}
+export class AppNotRunning extends Schema.TaggedError<AppNotRunning>()(
+  "AppNotRunning",
+  ErrorFields,
+) {}
+export class AppDisconnected extends Schema.TaggedError<AppDisconnected>()(
+  "AppDisconnected",
+  ErrorFields,
+) {}
+export class BridgeError extends Schema.TaggedError<BridgeError>()("BridgeError", ErrorFields) {}
+export class InternalError extends Schema.TaggedError<InternalError>()(
+  "InternalError",
+  ErrorFields,
+) {}
+// CLI (apps/cli): its own arguments and the files it reads
+export class Usage extends Schema.TaggedError<Usage>()("Usage", ErrorFields) {}
+export class ScriptInvalid extends Schema.TaggedError<ScriptInvalid>()(
+  "ScriptInvalid",
+  ErrorFields,
+) {}
+export class PortInUse extends Schema.TaggedError<PortInUse>()("PortInUse", ErrorFields) {}
+export class ClientConfigUnreadable extends Schema.TaggedError<ClientConfigUnreadable>()(
+  "ClientConfigUnreadable",
+  ErrorFields,
+) {}
+
+/** Every error class by its code. */
+export const LOADPATH_ERRORS = {
+  InvalidCommand,
+  UnknownCommand,
+  InvalidAuthor,
+  QuantityInvalid,
+  QuantityOutOfRange,
+  UnitMissing,
+  UnitUnknown,
+  UnitWrongDimension,
+  SelectorInvalid,
+  SelectorUnresolved,
+  DirectionInvalid,
+  NoGeometry,
+  ItemNotFound,
+  SelectionNotFound,
+  SelectionInUse,
+  TargetNotCylindrical,
+  NothingToUndo,
+  NothingToRedo,
+  StudyFileInvalid,
+  Busy,
+  CheckFailed,
+  NoResults,
+  ResultsStale,
+  NoSafetyFactor,
+  AnalysisNotAvailable,
+  SweepTooLarge,
+  SolidCraftUnavailable,
+  UnsupportedFormat,
+  NoStudyPath,
+  RecoveryRefused,
+  MeshFaceMissing,
+  SlidingNeedsPlane,
+  RenderFailed,
+  ReportFailed,
+  WriteFailed,
+  FileNotFound,
+  AgentsPaused,
+  NothingToCancel,
+  RunCancelled,
+  PathOutsideStudy,
+  ToolMissing,
+  GeometryImportFailed,
+  NoSolid,
+  TessellationFailed,
+  MeshingFailed,
+  HealFailed,
+  UnknownFace,
+  BadRequest,
+  HelperCrashed,
+  ImportTimeout,
+  MeshTimeout,
+  ProtocolError,
+  MesherOutputInvalid,
+  RigidBodyMotion,
+  SolverFailed,
+  SolverTimeout,
+  ResultsUnreadable,
+  InvalidArguments,
+  NotASetupCommand,
+  UnknownTool,
+  UnexpectedResult,
+  AppNotRunning,
+  AppDisconnected,
+  BridgeError,
+  InternalError,
+  Usage,
+  ScriptInvalid,
+  PortInUse,
+  ClientConfigUnreadable,
+} as const
+
+type ErrorClasses = typeof LOADPATH_ERRORS
+export type LoadpathErrorCode = keyof ErrorClasses
+/** The error with code `C`. */
+export type LoadpathErrorOf<C extends LoadpathErrorCode> = InstanceType<ErrorClasses[C]>
+/** Any Loadpath error: the union of every class. */
+export type LoadpathError = { [C in LoadpathErrorCode]: LoadpathErrorOf<C> }[LoadpathErrorCode]
+
+// Each class's tag is its key: LOADPATH_ERRORS cannot file a class under another code.
+LOADPATH_ERRORS satisfies {
+  readonly [C in LoadpathErrorCode]: new (...args: never) => { readonly _tag: C }
+}
+
+export const LOADPATH_ERROR_CODES = Object.keys(LOADPATH_ERRORS) as unknown as readonly [
+  LoadpathErrorCode,
+  ...LoadpathErrorCode[],
+]
 
 /**
  * Whether sending the same request again can succeed. "safe": yes, unchanged (the session was
@@ -86,8 +323,8 @@ export type LoadpathErrorCode = (typeof LOADPATH_ERROR_CODES)[number]
 export const RETRY_DISPOSITIONS = ["safe", "after-fix", "never"] as const
 export type RetryDisposition = (typeof RETRY_DISPOSITIONS)[number]
 
-/** Every code's disposition. A new code without one is a compile error. */
-export const ERROR_RETRY: { readonly [K in LoadpathErrorCode]: RetryDisposition } = {
+/** Every code's disposition, keyed by `_tag`. A new code without one is a compile error. */
+export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition } = {
   InvalidCommand: "never",
   UnknownCommand: "never",
   InvalidAuthor: "never",
@@ -112,10 +349,12 @@ export const ERROR_RETRY: { readonly [K in LoadpathErrorCode]: RetryDisposition 
   NoResults: "after-fix",
   ResultsStale: "after-fix",
   NoSafetyFactor: "after-fix",
+  AnalysisNotAvailable: "never",
   SweepTooLarge: "after-fix",
   SolidCraftUnavailable: "never",
   UnsupportedFormat: "after-fix",
   NoStudyPath: "after-fix",
+  RecoveryRefused: "never",
   MeshFaceMissing: "after-fix",
   SlidingNeedsPlane: "after-fix",
   RenderFailed: "safe",
@@ -125,11 +364,13 @@ export const ERROR_RETRY: { readonly [K in LoadpathErrorCode]: RetryDisposition 
   AgentsPaused: "never",
   NothingToCancel: "never",
   RunCancelled: "never",
+  PathOutsideStudy: "after-fix",
   ToolMissing: "never",
   GeometryImportFailed: "after-fix",
   NoSolid: "after-fix",
   TessellationFailed: "after-fix",
   MeshingFailed: "after-fix",
+  HealFailed: "after-fix",
   UnknownFace: "after-fix",
   BadRequest: "after-fix",
   HelperCrashed: "after-fix",
@@ -149,50 +390,85 @@ export const ERROR_RETRY: { readonly [K in LoadpathErrorCode]: RetryDisposition 
   AppDisconnected: "safe",
   BridgeError: "safe",
   InternalError: "never",
+  Usage: "after-fix",
+  ScriptInvalid: "after-fix",
+  PortInUse: "after-fix",
+  ClientConfigUnreadable: "after-fix",
 }
 
-/**
- * Every error in Loadpath is a value with three parts: `message` says what went wrong in plain
- * words, `fix` says what to do next (written so an agent can act on it), `code` is stable and
- * machine-matchable. `details` carries structured context such as closest matches.
- */
-export interface LoadpathError {
-  readonly code: LoadpathErrorCode
-  readonly message: string
-  readonly fix: string
-  readonly details?: unknown
+/** The error with `code`: a thin factory over the classes, for call sites that pick the code. */
+export const loadpathError = <C extends LoadpathErrorCode>(
+  code: C,
+  message: string,
+  fix: string,
+  details?: unknown,
+): LoadpathErrorOf<C> => {
+  // Sound by the `satisfies` above: the class filed under `code` makes errors tagged `code`.
+  const ErrorClass = LOADPATH_ERRORS[code] as unknown as new (fields: {
+    readonly message: string
+    readonly fix: string
+    readonly details?: unknown
+  }) => LoadpathErrorOf<C>
+  return new ErrorClass(details === undefined ? { message, fix } : { message, fix, details })
 }
 
-/**
- * An error as it leaves Loadpath (WebSocket, MCP, CLI JSON): the error plus its code's `retry`
- * disposition. Every wire shape that carries an error uses this type, so an error that skipped
- * `errorReply` does not compile.
- */
-export interface LoadpathErrorReply extends LoadpathError {
-  readonly retry: RetryDisposition
-}
+const ERROR_CLASSES: readonly (abstract new (...args: never) => unknown)[] =
+  Object.values(LOADPATH_ERRORS)
 
-export const errorReply = (error: LoadpathError): LoadpathErrorReply => ({
-  ...error,
-  retry: ERROR_RETRY[error.code],
-})
+export const isLoadpathError = (u: unknown): u is LoadpathError =>
+  ERROR_CLASSES.some((ErrorClass) => u instanceof ErrorClass)
+
+/** The same error with `message` replaced (e.g. prefixed with where it happened). */
+export const withMessage = <E extends LoadpathError>(error: E, message: string): E =>
+  loadpathError(error._tag, message, error.fix, error.details) as E
 
 export const LoadpathErrorCodeSchema = Schema.Literals(LOADPATH_ERROR_CODES).annotate({
   identifier: "LoadpathErrorCode",
 })
 
-export const LoadpathErrorSchema = Schema.Struct({
+/*
+ * The wire form, for schemas of wire messages that carry an error. Key order (code, message, fix, details, retry) is the order every surface has
+ * always sent, so the JSON bytes are unchanged.
+ */
+export const LoadpathErrorReplyJsonSchema = Schema.Struct({
   code: LoadpathErrorCodeSchema,
   message: Schema.NonEmptyString,
   fix: Schema.NonEmptyString,
-  retry: Schema.Literals(RETRY_DISPOSITIONS),
   details: Schema.optionalKey(Schema.Unknown),
-}).annotate({ identifier: "LoadpathError" })
+  retry: Schema.Literals(RETRY_DISPOSITIONS),
+}).annotate({ identifier: "LoadpathErrorReplyJson" })
+const LoadpathErrorReplyJson = LoadpathErrorReplyJsonSchema
 
-export const loadpathError = (
-  code: LoadpathErrorCode,
-  message: string,
-  fix: string,
-  details?: unknown,
-): LoadpathError =>
-  details === undefined ? { code, message, fix } : { code, message, fix, details }
+/**
+ * An error as it leaves Loadpath (WebSocket, MCP, CLI JSON): the error plus its code's `retry`
+ * disposition. Its Type is the error class; its Encoded side is the JSON object. Decoding ignores
+ * the sent `retry`: it follows from the code.
+ */
+export const LoadpathErrorReplySchema = LoadpathErrorReplyJson.pipe(
+  Schema.decodeTo(Schema.declare(isLoadpathError, { identifier: "LoadpathError" }), {
+    decode: SchemaGetter.transform((reply: typeof LoadpathErrorReplyJson.Type): LoadpathError =>
+      errorFromReply(reply),
+    ),
+    encode: SchemaGetter.transform((error: LoadpathError): typeof LoadpathErrorReplyJson.Type => ({
+      code: error._tag,
+      message: error.message,
+      fix: error.fix,
+      ...(error.details === undefined ? {} : { details: error.details }),
+      retry: ERROR_RETRY[error._tag],
+    })),
+  }),
+).annotate({ identifier: "LoadpathErrorReply" })
+
+/**
+ * The wire type. Every wire shape that carries an error uses it, so an error that skipped
+ * `errorReply` does not compile.
+ */
+export type LoadpathErrorReply = typeof LoadpathErrorReplySchema.Encoded
+
+/** Encode an error for the wire: `{code, message, fix, details?, retry}`. */
+export const errorReply = (error: LoadpathError): LoadpathErrorReply =>
+  Schema.encodeSync(LoadpathErrorReplySchema)(error)
+
+/** An error reply back as its class: a client reading a session answer it already decoded. */
+export const errorFromReply = (reply: LoadpathErrorReply): LoadpathError =>
+  loadpathError(reply.code, reply.message, reply.fix, reply.details)

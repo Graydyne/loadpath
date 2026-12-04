@@ -64,6 +64,12 @@ export const AccelerationSchema = quantitySchema(
   'Acceleration magnitude with its unit, e.g. "9.81 m/s^2" or "1 g" (standard gravity). The sense comes from `direction`.',
 )
 export const DensitySchema = quantitySchema("density", "positive")
+export const FrequencySchema = quantitySchema("frequency", "positive")
+export const TemperatureSchema = quantitySchema(
+  "temperature",
+  "any",
+  'Temperature with its unit, e.g. "100 °C", "373 K" or "212 °F"; stored in °C.',
+)
 
 function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)

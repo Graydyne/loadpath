@@ -1,4 +1,4 @@
-import { HATCH_AT, HATCH_DIM } from "../fields"
+import { HATCH_AT, HATCH_INK, HATCH_LINE_PX, HATCH_PERIOD_PX } from "../fields"
 import { ABOVE_T } from "../plot"
 import {
   Color,
@@ -74,6 +74,8 @@ const fragmentShader = /* glsl */ `
   uniform float uMesh;      // mesh line opacity
   uniform float uTime;
   uniform float uOrtho;
+  uniform float uPixelRatio;
+  uniform float uStale;     // 1 = the result is out of date: the contour fades toward the part grey
   varying vec3 vNormal;
   varying vec3 vView;
   varying vec3 vBary;
@@ -103,12 +105,26 @@ const fragmentShader = /* glsl */ `
     if (uContour > 0.5) {
       float t = clamp(vScalar, 0.0, 1.0);
       if (uBands > 0.5) t = (floor(min(t, 0.99999) * uBands) + 0.5) / uBands;
-      albedo = vScalar > ${ABOVE_T.toFixed(4)} ? uAbove : texture2D(uColormap, vec2(t, 0.5)).rgb;
-      // Excluded singular regions: neutral grey hatching, by the shared HATCH_AT rule (fields.ts)
-      // on the interpolated trust flag, never on the value, so no rim of a false colour.
+      // Above the scale is grey only where every corner is trusted: a fragment that leans toward
+      // an excluded corner interpolates toward its singular value, which is not a real reading.
+      albedo = vScalar > ${ABOVE_T.toFixed(4)} && vTrusted > 0.999
+        ? uAbove
+        : texture2D(uColormap, vec2(t, 0.5)).rgb;
+      // Excluded singular regions, by the shared HATCH_AT rule (fields.ts) on the interpolated
+      // trust flag, never on the value, so no rim of a false colour: the contour colour there
+      // (clamped to the scale, since a singular value is above it) under thin diagonal lines.
       if (vTrusted <= ${HATCH_AT.toFixed(3)}) {
-        float stripe = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 10.0));
-        albedo = mix(uAbove, uAbove * ${HATCH_DIM.toFixed(3)}, stripe);
+        albedo = texture2D(uColormap, vec2(clamp(vScalar, 0.0, 1.0), 0.5)).rgb;
+        float d = (gl_FragCoord.x + gl_FragCoord.y) / max(uPixelRatio, 1.0);
+        float w = abs(fract(d / ${HATCH_PERIOD_PX.toFixed(1)}) - 0.5) * ${HATCH_PERIOD_PX.toFixed(1)};
+        float aa = fwidth(d) * 0.75;
+        float line = 1.0 - smoothstep(${(HATCH_LINE_PX / 2).toFixed(2)} - aa, ${(HATCH_LINE_PX / 2).toFixed(2)} + aa, w);
+        albedo = mix(albedo, albedo * ${HATCH_INK.toFixed(2)}, line);
+      }
+      // Out of date: say so on the model too, as the verdict and legend do (desaturated, faded).
+      if (uStale > 0.5) {
+        float grey = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
+        albedo = mix(albedo, mix(vec3(grey), uBase, 0.5), 0.6);
       }
       shade = 0.62 + 0.30 * dKey + 0.10 * dFill + 0.05 * hemi;
       spec *= 0.12;
@@ -163,6 +179,8 @@ export type PartMaterial = ShaderMaterial & {
     uTime: { value: number }
     uDeform: { value: number }
     uOrtho: { value: number }
+    uPixelRatio: { value: number }
+    uStale: { value: number }
   }
 }
 
@@ -188,6 +206,8 @@ export function createPartMaterial(
       uTime: { value: 0 },
       uDeform: { value: 0 },
       uOrtho: { value: 1 },
+      uPixelRatio: { value: 1 },
+      uStale: { value: 0 },
     },
     polygonOffset: true,
     polygonOffsetFactor: 1,
@@ -218,12 +238,20 @@ export interface PartDisplay {
   readonly bands: number
   /** Mesh line opacity, 0..1. */
   readonly meshLines: number
+  /** The result is out of date: the contour fades toward the part grey. */
+  readonly stale?: boolean
 }
 
 export function setPartDisplay(m: PartMaterial, d: PartDisplay) {
   m.uniforms.uContour.value = d.contour ? 1 : 0
   m.uniforms.uBands.value = Math.max(0, Math.round(d.bands))
   m.uniforms.uMesh.value = Math.min(1, Math.max(0, d.meshLines))
+  m.uniforms.uStale.value = d.stale === true ? 1 : 0
+}
+
+/** Device pixels per CSS pixel, so the hatch lines keep their width on a HiDPI screen. */
+export function setPartPixelRatio(m: PartMaterial, ratio: number) {
+  m.uniforms.uPixelRatio.value = ratio
 }
 
 /** Per-frame values: clock (agent pulse) and deformation multiplier. */

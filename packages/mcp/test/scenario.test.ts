@@ -1,5 +1,4 @@
 import { mkdtempSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -89,7 +88,8 @@ describe("scenario 1 through MCP tools", () => {
     const { headline } = (JSON.parse(asJson.text) as { verdict: { headline: string } }).verdict
     expect(headline).toMatch(/^(Holds|Fails|Yields): /)
     expect(run.text.split("\n")[0]).toContain(headline)
-    const path = join(mkdtempSync(join(tmpdir(), "loadpath-mcp-report-")), "report.html")
+    // Inside the study folder: an agent may not write elsewhere (PathOutsideStudy).
+    const path = join(mkdtempSync(join(h.workDir, "report-")), "report.html")
     const exported = await h.call("report_export", { path })
     expect(exported.isError).toBe(false)
     // The report is linked, not inlined: a client opens or reads it on demand.
@@ -176,7 +176,7 @@ describe("switching to a different part", () => {
   it("says the old items match nothing and how to remove them; the refused run lists each problem once", async () => {
     const hook = await h.call("geometry_import", { path: example("hook") })
     expect(hook.text).toContain("probably a different part")
-    expect(hook.text).toContain('{"cmd": "item.remove", "id": "support-1"}')
+    expect(hook.text).toContain('{"cmd":"item.remove","id":"support-1"}')
     const refused = await h.call("study_run")
     expect(refused.isError).toBe(true)
     expect(refused.text).toMatch(/^CheckFailed: 2 errors to fix before running:\n/)

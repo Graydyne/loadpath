@@ -1,6 +1,6 @@
-import type { ResultSummary } from "@loadpath/contracts"
+import { type StaticSummary, materialLibrary } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
-import { FACE_ID, example, newSession, ok, textsOf } from "./helpers.ts"
+import { FACE_ID, example, newSession, ok, textsOf, solve as solved } from "./helpers.ts"
 
 /*
  * PRD scenario 5: a sharp inside corner is a stress singularity (its peak grows without limit
@@ -10,7 +10,7 @@ import { FACE_ID, example, newSession, ok, textsOf } from "./helpers.ts"
  * the local size is +25–32% at the sharp corner and +1–8% at the fillet.
  */
 
-const solve = async (part: string): Promise<ResultSummary> => {
+const solve = async (part: string): Promise<StaticSummary> => {
   const session = newSession()
   await ok(session, { cmd: "geometry.import", path: example(part) })
   await ok(session, { cmd: "material.assign", material: "al-6061-t6" })
@@ -23,12 +23,11 @@ const solve = async (part: string): Promise<ResultSummary> => {
     direction: "+Y",
   })
   await ok(session, { cmd: "mesh.set", size: "2 mm" })
-  const run = await ok(session, { cmd: "study.run" })
-  return run.value as ResultSummary
+  return solved(session)
 }
 
-let sharp: ResultSummary
-let fillet: ResultSummary
+let sharp: StaticSummary
+let fillet: StaticSummary
 
 beforeAll(async () => {
   ;[sharp, fillet] = await Promise.all([solve("l-bracket"), solve("l-bracket-fillet")])
@@ -78,8 +77,11 @@ describe("scenario 5: refusing a misleading number at a sharp corner", () => {
   it("excludes the corner from the trusted peak", () => {
     const peak = sharp.peaks.vonMises
     expect(peak.value).not.toBeNull()
-    expect(peak.region).not.toMatch(/inside corner/)
-    expect(sharp.peaks.safetyFactor.min).toBeCloseTo(276 / (peak.value ?? NaN), 6)
+    expect(sharp.peaks.governing?.region).not.toMatch(/inside corner/)
+    expect(sharp.peaks.safetyFactor.min).toBeCloseTo(
+      (materialLibrary["al-6061-t6"].yield ?? NaN) / (peak.value ?? NaN),
+      6,
+    )
   })
 
   it("does not flag the filleted corner", () => {

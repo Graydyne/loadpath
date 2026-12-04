@@ -1,0 +1,21 @@
+{
+  "name": "@loadpath/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.7",
+    "@loadpath/packaging": "workspace:*",
+    "effect": "4.1.7"
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
+}

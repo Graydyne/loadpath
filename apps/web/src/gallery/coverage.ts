@@ -6,6 +6,7 @@ import {
   VERDICT_OUTCOMES,
 } from "@loadpath/contracts"
 import { RESULT_FIELD_PRESENTATION } from "@loadpath/viewport"
+import { EXPORT_PHASES } from "../lib/report-export"
 import type { RowStatus } from "../lib/tree-status"
 import type { CheckStatus, QualityBadge } from "../lib/verdict"
 
@@ -36,9 +37,13 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   useShortcuts: "hook",
   useTreeKeyboard: "hook",
   "tree-keys": "helper",
+  "command-context": "helper: binds the command registry to the stores",
   "scene-data": "helper",
   "theme-colors": "helper",
+  UnsavedChanges: "renders nothing: the browser's leave-page dialog and a sonner restore toast",
+  "unsaved-model": "helper: when to block unload, and the restore question",
   frame: "helper",
+  "command-menu": "helper: a command as a menu entry, seen in the CommandBar and TitleBar entries",
 }
 
 const all = <T extends string>(members: Record<T, true>): readonly T[] =>
@@ -77,4 +82,9 @@ export const UNIONS: readonly UnionCoverage[] = [
   },
   { union: "SupportKind", component: "FixturePanel", members: SUPPORT_KINDS },
   { union: "LoadKind", component: "LoadPanel", members: LOAD_KINDS },
+  {
+    union: "ExportState",
+    component: "ExportReportMenu",
+    members: Object.keys(EXPORT_PHASES),
+  },
 ]

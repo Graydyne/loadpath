@@ -16,9 +16,10 @@ import { OpenPartDialog } from "@/components/shell/OpenPartDialog"
 import { TitleBar } from "@/components/shell/TitleBar"
 import { Workspace } from "@/components/shell/Workspace"
 import type { ConnectionStatus } from "@/client/session-client"
+import { SERVER_CAPABILITIES } from "@/client/ws-client"
 import type { DesktopBridge } from "@/client/desktop-bridge"
 import { useDesktop } from "@/state/desktop-store"
-import { useUi } from "@/state/ui-store"
+import { useUi, type UiSeed } from "@/state/ui-store"
 import { refresh, useSession } from "@/state/session-store"
 import { BRACKET_SETUP, mockStudy, Seeded } from "../seed"
 import type { GalleryEntry } from "../types"
@@ -61,7 +62,7 @@ interface Seed {
   readonly refuseImport?: boolean
 }
 
-type UiPatch = Parameters<ReturnType<typeof useUi.getState>["set"]>[0]
+type UiPatch = UiSeed
 
 const noop = () => undefined
 const fakeBridge = (platform: DesktopBridge["platform"]): DesktopBridge => ({
@@ -71,13 +72,10 @@ const fakeBridge = (platform: DesktopBridge["platform"]): DesktopBridge => ({
   openStepDialog: () => Promise.resolve(null),
   pathForFile: () => "",
   setTheme: noop,
-  setBusy: noop,
-  runFinished: noop,
   fullScreen: { get: () => Promise.resolve(false), onChange: () => noop },
   agentAccess: {
     get: () => Promise.resolve(null),
     set: () => Promise.resolve(null),
-    setPaused: () => Promise.resolve(null),
     onChange: () => noop,
   },
 })
@@ -110,7 +108,7 @@ async function seed(o: Seed) {
     })
   useSession.setState({
     status: o.status ?? CONNECTED,
-    clientKind: "ws",
+    capabilities: SERVER_CAPABILITIES,
     agentWorking: o.working ?? false,
     agentFocus: null,
   })
@@ -132,7 +130,7 @@ async function seed(o: Seed) {
           })
         : execute(cmd, by)
   }
-  if (o.ui) useUi.getState().set(o.ui)
+  if (o.ui) useUi.setState(o.ui)
 }
 
 function Scene({ seed: s, children }: { seed: Seed; children: ReactNode }) {
@@ -242,7 +240,9 @@ const menu = (e: Named<"CommandBar">, label: string): GalleryEntry => ({
     <Scene seed={{ run: true }}>
       <After selector={`nav[aria-label=Commands] [aria-label="${label}"]`} act={click}>
         <Stage h={480}>
-          <CommandBar compact={false} />
+          <div className="@container flex w-full justify-center pt-3">
+            <CommandBar />
+          </div>
         </Stage>
       </After>
     </Scene>
@@ -257,7 +257,9 @@ const pill = (e: Named<"ActivityDock">, s: Seed, h = 120): GalleryEntry => ({
   render: () => (
     <Scene seed={s}>
       <Stage h={h}>
-        <ActivityPill />
+        <div className="absolute top-3 right-3 bottom-3 flex w-[336px] flex-col">
+          <ActivityPill />
+        </div>
       </Stage>
     </Scene>
   ),
@@ -369,7 +371,9 @@ export const entries: readonly GalleryEntry[] = [
     render: () => (
       <Scene seed={{ run: true }}>
         <Stage h={80}>
-          <CommandBar compact={false} />
+          <div className="@container flex w-full justify-center pt-3">
+            <CommandBar />
+          </div>
         </Stage>
       </Scene>
     ),
@@ -432,7 +436,9 @@ export const entries: readonly GalleryEntry[] = [
         }}
       >
         <Stage h={600}>
-          <ActivityPill />
+          <div className="absolute top-3 right-3 bottom-3 flex w-[336px] flex-col">
+            <ActivityPill />
+          </div>
         </Stage>
       </Scene>
     ),

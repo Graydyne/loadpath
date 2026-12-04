@@ -1,0 +1,67 @@
+{
+  "method": "scripts/measure-solver-memory.sh: ccx 2.24 + PaStiX LDL^T (.tools/ccx-pastix), C3D10, 8 threads, one solve at a time, peak memory footprint from macOS /usr/bin/time -l (Apple silicon, 24 GB)",
+  "measuredAt": "2026-12-03",
+  "measurements": [
+    {
+      "label": "long-beam-self-weight, 250 mm",
+      "nodes": 23840,
+      "peakFootprintBytes": 234750936,
+      "maxRssBytes": 387596288
+    },
+    {
+      "label": "elliptic-shaft-torsion, 15 mm",
+      "nodes": 42167,
+      "peakFootprintBytes": 675743568,
+      "maxRssBytes": 793231360
+    },
+    {
+      "label": "long-beam-self-weight, 167 mm",
+      "nodes": 60214,
+      "peakFootprintBytes": 987350936,
+      "maxRssBytes": 957579264
+    },
+    {
+      "label": "plate-hole-kt, 1.25 mm",
+      "nodes": 68650,
+      "peakFootprintBytes": 936806320,
+      "maxRssBytes": 822312960
+    },
+    {
+      "label": "elliptic-shaft-torsion, 10 mm (solid shaft)",
+      "nodes": 101458,
+      "peakFootprintBytes": 2227325808,
+      "maxRssBytes": 2297069568
+    },
+    {
+      "label": "SimJEB bracket 65, Loadpath 3 mm mesh",
+      "nodes": 146312,
+      "peakFootprintBytes": 2442251096,
+      "maxRssBytes": 1786462208
+    },
+    {
+      "label": "ss-plate-pressure, 1.67 mm",
+      "nodes": 183725,
+      "peakFootprintBytes": 2868677872,
+      "maxRssBytes": 2121138176
+    },
+    {
+      "label": "SimJEB bracket 379, Loadpath mesh",
+      "nodes": 298780,
+      "peakFootprintBytes": 5816538536,
+      "maxRssBytes": 4114464768
+    },
+    {
+      "label": "SimJEB bracket 379, Loadpath mesh, 12 threads (SimJEB run)",
+      "nodes": 298780,
+      "peakFootprintBytes": 5863069168,
+      "maxRssBytes": 4678533120
+    }
+  ],
+  "residentOnly": [
+    {
+      "label": "SimJEB bracket 500, C3D10 (SimJEB run; RSS only, not used for the fit)",
+      "nodes": 317000,
+      "maxRssBytes": 4060000000
+    }
+  ]
+}

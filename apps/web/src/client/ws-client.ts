@@ -1,21 +1,34 @@
-import type { Author, CommandJson, SessionEvent } from "@loadpath/contracts"
-import { Schema } from "effect"
-import { BlobMetaSchema, decodeBlob, type BlobArrays, type BlobDType } from "../protocol/blobs"
 import {
-  decodeCommandResult,
-  decodeSnapshot,
-  parseFrame,
-  protocolViolation,
-  type ClientError,
-  type ExecResult,
-} from "../protocol/rpc"
+  type Author,
+  type CommandJson,
+  RpcEventSchema,
+  type RpcMethod,
+  type RpcParams,
+  RpcResponseSchema,
+  type RpcResult,
+  type SessionEvent,
+  type UserSelection,
+  type ViewerReport,
+  NO_SELECTION,
+  decodeRpcResult,
+  encodeRpcRequest,
+} from "@loadpath/contracts"
+import { Option, Result, Schema } from "effect"
+import { BlobMetaSchema, decodeBlob, type BlobArrays, type BlobDType } from "../protocol/blobs"
+import { protocolViolation, type ClientError, type ExecResult } from "../protocol/rpc"
 import { abortError, createBlobCache } from "./blob-cache"
-import type { ConnectionStatus, SessionClient, SnapshotResult } from "./session-client"
+import type {
+  ClientCapabilities,
+  ConnectionStatus,
+  RecoveryClient,
+  SelectingClient,
+  SnapshotResult,
+} from "./session-client"
 
 /**
  * WebSocket JSON-RPC 2.0 client for `loadpath serve` and the desktop app's in-process server
- * (127.0.0.1 only). Methods: execute {command, author}, snapshot, subscribe. Events arrive as
- * `{method: "event", params}` notifications. Blobs: GET /blob/:id and /blob/:id/meta on the same
+ * (127.0.0.1 only), speaking the RPC_METHODS table of @loadpath/contracts: every request is
+ * encoded and every result and event decoded with the same schemas the server uses. Blobs: GET /blob/:id and /blob/:id/meta on the same
  * host and port. A bearer token, when the server wants one, goes in `?token=` for the socket
  * (browsers cannot set WebSocket headers) and for blob requests (no CORS preflight).
  */
@@ -56,8 +69,19 @@ interface Pending {
   readonly reject: (e: ClientError) => void
 }
 
-export class WsSessionClient implements SessionClient {
-  readonly kind = "ws" as const
+const decodeEvent = Schema.decodeUnknownOption(Schema.fromJsonString(RpcEventSchema))
+const decodeResponse = Schema.decodeUnknownResult(Schema.fromJsonString(RpcResponseSchema))
+
+/** `loadpath serve`: it reads parts from disk by path and has no SolidCraft link yet. */
+export const SERVER_CAPABILITIES: ClientCapabilities = {
+  fillet: false,
+  linkSolidCraft: false,
+  openByName: false,
+  agentDemo: false,
+}
+
+export class WsSessionClient implements SelectingClient {
+  readonly capabilities = SERVER_CAPABILITIES
   readonly url: string
   readonly httpBase: string
   private socket: WebSocket | null = null
@@ -69,6 +93,8 @@ export class WsSessionClient implements SessionClient {
   private attempt = 0
   private closed = false
   private retryTimer: ReturnType<typeof setTimeout> | undefined
+  /** The user's selection as last given; the server forgets it with the old socket. */
+  private selection: UserSelection = NO_SELECTION
   private readonly WS: typeof WebSocket
   private readonly fetchFn: typeof fetch
   private readonly blobs = createBlobCache((id, dtype, signal) => this.download(id, dtype, signal))
@@ -122,7 +148,10 @@ export class WsSessionClient implements SessionClient {
       opened = true
       this.attempt = 0
       // Re-subscribe on every new socket: the server forgets subscriptions with the old one.
-      void this.call("subscribe").catch(() => undefined)
+      void this.call("subscribe", undefined).catch(() => undefined)
+      if (this.selection !== NO_SELECTION) this.sendSelection()
+      // This app shows a viewport: agents' view.focus and view.set reach it.
+      this.viewer({ cameraTouched: false })
       this.setStatus({ state: "connected", url: this.url })
       onOpen?.()
     })
@@ -174,44 +203,58 @@ export class WsSessionClient implements SessionClient {
   }
 
   private receive(text: string) {
-    const frame = parseFrame(text)
-    switch (frame.kind) {
-      case "event":
-        for (const l of this.listeners) l(frame.event)
-        return
-      case "invalid":
-        console.error(`Loadpath server: ${frame.reason}`)
-        return
-      case "error":
-      case "response": {
-        if (frame.id === null) {
-          if (frame.kind === "error") console.error(`Loadpath server: ${frame.message}`)
-          return
-        }
-        const p = this.pending.get(frame.id)
-        if (!p) return
-        this.pending.delete(frame.id)
-        if (frame.kind === "error") p.reject(protocolViolation("reply", frame.message))
-        else p.resolve(frame.result)
-      }
+    const event = decodeEvent(text)
+    if (Option.isSome(event)) {
+      for (const l of this.listeners) l(event.value.params)
+      return
     }
+    const frame = decodeResponse(text)
+    if (Result.isFailure(frame)) {
+      console.error(`Loadpath server: unrecognised message: ${frame.failure.message}`)
+      return
+    }
+    const { id, error, result } = frame.success
+    const p = typeof id === "number" ? this.pending.get(id) : undefined
+    if (p === undefined || typeof id !== "number") {
+      if (error !== undefined) console.error(`Loadpath server: ${error.message}`)
+      return
+    }
+    this.pending.delete(id)
+    if (error !== undefined) p.reject(protocolViolation("reply", error.message))
+    else p.resolve(result)
   }
 
-  private call(method: string, params?: unknown): Promise<unknown> {
+  /** One method of the RPC table: params encoded, the result decoded with its schema. */
+  private async call<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> {
     const ws = this.socket
-    if (!ws || ws.readyState !== this.WS.OPEN) return Promise.reject(disconnected(this.url))
+    if (!ws || ws.readyState !== this.WS.OPEN) throw disconnected(this.url)
     const id = this.nextId++
-    return new Promise<unknown>((resolve, reject) => {
+    const raw = await new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
-      ws.send(
-        JSON.stringify({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) }),
-      )
+      ws.send(JSON.stringify(encodeRpcRequest(id, method, params)))
     })
+    const decoded = decodeRpcResult(method, raw)
+    if (Result.isFailure(decoded)) throw protocolViolation(method, decoded.failure.message)
+    return decoded.success
+  }
+
+  readonly recovery: RecoveryClient = {
+    offer: () => this.call("recovery", undefined).catch(() => null),
+    restore: async () => {
+      try {
+        return await this.call("recoveryRestore", undefined)
+      } catch (e) {
+        return { ok: false, error: e as ClientError }
+      }
+    },
+    discard: async () => {
+      await this.call("recoveryDiscard", undefined).catch(() => undefined)
+    },
   }
 
   async execute(command: CommandJson, author: Author): Promise<ExecResult> {
     try {
-      return decodeCommandResult(await this.call("execute", { command, author }))
+      return await this.call("execute", { command, author })
     } catch (e) {
       return { ok: false, error: e as ClientError }
     }
@@ -219,10 +262,25 @@ export class WsSessionClient implements SessionClient {
 
   async snapshot(): Promise<SnapshotResult> {
     try {
-      return decodeSnapshot(await this.call("snapshot"))
+      return { ok: true, snapshot: await this.call("snapshot", undefined) }
     } catch (e) {
       return { ok: false, error: e as ClientError }
     }
+  }
+
+  select(selection: UserSelection): void {
+    this.selection = selection
+    this.sendSelection()
+  }
+
+  viewer(report: ViewerReport): void {
+    // Best effort: a lost report only means an agent may move the camera a moment too soon.
+    void this.call("viewer", report).catch(() => undefined)
+  }
+
+  private sendSelection() {
+    // Best effort: while disconnected it is sent again when the next socket opens.
+    void this.call("select", this.selection).catch(() => undefined)
   }
 
   subscribe(listener: (event: SessionEvent) => void): () => void {

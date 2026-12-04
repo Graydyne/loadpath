@@ -1,4 +1,9 @@
-import { COMMAND_VALUE_SCHEMAS, type ResultSummary } from "@loadpath/contracts"
+import {
+  COMMAND_VALUE_SCHEMAS,
+  type StaticSummary,
+  formatClockTime,
+  formatDateTime,
+} from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { buildReport } from "../src"
 import { CLAUDE, input, MAYA, material, snapshot, summary } from "./fixture"
@@ -14,10 +19,11 @@ const text = (html: string) =>
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
 
-const withVerdict = (v: Partial<ResultSummary["verdict"]>, over: Partial<ResultSummary> = {}) =>
+const withVerdict = (v: Partial<StaticSummary["verdict"]>, over: Partial<StaticSummary> = {}) =>
   buildReport(input({ summary: { ...summary, ...over, verdict: { ...summary.verdict, ...v } } }))
 
-const headlineOf = (html: string) => /<p class="headline"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ""
+const headlineOf = (html: string) =>
+  /<p class="headline"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ""
 
 describe("report headline", () => {
   it("prints the server's headline unchanged, naming every failing criterion", () => {
@@ -198,15 +204,29 @@ describe("report tables", () => {
   it("gives the date once per day in the history, then only the time", () => {
     const rows = /<table class="history"[\s\S]*?<\/table>/.exec(buildReport(input()))?.[0] ?? ""
     const times = [...rows.matchAll(/<td class="when">([^<]+)<\/td>/g)].map((m) => m[1] ?? "")
+    // In the reader's own clock: the full date once, then the time of day.
+    const at = (minute: number) => `2026-12-02T14:${String(minute).padStart(2, "0")}:00Z`
     expect(times).toEqual([
-      "2026-12-02 14:10",
-      "14:13",
-      "14:16",
-      "14:19",
-      "14:22",
-      "14:25",
-      "14:28",
+      formatDateTime(at(10)),
+      ...[13, 16, 19, 22, 25, 28].map((m) => formatClockTime(at(m))),
     ])
+  })
+
+  it("writes every time in the reader's own clock: the header's and the history's", () => {
+    const out = buildReport(input())
+    const head = /<div class="meta">\s*<div>([^<]+)<\/div>/.exec(out)?.[1] ?? ""
+    expect(head).toBe(formatDateTime("2026-12-02T15:04:00Z"))
+    expect(out).toContain("<th>Time</th>")
+  })
+
+  it("prints a file hash only when it is a real sha256", () => {
+    const geometry = snapshot.geometry
+    if (geometry === null) throw new Error("the fixture has a part")
+    const fake = { ...snapshot, geometry: { ...geometry, sha256: "mock-4-0" } }
+    const out = buildReport(input({ snapshot: fake }))
+    expect(out).not.toContain("mock-4-0")
+    expect(text(out)).not.toMatch(/sha256 mock/)
+    expect(buildReport(input())).toContain(snapshot.geometry?.sha256 ?? "?")
   })
 
   it("describes each change in words, never as a command", () => {
@@ -231,7 +251,7 @@ describe("report tables", () => {
 
   it("keeps each material property on one line", () => {
     const out = buildReport(input())
-    expect(out).toMatch(/<span class="fact">density 2\.7 g\/cm³\.<\/span>/)
+    expect(out).toMatch(/<span class="fact">density 2\.713 g\/cm³\.<\/span>/)
     expect(out).toMatch(/\.fact \{[^}]*white-space: nowrap/)
   })
 

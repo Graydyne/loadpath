@@ -1,4 +1,11 @@
-import type { Author, CommandJson, SessionEvent } from "@loadpath/contracts"
+import type {
+  Author,
+  CommandJson,
+  RecoveryOffer,
+  SessionEvent,
+  UserSelection,
+  ViewerReport,
+} from "@loadpath/contracts"
 import type { BlobArrays, BlobDType } from "../protocol/blobs"
 import type { ClientError, ExecResult } from "../protocol/rpc"
 import type { StudySnapshot } from "../protocol/snapshot"
@@ -23,12 +30,41 @@ export type SnapshotResult =
   | { readonly ok: false; readonly error: ClientError }
 
 /**
+ * What a client's session can do beyond the commands every session runs. The UI offers an action
+ * only where its capability is true, so nothing is offered that would do nothing.
+ */
+export interface ClientCapabilities {
+  /** Re-import the linked SolidCraft part with a fillet added (a singular spot's "Add a fillet"). */
+  readonly fillet: boolean
+  /** Follow a live SolidCraft part ("Link SolidCraft"). */
+  readonly linkSolidCraft: boolean
+  /** Import a part by its file name alone: the session has no disk to find a path on. */
+  readonly openByName: boolean
+  /** Play the scripted agent session. */
+  readonly agentDemo: boolean
+}
+
+/**
+ * Unsaved changes an earlier launch left behind (the restore prompt). A session that keeps no
+ * recovery copies, like the in-browser demo, never offers any.
+ */
+export interface RecoveryClient {
+  /** The newest copy newer than its study file, or null (also when the server cannot be asked). */
+  offer(): Promise<RecoveryOffer | null>
+  /** Replace the study with it; the study then has unsaved changes. */
+  restore(): Promise<ExecResult>
+  /** Delete the offered copies. */
+  discard(): Promise<void>
+}
+
+/**
  * The UI's only door to study state (docs/ARCHITECTURE.md "Core service"). Every action is a
  * command; the UI holds no study state the session does not have. Everything a client returns
  * has been decoded at its boundary.
  */
 export interface SessionClient {
-  readonly kind: "ws" | "mock"
+  readonly capabilities: ClientCapabilities
+  readonly recovery: RecoveryClient
   execute(command: CommandJson, author: Author): Promise<ExecResult>
   snapshot(): Promise<SnapshotResult>
   /** Session events. Returns an unsubscribe function. Survives reconnects. */
@@ -43,4 +79,18 @@ export interface SessionClient {
   /** Try to reconnect now (after `offline`). No-op for the mock. */
   reconnect(): void
   close(): void
+}
+
+/**
+ * A session client that can also tell the session what the user has selected (the picked faces,
+ * the tree item being edited), so an agent bridged to it can resolve "this hole". The selection is
+ * not part of the study; the mock has no agents to tell and ignores it.
+ */
+export interface SelectingClient extends SessionClient {
+  select(selection: UserSelection): void
+  /**
+   * Tell the session this app shows a viewport (`cameraTouched: false`) or that the user just
+   * moved its camera, so an agent's view.focus leaves the camera to them for a few seconds.
+   */
+  viewer(report: ViewerReport): void
 }

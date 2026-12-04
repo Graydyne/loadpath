@@ -1,5 +1,6 @@
 import { useEffect } from "react"
-import { canRun, commandContext, matchShortcut } from "../../lib/commands"
+import { canRun, matchShortcut } from "../../lib/commands"
+import { commandContext } from "./command-context"
 import { useUi } from "../../state/ui-store"
 
 const typing = (t: EventTarget | null) =>
@@ -11,9 +12,9 @@ export function useShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       const ui = useUi.getState()
       if (e.key === "Escape" && !ui.paletteOpen) {
-        if (ui.editor) ui.closeEditor()
-        else if (ui.probeMode) ui.set({ probeMode: false })
-        else if (ui.selection.length) ui.set({ selection: [] })
+        if (ui.mode.kind === "editing") ui.closeEditor()
+        else if (ui.mode.kind === "probing") ui.stopProbing()
+        else if (ui.selection.length) ui.setSelection([])
         return
       }
       const mod = e.metaKey || e.ctrlKey

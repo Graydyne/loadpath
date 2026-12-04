@@ -1,0 +1,20 @@
+{
+  "name": "@loadpath/text",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@loadpath/contracts": "workspace:*",
+    "effect": "4.1.7"
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
+}

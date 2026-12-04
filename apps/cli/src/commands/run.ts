@@ -1,21 +1,45 @@
+import type { Host } from "@loadpath/tools"
 import { readFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
-import { type ResultSummary, isRecord } from "@loadpath/contracts"
-import { formatProblems, formatSummary } from "@loadpath/mcp"
-import { Result } from "effect"
-import { type AssertionOutcome, evaluate, measured, parseAssertions } from "../assert.ts"
 import {
-  type CliError,
+  commandText,
+  type Applied,
+  type CommandJson,
+  type CommandName,
+  type CommandOutput,
+  type Imported,
+  type LoadpathError,
+  type ResultSummary,
+  type StudySnapshot,
+  errorReply,
+  isRecord,
+  loadpathError,
+  metricsOf,
+  parseCommand,
+} from "@loadpath/contracts"
+import {
+  formatImported,
+  formatProbe,
+  formatProblems,
+  formatQuery,
+  formatSummary,
+  formatSelectionShown,
+  formatViewFocused,
+  formatViewSet,
+} from "@loadpath/text"
+import { Result } from "effect"
+import { type AssertionOutcome, evaluate, parseAssertions } from "../assert.ts"
+import {
   EXIT,
-  cliError,
+  type Failure,
   defaultAuthor,
-  fromToolError,
-  output,
-  parse,
   positiveInt,
   report,
+  start,
+  toolFailure,
+  usage,
 } from "../cli.ts"
-import { exec, newSession, runStudy } from "../study.ts"
+import { newStudy, runStudy } from "../study.ts"
 
 export const RUN_HELP = `Usage: loadpath run <script.json> [options]
 
@@ -29,7 +53,8 @@ Options:
                       "quality!=red", "pass" (the verdict passes the study's criteria)
   --author <name>     Author recorded for the script's changes (default: $USER)
   --sweep-limit <n>   Largest study.sweep the script may run (default 25)
-  --json              Print one JSON document instead of text
+  --json              Print one JSON document (the default when stdout is not a terminal)
+  --human             Print text even when stdout is not a terminal
   -h, --help          Show this help
 
 Exit codes: 0 ok, 1 a command failed or the run was refused, 2 bad arguments, 3 an --assert failed.
@@ -39,13 +64,15 @@ Example:
 
 type Script = readonly Readonly<Record<string, unknown>>[]
 
-const loadScript = async (path: string): Promise<Result.Result<Script, CliError>> => {
+const loadScript = async (path: string): Promise<Result.Result<Script, Failure>> => {
   let text: string
   try {
     text = await readFile(path, "utf8")
   } catch {
     return Result.fail(
-      cliError("failed", `There is no script at ${path}.`, "Check the path.", "after-fix"),
+      toolFailure(
+        loadpathError("FileNotFound", `There is no script at ${path}.`, "Check the path."),
+      ),
     )
   }
   let parsed: unknown
@@ -53,64 +80,112 @@ const loadScript = async (path: string): Promise<Result.Result<Script, CliError>
     parsed = JSON.parse(text)
   } catch (error) {
     return Result.fail(
-      cliError(
-        "failed",
-        `${path} is not valid JSON: ${error instanceof Error ? error.message : String(error)}.`,
-        'A script is a JSON list of commands: [{"cmd": "geometry.import", "path": "part.step"}, ...].',
-        "after-fix",
+      toolFailure(
+        loadpathError(
+          "ScriptInvalid",
+          `${path} is not valid JSON: ${error instanceof Error ? error.message : String(error)}.`,
+          `A script is a JSON list of commands: [${commandText({ cmd: "geometry.import", path: "part.step" })}, ...].`,
+        ),
       ),
     )
   }
   const list = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed["commands"] : undefined
   if (!Array.isArray(list) || list.length === 0 || !list.every(isRecord)) {
     return Result.fail(
-      cliError(
-        "failed",
-        `${path} does not hold a list of commands.`,
-        'Write a JSON array of command objects, or {"commands": [...]}, e.g. [{"cmd": "geometry.import", "path": "part.step"}, {"cmd": "study.run"}].',
-        "after-fix",
+      toolFailure(
+        loadpathError(
+          "ScriptInvalid",
+          `${path} does not hold a list of commands.`,
+          `Write a JSON array of command objects, or {"commands": [...]}, e.g. [${commandText({ cmd: "geometry.import", path: "part.step" })}, ${commandText({ cmd: "study.run" })}].`,
+        ),
       ),
     )
   }
   return Result.succeed(list)
 }
 
-const stepLine = (cmd: string, value: unknown): string => {
-  if (isRecord(value) && typeof value["sentence"] === "string") {
-    return value["sentence"].replace(/^[^:]+\((human|agent)\): /, "")
-  }
-  if (cmd === "study.check" && Array.isArray(value))
-    return formatProblems(value as Parameters<typeof formatProblems>[0])
-  if (isRecord(value) && typeof value["path"] === "string") return `wrote ${value["path"]}`
-  return "done"
+/** What a step's line may read besides its reply: the command sent and the study after it. */
+interface StepContext<K extends CommandName> {
+  readonly command: Extract<CommandJson, { readonly cmd: K }>
+  readonly snapshot: () => StudySnapshot
 }
 
-export const run = async (argv: readonly string[]): Promise<number> => {
-  const args = parse(
+const change = (value: Applied): string => value.change
+const done = (): string => "done"
+const wrote = (value: { readonly path: string }): string => `wrote ${value.path}`
+const imported = (value: Imported, step: { readonly snapshot: () => StudySnapshot }): string =>
+  formatImported(value, step.snapshot())
+
+/**
+ * What a step did, per command: a change says its change (never its author), a check its
+ * problems, a file the path it wrote, and a look command what the MCP tool would answer, so a
+ * CLI-only agent can find the names it targets. Exhaustive, so a new command must say what it
+ * prints.
+ */
+const STEP_LINES: {
+  readonly [K in CommandName]: (value: CommandOutput<K>, step: StepContext<K>) => string
+} = {
+  "geometry.import": imported,
+  "geometry.heal": imported,
+  "study.new": change,
+  "selection.name": change,
+  "selection.remove": change,
+  "material.assign": change,
+  "support.add": change,
+  "load.add": change,
+  "mesh.set": change,
+  "mesh.refine": change,
+  "study.set": change,
+  "item.update": change,
+  "item.remove": change,
+  "item.suppress": change,
+  "study.apply": (value) => value.applied.map((step) => step.change).join("; "),
+  "study.check": formatProblems,
+  "study.save": wrote,
+  "report.export": wrote,
+  "geometry.query": (value, { command }) => formatQuery(value, command.target === undefined),
+  "study.run": done,
+  "results.summary": (value) => formatSummary(value, { forAgent: false }),
+  "results.probe": formatProbe,
+  "results.render": (value) =>
+    `rendered ${value.field}, ${value.view} view, ${value.width} x ${value.height}; write it to a file with loadpath render`,
+  "study.sweep": done,
+  "study.open": done,
+  "history.undo": done,
+  "history.redo": done,
+  "agents.pause": done,
+  "study.cancel": done,
+  "view.focus": formatViewFocused,
+  "view.set": formatViewSet,
+  "selection.set": formatSelectionShown,
+}
+
+/** The table's line for a step. `ran` is the reply to `command`, as the client's run types it. */
+const stepLine = (ran: unknown, command: CommandJson, snapshot: () => StudySnapshot): string => {
+  // TypeScript cannot pair a union command with its own table entry; the table itself is typed.
+  const line = STEP_LINES[command.cmd] as (value: unknown, step: StepContext<CommandName>) => string
+  return line(ran, { command, snapshot })
+}
+
+export const run = async (argv: readonly string[], host: Host): Promise<number> => {
+  const started = start(
     argv,
     {
       out: { type: "string" },
       assert: { type: "string", multiple: true },
       author: { type: "string" },
       "sweep-limit": { type: "string" },
-      json: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
     },
     "run",
+    RUN_HELP,
   )
-  if (Result.isFailure(args)) return report(output(false), args.failure)
-  const { values, positionals } = args.success
-  const out = output(values.json === true)
-  if (values.help === true) {
-    process.stdout.write(`${RUN_HELP}\n`)
-    return EXIT.ok
-  }
+  if (started.done !== null) return started.done
+  const { values, positionals, out } = started
   const scriptPath = positionals[0]
   if (scriptPath === undefined || positionals.length > 1) {
     return report(
       out,
-      cliError(
-        "usage",
+      usage(
         "loadpath run takes exactly one script file.",
         "Run `loadpath run --help` for the usage.",
       ),
@@ -124,69 +199,79 @@ export const run = async (argv: readonly string[]): Promise<number> => {
   if (Result.isFailure(script)) return report(out, script.failure)
 
   const author = defaultAuthor(values.author)
-  const session = newSession(dirname(resolve(scriptPath)), sweepLimit.success)
+  const study = newStudy(host, dirname(resolve(scriptPath)), author, sweepLimit.success)
+  out.nameFrom(() => study.session.snapshot())
   const steps: unknown[] = []
-  let summary: ResultSummary | null = null
+  let ranAny = false
 
-  for (const [index, command] of script.success.entries()) {
-    const cmd = String(command["cmd"] ?? "")
-    if (cmd === "study.run") {
-      const ran = await runStudy(session, author, out)
+  for (const [index, entry] of script.success.entries()) {
+    const cmd = String(entry["cmd"] ?? "")
+    const command = parseCommand(entry)
+    if (Result.isSuccess(command) && command.success.cmd === "study.run") {
+      const ran = await runStudy(host, study, out)
       if (Result.isFailure(ran)) {
-        out.result({ ok: false, failed: { index, cmd, error: ran.failure }, steps })
-        if (!out.json)
-          report(out, fromToolError(ran.failure, `script step ${index} (study.run)`), ran.failure)
+        const failure = toolFailure(ran.failure, `script step ${index} (study.run)`)
+        out.result({ ok: false, failed: { index, cmd, error: errorReply(ran.failure) }, steps })
+        if (!out.json) report(out, failure)
         return EXIT.failed
       }
-      summary = ran.success
+      ranAny = true
       steps.push({ index, cmd, ok: true })
-      out.text(`[${index}] study.run\n${formatSummary(ran.success, { forAgent: false })}`)
+      out.text(`[${index}] study.run\n${formatSummary(ran.success.summary, { forAgent: false })}`)
       continue
     }
-    const done = await exec(session, command, author)
-    if (Result.isFailure(done)) {
-      out.result({ ok: false, failed: { index, cmd, error: done.failure }, steps })
+    const failed = (error: LoadpathError): number => {
+      out.result({ ok: false, failed: { index, cmd, error: errorReply(error) }, steps })
       if (!out.json) {
         process.stderr.write(
           `loadpath run: script step ${index} (${cmd}) failed; later steps did not run.\n`,
         )
-        report(out, fromToolError(done.failure), done.failure)
+        report(out, toolFailure(error))
       }
       return EXIT.failed
     }
-    const line = stepLine(cmd, done.success)
+    if (Result.isFailure(command)) return failed(command.failure)
+    const ran = await study.client.run(command.success)
+    if (Result.isFailure(ran)) return failed(ran.failure)
+    const line = stepLine(ran.success, command.success, () => study.session.snapshot())
     steps.push({ index, cmd, ok: true, result: line })
     out.text(`[${index}] ${cmd}: ${line}`)
   }
 
-  if (summary === null && assertions.success.length > 0) {
-    out.note("loadpath: the script has no study.run; running the study for --assert")
-    const ran = await runStudy(session, author, out)
-    if (Result.isFailure(ran)) {
-      if (!out.json)
-        return report(out, fromToolError(ran.failure, "study.run for --assert"), ran.failure)
+  // The result reported and asserted is always of the study the script ends with, the one --out
+  // saves: study.run answers it again without solving when nothing changed since the script's run
+  // ("alreadyFresh"), and solves the final study when a later step changed it.
+  let summary: ResultSummary | null = null
+  if (ranAny || assertions.success.length > 0) {
+    if (!ranAny) out.note("loadpath: the script has no study.run; running the study for --assert")
+    const final = await runStudy(host, study, out)
+    if (Result.isFailure(final)) {
+      const failure = toolFailure(final.failure, "study.run of the final study")
+      if (!out.json) return report(out, failure)
       out.result({
         ok: false,
-        failed: { index: null, cmd: "study.run", error: ran.failure },
+        failed: { index: null, cmd: "study.run", error: errorReply(final.failure) },
         steps,
       })
       return EXIT.failed
     }
-    summary = ran.success
-    out.text(formatSummary(ran.success, { forAgent: false }))
+    summary = final.success.summary
+    if (final.success.outcome === "solved") {
+      if (ranAny) out.note("loadpath: the study changed after its run; ran the final study")
+      out.text(formatSummary(summary, { forAgent: false }))
+    }
   }
 
   let saved: string | null = null
   if (values.out !== undefined) {
-    const save = await exec(session, { cmd: "study.save", path: resolve(values.out) }, author)
-    if (Result.isFailure(save))
-      return report(out, fromToolError(save.failure, "--out"), save.failure)
+    const save = await study.client.run({ cmd: "study.save", path: resolve(values.out) })
+    if (Result.isFailure(save)) return report(out, toolFailure(save.failure, "--out"))
     saved = resolve(values.out)
     out.text(`Saved ${saved}`)
   }
 
   const outcomes: readonly AssertionOutcome[] =
-    summary === null ? [] : assertions.success.map((a) => evaluate(a, measured(summary)))
+    summary === null ? [] : assertions.success.map((a) => evaluate(a, metricsOf(summary)))
   for (const o of outcomes)
     out.text(`${o.ok ? "assert ok  " : "assert FAIL"} ${o.assertion}: ${o.actual}`)
   const failed = outcomes.filter((o) => !o.ok).length

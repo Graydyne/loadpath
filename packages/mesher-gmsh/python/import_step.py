@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import math
 import os
+import time
 from typing import Any
 
 import gmsh
 import numpy as np
 
-from common import HelperError, body_id, edge_id, face_id, load_step, log, model_diagonal, require, serve
+from common import HelperError, body_id, edge_id, face_id, load_step, log, model_diagonal, parse_tag, require, serve, watertight
+from diagnostics import import_report
 
 KIND_BY_GMSH_TYPE = {
     "Plane": "plane",
@@ -39,6 +41,10 @@ STL_ANGULAR_DEFLECTION = 0.25
 SAMPLE_BARYCENTRIC = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]], dtype=float) / np.array([[3], [6], [6], [6]])
 # The display triangulation encloses a solid's volume to within about 1 % (chords cut curved faces).
 VOLUME_CHECK_TOLERANCE = 0.05
+# A face whose triangles' area is this far off its true area is not trusted in the volume check.
+TRIANGULATION_AREA_TOLERANCE = 0.02
+# Probing every face of a solid (tens of ms each) stops after this long; the rest keep OCC's normal.
+PROBE_BUDGET_S = 60.0
 TRIANGLE = 2  # Gmsh element type: 3-node triangle
 FAN_POINTS_PER_CURVE = 8
 # Edges whose faces turn by more than ~177 degrees (a knife edge or a slit) are classified by probing.
@@ -80,6 +86,7 @@ class FaceSampler:
         else:
             log(f"warning: OpenCASCADE left face {face_id(tag)} untriangulated; drawing it as a fan over its boundary")
             self.points, self.triangles = boundary_fan(tag)
+        self.fanned = len(elem_nodes) == 0
         self.params = invert(tag, self.points)
         self.normals = unit_rows(self.raw_normals(self.params))
         # Wind the triangles counter-clockwise seen along the normal: the triangulation of a face is
@@ -88,6 +95,11 @@ class FaceSampler:
             self.triangles = self.triangles[:, [0, 2, 1]]
         self.centroids = self.points[self.triangles].mean(axis=1)
         self.rim = rim(self.points, self.triangles)
+        # Whether the triangles cover the face: a fan over an untriangulated face, or a triangulation
+        # whose area is off OpenCASCADE's, says nothing reliable about the volume the face encloses.
+        drawn = float(np.linalg.norm(self.area_vectors(), axis=1).sum() / 2)
+        exact = float(gmsh.model.occ.getMass(2, tag))
+        self.reliable = not self.fanned and abs(drawn - exact) <= TRIANGULATION_AREA_TOLERANCE * exact
 
     def flip(self) -> None:
         self.sign = -self.sign
@@ -187,29 +199,59 @@ def boundary_fan(tag: int) -> tuple[np.ndarray, np.ndarray]:
     return points, np.stack([np.zeros_like(k), k, np.roll(k, -1)], axis=1)
 
 
-def orient_faces(samplers: dict[int, FaceSampler], face_volumes: dict[int, list[int]], eps: float) -> None:
+def orient_faces(samplers: dict[int, FaceSampler], face_volumes: dict[int, list[int]], eps: float) -> dict[int, bool]:
     """Make every sampler's normal point out of the volume it is reported against.
 
     OpenCASCADE orients each face in a solid's shell and Gmsh's surface normal follows it, so the
     normal of a face that bounds one solid already points out. A face shared by two volumes (an
     assembly after fragmenting) points out of only one of them, so it is probed. Then each volume
-    is checked with the divergence theorem: its faces, outward, must enclose its volume. A solid
-    that fails (inverted or badly sewn) has every face probed.
+    is checked with the divergence theorem: its faces, outward, must enclose its volume.
+
+    A face whose triangulation is unreliable (OpenCASCADE left it untriangulated, as the NASA CRM
+    wing's pylon face, or its triangles' area is off its own) throws that check off by itself; the
+    check passes when such faces can account for the difference, and nothing is probed, since
+    their orientation came from the shell like every other face's. Otherwise (an inverted or badly
+    sewn solid) every face is probed, within PROBE_BUDGET_S: on the CRM wing that was 1,707 probes
+    and 464 s. Returns, per volume, whether its faces enclose its volume.
     """
     for s, face in samplers.items():
         if len(face_volumes[s]) > 1 and face.normal_points_inward(eps):
             face.flip()
+    enclosed_ok: dict[int, bool] = {}
     for v in sorted({vs[0] for vs in face_volumes.values()}):
         bounding = [s for s in samplers if v in face_volumes[s]]
-        enclosed = sum((1 if samplers[s].volume == v else -1) * samplers[s].divergence_volume() for s in bounding)
         expected = float(gmsh.model.occ.getMass(3, v))
+
+        def term(s: int) -> float:
+            return (1 if samplers[s].volume == v else -1) * samplers[s].divergence_volume()
+
+        enclosed = sum(term(s) for s in bounding)
         if abs(enclosed - expected) <= VOLUME_CHECK_TOLERANCE * expected:
+            enclosed_ok[v] = True
             continue
+        unreliable = [s for s in bounding if not samplers[s].reliable]
+        if unreliable:
+            reliable = sum(term(s) for s in bounding if samplers[s].reliable)
+            slack = sum(abs(term(s)) for s in unreliable) + VOLUME_CHECK_TOLERANCE * expected
+            if abs(reliable - expected) <= slack:
+                log(
+                    f"warning: {body_id(v)}'s volume check is approximate: {len(unreliable)} faces "
+                    f"({', '.join(face_id(s) for s in unreliable[:8])} ...) are not triangulated closely"
+                )
+                enclosed_ok[v] = True
+                continue
         log(f"warning: the faces of {body_id(v)} enclose {enclosed:.6g} mm3, not {expected:.6g}; probing each face")
+        started = time.monotonic()
         for s in bounding:
+            if time.monotonic() - started > PROBE_BUDGET_S:
+                log(f"warning: stopped probing {body_id(v)}'s faces after {PROBE_BUDGET_S:.0f} s")
+                break
             face = samplers[s]
             if face.volume == v and face.normal_points_inward(eps):
                 face.flip()
+        enclosed = sum(term(s) for s in bounding)
+        enclosed_ok[v] = abs(enclosed - expected) <= VOLUME_CHECK_TOLERANCE * expected
+    return enclosed_ok
 
 
 def unit_rows(a: np.ndarray) -> np.ndarray:
@@ -264,6 +306,43 @@ def describe_revolution(face: FaceSampler, kind: str, centroid: np.ndarray) -> d
     return info
 
 
+# A face fits a cylinder when its normals are this close to one plane (smallest over largest
+# singular value) and its points this close to one radius (spread over mean). A B-spline that
+# approximates a circle (a loft's) is off by about 1e-5 of the radius.
+CYLINDER_FIT_NORMALS = 1e-3
+CYLINDER_FIT_RADIUS = 1e-4
+
+
+def fit_cylinder(face: FaceSampler, centroid: np.ndarray, diagonal: float) -> dict[str, Any] | None:
+    """The cylinder a face of unnamed surface type lies on, as describe_revolution gives it, or None.
+
+    A cylinder's normals are all perpendicular to its axis, so the axis is the normals' direction
+    of least spread; every point is then one radius from it. A nearly flat face fits a cylinder
+    larger than the part (14 m on SimJEB bracket 379); that is not one.
+    """
+    points, uv = face.sample_points(32)
+    if len(points) < 6:
+        return None
+    normals = unit_rows(face.outward_normals(uv))
+    singular = np.linalg.svd(normals, compute_uv=False)
+    # Normals in one plane (a cylinder's), but not all along one line (a flat face's).
+    if singular[-1] > CYLINDER_FIT_NORMALS * singular[0] or singular[1] <= CYLINDER_FIT_NORMALS * singular[0]:
+        return None
+    direction = canonical_direction(np.linalg.svd(normals)[2][-1])
+    origin = axis_origin(points, normals, direction, centroid)
+    radial = points - origin - np.outer((points - origin) @ direction, direction)
+    radii = np.linalg.norm(radial, axis=1)
+    radius = float(radii.mean())
+    if not 0 < radius <= diagonal or float(radii.max() - radii.min()) > CYLINDER_FIT_RADIUS * radius:
+        return None
+    concave = bool(np.mean(np.sum(normals * radial, axis=1)) < 0)
+    return {
+        "axis": {"origin": rounded(origin, 6), "direction": rounded(direction, 9)},
+        "concave": concave,
+        "radius": round(radius, 6),
+    }
+
+
 def describe_sphere(face: FaceSampler) -> dict[str, Any]:
     points, uv = face.sample_points(16)
     normals = unit_rows(face.outward_normals(uv))
@@ -276,12 +355,6 @@ def describe_sphere(face: FaceSampler) -> dict[str, Any]:
     center = np.linalg.solve(a, b)
     radius = float(np.linalg.norm(points - center, axis=1).mean())
     return {"radius": round(radius, 6), "concave": bool(np.mean(np.sum(normals * (points - center), axis=1)) < 0)}
-
-
-def fingerprint(kind: str, area: float, centroid: np.ndarray, extra: list[float]) -> str:
-    parts = [kind, f"{area:.1f}", ",".join(f"{x:.1f}" for x in centroid)]
-    parts.extend(f"{x:.2f}" for x in extra)
-    return "|".join(parts).replace("-0.0", "0.0")
 
 
 def triangulate(diag: float) -> None:
@@ -299,20 +372,28 @@ def triangulate(diag: float) -> None:
 def build(request: dict[str, Any]) -> dict[str, Any]:
     step_path = require(request, "stepPath", str)
     work_dir = require(request, "workDir", str)
-    volumes = load_step(step_path)
+    loaded = load_step(step_path)
+    volumes = loaded.volumes
     diag = model_diagonal()
     eps = 1e-4 * diag
 
     # Before triangulating: OpenCASCADE's bounding boxes use a shape's triangulation once it has one.
     bodies_out = [describe_body(v) for v in volumes]
+    log("stage: triangulating the faces")
     triangulate(diag)
+    # Testing only: faces to treat as OpenCASCADE leaving them untriangulated, as it does one
+    # B-spline face of the NASA CRM wing.
+    for name in request.get("untriangulated", []):
+        gmsh.model.mesh.clear([(2, parse_tag(name))])
 
     face_volumes: dict[int, list[int]] = {}
     for v in volumes:
         for _, s in gmsh.model.getBoundary([(3, v)], oriented=False):
             face_volumes.setdefault(abs(s), []).append(v)
     samplers = {s: FaceSampler(s, vs[0]) for s, vs in face_volumes.items()}
-    orient_faces(samplers, face_volumes, eps)
+    log("stage: orienting the faces")
+    encloses = orient_faces(samplers, face_volumes, eps)
+    log("stage: describing the faces and edges")
 
     curve_faces: dict[int, list[int]] = {}
     for s in samplers:
@@ -331,23 +412,28 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         area = float(gmsh.model.occ.getMass(2, s))
         centroid = np.asarray(gmsh.model.occ.getCenterOfMass(2, s), dtype=float)
         info: dict[str, Any] = {"id": face_id(s), "kind": kind, "area": round(area, 6), "centroid": rounded(centroid, 6)}
-        extra: list[float] = []
         if kind == "plane":
-            normal = plane_normal(face)
-            info["normal"] = rounded(normal, 9)
-            extra = list(normal)
+            info["normal"] = rounded(plane_normal(face), 9)
         elif kind in ("cylinder", "cone"):
             info.update(describe_revolution(face, kind, centroid))
-            extra = info["axis"]["direction"] + ([info["radius"]] if "radius" in info else [])
         elif kind == "sphere":
             info.update(describe_sphere(face))
-            extra = [info["radius"]]
+        elif kind in ("other", "bspline"):
+            # A cylinder written as a B-spline (SimJEB bracket 379's bolt holes) or as a surface
+            # type Gmsh does not name ("Unknown": NIST CTC-01's bolt bores). Fit it.
+            cylinder = fit_cylinder(face, centroid, diag)
+            if cylinder is not None:
+                info.update({"kind": "cylinder", **cylinder})
         lo = face.points.min(axis=0)
         hi = face.points.max(axis=0)
         info["bbox"] = {"min": rounded(lo, 6), "max": rounded(hi, 6)}
         neighbours = sorted({f for c, fs in curve_faces.items() if s in fs for f in fs if f != s})
         info["adjacent"] = [face_id(f) for f in neighbours]
-        info["fingerprint"] = fingerprint(kind, area, centroid, extra)
+        # A name the STEP gives this face through an XDE label; Gmsh 4.15 reads none from
+        # ADVANCED_FACE names (docs/exemplars/solidcraft.md, "Spike"), so this is usually absent.
+        name = gmsh.model.getEntityName(2, s)
+        if name:
+            info["persistentName"] = name
         faces_out.append(info)
 
         record = {"faceId": face_id(s)}
@@ -377,13 +463,20 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
+    log("stage: checking the geometry for defects")
+    repairs = [] if loaded.closed is None else [loaded.closed.describe()]
+    triangulations = {s: (face.points, face.triangles) for s, face in samplers.items()}
+    closed = all(watertight(v) and encloses[v] for v in volumes)
+    untriangulated = sorted(s for s, face in samplers.items() if face.fanned)
+    report = import_report(sorted(samplers), diag, triangulations, repairs, closed, untriangulated)
+
     os.makedirs(work_dir, exist_ok=True)
     tess_path = os.path.join(work_dir, "tessellation.bin")
     with open(tess_path, "wb") as fh:
         fh.write(blob)
     log(f"imported {len(faces_out)} faces, {len(edges_out)} edges, {len(bodies_out)} bodies")
     return {
-        "index": {"bodies": bodies_out, "faces": faces_out, "edges": edges_out},
+        "index": {"bodies": bodies_out, "faces": faces_out, "edges": edges_out, "report": report},
         "tessellation": {"path": tess_path, "faces": tess_faces},
     }
 

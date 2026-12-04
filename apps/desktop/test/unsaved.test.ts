@@ -1,0 +1,118 @@
+import { existsSync, readdirSync } from "node:fs"
+import { mkdtemp } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, describe, expect, it } from "vitest"
+import { startCore } from "../src/server.ts"
+import { type CloseChoice, type UnsavedPrompt, createUnsavedGuard } from "../src/unsaved.ts"
+
+/*
+ * Closing the window or quitting with unsaved changes asks first, as the main process wires it:
+ * a real core and session, with the native dialogs replaced by answers given in advance.
+ */
+
+const maya = { kind: "human", name: "Maya" } as const
+let closeCore: (() => Promise<void>) | null = null
+afterEach(async () => {
+  await closeCore?.()
+  closeCore = null
+})
+
+const setup = async (answers: { choice: CloseChoice; file?: string | null }) => {
+  const workDir = await mkdtemp(join(tmpdir(), "loadpath-unsaved-"))
+  const userData = await mkdtemp(join(tmpdir(), "loadpath-userdata-"))
+  const recoveryDir = join(userData, "recovery")
+  const core = await startCore({
+    workDir,
+    tools: {},
+    allowedOrigins: [],
+    tokenDir: userData,
+    recoveryDir,
+    // These tests export no reports; the app passes Electron's printer.
+    printPdf: () => Promise.reject(new Error("No PDF printing in this test.")),
+    paper: "A4",
+  })
+  closeCore = core.close
+  const asked: string[] = []
+  const chose: string[] = []
+  const prompt: UnsavedPrompt = {
+    ask: async (study) => {
+      asked.push(study)
+      return answers.choice
+    },
+    chooseFile: async (defaultPath) => {
+      chose.push(defaultPath)
+      return answers.file === undefined ? join(workDir, "chosen.loadpath.json") : answers.file
+    },
+    failed: async () => undefined,
+  }
+  const guard = createUnsavedGuard({ session: core.session, workDir, prompt })
+  const edit = async (size: string) => {
+    const reply = await core.session.execute({ cmd: "mesh.set", size }, maya)
+    expect(reply.ok).toBe(true)
+  }
+  const copies = () => (existsSync(recoveryDir) ? readdirSync(recoveryDir) : [])
+  return { core, guard, asked, chose, edit, copies, workDir }
+}
+
+describe("closing or quitting with unsaved changes", () => {
+  it("goes ahead without asking when nothing changed", async () => {
+    const { guard, asked } = await setup({ choice: "cancel" })
+    expect(guard.needsPrompt()).toBe(false)
+    expect(await guard.confirm()).toBe(true)
+    expect(asked).toEqual([])
+  })
+
+  it("asks, and Cancel keeps the app open", async () => {
+    const { guard, asked, edit } = await setup({ choice: "cancel" })
+    await edit("fine")
+    expect(guard.needsPrompt()).toBe(true)
+    expect(await guard.confirm()).toBe(false)
+    expect(asked).toEqual(["Untitled study"])
+  })
+
+  it("Save on a study never saved asks for a file in the study folder, then saves it", async () => {
+    const { core, guard, chose, edit, copies, workDir } = await setup({ choice: "save" })
+    await edit("fine")
+    await core.session.recovery.flush()
+    expect(copies()).toHaveLength(2)
+    expect(await guard.confirm()).toBe(true)
+    expect(chose).toEqual([join(workDir, "Untitled.loadpath.json")])
+    expect(existsSync(join(workDir, "chosen.loadpath.json"))).toBe(true)
+    expect(guard.needsPrompt()).toBe(false)
+    expect(copies()).toEqual([])
+  })
+
+  it("Save on a saved study saves over its file, named in the question", async () => {
+    const { core, guard, asked, chose, edit, workDir } = await setup({ choice: "save" })
+    const file = join(workDir, "bracket.loadpath.json")
+    await core.session.execute({ cmd: "study.save", path: file }, maya)
+    await edit("fine")
+    expect(await guard.confirm()).toBe(true)
+    expect(asked).toEqual(["bracket.loadpath.json"])
+    expect(chose).toEqual([])
+    expect(core.session.snapshot().file).toBe(file)
+    expect(guard.needsPrompt()).toBe(false)
+  })
+
+  it("cancelling the file dialog keeps the app open", async () => {
+    const { guard, edit } = await setup({ choice: "save", file: null })
+    await edit("fine")
+    expect(await guard.confirm()).toBe(false)
+    expect(guard.needsPrompt()).toBe(true)
+  })
+
+  it("Don't Save lets go of the changes and their recovery copy, and asks once", async () => {
+    const { core, guard, asked, edit, copies } = await setup({ choice: "discard" })
+    await edit("fine")
+    await core.session.recovery.flush()
+    expect(await guard.confirm()).toBe(true)
+    await core.session.recovery.flush()
+    expect(copies()).toEqual([])
+    // Closing the window and then quitting does not ask twice about the same changes.
+    expect(guard.needsPrompt()).toBe(false)
+    await edit("coarse")
+    expect(guard.needsPrompt()).toBe(true)
+    expect(asked).toHaveLength(1)
+  })
+})

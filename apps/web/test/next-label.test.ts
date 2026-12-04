@@ -19,7 +19,11 @@ async function snapshot(c: MockSessionClient): Promise<StudySnapshot> {
 /** The Name field's placeholder in a new-fixture PropertiesPanel. */
 const namePlaceholder = (snap: StudySnapshot) => {
   const html = renderToStaticMarkup(
-    createElement(TooltipProvider, null, createElement(FixturePanel, { snap, preset: "fixed" })),
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(FixturePanel, { snap, target: { new: "fixed" } }),
+    ),
   )
   return /placeholder="(Fixed-\d+)"/.exec(html)?.[1]
 }

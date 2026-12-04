@@ -24,7 +24,7 @@ const parsed = (src: string) => {
 const refused = (src: string) => {
   const r = parseFaceExpression(src)
   if (Result.isSuccess(r)) throw new Error(`${src} parsed as ${JSON.stringify(r.success)}`)
-  expect(r.failure.code).toBe("SelectorInvalid")
+  expect(r.failure._tag).toBe("SelectorInvalid")
   return r.failure
 }
 
@@ -130,6 +130,7 @@ describe("the {query} selector accepts the string alias", () => {
     const r = decode({ query: "%cylinder AND |z" })
     if (Result.isFailure(r)) throw new Error(r.failure.message)
     expect(r.success).toEqual({
+      by: "query",
       query: {
         op: "and",
         operands: [
@@ -158,7 +159,7 @@ describe("the {query} selector accepts the string alias", () => {
     if (Result.isFailure(r)) throw new Error(r.failure.message)
     expect(r.success).toEqual({
       cmd: "geometry.query",
-      target: { query: { op: "max", axis: "Z", index: -2 } },
+      target: { by: "query", query: { op: "max", axis: "Z", index: -2 } },
     })
   })
 })

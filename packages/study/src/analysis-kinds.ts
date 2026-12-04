@@ -1,0 +1,315 @@
+import {
+  ANALYSIS_TITLE,
+  type AnalysisInput,
+  type AnalysisOf,
+  type AnalysisSettings,
+  type AnalysisType,
+  CRITERIA_KEYS,
+  CRITERION_FIELDS,
+  CRITERION_KEYS,
+  CRITERION_TEXT,
+  type CriteriaOf,
+  type CriterionKey,
+  type ItemKind,
+  type LoadpathError,
+  type Problem,
+  type QualityCheckId,
+  type StudySet,
+  type SuggestedFix,
+  type VerdictOutcome,
+  commandText,
+  loadpathError,
+  parseQuantity,
+} from "@loadpath/contracts"
+import { Result } from "effect"
+
+/*
+ * How each analysis type behaves in the study: one entry per type, keyed by the contract's
+ * ANALYSIS_TYPES, so a new type does not compile until it says what it needs and how it is set
+ * up. Pre-solve checks, study.set and history sentences read this table; nothing in the study
+ * compares an analysis type (test/no-kind-switch.test.ts).
+ */
+
+/** Whether a type needs items of a kind to run ("required"), solves with them, or leaves them out. */
+export type ItemUse = "required" | "used" | "ignored"
+
+export interface AnalysisKind<K extends AnalysisType> {
+  /** "Static", "Frequency": the tree, history and report name the type this way. */
+  readonly title: string
+  /** False until this build has the type's solver: check lists AnalysisNotAvailable, run refuses. */
+  readonly available: boolean
+  /** Which item kinds the type solves with. */
+  readonly items: { readonly [I in ItemKind]: ItemUse }
+  /** The verdict outcomes the type can give. */
+  readonly outcomes: readonly VerdictOutcome[]
+  /** The quality checks its runs report. */
+  readonly checks: readonly QualityCheckId[]
+  /** A new study of this type: its default settings, with no criteria set. */
+  readonly defaults: AnalysisOf<K>
+}
+
+/** Every criterion unset: what a type starts with. */
+const NO_CRITERIA = {
+  targetSafetyFactor: null,
+  maxDisplacement: null,
+  minFrequency: null,
+  avoid: [],
+  minLoadFactor: null,
+  maxTemperature: null,
+} as const satisfies { readonly [K in CriterionKey]: unknown }
+
+/** The criteria a type judges by, all unset. */
+const noCriteria = <K extends AnalysisType>(type: K): CriteriaOf<K> =>
+  Object.fromEntries(CRITERIA_KEYS[type].map((k) => [k, NO_CRITERIA[k]])) as CriteriaOf<K>
+
+const ROOM_TEMPERATURE = Result.getOrThrow(parseQuantity("20 °C", "temperature"))
+
+const STRESS_CHECKS = [
+  "equilibrium",
+  "mesh",
+  "singularity",
+  "convergence",
+  "rigidBody",
+  "solver",
+] as const satisfies readonly QualityCheckId[]
+
+export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = {
+  static: {
+    title: ANALYSIS_TITLE.static,
+    available: true,
+    items: { support: "required", load: "required", refine: "used" },
+    outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
+    checks: STRESS_CHECKS,
+    defaults: { type: "static", criteria: noCriteria("static") },
+  },
+  modal: {
+    title: ANALYSIS_TITLE.modal,
+    available: false,
+    // A free or partly held part is allowed: its rigid modes are counted and skipped.
+    items: { support: "used", load: "ignored", refine: "used" },
+    outcomes: ["holds", "fails", "unchecked", "refused"],
+    checks: ["mesh", "solver", "modesFound", "rigidModes", "convergence"],
+    defaults: { type: "modal", modes: 6, range: null, criteria: noCriteria("modal") },
+  },
+  buckling: {
+    title: ANALYSIS_TITLE.buckling,
+    available: false,
+    items: { support: "required", load: "required", refine: "used" },
+    outcomes: ["holds", "fails", "buckles", "unchecked", "refused"],
+    checks: ["mesh", "solver", "equilibrium", "convergence"],
+    defaults: { type: "buckling", modes: 4, criteria: noCriteria("buckling") },
+  },
+  thermal: {
+    title: ANALYSIS_TITLE.thermal,
+    available: false,
+    // Thermal boundaries are their own item kind (wave 3); supports and loads do not apply.
+    items: { support: "ignored", load: "ignored", refine: "used" },
+    outcomes: ["holds", "fails", "unchecked", "refused"],
+    checks: ["mesh", "solver", "heatBalance", "convergence"],
+    defaults: { type: "thermal", criteria: noCriteria("thermal") },
+  },
+  thermalStress: {
+    title: ANALYSIS_TITLE.thermalStress,
+    available: false,
+    items: { support: "required", load: "used", refine: "used" },
+    outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
+    checks: ["heatBalance", ...STRESS_CHECKS],
+    defaults: {
+      type: "thermalStress",
+      referenceTemperature: ROOM_TEMPERATURE,
+      criteria: noCriteria("thermalStress"),
+    },
+  },
+}
+
+// ---------------------------------------------------------------------------------------------
+// Criteria values in words
+
+/** Any criterion's value, as stored. */
+type CriterionValue = {
+  readonly [K in CriterionKey]: (typeof CRITERION_FIELDS)[K]["Type"]
+}[CriterionKey]
+
+/** A criterion's value as history writes it ("2", "0.5 mm", "110 Hz–130 Hz"), or null when unset. */
+const criterionWords = (value: CriterionValue | undefined): string | null => {
+  if (value === undefined || value === null) return null
+  if (typeof value === "number") return String(value)
+  if ("text" in value) return value.text
+  return value.length === 0 ? null : value.map((b) => `${b.from.text}–${b.to.text}`).join(", ")
+}
+
+/** How history names each criterion: "Set target safety factor 2". */
+const CRITERION_HISTORY_NAME: { readonly [K in CriterionKey]: string } = {
+  targetSafetyFactor: "target safety factor",
+  maxDisplacement: "max displacement",
+  minFrequency: "minimum frequency",
+  avoid: "frequency bands to avoid",
+  minLoadFactor: "minimum load factor",
+  maxTemperature: "max temperature",
+}
+
+/** One criterion, before and after, for the history sentence. */
+export interface CriterionChange {
+  readonly criterion: string
+  readonly from: string | null
+  readonly to: string | null
+}
+
+const criteriaRecord = (
+  analysis: AnalysisSettings,
+): Partial<Record<CriterionKey, CriterionValue>> => analysis.criteria
+
+/** The criteria study.set names, with their values before (`before`, null when unknown). */
+export const criterionChanges = (
+  command: StudySet,
+  before: AnalysisSettings | null,
+): readonly CriterionChange[] =>
+  CRITERION_KEYS.flatMap((key) =>
+    command[key] === undefined
+      ? []
+      : [
+          {
+            criterion: CRITERION_HISTORY_NAME[key],
+            from: before === null ? null : criterionWords(criteriaRecord(before)[key]),
+            to: criterionWords(command[key]),
+          },
+        ],
+  )
+
+// ---------------------------------------------------------------------------------------------
+// study.set
+
+/** What study.set did to the analysis: the new settings, and what a change of type dropped. */
+export interface AnalysisChange {
+  readonly analysis: AnalysisSettings
+  /** The new type's title when the type changed; null when it stayed. */
+  readonly changedTo: string | null
+  /** Criteria the old type had set that the new one does not judge by, in words. */
+  readonly dropped: readonly string[]
+}
+
+/** Only the keys the author gave: an absent key keeps the current setting. */
+const given = (input: AnalysisInput): Partial<AnalysisSettings> =>
+  Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined))
+
+/**
+ * The settings after `input`. The same type keeps its criteria and changes only the settings
+ * given; a new type starts from its defaults and keeps the criteria both types judge by.
+ */
+const changeType = (current: AnalysisSettings, input: AnalysisInput): AnalysisChange => {
+  if (input.type === current.type) {
+    // Each input member's keys are a subset of its own type's settings (contracts analysis.ts).
+    return {
+      analysis: { ...current, ...given(input) } as AnalysisSettings,
+      changedTo: null,
+      dropped: [],
+    }
+  }
+  const kind = ANALYSIS_KIND[input.type]
+  const keep = CRITERIA_KEYS[input.type]
+  const old = criteriaRecord(current)
+  const carried = Object.fromEntries(
+    keep.flatMap((k) => (old[k] === undefined ? [] : [[k, old[k]]])),
+  )
+  const dropped = (Object.keys(old) as CriterionKey[]).flatMap((k) => {
+    const words = keep.includes(k) ? null : criterionWords(old[k])
+    return words === null ? [] : [`the ${words} ${CRITERION_TEXT[k]}`]
+  })
+  return {
+    // The defaults, the given settings and the carried criteria are all the new type's own keys.
+    analysis: {
+      ...kind.defaults,
+      ...given(input),
+      criteria: { ...kind.defaults.criteria, ...carried },
+    } as AnalysisSettings,
+    changedTo: kind.title,
+    dropped,
+  }
+}
+
+const typeFix = (type: AnalysisType): SuggestedFix => ({
+  cmd: "study.set",
+  analysis: { type },
+})
+
+/** "a", "a and b", "a, b and c". */
+const joinWords = (xs: readonly string[], conjunction: "and" | "or"): string =>
+  xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} ${conjunction} ${xs.at(-1)}`
+
+/** A criterion the study's type does not judge by. */
+const notACriterion = (analysis: AnalysisSettings, key: CriterionKey): LoadpathError => {
+  const keys = CRITERIA_KEYS[analysis.type]
+  const title = ANALYSIS_KIND[analysis.type].title.toLowerCase()
+  const owners = (Object.keys(CRITERIA_KEYS) as AnalysisType[]).filter((t) =>
+    CRITERIA_KEYS[t].includes(key),
+  )
+  const owner = owners[0]
+  return loadpathError(
+    "InvalidCommand",
+    `A ${title} study has no ${CRITERION_TEXT[key]}; its criteria are ${joinWords(keys, "and")}.`,
+    owner === undefined
+      ? `Set one of ${joinWords(keys, "or")} instead.`
+      : `Set one of ${joinWords(keys, "or")} instead, or change the study type first, e.g. ${commandText(typeFix(owner))}.`,
+    { path: [key] },
+  )
+}
+
+/** study.set's analysis and criteria applied to the study's settings, or why they cannot be. */
+export const setAnalysis = (
+  current: AnalysisSettings,
+  command: StudySet,
+): Result.Result<AnalysisChange, LoadpathError> => {
+  const change =
+    command.analysis === undefined
+      ? { analysis: current, changedTo: null, dropped: [] }
+      : changeType(current, command.analysis)
+  const allowed = CRITERIA_KEYS[change.analysis.type]
+  const patch: Partial<Record<CriterionKey, unknown>> = {}
+  for (const key of CRITERION_KEYS) {
+    if (command[key] === undefined) continue
+    if (!allowed.includes(key)) return Result.fail(notACriterion(change.analysis, key))
+    patch[key] = command[key]
+  }
+  return Result.succeed({
+    ...change,
+    // Every patched key is one of this type's criteria, checked above.
+    analysis: {
+      ...change.analysis,
+      criteria: { ...change.analysis.criteria, ...patch },
+    } as AnalysisSettings,
+  })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pre-solve
+
+const unavailableText = (analysis: AnalysisSettings) => {
+  const title = ANALYSIS_KIND[analysis.type].title.toLowerCase()
+  const back = typeFix("static")
+  return {
+    message: `This build cannot run a ${title} study yet.`,
+    fix: `Switch the study type back with ${commandText(back)}.`,
+    command: back,
+  }
+}
+
+/** The pre-solve problem for a type this build cannot solve; none for one it can. */
+export const analysisProblems = (analysis: AnalysisSettings): readonly Problem[] => {
+  if (ANALYSIS_KIND[analysis.type].available) return []
+  const { message, fix, command } = unavailableText(analysis)
+  return [{ code: "AnalysisNotAvailable", severity: "error", message, fix, command }]
+}
+
+/** The error for running a type this build cannot solve. */
+export const notAvailableError = (analysis: AnalysisSettings): LoadpathError => {
+  const { message, fix } = unavailableText(analysis)
+  return loadpathError("AnalysisNotAvailable", message, fix, { type: analysis.type })
+}
+
+/** What study.run answers for a type this build cannot solve; null when it can. */
+export const analysisUnavailable = (analysis: AnalysisSettings): LoadpathError | null =>
+  ANALYSIS_KIND[analysis.type].available ? null : notAvailableError(analysis)
+
+/** Whether the study's type needs at least one item of `kind` to run. */
+export const requiresItems = (analysis: AnalysisSettings, kind: ItemKind): boolean =>
+  ANALYSIS_KIND[analysis.type].items[kind] === "required"

@@ -1,0 +1,840 @@
+{
+  "format": "loadpath.study",
+  "version": 1,
+  "name": "Bracket static",
+  "geometry": {
+    "kind": "step",
+    "path": "bracket.step",
+    "sha256": "sha-5-2"
+  },
+  "selections": [
+    {
+      "name": "holes.mount",
+      "target": {
+        "selector": {
+          "query": {
+            "kind": "hole"
+          }
+        },
+        "status": "ok",
+        "members": [
+          {
+            "label": "hole1",
+            "faces": [
+              {
+                "id": "f9",
+                "fingerprint": "cylinder:51.84:35,14.1,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  14.100845248813018,
+                  2.5
+                ],
+                "radius": 3.3
+              },
+              {
+                "id": "f10",
+                "fingerprint": "cylinder:51.84:35,9.9,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  9.899154751186982,
+                  2.5
+                ],
+                "radius": 3.3
+              }
+            ]
+          },
+          {
+            "label": "hole2",
+            "faces": [
+              {
+                "id": "f11",
+                "fingerprint": "cylinder:51.84:35,30.1,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  30.10084524881302,
+                  2.5
+                ],
+                "radius": 3.3
+              },
+              {
+                "id": "f12",
+                "fingerprint": "cylinder:51.84:35,25.9,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  25.89915475118698,
+                  2.5
+                ],
+                "radius": 3.3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "faces.pick",
+      "target": {
+        "selector": {
+          "faces": [
+            "f3",
+            "f7"
+          ]
+        },
+        "status": "ok",
+        "members": [
+          {
+            "label": "f3",
+            "faces": [
+              {
+                "id": "f3",
+                "fingerprint": "plane:200:60,20,2.5",
+                "kind": "plane",
+                "area": 200,
+                "centroid": [
+                  60,
+                  20,
+                  2.5
+                ],
+                "normal": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "label": "f7",
+            "faces": [
+              {
+                "id": "f7",
+                "fingerprint": "plane:1800:5,20,27.5",
+                "kind": "plane",
+                "area": 1800,
+                "centroid": [
+                  5,
+                  20,
+                  27.5
+                ],
+                "normal": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "material": {
+    "cmd": "material.assign",
+    "material": "al-6061-t6"
+  },
+  "supports": [
+    {
+      "id": "support-1",
+      "command": {
+        "cmd": "support.add",
+        "kind": "fixed",
+        "target": "holes.mount[*]",
+        "name": "Bolt holes"
+      },
+      "target": {
+        "selector": "holes.mount[*]",
+        "status": "ok",
+        "members": [
+          {
+            "label": "hole1",
+            "faces": [
+              {
+                "id": "f9",
+                "fingerprint": "cylinder:51.84:35,14.1,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  14.100845248813018,
+                  2.5
+                ],
+                "radius": 3.3
+              },
+              {
+                "id": "f10",
+                "fingerprint": "cylinder:51.84:35,9.9,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  9.899154751186982,
+                  2.5
+                ],
+                "radius": 3.3
+              }
+            ]
+          },
+          {
+            "label": "hole2",
+            "faces": [
+              {
+                "id": "f11",
+                "fingerprint": "cylinder:51.84:35,30.1,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  30.10084524881302,
+                  2.5
+                ],
+                "radius": 3.3
+              },
+              {
+                "id": "f12",
+                "fingerprint": "cylinder:51.84:35,25.9,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  25.89915475118698,
+                  2.5
+                ],
+                "radius": 3.3
+              }
+            ]
+          }
+        ]
+      },
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude"
+      }
+    },
+    {
+      "id": "support-2",
+      "command": {
+        "cmd": "support.add",
+        "kind": "sliding",
+        "target": "f6"
+      },
+      "target": {
+        "selector": "f6",
+        "status": "ok",
+        "members": [
+          {
+            "label": "f6",
+            "faces": [
+              {
+                "id": "f6",
+                "fingerprint": "plane:2000:0,20,25",
+                "kind": "plane",
+                "area": 2000,
+                "centroid": [
+                  0,
+                  20,
+                  25
+                ],
+                "normal": [
+                  -1,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude"
+      }
+    },
+    {
+      "id": "support-3",
+      "command": {
+        "cmd": "support.add",
+        "kind": "pinned",
+        "target": "hole2"
+      },
+      "target": {
+        "selector": "hole2",
+        "status": "ok",
+        "members": [
+          {
+            "label": "hole2",
+            "faces": [
+              {
+                "id": "f11",
+                "fingerprint": "cylinder:51.84:35,30.1,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  30.10084524881302,
+                  2.5
+                ],
+                "radius": 3.3
+              },
+              {
+                "id": "f12",
+                "fingerprint": "cylinder:51.84:35,25.9,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  25.89915475118698,
+                  2.5
+                ],
+                "radius": 3.3
+              }
+            ]
+          }
+        ]
+      },
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude"
+      }
+    }
+  ],
+  "loads": [
+    {
+      "id": "load-1",
+      "command": {
+        "cmd": "load.add",
+        "kind": "force",
+        "target": "face.top",
+        "value": "500 N",
+        "direction": "-Z"
+      },
+      "target": {
+        "selector": "face.top",
+        "status": "ok",
+        "members": [
+          {
+            "label": "face.top",
+            "faces": [
+              {
+                "id": "f8",
+                "fingerprint": "plane:200:2.5,20,50",
+                "kind": "plane",
+                "area": 200,
+                "centroid": [
+                  2.5,
+                  20,
+                  50
+                ],
+                "normal": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude"
+      }
+    },
+    {
+      "id": "load-3",
+      "command": {
+        "cmd": "load.add",
+        "kind": "gravity",
+        "value": "1 g",
+        "direction": "-Z"
+      },
+      "target": null,
+      "suppressed": true,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude"
+      }
+    },
+    {
+      "id": "load-4",
+      "command": {
+        "cmd": "load.add",
+        "kind": "bearing",
+        "target": "hole1",
+        "value": "1 kN",
+        "direction": "+X"
+      },
+      "target": {
+        "selector": "hole1",
+        "status": "ok",
+        "members": [
+          {
+            "label": "hole1",
+            "faces": [
+              {
+                "id": "f9",
+                "fingerprint": "cylinder:51.84:35,14.1,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  14.100845248813018,
+                  2.5
+                ],
+                "radius": 3.3
+              },
+              {
+                "id": "f10",
+                "fingerprint": "cylinder:51.84:35,9.9,2.5",
+                "kind": "cylinder",
+                "area": 51.83627878423159,
+                "centroid": [
+                  35,
+                  9.899154751186982,
+                  2.5
+                ],
+                "radius": 3.3
+              }
+            ]
+          }
+        ]
+      },
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude"
+      }
+    },
+    {
+      "id": "load-5",
+      "command": {
+        "cmd": "load.add",
+        "kind": "remote",
+        "target": "face.+X",
+        "value": "5 kg",
+        "direction": [
+          0,
+          0,
+          -1
+        ],
+        "point": [
+          80,
+          20,
+          2.5
+        ],
+        "name": "Cable"
+      },
+      "target": {
+        "selector": "face.+X",
+        "status": "ok",
+        "members": [
+          {
+            "label": "face.+X",
+            "faces": [
+              {
+                "id": "f3",
+                "fingerprint": "plane:200:60,20,2.5",
+                "kind": "plane",
+                "area": 200,
+                "centroid": [
+                  60,
+                  20,
+                  2.5
+                ],
+                "normal": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "suppressed": false,
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude"
+      }
+    }
+  ],
+  "mesh": {
+    "size": "fine",
+    "refinements": [
+      {
+        "id": "refine-1",
+        "command": {
+          "cmd": "mesh.refine",
+          "target": "hole1",
+          "size": "0.5 mm"
+        },
+        "target": {
+          "selector": "hole1",
+          "status": "ok",
+          "members": [
+            {
+              "label": "hole1",
+              "faces": [
+                {
+                  "id": "f9",
+                  "fingerprint": "cylinder:51.84:35,14.1,2.5",
+                  "kind": "cylinder",
+                  "area": 51.83627878423159,
+                  "centroid": [
+                    35,
+                    14.100845248813018,
+                    2.5
+                  ],
+                  "radius": 3.3
+                },
+                {
+                  "id": "f10",
+                  "fingerprint": "cylinder:51.84:35,9.9,2.5",
+                  "kind": "cylinder",
+                  "area": 51.83627878423159,
+                  "centroid": [
+                    35,
+                    9.899154751186982,
+                    2.5
+                  ],
+                  "radius": 3.3
+                }
+              ]
+            }
+          ]
+        },
+        "suppressed": false,
+        "createdBy": {
+          "kind": "agent",
+          "name": "Claude"
+        }
+      },
+      {
+        "id": "refine-2",
+        "command": {
+          "cmd": "mesh.refine",
+          "around": {
+            "center": [
+              35,
+              12,
+              2
+            ],
+            "radius": "4 mm"
+          },
+          "size": "0.4 mm"
+        },
+        "target": null,
+        "suppressed": false,
+        "createdBy": {
+          "kind": "agent",
+          "name": "Claude"
+        }
+      }
+    ]
+  },
+  "criteria": {
+    "targetSafetyFactor": 2,
+    "maxDisplacement": "0.5 mm"
+  },
+  "counters": {
+    "support": 3,
+    "load": 5,
+    "refine": 2
+  },
+  "history": [
+    {
+      "id": "h-1",
+      "cmd": {
+        "cmd": "geometry.import",
+        "path": "bracket.step"
+      },
+      "author": {
+        "kind": "human",
+        "name": "Maya"
+      },
+      "at": "2026-12-02T12:00:00.000Z"
+    },
+    {
+      "id": "h-2",
+      "cmd": {
+        "cmd": "material.assign",
+        "material": "al-6061-t6"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Set material Aluminium 6061-T6"
+    },
+    {
+      "id": "h-3",
+      "cmd": {
+        "cmd": "selection.name",
+        "name": "holes.mount",
+        "target": {
+          "query": {
+            "kind": "hole"
+          }
+        }
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Named holes as \"holes.mount\""
+    },
+    {
+      "id": "h-4",
+      "cmd": {
+        "cmd": "selection.name",
+        "name": "faces.pick",
+        "target": {
+          "faces": [
+            "f3",
+            "f7"
+          ]
+        }
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Named faces.+X as \"faces.pick\""
+    },
+    {
+      "id": "h-5",
+      "cmd": {
+        "cmd": "support.add",
+        "kind": "fixed",
+        "target": "holes.mount[*]",
+        "name": "Bolt holes"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Bolt holes: fixed support on holes.mount[*] (hole1, hole2)"
+    },
+    {
+      "id": "h-6",
+      "cmd": {
+        "cmd": "support.add",
+        "kind": "sliding",
+        "target": "f6"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Roller/Slider-2: sliding support on the outer face of the wall"
+    },
+    {
+      "id": "h-7",
+      "cmd": {
+        "cmd": "load.add",
+        "kind": "force",
+        "target": "face.top",
+        "value": "500 N",
+        "direction": "-Z"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Force-1: force 500 N on face.top, −Z"
+    },
+    {
+      "id": "h-8",
+      "cmd": {
+        "cmd": "load.add",
+        "kind": "pressure",
+        "target": "faces.pick",
+        "value": "2 MPa"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Pressure-2: pressure 2 MPa on faces.pick (the +X end of the base, the inner face of the wall)"
+    },
+    {
+      "id": "h-9",
+      "cmd": {
+        "cmd": "load.add",
+        "kind": "gravity",
+        "value": "1 g",
+        "direction": "-Z"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Gravity-3: gravity 1 g, −Z"
+    },
+    {
+      "id": "h-10",
+      "cmd": {
+        "cmd": "load.add",
+        "kind": "bearing",
+        "target": "hole1",
+        "value": "1 kN",
+        "direction": "+X"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Bearing-4: bearing load 1 kN on hole1, +X"
+    },
+    {
+      "id": "h-11",
+      "cmd": {
+        "cmd": "load.add",
+        "kind": "remote",
+        "target": "face.+X",
+        "value": "5 kg",
+        "direction": [
+          0,
+          0,
+          -1
+        ],
+        "point": [
+          80,
+          20,
+          2.5
+        ],
+        "name": "Cable"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Cable: remote force 5 kg (49.03 N) on face.+X, (0, 0, −1), at (80, 20, 2.5) mm"
+    },
+    {
+      "id": "h-12",
+      "cmd": {
+        "cmd": "support.add",
+        "kind": "pinned",
+        "target": "hole2"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Fixed-3: pinned support on hole2"
+    },
+    {
+      "id": "h-13",
+      "cmd": {
+        "cmd": "mesh.set",
+        "size": "fine"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Changed mesh size: auto → fine"
+    },
+    {
+      "id": "h-14",
+      "cmd": {
+        "cmd": "mesh.refine",
+        "target": "hole1",
+        "size": "0.5 mm"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Mesh Control-1: mesh refinement 0.5 mm on hole1"
+    },
+    {
+      "id": "h-15",
+      "cmd": {
+        "cmd": "mesh.refine",
+        "around": {
+          "center": [
+            35,
+            12,
+            2
+          ],
+          "radius": "4 mm"
+        },
+        "size": "0.4 mm"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Added Mesh Control-2: mesh refinement 0.4 mm within 4 mm of (35, 12, 2)"
+    },
+    {
+      "id": "h-16",
+      "cmd": {
+        "cmd": "study.set",
+        "name": "Bracket static",
+        "targetSafetyFactor": 2,
+        "maxDisplacement": "0.5 mm"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Set name \"Bracket static\"; set target safety factor 2; set max displacement 0.5 mm"
+    },
+    {
+      "id": "h-17",
+      "cmd": {
+        "cmd": "item.suppress",
+        "id": "load-3",
+        "suppressed": true
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Suppressed Gravity-3"
+    },
+    {
+      "id": "h-18",
+      "cmd": {
+        "cmd": "item.remove",
+        "id": "load-2"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude"
+      },
+      "at": "2026-12-02T12:00:00.000Z",
+      "sentence": "Removed Pressure-2 (pressure 2 MPa on faces.pick (the +X end of the base, the inner face of the wall))"
+    }
+  ]
+}

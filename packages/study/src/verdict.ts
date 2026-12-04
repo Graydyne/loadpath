@@ -1,10 +1,13 @@
 import {
   type MaterialProperties,
+  type GoverningPoint,
+  type ResultSummary,
+  type SuggestedFix,
   type VerdictOutcome,
   formatFactor,
   formatNumber,
 } from "@loadpath/contracts"
-import type { Criteria } from "./model"
+import type { StaticCriteria } from "./model"
 
 /*
  * The verdict: which outcome the numbers give against the user's criteria, and the headline
@@ -14,8 +17,11 @@ import type { Criteria } from "./model"
  */
 
 export interface VerdictInput {
-  /** The study's pass/fail criteria, as set. */
-  readonly criteria: Criteria
+  /** The study's pass/fail criteria, as set (only the limit's value and text are read). */
+  readonly criteria: {
+    readonly targetSafetyFactor: StaticCriteria["targetSafetyFactor"]
+    readonly maxDisplacement: { readonly value: number; readonly text: string } | null
+  }
   /** Trusted minimum safety factor; null when there is none (no yield strength, all singular). */
   readonly minSf: number | null
   /** Largest displacement, mm. */
@@ -31,11 +37,17 @@ export interface Verdict {
   readonly pass: boolean | null
 }
 
+/** Why kept results are out of date when the study changed after them: the one wording. */
+export const STALE_CHANGED = "The study changed since this run."
+/** The same, while a new run of the changed study is going. */
+export const STALE_RUNNING = "Running the changed study. This result is from the last run."
+
 /** The verb that opens the headline, and what `pass` is, for each outcome. */
 export const VERDICT_WORD: { readonly [K in VerdictOutcome]: string | null } = {
   holds: "Holds",
   fails: "Fails",
   yields: "Yields",
+  buckles: "Buckles",
   unchecked: null,
   refused: null,
 }
@@ -43,12 +55,21 @@ export const VERDICT_PASS: { readonly [K in VerdictOutcome]: boolean | null } = 
   holds: true,
   fails: false,
   yields: false,
+  buckles: false,
   unchecked: null,
   refused: null,
 }
 
-interface Criterion {
+/** What a verdict is judged on. */
+export type CriterionId = "safetyFactor" | "displacement"
+
+/** One criterion's state, for the card's title: what it is and whether it passed. */
+export interface CriterionState {
+  readonly id: CriterionId
   readonly state: "pass" | "fail" | "unknown"
+}
+
+interface Criterion extends CriterionState {
   /** How far past its limit (>1 fails): sorts failures worst first. */
   readonly severity: number
   /** "safety factor 1.36 against a target of 2" */
@@ -61,7 +82,9 @@ const noSafetyFactor = ({ material, peakVonMises }: VerdictInput): string =>
     ? `Peak stress ${peakVonMises === null ? "not reported" : `${formatNumber(peakVonMises)} MPa`}; no safety factor because ${material.name} has no yield strength.`
     : "No trusted peak stress: every hot spot is a singularity."
 
-const criteriaOf = (input: VerdictInput): Criterion[] => {
+type CriteriaInput = Pick<VerdictInput, "criteria" | "minSf" | "displacement">
+
+const criteriaOf = (input: CriteriaInput): Criterion[] => {
   const { minSf, displacement } = input
   const target = input.criteria.targetSafetyFactor
   const maxDisplacement = input.criteria.maxDisplacement
@@ -69,8 +92,9 @@ const criteriaOf = (input: VerdictInput): Criterion[] => {
   if (target !== null) {
     out.push(
       minSf === null
-        ? { state: "unknown", severity: 0, text: "safety factor" }
+        ? { id: "safetyFactor", state: "unknown", severity: 0, text: "safety factor" }
         : {
+            id: "safetyFactor",
             state: minSf >= target ? "pass" : "fail",
             severity: target / minSf,
             text: `safety factor ${formatFactor(minSf)} against a target of ${formatNumber(target)}`,
@@ -79,6 +103,7 @@ const criteriaOf = (input: VerdictInput): Criterion[] => {
   } else if (minSf !== null && minSf < 1) {
     // No target, but stress above yield fails regardless.
     out.push({
+      id: "safetyFactor",
       state: "fail",
       severity: 1 / minSf,
       text: `safety factor ${formatFactor(minSf)}, below 1`,
@@ -87,6 +112,7 @@ const criteriaOf = (input: VerdictInput): Criterion[] => {
   if (maxDisplacement !== null) {
     const fails = displacement > maxDisplacement.value
     out.push({
+      id: "displacement",
       state: fails ? "fail" : "pass",
       severity: displacement / maxDisplacement.value,
       text: `displacement ${formatNumber(displacement, 3)} mm ${fails ? "against" : "within"} a ${maxDisplacement.text} limit`,
@@ -121,6 +147,54 @@ export const verdictOf = (input: VerdictInput): Verdict => {
   return { outcome, headline, pass: VERDICT_PASS[outcome] }
 }
 
+/** Every criterion that applies, failures first and worst first, then the rest in order. */
+export const verdictCriteria = (input: CriteriaInput): readonly CriterionState[] => {
+  const all = criteriaOf(input)
+  const failing = all.filter((c) => c.state === "fail").toSorted((a, b) => b.severity - a.severity)
+  return [...failing, ...all.filter((c) => c.state !== "fail")].map(({ id, state }) => ({
+    id,
+    state,
+  }))
+}
+
+/** "a", "a and b", "a, b and c". */
+const join = (xs: readonly string[]): string =>
+  xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`
+
+const CRITERION_NAME: { readonly [K in CriterionId]: string } = {
+  safetyFactor: "safety factor",
+  displacement: "displacement",
+}
+
+/**
+ * The card's title: the verb and the criteria it failed on, worst first, in one short line with
+ * no numbers and no colon ("Fails on displacement and safety factor"). The numbers follow it in a
+ * paragraph; the full sentence (`verdictOf().headline`) stays for agents and the report.
+ */
+export const verdictTitle = (
+  outcome: VerdictOutcome,
+  criteria: readonly CriterionState[],
+): string => {
+  const names = (state: CriterionState["state"]) =>
+    criteria.filter((c) => c.state === state).map((c) => CRITERION_NAME[c.id])
+  switch (outcome) {
+    case "fails":
+      return `Fails on ${join(names("fail"))}`
+    case "yields":
+      return "Yields under this load"
+    case "buckles":
+      return "Buckles under this load"
+    case "holds":
+      return "Holds"
+    case "unchecked":
+      return criteria.some((c) => c.state === "unknown")
+        ? "No safety factor"
+        : "No pass/fail criteria set"
+    case "refused":
+      return "No result"
+  }
+}
+
 const capitalised = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** A headline split so its verb can be styled: `word + rest` is the headline; `failed` colours it. */
@@ -137,3 +211,53 @@ export const splitHeadline = (outcome: VerdictOutcome, headline: string): Headli
     ? { word, rest: headline.slice(word.length), failed }
     : { word: null, rest: headline, failed }
 }
+
+type QualityBadge = ResultSummary["quality"]["badge"]
+type CheckStatus = ResultSummary["quality"]["checks"][number]["status"]
+
+/** The quality badge for a run's checks: red if any failed, amber if any warned, else green. */
+export const badgeOf = (checks: readonly { readonly status: CheckStatus }[]): QualityBadge =>
+  checks.some((c) => c.status === "fail")
+    ? "red"
+    : checks.some((c) => c.status === "warn")
+      ? "amber"
+      : "green"
+
+/** Where the part is weakest, as a solved verdict's one-sentence detail. */
+export const verdictDetail = (input: {
+  /** The trusted peak von Mises, MPa, at the governing point; null when every hot spot is singular. */
+  readonly weakest: { readonly vonMises: number; readonly point: GoverningPoint } | null
+  readonly displacement: number
+  readonly displacementRegion: string
+  readonly material: Pick<MaterialProperties, "yield">
+}): string =>
+  input.weakest === null
+    ? `Largest displacement ${formatNumber(input.displacement, 3)} mm at ${input.displacementRegion}.`
+    : `Weakest at ${input.weakest.point.region}: von Mises ${formatNumber(input.weakest.vonMises)} MPa${input.material.yield === null ? "" : ` against a yield strength of ${formatNumber(input.material.yield)} MPa`}.`
+
+/** What qualifies a solved verdict and is said nowhere else, and the command that acts on it. */
+export const verdictNotes = (input: {
+  readonly criteria: StaticCriteria
+  readonly material: Pick<MaterialProperties, "name" | "printed">
+}): { readonly notes: readonly string[]; readonly fix?: SuggestedFix } => {
+  const notes: string[] = []
+  if (input.material.printed)
+    notes.push(
+      `${input.material.name} is printed: it is weaker across its layers (often half as strong) than these properties assume, so this result is optimistic. Orient the print so loads run along the layers, or use a larger safety target.`,
+    )
+  const { targetSafetyFactor, maxDisplacement } = input.criteria
+  if (targetSafetyFactor !== null || maxDisplacement !== null) return { notes }
+  // The headline already says no criteria are set; the note only says what to do about it.
+  notes.push("Set a target safety factor to get a pass or fail.")
+  return { notes, fix: { cmd: "study.set", targetSafetyFactor: 2 } }
+}
+
+/** A run refused because its solution failed the equilibrium or mesh check. */
+export const QUALITY_REFUSAL = {
+  headline: "No result: the solution failed its quality checks.",
+  detail: "Numbers are withheld rather than shown wrong.",
+  notes: ["Try a different mesh size and run again; if it repeats, report it with the study file."],
+} as const
+
+/** A run refused because nothing stops the part moving; the solver's message is the detail. */
+export const NOT_HELD_HEADLINE = "No result: the part is not held."

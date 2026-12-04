@@ -6,15 +6,12 @@ import { parseDesktopBridge } from "../src/client/desktop-bridge"
 const fn = () => undefined
 const complete = {
   version: 1,
-  platform: "darwin",
-  server: { url: "ws://127.0.0.1:5123/", token: "t" },
+  bootstrap: { platform: "darwin", server: { url: "ws://127.0.0.1:5123/", token: "t" } },
   openStepDialog: fn,
   pathForFile: fn,
   setTheme: fn,
-  setBusy: fn,
-  runFinished: fn,
   fullScreen: { get: fn, onChange: fn },
-  agentAccess: { get: fn, set: fn, setPaused: fn, onChange: fn },
+  agentAccess: { get: fn, set: fn, onChange: fn },
 }
 
 describe("parseDesktopBridge", () => {
@@ -22,7 +19,7 @@ describe("parseDesktopBridge", () => {
     expect(parseDesktopBridge(complete)).not.toBeNull()
   })
 
-  it.each(["setTheme", "setBusy", "runFinished"])("rejects a bridge without %s", (key) => {
+  it.each(["setTheme"])("rejects a bridge without %s", (key) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined)
     expect(parseDesktopBridge({ ...complete, [key]: undefined })).toBeNull()
   })

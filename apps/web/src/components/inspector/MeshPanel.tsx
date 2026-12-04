@@ -1,13 +1,11 @@
-import { Plus } from "lucide-react"
-import { formatCount, formatNumber } from "../../lib/format"
 import { useState } from "react"
-import type { MeshPreset } from "@loadpath/contracts"
+import { formatCount, formatNumber, type MeshPreset } from "@loadpath/contracts"
 import { parseField } from "../../lib/quantity"
 import { refinementsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { exec } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
-import { MeshControlIcon, MeshIcon } from "../icons"
+import { Icon } from "../icon"
 import { UnitInput } from "@/components/common/UnitInput"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -74,9 +72,9 @@ export function MeshPanel({ snap }: { snap: StudySnapshot }) {
   const ok = () => exec({ cmd: "mesh.set", size }, { quiet: true })
   return (
     <PropertiesPanel
-      icon={MeshIcon}
+      icon="mesh"
       title="Mesh"
-      subtitle="Second-order tetrahedra. Auto gives a trustworthy result for most parts."
+      about="Second-order tetrahedra. Auto gives a trustworthy result for most parts."
       okDisabled={advanced && !!custom && !customParsed?.ok}
       okReason="Fix the element size."
       onOk={ok}
@@ -149,9 +147,9 @@ export function MeshPanel({ snap }: { snap: StudySnapshot }) {
         {refinements.length > 0 ? (
           <ItemGroup className="gap-1">
             {refinements.map((r) => (
-              <Item key={r.id} variant="outline" size="xs">
+              <Item key={r.id} size="xs" className="px-0">
                 <ItemMedia>
-                  <MeshControlIcon size={15} className="text-icon" />
+                  <Icon name="mesh-control" size="md" className="text-icon" />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{r.label}</ItemTitle>
@@ -169,9 +167,9 @@ export function MeshPanel({ snap }: { snap: StudySnapshot }) {
           size="sm"
           variant="outline"
           className="self-start"
-          onClick={() => openEditor({ kind: "refine" })}
+          onClick={() => openEditor({ kind: "refine", target: { new: "refine" } })}
         >
-          <Plus data-icon="inline-start" /> Add mesh control
+          <Icon name="plus" size="sm" data-icon="inline-start" /> Add mesh control
         </Button>
       </Section>
     </PropertiesPanel>

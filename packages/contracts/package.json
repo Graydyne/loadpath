@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./desktop": "./src/desktop.ts",
+    "./desktop-channels": "./src/desktop-channels.ts"
   },
   "scripts": {
     "build": "tsc -p . --noEmit",
@@ -13,5 +15,7 @@
   },
   "dependencies": {
     "effect": "4.1.7"
-  }
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

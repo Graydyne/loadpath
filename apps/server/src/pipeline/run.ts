@@ -1,9 +1,10 @@
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import {
+  type AnalysisOf,
   type LoadpathError,
   type RUN_STAGES,
-  type ResultSummary,
+  type StaticSummary,
   loadpathError,
 } from "@loadpath/contracts"
 import {
@@ -13,7 +14,9 @@ import {
   mesh as meshStep,
 } from "@loadpath/mesher-gmsh"
 import { type SolverError, solveLinearStatic } from "@loadpath/solver-calculix"
-import { Effect, Result } from "effect"
+import { NOT_HELD_HEADLINE } from "@loadpath/study"
+import type { ToolServices } from "@loadpath/tools"
+import { Effect, type Layer, Result } from "effect"
 import { type Extremes, resultExtremes, spanOver, surfaceNodes } from "./extremes.ts"
 import { type Skin, buildSkin, displacementMagnitude, safetyFactorField } from "./fields.ts"
 import { type MeshPlan, type ReadyStudy, boundaryFaces, meshPlan, solveRequest } from "./request.ts"
@@ -25,16 +28,17 @@ import {
   assessSpots,
   featureAnchors,
   findHotSpots,
+  nodeDensity,
   planCheck,
   trustedMask,
   withoutWeakest,
 } from "./singularity.ts"
-import { type Solved, buildSummary, refusedSummary } from "./summary.ts"
+import { type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 
 /*
- * The results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) → solve →
- * quality → summary.
- * `runAnalysis` is the only entry point; it never returns numbers without their quality block.
+ * The static results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) →
+ * solve → quality → summary. `runStatic` is PIPELINES.static (kinds.ts); `runAnalysis` there is
+ * the only entry point, and it never returns numbers without their quality block.
  */
 
 export type RunStage = (typeof RUN_STAGES)[number]
@@ -45,9 +49,12 @@ export interface AnalysisInput {
   readonly stepPath: string
   /** Scratch directory for this run (created if missing). */
   readonly workDir: string
-  readonly onProgress: (stage: RunStage, pct: number) => void
+  /** The stage and how far into it, 0 to 1: a fraction of that stage, never of the whole run. */
+  readonly onProgress: (stage: RunStage, withinStage: number) => void
   /** Aborted by study.cancel: interrupts the mesher and solver, which kill their child processes. */
   readonly signal: AbortSignal
+  /** The native tools and the process spawner the mesher and solver run with. */
+  readonly tools: Layer.Layer<ToolServices>
 }
 
 /** Everything a solved study offers besides its summary: fields for display, probes and renders. */
@@ -68,7 +75,8 @@ export interface Solution {
 export interface Analysis {
   /** The study as solved, with the geometry and material the run used. */
   readonly ready: ReadyStudy
-  readonly summary: ResultSummary
+  /** Only the static pipeline produces an Analysis yet; wave 3 widens it per type. */
+  readonly summary: StaticSummary
   /** Null when the summary is refused before any numbers exist (e.g. rigid-body motion). */
   readonly solution: Solution | null
 }
@@ -77,11 +85,14 @@ const fromAdapter = (e: MesherError | SolverError): LoadpathError =>
   loadpathError(e.code, e.message, e.fix, e.details === undefined ? undefined : { log: e.details })
 
 const run = async <A, E extends MesherError | SolverError>(
-  effect: Effect.Effect<A, E>,
-  signal: AbortSignal,
-): Promise<Result.Result<A, E>> => Effect.runPromise(Effect.result(effect), { signal })
+  effect: Effect.Effect<A, E, ToolServices>,
+  input: AnalysisInput,
+): Promise<Result.Result<A, E>> =>
+  Effect.runPromise(Effect.result(effect).pipe(Effect.provide(input.tools)), {
+    signal: input.signal,
+  })
 
-type Step<A> = Result.Result<A, LoadpathError> | { readonly refused: ResultSummary }
+type Step<A> = Result.Result<A, LoadpathError> | { readonly refused: StaticSummary }
 
 interface Meshed {
   readonly mesh: VolumeMesh
@@ -104,13 +115,14 @@ const meshOn = async (
       refinements: plan.refinements,
       order: 2,
     }),
-    input.signal,
+    input,
   )
-  return Result.isFailure(meshed) ? Result.fail(fromAdapter(meshed.failure)) : meshed
+  return Result.mapError(meshed, fromAdapter)
 }
 
 const solveMeshed = async (
   input: AnalysisInput,
+  analysis: AnalysisOf<"static">,
   plan: MeshPlan,
   meshed: Meshed,
   dir: string,
@@ -119,13 +131,13 @@ const solveMeshed = async (
   const mapped = solveRequest(input.ready, meshed.mesh, dir)
   if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
   input.onProgress(...progress)
-  const solved = await run(solveLinearStatic(mapped.success.request), input.signal)
+  const solved = await run(solveLinearStatic(mapped.success.request), input)
   if (Result.isFailure(solved)) {
     const error = solved.failure
     if (error.code === "RigidBodyMotion") {
       return {
         refused: refusedSummary(
-          "No result: the part is not held.",
+          NOT_HELD_HEADLINE,
           error.message,
           [error.fix],
           [{ id: "rigidBody", status: "fail", message: `${error.message} ${error.fix}` }],
@@ -135,7 +147,7 @@ const solveMeshed = async (
             elements: meshed.quality.elements,
             size: plan.globalSize,
           },
-          input.ready.study.criteria.targetSafetyFactor,
+          judgedBy(analysis.criteria, input.ready.material.properties),
         ),
       }
     }
@@ -152,6 +164,7 @@ const solveMeshed = async (
 
 const solveOn = async (
   input: AnalysisInput,
+  analysis: AnalysisOf<"static">,
   plan: MeshPlan,
   dir: string,
   progress: { meshing: [RunStage, number]; solving: [RunStage, number] },
@@ -159,7 +172,7 @@ const solveOn = async (
   const meshed = await meshOn(input, plan, dir, progress.meshing)
   return Result.isFailure(meshed)
     ? Result.fail(meshed.failure)
-    : solveMeshed(input, plan, meshed.success, dir, progress.solving)
+    : solveMeshed(input, analysis, plan, meshed.success, dir, progress.solving)
 }
 
 /**
@@ -176,7 +189,7 @@ const meshCheck = async (
 ): Promise<Result.Result<{ check: CheckPlan; meshed: Meshed | null }, LoadpathError>> => {
   let check = initial
   while (check.checked.length > 0) {
-    const meshed = await meshOn(input, check.plan, dir, ["checking-singularities", 55])
+    const meshed = await meshOn(input, check.plan, dir, ["checking-singularities", 0.1])
     if (Result.isFailure(meshed)) return Result.fail(meshed.failure)
     if (meshed.success.quality.nodes <= RESOLVE_NODE_FACTOR * firstNodes)
       return Result.succeed({ check, meshed: meshed.success })
@@ -185,19 +198,20 @@ const meshCheck = async (
   return Result.succeed({ check, meshed: null })
 }
 
-export const runAnalysis = async (
+export const runStatic = async (
   input: AnalysisInput,
+  analysis: AnalysisOf<"static">,
 ): Promise<Result.Result<Analysis, LoadpathError>> => {
   const plan = meshPlan(input.ready)
-  const first = await solveOn(input, plan, join(input.workDir, "pass1"), {
+  const first = await solveOn(input, analysis, plan, join(input.workDir, "pass1"), {
     meshing: ["meshing", 0],
-    solving: ["solving", 20],
+    solving: ["solving", 0],
   })
   if ("refused" in first)
     return Result.succeed({ ready: input.ready, summary: first.refused, solution: null })
   if (Result.isFailure(first)) return Result.fail(first.failure)
 
-  input.onProgress("checking-singularities", 50)
+  input.onProgress("checking-singularities", 0)
   const boundary = boundaryFaces(input.ready.study)
   const anchors = featureAnchors(first.success.mesh, input.ready.geometry, boundary)
   const spots = findHotSpots(
@@ -212,13 +226,17 @@ export const runAnalysis = async (
   let unchecked: readonly HotSpot[] = []
   let trustedPeakBefore: number | null = null
   if (spots.length > 0) {
-    const volume = input.ready.geometry.index.bodies.reduce((sum, b) => sum + b.volume, 0)
     const firstNodes = first.success.quality.nodes
     const dir = join(input.workDir, "pass2")
     const planned = await meshCheck(
       input,
       plan,
-      planCheck(plan, spots, { nodes: firstNodes, volume }, input.ready.geometry),
+      planCheck(
+        plan,
+        spots,
+        { nodes: firstNodes, density: nodeDensity(first.success.mesh) },
+        input.ready.geometry,
+      ),
       firstNodes,
       dir,
     )
@@ -226,9 +244,9 @@ export const runAnalysis = async (
     const { check, meshed } = planned.success
     unchecked = check.unchecked
     if (meshed !== null) {
-      const second = await solveMeshed(input, check.plan, meshed, dir, [
+      const second = await solveMeshed(input, analysis, check.plan, meshed, dir, [
         "checking-singularities",
-        70,
+        0.5,
       ])
       if ("refused" in second)
         return Result.succeed({ ready: input.ready, summary: second.refused, solution: null })
@@ -251,7 +269,7 @@ export const runAnalysis = async (
     }
   }
 
-  input.onProgress("post", 95)
+  input.onProgress("post", 0)
   const trusted = trustedMask(
     final.mesh,
     assessments,
@@ -273,6 +291,7 @@ export const runAnalysis = async (
   })
   const summary = buildSummary({
     ready: input.ready,
+    criteria: analysis.criteria,
     solved: final,
     assessments,
     unchecked,

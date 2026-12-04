@@ -1,6 +1,8 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import {
+  QUERY_KINDS,
+  commandSpec,
   type Command,
   type LoadpathError,
   commandCatalog,
@@ -52,9 +54,9 @@ describe("decodeCommand: valid commands", () => {
 
   it("rejects geometry.query with both target and query, naming the fix", () => {
     const e = err({ cmd: "geometry.query", target: "hole1", query: { kind: "hole" } })
-    expect(e.code).toBe("InvalidCommand")
+    expect(e._tag).toBe("InvalidCommand")
     expect(e.message).toContain('give "target" or "query", not both')
-    expect(e.fix).toContain('"query": {"kind": "hole"}')
+    expect(e.fix).toContain('"query":{"kind":"hole"}')
   })
 
   it("shows the common uses of every command in its catalog examples", () => {
@@ -91,9 +93,9 @@ describe("decodeCommand: valid commands", () => {
   })
 
   it("parses name selectors with member suffixes", () => {
-    expect(pick("holes.mount[*]")).toEqual({ name: "holes.mount", member: "all" })
-    expect(pick("holes.mount[2]")).toEqual({ name: "holes.mount", member: 2 })
-    expect(pick("face.+X")).toEqual({ name: "face.+X", member: null })
+    expect(pick("holes.mount[*]")).toEqual({ by: "name", name: "holes.mount", member: "all" })
+    expect(pick("holes.mount[2]")).toEqual({ by: "name", name: "holes.mount", member: 2 })
+    expect(pick("face.+X")).toEqual({ by: "name", name: "face.+X", member: null })
   })
 
   it("separates mutating from read commands", () => {
@@ -111,7 +113,7 @@ describe("decodeCommand: errors name the field and show a valid example", () => 
 
   it("suggests the closest command name", () => {
     const e = err({ cmd: "load.ad" })
-    expect(e.code).toBe("UnknownCommand")
+    expect(e._tag).toBe("UnknownCommand")
     expect(e.message).toBe('"load.ad" is not a Loadpath command; did you mean "load.add"?')
   })
 
@@ -123,7 +125,7 @@ describe("decodeCommand: errors name the field and show a valid example", () => 
       value: "5 mm",
       direction: "-Z",
     })
-    expect(e.code).toBe("InvalidCommand")
+    expect(e._tag).toBe("InvalidCommand")
     expect(e.message).toBe(
       'Invalid load.add command: field "value": "5 mm" is a length, but a force or a mass is expected here.',
     )
@@ -248,6 +250,19 @@ describe("query kind aliases", () => {
     expect(e.message).toContain('"hole", "boss", "face", "plane"')
     expect(e.message).not.toContain('"planar"')
   })
+
+  it("lists only the ten canonical kinds in the JSON Schema agents read", () => {
+    const enums: unknown[] = []
+    const walk = (o: unknown): void => {
+      if (typeof o !== "object" || o === null) return
+      const node = o as Record<string, unknown>
+      if (Array.isArray(node["enum"]) && node["enum"].includes("bspline")) enums.push(node["enum"])
+      for (const v of Object.values(node)) walk(v)
+    }
+    walk(commandSpec("geometry.query").jsonSchema)
+    expect(enums.length).toBeGreaterThan(0)
+    for (const e of enums) expect(e).toEqual([...QUERY_KINDS])
+  })
 })
 
 describe("study.new and selection.remove", () => {
@@ -264,15 +279,16 @@ describe("study.new and selection.remove", () => {
 describe("names selector", () => {
   it("takes several names, each parsed like a name selector", () => {
     expect(pick({ names: ["hole1", "holes.mount[0]"] } as unknown as string)).toEqual({
+      by: "names",
       names: [
-        { name: "hole1", member: null },
-        { name: "holes.mount", member: 0 },
+        { by: "name", name: "hole1", member: null },
+        { by: "name", name: "holes.mount", member: 0 },
       ],
     })
   })
 
   it("rejects an empty list and a bad name with the path", () => {
-    expect(err({ cmd: "support.add", kind: "fixed", target: { names: [] } }).code).toBe(
+    expect(err({ cmd: "support.add", kind: "fixed", target: { names: [] } })._tag).toBe(
       "InvalidCommand",
     )
     expect(
@@ -298,7 +314,7 @@ describe("history moves and agents.pause", () => {
     expect(ok({ cmd: "history.undo", steps: 3 })).toEqual({ cmd: "history.undo", steps: 3 })
     expect(ok({ cmd: "history.redo", to: "h-4" })).toEqual({ cmd: "history.redo", to: "h-4" })
     expect(err({ cmd: "history.undo", steps: 2, to: "h-4" }).message).toMatch(/not both/)
-    expect(err({ cmd: "history.undo", steps: 0 }).code).toBe("InvalidCommand")
+    expect(err({ cmd: "history.undo", steps: 0 })._tag).toBe("InvalidCommand")
     expect(err({ cmd: "history.undo", to: "4" }).message).toMatch(/h-3/)
   })
 

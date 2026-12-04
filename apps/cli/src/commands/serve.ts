@@ -1,29 +1,52 @@
-import { resolve } from "node:path"
-import { DEFAULT_SWEEP_LIMIT, createSession, startServer } from "@loadpath/server"
+import type { Host } from "@loadpath/tools"
+import { join, resolve } from "node:path"
+import {
+  DEFAULT_SWEEP_LIMIT,
+  cliTokenDir,
+  newToken,
+  removeAgentToken,
+  startServer,
+  writeAgentToken,
+} from "@loadpath/server"
+import { loadpathError } from "@loadpath/contracts"
 import { Result } from "effect"
-import { EXIT, cliError, output, parse, positiveInt, report } from "../cli.ts"
+import {
+  EXIT,
+  defaultAuthor,
+  output,
+  parse,
+  positiveInt,
+  report,
+  toolFailure,
+  usage,
+} from "../cli.ts"
+import { hostedSession } from "../study.ts"
 
-export const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--token <secret>] [--sweep-limit ${DEFAULT_SWEEP_LIMIT}]
+export const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}]
 
-Serve one Loadpath session to the web app and to \`loadpath mcp --connect\`: WebSocket JSON-RPC at
-ws://127.0.0.1:<port>/ and binary blobs over HTTP, on this computer only. Relative paths in
-commands resolve against --workdir. The token can also come from LOADPATH_TOKEN; when set,
-every client must send it. --sweep-limit caps how many runs one study.sweep may start.
+Serve one Loadpath session to the web app and to \`loadpath mcp\`: WebSocket JSON-RPC at
+ws://127.0.0.1:<port>/ and binary blobs over HTTP, on this computer only. Every client must send
+the token made for this launch; it is written to ~/.loadpath/agent-token-<port> (or under
+$LOADPATH_HOME), readable only by you, where \`loadpath mcp\` finds it. Relative paths
+in commands resolve against --workdir. --sweep-limit caps how many runs one study.sweep may
+start. Agents may write files only in --workdir and each --allow folder (they may read any file).
+Unsaved changes are copied to ~/.loadpath/recovery; the app offers to restore them next time.
 Stop with Ctrl-C.`
 
-export const serve = async (argv: readonly string[]): Promise<number> => {
+export const serve = async (argv: readonly string[], host: Host): Promise<number> => {
   const args = parse(
     argv,
     {
       port: { type: "string" },
       workdir: { type: "string" },
-      token: { type: "string" },
+      allow: { type: "string", multiple: true },
       "sweep-limit": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     "serve",
   )
-  const out = output(false)
+  // serve prints no JSON document: progress and errors go to stderr as text.
+  const out = output("human")
   if (Result.isFailure(args)) return report(out, args.failure)
   const { values } = args.success
   if (values.help === true) {
@@ -34,41 +57,58 @@ export const serve = async (argv: readonly string[]): Promise<number> => {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     return report(
       out,
-      cliError("usage", `--port must be 0..65535, got "${values.port}".`, "Example: --port 7878"),
+      usage(`--port must be 0..65535, got "${values.port}".`, "Example: --port 7878"),
     )
   }
   const sweepLimit = positiveInt(values["sweep-limit"], "--sweep-limit", DEFAULT_SWEEP_LIMIT)
   if (Result.isFailure(sweepLimit)) return report(out, sweepLimit.failure)
   const workDir = resolve(values.workdir ?? process.cwd())
-  const token = values.token ?? process.env["LOADPATH_TOKEN"]
-  const session = createSession({ workDir, sweepLimit: sweepLimit.success })
+  const token = newToken()
+  const tokenDir = cliTokenDir()
+  const session = hostedSession(host, defaultAuthor(undefined), {
+    workDir,
+    sweepLimit: sweepLimit.success,
+    allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),
+    recoveryDir: join(tokenDir, "recovery"),
+  })
   let server: Awaited<ReturnType<typeof startServer>>
   try {
-    server = await startServer({
-      session,
-      port,
-      ...(token === undefined || token === "" ? {} : { token }),
-    })
+    server = await startServer({ session, port, token })
   } catch (error) {
     return report(
       out,
-      cliError(
-        "failed",
-        `Could not listen on port ${port}: ${error instanceof Error ? error.message : String(error)}.`,
-        "Another Loadpath (or another program) may be using it. Stop it, or pick another port with --port.",
-        "after-fix",
+      toolFailure(
+        loadpathError(
+          "PortInUse",
+          `Could not listen on port ${port}: ${error instanceof Error ? error.message : String(error)}.`,
+          "Another Loadpath (or another program) may be using it. Stop it, or pick another port with --port.",
+        ),
+      ),
+    )
+  }
+  let tokenFile: string
+  try {
+    tokenFile = await writeAgentToken(tokenDir, { port: server.port, token })
+  } catch (error) {
+    await server.close()
+    return report(
+      out,
+      toolFailure(
+        loadpathError(
+          "WriteFailed",
+          `Could not write the token file in ${tokenDir}: ${error instanceof Error ? error.message : String(error)}.`,
+          "Make the folder writable, or point LOADPATH_HOME at one that is.",
+        ),
       ),
     )
   }
   out.note(
-    `loadpath serve: ${server.url} (study folder ${workDir}). Agents connect with \`loadpath mcp --connect 127.0.0.1:${server.port}\`.`,
+    `loadpath serve: ${server.url} (study folder ${workDir}). Agents connect with \`loadpath mcp --connect 127.0.0.1:${server.port}\`, which reads the token from ${tokenFile}. The web app connects with ?server=${encodeURIComponent(server.url)}&token=<the token in that file>.`,
   )
-  await new Promise<void>((done) => {
-    const stop = () => {
-      void server.close().then(done)
-    }
-    process.once("SIGINT", stop)
-    process.once("SIGTERM", stop)
-  })
+  await host.stopped
+  // Unsaved changes stay in the recovery folder; the app offers them when it next connects.
+  await session.recovery.flush()
+  await removeAgentToken(tokenDir, server.port, token)
+  await server.close()
   return EXIT.ok
 }

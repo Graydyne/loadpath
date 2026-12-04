@@ -1,9 +1,8 @@
-import { ChevronsLeftRight } from "lucide-react"
+import { Icon } from "../icon"
 import { useId, useRef, useState, type PointerEvent } from "react"
+import { FieldRow } from "./FieldRow"
 import { RowContextMenu } from "@/components/common/menus"
-import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import {
   InputGroup,
   InputGroupAddon,
@@ -34,8 +33,8 @@ const mods = (e: { shiftKey: boolean; altKey: boolean }): ScrubMods => ({
 /**
  * shadcn Field + InputGroup that takes a value with its unit ("500 N", "1 kN", "50 psi"), as one
  * row: label left, field right. Parses at the boundary on every keystroke; shows the
- * internal-unit value while valid and, after the first blur or Enter, an inline error with a
- * one-click fix.
+ * internal-unit value while valid and, after the first blur or Enter, an error on the line the row
+ * keeps for it, with a one-click fix in the field.
  *
  * Scrubbing: drag the handle (pointer lock, so the screen edge never stops it) or press ↑/↓;
  * Shift ×10, Alt ×0.1; Esc returns to the value at focus. It only edits the properties panel's
@@ -89,7 +88,7 @@ export function UnitInput({
           onPointerUp={onScrubUp}
           onPointerCancel={onScrubUp}
         >
-          <ChevronsLeftRight className="size-3" />
+          <Icon name="chevrons-left-right" size="xs" />
         </span>
       </InputGroupAddon>
       <InputGroupInput
@@ -129,26 +128,31 @@ export function UnitInput({
         <InputGroupAddon align="inline-end">
           <InputGroupText className="num text-xs">= {internal}</InputGroupText>
         </InputGroupAddon>
+      ) : showError && !parsed.ok && parsed.suggestion !== null ? (
+        // The one-click fix sits in the field, so the error line stays one short line.
+        <InputGroupAddon align="inline-end">
+          <Button
+            variant="link"
+            size="xs"
+            className="num h-auto px-0"
+            onClick={() => onChange(parsed.suggestion ?? value)}
+          >
+            Use {parsed.suggestion}
+          </Button>
+        </InputGroupAddon>
       ) : null}
     </InputGroup>
   )
 
   return (
-    <Field
-      data-invalid={showError || undefined}
-      className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1"
+    <FieldRow
+      label={label}
+      htmlFor={id}
+      help={help}
+      invalid={showError}
+      // One line for people; the agent's error, with every unit, stays in parsed.error.
+      error={showError && !parsed.ok ? parsed.say : null}
     >
-      {help ? (
-        <Tip label={label} detail={help}>
-          <FieldLabel htmlFor={id} className="truncate text-xs font-normal text-dim">
-            {label}
-          </FieldLabel>
-        </Tip>
-      ) : (
-        <FieldLabel htmlFor={id} className="truncate text-xs font-normal text-dim">
-          {label}
-        </FieldLabel>
-      )}
       {defaultValue === undefined ? (
         field
       ) : (
@@ -156,6 +160,7 @@ export function UnitInput({
           items={[
             {
               label: `Reset to default (${defaultValue})`,
+              icon: "rotate-ccw",
               onSelect: () => onChange(defaultValue),
               disabled: value === defaultValue,
             },
@@ -164,22 +169,6 @@ export function UnitInput({
           <div>{field}</div>
         </RowContextMenu>
       )}
-      {showError && !parsed.ok ? (
-        // One line for people; the agent's error, with every unit, stays in parsed.error.
-        <FieldError className="col-start-2 flex flex-wrap items-baseline gap-x-1.5 text-xs">
-          {parsed.say}
-          {parsed.suggestion !== null ? (
-            <Button
-              variant="link"
-              size="xs"
-              className="h-auto px-0"
-              onClick={() => onChange(parsed.suggestion ?? value)}
-            >
-              Use {parsed.suggestion}
-            </Button>
-          ) : null}
-        </FieldError>
-      ) : null}
-    </Field>
+    </FieldRow>
   )
 }

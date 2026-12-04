@@ -1,170 +1,45 @@
+import { ReportPending } from "../../components/report/ReportPending"
+import { ReportDocument, ReportToolbar } from "../../components/report/ReportPage"
 import {
-  ReportDocument,
-  ReportToolbar,
-  type ReportToolbarProps,
-} from "../../components/report/ReportPage"
+  ExportReportMenuView,
+  type ExportReportMenuViewProps,
+} from "../../components/report/ExportReportMenu"
+import type { ExportState } from "../../lib/report-export"
 import type { GalleryEntry } from "../types"
+import { formatNumber, type Author, type StudySnapshot } from "@loadpath/contracts"
+import { NOT_HELD_HEADLINE, STALE_CHANGED } from "@loadpath/study"
 import {
-  type Author,
-  type ResultSummary,
-  type StudySnapshot,
-  StudySnapshotSchema,
-} from "@loadpath/contracts"
-import { Schema } from "effect"
+  CLAUDE,
+  EQUILIBRIUM_FAIL,
+  MAYA,
+  SPOTS,
+  checksWith,
+  convergenceWarn,
+  criteriaOf,
+  reactionsFixture,
+  modalFixture,
+  refusedFixture,
+  thermalFixture,
+  singularityWarn,
+  snapshotFixture,
+  summaryFixture,
+  type Check,
+  type SnapshotFixtureInput,
+  type SummaryFixtureInput,
+} from "../fixtures"
 
 /*
- * Report states for the /states gallery (entries below) and test/report-page.test.ts and the report tests: one solved L-bracket study, varied
- * one fact at a time (verdict outcome, quality, staleness, table sizes).
+ * Report states for the /states gallery (entries below) and test/report-page.test.ts: one solved
+ * L-bracket study, varied one fact at a time (verdict outcome, quality, staleness, table sizes).
+ * Summaries come from gallery/fixtures, worded through study's verdict as the server words them.
  */
 
-const MAYA: Author = { kind: "human", name: "Maya Chen" }
-const CLAUDE: Author = { kind: "agent", name: "Claude" }
 const CODEX: Author = { kind: "agent", name: "Codex" }
 
-type Summary = ResultSummary
-type Check = Summary["quality"]["checks"][number]
-type Snapshot = StudySnapshot
-type Item = (typeof StudySnapshotSchema.Encoded)["items"][number]
-type HistoryRow = Snapshot["history"][number]
+type HistoryRow = StudySnapshot["history"][number]
+type Sentence = readonly [Author, string, HistoryRow["cmd"]]
 
-const PASS_CHECKS: readonly Check[] = [
-  {
-    id: "rigidBody",
-    status: "pass",
-    message: "The supports hold the part: no free rigid-body motion.",
-  },
-  {
-    id: "equilibrium",
-    status: "pass",
-    message: "Reactions balance the applied loads within 0.0001% (limit 0.1%).",
-    value: 0.0001,
-  },
-  {
-    id: "mesh",
-    status: "pass",
-    message: "26001 elements, 0.0001% poorly shaped (limit 1%), minimum quality 0.31.",
-    value: 0.0001,
-  },
-  { id: "singularity", status: "pass", message: "No stress singularities found." },
-  {
-    id: "convergence",
-    status: "pass",
-    message:
-      "Converged: the trusted peak stress changed 1.2% when the mesh around the hot spots was halved (limit 5%).",
-    value: 1.2,
-  },
-  { id: "solver", status: "pass", message: "CalculiX finished without warnings." },
-]
-
-const SPOTS: Summary["singularities"] = [
-  {
-    at: [30, 34, 8],
-    region: "the edge of hole2 on the underside of the base",
-    growthPct: 38.4,
-    why: "A sharp inside corner has no finite peak stress; the real value depends on the corner radius.",
-    advice: "Add a fillet of at least 2 mm radius to the corner and run again.",
-  },
-  {
-    at: [4, 20, 8],
-    region: "the inside corner between the base and the upright",
-    growthPct: 21.7,
-    why: "A perfectly rigid support concentrates stress at its edge that a real fastener would not.",
-    advice:
-      "Model the fastener with a pinned support, or read the stress a short distance from the edge.",
-  },
-]
-
-/** `n` fixtures sharing the 500 N load unevenly; the components balance the applied load. */
-const reactions = (n: number): Summary["reactions"] => {
-  // Paired offsets (+d, −d) cancel, so the sums stay 0, 0, 500 (an odd count leaves one at 0).
-  const offset = (i: number, d: number) =>
-    i === n - 1 && n % 2 === 1 ? 0 : (i % 2 === 0 ? d : -d) * (1 + Math.floor(i / 2) * 0.3)
-  return Array.from({ length: n }, (_, i) => {
-    const fz = 500 / n + offset(i, 4.2)
-    const fx = i === 0 && n === 1 ? 3e-9 : offset(i, 1.37)
-    const fy = offset(i, -0.6)
-    return {
-      itemId: `support-${i + 1}`,
-      name: `Fixed-${i + 1}`,
-      force: [fx, fy, fz] as const,
-      magnitude: Math.hypot(fx, fy, fz),
-    }
-  })
-}
-
-const baseSummary: Summary = {
-  status: "ok",
-  verdict: {
-    outcome: "holds",
-    headline:
-      "Holds: safety factor 5.41 against a target of 2, and displacement 0.119 mm within a 0.5 mm limit.",
-    detail: "Weakest at the inside face of hole3: von Mises 51.0 MPa against yield 276 MPa.",
-    pass: true,
-    notes: [],
-  },
-  quality: { badge: "green", checks: PASS_CHECKS },
-  peaks: {
-    vonMises: {
-      value: 51.0312,
-      unit: "MPa",
-      at: [12, 20, 8],
-      region: "the inside face of hole3",
-      trusted: true,
-      min: { value: 0.012, at: [60, 4, 2], region: "the far end of the base" },
-    },
-    displacement: {
-      value: 0.118765,
-      unit: "mm",
-      at: [4, 20, 60],
-      region: "the top of the upright",
-      min: { value: 0, at: [0, 0, 0], region: "the bolt holes" },
-    },
-    safetyFactor: { min: 5.4123, target: 2, at: [12, 20, 8] },
-  },
-  reactions: reactions(1),
-  appliedTotal: [0, 0, -500],
-  mesh: { nodes: 40213, elements: 26001, size: 1.95 },
-  singularities: [],
-  units: { length: "mm", force: "N", stress: "MPa" },
-}
-
-const item = (
-  id: string,
-  kind: Item["kind"],
-  label: string,
-  sentence: string,
-  createdBy: Author,
-  command: Item["command"],
-): Item => ({
-  id,
-  kind,
-  type: "",
-  name: null,
-  label,
-  sentence,
-  suppressed: false,
-  createdBy,
-  faces: ["f1"],
-  status: "ok",
-  command,
-})
-
-const ITEMS: readonly Item[] = [
-  item("support-1", "support", "Fixed-1", "Fixed on holes.mount[*]", CLAUDE, {
-    cmd: "support.add",
-    kind: "fixed",
-    target: "holes.mount[*]",
-  }),
-  item("load-1", "load", "Force-1", "Force 500 N on face.top, −Z", MAYA, {
-    cmd: "load.add",
-    kind: "force",
-    target: "face.top",
-    value: "500 N",
-    direction: "-Z",
-  }),
-]
-
-const SENTENCES: readonly [Author, string, HistoryRow["cmd"]][] = [
+const SENTENCES: readonly Sentence[] = [
   [MAYA, "Imported l-bracket.step", { cmd: "geometry.import", path: "l-bracket.step" }],
   [MAYA, "Assigned Aluminium 6061-T6", { cmd: "material.assign", material: "al-6061-t6" }],
   [
@@ -189,120 +64,59 @@ const SENTENCES: readonly [Author, string, HistoryRow["cmd"]][] = [
   ],
 ]
 
-const historyRow = (i: number, [author, text, cmd]: (typeof SENTENCES)[number]): HistoryRow => ({
+const historyRow = (i: number, [author, text, cmd]: Sentence): HistoryRow => ({
   id: `h-${i + 1}`,
   at: new Date(Date.UTC(2026, 11, 3, 11, 5 + i * 2)).toISOString(),
   author,
+  change: text,
   sentence: `${author.name} (${author.kind}): ${text}`,
   cmd,
 })
 
-const LONG_HISTORY: readonly (typeof SENTENCES)[number][] = Array.from({ length: 26 }, (_, i) => {
+const LONG_HISTORY: readonly Sentence[] = Array.from({ length: 26 }, (_, i) => {
   const author = [MAYA, CLAUDE, CLAUDE, CODEX, MAYA][i % 5] ?? MAYA
   const value = 500 + i * 25
   return [
     author,
-    `Updated Force-1: ${value - 25} N → ${value} N`,
+    // Worded as the study words it (tidyNumbers groups "1000 N" to "1,000 N").
+    `Updated Force-1: ${formatNumber(value - 25)} N → ${formatNumber(value)} N`,
     { cmd: "load.add", kind: "force", target: "face.top", value: `${value} N`, direction: "-Z" },
   ]
 })
 
-const baseSnapshot: Snapshot = Schema.decodeUnknownSync(StudySnapshotSchema)({
-  version: 12,
-  name: "Bracket static",
-  file: null,
-  geometry: { status: "detached", path: "/Users/maya/parts/l-bracket.step" },
-  selections: [],
-  material: {
-    id: "al-6061-t6",
-    name: "Aluminium 6061-T6",
-    E: 68900,
-    nu: 0.33,
-    density: 2.7e-9,
-    yield: 276,
-    printed: false,
-    createdBy: MAYA,
-  },
-  items: ITEMS,
-  mesh: { size: "auto", lastGlobalSize: 1.95 },
-  criteria: { targetSafetyFactor: 2, maxDisplacement: { value: 0.5, text: "0.5 mm" } },
-  problems: [],
-  history: SENTENCES.map((s, i) => historyRow(i, s)),
-  canUndo: true,
-  canRedo: false,
-  run: { state: "idle" },
-  results: {
-    stale: false,
-    staleReason: null,
-    finishedAt: "2026-12-03T11:20:00.000Z",
-    summary: baseSummary,
-    skin: null,
-    fields: null,
-  },
-  sweepLimit: 12,
-  nextLabels: {
-    support: { fixed: "Fixed-1", sliding: "Roller/Slider-1", pinned: "Fixed-1" },
-    load: {
-      force: "Force-1",
-      pressure: "Pressure-1",
-      gravity: "Gravity-1",
-      bearing: "Bearing-1",
-      remote: "Remote-1",
-    },
-    refine: "Mesh Control-1",
-  },
-  agents: { paused: false, connected: [] },
-} satisfies typeof StudySnapshotSchema.Encoded)
+const CRITERIA = criteriaOf(2, "0.5 mm")
+const MODAL = {
+  type: "modal",
+  modes: 6,
+  range: null,
+  criteria: { minFrequency: "100 Hz", avoid: [] },
+} as const
+const THERMAL = { type: "thermal", criteria: { maxTemperature: "120 °C" } } as const
+const HISTORY = SENTENCES.map((s, i) => historyRow(i, s))
 
-type SummaryChange = Partial<Omit<Summary, "verdict">> & {
-  readonly verdict?: Partial<Summary["verdict"]>
-  readonly sf?: number | null
-  readonly displacement?: number
-}
-
-const withSummary = (change: SummaryChange, snap: Snapshot = baseSnapshot): Snapshot => {
-  const results = snap.results ?? baseSnapshot.results
-  if (results === null) return snap
-  const s = results.summary
-  const { verdict, sf, displacement, ...rest } = change
-  const peaks = rest.peaks ?? s.peaks
-  const summary: Summary = {
-    ...s,
-    ...rest,
-    verdict: { ...s.verdict, ...verdict },
-    peaks: {
-      ...peaks,
-      safetyFactor: {
-        ...peaks.safetyFactor,
-        min: sf === undefined ? peaks.safetyFactor.min : sf,
-      },
-      displacement: { ...peaks.displacement, value: displacement ?? peaks.displacement.value },
-    },
+/** The bracket solved with these numbers; by default it holds on both criteria. */
+const solved = (
+  i: Partial<SummaryFixtureInput> = {},
+  snap: Omit<SnapshotFixtureInput, "results" | "criteria"> = {},
+): StudySnapshot => {
+  const input = {
+    criteria: CRITERIA,
+    sf: 5.4123,
+    vonMises: 51.0312,
+    displacement: 0.118765,
+    ...i,
   }
-  return { ...snap, results: { ...results, summary } }
+  return snapshotFixture({
+    history: HISTORY,
+    ...snap,
+    criteria: input.criteria,
+    results: summaryFixture(input),
+  })
 }
 
-const stale = (reason: string): Snapshot => ({
-  ...baseSnapshot,
-  results: baseSnapshot.results && { ...baseSnapshot.results, stale: true, staleReason: reason },
-})
-
-const failsBoth = withSummary({
-  verdict: {
-    outcome: "fails",
-    pass: false,
-    headline:
-      "Fails: displacement 0.74 mm against a 0.5 mm limit, and safety factor 1.36 against a target of 2.",
-  },
-  sf: 1.3612,
-  displacement: 0.7412,
-})
-
-const REFUSED_PEAKS: Summary["peaks"] = {
-  vonMises: { value: null, unit: "MPa", at: [0, 0, 0], region: "", trusted: false, min: null },
-  displacement: { value: null, unit: "mm", at: [0, 0, 0], region: "", min: null },
-  safetyFactor: { min: null, target: 2, at: [0, 0, 0] },
-}
+/** A refused run in the bracket study. */
+const refused = (summary: Parameters<typeof refusedFixture>[0]): StudySnapshot =>
+  snapshotFixture({ history: HISTORY, criteria: CRITERIA, results: refusedFixture(summary) })
 
 const SOLVER_WARN: Check = {
   id: "solver",
@@ -312,162 +126,95 @@ const SOLVER_WARN: Check = {
   value: 2,
 }
 
-/** Every report state the gallery shows, by name. */
-export const REPORT_STATES = {
-  pass: baseSnapshot,
-  "fail-sf": withSummary({
-    verdict: {
-      outcome: "fails",
-      pass: false,
-      headline: "Fails: safety factor 1.36 against a target of 2.",
-    },
-    sf: 1.3612,
-  }),
-  "fail-displacement": withSummary({
-    verdict: {
-      outcome: "fails",
-      pass: false,
-      headline: "Fails: displacement 0.74 mm against a 0.5 mm limit.",
-    },
-    displacement: 0.7412,
-  }),
-  "fail-both": failsBoth,
-  yields: withSummary({
-    verdict: {
-      outcome: "yields",
-      pass: false,
-      headline:
-        "Yields: safety factor 0.82 against a target of 2, and displacement 1.31 mm against a 0.5 mm limit.",
-    },
-    sf: 0.8213,
-    displacement: 1.3112,
-  }),
-  "no-target": withSummary(
-    {
-      verdict: {
-        outcome: "unchecked",
-        pass: null,
-        headline: "No pass/fail criteria set: minimum safety factor 5.41.",
-        notes: ["No pass/fail target is set: set a target safety factor to get a pass or fail."],
-        fix: { cmd: "study.set", targetSafetyFactor: 2 },
-      },
-    },
-    { ...baseSnapshot, criteria: { targetSafetyFactor: null, maxDisplacement: null } },
-  ),
-  caveats: withSummary({
-    status: "warning",
-    quality: {
-      badge: "amber",
-      checks: PASS_CHECKS.map((c) =>
-        c.id === "singularity"
-          ? {
-              ...c,
-              status: "warn",
-              message:
-                "2 stress singularities excluded from the peak: the edge of hole2 (+38.42%); the inside corner (+21.7%).",
-            }
-          : c,
-      ),
-    },
-    singularities: SPOTS,
-  }),
-  "solver-warnings": withSummary({
-    status: "warning",
-    quality: {
-      badge: "amber",
-      checks: PASS_CHECKS.map((c) => (c.id === "solver" ? SOLVER_WARN : c)),
-    },
-  }),
-  "not-trusted": withSummary({
-    status: "refused",
-    verdict: {
-      outcome: "refused",
-      pass: null,
-      headline: "No result: the solution failed its quality checks.",
-      detail: "Numbers are withheld rather than shown wrong.",
-      notes: [
-        "Try a different mesh size and run again; if it repeats, report it with the study file.",
-      ],
-      fix: { cmd: "mesh.set", size: "fine" },
-    },
-    quality: {
-      badge: "red",
-      checks: [
-        {
-          id: "equilibrium",
-          status: "fail",
-          message:
-            "Reactions and applied loads differ by 4.2% in force and 6.13% in moment (limit 0.1%): the solution is not in equilibrium, so its stresses cannot be trusted.",
-          value: 6.13,
-        },
-        {
-          id: "mesh",
-          status: "fail",
-          message:
-            "The mesh has inverted elements (minimum quality -0.0213), so results are meaningless.",
-          value: 3,
-        },
-      ],
-    },
-    peaks: REFUSED_PEAKS,
-    reactions: [],
-  }),
-  "free-body": withSummary({
-    status: "refused",
-    verdict: {
-      outcome: "refused",
-      pass: null,
-      headline: "No result: the part can move freely.",
-      detail: "Nothing stops it sliding along X, so there is no static answer.",
-      notes: [],
-    },
-    quality: {
-      badge: "red",
-      checks: [
-        {
-          id: "rigidBody",
-          status: "fail",
-          message:
-            "The part can slide along X: no support holds it in that direction. Add a fixture that stops X, or a roller on a face normal to X.",
-        },
-      ],
-    },
-    peaks: REFUSED_PEAKS,
-    reactions: [],
-  }),
-  "not-converged": withSummary({
-    status: "warning",
-    quality: {
-      badge: "amber",
-      checks: PASS_CHECKS.map((c) =>
-        c.id === "convergence"
-          ? {
-              ...c,
-              status: "warn",
-              message:
-                "The trusted peak stress changed 7.82% when the mesh around the hot spots was halved (limit 5%). Not converged at the inside face of hole3. Use a finer mesh or refine there for a reliable number.",
-              value: 7.82,
-            }
-          : c,
-      ),
-    },
-    peaks: {
-      ...baseSummary.peaks,
-      vonMises: { ...baseSummary.peaks.vonMises, trusted: false },
-    },
-  }),
-  "stale-changed": stale("The study changed after this run."),
-  "stale-failed": stale("Last run failed: the mesher could not mesh face.top."),
-  "stale-cancelled": stale("Last run was cancelled."),
-  "many-fixtures": withSummary({ reactions: reactions(14) }),
-  "long-history": {
-    ...baseSnapshot,
-    history: [...SENTENCES, ...LONG_HISTORY].map((s, i) => historyRow(i, s)),
-  },
-  "no-results": { ...baseSnapshot, results: null },
-} satisfies Record<string, Snapshot>
+const MESH_FAIL: Check = {
+  id: "mesh",
+  status: "fail",
+  message: "The mesh has inverted elements (minimum quality -0.0213), so results are meaningless.",
+  value: 3,
+}
 
-export type ReportState = keyof typeof REPORT_STATES
+/** The solver's words for a part nothing holds along X. */
+const FREE_X = {
+  message: "The supports do not hold the part: it can still slide along X.",
+  fix: "Add or change supports so these motions are blocked: for example fix a face, or add a sliding support whose normal points along the free direction.",
+}
+
+/** Every report state the gallery shows. A Record of them, so a missing or extra state does not compile. */
+export type ReportState =
+  | "pass"
+  | "fail-sf"
+  | "fail-displacement"
+  | "fail-both"
+  | "yields"
+  | "no-target"
+  | "caveats"
+  | "solver-warnings"
+  | "not-trusted"
+  | "free-body"
+  | "not-converged"
+  | "stale-changed"
+  | "stale-failed"
+  | "stale-cancelled"
+  | "many-fixtures"
+  | "long-history"
+  | "no-results"
+  | "modal-checks"
+  | "thermal-checks"
+
+/** Annotated: the inferred snapshot type is too long for the compiler to write out (TS7056). */
+export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
+  pass: solved(),
+  "fail-sf": solved({ sf: 1.3612, vonMises: 202.8 }),
+  "fail-displacement": solved({ displacement: 0.74 }),
+  "fail-both": solved({ sf: 1.3612, vonMises: 202.8, displacement: 0.74 }),
+  yields: solved({ sf: 0.8213, vonMises: 336.1, displacement: 1.31 }),
+  "no-target": solved({ criteria: criteriaOf(null) }),
+  caveats: solved({ checks: checksWith(singularityWarn(SPOTS)), singularities: SPOTS }),
+  "solver-warnings": solved({ checks: checksWith(SOLVER_WARN) }),
+  "not-trusted": refused({ checks: checksWith(EQUILIBRIUM_FAIL, MESH_FAIL) }),
+  "free-body": refused({
+    headline: NOT_HELD_HEADLINE,
+    detail: FREE_X.message,
+    notes: [FREE_X.fix],
+    checks: [{ id: "rigidBody", status: "fail", message: `${FREE_X.message} ${FREE_X.fix}` }],
+  }),
+  "not-converged": solved({
+    trusted: false,
+    checks: checksWith(convergenceWarn(7.82, ["the inside face of hole3"])),
+  }),
+  "stale-changed": solved({}, { stale: STALE_CHANGED }),
+  "stale-failed": solved({}, { stale: "Last run failed: the mesher could not mesh face.top." }),
+  "stale-cancelled": solved({}, { stale: "Last run was cancelled." }),
+  "many-fixtures": solved({ reactions: reactionsFixture(14) }),
+  "long-history": solved(
+    {},
+    { history: [...SENTENCES, ...LONG_HISTORY].map((s, i) => historyRow(i, s)) },
+  ),
+  "no-results": snapshotFixture({ history: HISTORY, criteria: CRITERIA, results: null }),
+  "modal-checks": snapshotFixture({
+    history: HISTORY,
+    analysis: MODAL,
+    results: modalFixture([
+      {
+        id: "modesFound",
+        status: "warn",
+        message: "Found 3 of the 6 modes asked for below 2000 Hz.",
+      },
+      {
+        id: "rigidModes",
+        status: "pass",
+        message: "The supports hold the part: no rigid-body modes.",
+      },
+    ]),
+  }),
+  "thermal-checks": snapshotFixture({
+    history: HISTORY,
+    analysis: THERMAL,
+    results: thermalFixture([
+      { id: "heatBalance", status: "warn", message: "Heat in and out differ by 2.4%.", value: 2.4 },
+    ]),
+  }),
+}
 
 // ---------------------------------------------------------------------------------------------
 // Entries. Literal component and state strings: test/gallery-coverage.test.ts reads them, and
@@ -476,18 +223,34 @@ export type ReportState = keyof typeof REPORT_STATES
 const doc = (state: ReportState) => () => <ReportDocument snap={REPORT_STATES[state]} />
 
 const noop = () => undefined
-const toolbar = (props: Partial<ReportToolbarProps>) => () => (
-  <ReportToolbar
-    onBack={noop}
-    onExport={noop}
-    canExport
-    exporting={false}
-    exported={null}
-    {...props}
-  />
-)
+/** The toolbar with its export menu in one of the menu's states. */
+const toolbar =
+  (state: ExportState, props: Partial<ExportReportMenuViewProps> = {}) =>
+  () => (
+    <ReportToolbar
+      onBack={noop}
+      exportMenu={<ExportReportMenuView state={state} canExport onExport={noop} {...props} />}
+      openedBy={null}
+    />
+  )
+
+const exportMenu =
+  (state: ExportState, props: Partial<ExportReportMenuViewProps> = {}) =>
+  () => (
+    <div className="flex justify-end p-3">
+      <ExportReportMenuView state={state} canExport onExport={noop} {...props} />
+    </div>
+  )
 
 export const entries: readonly GalleryEntry[] = [
+  {
+    id: "report-pending",
+    area: "report",
+    component: "ReportPending",
+    state: "opening: the report's code is loading",
+    width: 820,
+    render: () => <ReportPending />,
+  },
   {
     id: "report-pass",
     area: "report",
@@ -545,6 +308,19 @@ export const entries: readonly GalleryEntry[] = [
     render: doc("caveats"),
   },
   {
+    id: "report-plot-loading",
+    area: "report",
+    component: "ReportPage",
+    state: "plot result still loading: its place and shape are held",
+    width: 820,
+    render: () => {
+      const snap = REPORT_STATES.pass
+      const results = snap.results
+      const skin = { positions: "p", indices: "i", faceIds: "f", vertices: 3, triangles: 1 }
+      return <ReportDocument snap={{ ...snap, results: results && { ...results, skin } }} />
+    },
+  },
+  {
     id: "report-solver",
     area: "report",
     component: "ReportPage",
@@ -583,6 +359,30 @@ export const entries: readonly GalleryEntry[] = [
     state: "rigidBody: part moves freely, not trusted",
     width: 820,
     render: doc("free-body"),
+  },
+  {
+    id: "report-modes-found",
+    area: "report",
+    component: "ReportPage",
+    state: "modesFound: fewer modes than asked for",
+    width: 820,
+    render: doc("modal-checks"),
+  },
+  {
+    id: "report-rigid-modes",
+    area: "report",
+    component: "ReportPage",
+    state: "rigidModes: none, frequency study",
+    width: 820,
+    render: doc("modal-checks"),
+  },
+  {
+    id: "report-heat-balance",
+    area: "report",
+    component: "ReportPage",
+    state: "heatBalance: heat in and out differ",
+    width: 820,
+    render: doc("thermal-checks"),
   },
   {
     id: "report-stale-changed",
@@ -647,7 +447,21 @@ export const entries: readonly GalleryEntry[] = [
     component: "ReportToolbar",
     state: "ready to export",
     width: 820,
-    render: toolbar({}),
+    render: toolbar({ phase: "idle" }),
+  },
+  {
+    id: "report-toolbar-agent",
+    area: "report",
+    component: "ReportToolbar",
+    state: "opened by an agent's report.show",
+    width: 820,
+    render: () => (
+      <ReportToolbar
+        onBack={noop}
+        exportMenu={<ExportReportMenuView state={{ phase: "idle" }} canExport onExport={noop} />}
+        openedBy={{ kind: "agent", name: "Claude" }}
+      />
+    ),
   },
   {
     id: "report-toolbar-stale",
@@ -655,7 +469,7 @@ export const entries: readonly GalleryEntry[] = [
     component: "ReportToolbar",
     state: "export disabled: stale results",
     width: 820,
-    render: toolbar({ canExport: false }),
+    render: toolbar({ phase: "idle" }, { canExport: false }),
   },
   {
     id: "report-toolbar-exporting",
@@ -663,7 +477,7 @@ export const entries: readonly GalleryEntry[] = [
     component: "ReportToolbar",
     state: "exporting",
     width: 820,
-    render: toolbar({ exporting: true }),
+    render: toolbar({ phase: "exporting", format: "pdf" }),
   },
   {
     id: "report-toolbar-exported",
@@ -671,6 +485,76 @@ export const entries: readonly GalleryEntry[] = [
     component: "ReportToolbar",
     state: "exported",
     width: 820,
-    render: toolbar({ exported: "/Users/maya/parts/l-bracket-report.html" }),
+    render: toolbar({
+      phase: "done",
+      written: {
+        path: "/Users/maya/parts/l-bracket-report.pdf",
+        format: "pdf",
+        bytes: 1_840_000,
+        images: ["setup", "vonMises", "displacement", "safetyFactor"],
+      },
+    }),
+  },
+  {
+    id: "report-export-idle",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "idle",
+    width: 820,
+    render: exportMenu({ phase: "idle" }),
+  },
+  {
+    id: "report-export-choosing",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "choosing a format",
+    width: 820,
+    render: exportMenu({ phase: "choosing" }, { defaultOpen: true }),
+  },
+  {
+    id: "report-export-exporting",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "exporting a PDF",
+    width: 820,
+    render: exportMenu({ phase: "exporting", format: "pdf" }),
+  },
+  {
+    id: "report-export-done",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "done: Word document saved",
+    width: 820,
+    render: exportMenu({
+      phase: "done",
+      written: {
+        path: "/Users/maya/parts/l-bracket-report.docx",
+        format: "docx",
+        bytes: 412_000,
+        images: ["setup", "vonMises", "displacement", "safetyFactor"],
+      },
+    }),
+  },
+  {
+    id: "report-export-failed",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "failed: no Chromium to print the PDF",
+    width: 820,
+    render: exportMenu({
+      phase: "failed",
+      format: "pdf",
+      message:
+        "PDF reports are printed by Chromium, and none could be started (tried Google Chrome, Microsoft Edge, Playwright's Chromium).",
+      fix: 'Install Google Chrome or Microsoft Edge, or set LOADPATH_CHROMIUM to a Chromium executable. Or export "html" or "docx", which need no browser.',
+    }),
+  },
+  {
+    id: "report-export-stale",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "idle, disabled: stale results",
+    width: 820,
+    render: exportMenu({ phase: "idle" }, { canExport: false }),
   },
 ]

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run",
-    "test:states": "node scripts/states.mjs"
+    "test:states": "node scripts/states.mjs",
+    "layout-check": "node scripts/layout-check/run.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -18,6 +19,7 @@
     "@loadpath/brand": "workspace:*",
     "@loadpath/contracts": "workspace:*",
     "@loadpath/report": "workspace:*",
+    "@loadpath/session-core": "workspace:*",
     "@loadpath/study": "workspace:*",
     "@loadpath/viewport": "workspace:*",
     "@react-three/drei": "^10.7.9",
@@ -47,5 +49,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0"
-  }
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

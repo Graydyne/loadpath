@@ -1,0 +1,326 @@
+import { accessSync, constants } from "node:fs"
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { delimiter, isAbsolute, join } from "node:path"
+import type { Os, Privacy, ToolPaths } from "@loadpath/tools"
+import { Result } from "effect"
+import { CLIENTS, CLIENT_INFO, type Launch, type Machine, installedLaunch } from "./mcp-clients.ts"
+
+/*
+ * The checks of `loadpath doctor`, over a machine given as values and probes (DoctorEnv), so tests
+ * run them against temporary homes with fake tools. A check that is not a pass always carries the
+ * fix: the type has no failing check without one.
+ */
+
+export type Check =
+  | { readonly id: string; readonly status: "pass"; readonly message: string }
+  | {
+      readonly id: string
+      readonly status: "warn" | "fail"
+      readonly message: string
+      readonly fix: string
+    }
+
+/** One run of a tool: what it printed, or why it could not start. */
+export type ProbeResult =
+  | {
+      readonly ran: true
+      readonly exitCode: number
+      readonly stdout: string
+      readonly stderr: string
+    }
+  | { readonly ran: false; readonly reason: string }
+
+export type Probe = (spec: {
+  readonly command: string
+  readonly args: readonly string[]
+  readonly cwd: string
+}) => Promise<ProbeResult>
+
+export interface DoctorEnv {
+  readonly nodeVersion: string
+  /** The tools as the session would resolve them (@loadpath/tools). */
+  readonly tools: ToolPaths
+  readonly workDir: string
+  /** Home, platform and environment: where MCP client configs and PATH come from. */
+  readonly machine: Machine
+  /** How this OS keeps a file private (mode 0600, or a Windows ACL) and says how to fix it. */
+  readonly os: Os
+  /** Where servers write agent-token-<port>: `loadpath serve`'s and the desktop app's folders. */
+  readonly tokenDirs: readonly string[]
+  readonly run: Probe
+  readonly isAlive: (pid: number) => boolean
+  /** Whether the server on `port` answers GET /health with this token. */
+  readonly reachable: (port: number, token: string) => Promise<boolean>
+}
+
+const pass = (id: string, message: string): Check => ({ id, status: "pass", message })
+const warn = (id: string, message: string, fix: string): Check => ({
+  id,
+  status: "warn",
+  message,
+  fix,
+})
+const fail = (id: string, message: string, fix: string): Check => ({
+  id,
+  status: "fail",
+  message,
+  fix,
+})
+
+const SETUP = "Run scripts/setup-tools.sh from the Loadpath checkout"
+
+const MIN_NODE = 24
+
+const node = (version: string): Check =>
+  Number(version.split(".")[0]) >= MIN_NODE
+    ? pass("node", `Node ${version}.`)
+    : fail("node", `Node ${version} is too old.`, `Install Node ${MIN_NODE} or newer.`)
+
+/** A one-element deck solved with PaStiX: an unlinked solver makes ccx print *ERROR. */
+const PASTIX_DECK = `*NODE, NSET=NALL
+1, 0, 0, 0
+2, 1, 0, 0
+3, 0, 1, 0
+4, 0, 0, 1
+5, 0.5, 0, 0
+6, 0.5, 0.5, 0
+7, 0, 0.5, 0
+8, 0, 0, 0.5
+9, 0.5, 0, 0.5
+10, 0, 0.5, 0.5
+*ELEMENT, TYPE=C3D10, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+*MATERIAL, NAME=M
+*ELASTIC
+1000, 0.3
+*SOLID SECTION, ELSET=EALL, MATERIAL=M
+*NSET, NSET=BASE
+1, 2, 3, 5, 6, 7
+*BOUNDARY
+BASE, 1, 3, 0
+*STEP
+*STATIC, SOLVER=PASTIX
+*CLOAD
+4, 3, -1
+*END STEP
+`
+
+const ccx = async (env: DoctorEnv): Promise<Check> => {
+  const path = env.tools.ccx
+  if (path === null)
+    return fail("ccx", "CalculiX (ccx) was not found.", `${SETUP}, or set LOADPATH_CCX to a ccx.`)
+  const dir = await mkdtemp(join(tmpdir(), "loadpath-doctor-"))
+  try {
+    await writeFile(join(dir, "probe.inp"), PASTIX_DECK)
+    const out = await env.run({ command: path, args: ["-i", "probe"], cwd: dir })
+    if (!out.ran)
+      return fail("ccx", `${path} does not run: ${out.reason}.`, `${SETUP}, or set LOADPATH_CCX.`)
+    return out.exitCode === 0 && !/\*ERROR/.test(out.stdout + out.stderr)
+      ? pass("ccx", `${path}, with the PaStiX solver.`)
+      : warn(
+          "ccx",
+          `${path} has no PaStiX solver, so large studies solve slowly.`,
+          "Build the PaStiX ccx: scripts/setup-tools.sh --with-pastix.",
+        )
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+const gmsh = (tools: ToolPaths): Check =>
+  tools.gmsh === null
+    ? warn("gmsh", "The gmsh program was not found.", `${SETUP}, or set LOADPATH_GMSH.`)
+    : pass("gmsh", `${tools.gmsh}.`)
+
+const IMPORTS = "import gmsh, numpy; print(gmsh.__version__)"
+
+const python = async (env: DoctorEnv): Promise<Check> => {
+  const { python: path, gmshHelpers } = env.tools
+  if (path === null)
+    return fail("python", "The tools' Python was not found.", `${SETUP}, or set LOADPATH_PYTHON.`)
+  if (gmshHelpers === null)
+    return fail(
+      "python",
+      "The mesher's Python helpers were not found.",
+      "Set LOADPATH_GMSH_HELPERS to packages/mesher-gmsh/python.",
+    )
+  const out = await env.run({ command: path, args: ["-c", IMPORTS], cwd: gmshHelpers })
+  if (!out.ran) return fail("python", `${path} does not run: ${out.reason}.`, `${SETUP}.`)
+  if (out.exitCode !== 0) {
+    const reason = out.stderr.trim().split("\n").at(-1) ?? "it exited with an error"
+    return fail(
+      "python",
+      `${path} cannot import the mesher's modules: ${reason}.`,
+      `${SETUP}, which installs gmsh and numpy into it.`,
+    )
+  }
+  return pass("python", `${path} imports gmsh ${out.stdout.trim()} and numpy.`)
+}
+
+const studyFolder = async (workDir: string): Promise<Check> => {
+  const probe = join(workDir, `.loadpath-doctor-${process.pid}`)
+  try {
+    await writeFile(probe, "")
+    await rm(probe, { force: true })
+    return pass("study-folder", `${workDir} is writable.`)
+  } catch (error) {
+    return fail(
+      "study-folder",
+      `Cannot write in ${workDir}: ${error instanceof Error ? error.message : String(error)}.`,
+      "Make it writable, or give another study folder with --workdir.",
+    )
+  }
+}
+
+interface TokenFile {
+  readonly path: string
+  readonly port: number
+  readonly token: string
+  readonly pid: number
+  readonly privacy: Privacy
+}
+
+const TOKEN_FILE = /^agent-token-(\d+)$/
+
+const tokenFiles = async (dirs: readonly string[], os: Os): Promise<TokenFile[]> => {
+  const found: TokenFile[] = []
+  for (const dir of dirs) {
+    const names = await readdir(dir).catch((): string[] => [])
+    for (const name of names) {
+      const port = TOKEN_FILE.exec(name)?.[1]
+      if (port === undefined) continue
+      const path = join(dir, name)
+      try {
+        const text = await readFile(path, "utf8")
+        const entry = JSON.parse(text) as { token?: unknown; pid?: unknown }
+        found.push({
+          path,
+          port: Number(port),
+          token: typeof entry.token === "string" ? entry.token : "",
+          pid: typeof entry.pid === "number" ? entry.pid : 0,
+          privacy: os.privacy(path),
+        })
+      } catch {
+        found.push({ path, port: Number(port), token: "", pid: 0, privacy: { private: true } })
+      }
+    }
+  }
+  return found
+}
+
+const tokenCheck = (file: TokenFile, isAlive: (pid: number) => boolean): Check => {
+  const id = `agent-token:${file.port}`
+  if (!file.privacy.private)
+    return fail(id, `${file.path} is not private: ${file.privacy.detail}.`, file.privacy.fix)
+  if (file.pid <= 0 || !isAlive(file.pid))
+    return warn(
+      id,
+      `${file.path} was left by a server that is no longer running.`,
+      `Delete ${file.path}; agents would try a server that is gone.`,
+    )
+  return pass(id, `${file.path} is private and belongs to process ${file.pid}.`)
+}
+
+const isExecutable = (path: string): boolean => {
+  try {
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The program a launch starts, found as its client would: by path, or on PATH. */
+const missingParts = (launch: Launch, machine: Machine): string[] => {
+  const dirs = (machine.env["PATH"] ?? "").split(delimiter).filter((d) => d !== "")
+  const found = isAbsolute(launch.command)
+    ? isExecutable(launch.command)
+    : dirs.some((dir) => isExecutable(join(dir, launch.command)))
+  const scripts = launch.args.filter((a) => isAbsolute(a) && !isExecutable(a) && !canRead(a))
+  return [...(found ? [] : [launch.command]), ...scripts]
+}
+
+const canRead = (path: string): boolean => {
+  try {
+    accessSync(path, constants.R_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const mcpClients = (machine: Machine): Check[] => {
+  const checks: Check[] = []
+  for (const client of CLIENTS) {
+    const id = `mcp:${client}`
+    const { label } = CLIENT_INFO[client]
+    const setup = `Run \`loadpath mcp setup ${client}\`.`
+    const read = installedLaunch(client, machine)
+    if (Result.isFailure(read)) {
+      checks.push(fail(id, `${label}: ${read.failure}.`, `Fix the file, then ${setup}`))
+      continue
+    }
+    const launch = read.success
+    if (launch === null) continue
+    const missing = missingParts(launch, machine)
+    const shown = [launch.command, ...launch.args].join(" ")
+    checks.push(
+      missing.length === 0
+        ? pass(id, `${label} starts \`${shown}\`.`)
+        : fail(
+            id,
+            `${label} starts \`${shown}\`, but ${missing.join(" and ")} is not there.`,
+            setup,
+          ),
+    )
+  }
+  return checks.length > 0
+    ? checks
+    : [
+        warn(
+          "mcp",
+          "No MCP client is set up to start Loadpath.",
+          "Run `loadpath mcp setup <client>` (claude, claude-desktop, cursor, codex or gemini).",
+        ),
+      ]
+}
+
+const server = async (files: readonly TokenFile[], env: DoctorEnv): Promise<Check> => {
+  const live = files.filter((f) => f.pid > 0 && env.isAlive(f.pid))
+  if (live.length === 0)
+    return warn(
+      "server",
+      "No Loadpath server is running.",
+      "Open the desktop app with agent access on, or run `loadpath serve`.",
+    )
+  const answering: TokenFile[] = []
+  for (const file of live) if (await env.reachable(file.port, file.token)) answering.push(file)
+  const ports = (list: readonly TokenFile[]) => list.map((f) => f.port).join(", ")
+  return answering.length > 0
+    ? pass("server", `A Loadpath server answers on port ${ports(answering)}.`)
+    : fail(
+        "server",
+        `The server on port ${ports(live)} is running but does not answer.`,
+        "Quit it and start it again (the desktop app, or `loadpath serve`).",
+      )
+}
+
+/** Every check, in the order a person would fix them. */
+export const runDoctor = async (env: DoctorEnv): Promise<readonly Check[]> => {
+  const files = await tokenFiles(env.tokenDirs, env.os)
+  return [
+    node(env.nodeVersion),
+    await ccx(env),
+    gmsh(env.tools),
+    await python(env),
+    await studyFolder(env.workDir),
+    ...files.map((f) => tokenCheck(f, env.isAlive)),
+    ...mcpClients(env.machine),
+    await server(files, env),
+  ]
+}
+
+/** Exit 1 when any check fails; warnings alone still exit 0. */
+export const doctorExit = (checks: readonly Check[]): 0 | 1 =>
+  checks.some((c) => c.status === "fail") ? 1 : 0

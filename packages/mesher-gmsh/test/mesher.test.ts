@@ -1,20 +1,22 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Cause, Effect, Exit, Option } from "effect"
+import { type CylinderFace, type PlaneFace, fingerprintOf } from "@loadpath/contracts"
+import { type ToolServices, ToolsLive, resolveTools, toolsLayer } from "@loadpath/tools"
+import { Cause, Effect, Exit, type Layer, Option } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
 import {
-  autoSize,
   importGeometry,
   mesh,
   type FaceId,
   type FaceInfo,
   type GeometryIndexRaw,
   type MesherError,
+  type Refinement,
   type Vec3,
   type VolumeMesh,
 } from "../src/index.ts"
-import { IMPORT_JOB, runHelper } from "../src/helper.ts"
+import { importJob, runHelper } from "../src/helper.ts"
 import { ImportResponse } from "../src/schema.ts"
 
 const ROOT = join(import.meta.dirname, "..", "..", "..")
@@ -30,9 +32,14 @@ afterAll(() => {
   for (const dir of created.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-const run = <A>(effect: Effect.Effect<A, MesherError>) => Effect.runPromise(effect)
-const failure = async <A>(effect: Effect.Effect<A, MesherError>): Promise<MesherError> => {
-  const exit = await Effect.runPromiseExit(effect)
+type Tools = Layer.Layer<ToolServices>
+const run = <A>(effect: Effect.Effect<A, MesherError, ToolServices>, tools: Tools = ToolsLive) =>
+  Effect.runPromise(Effect.provide(effect, tools))
+const failure = async <A>(
+  effect: Effect.Effect<A, MesherError, ToolServices>,
+  tools: Tools = ToolsLive,
+): Promise<MesherError> => {
+  const exit = await Effect.runPromiseExit(Effect.provide(effect, tools))
   if (Exit.isSuccess(exit)) throw new Error("expected a failure")
   const error = Cause.findErrorOption(exit.cause)
   if (Option.isNone(error)) throw new Error(String(exit.cause))
@@ -56,12 +63,31 @@ const node = (m: VolumeMesh, i: number): Vec3 => [
   m.nodes[3 * i + 1] ?? NaN,
   m.nodes[3 * i + 2] ?? NaN,
 ]
-const faceNear = (index: GeometryIndexRaw, kind: FaceInfo["kind"], at: Vec3): FaceInfo => {
-  const found = index.faces
-    .filter((f) => f.kind === kind)
-    .toSorted((a, b) => Math.hypot(...sub(a.centroid, at)) - Math.hypot(...sub(b.centroid, at)))[0]
-  if (found === undefined) throw new Error(`no ${kind} face`)
+/** This machine's tools, with the mesher helpers taken from `helpers`. */
+const withHelpers = (helpers: string): Tools =>
+  toolsLayer({ ...resolveTools(), gmshHelpers: helpers })
+
+const nearest = <F extends FaceInfo>(faces: readonly F[], at: Vec3): F => {
+  const found = faces.toSorted(
+    (a, b) => Math.hypot(...sub(a.centroid, at)) - Math.hypot(...sub(b.centroid, at)),
+  )[0]
+  if (found === undefined) throw new Error("no such face")
   return found
+}
+const planes = (index: GeometryIndexRaw): PlaneFace[] =>
+  index.faces.filter((f): f is PlaneFace => f.kind === "plane")
+const cylinders = (index: GeometryIndexRaw): CylinderFace[] =>
+  index.faces.filter((f): f is CylinderFace => f.kind === "cylinder")
+const planeNear = (index: GeometryIndexRaw, at: Vec3) => nearest(planes(index), at)
+
+/** Elements whose first corner lies inside the ball. */
+const elementsNear = (m: VolumeMesh, center: Vec3, radius: number) => {
+  let n = 0
+  for (let e = 0; e < m.elements.length / 10; e++) {
+    const c = node(m, m.elements[10 * e] ?? 0)
+    if (Math.hypot(...sub(c, center)) < radius) n++
+  }
+  return n
 }
 
 describe("importGeometry", () => {
@@ -71,17 +97,23 @@ describe("importGeometry", () => {
     expect(index.bodies[0]?.volume).toBeCloseTo(18916.84, 1)
     expect(index.faces).toHaveLength(11)
 
-    const holes = index.faces.filter((f) => f.kind === "cylinder")
+    const holes = cylinders(index)
     expect(holes.map((h) => h.radius).toSorted()).toEqual([3.25, 3.25, 4])
-    expect(holes.every((h) => h.concave === true)).toBe(true)
+    expect(holes.every((h) => h.concave)).toBe(true)
     const tabHole = holes.find((h) => h.radius === 4)
-    expect(tabHole?.axis?.direction).toEqual([0, 1, 0])
-    expect(tabHole?.axis?.origin[0]).toBeCloseTo(30, 6)
-    expect(tabHole?.axis?.origin[2]).toBeCloseTo(20, 6)
+    expect(tabHole?.axis.direction).toEqual([0, 1, 0])
+    expect(tabHole?.axis.origin[0]).toBeCloseTo(30, 6)
+    expect(tabHole?.axis.origin[2]).toBeCloseTo(20, 6)
 
-    expect(faceNear(index, "plane", [30, 20, 0]).normal).toEqual([0, 0, -1])
-    expect(faceNear(index, "plane", [30, 22, 5]).normal).toEqual([0, 0, 1])
-    expect(faceNear(index, "plane", [30, 0, 15]).normal).toEqual([0, -1, 0])
+    expect(planeNear(index, [30, 20, 0]).normal).toEqual([0, 0, -1])
+    expect(planeNear(index, [30, 22, 5]).normal).toEqual([0, 0, 1])
+    expect(planeNear(index, [30, 0, 15]).normal).toEqual([0, -1, 0])
+
+    // Every fingerprint is made in one place, from the face's signature.
+    for (const f of index.faces) expect(f.fingerprint).toBe(fingerprintOf(f))
+    expect(planeNear(index, [30, 20, 0]).fingerprint).toMatch(
+      /^plane\|[0-9.]+\|[-0-9.,]+\|0\.00\|0\.00\|-1\.00$/,
+    )
 
     const sharp = index.edges.filter((e) => e.sharpConcave)
     expect(sharp).toHaveLength(1)
@@ -103,7 +135,7 @@ describe("importGeometry", () => {
         }) as [Vec3, Vec3, Vec3]
         const n = cross(sub(p[1], p[0]), sub(p[2], p[0]))
         area += Math.hypot(...n) / 2
-        if (info?.normal !== undefined) expect(dot(n, info.normal)).toBeGreaterThan(0)
+        if (info?.kind === "plane") expect(dot(n, info.normal)).toBeGreaterThan(0)
       }
       expect(area / (info?.area ?? 1)).toBeCloseTo(1, 2)
     }
@@ -112,60 +144,93 @@ describe("importGeometry", () => {
   it("finds no sharp concave edge once the corner is filleted", async () => {
     const { index } = await run(importGeometry(step("l-bracket-fillet"), workDir()))
     expect(index.edges.some((e) => e.sharpConcave)).toBe(false)
-    const fillet = index.faces.find((f) => f.kind === "cylinder" && f.radius === 5)
+    const fillet = cylinders(index).find((f) => f.radius === 5)
     expect(fillet?.concave).toBe(true)
-    expect(fillet?.axis?.direction).toEqual([1, 0, 0])
+    expect(fillet?.axis.direction).toEqual([1, 0, 0])
   })
 
   it("tells a convex outer cylinder from a concave bore", async () => {
     const { index } = await run(importGeometry(step("thick-cylinder"), workDir()))
-    const cylinders = index.faces.filter((f) => f.kind === "cylinder")
-    expect(cylinders.map((c) => [c.radius, c.concave]).toSorted()).toEqual([
+    expect(
+      cylinders(index)
+        .map((c) => [c.radius, c.concave])
+        .toSorted(),
+    ).toEqual([
       [100, false],
       [50, true],
     ])
   })
 
-  it("runs the helpers from LOADPATH_GMSH_HELPERS when it is set", async () => {
+  it("runs the helpers from the folder the Tools name", async () => {
     const helpers = workDir()
     writeFileSync(
       join(helpers, "import_step.py"),
       'import json, sys\njson.dump({"ok": False, "error": {"code": "BadRequest", "message": "override helper ran", "fix": "none"}}, sys.stdout)\n',
     )
-    const previous = process.env["LOADPATH_GMSH_HELPERS"]
-    process.env["LOADPATH_GMSH_HELPERS"] = helpers
-    try {
-      const error = await failure(importGeometry(step("l-bracket"), workDir()))
-      expect(error.message).toBe("override helper ran")
-    } finally {
-      if (previous === undefined) delete process.env["LOADPATH_GMSH_HELPERS"]
-      else process.env["LOADPATH_GMSH_HELPERS"] = previous
-    }
-    // Unset again, the bundled helpers run.
-    const { index } = await run(importGeometry(step("l-bracket"), workDir()))
+    const error = await failure(importGeometry(step("l-bracket"), workDir()), withHelpers(helpers))
+    expect(error.message).toBe("override helper ran")
+  })
+
+  it("runs this package's own helpers when the Tools name none", async () => {
+    const tools = toolsLayer({ ...resolveTools(), gmshHelpers: null })
+    const { index } = await run(importGeometry(step("l-bracket"), workDir()), tools)
     expect(index.faces.length).toBeGreaterThan(0)
+  })
+
+  it("reports a missing Python as ToolMissing", async () => {
+    const tools = toolsLayer({ ...resolveTools(), python: null })
+    const error = await failure(importGeometry(step("l-bracket"), workDir()), tools)
+    expect(error.code).toBe("ToolMissing")
   })
 
   it("reports an import that runs out of time as an import problem, not a meshing one", async () => {
     const helpers = workDir()
-    writeFileSync(join(helpers, "import_step.py"), "import time\ntime.sleep(30)\n")
-    const previous = process.env["LOADPATH_GMSH_HELPERS"]
-    process.env["LOADPATH_GMSH_HELPERS"] = helpers
-    try {
-      const error = await failure(
-        runHelper(
-          { ...IMPORT_JOB, timeoutMs: 300 },
-          { stepPath: step("l-bracket"), workDir: workDir() },
-          ImportResponse,
-        ),
-      )
-      expect(error.code).toBe("ImportTimeout")
-      expect(error.message).toBe("Importing the STEP file did not finish within 0.3 s.")
-      expect(error.fix).not.toMatch(/mesh size|refinement/i)
-    } finally {
-      if (previous === undefined) delete process.env["LOADPATH_GMSH_HELPERS"]
-      else process.env["LOADPATH_GMSH_HELPERS"] = previous
-    }
+    writeFileSync(
+      join(helpers, "import_step.py"),
+      "import sys, time\nprint('stage: reading the STEP file', file=sys.stderr, flush=True)\ntime.sleep(30)\n",
+    )
+    const error = await failure(
+      runHelper(
+        { ...importJob(0), timeoutMs: 1000 },
+        { stepPath: step("l-bracket"), workDir: workDir() },
+        ImportResponse,
+      ),
+      withHelpers(helpers),
+    )
+    expect(error.code).toBe("ImportTimeout")
+    expect(error.message).toBe(
+      "Importing the STEP file did not finish within 1 s; it stopped while reading the STEP file.",
+    )
+    expect(error.fix).not.toMatch(/mesh size|refinement/i)
+    expect(error.details).toBe("stage: reading the STEP file")
+  })
+
+  it("blames Loadpath, not the file, when the import runs out of time after reading it", async () => {
+    // The NASA CRM read in 4 s and then spent 464 s orienting faces; the old fix text told the
+    // user to simplify the part in CAD.
+    const helpers = workDir()
+    writeFileSync(
+      join(helpers, "import_step.py"),
+      "import sys, time\nfor s in ('reading the STEP file', 'orienting the faces'):\n    print('stage: ' + s, file=sys.stderr, flush=True)\ntime.sleep(30)\n",
+    )
+    const error = await failure(
+      runHelper(
+        { ...importJob(0), timeoutMs: 1000 },
+        { stepPath: step("l-bracket"), workDir: workDir() },
+        ImportResponse,
+      ),
+      withHelpers(helpers),
+    )
+    expect(error.message).toContain("it stopped while orienting the faces")
+    expect(error.fix).toMatch(/OpenCASCADE read the file/)
+    expect(error.fix).not.toMatch(/tiny or degenerate/)
+  })
+
+  it("gives a larger STEP file more time to import", () => {
+    expect(importJob(200_000).timeoutMs).toBe(120_000)
+    // 25 MB (the NASA CRM): 30 s more for each MB after the first, within the 900 s a mesh gets.
+    expect(importJob(25_000_000).timeoutMs).toBe(840_000)
+    expect(importJob(100_000_000).timeoutMs).toBe(900_000)
   })
 
   it("returns a typed error for a missing file", async () => {
@@ -194,18 +259,18 @@ describe("face ids", () => {
   it.each(Object.entries(recorded.parts))("are unchanged for %s", async (path, part) => {
     const { index } = await run(importGeometry(join(ROOT, path), workDir()))
     expect(index.faces.map((f) => `${f.id} ${f.kind}`)).toEqual(part.faces)
-    const holes = index.faces.filter((f) => f.kind === "cylinder" && f.concave === true)
+    const holes = cylinders(index).filter((f) => f.concave)
     expect(holes.map((h) => h.id)).toEqual(part.holes.map((h) => h.id))
     holes.forEach((hole, k) => {
       const want = part.holes[k]
       expect(hole.radius).toBeCloseTo(want?.radius ?? NaN, 5)
-      hole.axis?.direction.forEach((x, i) => expect(x).toBeCloseTo(want?.direction[i] ?? NaN, 5))
-      hole.axis?.origin.forEach((x, i) => expect(x).toBeCloseTo(want?.origin[i] ?? NaN, 4))
+      hole.axis.direction.forEach((x, i) => expect(x).toBeCloseTo(want?.direction[i] ?? NaN, 5))
+      hole.axis.origin.forEach((x, i) => expect(x).toBeCloseTo(want?.origin[i] ?? NaN, 4))
     })
   })
 })
 
-const bracket = async (globalSize: number, refine?: { faces: FaceId[]; size: number }) => {
+const bracket = async (globalSize: number, refine?: Refinement) => {
   const dir = workDir()
   const { index } = await run(importGeometry(step("l-bracket"), dir))
   const result = await run(
@@ -274,7 +339,7 @@ describe("mesh", () => {
       [1, 3, 2],
       [2, 3, 0],
     ] as const
-    const bottom = faceNear(index, "plane", [30, 20, 0])
+    const bottom = planeNear(index, [30, 20, 0])
     const set = new Set(m.faceNodeSets[bottom.id])
     const pairs = m.faceElementFaces[bottom.id] ?? []
     expect(pairs.length).toBeGreaterThan(0)
@@ -290,9 +355,9 @@ describe("mesh", () => {
 
   it("refines near the requested face and is deterministic", async () => {
     const coarse = await bracket(3)
-    const tabHole = faceNear(coarse.index, "cylinder", [30, 2.5, 20])
-    const refined = await bracket(3, { faces: [tabHole.id], size: 0.5 })
-    const again = await bracket(3, { faces: [tabHole.id], size: 0.5 })
+    const tabHole = nearest(cylinders(coarse.index), [30, 2.5, 20])
+    const refined = await bracket(3, { by: "faces", faces: [tabHole.id], size: 0.5 })
+    const again = await bracket(3, { by: "faces", faces: [tabHole.id], size: 0.5 })
     const holeNodes = (r: typeof coarse) => r.mesh.faceNodeSets[tabHole.id]?.length ?? 0
     expect(holeNodes(refined)).toBeGreaterThan(8 * holeNodes(coarse))
     // Same topology; coordinates may differ in the last bit (curved-node placement).
@@ -306,8 +371,8 @@ describe("mesh", () => {
 
   it("meshes a refined face at the size it was asked for", async () => {
     const plain = await bracket(2)
-    const wall = faceNear(plain.index, "plane", [30, 5, 15])
-    const refined = await bracket(2, { faces: [wall.id], size: 1 })
+    const wall = planeNear(plain.index, [30, 5, 15])
+    const refined = await bracket(2, { by: "faces", faces: [wall.id], size: 1 })
     const onFace = new Set(refined.mesh.faceNodeSets[wall.id] ?? [])
     const pairs = [
       [0, 1],
@@ -336,18 +401,38 @@ describe("mesh", () => {
   it("rejects unknown faces and non-positive sizes with typed errors", async () => {
     const base = { stepPath: step("cantilever"), workDir: workDir(), order: 2 as const }
     const unknown = await failure(
-      mesh({ ...base, globalSize: 5, refinements: [{ faces: ["f999" as FaceId], size: 1 }] }),
+      mesh({
+        ...base,
+        globalSize: 5,
+        refinements: [{ by: "faces", faces: ["f999" as FaceId], size: 1 }],
+      }),
     )
     expect(unknown.code).toBe("UnknownFace")
     const negative = await failure(mesh({ ...base, globalSize: -1, refinements: [] }))
     expect(negative.code).toBe("BadRequest")
+    const flat = await failure(
+      mesh({
+        ...base,
+        globalSize: 5,
+        refinements: [{ by: "around", around: { center: [0, 0, 0], radius: 0 }, size: 1 }],
+      }),
+    )
+    expect(flat.code).toBe("BadRequest")
   })
-})
 
-describe("autoSize", () => {
-  it("uses the bbox diagonal / 40, capped at half the smallest feature", () => {
-    const bbox = { min: [0, 0, 0], max: [60, 40, 30] } as const
-    expect(autoSize(bbox)).toBeCloseTo(Math.hypot(60, 40, 30) / 40, 12)
-    expect(autoSize(bbox, 2)).toBe(1)
+  it("refines inside a ball and nowhere else", async () => {
+    const corner: Vec3 = [30, 5, 5]
+    const far: Vec3 = [5, 30, 5]
+    const coarse = await bracket(3)
+    const refined = await bracket(3, {
+      by: "around",
+      around: { center: corner, radius: 3 },
+      size: 0.5,
+    })
+    expect(elementsNear(refined.mesh, corner, 3)).toBeGreaterThan(
+      20 * elementsNear(coarse.mesh, corner, 3),
+    )
+    const farRatio = elementsNear(refined.mesh, far, 4) / elementsNear(coarse.mesh, far, 4)
+    expect(farRatio).toBeLessThan(1.5)
   })
 })

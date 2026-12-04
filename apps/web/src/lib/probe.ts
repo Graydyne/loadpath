@@ -1,5 +1,5 @@
+import { SINGULAR_LINE } from "@loadpath/viewport"
 import type { Vec3 } from "@loadpath/contracts"
-import { formatGrowth, formatNumber } from "@loadpath/contracts"
 import type { PlotField } from "./plot"
 
 type Three<T> = readonly [T, T, T]
@@ -24,6 +24,13 @@ export interface ProbeCallout {
   readonly singular: boolean
 }
 
+/** The probe's nearest mesh node: the corner with the largest weight. The spot is what it is. */
+export function nearestCorner(p: Pick<ProbeAnchor, "nodes" | "weights">): number {
+  const [w0, w1, w2] = p.weights
+  const k = w0 >= w1 && w0 >= w2 ? 0 : w1 >= w2 ? 1 : 2
+  return p.nodes[k]
+}
+
 export function probeCallout(
   p: ProbeAnchor,
   field: PlotField,
@@ -45,7 +52,7 @@ export function probeCallout(
     at,
     value,
     unit: field.unit,
-    singular: p.nodes.some((n) => !field.trustedAt(n)),
+    singular: !field.trustedAt(nearestCorner(p)),
   }
 }
 
@@ -73,9 +80,9 @@ export interface Callout {
   readonly at: Vec3
   /** Displacement there; the callout sits at `at + shift · deform`, following the animation. */
   readonly shift: Vec3
-  /** "Max", "Min", "Probe 1", "Singular 2". */
+  /** "Max", "Min", "Probe 1", "Sharp corner". */
   readonly label: string
-  /** "50.98 MPa", "+18%". */
+  /** "50.98 MPa", "left out". */
   readonly text: string
   /** singular: a singular spot, or a probe inside one, whose value is not real. */
   readonly tone: "normal" | "singular"
@@ -94,8 +101,17 @@ export function vertexShift(positions: Float32Array, displacement: Float32Array,
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-const reading = (value: number, unit: string) =>
-  unit ? `${formatNumber(value)} ${unit}` : formatNumber(value)
+/**
+ * A probe's number: 4 significant digits, except a value under a thousandth of the legend's span,
+ * which is solver noise at this scale and reads as the legend would print it ("0.0", not
+ * "0.00006067").
+ */
+function reading(value: number, unit: string, field: PlotField): string {
+  const { min, max } = field.model.range
+  const noise = Math.abs(value) < Math.abs(max - min) * 1e-3
+  const text = noise ? field.model.format(value) : field.model.formatValue(value)
+  return unit ? `${text} ${unit}` : text
+}
 
 /** The active plot's Max/Min callouts and this run's probes, all read from the plot now. */
 export function plotCallouts(
@@ -117,36 +133,54 @@ export function plotCallouts(
     text: m.text,
     tone: "normal",
   }))
-  const placed = probes
-    .filter((p) => p.resultKey === mesh.key)
-    .map((p, i): Callout => {
-      const rest = probeCallout(p, field, mesh.positions, mesh.displacement, 0)
-      const moved = probeCallout(p, field, mesh.positions, mesh.displacement, 1)
-      return {
+  const shown = probes.filter((p) => p.resultKey === mesh.key)
+  // A probe on an extreme's spot (its nearest corner is the extreme's vertex) shares that label:
+  // "Min: 4.89, probe 1", not two labels side by side. A singular spot keeps its own words.
+  const onMarker = (p: ProbeAnchor) => {
+    const corner = nearestCorner(p)
+    return field.trustedAt(corner) ? field.model.callouts.findIndex((m) => m.vertex === corner) : -1
+  }
+  const merged = markers.map((m, k) => {
+    const numbers = shown.flatMap((p, i) => (onMarker(p) === k ? [`probe ${i + 1}`] : []))
+    return numbers.length === 0 ? m : { ...m, text: [m.text, ...numbers].join(", ") }
+  })
+  const placed = shown.flatMap((p, i): Callout[] => {
+    if (onMarker(p) >= 0) return []
+    const rest = probeCallout(p, field, mesh.positions, mesh.displacement, 0)
+    const moved = probeCallout(p, field, mesh.positions, mesh.displacement, 1)
+    return [
+      {
         key: `probe${p.id}`,
         label: `Probe ${i + 1}`,
         at: rest.at,
         shift: sub(moved.at, rest.at),
-        text: rest.singular
-          ? `${reading(rest.value, rest.unit)}, singular`
-          : reading(rest.value, rest.unit),
+        // A singular value is not real: no number, the reason (DESIGN.md "never a red number").
+        text: rest.singular ? SINGULAR_LINE.toLowerCase() : reading(rest.value, rest.unit, field),
         tone: rest.singular ? "singular" : "normal",
-      }
-    })
-  return [...markers, ...placed]
+      },
+    ]
+  })
+  return [...merged, ...placed]
 }
 
-/** Excluded singular spots as callouts: "Singular 2 +32%", with the hatched dot. */
+/**
+ * Excluded singular spots as callouts: "Sharp corner, excluded", with the hatched dot. The verdict
+ * card says how much the stress grew; on the part the words say why there is no number.
+ */
 export function singularCallouts(
   spots: readonly { readonly at: Vec3; readonly growthPct: number }[],
   mesh: ResultMesh,
 ): Callout[] {
   return spots.map((s, i) => ({
     key: `singular${i}`,
-    label: `Singular ${i + 1}`,
+    label: SINGULAR_LINE,
     at: s.at,
     shift: vertexShift(mesh.positions, mesh.displacement, s.at),
-    text: formatGrowth(s.growthPct),
+    text: "",
     tone: "singular",
   }))
 }
+
+/** The one line a callout shows: "Probe 2: 0 MPa", "Sharp corner, excluded". */
+export const calloutLine = (c: Pick<Callout, "label" | "text">): string =>
+  c.text === "" ? c.label : `${c.label}: ${c.text}`

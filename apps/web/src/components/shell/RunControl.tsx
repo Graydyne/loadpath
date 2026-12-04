@@ -1,4 +1,3 @@
-import { CircleAlert, Square, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { plural } from "@loadpath/contracts"
 import { timeLeft } from "../../lib/run-progress"
@@ -15,18 +14,22 @@ import {
 import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
 import { problemFix, problemText } from "@/lib/problems"
+import { runFix } from "./command-context"
 import { cn } from "@/lib/utils"
 import type { JobKind, Problem, RunSnapshot, RunStage, StudySnapshot } from "@loadpath/contracts"
 import type { ExecError } from "@/protocol/rpc"
-import { clearRunError, exec, useSession } from "@/state/session-store"
+import { currentJob, runProgress, type Run } from "@/state/run"
+import { dismissRunError, exec, useSession } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
-import { RunIcon } from "../icons"
+import { editorOf } from "@/state/editor"
+import { rightPanel } from "@/lib/panels"
+import { Icon } from "../icon"
 
-export const STAGES: readonly { id: RunStage; label: string; weight: number }[] = [
-  { id: "meshing", label: "Meshing", weight: 0.3 },
-  { id: "solving", label: "Solving", weight: 0.38 },
-  { id: "checking-singularities", label: "Singularities", weight: 0.24 },
-  { id: "post", label: "Finishing", weight: 0.08 },
+export const STAGES: readonly { id: RunStage; label: string }[] = [
+  { id: "meshing", label: "Meshing" },
+  { id: "solving", label: "Solving" },
+  { id: "checking-singularities", label: "Singularities" },
+  { id: "post", label: "Finishing" },
 ]
 
 const JOB_LABEL = {
@@ -37,52 +40,59 @@ const JOB_LABEL = {
   report: "Writing report",
 } as const
 
-export function overallPct(stage: RunStage, pct: number): number {
-  let acc = 0
-  for (const s of STAGES) {
-    if (s.id === stage) return Math.round((acc + (s.weight * pct) / 100) * 100)
-    acc += s.weight
-  }
-  return 100
-}
-
-/** Each problem is one line: what is wrong, then the fix. Only an error takes colour. */
+/**
+ * Each problem is one row and the row is the button: what is wrong, said once. Only an error takes
+ * colour. Rows without a fix are plain text.
+ */
 function ProblemList({ problems, onFix }: { problems: readonly Problem[]; onFix: () => void }) {
   // Labels name the items ("Roller/Slider-1"); without a session the text says "the fixtures".
   const items = useSession((s) => s.snapshot?.items) ?? []
   if (problems.length === 0)
-    return <p className="px-2 py-2 text-dim">No problems. The study is ready to run.</p>
+    return <p className="px-2 py-2">No problems. The study is ready to run.</p>
   return (
-    <ItemGroup className="gap-1">
+    <ItemGroup className="gap-0.5">
       {problems.map((p) => {
-        const fix = problemFix(p)
+        const fix = problemFix(p, { items })
         const err = p.severity === "error"
-        return (
-          <Item key={`${p.code}-${p.items?.join() ?? ""}`} size="xs" className="items-start">
+        const body = (
+          <>
             <ItemMedia className={err ? "text-fail" : "text-foreground"}>
-              {err ? (
-                <CircleAlert className="size-4" aria-label="Error" />
-              ) : (
-                <TriangleAlert className="size-4" aria-label="Warning" />
-              )}
+              <Icon
+                name={err ? "circle-alert" : "triangle-alert"}
+                size="md"
+                label={err ? "Error" : "Warning"}
+              />
             </ItemMedia>
             <ItemContent>
               <p className="text-xs">{problemText(p, { items })}</p>
             </ItemContent>
-            {fix ? (
-              <ItemActions>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    fix.run()
-                    onFix()
-                  }}
-                >
-                  {fix.label}
-                </Button>
-              </ItemActions>
-            ) : null}
+          </>
+        )
+        const key = `${p.code}-${p.items?.join() ?? ""}`
+        return fix ? (
+          <Item
+            key={key}
+            size="xs"
+            render={
+              <Button
+                variant="ghost"
+                aria-label={`${problemText(p, { items })} ${fix.label}`}
+                onClick={() => {
+                  runFix(fix)
+                  onFix()
+                }}
+              />
+            }
+            className="h-auto w-full justify-start text-left font-normal whitespace-normal"
+          >
+            {body}
+            <ItemActions>
+              <Icon name="chevron-right" size="sm" className="text-dim" />
+            </ItemActions>
+          </Item>
+        ) : (
+          <Item key={key} size="xs">
+            {body}
           </Item>
         )
       })}
@@ -91,10 +101,11 @@ function ProblemList({ problems, onFix }: { problems: readonly Problem[]; onFix:
 }
 
 /**
- * At least 216px, so swapping readiness, progress and Run does not shift the centred bar; it
- * grows rather than cut a word.
+ * One fixed width for every state (readiness, progress, a refusal), so swapping them never
+ * re-centres the bar or shifts its other verbs.
  */
-const SLOT = "flex min-w-[216px] shrink-0 items-center justify-end gap-1"
+const SLOT = "relative flex w-[236px] shrink-0 items-center justify-end gap-1"
+const slot = { "data-stable-slot": "run-control" } as const
 
 /** A job in progress as the Run area shows it: the running word, percent and time left. */
 export interface RunActivity {
@@ -102,31 +113,29 @@ export interface RunActivity {
   readonly label: string
   /** Overall percent, 0..100. */
   readonly total: number
-  /** "1 min 20 s left", or null until the estimate means something. */
+  /** "1:20 left", or null until the estimate means something. */
   readonly left: string | null
   /** True for a job with no stages that has not reported progress: a spinner, not a bar. */
   readonly waiting: boolean
 }
 
-/** What the session says is running, or null when nothing is. */
-export function runActivity(
-  run: RunSnapshot,
-  progress: { readonly stage: string; readonly pct: number } | null,
-  startedAt: number | null,
-  progressAt: number | null,
-): RunActivity | null {
-  if (run.state !== "busy" && !progress) return null
-  const stage =
-    (progress?.stage as RunStage | undefined) ?? (run.state === "busy" ? run.stage : null)
-  const pct = progress?.pct ?? (run.state === "busy" ? run.pct : 0)
-  const kind = run.state === "busy" ? run.kind : "run"
+/**
+ * What is running, or null when nothing is: `currentJob` (the one reading of the run), with the
+ * time left this client's run has seen.
+ */
+export function runActivity(snapshotJob: RunSnapshot, run: Run): RunActivity | null {
+  const job = currentJob(snapshotJob, run)
+  if (job === null) return null
+  const progress = runProgress(run)
+  const { kind, stage, percent: total } = job
   // Imports, opens, sweeps and reports have no stages; they show their kind.
-  const total = stage === null ? Math.round(pct) : overallPct(stage, pct)
+  // The estimate is as of the latest progress event, not of render.
+  const startedAt = run.state === "running" && progress !== null ? run.startedAt : null
   return {
     kind,
     label: stage !== null ? (STAGES.find((s) => s.id === stage)?.label ?? stage) : JOB_LABEL[kind],
     total,
-    left: stage === null ? null : timeLeft(startedAt, progressAt ?? 0, total),
+    left: stage === null ? null : timeLeft(startedAt, progress?.at ?? 0, total),
     waiting: stage === null && total === 0,
   }
 }
@@ -134,21 +143,22 @@ export function runActivity(
 /** Run button with readiness state and inline progress (never a modal), wired to the session. */
 export function RunControl() {
   const snap = useSession((s) => s.snapshot)
-  const progress = useSession((s) => s.progress)
+  const run = useSession((s) => s.run)
+  const editorOpen = useUi((s) => editorOf(s.mode) !== null)
   const open = useUi((s) => s.problemsOpen)
-  const setUi = useUi((s) => s.set)
-  const runError = useSession((s) => s.runError)
-  const startedAt = useSession((s) => s.runStartedAt)
-  const progressAt = useSession((s) => s.progressAt)
+  const setOpen = useUi((s) => s.setOpen)
+  const flashGuide = useUi((s) => s.flashGuide)
   if (snap?.geometry.status !== "loaded") return null
   return (
     <RunControlView
       problems={snap.problems}
       results={snap.results}
-      activity={runActivity(snap.run, progress, startedAt, progressAt)}
-      runError={runError}
+      activity={runActivity(snap.run, run)}
+      runError={run.state === "failed" ? run.error : null}
       problemsOpen={open}
-      onProblemsOpenChange={(o) => setUi({ problemsOpen: o })}
+      onProblemsOpenChange={(o) => setOpen("problems", o)}
+      // The setup guide already lists the problems: point at it rather than repeat it.
+      onShowProblems={rightPanel(snap, editorOpen) === "guide" ? flashGuide : null}
     />
   )
 }
@@ -160,6 +170,7 @@ export function RunControlView({
   runError,
   problemsOpen,
   onProblemsOpenChange,
+  onShowProblems = null,
   cancelOpen = false,
 }: {
   problems: StudySnapshot["problems"]
@@ -168,36 +179,47 @@ export function RunControlView({
   runError: ExecError | null
   problemsOpen: boolean
   onProblemsOpenChange: (open: boolean) => void
+  /** Shows the problems somewhere already on screen instead of the popover; null opens it. */
+  onShowProblems?: (() => void) | null
   /** Whether the cancel question starts open (the gallery shows it). */
   cancelOpen?: boolean
 }) {
   if (activity) {
     const { kind, label, total, left, waiting } = activity
     return (
-      <div className={SLOT}>
-        {/* Inline progress, never a modal: the running word, time left, percent, a 6px track. */}
-        <div role="status" className="grid h-8 flex-1 content-center gap-1 rounded-full px-3">
-          <div className="flex items-baseline gap-2 text-xs">
-            {waiting ? <Spinner className="self-center text-dim" label={label} /> : null}
-            {/* The stage word is the news: it never truncates (design rule "never-truncated"). */}
-            <span data-never-truncate className="shimmer shrink-0 font-medium whitespace-nowrap">
-              {label}
-            </span>
-            {/* Time left gives way first; the percent stays whole. */}
-            <span className="tnum ml-auto min-w-0 truncate text-dim">
-              {left ? `${left} ·` : ""}
-            </span>
-            <span className="tnum -ml-1 shrink-0 text-dim">{total}%</span>
-          </div>
-          <Progress
-            value={total}
-            className="**:data-[slot=progress-track]:h-1.5 **:data-[slot=progress-track]:bg-press"
-            aria-label={`${label}, ${total}%`}
-          />
+      <div {...slot} className={SLOT}>
+        {/* Inline progress, never a modal: "Solving · 1:20 left   41%" on one line, a 2px track under
+            it. The percent has its own fixed column at the end, so neither the stage word nor the
+            digit count moves it. */}
+        <div role="status" className="flex h-8 min-w-0 flex-1 items-center gap-1.5 pl-2.5 text-xs">
+          {waiting ? <Spinner className="text-dim" label={label} /> : null}
+          {/* The stage word is the news: it never truncates (design rule "never-truncated"). */}
+          <span data-never-truncate className="shimmer shrink-0 font-medium whitespace-nowrap">
+            {label}
+          </span>
+          {/* Time left gives way first. */}
+          {left ? <span className="tnum min-w-0 flex-1 truncate">· {left}</span> : null}
+          <span
+            data-stable-part="percent"
+            className="tnum ml-auto w-[4ch] shrink-0 text-right"
+            aria-hidden={waiting}
+          >
+            {waiting ? "" : `${total}%`}
+          </span>
         </div>
+        {/* The cancel square's place is kept for jobs that cannot be cancelled. */}
         {kind === "run" || kind === "sweep" ? (
           <CancelRun kind={kind} defaultOpen={cancelOpen} />
-        ) : null}
+        ) : (
+          <span aria-hidden className="size-6 shrink-0" />
+        )}
+        {waiting ? null : (
+          <Progress
+            value={total}
+            className="absolute inset-x-2.5 -bottom-1 **:data-[slot=progress-track]:h-0.5 **:data-[slot=progress-track]:bg-press"
+            aria-label={`${label}, ${total}%`}
+          />
+        )}
       </div>
     )
   }
@@ -206,51 +228,72 @@ export function RunControlView({
   const warnings = problems.filter((p) => p.severity === "warning")
   const stale = results?.stale ?? false
   const fresh = results !== null && !stale
-  const state = errors.length > 0 ? "error" : stale || warnings.length > 0 ? "warn" : "ok"
+  const blocked = errors.length > 0
+  const readiness = blocked
+    ? plural(errors.length, { one: "problem", other: "problems" })
+    : warnings.length > 0 && !stale
+      ? plural(warnings.length, { one: "warning", other: "warnings" })
+      : stale
+        ? "Out of date"
+        : fresh
+          ? "Up to date"
+          : "Ready"
+  const openChange = (o: boolean) => {
+    if (o && onShowProblems !== null) onShowProblems()
+    else onProblemsOpenChange(o)
+  }
 
+  // Two fixed places: the readiness word fills the left and ends against Run study, which keeps one
+  // width and position in every state (layout audit #1: it jumped 76px when setup completed).
   return (
-    <div className={SLOT}>
-      <Popover open={problemsOpen} onOpenChange={onProblemsOpenChange}>
-        <PopoverTrigger
-          render={
-            <Button
-              variant="ghost"
-              className={cn(
-                "h-8 min-w-0 rounded-full px-2.5",
-                // Only a blocking problem takes colour (DESIGN.md: one accent, only for fail).
-                state === "error" && "text-fail hover:text-fail",
-                state === "warn" && "text-foreground",
-                state === "ok" && "text-dim",
-              )}
-            />
-          }
-        >
-          {errors.length > 0 ? (
-            <>
-              <CircleAlert data-icon="inline-start" />
-              <span className="truncate">
-                {plural(errors.length, { one: "problem", other: "problems" })}
-              </span>
-            </>
-          ) : warnings.length > 0 ? (
-            <>
-              <TriangleAlert data-icon="inline-start" />
-              <span className="truncate">
-                {stale
-                  ? "Out of date"
-                  : plural(warnings.length, { one: "warning", other: "warnings" })}
-              </span>
-            </>
-          ) : (
-            <span className="truncate">
-              {stale ? "Out of date" : fresh ? "Up to date" : "Ready"}
-            </span>
-          )}
-        </PopoverTrigger>
-        <PopoverContent align="center" sideOffset={10} className="w-[360px] gap-1 p-1.5">
+    <div {...slot} className={SLOT}>
+      {runError !== null ? (
+        <Popover open onOpenChange={(o) => !o && dismissRunError()}>
+          <PopoverTrigger
+            render={<Button variant="ghost" size="icon" className="rounded-full text-fail" />}
+            aria-label={runError.retry === "safe" ? "Run refused, try again" : "Run refused"}
+          >
+            <Icon name="circle-alert" size="md" />
+          </PopoverTrigger>
+          <PopoverContent align="center" sideOffset={10} className="w-[320px] gap-1">
+            <PopoverHeader>
+              <PopoverTitle>{runError.message}</PopoverTitle>
+            </PopoverHeader>
+            <p className="text-xs">{runError.fix}</p>
+          </PopoverContent>
+        </Popover>
+      ) : null}
+      <Popover open={problemsOpen} onOpenChange={openChange}>
+        <Tip label={blocked ? "Fix these before running" : "Setup check"}>
+          <PopoverTrigger
+            render={
+              <Button
+                variant="ghost"
+                className={cn(
+                  "h-8 min-w-0 rounded-full px-2.5",
+                  blocked
+                    ? "text-fail"
+                    : warnings.length > 0 || stale
+                      ? "text-foreground"
+                      : "text-dim",
+                )}
+              />
+            }
+          >
+            {blocked || (warnings.length > 0 && !stale) ? (
+              <Icon
+                name={blocked ? "circle-alert" : "triangle-alert"}
+                size="md"
+                data-icon="inline-start"
+              />
+            ) : null}
+            <span className="tnum truncate">{readiness}</span>
+          </PopoverTrigger>
+        </Tip>
+        <PopoverContent align="center" sideOffset={10} className="w-[340px] gap-1 p-1.5">
           <PopoverHeader className="px-2 pt-1">
             <PopoverTitle>
-              {errors.length > 0
+              {blocked
                 ? `Fix ${errors.length === 1 ? "this" : "these"} before running`
                 : "Setup check"}
             </PopoverTitle>
@@ -258,30 +301,20 @@ export function RunControlView({
           <ProblemList problems={problems} onFix={() => onProblemsOpenChange(false)} />
         </PopoverContent>
       </Popover>
-      {runError !== null ? (
-        <Popover open onOpenChange={(o) => !o && clearRunError()}>
-          <PopoverTrigger
-            render={<Button variant="ghost" size="icon" className="rounded-full text-fail" />}
-            aria-label={runError.retry === "safe" ? "Run refused, try again" : "Run refused"}
-          >
-            <CircleAlert />
-          </PopoverTrigger>
-          <PopoverContent align="center" sideOffset={10} className="w-[320px] gap-1">
-            <PopoverHeader>
-              <PopoverTitle>{runError.message}</PopoverTitle>
-            </PopoverHeader>
-            <p className="text-xs text-dim">{runError.fix}</p>
-          </PopoverContent>
-        </Popover>
-      ) : null}
-      <Tip label="Run study" shortcut="mod+r">
+      {/* Blocked, Run is an outline that shows the problems (the filled Run only when it can run). */}
+      <Tip label={blocked ? "Fix these before running" : "Run study"} shortcut="mod+r">
         <Button
-          className="h-8 shrink-0 rounded-full px-3"
-          disabled={errors.length > 0}
-          focusableWhenDisabled
-          onClick={() => void exec({ cmd: "study.run" })}
+          data-stable-part="run"
+          variant={blocked ? "outline" : "default"}
+          className="h-8 w-[108px] shrink-0 rounded-full px-3"
+          aria-label={
+            blocked
+              ? `Run study, ${plural(errors.length, { one: "problem", other: "problems" })} to fix`
+              : undefined
+          }
+          onClick={() => (blocked ? openChange(true) : void exec({ cmd: "study.run" }))}
         >
-          <RunIcon data-icon="inline-start" /> Run study
+          <Icon name="run" size="md" data-icon="inline-start" /> Run study
         </Button>
       </Tip>
     </div>
@@ -307,7 +340,7 @@ function CancelRun({ kind, defaultOpen }: { kind: "run" | "sweep"; defaultOpen: 
             />
           }
         >
-          <Square className="size-3 fill-current" />
+          <Icon name="square" size="xs" className="fill-current" />
         </PopoverTrigger>
       </Tip>
       <PopoverContent align="end" className="w-64 gap-3">

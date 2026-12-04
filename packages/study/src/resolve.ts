@@ -1,4 +1,5 @@
 import {
+  commandText,
   type Axis,
   type Box,
   type FaceId,
@@ -27,6 +28,7 @@ import {
   vecLength,
 } from "@loadpath/contracts"
 import { Result } from "effect"
+import { type DrawnFaces, drawnDistance } from "./drawn"
 import { resolveFaceExpression } from "./face-expression"
 import { FEATURE_ALIASES, type LoadedGeometry, faceRefOf, featureByName } from "./features"
 import type { Member, NamedSet, NonEmpty } from "./model"
@@ -37,7 +39,7 @@ export interface ResolveContext {
   readonly selections: readonly NamedSet[]
 }
 
-const QUERY_HINT = 'Run {"cmd": "geometry.query"} to list holes, bosses, named faces and sets.'
+const QUERY_HINT = `Run ${commandText({ cmd: "geometry.query" })} to list holes, bosses, named faces and sets.`
 
 const toNonEmpty = <A>(items: readonly A[]): NonEmpty<A> | null => {
   const [first, ...rest] = items
@@ -92,7 +94,7 @@ const resolveName = (
         loadpathError(
           "SelectorUnresolved",
           `Named set "${set.name}" lost its faces when the geometry changed.`,
-          `Redefine it with selection.name (e.g. {"cmd": "selection.name", "name": "${set.name}", "target": ...}). ${QUERY_HINT}`,
+          `Redefine it with selection.name, or delete it with ${commandText({ cmd: "selection.remove", name: set.name })}. ${QUERY_HINT}`,
         ),
       )
     }
@@ -169,6 +171,15 @@ const resolveFaces = (
 // ---------------------------------------------------------------------------------------------
 // Queries
 
+/** What a query can measure about an entity's surface. */
+type Surface =
+  | { readonly kind: "plane"; readonly normal: Vec3 }
+  | { readonly kind: "cylinder"; readonly axis: Axis; readonly radius: number }
+  | { readonly kind: "cone"; readonly axis: Axis }
+  | { readonly kind: "sphere"; readonly radius: number }
+  /** A torus, a freeform face, a face group or a lost face: only its box is known. */
+  | { readonly kind: "none" }
+
 /** One candidate for a query: a feature (hole, boss) or a single face. */
 interface Entity {
   readonly label: string
@@ -177,10 +188,30 @@ interface Entity {
   readonly area: number
   readonly centroid: Vec3
   readonly bbox: Box
-  readonly normal?: Vec3
-  readonly axis?: Axis
-  readonly radius?: number
+  readonly surface: Surface
 }
+
+const surfaceOf = (face: FaceInfo): Surface => {
+  switch (face.kind) {
+    case "plane":
+      return { kind: "plane", normal: face.normal }
+    case "cylinder":
+      return { kind: "cylinder", axis: face.axis, radius: face.radius }
+    case "cone":
+      return { kind: "cone", axis: face.axis }
+    case "sphere":
+      return { kind: "sphere", radius: face.radius }
+    case "torus":
+    case "bspline":
+    case "other":
+      return { kind: "none" }
+  }
+}
+
+const NO_SURFACE: Surface = { kind: "none" }
+
+const radiusOf = (s: Surface): number | null =>
+  s.kind === "cylinder" || s.kind === "sphere" ? s.radius : null
 
 const NORMAL_COS = Math.cos((5 * Math.PI) / 180)
 
@@ -191,9 +222,7 @@ const faceEntity = (face: FaceInfo): Entity => ({
   area: face.area,
   centroid: face.centroid,
   bbox: face.bbox,
-  ...(face.normal === undefined ? {} : { normal: face.normal }),
-  ...(face.axis === undefined ? {} : { axis: face.axis }),
-  ...(face.radius === undefined ? {} : { radius: face.radius }),
+  surface: surfaceOf(face),
 })
 
 const featureEntity = (feature: Feature, geometry: LoadedGeometry): Entity => {
@@ -209,9 +238,13 @@ const featureEntity = (feature: Feature, geometry: LoadedGeometry): Entity => {
     centroid: feature.centroid,
     bbox: mergeBoxes(boxes, feature.centroid),
   }
-  return feature.kind === "planar"
-    ? { ...common, normal: feature.normal }
-    : { ...common, axis: feature.axis, radius: feature.radius }
+  return {
+    ...common,
+    surface:
+      feature.kind === "planar"
+        ? { kind: "plane", normal: feature.normal }
+        : { kind: "cylinder", axis: feature.axis, radius: feature.radius },
+  }
 }
 
 const candidatesFor = (
@@ -243,30 +276,38 @@ const mergeBoxes = (boxes: readonly Box[], fallback: Vec3): Box =>
         ],
       }
 
+/** Whether `distanceTo` measures this entity to its surface rather than to its bounding box. */
+const measuredBySurface = (e: Entity, drawn: DrawnFaces): boolean =>
+  e.surface.kind === "plane" || e.surface.kind === "cylinder" || drawn.has(e.faces[0])
+
 const boxDistance = (box: Box, p: Vec3): number =>
   Math.hypot(...([0, 1, 2] as const).map((i) => Math.max(box.min[i] - p[i], 0, p[i] - box.max[i])))
 
-/** Planes and cylinders are measured to their surface; other faces only to their bounding box. */
-const measuredBySurface = (e: Entity): boolean =>
-  e.normal !== undefined || (e.axis !== undefined && e.radius !== undefined)
-
 /**
- * How far `p` is from an entity, as closely as the index tells: from a plane's or cylinder's own
- * surface, else from its bounding box (a lower bound). Holes and bosses are regions, so a point
- * inside one's box (on its axis, say) is at it.
+ * How far `p` is from an entity: from a plane's or cylinder's own surface, from any other face's
+ * drawn triangles, or from its bounding box (a lower bound) when the session has no triangles.
+ * Holes and bosses are regions, so a point inside one's box (on its axis, say) is at it.
  */
-const distanceTo = (e: Entity, p: Vec3): number => {
+const distanceTo = (e: Entity, p: Vec3, drawn: DrawnFaces): number => {
   const box = boxDistance(e.bbox, p)
   if (e.kind === "hole" || e.kind === "boss") return box
-  if (e.normal !== undefined) {
-    const n = normalise(e.normal) ?? e.normal
-    return Math.max(box, Math.abs(dot(n, sub(p, e.centroid))))
+  const s = e.surface
+  switch (s.kind) {
+    case "plane": {
+      const n = normalise(s.normal) ?? s.normal
+      return Math.max(box, Math.abs(dot(n, sub(p, e.centroid))))
+    }
+    case "cylinder": {
+      const d = normalise(s.axis.direction) ?? s.axis.direction
+      return Math.max(box, Math.abs(vecLength(cross(sub(p, s.axis.origin), d)) - s.radius))
+    }
+    case "cone":
+    case "sphere":
+    case "none": {
+      const corners = drawn.get(e.faces[0])
+      return corners === undefined ? box : Math.max(box, drawnDistance(corners, p))
+    }
   }
-  if (e.axis !== undefined && e.radius !== undefined) {
-    const d = normalise(e.axis.direction) ?? e.axis.direction
-    return Math.max(box, Math.abs(vecLength(cross(sub(p, e.axis.origin), d)) - e.radius))
-  }
-  return box
 }
 
 /** Distances closer than this fraction of the part's diagonal are equal. */
@@ -274,13 +315,20 @@ const TIE_FRACTION = 1e-6
 
 /** Holes and bosses compare by diameter; faces by area. A query never mixes the two kinds. */
 const sizeOf = (e: Entity): number =>
-  e.kind === "hole" || e.kind === "boss" ? (e.radius ?? 0) : e.area
+  e.kind === "hole" || e.kind === "boss" ? (radiusOf(e.surface) ?? 0) : e.area
 
 const facesNormal = (e: Entity, direction: Vec3): boolean => {
-  if (e.normal !== undefined) return dot(normalise(e.normal) ?? e.normal, direction) >= NORMAL_COS
-  if (e.axis !== undefined)
-    return Math.abs(dot(normalise(e.axis.direction) ?? e.axis.direction, direction)) >= NORMAL_COS
-  return false
+  const s = e.surface
+  switch (s.kind) {
+    case "plane":
+      return dot(normalise(s.normal) ?? s.normal, direction) >= NORMAL_COS
+    case "cylinder":
+    case "cone":
+      return Math.abs(dot(normalise(s.axis.direction) ?? s.axis.direction, direction)) >= NORMAL_COS
+    case "sphere":
+    case "none":
+      return false
+  }
 }
 
 interface Filter {
@@ -304,14 +352,26 @@ const applyFilters = (
   if (diameter !== undefined)
     filters.push({
       description: `diameter ${diameter.text}`,
-      keep: (e) => e.radius !== undefined && rangeContains(diameter, 2 * e.radius),
-      show: (e) => (e.radius === undefined ? null : `⌀${formatQuantity(2 * e.radius, "length")}`),
+      keep: (e) => {
+        const r = radiusOf(e.surface)
+        return r !== null && rangeContains(diameter, 2 * r)
+      },
+      show: (e) => {
+        const r = radiusOf(e.surface)
+        return r === null ? null : `⌀${formatQuantity(2 * r, "length")}`
+      },
     })
   if (radius !== undefined)
     filters.push({
       description: `radius ${radius.text}`,
-      keep: (e) => e.radius !== undefined && rangeContains(radius, e.radius),
-      show: (e) => (e.radius === undefined ? null : `R${formatQuantity(e.radius, "length")}`),
+      keep: (e) => {
+        const r = radiusOf(e.surface)
+        return r !== null && rangeContains(radius, r)
+      },
+      show: (e) => {
+        const r = radiusOf(e.surface)
+        return r === null ? null : `R${formatQuantity(r, "length")}`
+      },
     })
   if (area !== undefined)
     filters.push({
@@ -382,11 +442,14 @@ const tieError = (
   const before = ranked.findIndex((r) => tied.includes(r))
   const places = tied.map((r) => placeOf(r.entity, geometry))
   const boxed = tied.some(
-    (r) => r.entity.kind !== "hole" && r.entity.kind !== "boss" && !measuredBySurface(r.entity),
+    (r) =>
+      r.entity.kind !== "hole" &&
+      r.entity.kind !== "boss" &&
+      !measuredBySurface(r.entity, geometry.drawn),
   )
   return loadpathError(
     "SelectorUnresolved",
-    `${tied.length} ${describeKind(query.kind)} are equally close (${formatQuantity(last.distance, "length")}) to ${formatPoint(near)}: ${places.join("; ")}. "count": ${count} would keep ${count - before} of them and drop the rest arbitrarily.${boxed ? " Curved faces other than cylinders are measured to their bounding box, so a point inside one's box is 0 mm from it." : ""}`,
+    `${tied.length} ${describeKind(query.kind)} are equally close (${formatQuantity(last.distance, "length")}) to ${formatPoint(near)}: ${places.join("; ")}. "count": ${count} would keep ${count - before} of them and drop the rest arbitrarily.${boxed ? " Without its drawn triangles a curved face other than a cylinder is measured to its bounding box, so a point inside the box is 0 mm from it." : ""}`,
     `Ask for all of them with "count": ${before + tied.length}, add a "kind" or "normal" filter that only the one you mean passes, or give a point that only it passes through.`,
     { tied: places, distance: last.distance },
   )
@@ -406,7 +469,7 @@ const orderAndTrim = (
   if (near === undefined)
     return Result.succeed(count === undefined ? result : result.slice(0, count))
   const ranked = result
-    .map((entity) => ({ entity, distance: distanceTo(entity, near) }))
+    .map((entity) => ({ entity, distance: distanceTo(entity, near, geometry.drawn) }))
     .toSorted(
       (a, b) =>
         a.distance - b.distance ||
@@ -456,26 +519,50 @@ export const resolveSelector = (
   selector: Selector,
   ctx: ResolveContext,
 ): Result.Result<NonEmpty<Member>, LoadpathError> => {
-  if ("name" in selector) return resolveName(selector, ctx)
-  if ("names" in selector) return resolveNames(selector.names, ctx)
-  if ("faces" in selector) return resolveFaces(selector.faces, ctx)
-  const query = selector.query
-  return "op" in query ? resolveFaceExpression(query, ctx.geometry) : resolveQuery(query, ctx)
+  switch (selector.by) {
+    case "name":
+      return resolveName(selector, ctx)
+    case "names":
+      return resolveNames(selector.names, ctx)
+    case "faces":
+      return resolveFaces(selector.faces, ctx)
+    case "query":
+      return "op" in selector.query
+        ? resolveFaceExpression(selector.query, ctx.geometry)
+        : resolveQuery(selector.query, ctx)
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
 // geometry.query
 
-const featureMatch = (entity: Entity, near: Vec3 | undefined): GeometryMatch => ({
+const surfaceMatch = (s: Surface) => {
+  switch (s.kind) {
+    case "plane":
+      return { normal: s.normal }
+    case "cylinder":
+      return { diameter: 2 * s.radius, axis: s.axis }
+    case "cone":
+      return { axis: s.axis }
+    case "sphere":
+      return { diameter: 2 * s.radius }
+    case "none":
+      return {}
+  }
+}
+
+const featureMatch = (
+  entity: Entity,
+  near: Vec3 | undefined,
+  drawn: DrawnFaces,
+): GeometryMatch => ({
   name: entity.label,
   kind: entity.kind,
   faces: entity.faces,
   area: entity.area,
   centroid: entity.centroid,
-  ...(entity.normal === undefined ? {} : { normal: entity.normal }),
-  ...(entity.radius === undefined ? {} : { diameter: 2 * entity.radius }),
-  ...(entity.axis === undefined ? {} : { axis: entity.axis }),
-  ...(near === undefined ? {} : { distance: distanceTo(entity, near) }),
+  ...surfaceMatch(entity.surface),
+  ...(near === undefined ? {} : { distance: distanceTo(entity, near, drawn) }),
 })
 
 const sameFaces = (a: readonly FaceId[], b: readonly FaceId[]): boolean =>
@@ -501,6 +588,7 @@ const memberEntity = (member: Member, geometry: LoadedGeometry): Entity => {
       area: ref.signature.area,
       centroid: ref.signature.centroid,
       bbox: { min: ref.signature.centroid, max: ref.signature.centroid },
+      surface: NO_SURFACE,
     }
   }
   if (rest.length === 0) return { ...faceEntity(first), label: member.label }
@@ -514,6 +602,7 @@ const memberEntity = (member: Member, geometry: LoadedGeometry): Entity => {
       infos.map((f) => f.bbox),
       first.centroid,
     ),
+    surface: NO_SURFACE,
   }
 }
 
@@ -528,13 +617,15 @@ export const queryGeometry = (
   const namedSets = ctx.selections.map((s) => ({ name: s.name, members: s.target.members.length }))
   if (target === undefined) {
     const matches = ctx.geometry.features.map((f) =>
-      featureMatch(featureEntity(f, ctx.geometry), undefined),
+      featureMatch(featureEntity(f, ctx.geometry), undefined, ctx.geometry.drawn),
     )
     return Result.succeed({ matches, namedSets })
   }
-  const near = "query" in target && !("op" in target.query) ? target.query.near : undefined
+  const near = target.by === "query" && !("op" in target.query) ? target.query.near : undefined
   return Result.map(resolveSelector(target, ctx), (members) => ({
-    matches: members.map((m) => featureMatch(memberEntity(m, ctx.geometry), near)),
+    matches: members.map((m) =>
+      featureMatch(memberEntity(m, ctx.geometry), near, ctx.geometry.drawn),
+    ),
     namedSets,
   }))
 }

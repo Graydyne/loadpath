@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest"
-import {
-  type Study,
-  allItems,
-  describeCommand,
-  describeEntry,
-  describeItem,
-  loadedGeometry,
-} from "../src"
-import { agent } from "./fixtures"
+import { type Study, describeCommand, describeEntry, describeItem, loadedGeometry } from "../src"
+import { agent, twoWallFrame } from "./fixtures"
 import { apply, applyAll, bracketStudy, withGeometry } from "./helpers"
 
 describe("describeItem", () => {
@@ -34,9 +27,7 @@ describe("describeItem", () => {
     { cmd: "item.suppress", id: "load-3", suppressed: true },
   ])
   const geometry = loadedGeometry(study)
-  const sentences = [...study.supports, ...study.loads, ...study.mesh.refinements].map((i) =>
-    describeItem(i, geometry),
-  )
+  const sentences = study.items.map((i) => describeItem(i, geometry))
 
   it("writes one plain sentence per item", () => {
     expect(sentences).toEqual([
@@ -139,9 +130,38 @@ describe("history sentences", () => {
     const sentences = [
       ...study.history.map(describeEntry),
       ...study.history.map((e) => describeCommand(e.cmd)),
-      ...allItems(study).map((i) => describeItem(i, loadedGeometry(study))),
+      ...study.items.map((i) => describeItem(i, loadedGeometry(study))),
     ]
     expect(sentences.filter((s) => faceId.test(s))).toEqual([])
+  })
+})
+
+describe("sentences for many faces", () => {
+  // Naming 8 faces said "…, the top of the +X wall, … and 1 more": 4 places for 8 faces, and one
+  // place said once for each face on it (PROBLEMS.md P7). Each place once, with its face count.
+  const frame = withGeometry(twoWallFrame())
+  const named = sentence(frame, {
+    cmd: "selection.name",
+    name: "rails.ends",
+    target: { faces: ["f2", "f9", "f3", "f4", "f5", "f6", "f7", "f8"] },
+  })
+
+  it("says each place once and accounts for every face", () => {
+    const places = named
+      .replace(/^Named /, "")
+      .replace(/ as "rails\.ends"$/, "")
+      .split(/, | and (?=\d+ more)/)
+    expect(new Set(places).size).toBe(places.length)
+    const faces = places.reduce((sum, p) => {
+      const counted = /\((\d+) faces\)$|^(\d+) more faces?$/.exec(p)
+      return sum + Number(counted?.[1] ?? counted?.[2] ?? 1)
+    }, 0)
+    expect(faces, named).toBe(8)
+  })
+
+  it("counts the faces on a place picked more than once", () => {
+    expect(named).toContain("the top of the base (2 faces)")
+    expect(named).toContain(' and 4 more faces as "rails.ends"')
   })
 })
 

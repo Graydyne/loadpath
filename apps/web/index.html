@@ -9,9 +9,67 @@
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
     <title>Loadpath</title>
     <script src="/theme.js"></script>
+    <style>
+      /* Inter's metrics on Arial (next/font's values), so text set before Inter arrives takes
+         Inter's width and the title bar does not move when it swaps in (layout audit C2). */
+      @font-face {
+        font-family: "Inter Fallback";
+        src: local("Arial"), local("ArialMT");
+        ascent-override: 90.2%;
+        descent-override: 22.48%;
+        line-gap-override: 0%;
+        size-adjust: 107.4%;
+      }
+      /* The first paint is the app's own frame: the 44px title bar on the canvas, in the stored
+         theme, until React replaces #root's contents (layout audit S1: a blank page for 3 s). */
+      html,
+      body {
+        margin: 0;
+        background: #0b0b0d;
+      }
+      html[data-theme="light"],
+      html[data-theme="light"] body {
+        background: #f6f6f7;
+      }
+      .boot-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        box-sizing: border-box;
+        height: 44px;
+        padding: 0 12px;
+        border-bottom: 1px solid #232327;
+        color: #f4f4f5;
+        font:
+          600 13px/1.45 "Inter Variable",
+          "Inter Fallback",
+          ui-sans-serif,
+          system-ui,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      html[data-theme="light"] .boot-bar {
+        border-color: #ebebee;
+        color: #0b0b0d;
+      }
+      .boot-bar img {
+        width: 16px;
+        height: 16px;
+      }
+      html[data-theme="light"] .boot-dark,
+      html:not([data-theme="light"]) .boot-light {
+        display: none;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-bar" aria-hidden="true">
+        <img class="boot-dark" src="/brand/mark-color-dark.svg" alt="" />
+        <img class="boot-light" src="/brand/mark-color-light.svg" alt="" />
+        Loadpath
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

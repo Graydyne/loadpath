@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import type { Author, CommandJson, SessionEvent } from "@loadpath/contracts"
+import {
+  type Author,
+  type CommandJson,
+  type SessionEvent,
+  materialLibrary,
+  staticSummaryOf,
+} from "@loadpath/contracts"
+import { AGENT_FINAL_PART } from "../src/client/mock/agent-demo"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import type { StudySnapshot } from "../src/protocol"
 import { loadsOf, supportsOf } from "../src/lib/study-view"
@@ -24,7 +31,7 @@ async function setUp(client: MockSessionClient, extra: CommandJson[] = []) {
       kind: "fixed",
       target: { query: { kind: "hole", diameter: "8 mm ± 0.5 mm" } },
     },
-    { cmd: "load.add", kind: "force", target: "hole3", value: "500 N", direction: "-Z" },
+    { cmd: "load.add", kind: "force", target: "hole3", value: "1500 N", direction: "-Z" },
     { cmd: "study.set", targetSafetyFactor: 2 },
     ...extra,
   ]
@@ -80,26 +87,34 @@ describe("MockSessionClient", () => {
     await setUp(c)
     const e = await run(c)
     expect(e.type).toBe("run.finished")
-    const s = (await snapshot(c)).results?.summary
+    const summary = (await snapshot(c)).results?.summary
+    const s = summary === undefined ? undefined : (staticSummaryOf(summary) ?? undefined)
     expect(s?.verdict.pass).toBe(false)
     expect(s?.singularities).toHaveLength(1)
     expect(s?.quality.badge).toBe("amber")
     expect(s?.peaks.vonMises.min).not.toBeNull()
-    const sf = s?.peaks.safetyFactor.min ?? 0
-    expect(sf).toBeGreaterThan(1.1)
-    expect(sf).toBeLessThan(1.8)
+    // The safety factor is the library's yield over the solved peak, short of the study's target.
+    const { min, target } = s?.peaks.safetyFactor ?? { min: null, target: null }
+    const yieldStrength = materialLibrary["al-6061-t6"].yield
+    expect(min).toBeCloseTo((yieldStrength ?? 0) / (s?.peaks.vonMises.value ?? 1), 3)
+    expect(target).toBe(2)
+    expect(min).toBeLessThan(target ?? 0)
     expect(`${s?.verdict.headline} ${s?.verdict.detail}`).not.toMatch(/\bthe the\b/)
   })
 
   it("passes after a thicker, filleted iteration and keeps the setup", async () => {
     const c = quick()
     await setUp(c)
-    await c.execute({ cmd: "geometry.import", path: "solidcraft://l-bracket?t=6&fillet=5" }, claude)
+    const before = supportsOf(await snapshot(c))[0]?.faces
+    await c.execute({ cmd: "geometry.import", path: AGENT_FINAL_PART }, claude)
     await run(c)
     const snap = await snapshot(c)
-    expect(supportsOf(snap)[0]?.faces).toHaveLength(2)
-    const s = snap.results?.summary
+    expect(supportsOf(snap)[0]?.faces).toEqual(before)
+    const s = snap.results ? (staticSummaryOf(snap.results.summary) ?? undefined) : undefined
     expect(s?.verdict.pass).toBe(true)
+    expect(s?.peaks.safetyFactor.min).toBeGreaterThanOrEqual(
+      s?.peaks.safetyFactor.target ?? Infinity,
+    )
     expect(s?.singularities).toHaveLength(0)
     expect(s?.quality.badge).toBe("green")
   })
@@ -157,6 +172,8 @@ describe("study.cancel in the mock", () => {
     const c = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 400 })
     await setUp(c)
     await run(c)
+    // An unchanged study answers with its kept results without solving, so change it first.
+    await c.execute({ cmd: "study.set", targetSafetyFactor: 3 }, you)
     const events: SessionEvent[] = []
     c.subscribe((e) => void events.push(e))
     const running = c.execute({ cmd: "study.run" }, you)

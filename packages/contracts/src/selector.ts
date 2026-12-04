@@ -2,7 +2,7 @@ import { Result, Schema, SchemaGetter } from "effect"
 import { loadpathError } from "./errors"
 import { DirectionSchema, FaceIdSchema, Vec3Schema } from "./geometry"
 import { rangeSchema } from "./quantities"
-import { hasKey, stringCodec } from "./schema-util"
+import { isRecord, stringCodec, withBy } from "./schema-util"
 import {
   type FaceExpression,
   FaceExpressionSchema,
@@ -23,6 +23,7 @@ import { quoteList } from "./text"
 
 /** `member`: null for the bare name, "all" for `[*]`, a zero-based index for `[n]`. */
 export interface NameSelector {
+  readonly by: "name"
   readonly name: string
   readonly member: "all" | number | null
 }
@@ -37,7 +38,7 @@ export const NameSelectorSchema = stringCodec<NameSelector>({
   description:
     'A geometry name: a derived feature ("hole1", "boss1", "face.top", "face.bottom", "face.+X", "faces.+Z"), a face id ("f12"), or a named set ("holes.mount"). Append [*] for every member of a set or [n] for one member (zero-based).',
   examples: ["face.top", "holes.mount[*]", "hole1"],
-  is: hasKey<NameSelector>("member"),
+  is: (u): u is NameSelector => isRecord(u) && u["by"] === "name",
   parse: (s) => {
     const match = NAME_RE.exec(s.trim())
     if (match === null || match[1] === undefined) {
@@ -53,6 +54,7 @@ export const NameSelectorSchema = stringCodec<NameSelector>({
     }
     const index = match[2]
     return Result.succeed({
+      by: "name",
       name: match[1],
       member: index === undefined ? null : index === "*" ? "all" : Number(index),
     })
@@ -60,19 +62,25 @@ export const NameSelectorSchema = stringCodec<NameSelector>({
   format: formatNameSelector,
 })
 
-export const FacesSelectorSchema = Schema.Struct({
-  faces: Schema.NonEmptyArray(FaceIdSchema).annotate({
-    description: 'Explicit face ids from the geometry index, e.g. ["f12", "f13"].',
+export const FacesSelectorSchema = withBy(
+  "faces",
+  Schema.Struct({
+    faces: Schema.NonEmptyArray(FaceIdSchema).annotate({
+      description: 'Explicit face ids from the geometry index, e.g. ["f12", "f13"].',
+    }),
   }),
-})
+)
 export type FacesSelector = typeof FacesSelectorSchema.Type
 
-export const NamesSelectorSchema = Schema.Struct({
-  names: Schema.NonEmptyArray(NameSelectorSchema).annotate({
-    description:
-      'Several geometry names at once, each as a name selector would take it, e.g. ["hole1", "hole3"] or ["holes.mount[*]", "face.top"]. The target is every face they name.',
+export const NamesSelectorSchema = withBy(
+  "names",
+  Schema.Struct({
+    names: Schema.NonEmptyArray(NameSelectorSchema).annotate({
+      description:
+        'Several geometry names at once, each as a name selector would take it, e.g. ["hole1", "hole3"] or ["holes.mount[*]", "face.top"]. The target is every face they name.',
+    }),
   }),
-})
+)
 export type NamesSelector = typeof NamesSelectorSchema.Type
 
 export const QUERY_KINDS = [
@@ -113,19 +121,27 @@ type QueryKindAlias = keyof typeof QUERY_KIND_ALIASES
 
 const isAlias = (word: string): word is QueryKindAlias => Object.hasOwn(QUERY_KIND_ALIASES, word)
 
-const QueryKindSchema = Schema.Literals([
-  ...QUERY_KINDS,
-  ...(Object.keys(QUERY_KIND_ALIASES) as QueryKindAlias[]),
-])
-  .annotate({
-    // Errors list the kinds only; the aliases are a convenience, not the vocabulary.
+const isKindWord = (word: string): boolean =>
+  (QUERY_KINDS as readonly string[]).includes(word) || isAlias(word)
+
+const QueryKindSchema = Schema.String.check(
+  Schema.makeFilter(isKindWord, {
+    // Errors and the JSON Schema list the kinds only; the aliases are a convenience, not the
+    // vocabulary, so tools/list and the command catalog show the ten kinds.
     expected: `one of ${quoteList(QUERY_KINDS)}`,
+    toJsonSchema: () => ({ enum: [...QUERY_KINDS] }),
+  }),
+)
+  .annotate({
     description:
       'What to find: "hole" (concave cylinder groups), "boss" (convex cylinder groups), "face" (any face, the default), or a surface type "plane", "cylinder", "cone", "sphere", "torus", "bspline", "other". Holes and bosses are returned as whole features. Plurals and adjectives such as "holes" or "planar" mean the same kind.',
   })
   .pipe(
     Schema.decodeTo(Schema.Literals(QUERY_KINDS), {
-      decode: SchemaGetter.transform((word) => (isAlias(word) ? QUERY_KIND_ALIASES[word] : word)),
+      // The filter above has admitted only kinds and aliases, so a non-alias is a kind.
+      decode: SchemaGetter.transform((word) =>
+        isAlias(word) ? QUERY_KIND_ALIASES[word] : (word as QueryKind),
+      ),
       encode: SchemaGetter.transform((kind) => kind),
     }),
   )
@@ -181,7 +197,7 @@ export const AnyQuerySchema = Schema.Union([FaceExpressionSchema, QuerySchema]).
 })
 export type AnyQuery = Query | FaceExpression
 
-export const QuerySelectorSchema = Schema.Struct({ query: AnyQuerySchema })
+export const QuerySelectorSchema = withBy("query", Schema.Struct({ query: AnyQuerySchema }))
 export type QuerySelector = typeof QuerySelectorSchema.Type
 
 export const SelectorSchema = Schema.Union([
@@ -200,10 +216,19 @@ export type Selector = typeof SelectorSchema.Type
 
 /** Short human form of a selector for sentences and errors. */
 export const formatSelector = (s: Selector): string => {
-  if ("name" in s) return formatNameSelector(s)
-  if ("names" in s) return s.names.map(formatNameSelector).join(", ")
-  if ("faces" in s) return s.faces.length <= 3 ? s.faces.join(", ") : `${s.faces.length} faces`
-  const q = s.query
+  switch (s.by) {
+    case "name":
+      return formatNameSelector(s)
+    case "names":
+      return s.names.map(formatNameSelector).join(", ")
+    case "faces":
+      return s.faces.length <= 3 ? s.faces.join(", ") : `${s.faces.length} faces`
+    case "query":
+      return formatQuery(s.query)
+  }
+}
+
+const formatQuery = (q: AnyQuery): string => {
   if ("op" in q) return `"${formatFaceExpression(q)}"`
   const parts: string[] = []
   if (q.largest !== undefined) parts.push(`${q.largest} largest`)

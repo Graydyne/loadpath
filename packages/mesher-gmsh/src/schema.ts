@@ -1,47 +1,21 @@
+import {
+  BodySchema,
+  EdgeInfoSchema,
+  FaceDraftSchema,
+  FaceIdSchema,
+  ImportReportSchema,
+  Vec3Schema as Vec3,
+} from "@loadpath/contracts"
 import { Schema } from "effect"
 
 /** Schemas for the Python helper responses (the only untyped input this package reads). */
 
-const Vec3 = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite])
-const Box = Schema.Struct({ min: Vec3, max: Vec3 })
-export const FaceIdSchema = Schema.String.pipe(Schema.brand("FaceId"))
-const EdgeIdSchema = Schema.String.pipe(Schema.brand("EdgeId"))
-const BodyIdSchema = Schema.String.pipe(Schema.brand("BodyId"))
-
-const FaceInfo = Schema.Struct({
-  id: FaceIdSchema,
-  kind: Schema.Literals(["plane", "cylinder", "cone", "sphere", "torus", "bspline", "other"]),
-  area: Schema.Finite,
-  centroid: Vec3,
-  normal: Schema.optionalKey(Vec3),
-  axis: Schema.optionalKey(Schema.Struct({ origin: Vec3, direction: Vec3 })),
-  radius: Schema.optionalKey(Schema.Finite),
-  concave: Schema.optionalKey(Schema.Boolean),
-  bbox: Box,
-  adjacent: Schema.Array(FaceIdSchema),
-  fingerprint: Schema.String,
-})
-
-const EdgeInfo = Schema.Struct({
-  id: EdgeIdSchema,
-  faces: Schema.Array(FaceIdSchema),
-  length: Schema.Finite,
-  dihedralDeg: Schema.Finite,
-  sharpConcave: Schema.Boolean,
-})
-
-const BodyInfo = Schema.Struct({
-  id: BodyIdSchema,
-  volume: Schema.Finite,
-  bbox: Box,
-  faces: Schema.Array(FaceIdSchema),
-})
-
 export const ImportResponse = Schema.Struct({
   index: Schema.Struct({
-    bodies: Schema.Array(BodyInfo),
-    faces: Schema.Array(FaceInfo),
-    edges: Schema.Array(EdgeInfo),
+    bodies: Schema.Array(BodySchema),
+    faces: Schema.Array(FaceDraftSchema),
+    edges: Schema.Array(EdgeInfoSchema),
+    report: ImportReportSchema,
   }),
   tessellation: Schema.Struct({
     path: Schema.String,
@@ -61,8 +35,16 @@ export const ImportResponse = Schema.Struct({
 
 const ArraySpan = Schema.Struct({ offset: Schema.Int, length: Schema.Int })
 
+export const SurfaceFixSchema = Schema.Struct({
+  face: FaceIdSchema,
+  error: Schema.String,
+  algorithm: Schema.Literals(["Frontal-Delaunay", "Delaunay", "MeshAdapt"]),
+  curvatureFloor: Schema.Finite,
+})
+
 export const MeshResponse = Schema.Struct({
   path: Schema.String,
+  surfaceFixes: Schema.Array(SurfaceFixSchema),
   layout: Schema.Struct({
     nodes: ArraySpan,
     elements: ArraySpan,
@@ -87,4 +69,15 @@ export const MeshResponse = Schema.Struct({
     fractionBelow02: Schema.Finite,
     worst: Schema.Array(Schema.Struct({ sicn: Schema.Finite, centroid: Vec3 })),
   }),
+})
+
+const IssueCounts = Schema.Record(Schema.String, Schema.Int)
+
+export const HealResponse = Schema.Struct({
+  path: Schema.String,
+  tolerance: Schema.Finite,
+  before: IssueCounts,
+  after: IssueCounts,
+  volumeBefore: Schema.Finite,
+  volumeAfter: Schema.Finite,
 })

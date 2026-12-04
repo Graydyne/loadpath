@@ -2,12 +2,12 @@ import type {
   PointProbe,
   RegionProbe,
   RenderResult,
-  ResultSummary,
+  StaticSummary,
   StudySnapshot,
 } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { Session } from "../src/index.ts"
-import { example, newSession, ok } from "./helpers.ts"
+import { example, newSession, ok, solve } from "./helpers.ts"
 
 /*
  * Every surface that shows a result number (summary, render legend and callouts, probe, snapshot
@@ -17,7 +17,7 @@ import { example, newSession, ok } from "./helpers.ts"
  */
 
 let session: Session
-let summary: ResultSummary
+let summary: StaticSummary
 let snapshot: StudySnapshot
 
 const render = async (field: string): Promise<RenderResult> =>
@@ -75,7 +75,7 @@ beforeAll(async () => {
   })
   await ok(session, { cmd: "mesh.set", size: "3 mm" })
   await ok(session, { cmd: "study.set", targetSafetyFactor: 2 })
-  summary = (await ok(session, { cmd: "study.run" })).value as ResultSummary
+  summary = await solve(session)
   snapshot = session.snapshot()
 }, 120_000)
 
@@ -83,7 +83,7 @@ describe("one source for every result number", () => {
   it("agrees on the minimum safety factor: summary, render, probe at its location, snapshot", async () => {
     const sf = summary.peaks.safetyFactor
     expectShows(shown(await render("safetyFactor"), "Min"), sf.min)
-    const at = await probe(sf.at)
+    const at = await probe(summary.peaks.governing?.at)
     expect("vonMises" in at && "method" in at).toBe(true)
     const point = at as PointProbe
     relClose(point.safetyFactor ?? undefined, sf.min)

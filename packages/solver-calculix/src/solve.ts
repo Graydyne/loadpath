@@ -1,5 +1,6 @@
 import { totalmem } from "node:os"
 import { formatNumber, formatPoint, formatVector } from "@loadpath/contracts"
+import { type ToolServices, Tools } from "@loadpath/tools"
 import { Effect } from "effect"
 import { compileConstraints, freeRigidMotions, type FreeMotion } from "./constraints.ts"
 import { reactionSetName, writeDeck } from "./deck.ts"
@@ -7,7 +8,6 @@ import { compileLoads, nodeAt, type LoadProblem } from "./loads.ts"
 import { dot, norm, principal, scale, sub, unit, vonMises } from "./math.ts"
 import { ccxSolvers } from "./capabilities.ts"
 import { solveDeck } from "./runner.ts"
-import { resolveCcx } from "./tools.ts"
 import {
   solverError,
   type ElementFace,
@@ -35,14 +35,20 @@ export const estimateSpoolesBytes = (nodeCount: number): number =>
   SPOOLES_MARGIN * SPOOLES_BYTES_AT_99K_NODES * (nodeCount / 98_930) ** SPOOLES_MEMORY_EXPONENT
 
 /**
- * PaStiX peak memory of the LDL^T build (scripts/build-ccx-pastix.sh; C3D10, 8 threads), measured
- * as ccx's peak memory footprint: 1.31 GB at 80k nodes, 3.20 GB at 155k. Grows as nodes^1.35.
+ * PaStiX peak memory of the LDL^T build (scripts/build-ccx-pastix.sh; C3D10, 8 threads): the
+ * upper envelope of ccx's peak memory footprint on eight models from 24k to 299k nodes
+ * (test/pastix-memory.json, scripts/measure-solver-memory.sh), with a 1.3x margin over the
+ * highest. A solid shaft sets it at 100k nodes (2.23 GB); a SimJEB bracket at 299k nodes peaks at
+ * 5.8 GB against an estimate of 7.7 GB. A solid part grows faster (nodes^1.36 on the shaft, 42k to
+ * 101k), so past about 200k nodes of a solid part the margin is gone; the 40% of RAM left to the
+ * rest (SOLVER_MEMORY_SHARE) absorbs that, and automatic meshes of a solid stay near 100k nodes.
  */
-const PASTIX_BYTES_AT_99K_NODES = 1.75e9
-const PASTIX_MEMORY_EXPONENT = 1.35
+const PASTIX_BYTES_AT_100K_NODES = 2.2e9
+const PASTIX_MEMORY_EXPONENT = 0.9
+const PASTIX_MARGIN = 1.3
 
 export const estimatePastixBytes = (nodeCount: number): number =>
-  SPOOLES_MARGIN * PASTIX_BYTES_AT_99K_NODES * (nodeCount / 98_930) ** PASTIX_MEMORY_EXPONENT
+  PASTIX_MARGIN * PASTIX_BYTES_AT_100K_NODES * (nodeCount / 100_000) ** PASTIX_MEMORY_EXPONENT
 
 /**
  * Default linear solver among those the ccx binary has (`ccxSolvers`). PaStiX (direct,
@@ -219,7 +225,9 @@ const modelSize = (req: SolveRequest): number => {
  * Linear static analysis of a C3D10 mesh with CalculiX: writes the deck, runs ccx, reads the
  * results. Under-constrained models fail with `RigidBodyMotion` before ccx runs.
  */
-export const solveLinearStatic = (req: SolveRequest): Effect.Effect<SolveResult, SolverError> =>
+export const solveLinearStatic = (
+  req: SolveRequest,
+): Effect.Effect<SolveResult, SolverError, ToolServices> =>
   Effect.gen(function* () {
     const started = performance.now()
     const invalid = validate(req)
@@ -246,10 +254,10 @@ export const solveLinearStatic = (req: SolveRequest): Effect.Effect<SolveResult,
     const reactionSets = exclusiveSets(req)
     const nodeCount = req.mesh.nodes.length / 3
     const elementCount = req.mesh.elements.length / 10
-    const ccx = resolveCcx()
-    const available = ccx === undefined ? new Set<LinearSolver>() : yield* ccxSolvers(ccx)
+    const { ccx } = yield* Tools
+    const available = ccx === null ? new Set<LinearSolver>() : yield* ccxSolvers(ccx)
     const solver = req.solver ?? chooseSolver(nodeCount, available)
-    if (ccx !== undefined && !available.has(solver)) {
+    if (ccx !== null && !available.has(solver)) {
       return yield* Effect.fail(
         solverError(
           "ToolMissing",

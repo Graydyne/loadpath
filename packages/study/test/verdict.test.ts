@@ -1,8 +1,14 @@
 import { VERDICT_OUTCOMES, materialLibrary, parseQuantity } from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import type { Criteria } from "../src/model"
-import { type VerdictInput, verdictOf } from "../src/verdict"
+import type { StaticCriteria } from "../src/model"
+import {
+  VERDICT_WORD,
+  type VerdictInput,
+  verdictCriteria,
+  verdictOf,
+  verdictTitle,
+} from "../src/verdict"
 
 type State = "unset" | "pass" | "fail"
 
@@ -15,7 +21,7 @@ const verdictInput = (i: {
   minSf: number | null
   target: number | null
   displacement: number
-  maxDisplacement: Criteria["maxDisplacement"]
+  maxDisplacement: StaticCriteria["maxDisplacement"]
 }): VerdictInput => ({
   criteria: { targetSafetyFactor: i.target, maxDisplacement: i.maxDisplacement },
   minSf: i.minSf,
@@ -154,5 +160,35 @@ describe("verdict headline", () => {
     for (const { input } of cases()) {
       expect(verdictOf(input).headline).not.toMatch(/Below target|but below target/)
     }
+  })
+})
+
+// UI audit #8: the card's headline was the full sentence ("Last result: Fails: displacement 4.94 mm
+// against a 3 mm limit, and …"): long, two colons, numbers the paragraph below repeats. The card
+// leads with a short title instead: the verb and what it is judged on, no numbers, no colon.
+describe("verdict title", () => {
+  it("names what fails, worst first, and never carries a colon or a number", () => {
+    for (const { input } of cases()) {
+      const v = verdictOf(input)
+      const t = verdictTitle(v.outcome, verdictCriteria(input))
+      expect(t, v.headline).not.toMatch(/[:\d]/)
+      const word = VERDICT_WORD[v.outcome]
+      if (word !== null) expect(t.startsWith(word), t).toBe(true)
+    }
+  })
+  it("reads as one short line", () => {
+    const both = verdictInput({
+      minSf: 1.36,
+      target: 2,
+      displacement: 4.94,
+      maxDisplacement: LIMIT,
+    })
+    expect(verdictTitle("fails", verdictCriteria(both))).toBe(
+      "Fails on displacement and safety factor",
+    )
+    const holds = verdictInput({ minSf: 3.2, target: 2, displacement: 0.18, maxDisplacement: null })
+    expect(verdictTitle("holds", verdictCriteria(holds))).toBe("Holds")
+    expect(verdictTitle("unchecked", [])).toBe("No pass/fail criteria set")
+    expect(verdictTitle("refused", [])).toBe("No result")
   })
 })

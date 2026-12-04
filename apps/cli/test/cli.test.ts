@@ -2,7 +2,9 @@ import { spawn, spawnSync } from "node:child_process"
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Result } from "effect"
 import { describe, expect, it } from "vitest"
+import { outputMode } from "../src/cli.ts"
 
 /*
  * The CLI as CI runs it (scenario 4): a script end to end, assertions deciding the exit code,
@@ -46,16 +48,20 @@ describe("loadpath run", () => {
     expect(doc.assertions.map((a) => a.ok)).toEqual([true, true])
     const study = JSON.parse(readFileSync(out, "utf8")) as { history: unknown[] }
     expect(study.history.length).toBeGreaterThan(5)
-    const check = loadpath("check", out)
+    const check = loadpath("check", out, "--human")
     expect(check.code).toBe(0)
     expect(check.stdout).toContain("Check: no problems.")
   })
 
   it("exits 3 when an assertion fails, naming the measured value", () => {
-    const r = loadpath("run", SCRIPT, "--assert", "disp<=0.001mm")
+    const r = loadpath("run", SCRIPT, "--assert", "disp<=0.001mm", "--human")
     expect(r.code).toBe(3)
     expect(r.stdout).toMatch(/assert FAIL disp<=0\.001mm: 0\.0\d+ mm \(quality (green|amber|red)\)/)
-    expect(r.stdout.split("\n")[8]).toMatch(/^(PASS|FAIL), quality /)
+    // The run's verdict comes right after its step line.
+    const lines = r.stdout.split("\n")
+    expect(lines[lines.findIndex((l) => l.startsWith("[7] study.run")) + 1]).toMatch(
+      /^(PASS|FAIL), quality /,
+    )
   })
 
   it("exits 1 at the first failing step, with the step, the error and the fix", () => {
@@ -72,7 +78,7 @@ describe("loadpath run", () => {
         { cmd: "study.run" },
       ]),
     )
-    const r = loadpath("run", script)
+    const r = loadpath("run", script, "--human")
     expect(r.code).toBe(1)
     expect(r.stderr).toContain("script step 1 (load.add) failed; later steps did not run")
     expect(r.stderr).toContain('Fix: Write a force or a mass with its unit, e.g. "500 N"')
@@ -110,7 +116,7 @@ describe("loadpath run", () => {
           : s,
     )
     writeFileSync(script, JSON.stringify(steps))
-    const child = spawn(process.execPath, [BIN, "run", script], { stdio: "pipe" })
+    const child = spawn(process.execPath, [BIN, "run", script, "--human"], { stdio: "pipe" })
     let stderr = ""
     let interrupted = false
     child.stderr.on("data", (chunk: Buffer) => {
@@ -127,7 +133,7 @@ describe("loadpath run", () => {
   }, 300_000)
 
   it("exits 2 on a malformed assertion before running anything", () => {
-    const r = loadpath("run", SCRIPT, "--assert", "safety>=2")
+    const r = loadpath("run", SCRIPT, "--assert", "safety>=2", "--human")
     expect(r.code).toBe(2)
     expect(r.stderr).toContain('"safety" is not a metric')
     expect(r.stderr).toContain("Fix: ")
@@ -142,14 +148,172 @@ describe("loadpath commands and help", () => {
   })
 
   it("suggests the closest command for a typo", () => {
-    const r = loadpath("commands", "load.ad")
+    const r = loadpath("commands", "load.ad", "--human")
     expect(r.code).toBe(2)
     expect(r.stderr).toContain('did you mean "load.add"')
   })
 
   it("rejects an unknown subcommand with the list", () => {
+    const r = loadpath("simulate", "--human")
+    expect(r.code).toBe(2)
+    expect(r.stderr).toContain("Use one of run, check")
+  })
+})
+
+const mode = (json: boolean, human: boolean, tty: boolean) =>
+  Result.getOrNull(outputMode({ json, human }, tty))
+
+// Agents run the CLI with stdout captured; they should not have to know to ask for JSON.
+describe("output mode", () => {
+  it("prints JSON when stdout is not a terminal, text with --human", () => {
+    const piped = loadpath("commands", "support.add")
+    expect((JSON.parse(piped.stdout) as { name: string }).name).toBe("support.add")
+    const human = loadpath("commands", "support.add", "--human")
+    expect(human.stdout).toMatch(/^support\.add \(setup, recorded in history\)/)
+  })
+
+  it("reports usage errors as the closed error reply in JSON mode", () => {
     const r = loadpath("simulate")
     expect(r.code).toBe(2)
-    expect(r.stderr).toContain("use one of run, check")
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      ok: false,
+      error: { code: "Usage", retry: "after-fix" },
+    })
+    const typo = loadpath("commands", "load.ad")
+    expect(JSON.parse(typo.stdout)).toMatchObject({ error: { code: "UnknownCommand" } })
+  })
+
+  it("refuses a report format it cannot write before opening the study", () => {
+    const r = loadpath("report", "missing.loadpath.json", "--out", "r.odt", "--format", "odt")
+    expect(r.code).toBe(2)
+    const reply = JSON.parse(r.stdout) as { error: { code: string; message: string } }
+    expect(reply.error.code).toBe("Usage")
+    expect(reply.error.message).toContain("html, pdf, docx")
+  })
+
+  it("refuses --json together with --human", () => {
+    const r = loadpath("commands", "--json", "--human")
+    expect(r.code).toBe(2)
+    expect(r.stderr).toContain("--json and --human contradict each other")
+  })
+
+  it("picks the mode from the flags, else from whether stdout is a terminal", () => {
+    expect(mode(false, false, true)).toBe("human")
+    expect(mode(false, false, false)).toBe("json")
+    expect(mode(true, false, true)).toBe("json")
+    expect(mode(false, true, false)).toBe("human")
+    expect(Result.isFailure(outputMode({ json: true, human: true }, true))).toBe(true)
+  })
+})
+
+// An author's name is data: "A (b): c" once lost "c" from every change line, because the line
+// was made by stripping "Name (kind): " back off the history sentence.
+describe("author names", () => {
+  it("keep the whole change in the step line", () => {
+    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const script = join(dir, "s.json")
+    writeFileSync(script, JSON.stringify([{ cmd: "material.assign", material: "al-6061-t6" }]))
+    const r = loadpath("run", script, "--author", "A (b): c", "--human")
+    expect(r.stdout).toMatch(/\] material\.assign: Set material Aluminium 6061-T6$/m)
+  })
+})
+
+describe("loadpath run, for an agent with only the CLI", () => {
+  // The import said only "Imported geometry <path>" and geometry.query said "done", so a script
+  // could not find a face's name (PROBLEMS.md P5). Steps answer as the MCP tools do.
+  it("prints what the import found and what a query matched", () => {
+    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const script = join(dir, "look.json")
+    writeFileSync(
+      script,
+      JSON.stringify([
+        {
+          cmd: "geometry.import",
+          path: join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step"),
+        },
+        { cmd: "geometry.query", target: { query: { kind: "hole" } } },
+        { cmd: "geometry.query" },
+      ]),
+    )
+    const r = loadpath("run", script, "--json")
+    expect(r.code, r.stderr).toBe(0)
+    const steps = (JSON.parse(r.stdout) as { steps: { result: string }[] }).steps
+    const [imported, holes, all] = steps.map((s) => s.result)
+    expect(imported).toMatch(/1 body, \d+ faces/)
+    expect(imported).toContain("hole1")
+    expect(holes).toContain("hole1")
+    expect(holes).not.toBe("done")
+    expect(all).toContain("face.top")
+  })
+})
+
+describe("loadpath render", () => {
+  // Every PNG was dark: the renderer could draw light, but no option reached it (PROBLEMS.md P4).
+  it("draws on a light background with --theme light", () => {
+    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const script = join(dir, "part.json")
+    const study = join(dir, "part.loadpath.json")
+    writeFileSync(
+      script,
+      JSON.stringify([
+        {
+          cmd: "geometry.import",
+          path: join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step"),
+        },
+      ]),
+    )
+    expect(loadpath("run", script, "--out", study, "--json").code).toBe(0)
+    const corner = (theme: string) => {
+      const png = join(dir, `${theme}.png`)
+      const r = loadpath(
+        "render",
+        study,
+        "--field",
+        "setup",
+        "--out",
+        png,
+        "--theme",
+        theme,
+        "--json",
+      )
+      expect(r.code, r.stdout + r.stderr).toBe(0)
+      return readFileSync(png)
+    }
+    // A light picture compresses to different bytes than a dark one; the background decides it.
+    expect(corner("light").equals(corner("dark"))).toBe(false)
+    const bad = loadpath(
+      "render",
+      study,
+      "--field",
+      "setup",
+      "--out",
+      join(dir, "x.png"),
+      "--theme",
+      "sepia",
+      "--json",
+    )
+    expect(bad.code).not.toBe(0)
+  })
+})
+
+// A script names holes the way people read them and with the handle it targets them by: "the
+// left hole in the base (hole1)". Same rule as the MCP server (packages/text withHandles).
+describe("feature handles in CLI text", () => {
+  it("follow a hole's words with its handle", () => {
+    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const script = join(dir, "focus.json")
+    const part = join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step")
+    writeFileSync(
+      script,
+      JSON.stringify([
+        { cmd: "geometry.import", path: part },
+        { cmd: "view.focus", target: "hole1" },
+        { cmd: "selection.set", target: "hole3" },
+      ]),
+    )
+    const r = loadpath("run", script, "--human")
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain("The spot is the left hole in the base (hole1) ")
+    expect(r.stdout).toContain("The target is the right hole in the base (hole3) (1 face).")
   })
 })

@@ -44,7 +44,12 @@ export const EvalSnapshotSchema = Schema.Struct({
       command: Schema.Record(Schema.String, Schema.Unknown),
     }),
   ),
-  criteria: Schema.Struct({ targetSafetyFactor: Schema.NullOr(Schema.Finite) }),
+  // Only a stress study's criteria have a safety-factor target.
+  analysis: Schema.Struct({
+    criteria: Schema.Struct({
+      targetSafetyFactor: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+    }),
+  }),
   history: Schema.Array(Schema.Struct({ author: AuthorSchema })),
   results: Schema.NullOr(
     Schema.Struct({

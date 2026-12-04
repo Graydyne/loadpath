@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { ResultSummary } from "@loadpath/contracts"
+import type { StaticSummary } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { Session } from "../src/index.ts"
 import {
@@ -14,6 +14,7 @@ import {
   tempDir,
   textsOf,
   reportText,
+  solve,
 } from "./helpers.ts"
 
 /*
@@ -38,7 +39,7 @@ interface Rendered {
 }
 
 let session: Session
-let summary: ResultSummary
+let summary: StaticSummary
 let holes: { name: string }[]
 const images: Record<string, Rendered> = {}
 
@@ -79,7 +80,7 @@ beforeAll(async () => {
     claude,
   )
   await ok(session, { cmd: "study.set", targetSafetyFactor: 2 })
-  summary = (await ok(session, { cmd: "study.run" })).value as ResultSummary
+  summary = await solve(session)
   images["vonMises"] = await render("vonMises")
   images["setup"] = await render("setup")
   images["displacement"] = await render("displacement", { deformed: 200 })
@@ -98,18 +99,18 @@ describe("scenario 1 end to end: Maya's bracket at the default mesh", () => {
     )
     expect(summary.quality.checks.find((c) => c.id === "equilibrium")?.status).toBe("pass")
     expect(summary.singularities.map((s) => s.region).toSorted()).toEqual([
-      "the edge of hole1 on the top of the base",
-      "the edge of hole3 on the underside of the base",
+      "the edge of the left hole on the top of the base",
+      "the edge of the right hole on the underside of the base",
     ])
     expect(summary.peaks.vonMises.trusted).toBe(true)
-    expect(summary.peaks.vonMises.region).toMatch(/^the (top|underside) of the base/)
+    expect(summary.peaks.governing?.region).toMatch(/^the (top|underside) of the base/)
     expect(textsOf(summary).filter((t) => FACE_ID.test(t))).toEqual([])
   })
 
   it("draws von Mises the SolidWorks way, scaled to the trusted peak", () => {
     const { annotations } = images["vonMises"] ?? expect.unreachable()
     expect(annotations.title[0]).toBe("Static study · Stress1 (-vonMises-)")
-    expect(annotations.legend?.heading).toBe("von Mises (N/mm^2 (MPa))")
+    expect(annotations.legend?.heading).toBe("von Mises (MPa)")
     expect(annotations.legend?.range[1]).toBeCloseTo(summary.peaks.vonMises.value ?? NaN, 3)
     // The peak is quoted with the legend's digits, as a callout or (if hidden) a note.
     const max = [...annotations.callouts.map((c) => c.text), ...annotations.notes].find((t) =>

@@ -1,18 +1,20 @@
-import { ChevronDown } from "lucide-react"
+import { COMMAND_BAR_HEIGHT } from "@/lib/panels"
 import { ActionMenu, type MenuEntry } from "@/components/common/menus"
 import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import {
-  COMMANDS,
-  useCommandContext,
+  COMMAND_SPECS,
+  commandById,
+  isOffered,
   type CommandMenu,
   type CommandSpec,
   type Ctx,
 } from "@/lib/commands"
-import type { Editor } from "@/state/ui-store"
-import { cn } from "@/lib/utils"
-import { FixedIcon, ForceIcon, MeshIcon, VonMisesIcon, type Icon } from "../icons"
+import { editorOf, type Editor } from "@/state/editor"
+import { Icon, type IconName } from "../icon"
+import { useCommandContext } from "./command-context"
+import { commandEntry } from "./command-menu"
 import { RunControl } from "./RunControl"
 
 /*
@@ -24,20 +26,19 @@ import { RunControl } from "./RunControl"
 const VERB =
   "h-8 rounded-full px-2.5 text-dim hover:text-foreground aria-expanded:text-foreground data-[on=true]:bg-raised data-[on=true]:text-foreground dark:data-[on=true]:bg-selected dark:data-[on=true]:shadow-selected"
 
+/**
+ * Verb labels show when the free middle of the canvas (the `@container` the bar sits in, between
+ * the tree and the right dock) fits the whole labelled bar; otherwise the verbs are icons, named in
+ * their tooltips. The width, not whether a dock is open, decides, so nothing slides under a dock.
+ */
+const LABEL = "hidden @[56rem]:inline"
+
 function entries(menu: CommandMenu, ctx: Ctx): MenuEntry[] {
-  const cmds = COMMANDS.filter((c) => c.tab === menu)
+  const cmds = COMMAND_SPECS.filter((c) => c.tab === menu && isOffered(c, ctx))
   return cmds.map((c, i): MenuEntry => {
-    const reason = c.disabledReason?.(ctx) ?? null
-    const IconC = c.icon
     const prev = cmds[i - 1]
     return {
-      label: c.label,
-      icon: <IconC size={16} />,
-      onSelect: () => c.run(ctx),
-      disabled: reason !== null,
-      ...(reason ? { hint: reason } : {}),
-      ...(c.shortcut ? { shortcut: c.shortcut } : {}),
-      ...(c.active ? { checked: c.active(ctx) } : {}),
+      ...commandEntry(c, ctx),
       ...(prev && prev.group !== c.group ? { separatorBefore: true } : {}),
     }
   })
@@ -45,13 +46,13 @@ function entries(menu: CommandMenu, ctx: Ctx): MenuEntry[] {
 
 function MenuVerb({
   label,
-  icon: IconC,
+  icon,
   menu,
   ctx,
   on,
 }: {
   label: string
-  icon: Icon
+  icon: IconName
   menu: CommandMenu
   ctx: Ctx
   on: boolean
@@ -61,9 +62,9 @@ function MenuVerb({
       align="center"
       trigger={
         <Button variant="ghost" className={VERB} data-on={on} aria-label={label}>
-          <IconC size={16} className="size-4" />
-          <span className="hidden group-data-[compact=false]/bar:xl:inline">{label}</span>
-          <ChevronDown className="size-3 opacity-60" />
+          <Icon name={icon} size="md" />
+          <span className={LABEL}>{label}</span>
+          <Icon name="chevron-down" size="xs" className="opacity-60" />
         </Button>
       }
       items={entries(menu, ctx)}
@@ -73,7 +74,6 @@ function MenuVerb({
 
 function ActionVerb({ cmd, ctx, on }: { cmd: CommandSpec; ctx: Ctx; on: boolean }) {
   const reason = cmd.disabledReason?.(ctx) ?? null
-  const IconC = cmd.icon
   return (
     <Tip label={cmd.label} detail={reason ?? cmd.tooltip} shortcut={cmd.shortcut}>
       <Button
@@ -85,8 +85,8 @@ function ActionVerb({ cmd, ctx, on }: { cmd: CommandSpec; ctx: Ctx; on: boolean 
         focusableWhenDisabled
         onClick={() => cmd.run(ctx)}
       >
-        <IconC size={16} className="size-4" />
-        <span className="hidden group-data-[compact=false]/bar:xl:inline">{cmd.label}</span>
+        <Icon name={cmd.icon} size="md" />
+        <span className={LABEL}>{cmd.label}</span>
       </Button>
     </Tip>
   )
@@ -95,41 +95,36 @@ function ActionVerb({ cmd, ctx, on }: { cmd: CommandSpec; ctx: Ctx; on: boolean 
 const editing = (e: Editor | null, kinds: readonly Editor["kind"][]) =>
   e !== null && kinds.includes(e.kind)
 
-/**
- * `compact` while a right dock is open: verbs drop to icons (named in their tooltips) and the bar
- * centres in the canvas left between the tree and the dock, so it never runs under either.
- */
-export function CommandBar({ compact }: { compact: boolean }) {
+/** The floating command bar. Its parent places it (Workspace `Overlays`) and is its `@container`. */
+export function CommandBar() {
   const ctx = useCommandContext()
-  const editor = ctx.ui.editor
-  const material = COMMANDS.find((c) => c.id === "study.material")
+  const editor = editorOf(ctx.ui.mode)
+  const material = commandById("study.material")
   return (
     <nav
       aria-label="Commands"
-      data-compact={compact}
-      className={cn(
-        "group/bar float corner-smooth absolute top-3 z-20 flex h-11 -translate-x-1/2 items-center gap-0.5 rounded-full px-1.5",
-        compact ? "left-[calc((100%_+_264px_-_348px)/2)]" : "left-1/2",
-      )}
+      className="float corner-smooth flex max-w-full items-center gap-0.5 rounded-full px-1.5"
+      // The overlay's first row: the view cube sits below it (lib/panels).
+      style={{ height: COMMAND_BAR_HEIGHT }}
     >
-      {material ? <ActionVerb cmd={material} ctx={ctx} on={editing(editor, ["material"])} /> : null}
+      <ActionVerb cmd={material} ctx={ctx} on={editing(editor, ["material"])} />
       <MenuVerb
         label="Fixtures"
-        icon={FixedIcon}
+        icon="fixed"
         menu="fixtures"
         ctx={ctx}
         on={editing(editor, ["fixture"])}
       />
       <MenuVerb
         label="External Loads"
-        icon={ForceIcon}
+        icon="force"
         menu="loads"
         ctx={ctx}
         on={editing(editor, ["load"])}
       />
       <MenuVerb
         label="Mesh"
-        icon={MeshIcon}
+        icon="mesh"
         menu="mesh"
         ctx={ctx}
         on={editing(editor, ["mesh", "refine"])}
@@ -137,7 +132,7 @@ export function CommandBar({ compact }: { compact: boolean }) {
       <Separator orientation="vertical" className="mx-1 h-5 self-center" />
       <RunControl />
       <Separator orientation="vertical" className="mx-1 h-5 self-center" />
-      <MenuVerb label="Results" icon={VonMisesIcon} menu="results" ctx={ctx} on={false} />
+      <MenuVerb label="Results" icon="stress" menu="results" ctx={ctx} on={false} />
     </nav>
   )
 }

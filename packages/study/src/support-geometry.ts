@@ -1,7 +1,7 @@
 import {
   type FaceId,
   type FaceInfo,
-  type LoadpathError,
+  type LoadpathErrorOf,
   type SupportKind,
   type UnitVec3,
   type Vec3,
@@ -12,7 +12,7 @@ import {
 import { Result } from "effect"
 import type { LoadedGeometry } from "./features"
 import type { NonEmpty, Target } from "./model"
-import { faceName } from "./places"
+import { countPlaces, faceName } from "./places"
 
 /*
  * Which faces each support and bearing load fits, following SolidWorks: a Roller/Slider (sliding)
@@ -58,17 +58,15 @@ export interface BearingGeometry {
 }
 
 /** The codes a misfit fails with, in support.add and as a check Problem alike. */
-export type ShapeError = LoadpathError & {
-  readonly code: "SlidingNeedsPlane" | "TargetNotCylindrical"
-}
+export type ShapeError = LoadpathErrorOf<"SlidingNeedsPlane" | "TargetNotCylindrical">
 
 const asPlane = (face: FaceInfo): PlaneFace | null => {
-  const normal = face.kind === "plane" && face.normal !== undefined ? normalise(face.normal) : null
+  const normal = face.kind === "plane" ? normalise(face.normal) : null
   return normal === null ? null : { face, normal }
 }
 
 const asCylinder = (face: FaceInfo): CylinderFace | null => {
-  if (face.kind !== "cylinder" || face.axis === undefined || face.radius === undefined) return null
+  if (face.kind !== "cylinder") return null
   const direction = normalise(face.axis.direction)
   return direction === null || !(face.radius > 0)
     ? null
@@ -79,22 +77,20 @@ const asCylinder = (face: FaceInfo): CylinderFace | null => {
 export const faceFits = (kind: SupportKind | "bearing", face: FaceInfo): boolean =>
   kind === "fixed" ? true : kind === "sliding" ? asPlane(face) !== null : asCylinder(face) !== null
 
-/** Faces in words, never ids: "the bore of hole1 and the top of the base". */
+/** Faces in words, never ids: "the bore of the left hole in the base and the top of the base". */
 const placeWords = (ids: readonly FaceId[], geometry: LoadedGeometry): string => {
-  const words = [...new Set(ids.map((id) => faceName(geometry.places, id)))]
-  const shown = words.slice(0, 3)
-  const more = words.length - shown.length
-  return more > 0
-    ? `${shown.join(", ")} and ${more} more`
-    : shown.length <= 1
-      ? (shown[0] ?? "")
-      : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`
+  const { places, moreFaces } = countPlaces(
+    ids.map((id) => ({ words: faceName(geometry.places, id), faces: 1 })),
+  )
+  return moreFaces > 0
+    ? `${places.join(", ")} and ${moreFaces} more ${moreFaces === 1 ? "face" : "faces"}`
+    : places.length <= 1
+      ? (places[0] ?? "")
+      : `${places.slice(0, -1).join(", ")} and ${places.at(-1)}`
 }
 
-const shapeError = (code: ShapeError["code"], message: string, fix: string): ShapeError => ({
-  ...loadpathError(code, message, fix),
-  code,
-})
+const shapeError = (code: ShapeError["_tag"], message: string, fix: string): ShapeError =>
+  loadpathError(code, message, fix)
 
 const mapNonEmpty = <A, B>(xs: NonEmpty<A>, f: (a: A) => B): NonEmpty<B> => [
   f(xs[0]),

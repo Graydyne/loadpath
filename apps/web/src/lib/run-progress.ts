@@ -17,5 +17,7 @@ export function timeLeft(startedAt: number | null, now: number, pct: number): st
   if (startedAt === null || pct < 5 || pct >= 100) return null
   const elapsed = now - startedAt
   if (elapsed < 3000) return null
-  return `${clock((elapsed * (100 - pct)) / pct)} left`
+  const left = (elapsed * (100 - pct)) / pct
+  // Under a second to go, the percent already says it.
+  return left < 1000 ? null : `${clock(left)} left`
 }

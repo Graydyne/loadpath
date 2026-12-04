@@ -13,6 +13,8 @@ import {
 
 // One formatter for every number Loadpath writes: the app, the report, the server and the
 // solver once each had a copy, and they disagreed ("0.0001" vs "1e-4", "1.25e+6", "12.5" vs "13").
+// UI audit #8: exponent form ("1.25e6 yield" next to "1,204") read as a different kind of number,
+// so no number is ever written in exponent form: big ones are grouped, small ones plain decimals.
 describe("formatNumber", () => {
   const cases: [string, number, number | undefined, string][] = [
     ["groups thousands", 26001, undefined, "26,001"],
@@ -22,12 +24,14 @@ describe("formatNumber", () => {
     ["trims trailing zeros", 1.5, undefined, "1.5"],
     ["trims to a whole number", 2.0001, undefined, "2"],
     ["a true minus sign", -51.03, undefined, "−51.03"],
-    ["no negative zero", -0.00004, 1, "−4e−5"],
+    ["no negative zero", -0.00004, 1, "−0.00004"],
     ["plain decimals down to 1e-4", 0.0001, undefined, "0.0001"],
     ["plain small decimals", 0.000123456, undefined, "0.0001235"],
-    ["exponent below 1e-4, trimmed, true minus", 0.0000312, undefined, "3.12e−5"],
-    ["exponent from 1e6, trimmed", 1_250_000, undefined, "1.25e6"],
-    ["negative exponent form", -0.0000312, undefined, "−3.12e−5"],
+    ["plain decimals below 1e-4, true minus", 0.0000312, undefined, "0.0000312"],
+    ["grouped from 1e6, 4 significant digits", 1_250_000, undefined, "1,250,000"],
+    ["grouped and rounded above 1e6", 4_812_377, undefined, "4,812,000"],
+    ["negative small decimals", -0.0000312, undefined, "−0.0000312"],
+    ["tiny values keep their digits", 2e-7, undefined, "0.0000002"],
     ["zero", 0, undefined, "0"],
     ["not finite", Number.NaN, undefined, "—"],
   ]

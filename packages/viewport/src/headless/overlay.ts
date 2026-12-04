@@ -104,7 +104,7 @@ export function drawLegend(ctx: OverlayContext, spec: LegendSpec): number {
   for (const tick of plot.ticks) {
     const ty = y + (barH - 1) * (1 - tick.t)
     fillRect(img, x + barW, Math.round(ty), 4 * d, d, theme.muted)
-    const end = drawText(img, fonts.mono, tick.label, x + barW + 8 * d, ty + 4 * d, theme.text)
+    const end = drawText(img, fonts.numbers, tick.label, x + barW + 8 * d, ty + 4 * d, theme.text)
     labelRight = Math.max(labelRight, end)
   }
 
@@ -179,7 +179,7 @@ export function drawCallout(
 ) {
   const { img, fonts, theme, d } = ctx
   const padX = 7 * d
-  const w = Math.ceil(measureText(fonts.mono, text)) + padX * 2
+  const w = Math.ceil(measureText(fonts.numbers, text)) + padX * 2
   const h = 22 * d
   const dirs: Point[] = [
     prefer,
@@ -220,7 +220,7 @@ export function drawCallout(
   fillConvex(img, circlePoints(at[0], at[1], 5 * d, 20), theme.panel)
   fillConvex(img, circlePoints(at[0], at[1], 3.6 * d, 20), marker)
   labelBox(ctx, bx, by, w, h)
-  drawText(img, fonts.mono, text, bx + padX, by + 15 * d, theme.text)
+  drawText(img, fonts.numbers, text, bx + padX, by + 15 * d, theme.text)
   occupied.push({ x: bx, y: by, w, h })
 }
 
@@ -242,7 +242,7 @@ export function drawNotes(ctx: OverlayContext, lines: readonly string[]) {
   let y = img.height - 20 * d - (lines.length - 1) * 18 * d
   let right = 0
   for (const line of lines) {
-    right = Math.max(right, drawText(img, fonts.mono, line, 20 * d, y, theme.muted))
+    right = Math.max(right, drawText(img, fonts.numbers, line, 20 * d, y, theme.muted))
     y += 18 * d
   }
   return { x: 0, y: top, w: right + 8 * d, h: img.height - top }

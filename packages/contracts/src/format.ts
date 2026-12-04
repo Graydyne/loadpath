@@ -4,8 +4,9 @@
  * reads the same wherever it appears. apps/web/test/format.test.ts bans toFixed, toPrecision and
  * Intl.NumberFormat everywhere else.
  *
- * Rules: a true minus sign (−), thousands grouped (26,001), trailing zeros trimmed, and plain
- * decimals from 1e-4 up to 1e6 with exponent form ("1.25e6", "3.12e−5") only outside that range.
+ * Rules: a true minus sign (−), thousands grouped (26,001), trailing zeros trimmed, and never
+ * exponent form: a big number is grouped digits (1,250,000), a tiny one plain decimals (0.0000312).
+ * People read "1.25e6" next to "1,204" as a different kind of number (UI audit #8).
  */
 
 const MINUS = "−"
@@ -17,18 +18,22 @@ const signOf = (v: number, body: string): string => (v < 0 && body !== "0" ? MIN
 
 /**
  * `sig` significant digits (4 unless asked), trailing zeros trimmed, thousands grouped, a true
- * minus: 26001 → "26,001", 0.0886 → "0.0886", −51.03 → "−51.03", 1250000 → "1.25e6". Not finite → "—".
+ * minus: 26001 → "26,001", 0.0886 → "0.0886", −51.03 → "−51.03", 1250000 → "1,250,000",
+ * 0.0000312 → "0.0000312". Never exponent form. Not finite → "—".
  */
 export function formatNumber(v: number, sig = 4): string {
   if (!Number.isFinite(v)) return "—"
   if (v === 0) return "0"
   const a = Math.abs(v)
-  if (a >= 1e6 || a < 1e-4) {
-    const [mantissa = "", exponent = ""] = a.toExponential(Math.max(0, sig - 1)).split("e")
-    return `${v < 0 ? MINUS : ""}${trimZeros(mantissa)}e${exponent.replace("+", "").replace("-", MINUS)}`
-  }
-  const decimals = Math.max(0, sig - 1 - Math.floor(Math.log10(a)))
-  const [int = "", frac] = a.toFixed(decimals).split(".")
+  const magnitude = Math.floor(Math.log10(a))
+  // From a million up (where exponent form used to start), round to the significant digits and
+  // print the rest as zeros: 4,812,377 → 4,812,000. Below that every integer digit shows.
+  const step = a >= 1e6 ? 10 ** Math.max(0, magnitude - sig + 1) : 1
+  const rounded = step === 1 ? a : Math.round(a / step) * step
+  // Below 1, as many decimals as reach `sig` significant digits (toFixed allows up to 100).
+  const decimals = Math.min(100, Math.max(0, sig - 1 - magnitude))
+  // toFixed writes plain digits below 1e21, beyond any physical quantity here.
+  const [int = "", frac] = rounded.toFixed(decimals).split(".")
   const tail = frac === undefined ? "" : frac.replace(/0+$/, "")
   const body = `${group(int)}${tail ? `.${tail}` : ""}`
   return `${signOf(v, body)}${body}`
@@ -62,6 +67,15 @@ export function formatFactor(v: number): string {
   const [int = "", frac] = a.toFixed(decimals).split(".")
   const body = `${group(int)}${frac === undefined ? "" : `.${frac}`}`
   return `${v < 0 && a > 0 ? MINUS : ""}${body}`
+}
+
+/**
+ * A number in a machine key (a face fingerprint), not text for people: fixed decimals, an ASCII
+ * minus, no grouping, and never "-0.0" (a value that rounds to zero has no sign).
+ */
+export const formatKey = (v: number, decimals: number): string => {
+  const body = Math.abs(v).toFixed(decimals)
+  return v < 0 && Number(body) !== 0 ? `-${body}` : body
 }
 
 /** A percentage with the digits that carry information: 0.0001 → "< 0.01%", 0.25 → "0.3%", 17.5 → "18%". */
@@ -98,8 +112,7 @@ export const formatPoint = (p: readonly number[]): string => `${formatVector(p)}
  */
 export function formatColumn(values: readonly number[]): (v: number) => string {
   const largest = Math.max(0, ...values.filter(Number.isFinite).map(Math.abs))
-  const decimals =
-    largest === 0 ? 0 : Math.min(9, Math.max(0, 3 - Math.floor(Math.log10(largest))))
+  const decimals = largest === 0 ? 0 : Math.min(9, Math.max(0, 3 - Math.floor(Math.log10(largest))))
   return (v) => {
     if (!Number.isFinite(v)) return "—"
     const [int = "", frac] = Math.abs(v).toFixed(decimals).split(".")
@@ -108,19 +121,112 @@ export function formatColumn(values: readonly number[]): (v: number) => string {
   }
 }
 
+/** Unit words after which a four-digit number is a quantity, not a year: "1500 mm". */
+const UNIT_AFTER = String.raw`(?=\s?(?:mm|cm|m|N|kN|MPa|GPa|kPa|Pa|psi|ksi|in|lbf|kg|g|s|elements|nodes)\b)`
+
 /**
  * Tidy the numbers inside a sentence someone else wrote (the server, the solver, an agent):
- * integers of five or more digits are grouped (26001 → 26,001; a year such as 2026 is left alone)
- * and decimals with three or more fractional digits get formatNumber's 4 significant digits
- * (17.54527 → 17.55). Three is the shortest fraction that can carry a fifth significant digit,
- * and formatNumber leaves a number that already has four or fewer unchanged, so the threshold
- * never alters a tidy number. Never exponent form: 0.0000123456 → 0.00001234.
+ * exponent form is written out (1.25e6 → 1,250,000); integers of five or more digits, and
+ * four-digit quantities followed by a unit, are grouped (26001 → 26,001; 1500 mm → 1,500 mm; a
+ * year such as 2026 is left alone); and decimals with three or more fractional digits get
+ * formatNumber's 4 significant digits (17.54527 → 17.55). Three is the shortest fraction that can
+ * carry a fifth significant digit, and formatNumber leaves a number that already has four or
+ * fewer unchanged, so the threshold never alters a tidy number. Never exponent form.
  */
 export function tidyNumbers(text: string): string {
   return text
+    .replace(/(?<![\w.])(\d+(?:\.\d+)?)e([+−-]?\d+)\b/g, (_m, mantissa: string, exp: string) =>
+      formatNumber(Number(`${mantissa}e${exp.replace("−", "-")}`)),
+    )
+    .replace(new RegExp(String.raw`(?<![\d.,])\d{4}(?:\.\d+)?${UNIT_AFTER}`, "g"), (m) =>
+      formatNumber(Number(m)),
+    )
     .replace(/(?<![\d.,])\d{5,}(?![\d,]|\.\d)/g, (m) => formatCount(Number(m)))
-    .replace(/(?<![\d.])(\d+)\.(\d{3,})(?!\d)/g, (_m, int: string, frac: string) => {
+    .replace(/(?<![\d.,])(\d+)\.(\d{3,})(?!\d)/g, (_m, int: string, frac: string) => {
       const v = Number(`${int}.${frac}`)
-      return v < 1e-4 && v > 0 ? `${int}.${frac.slice(0, 8).replace(/0+$/, "")}` : formatNumber(v)
+      // Below 1e-4 the digits are kept as written, to 8 decimals: "0.0000123456" → "0.00001234".
+      return v < 1e-4 && v > 0 ? trimZeros(`${int}.${frac.slice(0, 8)}`) : formatNumber(v)
     })
+}
+
+/** The system's locale ("en-GB"), for choices that follow it, such as the report's paper size. */
+export const systemLocale = (): string => new Intl.DateTimeFormat().resolvedOptions().locale
+
+/*
+ * Times. Every time a person reads prints through here, in their locale, time zone and 12- or
+ * 24-hour clock, all taken from the system (`Intl.DateTimeFormat(undefined, …)`). `zone` exists so
+ * tests can pin them; callers leave it out.
+ */
+
+/** The locale and time zone to print in; left out, the system's. */
+export interface TimeZoneOptions {
+  readonly locale?: string
+  readonly timeZone?: string
+}
+
+const DAY_MS = 86_400_000
+
+const formatter = (zone: TimeZoneOptions, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(zone.locale, {
+    ...options,
+    ...(zone.timeZone === undefined ? {} : { timeZone: zone.timeZone }),
+  })
+
+const readTime = (at: Date | string): Date | null => {
+  const date = typeof at === "string" ? new Date(at) : at
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+/** The calendar day `date` falls on in the zone, as a day count, so days can be subtracted. */
+const dayNumber = (date: Date, zone: TimeZoneOptions): number => {
+  const parts = formatter(zone, { year: "numeric", month: "numeric", day: "numeric" })
+    .formatToParts(date)
+    .reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.type]: Number(p.value) }), {})
+  return Date.UTC(parts["year"] ?? 0, (parts["month"] ?? 1) - 1, parts["day"] ?? 1) / DAY_MS
+}
+
+const yearOf = (date: Date, zone: TimeZoneOptions): string =>
+  formatter(zone, { year: "numeric" }).format(date)
+
+const clock = (date: Date, zone: TimeZoneOptions): string =>
+  formatter(zone, { timeStyle: "short" }).format(date)
+
+/** "9:11 PM" or "21:11": the time of day alone. */
+export const formatClockTime = (at: Date | string, zone: TimeZoneOptions = {}): string => {
+  const date = readTime(at)
+  return date === null ? String(at) : clock(date, zone)
+}
+
+/** "Dec 1, 2026 at 9:05 AM" or "1 Dec 2026 at 14:05": a time that stands alone, as in a report. */
+export const formatDateTime = (at: Date | string, zone: TimeZoneOptions = {}): string => {
+  const date = readTime(at)
+  if (date === null) return String(at)
+  const day = formatter(zone, { year: "numeric", month: "short", day: "numeric" }).format(date)
+  return `${day} at ${clock(date, zone)}`
+}
+
+/** Whether two times fall on the same calendar day in the zone. */
+export const isSameDay = (a: Date | string, b: Date | string, zone: TimeZoneOptions = {}) => {
+  const [x, y] = [readTime(a), readTime(b)]
+  return x !== null && y !== null && dayNumber(x, zone) === dayNumber(y, zone)
+}
+
+/**
+ * A time as people say it, relative to `now`: "9:11 PM" today, "yesterday at 9:11 PM",
+ * "Dec 1 at 9:11 PM" this year, and "Dec 1, 2025 at 9:11 PM" before. Unreadable input comes back
+ * as given.
+ */
+export const formatTime = (
+  at: Date | string,
+  now: Date = new Date(),
+  zone: TimeZoneOptions = {},
+): string => {
+  const date = readTime(at)
+  if (date === null) return String(at)
+  const daysAgo = dayNumber(now, zone) - dayNumber(date, zone)
+  if (daysAgo === 0) return clock(date, zone)
+  if (daysAgo === 1) return `yesterday at ${clock(date, zone)}`
+  if (yearOf(date, zone) !== yearOf(now, zone)) return formatDateTime(date, zone)
+  const day = formatter(zone, { month: "short", day: "numeric" }).format(date)
+  return `${day} at ${clock(date, zone)}`
 }

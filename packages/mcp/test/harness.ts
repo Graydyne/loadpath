@@ -37,12 +37,16 @@ export interface Harness {
 }
 
 /** A headless MCP server over a fresh session, with an SDK client connected in memory. */
-export const connect = async (options: { waitMs?: number } = {}): Promise<Harness> => {
+export const connect = async (
+  options: { waitMs?: number; agentName?: string } = {},
+): Promise<Harness> => {
   const workDir = mkdtempSync(join(tmpdir(), "loadpath-mcp-test-"))
+  // The examples are imported by absolute path: allow their folder, as a host allows the user's.
   const session = createSession({ workDir })
   const server = createMcpServer({
     backend: sessionBackend(session, workDir),
     ...(options.waitMs === undefined ? {} : { waitMs: options.waitMs }),
+    ...(options.agentName === undefined ? {} : { agentName: options.agentName }),
   })
   const client = new Client({ name: "test-client", version: "1.0.0" })
   const [clientEnd, serverEnd] = InMemoryTransport.createLinkedPair()

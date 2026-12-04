@@ -7,12 +7,16 @@ import {
   type LoadAdd,
   type LoadpathError,
   type MaterialAssign,
+  type Body,
+  type Box,
   type MeshRefine,
+  type MeshRefineBall,
   type MutatingCommand,
   type RematchReport,
   type Selector,
   type SupportAdd,
   closestMatches,
+  commandText,
   decodeCommand,
   encodeCommand,
   loadpathError,
@@ -20,8 +24,18 @@ import {
   materialLibrary,
   quoteList,
 } from "@loadpath/contracts"
+import { type ChangeFact, changeText } from "@loadpath/text"
 import { Result } from "effect"
-import { describeChange } from "./describe"
+import { setAnalysis } from "./analysis-kinds"
+import {
+  criterionEdits,
+  fieldEdit,
+  itemWords,
+  materialWords,
+  meshSizeWords,
+  namedSetWords,
+} from "./describe"
+import { type DrawnFaces, NO_DRAWN_FACES } from "./drawn"
 import { type LoadedGeometry, loadGeometry } from "./features"
 import {
   type Item,
@@ -34,9 +48,10 @@ import {
   type StudyGeometrySource,
   type SupportItem,
   type Target,
-  allItems,
   emptyStudy,
   findItem,
+  insertItem,
+  loadedGeometry,
   nextItemNumber,
 } from "./model"
 import { addToReport, emptyReport, rematchTarget } from "./rematch"
@@ -57,7 +72,7 @@ const noGeometry = (what: string): LoadpathError =>
   loadpathError(
     "NoGeometry",
     `Cannot ${what}: no geometry is loaded.`,
-    'Import a part first: {"cmd": "geometry.import", "path": "part.step"}.',
+    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
   )
 
 const requireGeometry = (
@@ -154,33 +169,57 @@ const buildRefinement = (
   study: Study,
   command: MeshRefine,
   base: ItemBase,
-): Result.Result<RefinementItem, LoadpathError> =>
-  Result.map(resolveTarget(study, command.target, "refine the mesh"), (target) => ({
-    ...base,
-    kind: "refine",
-    command,
-    target,
-  }))
-
-const replaceItem = (study: Study, item: Item): Study => {
-  switch (item.kind) {
-    case "support":
-      return { ...study, supports: study.supports.map((s) => (s.id === item.id ? item : s)) }
-    case "load":
-      return { ...study, loads: study.loads.map((l) => (l.id === item.id ? item : l)) }
-    case "refine":
-      return {
-        ...study,
-        mesh: {
-          ...study.mesh,
-          refinements: study.mesh.refinements.map((r) => (r.id === item.id ? item : r)),
-        },
-      }
+): Result.Result<RefinementItem, LoadpathError> => {
+  if (command.by === "around") {
+    return Result.flatMap(requireGeometry(study, "refine the mesh"), (geometry) =>
+      geometry.index.bodies.some((b) => ballTouches(command.around, b.bbox))
+        ? Result.succeed<RefinementItem>({ ...base, kind: "refine", command, target: null })
+        : Result.fail(ballMisses(command.around, geometry.index.bodies)),
+    )
   }
+  return Result.map(
+    resolveTarget(study, command.target, "refine the mesh"),
+    (target): RefinementItem => ({ ...base, kind: "refine", command, target }),
+  )
+}
+
+type Ball = MeshRefineBall["around"]
+
+/** True when the ball reaches the part's bounding box: a ball off the part refines nothing. */
+const ballTouches = (ball: Ball, box: Box): boolean => {
+  const gap = ball.center.map((c, i) => Math.max((box.min[i] ?? 0) - c, 0, c - (box.max[i] ?? 0)))
+  return Math.hypot(...gap) <= ball.radius.value
+}
+
+const ballMisses = (ball: Ball, bodies: readonly Body[]): LoadpathError =>
+  loadpathError(
+    "SelectorUnresolved",
+    `The ball at [${ball.center.join(", ")}] with radius ${ball.radius.text} reaches no body, so it would refine nothing.`,
+    `Put the centre inside the part: ${bodies.map((b) => `${b.id} spans [${b.bbox.min.join(", ")}] to [${b.bbox.max.join(", ")}] mm`).join("; ")}.`,
+  )
+
+const replaceItem = (study: Study, item: Item): Study => ({
+  ...study,
+  items: study.items.map((i) => (i.id === item.id ? item : i)),
+})
+
+/** Add an item of `kind` built by `build` under the next id of its kind. */
+const addItem = (
+  study: Study,
+  kind: Item["kind"],
+  author: Author,
+  build: (base: ItemBase) => Result.Result<Item, LoadpathError>,
+): Result.Result<Change, LoadpathError> => {
+  const next = nextId(study, kind)
+  return Result.map(build({ id: next.id, suppressed: false, createdBy: author }), (item) => ({
+    study: { ...next.study, items: insertItem(next.study.items, item) },
+    created: [item.id],
+    fact: { kind: "added", item: itemWords(item, loadedGeometry(study)) },
+  }))
 }
 
 const itemNotFound = (study: Study, id: string): LoadpathError => {
-  const ids = allItems(study).map((i) => i.id)
+  const ids = study.items.map((i) => i.id)
   const suggestions = closestMatches(id, ids)
   return loadpathError(
     "ItemNotFound",
@@ -192,39 +231,48 @@ const itemNotFound = (study: Study, id: string): LoadpathError => {
   )
 }
 
+/** `f` on the item `id`, or ItemNotFound. */
 const withItem = (
   study: Study,
   id: ItemId,
-  f: (item: Item) => Result.Result<Study, LoadpathError>,
-): Result.Result<Study, LoadpathError> => {
+  f: (item: Item) => Change,
+): Result.Result<Change, LoadpathError> => {
   const item = findItem(study, id)
-  return item === undefined ? Result.fail(itemNotFound(study, id)) : f(item)
+  return item === undefined ? Result.fail(itemNotFound(study, id)) : Result.succeed(f(item))
 }
 
-const updateItem = (study: Study, command: ItemUpdate): Result.Result<Study, LoadpathError> =>
-  withItem(study, command.id, (item) => {
-    const merged = { ...(encodeCommand(item.command) as Record<string, unknown>), ...command.patch }
-    const wrap = (e: LoadpathError) =>
-      loadpathError(e.code, `Cannot update ${item.id}: ${e.message}`, e.fix, e.details)
-    return Result.flatMap(Result.mapError(decodeCommand(merged), wrap), (decoded) => {
-      const base = { id: item.id, suppressed: item.suppressed, createdBy: item.createdBy }
-      const rebuilt: Result.Result<Item, LoadpathError> =
-        item.kind === "support" && decoded.cmd === "support.add"
-          ? buildSupport(study, decoded, base)
-          : item.kind === "load" && decoded.cmd === "load.add"
-            ? buildLoad(study, decoded, base)
-            : item.kind === "refine" && decoded.cmd === "mesh.refine"
-              ? buildRefinement(study, decoded, base)
-              : Result.fail(
-                  loadpathError(
-                    "InvalidCommand",
-                    `Cannot update ${item.id}: its command cannot change.`,
-                    "Remove the item and add a new one.",
-                  ),
-                )
-      return Result.map(Result.mapError(rebuilt, wrap), (next) => replaceItem(study, next))
+const updateItem = (study: Study, command: ItemUpdate): Result.Result<Change, LoadpathError> => {
+  const item = findItem(study, command.id)
+  if (item === undefined) return Result.fail(itemNotFound(study, command.id))
+  const merged = { ...(encodeCommand(item.command) as Record<string, unknown>), ...command.patch }
+  const wrap = (e: LoadpathError) =>
+    loadpathError(e._tag, `Cannot update ${item.id}: ${e.message}`, e.fix, e.details)
+  return Result.flatMap(Result.mapError(decodeCommand(merged), wrap), (decoded) => {
+    const base = { id: item.id, suppressed: item.suppressed, createdBy: item.createdBy }
+    const rebuilt: Result.Result<Item, LoadpathError> =
+      item.kind === "support" && decoded.cmd === "support.add"
+        ? buildSupport(study, decoded, base)
+        : item.kind === "load" && decoded.cmd === "load.add"
+          ? buildLoad(study, decoded, base)
+          : item.kind === "refine" && decoded.cmd === "mesh.refine"
+            ? buildRefinement(study, decoded, base)
+            : Result.fail(
+                loadpathError(
+                  "InvalidCommand",
+                  `Cannot update ${item.id}: its command cannot change.`,
+                  "Remove the item and add a new one.",
+                ),
+              )
+    return Result.map(Result.mapError(rebuilt, wrap), (next): Change => {
+      const geometry = loadedGeometry(study)
+      return quiet(replaceItem(study, next), {
+        kind: "edited",
+        item: itemWords(item, geometry),
+        fields: Object.keys(command.patch).map((field) => fieldEdit(item, next, field, geometry)),
+      })
     })
   })
+}
 
 const nextId = (
   study: Study,
@@ -242,16 +290,19 @@ const upsertSelection = (selections: readonly NamedSet[], set: NamedSet): readon
     ? selections.map((s) => (s.name === set.name ? set : s))
     : [...selections, set]
 
+/** What a command did: the study after it, the items it created, and the fact it records. */
 interface Change {
   readonly study: Study
   readonly created: readonly ItemId[]
+  readonly fact: ChangeFact
 }
 
-const unchangedIds = (study: Study): Change => ({ study, created: [] })
+/** A change that creates no item. */
+const quiet = (study: Study, fact: ChangeFact): Change => ({ study, created: [], fact })
 
 /** True when a target names the set `name` ("holes.mount", "holes.mount[*]", "holes.mount[0]"). */
 const namesSet = (target: Target | null, name: string): boolean =>
-  target !== null && "name" in target.selector && target.selector.name === name
+  target !== null && target.selector.by === "name" && target.selector.name === name
 
 const removeSelection = (study: Study, name: string): Result.Result<Study, LoadpathError> => {
   if (!study.selections.some((s) => s.name === name)) {
@@ -263,12 +314,12 @@ const removeSelection = (study: Study, name: string): Result.Result<Study, Loadp
         `There is no named set "${name}"${names.length === 0 ? "; the study has no named sets" : `; named sets: ${quoteList(names)}`}.`,
         suggestions.length > 0
           ? `Did you mean "${suggestions[0]}"?`
-          : 'Run {"cmd": "geometry.query"} to list the named sets.',
+          : `Run ${commandText({ cmd: "geometry.query" })} to list the named sets.`,
         { suggestions },
       ),
     )
   }
-  const items = allItems(study).filter((i) => namesSet(i.target, name))
+  const items = study.items.filter((i) => namesSet(i.target, name))
   const sets = study.selections.filter((s) => s.name !== name && namesSet(s.target, name))
   if (items.length + sets.length > 0) {
     const users = [...items.map((i) => i.id), ...sets.map((s) => `named set "${s.name}"`)]
@@ -276,7 +327,7 @@ const removeSelection = (study: Study, name: string): Result.Result<Study, Loadp
       loadpathError(
         "SelectionInUse",
         `Named set "${name}" is still the target of ${users.join(", ")}, so removing it would leave ${users.length === 1 ? "that" : "them"} without a target.`,
-        `Remove or retarget (item.update, selection.name) what uses it first: ${[...items.map((i) => `{"cmd": "item.remove", "id": "${i.id}"}`), ...sets.map((set) => `{"cmd": "selection.remove", "name": "${set.name}"}`)].join(", ")}, then {"cmd": "selection.remove", "name": "${name}"}.`,
+        `Remove or retarget (item.update, selection.name) what uses it first: ${[...items.map((i) => commandText({ cmd: "item.remove", id: i.id })), ...sets.map((set) => commandText({ cmd: "selection.remove", name: set.name }))].join(", ")}, then ${commandText({ cmd: "selection.remove", name })}.`,
         { items: items.map((i) => i.id), selections: sets.map((s) => s.name) },
       ),
     )
@@ -297,109 +348,93 @@ const change = (
   command: StudyCommand,
   author: Author,
 ): Result.Result<Change, LoadpathError> => {
+  const geometry = loadedGeometry(study)
   switch (command.cmd) {
     case "study.new":
-      return Result.succeed(unchangedIds(newStudy(study)))
+      return Result.succeed(quiet(newStudy(study), { kind: "study-cleared" }))
     case "selection.remove":
-      return Result.map(removeSelection(study, command.name), unchangedIds)
+      return Result.map(removeSelection(study, command.name), (next) =>
+        quiet(next, { kind: "set-removed", name: command.name }),
+      )
     case "selection.name":
-      return Result.map(resolveTarget(study, command.target, "name a selection"), (target) =>
-        unchangedIds({
-          ...study,
-          selections: upsertSelection(study.selections, {
+      return Result.map(resolveTarget(study, command.target, "name a selection"), (target) => {
+        const set: NamedSet = { name: command.name, target, createdBy: author }
+        return quiet(
+          { ...study, selections: upsertSelection(study.selections, set) },
+          {
+            kind: "set-named",
             name: command.name,
-            target,
-            createdBy: author,
-          }),
-        }),
-      )
-    case "material.assign":
-      return Result.succeed(unchangedIds({ ...study, material: materialFrom(command, author) }))
-    case "support.add": {
-      const next = nextId(study, "support")
-      return Result.map(
-        buildSupport(study, command, { id: next.id, suppressed: false, createdBy: author }),
-        (item) => ({
-          study: { ...next.study, supports: [...next.study.supports, item] },
-          created: [item.id],
-        }),
-      )
-    }
-    case "load.add": {
-      const next = nextId(study, "load")
-      return Result.map(
-        buildLoad(study, command, { id: next.id, suppressed: false, createdBy: author }),
-        (item) => ({
-          study: { ...next.study, loads: [...next.study.loads, item] },
-          created: [item.id],
-        }),
-      )
-    }
-    case "mesh.set":
-      return Result.succeed(unchangedIds({ ...study, mesh: { ...study.mesh, size: command.size } }))
-    case "mesh.refine": {
-      const next = nextId(study, "refine")
-      return Result.map(
-        buildRefinement(study, command, { id: next.id, suppressed: false, createdBy: author }),
-        (item) => ({
-          study: {
-            ...next.study,
-            mesh: { ...next.study.mesh, refinements: [...next.study.mesh.refinements, item] },
+            target: namedSetWords(set, geometry),
+            replaced: study.selections.some((s) => s.name === command.name),
           },
-          created: [item.id],
-        }),
-      )
-    }
-    case "study.set":
+        )
+      })
+    case "material.assign": {
+      const material = materialFrom(command, author)
       return Result.succeed(
-        unchangedIds({
-          ...study,
-          name: command.name ?? study.name,
-          // Absent keeps a criterion; null clears it.
-          criteria: {
-            targetSafetyFactor:
-              command.targetSafetyFactor === undefined
-                ? study.criteria.targetSafetyFactor
-                : command.targetSafetyFactor,
-            maxDisplacement:
-              command.maxDisplacement === undefined
-                ? study.criteria.maxDisplacement
-                : command.maxDisplacement,
+        quiet(
+          { ...study, material },
+          {
+            kind: "material-set",
+            from: study.material === null ? null : materialWords(study.material),
+            to: materialWords(material),
           },
-        }),
+        ),
+      )
+    }
+    case "support.add":
+      return addItem(study, "support", author, (base) => buildSupport(study, command, base))
+    case "load.add":
+      return addItem(study, "load", author, (base) => buildLoad(study, command, base))
+    case "mesh.set":
+      return Result.succeed(
+        quiet(
+          { ...study, mesh: { ...study.mesh, size: command.size } },
+          {
+            kind: "mesh-sized",
+            from: meshSizeWords(study.mesh.size),
+            to: meshSizeWords(command.size),
+          },
+        ),
+      )
+    case "mesh.refine":
+      return addItem(study, "refine", author, (base) => buildRefinement(study, command, base))
+    case "study.set":
+      return Result.map(setAnalysis(study.analysis, command), (set) =>
+        quiet(
+          { ...study, name: command.name ?? study.name, analysis: set.analysis },
+          {
+            kind: "criteria-set",
+            type: set.changedTo === null ? null : { to: set.changedTo, dropped: set.dropped },
+            edits: criterionEdits(command, study),
+          },
+        ),
       )
     case "item.update":
-      return Result.map(updateItem(study, command), unchangedIds)
+      return updateItem(study, command)
     case "item.remove":
-      return Result.map(
-        withItem(study, command.id, () =>
-          Result.succeed({
-            ...study,
-            supports: study.supports.filter((i) => i.id !== command.id),
-            loads: study.loads.filter((i) => i.id !== command.id),
-            mesh: {
-              ...study.mesh,
-              refinements: study.mesh.refinements.filter((i) => i.id !== command.id),
-            },
-          }),
+      return withItem(study, command.id, (item) =>
+        quiet(
+          { ...study, items: study.items.filter((i) => i.id !== command.id) },
+          { kind: "removed", item: itemWords(item, geometry) },
         ),
-        unchangedIds,
       )
     case "item.suppress":
-      return Result.map(
-        withItem(study, command.id, (item) =>
-          Result.succeed(replaceItem(study, { ...item, suppressed: command.suppressed })),
-        ),
-        unchangedIds,
+      return withItem(study, command.id, (item) =>
+        quiet(replaceItem(study, { ...item, suppressed: command.suppressed }), {
+          kind: "suppressed",
+          item: itemWords(item, geometry),
+          suppressed: command.suppressed,
+        }),
       )
   }
 }
 
-/** Append the history entry for `command`, which turned `before` into `study`. */
+/** Append the history entry for `command`, whose change `fact` turned the study into `study`. */
 const record = (
-  before: Study,
   study: Study,
   command: MutatingCommand,
+  fact: ChangeFact,
   author: Author,
   at: Date,
 ): { study: Study; entry: Recorded } => {
@@ -408,7 +443,7 @@ const record = (
     cmd: command,
     author,
     at: at.toISOString(),
-    sentence: describeChange(before, study, command),
+    sentence: changeText(fact),
   }
   return { study: { ...study, history: [...study.history, entry] }, entry }
 }
@@ -423,8 +458,8 @@ export const applyCommand = (
   author: Author,
   at: Date = new Date(),
 ): Result.Result<Applied, LoadpathError> =>
-  Result.map(change(study, command, author), ({ study: next, created }) => ({
-    ...record(study, next, command, author, at),
+  Result.map(change(study, command, author), ({ study: next, created, fact }) => ({
+    ...record(next, command, fact, author, at),
     created,
   }))
 
@@ -442,8 +477,9 @@ export const attachGeometry = (
   study: Study,
   index: GeometryIndex,
   source?: StudyGeometrySource,
+  drawn: DrawnFaces = NO_DRAWN_FACES,
 ): Attached => {
-  const geometry = loadGeometry(index)
+  const geometry = loadGeometry(index, drawn)
   const geometrySource =
     source ??
     (study.geometry.status === "none"
@@ -467,9 +503,7 @@ export const attachGeometry = (
     ...study,
     geometry: { status: "loaded", source: geometrySource, geometry },
     selections,
-    supports: study.supports.map(retarget),
-    loads: study.loads.map(retarget),
-    mesh: { ...study.mesh, refinements: study.mesh.refinements.map(retarget) },
+    items: study.items.map(retarget),
   }
   return { study: next, report }
 }
@@ -481,11 +515,19 @@ export const importGeometry = (
   index: GeometryIndex,
   author: Author,
   at: Date = new Date(),
+  drawn: DrawnFaces = NO_DRAWN_FACES,
 ): Attached & { readonly entry: Recorded } => {
-  const attached = attachGeometry(study, index, {
-    kind: index.source.kind,
+  const attached = attachGeometry(
+    study,
+    index,
+    { kind: index.source.kind, path: command.path, sha256: index.source.sha256 },
+    drawn,
+  )
+  const before = study.geometry.status === "none" ? null : study.geometry.source.path
+  const fact: ChangeFact = {
+    kind: "geometry-imported",
     path: command.path,
-    sha256: index.source.sha256,
-  })
-  return { ...record(study, attached.study, command, author, at), report: attached.report }
+    replaced: before === command.path ? null : before,
+  }
+  return { ...record(attached.study, command, fact, author, at), report: attached.report }
 }

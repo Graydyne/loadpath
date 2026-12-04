@@ -1,6 +1,20 @@
 export { ccxSolvers } from "./capabilities.ts"
 export { chooseSolver, solveLinearStatic } from "./solve.ts"
-export { resolveCcx } from "./tools.ts"
+export {
+  STEP_KINDS,
+  STEPS,
+  type BuckleRequest,
+  type BuckleResult,
+  type FrequencyRequest,
+  type FrequencyResult,
+  type HeatRequest,
+  type HeatResult,
+  type ModeShape,
+  type SolveRequestOf,
+  type SolveResultOf,
+  type StepKind,
+  solve,
+} from "./steps.ts"
 export { runCcx, solveDeck, type CcxRun, type DeckResult, type DeckRun } from "./runner.ts"
 export type {
   Axis,

@@ -27,6 +27,7 @@ import {
   type Support,
   type Vec3,
 } from "../src/index.ts"
+import { type ToolServices, ToolsLive } from "@loadpath/tools"
 
 const { values } = parseArgs({
   options: {
@@ -49,10 +50,12 @@ interface Setup {
 }
 
 const isPlane = (f: FaceInfo, n: Vec3) =>
-  f.kind === "plane" &&
-  f.normal !== undefined &&
-  f.normal.every((c, i) => Math.abs(c - (n[i] ?? 0)) < 1e-6)
-const only = (index: GeometryIndexRaw, match: (f: FaceInfo) => boolean): FaceInfo => {
+  f.kind === "plane" && f.normal.every((c, i) => Math.abs(c - (n[i] ?? 0)) < 1e-6)
+type CylinderFace = Extract<FaceInfo, { readonly kind: "cylinder" }>
+
+function only<F extends FaceInfo>(index: GeometryIndexRaw, match: (f: FaceInfo) => f is F): F
+function only(index: GeometryIndexRaw, match: (f: FaceInfo) => boolean): FaceInfo
+function only(index: GeometryIndexRaw, match: (f: FaceInfo) => boolean): FaceInfo {
   const found = index.faces.filter(match)
   if (found.length !== 1 || found[0] === undefined)
     throw new Error(`expected one face, found ${found.length}`)
@@ -76,7 +79,7 @@ const SETUPS: Record<string, (index: GeometryIndexRaw, m: VolumeMesh) => Setup> 
   // Aluminium L bracket: bolted at both mount holes, 1 kN pin load down on the tab hole.
   "l-bracket": (index, m) => {
     const mounts = index.faces.filter((f) => f.kind === "cylinder" && f.radius === 3.25)
-    const tab = only(index, (f) => f.kind === "cylinder" && f.radius === 4)
+    const tab = only(index, (f): f is CylinderFace => f.kind === "cylinder" && f.radius === 4)
     return {
       material: ALUMINIUM,
       supports: mounts.map((f) => ({
@@ -88,19 +91,20 @@ const SETUPS: Record<string, (index: GeometryIndexRaw, m: VolumeMesh) => Setup> 
           kind: "bearing",
           faces: [...(m.faceElementFaces[tab.id] ?? [])],
           total: [0, 0, -1000],
-          axis: tab.axis ?? { origin: [30, 0, 20], direction: [0, 1, 0] },
+          axis: tab.axis,
         },
       ],
     }
   },
 }
 
+const run = <A, E>(effect: Effect.Effect<A, E, ToolServices>) =>
+  Effect.runPromise(Effect.provide(effect, ToolsLive))
+
 const meshAt = async (stepPath: string, dir: string, globalSize: number) => {
   const t0 = performance.now()
-  const { index } = await Effect.runPromise(importGeometry(stepPath, dir))
-  const result = await Effect.runPromise(
-    mesh({ stepPath, workDir: dir, globalSize, refinements: [], order: 2 }),
-  )
+  const { index } = await run(importGeometry(stepPath, dir))
+  const result = await run(mesh({ stepPath, workDir: dir, globalSize, refinements: [], order: 2 }))
   return { index, ...result, ms: performance.now() - t0 }
 }
 
@@ -139,15 +143,18 @@ for (const part of (values.parts ?? "").split(",")) {
     const meshed = await meshAt(stepPath, dir, size)
     const { material, supports, loads } = setup(meshed.index, meshed.mesh)
     const exit = await Effect.runPromiseExit(
-      solveLinearStatic({
-        mesh: meshed.mesh,
-        material,
-        supports,
-        loads,
-        workDir: dir,
-        ...(values.solver === undefined ? {} : { solver: values.solver as LinearSolver }),
-        ...(values.threads === undefined ? {} : { threads: Number(values.threads) }),
-      }),
+      Effect.provide(
+        solveLinearStatic({
+          mesh: meshed.mesh,
+          material,
+          supports,
+          loads,
+          workDir: dir,
+          ...(values.solver === undefined ? {} : { solver: values.solver as LinearSolver }),
+          ...(values.threads === undefined ? {} : { threads: Number(values.threads) }),
+        }),
+        ToolsLive,
+      ),
     )
     if (Exit.isFailure(exit)) {
       // A failed solve is a result too (a timeout is the answer at this size): record it.

@@ -1,7 +1,9 @@
 import {
+  commandText,
   type FaceExpression,
   type FaceId,
   type FaceInfo,
+  type PlaneFace,
   type GrammarAxis,
   type LoadpathError,
   formatCoordinate as mm,
@@ -33,11 +35,10 @@ const along = (v: readonly number[], axis: GrammarAxis): number => {
   return length === 0 ? 0 : (v[AXIS_INDEX[axis]] ?? 0) / length
 }
 
-const isPlane = (f: FaceInfo): f is FaceInfo & { readonly normal: readonly number[] } =>
-  f.kind === "plane" && f.normal !== undefined
+const isPlane = (f: FaceInfo): f is PlaneFace => f.kind === "plane"
 
 const axisOf = (f: FaceInfo) =>
-  (f.kind === "cylinder" || f.kind === "cone") && f.axis !== undefined ? f.axis.direction : null
+  f.kind === "cylinder" || f.kind === "cone" ? f.axis.direction : null
 
 const parallel = (f: FaceInfo, axis: GrammarAxis): boolean => {
   if (isPlane(f)) return Math.abs(along(f.normal, axis)) >= COS_5
@@ -195,7 +196,7 @@ export const resolveFaceExpression = (
       loadpathError(
         "SelectorUnresolved",
         `"${text}" matched no faces${counts.length > 1 ? `: ${counts.join(", ")}` : ""}.`,
-        'Loosen the expression, or run {"cmd": "geometry.query"} to see the holes, bosses and named faces.',
+        `Loosen the expression, or run ${commandText({ cmd: "geometry.query" })} to see the holes, bosses and named faces.`,
       ),
     )
   })

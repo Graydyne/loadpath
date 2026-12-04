@@ -14,7 +14,9 @@ const files = (dir: string): string[] =>
   )
 
 const components = files(join(src, "components"))
-  .filter((f) => /\.tsx?$/.test(f) && !f.includes("/components/ui/") && !f.endsWith("icons.tsx"))
+  .filter(
+    (f) => /\.tsx?$/.test(f) && !f.includes("/components/ui/") && !f.includes("/components/icon/"),
+  )
   .map((f) => basename(f).replace(/\.tsx?$/, ""))
 
 const areaDir = join(src, "gallery/areas")

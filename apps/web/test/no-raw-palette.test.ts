@@ -43,11 +43,6 @@ interface Allowed {
 
 const ALLOWED: readonly Allowed[] = [
   {
-    file: "icons.tsx",
-    match: "#2a5cff|#00d0ff|#5cff3a|#ffd500|#ff3b2f",
-    reason: "Result-plot icons draw the rainbow contour itself, which is data, not chrome.",
-  },
-  {
     file: "viewport/AgentCursor.tsx",
     match: '"white"',
     reason:
@@ -89,17 +84,13 @@ describe("one-off colours in components (shadcn files included)", () => {
     text: readFileSync(path, "utf8"),
   }))
 
-  // Icons tint their own faces from currentColor, so they follow whatever ink they sit in.
-  const ICON_TINT = "icons.tsx: color-mix("
   // Layout variables Base UI and shadcn set at runtime; not colours.
   const RUNTIME = new Set(["--anchor-width", "--available-height", "--gap"])
 
   it("never use opacity modifiers, palette colours, colour functions or transition: all", () => {
-    const found = all
-      .flatMap(({ file, text }) =>
-        ONE_OFF.flatMap((re) => [...text.matchAll(re)].map((m) => `${file}: ${m[0]}`)),
-      )
-      .filter((f) => f !== ICON_TINT)
+    const found = all.flatMap(({ file, text }) =>
+      ONE_OFF.flatMap((re) => [...text.matchAll(re)].map((m) => `${file}: ${m[0]}`)),
+    )
     expect(found).toEqual([])
   })
 

@@ -41,7 +41,7 @@ const machine = (overrides: Partial<Machine> = {}): Machine => ({
 
 const setup = (client: Client, m: Machine, launch: Launch = LAUNCH) => {
   const plan = planSetup(client, launch, m)
-  if (Result.isFailure(plan)) throw new Error(plan.failure.message)
+  if (Result.isFailure(plan)) throw new Error(plan.failure.error.message)
   applyPlan(plan.success)
   return plan.success
 }
@@ -187,7 +187,7 @@ describe("setup is idempotent and leaves everything else alone", () => {
     const path = CLIENT_INFO.cursor.path(m)
     write(path, "{ not json")
     const plan = planSetup("cursor", LAUNCH, m)
-    expect(Result.isFailure(plan) && plan.failure.message).toMatch(
+    expect(Result.isFailure(plan) && plan.failure.error.message).toMatch(
       /is not valid JSON.*nothing was changed/,
     )
     expect(readFileSync(path, "utf8")).toBe("{ not json")
@@ -221,7 +221,7 @@ const runSetup = (home: string, ...args: string[]) => {
 describe("loadpath mcp setup (the command)", () => {
   it("prints the change on --dry-run and writes nothing", () => {
     const home = mkdtempSync(join(tmpdir(), "loadpath-setup-cli-"))
-    const r = runSetup(home, "codex", "--dry-run")
+    const r = runSetup(home, "codex", "--dry-run", "--human")
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`Codex: would create ${join(home, ".codex", "config.toml")}`)
     expect(r.stdout).toContain("[mcp_servers.loadpath]")
@@ -241,7 +241,7 @@ describe("loadpath mcp setup (the command)", () => {
 
   it("names the supported clients for an unknown one", () => {
     const home = mkdtempSync(join(tmpdir(), "loadpath-setup-cli-"))
-    const r = runSetup(home, "vscode")
+    const r = runSetup(home, "vscode", "--human")
     expect(r.code).toBe(2)
     expect(r.stderr).toContain('"vscode" is not a client loadpath can set up')
     expect(r.stderr).toContain("claude|claude-desktop|cursor|codex|gemini")

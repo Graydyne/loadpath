@@ -82,9 +82,10 @@
   --pass-soft: rgb(62 207 142 / 0.12);
   --warn-soft: rgb(245 177 76 / 0.13);
   --fail-soft: rgb(255 107 107 / 0.13);
-  --tip: #ececef;
-  --tip-ink: #0b0b0d;
-  --tip-dim: #52525b;
+  /* Tooltips sit on the lifted overlay rung, never a white card that glares on graphite. */
+  --tip: var(--surface-4);
+  --tip-ink: var(--ink-1);
+  --tip-dim: var(--ink-3);
   /*
    * Elevation in dark: a 0.5px white ring and a -0.5px top highlight on a lifted rung (opencode
    * without its black drops; Clerk: no drop shadows in dark).
@@ -257,7 +258,8 @@
   --color-tip: var(--tip);
   --color-tip-ink: var(--tip-ink);
   --color-tip-dim: var(--tip-dim);
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* "Inter Fallback" (index.html) is Arial sized to Inter, so the swap moves nothing. */
+  --font-sans: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
   --shadow-float: var(--shadow-float);
   --shadow-pop: var(--shadow-pop);
@@ -371,7 +373,6 @@
     font-size: var(--text-sm);
     line-height: 1.45;
     font-feature-settings: "cv11", "ss01";
-    overflow: hidden;
     @apply bg-background text-foreground;
   }
   :focus-visible {
@@ -588,6 +589,16 @@
 @keyframes spinner-in {
   to {
     opacity: 1;
+  }
+}
+
+/* The setup guide answers the Run button's problem count with one brief highlight. */
+@keyframes guide-flash {
+  from {
+    background-color: var(--brand-soft);
+  }
+  to {
+    background-color: transparent;
   }
 }
 

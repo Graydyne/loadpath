@@ -1,20 +1,12 @@
+import type { Host } from "@loadpath/tools"
 import { writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
-import { type SweepResult, SweepResultSchema } from "@loadpath/contracts"
-import { formatSweep } from "@loadpath/mcp"
-import { Result, Schema } from "effect"
+import { type SweepResult, commandInput, percentOf } from "@loadpath/contracts"
+import { formatSweep } from "@loadpath/text"
+import { Result } from "effect"
 import { type AssertionOutcome, evaluate, parseAssertions } from "../assert.ts"
-import {
-  EXIT,
-  cliError,
-  defaultAuthor,
-  fromToolError,
-  output,
-  parse,
-  positiveInt,
-  report,
-} from "../cli.ts"
-import { exec, openStudy } from "../study.ts"
+import { EXIT, defaultAuthor, positiveInt, report, start, toolFailure, usage } from "../cli.ts"
+import { openStudy } from "../study.ts"
 
 export const SWEEP_HELP = `Usage: loadpath sweep <study.loadpath.json> --item <id> --field <field> --values <v1,v2,...> [options]
 
@@ -28,7 +20,8 @@ Options:
   --assert <expr>     Must hold for every value; repeatable ("sf>=2", "disp<=0.5mm", "quality!=red")
   --csv <file>        Also write the table as CSV
   --sweep-limit <n>   Largest sweep allowed (default 25)
-  --json              Print one JSON document instead of text
+  --json              Print one JSON document (the default when stdout is not a terminal)
+  --human             Print text even when stdout is not a terminal
 
 Exit codes: 0 ok, 1 the sweep failed, 2 bad arguments, 3 an --assert failed for some value.
 
@@ -58,13 +51,13 @@ const toCsv = (table: SweepResult): string => {
       ? [
           r.value,
           true,
-          r.status,
-          r.badge,
-          r.pass,
-          r.minSafetyFactor,
-          r.peakVonMises,
-          r.maxDisplacement,
-          r.singularities,
+          r.metrics.status,
+          r.metrics.badge,
+          r.metrics.pass,
+          r.metrics.minSafetyFactor,
+          r.metrics.peakVonMises,
+          r.metrics.maxDisplacement,
+          r.metrics.singularities,
           r.headline,
         ]
       : [r.value, false, "", "", "", "", "", "", "", `${r.error.code}: ${r.error.message}`],
@@ -77,8 +70,8 @@ const parseValue = (raw: string): string | number => {
   return trimmed !== "" && Number.isFinite(Number(trimmed)) ? Number(trimmed) : trimmed
 }
 
-export const sweep = async (argv: readonly string[]): Promise<number> => {
-  const args = parse(
+export const sweep = async (argv: readonly string[], host: Host): Promise<number> => {
+  const started = start(
     argv,
     {
       item: { type: "string" },
@@ -87,18 +80,12 @@ export const sweep = async (argv: readonly string[]): Promise<number> => {
       assert: { type: "string", multiple: true },
       csv: { type: "string" },
       "sweep-limit": { type: "string" },
-      json: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
     },
     "sweep",
+    SWEEP_HELP,
   )
-  if (Result.isFailure(args)) return report(output(false), args.failure)
-  const { values, positionals } = args.success
-  const out = output(values.json === true)
-  if (values.help === true) {
-    process.stdout.write(`${SWEEP_HELP}\n`)
-    return EXIT.ok
-  }
+  if (started.done !== null) return started.done
+  const { values, positionals, out } = started
   const file = positionals[0]
   if (
     file === undefined ||
@@ -108,8 +95,7 @@ export const sweep = async (argv: readonly string[]): Promise<number> => {
   ) {
     return report(
       out,
-      cliError(
-        "usage",
+      usage(
         "loadpath sweep needs a study file, --item, --field and --values.",
         "Run `loadpath sweep --help` for the usage.",
       ),
@@ -119,34 +105,27 @@ export const sweep = async (argv: readonly string[]): Promise<number> => {
   if (Result.isFailure(assertions)) return report(out, assertions.failure)
   const limit = positiveInt(values["sweep-limit"], "--sweep-limit", 25)
   if (Result.isFailure(limit)) return report(out, limit.failure)
+  const command = commandInput("study.sweep", {
+    parameter: { item: values.item, field: values.field },
+    values: values.values.split(",").map(parseValue),
+  })
+  if (Result.isFailure(command)) return report(out, toolFailure(command.failure))
   const author = defaultAuthor(undefined)
-  const session = await openStudy(file, author, limit.success)
-  if (Result.isFailure(session)) return report(out, fromToolError(session.failure), session.failure)
+  const study = await openStudy(host, file, author, limit.success)
+  if (Result.isFailure(study)) return report(out, toolFailure(study.failure))
+  out.nameFrom(() => study.success.session.snapshot())
   let last = -1
-  const stop = session.success.subscribe((e) => {
-    if (e.type === "run.progress" && Math.floor(e.pct / 10) > last) {
-      last = Math.floor(e.pct / 10)
-      out.note(`loadpath: sweep ${Math.round(e.pct)}%`)
+  const stop = study.success.session.subscribe((e) => {
+    if (e.type !== "run.progress") return
+    const pct = percentOf(e.progress)
+    if (Math.floor(pct / 10) > last) {
+      last = Math.floor(pct / 10)
+      out.note(`loadpath: sweep ${pct}%`)
     }
   })
-  const swept = await exec(
-    session.success,
-    {
-      cmd: "study.sweep",
-      parameter: { item: values.item, field: values.field },
-      values: values.values.split(",").map(parseValue),
-    },
-    author,
-  )
+  const decoded = await study.success.client.run(command.success)
   stop()
-  if (Result.isFailure(swept)) return report(out, fromToolError(swept.failure), swept.failure)
-  const decoded = Schema.decodeUnknownResult(SweepResultSchema)(swept.success)
-  if (Result.isFailure(decoded)) {
-    return report(
-      out,
-      cliError("failed", "study.sweep returned an unexpected table.", "Report this bug.", "never"),
-    )
-  }
+  if (Result.isFailure(decoded)) return report(out, toolFailure(decoded.failure))
   const table = decoded.success
   out.text(formatSweep(table))
   if (values.csv !== undefined) {
@@ -157,14 +136,7 @@ export const sweep = async (argv: readonly string[]): Promise<number> => {
   for (const row of table.rows) {
     for (const a of assertions.success) {
       const o = row.ok
-        ? evaluate(a, {
-            status: row.status,
-            badge: row.badge,
-            pass: row.pass,
-            sf: row.minSafetyFactor,
-            disp: row.maxDisplacement,
-            vm: row.peakVonMises,
-          })
+        ? evaluate(a, row.metrics)
         : { assertion: a.text, ok: false, actual: `run failed: ${row.error.message}` }
       outcomes.push({ ...o, assertion: `${o.assertion} at ${String(row.value)}` })
     }

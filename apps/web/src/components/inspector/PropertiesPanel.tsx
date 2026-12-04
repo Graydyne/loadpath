@@ -1,22 +1,15 @@
-import { Check } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 import type { ExecError, ExecResult } from "../../protocol/rpc"
 import { useUi } from "../../state/ui-store"
 import { Button } from "@/components/ui/button"
-import {
-  Field,
-  FieldContent,
-  FieldLabel,
-  FieldSet,
-  FieldLegend,
-  FieldTitle,
-} from "@/components/ui/field"
+import { FieldRow, GroupRow } from "@/components/common/FieldRow"
+import { Tip } from "@/components/common/Tip"
 import { Input } from "@/components/ui/input"
-import { RadioGroupItem } from "@/components/ui/radio-group"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
-import type { Icon } from "../icons"
+import { Icon, type IconName } from "../icon"
 
 const TONE = { fixture: "text-fixture", load: "text-load", default: "text-icon" } as const
 
@@ -26,9 +19,9 @@ const TONE = { fixture: "text-fixture", load: "text-load", default: "text-icon" 
  * session accepts it and otherwise keeps the refusal and its fix in view, above OK.
  */
 export function PropertiesPanel({
-  icon: IconC,
+  icon,
   title,
-  subtitle,
+  about,
   okDisabled,
   okReason,
   onOk,
@@ -36,9 +29,10 @@ export function PropertiesPanel({
   children,
   tone = "default",
 }: {
-  icon: Icon
+  icon: IconName
   title: string
-  subtitle?: string | undefined
+  /** What the panel sets, in a sentence: the title's tooltip, never a grey line beside it. */
+  about?: string | undefined
   okDisabled?: boolean
   okReason?: string | null
   onOk: () => Promise<ExecResult | null>
@@ -62,19 +56,23 @@ export function PropertiesPanel({
       }}
     >
       <header className="flex shrink-0 items-start gap-2.5 px-4 pt-3.5 pb-3">
-        <IconC size={20} className={cn("mt-px size-5 shrink-0", TONE[tone])} />
+        <Icon name={icon} size="xl" className={cn("mt-px", TONE[tone])} />
         <div className="min-w-0 flex-1">
-          {/* The subtitle runs on in the heading (DESIGN.md: no subtext). */}
-          <h2 className="text-base font-medium text-pretty">
-            {title}
-            {subtitle ? <span className="font-normal text-dim"> · {subtitle}</span> : null}
-          </h2>
+          {about ? (
+            <Tip label={about} side="left">
+              <h2 tabIndex={0} className="w-fit text-base font-medium text-pretty">
+                {title}
+              </h2>
+            </Tip>
+          ) : (
+            <h2 className="text-base font-medium text-pretty">{title}</h2>
+          )}
         </div>
       </header>
       <Separator />
       {/* A flex column, so the viewport shrinks to the dock and scrolls instead of spilling. */}
       <ScrollArea className="flex min-h-0 flex-1 flex-col">
-        <div className="flex flex-col gap-5 px-4 py-3.5">{children}</div>
+        <div className="flex flex-col gap-3 px-4 py-3.5">{children}</div>
       </ScrollArea>
       <Separator />
       {refusal ? (
@@ -83,9 +81,10 @@ export function PropertiesPanel({
         </p>
       ) : null}
       {/* SolidWorks puts OK and Cancel first; at the foot they stay put while the form scrolls. */}
-      <footer className="flex shrink-0 items-center gap-1.5 px-4 py-3">
+      {/* One fixed height: a reason of up to two lines fits without moving OK. */}
+      <footer data-stable-part="footer" className="flex h-12 shrink-0 items-center gap-1.5 px-4">
         {okDisabled && okReason ? (
-          <span className="mr-auto min-w-0 text-xs text-pretty text-dim">{okReason}</span>
+          <span className="mr-auto line-clamp-2 min-w-0 text-xs text-pretty">{okReason}</span>
         ) : (
           <span className="mr-auto" />
         )}
@@ -99,35 +98,17 @@ export function PropertiesPanel({
           focusableWhenDisabled
           className="min-w-16"
         >
-          <Check data-icon="inline-start" /> OK
+          <Icon name="check" size="sm" data-icon="inline-start" /> OK
         </Button>
       </footer>
     </form>
   )
 }
 
-/** A titled group of controls (shadcn FieldSet + FieldLegend). */
-export function Section({
-  title,
-  aside,
-  children,
-}: {
-  title: string
-  aside?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <FieldSet className="gap-2">
-      <div className="flex items-baseline justify-between">
-        <FieldLegend className="mb-0 font-medium text-dim data-[variant=legend]:text-xs">
-          {title}
-        </FieldLegend>
-        {aside}
-      </div>
-      {children}
-    </FieldSet>
-  )
-}
+/** A labelled group of controls, in the panel's one field layout (`FieldRow`'s columns). */
+export const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <GroupRow label={title}>{children}</GroupRow>
+)
 
 export function TextField({
   label,
@@ -135,19 +116,19 @@ export function TextField({
   onChange,
   placeholder,
   mono,
+  error,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   placeholder?: string
   mono?: boolean
+  /** For a field that can be refused: its error, null while fine (the row keeps the line). */
+  error?: string | null
 }) {
   const id = useId()
   return (
-    <Field className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-2">
-      <FieldLabel htmlFor={id} className="truncate text-xs font-normal text-dim">
-        {label}
-      </FieldLabel>
+    <FieldRow label={label} htmlFor={id} invalid={!!error} error={error}>
       <Input
         id={id}
         value={value}
@@ -156,33 +137,50 @@ export function TextField({
         onChange={(e) => onChange(e.target.value)}
         className={cn("h-7", mono && "num")}
       />
-    </Field>
+    </FieldRow>
   )
 }
 
 /**
- * shadcn choice card: a RadioGroupItem inside a FieldLabel-wrapped Field. Use inside RadioGroup.
- * Icon and title only; what the chosen option means belongs in the properties panel's heading.
+ * The one type picker for fixtures and loads: a radio list, one 28px row per kind with its icon,
+ * the chosen row lifted. No cards, no tiles (DESIGN.md "Spacing over boxes").
  */
-export function ChoiceCard({
+export function KindList<K extends string>({
+  label,
+  kinds,
   value,
-  icon: IconC,
-  title,
+  onChange,
+  tone = "default",
 }: {
-  value: string
-  icon: Icon
-  title: string
+  label: string
+  kinds: readonly { readonly kind: K; readonly icon: IconName; readonly title: string }[]
+  value: K
+  onChange: (kind: K) => void
+  tone?: keyof typeof TONE
 }) {
   return (
-    <FieldLabel>
-      <Field orientation="horizontal" className="items-center gap-2.5 px-2! py-1.5!">
-        <IconC size={20} className="shrink-0 text-icon" />
-        <FieldContent>
-          <FieldTitle className="text-xs">{title}</FieldTitle>
-        </FieldContent>
-        <RadioGroupItem value={value} aria-label={title} />
-      </Field>
-    </FieldLabel>
+    <Section title="Type">
+      <RadioGroup
+        aria-label={label}
+        value={value}
+        onValueChange={(v) => {
+          const k = kinds.find((x) => x.kind === v)
+          if (k) onChange(k.kind)
+        }}
+        className="gap-0"
+      >
+        {kinds.map((k) => (
+          <label
+            key={k.kind}
+            className="flex h-7 cursor-default items-center gap-2 rounded-md px-1.5 text-xs hover:bg-hover has-[[data-checked]]:bg-selected"
+          >
+            <Icon name={k.icon} size="md" className={TONE[tone]} />
+            <span className="min-w-0 flex-1 truncate">{k.title}</span>
+            <RadioGroupItem value={k.kind} aria-label={k.title} />
+          </label>
+        ))}
+      </RadioGroup>
+    </Section>
   )
 }
 

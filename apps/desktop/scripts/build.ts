@@ -36,8 +36,9 @@ await Promise.all([
     banner: {
       js: 'import { createRequire as __loadpathCreateRequire } from "node:module"; const require = __loadpathCreateRequire(import.meta.url);',
     },
-    // Optional native speedups of ws; it falls back to JS when they are missing.
-    external: ["electron", "bufferutil", "utf-8-validate"],
+    // Optional native speedups of ws; it falls back to JS when they are missing. playwright-core
+    // prints PDFs for `loadpath serve` only: the app prints with Electron and never loads it.
+    external: ["electron", "bufferutil", "utf-8-validate", "playwright-core"],
   }),
   build({
     ...common,

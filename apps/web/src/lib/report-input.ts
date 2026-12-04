@@ -1,8 +1,7 @@
-import type { Author } from "@loadpath/contracts"
+import { type Author, stressCriteriaOf } from "@loadpath/contracts"
 import type { ReportModelInput } from "@loadpath/report"
 import { materialSource, meshDescription, setupItem } from "@loadpath/study"
 import type { StudySnapshot } from "../protocol"
-import { entryText } from "../state/session-store"
 import { geometryName, studyName } from "./study-view"
 
 /*
@@ -27,10 +26,7 @@ export function reportInputOf(snap: StudySnapshot): ReportModelInput {
         g.status === "loaded" && file !== null
           ? { file, sha256: g.sha256, createdBy: lastAuthor(snap, "geometry.import") }
           : null,
-      material:
-        m === null
-          ? null
-          : { ...m, source: materialSource(m.id) },
+      material: m === null ? null : { ...m, source: materialSource(m.id) },
       supports: items("support"),
       loads: items("load"),
       mesh: {
@@ -39,11 +35,11 @@ export function reportInputOf(snap: StudySnapshot): ReportModelInput {
         refinements: items("refine"),
       },
       settings: {
-        targetSafetyFactor: snap.criteria.targetSafetyFactor,
-        maxDisplacement: snap.criteria.maxDisplacement?.value ?? null,
+        targetSafetyFactor: stressCriteriaOf(snap.analysis)?.targetSafetyFactor ?? null,
+        maxDisplacement: stressCriteriaOf(snap.analysis)?.maxDisplacement?.value ?? null,
         createdBy: lastAuthor(snap, "study.set"),
       },
-      history: snap.history.map((h) => ({ at: h.at, author: h.author, text: entryText(h) })),
+      history: snap.history.map((h) => ({ at: h.at, author: h.author, text: h.change })),
       file: null,
     },
     summary: snap.results?.summary ?? null,

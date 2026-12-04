@@ -1,7 +1,7 @@
-import { parseQuantity, type ResultSummary } from "@loadpath/contracts"
-import { num } from "@loadpath/mcp"
+import { type ResultMetrics, formatFactor, formatNumber, parseQuantity } from "@loadpath/contracts"
+import { verdictWord } from "@loadpath/text"
 import { Result } from "effect"
-import { type CliError, cliError } from "./cli.ts"
+import { type Failure, usage as usageFailure } from "./cli.ts"
 
 /*
  * `--assert` expressions for CI (scenario 4), parsed once at the boundary into typed checks:
@@ -11,6 +11,7 @@ import { type CliError, cliError } from "./cli.ts"
  *   quality!=red     quality badge (green, amber, red)
  *   pass             the verdict passes the study's criteria
  * A refused run, or a stress that is not trusted, fails every check that needs the number.
+ * Assertions read ResultMetrics (contracts `metricsOf`), the same numbers for a run and a sweep row.
  */
 
 type Op = ">=" | "<=" | ">" | "<" | "==" | "!="
@@ -51,14 +52,13 @@ const METRICS: Readonly<Record<string, "sf" | "disp" | "vm" | "quality">> = {
 
 const EXPRESSION = /^\s*([a-zA-Z-]+)\s*(>=|<=|==|!=|>|<)\s*(.+?)\s*$/
 
-const usage = (text: string, why: string): CliError =>
-  cliError(
-    "usage",
+const usage = (text: string, why: string): Failure =>
+  usageFailure(
     `--assert "${text}": ${why}`,
     'Write it as <metric><op><value>, e.g. "sf>=2", "disp<=0.5mm", "vm<200MPa", "quality!=red", or just "pass". Metrics: sf, disp, vm, quality, pass.',
   )
 
-export const parseAssertion = (text: string): Result.Result<Assertion, CliError> => {
+export const parseAssertion = (text: string): Result.Result<Assertion, Failure> => {
   if (text.trim() === "pass") return Result.succeed({ text, metric: "pass" })
   const match = EXPRESSION.exec(text)
   if (match === null) return Result.fail(usage(text, "it is not a comparison"))
@@ -93,7 +93,7 @@ export const parseAssertion = (text: string): Result.Result<Assertion, CliError>
 
 export const parseAssertions = (
   texts: readonly string[],
-): Result.Result<readonly Assertion[], CliError> => {
+): Result.Result<readonly Assertion[], Failure> => {
   const out: Assertion[] = []
   for (const t of texts) {
     const parsed = parseAssertion(t)
@@ -120,38 +120,16 @@ const compare = (a: number, op: Op, b: number): boolean => {
   }
 }
 
-export interface Measured {
-  readonly status: ResultSummary["status"]
-  readonly badge: ResultSummary["quality"]["badge"]
-  readonly pass: boolean | null
-  readonly sf: number | null
-  readonly disp: number | null
-  readonly vm: number | null
-}
+/** Where each numeric metric lives in ResultMetrics. */
+const FIELD = {
+  sf: "minSafetyFactor",
+  disp: "maxDisplacement",
+  vm: "peakVonMises",
+} as const satisfies Readonly<Record<"sf" | "disp" | "vm", keyof ResultMetrics>>
 
-export const measured = (s: ResultSummary): Measured => ({
-  status: s.status,
-  badge: s.quality.badge,
-  pass: s.verdict.pass,
-  sf: s.peaks.safetyFactor.min,
-  disp: s.peaks.displacement.value,
-  vm: s.peaks.vonMises.trusted ? s.peaks.vonMises.value : null,
-})
-
-export const evaluate = (assertion: Assertion, m: Measured): AssertionOutcome => {
+export const evaluate = (assertion: Assertion, m: ResultMetrics): AssertionOutcome => {
   const result = (ok: boolean, actual: string) => ({ assertion: assertion.text, ok, actual })
-  if (assertion.metric === "pass") {
-    return result(
-      m.pass === true,
-      m.status === "refused"
-        ? "run refused"
-        : m.pass === null
-          ? "no criteria set"
-          : m.pass
-            ? "pass"
-            : "fail",
-    )
-  }
+  if (assertion.metric === "pass") return result(m.pass === true, verdictWord(m.status, m.pass))
   if (assertion.metric === "quality") {
     return result(
       assertion.op === "==" ? m.badge === assertion.value : m.badge !== assertion.value,
@@ -159,12 +137,13 @@ export const evaluate = (assertion: Assertion, m: Measured): AssertionOutcome =>
     )
   }
   if (m.status === "refused") return result(false, "run refused: no numbers")
-  const value = m[assertion.metric]
+  const value = m[FIELD[assertion.metric]]
   if (value === null) {
     return result(false, assertion.metric === "vm" ? "no trusted peak stress" : "not available")
   }
+  const shown = assertion.metric === "sf" ? formatFactor(value) : formatNumber(value)
   return result(
     compare(value, assertion.op, assertion.value),
-    `${num(value)}${assertion.unit === "" ? "" : ` ${assertion.unit}`} (quality ${m.badge})`,
+    `${shown}${assertion.unit === "" ? "" : ` ${assertion.unit}`} (quality ${m.badge})`,
   )
 }

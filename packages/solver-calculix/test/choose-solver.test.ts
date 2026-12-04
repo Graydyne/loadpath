@@ -1,6 +1,7 @@
-import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
-import { ccxSolvers, chooseSolver, resolveCcx, type LinearSolver } from "../src/index.ts"
+import { ccxSolvers, chooseSolver, type LinearSolver } from "../src/index.ts"
+import { runLive } from "./fixtures.ts"
+import { resolveTools } from "@loadpath/tools"
 
 const GB = 1024 ** 3
 const ALL = new Set<LinearSolver>(["pastix", "spooles", "iterative-scaling"])
@@ -24,14 +25,14 @@ describe("chooseSolver", () => {
 })
 
 describe("ccxSolvers", () => {
-  const ccx = resolveCcx()
-  it.skipIf(ccx === undefined)("finds the solvers the resolved ccx can run", async () => {
-    const solvers = await Effect.runPromise(ccxSolvers(ccx ?? ""))
+  const ccx = resolveTools().ccx
+  it.skipIf(ccx === null)("finds the solvers the resolved ccx can run", async () => {
+    const solvers = await runLive(ccxSolvers(ccx ?? ""))
     expect(solvers.has("spooles")).toBe(true)
     expect(solvers.has("iterative-scaling")).toBe(true)
   })
 
   it("finds nothing in a binary that does not exist", async () => {
-    expect((await Effect.runPromise(ccxSolvers("/nonexistent/ccx"))).size).toBe(0)
+    expect((await runLive(ccxSolvers("/nonexistent/ccx"))).size).toBe(0)
   })
 })

@@ -1,6 +1,6 @@
 import type { FaceId, SelectorSchema } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol/snapshot"
-import type { Editor } from "../state/ui-store"
+import { editedItem, type Editor } from "../state/editor"
 import { faceInfoMap, findItem, geometryNames, type GeometryName } from "./study-view"
 
 /** A selector as commands carry it: "hole1", "holes.mount[*]", {faces}, {query}. */
@@ -112,8 +112,9 @@ export function suggest(query: string, snap: StudySnapshot): Suggestion[] {
 
 /** The faces an editor starts with: an existing item's target, so editing never starts empty. */
 export function editorPick(editor: Editor, snap: StudySnapshot | null): Token[] {
-  if (!snap || !("itemId" in editor) || !editor.itemId) return []
-  const item = findItem(snap, editor.itemId)
+  const id = editedItem(editor)
+  if (snap === null || id === null) return []
+  const item = findItem(snap, id)
   if (item === null) return []
   const c = item.command
   const target = "target" in c ? c.target : undefined

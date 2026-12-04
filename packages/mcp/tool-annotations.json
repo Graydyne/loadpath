@@ -18,6 +18,21 @@
       }
     },
     {
+      "name": "geometry_heal",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Writes <name>.healed.step next to the study and imports it in place of the part.",
+        "destructiveHint": "Replaces the open geometry with the healed copy; supports and loads re-match and may be lost (undo restores the original).",
+        "idempotentHint": "Each heal writes and imports a new file and adds a history entry, so repeating it is not a no-op.",
+        "openWorldHint": "Reads and writes local files and runs the local Gmsh helper; no network."
+      }
+    },
+    {
       "name": "geometry_import",
       "annotations": {
         "readOnlyHint": false,
@@ -120,6 +135,21 @@
         "destructiveHint": "Read-only, so it cannot remove or replace anything.",
         "idempotentHint": "The same results give the same summary.",
         "openWorldHint": "Reads the in-memory results only."
+      }
+    },
+    {
+      "name": "selection_set",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Changes which faces are selected in the user's app, which the user sees and editors start from.",
+        "destructiveHint": "Only the app's selection changes; the study, its history and files stay.",
+        "idempotentHint": "Selecting the same faces again leaves the selection as it is.",
+        "openWorldHint": "Talks only to the local Loadpath session and the app connected to it."
       }
     },
     {
@@ -255,6 +285,36 @@
         "destructiveHint": "The study itself is not changed; only sweep results are produced.",
         "idempotentHint": "The same sweep on the same study gives the same table; a repeat call attaches to a running sweep.",
         "openWorldHint": "Runs local Gmsh and CalculiX processes; no network."
+      }
+    },
+    {
+      "name": "view_focus",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Moves the camera of the user's app and points the agent cursor; the study, its history and its files do not change.",
+        "destructiveHint": "Changes nothing in the study, so nothing can be removed or replaced.",
+        "idempotentHint": "Showing the same spot again leaves the camera where the first call put it.",
+        "openWorldHint": "Talks only to the local Loadpath session and the app connected to it."
+      }
+    },
+    {
+      "name": "view_set",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Changes how the user's app draws the results (plot, deformed shape, animation), which the user sees.",
+        "destructiveHint": "Only the view changes; the study, its results and files stay, and the user can switch the view back.",
+        "idempotentHint": "Setting the same view again leaves it as it is.",
+        "openWorldHint": "Talks only to the local Loadpath session and the app connected to it."
       }
     }
   ]

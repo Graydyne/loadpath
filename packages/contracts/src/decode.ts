@@ -78,6 +78,59 @@ const invalidType = (
   }
 }
 
+/** The literals each object member allows for `key`, or null when some member has none. */
+const tagsOf = (
+  members: readonly SchemaAST.AST[],
+  key: PropertyKey,
+): (readonly string[])[] | null => {
+  const tags = members.map((m) => {
+    const ps = SchemaAST.isObjects(m) ? m.propertySignatures.find((p) => p.name === key) : undefined
+    return ps === undefined ? null : literalsOf(SchemaAST.toEncoded(ps.type))
+  })
+  return tags.every((t) => t !== null) ? tags : null
+}
+
+/**
+ * A union tagged on one key (FaceInfo's `kind`, a load's `kind`) is judged by its tag: a tag no
+ * member has is the problem; otherwise only the members with the input's tag may complain.
+ */
+const byTag = (
+  issue: SchemaIssue.AnyOf,
+  path: readonly PropertyKey[],
+  parent: SchemaAST.AST | null,
+): Leaf | null => {
+  if (!SchemaIssue.hasInput(issue) || !SchemaAST.isUnion(issue.ast)) return null
+  const input: unknown = issue.input
+  if (typeof input !== "object" || input === null) return null
+  const members = issue.ast.types.map((t) => SchemaAST.toEncoded(t))
+  const [first] = members
+  if (first === undefined || !SchemaAST.isObjects(first)) return null
+  for (const key of first.propertySignatures.map((p) => p.name)) {
+    const tags = tagsOf(members, key)
+    if (tags === null) continue
+    const all = [...new Set(tags.flat())]
+    const value: unknown = (input as Record<PropertyKey, unknown>)[key]
+    if (typeof value !== "string" || !all.includes(value)) {
+      const got = JSON.stringify(value)
+      const suggestion = typeof value === "string" ? closestMatches(value, all, 1)[0] : undefined
+      return {
+        path: [...path, key],
+        message: `must be one of ${quoteList(all)}${got === undefined ? "" : `, got ${got}`}${suggestion === undefined ? "" : `; did you mean "${suggestion}"?`}`,
+        fix: null,
+        code: null,
+      }
+    }
+    const matching = issue.issues.filter((i) => {
+      if (!(i instanceof SchemaIssue.Composite)) return false
+      const own = tagsOf([SchemaAST.toEncoded(i.ast)], key)
+      return own?.[0]?.includes(value) === true
+    })
+    const [only] = matching
+    return matching.length === 1 && only !== undefined ? firstLeaf(only, path, parent) : null
+  }
+  return null
+}
+
 const firstLeaf = (
   issue: SchemaIssue.Issue,
   path: readonly PropertyKey[],
@@ -101,6 +154,8 @@ const firstLeaf = (
     }
   }
   if (issue instanceof SchemaIssue.AnyOf) {
+    const tagged = byTag(issue, path, parent)
+    if (tagged !== null) return tagged
     // Prefer the member that got furthest into the input: it is what the author was writing.
     const leaves = issue.issues.map((i) => firstLeaf(i, path, parent))
     // A key mismatch means "wrong member", so on equal depth a real value error wins.
@@ -177,6 +232,8 @@ export interface DecodeContext {
   readonly code: LoadpathErrorCode
   /** A valid example to show in the fix. */
   readonly example?: unknown
+  /** The fix to give instead of one built from the failing field. */
+  readonly fix?: string
 }
 
 const sentence = (s: string): string => (/[.?!]$/.test(s) ? s : `${s}.`)
@@ -196,7 +253,9 @@ export const issueToError = (issue: SchemaIssue.Issue, context: DecodeContext): 
     context.example === undefined
       ? ""
       : ` Example of a valid ${context.what}: ${JSON.stringify(context.example)}`
-  const fix = `${leaf.fix ?? (field === "" ? "Correct the value." : `Correct "${field}".`)}${example}`
+  const fix =
+    context.fix ??
+    `${leaf.fix ?? (field === "" ? "Correct the value." : `Correct "${field}".`)}${example}`
   return loadpathError(context.code, message, fix, {
     path: leaf.path.map(String),
     ...(leaf.code === null ? {} : { reason: leaf.code }),

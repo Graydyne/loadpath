@@ -1,0 +1,41 @@
+import { spawnSync } from "node:child_process"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { describe, expect, it } from "vitest"
+
+/*
+ * `loadpath run --assert` checks the study the script ends with, and `--out` saves that same
+ * study. A change after the script's study.run makes the earlier result stale: the assertions
+ * must not pass on it while the saved file describes something else.
+ */
+
+const BIN = join(import.meta.dirname, "..", "bin", "loadpath.js")
+const SCRIPT = join(import.meta.dirname, "fixtures", "bracket.json")
+const STEP = join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step")
+
+describe("loadpath run --assert after a change that follows study.run", () => {
+  it("asserts on the final study, the one --out saves", () => {
+    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const script = join(dir, "changed.json")
+    const steps = (JSON.parse(readFileSync(SCRIPT, "utf8")) as { cmd: string }[]).map((s) =>
+      s.cmd === "geometry.import" ? { ...s, path: STEP } : s,
+    )
+    // The run sees 500 N; the study then carries 5000 N.
+    steps.push({ cmd: "item.update", id: "load-1", patch: { value: "5000 N" } } as never)
+    writeFileSync(script, JSON.stringify(steps))
+    const out = join(dir, "changed.loadpath.json")
+    const r = spawnSync(
+      process.execPath,
+      [BIN, "run", script, "--out", out, "--assert", "quality!=red", "--json"],
+      { encoding: "utf8", timeout: 300_000 },
+    )
+    const doc = JSON.parse(r.stdout) as {
+      summary: { appliedTotal: readonly [number, number, number] }
+    }
+    const saved = JSON.parse(readFileSync(out, "utf8")) as { items: { value?: string }[] }
+    expect(JSON.stringify(saved)).toContain("5000 N")
+    // The asserted summary is of the saved study: 5000 N applied, not the stale 500 N.
+    expect(Math.round(Math.abs(doc.summary.appliedTotal[2]))).toBe(5000)
+  }, 300_000)
+})

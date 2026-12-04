@@ -50,9 +50,19 @@ describe("colormap", () => {
   // told from its neighbours.
   it("gives ticks the fewest decimals that keep them distinct", () => {
     const sf = legendFormat({ min: 0, max: 4 })
-    expect(legendTicks({ min: 0, max: 4 }).map(sf)).toEqual(
-      ["4.0", "3.6", "3.2", "2.8", "2.4", "2.0", "1.6", "1.2", "0.8", "0.4", "0.0"],
-    )
+    expect(legendTicks({ min: 0, max: 4 }).map(sf)).toEqual([
+      "4.0",
+      "3.6",
+      "3.2",
+      "2.8",
+      "2.4",
+      "2.0",
+      "1.6",
+      "1.2",
+      "0.8",
+      "0.4",
+      "0.0",
+    ])
     expect(legendTicks({ min: 0, max: 200 }).map(legendFormat({ min: 0, max: 200 }))[1]).toBe("180")
   })
 
@@ -118,18 +128,21 @@ describe("legendFormat edge ranges", () => {
       "0.0000",
     ])
   })
-  it("puts a scale below 1e-3 in one exponent", () => {
+  // The gallery's design rules: "5.000e-4" on a legend read as a different kind of number from
+  // the verdict's plain decimals. Every scale is plain digits, as formatNumber writes.
+  it("writes a scale below 1e-3 in plain decimals, never exponent form", () => {
     const xs = labels(0, 0.0005)
-    expect(xs.slice(0, 2)).toEqual(["5.0e-4", "4.5e-4"])
-    expect(xs.slice(1, -1).every((s) => s.endsWith("e-4"))).toBe(true)
+    expect(xs.slice(0, 2)).toEqual(["0.00050", "0.00045"])
+    expect(xs.some((s) => /e[−-]?\d/.test(s))).toBe(false)
   })
   it("writes a huge range in plain grouped digits", () => {
     expect(labels(0, 1e5).slice(0, 3)).toEqual(["100,000", "90,000", "80,000"])
   })
-  it("never mixes notations on one scale", () => {
+  it("writes a scale above 1e6 in grouped digits, never exponent form", () => {
     const xs = labels(0, 2.5e6)
-    expect(xs.slice(0, -1).every((s) => s.endsWith("e6"))).toBe(true)
-    expect(xs[7]).toBe("0.75e6")
+    expect(xs[0]).toBe("2,500,000")
+    expect(xs[7]).toBe("750,000")
+    expect(xs.some((s) => /e\d/.test(s))).toBe(false)
   })
   it("tells ticks apart on a tiny span above 1e6", () => {
     expect(distinct(labels(1e6, 1e6 + 10))).toBe(true)

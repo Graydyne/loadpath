@@ -28,8 +28,9 @@ describe("session: commands without a solve", () => {
     const events: string[] = []
     session.subscribe((e) => events.push(e.type))
     const imported = await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
-    expect(imported.events.map((e) => e.type)).toEqual(["command.applied", "geometry.changed"])
-    expect(events).toEqual(["command.applied", "geometry.changed"])
+    const importEvents = ["command.applied", "geometry.changed", "job.ended"]
+    expect(imported.events.map((e) => e.type)).toEqual(importEvents)
+    expect(events).toEqual(importEvents)
 
     // A top-level "query" is what agents write first; it means target: {query}.
     const holes = await ok(session, {
@@ -202,7 +203,12 @@ describe("session: commands without a solve", () => {
     expect(value.geometry).toBe("loaded")
     expect(value.rematch.lost).toEqual([])
     expect(value.rematch.matched.length).toBeGreaterThan(0)
-    expect(events).toEqual(["study.changed", "geometry.changed", "selection.rematched"])
+    expect(events).toEqual([
+      "study.changed",
+      "geometry.changed",
+      "selection.rematched",
+      "job.ended",
+    ])
     expect(opened.events).toContainEqual({ type: "study.changed", reason: "open" })
 
     const snap = reopened.snapshot()

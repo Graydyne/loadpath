@@ -1,10 +1,12 @@
 import {
+  commandText,
   type FaceId,
   type LoadpathError,
   type PointProbe,
   type RegionProbe,
+  RENDER_VIEWS,
   type RenderResult,
-  type ResultsProbe,
+  type PlacedProbe,
   type ResultsRender,
   type ResultsSnapshot,
   type Selector,
@@ -15,6 +17,7 @@ import {
 } from "@loadpath/contracts"
 import {
   type Study,
+  itemsOf,
   loadedGeometry,
   resolveSelector,
   studyTitle,
@@ -22,8 +25,12 @@ import {
 } from "@loadpath/study"
 import { Result } from "effect"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
-import type { BlobStore, TypedArray } from "./blobs.ts"
-import type { PackedTessellation } from "./geometry.ts"
+import {
+  type BlobStore,
+  type PackedTessellation,
+  type TypedArray,
+  staleError,
+} from "@loadpath/session-core"
 import type { Span } from "./pipeline/extremes.ts"
 import {
   SAFETY_FACTOR_CAP,
@@ -35,8 +42,13 @@ import {
 } from "./pipeline/fields.ts"
 import type { Analysis, Solution } from "./pipeline/run.ts"
 import { nodeAt, regionAt } from "./pipeline/regions.ts"
-import { type PlotModel, plotModel, summaryExtremes } from "@loadpath/viewport"
-import { type RenderOptions, renderImage } from "@loadpath/viewport/headless"
+import { hiddenFrom, type PlotModel, plotModel, summaryExtremes } from "@loadpath/viewport"
+import {
+  type RenderOptions,
+  renderImage,
+  type ViewName,
+  viewBasis,
+} from "@loadpath/viewport/headless"
 
 /** A finished run: the study it solved, its analysis, and the skin published as blobs. */
 export interface RunResults {
@@ -205,7 +217,7 @@ const nodeStats = (mesh: VolumeMesh, values: Float64Array, of: readonly number[]
   }
 }
 
-const isPoint = (at: ResultsProbe["at"]): at is Vec3 => Array.isArray(at)
+const isPoint = (at: PlacedProbe["at"]): at is Vec3 => Array.isArray(at)
 
 const UNITS = { length: "mm", stress: "MPa" } as const
 
@@ -248,7 +260,7 @@ const withTrust = <A extends object>(
 
 /** Safety factor from a stress value (not interpolated: yield / σ is not linear in σ). */
 const safetyFactorAt = (results: RunResults, vonMises: number): number | null => {
-  const strength = results.study.material?.properties.yield ?? null
+  const strength = results.analysis.summary.limits.yield
   return strength === null
     ? null
     : vonMises > 0
@@ -258,7 +270,7 @@ const safetyFactorAt = (results: RunResults, vonMises: number): number | null =>
 
 export const probe = (
   results: RunResults,
-  command: ResultsProbe,
+  command: PlacedProbe,
 ): Result.Result<PointProbe | RegionProbe, LoadpathError> => {
   const solution = results.analysis.solution
   if (solution === null) return Result.fail(noSolution())
@@ -368,18 +380,19 @@ const glyphsFor = (study: Study): Glyph[] => {
   const geometry = loadedGeometry(study)
   if (geometry === null) return []
   const glyphs: Glyph[] = []
-  for (const s of study.supports) {
+  for (const s of itemsOf(study, "support")) {
     if (s.suppressed) continue
     glyphs.push({ kind: "fixture", faces: targetFaces(s.target).map(faceTag) })
   }
-  for (const l of study.loads) {
+  for (const l of itemsOf(study, "load")) {
     if (l.suppressed || l.target === null) continue
     const ids = targetFaces(l.target)
     const c = l.command
     const dir: Vec3 =
       c.kind === "pressure"
         ? (() => {
-            const n = geometry.faces.get(ids[0] ?? ("" as FaceId))?.normal ?? [0, 0, 1]
+            const face = geometry.faces.get(ids[0] ?? ("" as FaceId))
+            const n: Vec3 = face?.kind === "plane" ? face.normal : [0, 0, 1]
             return c.value.value >= 0 ? [-n[0], -n[1], -n[2]] : n
           })()
         : c.direction.vector
@@ -390,30 +403,82 @@ const glyphsFor = (study: Study): Glyph[] => {
 
 const setupFaces = (study: Study): number[] => [
   ...new Set(
-    [...study.supports, ...study.loads]
+    study.items
       .filter((i) => !i.suppressed && i.target !== null)
       .flatMap((i) => (i.target === null ? [] : [...targetFaces(i.target)]))
       .map(faceTag),
   ),
 ]
 
+/** The camera of a render: the view asked for, or with frame "weakest" one that sees that spot. */
+const framing = (
+  command: ResultsRender,
+  study: Study,
+  results: RunResults | null,
+): Result.Result<{ view: ViewName; focus?: Vec3 }, LoadpathError> => {
+  if (command.frame !== "weakest") return Result.succeed({ view: command.view ?? "iso" })
+  if (results === null)
+    return Result.fail(
+      loadpathError(
+        "NoResults",
+        "The study has not been run yet, so there is no weakest spot to frame.",
+        `Run it first: ${commandText({ cmd: "study.run" })}.`,
+      ),
+    )
+  if (results.study !== study) return Result.fail(staleError())
+  const skin = results.skin
+  if (skin === null) return Result.fail(noSolution())
+  const governing = results.analysis.summary.peaks.governing
+  if (governing === null)
+    return Result.fail(
+      loadpathError(
+        "NoSafetyFactor",
+        "The last run has no trusted stress, so it has no weakest spot to frame: every hot spot is a singularity.",
+        `Render the whole part (frame "part"), or read why with ${commandText({ cmd: "results.summary" })}.`,
+      ),
+    )
+  const part = { positions: skin.skin.positions, indices: skin.skin.indices }
+  const sees = (v: ViewName) => !hiddenFrom(part, governing.at, viewBasis(v).toward)
+  const view = command.view ?? RENDER_VIEWS.find(sees) ?? "iso"
+  return Result.succeed({ view, focus: governing.at })
+}
+
 export const renderInput = (
   command: ResultsRender,
   study: Study,
   tessellation: PackedTessellation | null,
   results: RunResults | null,
+): Result.Result<RenderOptions, LoadpathError> =>
+  Result.flatMap(framing(command, study, results), (frame) =>
+    renderWith(command, study, tessellation, results, {
+      ...frame,
+      width: command.width ?? 800,
+      height: command.height ?? 600,
+      title: studyTitle(study),
+      background: command.theme ?? "dark",
+    }),
+  )
+
+/** What every render shares: camera, size, title and theme. */
+type RenderBase = Pick<
+  RenderOptions,
+  "view" | "focus" | "width" | "height" | "title" | "background"
+>
+
+const renderWith = (
+  command: ResultsRender,
+  study: Study,
+  tessellation: PackedTessellation | null,
+  results: RunResults | null,
+  base: RenderBase,
 ): Result.Result<RenderOptions, LoadpathError> => {
-  const view = command.view ?? "iso"
-  const width = command.width ?? 800
-  const height = command.height ?? 600
-  const base = { view, width, height, title: studyTitle(study) }
   if (command.field === "setup") {
     if (tessellation === null) {
       return Result.fail(
         loadpathError(
           "NoGeometry",
           "There is no geometry to draw.",
-          'Import a part: {"cmd": "geometry.import", "path": "part.step"}.',
+          `Import a part: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
         ),
       )
     }
@@ -434,7 +499,7 @@ export const renderInput = (
       loadpathError(
         "NoResults",
         "The study has not been run yet.",
-        'Run it first: {"cmd": "study.run"}.',
+        `Run it first: ${commandText({ cmd: "study.run" })}.`,
       ),
     )
   }
@@ -459,7 +524,8 @@ export const renderInput = (
   const summary = results.analysis.summary
   const common = {
     positions: skin.skin.positions,
-    yieldStrength: results.study.material?.properties.yield ?? null,
+    // The yield the run was solved with, not the study's material now.
+    yieldStrength: summary.limits.yield,
     targetSafetyFactor: summary.peaks.safetyFactor.target,
     extremes: summaryExtremes(command.field, summary.peaks),
     deformation: scale === null ? null : { scale, trueScale: scale === 1 },
@@ -491,7 +557,7 @@ export const renderInput = (
           loadpathError(
             "NoSafetyFactor",
             "The material has no yield strength, so there is no safety factor to draw.",
-            'Assign a material with a yield strength, e.g. {"cmd": "material.assign", "material": "al-6061-t6"}, and run again.',
+            `Assign a material with a yield strength, e.g. ${commandText({ cmd: "material.assign", material: "al-6061-t6" })}, and run again.`,
           ),
         )
       }
@@ -500,13 +566,6 @@ export const renderInput = (
       )
   }
 }
-
-export const staleError = (): LoadpathError =>
-  loadpathError(
-    "ResultsStale",
-    "The study changed after the last run, so its results no longer describe the current setup.",
-    'Run it again: {"cmd": "study.run"}.',
-  )
 
 /** Render to PNG with every text drawn on it. Bad input is a bug here, reported as RenderFailed. */
 export const render = (options: RenderOptions, field: ResultsRender["field"]) => {

@@ -1,5 +1,6 @@
-import { ArrowLeft, Check, FileDown, Printer } from "lucide-react"
-import { type Author, ReportResultSchema } from "@loadpath/contracts"
+import { formatDateTime } from "@loadpath/contracts"
+import { STALE_CHANGED } from "@loadpath/study"
+import type { Author } from "@loadpath/contracts"
 import {
   type ForceCells,
   NO_SINGULARITIES,
@@ -9,16 +10,19 @@ import {
   type ReportSetupRow,
   reportModel,
 } from "@loadpath/report"
-import { Option, Schema } from "effect"
-import { Fragment, useState, type ReactNode } from "react"
-import { formatStamp } from "../../lib/format"
+import { Canvas, useFrame, useThree } from "@react-three/fiber"
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Vector3, type OrthographicCamera } from "three"
+import type { Vec3 } from "@loadpath/viewport/three"
+import { type PlotField, plotField } from "../../lib/plot"
 import { reportInputOf } from "../../lib/report-input"
-import { geometryName } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
-import { exec, useSession } from "../../state/session-store"
+import type { ResultScene } from "../../state/scene-loader"
+import { useSession } from "../../state/session-store"
 import { AuthorBadge } from "@/components/common/AuthorBadge"
 import { Logo } from "@/components/brand/Logo"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -30,7 +34,15 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import { Icon } from "../icon"
+import { Edges } from "../viewport/Edges"
+import { Legend } from "../viewport/Legend"
+import { PartMesh } from "../viewport/PartMesh"
+import { bounds, MODEL_ROTATION, modelToWorld } from "../viewport/scene-data"
+import { viewportColors } from "../viewport/theme-colors"
+import { useUi } from "@/state/ui-store"
 import { StatusIcon, VerdictHeadline } from "../verdict/VerdictCard"
+import { ExportReportMenu } from "./ExportReportMenu"
 
 /*
  * The study report on screen. It renders the same model as the exported file
@@ -71,6 +83,152 @@ function Verdict({ r, stale }: { r: ReportResults; stale: string | null }) {
         </ul>
       ) : null}
     </section>
+  )
+}
+
+/** Iso view, fitted to the part, once: the figure is a picture, not a viewer. */
+function FitIso({ center, radius }: { center: Vec3; radius: number }) {
+  const get = useThree((s) => s.get)
+  const size = useThree((s) => s.size)
+  const invalidate = useThree((s) => s.invalidate)
+  useLayoutEffect(() => {
+    const camera = get().camera as OrthographicCamera
+    const target = new Vector3(...modelToWorld(center))
+    camera.up.set(0, 1, 0)
+    camera.position.copy(target).addScaledVector(new Vector3(1, 0.8, 1).normalize(), radius * 6)
+    camera.lookAt(target)
+    camera.zoom = Math.min(size.width, size.height) / (2 * radius * 1.1)
+    camera.updateProjectionMatrix()
+    invalidate()
+  }, [get, size, center, radius, invalidate])
+  return null
+}
+
+/** Tells the figure once the canvas has drawn its first frame. */
+function FirstFrame({ onDrawn }: { onDrawn: () => void }) {
+  const done = useRef(false)
+  useFrame(() => {
+    if (done.current) return
+    done.current = true
+    // After this frame reaches the screen.
+    requestAnimationFrame(onDrawn)
+  })
+  return null
+}
+
+/**
+ * The von Mises contour on the undeformed part with its legend, as the exported report leads with
+ * it (familiar FEA reports open on the plot). Drawn from the run's result scene with the viewport's
+ * own mesh, edges and legend, so it is the picture the study showed. Its place and shape show from
+ * the first paint: a legend and a part in outline until the result has loaded and drawn, so the
+ * page never jumps. Nothing for a run with no skin (refused, or the gallery's fixture studies).
+ */
+function ResultPlot({ snap }: { snap: StudySnapshot }) {
+  const scene = useSession((s) => s.results)
+  const colormap = useUi((s) => s.colormap)
+  const results = snap.results
+  const result = scene !== null && results?.skin?.positions === scene.key ? scene : null
+  const field = useMemo(
+    () => (result && results ? plotField("vonMises", result, results.summary, null) : null),
+    [result, results],
+  )
+  const box = useMemo(() => (result ? bounds(result.surface.positions) : null), [result])
+  const [drawnKey, setDrawnKey] = useState<string | null>(null)
+  if (results === null || results.skin === null) return null
+  const ready = result !== null && field !== null && box !== null
+  const drawn = ready && drawnKey === result.key
+  return (
+    <figure
+      aria-label="von Mises stress on the part"
+      aria-busy={!drawn}
+      className="viewport-bg grid h-[380px] grid-cols-[auto_1fr] gap-3 overflow-hidden rounded-xl p-3 break-inside-avoid"
+    >
+      <div className="self-start">
+        {ready ? (
+          <Legend model={field.model} colormap={colormap} banded={false} stale={results.stale} />
+        ) : (
+          <Skeleton data-skeleton="legend" className="h-[300px] w-[208px] rounded-xl" />
+        )}
+      </div>
+      <div className="relative min-w-0">
+        {drawn ? null : (
+          <Skeleton
+            data-skeleton="part"
+            className="absolute inset-[12%] rounded-[40%_30%_45%_25%] opacity-60"
+          />
+        )}
+        {ready ? (
+          <PlotCanvas
+            result={result}
+            field={field}
+            box={box}
+            stale={results.stale}
+            onDrawn={() => setDrawnKey(result.key)}
+          />
+        ) : null}
+      </div>
+    </figure>
+  )
+}
+
+/** The plot's canvas: the part, its contour and edges, fitted iso. */
+function PlotCanvas({
+  result,
+  field,
+  box,
+  stale,
+  onDrawn,
+}: {
+  result: ResultScene
+  field: PlotField
+  box: { readonly center: Vec3; readonly radius: number }
+  stale: boolean
+  onDrawn: () => void
+}) {
+  const geometry = useSession((s) => s.geometry)
+  const theme = useUi((s) => s.theme)
+  const colormap = useUi((s) => s.colormap)
+  const colors = viewportColors(theme)
+  return (
+    <Canvas
+      frameloop="demand"
+      orthographic
+      dpr={[1, 2]}
+      // Kept after drawing, so the picture prints.
+      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
+      camera={{ near: -5000, far: 5000 }}
+      aria-hidden
+    >
+      <ambientLight intensity={0.55} />
+      <directionalLight position={[-60, 120, 80]} intensity={1.6} />
+      <directionalLight position={[80, -20, 40]} intensity={0.4} />
+      <group rotation={MODEL_ROTATION}>
+        <PartMesh
+          surface={result.surface}
+          field={field}
+          displacement={result.displacement}
+          resultKey={result.key}
+          palette={colors.part}
+          colormap={colormap}
+          banded={false}
+          meshView={false}
+          deform={0}
+          animate={false}
+          stale={stale}
+        />
+        {geometry ? (
+          <Edges
+            outlines={geometry.outlines}
+            result={result}
+            color={colors.edge}
+            deform={0}
+            animate={false}
+          />
+        ) : null}
+      </group>
+      <FitIso center={box.center} radius={box.radius} />
+      <FirstFrame onDrawn={onDrawn} />
+    </Canvas>
   )
 }
 
@@ -177,7 +335,8 @@ function Details({ row }: { row: ReportSetupRow }) {
           <span className="whitespace-nowrap">{f}</span>
         </Fragment>
       ))}
-      {row.note === null ? null : ` ${row.note}`}
+      {/* Its own element: a sentence may wrap, unlike the facts before it. */}
+      {row.note === null ? null : <span> {row.note}</span>}
       {row.hash === null ? null : (
         <span className="ml-1.5 font-mono text-xs break-all text-dim">{row.hash}</span>
       )}
@@ -245,7 +404,7 @@ function History({ h }: { h: ReportModel["history"] }) {
       <Table aria-label="Change history" className="text-sm">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="h-8 w-[22%] pl-0 font-medium">Time (UTC)</TableHead>
+            <TableHead className="h-8 w-[22%] pl-0 font-medium">Time</TableHead>
             <TableHead className="h-8 w-[18%] font-medium">By</TableHead>
             <TableHead className="h-8 pr-0 font-medium">Change</TableHead>
           </TableRow>
@@ -272,10 +431,13 @@ export function ReportBody({
   model,
   run = null,
   stale = null,
+  figure = null,
 }: {
   model: ReportModel
   run?: string | null
   stale?: string | null
+  /** The result plot, under the verdict. */
+  figure?: ReactNode
 }) {
   const r = model.results
   return (
@@ -283,7 +445,7 @@ export function ReportBody({
       <header className="flex items-end justify-between gap-6 border-b border-line-strong pb-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold text-balance">{model.header.title}</h1>
-          <p className="mt-1 text-sm text-dim">{model.header.sub}</p>
+          <p className="mt-1 text-sm">{model.header.sub}</p>
         </div>
         <div className="flex items-center gap-3">
           <p className="tnum text-right text-sm whitespace-nowrap text-dim">
@@ -296,6 +458,7 @@ export function ReportBody({
       {r ? (
         <>
           <Verdict r={r} stale={stale} />
+          {figure}
           <Checks r={r} />
           <KeyResults r={r} />
           <Reactions r={r} />
@@ -316,92 +479,55 @@ export function ReportDocument({ snap }: { snap: StudySnapshot }) {
   return (
     <ReportBody
       model={reportModel(reportInputOf(snap))}
-      run={results ? `Run ${formatStamp(results.finishedAt)}` : null}
-      stale={
-        results?.stale === true
-          ? (results.staleReason ?? "The study changed after this run.")
-          : null
-      }
+      run={results ? `Run ${formatDateTime(results.finishedAt)}` : null}
+      stale={results?.stale === true ? (results.staleReason ?? STALE_CHANGED) : null}
+      figure={<ResultPlot snap={snap} />}
     />
   )
 }
 
 export interface ReportToolbarProps {
   readonly onBack: () => void
-  readonly onExport: () => void
-  readonly canExport: boolean
-  readonly exporting: boolean
-  /** The file the last export wrote, or null. */
-  readonly exported: string | null
+  /** The export control: `ExportReportMenu` on the live page, its view in the gallery. */
+  readonly exportMenu: ReactNode
+  /** The agent whose report.show opened this page; null when the person opened it. */
+  readonly openedBy: Author | null
 }
 
-export function ReportToolbar({
-  onBack,
-  onExport,
-  canExport,
-  exporting,
-  exported,
-}: ReportToolbarProps) {
+export function ReportToolbar({ onBack, exportMenu, openedBy }: ReportToolbarProps) {
   return (
     <div className="sticky top-0 z-10 flex h-11 items-center gap-1 border-b border-line bg-background px-3 print:hidden">
       <Button size="sm" variant="ghost" onClick={onBack}>
-        <ArrowLeft data-icon="inline-start" /> Study
+        <Icon name="arrow-left" size="sm" data-icon="inline-start" /> Study
       </Button>
-      <span className="flex-1" />
-      {exported !== null ? (
-        <span role="status" className="mr-1 flex min-w-0 items-center gap-1.5 text-sm">
-          <Check className="size-3.5 shrink-0 text-dim" aria-hidden />
-          <span className="truncate">Saved to {exported}</span>
+      {openedBy === null ? null : (
+        <span className="ml-2 flex items-center gap-1.5 text-sm">
+          <AuthorBadge author={openedBy} focusable={false} />
+          {openedBy.name} opened the report
         </span>
-      ) : null}
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={!canExport || exporting}
-        focusableWhenDisabled
-        title={canExport ? undefined : "Run the study first; reports need fresh results."}
-        onClick={onExport}
-      >
-        {exporting ? <Spinner label="Exporting" /> : <FileDown data-icon="inline-start" />}
-        Export report
-      </Button>
-      <Button size="sm" variant="outline" onClick={() => window.print()}>
-        <Printer data-icon="inline-start" /> Print report
+      )}
+      <span className="flex-1" />
+      {exportMenu}
+      <Button size="sm" variant="ghost" onClick={() => window.print()}>
+        <Icon name="printer" size="sm" data-icon="inline-start" /> Print report
       </Button>
     </div>
   )
 }
-
-/** "l-bracket-report.html": a file name the server writes into the study folder. */
-const reportFile = (snap: StudySnapshot) =>
-  `${(geometryName(snap) ?? "study").replace(/\.[^.]+$/, "")}-report.html`
 
 /**
  * The study report page: toolbar plus document. Prints black on white whatever the screen theme.
  */
 export function ReportPage({ onBack }: { onBack: () => void }) {
   const snap = useSession((s) => s.snapshot)
-  const [exporting, setExporting] = useState(false)
-  const [exported, setExported] = useState<string | null>(null)
-  const canExport = snap?.results !== null && snap?.results !== undefined && !snap.results.stale
-  const exportReport = async () => {
-    if (!snap) return
-    setExporting(true)
-    const res = await exec({ cmd: "report.export", path: reportFile(snap) })
-    setExporting(false)
-    if (!res.ok) return
-    const written = Schema.decodeUnknownOption(ReportResultSchema)(res.value)
-    setExported(Option.getOrNull(written)?.path ?? reportFile(snap))
-  }
+  // Said while it is the latest thing that happened, as the workspace's activity pill would.
+  const openedBy = useSession((s) => {
+    const last = s.activity.at(-1)
+    return last?.kind === "report-shown" ? last.by : null
+  })
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <ReportToolbar
-        onBack={onBack}
-        onExport={() => void exportReport()}
-        canExport={canExport}
-        exporting={exporting}
-        exported={exported}
-      />
+      <ReportToolbar onBack={onBack} exportMenu={<ExportReportMenu />} openedBy={openedBy} />
       {snap ? (
         <ReportDocument snap={snap} />
       ) : (

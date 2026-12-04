@@ -236,7 +236,7 @@ describe("renderPng", () => {
     // One title line; the deformation scale is a legend footer note in normal ink, as in the app.
     expect(annotations.title).toEqual(["Bracket static · Stress1 (-vonMises-)"])
     expect(annotations.notes).toContain("Deformation scale 250")
-    expect(annotations.legend?.heading).toBe("von Mises (N/mm^2 (MPa))")
+    expect(annotations.legend?.heading).toBe("von Mises (MPa)")
     const disp = renderImage({
       ...results,
       plot: plotModel({
@@ -305,7 +305,9 @@ describe("renderPng", () => {
     expect(Math.hypot((max?.at[0] ?? 8) - 8, (max?.at[2] ?? 8) - 8)).toBeGreaterThanOrEqual(6)
     // Same words as the app's callouts and legend footer.
     expect(annotations.callouts.map((c) => c.text)).toContain("Singular 1")
-    expect(annotations.notes.some((n) => /^Hatched: singular, peak \d/.test(n))).toBe(true)
+    expect(
+      annotations.notes.some((n) => /^Hatched: sharp corner, \d[\d.]* excluded$/.test(n)),
+    ).toBe(true)
     const hatched = count(decode(png), stripes)
     const plain = count(decode(renderPng(results)), stripes)
     expect(hatched - plain).toBeGreaterThan(1500)

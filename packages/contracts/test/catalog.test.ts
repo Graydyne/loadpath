@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { MATERIAL_IDS, MUTATING_COMMAND_NAMES, commandCatalog, materialLibrary } from "../src"
+import { Result } from "effect"
+import { MUTATING_COMMAND_NAMES, commandCatalog, decodeCommand } from "../src"
 
 describe("commandCatalog", () => {
   it("covers every command in the contract exactly once", () => {
@@ -7,7 +8,9 @@ describe("commandCatalog", () => {
       [
         "agents.pause",
         "study.cancel",
+        "study.apply",
         "geometry.import",
+        "geometry.heal",
         "selection.name",
         "selection.remove",
         "study.new",
@@ -32,6 +35,9 @@ describe("commandCatalog", () => {
         "study.open",
         "history.undo",
         "history.redo",
+        "view.focus",
+        "view.set",
+        "selection.set",
       ].toSorted(),
     )
     expect(MUTATING_COMMAND_NAMES).toHaveLength(13)
@@ -61,36 +67,31 @@ describe("commandCatalog", () => {
   })
 })
 
-describe("materialLibrary", () => {
-  it("has the required materials in internal units with sources", () => {
-    expect(MATERIAL_IDS).toEqual(
-      expect.arrayContaining([
-        "al-6061-t6",
-        "al-7075-t6",
-        "steel-1018",
-        "steel-a36",
-        "stainless-304",
-        "ti-6al-4v",
-        "abs",
-        "pla",
-        "petg",
-        "nylon-pa12",
-      ]),
-    )
-    const al = materialLibrary["al-6061-t6"]
-    expect(al.E).toBeCloseTo(68900)
-    expect(al.density).toBeCloseTo(2.7e-9, 15)
-    expect(al.yield).toBe(276)
-    for (const id of MATERIAL_IDS) {
-      const m = materialLibrary[id]
-      expect(m.nu, id).toBeGreaterThan(0)
-      expect(m.nu, id).toBeLessThan(0.5)
-      expect(m.source.length, id).toBeGreaterThan(10)
-    }
+const failure = (input: unknown) => {
+  const r = decodeCommand(input)
+  if (Result.isSuccess(r)) throw new Error("expected a failure")
+  return r.failure
+}
+
+describe("study.apply decoding", () => {
+  it("names the step whose command does not decode, with that command's own error", () => {
+    const error = failure({
+      cmd: "study.apply",
+      commands: [
+        { cmd: "material.assign", material: "al-6061-t6" },
+        { cmd: "load.add", kind: "force", target: "face.top", value: 500, direction: "-Z" },
+      ],
+    })
+    expect(error.message).toMatch(/^commands\[1\] \(load\.add\): /)
+    expect(error.details).toMatchObject({ step: 1 })
   })
 
-  it("flags printed plastics so verdicts can warn about layer weakness", () => {
-    const printed = MATERIAL_IDS.filter((id) => materialLibrary[id].printed)
-    expect(printed.toSorted()).toEqual(["abs", "nylon-pa12", "petg", "pla"])
+  it("refuses a command that is not a setup command, naming it", () => {
+    const error = failure({
+      cmd: "study.apply",
+      commands: [{ cmd: "geometry.import", path: "part.step" }],
+    })
+    expect(error._tag).toBe("InvalidCommand")
+    expect(error.message).toMatch(/^commands\[0\] \(geometry\.import\): /)
   })
 })

@@ -1,0 +1,154 @@
+import type { ProbeResult, ResultMetrics, ResultSummary, SweepResult } from "@loadpath/contracts"
+import {
+  formatCount,
+  formatFactor,
+  formatNumber,
+  formatVector,
+  matchSummary,
+} from "@loadpath/contracts"
+import { SUMMARY_TEXT, fixLine } from "./analysis-text.ts"
+import { plural } from "./numbers.ts"
+
+/*
+ * Results text. Principle 1 and the PRD guardrail: every results response starts with the
+ * verdict and the quality status, so an agent cannot read a number without them.
+ */
+
+/**
+ * The one word for a run's verdict, wherever text names it: a results reply, a sweep row, a CLI
+ * assertion. A refused run has no verdict; `pass` null means no criterion could be judged.
+ */
+export const verdictWord = (
+  status: ResultMetrics["status"],
+  pass: ResultMetrics["pass"],
+): "REFUSED" | "PASS" | "FAIL" | "NO PASS/FAIL" =>
+  status === "refused"
+    ? "REFUSED"
+    : pass === true
+      ? "PASS"
+      : pass === false
+        ? "FAIL"
+        : "NO PASS/FAIL"
+
+/** The line every results response starts with. */
+export const verdictLine = (s: ResultSummary): string => {
+  const word = verdictWord(s.status, s.verdict.pass)
+  return `${word}${word === "NO PASS/FAIL" ? " (no criteria set)" : ""}, quality ${s.quality.badge}. ${s.verdict.headline}`
+}
+
+const QUOTE_RULE =
+  "Quote every number together with this quality status; say which checks warned and why."
+
+export interface SummaryOptions {
+  /** Add the line that tells an agent how to quote the numbers (default true). */
+  readonly forAgent?: boolean
+}
+
+export const formatSummary = (s: ResultSummary, options: SummaryOptions = {}): string => {
+  const lines = [verdictLine(s)]
+  lines.push("Quality checks:")
+  const width = Math.max(...s.quality.checks.map((c) => c.id.length))
+  for (const c of s.quality.checks) {
+    lines.push(`  ${c.status.padEnd(4)}  ${c.id.padEnd(width)}  ${c.message}`)
+    if (c.fix !== undefined) lines.push(`${" ".repeat(width + 10)}${fixLine(c.fix)}`)
+  }
+  if (s.verdict.detail !== "") lines.push(`Detail: ${s.verdict.detail}`)
+  for (const note of s.verdict.notes) lines.push(`Note: ${note}`)
+  if (s.verdict.fix !== undefined) lines.push(fixLine(s.verdict.fix))
+  // The type's own numbers (or, refused, why there are none): one table entry per type.
+  for (const x of matchSummary(s, SUMMARY_TEXT)) lines.push(x)
+  if (s.status === "refused") return lines.join("\n")
+  lines.push(
+    `Mesh: ${formatCount(s.mesh.elements)} elements, ${formatCount(s.mesh.nodes)} nodes, global size ${formatNumber(s.mesh.size)} mm.`,
+  )
+  if (s.quality.badge !== "green" && options.forAgent !== false) lines.push(QUOTE_RULE)
+  return lines.join("\n")
+}
+
+const NOT_TRUSTED = "  NOT TRUSTED"
+
+/** results.probe with pin: whether the user now sees a probe marker. */
+const PIN_LINES = {
+  shown: ["  A probe marker now shows it in the user's app."],
+  "no-app": ["  No Loadpath app is showing this session, so no probe marker went up."],
+} as const
+
+export const formatProbe = (p: ProbeResult): string => {
+  const flag = p.trusted ? "" : NOT_TRUSTED
+  const why = p.trusted ? [] : [`  Why not trusted: ${p.untrustedReason}`]
+  const pin = p.pinned === undefined ? [] : PIN_LINES[p.pinned]
+  if ("at" in p) {
+    // The region namer says where: a face, an edge, or "inside the part" for an interior point.
+    const where =
+      p.method === "interpolated"
+        ? p.region
+        : `nearest node, ${formatNumber(p.distance ?? 0)} mm away (the point is outside the part), ${p.region}`
+    return [
+      `Probe at ${formatVector(p.at)} (${where}):`,
+      `  von Mises ${formatNumber(p.vonMises)} MPa${flag}`,
+      `  principal ${p.principal.map((v) => formatNumber(v)).join(" / ")} MPa${flag}`,
+      `  displacement ${formatNumber(p.displacementMagnitude)} mm (ux ${formatNumber(p.displacement[0])}, uy ${formatNumber(p.displacement[1])}, uz ${formatNumber(p.displacement[2])})`,
+      `  safety factor ${p.safetyFactor === null ? "n/a (no yield strength)" : `${formatFactor(p.safetyFactor)}${flag}`}`,
+      ...why,
+      ...pin,
+    ].join("\n")
+  }
+  const lines = [
+    `Probe over ${plural(p.faces.length, "face")} (${p.faces.join(", ")}), ${p.nodes} nodes:${p.trusted ? "" : `${NOT_TRUSTED}: every node is inside an excluded singular region`}`,
+    `  von Mises min ${formatNumber(p.vonMises.min)} / mean ${formatNumber(p.vonMises.mean)} / max ${formatNumber(p.vonMises.max)} MPa (max at ${formatVector(p.vonMises.maxAt)})${flag}`,
+    `  displacement min ${formatNumber(p.displacementMagnitude.min)} / mean ${formatNumber(p.displacementMagnitude.mean)} / max ${formatNumber(p.displacementMagnitude.max)} mm (max at ${formatVector(p.displacementMagnitude.maxAt)})`,
+    p.safetyFactor === null
+      ? "  safety factor n/a (no yield strength)"
+      : `  safety factor min ${formatFactor(p.safetyFactor.min)} (at ${formatVector(p.safetyFactor.minAt)})${flag}`,
+    ...why,
+  ]
+  if (p.trusted && p.excludedNodes > 0) {
+    lines.push(
+      `  ${p.excludedNodes} nodes inside excluded singular regions are left out of the stress values.`,
+    )
+  }
+  lines.push(`  ${p.note}`)
+  for (const x of pin) lines.push(x)
+  return lines.join("\n")
+}
+
+const cell = (v: number | null): string => (v === null ? "n/a" : formatNumber(v))
+
+export const formatSweep = (sweep: SweepResult): string => {
+  const what =
+    "item" in sweep.parameter
+      ? `${sweep.parameter.item}.${sweep.parameter.field}`
+      : `SolidCraft parameter ${sweep.parameter.solidcraft}`
+  const header = [
+    "value",
+    "verdict",
+    "quality",
+    "min SF",
+    "peak vM MPa",
+    "max disp mm",
+    "singularities",
+  ]
+  const rows = sweep.rows.map((r) =>
+    r.ok
+      ? [
+          String(r.value),
+          verdictWord(r.metrics.status, r.metrics.pass),
+          r.metrics.badge,
+          r.metrics.minSafetyFactor === null ? "n/a" : formatFactor(r.metrics.minSafetyFactor),
+          cell(r.metrics.peakVonMises),
+          cell(r.metrics.maxDisplacement),
+          String(r.metrics.singularities),
+        ]
+      : [String(r.value), "ERROR", "-", "-", "-", "-", `${r.error.code}: ${r.error.message}`],
+  )
+  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)))
+  const line = (cells: readonly string[]) =>
+    cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i] ?? 0))).join("  ")
+  const failed = sweep.rows.filter((r) => !r.ok).length
+  return [
+    `Sweep of ${what}: ${plural(sweep.rows.length, "run")}${failed > 0 ? `, ${failed} failed` : ""} (limit ${sweep.limit} per sweep). The study itself is unchanged.`,
+    line(header),
+    ...rows.map(line),
+    "Peaks exclude singularities and unconverged stresses (n/a); a non-green quality row needs the same caveat as its single run.",
+  ].join("\n")
+}

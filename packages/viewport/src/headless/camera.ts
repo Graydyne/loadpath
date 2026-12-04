@@ -103,3 +103,71 @@ export function fitProjection(
     offsetY: rect.y + rect.h / 2 + ((minV + maxV) / 2) * scale,
   }
 }
+
+/** The leftmost pixel x of the points (and extra points) under a projection. */
+function leftEdge(p: Projection, points: Float32Array, extra: readonly V3[]): number {
+  let min = Infinity
+  for (let i = 0; i + 2 < points.length; i += 3)
+    min = Math.min(min, project(p, points[i] ?? 0, points[i + 1] ?? 0, points[i + 2] ?? 0)[0])
+  for (const q of extra) min = Math.min(min, project(p, q[0], q[1], q[2])[0])
+  return min
+}
+
+/**
+ * Fit the part into `area`, centred on it, when it then stays right of `clearOf` (the legend's
+ * right edge); otherwise fit it into the part of `area` right of `clearOf`. A tall, thin part
+ * is centred on the picture instead of leaving the space beside the legend empty.
+ */
+export function placePart(
+  basis: ViewBasis,
+  points: Float32Array,
+  extra: readonly V3[],
+  area: { x: number; y: number; w: number; h: number },
+  clearOf: number,
+  fill = 0.86,
+): Projection {
+  const centred = fitProjection(basis, points, extra, area, fill)
+  if (clearOf <= area.x || leftEdge(centred, points, extra) >= clearOf) return centred
+  const right = area.x + area.w
+  return fitProjection(basis, points, extra, { ...area, x: clearOf, w: right - clearOf }, fill)
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
+
+/**
+ * A picture of one spot with the whole part still in it, as the app's camera frames it
+ * (spotFrame): `at` in the middle of `area`, as close as keeps every point inside; a spot too
+ * near the part's edge for that is moved toward the middle only as far as the part allows, at
+ * the fit's scale.
+ */
+export function focusOn(
+  whole: Projection,
+  points: Float32Array,
+  at: V3,
+  area: { x: number; y: number; w: number; h: number },
+): Projection {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (let i = 0; i + 2 < points.length; i += 3) {
+    const [x, y] = project(whole, points[i] ?? 0, points[i + 1] ?? 0, points[i + 2] ?? 0)
+    x0 = Math.min(x0, x)
+    x1 = Math.max(x1, x)
+    y0 = Math.min(y0, y)
+    y1 = Math.max(y1, y)
+  }
+  const [sx, sy] = project(whole, at[0], at[1], at[2])
+  const mx = area.x + area.w / 2
+  const my = area.y + area.h / 2
+  // Centred on the spot, the part fits up to this many times closer.
+  const zoom = Math.min(
+    area.w / 2 / Math.max(sx - x0, x1 - sx, 1e-9),
+    area.h / 2 / Math.max(sy - y0, y1 - sy, 1e-9),
+  )
+  if (zoom >= 1) {
+    const scaled = { ...whole, scale: whole.scale * zoom, offsetX: 0, offsetY: 0 }
+    const [x, y] = project(scaled, at[0], at[1], at[2])
+    return { ...scaled, offsetX: mx - x, offsetY: my - y }
+  }
+  const dx = clamp(mx - sx, area.x - x0, area.x + area.w - x1)
+  const dy = clamp(my - sy, area.y - y0, area.y + area.h - y1)
+  return { ...whole, offsetX: whole.offsetX + dx, offsetY: whole.offsetY + dy }
+}

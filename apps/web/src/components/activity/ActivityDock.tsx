@@ -1,39 +1,42 @@
-import { History, RotateCcw } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
   activityItems,
   activityPill,
   atOf,
+  authorOf,
+  shortByline,
   bylineOf,
   filterActivity,
   groupActivity,
   idOf,
   type ActivityFilter,
-  type ActivityGroup,
   type ActivityItem,
 } from "../../lib/activity"
 import { plural } from "@loadpath/contracts"
-import { formatClock } from "../../lib/format"
+import { formatTime } from "@loadpath/contracts"
+import { VERDICT_WORD } from "@loadpath/study"
 import { BADGE } from "../../lib/verdict"
 import type { StudySnapshot } from "../../protocol"
-import { entryText, rollBackTo, undoFrom, useSession } from "../../state/session-store"
+import { rollBackTo, undoFrom, useSession } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
-import { AgentGlyph, PersonGlyph } from "../icons"
+import { Icon } from "../icon"
+import { viewportPhase } from "../../lib/viewport-phase"
+import { AgentMark } from "@/components/common/AgentMark"
 import { AuthorBadge } from "@/components/common/AuthorBadge"
 import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { cn } from "@/lib/utils"
 
-/** One line of text for an item: the same sentence the feed and the pill show. */
-function itemText(item: ActivityItem): string {
-  if (item.kind === "change") return entryText(item.entry)
+/** One line of text for an item: the sentence the feed shows, its author first. */
+export function itemText(item: ActivityItem): string {
+  if (item.kind === "change") return bylineOf(item.entry)
   if (item.kind === "run")
     return `Run finished: ${item.summary.verdict.headline.replace(/\.$/, "")}, ${BADGE[item.summary.quality.badge].label.toLowerCase()}`
   if (item.kind === "run-failed") return `Run failed: ${item.error.message}`
   if (item.kind === "run-cancelled") return `${item.by.name} cancelled the run`
+  if (item.kind === "report-shown") return `${item.by.name} opened the report`
   return item.direction === "undo"
     ? "Undid a change"
     : item.direction === "redo"
@@ -41,9 +44,45 @@ function itemText(item: ActivityItem): string {
       : "Opened a study"
 }
 
-function Row({ item, rollBack }: { item: ActivityItem; rollBack: string | null }) {
+/** The pill's short form, so it is never cut mid-word: "Run finished: fails". */
+export function pillText(item: ActivityItem): string {
+  if (item.kind === "run") {
+    const word = VERDICT_WORD[item.summary.verdict.outcome]
+    return word === null ? "Run finished" : `Run finished: ${word.toLowerCase()}`
+  }
+  if (item.kind === "run-failed") return "Run failed"
+  if (item.kind === "change") return shortByline(item.entry)
+  return itemText(item)
+}
+
+/** One glyph per author: their badge, or the history clock for what Loadpath itself did. */
+function Glyph({ item }: { item: ActivityItem }) {
+  const author = authorOf(item)
+  return author ? (
+    <AuthorBadge author={author} focusable={false} />
+  ) : (
+    <Icon name="history" size="sm" className="text-faint" label="Loadpath" />
+  )
+}
+
+/**
+ * One line per entry: glyph, sentence, then on hover its time and its actions (roll back to here,
+ * or undo an agent's latest burst of changes in one step).
+ */
+function Row({
+  item,
+  rollBack,
+  undo,
+}: {
+  item: ActivityItem
+  rollBack: string | null
+  undo: { readonly from: string; readonly count: number; readonly who: string } | null
+}) {
   return (
-    <li className="group/row flex min-h-7 items-start gap-2 rounded-md py-1 pr-1 pl-2 hover:bg-hover">
+    <li className="group/row flex min-h-7 items-center gap-2 rounded-md py-1 pr-1 pl-2 hover:bg-hover">
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <Glyph item={item} />
+      </span>
       <span
         className={cn(
           "min-w-0 flex-1 text-xs text-pretty",
@@ -52,66 +91,57 @@ function Row({ item, rollBack }: { item: ActivityItem; rollBack: string | null }
       >
         {itemText(item)}
       </span>
-      {rollBack ? (
-        <Tip label="Roll back to here" detail="Undo every change made after this one.">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Roll back to here"
-            onClick={() => void rollBackTo(rollBack)}
-            className="-my-0.5 text-dim opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
+      <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+        <span className="tnum px-1 text-caption">{formatTime(atOf(item))}</span>
+        {undo ? (
+          <Tip
+            label={
+              undo.count === 1
+                ? `Undo ${undo.who}'s change`
+                : `Undo ${undo.who}'s ${plural(undo.count, { one: "change", other: "changes" })}`
+            }
           >
-            <RotateCcw />
-          </Button>
-        </Tip>
-      ) : null}
-      <span className="tnum shrink-0 pt-px text-caption text-faint">{formatClock(atOf(item))}</span>
-    </li>
-  )
-}
-
-function GroupBlock({ g, newest }: { g: ActivityGroup; newest: string | undefined }) {
-  const agent = g.author?.kind === "agent"
-  const first = g.changes[0]
-  return (
-    <li>
-      <div className="flex h-7 items-center gap-2 pr-1 pl-2">
-        {g.author ? <AuthorBadge author={g.author} /> : null}
-        <span className={cn("text-xs font-medium", agent ? "text-agent-ink" : "text-foreground")}>
-          {g.author?.name ?? "Loadpath"}
-        </span>
-        <span className="flex-1" />
-        {agent && g.atTail && first !== undefined ? (
-          <Button
-            size="xs"
-            variant="ghost"
-            className="text-agent-ink"
-            onClick={() => void undoFrom(first)}
-          >
-            <RotateCcw data-icon="inline-start" />
-            {g.changes.length === 1
-              ? "Undo"
-              : `Undo ${plural(g.changes.length, { one: "change", other: "changes" })}`}
-          </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Undo ${undo.who}'s changes`}
+              onClick={() => void undoFrom(undo.from)}
+              className="-my-0.5 text-agent-ink"
+            >
+              <Icon name="undo" size="xs" />
+            </Button>
+          </Tip>
+        ) : rollBack ? (
+          <Tip label="Roll back to here">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Roll back to here"
+              onClick={() => void rollBackTo(rollBack)}
+              className="-my-0.5"
+            >
+              <Icon name="rotate-ccw" size="xs" />
+            </Button>
+          </Tip>
         ) : null}
-      </div>
-      <ul className="grid">
-        {g.items.map((it) => {
-          // Rolling back to the newest change would undo nothing.
-          const id = it.kind === "change" ? it.entry.id : null
-          return (
-            <Row key={idOf(it)} item={it} rollBack={id !== null && id !== newest ? id : null} />
-          )
-        })}
-      </ul>
+      </span>
     </li>
   )
 }
 
-function Feed({ snap, entries }: { snap: StudySnapshot; entries: readonly ActivityItem[] }) {
+function Feed({
+  snap,
+  entries,
+  onClose,
+}: {
+  snap: StudySnapshot
+  entries: readonly ActivityItem[]
+  onClose: () => void
+}) {
   const [filter, setFilter] = useState<ActivityFilter>("all")
   const pinned = useRef(true)
   const groups = groupActivity(filterActivity(entries, filter), snap.history)
+  const newest = snap.history.at(-1)?.id
   return (
     <>
       <header className="flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3">
@@ -131,6 +161,9 @@ function Feed({ snap, entries }: { snap: StudySnapshot; entries: readonly Activi
           <ToggleGroupItem value="changes">Changes</ToggleGroupItem>
           <ToggleGroupItem value="agents">Agents</ToggleGroupItem>
         </ToggleGroup>
+        <Button variant="ghost" size="icon-sm" aria-label="Close activity" onClick={onClose}>
+          <Icon name="x" size="sm" />
+        </Button>
       </header>
       <div
         // Follow the newest entry unless the user scrolled up (ref callback: runs every commit).
@@ -143,18 +176,38 @@ function Feed({ snap, entries }: { snap: StudySnapshot; entries: readonly Activi
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
         }}
         className={cn(
-          "max-h-[min(420px,60dvh)] min-h-0 overflow-y-auto overscroll-contain px-1.5 pb-1.5",
+          "min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5",
           FADE_EDGES,
         )}
       >
         {groups.length > 0 ? (
-          <ul className="grid gap-2">
-            {groups.map((g) => (
-              <GroupBlock key={g.key} g={g} newest={snap.history.at(-1)?.id} />
-            ))}
+          <ul className="grid">
+            {groups.flatMap((g) =>
+              g.items.map((it, i) => {
+                // Rolling back to the newest change would undo nothing.
+                const id = it.kind === "change" ? it.entry.id : null
+                const first = g.changes[0]
+                // An agent's latest burst undoes as one step, from its newest row.
+                const undo =
+                  g.author?.kind === "agent" &&
+                  g.atTail &&
+                  first !== undefined &&
+                  i === g.items.length - 1
+                    ? { from: first, count: g.changes.length, who: g.author.name }
+                    : null
+                return (
+                  <Row
+                    key={idOf(it)}
+                    item={it}
+                    rollBack={id !== null && id !== newest ? id : null}
+                    undo={undo}
+                  />
+                )
+              }),
+            )}
           </ul>
         ) : (
-          <p className="px-2 py-1.5 text-xs text-dim">
+          <p className="px-2 py-1.5 text-xs">
             Changes you and connected agents make show up here, each one undoable.
           </p>
         )}
@@ -164,9 +217,9 @@ function Feed({ snap, entries }: { snap: StudySnapshot; entries: readonly Activi
 }
 
 const GLYPH = {
-  agent: <AgentGlyph className="size-4 text-agent" />,
-  person: <PersonGlyph className="size-4 text-dim" />,
-  history: <History className="size-4 text-dim" />,
+  agent: <AgentMark />,
+  person: <Icon name="person" size="md" className="text-dim" />,
+  history: <Icon name="history" size="md" className="text-dim" />,
 } as const
 
 /**
@@ -180,56 +233,57 @@ export function ActivityPill() {
   const events = useSession((s) => s.activity)
   const working = useSession((s) => s.agentWorking) && snap?.agents.paused !== true
   const open = useUi((s) => s.activityOpen)
-  const setUi = useUi((s) => s.set)
+  const setOpen = useUi((s) => s.setOpen)
   // The clock the pill reads, re-read when the latest item may have stopped being news. A change
   // newer than it counts as just made, so a stale clock shows news for at most PILL_SETTLE_MS.
   const [now, setNow] = useState(Date.now)
   const items = snap ? activityItems(snap.history, events) : []
   const latest = items.at(-1)
-  const pill = activityPill({ latest, now, working, open })
+  // No notice before the thing is done: an import is news once the part is drawn.
+  const partLoading = useSession(
+    (s) => viewportPhase(s.snapshot, s.geometry, s.geometryLoad) === "loading",
+  )
+  const pending =
+    partLoading && latest?.kind === "change" && latest.entry.cmd.cmd === "geometry.import"
+  const pill = activityPill({ latest: pending ? undefined : latest, now, working, open })
   useEffect(() => {
     if (pill.settlesIn === null) return
     const t = setTimeout(() => setNow(Date.now()), pill.settlesIn)
     return () => clearTimeout(t)
   }, [pill.settlesIn])
   if (!snap) return null
+  // Open, the feed takes the pill's place at the foot of the right column (Workspace): the dock
+  // above shrinks to make room, and the pill does not repeat the feed's newest line under it.
+  if (open)
+    return (
+      <section
+        aria-label="Activity"
+        className="dock corner-smooth panel-enter mt-auto flex max-h-[min(420px,55%)] min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-xl"
+      >
+        <Feed snap={snap} entries={items} onClose={() => setOpen("activity", false)} />
+      </section>
+    )
   return (
-    <Popover open={open} onOpenChange={(o) => setUi({ activityOpen: o })}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            aria-label="Activity"
-            data-shown={pill.shown}
-            className={cn(
-              "float corner-smooth absolute right-3 bottom-3 z-20 h-9 max-w-[360px] gap-2 rounded-full pr-3.5 pl-3 font-normal",
-              "transition-[opacity,background-color] duration-200 ease-out motion-reduce:transition-none",
-              "data-[shown=false]:opacity-0 data-[shown=false]:hover:opacity-100 data-[shown=false]:focus-visible:opacity-100",
-              working && "text-agent-ink",
-            )}
-          />
-        }
-      >
-        <span className="relative flex" aria-hidden>
-          {GLYPH[pill.glyph]}
-          {working ? (
-            <span className="absolute -top-0.5 -right-0.5 size-1.5 animate-[agent-pulse_1.2s_ease-in-out_infinite] rounded-full bg-agent" />
-          ) : null}
+    <Button
+      variant="ghost"
+      aria-label="Activity"
+      aria-expanded={false}
+      data-shown={pill.shown}
+      onClick={() => setOpen("activity", true)}
+      className={cn(
+        "float corner-smooth mt-auto h-9 max-w-full min-w-0 gap-2 self-end rounded-full pr-3.5 pl-3 font-normal",
+        "transition-[opacity,background-color] duration-200 ease-out motion-reduce:transition-none",
+        "data-[shown=false]:opacity-0 data-[shown=false]:hover:opacity-100 data-[shown=false]:focus-visible:opacity-100",
+      )}
+    >
+      <span className="flex" aria-hidden>
+        {pill.glyph === "agent" ? <AgentMark working={working} /> : GLYPH[pill.glyph]}
+      </span>
+      {pill.shown && latest !== undefined ? (
+        <span className="min-w-0 truncate text-xs" title={itemText(latest)}>
+          {pillText(latest)}
         </span>
-        {pill.shown && latest !== undefined ? (
-          <span className="min-w-0 truncate text-xs">
-            {latest.kind === "change" ? bylineOf(latest.entry) : itemText(latest)}
-          </span>
-        ) : null}
-      </PopoverTrigger>
-      <PopoverContent
-        side="top"
-        align="end"
-        sideOffset={8}
-        className="flex w-[400px] flex-col gap-0 p-0 duration-[170ms] ease-[cubic-bezier(0.16,1,0.3,1)] data-open:zoom-in-96 data-[side=top]:slide-in-from-bottom-1"
-      >
-        <Feed snap={snap} entries={items} />
-      </PopoverContent>
-    </Popover>
+      ) : null}
+    </Button>
   )
 }

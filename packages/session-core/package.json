@@ -1,0 +1,21 @@
+{
+  "name": "@loadpath/session-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p . --noEmit && tsc -p test --noEmit",
+    "typecheck": "tsc -p . --noEmit && tsc -p test --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@loadpath/contracts": "workspace:*",
+    "@loadpath/study": "workspace:*",
+    "effect": "4.1.7"
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
+}

@@ -27,6 +27,8 @@ const frd = (disp: readonly string[]) =>
     "9999",
   ].join("\n")
 
+const crlf = (text: string) => text.replaceAll("\n", "\r\n")
+
 describe("result file readers", () => {
   it("reads the peak von Mises stress of each element over its integration points", () => {
     const dat = [
@@ -55,5 +57,12 @@ describe("result file readers", () => {
   it("says the solution is not a number when the .frd file holds NaN, not that values are missing", () => {
     expect(parseFrd(frd(["NaN", "0.00000E+00", "0.00000E+00"]), 1)).toMatch(/not a number/)
     expect(parseFrd(frd(["NAN(IND)", "0.00000E+00", "0.00000E+00"]), 1)).toMatch(/not a number/)
+  })
+
+  it("reads CRLF result files (ccx built for Windows writes text mode) exactly as LF ones", () => {
+    const disp = ["1.00000E-01", "2.00000E-01", "-3.00000E-01"]
+    expect(parseFrd(crlf(frd(disp)), 1)).toEqual(parseFrd(frd(disp), 1))
+    const dat = [STRESS_HEADER, "", ip(1, 1, " 1.000000E+00"), ip(2, 1, "-2.000000E+00")].join("\n")
+    expect(parseDat(crlf(dat), 2)).toEqual(parseDat(dat, 2))
   })
 })

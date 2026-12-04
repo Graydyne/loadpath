@@ -1,11 +1,10 @@
-import { spawn, type ChildProcess } from "node:child_process"
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { availableParallelism } from "node:os"
 import { join, resolve } from "node:path"
 import { formatPoint } from "@loadpath/contracts"
+import { type ToolServices, Tools, ToolsLive, runProcess } from "@loadpath/tools"
 import { Effect, Result, Semaphore } from "effect"
 import { parseDat, parseFrd, type DatResults, type FrdFields } from "./readers.ts"
-import { resolveCcx } from "./tools.ts"
 import { diagnoseLog } from "./log.ts"
 import { solverError, type SolverError, type Vec3 } from "./types.ts"
 
@@ -91,62 +90,49 @@ const classifyLog = (
   }
 }
 
-interface Exec {
-  readonly log: string
-  readonly exitCode: number | null
-  readonly timedOut: boolean
-}
+const ccxMissing = (detail: string): SolverError =>
+  solverError(
+    "ToolMissing",
+    detail,
+    "Run scripts/setup-tools.sh to install the native tools, or set LOADPATH_CCX.",
+  )
 
-/** Children still running, killed when Node exits (normally or on an uncaught error) so none is orphaned. A server that handles SIGTERM should call process.exit() to trigger this. */
-const running = new Set<ChildProcess>()
-process.on("exit", () => {
-  for (const child of running) child.kill("SIGKILL")
+/** The ccx the session's Tools name, or ToolMissing. */
+const findCcx = Effect.gen(function* () {
+  const { ccx } = yield* Tools
+  return ccx === null ? yield* Effect.fail(ccxMissing("CalculiX (ccx) was not found.")) : ccx
 })
 
-const exec = (ccx: string, args: string[], cwd: string, threads: number, timeoutMs: number) =>
-  Effect.callback<Exec, SolverError>((resume, signal) => {
-    const threadVars = {
-      OMP_NUM_THREADS: String(threads),
-      CCX_NPROC_STIFFNESS: String(threads),
-      CCX_NPROC_EQUATION_SOLVER: String(threads),
-      CCX_NPROC_RESULTS: String(threads),
-    }
-    const child = spawn(ccx, args, {
+/** Run `ccx -i <job>` in `cwd`; its log is stdout then stderr. */
+const exec = (ccx: string, job: string, cwd: string, threads: number, timeoutMs: number) =>
+  runProcess(
+    {
+      command: ccx,
+      args: ["-i", job],
       cwd,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, ...threadVars },
-    })
-    let log = ""
-    running.add(child)
-    let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
-      child.kill("SIGKILL")
-    }, timeoutMs)
-    const onAbort = () => child.kill("SIGKILL")
-    signal.addEventListener("abort", onAbort, { once: true })
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (log += chunk))
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (log += chunk))
-    child.on("error", (error) => {
-      running.delete(child)
-      clearTimeout(timer)
-      resume(
-        Effect.fail(
-          solverError(
-            "ToolMissing",
-            `Could not start CalculiX at ${ccx}: ${error.message}`,
-            "Run scripts/setup-tools.sh to install the native tools, or set LOADPATH_CCX.",
-          ),
+      env: {
+        OMP_NUM_THREADS: String(threads),
+        CCX_NPROC_STIFFNESS: String(threads),
+        CCX_NPROC_EQUATION_SOLVER: String(threads),
+        CCX_NPROC_RESULTS: String(threads),
+      },
+    },
+    {
+      after: timeoutMs,
+      onTimeout: (printed) =>
+        solverError(
+          "SolverTimeout",
+          `CalculiX did not finish within ${Math.round(timeoutMs / 1000)} s.`,
+          "Use a coarser mesh or raise the timeout.",
+          tail(printed.stdout + printed.stderr),
         ),
-      )
-    })
-    child.on("close", (exitCode) => {
-      running.delete(child)
-      clearTimeout(timer)
-      signal.removeEventListener("abort", onAbort)
-      resume(Effect.succeed({ log, exitCode, timedOut }))
-    })
-  })
+    },
+  ).pipe(
+    Effect.map((out) => ({ log: out.stdout + out.stderr, exitCode: out.exitCode })),
+    Effect.catchTag("ProcessFailed", (e) =>
+      Effect.fail(ccxMissing(`Could not start CalculiX at ${ccx}: ${e.reason}`)),
+    ),
+  )
 
 /** A ccx run outside the solve pipeline: it either finished cleanly or failed for `reason`. */
 export type CcxRun =
@@ -154,24 +140,24 @@ export type CcxRun =
   | { readonly ok: false; readonly reason: string; readonly log: string }
 
 /**
- * Run `ccx -i <job>` in `dir` with the ccx the product resolves (`resolveCcx`), for tools that
- * bring their own decks (benchmarks, reference test suites). Fails on a missing ccx, a timeout, a
- * non-zero exit or a `*ERROR` in the log.
+ * Run `ccx -i <job>` in `dir` with the ccx found on this machine (`resolveTools`), for tools
+ * that bring their own decks (benchmarks, reference test suites). Fails on a missing ccx, a
+ * timeout, a non-zero exit or a `*ERROR` in the log.
  */
 export const runCcx = async (
   dir: string,
   job: string,
   options: { readonly threads: number; readonly timeoutMs?: number },
 ): Promise<CcxRun> => {
-  const ccx = resolveCcx()
-  if (ccx === undefined) return { ok: false, reason: "CalculiX (ccx) was not found.", log: "" }
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const run = await Effect.runPromise(
-    Effect.result(exec(ccx, ["-i", job], resolve(dir), options.threads, timeoutMs)),
+    Effect.result(
+      Effect.flatMap(findCcx, (ccx) => exec(ccx, job, resolve(dir), options.threads, timeoutMs)),
+    ).pipe(Effect.provide(ToolsLive)),
   )
-  if (Result.isFailure(run)) return { ok: false, reason: run.failure.message, log: "" }
-  const { log, exitCode, timedOut } = run.success
-  if (timedOut) return { ok: false, reason: `ccx did not finish within ${timeoutMs} ms`, log }
+  if (Result.isFailure(run))
+    return { ok: false, reason: run.failure.message, log: run.failure.details ?? "" }
+  const { log, exitCode } = run.success
   if (exitCode !== 0 || log.includes("*ERROR"))
     return { ok: false, reason: `ccx exited ${String(exitCode)}: ${tail(log)}`, log }
   return { ok: true, log }
@@ -202,21 +188,12 @@ const lockFor = (dir: string): Semaphore.Semaphore => {
 }
 
 /** Run a CalculiX deck in `workDir` and parse displacement, stress and printed reaction totals. */
-export const solveDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError> =>
+export const solveDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServices> =>
   Effect.suspend(() => lockFor(resolve(run.workDir)).withPermit(runDeck(run)))
 
-const runDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError> =>
+const runDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServices> =>
   Effect.gen(function* () {
-    const ccx = resolveCcx()
-    if (ccx === undefined) {
-      return yield* Effect.fail(
-        solverError(
-          "ToolMissing",
-          "CalculiX (ccx) was not found.",
-          "Run scripts/setup-tools.sh to install the native tools, or set LOADPATH_CCX.",
-        ),
-      )
-    }
+    const ccx = yield* findCcx
     const job = run.jobName ?? "job"
     const dir = resolve(run.workDir)
     const threads = run.threads ?? Math.min(MAX_DEFAULT_THREADS, availableParallelism())
@@ -232,20 +209,10 @@ const runDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError> =>
     const writeMs = performance.now() - writeStart
 
     const started = performance.now()
-    const result = yield* exec(ccx, ["-i", job], dir, threads, timeoutMs)
+    const result = yield* exec(ccx, job, dir, threads, timeoutMs)
     const ccxMs = performance.now() - started
     yield* io("write the solver log", () => writeFile(join(dir, `${job}.log`), result.log))
 
-    if (result.timedOut) {
-      return yield* Effect.fail(
-        solverError(
-          "SolverTimeout",
-          `CalculiX did not finish within ${Math.round(timeoutMs / 1000)} s.`,
-          "Use a coarser mesh or raise the timeout.",
-          tail(result.log),
-        ),
-      )
-    }
     const classified = classifyLog(result.log, run.locateElement)
     if ("_tag" in classified) return yield* Effect.fail(classified)
     if (result.exitCode !== 0) {

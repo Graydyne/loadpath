@@ -7,9 +7,9 @@ export {
   importGeometry,
   materialFrom,
 } from "./apply"
+export { type AppliedBatch, type StepFailure, applyCommands } from "./batch"
 export { checkStudy, hasErrors } from "./checks"
 export {
-  describeChange,
   describeCommand,
   describeEntry,
   describeItem,
@@ -17,13 +17,27 @@ export {
   selectorWords,
   studyTitle,
 } from "./describe"
-export { type LoadedGeometry, deriveFeatures, featureByName, loadGeometry } from "./features"
+export { featureHandles } from "./handles"
+export {
+  type LoadedGeometry,
+  deriveFeatures,
+  featureByName,
+  loadGeometry,
+  placesOf,
+} from "./features"
+export { type DrawnFace, type DrawnFaces, NO_DRAWN_FACES, drawnFaces } from "./drawn"
 export { STUDY_FORMAT, STUDY_FORMAT_VERSION, parseStudy, serializeStudy } from "./file"
 export { type FreeMotion, freeMotions } from "./kinematics"
 export * from "./model"
 export { signatureSimilarity } from "./rematch"
 export { type ResolveContext, queryGeometry, resolveSelector } from "./resolve"
-export { type SnapshotParts, buildSnapshot, historySnapshot, itemSnapshot } from "./snapshot"
+export {
+  type SnapshotParts,
+  buildSnapshot,
+  historySnapshot,
+  itemSnapshot,
+  selectionSnapshot,
+} from "./snapshot"
 export {
   type AxisMember,
   type BearingGeometry,
@@ -48,6 +62,7 @@ export {
   undo,
   undoMove,
 } from "./timeline"
+export { type TargetContext, suggestTargets } from "./suggest"
 export {
   type PartPlaces,
   type PlaceName,
@@ -55,15 +70,26 @@ export {
   edgeName,
   faceName,
   faceNameNear,
+  facesPlace,
   insideThePart,
 } from "./places"
 export {
   type HeadlineParts,
+  NOT_HELD_HEADLINE,
+  QUALITY_REFUSAL,
   VERDICT_PASS,
   VERDICT_WORD,
   type Verdict,
   type VerdictInput,
+  badgeOf,
   splitHeadline,
+  STALE_CHANGED,
+  STALE_RUNNING,
+  verdictCriteria,
+  verdictTitle,
+  type CriterionState,
+  verdictDetail,
+  verdictNotes,
   verdictOf,
 } from "./verdict"
 export {
@@ -75,3 +101,14 @@ export {
   meshDescription,
   setupItem,
 } from "./setup-items"
+export {
+  ANALYSIS_KIND,
+  type AnalysisChange,
+  type AnalysisKind,
+  type ItemUse,
+  analysisProblems,
+  analysisUnavailable,
+  notAvailableError,
+  requiresItems,
+  setAnalysis,
+} from "./analysis-kinds"

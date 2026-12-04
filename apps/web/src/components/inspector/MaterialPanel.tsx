@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { formatNumber } from "../../lib/format"
 import { UnitInput } from "@/components/common/UnitInput"
 import {
   Command,
@@ -9,30 +8,33 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import { FieldError } from "@/components/ui/field"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
+  formatNumber,
   MATERIAL_IDS,
   isMaterialId,
   materialLibrary,
   type MaterialProperties,
+  type StrengthBasis,
 } from "@loadpath/contracts"
+import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { parseField } from "@/lib/quantity"
 import { geometryName } from "@/lib/study-view"
 import type { StudySnapshot } from "@/protocol"
 import { exec } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
-import { MaterialIcon } from "../icons"
 import { PropertiesPanel, TextField } from "./PropertiesPanel"
 
 const LIBRARY = MATERIAL_IDS.map((id) => materialLibrary[id])
-const familyOf = (m: MaterialProperties) =>
-  m.printed ? "Printed plastics" : (m.name.split(" ")[0] ?? "Metals")
 const STRESS = { dimension: "pressure", sign: "positive" } as const
 const DENSITY = { dimension: "density", sign: "positive" } as const
 
-function Properties({ m }: { m: MaterialProperties }) {
+/** How the library's strength is meant: a design minimum or an average. */
+const BASIS: Record<StrengthBasis, string> = { minimum: "design minimum", typical: "typical" }
+
+/** A material's properties; `basis` says how its yield was measured (library materials only). */
+function Properties({ m, basis }: { m: MaterialProperties; basis: StrengthBasis | null }) {
   const rows: [string, string, string][] = [
     ["Elastic modulus", formatNumber(m.E / 1000, 3), "GPa"],
     ["Poisson's ratio", formatNumber(m.nu, 3), ""],
@@ -40,24 +42,24 @@ function Properties({ m }: { m: MaterialProperties }) {
     [
       "Yield strength",
       m.yield === null ? "unknown" : formatNumber(m.yield),
-      m.yield === null ? "" : "MPa",
+      m.yield === null ? "" : basis === null ? "MPa" : `MPa, ${BASIS[basis]}`,
     ],
   ]
+  // Hairline rows straight on the panel: no box around the table (DESIGN.md "Spacing over boxes").
   return (
-    <div className="overflow-hidden rounded-lg border">
-      <Table className="text-xs">
-        <TableBody>
-          {rows.map(([k, v, u]) => (
-            <TableRow key={k}>
-              <TableCell className="py-1.5 text-dim">{k}</TableCell>
-              <TableCell numeric className="num py-1.5">
-                {v} <span className="text-faint">{u}</span>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <Table className="text-xs">
+      <TableBody>
+        {rows.map(([k, v, u]) => (
+          <TableRow key={k}>
+            <TableCell className="h-7 py-0 pl-0 text-dim">{k}</TableCell>
+            <TableCell numeric className="num h-7 py-0 pr-0">
+              {v}
+              {u ? ` ${u}` : ""}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 
@@ -83,7 +85,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
     parseField(custom.density, DENSITY).ok &&
     parseField(custom.yield, STRESS).ok &&
     nuOk
-  const families = [...new Set(LIBRARY.map(familyOf))]
+  const families = [...new Set(LIBRARY.map((m) => m.family))]
 
   const ok = async () =>
     mode === "library"
@@ -105,12 +107,12 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
         )
   return (
     <PropertiesPanel
-      icon={MaterialIcon}
+      icon="material"
       title="Material"
-      subtitle={
+      about={
         geometryName(snap) !== null
           ? `For ${geometryName(snap)}. Linear elastic, isotropic.`
-          : undefined
+          : "Linear elastic, isotropic."
       }
       okDisabled={mode === "library" ? !def : !customOk}
       okReason={mode === "library" ? "Choose a material." : "Fix the values."}
@@ -127,13 +129,15 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
           <TabsTrigger value="custom">Custom</TabsTrigger>
         </TabsList>
         <TabsContent value="library" className="flex flex-col gap-5">
-          <Command className="rounded-lg border">
+          {/* No box around the list: a search field, then rows sized so the list ends on a whole
+              row (8 × 28px) and fades where it scrolls. */}
+          <Command className="rounded-none bg-transparent p-0 **:[[cmdk-group-heading]]:flex **:[[cmdk-group-heading]]:h-7 **:[[cmdk-group-heading]]:items-center **:[[cmdk-group-heading]]:py-0 **:[[cmdk-group]]:p-0 **:[[cmdk-item]]:h-7 **:[[cmdk-item]]:py-0">
             <CommandInput placeholder="Search aluminium, 304, PLA…" />
-            <CommandList className="max-h-[248px]">
+            <CommandList ref={fadeEdges} className={`max-h-56 ${FADE_EDGES}`}>
               <CommandEmpty>No match. Try “steel” or use Custom.</CommandEmpty>
               {families.map((f) => (
                 <CommandGroup key={f} heading={f}>
-                  {LIBRARY.filter((m) => familyOf(m) === f).map((m) => (
+                  {LIBRARY.filter((m) => m.family === f).map((m) => (
                     <CommandItem
                       key={m.id}
                       value={m.name}
@@ -142,7 +146,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
                       onSelect={() => setChosen(m.id)}
                     >
                       <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                      <span className="num text-right text-xs text-dim">
+                      <span className="num text-right text-xs">
                         {m.yield === null ? "" : `${formatNumber(m.yield)} MPa`}
                       </span>
                     </CommandItem>
@@ -152,7 +156,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
             </CommandList>
           </Command>
           {/* The chosen row is ticked in the list above, so the table needs no heading. */}
-          {def ? <Properties m={def} /> : null}
+          {def ? <Properties m={def} basis={def.yieldBasis} /> : null}
         </TabsContent>
         <TabsContent value="custom" className="flex flex-col gap-3">
           <TextField
@@ -171,12 +175,8 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
             label="Poisson's ratio"
             value={custom.nu}
             onChange={(v) => setCustom({ ...custom, nu: v })}
+            error={nuOk ? null : "Use 0 to 0.49; metals are 0.3."}
           />
-          {!nuOk ? (
-            <FieldError className="-mt-1 text-xs">
-              Poisson's ratio must be at least 0 and below 0.5; metals are about 0.3.
-            </FieldError>
-          ) : null}
           <UnitInput
             label="Mass density"
             kind={DENSITY}

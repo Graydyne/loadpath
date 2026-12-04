@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { plotCallouts, probeCallout, type ProbeAnchor } from "../src/lib/probe"
+import {
+  calloutLine,
+  plotCallouts,
+  probeCallout,
+  singularCallouts,
+  type ProbeAnchor,
+} from "../src/lib/probe"
 import { plotModel } from "@loadpath/viewport"
 import type { PlotField } from "../src/lib/plot"
 
@@ -55,9 +61,13 @@ describe("probeCallout", () => {
     expect(bent.at).toEqual([2.5, 2.5, -7.5])
   })
 
-  it("says when the spot touches an excluded singular region", () => {
-    const f = field("MPa", [100, 200, 900], [1, 1, 0])
-    expect(probeCallout(probe, f, positions, displacement, 0).singular).toBe(true)
+  // A pin at the trusted governing point read "sharp corner" because a far corner of its
+  // triangle was excluded. The spot is what its nearest corner is.
+  it("says the spot is a sharp corner when its nearest corner is excluded, not any corner", () => {
+    const farExcluded = field("MPa", [100, 200, 900], [1, 1, 0])
+    expect(probeCallout(probe, farExcluded, positions, displacement, 0).singular).toBe(false)
+    const nearExcluded = field("MPa", [900, 200, 100], [0, 1, 1])
+    expect(probeCallout(probe, nearExcluded, positions, displacement, 0).singular).toBe(true)
   })
 })
 
@@ -85,10 +95,63 @@ describe("Max/Min callouts", () => {
   it("always show the trusted Max for stress and displacement, and not the Min", () => {
     const c = plotCallouts(field("MPa", [0, 150, 300]), [], mesh)
     expect(c.map((x) => x.label)).toEqual(["Max"])
-    expect(c[0]?.text).toBe("300.0 MPa")
+    expect(c[0]?.text).toBe("300 MPa")
   })
   it("show the Min for factor of safety, where the low end is the one that matters", () => {
     const c = plotCallouts(field("", [1, 2, 3]), [], mesh)
     expect(c.map((x) => x.label)).toEqual(["Min"])
+  })
+})
+
+// Audit #15 and #17: "Probe 2 0 MPa" ran the name into the value, and "Singular 1 +32%" was
+// cryptic. Every callout reads "name: value", and a singular spot says why it has no number.
+describe("callout wording", () => {
+  const mesh = { key: "r1", positions, displacement }
+  it("separates the name from the value", () => {
+    const [max, p] = plotCallouts(field("MPa", [10, 10, 10]), [probe], mesh)
+    expect(max && calloutLine(max)).toBe("Max: 10 MPa")
+    expect(p && calloutLine(p)).toBe("Probe 1: 10 MPa")
+  })
+  // A probe on an unloaded corner read "0.00006067 MPa" on a 0 to 202 MPa scale: solver noise.
+  it("reads a value far below the legend's resolution at the legend's resolution", () => {
+    const f = field("MPa", [0.00006067, 100, 200])
+    const zero: ProbeAnchor = { ...probe, weights: [1, 0, 0] }
+    const p = plotCallouts(f, [zero], mesh)[1]
+    expect(p && calloutLine(p)).toBe(`Probe 1: ${f.model.format(0.00006067)} MPa`)
+    const real = plotCallouts(f, [{ ...probe, weights: [0, 1, 0] }], mesh)[1]
+    expect(real?.text).toBe("100 MPa")
+  })
+  // The live demo: "Sharp corner: left out" read as a fault. One wording, from the singularity
+  // model (SINGULAR_SPOT), on the part, in the probe and in the legend.
+  // Dry run 4: on the safety-factor plot it said "excluded from max", where it is the minimum.
+  // The words are the same on every plot.
+  it("calls a singular spot a sharp corner, excluded, with no number, on every plot", () => {
+    const spot = singularCallouts([{ at: [0, 0, 0], growthPct: 32 }], mesh)[0]
+    expect(spot && calloutLine(spot)).toBe("Sharp corner, excluded")
+    for (const unit of ["MPa", "mm", ""]) {
+      const inside = plotCallouts(field(unit, [900, 200, 100], [0, 1, 1]), [probe], mesh)
+      expect(inside.map(calloutLine), unit).toContain("Probe 1: sharp corner, excluded")
+    }
+  })
+})
+
+// Dry run 3: a pin at the weakest spot read "Probe 1: 4.889" beside "Min: 4.89". One number
+// formatter for both, and one label when they are the same spot.
+describe("a probe on an extreme", () => {
+  const mesh = { key: "r1", positions, displacement }
+  const sf = field("", [4.889, 6, 9])
+
+  it("prints a value as the extreme's callout prints it", () => {
+    const elsewhere: ProbeAnchor = { ...probe, nodes: [1, 0, 2], weights: [0, 0, 0] }
+    const same = { ...sf, valueAt: (i: number) => (i === 1 ? 4.889 : 0) }
+    const [min, probed] = plotCallouts(same, [{ ...elsewhere, weights: [1, 0, 0] }], mesh)
+    expect(min?.label).toBe("Min")
+    expect(probed?.text).toBe(min?.text)
+  })
+
+  it("shares the extreme's label when it sits on the same spot", () => {
+    const onMin: ProbeAnchor = { ...probe, weights: [1, 0, 0] }
+    const c = plotCallouts(sf, [onMin], mesh)
+    expect(c.map(calloutLine)).toEqual(["Min: 4.89, probe 1"])
   })
 })

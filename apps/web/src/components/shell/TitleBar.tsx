@@ -1,21 +1,23 @@
-import { Ellipsis, Moon, Pause, Play, Redo2, Search, Sun, Undo2 } from "lucide-react"
+import { AgentMark } from "@/components/common/AgentMark"
 import type { ReactNode } from "react"
 import { ActionMenu, type MenuEntry } from "@/components/common/menus"
 import { Tip } from "@/components/common/Tip"
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
-import { COMMANDS, runCommand, startAgentDemo, useCommandContext } from "@/lib/commands"
+import { commandById, isOffered, type CommandId } from "@/lib/commands"
 import { agentStatus } from "@/lib/agent-status"
 import { shortcutLabel } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 import { titleBarInset } from "@/lib/window-chrome"
 import { geometryName, studyName } from "@/lib/study-view"
-import { setAgentAccess, setAgentsPaused, useDesktop } from "@/state/desktop-store"
+import { setAgentAccess, useDesktop } from "@/state/desktop-store"
 import { exec, getClient, useSession } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
 import { Logo } from "@/components/brand/Logo"
-import { AgentGlyph } from "../icons"
+import { Icon } from "../icon"
+import { runCommand, startAgentDemo, useCommandContext } from "./command-context"
+import { commandEntry } from "./command-menu"
 import { ConnectAgentDialog } from "./ConnectAgentDialog"
 
 function IconAction({
@@ -80,15 +82,29 @@ function ConnectionStatus() {
             }
           : { dot: "bg-fail", text: "Offline", tip: `${status.reason} Click to retry now.` }
   const retryable = status.state === "reconnecting" || status.state === "offline"
+  // Only a state you can act on is a button; the sample session and connecting are plain words,
+  // explained on hover (audit #22: "Sample session" was a button that did nothing, with a pill dot).
+  if (!retryable)
+    return (
+      <Tip label={c.text} detail={c.tip}>
+        <span
+          tabIndex={0}
+          className="flex h-6 items-center gap-1.5 rounded-md px-2 text-xs text-dim"
+        >
+          {status.state === "connecting" ? <Spinner label={c.text} /> : null}
+          {c.text}
+        </span>
+      </Tip>
+    )
   return (
     <Tip label={c.text} detail={c.tip}>
       <Button
         variant="ghost"
         size="sm"
         className="text-dim"
-        onClick={retryable ? () => getClient()?.reconnect() : undefined}
+        onClick={() => getClient()?.reconnect()}
       >
-        {status.state === "connecting" || status.state === "reconnecting" ? (
+        {status.state === "reconnecting" ? (
           <Spinner label={c.text} />
         ) : (
           <span className={cn("size-1.5 rounded-full", c.dot)} aria-hidden />
@@ -107,11 +123,11 @@ function AgentStatus() {
   const snap = useSession((s) => s.snapshot)
   const agentWorking = useSession((s) => s.agentWorking)
   const focus = useSession((s) => s.agentFocus)
-  const kind = useSession((s) => s.clientKind)
+  const canDemo = useSession((s) => s.capabilities.agentDemo)
   const desktop = useDesktop((s) => s.bridge) !== null
   const access = useDesktop((s) => s.agentAccess)
-  const setUi = useUi((s) => s.set)
-  const paused = snap?.agents.paused ?? access?.paused ?? false
+  const setOpen = useUi((s) => s.setOpen)
+  const paused = snap?.agents.paused ?? false
   const recent =
     focus?.author.name ??
     snap?.history.findLast((h) => h.author.kind === "agent")?.author.name ??
@@ -121,40 +137,38 @@ function AgentStatus() {
     recent,
     paused,
     working: agentWorking,
-    offer:
-      kind === "mock" ? "demo" : desktop && !(access?.listening ?? false) ? "turn-on" : "connect",
+    offer: canDemo ? "demo" : desktop && !(access?.listening ?? false) ? "turn-on" : "connect",
   })
-  const setPaused = (p: boolean) =>
-    snap ? void exec({ cmd: "agents.pause", paused: p }) : void setAgentsPaused(p)
 
   const items: MenuEntry[] = [
     {
       label: paused ? "Resume agents" : "Pause agents",
-      icon: paused ? <Play /> : <Pause />,
-      onSelect: () => setPaused(!paused),
+      icon: paused ? "play" : "pause",
+      onSelect: () => void exec({ cmd: "agents.pause", paused: !paused }),
     },
     {
       label: "Connect an agent…",
-      icon: <AgentGlyph />,
-      onSelect: () => setUi({ connectAgentOpen: true }),
+      icon: "link",
+      onSelect: () => setOpen("connectAgent", true),
       separatorBefore: true,
     },
     ...(desktop
       ? [
           {
             label: "Let AI agents connect",
+            icon: "link",
             checked: access?.enabled ?? false,
             onSelect: () => void setAgentAccess(!(access?.enabled ?? false)),
-          },
+          } satisfies MenuEntry,
         ]
       : []),
-    ...(kind === "mock"
+    ...(canDemo
       ? [
           {
             label: "Replay agent session",
-            icon: <AgentGlyph />,
+            icon: "play",
             onSelect: () => void startAgentDemo(),
-          },
+          } satisfies MenuEntry,
         ]
       : []),
   ]
@@ -169,10 +183,10 @@ function AgentStatus() {
           <Button
             variant="ghost"
             size="sm"
-            className="text-dim hover:text-agent-ink"
+            className="text-dim hover:text-foreground"
             onClick={() => void startAgentDemo()}
           >
-            <AgentGlyph data-icon="inline-start" /> Watch an agent
+            <Icon name="play" size="sm" data-icon="inline-start" /> Watch an agent
           </Button>
         </Tip>
       )
@@ -180,10 +194,10 @@ function AgentStatus() {
       <Button
         variant="ghost"
         size="sm"
-        className="text-dim hover:text-agent-ink"
-        onClick={() => setUi({ connectAgentOpen: true })}
+        className="text-dim hover:text-foreground"
+        onClick={() => setOpen("connectAgent", true)}
       >
-        <AgentGlyph data-icon="inline-start" />
+        <Icon name="link" size="sm" data-icon="inline-start" />
         {status.offer === "turn-on" ? "Agents off" : "Connect an agent"}
       </Button>
     )
@@ -195,14 +209,9 @@ function AgentStatus() {
         <Button
           variant="ghost"
           size="sm"
-          className={cn(status.working ? "text-agent-ink" : "text-dim")}
+          className={cn(status.working ? "text-foreground" : "text-dim")}
         >
-          <span className="relative flex" aria-hidden>
-            <AgentGlyph data-icon="inline-start" className="text-agent" />
-            {status.working ? (
-              <span className="absolute -top-0.5 -right-0.5 size-1.5 animate-[agent-pulse_1.2s_ease-in-out_infinite] rounded-full bg-agent" />
-            ) : null}
-          </span>
+          <AgentMark working={status.working} className="-ml-1" />
           {status.text}
         </Button>
       }
@@ -212,7 +221,7 @@ function AgentStatus() {
 }
 
 /** File and app commands that are not one of the command bar's verbs. */
-const FILE_MENU = [
+const FILE_MENU: readonly CommandId[] = [
   "geometry.open",
   "geometry.sample",
   "geometry.solidcraft",
@@ -221,6 +230,8 @@ const FILE_MENU = [
   "report.export",
   "app.shortcuts",
 ]
+/** File menu entries that start a new section. */
+const FILE_MENU_BREAKS = new Set<CommandId>(["study.save", "app.shortcuts"])
 
 export function TitleBar() {
   const platform = useDesktop((d) => d.bridge?.platform ?? null)
@@ -228,23 +239,16 @@ export function TitleBar() {
   const inset = titleBarInset({ platform, fullScreen })
   const snap = useSession((s) => s.snapshot)
   const theme = useUi((s) => s.theme)
-  const setUi = useUi((s) => s.set)
+  const setTheme = useUi((s) => s.setTheme)
+  const setOpen = useUi((s) => s.setOpen)
   const ctx = useCommandContext()
   const docName = geometryName(snap)
-  const fileItems = FILE_MENU.flatMap((id, i): MenuEntry[] => {
-    const c = COMMANDS.find((x) => x.id === id)
-    if (!c) return []
-    const reason = c.disabledReason?.(ctx) ?? null
-    return [
-      {
-        label: c.label,
-        onSelect: () => runCommand(c.id),
-        disabled: reason !== null,
-        ...(c.shortcut ? { shortcut: c.shortcut } : {}),
-        ...(i === 3 || i === 6 ? { separatorBefore: true } : {}),
-      },
-    ]
-  })
+  const fileItems = FILE_MENU.filter((id) => isOffered(commandById(id), ctx)).map(
+    (id): MenuEntry => ({
+      ...commandEntry(commandById(id), ctx),
+      ...(FILE_MENU_BREAKS.has(id) ? { separatorBefore: true } : {}),
+    }),
+  )
   return (
     <header
       data-drag-region
@@ -256,10 +260,8 @@ export function TitleBar() {
         <span className="font-semibold">Loadpath</span>
       </div>
       {docName ? (
+        // The breadcrumb starts at the file name: no slash after the logo (audit #22).
         <p className="flex min-w-0 items-center gap-1.5 px-2 text-dim">
-          <span aria-hidden className="text-faint">
-            /
-          </span>
           <span className="truncate font-medium text-foreground">{docName}</span>
           <span aria-hidden className="text-faint">
             /
@@ -274,7 +276,7 @@ export function TitleBar() {
           disabled={snap?.canUndo !== true}
           onClick={() => runCommand("edit.undo")}
         >
-          <Undo2 />
+          <Icon name="undo" size="md" />
         </IconAction>
         <IconAction
           label="Redo"
@@ -282,7 +284,7 @@ export function TitleBar() {
           disabled={snap?.canRedo !== true}
           onClick={() => runCommand("edit.redo")}
         >
-          <Redo2 />
+          <Icon name="redo" size="md" />
         </IconAction>
       </div>
       <div className="flex-1" />
@@ -293,23 +295,23 @@ export function TitleBar() {
           variant="ghost"
           size="sm"
           className="text-dim"
-          onClick={() => setUi({ paletteOpen: true })}
+          onClick={() => setOpen("palette", true)}
         >
-          <Search data-icon="inline-start" />
+          <Icon name="search" size="sm" data-icon="inline-start" />
           Search
           <Kbd>{shortcutLabel("mod+k")}</Kbd>
         </Button>
         <IconAction
           label={theme === "dark" ? "Light theme" : "Dark theme"}
-          onClick={() => setUi({ theme: theme === "dark" ? "light" : "dark" })}
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
         >
-          {theme === "dark" ? <Sun /> : <Moon />}
+          <Icon name={theme === "dark" ? "sun" : "moon"} size="md" />
         </IconAction>
         <ActionMenu
           align="end"
           trigger={
             <Button variant="ghost" size="icon" aria-label="File" className="text-dim">
-              <Ellipsis />
+              <Icon name="ellipsis" size="md" />
             </Button>
           }
           items={fileItems}

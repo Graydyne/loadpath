@@ -15,8 +15,9 @@
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
     "bench": "pnpm --filter @loadpath/benchmarks bench",
+    "bench:import": "pnpm --filter @loadpath/benchmarks bench:import",
     "dev:web": "pnpm --filter @loadpath/web dev",
-    "dev:server": "pnpm --filter @loadpath/server dev",
+    "dev:server": "node apps/cli/bin/loadpath.js serve --workdir examples",
     "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
@@ -24,8 +25,11 @@
     "@types/node": "^26.6.11",
     "knip": "^6.50.0",
     "oxlint": "^1.96.0",
+    "playwright-core": "^1.65.2",
     "prettier": "^3.10.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

@@ -1,6 +1,8 @@
 import {
   type ItemId,
+  type GoverningPoint,
   type ResultSummary,
+  type StaticSummary,
   type SuggestedFix,
   type Vec3,
   formatCount,
@@ -8,9 +10,18 @@ import {
   formatNumber,
   formatPercent,
 } from "@loadpath/contracts"
-import type { MeshQuality, VolumeMesh } from "@loadpath/mesher-gmsh"
+import { type MeshQuality, type VolumeMesh, surfaceFixSentence } from "@loadpath/mesher-gmsh"
 import { type SolveResult, resultBalance } from "@loadpath/solver-calculix"
-import { VERDICT_PASS, findItem, verdictOf } from "@loadpath/study"
+import {
+  type StaticCriteria,
+  QUALITY_REFUSAL,
+  VERDICT_PASS,
+  badgeOf,
+  findItem,
+  verdictDetail,
+  verdictNotes,
+  verdictOf,
+} from "@loadpath/study"
 import type { Extreme, Extremes } from "./extremes.ts"
 import { regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
@@ -48,6 +59,16 @@ export const equilibriumCheck = (result: SolveResult, nodes: Float64Array): Chec
 }
 
 export const meshCheck = (quality: MeshQuality): Check => {
+  const check = meshQualityCheck(quality)
+  return quality.surfaceFixes.length === 0
+    ? check
+    : {
+        ...check,
+        message: [check.message, ...quality.surfaceFixes.map(surfaceFixSentence)].join(" "),
+      }
+}
+
+const meshQualityCheck = (quality: MeshQuality): Check => {
   if (quality.minSICN <= 0) {
     return {
       id: "mesh",
@@ -112,6 +133,8 @@ export interface Solved {
 
 export interface SummaryInput {
   readonly ready: ReadyStudy
+  /** The static study's criteria the verdict judges by. */
+  readonly criteria: StaticCriteria
   /** The model the numbers come from (the refined one when the singularity check ran). */
   readonly solved: Solved
   readonly assessments: readonly SpotAssessment[]
@@ -196,19 +219,50 @@ export const convergenceCheck = (c: {
   }
 }
 
-/** The command that follows the advice, when there is one: refining the mesh at a spot of unknown cause. */
+/**
+ * The command that follows the advice, when there is one: refining the mesh at a spot of unknown
+ * cause. A ball around the spot, not its nearest face: spots sit on edges and corners, where
+ * faces tie for nearest, and the spot is on the skin, so the ball always reaches the part.
+ */
 export const singularityFix = (a: SpotAssessment, globalSize: number): SuggestedFix | undefined =>
   a.cause === null
     ? {
         cmd: "mesh.refine",
-        target: { query: { near: [...a.spot.at], count: 1 } },
+        around: { center: hundredths(a.spot.at), radius: `${nice(globalSize)} mm` },
         size: `${nice(globalSize / 2)} mm`,
       }
     : undefined
 
+/** A coordinate rounded to 0.01 mm for reading, never -0. */
+const hundredth = (v: number): number => Math.round(v * 100) / 100 || 0
+const hundredths = ([x, y, z]: Vec3): Vec3 => [hundredth(x), hundredth(y), hundredth(z)]
+
 /** `{ fix }` when there is one, nothing otherwise (exactOptionalPropertyTypes). */
 const withFix = (fix: SuggestedFix | undefined): { readonly fix?: SuggestedFix } =>
   fix === undefined ? {} : { fix }
+
+/** What a run is judged against, as solved: written into its summary. */
+export interface Judged {
+  readonly target: number | null
+  readonly limits: StaticSummary["limits"]
+}
+
+const UNJUDGED: Judged = { target: null, limits: { yield: null, maxDisplacement: null } }
+
+/** The criteria and yield a run of `criteria` on `material` is judged against. */
+export const judgedBy = (
+  criteria: StaticCriteria,
+  material: { readonly yield: number | null },
+): Judged => ({
+  target: criteria.targetSafetyFactor,
+  limits: {
+    yield: material.yield,
+    maxDisplacement:
+      criteria.maxDisplacement === null
+        ? null
+        : { value: criteria.maxDisplacement.value, text: criteria.maxDisplacement.text },
+  },
+})
 
 export const refusedSummary = (
   headline: string,
@@ -216,30 +270,34 @@ export const refusedSummary = (
   notes: readonly string[],
   checks: readonly Check[],
   appliedTotal: Vec3 = ORIGIN,
-  mesh: ResultSummary["mesh"] = { nodes: 0, elements: 0, size: 0 },
-  target: number | null = null,
-): ResultSummary => ({
+  mesh: StaticSummary["mesh"] = { nodes: 0, elements: 0, size: 0 },
+  judged: Judged = UNJUDGED,
+): StaticSummary => ({
+  analysis: "static",
   status: "refused",
   verdict: { outcome: "refused", headline, detail, pass: VERDICT_PASS.refused, notes: [...notes] },
   quality: { badge: "red", checks: [...checks] },
   peaks: {
-    vonMises: { value: null, unit: "MPa", at: ORIGIN, region: "", trusted: false, min: null },
+    governing: null,
+    vonMises: { value: null, unit: "MPa", trusted: false, min: null },
     displacement: { value: null, unit: "mm", at: ORIGIN, region: "", min: null },
-    safetyFactor: { min: null, target, at: ORIGIN },
+    safetyFactor: { min: null, target: judged.target },
   },
   reactions: [],
   appliedTotal,
   mesh,
   singularities: [],
+  limits: judged.limits,
   units: UNITS,
 })
 
-export const buildSummary = (input: SummaryInput): ResultSummary => {
+export const buildSummary = (input: SummaryInput): StaticSummary => {
   const { ready, solved, assessments, unchecked, extremes, trustedPeakBefore } = input
   const { mesh, result, quality } = solved
   const props = ready.material.properties
-  const criteria = ready.study.criteria
-  const target = criteria.targetSafetyFactor
+  const { criteria } = input
+  const judged = judgedBy(criteria, props)
+  const target = judged.target
   const meshSummary = {
     nodes: quality.nodes,
     elements: quality.elements,
@@ -250,18 +308,26 @@ export const buildSummary = (input: SummaryInput): ResultSummary => {
   const fatal = [equilibrium, meshQuality].filter((c) => c.status === "fail")
   if (fatal.length > 0) {
     return refusedSummary(
-      "No result: the solution failed its quality checks.",
-      "Numbers are withheld rather than shown wrong.",
-      ["Try a different mesh size and run again; if it repeats, report it with the study file."],
+      QUALITY_REFUSAL.headline,
+      QUALITY_REFUSAL.detail,
+      QUALITY_REFUSAL.notes,
       [rigidBodyPass, equilibrium, meshQuality, solverCheck(result.warnings)],
       result.appliedTotal,
       meshSummary,
-      target,
+      judged,
     )
   }
 
   const tolerance = solved.globalSize
   const region = (p: Vec3) => regionAt(ready.geometry, mesh, p, tolerance).name
+  /** Where the part is weakest: the trusted peak's node, its place and the faces it lies on. */
+  const governingAt = (p: Vec3): GoverningPoint => {
+    const r = regionAt(ready.geometry, mesh, p, tolerance)
+    const [face, ...more] = r.faces
+    // A surface node always lies on a face of the part.
+    if (face === undefined) throw new Error(`the trusted peak at ${p.join(", ")} is on no face`)
+    return { at: p, region: r.name, faces: [face, ...more] }
+  }
   const singular = assessments.filter((a) => a.kind === "singularity")
   const unconverged = assessments.filter((a) => a.kind === "unconverged")
 
@@ -270,8 +336,7 @@ export const buildSummary = (input: SummaryInput): ResultSummary => {
     e === undefined ? null : { value: e.value, at: e.at, region: region(e.at) }
   const peak = extremes.vonMises?.max
   const peakValue = peak?.value ?? null
-  const peakAt = peak?.at ?? ORIGIN
-  const peakRegion = peak === undefined ? "" : region(peak.at)
+  const governing = peak === undefined ? null : governingAt(peak.at)
   const peakGrowth =
     peakValue === null || trustedPeakBefore === null || !(trustedPeakBefore > 0)
       ? null
@@ -321,15 +386,10 @@ export const buildSummary = (input: SummaryInput): ResultSummary => {
     convergence,
     solverCheck(result.warnings),
   ]
-  const badge = checks.some((c) => c.status === "fail")
-    ? "red"
-    : checks.some((c) => c.status === "warn")
-      ? "amber"
-      : "green"
+  const badge = badgeOf(checks)
   const status: Status = badge !== "green" || props.printed ? "warning" : "ok"
 
   // Verdict.
-  const maxDisp = criteria.maxDisplacement
   const verdict = verdictOf({
     criteria,
     minSf,
@@ -340,36 +400,30 @@ export const buildSummary = (input: SummaryInput): ResultSummary => {
   // The detail is one sentence: where the part is weakest. Everything else that qualifies the
   // verdict has its own field: singularities explain themselves, checks carry their warnings,
   // and notes hold what is said nowhere else.
-  const detail =
-    peakValue === null
-      ? `Largest displacement ${formatNumber(dispValue, 3)} mm at ${region(dispAt)}.`
-      : `Weakest at ${peakRegion}: von Mises ${formatNumber(peakValue)} MPa${props.yield === null ? "" : ` against a yield strength of ${formatNumber(props.yield)} MPa`}.`
-  const notes: string[] = []
-  if (props.printed) {
-    notes.push(
-      `${props.name} is printed: it is weaker across its layers (often half as strong) than these properties assume, so this result is optimistic. Orient the print so loads run along the layers, or use a larger safety target.`,
-    )
-  }
-  const noCriteria = target === null && maxDisp === null
-  if (noCriteria) {
-    notes.push("No pass/fail target is set: set a target safety factor to get a pass or fail.")
-  }
+  const detail = verdictDetail({
+    weakest:
+      peakValue === null || governing === null ? null : { vonMises: peakValue, point: governing },
+    displacement: dispValue,
+    displacementRegion: region(dispAt),
+    material: props,
+  })
+  const { notes, fix } = verdictNotes({ criteria, material: props })
 
   return {
+    analysis: "static",
     status,
     verdict: {
       ...verdict,
       detail,
-      notes,
-      ...withFix(noCriteria ? { cmd: "study.set", targetSafetyFactor: 2 } : undefined),
+      notes: [...notes],
+      ...withFix(fix),
     },
     quality: { badge, checks },
     peaks: {
+      governing,
       vonMises: {
         value: peakValue,
         unit: "MPa",
-        at: peakAt,
-        region: peakRegion,
         trusted: peakValue !== null && peakConverged,
         min: location(extremes.vonMises?.min),
       },
@@ -380,7 +434,7 @@ export const buildSummary = (input: SummaryInput): ResultSummary => {
         region: region(dispAt),
         min: location(extremes.displacement?.min),
       },
-      safetyFactor: { min: minSf, target, at: weakest?.at ?? peakAt },
+      safetyFactor: { min: minSf, target },
     },
     reactions: reactionsByItem(ready, solved),
     appliedTotal: result.appliedTotal,
@@ -394,11 +448,12 @@ export const buildSummary = (input: SummaryInput): ResultSummary => {
       advice: adviceFor(a, solved.globalSize),
       ...withFix(singularityFix(a, solved.globalSize)),
     })),
+    limits: judged.limits,
     units: UNITS,
   }
 }
 
-const reactionsByItem = (ready: ReadyStudy, solved: Solved): ResultSummary["reactions"] => {
+const reactionsByItem = (ready: ReadyStudy, solved: Solved): StaticSummary["reactions"] => {
   const totals = new Map<ItemId, Vec3>()
   solved.reactionOwners.forEach((owner, i) => {
     const r = solved.result.reactions[i] ?? ORIGIN

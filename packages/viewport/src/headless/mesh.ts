@@ -1,5 +1,5 @@
 /**
- * View-independent mesh preparation: deformed positions, welded vertex normals and
+ * View-independent mesh preparation: deformed positions, per-face shading normals and
  * feature edges (crease > 30°, open boundaries, and boundaries between CAD faces).
  */
 
@@ -11,8 +11,11 @@ export interface PreparedMesh {
   readonly indices: Uint32Array
   /** Unit face normals, xyz per triangle (zero for degenerate triangles). */
   readonly faceNormals: Float32Array
-  /** Unit vertex normals averaged over welded neighbours, xyz per vertex. */
-  readonly vertexNormals: Float32Array
+  /**
+   * Unit shading normals per triangle corner, xyz × 3 per triangle: averaged over the welded
+   * neighbours in the same CAD face only, so a flat face is lit flat beside a fillet or bend.
+   */
+  readonly cornerNormals: Float32Array
   /** Feature edge segments as pairs of vertex indices. */
   readonly edges: Uint32Array
   readonly bboxMin: readonly [number, number, number]
@@ -71,8 +74,47 @@ export function prepareMesh(
     } else weld[i] = hit
   }
 
+  // One accumulator per welded vertex and CAD face: normals never blend across a face boundary.
+  // CAD face ids as small slots, so (welded vertex, slot) is one number.
+  const slots = new Map<number, number>()
+  const faceSlot = new Uint32Array(nt)
+  for (let t = 0; t < nt; t++) {
+    const id = faceIds?.[t] ?? 0
+    let slot = slots.get(id)
+    if (slot === undefined) {
+      slot = slots.size
+      slots.set(id, slot)
+    }
+    faceSlot[t] = slot
+  }
+  // Most welded vertices lie in one face: their first group is kept in arrays, and only
+  // vertices on face boundaries reach the map.
+  let groupCount = 0
+  const firstSlot = new Int32Array(nv).fill(-1)
+  const firstGroup = new Uint32Array(nv)
+  const others = new Map<number, number>()
+  const groupOf = (w: number, t: number) => {
+    const slot = faceSlot[t] ?? 0
+    if (firstSlot[w] === -1) {
+      firstSlot[w] = slot
+      firstGroup[w] = groupCount
+      return groupCount++
+    }
+    if (firstSlot[w] === slot) return firstGroup[w] ?? 0
+    const key = w * slots.size + slot
+    let g = others.get(key)
+    if (g === undefined) {
+      g = groupCount++
+      others.set(key, g)
+    }
+    return g
+  }
+  const cornerGroup = new Uint32Array(nt * 3)
+  for (let t = 0; t < nt; t++)
+    for (let k = 0; k < 3; k++)
+      cornerGroup[t * 3 + k] = groupOf(weld[indices[t * 3 + k] ?? 0] ?? 0, t)
   const faceNormals = new Float32Array(nt * 3)
-  const acc = new Float32Array(nv * 3)
+  const acc = new Float32Array(groupCount * 3)
   for (let t = 0; t < nt; t++) {
     const a = indices[t * 3] ?? 0
     const b = indices[t * 3 + 1] ?? 0
@@ -89,10 +131,11 @@ export function prepareMesh(
     const nx = uy * vz - uz * vy
     const ny = uz * vx - ux * vz
     const nz = ux * vy - uy * vx
-    for (const w of [weld[a] ?? 0, weld[b] ?? 0, weld[c] ?? 0]) {
-      acc[w * 3] = (acc[w * 3] ?? 0) + nx
-      acc[w * 3 + 1] = (acc[w * 3 + 1] ?? 0) + ny
-      acc[w * 3 + 2] = (acc[w * 3 + 2] ?? 0) + nz
+    for (let k = 0; k < 3; k++) {
+      const g = cornerGroup[t * 3 + k] ?? 0
+      acc[g * 3] = (acc[g * 3] ?? 0) + nx
+      acc[g * 3 + 1] = (acc[g * 3 + 1] ?? 0) + ny
+      acc[g * 3 + 2] = (acc[g * 3 + 2] ?? 0) + nz
     }
     const l = Math.hypot(nx, ny, nz)
     if (l > 0) {
@@ -101,16 +144,16 @@ export function prepareMesh(
       faceNormals[t * 3 + 2] = nz / l
     }
   }
-  const vertexNormals = new Float32Array(nv * 3)
-  for (let i = 0; i < nv; i++) {
-    const w = weld[i] ?? i
-    const x = acc[w * 3] ?? 0
-    const y = acc[w * 3 + 1] ?? 0
-    const z = acc[w * 3 + 2] ?? 0
+  const cornerNormals = new Float32Array(nt * 9)
+  for (let c = 0; c < nt * 3; c++) {
+    const g = cornerGroup[c] ?? 0
+    const x = acc[g * 3] ?? 0
+    const y = acc[g * 3 + 1] ?? 0
+    const z = acc[g * 3 + 2] ?? 0
     const l = Math.hypot(x, y, z) || 1
-    vertexNormals[i * 3] = x / l
-    vertexNormals[i * 3 + 1] = y / l
-    vertexNormals[i * 3 + 2] = z / l
+    cornerNormals[c * 3] = x / l
+    cornerNormals[c * 3 + 1] = y / l
+    cornerNormals[c * 3 + 2] = z / l
   }
 
   // Edge adjacency over welded vertices. Value: first triangle + 1, or 0 once resolved.
@@ -157,7 +200,7 @@ export function prepareMesh(
     positions,
     indices,
     faceNormals,
-    vertexNormals,
+    cornerNormals,
     edges: Uint32Array.from(edgeList),
     bboxMin: min,
     bboxMax: max,

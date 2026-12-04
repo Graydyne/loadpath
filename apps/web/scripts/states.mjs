@@ -9,12 +9,17 @@
 // its own headless Chrome, each on a free port the OS picks, printed at the start: runs never
 // share a port or attach to another run's browser. --url uses a running server instead. Exit code 1
 // when any entry breaks a rule or fails to render. Chrome comes from $CHROME or the macOS default.
+// Entries render in a tab that is replaced every 20 entries, and at once when its renderer crashes
+// or hangs (the entry is then retried once): scripts/states/run-jobs.ts.
 import { spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer as createNetServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { mergeHeights } from "./states/heights.ts"
+import { runJobs } from "./states/run-jobs.ts"
+import { evaluate, navigate, openChromeTab } from "./states/tab.ts"
 
 const args = process.argv.slice(2).filter((a) => a !== "--")
 const opt = (name, fallback = null) => {
@@ -84,170 +89,144 @@ for (const sig of ["SIGINT", "SIGTERM"])
     chrome.kill()
     process.exit(130)
   })
-let ws
 let cdpPort = null
-for (let i = 0; i < 100 && !ws; i++) {
+for (let i = 0; i < 100 && cdpPort === null; i++) {
   try {
-    cdpPort ??= Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0])
-    const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json()
-    const page = list.find((t) => t.type === "page")
-    if (page) ws = new WebSocket(page.webSocketDebuggerUrl)
+    const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0])
+    await fetch(`http://127.0.0.1:${port}/json/version`)
+    cdpPort = port
   } catch {
     await sleep(100)
   }
 }
-if (!ws) throw new Error(`Chrome did not start (set $CHROME?)`)
+if (cdpPort === null) throw new Error(`Chrome did not start (set $CHROME?)`)
 log(`chrome on CDP port ${cdpPort}`)
-await new Promise((r) => ws.addEventListener("open", r, { once: true }))
-let seq = 0
-const pending = new Map()
+
+// Console errors, exceptions and dialogs of the entry being rendered (cleared before each one).
 const errors = []
-ws.addEventListener("message", (m) => {
-  const d = JSON.parse(m.data)
-  if (d.id && pending.has(d.id)) {
-    pending.get(d.id)(d)
-    pending.delete(d.id)
-  }
-  // An entry that opens alert/confirm/beforeunload must not block the run.
-  if (d.method === "Page.javascriptDialogOpening") {
-    errors.push(`dialog opened: ${d.params.message}`)
-    ws.send(
-      JSON.stringify({
-        id: ++seq,
-        method: "Page.handleJavaScriptDialog",
-        params: { accept: false },
-      }),
-    )
-  }
-  if (d.method === "Runtime.exceptionThrown")
-    errors.push(d.params.exceptionDetails.exception?.description?.split("\n")[0] ?? "exception")
-  if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error")
-    errors.push(
-      d.params.args
-        .map((a) => a.value ?? a.description)
-        .join(" ")
-        .slice(0, 200),
-    )
-})
-// Every CDP call times out, so one stuck entry (a dialog, a page that never loads) cannot hang
-// the whole run; the entry is reported and the run goes on.
-const send = (method, params = {}, ms = 30000) =>
-  new Promise((ok, no) => {
-    const id = ++seq
-    const timer = setTimeout(() => {
-      pending.delete(id)
-      no(new Error(`${method} timed out after ${ms / 1000} s`))
-    }, ms)
-    pending.set(id, (d) => {
-      clearTimeout(timer)
-      ok(d)
-    })
-    ws.send(JSON.stringify({ id, method, params }))
+/** A fresh tab set up for gallery frames: UTC clock, 1280×900, dialogs dismissed. */
+const openTab = async () => {
+  const tab = await openChromeTab(cdpPort)
+  tab.onEvent(({ method, params }) => {
+    // An entry that opens alert/confirm/beforeunload must not block the run.
+    if (method === "Page.javascriptDialogOpening") {
+      errors.push(`dialog opened: ${params.message}`)
+      tab.send("Page.handleJavaScriptDialog", { accept: false }).catch(() => {})
+    }
+    if (method === "Runtime.exceptionThrown")
+      errors.push(params.exceptionDetails.exception?.description?.split("\n")[0] ?? "exception")
+    if (method === "Runtime.consoleAPICalled" && params.type === "error")
+      errors.push(
+        params.args
+          .map((a) => a.value ?? a.description)
+          .join(" ")
+          .slice(0, 200),
+      )
   })
-const evaluate = async (expression) => {
-  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })
-  if (r.result?.exceptionDetails)
-    throw new Error(r.result.exceptionDetails.exception?.description ?? "evaluate failed")
-  return r.result?.result?.value
-}
-await send("Runtime.enable")
-await send("Page.enable")
-await send("Emulation.setDeviceMetricsOverride", {
-  width: 1280,
-  height: 900,
-  deviceScaleFactor: 1,
-  mobile: false,
-})
-const go = async (url) => {
-  await send("Page.navigate", { url })
-  for (let i = 0; i < 100; i++) {
-    await sleep(100)
-    const state = await evaluate("document.readyState").catch(() => "")
-    if (state === "complete") return
-  }
+  await tab.send("Runtime.enable")
+  await tab.send("Page.enable")
+  // Clock times render in one zone wherever this runs (the gallery's own clock is fixed: clock.ts).
+  await tab.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" })
+  await tab.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  return tab
 }
 
 // ── Entries ───────────────────────────────────────────────────────────────────────────────────
-await go(`${base}/states?frame=1&id=__list__`)
+const listTab = await openTab()
+await navigate(listTab, `${base}/states?frame=1&id=__list__`)
 const listed = await evaluate(
+  listTab,
   `import("/src/gallery/registry.ts").then((m) => m.ENTRIES.map((e) => ({ id: e.id, area: e.area, component: e.component, state: e.state, media: e.media ?? "screen" })))`,
 )
+await listTab.close()
 const entries = listed.filter((e) => (!area || e.area === area) && (!only || e.id === only))
 if (entries.length === 0) log(`No gallery entries${area ? ` in area ${area}` : ""}.`)
 
+const label = ({ e, theme }) => `${e.area} ${e.id} (${e.component}, ${e.state}) [${theme}]`
+/** Renders one entry in one theme, runs the design rules, and takes its screenshot. */
+const visit = async (tab, { e, theme }) => {
+  await tab.send("Emulation.setEmulatedMedia", { media: e.media === "print" ? "print" : "" })
+  errors.length = 0
+  await navigate(tab, `${base}/states?frame=1&id=${encodeURIComponent(e.id)}&theme=${theme}`)
+  const violations = await evaluate(
+    tab,
+    `new Promise((ok, no) => { const t0 = performance.now(); const poll = () => window.loadpathGallery ? ok() : performance.now() - t0 > 15000 ? no(new Error("no gallery frame after 15 s")) : setTimeout(poll, 50); poll() }).then(() => Promise.race([window.loadpathGallery.ready, new Promise((_, no) => setTimeout(() => no(new Error("not ready after 15 s")), 15000))])).then(() => window.loadpathGallery.check())`,
+  )
+  if (!Array.isArray(violations))
+    throw new Error("no result: the entry navigated away or the check failed")
+  // An entry that shows an error state throws on purpose with a message starting "Gallery:".
+  const unexpected = errors.filter((m) => !m.includes("Gallery:") && !m.startsWith("%o"))
+  // How tall the entry's frame on the /states index is: recorded in heights.json below.
+  const height = await evaluate(tab, `window.loadpathGallery.height()`)
+  let file = null
+  if (shots) {
+    // Cropped to the component and what it portals out, never the whole frame (frame-size.ts).
+    const box = await evaluate(tab, `window.loadpathGallery.box()`)
+    const shot = await tab.send("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: true,
+      clip: { ...box, scale: 1 },
+    })
+    file = `${e.area}--${e.id}--${theme}.png`
+    writeFileSync(join(shots, file), Buffer.from(shot.data, "base64"))
+  }
+  return { violations, unexpected, file, height }
+}
+
 let failed = 0
 const sheet = []
+const heights = []
 if (shots) mkdirSync(shots, { recursive: true })
-for (const e of entries) {
-  for (const theme of themes) {
-    try {
-      await send("Emulation.setEmulatedMedia", { media: e.media === "print" ? "print" : "" })
-      errors.length = 0
-      await go(`${base}/states?frame=1&id=${encodeURIComponent(e.id)}&theme=${theme}`)
-      const label = `${e.area} ${e.id} (${e.component}, ${e.state}) [${theme}]`
-      let violations
-      try {
-        violations = await evaluate(
-          `new Promise((ok, no) => { const t0 = Date.now(); const poll = () => window.loadpathGallery ? ok() : Date.now() - t0 > 15000 ? no(new Error("no gallery frame after 15 s")) : setTimeout(poll, 50); poll() }).then(() => Promise.race([window.loadpathGallery.ready, new Promise((_, no) => setTimeout(() => no(new Error("not ready after 15 s")), 15000))])).then(() => window.loadpathGallery.check())`,
-        )
-        if (!Array.isArray(violations))
-          throw new Error("no result: the entry navigated away or the check failed")
-      } catch (err) {
+await runJobs(
+  entries.flatMap((e) => themes.map((theme) => ({ e, theme }))),
+  {
+    openTab,
+    visit,
+    // A renderer driven through a few hundred dev pages runs out of memory (run-jobs.ts).
+    recycleEvery: 20,
+    onRetry: (job, reason) => log(`↻ ${label(job)}: tab ${reason}; retrying in a fresh tab`),
+    onOutcome: (job, outcome) => {
+      if (!outcome.ok) {
         failed += 1
-        log(`✗ ${label}: did not render: ${err.message.split("\n")[0]}`)
-        continue
+        log(`✗ ${label(job)}: did not render: ${outcome.error}`)
+        return
       }
-      // An entry that shows an error state throws on purpose with a message starting "Gallery:".
-      const unexpected = errors.filter((m) => !m.includes("Gallery:") && !m.startsWith("%o"))
-      errors.length = 0
-      errors.push(...unexpected)
-      if (errors.length > 0) {
+      const { violations, unexpected, file, height } = outcome.value
+      heights.push({ id: job.e.id, height })
+      if (unexpected.length > 0) {
         failed += 1
-        log(`✗ ${label}: console errors:\n    ${errors.join("\n    ")}`)
+        log(`✗ ${label(job)}: console errors:\n    ${unexpected.join("\n    ")}`)
       }
       if (violations.length > 0) {
         failed += 1
-        log(`✗ ${label}`)
+        log(`✗ ${label(job)}`)
         for (const v of violations)
           log(`    ${v.rule}: "${v.text}" at ${v.where}\n      ${v.message}`)
-      } else if (errors.length === 0) log(`✓ ${label}`)
-      if (shots) {
-        const box = await evaluate(
-          // Cropped to the component: the entry's content plus anything it portals out (popovers,
-          // menus, tooltips), with a 16px margin, never the whole frame.
-          `(() => {
-          const entry = document.getElementById("gallery-entry")
-          const els = [...entry.querySelectorAll("*"), ...document.querySelectorAll("body > :not(:has(#gallery-entry)) *")]
-          let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity
-          for (const el of els) {
-            const x = el.getBoundingClientRect()
-            if (x.width === 0 || x.height === 0 || getComputedStyle(el).visibility === "hidden") continue
-            l = Math.min(l, x.left); t = Math.min(t, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom)
-          }
-          if (l === Infinity) { const x = entry.getBoundingClientRect(); l = x.left; t = x.top; r = x.right; b = x.bottom }
-          const x0 = Math.max(0, Math.floor(l - 16)), y0 = Math.max(0, Math.floor(t - 16))
-          return { x: x0, y: y0, width: Math.ceil(r + 16) - x0, height: Math.ceil(b + 16) - y0 }
-        })()`,
-        )
-        const shot = await send("Page.captureScreenshot", {
-          format: "png",
-          captureBeyondViewport: true,
-          clip: { ...box, scale: 1 },
-        })
-        const file = `${e.area}--${e.id}--${theme}.png`
-        writeFileSync(join(shots, file), Buffer.from(shot.result.data, "base64"))
-        sheet.push({ ...e, theme, file, violations: violations.length })
-      }
-    } catch (err) {
-      failed += 1
-      log(`✗ ${e.area} ${e.id} [${theme}]: ${err.message.split("\n")[0]}`)
-    }
-  }
-}
+      } else if (unexpected.length === 0) log(`✓ ${label(job)}`)
+      if (file) sheet.push({ ...job.e, theme: job.theme, file, violations: violations.length })
+    },
+  },
+)
+
+// ── Frame heights for the /states index (src/gallery/frame-size.ts) ────────────────────────────
+const heightsFile = fileURLToPath(new URL("../src/gallery/heights.json", import.meta.url))
+const merged = mergeHeights(
+  JSON.parse(readFileSync(heightsFile, "utf8")),
+  heights,
+  // A run over the whole gallery also drops entries that no longer exist.
+  area || only ? undefined : new Set(listed.map((e) => e.id)),
+)
+writeFileSync(heightsFile, `${JSON.stringify(merged, null, 2)}\n`)
 
 // ── Contact sheets: one per component, a 4-column grid with each state dark and light side by side
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 if (shots && sheet.length > 0) {
+  const tab = await openTab()
   for (const key of new Set(sheet.map((s) => `${s.area}--${s.component}`))) {
     const cells = sheet.filter((s) => `${s.area}--${s.component}` === key)
     const first = cells[0]
@@ -265,24 +244,25 @@ if (shots && sheet.length > 0) {
         .join("")}</main>`
     const page = join(shots, `sheet-${key}.html`)
     writeFileSync(page, html)
-    await go(`file://${page}`)
-    await evaluate(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`)
+    await navigate(tab, `file://${page}`)
+    await evaluate(tab, `Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`)
     const size = await evaluate(
+      tab,
       `({ width: Math.ceil(document.body.getBoundingClientRect().right + 16), height: document.documentElement.scrollHeight })`,
     )
-    const shot = await send("Page.captureScreenshot", {
+    const shot = await tab.send("Page.captureScreenshot", {
       format: "png",
       captureBeyondViewport: true,
       clip: { x: 0, y: 0, ...size, scale: 1 },
     })
     const png = join(shots, `sheet-${key}.png`)
-    writeFileSync(png, Buffer.from(shot.result.data, "base64"))
+    writeFileSync(png, Buffer.from(shot.data, "base64"))
     log(`contact sheet: ${png}`)
   }
+  await tab.close()
 }
 
 log(`\n${entries.length} entries × ${themes.length} themes, ${failed} failing.`)
-ws.close()
 const exited = new Promise((r) => chrome.once("exit", r))
 chrome.kill()
 await exited

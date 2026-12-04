@@ -1,12 +1,14 @@
+import { type Host, runHost } from "@loadpath/tools"
 import { check } from "./commands/check.ts"
 import { commands } from "./commands/catalog.ts"
+import { doctor } from "./commands/doctor.ts"
 import { mcp } from "./commands/mcp.ts"
 import { render } from "./commands/render.ts"
 import { report } from "./commands/report.ts"
 import { run } from "./commands/run.ts"
 import { serve } from "./commands/serve.ts"
 import { sweep } from "./commands/sweep.ts"
-import { EXIT } from "./cli.ts"
+import { EXIT, outputFor, report as fail, usage } from "./cli.ts"
 
 export const HELP = `Loadpath: structural analysis (linear static FEA) for people and agents.
 
@@ -22,22 +24,26 @@ Commands:
   serve                 Serve a session to the app and to agents (ws://127.0.0.1:7878)
   mcp                   MCP server for AI agents over stdio (auto: the running app, else headless)
   mcp setup <client>    Register the MCP server with Claude Code, Claude Desktop, Cursor, Codex or Gemini
+  doctor                Check Node, the solver and mesher, token files, MCP clients and the server
 
-Every command takes --help; most take --json for one machine-readable JSON document on stdout.
+Every command takes --help. Piped or captured, a command prints one JSON document on stdout;
+--human forces text and --json forces JSON.
 Exit codes: 0 ok, 1 failed, 2 bad arguments, 3 an --assert failed.`
 
-const COMMANDS: Readonly<Record<string, (argv: readonly string[]) => Promise<number>>> = {
-  run,
-  check,
-  sweep,
-  render,
-  report,
-  commands,
-  serve,
-  mcp,
-}
+const COMMANDS: Readonly<Record<string, (argv: readonly string[], host: Host) => Promise<number>>> =
+  {
+    run,
+    check,
+    sweep,
+    render,
+    report,
+    commands,
+    serve,
+    mcp,
+    doctor,
+  }
 
-export const main = async (argv: readonly string[]): Promise<number> => {
+export const main = async (argv: readonly string[], host: Host): Promise<number> => {
   const [name, ...rest] = argv
   if (name === undefined || name === "--help" || name === "-h" || name === "help") {
     process.stdout.write(`${HELP}\n`)
@@ -45,14 +51,17 @@ export const main = async (argv: readonly string[]): Promise<number> => {
   }
   const command = COMMANDS[name]
   if (command === undefined) {
-    process.stderr.write(
-      `error: "${name}" is not a loadpath command.\nFix: use one of ${Object.keys(COMMANDS).join(", ")}; \`loadpath --help\` describes them.\n`,
+    return fail(
+      outputFor(rest),
+      usage(
+        `"${name}" is not a loadpath command.`,
+        `Use one of ${Object.keys(COMMANDS).join(", ")}; \`loadpath --help\` describes them.`,
+      ),
     )
-    return EXIT.usage
   }
-  return command(rest)
+  return command(rest, host)
 }
 
 if (import.meta.main === true || process.argv[1]?.endsWith("main.ts") === true) {
-  process.exitCode = await main(process.argv.slice(2))
+  runHost((host) => main(process.argv.slice(2), host))
 }

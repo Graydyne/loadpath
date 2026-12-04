@@ -5,6 +5,9 @@ export const CLAUDE: Author = { kind: "agent", name: "Claude" }
 
 type Step = { wait: number; cmd?: CommandJson; until?: "run" }
 
+/** The agent's last SolidCraft edit: thick enough, with a fillet, for the bracket to hold. */
+export const AGENT_FINAL_PART = "solidcraft://l-bracket?t=7&fillet=5"
+
 /**
  * A scripted agent session over the normal command path, so the UI shows exactly what it
  * would show for a real MCP agent: geometry queries (faces glow), naming, setup, run,
@@ -29,16 +32,16 @@ const SCRIPT: readonly Step[] = [
     wait: 800,
     cmd: { cmd: "support.add", kind: "fixed", target: "holes.mount[*]", name: "Bolt holes" },
   },
-  { wait: 1100, cmd: { cmd: "geometry.query", query: { kind: "hole", diameter: "10 mm" } } },
+  { wait: 1100, cmd: { cmd: "geometry.query", query: { kind: "hole", diameter: "6.5 mm" } } },
   {
     wait: 1300,
     cmd: {
       cmd: "load.add",
       kind: "force",
       target: "hole3",
-      value: "500 N",
+      value: "1500 N",
       direction: "-Z",
-      name: "Tab load",
+      name: "Shelf load",
     },
   },
   { wait: 800, cmd: { cmd: "study.set", targetSafetyFactor: 2, maxDisplacement: "3 mm" } },
@@ -48,7 +51,7 @@ const SCRIPT: readonly Step[] = [
   { wait: 2600, cmd: { cmd: "geometry.import", path: "solidcraft://l-bracket?t=5&fillet=3" } },
   { wait: 900, cmd: { cmd: "study.run" }, until: "run" },
   { wait: 900, cmd: { cmd: "results.summary" } },
-  { wait: 2200, cmd: { cmd: "geometry.import", path: "solidcraft://l-bracket?t=6&fillet=5" } },
+  { wait: 2200, cmd: { cmd: "geometry.import", path: AGENT_FINAL_PART } },
   { wait: 900, cmd: { cmd: "study.run" }, until: "run" },
   { wait: 900, cmd: { cmd: "results.summary" } },
 ]

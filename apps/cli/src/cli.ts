@@ -2,16 +2,19 @@ import { userInfo } from "node:os"
 import { type ParseArgsConfig, parseArgs } from "node:util"
 import {
   type Author,
-  ERROR_RETRY,
   type LoadpathError,
-  type RetryDisposition,
+  type StudySnapshot,
+  Usage,
+  errorReply,
+  withMessage,
 } from "@loadpath/contracts"
-import { formatError } from "@loadpath/mcp"
+import { featureHandles } from "@loadpath/server"
+import { formatError, withHandles } from "@loadpath/text"
 import { Result } from "effect"
 
 /*
  * Shared CLI plumbing: argument parsing that turns mistakes into usage errors with a fix, one
- * output path for text and --json, and stable exit codes.
+ * output path for text and JSON, and stable exit codes.
  */
 
 export const EXIT = {
@@ -24,98 +27,168 @@ export const EXIT = {
   assertion: 3,
 } as const
 
-export interface CliError {
-  readonly kind: "usage" | "failed"
-  readonly message: string
-  readonly fix: string
-  /** Whether running the same command again can succeed (see ERROR_RETRY). */
-  readonly retry: RetryDisposition
-  readonly code?: string
-}
+/**
+ * Why a CLI command stopped: its arguments were wrong (exit 2), or a Loadpath command or file
+ * failed (exit 1). Either way the error is a LoadpathError, so `--json` prints the same
+ * `{code, message, fix, retry}` reply every other surface sends.
+ */
+export type Failure =
+  | { readonly kind: "usage"; readonly error: LoadpathError }
+  | { readonly kind: "tool"; readonly error: LoadpathError; readonly context?: string }
 
-/** A usage error (fix the arguments and run again), or a failure that says whether a retry helps. */
-export function cliError(kind: "usage", message: string, fix: string): CliError
-export function cliError(
-  kind: "failed",
-  message: string,
-  fix: string,
-  retry: RetryDisposition,
-): CliError
-export function cliError(
-  kind: CliError["kind"],
-  message: string,
-  fix: string,
-  retry: RetryDisposition = "after-fix",
-): CliError {
-  return { kind, message, fix, retry }
-}
-
-export const fromToolError = (error: LoadpathError, context?: string): CliError => ({
-  kind: "failed",
-  code: error.code,
-  message: context === undefined ? error.message : `${context}: ${error.message}`,
-  fix: error.fix,
-  retry: ERROR_RETRY[error.code],
+/** Bad arguments: fix them and run again. */
+export const usage = (message: string, fix: string): Failure => ({
+  kind: "usage",
+  error: new Usage({ message, fix }),
 })
+
+/** A failed command or file; `context` says where (e.g. "script step 2 (study.run)"). */
+export const toolFailure = (error: LoadpathError, context?: string): Failure =>
+  context === undefined ? { kind: "tool", error } : { kind: "tool", error, context }
+
+/**
+ * "json": one JSON document on stdout. "human": text on stdout. Agents are the main CLI users, so
+ * JSON is the default whenever stdout is not a terminal; `--human` and `--json` force either.
+ */
+export type OutputMode = "json" | "human"
+
+export const outputMode = (
+  flags: { readonly json: boolean; readonly human: boolean },
+  isTTY: boolean,
+): Result.Result<OutputMode, Failure> =>
+  flags.json && flags.human
+    ? Result.fail(usage("--json and --human contradict each other.", "Give one of them."))
+    : Result.succeed(flags.json ? "json" : flags.human ? "human" : isTTY ? "human" : "json")
 
 export interface Output {
   readonly json: boolean
-  /** Human text on stdout (suppressed with --json). */
+  /** Human text on stdout (suppressed in JSON mode), each feature named with its handle. */
   readonly text: (line: string) => void
+  /**
+   * Name features in text by the study's handles from now on: "the left hole in the base
+   * (hole1)". Commands call it once their study is open.
+   */
+  readonly nameFrom: (snapshot: () => StudySnapshot) => void
+  /** `line` with every feature it names followed by its handle. */
+  readonly named: (line: string) => string
   /** Progress and notes on stderr, both modes. */
   readonly note: (line: string) => void
-  /** The one JSON document of a --json run. */
+  /** The one JSON document of a JSON-mode run. */
   readonly result: (value: unknown) => void
 }
 
-export const output = (json: boolean): Output => ({
-  json,
-  text: (line) => {
-    if (!json) process.stdout.write(`${line}\n`)
-  },
-  note: (line) => process.stderr.write(`${line}\n`),
-  result: (value) => {
-    if (json) process.stdout.write(`${JSON.stringify(value, null, 2)}\n`)
-  },
-})
-
-/** Print an error the same way in both modes and return its exit code. */
-export const report = (out: Output, error: CliError, toolError?: LoadpathError): number => {
-  if (out.json) {
-    out.result({
-      ok: false,
-      error: {
-        code: error.code ?? error.kind,
-        message: error.message,
-        fix: error.fix,
-        retry: error.retry,
-      },
-    })
-  } else {
-    process.stderr.write(
-      `${toolError === undefined ? `error: ${error.message}\nFix: ${error.fix}` : formatError(toolError)}\n`,
-    )
+export const output = (mode: OutputMode): Output => {
+  let snapshot: (() => StudySnapshot) | null = null
+  const named = (line: string): string => {
+    const g = snapshot?.().geometry
+    return g?.status === "loaded" ? withHandles(line, featureHandles(g)) : line
   }
-  return error.kind === "usage" ? EXIT.usage : EXIT.failed
+  return {
+    json: mode === "json",
+    text: (line) => {
+      if (mode === "human") process.stdout.write(`${named(line)}\n`)
+    },
+    nameFrom: (source) => {
+      snapshot = source
+    },
+    named,
+    note: (line) => process.stderr.write(`${line}\n`),
+    result: (value) => {
+      if (mode === "json") process.stdout.write(`${JSON.stringify(value, null, 2)}\n`)
+    },
+  }
+}
+
+/** The error a failure reports, with its context in the message as JSON readers see it. */
+export const failureError = (failure: Failure): LoadpathError =>
+  failure.kind === "tool" && failure.context !== undefined
+    ? withMessage(failure.error, `${failure.context}: ${failure.error.message}`)
+    : failure.error
+
+/** Print a failure the same way in both modes and return its exit code. */
+export const report = (out: Output, failure: Failure): number => {
+  if (out.json) {
+    out.result({ ok: false, error: errorReply(failureError(failure)) })
+  } else {
+    const context = failure.kind === "tool" ? failure.context : undefined
+    process.stderr.write(`${out.named(formatError(failure.error, context))}\n`)
+  }
+  return failure.kind === "usage" ? EXIT.usage : EXIT.failed
 }
 
 type Options = NonNullable<ParseArgsConfig["options"]>
+
+/** The flags every command with a JSON document takes. */
+const OUTPUT_FLAGS = {
+  json: { type: "boolean", default: false },
+  human: { type: "boolean", default: false },
+  help: { type: "boolean", short: "h", default: false },
+} as const satisfies Options
+
+type Parsed<O extends Options> = ReturnType<
+  typeof parseArgs<{ options: O; allowPositionals: true; args: string[] }>
+>
 
 export const parse = <O extends Options>(
   argv: readonly string[],
   options: O,
   command: string,
-): Result.Result<
-  ReturnType<typeof parseArgs<{ options: O; allowPositionals: true; args: string[] }>>,
-  CliError
-> => {
+): Result.Result<Parsed<O>, Failure> => {
   try {
     return Result.succeed(parseArgs({ args: [...argv], options, allowPositionals: true }))
   } catch (error) {
     const message = error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error)
-    return Result.fail(
-      cliError("usage", message, `Run \`loadpath ${command} --help\` for the usage.`),
-    )
+    return Result.fail(usage(message, `Run \`loadpath ${command} --help\` for the usage.`))
+  }
+}
+
+/** The output for argv before it is parsed, so an argument error is reported in the right mode. */
+export const outputFor = (argv: readonly string[]): Output => {
+  const json = argv.includes("--json")
+  const human = argv.includes("--human")
+  return output(human || (process.stdout.isTTY === true && !json) ? "human" : "json")
+}
+
+export type Started<O extends Options> =
+  | { readonly done: number }
+  | {
+      readonly done: null
+      readonly out: Output
+      readonly values: Parsed<O & typeof OUTPUT_FLAGS>["values"]
+      readonly positionals: readonly string[]
+    }
+
+/**
+ * Parse a command's arguments plus --json, --human and --help, and pick the output. Help and
+ * argument errors are handled here (`done` is the exit code); otherwise the command runs.
+ */
+export const start = <O extends Options>(
+  argv: readonly string[],
+  options: O,
+  command: string,
+  help: string,
+): Started<O> => {
+  const isTTY = process.stdout.isTTY === true
+  const fallback = outputFor(argv)
+  const args = parse(argv, { ...options, ...OUTPUT_FLAGS }, command)
+  if (Result.isFailure(args)) return { done: report(fallback, args.failure) }
+  const { values, positionals } = args.success
+  const flags = values as {
+    readonly json?: boolean
+    readonly human?: boolean
+    readonly help?: boolean
+  }
+  const mode = outputMode({ json: flags.json === true, human: flags.human === true }, isTTY)
+  if (Result.isFailure(mode)) return { done: report(fallback, mode.failure) }
+  if (flags.help === true) {
+    process.stdout.write(`${help}\n`)
+    return { done: EXIT.ok }
+  }
+  return {
+    done: null,
+    out: output(mode.success),
+    values: values as Parsed<O & typeof OUTPUT_FLAGS>["values"],
+    positionals,
   }
 }
 
@@ -128,14 +201,13 @@ export const positiveInt = (
   value: string | undefined,
   flag: string,
   fallback: number,
-): Result.Result<number, CliError> => {
+): Result.Result<number, Failure> => {
   if (value === undefined) return Result.succeed(fallback)
   const n = Number(value)
   return Number.isInteger(n) && n > 0
     ? Result.succeed(n)
     : Result.fail(
-        cliError(
-          "usage",
+        usage(
           `${flag} must be a whole number above 0, got "${value}".`,
           `Example: ${flag} ${fallback}`,
         ),

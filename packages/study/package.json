@@ -13,9 +13,13 @@
   },
   "dependencies": {
     "@loadpath/contracts": "workspace:*",
+    "@loadpath/text": "workspace:*",
     "effect": "4.1.7"
   },
   "devDependencies": {
-    "@loadpath/mesher-gmsh": "workspace:*"
-  }
+    "@loadpath/mesher-gmsh": "workspace:*",
+    "@loadpath/tools": "workspace:*"
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

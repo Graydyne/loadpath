@@ -19,7 +19,7 @@ describe("parseLaunch", () => {
       config: {
         renderer: { kind: "dist", root: join("/repo", "apps", "web", "dist") },
         workDir: join("/repo", "examples"),
-        toolBinDir: join("/repo", ".tools", "env", "bin"),
+        tools: { prefix: null, root: "/repo" },
         screenshot: null,
       },
     })
@@ -32,7 +32,7 @@ describe("parseLaunch", () => {
       config: {
         renderer: { kind: "dist", root: join("/electron/resources", "web") },
         workDir: join("/home/me/Documents", "Loadpath"),
-        toolBinDir: join("/electron/resources", "tools", "bin"),
+        tools: { prefix: join("/electron/resources", "tools"), root: null },
       },
     })
   })

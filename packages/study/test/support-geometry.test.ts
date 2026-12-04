@@ -1,4 +1,4 @@
-import type { FaceInfo, GeometryIndex } from "@loadpath/contracts"
+import { type FaceInfo, type GeometryIndex, fingerprintOf } from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import {
@@ -33,9 +33,9 @@ const oldFileWithSlidingOnHole = (): Study => {
     { cmd: "support.add", kind: "fixed", target: "hole1" },
   ])
   const file = JSON.parse(serializeStudy(study)) as {
-    supports: { id: string; command: { kind: string } }[]
+    items: { id: string; command: { kind: string } }[]
   }
-  for (const s of file.supports) if (s.id === "support-2") s.command.kind = "sliding"
+  for (const s of file.items) if (s.id === "support-2") s.command.kind = "sliding"
   const parsed = parseStudy(JSON.stringify(file), "old.loadpath.json")
   if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
   return attachGeometry(parsed.success, bracket()).study
@@ -44,8 +44,9 @@ const oldFileWithSlidingOnHole = (): Study => {
 /** The bracket re-exported with hole1's bore as a spline surface: same faces, no cylinder axis. */
 const asSpline = (f: FaceInfo): FaceInfo => {
   if (f.id !== "f9" && f.id !== "f10") return f
-  const { axis: _axis, radius: _radius, ...rest } = f
-  return { ...rest, kind: "other" }
+  const { id, area, centroid, bbox, adjacent } = f
+  const spline = { kind: "other", id, area, centroid, bbox, adjacent } as const
+  return { ...spline, fingerprint: fingerprintOf(spline) }
 }
 const boreAsSpline = (): GeometryIndex => {
   const index = bracket()
@@ -57,7 +58,7 @@ describe("support and bearing face shapes", () => {
     const e = expectFailure(
       tryApply(withGeometry(), { cmd: "support.add", kind: "sliding", target: "hole1" }),
     )
-    expect(e.code).toBe("SlidingNeedsPlane")
+    expect(e._tag).toBe("SlidingNeedsPlane")
     expect(e.message).not.toMatch(FACE_ID)
     expect(e.fix).toContain("pinned")
   })
@@ -76,33 +77,25 @@ describe("support and bearing face shapes", () => {
     const problem = problems.find((p) => p.code === "SlidingNeedsPlane")
     expect(problem).toMatchObject({ severity: "error", items: ["support-2"] })
     expect(problem?.message).not.toMatch(FACE_ID)
-    expect(problem?.fix).toContain('"id": "support-2"')
+    expect(problem?.fix).toContain('"id":"support-2"')
     expect(hasErrors(problems)).toBe(true)
   })
 
-  it("check reports a pinned support whose faces stop being cylindrical after a re-import", () => {
-    const study = applyAll(withGeometry(), [
-      ...holdAndLoad,
-      { cmd: "support.add", kind: "pinned", target: "hole1" },
-    ])
-    expect(checkStudy(study)).toEqual([])
-    const after = attachGeometry(study, boreAsSpline()).study
-    expect(after.supports[1]?.target.status).toBe("ok")
-    const problem = checkStudy(after).find((p) => p.code === "TargetNotCylindrical")
-    expect(problem).toMatchObject({ severity: "error", items: ["support-2"] })
-    expect(problem?.message).not.toMatch(FACE_ID)
-    expect(problem?.fix).toContain('"id": "support-2"')
-  })
-
-  it("check reports a bearing load whose faces stop being cylindrical after a re-import", () => {
-    const study = applyAll(withGeometry(), [
-      ...holdAndLoad,
+  // A re-exported bore that comes back as a spline changes its fingerprint (the kind is part of
+  // it), so the item is lost and reported, never kept on faces that cannot carry it.
+  it.each([
+    ["support-2", { cmd: "support.add", kind: "pinned", target: "hole1" }],
+    [
+      "load-2",
       { cmd: "load.add", kind: "bearing", target: "hole1", value: "1 kN", direction: "+X" },
-    ])
+    ],
+  ] as const)("reports %s as lost when its bore comes back as a spline", (id, command) => {
+    const study = applyAll(withGeometry(), [...holdAndLoad, command])
     expect(checkStudy(study)).toEqual([])
     const after = attachGeometry(study, boreAsSpline()).study
-    const problem = checkStudy(after).find((p) => p.code === "TargetNotCylindrical")
-    expect(problem).toMatchObject({ severity: "error", items: ["load-2"] })
+    const problem = checkStudy(after).find((p) => p.items?.some((i) => i === id))
+    expect(problem).toMatchObject({ code: "SelectorUnresolved", severity: "error" })
+    expect(problem?.message).toContain("lost its faces")
     expect(problem?.message).not.toMatch(FACE_ID)
   })
 })

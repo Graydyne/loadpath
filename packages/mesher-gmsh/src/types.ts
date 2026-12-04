@@ -1,58 +1,23 @@
-import type { Brand } from "effect"
+import type { Body, EdgeInfo, FaceId, FaceInfo, ImportReport, Vec3 } from "@loadpath/contracts"
 
-export type FaceId = Brand.Branded<string, "FaceId">
-export type EdgeId = Brand.Branded<string, "EdgeId">
-export type BodyId = Brand.Branded<string, "BodyId">
+export type {
+  Body as BodyInfo,
+  BodyId,
+  Box,
+  EdgeId,
+  EdgeInfo,
+  FaceId,
+  FaceInfo,
+  FaceKind,
+  Vec3,
+} from "@loadpath/contracts"
 
-export type Vec3 = readonly [number, number, number]
-export interface Box {
-  readonly min: Vec3
-  readonly max: Vec3
-}
-
-export type FaceKind = "plane" | "cylinder" | "cone" | "sphere" | "torus" | "bspline" | "other"
-
-export interface FaceInfo {
-  readonly id: FaceId
-  readonly kind: FaceKind
-  /** mm² */
-  readonly area: number
-  readonly centroid: Vec3
-  /** Planes: outward unit normal. */
-  readonly normal?: Vec3
-  /** Cylinders and cones. Direction is a unit vector with its largest component positive. */
-  readonly axis?: { readonly origin: Vec3; readonly direction: Vec3 }
-  /** Cylinders and spheres. */
-  readonly radius?: number
-  /** Cylinders, cones, spheres: true when the material is outside the surface (a hole). */
-  readonly concave?: boolean
-  readonly bbox: Box
-  readonly adjacent: readonly FaceId[]
-  readonly fingerprint: string
-}
-
-export interface EdgeInfo {
-  readonly id: EdgeId
-  readonly faces: readonly FaceId[]
-  readonly length: number
-  /** Angle through the material: 90 at a box edge, 180 where faces meet tangentially, 270 in an inside corner. */
-  readonly dihedralDeg: number
-  /** Re-entrant edge (dihedral at least 190°): a stress singularity under load. */
-  readonly sharpConcave: boolean
-}
-
-export interface BodyInfo {
-  readonly id: BodyId
-  readonly volume: number
-  readonly bbox: Box
-  readonly faces: readonly FaceId[]
-}
-
-/** The contract's GeometryIndex without `source` and `features` (added by the server and study). */
+/** The contract's GeometryIndex without `source` (added by the server). */
 export interface GeometryIndexRaw {
-  readonly bodies: readonly BodyInfo[]
+  readonly bodies: readonly Body[]
   readonly faces: readonly FaceInfo[]
   readonly edges: readonly EdgeInfo[]
+  readonly report: ImportReport
 }
 
 export interface FaceTessellation {
@@ -95,13 +60,37 @@ export interface MeshQuality {
   readonly meanSICN: number
   readonly fractionBelow02: number
   readonly worst: readonly { readonly sicn: number; readonly centroid: Vec3 }[]
+  /** Surfaces the 2D mesher failed on and re-meshed alone; empty when every surface meshed at once. */
+  readonly surfaceFixes: readonly SurfaceFix[]
 }
 
-export interface Refinement {
+/** A surface Gmsh's 2D mesher failed on, re-meshed alone: what failed and what meshed it. */
+export interface SurfaceFix {
+  readonly face: FaceId
+  /** Gmsh's error, first line. */
+  readonly error: string
+  readonly algorithm: "Frontal-Delaunay" | "Delaunay" | "MeshAdapt"
+  /** Curvature sizing on this surface stopped at this fraction of the size asked for. */
+  readonly curvatureFloor: number
+}
+
+/** Elements of at most `size` mm on and near these faces. */
+export interface FaceRefinement {
+  readonly by: "faces"
   readonly faces: readonly FaceId[]
   /** mm, positive */
   readonly size: number
 }
+
+/** Elements of at most `size` mm inside a ball (mm), growing smoothly back outside it. */
+export interface BallRefinement {
+  readonly by: "around"
+  readonly around: { readonly center: Vec3; readonly radius: number }
+  /** mm, positive */
+  readonly size: number
+}
+
+export type Refinement = FaceRefinement | BallRefinement
 
 export interface MeshRequest {
   readonly stepPath: string
@@ -119,6 +108,7 @@ export type MesherErrorCode =
   | "NoSolid"
   | "TessellationFailed"
   | "MeshingFailed"
+  | "HealFailed"
   | "UnknownFace"
   | "BadRequest"
   | "HelperCrashed"

@@ -1,0 +1,162 @@
+import {
+  ANALYSIS_TITLE,
+  type AnalysisTable,
+  type AnalysisType,
+  type StaticResults,
+  type SuggestedFix,
+  type SummaryOf,
+  type SummaryTable,
+  commandText,
+  formatFactor,
+  formatGrowth,
+  formatNumber,
+  formatVector,
+} from "@loadpath/contracts"
+import { magnitude } from "./numbers.ts"
+
+/*
+ * How each analysis type reads in text: the lines of its results summary and its criteria. One
+ * entry per type, so a new type does not compile until it says how agents and terminals read it.
+ * formatSummary and formatSnapshot dispatch through these tables.
+ */
+
+/** The command a summary suggests, for agents; only the formatter prints commands. */
+export const fixLine = (fix: SuggestedFix): string => `Fix: ${commandText(fix)}`
+
+/** A static solve's peaks, singularities and reactions; also thermal stress's second step. */
+const staticLines = (
+  s: StaticResults,
+  checks: SummaryOf<AnalysisType>["quality"]["checks"],
+): readonly string[] => {
+  const lines: string[] = []
+  const vm = s.peaks.vonMises
+  const solverWarned = checks.some((c) => c.id === "solver" && c.status !== "pass")
+  const trust = vm.trusted
+    ? solverWarned
+      ? "  TRUSTED WITH CAVEATS (see the solver check)"
+      : ""
+    : "  NOT TRUSTED"
+  const sf = s.peaks.safetyFactor
+  const d = s.peaks.displacement
+  lines.push("Peaks:")
+  // The peak stress and the lowest safety factor are both at the governing point: one place.
+  const weakest = s.peaks.governing
+  const where = weakest === null ? "" : ` at ${weakest.region} ${formatVector(weakest.at)}`
+  lines.push(
+    vm.value === null
+      ? "  von Mises      not reported (no trusted peak: see the singularity check)"
+      : `  von Mises      ${formatNumber(vm.value)} MPa${where}${trust}`,
+  )
+  lines.push(
+    d.value === null
+      ? "  displacement   not reported"
+      : `  displacement   ${formatNumber(d.value)} mm at ${d.region} ${formatVector(d.at)}`,
+  )
+  lines.push(
+    sf.min === null
+      ? "  safety factor  not available (the material has no yield strength, or no trusted stress)"
+      : `  safety factor  ${formatFactor(sf.min)} minimum${sf.target === null ? "" : ` (target ${formatNumber(sf.target)})`}${where}`,
+  )
+  if (s.singularities.length > 0) {
+    lines.push("Singularities, left out of the peaks:")
+    for (const g of s.singularities) {
+      lines.push(`  ${g.region} (${formatGrowth(g.growthPct)} when refined). ${g.why} ${g.advice}`)
+      if (g.fix !== undefined) lines.push(`    ${fixLine(g.fix)}`)
+    }
+  }
+  if (s.reactions.length > 0) {
+    lines.push(
+      `Reactions: ${s.reactions
+        .map(
+          (r) => `${r.name} [${r.itemId}] ${formatNumber(r.magnitude)} N ${formatVector(r.force)}`,
+        )
+        .join("; ")}. Applied total ${formatNumber(magnitude(s.appliedTotal))} N.`,
+    )
+  }
+  return lines
+}
+
+const temperatureLine = (t: SummaryOf<"thermal">["temperature"]): string =>
+  `  temperature    ${formatNumber(t.max.value)} °C max at ${t.max.region}, ${formatNumber(t.min.value)} °C min at ${t.min.region}`
+
+/** Why a refused run has no numbers, in each type's own words. */
+const REFUSED_TEXT: { readonly [K in AnalysisType]: string } = {
+  static:
+    "No stress or safety factor is reported for a refused run. Fix the cause above and run again.",
+  modal: "No frequencies are reported for a refused run. Fix the cause above and run again.",
+  buckling: "No load factors are reported for a refused run. Fix the cause above and run again.",
+  thermal: "No temperatures are reported for a refused run. Fix the cause above and run again.",
+  thermalStress:
+    "No temperature, stress or safety factor is reported for a refused run. Fix the cause above and run again.",
+}
+
+/**
+ * The type's own lines after the verdict and checks. A refused summary gets one sentence on why
+ * there are no numbers.
+ */
+export const SUMMARY_TEXT: SummaryTable<readonly string[]> = {
+  static: (s) =>
+    s.status === "refused" ? [REFUSED_TEXT.static] : staticLines(s, s.quality.checks),
+  modal: (s) =>
+    s.status === "refused"
+      ? [REFUSED_TEXT.modal]
+      : [
+          "Modes:",
+          ...s.modes.map(
+            (m) => `  ${String(m.n).padEnd(3)} ${formatNumber(m.frequency)} Hz at ${m.peak.region}`,
+          ),
+          ...(s.rigidModes === 0
+            ? []
+            : [`${s.rigidModes} rigid-body modes below 1 Hz were counted and skipped.`]),
+        ],
+  buckling: (s) =>
+    s.status === "refused"
+      ? [REFUSED_TEXT.buckling]
+      : [
+          "Load factors:",
+          ...s.factors.map(
+            (f) => `  ${String(f.n).padEnd(3)} ${formatFactor(f.factor)}× at ${f.peak.region}`,
+          ),
+          ...s.criticalLoads.map((l) => `  critical ${l.name} [${l.itemId}] ${l.value}`),
+        ],
+  thermal: (s) =>
+    s.status === "refused"
+      ? [REFUSED_TEXT.thermal]
+      : [
+          "Peaks:",
+          temperatureLine(s.temperature),
+          `  heat flux      ${formatNumber(s.heatFlux.max.value)} W/m^2 max at ${s.heatFlux.max.region}`,
+        ],
+  thermalStress: (s) =>
+    s.status === "refused"
+      ? [REFUSED_TEXT.thermalStress]
+      : [temperatureLine(s.temperature), ...staticLines(s.static, s.quality.checks)],
+}
+
+/** The study's criteria, one phrase each ("safety factor >= 2"); empty when none is set. */
+export const CRITERIA_TEXT: AnalysisTable<readonly string[]> = {
+  static: ({ criteria: c }) => [
+    ...(c.targetSafetyFactor === null
+      ? []
+      : [`safety factor >= ${formatNumber(c.targetSafetyFactor)}`]),
+    ...(c.maxDisplacement === null ? [] : [`displacement <= ${c.maxDisplacement.text}`]),
+  ],
+  modal: ({ criteria: c }) => [
+    ...(c.minFrequency === null ? [] : [`first mode >= ${c.minFrequency.text}`]),
+    ...c.avoid.map((b) => `no mode in ${b.from.text}–${b.to.text}`),
+  ],
+  buckling: ({ criteria: c }) =>
+    c.minLoadFactor === null ? [] : [`load factor >= ${formatNumber(c.minLoadFactor)}`],
+  thermal: ({ criteria: c }) =>
+    c.maxTemperature === null ? [] : [`temperature <= ${c.maxTemperature.text}`],
+  thermalStress: ({ criteria: c }) => [
+    ...(c.targetSafetyFactor === null
+      ? []
+      : [`safety factor >= ${formatNumber(c.targetSafetyFactor)}`]),
+    ...(c.maxDisplacement === null ? [] : [`displacement <= ${c.maxDisplacement.text}`]),
+    ...(c.maxTemperature === null ? [] : [`temperature <= ${c.maxTemperature.text}`]),
+  ],
+}
+
+/** "Static", "Frequency": the type as a snapshot names it. */
+export const analysisTitle = (type: AnalysisType): string => ANALYSIS_TITLE[type]

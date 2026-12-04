@@ -1,16 +1,19 @@
 import {
   type Author,
   type ResultSummary,
-  formatColumn,
+  matchSummary,
+  staticResultsOf,
+  formatClockTime,
   formatCount,
-  formatFactor,
-  formatGrowth,
+  formatDateTime,
   formatNumber,
   formatPercent,
+  isSameDay,
   plural,
   tidyNumbers,
 } from "@loadpath/contracts"
 import { type HeadlineParts, splitHeadline } from "@loadpath/study"
+import { REPORT_SECTIONS } from "./analysis-sections"
 import { KNOWN_IMAGES, type ReportModelInput, type ReportSetupItem } from "./input"
 
 /*
@@ -20,7 +23,6 @@ import { KNOWN_IMAGES, type ReportModelInput, type ReportSetupItem } from "./inp
 
 type Check = ResultSummary["quality"]["checks"][number]
 type Badge = ResultSummary["quality"]["badge"]
-type Vec3 = readonly [number, number, number]
 
 export interface ReportCheck {
   readonly id: Check["id"]
@@ -82,7 +84,7 @@ export interface ReportSetupRow {
 }
 
 export interface ReportHistoryRow {
-  /** "2026-12-02 14:10" for a day's first change, then "14:13" (UTC). */
+  /** "Dec 2, 2026 at 2:10 PM" for a day's first change, then "2:13 PM", in the reader's clock. */
   readonly time: string
   /** Null when the row above has the same author. */
   readonly author: Author | null
@@ -112,6 +114,8 @@ export interface ReportDocument {
     /** "L-bracket · l-bracket.step · Aluminium 6061-T6". */
     readonly sub: string
     readonly generatedAt: string
+    /** generatedAt as the reader's clock says it: "Dec 2, 2026 at 2:31 PM". */
+    readonly generated: string
   }
   /** Null before the study has been run. */
   readonly results: ReportResults | null
@@ -134,13 +138,29 @@ export const NO_SINGULARITIES =
 export const DISCLAIMER =
   "Loadpath supports engineering judgment; it does not certify compliance with any code or standard. Results assume linear static behaviour: small displacements and linear elastic material."
 
+/** Headings, table headers and fixed row names: the same words in every format. */
+export const LABELS = {
+  analysis: "Linear static analysis",
+  checks: "Quality checks",
+  keyResults: "Key results",
+  reactions: "Reaction forces (N)",
+  reactionColumns: ["Fixture", "Fx", "Fy", "Fz", "Resultant"],
+  sumOfReactions: "Sum of reactions",
+  appliedLoads: "Applied loads",
+  setup: "Setup",
+  setupColumns: ["Item", "Details", "Set up by"],
+  /** "Set up by" for settings nobody changed. */
+  defaultAuthor: "Default",
+  singularities: "Stress singularities",
+  history: "Change history",
+  historyColumns: ["Time", "By", "Change"],
+} as const
+
 export const QUALITY_WORD: { readonly [K in Badge]: string } = {
   green: "Trusted",
   amber: "Trusted with caveats",
   red: "Not trusted",
 }
-
-const sentenceCase = (s: string) => (s === "" ? s : `${s[0]?.toUpperCase()}${s.slice(1)}`)
 
 // ---------------------------------------------------------------------------------------------
 // Checks
@@ -152,6 +172,9 @@ const CHECK_LABEL: { readonly [K in Check["id"]]: string } = {
   singularity: "Singularities",
   convergence: "Convergence",
   solver: "Solver",
+  heatBalance: "Heat balance",
+  modesFound: "Modes found",
+  rigidModes: "Rigid-body modes",
 }
 
 function checkLine(c: Check, s: ResultSummary): string {
@@ -168,10 +191,12 @@ function checkLine(c: Check, s: ResultSummary): string {
       return v === undefined || v < 0.01
         ? "Elements well shaped"
         : `${formatPercent(v)} poorly shaped elements`
-    case "singularity":
-      return s.singularities.length > 0
-        ? `${plural(s.singularities.length, { one: "sharp edge", other: "sharp edges" })} left out`
+    case "singularity": {
+      const n = staticResultsOf(s)?.singularities.length ?? 0
+      return n > 0
+        ? `${plural(n, { one: "sharp edge", other: "sharp edges" })} left out`
         : "None found"
+    }
     case "convergence":
       if (v === undefined)
         return c.status === "pass" ? "Peak stress converged" : "Peak stress did not converge"
@@ -180,13 +205,23 @@ function checkLine(c: Check, s: ResultSummary): string {
         : `Peak is approximate: moved ${formatPercent(v)} on refinement`
     case "solver":
       return c.status === "pass" ? "Finished without warnings" : "Finished with warnings"
+    case "heatBalance":
+      return v === undefined || v < 0.001
+        ? "Heat in balances heat out"
+        : `Heat balances within ${formatPercent(v)}`
+    case "modesFound":
+      return c.status === "pass" ? "Found every mode asked for" : "Found fewer modes than asked for"
+    case "rigidModes":
+      return c.status === "pass" ? "No rigid-body modes" : "Rigid-body modes skipped"
   }
 }
 
 /** The row text; the mesh row also carries the mesh itself, so it is never a line of its own. */
 function checkText(c: Check, s: ResultSummary, line: string): string {
   // Singular spots explain themselves in their own section; other warnings say why here.
-  const short = c.status === "pass" || (c.id === "singularity" && s.singularities.length > 0)
+  const short =
+    c.status === "pass" ||
+    (c.id === "singularity" && (staticResultsOf(s)?.singularities.length ?? 0) > 0)
   const text = short ? line : tidyNumbers(c.message)
   if (c.id !== "mesh" || s.mesh.elements === 0) return text
   const elements = formatCount(s.mesh.elements)
@@ -205,55 +240,7 @@ export const reportCheck = (c: Check, s: ResultSummary): ReportCheck => {
 // ---------------------------------------------------------------------------------------------
 // Results
 
-function keyResults(input: ReportModelInput, s: ResultSummary): readonly ReportKeyResult[] {
-  const { vonMises: vm, displacement: disp, safetyFactor: sf } = s.peaks
-  const yieldStress = input.snapshot.material?.yield ?? null
-  const limit = input.snapshot.settings.maxDisplacement
-  const stress =
-    vm.value === null
-      ? "None: every hot spot is a singularity, so there is no trusted peak."
-      : `${formatNumber(vm.value)} MPa${yieldStress === null ? "" : ` of ${formatNumber(yieldStress)} MPa yield`}, at ${vm.region}.${vm.trusted ? "" : " Approximate: it did not converge on refinement."}`
-  const safety =
-    sf.min === null
-      ? `None: ${yieldStress === null ? "the material has no yield strength" : "there is no trusted stress"}.`
-      : `${formatFactor(sf.min)}${sf.target === null ? ", no target set" : ` against a target of ${formatNumber(sf.target)}`}${sf.at.every((x, i) => x === vm.at[i]) ? ", where the stress peaks" : ""}.`
-  const displacement =
-    disp.value === null
-      ? "None."
-      : `${formatNumber(disp.value, 3)} mm${limit === null ? "" : ` of a ${formatNumber(limit, 3)} mm limit`}, at ${disp.region}.`
-  return [
-    { quantity: "Maximum von Mises stress", line: stress },
-    { quantity: "Minimum factor of safety", line: safety },
-    { quantity: "Maximum displacement", line: displacement },
-  ]
-}
-
-const withMagnitude = (v: Vec3) => [v[0], v[1], v[2], Math.hypot(v[0], v[1], v[2])] as const
-
-function reactions(input: ReportModelInput, s: ResultSummary): ReportReactions {
-  const sum = s.reactions.reduce<Vec3>(
-    (a, r) => [a[0] + r.force[0], a[1] + r.force[1], a[2] + r.force[2]],
-    [0, 0, 0],
-  )
-  const f = formatColumn(
-    [...s.reactions.map((r) => r.force), sum, s.appliedTotal].flatMap(withMagnitude),
-  )
-  const cells = (v: Vec3): ForceCells => {
-    const [x, y, z, m] = withMagnitude(v)
-    return [f(x), f(y), f(z), f(m)]
-  }
-  // A fixture reads as the tree calls it ("Fixed-1"), else as the summary names it.
-  const name = (r: ResultSummary["reactions"][number]) =>
-    input.snapshot.supports.find((x) => x.id === r.itemId)?.name ?? r.name
-  return {
-    rows: s.reactions.map((r) => ({ name: name(r), cells: cells(r.force) })),
-    sum: cells(sum),
-    applied: cells(s.appliedTotal),
-  }
-}
-
 function results(input: ReportModelInput, s: ResultSummary): ReportResults {
-  const refused = s.status === "refused"
   return {
     verdict: {
       headline: splitHeadline(s.verdict.outcome, s.verdict.headline),
@@ -263,19 +250,19 @@ function results(input: ReportModelInput, s: ResultSummary): ReportResults {
       notes: s.verdict.notes.map(tidyNumbers),
     },
     checks: s.quality.checks.map((c) => reportCheck(c, s)),
-    keyResults: refused ? "refused" : keyResults(input, s),
-    reactions: refused ? null : reactions(input, s),
-    singularities: refused
-      ? null
-      : s.singularities.map((x) => ({
-          place: sentenceCase(x.region),
-          text: `stress grew ${formatGrowth(x.growthPct)} on refinement, so it is left out of the peak stress and safety factor. ${tidyNumbers(x.why)} ${tidyNumbers(x.advice)}`,
-        })),
+    // The type's own numbers: one entry per analysis type (analysis-sections.ts).
+    ...matchSummary(s, REPORT_SECTIONS)(input),
   }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Setup
+
+/**
+ * A file hash is printed only when it is one: 64 hex digits. The in-browser demo and fixtures name
+ * their parts with stand-ins ("mock-4-0"), which mean nothing to a reader.
+ */
+export const isSha256 = (h: string): boolean => /^[0-9a-f]{64}$/i.test(h)
 
 const gpaOrMpa = (mpa: number) =>
   mpa >= 1000 ? `${formatNumber(mpa / 1000)} GPa` : `${formatNumber(mpa)} MPa`
@@ -295,7 +282,9 @@ function setup(input: ReportModelInput): ReportSetupRow[] {
   const s = input.snapshot
   const m = s.material
   const mesh = input.summary?.mesh
-  const row = (r: Omit<ReportSetupRow, "facts" | "note" | "hash" | "suppressed"> & Partial<ReportSetupRow>) => ({
+  const row = (
+    r: Omit<ReportSetupRow, "facts" | "note" | "hash" | "suppressed"> & Partial<ReportSetupRow>,
+  ) => ({
     facts: [],
     note: null,
     hash: null,
@@ -307,11 +296,17 @@ function setup(input: ReportModelInput): ReportSetupRow[] {
       key: "geometry",
       item: "Geometry: STEP file",
       details: s.geometry?.file ?? "None",
-      hash: s.geometry === null ? null : `sha256 ${s.geometry.sha256}`,
+      hash:
+        s.geometry !== null && isSha256(s.geometry.sha256) ? `sha256 ${s.geometry.sha256}` : null,
       by: s.geometry?.createdBy ?? null,
     }),
     m === null
-      ? row({ key: "material", item: "Material: linear elastic, isotropic", details: "None", by: null })
+      ? row({
+          key: "material",
+          item: "Material: linear elastic, isotropic",
+          details: "None",
+          by: null,
+        })
       : row({
           key: "material",
           item: "Material: linear elastic, isotropic",
@@ -365,16 +360,9 @@ function setup(input: ReportModelInput): ReportSetupRow[] {
 
 export const HISTORY_LIMIT = 10
 
-/** "2026-12-02 14:10" for the first change of a day, then "14:13": the date is not repeated. */
-const time = (iso: string, previous: string | undefined) => {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const stamp = d.toISOString().slice(0, 16).replace("T", " ")
-  const day = stamp.slice(0, 10)
-  return previous !== undefined && new Date(previous).toISOString().startsWith(day)
-    ? stamp.slice(11)
-    : stamp
-}
+/** The full date for the first change of a day, then the time alone: the date is not repeated. */
+const time = (iso: string, previous: string | undefined) =>
+  previous !== undefined && isSameDay(previous, iso) ? formatClockTime(iso) : formatDateTime(iso)
 
 const sameAuthor = (a: Author | undefined, b: Author) => a?.kind === b.kind && a.name === b.name
 
@@ -388,7 +376,8 @@ function history(input: ReportModelInput): ReportDocument["history"] {
       author: sameAuthor(shown[i - 1]?.author, h.author) ? null : h.author,
       text: h.text,
     })),
-    earlier: hidden > 0 ? `The ${formatCount(hidden)} earlier changes are in the study file.` : null,
+    earlier:
+      hidden > 0 ? `The ${formatCount(hidden)} earlier changes are in the study file.` : null,
   }
 }
 
@@ -434,8 +423,12 @@ export function reportModel(input: ReportModelInput): ReportDocument {
     header: {
       title: s.studyName,
       part: s.partName,
-      sub: [s.partName, s.geometry?.file, s.material?.name].filter(Boolean).join(" · "),
+      // Each name once: a part whose file has no extension is named by its file.
+      sub: [...new Set([s.partName, s.geometry?.file, s.material?.name].filter(Boolean))].join(
+        " · ",
+      ),
       generatedAt: input.generatedAt,
+      generated: formatDateTime(input.generatedAt),
     },
     results: input.summary === null ? null : results(input, input.summary),
     setup: setup(input),
@@ -444,3 +437,20 @@ export function reportModel(input: ReportModelInput): ReportDocument {
     footer: s.file,
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Text every format prints the same way
+
+/** The headline as one sentence: its verb (styled apart in rich formats) and the rest. */
+export const headlineText = (h: HeadlineParts): string => `${h.word ?? ""}${h.rest}`
+
+/** "Holds within limits. Trusted with caveats.": the detail closed by the quality word. */
+export const verdictDetail = (v: ReportVerdict): string => `${v.detail} ${v.quality}.`
+
+/** A setup row's details column as one line: lead, facts, note, hash. */
+export const setupDetails = (r: ReportSetupRow): string =>
+  [r.details, r.facts.join(" · "), r.note, r.hash].filter((s) => s !== null && s !== "").join(" ")
+
+/** The closing fingerprint, left and right. */
+export const footerParts = (f: NonNullable<ReportDocument["footer"]>): readonly [string, string] =>
+  [`Loadpath ${f.loadpathVersion}`, `Study file sha256 ${f.studyFileSha256}`] as const

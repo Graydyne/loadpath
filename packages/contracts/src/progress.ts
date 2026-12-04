@@ -1,0 +1,64 @@
+import { Schema } from "effect"
+
+/*
+ * A job's progress has one meaning everywhere: the stage, how far into that stage (a fraction),
+ * and how far through the whole job (a fraction), made by one function, `progressOf`. Producers
+ * (the solver pipeline, the demo solver) report only a stage and the fraction within it; a sweep
+ * places each variant's progress inside the whole sweep. Every surface shows `overall`.
+ */
+
+export const RUN_STAGES = ["meshing", "solving", "checking-singularities", "post"] as const
+export type RunStage = (typeof RUN_STAGES)[number]
+
+/** A fraction from 0 to 1. Decoded at the edge; made inside only by `progressOf`. */
+export const FractionSchema = Schema.Finite.check(
+  Schema.isBetween({ minimum: 0, maximum: 1 }),
+).pipe(Schema.brand("Fraction"))
+export type Fraction = typeof FractionSchema.Type
+
+export const ProgressSchema = Schema.Struct({
+  stage: Schema.Literals(RUN_STAGES),
+  /** How far into `stage`: 0 when it starts, 1 when it ends. */
+  withinStage: FractionSchema,
+  /** How far through the whole job (for a sweep, the whole sweep). Never goes back within a job. */
+  overall: FractionSchema,
+}).annotate({ identifier: "Progress" })
+export type Progress = typeof ProgressSchema.Type
+
+/** The share of a run each stage takes, in order; the shares add up to 1. */
+export const STAGE_SHARE: Readonly<Record<RunStage, number>> = {
+  meshing: 0.3,
+  solving: 0.38,
+  "checking-singularities": 0.24,
+  post: 0.08,
+}
+
+/** Rounded to a millionth, so the shares' float sums end at exactly 1. */
+const clamp = (x: number): Fraction =>
+  FractionSchema.make(Math.min(1, Math.max(0, Math.round(x * 1e6) / 1e6)))
+
+const stageStart = (stage: RunStage): number => {
+  let start = 0
+  for (const s of RUN_STAGES) {
+    if (s === stage) return start
+    start += STAGE_SHARE[s]
+  }
+  return start
+}
+
+/** Which part of a larger job a run is: variant `index` (from 0) of `of`, for a sweep. */
+export interface PartOf {
+  readonly index: number
+  readonly of: number
+}
+
+/** The one producer of progress: a stage and the fraction within it, placed in its job. */
+export const progressOf = (stage: RunStage, withinStage: number, part?: PartOf): Progress => {
+  const within = clamp(withinStage)
+  const run = stageStart(stage) + STAGE_SHARE[stage] * within
+  const overall = part === undefined ? run : (part.index + run) / Math.max(1, part.of)
+  return { stage, withinStage: within, overall: clamp(overall) }
+}
+
+/** Progress as a whole percentage, for text: "42%". */
+export const percentOf = (progress: Progress): number => Math.round(progress.overall * 100)

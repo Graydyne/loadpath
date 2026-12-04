@@ -1,12 +1,15 @@
-import type {
-  BodyId,
-  EdgeId,
-  EdgeInfo,
-  FaceId,
-  FaceInfo,
-  GeometryIndex,
-  Vec3,
+import {
+  type BodyId,
+  type EdgeId,
+  type EdgeInfo,
+  type FaceId,
+  type FaceInfo,
+  type GeometryIndex,
+  GeometryIndexSchema,
+  type Vec3,
 } from "@loadpath/contracts"
+import { Schema } from "effect"
+import stepIndex from "./l-bracket.index.json"
 
 const faceId = (s: string) => s as FaceId
 const edgeId = (s: string) => s as EdgeId
@@ -22,58 +25,130 @@ export interface BracketTessellation {
   readonly triangleFace: Uint32Array
 }
 
+/** A hole's axis position on its wall and its diameter, mm. */
+export interface UprightHole {
+  readonly x: number
+  readonly z: number
+  readonly d: number
+}
+export interface BaseHole {
+  readonly x: number
+  readonly y: number
+  readonly d: number
+}
+
 /**
- * Procedural L-bracket: a vertical flange (bolted to a wall through two mount holes) and a
- * horizontal tab with a load hole. Z is up, the flange's outer face is x = 0.
+ * The sample L-bracket of examples/l-bracket.step: an upright wall in the XZ plane (y from 0 to t)
+ * with one hole through it, and a base plate in the XY plane (z from 0 to t) with two. Z is up.
  *
  * Every face is meshed as structured patches (O-grid tiles around holes) so the result
  * surface looks like a real FE mesh and face ids stay stable when parameters change.
  */
 export interface BracketParams {
-  /** Wall thickness of flange and tab, mm. */
+  /** Wall thickness of upright and base, mm. */
   readonly t: number
   /** Inside-corner fillet radius, mm (0 = sharp corner). */
   readonly r: number
+  /** Width along X, mm. */
   readonly W: number
+  /** Height of the upright along Z, mm. */
   readonly H: number
+  /** Depth of the base along Y, mm. */
   readonly L: number
-  readonly mountD: number
-  readonly mountZ: number
-  readonly mountY: readonly [number, number]
-  readonly loadD: number
-  readonly loadX: number
-  readonly loadY: number
+  readonly uprightHole: UprightHole
+  /** In order of x, as the file numbers them. */
+  readonly baseHoles: readonly [BaseHole, BaseHole]
 }
 
-export const DEFAULT_BRACKET: BracketParams = {
-  t: 4,
-  r: 0,
-  W: 50,
-  H: 60,
-  L: 70,
-  mountD: 8,
-  mountZ: 34,
-  mountY: [13, 37],
-  loadD: 10,
-  loadX: 55,
-  loadY: 25,
+/** The example file's own face data, as its import indexes it (test/demo-bracket.test.ts). */
+export const STEP_INDEX: GeometryIndex = Schema.decodeUnknownSync(GeometryIndexSchema)(stepIndex)
+
+/** The bracket's dimensions as the file has them: its box, wall thickness and holes. */
+function paramsOf(index: GeometryIndex): BracketParams {
+  const box = index.bodies[0]?.bbox
+  const cylinders = index.faces.flatMap((f) => (f.kind === "cylinder" ? [f] : []))
+  const upright = cylinders.find((c) => c.axis.direction[1] !== 0)
+  const base = cylinders
+    .filter((c) => c.axis.direction[2] !== 0)
+    .toSorted((a, b) => a.axis.origin[0] - b.axis.origin[0])
+  const top = index.faces.find(
+    (f) => f.kind === "plane" && f.normal[2] === 1 && f.centroid[2] === box?.max[2],
+  )
+  const [b0, b1] = base
+  if (
+    box === undefined ||
+    upright === undefined ||
+    b0 === undefined ||
+    b1 === undefined ||
+    top === undefined
+  )
+    throw new Error("The example file is not the L-bracket the demo meshes.")
+  const baseHole = (c: typeof b0): BaseHole => ({
+    x: c.axis.origin[0],
+    y: c.axis.origin[1],
+    d: 2 * c.radius,
+  })
+  return {
+    t: top.bbox.max[1] - top.bbox.min[1],
+    r: 0,
+    W: box.max[0],
+    L: box.max[1],
+    H: box.max[2],
+    uprightHole: { x: upright.axis.origin[0], z: upright.axis.origin[2], d: 2 * upright.radius },
+    baseHoles: [baseHole(b0), baseHole(b1)],
+  }
 }
 
-/** Stable face ids. f12 exists only when the corner is filleted. */
+export const DEFAULT_BRACKET: BracketParams = paramsOf(STEP_INDEX)
+
+/** Whether these are the example file's dimensions, so its own face data describes the part. */
+const isStepPart = (p: BracketParams) => JSON.stringify(p) === JSON.stringify(DEFAULT_BRACKET)
+
+/** Face ids as the example file numbers them. f12 exists only when the corner is filleted. */
 export const FACE = {
-  flangeOuter: faceId("f1"),
-  flangeInner: faceId("f2"),
-  flangeTop: faceId("f3"),
-  tabTop: faceId("f4"),
-  tabBottom: faceId("f5"),
-  tabEnd: faceId("f6"),
-  sideMinusY: faceId("f7"),
-  sidePlusY: faceId("f8"),
-  mount1: faceId("f9"),
-  mount2: faceId("f10"),
-  loadHole: faceId("f11"),
+  sideMinusX: faceId("f1"),
+  uprightBack: faceId("f2"),
+  baseBottom: faceId("f3"),
+  baseEnd: faceId("f4"),
+  baseTop: faceId("f5"),
+  uprightFront: faceId("f6"),
+  uprightTop: faceId("f7"),
+  sidePlusX: faceId("f8"),
+  uprightHole: faceId("f9"),
+  baseHole1: faceId("f10"),
+  baseHole2: faceId("f11"),
   fillet: faceId("f12"),
 } as const
+
+/** A hole of the bracket in world coordinates: its wall, its name, its mid-wall centre and axis. */
+export interface BracketHole {
+  readonly face: FaceId
+  /** As the study names holes: hole1..n by position x, then y, then z. */
+  readonly name: string
+  readonly center: Vec3
+  /** 1 for the upright's hole (along Y), 2 for the base's (along Z). */
+  readonly axis: 1 | 2
+  readonly d: number
+}
+
+export function bracketHoles(p: BracketParams): readonly BracketHole[] {
+  const [h1, h2] = p.baseHoles
+  const holes = [
+    {
+      face: FACE.uprightHole,
+      center: [p.uprightHole.x, p.t / 2, p.uprightHole.z] as Vec3,
+      axis: 1 as const,
+      d: p.uprightHole.d,
+    },
+    { face: FACE.baseHole1, center: [h1.x, h1.y, p.t / 2] as Vec3, axis: 2 as const, d: h1.d },
+    { face: FACE.baseHole2, center: [h2.x, h2.y, p.t / 2] as Vec3, axis: 2 as const, d: h2.d },
+  ]
+  return holes
+    .toSorted(
+      (a, b) => a.center[0] - b.center[0] || a.center[1] - b.center[1] || a.center[2] - b.center[2],
+    )
+    .map((h, i) => ({ ...h, name: `hole${i + 1}` }))
+}
 
 export interface BracketModel {
   readonly params: BracketParams
@@ -81,7 +156,7 @@ export interface BracketModel {
   readonly index: GeometryIndex
   /** mm³ */
   readonly volume: number
-  /** Plain-language name per face, for verdicts ("the tab", "the inside corner"). */
+  /** Plain-language name per face, for verdicts ("the base", "the inside corner"). */
   readonly describe: (f: FaceId) => string
 }
 
@@ -329,7 +404,17 @@ const prof = (x: number, z: number, y: number) => [x, y, z]
 /** One decimal, for face fingerprints. */
 const round = (x: number) => Math.round(x * 10) / 10
 
+/** The demo's part: the example file's face data when these are its dimensions, else the mesh's. */
 export function buildBracket(params: BracketParams, h: number): BracketModel {
+  const meshed = meshBracket(params, h)
+  return isStepPart(params) ? { ...meshed, index: STEP_INDEX } : meshed
+}
+
+/** Local frame of the build: x along the base's depth (world Y), y across (world X), z up. */
+const swapXY = (p: Vec3): V3 => [p[1], p[0], p[2]]
+
+/** The bracket meshed procedurally, with face data measured from its own mesh. */
+export function meshBracket(params: BracketParams, h: number): BracketModel {
   const { t, r, W, H, L } = params
   const m = new MeshBuilder(h)
   const faceIds: FaceId[] = []
@@ -338,36 +423,40 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
     faceIds.push(id)
   }
 
+  // Built in the local frame (the upright is the wall at x = 0..t, the base runs along +x), then
+  // swapped into the file's frame below.
   const X: Vec3 = [1, 0, 0]
   const Y: Vec3 = [0, 1, 0]
   const Z: Vec3 = [0, 0, 1]
-  const mountA = params.mountD * 1.2
-  const loadA = params.loadD * 1.2
-  const mountTiles: HoleTile[] = params.mountY.map((y) => ({
-    cu: y,
-    cv: params.mountZ,
-    a: mountA,
-    R: params.mountD / 2,
-  }))
-  const loadTile: HoleTile = { cu: params.loadX, cv: params.loadY, a: loadA, R: params.loadD / 2 }
+  const up = params.uprightHole
+  const [b1, b2] = params.baseHoles
+  // Each hole's O-grid tile stays inside its face, also when a fillet shortens the face.
+  const uprightA = Math.min(up.d * 1.2, up.x, W - up.x, up.z - (t + r), H - up.z)
+  const baseA = Math.min(
+    ...[b1, b2].flatMap((b) => [b.d * 1.2, b.y - (t + r), L - b.y, b.x, W - b.x]),
+    Math.abs(b2.x - b1.x) / 2,
+  )
+  const uprightTile: HoleTile = { cu: up.x, cv: up.z, a: uprightA, R: up.d / 2 }
+  const baseTiles: HoleTile[] = [b1, b2].map((b) => ({ cu: b.y, cv: b.x, a: baseA, R: b.d / 2 }))
 
-  begin(FACE.flangeOuter)
-  planarFace(m, { origin: [0, 0, 0], u: Y, v: Z, n: [-1, 0, 0] }, 0, W, 0, H, mountTiles)
-  begin(FACE.flangeInner)
-  planarFace(m, { origin: [t, 0, 0], u: Y, v: Z, n: X }, 0, W, t + r, H, mountTiles)
-  begin(FACE.flangeTop)
+  begin(FACE.uprightBack)
+  planarFace(m, { origin: [0, 0, 0], u: Y, v: Z, n: [-1, 0, 0] }, 0, W, 0, H, [uprightTile])
+  begin(FACE.uprightFront)
+  planarFace(m, { origin: [t, 0, 0], u: Y, v: Z, n: X }, 0, W, t + r, H, [uprightTile])
+  begin(FACE.uprightTop)
   planarFace(m, { origin: [0, 0, H], u: X, v: Y, n: Z }, 0, t, 0, W, [])
-  begin(FACE.tabTop)
-  planarFace(m, { origin: [0, 0, t], u: X, v: Y, n: Z }, t + r, L, 0, W, [loadTile])
-  begin(FACE.tabBottom)
-  planarFace(m, { origin: [0, 0, 0], u: X, v: Y, n: [0, 0, -1] }, 0, L, 0, W, [loadTile])
-  begin(FACE.tabEnd)
+  begin(FACE.baseTop)
+  planarFace(m, { origin: [0, 0, t], u: X, v: Y, n: Z }, t + r, L, 0, W, baseTiles)
+  begin(FACE.baseBottom)
+  planarFace(m, { origin: [0, 0, 0], u: X, v: Y, n: [0, 0, -1] }, 0, L, 0, W, baseTiles)
+  begin(FACE.baseEnd)
   planarFace(m, { origin: [L, 0, 0], u: Y, v: Z, n: X }, 0, W, 0, t, [])
 
-  for (const [id, y, ny] of [
-    [FACE.sideMinusY, 0, -1],
-    [FACE.sidePlusY, W, 1],
-  ] as const) {
+  const sides = [
+    [FACE.sideMinusX, 0, -1],
+    [FACE.sidePlusX, W, 1],
+  ] as const
+  for (const [id, y, ny] of sides) {
     begin(id)
     const f: Frame = { origin: [0, y, 0], u: X, v: Z, n: [0, ny, 0] }
     gridCell(m, f, 0, t, 0, t)
@@ -380,60 +469,62 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
     gridCell(m, f, 0, t, t + r, H)
   }
 
-  const mountAngles = tileAngles(m, mountTiles[0] ?? loadTile).angles
-  const loadAngles = tileAngles(m, loadTile).angles
-  begin(FACE.mount1)
-  holeWall(m, [0, params.mountY[0], params.mountZ], Y, Z, X, t, params.mountD / 2, mountAngles)
-  begin(FACE.mount2)
-  holeWall(m, [0, params.mountY[1], params.mountZ], Y, Z, X, t, params.mountD / 2, mountAngles)
-  begin(FACE.loadHole)
-  holeWall(m, [params.loadX, params.loadY, 0], X, Y, Z, t, params.loadD / 2, loadAngles)
+  const uprightAngles = tileAngles(m, uprightTile).angles
+  const baseAngles = tileAngles(m, baseTiles[0] ?? uprightTile).angles
+  begin(FACE.uprightHole)
+  holeWall(m, [0, up.x, up.z], Y, Z, X, t, up.d / 2, uprightAngles)
+  for (const [id, b] of [
+    [FACE.baseHole1, b1],
+    [FACE.baseHole2, b2],
+  ] as const) {
+    begin(id)
+    holeWall(m, [b.y, b.x, 0], X, Y, Z, t, b.d / 2, baseAngles)
+  }
   if (r > 0) {
     begin(FACE.fillet)
     filletFace(m, t, r, W)
   }
 
-  const positions = new Float32Array(m.pos)
-  const normals = new Float32Array(m.nor)
-  const indices = new Uint32Array(m.idx)
+  // Into the file's frame: swap x and y, which mirrors the part, so every triangle turns over.
+  const positions = new Float32Array(m.pos.length)
+  const normals = new Float32Array(m.nor.length)
+  for (let i = 0; i < m.pos.length; i += 3) {
+    positions.set(swapXY([m.pos[i] ?? 0, m.pos[i + 1] ?? 0, m.pos[i + 2] ?? 0]), i)
+    normals.set(swapXY([m.nor[i] ?? 0, m.nor[i + 1] ?? 0, m.nor[i + 2] ?? 0]), i)
+  }
+  const indices = new Uint32Array(m.idx.length)
+  for (let i = 0; i < m.idx.length; i += 3)
+    indices.set([m.idx[i] ?? 0, m.idx[i + 2] ?? 0, m.idx[i + 1] ?? 0], i)
   const triangleFace = new Uint32Array(m.triFace)
 
-  // Feature edges.
+  // Feature edges, in the local frame.
   type EdgeSpec = {
     id: string
     faces: FaceId[]
     pts: number[]
     dihedral: number
     sharpConcave: boolean
-    draw: boolean
   }
   const edges: EdgeSpec[] = []
   const seg = (id: string, a: [number, number], b: [number, number], other: FaceId) => {
-    for (const [side, y] of [
-      [FACE.sideMinusY, 0],
-      [FACE.sidePlusY, W],
-    ] as const) {
+    for (const [side, y] of sides) {
       edges.push({
         id: `${id}${y === 0 ? "a" : "b"}`,
         faces: [side, other],
         pts: [...prof(a[0], a[1], y), ...prof(b[0], b[1], y)],
         dihedral: 90,
         sharpConcave: false,
-        draw: true,
       })
     }
   }
-  seg("e-bottom", [0, 0], [L, 0], FACE.tabBottom)
-  seg("e-end", [L, 0], [L, t], FACE.tabEnd)
-  seg("e-tabtop", [L, t], [t + r, t], FACE.tabTop)
-  seg("e-inner", [t, t + r], [t, H], FACE.flangeInner)
-  seg("e-top", [t, H], [0, H], FACE.flangeTop)
-  seg("e-back", [0, H], [0, 0], FACE.flangeOuter)
+  seg("e-bottom", [0, 0], [L, 0], FACE.baseBottom)
+  seg("e-end", [L, 0], [L, t], FACE.baseEnd)
+  seg("e-basetop", [L, t], [t + r, t], FACE.baseTop)
+  seg("e-front", [t, t + r], [t, H], FACE.uprightFront)
+  seg("e-top", [t, H], [0, H], FACE.uprightTop)
+  seg("e-back", [0, H], [0, 0], FACE.uprightBack)
   if (r > 0) {
-    for (const [side, y] of [
-      [FACE.sideMinusY, 0],
-      [FACE.sidePlusY, W],
-    ] as const) {
+    for (const [side, y] of sides) {
       const pts: number[] = []
       for (let i = 0; i <= 24; i++) {
         const phi = (1.5 - (0.5 * i) / 24) * Math.PI
@@ -445,7 +536,6 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
         pts,
         dihedral: 90,
         sharpConcave: false,
-        draw: true,
       })
     }
   }
@@ -456,74 +546,97 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
     faces: FaceId[],
     dihedral: number,
     sharpConcave: boolean,
-    draw = true,
-  ) => edges.push({ id, faces, pts: [x, 0, z, x, W, z], dihedral, sharpConcave, draw })
-  along("e-heel", 0, 0, [FACE.flangeOuter, FACE.tabBottom], 90, false)
-  along("e-toe", L, 0, [FACE.tabBottom, FACE.tabEnd], 90, false)
-  along("e-lip", L, t, [FACE.tabEnd, FACE.tabTop], 90, false)
-  along("e-crest", t, H, [FACE.flangeInner, FACE.flangeTop], 90, false)
-  along("e-crown", 0, H, [FACE.flangeTop, FACE.flangeOuter], 90, false)
+  ) => edges.push({ id, faces, pts: [x, 0, z, x, W, z], dihedral, sharpConcave })
+  along("e-heel", 0, 0, [FACE.uprightBack, FACE.baseBottom], 90, false)
+  along("e-toe", L, 0, [FACE.baseBottom, FACE.baseEnd], 90, false)
+  along("e-lip", L, t, [FACE.baseEnd, FACE.baseTop], 90, false)
+  along("e-crest", t, H, [FACE.uprightFront, FACE.uprightTop], 90, false)
+  along("e-crown", 0, H, [FACE.uprightTop, FACE.uprightBack], 90, false)
   if (r > 0) {
-    along("e-fillet-tab", t + r, t, [FACE.tabTop, FACE.fillet], 0, false, false)
-    along("e-fillet-flange", t, t + r, [FACE.fillet, FACE.flangeInner], 0, false, false)
+    along("e-fillet-base", t + r, t, [FACE.baseTop, FACE.fillet], 0, false)
+    along("e-fillet-upright", t, t + r, [FACE.fillet, FACE.uprightFront], 0, false)
   } else {
-    along("e-corner", t, t, [FACE.tabTop, FACE.flangeInner], 90, true)
+    along("e-corner", t, t, [FACE.baseTop, FACE.uprightFront], 270, true)
   }
+  /** A hole's rims on both faces it passes between, and the seam down its wall. */
   const holeEdges = (
     id: string,
     hole: FaceId,
     c0: Vec3,
-    c1: Vec3,
+    axis: Vec3,
     u: Vec3,
     v: Vec3,
     R: number,
     f0: FaceId,
     f1: FaceId,
   ) => {
-    edges.push({
-      id: `${id}a`,
-      faces: [f0, hole],
-      pts: circle(c0, u, v, R),
-      dihedral: 90,
-      sharpConcave: false,
-      draw: true,
-    })
-    edges.push({
-      id: `${id}b`,
-      faces: [f1, hole],
-      pts: circle(c1, u, v, R),
-      dihedral: 90,
-      sharpConcave: false,
-      draw: true,
-    })
-  }
-  for (const [i, hole] of [FACE.mount1, FACE.mount2].entries()) {
-    const y = params.mountY[i as 0 | 1]
-    holeEdges(
-      `e-h${i + 1}`,
-      hole,
-      [0, y, params.mountZ],
-      [t, y, params.mountZ],
-      Y,
-      Z,
-      params.mountD / 2,
-      FACE.flangeOuter,
-      FACE.flangeInner,
+    const c1 = add(c0, mul(axis, t))
+    const rim = add(c0, mul(u, R))
+    edges.push(
+      {
+        id: `${id}a`,
+        faces: [f0, hole],
+        pts: circle(c0, u, v, R),
+        dihedral: 90,
+        sharpConcave: false,
+      },
+      {
+        id: `${id}b`,
+        faces: [f1, hole],
+        pts: circle(c1, u, v, R),
+        dihedral: 90,
+        sharpConcave: false,
+      },
+      {
+        id: `${id}s`,
+        faces: [hole],
+        pts: [...rim, ...add(rim, mul(axis, t))],
+        dihedral: 180,
+        sharpConcave: false,
+      },
     )
   }
   holeEdges(
-    "e-h3",
-    FACE.loadHole,
-    [params.loadX, params.loadY, 0],
-    [params.loadX, params.loadY, t],
+    "e-hu",
+    FACE.uprightHole,
+    [0, up.x, up.z],
     X,
     Y,
-    params.loadD / 2,
-    FACE.tabBottom,
-    FACE.tabTop,
+    Z,
+    up.d / 2,
+    FACE.uprightBack,
+    FACE.uprightFront,
   )
+  holeEdges(
+    "e-hb1",
+    FACE.baseHole1,
+    [b1.y, b1.x, 0],
+    Z,
+    X,
+    Y,
+    b1.d / 2,
+    FACE.baseBottom,
+    FACE.baseTop,
+  )
+  holeEdges(
+    "e-hb2",
+    FACE.baseHole2,
+    [b2.y, b2.x, 0],
+    Z,
+    X,
+    Y,
+    b2.d / 2,
+    FACE.baseBottom,
+    FACE.baseTop,
+  )
+  for (const e of edges)
+    for (let i = 0; i < e.pts.length; i += 3) {
+      const [a, b] = [e.pts[i] ?? 0, e.pts[i + 1] ?? 0]
+      e.pts[i] = b
+      e.pts[i + 1] = a
+    }
 
-  // Face info from the tessellation.
+  // Face info from the tessellation, in the file's frame.
   const adjacency = new Map<FaceId, Set<FaceId>>()
   for (const e of edges) {
     const [a, b] = e.faces
@@ -533,6 +646,7 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
     adjacency.get(a)?.add(b)
     adjacency.get(b)?.add(a)
   }
+  const holes = new Map(bracketHoles(params).map((hole) => [hole.face, hole]))
   const faces: FaceInfo[] = faceIds.map((id, fi) => {
     let area = 0
     const c: V3 = [0, 0, 0]
@@ -561,8 +675,6 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
         }
     }
     const centroid: V3 = area > 0 ? [c[0] / area, c[1] / area, c[2] / area] : [0, 0, 0]
-    const isHole = id === FACE.mount1 || id === FACE.mount2 || id === FACE.loadHole
-    const isFillet = id === FACE.fillet
     const nl = Math.hypot(nrm[0], nrm[1], nrm[2]) || 1
     const base = {
       id,
@@ -571,34 +683,31 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
       bbox: { min, max },
       adjacent: [...(adjacency.get(id) ?? [])],
     }
-    if (isHole) {
-      const R = id === FACE.loadHole ? params.loadD / 2 : params.mountD / 2
-      const direction: Vec3 = id === FACE.loadHole ? Z : X
-      const origin: Vec3 =
-        id === FACE.loadHole
-          ? [params.loadX, params.loadY, 0]
-          : [0, id === FACE.mount1 ? params.mountY[0] : params.mountY[1], params.mountZ]
+    const hole = holes.get(id)
+    if (hole !== undefined) {
+      const direction: Vec3 = hole.axis === 1 ? [0, 1, 0] : [0, 0, 1]
       return {
         ...base,
         kind: "cylinder",
-        axis: { origin, direction },
-        radius: R,
+        axis: { origin: hole.center, direction },
+        radius: hole.d / 2,
         concave: true,
-        fingerprint: `cylinder:${round(area)}:${round(R)}:${centroid.map(round).join(",")}`,
+        fingerprint: `cylinder:${round(area)}:${round(hole.d / 2)}:${centroid.map(round).join(",")}`,
       }
     }
-    if (isFillet) {
+    if (id === FACE.fillet) {
       return {
         ...base,
         kind: "cylinder",
-        axis: { origin: [t + r, 0, t + r], direction: Y },
+        axis: { origin: [0, t + r, t + r], direction: [1, 0, 0] },
         radius: r,
         concave: true,
         fingerprint: `cylinder:${round(area)}:${round(r)}:${centroid.map(round).join(",")}`,
       }
     }
-    const normal: Vec3 = [nrm[0] / nl, nrm[1] / nl, nrm[2] / nl].map(
-      (x) => Math.round(x * 1e6) / 1e6,
+    // + 0 turns a rounded -0 into 0.
+    const normal = [nrm[0] / nl, nrm[1] / nl, nrm[2] / nl].map(
+      (x) => Math.round(x * 1e6) / 1e6 + 0,
     ) as unknown as Vec3
     return {
       ...base,
@@ -628,21 +737,19 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
   const holeVol = (D: number) => Math.PI * (D / 2) ** 2 * t
   const filletVol = r > 0 ? r * r * (1 - Math.PI / 4) * W : 0
   const volume =
-    (L * t + (H - t) * t) * W - 2 * holeVol(params.mountD) - holeVol(params.loadD) + filletVol
+    (L * t + (H - t) * t) * W - holeVol(up.d) - holeVol(b1.d) - holeVol(b2.d) + filletVol
 
   const words: Record<string, string> = {
-    [FACE.flangeOuter]: "the back of the flange",
-    [FACE.flangeInner]: "the front of the flange",
-    [FACE.flangeTop]: "the top of the flange",
-    [FACE.tabTop]: "the top of the tab",
-    [FACE.tabBottom]: "the underside of the tab",
-    [FACE.tabEnd]: "the end of the tab",
-    [FACE.sideMinusY]: "the −Y side",
-    [FACE.sidePlusY]: "the +Y side",
-    [FACE.mount1]: "hole1",
-    [FACE.mount2]: "hole2",
-    [FACE.loadHole]: "hole3",
+    [FACE.sideMinusX]: "the −X side",
+    [FACE.sidePlusX]: "the +X side",
+    [FACE.uprightBack]: "the back of the upright",
+    [FACE.uprightFront]: "the front of the upright",
+    [FACE.uprightTop]: "the top of the upright",
+    [FACE.baseTop]: "the top of the base",
+    [FACE.baseBottom]: "the underside of the base",
+    [FACE.baseEnd]: "the end of the base",
     [FACE.fillet]: "the inside fillet",
+    ...Object.fromEntries([...holes.values()].map((hole) => [hole.face, hole.name])),
   }
 
   return {
@@ -659,7 +766,7 @@ export function buildBracket(params: BracketParams, h: number): BracketModel {
     index: {
       source: { kind: "step", path: "l-bracket.step", sha256: `mock-${t}-${r}`, units: "mm" },
       bodies: [
-        { id: bodyId("body1"), volume, bbox: { min: [0, 0, 0], max: [L, W, H] }, faces: faceIds },
+        { id: bodyId("b1"), volume, bbox: { min: [0, 0, 0], max: [W, L, H] }, faces: faceIds },
       ],
       faces,
       edges: edgeInfos,

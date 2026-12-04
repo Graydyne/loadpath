@@ -1,7 +1,9 @@
+import { formatDateTime } from "@loadpath/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ReportDocument } from "../src/components/report/ReportPage"
+import { ExportReportMenuView } from "../src/components/report/ExportReportMenu"
+import { ReportDocument, ReportToolbar } from "../src/components/report/ReportPage"
 import { commandIdIn } from "../src/gallery/design-rules"
 import { REPORT_STATES, type ReportState } from "../src/gallery/areas/report"
 
@@ -87,7 +89,7 @@ describe("report checks", () => {
 
   it("keeps check marks ink; only a failure is red", () => {
     expect(render("solver-warnings")).not.toMatch(/text-pass|text-green|text-warn/)
-    expect(render("not-trusted")).toMatch(/text-fail[^"]*" aria-label="Fail"/)
+    expect(render("not-trusted")).toMatch(/text-fail[^"]*"[^>]*aria-label="Fail"/)
   })
 
   it("names solver warnings in a normal row, not grey subtext", () => {
@@ -104,7 +106,7 @@ describe("report key results", () => {
       "Minimum factor of safety 1.36 against a target of 2, where the stress peaks.",
     )
     expect(t).toContain(
-      "Maximum displacement 0.741 mm of a 0.5 mm limit, at the top of the upright.",
+      "Maximum displacement 0.74 mm of a 0.5 mm limit, at the top of the upright.",
     )
     expect(t).not.toMatch(/Below target|Over limit|Within limit/)
   })
@@ -144,5 +146,86 @@ describe("report tables", () => {
       /<table[^>]*>(?:(?!<\/table>)[\s\S])*Imported l-bracket[\s\S]*?<\/table>/.exec(out)?.[0] ?? ""
     const labels = [...table.matchAll(/aria-label="Set up by ([^"]+)"/g)].map((m) => m[1])
     expect(labels).toEqual(["Maya Chen", "Claude (agent)", "Maya Chen"])
+  })
+})
+
+// Audit #20: the report said "No pass/fail…" twice in its first lines, printed the run time in the
+// machine's zone next to a UTC history, and gave its two equal actions two button styles.
+describe("report says each thing once, in one format", () => {
+  it("says there is no target once", () => {
+    const t = text(verdictOf(render("no-target")))
+    expect(t.match(/no pass\/fail/gi) ?? []).toHaveLength(1)
+  })
+
+  it("dates the run in the history's zone and format: the reader's own clock", () => {
+    const out = render("pass")
+    // Digits, month names and AM/PM vary with the time; the shape must be formatDateTime's.
+    const shape = (t: string) =>
+      t
+        .replace(/\d+/g, "9")
+        .replace(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g, "Mon")
+        .replace(/\b[AP]M\b/g, "AM")
+    const expected = shape(formatDateTime("2026-12-02T15:04:00Z"))
+    const header = text(/<header[\s\S]*?<\/header>/.exec(out)?.[0] ?? "")
+    expect(shape(header)).toContain(`Run ${expected}`)
+    expect(header).not.toContain("UTC")
+    const history = /<table[^>]*aria-label="Change history"[\s\S]*?<\/table>/.exec(out)?.[0] ?? ""
+    const first = /<tr[^>]*><td[^>]*>([^<]+)<\/td>/.exec(history)?.[1] ?? ""
+    expect(shape(first)).toBe(expected)
+  })
+
+  // Dry run 4: the plot was an empty card for 0.7 s, then the page jumped as it drew. Its place
+  // and shape are there from the first paint, before the result has loaded or drawn.
+  it("keeps the plot's place, in the plot's shape, while its result loads", () => {
+    const snap = REPORT_STATES.pass
+    const results = snap.results
+    if (results === null) throw new Error("fixture has no results")
+    const skin = { positions: "p1", indices: "i1", faceIds: "f1", vertices: 3, triangles: 1 }
+    const html = renderToStaticMarkup(
+      createElement(ReportDocument, { snap: { ...snap, results: { ...results, skin } } }),
+    )
+    const figure = /<figure[^>]*aria-label="von Mises stress on the part"[^>]*>/.exec(html)?.[0]
+    expect(figure).toContain('aria-busy="true"')
+    expect(figure).toContain("h-[380px]")
+    // A legend-shaped block and a part-shaped block, not an empty card.
+    expect(html).toContain('data-skeleton="legend"')
+    expect(html).toContain('data-skeleton="part"')
+  })
+
+  // Dry run 3: an agent's report.show swapped the page with no sign of who did it.
+  it("says which agent opened the report", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReportToolbar, {
+        onBack: () => undefined,
+        exportMenu: null,
+        openedBy: { kind: "agent", name: "Claude" },
+      }),
+    )
+    expect(html).toContain("Claude opened the report")
+    const mine = renderToStaticMarkup(
+      createElement(ReportToolbar, { onBack: () => undefined, exportMenu: null, openedBy: null }),
+    )
+    expect(mine).not.toContain("opened the report")
+  })
+
+  it("gives Export and Print the same button style", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReportToolbar, {
+        onBack: () => undefined,
+        exportMenu: createElement(ExportReportMenuView, {
+          state: { phase: "idle" },
+          canExport: true,
+          onExport: () => undefined,
+        }),
+        openedBy: null,
+      }),
+    )
+    // The same variant and size give the same class list.
+    const classOf = (label: string) =>
+      [...html.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].find((m) =>
+        (m[2] ?? "").includes(label),
+      )?.[1]
+    expect(classOf("Export report")).toBeDefined()
+    expect(classOf("Export report")).toBe(classOf("Print report"))
   })
 })

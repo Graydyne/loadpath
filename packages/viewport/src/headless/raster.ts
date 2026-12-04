@@ -87,7 +87,7 @@ export function rasterSurface(
   hx /= hl
   hy /= hl
   hz /= hl
-  const { indices, faceNormals: fnA, vertexNormals: vnA } = mesh
+  const { indices, faceNormals: fnA, cornerNormals: cnA } = mesh
   const tA = s.t
   const lut = s.lut
   const lutMax = lut.length / 4 - 1
@@ -125,10 +125,9 @@ export function rasterSurface(
     const fz = fnA[tri * 3 + 2] ?? 0
     const flip = fx * T[0] + fy * T[1] + fz * T[2] < 0 ? -1 : 1
     for (let k = 0; k < 3; k++) {
-      const v = k === 0 ? ia : k === 1 ? ib : ic
-      let nx = vnA[v * 3] ?? 0
-      let ny = vnA[v * 3 + 1] ?? 0
-      let nz = vnA[v * 3 + 2] ?? 0
+      let nx = cnA[tri * 9 + k * 3] ?? 0
+      let ny = cnA[tri * 9 + k * 3 + 1] ?? 0
+      let nz = cnA[tri * 9 + k * 3 + 2] ?? 0
       const agree = nx * fx + ny * fy + nz * fz
       if (agree < CREASE_COS && agree > -CREASE_COS) {
         nx = fx

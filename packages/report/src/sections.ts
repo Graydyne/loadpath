@@ -1,11 +1,13 @@
 import { markSvg } from "@loadpath/brand"
 import type { Author } from "@loadpath/contracts"
-import { formatDate } from "./format"
 import { base64, Html, html, raw } from "./html"
 import { AGENT_ICON, HUMAN_ICON, STATUS_MARK } from "./icons"
 import {
   DISCLAIMER,
+  LABELS,
   NO_SINGULARITIES,
+  footerParts,
+  verdictDetail,
   REFUSED_RESULTS,
   type ForceCells,
   type ReportDocument,
@@ -24,7 +26,7 @@ import {
 
 export const authorCell = (a: Author | null): Html =>
   a === null
-    ? html`<span class="muted">Default</span>`
+    ? html`<span class="muted">${LABELS.defaultAuthor}</span>`
     : html`<span class="author ${a.kind}"
         >${a.kind === "agent" ? AGENT_ICON : HUMAN_ICON}${a.name}</span
       >`
@@ -44,8 +46,8 @@ export function header(h: ReportDocument["header"]): Html {
       <p class="sub">${h.sub}</p>
     </div>
     <div class="meta">
-      <div>${formatDate(h.generatedAt)}</div>
-      <div>Linear static analysis</div>
+      <div>${h.generated}</div>
+      <div>${LABELS.analysis}</div>
     </div>
     ${LOGO}
   </header>`
@@ -61,7 +63,7 @@ const MARK: Record<ReportResults["checks"][number]["status"], Html> = {
 }
 
 export function verdict(r: ReportResults): Html {
-  const { headline: h, detail, quality, notes } = r.verdict
+  const { headline: h, notes } = r.verdict
   // The server's headline unchanged; only its verb is styled, bold, and red when it fails.
   const verb =
     h.word === null
@@ -71,7 +73,7 @@ export function verdict(r: ReportResults): Html {
         : html`<strong>${h.word}</strong>`
   return html`<section class="verdict" id="verdict" aria-label="Verdict">
     <p class="headline" aria-label="Headline">${verb}${h.rest}</p>
-    <p class="detail" aria-label="Verdict detail">${detail} ${quality}.</p>
+    <p class="detail" aria-label="Verdict detail">${verdictDetail(r.verdict)}</p>
     ${
       notes.length > 0
         ? html`<ul class="notes">
@@ -79,7 +81,7 @@ export function verdict(r: ReportResults): Html {
           </ul>`
         : null
     }
-    <h2>Quality checks</h2>
+    <h2>${LABELS.checks}</h2>
     <ul class="checks rows" aria-label="Quality checks">
       ${r.checks.map(
         (c) =>
@@ -99,27 +101,23 @@ const cells = (v: ForceCells) => v.map((x) => html`<td class="n">${x}</td>`)
 export function keyResults(r: ReportResults): Html {
   if (r.keyResults === "refused" || r.reactions === null) {
     return html`<section id="results">
-      <h2>Key results</h2>
+      <h2>${LABELS.keyResults}</h2>
       <p>${REFUSED_RESULTS}</p>
     </section>`
   }
   const t = r.reactions
   return html`<section id="results">
-    <h2>Key results</h2>
+    <h2>${LABELS.keyResults}</h2>
     <ul class="rows results" aria-label="Key results">
       ${r.keyResults.map(
         (k) => html`<li><span class="label">${k.quantity}</span><span>${k.line}</span></li>`,
       )}
     </ul>
-    <h3>Reaction forces (N)</h3>
+    <h3>${LABELS.reactions}</h3>
     <table class="reactions" aria-label="Reaction forces">
       <thead>
         <tr>
-          <th>Fixture</th>
-          <th class="n">Fx</th>
-          <th class="n">Fy</th>
-          <th class="n">Fz</th>
-          <th class="n">Resultant</th>
+          ${LABELS.reactionColumns.map((c, i) => html`<th class="${i > 0 ? "n" : ""}">${c}</th>`)}
         </tr>
       </thead>
       <tbody>
@@ -133,11 +131,11 @@ export function keyResults(r: ReportResults): Html {
       </tbody>
       <tfoot>
         <tr>
-          <td>Sum of reactions</td>
+          <td>${LABELS.sumOfReactions}</td>
           ${cells(t.sum)}
         </tr>
         <tr>
-          <td>Applied loads</td>
+          <td>${LABELS.appliedLoads}</td>
           ${cells(t.applied)}
         </tr>
       </tfoot>
@@ -186,13 +184,11 @@ const setupRow = (r: ReportSetupRow) =>
 
 export function setup(rows: readonly ReportSetupRow[]): Html {
   return html`<section id="setup">
-    <h2>Setup</h2>
+    <h2>${LABELS.setup}</h2>
     <table class="setup" aria-label="Setup">
       <thead>
         <tr>
-          <th>Item</th>
-          <th>Details</th>
-          <th>Set up by</th>
+          ${LABELS.setupColumns.map((c) => html`<th>${c}</th>`)}
         </tr>
       </thead>
       <tbody>
@@ -208,7 +204,7 @@ export function setup(rows: readonly ReportSetupRow[]): Html {
 export function singularities(r: ReportResults): Html {
   if (r.singularities === null) return html``
   return html`<section id="singularities" aria-label="Stress singularities">
-    <h2>Stress singularities</h2>
+    <h2>${LABELS.singularities}</h2>
     ${
       r.singularities.length === 0
         ? html`<p>${NO_SINGULARITIES}</p>`
@@ -225,14 +221,12 @@ export function singularities(r: ReportResults): Html {
 export function history(h: ReportDocument["history"]): Html {
   if (h.rows.length === 0) return html``
   return html`<section id="history">
-    <h2>Change history</h2>
+    <h2>${LABELS.history}</h2>
     ${h.earlier === null ? null : html`<p>${h.earlier}</p>`}
     <table class="history" aria-label="Change history">
       <thead>
         <tr>
-          <th>Time (UTC)</th>
-          <th>By</th>
-          <th>Change</th>
+          ${LABELS.historyColumns.map((c) => html`<th>${c}</th>`)}
         </tr>
       </thead>
       <tbody>
@@ -253,13 +247,13 @@ export function history(h: ReportDocument["history"]): Html {
 // Closing
 
 export function footer(f: ReportDocument["footer"]): Html {
+  const parts = f === null ? null : footerParts(f)
   return html`<p class="disclaimer">${DISCLAIMER}</p>
     ${
-      f === null
+      parts === null
         ? null
         : html`<footer class="doc-foot">
-            <span>Loadpath ${f.loadpathVersion}</span
-            ><span class="hash">Study file sha256 ${f.studyFileSha256}</span>
+            <span>${parts[0]}</span><span class="hash">${parts[1]}</span>
           </footer>`
     }`
 }

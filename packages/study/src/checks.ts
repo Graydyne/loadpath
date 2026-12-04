@@ -3,18 +3,44 @@ import {
   type FaceInfo,
   type ItemId,
   type Problem,
+  type SuggestedFix,
   type Vec3,
+  MATERIAL_IDS,
+  SelectorSchema,
   add,
+  commandText,
+  formatNumber,
   formatPoint,
   formatQuantity,
   formatVector,
   scale,
 } from "@loadpath/contracts"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
+import { analysisProblems, requiresItems } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
 import { type FreeMotion, type HeldFace, freeMotions, heldFaces } from "./kinematics"
-import { type Item, type Study, type Target, allItems, targetFaces } from "./model"
+import { type Item, type Study, type Target, itemsOf, targetFaces } from "./model"
 import { type ShapeError, bearingGeometry, supportGeometry } from "./support-geometry"
+import { suggestTargets } from "./suggest"
+
+/** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
+const advised = (study: Study, kind: "support" | "load"): readonly string[] =>
+  study.geometry.status !== "loaded"
+    ? []
+    : suggestTargets(kind, {
+        features: study.geometry.geometry.features,
+        selections: study.selections.map((s) => ({
+          name: s.name,
+          members: s.target.members.map((m) => ({ faces: m.faces.map((f) => f.id) })),
+        })),
+        supported: active(itemsOf(study, "support")).flatMap((i) =>
+          i.target === null ? [] : targetFaces(i.target),
+        ),
+      })
+
+/** The advisor's targets, carried on the problem they answer. */
+const withAdvice = (targets: readonly string[]) =>
+  targets.length === 0 ? {} : { suggestTargets: [...targets] }
 
 /** Pressures above this are almost certainly a unit slip (no engineering material survives 1 GPa). */
 const MAX_PLAUSIBLE_PRESSURE_MPA = 1000
@@ -26,7 +52,10 @@ const MAX_PLAUSIBLE_ACCELERATION = 100 * 9806.65
 const active = <I extends Item>(items: readonly I[]): readonly I[] =>
   items.filter((i) => !i.suppressed)
 
-const QUERY_FIX = 'Run {"cmd": "geometry.query"} to see current names.'
+const QUERY_FIX = `Run ${commandText({ cmd: "geometry.query" })} to see current names.`
+
+/** A selector as a command takes it. */
+const selectorJson = Schema.encodeSync(SelectorSchema)
 
 const axisName = (v: Vec3): string => {
   const labels = ["X", "Y", "Z"] as const
@@ -93,7 +122,7 @@ const centroidOf = (faces: readonly FaceInfo[]): Vec3 => {
 }
 
 const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] => {
-  const supports = active(study.supports).filter((s) => s.target.status !== "lost")
+  const supports = active(itemsOf(study, "support")).filter((s) => s.target.status !== "lost")
   if (supports.length === 0) return []
   const touched = new Set(supports.flatMap((s) => targetFaces(s.target)))
   const misfit = new Set<FaceId>()
@@ -110,14 +139,21 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
   }
   return components(geometry).flatMap((faces): Problem[] => {
     const label = bodyLabel(faces, geometry)
-    if (!faces.some((face) => touched.has(face.id))) {
+    const [first] = faces
+    if (first !== undefined && !faces.some((face) => touched.has(face.id))) {
+      const command: SuggestedFix = {
+        cmd: "support.add",
+        kind: "fixed",
+        target: { faces: [first.id] },
+      }
       return [
         {
           code: "FreeBody",
           severity: "error",
           message: `${label[0]?.toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
-          fix: `Add a support on one of its faces (e.g. {"cmd": "support.add", "kind": "fixed", "target": {"faces": ["${faces[0]?.id ?? "f1"}"]}}). Loadpath cannot bond separate bodies yet, so each body needs its own support.`,
+          fix: `Add a support on one of its faces (e.g. ${commandText(command)}). Loadpath cannot bond separate bodies yet, so each body needs its own support.`,
           faces: faces.map((f) => f.id),
+          command,
         },
       ]
     }
@@ -145,17 +181,17 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
 }
 
 const shapeProblem = (id: ItemId, target: Target, e: ShapeError): Problem => ({
-  code: e.code,
+  code: e._tag,
   severity: "error",
   message: `${id}: ${e.message}`,
-  fix: `${e.fix} Change it with {"cmd": "item.update", "id": "${id}", "patch": {"target": "..."}}, or remove it. ${QUERY_FIX}`,
+  fix: `${e.fix} Change its target with item.update, or remove it with ${commandText({ cmd: "item.remove", id })}. ${QUERY_FIX}`,
   items: [id],
   faces: targetFaces(target),
 })
 
 /** Supports and bearing loads on faces they do not fit, e.g. after a re-import changed them. */
 const shapeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] => [
-  ...active(study.supports).flatMap((s) =>
+  ...active(itemsOf(study, "support")).flatMap((s) =>
     s.target.status === "lost"
       ? []
       : Result.match(supportGeometry(s.command.kind, s.target, geometry), {
@@ -163,7 +199,7 @@ const shapeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[]
           onFailure: (e) => [shapeProblem(s.id, s.target, e)],
         }),
   ),
-  ...active(study.loads).flatMap((l) =>
+  ...active(itemsOf(study, "load")).flatMap((l) =>
     l.target === null || l.target.status === "lost" || l.command.kind !== "bearing"
       ? []
       : Result.match(bearingGeometry(l.target, geometry), {
@@ -174,52 +210,84 @@ const shapeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[]
 ]
 
 const selectorChecks = (study: Study): readonly Problem[] => {
-  const items = active(allItems(study)).filter(
+  const items = active(study.items).filter(
     (i): i is Item & { target: NonNullable<Item["target"]> } =>
       i.target !== null && i.target.status !== "ok",
   )
   const sets = study.selections.filter((s) => s.target.status !== "ok")
   return [
-    ...items.map((i): Problem => ({
-      code: "SelectorUnresolved",
-      severity: "error",
-      message:
-        i.target.status === "lost"
-          ? `${i.id} lost its faces when the geometry changed; it applies to nothing.`
-          : `${i.id} was re-matched after the geometry changed, but the match is uncertain.`,
-      fix:
-        i.target.status === "lost"
-          ? `Re-target it: {"cmd": "item.update", "id": "${i.id}", "patch": {"target": "..."}}, or remove it. ${QUERY_FIX}`
-          : `Confirm or correct the target with {"cmd": "item.update", "id": "${i.id}", "patch": {"target": ...}} (re-sending the same target confirms it). ${QUERY_FIX}`,
-      items: [i.id],
-      faces: targetFaces(i.target),
-    })),
-    ...sets.map((s): Problem => ({
-      code: "SelectorUnresolved",
-      severity: "warning",
-      message: `Named set "${s.name}" ${s.target.status === "lost" ? "lost its faces" : "was re-matched uncertainly"} after the geometry changed.`,
-      fix: `Redefine it with {"cmd": "selection.name", "name": "${s.name}", "target": ...}, or delete it with {"cmd": "selection.remove", "name": "${s.name}"}. ${QUERY_FIX}`,
-      faces: targetFaces(s.target),
-    })),
+    ...items.map((i): Problem => {
+      const base = { code: "SelectorUnresolved", severity: "error", items: [i.id] } as const
+      if (i.target.status === "lost") {
+        return {
+          ...base,
+          message: `${i.id} lost its faces when the geometry changed; it applies to nothing.`,
+          fix: `Re-target it with item.update, or remove it with ${commandText({ cmd: "item.remove", id: i.id })}. ${QUERY_FIX}`,
+          faces: targetFaces(i.target),
+        }
+      }
+      // Re-sending the same target confirms it.
+      const command: SuggestedFix = {
+        cmd: "item.update",
+        id: i.id,
+        patch: { target: selectorJson(i.target.selector) },
+      }
+      return {
+        ...base,
+        message: `${i.id} was re-matched after the geometry changed, but the match is uncertain.`,
+        fix: `Confirm the target by sending it again, ${commandText(command)}, or correct it with item.update. ${QUERY_FIX}`,
+        faces: targetFaces(i.target),
+        command,
+      }
+    }),
+    ...sets.map((s): Problem => {
+      const remove: SuggestedFix = { cmd: "selection.remove", name: s.name }
+      const confirm: SuggestedFix = {
+        cmd: "selection.name",
+        name: s.name,
+        target: selectorJson(s.target.selector),
+      }
+      return {
+        code: "SelectorUnresolved",
+        severity: "warning",
+        message: `Named set "${s.name}" ${s.target.status === "lost" ? "lost its faces" : "was re-matched uncertainly"} after the geometry changed.`,
+        fix:
+          s.target.status === "lost"
+            ? `Redefine it with selection.name, or delete it with ${commandText(remove)}. ${QUERY_FIX}`
+            : `Confirm it by naming it again, ${commandText(confirm)}, or delete it with ${commandText(remove)}. ${QUERY_FIX}`,
+        faces: targetFaces(s.target),
+        command: s.target.status === "lost" ? remove : confirm,
+      }
+    }),
   ]
 }
+
+/** item.update setting load `id` to a thousandth of `value` (in `unit`, the internal one). */
+const thousandth = (id: ItemId, value: number, unit: "MPa" | "N"): string =>
+  commandText({ cmd: "item.update", id, patch: { value: `${formatNumber(value / 1000)} ${unit}` } })
 
 const areaOf = (faces: readonly FaceId[], geometry: LoadedGeometry): number =>
   faces.reduce((sum, id) => sum + (geometry.faces.get(id)?.area ?? 0), 0)
 
 const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] => {
   const yieldStress = study.material?.properties.yield ?? null
-  return active(study.loads).flatMap((load): Problem[] => {
+  return active(itemsOf(study, "load")).flatMap((load): Problem[] => {
     const c = load.command
     if (c.kind === "gravity") {
+      const command: SuggestedFix = {
+        cmd: "item.update",
+        id: load.id,
+        patch: { value: "9.81 m/s^2" },
+      }
       return c.value.value > MAX_PLAUSIBLE_ACCELERATION
         ? [
             {
               code: "SuspiciousMagnitude",
               severity: "warning",
               message: `${load.id} applies ${c.value.text} of acceleration, more than 100 g; this is probably a unit mistake.`,
-              fix: `Check the unit: standard gravity is "9.81 m/s^2" or "1 g". Change it with {"cmd": "item.update", "id": "${load.id}", "patch": {"value": "9.81 m/s^2"}}.`,
+              fix: `Check the unit: standard gravity is "9.81 m/s^2" or "1 g". Change it with ${commandText(command)}.`,
               items: [load.id],
+              command,
             },
           ]
         : []
@@ -233,7 +301,7 @@ const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Probl
               code: "SuspiciousMagnitude",
               severity: "warning",
               message: `${load.id} applies a pressure of ${c.value.text} (${formatQuantity(c.value.value, "pressure")}), more than any common engineering material can carry; this is probably a unit mistake.`,
-              fix: `Check the unit (kPa vs MPa, psi vs ksi) and fix it with {"cmd": "item.update", "id": "${load.id}", "patch": {"value": "..."}}.`,
+              fix: `Check the unit (kPa vs MPa, psi vs ksi) and fix it with item.update, e.g. ${thousandth(load.id, c.value.value, "MPa")} if kPa was meant.`,
               items: [load.id],
               faces,
             },
@@ -249,7 +317,7 @@ const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Probl
             code: "SuspiciousMagnitude",
             severity: "warning",
             message: `${load.id} puts ${c.value.text} on ${formatQuantity(area, "area")}, an average of ${formatQuantity(stress, "pressure")}: over ${MAX_STRESS_TO_YIELD}× the material's yield of ${formatQuantity(yieldStress, "pressure")}. This is probably a unit mistake.`,
-            fix: `Check the unit (N vs kN, kg vs t) and fix it with {"cmd": "item.update", "id": "${load.id}", "patch": {"value": "..."}}.`,
+            fix: `Check the unit (N vs kN, kg vs t) and fix it with item.update, e.g. ${thousandth(load.id, c.value.value, "N")} if a thousandth was meant.`,
             items: [load.id],
             faces,
           },
@@ -259,8 +327,8 @@ const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Probl
 }
 
 const loadOnSupportChecks = (study: Study): readonly Problem[] => {
-  const held = active(study.supports).filter((s) => s.command.kind !== "sliding")
-  return active(study.loads).flatMap((load): Problem[] => {
+  const held = active(itemsOf(study, "support")).filter((s) => s.command.kind !== "sliding")
+  return active(itemsOf(study, "load")).flatMap((load): Problem[] => {
     if (load.target === null || load.command.kind === "remote") return []
     const loadFaces = targetFaces(load.target)
     return held.flatMap((support): Problem[] => {
@@ -272,7 +340,7 @@ const loadOnSupportChecks = (study: Study): readonly Problem[] => {
               code: "LoadOnSupportedFace",
               severity: "warning",
               message: `${load.id} acts on face${shared.length === 1 ? "" : "s"} ${shared.join(", ")} that ${support.id} holds ${support.command.kind}; that load goes straight into the support and stresses nothing.`,
-              fix: `Move the load or the support to different faces (${QUERY_FIX.replace("Run", "run")}), e.g. {"cmd": "item.update", "id": "${load.id}", "patch": {"target": "..."}}.`,
+              fix: `Move the load or the support to different faces with item.update (${QUERY_FIX.replace("Run", "run")}).`,
               items: [load.id, support.id],
               faces: shared,
             },
@@ -286,19 +354,22 @@ const loadOnSupportChecks = (study: Study): readonly Problem[] => {
  * Problems come in a fixed order: setup completeness first, then geometry-dependent checks.
  */
 export const checkStudy = (study: Study): readonly Problem[] => {
-  const problems: Problem[] = []
-  if (study.geometry.status !== "loaded") {
+  const problems: Problem[] = [...analysisProblems(study.analysis)]
+  if (study.geometry.status === "detached") {
+    const command: SuggestedFix = { cmd: "geometry.import", path: study.geometry.source.path }
     problems.push({
       code: "NoGeometry",
       severity: "error",
-      message:
-        study.geometry.status === "detached"
-          ? `The study's geometry (${study.geometry.source.path}) is not loaded.`
-          : "The study has no geometry.",
-      fix:
-        study.geometry.status === "detached"
-          ? `Re-import it: {"cmd": "geometry.import", "path": "${study.geometry.source.path}"}.`
-          : 'Import a part: {"cmd": "geometry.import", "path": "part.step"}.',
+      message: `The study's geometry (${study.geometry.source.path}) is not loaded.`,
+      fix: `Re-import it: ${commandText(command)}.`,
+      command,
+    })
+  } else if (study.geometry.status === "none") {
+    problems.push({
+      code: "NoGeometry",
+      severity: "error",
+      message: "The study has no geometry.",
+      fix: `Import a part: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
     })
   }
   if (study.material === null) {
@@ -306,35 +377,40 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       code: "NoMaterial",
       severity: "error",
       message: "No material is assigned, so stiffness and strength are unknown.",
-      fix: 'Assign one, e.g. {"cmd": "material.assign", "material": "al-6061-t6"} (library: al-6061-t6, al-7075-t6, steel-1018, steel-a36, stainless-304, ti-6al-4v, abs, pla, petg, nylon-pa12) or custom values.',
+      fix: `Assign one, e.g. ${commandText({ cmd: "material.assign", material: "al-6061-t6" })} (library: ${MATERIAL_IDS.join(", ")}) or custom values.`,
     })
   }
-  if (active(study.supports).length === 0) {
+  if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {
+    const targets = advised(study, "support")
     problems.push({
       code: "NoSupports",
       severity: "error",
       message: "Nothing holds the part, so it would move freely instead of deforming.",
-      fix: 'Add a support where the part is mounted, e.g. {"cmd": "support.add", "kind": "fixed", "target": {"query": {"kind": "hole"}}}.',
+      fix: `Add a support where the part is mounted, e.g. ${commandText({ cmd: "support.add", kind: "fixed", target: targets[0] ?? { query: { kind: "hole" } } })}${targets.length === 0 ? "" : ` (bolt holes are usually fixed; suggested: ${targets.join(", ")})`}.`,
+      ...withAdvice(targets),
     })
   }
-  if (active(study.loads).length === 0) {
+  if (requiresItems(study.analysis, "load") && active(itemsOf(study, "load")).length === 0) {
+    const targets = advised(study, "load")
     problems.push({
       code: "NoLoads",
       severity: "error",
       message: "No loads are applied, so there is nothing to analyse.",
-      fix: 'Add a load, e.g. {"cmd": "load.add", "kind": "force", "target": "face.top", "value": "500 N", "direction": "-Z"}.',
+      fix: `Add a load, e.g. ${commandText({ cmd: "load.add", kind: "force", target: targets[0] ?? "face.top", value: "500 N", direction: "-Z" })}${targets.length === 0 ? "" : ` (a load usually goes on the hole farthest from the supports; suggested: ${targets.join(", ")})`}.`,
+      ...withAdvice(targets),
     })
   }
-  problems.push(...selectorChecks(study))
+  for (const x of selectorChecks(study)) problems.push(x)
   if (study.geometry.status === "loaded") {
     const geometry = study.geometry.geometry
-    problems.push(
-      ...shapeChecks(study, geometry),
-      ...supportChecks(study, geometry),
-      ...magnitudeChecks(study, geometry),
-    )
+    for (const checks of [
+      shapeChecks(study, geometry),
+      supportChecks(study, geometry),
+      magnitudeChecks(study, geometry),
+    ])
+      for (const x of checks) problems.push(x)
   }
-  problems.push(...loadOnSupportChecks(study))
+  for (const x of loadOnSupportChecks(study)) problems.push(x)
   return problems
 }
 

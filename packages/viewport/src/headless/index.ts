@@ -1,4 +1,4 @@
-export { type ViewName, VIEW_NAMES } from "./camera"
+export { type ViewName, VIEW_NAMES, viewBasis } from "./camera"
 export type { Glyph } from "./glyphs"
 export {
   type RenderAnnotations,

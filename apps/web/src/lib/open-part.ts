@@ -35,8 +35,8 @@ export function openFile(file: File) {
     return
   }
   const path = useDesktop.getState().bridge?.pathForFile(file) ?? ""
-  if (path !== "" || getClient()?.kind === "mock") void openPath(path || file.name)
-  else useUi.getState().set({ openPart: { path: file.name } })
+  if (path !== "" || getClient()?.capabilities.openByName === true) void openPath(path || file.name)
+  else useUi.getState().askPartPath(file.name)
 }
 
 /** ⌘O: the native dialog in the desktop app, else the browser's file picker. */

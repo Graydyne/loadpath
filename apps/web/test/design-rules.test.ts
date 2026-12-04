@@ -8,6 +8,8 @@ import {
   over,
   parseColor,
   commandIdIn,
+  edgeAccentIn,
+  insetAccentIn,
   isPropertySheet,
 } from "../src/gallery/design-rules"
 
@@ -73,5 +75,29 @@ describe("isPropertySheet", () => {
   it("is not a list of like values", () => {
     expect(isPropertySheet([["Force-1", "500 N", "−Z"]])).toBe(false)
     expect(isPropertySheet([["1", "2.5"]])).toBe(false)
+  })
+})
+
+// Audit #8: an orange stripe ran down the verdict card's edge. A panel is a plain surface.
+describe("edge accents", () => {
+  const none = { top: null, right: null, bottom: null, left: null }
+  const zero = { top: 0, right: 0, bottom: 0, left: 0 }
+  const orange = [234, 120, 30, 1] as const
+  const grey = [80, 80, 80, 1] as const
+  it("catch a coloured border on one side", () => {
+    expect(edgeAccentIn({ ...zero, right: 3 }, { ...none, right: orange })).toBe("right")
+    expect(edgeAccentIn({ ...zero, left: 1 }, { ...none, left: orange })).toBe("left")
+  })
+  it("leave grey hairlines and a uniform coloured ring alone", () => {
+    const ring = { top: 1, right: 1, bottom: 1, left: 1 }
+    expect(edgeAccentIn(ring, { top: grey, right: grey, bottom: grey, left: grey })).toBeNull()
+    expect(
+      edgeAccentIn(ring, { top: orange, right: orange, bottom: orange, left: orange }),
+    ).toBeNull()
+  })
+  it("catch an inset shadow drawn as a stripe, not a ring", () => {
+    expect(insetAccentIn("rgb(234, 120, 30) -3px 0px 0px 0px inset")).toBe(true)
+    expect(insetAccentIn("rgb(234, 120, 30) 0px 0px 0px 1px inset")).toBe(false)
+    expect(insetAccentIn("rgba(0, 0, 0, 0.15) 0px 0px 0px 1px inset")).toBe(false)
   })
 })

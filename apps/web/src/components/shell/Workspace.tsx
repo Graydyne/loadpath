@@ -1,7 +1,8 @@
-import { useState, type DragEvent } from "react"
+import { useEffect, useState, type DragEvent, type ReactNode } from "react"
 import { openFile } from "@/lib/open-part"
-import { rightPanel } from "@/lib/panels"
-import { useSession } from "@/state/session-store"
+import { rightPanel, TREE_WIDTH } from "@/lib/panels"
+import { personActed, useSession } from "@/state/session-store"
+import { editorOf } from "@/state/editor"
 import { useUi } from "@/state/ui-store"
 import { ActivityPill } from "../activity/ActivityDock"
 import { PanelBoundary } from "../common/PanelBoundary"
@@ -22,8 +23,18 @@ import { useShortcuts } from "./useShortcuts"
  */
 export function Workspace() {
   useShortcuts()
+  // A person's input ends an agent's playback at once: they act on the real study.
+  useEffect(() => {
+    const opts = { capture: true, passive: true } as const
+    window.addEventListener("pointerdown", personActed, opts)
+    window.addEventListener("keydown", personActed, opts)
+    return () => {
+      window.removeEventListener("pointerdown", personActed, opts)
+      window.removeEventListener("keydown", personActed, opts)
+    }
+  }, [])
   const snap = useSession((s) => s.snapshot)
-  const editorKind = useUi((s) => s.editor?.kind ?? "none")
+  const editorKind = useUi((s) => editorOf(s.mode)?.kind ?? "none")
   const hasGeometry = snap?.geometry.status === "loaded"
   const right = rightPanel(snap, editorKind !== "none")
   const [dragging, setDragging] = useState(false)
@@ -54,21 +65,48 @@ export function Workspace() {
           <Viewport sidebar={hasGeometry ? <StudyTree /> : null} right={right} />
         </PanelBoundary>
         {hasGeometry ? (
-          <>
-            <CommandBar compact={right !== null} />
-            {right !== null ? (
-              <PanelBoundary key={editorKind} name="inspector">
-                <Inspector panel={right} />
-              </PanelBoundary>
-            ) : null}
-            <ActivityPill />
-          </>
+          <Overlays
+            right={
+              right !== null ? (
+                <PanelBoundary key={editorKind} name="inspector">
+                  <Inspector panel={right} />
+                </PanelBoundary>
+              ) : null
+            }
+          />
         ) : (
           <EmptyState dragging={dragging} />
         )}
       </main>
       <CommandPalette />
       <OpenPartDialog />
+    </div>
+  )
+}
+
+/**
+ * The one layout owner of the floating layers over the canvas: a grid of three columns. The left
+ * one is the study tree's width (the tree itself heads the viewport's left column, above the
+ * legend), the command bar centres in the free middle, and the right column stacks the dock over
+ * the activity pill or feed, so neither can cover the other and the bar never runs under a dock.
+ */
+function Overlays({ right }: { right: ReactNode }) {
+  return (
+    // Where the middle column is narrower than the command bar (~510px: below a 72rem overlay),
+    // the bar spans the middle and right columns and the right dock starts on the row below it,
+    // so the two never overlap.
+    <div
+      className="@container/ov pointer-events-none absolute inset-3 z-20 grid grid-rows-[auto_minmax(0,1fr)] gap-3"
+      style={{ gridTemplateColumns: `${TREE_WIDTH}px minmax(0, 1fr) auto` }}
+    >
+      <div aria-hidden className="row-[1/3]" />
+      <div className="@container col-[2/3] row-[1/2] flex min-w-0 justify-center self-start *:pointer-events-auto @max-[72rem]/ov:col-[2/4]">
+        <CommandBar />
+      </div>
+      <div className="col-[3/4] row-[1/3] flex min-h-0 w-[336px] flex-col items-stretch gap-3 *:pointer-events-auto @max-[72rem]/ov:row-[2/3]">
+        {right}
+        <ActivityPill />
+      </div>
     </div>
   )
 }

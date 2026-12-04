@@ -1,10 +1,13 @@
 import type { Vec3 } from "@loadpath/contracts"
-import type { BracketParams } from "./bracket"
+import { type BracketParams, bracketHoles } from "./bracket"
 
 /**
  * Believable (not exact) linear-static fields for the L-bracket, from a curved-beam model
  * along the bracket's mid-surface plus local stress concentrations. Good enough to make
- * the UI honest to look at: smooth, high at the inside corner and holes, bending of the tab.
+ * the UI honest to look at: smooth, high at the inside corner and holes, bending of the base.
+ *
+ * Points, forces and displacements are in the part's frame; the beam works in the build's local
+ * frame (bracket.ts), where the upright is the wall at x = 0..t and the base runs along +x.
  */
 export interface LoadCase {
   /** Total applied force, N. */
@@ -32,7 +35,24 @@ const smooth = (a: number, b: number, x: number) => {
   return u * u * (3 - 2 * u)
 }
 
-export function createFieldModel(g: BracketParams, lc: LoadCase): FieldModel {
+const swapXY = (p: Vec3): Vec3 => [p[1], p[0], p[2]]
+
+export function createFieldModel(g: BracketParams, world: LoadCase): FieldModel {
+  const local = beamModel(g, {
+    ...world,
+    force: swapXY(world.force),
+    at: swapXY(world.at),
+    support: swapXY(world.support),
+  })
+  return {
+    nominalCornerStress: local.nominalCornerStress,
+    cornerDistance: (p) => local.cornerDistance(swapXY(p)),
+    vonMises: (p, h) => local.vonMises(swapXY(p), h),
+    displacement: (p) => swapXY(local.displacement(swapXY(p))),
+  }
+}
+
+function beamModel(g: BracketParams, lc: LoadCase): FieldModel {
   const { t, r, W, H } = g
   const I = (W * t ** 3) / 12
   const A = W * t
@@ -103,11 +123,12 @@ export function createFieldModel(g: BracketParams, lc: LoadCase): FieldModel {
     return a + (b - a) * (f - i)
   }
 
-  const holes = [
-    { c: [0, g.mountY[0], g.mountZ] as Vec3, axis: 0, R: g.mountD / 2, kt: 1.4 },
-    { c: [0, g.mountY[1], g.mountZ] as Vec3, axis: 0, R: g.mountD / 2, kt: 1.4 },
-    { c: [g.loadX, g.loadY, 0] as Vec3, axis: 2, R: g.loadD / 2, kt: 1.6 },
-  ]
+  // The upright's holes run along local x, the base's along z.
+  const holes = bracketHoles(g).map((h) =>
+    h.axis === 1
+      ? { c: [0, h.center[0], h.center[2]] as Vec3, axis: 0, R: h.d / 2, kt: 1.4 }
+      : { c: [h.center[1], h.center[0], 0] as Vec3, axis: 2, R: h.d / 2, kt: 1.6 },
+  )
 
   const nominalAt = (s: number) => (Math.abs(moment(s)) * (t / 2)) / I
   const nominalCornerStress = nominalAt(sCorner + t / 2 + r)

@@ -1,21 +1,21 @@
-import { type ResultSummary, decodeCommand } from "@loadpath/contracts"
+import { type FaceId, type StaticSummary, decodeCommand } from "@loadpath/contracts"
 import { Result } from "effect"
 import { beforeAll, describe, expect, it } from "vitest"
 import { adviceFor, convergenceCheck, meshCheck, singularityFix } from "../src/pipeline/summary.ts"
-import { example, newSession, ok, textsOf } from "./helpers.ts"
+import { example, newSession, ok, textsOf, solve } from "./helpers.ts"
 
 /** Agent-only text: JSON, or a command id in parentheses such as "(mesh.set)". */
 const AGENT_TEXT = /\{|\(\s*[a-z]+\.[a-z]+\s*\)/
 /** A count of 1000 or more without grouping ("26001 elements"). */
 const UNGROUPED = /\b\d{4,}\s+(elements|nodes)\b/
 
-const fixesOf = (s: ResultSummary) => [
+const fixesOf = (s: StaticSummary) => [
   ...(s.verdict.fix === undefined ? [] : [s.verdict.fix]),
   ...s.quality.checks.flatMap((c) => (c.fix === undefined ? [] : [c.fix])),
   ...s.singularities.flatMap((g) => (g.fix === undefined ? [] : [g.fix])),
 ]
 
-let summary: ResultSummary
+let summary: StaticSummary
 beforeAll(async () => {
   const session = newSession()
   await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
@@ -34,7 +34,7 @@ beforeAll(async () => {
     direction: "-Z",
   })
   await ok(session, { cmd: "mesh.set", size: "4 mm" })
-  summary = (await ok(session, { cmd: "study.run" })).value as ResultSummary
+  summary = await solve(session)
 }, 120_000)
 
 describe("human-facing summary text", () => {
@@ -77,10 +77,36 @@ describe("human-facing summary text", () => {
       nodes: 41000,
       elements: 26001,
       minSICN: 0.41,
+      meanSICN: 0.8,
       fractionBelow02: 0.002,
-    } as Parameters<typeof meshCheck>[0])
+      worst: [],
+      surfaceFixes: [],
+    })
     expect(check.message).toContain("26,001 elements")
     expect(check.message).not.toMatch(UNGROUPED)
     expect(textsOf(summary).filter((t) => UNGROUPED.test(t))).toEqual([])
+  })
+
+  it("says which face failed to mesh and what meshed it", () => {
+    const check = meshCheck({
+      nodes: 41000,
+      elements: 26001,
+      minSICN: 0.41,
+      meanSICN: 0.8,
+      fractionBelow02: 0.002,
+      worst: [],
+      surfaceFixes: [
+        {
+          face: "f252" as FaceId,
+          error: "Impossible to mesh periodic surface 252",
+          algorithm: "Frontal-Delaunay",
+          curvatureFloor: 0.5,
+        },
+      ],
+    })
+    expect(check.status).toBe("pass")
+    expect(check.message).toContain(
+      "f252 did not mesh (Impossible to mesh periodic surface 252); Loadpath re-meshed that face alone with Frontal-Delaunay, curvature sizing held to 0.5 of the element size.",
+    )
   })
 })

@@ -1,0 +1,405 @@
+[
+  {
+    "model": "cantilever-end-load",
+    "mesh": "2 mm",
+    "firstNodes": 11611,
+    "nodeDensity": 18.014,
+    "localSize": 1.6994,
+    "face": {
+      "kind": "plane",
+      "area": 100,
+      "perimeter": 40
+    },
+    "addedNodes": 2387
+  },
+  {
+    "model": "cantilever-end-load",
+    "mesh": "2 mm",
+    "firstNodes": 11611,
+    "nodeDensity": 18.014,
+    "localSize": 1.9828,
+    "face": {
+      "kind": "plane",
+      "area": 1000,
+      "perimeter": 220
+    },
+    "addedNodes": 14471
+  },
+  {
+    "model": "cantilever-end-load",
+    "mesh": "2 mm",
+    "firstNodes": 11611,
+    "nodeDensity": 18.014,
+    "localSize": 2.0148,
+    "face": {
+      "kind": "plane",
+      "area": 1000,
+      "perimeter": 220
+    },
+    "addedNodes": 13686
+  },
+  {
+    "model": "cantilever-end-load",
+    "mesh": "4 mm",
+    "firstNodes": 2888,
+    "nodeDensity": 20.399,
+    "localSize": 3.093,
+    "face": {
+      "kind": "plane",
+      "area": 1000,
+      "perimeter": 220
+    },
+    "addedNodes": 7789
+  },
+  {
+    "model": "cantilever-end-load",
+    "mesh": "4 mm",
+    "firstNodes": 2888,
+    "nodeDensity": 20.399,
+    "localSize": 3.4824,
+    "face": {
+      "kind": "plane",
+      "area": 1000,
+      "perimeter": 220
+    },
+    "addedNodes": 5548
+  },
+  {
+    "model": "cantilever-end-load",
+    "mesh": "4 mm",
+    "firstNodes": 2888,
+    "nodeDensity": 20.399,
+    "localSize": 3.4358,
+    "face": {
+      "kind": "plane",
+      "area": 1000,
+      "perimeter": 220
+    },
+    "addedNodes": 5634
+  },
+  {
+    "model": "code-aster-sslv04",
+    "mesh": "5 mm",
+    "firstNodes": 31371,
+    "nodeDensity": 16.954,
+    "localSize": 5.5151,
+    "face": {
+      "kind": "cylinder",
+      "area": 3141.59,
+      "perimeter": 354.16
+    },
+    "addedNodes": 4840
+  },
+  {
+    "model": "code-aster-sslv04",
+    "mesh": "5 mm",
+    "firstNodes": 31371,
+    "nodeDensity": 16.954,
+    "localSize": 5.0166,
+    "face": {
+      "kind": "cylinder",
+      "area": 3141.59,
+      "perimeter": 354.16
+    },
+    "addedNodes": 6889
+  },
+  {
+    "model": "code-aster-sslv04",
+    "mesh": "5 mm",
+    "firstNodes": 31371,
+    "nodeDensity": 16.954,
+    "localSize": 4.8132,
+    "face": {
+      "kind": "cylinder",
+      "area": 3141.59,
+      "perimeter": 354.16
+    },
+    "addedNodes": 7547
+  },
+  {
+    "model": "deep-beam-end-load",
+    "mesh": "167 mm",
+    "firstNodes": 15451,
+    "nodeDensity": 17.078,
+    "localSize": 143.3287,
+    "face": {
+      "kind": "plane",
+      "area": 1000000,
+      "perimeter": 4000
+    },
+    "addedNodes": 4320
+  },
+  {
+    "model": "deep-beam-end-load",
+    "mesh": "167 mm",
+    "firstNodes": 15451,
+    "nodeDensity": 17.078,
+    "localSize": 205.3766,
+    "face": {
+      "kind": "plane",
+      "area": 8000000,
+      "perimeter": 18000
+    },
+    "addedNodes": 8505
+  },
+  {
+    "model": "deep-beam-end-load",
+    "mesh": "167 mm",
+    "firstNodes": 15451,
+    "nodeDensity": 17.078,
+    "localSize": 177.0756,
+    "face": {
+      "kind": "plane",
+      "area": 8000000,
+      "perimeter": 18000
+    },
+    "addedNodes": 12976
+  },
+  {
+    "model": "elliptic-shaft-torsion",
+    "mesh": "10 mm",
+    "firstNodes": 101456,
+    "nodeDensity": 15.009,
+    "localSize": 10.8904,
+    "face": {
+      "kind": "other",
+      "area": 484438.13,
+      "perimeter": 1970.12
+    },
+    "addedNodes": 117844
+  },
+  {
+    "model": "elliptic-shaft-torsion",
+    "mesh": "10 mm",
+    "firstNodes": 101456,
+    "nodeDensity": 15.009,
+    "localSize": 11.7745,
+    "face": {
+      "kind": "other",
+      "area": 484438.13,
+      "perimeter": 1970.12
+    },
+    "addedNodes": 93755
+  },
+  {
+    "model": "elliptic-shaft-torsion",
+    "mesh": "10 mm",
+    "firstNodes": 101456,
+    "nodeDensity": 15.009,
+    "localSize": 10.61,
+    "face": {
+      "kind": "other",
+      "area": 484438.13,
+      "perimeter": 1970.12
+    },
+    "addedNodes": 126761
+  },
+  {
+    "model": "axial-bar with its root fixed",
+    "mesh": "2.5 mm",
+    "firstNodes": 7708,
+    "nodeDensity": 19.043,
+    "localSize": 2.114,
+    "face": {
+      "kind": "plane",
+      "area": 100,
+      "perimeter": 40
+    },
+    "addedNodes": 1965
+  },
+  {
+    "model": "lame-cylinder",
+    "mesh": "4 mm",
+    "firstNodes": 15772,
+    "nodeDensity": 17.026,
+    "localSize": 4.1873,
+    "face": {
+      "kind": "cylinder",
+      "area": 1570.8,
+      "perimeter": 197.08
+    },
+    "addedNodes": 4701
+  },
+  {
+    "model": "lame-cylinder",
+    "mesh": "4 mm",
+    "firstNodes": 15772,
+    "nodeDensity": 17.026,
+    "localSize": 4.3116,
+    "face": {
+      "kind": "cylinder",
+      "area": 1570.8,
+      "perimeter": 197.08
+    },
+    "addedNodes": 4523
+  },
+  {
+    "model": "lame-cylinder",
+    "mesh": "4 mm",
+    "firstNodes": 15772,
+    "nodeDensity": 17.026,
+    "localSize": 4.4293,
+    "face": {
+      "kind": "cylinder",
+      "area": 1570.8,
+      "perimeter": 197.08
+    },
+    "addedNodes": 4146
+  },
+  {
+    "model": "nafems-le1",
+    "mesh": "60 mm",
+    "firstNodes": 24841,
+    "nodeDensity": 21.727,
+    "localSize": 39.3226,
+    "face": {
+      "kind": "other",
+      "area": 121105.6,
+      "perimeter": 4944.22
+    },
+    "addedNodes": 6509
+  },
+  {
+    "model": "nafems-le1",
+    "mesh": "60 mm",
+    "firstNodes": 24841,
+    "nodeDensity": 21.727,
+    "localSize": 42.2867,
+    "face": {
+      "kind": "other",
+      "area": 121105.6,
+      "perimeter": 4944.22
+    },
+    "addedNodes": 5335
+  },
+  {
+    "model": "nafems-le1",
+    "mesh": "60 mm",
+    "firstNodes": 24841,
+    "nodeDensity": 21.727,
+    "localSize": 66.9094,
+    "face": {
+      "kind": "plane",
+      "area": 5448699.76,
+      "perimeter": 10142.69
+    },
+    "addedNodes": 35846
+  },
+  {
+    "model": "plate-hole-kt",
+    "mesh": "1.25 mm",
+    "firstNodes": 68646,
+    "nodeDensity": 17.813,
+    "localSize": 0.4301,
+    "face": {
+      "kind": "cylinder",
+      "area": 39.27,
+      "perimeter": 36.42
+    },
+    "addedNodes": 18269
+  },
+  {
+    "model": "plate-hole-kt",
+    "mesh": "1.25 mm",
+    "firstNodes": 68646,
+    "nodeDensity": 17.813,
+    "localSize": 0.4381,
+    "face": {
+      "kind": "cylinder",
+      "area": 39.27,
+      "perimeter": 36.42
+    },
+    "addedNodes": 16070
+  },
+  {
+    "model": "plate-hole-kt",
+    "mesh": "1.25 mm",
+    "firstNodes": 68646,
+    "nodeDensity": 17.813,
+    "localSize": 1.4297,
+    "face": {
+      "kind": "plane",
+      "area": 4921.46,
+      "perimeter": 295.71
+    },
+    "addedNodes": 71387
+  },
+  {
+    "model": "plate-hole-kt",
+    "mesh": "2.5 mm",
+    "firstNodes": 17840,
+    "nodeDensity": 20.959,
+    "localSize": 0.4331,
+    "face": {
+      "kind": "cylinder",
+      "area": 39.27,
+      "perimeter": 36.42
+    },
+    "addedNodes": 15373
+  },
+  {
+    "model": "plate-hole-kt",
+    "mesh": "2.5 mm",
+    "firstNodes": 17840,
+    "nodeDensity": 20.959,
+    "localSize": 2.7807,
+    "face": {
+      "kind": "plane",
+      "area": 4921.46,
+      "perimeter": 295.71
+    },
+    "addedNodes": 26303
+  },
+  {
+    "model": "plate-hole-kt",
+    "mesh": "2.5 mm",
+    "firstNodes": 17840,
+    "nodeDensity": 20.959,
+    "localSize": 2.8475,
+    "face": {
+      "kind": "plane",
+      "area": 4921.46,
+      "perimeter": 295.71
+    },
+    "addedNodes": 21792
+  },
+  {
+    "model": "thick-sphere",
+    "mesh": "5 mm",
+    "firstNodes": 26825,
+    "nodeDensity": 15.591,
+    "localSize": 5.3351,
+    "face": {
+      "kind": "sphere",
+      "area": 3926.99,
+      "perimeter": 235.62
+    },
+    "addedNodes": 6985
+  },
+  {
+    "model": "thick-sphere",
+    "mesh": "5 mm",
+    "firstNodes": 26825,
+    "nodeDensity": 15.591,
+    "localSize": 5.6353,
+    "face": {
+      "kind": "sphere",
+      "area": 3926.99,
+      "perimeter": 235.62
+    },
+    "addedNodes": 5630
+  },
+  {
+    "model": "thick-sphere",
+    "mesh": "5 mm",
+    "firstNodes": 26825,
+    "nodeDensity": 15.591,
+    "localSize": 4.9897,
+    "face": {
+      "kind": "sphere",
+      "area": 3926.99,
+      "perimeter": 235.62
+    },
+    "addedNodes": 8880
+  }
+]

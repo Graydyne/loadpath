@@ -2,18 +2,26 @@ import {
   type AgentsState,
   type Box,
   type GeometrySnapshot,
-  type HistoryEntry,
   type HistorySnapshot,
   type ItemSnapshot,
   type ResultsSnapshot,
   type RunSnapshot,
+  type SelectionSnapshot,
+  type SessionId,
   type StudySnapshot,
   type TessellationRef,
   encodeCommand,
 } from "@loadpath/contracts"
 import { checkStudy } from "./checks"
 import { describeEntry, describeItem, itemLabel, nextItemLabel } from "./describe"
-import { type Item, type Study, allItems, loadedGeometry, targetFaces } from "./model"
+import {
+  type Item,
+  type NamedSet,
+  type Recorded,
+  type Study,
+  loadedGeometry,
+  targetFaces,
+} from "./model"
 
 /*
  * Builds the StudySnapshot from a Study. Its shape and schema live in @loadpath/contracts
@@ -21,10 +29,11 @@ import { type Item, type Study, allItems, loadedGeometry, targetFaces } from "./
  * they cannot drift. Pure and browser-safe.
  */
 
-export const historySnapshot = (entry: HistoryEntry): HistorySnapshot => ({
+export const historySnapshot = (entry: Recorded): HistorySnapshot => ({
   id: entry.id,
   at: entry.at,
   author: entry.author,
+  change: entry.sentence,
   sentence: describeEntry(entry),
   cmd: encodeCommand(entry.cmd),
 })
@@ -43,6 +52,13 @@ export const itemSnapshot = (study: Study, item: Item): ItemSnapshot => ({
   command: encodeCommand(item.command),
 })
 
+export const selectionSnapshot = (set: NamedSet): SelectionSnapshot => ({
+  name: set.name,
+  createdBy: set.createdBy,
+  status: set.target.status,
+  members: set.target.members.map((m) => ({ label: m.label, faces: m.faces.map((f) => f.id) })),
+})
+
 const overallBox = (boxes: readonly Box[]): Box => ({
   min: [
     Math.min(...boxes.map((b) => b.min[0])),
@@ -58,7 +74,10 @@ const overallBox = (boxes: readonly Box[]): Box => ({
 
 /** What the snapshot needs besides the study: session state the study does not hold. */
 export interface SnapshotParts {
+  readonly session: SessionId
   readonly version: number
+  readonly revision: number
+  readonly savedRevision: number | null
   readonly study: Study
   readonly file: string | null
   readonly tessellation: TessellationRef | null
@@ -92,20 +111,21 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
             faces: g.geometry.index.faces,
             edges: g.geometry.index.edges,
             features: g.geometry.features,
+            ...(g.geometry.index.report === undefined
+              ? {}
+              : { importReport: g.geometry.index.report }),
             tessellation: parts.tessellation,
           }
   const material = study.material
   return {
+    session: parts.session,
     version: parts.version,
+    revision: parts.revision,
+    savedRevision: parts.savedRevision,
     name: study.name,
     file: parts.file,
     geometry,
-    selections: study.selections.map((s) => ({
-      name: s.name,
-      createdBy: s.createdBy,
-      status: s.target.status,
-      members: s.target.members.map((m) => ({ label: m.label, faces: m.faces.map((f) => f.id) })),
-    })),
+    selections: study.selections.map(selectionSnapshot),
     material:
       material === null
         ? null
@@ -119,21 +139,12 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
             printed: material.properties.printed,
             createdBy: material.createdBy,
           },
-    items: allItems(study).map((item) => itemSnapshot(study, item)),
+    items: study.items.map((item) => itemSnapshot(study, item)),
     mesh: {
       size: study.mesh.size.preset ?? study.mesh.size.size.text,
       lastGlobalSize: parts.lastGlobalSize,
     },
-    criteria: {
-      targetSafetyFactor: study.criteria.targetSafetyFactor,
-      maxDisplacement:
-        study.criteria.maxDisplacement === null
-          ? null
-          : {
-              value: study.criteria.maxDisplacement.value,
-              text: study.criteria.maxDisplacement.text,
-            },
-    },
+    analysis: study.analysis,
     problems: checkStudy(study),
     history: study.history.map(historySnapshot),
     canUndo: parts.canUndo,

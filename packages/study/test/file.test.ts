@@ -63,19 +63,25 @@ describe("study file", () => {
       "geometry",
       "selections",
       "material",
-      "supports",
-      "loads",
+      "items",
       "mesh",
-      "criteria",
+      "analysis",
       "counters",
       "history",
     ])
-    expect(text.startsWith('{\n  "format": "loadpath.study",\n  "version": 1,\n')).toBe(true)
+    expect(text.startsWith('{\n  "format": "loadpath.study",\n  "version": 3,\n')).toBe(true)
     expect(text).toContain('"value": "5 kg"')
     expect(text).toContain('"maxDisplacement": "0.5 mm"')
     expect(text).toContain('"geometry": {\n    "kind": "step",\n    "path": "bracket.step"')
-    const firstLoad = (JSON.parse(text) as { loads: Record<string, unknown>[] }).loads[0] ?? {}
-    expect(Object.keys(firstLoad)).toEqual(["id", "command", "target", "suppressed", "createdBy"])
+    const firstLoad = (JSON.parse(text) as { items: Record<string, unknown>[] }).items[1] ?? {}
+    expect(Object.keys(firstLoad)).toEqual([
+      "id",
+      "kind",
+      "command",
+      "target",
+      "suppressed",
+      "createdBy",
+    ])
   })
 
   it("opens detached; re-attaching geometry restores a runnable study", () => {
@@ -118,20 +124,9 @@ describe("study file", () => {
     expect(opened.success.history.at(-1)?.sentence).toBe("Updated Force-1: 500 N → 750 N")
   })
 
-  it("gives history entries from older files a sentence without face ids", () => {
-    const study = applyAll(bracketStudy(), [
-      { cmd: "load.add", kind: "pressure", target: { faces: ["f3"] }, value: "1 MPa" },
-    ])
-    const old = JSON.parse(serializeStudy(study)) as { history: Record<string, unknown>[] }
-    for (const entry of old.history) delete entry["sentence"]
-    const opened = parseStudy(JSON.stringify(old))
-    if (Result.isFailure(opened)) throw new Error(opened.failure.message)
-    expect(opened.success.history.at(-1)?.sentence).toBe("Added pressure 1 MPa on 1 face")
-  })
-
   it("reports invalid JSON", () => {
     const e = expectFailure(parseStudy("{ nope", "a.loadpath.json"))
-    expect(e.code).toBe("StudyFileInvalid")
+    expect(e._tag).toBe("StudyFileInvalid")
     expect(e.message).toMatch(/^a\.loadpath\.json: not valid JSON/)
   })
 
@@ -142,7 +137,7 @@ describe("study file", () => {
   })
 
   it("reports a file from a newer version", () => {
-    const text = serializeStudy(bracketStudy()).replace('"version": 1', '"version": 7')
+    const text = serializeStudy(bracketStudy()).replace('"version": 3', '"version": 7')
     const e = expectFailure(parseStudy(text))
     expect(e.message).toContain("format version 7")
     expect(e.fix).toContain("Update Loadpath")
@@ -152,7 +147,7 @@ describe("study file", () => {
     const text = serializeStudy(bracketStudy()).replace('"value": "500 N"', '"value": "500"')
     const e = expectFailure(parseStudy(text, "b.loadpath.json"))
     expect(e.message).toContain(
-      'Invalid b.loadpath.json: field "loads[0].command.value": "500" has no unit',
+      'Invalid b.loadpath.json: field "items[1].command.value": "500" has no unit',
     )
   })
 

@@ -1,11 +1,11 @@
-import { closestMatches, commandCatalog, quoteList } from "@loadpath/contracts"
-import { Result } from "effect"
-import { EXIT, cliError, output, parse, report } from "../cli.ts"
+import { commandCatalog, isMutatingCommandName, unknownCommandError } from "@loadpath/contracts"
+import { EXIT, report, start } from "../cli.ts"
 
-export const COMMANDS_HELP = `Usage: loadpath commands [name] [--json]
+export const COMMANDS_HELP = `Usage: loadpath commands [name] [--json | --human]
 
-List every Loadpath command with a one-line summary, or show one command's summary, examples and
-JSON Schema. These are the objects scripts, the app and the MCP tools send.
+List every Loadpath command with what it does to the study (setup, replace, look, job, file,
+control) and a one-line summary, or show one command's summary, examples and JSON Schema. These
+are the objects scripts, the app and the MCP tools send.
 
 Examples:
   loadpath commands
@@ -13,47 +13,30 @@ Examples:
   loadpath commands load.add --json | jq .jsonSchema`
 
 export const commands = async (argv: readonly string[]): Promise<number> => {
-  const args = parse(
-    argv,
-    {
-      json: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
-    "commands",
-  )
-  if (Result.isFailure(args)) return report(output(false), args.failure)
-  const out = output(args.success.values.json === true)
-  if (args.success.values.help === true) {
-    process.stdout.write(`${COMMANDS_HELP}\n`)
-    return EXIT.ok
-  }
-  const name = args.success.positionals[0]
+  const started = start(argv, {}, "commands", COMMANDS_HELP)
+  if (started.done !== null) return started.done
+  const { out, positionals } = started
+  const name = positionals[0]
   if (name === undefined) {
     const width = Math.max(...commandCatalog.map((c) => c.name.length))
     for (const c of commandCatalog)
-      out.text(`${c.name.padEnd(width)}  ${c.mutating ? "setup " : "action"}  ${c.summary}`)
+      out.text(`${c.name.padEnd(width)}  ${c.access.padEnd(7)}  ${c.summary}`)
     out.result(
-      commandCatalog.map((c) => ({ name: c.name, mutating: c.mutating, summary: c.summary })),
+      commandCatalog.map((c) => ({
+        name: c.name,
+        access: c.access,
+        mutating: isMutatingCommandName(c.name),
+        summary: c.summary,
+      })),
     )
     return EXIT.ok
   }
   const spec = commandCatalog.find((c) => c.name === name)
   if (spec === undefined) {
-    const near = closestMatches(
-      name,
-      commandCatalog.map((c) => c.name),
-    )
-    return report(
-      out,
-      cliError(
-        "usage",
-        `"${name}" is not a Loadpath command${near.length > 0 ? `; did you mean ${quoteList(near)}?` : "."}`,
-        "Run `loadpath commands` to list them.",
-      ),
-    )
+    return report(out, { kind: "usage", error: unknownCommandError(name) })
   }
   out.text(
-    `${spec.name} (${spec.mutating ? "setup command, recorded in history" : "read or run command"})`,
+    `${spec.name} (${spec.access}${isMutatingCommandName(spec.name) ? ", recorded in history" : ""})`,
   )
   out.text(spec.summary)
   out.text("\nExamples:")

@@ -38,6 +38,10 @@ const patch = (root: string, path: string, keys: readonly (string | number)[], v
 const recordedTools = (): unknown[] =>
   (JSON.parse(readFileSync(join(ROOT, PATHS.annotations), "utf8")) as { tools: unknown[] }).tools
 
+/** Where a tool is in the recorded annotations, so a test patches the tool it names. */
+const toolIndex = (name: string): number =>
+  recordedTools().findIndex((t) => (t as { name?: unknown }).name === name)
+
 const broken = (change: (root: string) => void): string[] => {
   const root = copy()
   change(root)
@@ -126,7 +130,12 @@ describe("plugin and annotation policy", () => {
     [
       "a missing justification",
       (r) =>
-        patch(r, PATHS.annotations, ["tools", 1, "justifications", "destructiveHint"], undefined),
+        patch(
+          r,
+          PATHS.annotations,
+          ["tools", toolIndex("geometry_import"), "justifications", "destructiveHint"],
+          undefined,
+        ),
       /geometry_import needs a one-line destructiveHint justification/,
     ],
   ])("catches %s", (_name, change, expected) => {

@@ -1,0 +1,11 @@
+Loadpath
+Copyright (c) 2026 Graydyne LLC and the Loadpath contributors
+
+Licensed under the MIT License or the Apache License, Version 2.0, at your option
+(LICENSE-MIT, LICENSE-APACHE).
+
+The installers also contain third-party software under its own licences: CalculiX and Gmsh
+(GNU GPL), the libraries they use (several under the GNU LGPL), Python and npm packages. They
+are listed, with their licence texts, in THIRD-PARTY-LICENSES.txt; the source of the copyleft
+components, and a written offer for it, is in SOURCE-OFFER.txt. CalculiX, Gmsh and Python run
+as separate programs; Loadpath does not link them.

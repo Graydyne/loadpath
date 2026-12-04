@@ -1,4 +1,4 @@
-import { Upload } from "lucide-react"
+import { Icon } from "../icon"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -8,44 +8,59 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Tip } from "@/components/common/Tip"
-import { runCommand } from "@/lib/commands"
+import { runCommand } from "@/components/shell/command-context"
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { useSession } from "@/state/session-store"
 
 /**
- * Shown in the viewport when no part is open: one line, one button (DESIGN.md), and a quiet link
- * to the sample. Drag-and-drop is handled by the workspace; Link SolidCraft lives in the ribbon
- * and the palette.
+ * Shown in the viewport when no part is open: one line, one button (DESIGN.md), and the sample as
+ * a plain link, all centred. While an import is on its way both are disabled and the link's place
+ * says so with the one spinner (layout audit S2: 1.5 s with no feedback). Drag-and-drop is handled
+ * by the workspace; Link SolidCraft lives in the command bar menus and the palette.
  */
 export function EmptyState({ dragging }: { dragging: boolean }) {
+  const importing = useSession((s) => s.importing)
   return (
-    <Empty className="absolute inset-0">
+    // A file over the view tints the whole view, the drop target: no box drawn around the words.
+    <Empty
+      className={cn("absolute inset-0 rounded-none transition-colors", dragging && "bg-brand-soft")}
+    >
       <div
-        className={cn(
-          "-m-6 flex w-[428px] max-w-full flex-col items-start gap-4 rounded-2xl p-6 transition-shadow",
-          dragging && "ring-2 ring-brand ring-offset-4 ring-offset-transparent",
-        )}
+        aria-busy={importing}
+        className="flex max-w-full flex-col items-center gap-4 text-center"
       >
-        <EmptyHeader className="max-w-none items-start text-left">
+        <EmptyHeader className="max-w-none items-center">
           <EmptyTitle className="text-lg">Will it hold?</EmptyTitle>
-          <EmptyDescription className="text-left">
-            Open a STEP file or drop one here to check how the part holds up under load.
+          <EmptyDescription className="text-foreground">
+            Open a STEP file, or drop one here.
           </EmptyDescription>
         </EmptyHeader>
-        <EmptyContent className="max-w-none items-start gap-2">
+        <EmptyContent className="max-w-none items-center gap-2">
           <Tip label="Open a STEP file" shortcut="mod+o">
-            <Button size="lg" onClick={() => runCommand("geometry.open")}>
+            <Button
+              size="lg"
+              disabled={importing}
+              focusableWhenDisabled
+              onClick={() => runCommand("geometry.open")}
+            >
               Open a STEP file
             </Button>
           </Tip>
-          {/* While a file is over the window, the drop line takes the link's place: no shift. */}
+          {/* The link's 28px line also holds the drop hint and the opening state: no shift. */}
           {dragging ? (
             <p className="flex h-7 items-center gap-2 font-medium text-brand-ink">
-              <Upload className="size-3.5" /> Drop to open
+              <Icon name="upload" size="sm" /> Drop to open
+            </p>
+          ) : importing ? (
+            // Shown after the spinner's 300ms grace, like the spinner itself.
+            <p className="spinner-delay flex h-7 items-center gap-2">
+              <Spinner label="Opening the part" /> Opening the part
             </p>
           ) : (
             <Button
               variant="link"
-              className="h-7 px-0 text-muted-foreground hover:text-brand"
+              className="h-7 px-0"
               onClick={() => runCommand("geometry.sample")}
             >
               or open the sample bracket

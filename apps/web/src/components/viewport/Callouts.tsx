@@ -1,41 +1,140 @@
 import { useFrame, useThree } from "@react-three/fiber"
 import { useEffect, useMemo, useRef, type CSSProperties, type Ref, type RefObject } from "react"
 import { Vector3, type Group } from "three"
-import type { Callout } from "../../lib/probe"
-import { placeLabels } from "../../lib/label-layout"
+import type { Vec3 } from "@loadpath/contracts"
+import { calloutLine, type Callout } from "../../lib/probe"
+import type { AgentFocus } from "../../state/session-store"
+import { type Label, placeLabels, type Rect } from "../../lib/label-layout"
+import { overlayRects, type RightPanel } from "../../lib/panels"
+import { useAgentGlide } from "./AgentCursor"
 import { cn } from "@/lib/utils"
-import { deformAt, projectToScreen } from "./frame"
+import { hiddenFrom, type Triangles } from "@loadpath/viewport"
+import { deformAt, facingFrom, projectToScreen } from "./frame"
+
+/** Overlay elements are moved imperatively each frame, so motion never re-renders React. */
+const moveTo = (el: HTMLElement, x: number, y: number) => {
+  el.style.transform = `translate(${x}px, ${y}px)`
+}
+
+const sideTo = (el: HTMLElement, side: { readonly x: string; readonly y: string }) => {
+  el.dataset.x = side.x
+  el.dataset.y = side.y
+}
+
+/** The left column's panels on screen, in canvas pixels: labels keep off them. */
+function panelRects(canvas: HTMLElement): Rect[] {
+  let scope = canvas.parentElement
+  while (scope !== null && scope.querySelector("[data-overlay-panels]") === null)
+    scope = scope.parentElement
+  if (scope === null) return []
+  const origin = canvas.getBoundingClientRect()
+  return [...scope.querySelectorAll<HTMLElement>("[data-overlay-panels] > *")].flatMap((el) => {
+    const b = el.getBoundingClientRect()
+    return b.width === 0 || b.height === 0
+      ? []
+      : [
+          {
+            l: b.left - origin.left,
+            t: b.top - origin.top,
+            r: b.right - origin.left,
+            b: b.bottom - origin.top,
+          },
+        ]
+  })
+}
 
 /** Callout elements by key: the DOM layer registers them, the projector moves them. */
 export type CalloutRegistry = RefObject<Map<string, HTMLDivElement>>
 
+/** The agent's pointer, its mark over the canvas and whether its words are showing. */
+export interface AgentOverlay {
+  readonly focus: AgentFocus
+  readonly at: Vec3
+  readonly mark: RefObject<HTMLDivElement | null>
+  readonly visible: boolean
+}
+
+/** The agent's name and words, as one label beside its pointer (their `data-agent-tags` box). */
+function agentLabel(mark: HTMLElement, x: number, y: number, visible: boolean): Label | null {
+  const tags = mark.querySelector<HTMLElement>("[data-agent-tags]")
+  if (tags === null) return null
+  return { x, y, w: tags.offsetWidth, h: tags.offsetHeight, visible, agent: true }
+}
+
 /**
- * Inside the Canvas, inside the model group: projects every callout's anchor (on the deformed
- * shape, as the part shader draws it) to the screen each frame, picks a side for each label so
- * none covers another, and moves its element there. Plain DOM moved imperatively, in one React
- * tree: no per-label React root (drei Html), whose mount race once left the Max callout empty.
+ * Inside the Canvas, inside the model group: the one layout owner for labels in the scene. Each
+ * frame it glides the agent's pointer and moves its mark, then projects every callout's anchor
+ * (on the deformed shape, as the part shader draws it) to the screen, picks a side for each label
+ * so none covers another or the agent's words, and moves its element there. Plain DOM moved
+ * imperatively, in one React tree: no per-label React root (drei Html), whose mount race once
+ * left the Max callout empty.
  */
 export function CalloutProjector({
   callouts,
   registry,
   deform,
   animate,
+  agent,
+  part,
+  right,
 }: {
   callouts: readonly Callout[]
   registry: CalloutRegistry
   deform: number
   animate: boolean
+  agent: AgentOverlay | null
+  /** The undeformed surface: a callout whose point it hides from this view is not drawn. */
+  part: Triangles | null
+  /** The right column's panel, if one is open: labels keep off it and the view cube. */
+  right: RightPanel
 }) {
   const anchor = useRef<Group>(null)
+  // Hidden or not per callout, for the view direction it was worked out from.
+  const hidden = useRef<{
+    facing: readonly number[]
+    part: Triangles | null
+    by: Map<string, boolean>
+  }>({
+    facing: [],
+    part: null,
+    by: new Map(),
+  })
   const v = useMemo(() => new Vector3(), [])
   const invalidate = useThree((s) => s.invalidate)
+  const glide = useAgentGlide(agent?.focus ?? null, agent?.at ?? null)
   // New labels mount after this render: draw one more frame so they get placed.
   useEffect(() => invalidate())
   useFrame((state) => {
     const g = anchor.current
     if (!g) return
-    const d = deformAt(state.clock.elapsedTime, deform, animate)
     const { width, height } = state.size
+    const taken: Rect[] = overlayRects({ width, height }, right, panelRects(state.gl.domElement))
+    // The agent first: its words are where it is working, so the callouts make way for them. They
+    // are laid out as one more label, by the same rule.
+    const mark = agent?.mark.current
+    let words: Label | null = null
+    if (glide && mark) {
+      const step = glide(state.clock.elapsedTime)
+      const p = projectToScreen(g, step.at, state.camera, { width, height })
+      moveTo(mark, p.x, p.y)
+      words = agentLabel(mark, p.x, p.y, agent?.visible === true)
+      // Rendering is on demand: keep asking for frames until the glide lands.
+      if (step.moving) state.invalidate()
+    }
+    const d = deformAt(state.clock.elapsedTime, deform, animate)
+    const facing = facingFrom(g, state.camera)
+    const was = hidden.current
+    if (was.part !== part || facing.some((x, i) => Math.abs(x - (was.facing[i] ?? 9)) > 1e-4))
+      hidden.current = { facing, part, by: new Map() }
+    const covered = (c: Callout) => {
+      if (part === null) return false
+      let h = hidden.current.by.get(c.key)
+      if (h === undefined) {
+        h = hiddenFrom(part, c.at, facing)
+        hidden.current.by.set(c.key, h)
+      }
+      return h
+    }
     const shown = callouts.flatMap((c) => {
       const el = registry.current.get(c.key)
       if (!el) return []
@@ -45,7 +144,7 @@ export function CalloutProjector({
       return [
         {
           el,
-          visible: p.visible,
+          visible: p.visible && !covered(c),
           x: p.x,
           y: p.y,
           w: box instanceof HTMLElement ? box.offsetWidth : 0,
@@ -53,7 +152,12 @@ export function CalloutProjector({
         },
       ]
     })
-    const sides = placeLabels(shown, { width, height })
+    const [agentSide, ...sides] = placeLabels(
+      [words ?? { x: 0, y: 0, w: 0, h: 0, visible: false, agent: true }, ...shown],
+      { width, height },
+      taken,
+    )
+    if (mark && agentSide) sideTo(mark, agentSide)
     shown.forEach((s, i) => {
       const side = sides[i] ?? { x: "e", y: "n" }
       s.el.style.transform = `translate(${s.x}px, ${s.y}px)`
@@ -74,7 +178,7 @@ export interface CalloutSide {
 /**
  * One label pinned to the part: a dot, a leader and one line of text. Max/Min, probes and
  * singular spots all use it. A singular spot (or a probe inside one) gets a hatched dot, the
- * same mark as the hatched region and the legend note, and says "singular" in its text; the label
+ * same mark as the hatched region and the legend note, and says "sharp corner, excluded"; the label
  * keeps the normal ink, because colour is only for fail.
  */
 export function CalloutLabel({
@@ -96,7 +200,7 @@ export function CalloutLabel({
       style={style}
       data-x={side?.x}
       data-y={side?.y}
-      aria-label={`${c.label}: ${c.text}`}
+      aria-label={calloutLine(c)}
     >
       <span
         className={cn(
@@ -116,8 +220,14 @@ export function CalloutLabel({
         <line x1="0" y1="24" x2="20" y2="4" stroke="var(--text)" strokeWidth="1" />
       </svg>
       <div className="float absolute -top-[36px] left-[20px] rounded-md px-2 py-1 text-xs whitespace-nowrap group-data-[x=w]:right-[20px] group-data-[x=w]:left-auto group-data-[y=s]:top-[10px]">
-        <span className="font-medium">{c.label}</span>
-        <span className="tnum"> {c.text}</span>
+        {c.text === "" ? (
+          <span className="font-medium">{c.label}</span>
+        ) : (
+          <>
+            <span className="font-medium">{c.label}:</span>
+            <span className="tnum"> {c.text}</span>
+          </>
+        )}
       </div>
     </div>
   )

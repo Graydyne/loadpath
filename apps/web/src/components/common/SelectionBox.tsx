@@ -10,11 +10,11 @@ import {
   ComboboxList,
   useComboboxAnchor,
 } from "@/components/ui/combobox"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { FieldRow } from "./FieldRow"
 import { suggest, tokenFaces, tokenLabel, type Suggestion, type Token } from "@/lib/selection"
 import type { StudySnapshot } from "@/protocol"
 import { useUi } from "@/state/ui-store"
-import { useEffect, useId, useState } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { looksLikeFaceExpression } from "@loadpath/contracts"
 import { queryCompletions } from "@/lib/selector-query"
 import { useQueryPreview } from "./useQueryPreview"
@@ -26,12 +26,15 @@ export interface SelectionBoxProps {
   snapshot: StudySnapshot
   tone?: "fixture" | "load" | "brand"
   placeholder?: string
+  /** Why the picked faces don't fit, on the line the row keeps for it; null while they do. */
+  error?: ReactNode | null
 }
 
+/** The tone shows only while the box has focus: at rest it is a field like any other. */
 const TONE = {
-  fixture: "border-fixture",
-  load: "border-load",
-  brand: "border-input",
+  fixture: "focus-within:border-fixture",
+  load: "focus-within:border-load",
+  brand: "focus-within:border-input",
 } as const
 const CHIP = { fixture: "bg-fixture-soft", load: "bg-load-soft", brand: "bg-accent" } as const
 
@@ -50,11 +53,12 @@ export function SelectionBox({
   snapshot,
   tone = "brand",
   placeholder = "Pick faces or type a name",
+  error,
 }: SelectionBoxProps) {
   const id = useId()
   const anchor = useComboboxAnchor()
   const [text, setText] = useState("")
-  const setUi = useUi((s) => s.set)
+  const setPreview = useUi((s) => s.setPreview)
   const picked = new Set(tokens.map(tokenLabel))
   // A CadQuery-style string (">Z[-2]", "%CYLINDER and |Z") gets typing help and a live preview
   // of what it matches; names and plain words keep the name suggestions.
@@ -81,12 +85,11 @@ export function SelectionBox({
         })),
       ]
     : suggest(text, snapshot).filter((s) => !(s.tokens.length === 1 && picked.has(s.label)))
-  const previewFaces = preview.state === "match" ? preview.faces : null
-  useEffect(() => {
-    if (previewFaces) setUi({ previewFaces: [...previewFaces] })
-  }, [previewFaces, setUi])
   const value = tokens.map(asItem)
   const count = new Set(tokenFaces(tokens)).size
+  // The chips say what is picked; the face count only matters when names cover several faces.
+  const help =
+    count > tokens.length ? `${plural(count, { one: "face", other: "faces" })} picked.` : undefined
 
   const change = (next: Suggestion[]) => {
     const completion = next.find((s) => s.complete !== undefined)
@@ -99,19 +102,17 @@ export function SelectionBox({
       if (!out.some((x) => tokenLabel(x) === tokenLabel(t))) out.push(t)
     onChange(out)
     setText("")
-    setUi({ previewFaces: [] })
+    setPreview("combo", null)
   }
 
   return (
-    <Field className="gap-1.5" data-query-preview={preview.state}>
-      <div className="flex items-baseline justify-between">
-        <FieldLabel htmlFor={id} className="text-xs font-normal text-muted-foreground">
-          {label}
-        </FieldLabel>
-        <span className="num text-caption text-faint">
-          {count === 0 ? "nothing picked" : plural(count, { one: "face", other: "faces" })}
-        </span>
-      </div>
+    <FieldRow
+      label={label}
+      htmlFor={id}
+      help={help}
+      error={error}
+      data-query-preview={preview.state}
+    >
       <Combobox
         multiple
         items={options}
@@ -125,17 +126,17 @@ export function SelectionBox({
           a.label === b.label && a.complete === b.complete
         }
         onItemHighlighted={(s: Suggestion | undefined) =>
-          setUi({ previewFaces: s ? tokenFaces(s.tokens) : [] })
+          setPreview("combo", s ? tokenFaces(s.tokens) : null)
         }
-        onOpenChange={(open) => !open && setUi({ previewFaces: [] })}
+        onOpenChange={(open) => !open && setPreview("combo", null)}
       >
-        <ComboboxChips ref={anchor} className={`min-h-16 content-start ${TONE[tone]}`}>
+        <ComboboxChips ref={anchor} className={`min-h-7 content-start ${TONE[tone]}`}>
           {value.map((s) => (
             <ComboboxChip
               key={s.label}
               className={`num ${CHIP[tone]}`}
-              onPointerEnter={() => setUi({ previewFaces: tokenFaces(s.tokens) })}
-              onPointerLeave={() => setUi({ previewFaces: [] })}
+              onPointerEnter={() => setPreview("combo", tokenFaces(s.tokens))}
+              onPointerLeave={() => setPreview("combo", null)}
             >
               {s.label}
             </ComboboxChip>
@@ -152,7 +153,8 @@ export function SelectionBox({
             {(s: Suggestion) => (
               <ComboboxItem key={s.label} value={s}>
                 <span className="num truncate">{s.label}</span>
-                <span className="ml-auto truncate text-xs text-muted-foreground">{s.detail}</span>
+                {/* Said inline, in the row's own colour: what the face string matches. */}
+                <span className="ml-auto truncate text-xs">{s.detail}</span>
               </ComboboxItem>
             )}
           </ComboboxList>
@@ -163,6 +165,6 @@ export function SelectionBox({
           {preview.sentence}
         </p>
       ) : null}
-    </Field>
+    </FieldRow>
   )
 }

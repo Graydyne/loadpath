@@ -1,20 +1,59 @@
+import {
+  type FaceId,
+  type ResultMetrics,
+  type ResultSummary,
+  metricsOf,
+  sweepRow,
+} from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { type Measured, evaluate, parseAssertion } from "../src/assert.ts"
+import { evaluate, parseAssertion } from "../src/assert.ts"
 
 const ok = (text: string) => {
   const parsed = parseAssertion(text)
-  if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+  if (Result.isFailure(parsed)) throw new Error(parsed.failure.error.message)
   return parsed.success
 }
 
-const amber: Measured = {
+const amber: ResultMetrics = {
   status: "warning",
   badge: "amber",
   pass: true,
-  sf: 2.5,
-  disp: 0.4,
-  vm: 110,
+  minSafetyFactor: 2.5,
+  maxDisplacement: 0.4,
+  peakVonMises: 110,
+  singularities: 0,
+}
+
+const at = [0, 0, 0] as const
+
+/** A run whose peak stress did not converge when the mesh was refined: 150 MPa, not trusted. */
+const unconverged: ResultSummary = {
+  analysis: "static",
+  status: "warning",
+  verdict: {
+    outcome: "holds",
+    headline: "Holds: safety factor 1.84 ≥ 1.5.",
+    detail: "Weakest at the corner.",
+    pass: true,
+    notes: [],
+  },
+  quality: {
+    badge: "amber",
+    checks: [{ id: "convergence", status: "warn", message: "The peak did not converge." }],
+  },
+  peaks: {
+    governing: { at, region: "the corner", faces: ["f1" as FaceId] },
+    vonMises: { value: 150, unit: "MPa", trusted: false, min: null },
+    displacement: { value: 0.2, unit: "mm", at, region: "the tip", min: null },
+    safetyFactor: { min: 1.84, target: 1.5 },
+  },
+  reactions: [],
+  appliedTotal: [0, 0, -500],
+  mesh: { nodes: 1000, elements: 500, size: 2 },
+  singularities: [],
+  limits: { yield: 276, maxDisplacement: null },
+  units: { length: "mm", force: "N", stress: "MPa" },
 }
 
 describe("--assert", () => {
@@ -30,24 +69,44 @@ describe("--assert", () => {
     expect(Result.isFailure(parseAssertion("quality>=green"))).toBe(true)
   })
 
-  it("evaluates against the summary and reports the measured value with its quality", () => {
+  it("evaluates against the metrics and reports the measured value with its quality", () => {
     expect(evaluate(ok("sf>=2"), amber)).toEqual({
       assertion: "sf>=2",
       ok: true,
-      actual: "2.5 (quality amber)",
+      actual: "2.50 (quality amber)",
     })
     expect(evaluate(ok("disp<=0.3mm"), amber).ok).toBe(false)
     expect(evaluate(ok("quality==green"), amber).ok).toBe(false)
-    expect(evaluate(ok("pass"), amber).ok).toBe(true)
+    expect(evaluate(ok("pass"), amber)).toMatchObject({ ok: true, actual: "PASS" })
   })
 
   it("fails numeric checks on a refused run or an untrusted stress instead of passing silently", () => {
-    const refused: Measured = { ...amber, status: "refused", sf: null, vm: null }
+    const refused: ResultMetrics = {
+      ...amber,
+      status: "refused",
+      minSafetyFactor: null,
+      peakVonMises: null,
+    }
     expect(evaluate(ok("sf>=1"), refused)).toMatchObject({
       ok: false,
       actual: "run refused: no numbers",
     })
-    expect(evaluate(ok("vm<1000MPa"), { ...amber, vm: null })).toMatchObject({
+    expect(evaluate(ok("vm<1000MPa"), { ...amber, peakVonMises: null })).toMatchObject({
+      ok: false,
+      actual: "no trusted peak stress",
+    })
+  })
+
+  // `loadpath sweep --assert "vm<…"` passed on an unconverged peak that `loadpath run` refused:
+  // the sweep row carried the untrusted value. Both now read metricsOf.
+  it("fails vm<X on an unconverged peak, for a run and for a sweep row alike", () => {
+    const vm = ok("vm<200MPa")
+    expect(evaluate(vm, metricsOf(unconverged))).toMatchObject({
+      ok: false,
+      actual: "no trusted peak stress",
+    })
+    const row = sweepRow("500 N", unconverged)
+    expect(row.ok && evaluate(vm, row.metrics)).toMatchObject({
       ok: false,
       actual: "no trusted peak stress",
     })

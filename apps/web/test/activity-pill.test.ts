@@ -14,6 +14,7 @@ const change = (author: Author, msAgo: number): ActivityItem => ({
     id: "h-1",
     at: new Date(NOW - msAgo).toISOString(),
     author,
+    change: "Set target safety factor 2",
     sentence: `${author.name} (${author.kind}): Set target safety factor 2`,
   } as unknown as HistorySnapshot,
 })

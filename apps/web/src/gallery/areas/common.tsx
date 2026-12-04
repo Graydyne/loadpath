@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Ellipsis } from "lucide-react"
 import type { FaceId } from "@loadpath/contracts"
 import { Logo } from "@/components/brand/Logo"
+import { Icon } from "@/components/icon"
+import { AgentMark } from "@/components/common/AgentMark"
 import { AuthorBadge } from "@/components/common/AuthorBadge"
+import { FieldRow } from "@/components/common/FieldRow"
+import { Input } from "@/components/ui/input"
 import { ActionMenu } from "@/components/common/menus"
 import { PanelBoundary } from "@/components/common/PanelBoundary"
 import { SelectionBox } from "@/components/common/SelectionBox"
@@ -150,6 +153,48 @@ export const entries: GalleryEntry[] = [
     render: () => <AuthorBadge author={{ kind: "human", name: "You" }} />,
   },
   {
+    id: "agent-mark-rest",
+    area: "chrome",
+    component: "AgentMark",
+    state: "at rest",
+    render: () => <AgentMark />,
+  },
+  {
+    id: "agent-mark-working",
+    area: "chrome",
+    component: "AgentMark",
+    state: "working",
+    render: () => <AgentMark working />,
+  },
+  {
+    id: "field-row-text",
+    area: "chrome",
+    component: "FieldRow",
+    state: "a text input with help",
+    width: 320,
+    render: () => (
+      <FieldRow
+        label="Study name"
+        htmlFor="gallery-field-row"
+        help="Shown in the tree and the report."
+      >
+        <Input id="gallery-field-row" defaultValue="Static study" className="h-7" />
+      </FieldRow>
+    ),
+  },
+  {
+    id: "field-row-long-label",
+    area: "chrome",
+    component: "FieldRow",
+    state: "a label longer than its column",
+    width: 320,
+    render: () => (
+      <FieldRow label="Maximum displacement allowed" htmlFor="gallery-field-row-long">
+        <Input id="gallery-field-row-long" defaultValue="3 mm" className="num h-7" />
+      </FieldRow>
+    ),
+  },
+  {
     id: "unit-input-valid",
     area: "chrome",
     component: "UnitInput",
@@ -203,14 +248,31 @@ export const entries: GalleryEntry[] = [
           <ActionMenu
             trigger={
               <Button variant="ghost" size="icon" aria-label="More">
-                <Ellipsis />
+                <Icon name="ellipsis" size="md" />
               </Button>
             }
             items={[
-              { label: "Edit", onSelect: () => {}, shortcut: "Enter" },
-              { label: "Suppress", onSelect: () => {}, checked: false },
-              { label: "Rename", onSelect: () => {}, disabled: true, hint: "Not for results" },
-              { label: "Delete", onSelect: () => {}, danger: true, separatorBefore: true },
+              {
+                label: "Edit",
+                icon: "square-dashed-mouse-pointer",
+                onSelect: () => {},
+                shortcut: "Enter",
+              },
+              { label: "Suppress", icon: "square", onSelect: () => {}, checked: false },
+              {
+                label: "Rename",
+                icon: "chevrons-left-right",
+                onSelect: () => {},
+                disabled: true,
+                hint: "Not for results",
+              },
+              {
+                label: "Delete",
+                icon: "circle-x",
+                onSelect: () => {},
+                danger: true,
+                separatorBefore: true,
+              },
             ]}
           />
         </OpenOnMount>

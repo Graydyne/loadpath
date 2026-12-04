@@ -1,8 +1,9 @@
-import { Check } from "lucide-react"
-import { formatNumber, plural } from "../../lib/format"
-import type { ReactNode } from "react"
-import type { Problem, ProblemCode } from "@loadpath/contracts"
-import { runCommand } from "../../lib/commands"
+import { targetsLine } from "../../lib/analysis-kinds"
+import { Icon } from "../icon"
+import { useEffect, useRef, type ReactNode } from "react"
+import { Tip } from "@/components/common/Tip"
+import { plural, type Problem, type ProblemCode } from "@loadpath/contracts"
+import { runCommand, runFix } from "../shell/command-context"
 import { problemFix, problemText } from "../../lib/problems"
 import { loadsOf, supportsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
@@ -19,56 +20,58 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 
+/**
+ * One checklist row: a ring that fills when the step is done, the step's name and, once set, its
+ * value on the same line. What a step means is in the name's tooltip, never a grey hint after it.
+ * Every action is a ghost button in one fixed-width column, so their edges line up.
+ */
 function Step({
   done,
   title,
+  hint,
   value,
   action,
 }: {
   done: boolean
   title: ReactNode
+  hint?: string
   value?: ReactNode
   action: ReactNode
 }) {
+  const name = <span className={cn("font-medium", value ? "shrink-0" : "min-w-0")}>{title}</span>
   return (
-    <Item role="listitem" size="xs" className="px-0">
+    <Item role="listitem" size="xs" className="px-0" data-todo={done ? undefined : ""}>
       <ItemMedia>
-        {/* A checklist mark, not a numbered badge: an empty ring until the step is done. */}
+        {/* The same ring in both states, filled with a check when done, so rows never shift. */}
         <span
           role="img"
           aria-label={done ? "Done" : "To do"}
           className={cn(
-            "flex size-4 items-center justify-center rounded-full text-dim",
-            done ? "bg-raised" : "ring-1 ring-input",
+            "flex size-4 items-center justify-center rounded-full ring-1 ring-input",
+            done && "bg-raised text-foreground",
           )}
         >
-          {done ? <Check className="size-3" strokeWidth={2.8} /> : null}
+          {done ? <Icon name="check" size="xs" /> : null}
         </span>
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="w-full min-w-0 font-normal">
-          <span className={cn("font-medium", value ? "shrink-0" : "min-w-0")}>{title}</span>
-          {value ? <span className="truncate text-dim">{value}</span> : null}
+          {hint ? <Tip label={hint}>{name}</Tip> : name}
+          {value ? <span className="truncate">{value}</span> : null}
         </ItemTitle>
       </ItemContent>
-      <ItemActions>{action}</ItemActions>
+      <ItemActions className="w-16 justify-end">{action}</ItemActions>
     </Item>
   )
 }
 
+const ACTION = "w-full"
+
 /** A blocking problem that is not one of the setup steps, with the action that fixes it. */
-function ProblemStep({
-  problem: p,
-  snap,
-  next,
-}: {
-  problem: Problem
-  snap: StudySnapshot
-  next: boolean
-}) {
-  const fix = problemFix(p)
+function ProblemStep({ problem: p, snap }: { problem: Problem; snap: StudySnapshot }) {
+  const fix = problemFix(p, snap)
   const action = fix ? (
-    <Button size="sm" variant={next ? "default" : "ghost"} onClick={fix.run}>
+    <Button size="sm" variant="ghost" className={ACTION} onClick={() => runFix(fix)}>
       {fix.label}
     </Button>
   ) : null
@@ -86,12 +89,19 @@ function ProblemStep({
 /**
  * Before the first run, while something still blocks it: the setup as a short checklist, each step
  * with its next action. The mesh has a default, so it is not a step; Run lives in the command bar.
+ * The Run button's problem count points here (`guideFlash`): the first open step takes focus.
  */
 export function SetupGuide({ snap }: { snap: StudySnapshot }) {
   const openEditor = useUi((s) => s.openEditor)
+  const flash = useUi((s) => s.guideFlash)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (flash === 0) return
+    list.current?.querySelector<HTMLElement>("[data-todo] button")?.focus()
+  }, [flash])
   const sup = supportsOf(snap).filter((s) => !s.suppressed)
   const loads = loadsOf(snap).filter((s) => !s.suppressed)
-  const criteria = snap.criteria
+  const targets = targetsLine(snap.analysis)
   const { left, problems } = setupProgress(snap)
   return (
     <div className="flex min-h-0 flex-col">
@@ -99,20 +109,27 @@ export function SetupGuide({ snap }: { snap: StudySnapshot }) {
         <div className="px-4 pt-3.5 pb-2">
           <h2 className="text-base font-medium">
             Set up the study:{" "}
-            <span className="font-normal text-dim">
+            <span className="font-normal">
               {plural(left, { one: "step", other: "steps" })} left
             </span>
           </h2>
 
-          <ItemGroup role="list" className="mt-2.5 gap-0">
+          <ItemGroup
+            ref={list}
+            role="list"
+            key={flash}
+            className={cn("mt-2.5 gap-0", flash > 0 && "animate-[guide-flash_900ms_ease-out]")}
+          >
             <Step
               done={snap.material !== null}
               title="Material"
-              value={snap.material?.name ?? "Not chosen"}
+              hint="What the part is made of"
+              value={snap.material?.name}
               action={
                 <Button
                   size="sm"
-                  variant={snap.material ? "ghost" : "default"}
+                  variant="ghost"
+                  className={ACTION}
                   onClick={() => openEditor({ kind: "material" })}
                 >
                   {snap.material ? "Change" : "Choose"}
@@ -122,11 +139,13 @@ export function SetupGuide({ snap }: { snap: StudySnapshot }) {
             <Step
               done={sup.length > 0}
               title="Fixtures"
-              value={sup.length ? sup.map((x) => x.label).join(", ") : "How the part is held"}
+              hint="How the part is held"
+              value={sup.length ? sup.map((x) => x.label).join(", ") : undefined}
               action={
                 <Button
                   size="sm"
-                  variant={sup.length || !snap.material ? "ghost" : "default"}
+                  variant="ghost"
+                  className={ACTION}
                   onClick={() => runCommand("fixture.advisor")}
                 >
                   Add
@@ -136,15 +155,17 @@ export function SetupGuide({ snap }: { snap: StudySnapshot }) {
             <Step
               done={loads.length > 0}
               title="External loads"
+              hint="What pushes or pulls on it"
               value={
                 loads.length
                   ? loads.map((l) => `${l.label} ${l.command.value}`).join(", ")
-                  : "What pushes or pulls on it"
+                  : undefined
               }
               action={
                 <Button
                   size="sm"
-                  variant={loads.length || !snap.material || !sup.length ? "ghost" : "default"}
+                  variant="ghost"
+                  className={ACTION}
                   onClick={() => runCommand("load.advisor")}
                 >
                   Add
@@ -152,26 +173,23 @@ export function SetupGuide({ snap }: { snap: StudySnapshot }) {
               }
             />
             <Step
-              done={criteria.targetSafetyFactor !== null}
+              done={targets !== null}
               title="Targets"
-              value={
-                criteria.targetSafetyFactor !== null
-                  ? `Safety factor ${formatNumber(criteria.targetSafetyFactor)}${criteria.maxDisplacement ? `, displacement ${criteria.maxDisplacement.text}` : ""}`
-                  : "optional, needed for a pass or fail"
-              }
+              hint="Optional. Needed for a pass or a fail."
+              value={targets ?? undefined}
               action={
-                <Button size="sm" variant="ghost" onClick={() => openEditor({ kind: "study" })}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className={ACTION}
+                  onClick={() => openEditor({ kind: "study" })}
+                >
                   Set
                 </Button>
               }
             />
-            {problems.map((p, i) => (
-              <ProblemStep
-                key={`${p.code}-${p.items?.join() ?? ""}`}
-                problem={p}
-                snap={snap}
-                next={i === 0 && left === problems.length}
-              />
+            {problems.map((p) => (
+              <ProblemStep key={`${p.code}-${p.items?.join() ?? ""}`} problem={p} snap={snap} />
             ))}
           </ItemGroup>
         </div>

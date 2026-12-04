@@ -1,11 +1,14 @@
 import {
+  ANALYSIS_TITLE,
   type FaceId,
-  type HistoryEntry,
   type LoadKind,
-  type SupportKind,
+  type MeshRefineBall,
+  type MeshSize,
   type MutatingCommand,
   type NameSelector,
   type Selector,
+  type StudySet,
+  type SupportKind,
   formatDirection,
   formatNameSelector,
   formatPoint as point,
@@ -14,10 +17,27 @@ import {
   isMaterialId,
   materialLibrary,
   plural,
+  formatVector,
+  tidyNumbers,
 } from "@loadpath/contracts"
+import { type CriterionEdit, type FieldEdit, type ItemWords, changeText } from "@loadpath/text"
+import { criterionChanges } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
-import { type Item, type Study, allItems, findItem, nextItemNumber } from "./model"
-import { faceName } from "./places"
+import {
+  type Item,
+  type Material,
+  type NamedSet,
+  type Recorded,
+  type Study,
+  nextItemNumber,
+} from "./model"
+import { countPlaces, faceName, type PlaceCount } from "./places"
+
+/**
+ * A value as it was typed ("1000 N"), with its numbers read like every other number in Loadpath
+ * ("1,000 N"). Every quantity in a sentence goes through here, never its raw `.text`.
+ */
+const quantityWords = (q: { readonly text: string }): string => tidyNumbers(q.text)
 
 /*
  * Sentences for the study tree, the history and reports. They are read by people, so they use
@@ -25,11 +45,11 @@ import { faceName } from "./places"
  * picked without a name is described by where it is.
  */
 
-/** The study's name for titles and reports; unnamed studies read as SolidWorks' default kind. */
-export const studyTitle = (study: Study): string => study.name ?? "Static study"
+/** The study's name for titles and reports; an unnamed study is called by its type ("Static study"). */
+export const studyTitle = (study: Study): string =>
+  study.name ?? `${ANALYSIS_TITLE[study.analysis.type]} study`
 
 const capitalise = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
-const lowerFirst = (s: string): string => `${s.charAt(0).toLowerCase()}${s.slice(1)}`
 
 const SUPPORT_LABEL = { fixed: "Fixed", sliding: "Roller/Slider", pinned: "Fixed" } as const
 const LOAD_LABEL = {
@@ -77,10 +97,19 @@ export const itemLabel = (item: Item): string => {
 export const nextItemLabel = (study: Study, k: LabelKind): string =>
   defaultLabel(k, nextItemNumber(study, k.kind))
 
+/** Names, each once: "hole1, hole2, face.top and 2 more". */
 const listWords = (words: readonly string[]): string => {
   const unique = [...new Set(words)]
   if (unique.length <= 3) return unique.join(", ")
   return `${unique.slice(0, 3).join(", ")} and ${unique.length - 3} more`
+}
+
+/** Places of faces, each once with its count, and how many faces the rest are. */
+const listPlaces = (entries: readonly PlaceCount[]): string => {
+  const { places, moreFaces } = countPlaces(entries)
+  return moreFaces === 0
+    ? places.join(", ")
+    : `${places.join(", ")} and ${moreFaces} more ${moreFaces === 1 ? "face" : "faces"}`
 }
 
 /** Words for explicit faces: whole features by name, other faces by where they are. */
@@ -94,9 +123,11 @@ const facesWords = (ids: readonly FaceId[], geometry: LoadedGeometry | null): st
   )
   if (exact !== undefined) return exact.name
   const covered = new Set(whole.flatMap((f) => f.faces))
-  return listWords([
-    ...whole.map((f) => f.name),
-    ...ids.filter((id) => !covered.has(id)).map((id) => faceName(geometry.places, id)),
+  return listPlaces([
+    ...whole.map((f) => ({ words: f.name, faces: f.faces.length })),
+    ...ids
+      .filter((id) => !covered.has(id))
+      .map((id) => ({ words: faceName(geometry.places, id), faces: 1 })),
   ])
 }
 
@@ -113,10 +144,16 @@ const nameWords = (s: NameSelector, geometry: LoadedGeometry | null): string =>
 
 /** Words for a selector, never a face id. */
 export const selectorWords = (selector: Selector, geometry: LoadedGeometry | null): string => {
-  if ("name" in selector) return nameWords(selector, geometry)
-  if ("names" in selector) return listWords(selector.names.map((n) => nameWords(n, geometry)))
-  if ("faces" in selector) return facesWords(selector.faces, geometry)
-  return formatSelector(selector)
+  switch (selector.by) {
+    case "name":
+      return nameWords(selector, geometry)
+    case "names":
+      return listWords(selector.names.map((n) => nameWords(n, geometry)))
+    case "faces":
+      return facesWords(selector.faces, geometry)
+    case "query":
+      return formatSelector(selector)
+  }
 }
 
 /** A member's label in words: labels of single picked faces are face ids. */
@@ -134,11 +171,12 @@ const targetText = (item: Item, geometry: LoadedGeometry | null): string => {
   const labels = target.members.map((m) => labelWords(m.label, geometry))
   // Explicit faces and name lists are their own labels; for names and queries, show what they
   // matched. A selector string (">Z[-2]") always shows it: the string alone names no place.
-  const isExpression = "query" in target.selector && "op" in target.selector.query
+  const { selector } = target
+  const isExpression = selector.by === "query" && "op" in selector.query
   const expanded =
     (target.members.length > 1 || isExpression) &&
-    !("faces" in target.selector) &&
-    !("names" in target.selector)
+    selector.by !== "faces" &&
+    selector.by !== "names"
       ? ` (${labels.slice(0, 4).join(", ")}${labels.length > 4 ? ", ..." : ""})`
       : ""
   const status =
@@ -155,7 +193,12 @@ const forceText = (value: {
   readonly value: number
   readonly mass: number | null
 }): string =>
-  value.mass === null ? value.text : `${value.text} (${formatQuantity(value.value, "force")})`
+  value.mass === null
+    ? quantityWords(value)
+    : `${quantityWords(value)} (${formatQuantity(value.value, "force")})`
+
+const ballWords = (ball: MeshRefineBall["around"]): string =>
+  `${quantityWords(ball.radius)} of ${formatVector(ball.center)}`
 
 /** The item's sentence without its name or suppression: "Force 500 N on face.top, −Z". */
 const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
@@ -163,15 +206,19 @@ const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
   switch (item.kind) {
     case "support":
       return `${capitalise(item.command.kind)} support on ${on}`
-    case "refine":
-      return `Mesh refinement ${item.command.size.text} on ${on}`
+    case "refine": {
+      const c = item.command
+      return c.by === "around"
+        ? `Mesh refinement ${quantityWords(c.size)} within ${ballWords(c.around)}`
+        : `Mesh refinement ${quantityWords(c.size)} on ${on}`
+    }
     case "load": {
       const c = item.command
       switch (c.kind) {
         case "gravity":
-          return `Gravity ${c.value.text}, ${formatDirection(c.direction)}`
+          return `Gravity ${quantityWords(c.value)}, ${formatDirection(c.direction)}`
         case "pressure":
-          return `Pressure ${c.value.text} on ${on}`
+          return `Pressure ${quantityWords(c.value)} on ${on}`
         case "force":
           return `Force ${forceText(c.value)} on ${on}, ${formatDirection(c.direction)}`
         case "bearing":
@@ -194,7 +241,13 @@ export const describeItem = (item: Item, geometry: LoadedGeometry | null): strin
 }
 
 // ---------------------------------------------------------------------------------------------
-// History sentences
+// History words: what a change names, for @loadpath/text's change sentences
+
+/** An item as a history line names it. */
+export const itemWords = (item: Item, geometry: LoadedGeometry | null): ItemWords => ({
+  label: itemLabel(item),
+  sentence: itemSentence(item, geometry),
+})
 
 /** The text of one field of an item's command, as the tree would show it. */
 const fieldText = (item: Item, field: string, geometry: LoadedGeometry | null): string => {
@@ -207,143 +260,59 @@ const fieldText = (item: Item, field: string, geometry: LoadedGeometry | null): 
     return formatDirection(item.command.direction)
   if (field === "point" && item.kind === "load" && item.command.kind === "remote")
     return point(item.command.point)
-  if (typeof raw === "object" && raw !== null && "text" in raw) return String(raw.text)
+  if (typeof raw === "object" && raw !== null && "text" in raw)
+    return quantityWords({ text: String(raw.text) })
   return typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean"
     ? String(raw)
     : JSON.stringify(raw)
 }
 
-/** "500 N → 750 N" for the value; "direction −Z → +X" for every other field. */
-const fieldChange = (
+/** One patched field of an item, before and after. */
+export const fieldEdit = (
   before: Item,
   after: Item,
   field: string,
   geometry: LoadedGeometry | null,
-): string => {
-  const from = fieldText(before, field, geometry)
-  const to = fieldText(after, field, geometry)
-  const change = from === to ? `${to} (unchanged)` : `${from} → ${to}`
-  return field === "value" ? change : `${field} ${change}`
+): FieldEdit => ({
+  field,
+  from: fieldText(before, field, geometry),
+  to: fieldText(after, field, geometry),
+})
+
+/** A selector in words for a named set; a selector string also says what it matched. */
+export const namedSetWords = (set: NamedSet, geometry: LoadedGeometry | null): string => {
+  const { selector } = set.target
+  return selector.by === "query" && "op" in selector.query
+    ? `${selectorWords(selector, geometry)} (${listWords(set.target.members.map((m) => labelWords(m.label, geometry)))})`
+    : selectorWords(selector, geometry)
 }
 
-/** `from`: the value before, null when none was set, undefined when not known. */
-const criterionChange = (
-  what: string,
-  from: string | null | undefined,
-  to: string | null | undefined,
-): string[] => {
-  if (to === undefined) return []
-  if (to === null)
-    return [typeof from === "string" ? `cleared ${what} (was ${from})` : `cleared ${what}`]
-  return [
-    typeof from !== "string" || from === to
-      ? `set ${what} ${to}`
-      : `changed ${what}: ${from} → ${to}`,
-  ]
-}
+/** The material's name for history: "Aluminium 6061-T6", "Delrin". */
+export const materialWords = (material: Material): string => material.properties.name
+
+/** The global mesh size as written: "auto", "fine", "2 mm". */
+export const meshSizeWords = (size: MeshSize): string => size.preset ?? quantityWords(size.size)
 
 /** A library material's name ("Aluminium 6061-T6"); an id the library lacks stays as written, quoted. */
 const libraryMaterialName = (id: string): string =>
   isMaterialId(id) ? materialLibrary[id].name : JSON.stringify(id)
 
-const materialName = (study: Study): string | null => study.material?.properties.name ?? null
-
-const sentenceOf = (clauses: readonly string[]): string => capitalise(clauses.join("; "))
-
-/**
- * The history sentence for a change, written when it is applied, so it can name what the change
- * replaced: "Updated Force-1: 500 N → 750 N". `before` and `after` are the study around it.
- */
-export const describeChange = (before: Study, after: Study, command: MutatingCommand): string => {
-  const geometry = before.geometry.status === "loaded" ? before.geometry.geometry : null
-  const afterGeometry = after.geometry.status === "loaded" ? after.geometry.geometry : null
-  switch (command.cmd) {
-    case "geometry.import":
-      return before.geometry.status === "none" || before.geometry.source.path === command.path
-        ? `Imported geometry ${command.path}`
-        : `Replaced geometry ${before.geometry.source.path} with ${command.path}`
-    case "selection.name": {
-      const set = after.selections.find((s) => s.name === command.name)
-      const target = command.target
-      // A selector string names no place by itself: say what it matched.
-      const words =
-        set !== undefined && "query" in target && "op" in target.query
-          ? `${selectorWords(target, geometry)} (${listWords(set.target.members.map((m) => labelWords(m.label, afterGeometry)))})`
-          : selectorWords(target, geometry)
-      return before.selections.some((s) => s.name === command.name)
-        ? `Changed named set "${command.name}" to ${words}`
-        : `Named ${words} as "${command.name}"`
-    }
-    case "material.assign": {
-      const from = materialName(before)
-      const to = materialName(after) ?? ""
-      return from === null || from === to
-        ? `Set material ${to}`
-        : `Changed material: ${from} → ${to}`
-    }
-    case "support.add":
-    case "load.add":
-    case "mesh.refine": {
-      const item = allItems(after).find((i) => findItem(before, i.id) === undefined)
-      return item === undefined
-        ? describeCommand(command)
-        : `Added ${itemLabel(item)}: ${lowerFirst(itemSentence(item, afterGeometry))}`
-    }
-    case "mesh.set": {
-      const from = before.mesh.size.preset ?? before.mesh.size.size.text
-      const to = command.size.preset ?? command.size.size.text
-      return from === to ? `Set mesh size ${to}` : `Changed mesh size: ${from} → ${to}`
-    }
-    case "study.set":
-      return sentenceOf([
-        ...criterionChange(
-          "name",
-          before.name === null ? null : `"${before.name}"`,
-          command.name === undefined ? undefined : `"${command.name}"`,
-        ),
-        ...criterionChange(
-          "target safety factor",
-          before.criteria.targetSafetyFactor === null
-            ? null
-            : String(before.criteria.targetSafetyFactor),
-          command.targetSafetyFactor === undefined || command.targetSafetyFactor === null
-            ? command.targetSafetyFactor
-            : String(command.targetSafetyFactor),
-        ),
-        ...criterionChange(
-          "max displacement",
-          before.criteria.maxDisplacement?.text ?? null,
-          command.maxDisplacement === undefined || command.maxDisplacement === null
-            ? command.maxDisplacement
-            : command.maxDisplacement.text,
-        ),
-      ])
-    case "item.update": {
-      const from = findItem(before, command.id)
-      const to = findItem(after, command.id)
-      if (from === undefined || to === undefined) return describeCommand(command)
-      const changes = Object.keys(command.patch).map((field) =>
-        fieldChange(from, to, field, field === "target" ? afterGeometry : geometry),
-      )
-      return `Updated ${itemLabel(from)}: ${changes.join(", ")}`
-    }
-    case "item.remove": {
-      const item = findItem(before, command.id)
-      return item === undefined
-        ? describeCommand(command)
-        : `Removed ${itemLabel(item)} (${lowerFirst(itemSentence(item, geometry))})`
-    }
-    case "item.suppress": {
-      const item = findItem(before, command.id)
-      return item === undefined
-        ? describeCommand(command)
-        : `${command.suppressed ? "Suppressed" : "Restored"} ${itemLabel(item)}`
-    }
-    case "study.new":
-    case "selection.remove":
-      return describeCommand(command)
-  }
-}
+/** The name and criteria a study.set names, `from` the study's values before it (null when unknown). */
+export const criterionEdits = (
+  command: StudySet,
+  before: Pick<Study, "name" | "analysis"> | null,
+): readonly CriterionEdit[] => [
+  ...(command.name === undefined
+    ? []
+    : [
+        {
+          criterion: "name",
+          from: before === null || before.name === null ? null : `"${before.name}"`,
+          to: `"${command.name}"`,
+        },
+      ]),
+  ...criterionChanges(command, before?.analysis ?? null),
+]
 
 /**
  * A sentence for a command alone, without the study it changed: for history entries from study
@@ -352,49 +321,47 @@ export const describeChange = (before: Study, after: Study, command: MutatingCom
 export const describeCommand = (command: MutatingCommand): string => {
   switch (command.cmd) {
     case "geometry.import":
-      return `Imported geometry ${command.path}`
+      return changeText({ kind: "geometry-imported", path: command.path, replaced: null })
     case "study.new":
-      return "Started a new study on the same part"
+      return changeText({ kind: "study-cleared" })
     case "selection.name":
-      return `Named ${selectorWords(command.target, null)} as "${command.name}"`
+      return changeText({
+        kind: "set-named",
+        name: command.name,
+        target: selectorWords(command.target, null),
+        replaced: false,
+      })
     case "selection.remove":
-      return `Removed named set "${command.name}"`
+      return changeText({ kind: "set-removed", name: command.name })
     case "material.assign":
       return "material" in command
-        ? `Set material ${libraryMaterialName(command.material)}`
+        ? changeText({
+            kind: "material-set",
+            from: null,
+            to: libraryMaterialName(command.material),
+          })
         : `Set custom material ${command.custom.name}`
     case "support.add":
       return `Added ${command.kind} support on ${selectorWords(command.target, null)}`
     case "load.add":
       return command.kind === "gravity"
-        ? `Added gravity ${command.value.text}, ${formatDirection(command.direction)}`
-        : `Added ${command.kind} ${command.value.text} on ${selectorWords(command.target, null)}`
+        ? `Added gravity ${quantityWords(command.value)}, ${formatDirection(command.direction)}`
+        : `Added ${command.kind} ${quantityWords(command.value)} on ${selectorWords(command.target, null)}`
     case "mesh.set":
-      return `Set mesh size ${command.size.preset ?? command.size.size.text}`
+      return changeText({ kind: "mesh-sized", from: null, to: meshSizeWords(command.size) })
     case "mesh.refine":
-      return `Refined mesh to ${command.size.text} on ${selectorWords(command.target, null)}`
+      return command.by === "around"
+        ? `Refined mesh to ${quantityWords(command.size)} within ${ballWords(command.around)}`
+        : `Refined mesh to ${quantityWords(command.size)} on ${selectorWords(command.target, null)}`
     case "study.set":
-      return sentenceOf([
-        ...criterionChange(
-          "name",
-          undefined,
-          command.name === undefined ? undefined : `"${command.name}"`,
-        ),
-        ...criterionChange(
-          "target safety factor",
-          undefined,
-          command.targetSafetyFactor === undefined || command.targetSafetyFactor === null
-            ? command.targetSafetyFactor
-            : String(command.targetSafetyFactor),
-        ),
-        ...criterionChange(
-          "max displacement",
-          undefined,
-          command.maxDisplacement === undefined || command.maxDisplacement === null
-            ? command.maxDisplacement
-            : command.maxDisplacement.text,
-        ),
-      ])
+      return changeText({
+        kind: "criteria-set",
+        type:
+          command.analysis === undefined
+            ? null
+            : { to: ANALYSIS_TITLE[command.analysis.type], dropped: [] },
+        edits: criterionEdits(command, null),
+      })
     case "item.update":
       return `Updated ${command.id}: ${Object.keys(command.patch).join(", ")}`
     case "item.remove":
@@ -404,6 +371,9 @@ export const describeCommand = (command: MutatingCommand): string => {
   }
 }
 
-/** "Claude (agent): Added Fixed-1: fixed support on holes.mount[*] (hole1, hole2)". */
-export const describeEntry = (entry: HistoryEntry): string =>
-  `${entry.author.name} (${entry.author.kind}): ${entry.sentence ?? describeCommand(entry.cmd)}`
+/**
+ * "Claude (agent): Added Fixed-1: fixed support on holes.mount[*] (hole1, hole2)": the change
+ * with its author, composed only for display. Code that needs the change reads `sentence`.
+ */
+export const describeEntry = (entry: Recorded): string =>
+  `${entry.author.name} (${entry.author.kind}): ${entry.sentence}`

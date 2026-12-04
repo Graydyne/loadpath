@@ -31,7 +31,7 @@ export interface FieldPresentation {
 export const RESULT_FIELD_PRESENTATION = {
   vonMises: {
     quantity: "von Mises",
-    unit: "N/mm^2 (MPa)",
+    unit: "MPa",
     shortUnit: "MPa",
     plot: "Stress1 (-vonMises-)",
     singular: true,
@@ -68,7 +68,7 @@ export type SingularFieldKey = {
   [K in ResultFieldKey]: (typeof RESULT_FIELD_PRESENTATION)[K]["singular"] extends true ? K : never
 }[ResultFieldKey]
 
-/** "von Mises (N/mm^2 (MPa))", "URES (mm)", "Factor of Safety". */
+/** "von Mises (MPa)", "URES (mm)", "Factor of Safety". */
 export const legendTitle = (field: ResultFieldKey): string => {
   const p: FieldPresentation = RESULT_FIELD_PRESENTATION[field]
   return p.unit === null ? p.quantity : `${p.quantity} (${p.unit})`
@@ -87,6 +87,24 @@ export const HATCH_AT = 0.5
 
 /** Hatching alternates the above-scale grey with the same grey dimmed to this (linear light). */
 export const HATCH_DIM = 0.55
+
+/**
+ * How the app viewport hatches an excluded region: thin diagonal lines over the contour colour
+ * there (the top of the scale, since a singular value is above it), not a flat grey that reads as
+ * missing geometry. Lines are `HATCH_LINE_PX` wide every `HATCH_PERIOD_PX` CSS pixels and darken
+ * the colour under them to `HATCH_INK` of itself.
+ */
+export const HATCH_PERIOD_PX = 7
+export const HATCH_LINE_PX = 1.5
+export const HATCH_INK = 0.35
+
+/**
+ * The one wording for a singular spot, on the part (callouts, probes) and in the legend: what it
+ * is, then that its value is left out. The same on every plot: the excluded extreme is the max of
+ * stress and the min of safety factor, and a plot-specific word was once left at "max".
+ */
+export const SINGULAR_SPOT = "Sharp corner"
+export const SINGULAR_LINE = `${SINGULAR_SPOT}, excluded`
 
 /** The shared hatch rule, for the headless rasteriser and the tests of the browser shader. */
 export const isHatched = (trustWeight: number): boolean => trustWeight <= HATCH_AT

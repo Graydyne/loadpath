@@ -1,25 +1,8 @@
 /*
  * Numbers print through @loadpath/contracts (format.ts), the one formatter the report, server and
- * solver also use; import it from there. The re-export below serves files other work is
- * reshaping right now (viewport, tree, inspector) and goes once they import contracts directly.
- * This module keeps what is web-only: clock times and durations.
+ * solver also use; import it from there, and times too (formatTime). This module keeps what is
+ * web-only: durations and part names.
  */
-
-export { formatCount, formatGrowth, formatNumber, plural } from "@loadpath/contracts"
-
-/** "12:05". Clock times in the activity feed and the verdict. */
-const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
-export const formatClock = (iso: string): string => CLOCK.format(new Date(iso))
-
-/** "3 Dec 2026, 12:05". */
-const STAMP = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-})
-export const formatStamp = (iso: string): string => STAMP.format(new Date(iso))
 
 /** A run's wall time: "41 s", "2 min 39 s", "1 h 5 min". */
 export function formatDuration(ms: number): string {
@@ -30,3 +13,34 @@ export function formatDuration(ms: number): string {
   const h = Math.floor(m / 60)
   return m % 60 === 0 ? `${h} h` : `${h} h ${m % 60} min`
 }
+
+/** A part as people read it: its name, and the parameters it was made with (hover only). */
+export interface PartName {
+  readonly name: string
+  /** "t 6, fillet 5" for a part a CAD link generated with parameters; null for a plain file. */
+  readonly params: string | null
+}
+
+/**
+ * The one way to name a part from its path or URI: "/demo/l-bracket.step" → "l-bracket.step",
+ * "solidcraft://l-bracket?t=6&fillet=5" → "l-bracket" with params "t 6, fillet 5". Never the URI.
+ */
+export function partDisplayName(path: string): PartName {
+  const [where = "", query] = path.split("?", 2)
+  const name =
+    where
+      .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+      .split(/[\\/]/)
+      .pop() || where
+  const params = query
+    ? [...new URLSearchParams(query)].map(([k, v]) => `${k} ${v}`).join(", ") || null
+    : null
+  return { name, params }
+}
+
+/** Part paths and URIs inside a sentence someone else wrote (a history entry), as part names. */
+export const tidyPartRefs = (text: string): string =>
+  text.replace(
+    /(?:\b[a-z][a-z0-9+.-]*:\/\/|(?<!\w)\/)[^\s,;]+|(?<![\w/])[\w.-]+\?[\w-]+=[^\s,;]*/gi,
+    (m) => partDisplayName(m).name,
+  )

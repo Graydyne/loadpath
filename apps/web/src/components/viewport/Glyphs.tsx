@@ -5,13 +5,12 @@ import {
   createArrowGeometry,
   createFixtureGeometry,
   glyphMatrix,
-  spreadPoints,
   type Vec3,
 } from "@loadpath/viewport/three"
 import type { FaceId } from "@loadpath/contracts"
 import type { DirectionJson } from "../../lib/load-command"
 import type { LoadView, SupportView } from "../../lib/study-view"
-import type { DrawnSurface } from "./scene-data"
+import { glyphAnchors, type DrawnSurface } from "./scene-data"
 
 const AXIS: Record<string, Vec3> = {
   "+X": [1, 0, 0],
@@ -36,11 +35,24 @@ function loadDir(l: LoadView, normal: Vec3): Vec3 {
   return suction ? normal : [-normal[0], -normal[1], -normal[2]]
 }
 
+/** Triangle indices per face, so each face of a support or load gets its own glyphs. */
 function trianglesOf(byFace: Map<FaceId, number[]>, faces: readonly FaceId[]) {
-  return faces.flatMap((f) => byFace.get(f) ?? [])
+  return faces.map((f) => byFace.get(f) ?? [])
 }
 
-/** Green fixture markers and magenta load arrows, SolidWorks style, sized from the part. */
+/** Arrow proportions: the arrow is `ARROW` of the part's diagonal; its head is this wide. */
+const ARROW = 0.14
+const HEAD_RADIUS = 0.3 * 0.045 * 2.4
+const FIXTURE = 0.045
+/** The fixture marker's disc radius, as a share of its size (createFixtureGeometry). */
+const DISC_RADIUS = 0.34
+
+/**
+ * Green fixture markers and magenta load arrows, SolidWorks style, sized from the part. Drawn on
+ * the undeformed part only: the viewport hides them over a deformed result, where they would float.
+ * Anchors come from `glyphAnchors`: a ring at a hole's rim, spread points elsewhere, never closer
+ * than a glyph's width.
+ */
 export function Glyphs({
   surface,
   byFace,
@@ -58,7 +70,7 @@ export function Glyphs({
   centroid: Vec3
   colors: { fixture: string; load: string }
 }) {
-  const arrow = useMemo(() => createArrowGeometry(1, 0.3, 0.045), [])
+  const arrow = useMemo(() => createArrowGeometry(1, 0.3, HEAD_RADIUS / 2.4), [])
   const fixture = useMemo(() => createFixtureGeometry(1), [])
   const fixMat = useMemo(() => new MeshStandardMaterial({ roughness: 0.55, metalness: 0 }), [])
   const loadMat = useMemo(() => new MeshStandardMaterial({ roughness: 0.5, metalness: 0 }), [])
@@ -81,17 +93,16 @@ export function Glyphs({
   const matrices = useMemo(() => {
     const fx: Matrix4[] = []
     const ld: Matrix4[] = []
-    const fixSize = diagonal * 0.045
-    const arrowLen = diagonal * 0.14
+    const fixSize = diagonal * FIXTURE
+    const arrowLen = diagonal * ARROW
+    const fixGap = { spacing: fixSize * DISC_RADIUS * 2.4, outset: fixSize * DISC_RADIUS * 1.2 }
+    const arrowGap = { spacing: arrowLen * HEAD_RADIUS * 2.6, outset: arrowLen * HEAD_RADIUS * 1.3 }
     for (const s of supports) {
       if (s.suppressed) continue
-      for (const p of spreadPoints(
-        surface.positions,
-        surface.normals,
-        surface.indices,
-        trianglesOf(byFace, s.faces as readonly FaceId[]),
-        7,
-      )) {
+      for (const p of glyphAnchors(surface, trianglesOf(byFace, s.faces as readonly FaceId[]), {
+        count: 7,
+        ...fixGap,
+      })) {
         fx.push(glyphMatrix(p.at, [-p.normal[0], -p.normal[1], -p.normal[2]], fixSize))
       }
     }
@@ -106,13 +117,10 @@ export function Glyphs({
         ld.push(glyphMatrix(c.point, dirVector(c.direction), arrowLen))
         continue
       }
-      for (const p of spreadPoints(
-        surface.positions,
-        surface.normals,
-        surface.indices,
-        trianglesOf(byFace, l.faces as readonly FaceId[]),
-        6,
-      )) {
+      for (const p of glyphAnchors(surface, trianglesOf(byFace, l.faces as readonly FaceId[]), {
+        count: 6,
+        ...arrowGap,
+      })) {
         ld.push(glyphMatrix(p.at, loadDir(l, p.normal), arrowLen))
       }
     }

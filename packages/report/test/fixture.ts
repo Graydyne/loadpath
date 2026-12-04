@@ -2,7 +2,8 @@ import {
   type Author,
   HistoryEntrySchema,
   materialLibrary,
-  type ResultSummary,
+  type StaticSummary,
+  type FaceId,
 } from "@loadpath/contracts"
 import { describeCommand } from "@loadpath/study"
 import { Schema } from "effect"
@@ -104,7 +105,8 @@ export const snapshot: StudyReportInput = {
   },
 }
 
-export const summary: ResultSummary = {
+export const summary: StaticSummary = {
+  analysis: "static",
   status: "warning",
   verdict: {
     outcome: "fails",
@@ -146,11 +148,14 @@ export const summary: ResultSummary = {
     ],
   },
   peaks: {
+    governing: {
+      at: [8, 20, 8],
+      region: "the inside corner between the base and the upright",
+      faces: ["f1" as FaceId],
+    },
     vonMises: {
       value: 194.3,
       unit: "MPa",
-      at: [8, 20, 8],
-      region: "the inside corner between the base and the upright",
       trusted: true,
       min: { value: 0.8, at: [60, 4, 2], region: "Far end of the base" },
     },
@@ -161,7 +166,7 @@ export const summary: ResultSummary = {
       region: "the top of the upright",
       min: { value: 0, at: [0, 0, 0], region: "Bolt holes" },
     },
-    safetyFactor: { min: 1.42, target: 2, at: [8, 20, 8] },
+    safetyFactor: { min: 1.42, target: 2 },
   },
   reactions: [
     { itemId: "support-1", name: "Bolt holes", force: [0.4, -0.2, 500.1], magnitude: 500.1 },
@@ -178,6 +183,7 @@ export const summary: ResultSummary = {
         "Its real stress depends on the corner radius: add a fillet in SolidCraft to get a meaningful value.",
     },
   ],
+  limits: { yield: material.yield, maxDisplacement: { value: 0.5, text: "0.5 mm" } },
   units: { length: "mm", force: "N", stress: "MPa" },
 }
 

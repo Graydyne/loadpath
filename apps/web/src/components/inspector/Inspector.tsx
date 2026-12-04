@@ -1,5 +1,8 @@
+import type { ReactNode } from "react"
+import { cn } from "@/lib/utils"
 import type { RightPanel } from "../../lib/panels"
 import { useSession } from "../../state/session-store"
+import { editorOf } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
 import { VerdictCard } from "../verdict/VerdictCard"
 import { FixturePanel } from "./FixturePanel"
@@ -16,30 +19,47 @@ import { StudyPanel } from "./StudyPanel"
  */
 export function Inspector({ panel }: { panel: Exclude<RightPanel, null> }) {
   const snap = useSession((s) => s.snapshot)
-  const editor = useUi((s) => s.editor)
+  const editor = useUi((s) => editorOf(s.mode))
   if (snap?.geometry.status !== "loaded") return null
   // Keyed by the editor so each open starts from fresh draft state (no syncing effects).
   const key = JSON.stringify(editor)
   let body = null
   if (panel === "editor") {
     if (editor?.kind === "fixture")
-      body = <FixturePanel key={key} snap={snap} itemId={editor.itemId} preset={editor.preset} />
+      body = <FixturePanel key={key} snap={snap} target={editor.target} />
     else if (editor?.kind === "load")
-      body = <LoadPanel key={key} snap={snap} itemId={editor.itemId} preset={editor.preset} />
+      body = <LoadPanel key={key} snap={snap} target={editor.target} />
     else if (editor?.kind === "material") body = <MaterialPanel key={key} snap={snap} />
     else if (editor?.kind === "mesh") body = <MeshPanel key={key} snap={snap} />
     else if (editor?.kind === "refine")
-      body = <RefinePanel key={key} snap={snap} itemId={editor.itemId} />
+      body = <RefinePanel key={key} snap={snap} target={editor.target} />
     else if (editor?.kind === "study") body = <StudyPanel key={key} snap={snap} />
   } else if (panel === "verdict") body = <VerdictCard snap={snap} />
   else body = <SetupGuide snap={snap} />
+  return <Dock panel={panel}>{body}</Dock>
+}
+
+/** The right dock's frame, sized by the right overlay column (Workspace). */
+export function Dock({
+  panel,
+  children,
+}: {
+  panel: Exclude<RightPanel, null>
+  children: ReactNode
+}) {
   return (
     <aside
       aria-label={panel === "editor" ? "Properties" : panel === "verdict" ? "Verdict" : "Setup"}
       data-side="right"
-      className="dock corner-smooth panel-enter absolute top-3 right-3 z-20 flex max-h-[calc(100%-4.75rem)] w-[336px] flex-col overflow-hidden rounded-xl"
+      // It shrinks to make room for the activity feed. A properties panel takes the column's full
+      // height whatever it holds, so its OK and Cancel never move when a tab, a type or an error
+      // line changes what is above them (layout audit A2-A5).
+      className={cn(
+        "dock corner-smooth panel-enter flex min-h-0 w-full shrink flex-col overflow-hidden rounded-xl",
+        panel === "editor" && "grow",
+      )}
     >
-      {body}
+      {children}
     </aside>
   )
 }

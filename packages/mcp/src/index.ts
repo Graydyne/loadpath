@@ -1,9 +1,10 @@
-export { type Backend, sessionBackend } from "./backend.ts"
-export type { BackendResult } from "./errors.ts"
+export {
+  type Backend,
+  type BridgedBackend,
+  type HeadlessBackend,
+  sessionBackend,
+} from "./backend.ts"
 export { type WsBackend, type WsBackendOptions, wsBackend, wsUrl } from "./ws-backend.ts"
 export { type McpServerOptions, TOOLS, agentName, createMcpServer } from "./server.ts"
 export { INSTRUCTIONS } from "./instructions.ts"
-export { formatProbe, formatSummary, formatSweep, verdictLine } from "./format/results.ts"
-export { formatError, formatProblems, formatSnapshot } from "./format/study.ts"
-export { num } from "./format/numbers.ts"
 export { SKILL_URI, skillText } from "./tools/reference.ts"

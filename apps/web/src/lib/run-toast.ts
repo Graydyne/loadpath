@@ -1,13 +1,7 @@
-import { formatDuration } from "./format"
-
 /*
- * What the toast says when a run or sweep ends. The verdict card says the rest; the toast is for
- * a run that ends while the window is elsewhere.
+ * What the toast says when a run or sweep is cancelled. A finished run has no toast: the activity
+ * pill says it, once (one notice per event).
  */
-
-/** "Study solved in 41 s". */
-export const runFinishedToast = (startedAt: number | null, endedAt: number): string =>
-  startedAt === null ? "Study solved" : `Study solved in ${formatDuration(endedAt - startedAt)}`
 
 /** "Sweep cancelled. The last results are kept." Names the job the event names. */
 export const runCancelledToast = (kind: "run" | "sweep", kept: boolean): string =>

@@ -18,6 +18,8 @@ describe("timeLeft", () => {
     ["under 5% done", 0, 10_000, 4],
     ["in the first 3 s", 0, 2_000, 50],
     ["once done", 0, 10_000, 100],
+    // Audit #19: "0 s left · 95%" said nothing the percent did not.
+    ["with under a second to go", 0, 9_500, 95],
   ] as const)("says nothing %s", (_l, start, now, pct) => {
     expect(timeLeft(start, now, pct)).toBeNull()
   })

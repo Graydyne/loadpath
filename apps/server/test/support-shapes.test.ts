@@ -26,9 +26,9 @@ describe("session: support face shapes", () => {
     const file = join(tempDir(), "old.loadpath.json")
     await ok(session, { cmd: "study.save", path: file })
     const saved = JSON.parse(await readFile(file, "utf8")) as {
-      supports: { id: string; command: { kind: string } }[]
+      items: { id: string; command: { kind: string } }[]
     }
-    for (const s of saved.supports) if (s.id === "support-2") s.command.kind = "sliding"
+    for (const s of saved.items) if (s.id === "support-2") s.command.kind = "sliding"
     await writeFile(file, JSON.stringify(saved))
 
     const reopened = newSession()

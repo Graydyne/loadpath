@@ -153,7 +153,7 @@ export const evaluate = (check: Check, { snapshot: snap, answer }: Evidence): Ou
       )
     }
     case "criteria": {
-      const sf = snap.criteria.targetSafetyFactor
+      const sf = snap.analysis.criteria.targetSafetyFactor ?? null
       return out(sf === check.targetSafetyFactor, `target safety factor is ${sf ?? "not set"}`)
     }
     case "ran": {

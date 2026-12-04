@@ -1,4 +1,5 @@
 import { solveDeck } from "@loadpath/solver-calculix"
+import { ToolsLive } from "@loadpath/tools"
 import { Effect, Result } from "effect"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -47,7 +48,7 @@ describe("CalculiX warnings", () => {
           nodeCount: 10,
           elementCount: 1,
         }),
-      ),
+      ).pipe(Effect.provide(ToolsLive)),
     )
     expect(Result.isFailure(run)).toBe(true)
   })

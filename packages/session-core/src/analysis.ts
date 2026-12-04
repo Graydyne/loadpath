@@ -1,0 +1,197 @@
+import {
+  commandText,
+  type LoadpathError,
+  type PartOf,
+  type ResultSummary,
+  type RunAnswered,
+  type RunStage,
+  type StudySweep,
+  type SweepResult,
+  type SweepRow,
+  decodeCommand,
+  errorReply,
+  loadpathError,
+  progressOf,
+  sweepRow,
+} from "@loadpath/contracts"
+import {
+  type Study,
+  analysisUnavailable,
+  applyCommand,
+  checkStudy,
+  hasErrors,
+} from "@loadpath/study"
+import { Result } from "effect"
+import { type JobScope, startJob } from "./jobs.ts"
+import { type Solution, readyStudy } from "./services.ts"
+import { type Call, type Core, type Outcome, attempt, failedRun } from "./state.ts"
+
+/*
+ * study.run and study.sweep: check, mesh and solve as the session's job.
+ */
+
+/** Check, then analyse `study`. Errors: check problems, mesher or solver failures. */
+const analyse = async (
+  core: Core,
+  study: Study,
+  scope: JobScope,
+  part?: PartOf,
+): Promise<Outcome<Solution>> => {
+  // A type this build cannot solve is its own error, not one problem among the check's.
+  const unavailable = analysisUnavailable(study.analysis)
+  if (unavailable !== null) return Result.fail(unavailable)
+  const problems = checkStudy(study)
+  const ready = readyStudy(study)
+  if (hasErrors(problems) || ready === null) {
+    const errors = problems.filter((p) => p.severity === "error")
+    return Result.fail(
+      loadpathError(
+        "CheckFailed",
+        `The study is not ready to run: ${errors.map((p) => p.message).join(" ")}`,
+        errors.map((p) => p.fix).join(" "),
+        { problems },
+      ),
+    )
+  }
+  const asset = core.assets.of(study)
+  if (asset === undefined) {
+    return Result.fail(
+      loadpathError(
+        "NoGeometry",
+        "The study's geometry file is not loaded in this session.",
+        `Re-import it: ${commandText({ cmd: "geometry.import", path: study.geometry.status === "none" ? "part.step" : study.geometry.source.path })}.`,
+      ),
+    )
+  }
+  const workDir = await scope.dir()
+  const onProgress = (stage: RunStage, withinStage: number) =>
+    scope.progress(progressOf(stage, withinStage, part))
+  return attempt(
+    core.platform.solver.solve({ ready, part: asset, workDir, onProgress }),
+    scope.signal,
+  )
+}
+
+/**
+ * Run the study, or answer with the results it already has: results made from this very study
+ * (same setup and mesh settings) would come out the same, so asking again (as an agent does after
+ * a "still running:" reply) answers them without solving. A run in progress is attached to.
+ */
+export const runStudy = async (core: Core, call: Call): Promise<Outcome<RunAnswered>> => {
+  const results = core.results
+  const study = core.timeline.present
+  if (core.job.state === "idle" && results.state === "fresh" && results.results.study === study)
+    return Result.succeed({ outcome: "alreadyFresh", summary: results.results.solved.summary })
+  const solved = await solve(core, study, call)
+  return Result.map(solved, (summary) => ({ outcome: "solved", summary }))
+}
+
+/** Solve `study`, the study as it was when the run was asked for. */
+const solve = (core: Core, study: Study, call: Call): Promise<Outcome<ResultSummary>> =>
+  startJob(core, {
+    kind: "run",
+    key: "",
+    call,
+    work: async (scope) => {
+      const outcome = await analyse(core, study, scope)
+      // A cancelled run's outcome is the job's, not this one.
+      if (scope.signal.aborted) return Result.fail(cancelledLate())
+      if (Result.isFailure(outcome)) {
+        // A refused check is an answer to the request, not a failed run: no run.failed event.
+        if (outcome.failure._tag !== "CheckFailed") {
+          core.results = failedRun(core.results, outcome.failure)
+          core.emit(
+            { type: "run.failed", author: call.author, error: errorReply(outcome.failure) },
+            call.events,
+          )
+        }
+        return Result.fail(outcome.failure)
+      }
+      scope.progress(progressOf("post", 1))
+      core.results = {
+        state: "fresh",
+        results: { study, solved: outcome.success.publish(core.platform.now()) },
+      }
+      core.changed()
+      core.emit(
+        { type: "run.finished", author: call.author, summary: outcome.success.summary },
+        call.events,
+      )
+      return Result.succeed(outcome.success.summary)
+    },
+  })
+
+/** Never seen by a caller: the job's cancel path answers instead of a cancelled run's work. */
+const cancelledLate = (): LoadpathError =>
+  loadpathError("RunCancelled", "The run was cancelled.", "Ask the user before running again.")
+
+const sweepTooLarge = (requested: number, limit: number): LoadpathError =>
+  loadpathError(
+    "SweepTooLarge",
+    `This sweep has ${requested} runs; the limit is ${limit}.`,
+    `Send at most ${limit} values per sweep (split it up), or ask the user to raise the limit (server option --sweep-limit).`,
+    { limit, requested },
+  )
+
+/** The study with one item field set to a sweep value, never committed. */
+const variantOf = (
+  base: Study,
+  item: string,
+  field: string,
+  value: unknown,
+  call: Call,
+): Outcome<Study> =>
+  Result.flatMap(
+    decodeCommand({ cmd: "item.update", id: item, patch: { [field]: value } }),
+    (cmd) =>
+      cmd.cmd === "item.update"
+        ? Result.map(applyCommand(base, cmd, call.author), (a) => a.study)
+        : Result.fail(loadpathError("InvalidCommand", "Unexpected command.", "Report this bug.")),
+  )
+
+export const sweepStudy = (
+  core: Core,
+  command: StudySweep,
+  call: Call,
+): Promise<Outcome<SweepResult>> => {
+  const limit = core.config.sweepLimit
+  if (command.values.length > limit)
+    return Promise.resolve(Result.fail(sweepTooLarge(command.values.length, limit)))
+  const parameter = command.parameter
+  if (!("item" in parameter)) {
+    return Promise.resolve(
+      Result.fail(
+        loadpathError(
+          "SolidCraftUnavailable",
+          `Cannot vary the SolidCraft parameter "${parameter.solidcraft}": this session is not linked to SolidCraft.`,
+          'Sweep a study item field instead, e.g. {"parameter": {"item": "load-1", "field": "value"}}.',
+        ),
+      ),
+    )
+  }
+  const base = core.timeline.present
+  return startJob(core, {
+    kind: "sweep",
+    key: JSON.stringify({ parameter, values: command.values }),
+    call,
+    work: async (scope) => {
+      const rows: SweepRow[] = []
+      const n = command.values.length
+      for (const [i, value] of command.values.entries()) {
+        const variant = variantOf(base, parameter.item, parameter.field, value, call)
+        if (Result.isFailure(variant)) {
+          rows.push({ value, ok: false, error: errorReply(variant.failure) })
+          continue
+        }
+        const outcome = await analyse(core, variant.success, scope, { index: i, of: n })
+        if (scope.signal.aborted) return Result.fail(cancelledLate())
+        rows.push(
+          Result.isFailure(outcome)
+            ? { value, ok: false, error: errorReply(outcome.failure) }
+            : sweepRow(value, outcome.success.summary),
+        )
+      }
+      return Result.succeed({ parameter, rows, limit })
+    },
+  })
+}

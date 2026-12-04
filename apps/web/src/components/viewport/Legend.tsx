@@ -5,7 +5,9 @@ import {
   type PlotModel,
   type PlotNote,
 } from "@loadpath/viewport"
+import { useEffect, useRef, useState } from "react"
 import { Tip } from "@/components/common/Tip"
+import { ticksThatFit } from "@/lib/legend-ticks"
 
 const BANDS = 10
 
@@ -15,6 +17,10 @@ const BANDS = 10
  * and the model's notes underneath. Sits in the left overlay column, under the tree and above the
  * triad.
  */
+/** pt-2.5, the title line, gap, the 96px bar, each note (gap + caption line), pb-3. */
+const legendFloor = (notes: number) =>
+  `calc(0.625rem + 1rem + 0.625rem + 96px + ${notes} * (0.625rem + var(--text-caption) * var(--text-caption--line-height)) + 0.75rem)`
+
 export function Legend({
   model,
   colormap,
@@ -30,27 +36,42 @@ export function Legend({
   const gradient = `linear-gradient(0deg, ${plotBarCss(model, colormap, banded ? BANDS : null)})`
   // The yield strength and the target factor of safety share one mark.
   const markers = [model.yield, model.target].filter((m) => m !== null)
+  // The bar gives way to the tree; its tick count follows its height (lib/legend-ticks).
+  const bar = useRef<HTMLOListElement>(null)
+  const [barPx, setBarPx] = useState(220)
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => {
+      if (e) setBarPx(e.contentRect.height)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
     <figure
       data-side="left"
-      className="dock corner-smooth panel-enter flex min-h-0 w-fit min-w-[160px] shrink flex-col gap-2.5 rounded-xl px-3 pt-2.5 pb-3"
+      // The left column's second panel: it gives way first (shrink-[8]), its bar compressing to
+      // 96px before the study tree above loses a row. Its floor is that bar plus every note
+      // (min-content would count the bar's full 220px in a column flexbox).
+      style={{ minHeight: legendFloor(model.notes.length) }}
+      // One width for every plot and state, so the column's edge never jumps (audit #25: 170, 183
+      // and 233px); the longest SolidWorks title fits it.
+      className="dock corner-smooth panel-enter flex w-[208px] shrink-[8] flex-col gap-2.5 rounded-xl px-3 pt-2.5 pb-3"
       aria-label={`${model.heading} legend`}
     >
       {/* One title line; the plot name is on hover. */}
       <Tip label={RESULT_FIELD_PRESENTATION[model.field].plot} side="right">
-        <figcaption className="shrink-0 text-xs font-medium whitespace-nowrap">
-          {model.heading}
-          {stale ? <span className="font-normal"> · out of date</span> : null}
-        </figcaption>
+        <figcaption className="shrink-0 truncate text-xs font-medium">{model.heading}</figcaption>
       </Tip>
       {/* Takes what the overlay column leaves between the tree and the triad. */}
-      <div className="relative flex h-[220px] min-h-[96px] shrink gap-2">
+      <div className="relative flex min-h-[96px] flex-[0_1_220px] gap-2">
         <div
           className="w-3 rounded-[3px] [box-shadow:inset_0_0_0_1px_rgb(0_0_0/0.15)]"
           style={{ background: gradient }}
         />
-        <ol className="relative flex-1">
-          {model.ticks.map((tk) => (
+        <ol ref={bar} className="relative flex-1">
+          {ticksThatFit(model.ticks, barPx).map((tk) => (
             <li
               key={tk.t}
               className="tnum absolute left-0 -translate-y-1/2 text-caption leading-none"
@@ -83,10 +104,12 @@ export function Legend({
           ),
         )}
       </div>
+      {/* Stale is its own line, not a suffix that widens the title. */}
+      {stale ? <p className="shrink-0 text-caption">Out of date</p> : null}
       {model.notes.map((n) => (
         <p key={n.text} className="tnum flex shrink-0 items-center gap-1.5 text-caption">
           <NoteMark mark={n.mark} />
-          <span className="whitespace-nowrap">{n.text}</span>
+          <span className="min-w-0 text-pretty">{n.text}</span>
         </p>
       ))}
     </figure>

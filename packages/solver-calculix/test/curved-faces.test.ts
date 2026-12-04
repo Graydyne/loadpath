@@ -1,8 +1,7 @@
-import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { compileLoads } from "../src/loads.ts"
 import { solveLinearStatic, type ElementFace, type Vec3 } from "../src/index.ts"
-import { failureOf, meshPart, workDir } from "./fixtures.ts"
+import { cylinderOf, failureOf, meshPart, runLive, workDir } from "./fixtures.ts"
 import { oneTet } from "./one-tet.ts"
 
 const material = { E: 1000, nu: 0.3, density: 0 }
@@ -14,7 +13,7 @@ describe("loads on curved quadratic faces", () => {
     // Face F1 (z = 0) curved by moving two of its midside nodes; its corners are held, so the
     // reaction there is RF minus the pressure's nodal share, which must be the share ccx applied.
     const mesh = oneTet({ 4: [0, 0, -0.15], 5: [0.15, 0.15, 0] })
-    const result = await Effect.runPromise(
+    const result = await runLive(
       solveLinearStatic({
         mesh,
         material,
@@ -50,8 +49,8 @@ describe("loads on curved quadratic faces", () => {
 
   describe("bearing on part of a hole (the 8 mm tab hole of the L bracket)", async () => {
     const part = await meshPart("l-bracket", 4)
-    const hole = part.face((f) => f.kind === "cylinder" && f.radius === 4)
-    const axis = hole.axis ?? { origin: [0, 0, 0], direction: [0, 1, 0] }
+    const hole = part.face(cylinderOf(4))
+    const axis = hole.axis
     const all = part.mesh.faceElementFaces[hole.id] ?? []
     // The half of the hole on the +x side of its axis.
     const half = all.filter(([e]) => {

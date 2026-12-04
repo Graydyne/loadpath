@@ -39,7 +39,15 @@ describe("long runs", () => {
     expect(h.session.snapshot().run.state).toBe("idle")
   })
 
+  it("answers study_run again from the up-to-date results, without solving", async () => {
+    const again = await h.call("study_run")
+    expect(again.text).toMatch(/^(PASS|FAIL), quality /)
+    expect(finished).toBe(1)
+  })
+
   it("cancels a run with study_cancel, and says there is nothing to cancel afterwards", async () => {
+    // A changed study, so study_run solves again.
+    await h.call("study_apply", { commands: [{ cmd: "mesh.set", size: "1.8 mm" }] })
     const started = await h.call("study_run")
     expect(started.text).toMatch(/^still running:/)
     const cancelled = await h.call("study_cancel")

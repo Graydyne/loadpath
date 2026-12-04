@@ -38,9 +38,9 @@ function faceName(f: FaceId, snap: StudySnapshot): { name: string; detail: strin
 
 export function HoverLabel({ labelRef }: { labelRef: RefObject<HoverLabelRef> }) {
   const hover = useUi((s) => s.hoverFace)
-  const probeMode = useUi((s) => s.probeMode)
+  const probing = useUi((s) => s.mode.kind === "probing")
   const snap = useSession((s) => s.snapshot)
-  const label = hover && snap && !probeMode ? faceName(hover, snap) : null
+  const label = hover && snap && !probing ? faceName(hover, snap) : null
   return (
     <div
       ref={(el) => {

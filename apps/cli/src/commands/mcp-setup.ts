@@ -1,8 +1,9 @@
 import { existsSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { delimiter, join } from "node:path"
+import { currentOs } from "@loadpath/tools"
 import { Result } from "effect"
-import { EXIT, cliError, output, parse, report } from "../cli.ts"
+import { EXIT, report, start, usage } from "../cli.ts"
 import {
   CLIENTS,
   type Client,
@@ -63,34 +64,25 @@ const describe = (plan: Plan, dryRun: boolean): string => {
   const lines = [
     `${plan.label}: ${dryRun ? would : done} ${where}${dryRun ? " (dry run, nothing written)" : ""}:`,
   ]
-  lines.push(...plan.entry.split("\n").map((l) => `  ${l}`))
+  for (const x of plan.entry.split("\n").map((l) => `  ${l}`)) lines.push(x)
   if (!dryRun) lines.push(plan.restart)
   return lines.join("\n")
 }
 
 export const mcpSetup = async (argv: readonly string[]): Promise<number> => {
-  const args = parse(
+  const started = start(
     argv,
-    {
-      "dry-run": { type: "boolean", default: false },
-      json: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
+    { "dry-run": { type: "boolean", default: false } },
     "mcp setup",
+    MCP_SETUP_HELP,
   )
-  if (Result.isFailure(args)) return report(output(false), args.failure)
-  const { values, positionals } = args.success
-  const out = output(values.json === true)
-  if (values.help === true) {
-    process.stdout.write(`${MCP_SETUP_HELP}\n`)
-    return EXIT.ok
-  }
+  if (started.done !== null) return started.done
+  const { values, positionals, out } = started
   const [client, ...extra] = positionals
   if (client === undefined || extra.length > 0 || !isClient(client)) {
     return report(
       out,
-      cliError(
-        "usage",
+      usage(
         client === undefined
           ? "Name the client to set up."
           : extra.length > 0
@@ -100,7 +92,7 @@ export const mcpSetup = async (argv: readonly string[]): Promise<number> => {
       ),
     )
   }
-  const machine: Machine = { home: homedir(), platform: process.platform, env: process.env }
+  const machine: Machine = { home: homedir(), platform: currentOs().name, env: process.env }
   const launch = launchFor(
     client satisfies Client,
     onPath(machine),

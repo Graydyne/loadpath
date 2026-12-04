@@ -18,6 +18,27 @@ export type MillimetresPerSecondSquared = number & Brand.Brand<"MillimetresPerSe
 export type TonnesPerCubicMillimetre = number & Brand.Brand<"TonnesPerCubicMillimetre">
 /** Mass in tonnes. 5 kg is 0.005. Mass is not a force: use {@link parseForceOrMass} to convert. */
 export type Tonnes = number & Brand.Brand<"Tonnes">
+/** Frequency in Hz (cycles per second). */
+export type Hertz = number & Brand.Brand<"Hertz">
+/** Temperature in °C. Kelvin and Fahrenheit are converted with their offsets at the boundary. */
+export type Celsius = number & Brand.Brand<"Celsius">
+/** Film (convection) coefficient in mW/(mm²·K); 1 W/(m²·K) is 0.001. */
+export type FilmCoefficient = number & Brand.Brand<"FilmCoefficient">
+/** Heat flux in mW/mm²; 1 W/m² is 0.001. */
+export type MilliwattsPerSquareMillimetre = number & Brand.Brand<"MilliwattsPerSquareMillimetre">
+/** Power in mW (N·mm/s); 1 W is 1000. */
+export type Milliwatts = number & Brand.Brand<"Milliwatts">
+/** Specific heat in mJ/(t·K); 1 J/(kg·K) is 1e6. */
+export type SpecificHeat = number & Brand.Brand<"SpecificHeat">
+/** Angular velocity in rad/s. */
+export type RadiansPerSecond = number & Brand.Brand<"RadiansPerSecond">
+/** Linear coefficient of thermal expansion in 1/K. Aluminium is about 23e-6. */
+export type PerKelvin = number & Brand.Brand<"PerKelvin">
+/**
+ * Thermal conductivity in W/(m·K). In the mm-N-t-s system this is N/(s·K), the consistent unit
+ * CalculiX takes, so the number needs no scale factor. Aluminium is about 150.
+ */
+export type WattsPerMetreKelvin = number & Brand.Brand<"WattsPerMetreKelvin">
 
 export interface InternalUnits {
   readonly length: Millimetres
@@ -27,6 +48,15 @@ export interface InternalUnits {
   readonly acceleration: MillimetresPerSecondSquared
   readonly density: TonnesPerCubicMillimetre
   readonly mass: Tonnes
+  readonly thermalExpansion: PerKelvin
+  readonly thermalConductivity: WattsPerMetreKelvin
+  readonly frequency: Hertz
+  readonly temperature: Celsius
+  readonly filmCoefficient: FilmCoefficient
+  readonly heatFlux: MilliwattsPerSquareMillimetre
+  readonly power: Milliwatts
+  readonly specificHeat: SpecificHeat
+  readonly angularVelocity: RadiansPerSecond
 }
 
 export type Dimension = keyof InternalUnits
@@ -63,6 +93,11 @@ interface DimensionInfo {
   readonly example: string
   readonly internal: string
   readonly units: Readonly<Record<string, number>>
+  /**
+   * Added after scaling, for units whose zero differs from the internal unit's (only
+   * temperature: K and °F). Absent means 0.
+   */
+  readonly offsets?: Readonly<Record<string, number>>
 }
 
 const DIMENSIONS: Readonly<Record<Dimension, DimensionInfo>> = {
@@ -133,6 +168,94 @@ const DIMENSIONS: Readonly<Record<Dimension, DimensionInfo>> = {
     internal: "t",
     units: { t: 1, kg: 1e-3, g: 1e-6, lb: 4.5359237e-4 },
   },
+  thermalExpansion: {
+    noun: "a thermal expansion coefficient",
+    example: "23e-6 /K",
+    internal: "1/K",
+    units: {
+      "/K": 1,
+      "1/K": 1,
+      "/C": 1,
+      "1/C": 1,
+      "/F": 1.8,
+      "1/F": 1.8,
+      "in/in/F": 1.8,
+      "ppm/K": 1e-6,
+      "ppm/C": 1e-6,
+      "ppm/F": 1.8e-6,
+      "um/m/K": 1e-6,
+    },
+  },
+  thermalConductivity: {
+    noun: "a thermal conductivity",
+    example: "150 W/(m*K)",
+    internal: "W/(m*K)",
+    units: {
+      "W/(m*K)": 1,
+      "W/(m·K)": 1,
+      "W/(mK)": 1,
+      "W/m/K": 1,
+      "W/mK": 1,
+      "Btu/(hr*ft*F)": 1.730734666,
+      "Btu/hr/ft/F": 1.730734666,
+    },
+  },
+  frequency: {
+    noun: "a frequency",
+    example: "100 Hz",
+    internal: "Hz",
+    units: { Hz: 1, kHz: 1e3, MHz: 1e6, rpm: 1 / 60 },
+  },
+  temperature: {
+    noun: "a temperature",
+    example: "20 °C",
+    internal: "°C",
+    units: { "°C": 1, degC: 1, K: 1, "°F": 5 / 9, degF: 5 / 9 },
+    offsets: { K: -273.15, "°F": -160 / 9, degF: -160 / 9 },
+  },
+  filmCoefficient: {
+    noun: "a film coefficient",
+    example: "25 W/(m^2*K)",
+    internal: "mW/(mm^2*K)",
+    units: {
+      "mW/(mm^2*K)": 1,
+      "W/(m^2*K)": 1e-3,
+      "W/(m^2·K)": 1e-3,
+      "W/(m^2K)": 1e-3,
+      "W/m^2/K": 1e-3,
+    },
+  },
+  heatFlux: {
+    noun: "a heat flux",
+    example: "500 W/m^2",
+    internal: "mW/mm^2",
+    units: { "W/m^2": 1e-3, "kW/m^2": 1, "W/mm^2": 1e3, "mW/mm^2": 1 },
+  },
+  power: {
+    noun: "a power",
+    example: "10 W",
+    internal: "mW",
+    units: { W: 1e3, mW: 1, kW: 1e6 },
+  },
+  specificHeat: {
+    noun: "a specific heat",
+    example: "900 J/(kg*K)",
+    internal: "mJ/(t*K)",
+    units: {
+      "mJ/(t*K)": 1,
+      "J/(kg*K)": 1e6,
+      "J/(kg·K)": 1e6,
+      "J/(kgK)": 1e6,
+      "J/kg/K": 1e6,
+      "kJ/(kg*K)": 1e9,
+    },
+  },
+  angularVelocity: {
+    noun: "an angular velocity",
+    example: "3000 rpm",
+    internal: "rad/s",
+    units: { "rad/s": 1, rpm: (2 * Math.PI) / 60, "deg/s": Math.PI / 180 },
+  },
 }
 
 const DIMENSION_ORDER: readonly Dimension[] = [
@@ -143,6 +266,15 @@ const DIMENSION_ORDER: readonly Dimension[] = [
   "density",
   "mass",
   "area",
+  "thermalExpansion",
+  "thermalConductivity",
+  "frequency",
+  "temperature",
+  "filmCoefficient",
+  "heatFlux",
+  "power",
+  "specificHeat",
+  "angularVelocity",
 ]
 
 export const dimensionNoun = (dimension: Dimension): string => DIMENSIONS[dimension].noun
@@ -158,6 +290,7 @@ const normaliseUnit = (unit: string): string =>
     .trim()
     .replaceAll("²", "^2")
     .replaceAll("³", "^3")
+    .replaceAll("·", "*")
     .replaceAll("µ", "u")
     .replaceAll("μ", "u")
     .replace(/\s+/g, "")
@@ -170,6 +303,16 @@ const lookupUnit = (dimension: Dimension, unit: string): number | undefined => {
   if (exact !== undefined) return exact
   const folded = Object.keys(units).filter((u) => u.toLowerCase() === unit.toLowerCase())
   return folded.length === 1 && folded[0] !== undefined ? units[folded[0]] : undefined
+}
+
+/** The offset a unit adds after scaling (K and °F against °C); 0 for every other unit. */
+const lookupOffset = (dimension: Dimension, unit: string): number => {
+  const offsets = DIMENSIONS[dimension].offsets
+  if (offsets === undefined) return 0
+  const key = Object.keys(DIMENSIONS[dimension].units).find(
+    (u) => u === unit || u.toLowerCase() === unit.toLowerCase(),
+  )
+  return key === undefined ? 0 : (offsets[key] ?? 0)
 }
 
 const dimensionOfUnit = (unit: string): Dimension | undefined =>
@@ -197,7 +340,6 @@ const OTHER_QUANTITIES: Readonly<Record<string, string>> = Object.fromEntries(
       (u) => [u, "a moment"],
     ),
     ...["J", "kJ", "mJ"].map((u) => [u, "an energy"]),
-    ...["W", "kW"].map((u) => [u, "a power"]),
   ].map(([u, noun]) => [(u ?? "").toLowerCase(), noun ?? ""]),
 )
 
@@ -313,7 +455,11 @@ const parseIn = (
   const unit = normaliseUnit(rawUnit)
   for (const dimension of accepted) {
     const factor = lookupUnit(dimension, unit)
-    if (factor !== undefined) return Result.succeed({ value: value * factor, dimension })
+    if (factor !== undefined)
+      return Result.succeed({
+        value: value * factor + lookupOffset(dimension, unit),
+        dimension,
+      })
   }
   const actual = dimensionOfUnit(unit)
   if (actual !== undefined)
@@ -470,7 +616,7 @@ export const parseRange = <D extends Dimension>(
     },
     onFailure: (error) =>
       Result.fail(
-        error.code === "QuantityInvalid"
+        error._tag === "QuantityInvalid"
           ? loadpathError(
               "QuantityInvalid",
               `"${input}" is not a range of ${DIMENSIONS[dimension].noun}.`,
@@ -491,4 +637,14 @@ export const rangeContains = <D extends Dimension>(
 
 /** Format an internal value with its internal unit: 500 → "500 N", 0.123456 → "0.1235 mm". */
 export const formatQuantity = (value: number, dimension: Dimension): string =>
-  `${formatNumber(value)} ${DIMENSIONS[dimension].internal}`
+  `${formatNumber(value)} ${displayUnit(DIMENSIONS[dimension].internal)}`
+
+/**
+ * A unit as people read it: "mm²", "W/(m²·K)". Agents may type "mm^2" and "W/(m^2*K)"; nothing
+ * Loadpath shows has a caret. The parser reads both.
+ */
+export const displayUnit = (unit: string): string =>
+  unit.replaceAll("^2", "²").replaceAll("^3", "³").replaceAll("*", "·")
+
+/** Every dimension a quantity can have. */
+export const DIMENSION_NAMES = Object.keys(DIMENSIONS) as readonly Dimension[]

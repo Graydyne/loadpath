@@ -1,10 +1,11 @@
-import { readFile } from "node:fs/promises"
+import { readFile, stat } from "node:fs/promises"
 import { resolve } from "node:path"
+import { type HealedRepair, withFingerprint } from "@loadpath/contracts"
+import type { ToolServices } from "@loadpath/tools"
 import { Effect } from "effect"
-import { IMPORT_JOB, MESH_JOB, mesherError, runHelper } from "./helper.ts"
-import { ImportResponse, MeshResponse } from "./schema.ts"
+import { HEAL_JOB, MESH_JOB, importJob, mesherError, runHelper } from "./helper.ts"
+import { HealResponse, ImportResponse, MeshResponse } from "./schema.ts"
 import type {
-  Box,
   ElementFace,
   FaceId,
   GeometryIndexRaw,
@@ -53,10 +54,20 @@ const truncated = (path: string) =>
 export const importGeometry = (
   stepPath: string,
   workDir: string,
-): Effect.Effect<{ index: GeometryIndexRaw; tessellation: Tessellation }, MesherError> =>
+): Effect.Effect<
+  { index: GeometryIndexRaw; tessellation: Tessellation },
+  MesherError,
+  ToolServices
+> =>
   Effect.gen(function* () {
+    const bytes = yield* Effect.promise(() =>
+      stat(stepPath).then(
+        (s) => s.size,
+        () => 0,
+      ),
+    )
     const response = yield* runHelper(
-      IMPORT_JOB,
+      importJob(bytes),
       { stepPath: resolve(stepPath), workDir: resolve(workDir) },
       ImportResponse,
     )
@@ -83,7 +94,39 @@ export const importGeometry = (
       }
       tessellation.push({ faceId: face.faceId, positions, normals, indices })
     }
-    return { index: response.index, tessellation }
+    const { bodies, faces, edges, report } = response.index
+    return { index: { bodies, faces: faces.map(withFingerprint), edges, report }, tessellation }
+  })
+
+/**
+ * Heal a STEP file within `tolerance` mm (OpenCASCADE shape healing: sewing, small edges and faces,
+ * degenerate edges) and write the result to `outPath`. Refused (HealFailed) unless the result is a
+ * watertight solid whose volume moved by at most 1 %. Import `outPath` to use it.
+ */
+export const healGeometry = (
+  stepPath: string,
+  outPath: string,
+  tolerance: number,
+): Effect.Effect<HealedRepair, MesherError, ToolServices> =>
+  Effect.gen(function* () {
+    if (!(tolerance > 0)) {
+      return yield* Effect.fail(
+        mesherError("BadRequest", "The healing tolerance must be positive.", "Pass mm, e.g. 0.01."),
+      )
+    }
+    const healed = yield* runHelper(
+      HEAL_JOB,
+      { stepPath: resolve(stepPath), outPath: resolve(outPath), tolerance },
+      HealResponse,
+    )
+    return {
+      kind: "healed",
+      tolerance: healed.tolerance,
+      before: healed.before,
+      after: healed.after,
+      volumeBefore: healed.volumeBefore,
+      volumeAfter: healed.volumeAfter,
+    }
   })
 
 const validateRequest = (req: MeshRequest): MesherError | undefined => {
@@ -92,14 +135,21 @@ const validateRequest = (req: MeshRequest): MesherError | undefined => {
     return mesherError(
       "BadRequest",
       `Mesh sizes must be positive numbers of mm; got ${sizes.join(", ")}.`,
-      "Pass sizes such as 2 (mm); use autoSize(bbox) for a default.",
+      "Pass sizes such as 2 (mm); use autoMesh(part, 'auto') for a default.",
     )
   }
-  if (req.refinements.some((r) => r.faces.length === 0)) {
+  if (req.refinements.some((r) => r.by === "faces" && r.faces.length === 0)) {
     return mesherError(
       "BadRequest",
       "A mesh refinement has no faces.",
       "Resolve the refinement target to at least one face before meshing.",
+    )
+  }
+  if (req.refinements.some((r) => r.by === "around" && !(r.around.radius > 0))) {
+    return mesherError(
+      "BadRequest",
+      "A ball refinement needs a positive radius.",
+      'Give the ball a radius in mm, e.g. {"around": {"center": [0, 0, 0], "radius": "5 mm"}}.',
     )
   }
   return undefined
@@ -108,7 +158,7 @@ const validateRequest = (req: MeshRequest): MesherError | undefined => {
 /** Mesh a STEP file with second-order tetrahedra (C3D10). FaceIds match `importGeometry`'s. */
 export const mesh = (
   req: MeshRequest,
-): Effect.Effect<{ mesh: VolumeMesh; quality: MeshQuality }, MesherError> =>
+): Effect.Effect<{ mesh: VolumeMesh; quality: MeshQuality }, MesherError, ToolServices> =>
   Effect.gen(function* () {
     const invalid = validateRequest(req)
     if (invalid !== undefined) return yield* Effect.fail(invalid)
@@ -153,25 +203,6 @@ export const mesh = (
     }
     return {
       mesh: { nodes, elements, faceNodeSets, faceElementFaces, surfaceTriangles },
-      quality: response.quality,
+      quality: { ...response.quality, surfaceFixes: response.surfaceFixes },
     }
   })
-
-const AUTO_DIVISIONS = 40
-const MIN_ELEMENTS_ACROSS = 2
-
-/**
- * Default global mesh size: bounding-box diagonal / 40, reduced so that the smallest feature
- * (thinnest wall or smallest hole diameter, if known) gets at least two elements across.
- */
-export const autoSize = (bbox: Box, smallestFeature?: number): number => {
-  const diagonal = Math.hypot(
-    bbox.max[0] - bbox.min[0],
-    bbox.max[1] - bbox.min[1],
-    bbox.max[2] - bbox.min[2],
-  )
-  const fromBox = diagonal / AUTO_DIVISIONS
-  return smallestFeature === undefined || smallestFeature <= 0
-    ? fromBox
-    : Math.min(fromBox, smallestFeature / MIN_ELEMENTS_ACROSS)
-}

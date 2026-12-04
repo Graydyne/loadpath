@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { example, newSession, ok } from "./helpers.ts"
 
+const disp = (row: Record<string, unknown> | undefined): number =>
+  (row?.["metrics"] as { readonly maxDisplacement: number } | undefined)?.maxDisplacement ?? NaN
+
 describe("study.sweep", () => {
   it("runs each value through the full pipeline and returns a row with its verdict", async () => {
     const session = newSession()
@@ -25,9 +28,10 @@ describe("study.sweep", () => {
     const rows = (sweep.value as { rows: Record<string, unknown>[] }).rows
     expect(rows).toHaveLength(3)
     const [small, large, invalid] = rows
-    expect(small).toMatchObject({ value: "100 N", ok: true, pass: true })
-    expect(large).toMatchObject({ value: "2 kN", ok: true, pass: false })
-    expect(Number(large?.["peakVonMises"])).toBeCloseTo(20 * Number(small?.["peakVonMises"]), -1)
+    expect(small).toMatchObject({ value: "100 N", ok: true, metrics: { pass: true } })
+    expect(large).toMatchObject({ value: "2 kN", ok: true, metrics: { pass: false } })
+    // Linear: 20 times the load is 20 times the displacement.
+    expect(disp(large)).toBeCloseTo(20 * disp(small), 3)
     expect(invalid).toMatchObject({ value: "-5 N", ok: false, error: { code: "InvalidCommand" } })
     // A sweep does not change the study or its history.
     const snap = session.snapshot()

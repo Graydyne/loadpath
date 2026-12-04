@@ -1,74 +1,63 @@
-import { useFrame, useThree } from "@react-three/fiber"
-import { useEffect, useMemo, useRef, useState, type Ref, type RefObject } from "react"
-import { Vector3, type Group } from "three"
+import { useThree } from "@react-three/fiber"
+import { useEffect, useMemo, useRef, useState, type Ref } from "react"
+import { Vector3 } from "three"
 import type { Vec3 } from "@loadpath/viewport/three"
 import type { AgentFocus } from "../../state/session-store"
-import { projectToScreen } from "./frame"
 
 const GLIDE_S = 0.45
 const smoothstep = (t: number) => t * t * (3 - 2 * t)
 
-/** Overlay elements are moved imperatively each frame, so pointer motion never re-renders React. */
-const moveTo = (el: HTMLElement, x: number, y: number) => {
-  el.style.transform = `translate(${x}px, ${y}px)`
-}
+/** Where the agent's pointer is this frame (model space), and whether its glide is still going. */
+export type AgentGlide = (seconds: number) => { readonly at: Vector3; readonly moving: boolean }
 
 /**
- * Inside the Canvas, inside the model group: glides the agent's pointer to `at` (a 0.45 s
- * smoothstep) and moves the {@link AgentCursorMark} element over the canvas to that point each
- * frame. Plain DOM moved imperatively, like the callouts: drei's Html gave every cursor its own
- * React root, whose synchronous unmount raced the render.
+ * The agent's pointer gliding to `at` (a 0.45 s smoothstep from wherever it was) each time the
+ * focus changes. Inside the Canvas; {@link CalloutProjector} advances it in the same frame as the
+ * callouts, so the agent's words and the callouts are laid out together and never overlap.
  */
-export function AgentCursor({
-  focus,
-  at,
-  mark,
-}: {
-  focus: AgentFocus
-  at: Vec3
-  mark: RefObject<HTMLDivElement | null>
-}) {
-  const group = useRef<Group>(null)
-  const [ax, ay, az] = at
-  const target = useMemo(() => new Vector3(ax, ay, az), [ax, ay, az])
+export function useAgentGlide(focus: AgentFocus | null, at: Vec3 | null): AgentGlide | null {
   const invalidate = useThree((s) => s.invalidate)
   const clock = useThree((s) => s.clock)
   // Scratch vectors live for the component's lifetime; the frame loop only copies into them.
   const [origin] = useState(() => new Vector3())
-  const [last] = useState(() => new Vector3())
-  // The group's own origin: it sits at the cursor once the glide has moved it.
-  const [origin0] = useState(() => new Vector3())
-  const glide = useRef<{ seq: number; start: number } | null>(null)
+  const [current] = useState(() => new Vector3())
+  const [target] = useState(() => new Vector3())
+  const glide = useRef<{ start: number } | null>(null)
+  const [ax, ay, az] = at ?? [0, 0, 0]
+  const seq = focus?.seq ?? null
 
-  // A new focus starts a glide from wherever the cursor is; one frame starts the loop below.
+  // A new focus starts a glide from wherever the cursor is; one frame starts the loop.
   useEffect(() => {
-    origin.copy(glide.current ? last : target)
-    glide.current = { seq: focus.seq, start: clock.getElapsedTime() }
-    invalidate()
-  }, [focus.seq, target, origin, last, clock, invalidate])
-
-  useFrame((s) => {
-    const g = group.current
-    if (!g || !glide.current) return
-    const t = Math.min(1, (s.clock.elapsedTime - glide.current.start) / GLIDE_S)
-    g.position.lerpVectors(origin, target, smoothstep(t))
-    last.copy(g.position)
-    const el = mark.current
-    if (el) {
-      const p = projectToScreen(g, origin0, s.camera, s.size)
-      moveTo(el, p.x, p.y)
+    if (seq === null) {
+      glide.current = null
+      return
     }
-    // Rendering is on demand: keep asking for frames until the glide lands.
-    if (t < 1) s.invalidate()
-  })
+    origin.copy(glide.current ? current : target.set(ax, ay, az))
+    target.set(ax, ay, az)
+    glide.current = { start: clock.getElapsedTime() }
+    invalidate()
+  }, [seq, ax, ay, az, origin, current, target, clock, invalidate])
 
-  return <group ref={group} />
+  return useMemo(
+    () =>
+      seq === null || at === null
+        ? null
+        : (seconds: number) => {
+            const g = glide.current
+            const t = g ? Math.min(1, (seconds - g.start) / GLIDE_S) : 1
+            current.lerpVectors(origin, target, smoothstep(t))
+            return { at: current, moving: t < 1 }
+          },
+    [seq, at, origin, current, target],
+  )
 }
 
 /**
  * The agent's pointer over the canvas, after SolidCraft's agent_cursor: arrow with a white
- * outline, name tag at (+15, +18), what it is doing at (+15, +42) and a click ripple per focus.
- * {@link AgentCursor} moves it; `visible` fades it while the agent is idle.
+ * outline, its name and what it is doing below and to the right (+15, +18), and a click ripple per
+ * focus. {@link CalloutProjector} moves it and lays out the words with the callouts (lib/label-
+ * layout), flipping them to another side of the pointer through `data-x`/`data-y`; `visible` fades
+ * it while the agent is idle.
  */
 export function AgentCursorMark({
   focus,
@@ -83,7 +72,7 @@ export function AgentCursorMark({
   ref?: Ref<HTMLDivElement>
 }) {
   return (
-    <div ref={ref} className="pointer-events-none absolute top-0 left-0 z-10" aria-hidden>
+    <div ref={ref} className="group pointer-events-none absolute top-0 left-0 z-10" aria-hidden>
       <div
         className={`relative transition-opacity duration-200 ${visible ? "opacity-100" : "opacity-0"}`}
       >
@@ -104,11 +93,18 @@ export function AgentCursorMark({
             strokeLinejoin="round"
           />
         </svg>
-        <span className="absolute top-[18px] left-[15px] rounded-[4px] bg-agent px-[5px] py-[2px] text-caption leading-none font-medium whitespace-nowrap text-on-agent">
-          {focus.author.name}
-        </span>
-        <span className="absolute top-[42px] left-[15px] rounded-[4px] bg-overlay px-1.5 py-[3px] text-caption leading-none whitespace-nowrap text-text shadow-[var(--shadow-pop)]">
-          {doing}
+        {/* Offsets match AGENT in lib/label-layout. */}
+        <span
+          data-agent-tags
+          className="absolute top-[18px] left-[15px] flex flex-col items-start gap-[7px] group-data-[x=w]:right-[6px] group-data-[x=w]:left-auto group-data-[x=w]:items-end group-data-[y=n]:top-auto group-data-[y=n]:bottom-[6px]"
+        >
+          <span className="rounded-[4px] bg-agent px-[5px] py-[2px] text-caption leading-none font-medium whitespace-nowrap text-on-agent">
+            {focus.author.name}
+          </span>
+          {/* Two lines at most, not one long line that runs under a panel. */}
+          <span className="w-max max-w-[280px] rounded-[4px] bg-overlay px-1.5 py-[3px] text-caption leading-tight text-pretty text-text shadow-[var(--shadow-pop)]">
+            {doing}
+          </span>
         </span>
       </div>
     </div>

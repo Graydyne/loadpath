@@ -1,26 +1,16 @@
 import { createHash } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
-import { type GeometryIndex, type LoadpathError, loadpathError } from "@loadpath/contracts"
-import { importGeometry, type Tessellation } from "@loadpath/mesher-gmsh"
-import { Effect, Result } from "effect"
+import { type HealedRepair, type LoadpathError, loadpathError } from "@loadpath/contracts"
+import {
+  healGeometry,
+  importGeometry,
+  type MesherError,
+  type Tessellation,
+} from "@loadpath/mesher-gmsh"
+import type { ToolServices } from "@loadpath/tools"
+import type { ImportedGeometry, PackedTessellation } from "@loadpath/session-core"
+import { Effect, type Layer, Result } from "effect"
 import { faceTag } from "./pipeline/fields.ts"
-
-export interface ImportedGeometry {
-  readonly index: GeometryIndex
-  readonly tessellation: PackedTessellation
-}
-
-/** All faces' display triangles in one set of arrays, as served to the UI. */
-export interface PackedTessellation {
-  /** xyz per vertex, mm. */
-  readonly positions: Float32Array
-  /** Outward unit normal per vertex. */
-  readonly normals: Float32Array
-  /** Triangles, counter-clockwise from outside. */
-  readonly indices: Uint32Array
-  /** Gmsh face tag per triangle (face "f12" → 12). */
-  readonly faceIds: Uint32Array
-}
 
 export const packTessellation = (faces: Tessellation): PackedTessellation => {
   const vertices = faces.reduce((n, f) => n + f.positions.length / 3, 0)
@@ -47,10 +37,28 @@ const sha256 = async (path: string): Promise<string> =>
     .update(await readFile(path))
     .digest("hex")
 
+const fromMesher = (e: MesherError): LoadpathError =>
+  loadpathError(e.code, e.message, e.fix, e.details === undefined ? undefined : { log: e.details })
+
+/** geometry.heal: write a healed copy of the STEP file at `absolutePath` to `outPath`. */
+export const healStep = async (
+  absolutePath: string,
+  outPath: string,
+  tolerance: number,
+  tools: Layer.Layer<ToolServices>,
+): Promise<Result.Result<HealedRepair, LoadpathError>> =>
+  Result.mapError(
+    await Effect.runPromise(
+      Effect.result(healGeometry(absolutePath, outPath, tolerance)).pipe(Effect.provide(tools)),
+    ),
+    fromMesher,
+  )
+
 /** Import a STEP file: the contract's GeometryIndex (with source) and its packed tessellation. */
 export const importStep = async (
   absolutePath: string,
   scratchDir: string,
+  tools: Layer.Layer<ToolServices>,
 ): Promise<Result.Result<ImportedGeometry, LoadpathError>> => {
   const exists = await stat(absolutePath).then(
     (s) => s.isFile(),
@@ -65,25 +73,16 @@ export const importStep = async (
       ),
     )
   }
-  const imported = await Effect.runPromise(Effect.result(importGeometry(absolutePath, scratchDir)))
-  if (Result.isFailure(imported)) {
-    const e = imported.failure
-    return Result.fail(
-      loadpathError(
-        e.code,
-        e.message,
-        e.fix,
-        e.details === undefined ? undefined : { log: e.details },
-      ),
-    )
-  }
+  const imported = await Effect.runPromise(
+    Effect.result(importGeometry(absolutePath, scratchDir)).pipe(Effect.provide(tools)),
+  )
+  if (Result.isFailure(imported)) return Result.fail(fromMesher(imported.failure))
   const { index, tessellation } = imported.success
   return Result.succeed({
+    // The whole index, so a field the mesher adds reaches the study (the import report once did not).
     index: {
+      ...index,
       source: { kind: "step", path: absolutePath, sha256: await sha256(absolutePath), units: "mm" },
-      bodies: index.bodies,
-      faces: index.faces,
-      edges: index.edges,
     },
     tessellation: packTessellation(tessellation),
   })

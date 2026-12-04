@@ -1,69 +1,91 @@
 import { dirname, resolve } from "node:path"
 import {
   type Author,
+  type CommandClient,
   type LoadpathError,
-  type ResultSummary,
-  ResultSummarySchema,
+  type RunAnswered,
+  commandClient,
+  percentOf,
 } from "@loadpath/contracts"
-import { type Session, createSession } from "@loadpath/server"
-import { Result, Schema } from "effect"
+import {
+  type Session,
+  type SessionOptions,
+  createSession,
+  resolveTools,
+  sessionSend,
+} from "@loadpath/server"
+import type { Host } from "@loadpath/tools"
+import { Result } from "effect"
 import type { Output } from "./cli.ts"
 
-/** Run one command; a failed command is a Result failure carrying its {code, message, fix}. */
-export const exec = async (
-  session: Session,
-  command: Readonly<Record<string, unknown>>,
+/**
+ * A session owned by this process. When the host is told to stop, its run or sweep is cancelled
+ * and awaited, so the solver and mesher are gone before the process exits.
+ */
+export const hostedSession = (
+  host: Host,
   author: Author,
-): Promise<Result.Result<unknown, LoadpathError>> => {
-  const result = await session.execute(command, author)
-  return result.ok ? Result.succeed(result.value) : Result.fail(result.error)
+  options: Omit<SessionOptions, "tools">,
+): Session => {
+  const session = createSession({ ...options, tools: resolveTools() })
+  host.onStop(() => session.execute({ cmd: "study.cancel" }, author))
+  return session
 }
 
-export const newSession = (workDir: string, sweepLimit?: number): Session =>
-  createSession({ workDir: resolve(workDir), ...(sweepLimit === undefined ? {} : { sweepLimit }) })
+/** A session for one CLI command, and the typed client that runs its commands as `author`. */
+export interface Study {
+  readonly session: Session
+  readonly client: CommandClient
+}
 
-/** A session with the study file opened; relative paths resolve next to the file. */
+/** A study for one CLI command; its native tools are resolved here, once, at the edge. */
+export const newStudy = (
+  host: Host,
+  workDir: string,
+  author: Author,
+  sweepLimit?: number,
+): Study => {
+  const session = hostedSession(host, author, {
+    workDir: resolve(workDir),
+    ...(sweepLimit === undefined ? {} : { sweepLimit }),
+  })
+  return { session, client: commandClient(sessionSend(session), author) }
+}
+
+/** A study with the study file opened; relative paths resolve next to the file. */
 export const openStudy = async (
+  host: Host,
   file: string,
   author: Author,
   sweepLimit?: number,
-): Promise<Result.Result<Session, LoadpathError>> => {
+): Promise<Result.Result<Study, LoadpathError>> => {
   const path = resolve(file)
-  const session = newSession(dirname(path), sweepLimit)
-  return Result.map(await exec(session, { cmd: "study.open", path }, author), () => session)
+  const study = newStudy(host, dirname(path), author, sweepLimit)
+  return Result.map(await study.client.run({ cmd: "study.open", path }), () => study)
 }
-
-const decodeSummary = (value: unknown): Result.Result<ResultSummary, LoadpathError> =>
-  Result.mapError(Schema.decodeUnknownResult(ResultSummarySchema)(value), () => ({
-    code: "ProtocolError" as const,
-    message: "study.run returned something that is not a result summary.",
-    fix: "Report this bug; the CLI and the session disagree on the summary shape.",
-  }))
 
 /** Run the study, reporting each stage on stderr. */
 export const runStudy = async (
-  session: Session,
-  author: Author,
+  host: Host,
+  { session, client }: Study,
   out: Output,
-): Promise<Result.Result<ResultSummary, LoadpathError>> => {
+): Promise<Result.Result<RunAnswered, LoadpathError>> => {
   let stage = ""
   const stop = session.subscribe((event) => {
-    if (event.type === "run.progress" && event.stage !== stage) {
-      stage = event.stage
-      out.note(`loadpath: ${stage} (${Math.round(event.pct)}%)`)
+    if (event.type === "run.progress" && event.progress.stage !== stage) {
+      stage = event.progress.stage
+      out.note(`loadpath: ${stage} (${percentOf(event.progress)}%)`)
     }
   })
-  // Ctrl-C cancels the run (the solver stops, no process is left behind); a second one quits.
-  const cancel = () => {
-    out.note("loadpath: cancelling the run (Ctrl-C again to quit at once)")
-    process.once("SIGINT", () => process.exit(130))
-    void session.execute({ cmd: "study.cancel" }, author)
-  }
-  process.once("SIGINT", cancel)
+  // Ctrl-C (or SIGTERM, SIGHUP) cancels the run through the session's stop action, so the
+  // solver stops and no process is left behind; a second one quits at once.
+  const say = host.onStop(() =>
+    out.note("loadpath: cancelling the run (Ctrl-C again to quit at once)"),
+  )
   try {
-    return Result.flatMap(await exec(session, { cmd: "study.run" }, author), decodeSummary)
+    return await client.run({ cmd: "study.run" })
   } finally {
-    process.removeListener("SIGINT", cancel)
+    say()
     stop()
   }
 }

@@ -20,6 +20,9 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@types/three": "^0.187.0"
-  }
+    "@types/three": "^0.187.0",
+    "geist": "1.9.2"
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

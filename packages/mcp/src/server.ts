@@ -1,15 +1,27 @@
-import type { Author } from "@loadpath/contracts"
+import { type Author, type CommandName, commandClient, loadpathError } from "@loadpath/contracts"
 import { CLIENT_INFO_META_KEY, Server } from "@modelcontextprotocol/server"
+import { Result } from "effect"
 import type { Backend } from "./backend.ts"
 import { INSTRUCTIONS } from "./instructions.ts"
-import { createJobs } from "./jobs.ts"
 import { PROMPTS } from "./prompts.ts"
 import { referenceTools, SKILL_NAME, SKILL_URI, skillText } from "./tools/reference.ts"
 import { resultTools } from "./tools/results.ts"
 import { setupTools } from "./tools/setup.ts"
-import type { Args, ToolContext, ToolDef } from "./tool.ts"
+import { viewTools } from "./tools/view.ts"
+import { handleNamer } from "./handles.ts"
+import { withSelection } from "./selection.ts"
+import { type Args, type ToolContext, type ToolDef, type ToolReply, failure } from "./tool.ts"
 
-export const TOOLS: readonly ToolDef[] = [...setupTools, ...resultTools, ...referenceTools]
+export const TOOLS: readonly ToolDef[] = [
+  ...setupTools,
+  ...resultTools,
+  ...viewTools,
+  ...referenceTools,
+]
+
+/** The tool that sends `cmd`, from what each tool declares it sends. */
+export const toolFor = (cmd: CommandName): string | undefined =>
+  TOOLS.find((t) => t.sends.includes(cmd))?.name
 
 export interface McpServerOptions {
   readonly backend: Backend
@@ -43,7 +55,6 @@ const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
 
 export const createMcpServer = (options: McpServerOptions): Server => {
   const { backend } = options
-  const jobs = createJobs(backend)
   const server = new Server(
     { name: "loadpath", version: options.version ?? "0.0.0" },
     {
@@ -56,6 +67,17 @@ export const createMcpServer = (options: McpServerOptions): Server => {
     const info = isRecord(envelope) ? envelope[CLIENT_INFO_META_KEY] : undefined
     if (isRecord(info) && typeof info["name"] === "string") return info["name"]
     return server.getClientVersion()?.name
+  }
+
+  const named = handleNamer(backend)
+  /**
+   * Bridged, every reply carries the user's selection in the app; headless has none. Then every
+   * feature it names gets its handle.
+   */
+  const selected = async (reply: ToolReply): Promise<ToolReply> => {
+    if (backend.mode === "headless") return named(reply)
+    const view = await backend.selection()
+    return named(Result.isSuccess(view) ? withSelection(reply, view.success) : reply)
   }
 
   server.setRequestHandler("tools/list", async () => ({
@@ -71,15 +93,16 @@ export const createMcpServer = (options: McpServerOptions): Server => {
   server.setRequestHandler("tools/call", async (request, ctx) => {
     const tool = TOOLS.find((t) => t.name === request.params.name)
     if (tool === undefined) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `UnknownTool: there is no tool "${request.params.name}".\nFix: use one of ${TOOLS.map((t) => t.name).join(", ")}.`,
-          },
-        ],
-        isError: true,
-      }
+      const reply = await selected(
+        failure(
+          loadpathError(
+            "UnknownTool",
+            `There is no tool "${request.params.name}".`,
+            `Use one of ${TOOLS.map((t) => t.name).join(", ")}.`,
+          ),
+        ),
+      )
+      return { ...reply, content: [...reply.content] }
     }
     const author: Author = {
       kind: "agent",
@@ -89,10 +112,11 @@ export const createMcpServer = (options: McpServerOptions): Server => {
     const signal = ctx.mcpReq.signal
     const toolContext: ToolContext = {
       backend,
+      client: commandClient(backend.send, author),
       author,
-      jobs,
       signal,
       waitMs: options.waitMs ?? 50_000,
+      toolFor,
       progress: async (pct, message) => {
         // MCP: progress only for a request that is still active.
         if (progressToken === undefined || signal.aborted) return
@@ -108,18 +132,19 @@ export const createMcpServer = (options: McpServerOptions): Server => {
     }
     const args: Args = isRecord(request.params.arguments) ? request.params.arguments : {}
     try {
-      const reply = await tool.run(args, toolContext)
+      const reply = await selected(await tool.run(args, toolContext))
       return { ...reply, content: [...reply.content] }
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `InternalError: ${tool.name} failed unexpectedly: ${error instanceof Error ? error.message : String(error)}.\nFix: call study_snapshot to see the study state; if this repeats, restart the MCP server and report the bug.`,
-          },
-        ],
-        isError: true,
-      }
+      const reply = await selected(
+        failure(
+          loadpathError(
+            "InternalError",
+            `${tool.name} failed unexpectedly: ${error instanceof Error ? error.message : String(error)}.`,
+            "Call study_snapshot to see the study state; if this repeats, restart the MCP server and report the bug.",
+          ),
+        ),
+      )
+      return { ...reply, content: [...reply.content] }
     }
   })
 

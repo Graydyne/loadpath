@@ -16,20 +16,20 @@ describe("parseField", () => {
     const r = parseField("500", FORCE)
     expect(r.ok).toBe(false)
     if (!r.ok) {
-      expect(r.error.code).toBe("UnitMissing")
+      expect(r.error._tag).toBe("UnitMissing")
       expect(r.suggestion).toBe("500 N")
     }
   })
 
   it("names the expected dimension when the unit is wrong", () => {
     const r = parseField("5 mm", FORCE)
-    expect(!r.ok && r.error.code).toBe("UnitWrongDimension")
+    expect(!r.ok && r.error._tag).toBe("UnitWrongDimension")
     expect(!r.ok && r.suggestion).toBeNull()
   })
 
   it("suggests the magnitude for a negative value where only positive is allowed", () => {
     const r = parseField("-500 N", FORCE)
-    expect(!r.ok && r.error.code).toBe("QuantityOutOfRange")
+    expect(!r.ok && r.error._tag).toBe("QuantityOutOfRange")
     expect(!r.ok && r.suggestion).toBe("500 N")
   })
 

@@ -6,6 +6,7 @@ export const AREAS: readonly GalleryArea[] = [
   "tree-inspector",
   "report",
   "chrome",
+  "rules",
 ]
 
 // Each area agent owns apps/web/src/gallery/areas/<area>.ts(x) and exports `entries`. A missing

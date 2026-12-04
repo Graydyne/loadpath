@@ -91,7 +91,7 @@ export const compileConstraints = (
   for (const support of supports) {
     for (const node of support.nodes) {
       const rows = byNode.get(node) ?? []
-      rows.push(...supportRows(mesh, support, node))
+      for (const x of supportRows(mesh, support, node)) rows.push(x)
       byNode.set(node, rows)
     }
   }

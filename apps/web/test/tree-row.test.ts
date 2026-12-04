@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { TreeRow, type TreeRowSpec } from "../src/components/tree/TreeRow"
-import { SafetyIcon } from "../src/components/icons"
 
 const LONG = "Factor of Safety1 (-Max von Mises Stress-)"
 
@@ -13,7 +12,7 @@ const render = (row: Partial<TreeRowSpec>) =>
       TooltipProvider,
       null,
       createElement(TreeRow, {
-        row: { id: "fos", parentId: null, icon: SafetyIcon, label: LONG, ...row },
+        row: { id: "fos", parentId: null, icon: "safety-factor", label: LONG, ...row },
         pos: { level: 2, posInSet: 1, setSize: 1 },
         tabIndex: 0,
         rowRef: () => undefined,
@@ -27,25 +26,37 @@ const render = (row: Partial<TreeRowSpec>) =>
 const classOf = (html: string, text: string) =>
   new RegExp(`class="([^"]*)"[^>]*>${text.replace(/[()]/g, "\\$&")}<`).exec(html)?.[1] ?? null
 
-// SolidWorks names such as "Factor of Safety1 (-Max von Mises Stress-)" were cut to
-// "Factor of Safety1 (-Max von Mises …": the label truncated instead of wrapping.
+// Audit #6: names wrapped to two and three lines ("l-bracket.step (-no material-)"), so rows were
+// taller than the 28px DESIGN.md sets. A row is one line: the name truncates, the full name is the
+// row's title, and the "(-note-)" is hover-only secondary text.
 describe("TreeRow", () => {
-  it("keeps a long name whole: it wraps, never truncates", () => {
-    const cls = classOf(render({}), LONG)
-    expect(cls).not.toBeNull()
-    expect(cls).not.toMatch(/\btruncate\b|\btext-ellipsis\b|\bwhitespace-nowrap\b/)
+  it("is one 28px line: the name truncates and the row's title carries it whole", () => {
+    const html = render({ label: "Factor of Safety1", name: LONG })
+    expect(classOf(html, "Factor of Safety1")).toMatch(/\btruncate\b/)
+    expect(html).toContain(`title="${LONG}"`)
+    expect(/role="treeitem"[^>]*class="([^"]*)"/.exec(html)?.[1]).toMatch(/\bh-7\b/)
   })
 
-  it("reserves the hover-only summary's space, so hovering never resizes the tree", () => {
-    const cls = classOf(render({ summary: "2 faces" }), "2 faces")
-    expect(cls).toMatch(/\binvisible\b/)
-    expect(cls).not.toMatch(/(^|\s)hidden\b/)
+  // The live demo: "Stress1 vonMises", a grey second label on the selected row, is the subtext
+  // DESIGN.md bans. The summary is the row's tooltip, never text beside the name.
+  it("puts the summary in the row's title, never beside the name", () => {
+    const html = render({ label: "Stress1", name: "Stress1", summary: "vonMises", selected: true })
+    expect(html).toContain('title="Stress1 (vonMises)"')
+    expect(html.replace(/title="[^"]*"/g, "")).not.toContain("vonMises")
   })
 
-  // On a selected row the faint summary read 4.49:1 on --brand-soft in light theme. It takes
-  // --brand-ink there, a pair test/contrast.test.ts holds to AA.
-  it("draws a selected row's summary in the selected ink", () => {
-    const cls = classOf(render({ summary: "500 N", selected: true }), "500 N")
-    expect(cls).toMatch(/group-aria-selected:text-brand-ink\b/)
+  // The live demo: a check drawn over the Mesh icon, a half-drawn spinner in place of the Results
+  // icon. Status goes in the fixed slot on the right; the icon is always the icon.
+  it("keeps the icon whole and puts status in the slot on the right", () => {
+    for (const status of ["busy", "done-unseen"] as const) {
+      const html = render({ label: "Mesh", icon: "mesh", status })
+      const icon = html.indexOf("lucide")
+      const label = html.indexOf(">Mesh<")
+      expect(icon).toBeGreaterThan(-1)
+      // Nothing between the icon and the name: the status mark comes after the name.
+      const between = html.slice(icon, label)
+      expect(between, status).not.toMatch(/Running|aria-label="Done"/)
+      expect(html.slice(label), status).toMatch(/Running|aria-label="Done"/)
+    }
   })
 })

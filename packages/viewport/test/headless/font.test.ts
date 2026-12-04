@@ -13,7 +13,7 @@ import fontChars from "../../src/headless/font-chars.json"
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 const pkg = at("../../")
-const committed = at("../../src/headless/generated/fonts.ts")
+const committed = at("../../src/headless/generated/")
 
 const baked = new Set([
   ...fontChars.ranges.flatMap(([lo = 0, hi = -1]) =>
@@ -34,8 +34,36 @@ const sourceChars = (file: string) => {
   return [...code].filter((c) => (c.codePointAt(0) ?? 0) > 0x7f).join("")
 }
 
+describe("the renderer's faces", () => {
+  // Renders once drew legend ticks and callouts in Geist Mono while the title was Geist: the app
+  // draws every number in its own face with tabular figures (font-variant-numeric), so must PNGs.
+  it("draw numbers in the app's face, with every digit the same width", () => {
+    for (const density of [1, 2] as const) {
+      const fonts = fontSet(density)
+      expect(Object.keys(fonts).toSorted()).toEqual(["numbers", "sans", "semibold"])
+      expect(fonts.numbers.atlas).toBe(fonts.sans.atlas)
+      const widths = new Set(
+        [..."0123456789"].map((d) => fonts.numbers.glyphs.get(d.codePointAt(0) ?? 0)?.advance),
+      )
+      expect(widths.size).toBe(1)
+      // Letters keep the app face's own widths: only figures are tabular.
+      expect(fonts.numbers.glyphs.get(77)).toEqual(fonts.sans.glyphs.get(77))
+    }
+  })
+
+  it("include no monospace face anywhere in the renderer", () => {
+    const headless = at("../../src/headless/")
+    for (const file of readdirSync(headless).filter((f) => f.endsWith(".ts")))
+      expect(readFileSync(join(headless, file), "utf8"), file).not.toMatch(
+        /\bmono\b|MONO_|GeistMono/i,
+      )
+    const generated = readFileSync(join(committed, "fonts.ts"), "utf8")
+    expect(generated).not.toMatch(/MONO_/)
+  })
+})
+
 describe("font atlases", () => {
-  it("bake every character in font-chars.json, in all six faces", () => {
+  it("bake every character in font-chars.json, in every face", () => {
     for (const density of [1, 2] as const)
       for (const [face, font] of Object.entries(fontSet(density))) {
         const missing = [...baked].filter((c) => !font.glyphs.has(c.codePointAt(0) ?? -1))
@@ -105,8 +133,8 @@ function generatorPython(): string | undefined {
   }
 }
 
-describe("generated/fonts.ts", () => {
-  it("is what scripts/gen-font.py writes", (ctx) => {
+describe("src/headless/generated", () => {
+  it("is what scripts/gen-font.py writes from the pinned geist package", (ctx) => {
     const python = generatorPython()
     if (python === undefined)
       return ctx.skip(
@@ -114,13 +142,15 @@ describe("generated/fonts.ts", () => {
       )
     const dir = mkdtempSync(join(tmpdir(), "loadpath-font-"))
     try {
-      const out = join(dir, "fonts.ts")
-      execFileSync(python, [join(pkg, "scripts/gen-font.py"), "--out", out], { stdio: "pipe" })
-      expect(
-        readFileSync(committed, "utf8"),
-        "generated/fonts.ts is stale: run pnpm --filter @loadpath/viewport gen:font " +
-          "(a different Pillow or FreeType than the header names also changes it)",
-      ).toBe(readFileSync(out, "utf8"))
+      execFileSync(python, [join(pkg, "scripts/gen-font.py"), "--out-dir", dir], { stdio: "pipe" })
+      const files = readdirSync(dir).toSorted()
+      expect(readdirSync(committed).toSorted(), "files in src/headless/generated").toEqual(files)
+      for (const file of files)
+        expect(
+          readFileSync(join(committed, file), "utf8"),
+          `generated/${file} is stale: run pnpm --filter @loadpath/viewport gen:font ` +
+            "(a different Pillow or FreeType than the header names also changes it)",
+        ).toBe(readFileSync(join(dir, file), "utf8"))
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

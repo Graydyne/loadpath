@@ -2,6 +2,7 @@ import { inflateSync } from "node:zlib"
 import { describe, expect, it } from "vitest"
 import { renderImage } from "../src/headless"
 import { ABOVE_T, plotModel, type PlotInput } from "../src/plot"
+import { legendTitle, RESULT_FIELD_PRESENTATION } from "../src/fields"
 import { formatNumber } from "@loadpath/contracts"
 import { decodePng } from "./headless/fixtures"
 
@@ -68,38 +69,54 @@ const safety = sf.input
 const passing = safetyPlot((x) => 5.5 + x / 4)
 
 describe("plotModel", () => {
-  it("draws a factor of safety below the target red, on a scale anchored to the target", () => {
+  // A part with every factor of safety above 4 drew all blue on the old [0, 2 × target] scale,
+  // and the hatched singular region was the only thing that stood out, so it read as the weak
+  // spot. The scale runs from the trusted minimum (red) to max(2 × target, 2 × minimum), as
+  // SolidWorks scales from the minimum (it caps at 100); the target is marked on it.
+  it("runs the factor of safety scale from its trusted minimum, red, to twice the target", () => {
     const m = plotModel(safety)
     expect(m.inverted).toBe(true)
-    expect([m.range.min, m.range.max]).toEqual([0, 4])
+    expect([m.range.min, m.range.max]).toEqual([1.5, 4])
     const min = m.callouts[0]?.vertex ?? -1
     expect(sf.values[min]).toBe(1.5)
     expect(m.t[min]).toBe(1)
-    // Twice the target and up is blue, never "above scale" grey; a note says so.
+    // Past the cap is blue, never "above scale" grey; a note says so.
     expect(Math.min(...m.t)).toBe(0)
     expect(Math.max(...m.t)).toBeLessThanOrEqual(1)
     expect(m.notes).toContainEqual({ mark: "none", text: "Above 4: shown blue" })
     expect(m.notes.map((n) => n.mark)).not.toContain("above")
-    // Ticks descend like every legend: 4 at the top (blue), 0 at the bottom (red).
+    // Ticks descend like every legend: the cap at the top (blue), the minimum at the bottom (red).
     expect(m.ticks[0]).toMatchObject({ t: 1, value: 4 })
-    expect(m.ticks.at(-1)).toMatchObject({ t: 0, value: 0 })
+    expect(m.ticks.at(-1)).toMatchObject({ t: 0, value: 1.5 })
     expect(m.barColour(1)).toBe(0)
     expect(m.barColour(0)).toBe(1)
-    // The target is marked like the yield, halfway up.
-    expect(m.target).toEqual({ value: 2, where: "inside", t: 0.5 })
+    expect(m.target).toEqual({ value: 2, where: "inside", t: 0.2 })
     expect(m.notes).toContainEqual({ mark: "target", text: "Target 2" })
   })
 
-  it("draws nothing red when the whole part is safer than the target", () => {
+  it("spreads the colours over a part safer than the target, up to twice its minimum", () => {
     const m = plotModel(passing.input)
-    // 5.5 is past twice the target: the weakest spot is blue, and so is the rest.
-    expect(Math.max(...m.t)).toBeLessThan(0.5)
+    expect([m.range.min, m.range.max]).toEqual([5.5, 11])
+    // The weakest spot is the red end; the target sits below the scale and the legend says so.
+    expect(Math.max(...m.t)).toBe(1)
+    expect(Math.min(...m.t)).toBe(0)
+    expect(m.target).toMatchObject({ value: 2, where: "below" })
+    expect(m.notes).toContainEqual({ mark: "target", text: "Target 2 below scale" })
   })
 
-  it("anchors a factor of safety without a target to the yield definition, 1", () => {
+  it("caps a factor of safety without a target at twice the yield definition, 1", () => {
     const m = plotModel({ ...safety, targetSafetyFactor: null })
-    expect([m.range.min, m.range.max]).toEqual([0, 2])
+    expect([m.range.min, m.range.max]).toEqual([1.5, 3])
     expect(m.target).toBeNull()
+  })
+
+  it("keeps an excluded region out of the scale, hatched", () => {
+    const trusted = new Uint8Array(sf.values.length).fill(1)
+    trusted[0] = 0
+    const low = Float32Array.from(sf.values, (v, i) => (i === 0 ? 0.2 : v))
+    const m = plotModel({ ...safety, values: low, trusted })
+    expect(m.range.min).toBeGreaterThan(0.2)
+    expect(m.hatched?.[0]).toBe(1)
   })
 
   it("starts the displacement scale at 0, not at the smallest displacement", () => {
@@ -146,7 +163,8 @@ describe("plotModel", () => {
     expect(m.excluded?.peak).toBeCloseTo(peak, 3)
     expect(m.notes).toContainEqual({
       mark: "hatch",
-      text: `Hatched: singular, peak ${formatNumber(peak)}`,
+      // Short enough for the legend's width: "excluded from max (114.7)" ran past it.
+      text: `Hatched: sharp corner, ${formatNumber(peak)} excluded`,
     })
     expect(m.hatched?.[values.length - 1]).toBe(1)
   })
@@ -224,11 +242,23 @@ describe("renderImage with a plot model", () => {
     expect(b, `rgb(${r} ${g} ${b})`).toBeLessThan(60)
   })
 
-  it("draws no red on a part that is safer than the target everywhere", () => {
-    const { colour, redPixels } = leftEdge(passing.input)
+  it("draws the weakest spot red on a part safer than the target too: the scale starts there", () => {
+    const { colour } = leftEdge(passing.input)
     const [r, g, b] = colour
-    expect(b, `rgb(${r} ${g} ${b})`).toBeGreaterThan(200)
-    expect(r, `rgb(${r} ${g} ${b})`).toBeLessThan(60)
-    expect(redPixels).toBe(0)
+    expect(r, `rgb(${r} ${g} ${b})`).toBeGreaterThan(200)
+    expect(b, `rgb(${r} ${g} ${b})`).toBeLessThan(60)
+  })
+})
+
+describe("legend words", () => {
+  it("show units without a caret", () => {
+    for (const field of Object.keys(
+      RESULT_FIELD_PRESENTATION,
+    ) as (keyof typeof RESULT_FIELD_PRESENTATION)[]) {
+      const p = RESULT_FIELD_PRESENTATION[field]
+      for (const text of [legendTitle(field), p.unit ?? "", p.shortUnit ?? ""])
+        expect(text, field).not.toMatch(/\^/)
+    }
+    expect(legendTitle("vonMises")).toBe("von Mises (MPa)")
   })
 })

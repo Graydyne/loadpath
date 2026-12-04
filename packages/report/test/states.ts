@@ -1,4 +1,4 @@
-import type { ResultSummary } from "@loadpath/contracts"
+import type { StaticSummary } from "@loadpath/contracts"
 import type { ReportInput } from "../src"
 import { CLAUDE, CODEX, input, MAYA, snapshot, summary } from "./fixture"
 
@@ -7,13 +7,13 @@ import { CLAUDE, CODEX, input, MAYA, snapshot, summary } from "./fixture"
  * writes them to files for the design-rule checker; rules.test.ts sweeps them for copy rules.
  */
 
-type Check = ResultSummary["quality"]["checks"][number]
-const checks = (replace: Check): ResultSummary["quality"]["checks"] =>
+type Check = StaticSummary["quality"]["checks"][number]
+const checks = (replace: Check): StaticSummary["quality"]["checks"] =>
   summary.quality.checks.some((c) => c.id === replace.id)
     ? summary.quality.checks.map((c) => (c.id === replace.id ? replace : c))
     : [...summary.quality.checks, replace]
 
-const verdict = (v: Partial<ResultSummary["verdict"]>, over: Partial<ResultSummary> = {}) => ({
+const verdict = (v: Partial<StaticSummary["verdict"]>, over: Partial<StaticSummary> = {}) => ({
   ...summary,
   ...over,
   verdict: { ...summary.verdict, ...v },
@@ -44,7 +44,10 @@ const PASS = verdict(
   },
 )
 
-export const STATES: Record<string, Partial<ReportInput>> = {
+/** Every report state is of a static study: its images are drawn from static peaks. */
+type StaticState = Omit<Partial<ReportInput>, "summary"> & { readonly summary?: StaticSummary }
+
+export const STATES: Record<string, StaticState> = {
   pass: { summary: PASS },
   "fail-sf": {
     summary: verdict({
@@ -95,7 +98,7 @@ export const STATES: Record<string, Partial<ReportInput>> = {
         outcome: "unchecked",
         pass: null,
         headline: "No pass/fail criteria set: minimum safety factor 1.42.",
-        notes: ["No pass/fail target is set: set a target safety factor to get a pass or fail."],
+        notes: ["Set a target safety factor to get a pass or fail."],
         fix: { cmd: "study.set", targetSafetyFactor: 2 },
       },
       {
@@ -185,5 +188,8 @@ export const STATES: Record<string, Partial<ReportInput>> = {
 }
 
 /** Each state's full input. */
-export const stateInputs = (): [string, ReportInput][] =>
-  Object.entries(STATES).map(([name, over]) => [name, input(over)])
+export const stateInputs = (): [string, ReportInput & { readonly summary: StaticSummary }][] =>
+  Object.entries(STATES).map(([name, over]) => [
+    name,
+    { ...input(over), summary: over.summary ?? summary },
+  ])

@@ -14,16 +14,72 @@
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "eqeqeq": "error",
+    "no-underscore-dangle": [
+      "warn",
+      {
+        "allow": ["_tag"],
+        "allowAfterThis": true
+      }
+    ],
     "react/react-in-jsx-scope": "off",
     "import/no-unassigned-import": [
       "warn",
       {
         "allow": ["**/*.css"]
       }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "process",
+        "property": "platform",
+        "message": "Platform differences go through @loadpath/tools (packaging/src/os.ts): take an Os (currentOs(), or osFor(name) in tests) instead of reading the platform here."
+      }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "node:process",
+            "importNames": ["platform"],
+            "message": "Platform differences go through @loadpath/tools (packaging/src/os.ts): take an Os (currentOs(), or osFor(name) in tests) instead of reading the platform here."
+          },
+          {
+            "name": "node:os",
+            "importNames": ["platform"],
+            "message": "Platform differences go through @loadpath/tools (packaging/src/os.ts): take an Os (currentOs(), or osFor(name) in tests) instead of reading the platform here."
+          }
+        ]
+      }
     ]
   },
-  "ignorePatterns": ["dist", "out", ".tools", "node_modules"],
+  // docs/hero's kit and film scripts are vendored from the stageshow skill and kept
+  // byte-identical, so updates are a plain copy.
+  "ignorePatterns": [
+    "dist",
+    "out",
+    ".tools",
+    "node_modules",
+    "docs/hero/kit",
+    "docs/hero/scripts/browser.mjs",
+    "docs/hero/scripts/film.mjs",
+    "docs/hero/scripts/film-checks.mjs",
+    "docs/hero/scripts/motion-watch.mjs",
+    "docs/hero/scripts/verification.mjs",
+    "docs/hero/scripts/jumps.mjs",
+    "docs/hero/scripts/jumps-core.mjs",
+    "docs/hero/scripts/layout.mjs",
+    "docs/hero/scripts/layout-core.mjs"
+  ],
   "overrides": [
+    {
+      // The one module that may read the platform.
+      "files": ["packaging/src/os.ts"],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    },
     {
       "files": ["apps/web/src/**/*.tsx"],
       "rules": {
@@ -64,6 +120,49 @@
       "files": ["apps/web/src/components/ui/**/*.tsx"],
       "rules": {
         "react/forbid-elements": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/session-core/src/**/*.ts",
+        "apps/web/src/**/*.ts",
+        "apps/web/src/**/*.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "message": "The session core and the web app run in the browser: Node modules belong in the server's layers (apps/server/src/node-layers.ts)."
+              },
+              {
+                "group": [
+                  "@effect/platform-node",
+                  "@effect/platform-node/*",
+                  "@effect/platform-node-shared",
+                  "@effect/platform-node-shared/*"
+                ],
+                "message": "The session core and the web app run in the browser: Node modules belong in the server's layers (apps/server/src/node-layers.ts)."
+              },
+              {
+                "group": [
+                  "@loadpath/server",
+                  "@loadpath/server/*",
+                  "@loadpath/tools",
+                  "@loadpath/tools/*",
+                  "@loadpath/mesher-gmsh",
+                  "@loadpath/mesher-gmsh/*",
+                  "@loadpath/solver-calculix",
+                  "@loadpath/solver-calculix/*",
+                  "@loadpath/viewport/headless"
+                ],
+                "message": "The session core and the web app run in the browser: Node modules belong in the server's layers (apps/server/src/node-layers.ts)."
+              }
+            ]
+          }
+        ]
       }
     }
   ]

@@ -1,0 +1,358 @@
+import { STALE_CHANGED } from "@loadpath/study"
+import type { Author, FaceId, LoadKind, RunStage, SupportKind } from "@loadpath/contracts"
+import { formatNumber, plural } from "@loadpath/contracts"
+import type { StudySnapshot } from "../protocol"
+import type { IconName } from "../components/icon"
+import { LOAD_KIND_UI, SUPPORT_KIND_UI } from "./item-kinds"
+import type { Plot } from "./plot"
+import { problemsAt } from "./problems"
+import {
+  directionText,
+  geometryPart,
+  itemView,
+  studyName,
+  targetWarning,
+  type ItemView,
+} from "./study-view"
+import { rowStatus, type RowStatus, type RunRow } from "./tree-status"
+
+/*
+ * The study tree as data: every row in SolidWorks order, with what it shows and nothing it does.
+ * StudyTree renders it and handles a row's actions in one place; what a row can do follows from
+ * its kind (`abilitiesOf`, `menuOf`).
+ */
+
+export type FolderId = "fixtures" | "loads" | "mesh" | "results"
+
+export type TreeNode =
+  | { readonly kind: "study"; readonly id: "study"; readonly parentId: null; readonly name: string }
+  | {
+      readonly kind: "part"
+      readonly id: "part"
+      readonly parentId: "study"
+      readonly file: string
+      /** The parameters a CAD link made the part with ("t 6, fillet 5"), for hover. */
+      readonly params: string | null
+      readonly material: string | null
+      readonly author: Author | null
+      readonly warn: string | null
+      /** Named sets hang under the part. */
+      readonly expandable: boolean
+    }
+  | {
+      readonly kind: "namedSet"
+      readonly id: `name-${string}`
+      readonly parentId: "part"
+      readonly name: string
+      readonly faces: readonly FaceId[]
+      readonly summary: string
+      readonly author: Author | null
+      readonly warn: string | null
+    }
+  | {
+      readonly kind: "folder"
+      readonly id: FolderId
+      readonly parentId: "study"
+      readonly warn: string | null
+      readonly status: RowStatus
+      readonly summary: string | null
+      readonly expandable: boolean
+    }
+  | {
+      readonly kind: "item"
+      readonly id: string
+      readonly parentId: "fixtures" | "loads" | "mesh"
+      readonly item: ItemView
+      readonly faces: readonly FaceId[]
+      readonly summary: string
+      /** A lost or unconfirmed target: it blocks the run. */
+      readonly warn: string | null
+    }
+  | {
+      readonly kind: "result"
+      readonly id: Plot
+      readonly parentId: "results"
+      readonly plot: Plot
+      readonly warn: string | null
+    }
+
+export interface TreeRunState {
+  /** The stage a running job is in, or null when nothing runs. */
+  readonly run: RunStage | null
+  /** Rows whose run work finished and that have not been looked at. */
+  readonly unseen: readonly RunRow[]
+}
+
+const FACES = { one: "face", other: "faces" }
+const PLOTS: readonly Plot[] = ["vonMises", "displacement", "safetyFactor"]
+const PARENT = { support: "fixtures", load: "loads", refine: "mesh" } as const
+
+function itemSummary(v: ItemView): string {
+  switch (v.kind) {
+    case "support":
+      return plural(v.faces.length, FACES)
+    case "load": {
+      const c = v.command
+      return [c.value, "direction" in c ? directionText(c.direction) : null]
+        .filter(Boolean)
+        .join(" · ")
+    }
+    case "refine":
+      return v.command.size
+  }
+}
+
+const itemNode = (v: ItemView): TreeNode => ({
+  kind: "item",
+  id: v.id,
+  parentId: PARENT[v.kind],
+  item: v,
+  faces: v.faces as readonly FaceId[],
+  summary: itemSummary(v),
+  warn: targetWarning(v),
+})
+
+/** Every row of the tree, parents before children, in SolidWorks order. Empty without a part. */
+export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): TreeNode[] {
+  const part = geometryPart(snap)
+  if (snap.geometry.status !== "loaded" || part === null) return []
+  const items = snap.items.flatMap((i) => itemView(i) ?? [])
+  const ofKind = (k: ItemView["kind"]) => items.filter((v) => v.kind === k).map(itemNode)
+  const named: TreeNode[] = snap.selections.map((sel) => {
+    // The snapshot types face ids as plain strings; they are the part's face ids.
+    const faces = [...new Set(sel.members.flatMap((m) => m.faces))] as FaceId[]
+    return {
+      kind: "namedSet",
+      id: `name-${sel.name}`,
+      parentId: "part",
+      name: sel.name,
+      faces,
+      summary: plural(faces.length, FACES),
+      author: sel.createdBy,
+      warn: sel.status === "lost" ? "Lost its faces after the part changed." : null,
+    }
+  })
+  const refinements = ofKind("refine")
+  const folder = (
+    id: FolderId,
+    more: { status?: RowStatus; summary?: string; expandable?: boolean } = {},
+  ): TreeNode => ({
+    kind: "folder",
+    id,
+    parentId: "study",
+    warn: id === "fixtures" || id === "loads" ? problemsAt(snap, id) : null,
+    status: more.status ?? "idle",
+    summary: more.summary ?? null,
+    expandable: more.expandable ?? true,
+  })
+  const mesh = snap.mesh
+  const results: TreeNode[] =
+    snap.results === null
+      ? []
+      : [
+          folder("results", { status: rowStatus("results", run, unseen) }),
+          ...PLOTS.map((plot): TreeNode => ({
+            kind: "result",
+            id: plot,
+            parentId: "results",
+            plot,
+            warn: snap.results?.stale ? `Out of date. ${STALE_CHANGED}` : null,
+          })),
+        ]
+  return [
+    { kind: "study", id: "study", parentId: null, name: studyName(snap) },
+    {
+      kind: "part",
+      id: "part",
+      parentId: "study",
+      file: part.name,
+      params: part.params,
+      material: snap.material?.name ?? null,
+      author: snap.material?.createdBy ?? null,
+      warn: problemsAt(snap, "part"),
+      expandable: named.length > 0,
+    },
+    ...named,
+    folder("fixtures"),
+    ...ofKind("support"),
+    folder("loads"),
+    ...ofKind("load"),
+    folder("mesh", {
+      status: rowStatus("mesh", run, unseen),
+      summary:
+        mesh.lastGlobalSize !== null
+          ? `${mesh.size === "auto" ? "auto · " : ""}${formatNumber(mesh.lastGlobalSize, 2)} mm`
+          : mesh.size,
+      expandable: refinements.length > 0,
+    }),
+    ...refinements,
+    // Folders appear once they have content (DESIGN.md): Results after the first run.
+    ...results,
+  ]
+}
+
+/** The rows on screen: those whose every ancestor is open. */
+export function visibleNodes(nodes: readonly TreeNode[], closed: ReadonlySet<string>): TreeNode[] {
+  const hidden = new Set<string>()
+  return nodes.filter((n) => {
+    if (n.parentId !== null && (hidden.has(n.parentId) || closed.has(n.parentId))) {
+      hidden.add(n.id)
+      return false
+    }
+    return true
+  })
+}
+
+/** Position in the tree for assistive tech; levels are 1-based. */
+export interface TreePosition {
+  readonly level: number
+  readonly posInSet: number
+  readonly setSize: number
+}
+
+/** aria-level/posinset/setsize from the flat, ordered row list. */
+export function positions(rows: readonly TreeNode[]): Map<string, TreePosition> {
+  const level = new Map<string, number>()
+  const siblings = new Map<string | null, string[]>()
+  for (const r of rows) {
+    level.set(r.id, r.parentId === null ? 1 : (level.get(r.parentId) ?? 0) + 1)
+    siblings.set(r.parentId, [...(siblings.get(r.parentId) ?? []), r.id])
+  }
+  return new Map(
+    rows.map((r) => {
+      const set = siblings.get(r.parentId) ?? []
+      return [
+        r.id,
+        { level: level.get(r.id) ?? 1, posInSet: set.indexOf(r.id) + 1, setSize: set.length },
+      ]
+    }),
+  )
+}
+
+/** What a row does when the user acts on it: one union for clicks, keys and menus. */
+export type TreeAction =
+  | { readonly type: "select" }
+  | { readonly type: "edit" }
+  | { readonly type: "toggle" }
+  | { readonly type: "rename" }
+  /** Commits an inline rename; an empty name cancels. */
+  | { readonly type: "renamed"; readonly name: string }
+  | { readonly type: "delete" }
+  | { readonly type: "suppress"; readonly suppressed: boolean }
+  | { readonly type: "addSupport"; readonly kind: SupportKind }
+  | { readonly type: "addLoad"; readonly kind: LoadKind }
+  | { readonly type: "meshControl" }
+  | { readonly type: "showMesh" }
+  | { readonly type: "hidePlot" }
+
+/** The keyboard's verbs on a row (Enter, F2, Delete, arrows), by kind. */
+export interface Abilities {
+  readonly toggle: boolean
+  readonly edit: boolean
+  readonly rename: boolean
+  readonly delete: boolean
+}
+
+const NONE: Abilities = { toggle: false, edit: false, rename: false, delete: false }
+
+export function abilitiesOf(n: TreeNode): Abilities {
+  switch (n.kind) {
+    case "study":
+      return { ...NONE, toggle: true, edit: true }
+    case "part":
+      return { ...NONE, toggle: n.expandable, edit: true }
+    case "namedSet":
+      return NONE
+    case "folder":
+      return { ...NONE, toggle: n.expandable, edit: n.id === "mesh" }
+    case "item":
+      return { toggle: false, edit: true, rename: true, delete: true }
+    case "result":
+      return { ...NONE, edit: true }
+  }
+}
+
+/** One entry of a row's menu: what it says and the action it sends. */
+export interface TreeMenuItem {
+  readonly label: string
+  readonly action: TreeAction
+  readonly icon: IconName
+  readonly shortcut?: string
+  readonly danger?: boolean
+  readonly separatorBefore?: boolean
+  readonly disabled?: boolean
+}
+
+/**
+ * A row's ⋯ and right-click menu, by kind. `hasResults` enables Show mesh; `plot` is the plot on
+ * screen, so a result row offers Show or Hide, never both.
+ */
+export function menuOf(
+  n: TreeNode,
+  { hasResults, plot }: { readonly hasResults: boolean; readonly plot: Plot | null },
+): readonly TreeMenuItem[] {
+  switch (n.kind) {
+    case "study":
+    case "namedSet":
+      return []
+    case "part":
+      return [{ label: "Apply/Edit Material", icon: "material", action: { type: "edit" } }]
+    case "item":
+      return [
+        { label: "Edit", icon: "square-dashed-mouse-pointer", action: { type: "edit" } },
+        {
+          label: n.item.suppressed ? "Unsuppress" : "Suppress",
+          icon: n.item.suppressed ? "view" : "square",
+          action: { type: "suppress", suppressed: !n.item.suppressed },
+        },
+        {
+          label: "Rename",
+          icon: "chevrons-left-right",
+          shortcut: "f2",
+          action: { type: "rename" },
+        },
+        {
+          label: "Delete",
+          icon: "circle-x",
+          shortcut: "delete",
+          danger: true,
+          separatorBefore: true,
+          action: { type: "delete" },
+        },
+      ]
+    case "result":
+      return [
+        plot === n.plot
+          ? { label: "Hide", icon: "x", action: { type: "hidePlot" } }
+          : { label: "Show", icon: "view", action: { type: "edit" } },
+      ]
+    case "folder":
+      switch (n.id) {
+        case "fixtures":
+          return SUPPORT_KIND_UI.map((k) => ({
+            label: `${k.title}…`,
+            icon: k.icon,
+            action: { type: "addSupport", kind: k.kind },
+          }))
+        case "loads":
+          return LOAD_KIND_UI.map((k) => ({
+            label: `${k.title}…`,
+            icon: k.icon,
+            action: { type: "addLoad", kind: k.kind },
+          }))
+        case "mesh":
+          return [
+            { label: "Mesh settings…", icon: "mesh", action: { type: "edit" } },
+            { label: "Apply Mesh Control…", icon: "mesh-control", action: { type: "meshControl" } },
+            {
+              label: "Show mesh",
+              icon: "grid-2x2",
+              action: { type: "showMesh" },
+              disabled: !hasResults,
+            },
+          ]
+        case "results":
+          return []
+      }
+  }
+}

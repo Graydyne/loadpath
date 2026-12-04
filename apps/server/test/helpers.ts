@@ -1,7 +1,8 @@
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { CommandResult, ResultSummary } from "@loadpath/contracts"
+import type { CommandResult, RunAnswered, StaticSummary } from "@loadpath/contracts"
+import type { RecoveryClock } from "@loadpath/session-core"
 import { type Session, createSession } from "../src/index.ts"
 
 export const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
@@ -12,8 +13,11 @@ export const claude = { kind: "agent", name: "Claude" } as const
 
 export const tempDir = (prefix = "loadpath-server-test-") => mkdtempSync(join(tmpdir(), prefix))
 
-/** A session whose study folder is a fresh temp dir (examples are referenced by absolute path). */
-export const newSession = (options: { sweepLimit?: number } = {}): Session =>
+/**
+ * A session whose study folder is a fresh temp dir. Examples are referenced by absolute path, so
+ * their folder is allowed, as a host allows the user's folders.
+ */
+export const newSession = (options: { sweepLimit?: number; workDir?: string } = {}): Session =>
   createSession({ workDir: tempDir(), ...options })
 
 /** Execute and require success; the failure message is the test failure. */
@@ -26,6 +30,10 @@ export const ok = async (session: Session, command: unknown, author: unknown = m
   return result
 }
 
+/** Run the study and require success: its summary (study.run answers a RunAnswered). */
+export const solve = async (session: Session, author: unknown = maya): Promise<StaticSummary> =>
+  ((await ok(session, { cmd: "study.run" }, author)).value as RunAnswered).summary as StaticSummary
+
 export const fail = async (session: Session, command: unknown, author: unknown = maya) => {
   const result: CommandResult = await session.execute(command, author)
   if (result.ok) throw new Error(`${JSON.stringify(command)} unexpectedly succeeded`)
@@ -37,12 +45,12 @@ export const fail = async (session: Session, command: unknown, author: unknown =
 export const FACE_ID = /\b[fe]\d+\b/
 
 /** Every sentence of a summary a person reads: verdict, check messages, regions, advice. */
-export const textsOf = (summary: ResultSummary): string[] => [
+export const textsOf = (summary: StaticSummary): string[] => [
   summary.verdict.headline,
   summary.verdict.detail,
   ...summary.verdict.notes,
   ...summary.quality.checks.map((c) => c.message),
-  summary.peaks.vonMises.region,
+  summary.peaks.governing?.region ?? "",
   summary.peaks.displacement.region,
   ...summary.singularities.flatMap((s) => [s.region, s.why, s.advice]),
 ]
@@ -50,3 +58,31 @@ export const textsOf = (summary: ResultSummary): string[] => [
 /** A report's visible text: tags removed and whitespace collapsed, so styled words still match. */
 export const reportText = (html: string): string =>
   html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ")
+
+/** A clock that moves only when the test says, running what falls due and awaiting it. */
+export const manualClock = (start: number) => {
+  let time = start
+  let timers: { at: number; fire: () => unknown }[] = []
+  const clock: RecoveryClock = {
+    now: () => time,
+    after: (ms, fire) => {
+      const timer = { at: time + ms, fire }
+      timers.push(timer)
+      return () => {
+        timers = timers.filter((t) => t !== timer)
+      }
+    },
+  }
+  return {
+    clock,
+    set: (to: number) => {
+      time = to
+    },
+    advance: async (ms: number) => {
+      time += ms
+      const due = timers.filter((t) => t.at <= time)
+      timers = timers.filter((t) => t.at > time)
+      for (const t of due) await t.fire()
+    },
+  }
+}

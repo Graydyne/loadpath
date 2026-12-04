@@ -10,13 +10,17 @@ import {
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { connectSession, sessionTarget } from "./client/connect"
+import { ReportPending } from "./components/report/ReportPending"
 import { Workspace } from "./components/shell/Workspace"
+import { UnsavedChanges } from "./components/unsaved/UnsavedChanges"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { registerAppActions, startAgentDemo } from "./lib/commands"
+import { registerAppActions, startAgentDemo } from "./components/shell/command-context"
 import { chooseFile, openFile } from "./lib/open-part"
 import { initDesktop } from "./state/desktop-store"
-import { attachClient, useSession } from "./state/session-store"
+import { syncViewer } from "./state/viewer-sync"
+import { syncSelection } from "./state/selection-sync"
+import { attachClient } from "./state/session-store"
 import { useUi } from "./state/ui-store"
 
 interface AppSearch {
@@ -56,6 +60,7 @@ const rootRoute = createRootRoute({
       <>
         <Outlet />
         <Toaster position="bottom-right" offset={{ bottom: 60, right: 12 }} />
+        <UnsavedChanges />
       </>
     )
   },
@@ -69,6 +74,10 @@ const reportRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/report",
   component: lazyRouteComponent(() => import("./components/report/ReportRoute"), "ReportRoute"),
+  // The report's code loads on demand: after 150 ms its own frame shows, so the click answers.
+  pendingComponent: ReportPending,
+  pendingMs: 150,
+  pendingMinMs: 300,
 })
 
 const router = createRouter({ routeTree: rootRoute.addChildren([workspaceRoute, reportRoute]) })
@@ -122,14 +131,6 @@ useUi.subscribe((s, prev) => {
   if (s.theme !== prev.theme) applyTheme(s.theme)
 })
 
-// The desktop window keeps a running solve alive and reports its end through the Dock.
-if (bridge)
-  useSession.subscribe((s, prev) => {
-    const running = s.progress !== null
-    if (running === (prev.progress !== null)) return
-    bridge.setBusy(running)
-    if (!running && s.runEnd !== "cancelled") bridge.runFinished(s.runError === null)
-  })
 // The /states gallery: dev only. In a production build the condition is false at build time, so
 // the gallery and its fixtures are dropped from the bundle.
 const gallery = import.meta.env.DEV && location.pathname.startsWith("/states")
@@ -142,6 +143,8 @@ const target = sessionTarget(
 if (!gallery)
   void connectSession(target).then((client) => {
     attachClient(client)
+    syncSelection((selection) => client.select(selection))
+    syncViewer(client)
     if (search.demo === "agent") void startAgentDemo()
   })
 

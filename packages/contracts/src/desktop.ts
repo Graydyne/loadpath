@@ -1,0 +1,89 @@
+import { Schema } from "effect"
+import { DESKTOP_CHANNELS as C } from "./desktop-channels"
+
+/**
+ * The Electron IPC between the desktop main process and its preload: one table, built on the
+ * schema-free DESKTOP_CHANNELS. Main decodes every argument with the entry's `arg` schema
+ * (`handle`); the preload only forwards; the web app's bridge decodes replies with `reply` and
+ * pushed values with `arg`.
+ */
+
+/** Fixed loopback port agents attach to with `loadpath mcp --connect 127.0.0.1:7878`. */
+export const AGENT_PORT = 7878
+
+/** What the preload needs from main before the page runs. */
+export const BootstrapSchema = Schema.Struct({
+  platform: Schema.Literals(["darwin", "win32", "linux"]),
+  server: Schema.Struct({
+    /** ws://127.0.0.1:<port>/ of the in-process core server. */
+    url: Schema.String.check(Schema.isPattern(/^ws:\/\/127\.0\.0\.1:\d+\/$/)),
+    /** Bearer token generated at launch; required by the server for WS and blob requests. */
+    token: Schema.NonEmptyString,
+  }),
+})
+export type Bootstrap = typeof BootstrapSchema.Type
+
+/** The "Let AI agents connect" listener. Pausing agents is the session's `agents.pause`. */
+export const AgentAccessSchema = Schema.Struct({
+  /** The "Let AI agents connect" preference. */
+  enabled: Schema.Boolean,
+  port: Schema.Int,
+  /** True while the agent listener is bound. False when disabled or when the port is taken. */
+  listening: Schema.Boolean,
+  /** WebSocket connections currently open on the agent port. */
+  clients: Schema.Int,
+  /** Why the listener is not running although enabled ("Port 7878 is in use by another app."). */
+  error: Schema.NullOr(Schema.String),
+})
+export type AgentAccess = typeof AgentAccessSchema.Type
+
+export const ThemeSchema = Schema.Literals(["dark", "light"])
+
+type IpcKind = (typeof C)[keyof typeof C]["kind"]
+
+interface IpcEntry {
+  readonly channel: string
+  readonly kind: IpcKind
+  readonly arg: Schema.Top
+  readonly reply: Schema.Top
+}
+
+const None = Schema.Undefined
+
+export const DESKTOP_IPC = {
+  bootstrap: { ...C.bootstrap, arg: None, reply: BootstrapSchema },
+  /** Absolute path of the chosen STEP file, or null when cancelled. */
+  openStepDialog: { ...C.openStepDialog, arg: None, reply: Schema.NullOr(Schema.String) },
+  agentAccessGet: { ...C.agentAccessGet, arg: None, reply: AgentAccessSchema },
+  /** Turn the agent listener on or off (the persisted preference). */
+  agentAccessSet: { ...C.agentAccessSet, arg: Schema.Boolean, reply: AgentAccessSchema },
+  agentAccessChanged: { ...C.agentAccessChanged, arg: AgentAccessSchema, reply: None },
+  /** Follow the UI theme: native theme, the window's first paint, caption button colours. */
+  setTheme: { ...C.setTheme, arg: ThemeSchema, reply: None },
+  fullScreenGet: { ...C.fullScreenGet, arg: None, reply: Schema.Boolean },
+  fullScreenChanged: { ...C.fullScreenChanged, arg: Schema.Boolean, reply: None },
+} as const satisfies { [N in keyof typeof C]: IpcEntry }
+
+export type DesktopIpc = typeof DESKTOP_IPC
+export type IpcName = keyof DesktopIpc
+export type IpcKindOf<N extends IpcName> = DesktopIpc[N]["kind"]
+/** The entries of the given kinds. */
+export type IpcNameOf<K extends IpcKind> = {
+  [N in IpcName]: IpcKindOf<N> extends K ? N : never
+}[IpcName]
+export type IpcArg<N extends IpcName> = DesktopIpc[N]["arg"]["Type"]
+export type IpcReply<N extends IpcName> = DesktopIpc[N]["reply"]["Type"]
+
+type Args<A> = [A] extends [undefined] ? [] : [arg: A]
+
+/** The renderer-side function of each kind; replies arrive undecoded. */
+export interface RendererCalls<A> {
+  readonly sync: () => unknown
+  readonly invoke: (...args: Args<A>) => Promise<unknown>
+  readonly send: (...args: Args<A>) => void
+  /** Called on every push; returns an unsubscribe function. */
+  readonly push: (listener: (value: unknown) => void) => () => void
+}
+
+/** What the preload exposes for entry `N`. */
+export type RendererCall<N extends IpcName> = RendererCalls<IpcArg<N>>[IpcKindOf<N>]

@@ -1,9 +1,10 @@
-import type { ResultSummary } from "@loadpath/contracts"
+import type { StaticSummary } from "@loadpath/contracts"
 import { mesh } from "@loadpath/mesher-gmsh"
+import { ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
 import { beforeAll, describe, expect, it } from "vitest"
 import { RESOLVE_NODE_FACTOR } from "../src/pipeline/singularity.ts"
-import { example, newSession, ok, tempDir } from "./helpers.ts"
+import { example, newSession, ok, tempDir, solve } from "./helpers.ts"
 
 /*
  * The singularity check re-solves on a mesh refined around the hot spots. Refining a hot spot
@@ -16,7 +17,7 @@ import { example, newSession, ok, tempDir } from "./helpers.ts"
 
 const SIZE = 2
 
-let summary: ResultSummary
+let summary: StaticSummary
 let firstNodes: number
 
 beforeAll(async () => {
@@ -32,7 +33,7 @@ beforeAll(async () => {
     direction: "-Z",
   })
   await ok(session, { cmd: "mesh.set", size: `${SIZE} mm` })
-  summary = (await ok(session, { cmd: "study.run" })).value as ResultSummary
+  summary = await solve(session)
   // The pipeline's first pass: the same mesher call, which is deterministic.
   const first = await Effect.runPromise(
     mesh({
@@ -41,7 +42,7 @@ beforeAll(async () => {
       globalSize: SIZE,
       refinements: [],
       order: 2,
-    }),
+    }).pipe(Effect.provide(ToolsLive)),
   )
   firstNodes = first.quality.nodes
 })

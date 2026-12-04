@@ -1,11 +1,10 @@
-import { Check, ChevronRight, TriangleAlert, X } from "lucide-react"
-import { useState } from "react"
-import type { Author, SuggestedFix } from "@loadpath/contracts"
-import { runCommand } from "../../lib/commands"
+import { Fragment, useState } from "react"
+import type { SuggestedFix } from "@loadpath/contracts"
+import { runCommand } from "../shell/command-context"
 import { fixLabel } from "../../lib/suggested-fix"
-import { formatNumber } from "@loadpath/contracts"
-import { formatClock } from "../../lib/format"
-import { directionText, reactionName, loadsOf, supportsOf } from "../../lib/study-view"
+import { formatNumber, staticResultsOf } from "@loadpath/contracts"
+import { formatTime } from "@loadpath/contracts"
+import { reactionName } from "../../lib/study-view"
 import {
   BADGE,
   verdictView,
@@ -15,10 +14,10 @@ import {
   type SingularSpot,
 } from "../../lib/verdict"
 import type { StudySnapshot } from "../../protocol"
-import { exec, useSession } from "../../state/session-store"
+import { exec, jobOf, resultsDrawable, useSession } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
-import { AuthorBadge } from "@/components/common/AuthorBadge"
 import { Tip } from "@/components/common/Tip"
+import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -30,21 +29,23 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { STALE_CHANGED, STALE_RUNNING } from "@loadpath/study"
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
-/** A text action: no box, the verb is the affordance. */
+/** A text action: no box, the verb is the affordance; body ink, underlined on hover. */
 const TEXT_ACTION =
-  "h-auto rounded-sm px-0 py-0 font-normal text-dim underline-offset-4 hover:bg-transparent hover:text-foreground hover:underline aria-expanded:bg-transparent"
+  "h-auto rounded-sm px-0 py-0 font-normal text-foreground underline-offset-4 hover:bg-transparent hover:underline aria-expanded:bg-transparent"
+
+/** The details' one column template: status, label, then the line, for checks and reactions. */
+const DETAIL_ROW = "grid grid-cols-[14px_88px_minmax(0,1fr)] items-start gap-x-2 text-xs"
 
 /** Check marks are ink; the shape tells pass from warning. Only a fail takes colour. */
 export function StatusIcon({ s }: { s: CheckStatus }) {
-  if (s === "pass")
-    return <Check className="size-3.5 text-dim" strokeWidth={2.5} aria-label="Pass" />
+  if (s === "pass") return <Icon name="check" size="sm" label="Pass" className="text-dim" />
   if (s === "warn")
-    return (
-      <TriangleAlert className="size-3.5 text-foreground" strokeWidth={2.2} aria-label="Warning" />
-    )
-  return <X className="size-3.5 text-fail" strokeWidth={2.5} aria-label="Fail" />
+    return <Icon name="triangle-alert" size="sm" label="Warning" className="text-foreground" />
+  return <Icon name="x" size="sm" label="Fail" className="text-fail" />
 }
 
 /** The quality as a word with a small dot (DESIGN.md: never a pill). Red only when not trusted. */
@@ -65,8 +66,26 @@ function FixAction({ fix, className }: { fix: SuggestedFix; className?: string }
   )
 }
 
-function Spot({ s, canFillet }: { s: SingularSpot; canFillet: boolean }) {
-  const [open, setOpen] = useState(false)
+/** The verdict's suggested fix as a button beside the other actions. */
+function FixButton({ fix }: { fix: SuggestedFix }) {
+  return (
+    <Button variant="outline" size="sm" onClick={() => void exec(fix)}>
+      {fixLabel(fix)}
+    </Button>
+  )
+}
+
+function Spot({
+  s,
+  canFillet,
+  defaultOpen = false,
+}: {
+  s: SingularSpot
+  canFillet: boolean
+  /** Starts with its why and advice shown. */
+  defaultOpen?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
   const focusAt = useUi((u) => u.focusAt)
   return (
     <li className="py-1">
@@ -85,14 +104,16 @@ function Spot({ s, canFillet }: { s: SingularSpot; canFillet: boolean }) {
           onClick={() => setOpen((o) => !o)}
         >
           Why
-          <ChevronRight
+          <Icon
+            name="chevron-right"
+            size="md"
             data-icon="inline-end"
             className={cn("transition-transform duration-150", open && "rotate-90")}
           />
         </Button>
       </div>
       {open ? (
-        <div className="panel-enter mt-1.5 grid gap-2 pl-4 text-xs text-dim" data-side="bottom">
+        <div className="panel-enter mt-1.5 grid gap-2 pl-4 text-xs" data-side="bottom">
           <p>{s.why}</p>
           <p>
             {s.advice}
@@ -107,30 +128,26 @@ function Spot({ s, canFillet }: { s: SingularSpot; canFillet: boolean }) {
             <Button variant="ghost" className={TEXT_ACTION} onClick={() => focusAt(s.at)}>
               Show spot
             </Button>
-            <Tip
-              label="Add a 2 mm fillet in SolidCraft"
-              detail={
-                canFillet
-                  ? "Changes the linked part; the study reruns with the same setup."
-                  : "Link the part to SolidCraft first."
-              }
-            >
-              <Button
-                variant="ghost"
-                className={TEXT_ACTION}
-                disabled={!canFillet}
-                focusableWhenDisabled
-                onClick={async () => {
-                  const r = await exec({
-                    cmd: "geometry.import",
-                    path: "solidcraft://active?fillet=2",
-                  })
-                  if (r.ok) await exec({ cmd: "study.run" })
-                }}
+            {canFillet ? (
+              <Tip
+                label="Add a 2 mm fillet in SolidCraft"
+                detail="Changes the linked part; the study reruns with the same setup."
               >
-                Add a fillet
-              </Button>
-            </Tip>
+                <Button
+                  variant="ghost"
+                  className={TEXT_ACTION}
+                  onClick={async () => {
+                    const r = await exec({
+                      cmd: "geometry.import",
+                      path: "solidcraft://active?fillet=2",
+                    })
+                    if (r.ok) await exec({ cmd: "study.run" })
+                  }}
+                >
+                  Add a fillet
+                </Button>
+              </Tip>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -138,79 +155,49 @@ function Spot({ s, canFillet }: { s: SingularSpot; canFillet: boolean }) {
   )
 }
 
-function SetupRow({ k, v, author }: { k: string; v: string; author: Author | null }) {
-  return (
-    <div className="flex items-center gap-2 py-1">
-      <dt className="w-24 shrink-0 text-dim">{k}</dt>
-      <dd className="min-w-0 flex-1 truncate">{v}</dd>
-      {author ? <AuthorBadge author={author} /> : <span className="size-4" />}
-    </div>
-  )
-}
-
 /** Reaction component, with solver noise shown as 0. */
 const n = (v: number) => formatNumber(Math.abs(v) < 1e-6 ? 0 : v)
 
-function Details({ snap }: { snap: StudySnapshot }) {
-  const results = snap.results
-  if (!results) return null
-  const s = results.summary
+/**
+ * The reaction forces. The setup itself is the study tree's (DESIGN.md: if it repeats something
+ * visible elsewhere, cut it); the report keeps a setup table. The fixture column starts where the
+ * check labels above start.
+ */
+function Reactions({ snap }: { snap: StudySnapshot }) {
+  // Reactions are a static solve's; other types have none to show.
+  const s = snap.results ? staticResultsOf(snap.results.summary) : null
+  if (s === null || s.reactions.length === 0) return null
   return (
-    <section aria-label="Reactions and setup" className="grid gap-4">
-      <div>
-        <h3 className="mb-1.5 text-xs font-medium text-dim">Reaction forces, N</h3>
-        <Table className="text-xs">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="h-7 pl-0 font-normal text-dim">Fixture</TableHead>
-              <TableHead className="h-7 text-right font-normal text-dim">Fx</TableHead>
-              <TableHead className="h-7 text-right font-normal text-dim">Fy</TableHead>
-              <TableHead className="h-7 pr-0 text-right font-normal text-dim">Fz</TableHead>
+    <section aria-label="Reaction forces" className="pl-[22px]">
+      <h3 className="mb-1 text-xs font-medium">Reaction forces, N</h3>
+      <Table className="text-xs">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="h-7 pl-0 font-normal">Fixture</TableHead>
+            <TableHead className="h-7 text-right font-normal">Fx</TableHead>
+            <TableHead className="h-7 text-right font-normal">Fy</TableHead>
+            <TableHead className="h-7 pr-0 text-right font-normal">Fz</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {s.reactions.map((r) => (
+            <TableRow key={r.itemId} className="hover:bg-transparent">
+              <TableCell className="max-w-0 truncate py-1.5 pl-0">
+                {reactionName(snap, r)}
+              </TableCell>
+              <TableCell numeric className="num py-1.5">
+                {n(r.force[0])}
+              </TableCell>
+              <TableCell numeric className="num py-1.5">
+                {n(r.force[1])}
+              </TableCell>
+              <TableCell numeric className="num py-1.5 pr-0">
+                {n(r.force[2])}
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {s.reactions.map((r) => (
-              <TableRow key={r.itemId} className="hover:bg-transparent">
-                <TableCell className="max-w-0 truncate py-1.5 pl-0">
-                  {reactionName(snap, r)}
-                </TableCell>
-                <TableCell numeric className="py-1.5">
-                  {n(r.force[0])}
-                </TableCell>
-                <TableCell numeric className="py-1.5">
-                  {n(r.force[1])}
-                </TableCell>
-                <TableCell numeric className="py-1.5 pr-0">
-                  {n(r.force[2])}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <div>
-        <h3 className="mb-1 text-xs font-medium text-dim">Setup</h3>
-        <dl className="text-xs">
-          {snap.material ? (
-            <SetupRow k="Material" v={snap.material.name} author={snap.material.createdBy} />
-          ) : null}
-          {supportsOf(snap)
-            .filter((x) => !x.suppressed)
-            .map((x) => (
-              <SetupRow key={x.id} k="Fixture" v={x.label} author={x.createdBy} />
-            ))}
-          {loadsOf(snap)
-            .filter((x) => !x.suppressed)
-            .map((x) => (
-              <SetupRow
-                key={x.id}
-                k="Load"
-                v={`${x.label} · ${x.command.value}${"direction" in x.command ? ` ${directionText(x.command.direction)}` : ""}`}
-                author={x.createdBy}
-              />
-            ))}
-        </dl>
-      </div>
+          ))}
+        </TableBody>
+      </Table>
     </section>
   )
 }
@@ -241,7 +228,7 @@ export function FiguresRow({
   if (figures.length === 0) return null
   return (
     <div className={cn("overflow-hidden", className)}>
-      <ul className="tnum -ml-4 flex flex-wrap">
+      <ul className="num -ml-4 flex flex-wrap">
         {figures.map((f) => (
           <li
             key={f}
@@ -256,19 +243,37 @@ export function FiguresRow({
 }
 
 /** The verdict card wired to the session: the dock shows it after a run. */
-export function VerdictCard({ snap }: { snap: StudySnapshot }) {
-  const kind = useSession((s) => s.clientKind)
+export function VerdictCard({
+  snap,
+  spotsOpen = false,
+}: {
+  snap: StudySnapshot
+  spotsOpen?: boolean
+}) {
+  const canFillet = useSession((s) => s.capabilities.fillet)
+  const running = useSession((s) => jobOf(s)?.kind === "run")
+  // The verdict waits for the contour it describes, so the two appear together.
+  const drawable = useSession(resultsDrawable)
   const open = useUi((s) => s.verdictOpen)
-  const setUi = useUi((s) => s.set)
-  const canFillet =
-    kind === "mock" ||
-    (snap.geometry.status === "loaded" && snap.geometry.path.startsWith("solidcraft://"))
+  const setOpen = useUi((s) => s.setOpen)
+  if (!drawable)
+    return (
+      <section
+        aria-label="Verdict"
+        aria-busy
+        className="flex items-center gap-2 px-4 py-3.5 text-sm"
+      >
+        <Spinner label="Drawing the results" /> Drawing the results.
+      </section>
+    )
   return (
     <VerdictPanel
       snap={snap}
       open={open}
-      onOpenChange={(o) => setUi({ verdictOpen: o })}
+      onOpenChange={(o) => setOpen("verdict", o)}
       canFillet={canFillet}
+      spotsOpen={spotsOpen}
+      running={running}
     />
   )
 }
@@ -278,91 +283,95 @@ export function VerdictPanel({
   open,
   onOpenChange,
   canFillet,
+  spotsOpen = false,
+  running = false,
 }: {
   snap: StudySnapshot
   open: boolean
   onOpenChange: (open: boolean) => void
   canFillet: boolean
+  /** Singular spots start with their why and advice shown. */
+  spotsOpen?: boolean
+  /** A new run is going: the out-of-date row says so instead of offering one. */
+  running?: boolean
 }) {
-  const setUi = useUi((s) => s.set)
-  const focusAt = useUi((s) => s.focusAt)
+  const showWeakestSpot = useUi((s) => s.showWeakestSpot)
   const results = snap.results
   if (!results) return null
-  const v = verdictView(results.summary, snap.criteria, snap.material?.yield ?? null)
+  const v = verdictView(results.summary)
   const blocked = snap.problems.some((p) => p.severity === "error")
   const stale = results.stale
-  const weakest = results.summary.peaks.safetyFactor.min !== null
+  // Where the part is weakest: the same point the verdict names and an agent's view.focus shows.
+  const peaks = staticResultsOf(results.summary)?.peaks ?? null
+  const weakest = peaks === null || peaks.safetyFactor.min === null ? null : peaks.governing
 
   return (
     <div className="flex min-h-0 flex-col">
       <section
         aria-label="Verdict"
-        title={`Run finished ${formatClock(results.finishedAt)}`}
-        className="shrink-0 px-4 pt-3.5 pb-3.5"
+        title={`Run finished ${formatTime(results.finishedAt)}`}
+        className="flex shrink-0 flex-col gap-3 px-4 pt-3.5 pb-3.5"
       >
+        {/* Out of date: one row says why and offers the run; the result below steps back. */}
         {stale ? (
-          <p className="mb-2 text-xs text-pretty">
-            {results.staleReason ?? "The study changed after this run."}{" "}
-            <Button
-              variant="ghost"
-              className={cn(TEXT_ACTION, "text-foreground underline")}
-              disabled={blocked}
-              onClick={() => void exec({ cmd: "study.run" })}
-            >
-              Run again
-            </Button>
-          </p>
-        ) : null}
-        <div className={cn(stale && "text-dim")}>
-          <h2 className="text-base text-pretty">
-            {stale ? "Last result: " : ""}
-            <VerdictHeadline h={v.headline} muted={stale} />
-          </h2>
-          <p className="mt-1 text-sm text-pretty text-dim">
-            {v.place}{" "}
-            <Button
-              variant="ghost"
-              aria-expanded={open}
-              aria-controls="verdict-details"
-              className={cn(TEXT_ACTION, "inline text-sm", stale ? "text-dim" : "text-foreground")}
-              onClick={() => onOpenChange(!open)}
-            >
-              <QualityWord badge={v.badge} />
-              {open ? "" : " ›"}
-            </Button>
-          </p>
-          <FiguresRow figures={v.figures} className="mt-2.5 text-xs" />
-        </div>
-        <p className="mt-3 flex flex-wrap items-center gap-x-2 text-xs">
-          {weakest ? (
-            <>
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm text-pretty">
+              {running ? STALE_RUNNING : (results.staleReason ?? STALE_CHANGED)}
+            </p>
+            {running ? null : (
               <Button
-                variant="ghost"
-                className={TEXT_ACTION}
-                onClick={() => {
-                  setUi({ plot: "safetyFactor" })
-                  focusAt(results.summary.peaks.safetyFactor.at)
-                }}
+                size="sm"
+                className="shrink-0"
+                disabled={blocked}
+                onClick={() => void exec({ cmd: "study.run" })}
               >
-                Show weakest spot
+                Run again
               </Button>
-              <span aria-hidden className="text-faint">
-                ·
-              </span>
-            </>
+            )}
+          </div>
+        ) : null}
+        <div className={cn("flex flex-col gap-1.5", stale && "opacity-60")}>
+          <h2 className="text-base font-semibold text-pretty">
+            <VerdictHeadline h={v.title} />
+          </h2>
+          {/* Each fact keeps its number with its label; lines break only between facts. */}
+          <p className="tnum text-sm text-pretty">
+            {v.facts.map((f) => (
+              <Fragment key={f}>
+                <span className="whitespace-nowrap">{f}</span>{" "}
+              </Fragment>
+            ))}
+            {v.place}
+          </p>
+          {/* How far to trust it: a disclosure for the reasons, on its own line. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={open}
+            aria-controls="verdict-details"
+            className="-ml-2 self-start text-sm"
+            onClick={() => onOpenChange(!open)}
+          >
+            <QualityWord badge={v.badge} />
+            <Icon
+              name="chevron-right"
+              size="sm"
+              data-icon="inline-end"
+              className={cn("transition-transform duration-150", open && "rotate-90")}
+            />
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {weakest ? (
+            <Button variant="outline" size="sm" onClick={() => showWeakestSpot(weakest)}>
+              Show weakest spot
+            </Button>
           ) : null}
-          {v.fix ? (
-            <>
-              <FixAction fix={v.fix} />
-              <span aria-hidden className="text-faint">
-                ·
-              </span>
-            </>
-          ) : null}
-          <Button variant="ghost" className={TEXT_ACTION} onClick={() => runCommand("report.open")}>
+          {v.fix ? <FixButton fix={v.fix} /> : null}
+          <Button variant="outline" size="sm" onClick={() => runCommand("report.open")}>
             Report
           </Button>
-        </p>
+        </div>
       </section>
       {open ? (
         <>
@@ -370,16 +379,13 @@ export function VerdictPanel({
           <ScrollArea className="min-h-0 flex-1">
             <div
               id="verdict-details"
-              className="panel-enter grid gap-4 px-4 pt-3 pb-4"
+              className={cn("panel-enter grid gap-4 px-4 pt-3 pb-4", stale && "opacity-60")}
               data-side="bottom"
             >
               <section aria-label="Quality checks">
                 <ul className="grid gap-1.5">
                   {v.checks.map((c) => (
-                    <li
-                      key={c.id}
-                      className="grid grid-cols-[14px_88px_1fr] items-start gap-x-2 text-xs"
-                    >
+                    <li key={c.id} className={DETAIL_ROW}>
                       <span className="mt-0.5">
                         <StatusIcon s={c.status} />
                       </span>
@@ -396,33 +402,36 @@ export function VerdictPanel({
                       </span>
                     </li>
                   ))}
-                  <li className="tnum grid grid-cols-[14px_88px_1fr] gap-x-2 text-xs">
-                    <span />
+                  {/* The mesh is a fact, not a check: a neutral mark keeps its label in line. */}
+                  <li className={DETAIL_ROW}>
+                    <span className="mt-0.5 text-dim">
+                      <Icon name="mesh" size="sm" label="Mesh" />
+                    </span>
                     <span className="text-dim">Mesh</span>
-                    <span>{v.mesh}</span>
+                    <span className="tnum">{v.mesh}</span>
                   </li>
                 </ul>
               </section>
               {v.singular.length > 0 ? (
-                <section aria-label="Singular edges">
+                <section aria-label="Singular edges" className="pl-[22px]">
                   <h3 className="mb-1.5 text-xs font-medium">
                     Left out of the peak, not real values
                   </h3>
                   <ul className="grid gap-1">
                     {v.singular.map((s) => (
-                      <Spot key={s.key} s={s} canFillet={canFillet} />
+                      <Spot key={s.key} s={s} canFillet={canFillet} defaultOpen={spotsOpen} />
                     ))}
                   </ul>
                 </section>
               ) : null}
               {v.notes.length > 0 ? (
-                <ul className="grid gap-1 text-xs text-dim">
+                <ul className="grid gap-1 pl-[22px] text-xs">
                   {v.notes.map((note) => (
                     <li key={note}>{note}</li>
                   ))}
                 </ul>
               ) : null}
-              <Details snap={snap} />
+              <Reactions snap={snap} />
             </div>
           </ScrollArea>
         </>

@@ -1,19 +1,44 @@
-import { runCancelledToast, runFinishedToast } from "../lib/run-toast"
-import type { Author, CommandJson, CommandName, FaceId, ResultSummary } from "@loadpath/contracts"
+import { RunAnsweredSchema, type HistoryEntry, snapshotOrder } from "@loadpath/contracts"
+import { Option, Schema } from "effect"
+import { runCancelledToast } from "../lib/run-toast"
+import { PLAYBACK_STEP_MS, type PlaybackStep, planPlayback } from "../lib/agent-playback"
+import type {
+  Author,
+  CommandJson,
+  CommandName,
+  FaceId,
+  ResultSummary,
+  Vec3,
+} from "@loadpath/contracts"
 import { toast } from "sonner"
 import { create } from "zustand"
 import { isAbort } from "../client/blob-cache"
-import type { ConnectionStatus, SessionClient } from "../client/session-client"
+import type { ClientCapabilities, ConnectionStatus, SessionClient } from "../client/session-client"
+import { SERVER_CAPABILITIES } from "../client/ws-client"
 import { findItem } from "../lib/study-view"
 import type { ExecError, ExecResult } from "../protocol/rpc"
-import type { HistorySnapshot, StudySnapshot } from "../protocol/snapshot"
+import type { StudySnapshot } from "../protocol/snapshot"
 import {
   loadGeometryScene,
   loadResultScene,
   type GeometryScene,
   type ResultScene,
 } from "./scene-loader"
-import { useUi } from "./ui-store"
+import {
+  AGENT_BUSY_MS,
+  type AgentTurn,
+  agentTurnAfter,
+  agentWorkingNow,
+  isAgentJob,
+} from "../lib/agent-turn"
+import {
+  loadError,
+  NO_LOAD,
+  reduceSceneLoad,
+  type SceneLoad,
+  type SceneLoadEvent,
+} from "./scene-load"
+import { currentJob, IDLE, reduceRun, type CurrentJob, type Run, type RunEvent } from "./run"
 
 /** The person at this keyboard. Agents identify themselves through their MCP client name. */
 export const LOCAL_AUTHOR: Author = { kind: "human", name: "You" }
@@ -42,6 +67,13 @@ export type ActivityEvent =
       readonly by: Author
     }
   | {
+      /** An agent opened the report page (report.show): the page changed, and who did it. */
+      readonly kind: "report-shown"
+      readonly id: string
+      readonly at: string
+      readonly by: Author
+    }
+  | {
       readonly kind: "moved"
       readonly id: string
       readonly at: string
@@ -53,63 +85,98 @@ export interface AgentFocus {
   readonly faces: readonly FaceId[]
   /** The command the agent ran or read with; the cursor says it in words (lib/agent-phrase). */
   readonly cmd: CommandName
+  /** The point it looked at, when it looked at one: the cursor goes there, not to the faces. */
+  readonly at?: Vec3
+  /** Where that is, in the session's words ("the weakest spot, the underside of the base"). */
+  readonly place?: string
   /** Bumps on every new focus so the cursor can ripple. */
   readonly seq: number
 }
 
 interface SessionState {
   status: ConnectionStatus
-  clientKind: SessionClient["kind"] | null
+  /** What the attached client can do; the server's until one attaches (the default target). */
+  capabilities: ClientCapabilities
   snapshot: StudySnapshot | null
   geometry: GeometryScene | null
   results: ResultScene | null
-  /** Why the viewport could not load the part or the results (a blob failed to decode). */
-  sceneError: string | null
-  progress: { stage: string; pct: number } | null
-  /** Why the last Run was refused (Busy, CheckFailed, a solver error): shown in the Run area. */
-  runError: ExecError | null
-  /** How the last run ended; a cancel is neither news to announce nor a failure. */
-  runEnd: "finished" | "failed" | "cancelled" | null
-  /** When the current run's first progress arrived (ms), for the time-left estimate. */
-  runStartedAt: number | null
-  /** When the latest progress event arrived (ms); the estimate is as of then, not of render. */
-  progressAt: number | null
+  /** The part's scene load: on its way, or why it failed (state/scene-load.ts). */
+  geometryLoad: SceneLoad
+  /** The result contour's scene load, apart from the part's: one failing never hides the other. */
+  resultLoad: SceneLoad
+  /** The Run area's run: going, or how the last one ended (state/run.ts). */
+  run: Run
   activity: ActivityEvent[]
   agentFocus: AgentFocus | null
   lastAgentAt: number
   /** True while an agent has acted in the last few seconds. */
   agentWorking: boolean
+  /** Rows of an agent's batch not yet played back (lib/agent-playback): the tree hides them. */
+  hiddenRows: ReadonlySet<string>
+  /** Tree rows the agent changed in its current turn: the only rows with the agent marker. */
+  agentTurn: AgentTurn
+  /** A part import this client asked for is on its way (the empty state shows it is working). */
+  importing: boolean
 }
 
 let client: SessionClient | null = null
 let refreshing: Promise<void> | null = null
 let refreshAgain = false
-let geometryLoad: { key: string; controller: AbortController } | null = null
-let resultLoad: { key: string; controller: AbortController } | null = null
 let focusSeq = 0
 let eventSeq = 0
-let workingTimer: ReturnType<typeof setTimeout> | undefined
-const AGENT_IDLE_MS = 7000
+let busyTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Re-read whether the agent is working now (lib/agent-turn): after a beat, or when a job ends. */
+function settleWorking() {
+  const s = useSession.getState()
+  const agentWorking = agentWorkingNow({
+    sinceLastMs: Date.now() - s.lastAgentAt,
+    playing: playbackTimers.length > 0,
+    agentJob: isAgentJob(s.run),
+  })
+  if (agentWorking !== s.agentWorking) useSession.setState({ agentWorking })
+  // Still working: look again after the next beat.
+  if (agentWorking) {
+    clearTimeout(busyTimer)
+    busyTimer = setTimeout(settleWorking, AGENT_BUSY_MS)
+  }
+}
 
 export const useSession = create<SessionState>(() => ({
   status: { state: "connecting", url: "" },
-  clientKind: null,
+  capabilities: SERVER_CAPABILITIES,
   snapshot: null,
   geometry: null,
   results: null,
-  sceneError: null,
-  progress: null,
-  runError: null,
-  runEnd: null,
-  runStartedAt: null,
-  progressAt: null,
+  geometryLoad: NO_LOAD,
+  resultLoad: NO_LOAD,
+  run: IDLE,
   activity: [],
   agentFocus: null,
   lastAgentAt: 0,
   agentWorking: false,
+  agentTurn: new Set(),
+  hiddenRows: new Set(),
+  importing: false,
 }))
 
 export const getClient = () => client
+
+/** What is running now: the one reading of the run for every surface (`currentJob`). */
+export const jobOf = (s: Pick<SessionState, "snapshot" | "run">): CurrentJob | null =>
+  s.snapshot === null ? null : currentJob(s.snapshot.run, s.run)
+
+/**
+ * Whether the result scene this snapshot names is loaded, so the verdict and its contour appear
+ * together. True when there is nothing to load, or the load failed (the card then says so).
+ */
+export const resultsDrawable = (
+  s: Pick<SessionState, "snapshot" | "results"> & { readonly resultLoad?: SceneLoad },
+): boolean => {
+  const skin = s.snapshot?.results?.skin ?? null
+  if (skin === null || loadError(s.resultLoad ?? NO_LOAD, skin.positions) !== null) return true
+  return s.results?.key === skin.positions
+}
 
 /** Errors carry the server's fix as the description (sonner). */
 export function pushToast(t: { tone: "error" | "info"; message: string; fix?: string }) {
@@ -119,9 +186,9 @@ export function pushToast(t: { tone: "error" | "info"; message: string; fix?: st
 
 /** Record agent activity: drives the "working" pill and the cursor fade. */
 function agentActed(focus: AgentFocus) {
-  clearTimeout(workingTimer)
-  workingTimer = setTimeout(() => useSession.setState({ agentWorking: false }), AGENT_IDLE_MS)
   useSession.setState({ agentFocus: focus, lastAgentAt: Date.now(), agentWorking: true })
+  clearTimeout(busyTimer)
+  busyTimer = setTimeout(settleWorking, AGENT_BUSY_MS)
 }
 
 const pushActivity = (item: ActivityEvent) =>
@@ -129,63 +196,75 @@ const pushActivity = (item: ActivityEvent) =>
 
 const nextId = (prefix: string) => `${prefix}${++eventSeq}`
 
+const runEvent = (e: RunEvent) => useSession.setState((s) => ({ run: reduceRun(s.run, e) }))
+
+type LoadSlot = "geometryLoad" | "resultLoad"
+
+/** Step one scene load; returns the load before and after, so the caller can start or abort. */
+function stepLoad(slot: LoadSlot, e: SceneLoadEvent): { before: SceneLoad; after: SceneLoad } {
+  const before = useSession.getState()[slot]
+  const after = reduceSceneLoad(before, e)
+  if (after !== before) useSession.setState({ [slot]: after })
+  return { before, after }
+}
+
+/** A scene a snapshot names: its key (the positions blob) and how to load it. */
+interface Wanted<S> {
+  readonly key: string
+  readonly fetch: (signal: AbortSignal) => Promise<S>
+}
+
+/**
+ * Want a scene (or none) in one slot: abort a load the snapshot no longer names, start the new one,
+ * and keep its scene only if the slot still wants it when it arrives.
+ */
+function wantScene<S extends { readonly key: string }>(
+  slot: LoadSlot,
+  wanted: Wanted<S> | null,
+  loaded: S | null,
+  keep: (scene: S | null) => void,
+) {
+  const key = wanted?.key ?? null
+  const { before, after } = stepLoad(slot, { type: "want", key, loaded: loaded?.key ?? null })
+  if (before.state === "loading" && after !== before) before.abort.abort()
+  if (wanted === null) {
+    if (loaded !== null) keep(null)
+    return
+  }
+  if (after.state !== "loading" || after === before) return
+  wanted.fetch(after.abort.signal).then(
+    (scene) => {
+      const step = stepLoad(slot, { type: "loaded", key: wanted.key })
+      if (step.after !== step.before) keep(scene)
+    },
+    (e: unknown) => {
+      if (isAbort(e)) return
+      const error = e instanceof Error ? e.message : String(e)
+      stepLoad(slot, { type: "failed", key: wanted.key, error })
+    },
+  )
+}
+
 /** Load the part and result blobs a snapshot names, cancelling loads for older snapshots. */
 function loadScenes(c: SessionClient, snap: StudySnapshot) {
   const g = snap.geometry
   const tess = g.status === "loaded" ? g.tessellation : null
-  if (tess === null) {
-    geometryLoad?.controller.abort()
-    geometryLoad = null
-    if (useSession.getState().geometry !== null) useSession.setState({ geometry: null })
-  } else if (
-    geometryLoad?.key !== tess.positions &&
-    useSession.getState().geometry?.key !== tess.positions
-  ) {
-    geometryLoad?.controller.abort()
-    const load = { key: tess.positions, controller: new AbortController() }
-    geometryLoad = load
-    loadGeometryScene(c, tess, load.controller.signal).then(
-      (scene) => {
-        if (geometryLoad !== load) return
-        geometryLoad = null
-        useSession.setState({ geometry: scene, sceneError: null })
-        useUi.getState().requestView("fit")
-      },
-      (e: unknown) => {
-        if (geometryLoad === load) geometryLoad = null
-        if (!isAbort(e))
-          useSession.setState({ sceneError: e instanceof Error ? e.message : String(e) })
-      },
-    )
-  }
-
-  const r = snap.results
-  const skin = r?.skin ?? null
-  const fields = r?.fields ?? null
-  if (skin === null || fields === null) {
-    resultLoad?.controller.abort()
-    resultLoad = null
-    if (useSession.getState().results !== null) useSession.setState({ results: null })
-  } else if (
-    resultLoad?.key !== skin.positions &&
-    useSession.getState().results?.key !== skin.positions
-  ) {
-    resultLoad?.controller.abort()
-    const load = { key: skin.positions, controller: new AbortController() }
-    resultLoad = load
-    loadResultScene(c, skin, fields, load.controller.signal).then(
-      (scene) => {
-        if (resultLoad !== load) return
-        resultLoad = null
-        useSession.setState({ results: scene, sceneError: null })
-      },
-      (e: unknown) => {
-        if (resultLoad === load) resultLoad = null
-        if (!isAbort(e))
-          useSession.setState({ sceneError: e instanceof Error ? e.message : String(e) })
-      },
-    )
-  }
+  wantScene(
+    "geometryLoad",
+    tess === null ? null : { key: tess.positions, fetch: (s) => loadGeometryScene(c, tess, s) },
+    useSession.getState().geometry,
+    (geometry) => useSession.setState({ geometry }),
+  )
+  const skin = snap.results?.skin ?? null
+  const fields = snap.results?.fields ?? null
+  wantScene(
+    "resultLoad",
+    skin === null || fields === null
+      ? null
+      : { key: skin.positions, fetch: (s) => loadResultScene(c, skin, fields, s) },
+    useSession.getState().results,
+    (results) => useSession.setState({ results }),
+  )
 }
 
 async function refreshOnce(c: SessionClient) {
@@ -197,12 +276,23 @@ async function refreshOnce(c: SessionClient) {
   }
   const snap = res.snapshot
   const current = useSession.getState().snapshot
-  // Replies can overtake each other; never go back to an older study state.
-  if (current !== null && snap.version < current.version) return
-  useSession.setState({
-    snapshot: snap,
-    ...(snap.run.state === "idle" ? { progress: null } : {}),
-  })
+  const order = current === null ? "other-session" : snapshotOrder(current, snap)
+  // Replies can overtake each other; never go back to an older state of the same session.
+  if (order === "older") return
+  if (order === "other-session") {
+    // A new session (the server restarted): nothing this client followed belongs to it.
+    useSession.setState({
+      snapshot: snap,
+      run: IDLE,
+      activity: [],
+      agentTurn: new Set(),
+      agentFocus: null,
+    })
+  } else
+    useSession.setState((s) => ({
+      snapshot: snap,
+      agentTurn: agentTurnAfter(s.agentTurn, current, snap),
+    }))
   loadScenes(c, snap)
 }
 
@@ -248,37 +338,86 @@ function touchedFaces(
   return []
 }
 
-/** Items created by `author` since `before`, newest last. */
-const createdSince = (
-  before: StudySnapshot | null,
-  after: StudySnapshot | null,
-  author: Author,
-) => {
-  const known = new Set(before?.items.map((i) => i.id) ?? [])
-  return (after?.items ?? [])
-    .filter(
-      (i) =>
-        !known.has(i.id) && i.createdBy.kind === author.kind && i.createdBy.name === author.name,
-    )
-    .map((i) => i.id)
+/** How long to gather an agent's commands that arrive together into one batch. */
+const BATCH_GATHER_MS = 30
+let batch: { before: StudySnapshot | null; entries: HistoryEntry[] } | null = null
+let batchTimer: ReturnType<typeof setTimeout> | undefined
+let playbackTimers: ReturnType<typeof setTimeout>[] = []
+
+/** Show a batch at once: reduced motion, or a person is using the app right now. */
+const instantPlayback = (): boolean =>
+  (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) ||
+  Date.now() - lastPersonInput < 1500
+
+let lastPersonInput = 0
+/** A person's input ends any playback: what they act on must be the real study. */
+export function personActed() {
+  lastPersonInput = Date.now()
+  if (playbackTimers.length === 0) return
+  for (const t of playbackTimers) clearTimeout(t)
+  playbackTimers = []
+  useSession.setState({ hiddenRows: new Set() })
+}
+
+async function flushBatch() {
+  const b = batch
+  batch = null
+  if (b === null) return
+  await refresh()
+  const after = useSession.getState().snapshot
+  if (after === null) return
+  const plan = planPlayback(b.before, after, b.entries)
+  const act = (step: PlaybackStep) =>
+    agentActed({
+      author: step.entry.author,
+      faces: touchedFaces(
+        step.entry,
+        step.reveal !== null && findItem(after, step.reveal) ? [step.reveal] : [],
+        after,
+      ),
+      cmd: step.entry.cmd.cmd,
+      seq: ++focusSeq,
+    })
+  const last = plan.steps.at(-1)
+  if (plan.steps.length < 2 || instantPlayback()) {
+    if (last) act(last)
+    return
+  }
+  useSession.setState({ hiddenRows: plan.hidden })
+  playbackTimers = plan.steps.map((step, i) =>
+    setTimeout(() => {
+      act(step)
+      if (step.reveal !== null)
+        useSession.setState((st) => {
+          const hiddenRows = new Set(st.hiddenRows)
+          hiddenRows.delete(step.reveal ?? "")
+          return { hiddenRows }
+        })
+      if (i === plan.steps.length - 1) {
+        playbackTimers = []
+        settleWorking()
+      }
+    }, i * PLAYBACK_STEP_MS),
+  )
 }
 
 export function attachClient(c: SessionClient) {
   client?.close()
   client = c
-  geometryLoad?.controller.abort()
-  resultLoad?.controller.abort()
-  geometryLoad = null
-  resultLoad = null
+  for (const slot of ["geometryLoad", "resultLoad"] as const) {
+    const load = useSession.getState()[slot]
+    if (load.state === "loading") load.abort.abort()
+  }
   useSession.setState({
-    clientKind: c.kind,
+    capabilities: c.capabilities,
     activity: [],
     snapshot: null,
     geometry: null,
     results: null,
-    sceneError: null,
-    runError: null,
-    progress: null,
+    geometryLoad: NO_LOAD,
+    resultLoad: NO_LOAD,
+    run: IDLE,
+    agentTurn: new Set(),
   })
   c.onStatus((status) => {
     if (client !== c) return
@@ -291,17 +430,15 @@ export function attachClient(c: SessionClient) {
     switch (e.type) {
       case "command.applied": {
         const entry = e.entry
-        const before = useSession.getState().snapshot
-        void refresh().then(() => {
-          if (entry.author.kind !== "agent") return
-          const after = useSession.getState().snapshot
-          agentActed({
-            author: entry.author,
-            faces: touchedFaces(entry, createdSince(before, after, entry.author), after),
-            cmd: entry.cmd.cmd,
-            seq: ++focusSeq,
-          })
-        })
+        if (entry.author.kind !== "agent") {
+          void refresh()
+          break
+        }
+        // An agent's commands that arrive together are one batch, played back step by step.
+        batch ??= { before: useSession.getState().snapshot, entries: [] }
+        batch.entries.push(entry)
+        clearTimeout(batchTimer)
+        batchTimer = setTimeout(() => void flushBatch(), BATCH_GATHER_MS)
         break
       }
       case "study.changed":
@@ -313,55 +450,40 @@ export function attachClient(c: SessionClient) {
         })
         void refresh()
         break
-      case "run.progress":
-        useSession.setState((st) => ({
-          progress: { stage: e.stage, pct: e.pct },
-          runError: null,
-          runStartedAt: st.runStartedAt ?? Date.now(),
-          progressAt: Date.now(),
-        }))
+      case "run.progress": {
+        // The cursor's words follow what is happening: a run replaces "changing study settings".
+        const focus = useSession.getState().agentFocus
+        if (focus !== null && focus.cmd !== "study.run") clearAgentFocus()
+        runEvent({ type: "progress", author: e.author, progress: e.progress, at: Date.now() })
+        settleWorking()
         break
+      }
       case "run.finished":
+        queueMicrotask(settleWorking)
         pushActivity({
           kind: "run",
           id: nextId("r"),
           at: new Date().toISOString(),
           summary: e.summary,
         })
-        // Long runs end in a toast that says what happened; the verdict card says the rest.
-        toast(runFinishedToast(useSession.getState().runStartedAt, Date.now()))
-        useSession.setState({
-          progress: null,
-          runError: null,
-          runStartedAt: null,
-          runEnd: "finished",
-        })
-        // Show the new result: stress plot, old probes cleared (they belong to the previous run).
-        useUi.getState().set({
-          plot: useUi.getState().plot ?? "vonMises",
-          probes: [],
-          editor: null,
-          unseenDone: ["mesh", "results"],
-        })
+        // One notice per event: the activity pill says the run finished; no toast as well.
+        runEvent({ type: "finished", summary: e.summary })
         void refresh()
         break
       case "run.failed":
+        queueMicrotask(settleWorking)
         pushActivity({
           kind: "run-failed",
           id: nextId("f"),
           at: new Date().toISOString(),
           error: e.error,
         })
-        useSession.setState({
-          progress: null,
-          runError: e.error,
-          runStartedAt: null,
-          runEnd: "failed",
-        })
+        runEvent({ type: "failed", error: e.error })
         toast.error(`Solve failed: ${e.error.message}`, { description: e.error.fix })
         void refresh()
         break
       case "run.cancelled": {
+        queueMicrotask(settleWorking)
         pushActivity({
           kind: "run-cancelled",
           id: nextId("c"),
@@ -369,20 +491,48 @@ export function attachClient(c: SessionClient) {
           by: e.by,
         })
         const kept = useSession.getState().snapshot?.results !== null
-        useSession.setState({
-          progress: null,
-          runError: null,
-          runStartedAt: null,
-          runEnd: "cancelled",
-        })
+        runEvent({ type: "cancelled" })
         toast(runCancelledToast(e.kind, kept))
         void refresh()
         break
       }
+      case "job.ended":
+        runEvent({ type: "jobEnded", kind: e.kind })
+        settleWorking()
+        void refresh()
+        break
       case "command.read":
         // An agent only looked: show where (the ghost highlight), without a history row.
         if (e.author.kind === "agent")
-          agentActed({ author: e.author, faces: e.faces, cmd: e.cmd, seq: ++focusSeq })
+          agentActed({
+            author: e.author,
+            faces: e.faces,
+            cmd: e.cmd,
+            seq: ++focusSeq,
+            ...(e.at === undefined ? {} : { at: e.at }),
+            ...(e.place === undefined ? {} : { place: e.place }),
+          })
+        break
+      // An agent's view changes move the cursor on too, so its last setup step is not still
+      // said while the view changes.
+      case "view.set":
+      case "selection.set":
+        if (e.author.kind === "agent")
+          agentActed({
+            author: e.author,
+            faces: e.type === "selection.set" ? e.faces : [],
+            cmd: e.type,
+            seq: ++focusSeq,
+          })
+        break
+      case "report.show":
+        // The page changes under the person (viewer-sync navigates): say who changed it.
+        pushActivity({
+          kind: "report-shown",
+          id: nextId("p"),
+          at: new Date().toISOString(),
+          by: e.author,
+        })
         break
       case "geometry.changed":
       case "selection.rematched":
@@ -416,12 +566,23 @@ export async function exec(
         fix: "Wait a moment for the connection, or reload the page.",
       },
     }
-  if (RUN_AREA.has(command.cmd)) useSession.setState({ runError: null })
-  const res = await c.execute(command, LOCAL_AUTHOR)
+  const runRequest = RUN_AREA.has(command.cmd)
+  if (runRequest) runEvent({ type: "requested", by: LOCAL_AUTHOR, at: Date.now() })
+  const importing = command.cmd === "geometry.import"
+  if (importing) useSession.setState({ importing: true })
+  const res = await c.execute(command, LOCAL_AUTHOR).finally(() => {
+    if (importing) useSession.setState({ importing: false })
+  })
+  // A Run answered from results the session already had: no job ran and no event says so.
+  if (res.ok && command.cmd === "study.run") {
+    const answered = Schema.decodeUnknownOption(RunAnsweredSchema)(res.value)
+    if (Option.isSome(answered) && answered.value.outcome === "alreadyFresh")
+      runEvent({ type: "alreadyFresh", summary: answered.value.summary })
+  }
   // A cancelled run is not a failure: the run.cancelled event already said what happened.
   if (!res.ok && res.error.code !== "RunCancelled") {
-    if (RUN_AREA.has(command.cmd) || res.error.code === "Busy")
-      useSession.setState({ runError: res.error })
+    if (runRequest || res.error.code === "Busy")
+      runEvent({ type: "refused", error: res.error, runRequest })
     else if (!opts.quiet)
       pushToast({ tone: "error", message: res.error.message, fix: res.error.fix })
   }
@@ -444,11 +605,5 @@ export async function undoFrom(entryId: string) {
   if (entry) await exec({ cmd: "history.undo", to: entry.id })
 }
 
-/** "Claude (agent): Added …" → "Added …": the activity row's author is shown separately. */
-export const entryText = (h: HistorySnapshot): string => {
-  const prefix = `${h.author.name} (${h.author.kind}): `
-  return h.sentence.startsWith(prefix) ? h.sentence.slice(prefix.length) : h.sentence
-}
-
-export const clearRunError = () => useSession.setState({ runError: null })
+export const dismissRunError = () => runEvent({ type: "dismissed" })
 export const clearAgentFocus = () => useSession.setState({ agentFocus: null })

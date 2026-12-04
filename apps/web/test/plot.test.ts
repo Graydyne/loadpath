@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ResultSummary } from "@loadpath/contracts"
+import type { FaceId, StaticSummary } from "@loadpath/contracts"
 import { plotField } from "../src/lib/plot"
 import type { ResultScene } from "../src/state/scene-loader"
 
@@ -22,18 +22,18 @@ function scene(): ResultScene {
   }
 }
 
-function summary(): ResultSummary {
+function summary(): StaticSummary {
   const at = [0, 0, 0] as const
   return {
+    analysis: "static",
     status: "ok",
     verdict: { outcome: "unchecked", headline: "", detail: "", pass: null, notes: [] },
     quality: { badge: "amber", checks: [] },
     peaks: {
+      governing: { at, region: "", faces: ["f1" as FaceId] },
       vonMises: {
         value: 100,
         unit: "MPa",
-        at,
-        region: "",
         trusted: true,
         min: { value: 10, at: [1, 0, 0], region: "" },
       },
@@ -44,18 +44,19 @@ function summary(): ResultSummary {
         region: "",
         min: { value: 0, at: [2, 0, 0], region: "" },
       },
-      safetyFactor: { min: 2.76, target: 2, at },
+      safetyFactor: { min: 2.76, target: 2 },
     },
     reactions: [],
     appliedTotal: [0, 0, 0],
     mesh: { nodes: 5, elements: 1, size: 1 },
     singularities: [{ at: [9, 9, 9], region: "corner", growthPct: 40, why: "", advice: "" }],
+    limits: { yield: 276, maxDisplacement: null },
     units: { length: "mm", force: "N", stress: "MPa" },
   }
 }
 
 const field = (plot: "vonMises" | "displacement" | "safetyFactor") => {
-  const f = plotField(plot, scene(), summary(), 276, null)
+  const f = plotField(plot, scene(), summary(), null)
   if (f === null) throw new Error(`no ${plot} field`)
   return f
 }
@@ -93,17 +94,30 @@ describe("plotField", () => {
     expect(f.trusted.every((x) => x === 1)).toBe(true)
   })
 
-  // Against a target of 2: red at or below 2, blue from 4 up, as the PNG draws it.
-  it("colours the factor of safety against the target, not against the data", () => {
-    const t = field("safetyFactor").model.t
-    expect(t[4]).toBe(1) // 0.69, below the target
-    expect(t[3]).toBeCloseTo(0.62, 6) // 2.76, the trusted minimum, passes: not red
-    expect(t[0]).toBe(0) // 27.6, far above twice the target
+  // Red at the trusted minimum, blue from max(2 × target, 2 × minimum) up, the target marked:
+  // the same rule the PNG draws (packages/viewport plot.ts).
+  it("colours the factor of safety from its trusted minimum, with the target marked", () => {
+    const { model } = field("safetyFactor")
+    const values = [...model.values]
+    const trustedMin = Math.min(...values.filter((_, i) => model.hatched?.[i] !== 1))
+    const target = 2
+    expect(trustedMin).toBeCloseTo(2.76, 2)
+    expect(model.range).toEqual({ min: trustedMin, max: Math.max(2 * target, 2 * trustedMin) })
+    expect(model.t[3]).toBe(1) // the trusted minimum is the red end
+    expect(model.t[0]).toBe(0) // 27.6, past the cap: blue
+    // A value between is placed linearly on the inverted scale.
+    const i = values.findIndex((v) => v > model.range.min && v < model.range.max)
+    if (i >= 0)
+      expect(model.t[i]).toBeCloseTo(
+        1 - ((values[i] ?? 0) - model.range.min) / (model.range.max - model.range.min),
+        6,
+      )
+    expect(model.target).toMatchObject({ value: target, where: "below" })
   })
 
   it("has no factor-of-safety plot without a yield strength", () => {
     expect(
-      plotField("safetyFactor", { ...scene(), safetyFactor: null }, summary(), null, null),
+      plotField("safetyFactor", { ...scene(), safetyFactor: null }, summary(), null),
     ).toBeNull()
   })
 

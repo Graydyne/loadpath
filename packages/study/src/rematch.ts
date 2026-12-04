@@ -14,7 +14,7 @@ import {
 } from "@loadpath/contracts"
 import { Result } from "effect"
 import { type LoadedGeometry, faceRefOf, signatureOf } from "./features"
-import type { FaceRef, FaceSignature, Member, NamedSet, NonEmpty, Target } from "./model"
+import type { FaceRef, MatchSignature, Member, NamedSet, NonEmpty, Target } from "./model"
 import { type ResolveContext, resolveSelector } from "./resolve"
 
 /** Below this similarity a member counts as lost. */
@@ -30,26 +30,33 @@ const relativeChange = (a: number, b: number): number => Math.abs(a - b) / Math.
  * matters most (falls to zero at 20% of the part's diagonal), then orientation, area and radius.
  */
 export const signatureSimilarity = (
-  a: FaceSignature,
-  b: FaceSignature,
+  a: MatchSignature,
+  b: MatchSignature,
   diagonal: number,
 ): number => {
   if (a.kind !== b.kind) return 0
   const position = clamp01(1 - distance(a.centroid, b.centroid) / Math.max(0.2 * diagonal, 1e-9))
   const area = clamp01(1 - relativeChange(a.area, b.area) / 0.5)
-  const orientation =
-    a.normal !== undefined && b.normal !== undefined
-      ? clamp01((dot(normalise(a.normal) ?? a.normal, normalise(b.normal) ?? b.normal) - 0.7) / 0.3)
-      : 1
-  const radius =
-    a.radius !== undefined && b.radius !== undefined
-      ? clamp01(1 - relativeChange(a.radius, b.radius) / 0.5)
-      : 1
-  return position * orientation * (0.5 + 0.5 * area) * (0.5 + 0.5 * radius)
+  return position * shapeSimilarity(a, b) * (0.5 + 0.5 * area)
+}
+
+/** Orientation (planes) or radius (cylinders, spheres) agreement of two signatures of one kind. */
+const shapeSimilarity = (a: MatchSignature, b: MatchSignature): number => {
+  if (a.kind === "plane" && b.kind === "plane") {
+    const na = normalise(a.normal) ?? a.normal
+    const nb = normalise(b.normal) ?? b.normal
+    return clamp01((dot(na, nb) - 0.7) / 0.3)
+  }
+  if (
+    (a.kind === "cylinder" || a.kind === "sphere") &&
+    (b.kind === "cylinder" || b.kind === "sphere")
+  )
+    return 0.5 + 0.5 * clamp01(1 - relativeChange(a.radius, b.radius) / 0.5)
+  return 1
 }
 
 /** The combined signature of several faces, so a hole is matched as a whole, not half by half. */
-const groupSignature = (signatures: NonEmpty<FaceSignature>): FaceSignature => {
+const groupSignature = (signatures: NonEmpty<MatchSignature>): MatchSignature => {
   const [first] = signatures
   if (signatures.length === 1) return first
   const area = signatures.reduce((sum, s) => sum + s.area, 0)
@@ -60,18 +67,14 @@ const groupSignature = (signatures: NonEmpty<FaceSignature>): FaceSignature => {
           1 / area,
         )
       : first.centroid
-  return {
-    kind: signatures.every((s) => s.kind === first.kind) ? first.kind : "other",
-    area,
-    centroid,
-    ...(first.normal === undefined ? {} : { normal: first.normal }),
-    ...(first.radius === undefined ? {} : { radius: first.radius }),
-  }
+  return signatures.every((s) => s.kind === first.kind)
+    ? { ...first, area, centroid }
+    : { kind: "other", area, centroid }
 }
 
 interface Candidate {
   readonly faces: NonEmpty<FaceInfo>
-  readonly signature: FaceSignature
+  readonly signature: MatchSignature
 }
 
 type MemberMatch =
@@ -184,9 +187,12 @@ const renamedList = (
   if (first === undefined || rest.some((n) => n === undefined))
     return { selector: explicit, note: "some names no longer exist; kept as explicit faces" }
   const renamed: NamesSelector = {
+    by: "names",
     names: [
-      { name: first, member: null },
-      ...rest.flatMap((name) => (name === undefined ? [] : [{ name, member: null }])),
+      { by: "name", name: first, member: null },
+      ...rest.flatMap((name) =>
+        name === undefined ? [] : [{ by: "name" as const, name, member: null }],
+      ),
     ],
   }
   const before = selector.names.map((n) => n.name).join(", ")
@@ -204,10 +210,10 @@ const renamedSelector = (
 ): { readonly selector: Selector; readonly note?: string } => {
   const ids = faceIds(members)
   const [firstId, ...restIds] = ids
-  if ("query" in selector || firstId === undefined) return { selector }
-  const explicit: Selector = { faces: [firstId, ...restIds] }
-  if ("faces" in selector) return { selector: explicit }
-  if ("names" in selector) return renamedList(selector, members, geometry, explicit)
+  if (selector.by === "query" || firstId === undefined) return { selector }
+  const explicit: Selector = { by: "faces", faces: [firstId, ...restIds] }
+  if (selector.by === "faces") return { selector: explicit }
+  if (selector.by === "names") return renamedList(selector, members, geometry, explicit)
   const feature = geometry.features.find(
     (f) => f.faces.length === ids.length && f.faces.every((id) => ids.includes(id)),
   )
@@ -219,7 +225,10 @@ const renamedSelector = (
     }
   return name === selector.name
     ? { selector }
-    : { selector: { name, member: selector.member }, note: `"${selector.name}" is now "${name}"` }
+    : {
+        selector: { by: "name", name, member: selector.member },
+        note: `"${selector.name}" is now "${name}"`,
+      }
 }
 
 const followNamedSet = (target: Target, set: NamedSet, ctx: ResolveContext): TargetRematch => {
@@ -248,7 +257,7 @@ const followNamedSet = (target: Target, set: NamedSet, ctx: ResolveContext): Tar
  */
 export const rematchTarget = (target: Target, ctx: ResolveContext): TargetRematch => {
   const selector = target.selector
-  if ("name" in selector) {
+  if (selector.by === "name") {
     const set = ctx.selections.find((s) => s.name === selector.name)
     if (set !== undefined) return followNamedSet(target, set, ctx)
   }
@@ -284,7 +293,7 @@ export const rematchTarget = (target: Target, ctx: ResolveContext): TargetRematc
   const score = Math.min(...matches.map((m) => (m.status === "matched" ? m.score : 0)))
   const renamed = renamedSelector(selector, members, ctx.geometry)
   const relabelled: NonEmpty<Member> =
-    members.length === 1 && "name" in renamed.selector
+    members.length === 1 && renamed.selector.by === "name"
       ? [{ ...firstMember, label: renamed.selector.name }]
       : members
   return {

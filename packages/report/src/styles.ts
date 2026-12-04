@@ -1,3 +1,5 @@
+import { PAGE_MARGIN_MM as M } from "./pdf-page"
+
 /** Light, print-first version of the DESIGN.md tokens. System fonts only: the file works offline. */
 export const STYLES = `
 :root {
@@ -90,7 +92,12 @@ figcaption { margin-top: 4px; color: var(--text-dim); font-size: 11px; }
 
 .break-before { break-before: page; }
 
-@page { margin: 12mm 13mm; }
+/* Printed (and the PDF export): no picture, table or verdict is split across pages, and a heading
+   stays with what follows it. */
+.verdict, figure, table, tr, .sing { break-inside: avoid; }
+h1, h2, h3 { break-after: avoid; }
+
+@page { margin: ${M.top}mm ${M.right}mm ${M.bottom}mm ${M.left}mm; }
 @media print {
   body { background: #fff; font-size: 11.5px; }
   .page { width: auto; margin: 0; padding: 0; box-shadow: none; }

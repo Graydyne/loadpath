@@ -1,3 +1,5 @@
+import { type PartPlaces, placesOf } from "@loadpath/study"
+import { partDisplayName, type PartName } from "./format"
 import type {
   FaceId,
   FaceInfo,
@@ -50,13 +52,10 @@ export const loadsOf = (snap: StudySnapshot): LoadView[] =>
   views(snap).filter((v): v is LoadView => v.kind === "load")
 export const refinementsOf = (snap: StudySnapshot): RefineView[] =>
   views(snap).filter((v): v is RefineView => v.kind === "refine")
-export const findItem = (snap: StudySnapshot, id: string): ItemView | null => {
+export const findItem = (snap: Pick<StudySnapshot, "items">, id: string): ItemView | null => {
   const item = snap.items.find((i) => i.id === id)
   return item === undefined ? null : itemView(item)
 }
-
-// Item titles in SolidWorks Simulation's words, shared with the report.
-export { LOAD_TITLE, SUPPORT_TITLE } from "@loadpath/study"
 
 /** "−Z", "normal to face", "(0, −0.6, −0.8)". */
 export function directionText(d: string | readonly number[] | undefined): string {
@@ -65,12 +64,16 @@ export function directionText(d: string | readonly number[] | undefined): string
   return d.replace("-", "−")
 }
 
-/** The part's file name without folders: "l-bracket.step". */
-export function geometryName(snap: StudySnapshot | null): string | null {
+/** The part as people read it ("l-bracket.step", never a URI): see `partDisplayName`. */
+export function geometryPart(snap: StudySnapshot | null): PartName | null {
   const g = snap?.geometry
   if (g === undefined || g.status === "none") return null
-  return g.path.split(/[\\/]/).pop() ?? g.path
+  return partDisplayName(g.path)
 }
+
+/** The part's name: "l-bracket.step", or "l-bracket" for a part a CAD link generated. */
+export const geometryName = (snap: StudySnapshot | null): string | null =>
+  geometryPart(snap)?.name ?? null
 
 export const studyName = (snap: StudySnapshot): string => snap.name ?? "Static study"
 
@@ -123,6 +126,18 @@ export function geometryNames(snap: StudySnapshot): GeometryName[] {
     }
   }
   return out
+}
+
+/** One part's place words, kept while the same part is loaded (they cost a pass over its faces). */
+let placesCache: { readonly sha: string; readonly places: PartPlaces } | null = null
+
+/** Words for the loaded part's faces, as the session says them; null without a part. */
+export function partPlaces(snap: StudySnapshot | null): PartPlaces | null {
+  const g = snap?.geometry
+  if (g?.status !== "loaded") return null
+  if (placesCache?.sha !== g.sha256)
+    placesCache = { sha: g.sha256, places: placesOf(g.faces, g.features, g.bbox) }
+  return placesCache.places
 }
 
 /** Face info by id, for hover labels and selection details. */

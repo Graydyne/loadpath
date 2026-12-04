@@ -1,16 +1,18 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import {
   GeometryIndexSchema,
   LOADPATH_ERROR_CODES,
-  LoadpathErrorSchema,
+  LoadpathErrorReplySchema,
   ResultSummarySchema,
   SessionEventSchema,
   decodeOrError,
   formatDirection,
   parseDirection,
+  progressOf,
+  type FaceId,
 } from "../src"
 
 describe("Direction", () => {
@@ -67,6 +69,7 @@ describe("boundary schemas", () => {
 
   it("requires the quality block in a result summary", () => {
     const summary = {
+      analysis: "static",
       status: "ok",
       verdict: {
         outcome: "holds",
@@ -76,14 +79,16 @@ describe("boundary schemas", () => {
         notes: [],
       },
       peaks: {
-        vonMises: { value: 120, unit: "MPa", at: [0, 0, 0], region: "hole1 edge", trusted: true },
+        governing: { at: [0, 0, 0], region: "hole1 edge", faces: ["f1" as FaceId] },
+        vonMises: { value: 120, unit: "MPa", trusted: true },
         displacement: { value: 0.2, unit: "mm", at: [0, 0, 0], region: "tab" },
-        safetyFactor: { min: 2.3, target: 2, at: [0, 0, 0] },
+        safetyFactor: { min: 2.3, target: 2 },
       },
       reactions: [],
       appliedTotal: [0, 0, -500],
       mesh: { nodes: 1, elements: 1, size: 1 },
       singularities: [],
+      limits: { yield: 276, maxDisplacement: null },
       units: { length: "mm", force: "N", stress: "MPa" },
     }
     const r = decodeOrError(ResultSummarySchema, summary, {
@@ -95,10 +100,26 @@ describe("boundary schemas", () => {
     )
   })
 
+  it("says who started the run on every run event", () => {
+    const claude = { kind: "agent", name: "Claude" } as const
+    for (const e of [
+      { type: "run.progress", progress: progressOf("solving", 0.1) },
+      { type: "run.cancelled", kind: "run", by: { kind: "human", name: "Maya" } },
+    ]) {
+      const decode = Schema.decodeUnknownSync(SessionEventSchema)
+      expect(decode({ ...e, author: claude })).toMatchObject({ author: claude })
+      expect(() => decode(e), e.type).toThrow()
+    }
+  })
+
   it("decodes session events by type", () => {
     const r = decodeOrError(
       SessionEventSchema,
-      { type: "run.progress", stage: "meshing", pct: 40 },
+      {
+        type: "run.progress",
+        author: { kind: "agent", name: "Claude" },
+        progress: { stage: "meshing", withinStage: 0.4, overall: 0.12 },
+      },
       { what: "event", code: "InvalidCommand" },
     )
     expect(Result.isSuccess(r)).toBe(true)
@@ -123,6 +144,7 @@ describe("boundary schemas", () => {
 
   it("accepts a refused summary with no displacement peak", () => {
     const refused = {
+      analysis: "static",
       status: "refused",
       verdict: {
         outcome: "refused",
@@ -133,21 +155,21 @@ describe("boundary schemas", () => {
       },
       quality: { badge: "red", checks: [] },
       peaks: {
+        governing: null,
         vonMises: {
           value: null,
           unit: "MPa",
-          at: [0, 0, 0],
-          region: "",
           trusted: false,
           min: null,
         },
         displacement: { value: null, unit: "mm", at: [0, 0, 0], region: "", min: null },
-        safetyFactor: { min: null, target: 2, at: [0, 0, 0] },
+        safetyFactor: { min: null, target: 2 },
       },
       reactions: [],
       appliedTotal: [0, 0, 0],
       mesh: { nodes: 0, elements: 0, size: 0 },
       singularities: [],
+      limits: { yield: 276, maxDisplacement: null },
       units: { length: "mm", force: "N", stress: "MPa" },
     }
     const r = decodeOrError(ResultSummarySchema, refused, {
@@ -160,9 +182,9 @@ describe("boundary schemas", () => {
   it("rejects error codes outside the closed list", () => {
     const ok = { code: "Busy", message: "Busy.", fix: "Wait.", retry: "safe" }
     const what = { what: "error", code: "InvalidCommand" } as const
-    expect(Result.isSuccess(decodeOrError(LoadpathErrorSchema, ok, what))).toBe(true)
+    expect(Result.isSuccess(decodeOrError(LoadpathErrorReplySchema, ok, what))).toBe(true)
     const typo = { ...ok, code: "Bussy" }
-    const r = decodeOrError(LoadpathErrorSchema, typo, what)
+    const r = decodeOrError(LoadpathErrorReplySchema, typo, what)
     expect(Result.isFailure(r) && r.failure.message).toContain('did you mean "Busy"')
   })
 })

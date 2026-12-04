@@ -6,13 +6,14 @@ let h: Harness
 beforeAll(async () => {
   h = await connect()
   await h.call("geometry_import", { path: example("l-bracket") })
-  await h.call("study_apply", {
-    commands: [
-      { cmd: "material.assign", material: "al-6061-t6" },
-      { cmd: "study.set", targetSafetyFactor: 2 },
-      { cmd: "mesh.set", size: "fine" },
-    ],
-  })
+  // Three calls, so three undo steps: one study_apply call is one step.
+  for (const command of [
+    { cmd: "material.assign", material: "al-6061-t6" },
+    { cmd: "study.set", targetSafetyFactor: 2 },
+    { cmd: "mesh.set", size: "fine" },
+  ]) {
+    await h.call("study_apply", { commands: [command] })
+  }
 })
 afterAll(() => h.close())
 

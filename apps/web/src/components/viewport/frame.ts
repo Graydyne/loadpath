@@ -1,4 +1,4 @@
-import type { Camera, Object3D, Vector3 } from "three"
+import { Matrix4, Vector3, type Camera, type Object3D } from "three"
 
 const reducedMotion =
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -16,7 +16,7 @@ export function deformAt(seconds: number, deform: number, animate: boolean): num
 export interface ScreenPoint {
   readonly x: number
   readonly y: number
-  /** False when the point is outside the camera's depth range. */
+  /** False when the point is outside the camera's depth range (the part may still hide it). */
   readonly visible: boolean
 }
 
@@ -38,4 +38,18 @@ export function projectToScreen(
     y: ((1 - v.y) / 2) * size.height,
     visible: Math.abs(v.z) <= 1,
   }
+}
+
+/**
+ * The unit direction toward an orthographic camera, in `anchor`'s local (model) space: what
+ * `hiddenFrom` takes to ask whether the part hides a point from this view, as the headless
+ * renderer's depth test does.
+ */
+export function facingFrom(anchor: Object3D, camera: Camera): [number, number, number] {
+  anchor.updateWorldMatrix(true, false)
+  camera.updateMatrixWorld()
+  const toCamera = camera.getWorldDirection(new Vector3()).negate()
+  const toLocal = new Matrix4().extractRotation(anchor.matrixWorld).invert()
+  const d = toCamera.applyMatrix4(toLocal).normalize()
+  return [d.x, d.y, d.z]
 }

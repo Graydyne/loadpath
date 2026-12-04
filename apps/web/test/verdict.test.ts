@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ResultSummary } from "@loadpath/contracts"
+import type { FaceId, StaticSummary } from "@loadpath/contracts"
 import { verdictView } from "../src/lib/verdict"
 
 // The verdict card and the report read this model. The bar: each fact once, numbers grouped and
@@ -7,8 +7,9 @@ import { verdictView } from "../src/lib/verdict"
 
 const at = [0, 0, 0] as const
 
-function summary(over: Partial<ResultSummary> = {}): ResultSummary {
+function summary(over: Partial<StaticSummary> = {}): StaticSummary {
   return {
+    analysis: "static",
     status: "warning",
     verdict: {
       outcome: "holds",
@@ -38,11 +39,10 @@ function summary(over: Partial<ResultSummary> = {}): ResultSummary {
       ],
     },
     peaks: {
+      governing: { at, region: "hole3", faces: ["f1" as FaceId] },
       vonMises: {
         value: 51.0312,
         unit: "MPa",
-        at,
-        region: "hole3",
         trusted: true,
         min: { value: 0.01, at, region: "" },
       },
@@ -53,7 +53,7 @@ function summary(over: Partial<ResultSummary> = {}): ResultSummary {
         region: "tab",
         min: { value: 0, at, region: "" },
       },
-      safetyFactor: { min: 5.4123, target: 2, at },
+      safetyFactor: { min: 5.4123, target: 2 },
     },
     reactions: [],
     appliedTotal: [0, 0, -500],
@@ -67,30 +67,36 @@ function summary(over: Partial<ResultSummary> = {}): ResultSummary {
         advice: "Add a 2 mm fillet.",
       },
     ],
+    limits: { yield: 275, maxDisplacement: { value: 0.5, text: "0.5 mm" } },
     units: { length: "mm", force: "N", stress: "MPa" },
     ...over,
   }
 }
 
-const criteria = { maxDisplacement: { value: 0.5, text: "0.5 mm" } }
+type Limit = StaticSummary["limits"]["maxDisplacement"]
+/** The summary as solved against this displacement limit. */
+const withLimit = (s: StaticSummary, maxDisplacement: Limit): StaticSummary => ({
+  ...s,
+  limits: { ...s.limits, maxDisplacement },
+})
+
+const criteria = { maxDisplacement: { value: 0.5, text: "0.5 mm" } } as const
 
 const verdict = (
-  outcome: ResultSummary["verdict"]["outcome"],
+  outcome: StaticSummary["verdict"]["outcome"],
   headline: string,
-): ResultSummary["verdict"] => ({
+): StaticSummary["verdict"] => ({
   outcome,
   headline,
   detail: "",
   pass: outcome === "holds" ? true : outcome === "fails" || outcome === "yields" ? false : null,
   notes: [],
 })
-const view = (
-  over: Partial<ResultSummary>,
-  limit: { value: number; text: string } | null = criteria.maxDisplacement,
-) => verdictView(summary(over), { maxDisplacement: limit }, 275)
+const view = (over: Partial<StaticSummary>, limit: Limit = criteria.maxDisplacement) =>
+  verdictView(withLimit(summary(over), limit))
 
 describe("verdictView", () => {
-  const v = verdictView(summary(), criteria, 275)
+  const v = verdictView(summary())
 
   it("says the verdict in one line and the place in another, quality as a word", () => {
     expect(v.headline).toEqual({
@@ -103,9 +109,10 @@ describe("verdictView", () => {
     )
   })
 
-  it("puts the key numbers the headline does not name in one plain row", () => {
-    // "Holds" names both criteria, so the row adds only the stress.
-    expect(v.figures).toEqual(["von Mises 51.03 MPa of 275 yield"])
+  it("gives each judged number once, with its limit, and no stress beside a safety factor", () => {
+    expect(v.facts.join(" ")).toBe(
+      "Safety factor 5.41, target 2. Displacement 0.119 mm, limit 0.5 mm.",
+    )
   })
 
   it("writes each check as a short line with grouped, rounded numbers", () => {
@@ -124,20 +131,21 @@ describe("verdictView", () => {
     // server's sentence would say it twice.
     expect(v.checks.find((c) => c.id === "convergence")?.detail).toBeNull()
     const warned = verdictView(
-      summary({
-        quality: {
-          badge: "amber",
-          checks: [
-            {
-              id: "solver",
-              status: "warn",
-              message: "CalculiX warned that 3 elements are badly shaped.",
-            },
-          ],
-        },
-      }),
-      criteria,
-      275,
+      withLimit(
+        summary({
+          quality: {
+            badge: "amber",
+            checks: [
+              {
+                id: "solver",
+                status: "warn",
+                message: "CalculiX warned that 3 elements are badly shaped.",
+              },
+            ],
+          },
+        }),
+        criteria.maxDisplacement,
+      ),
     )
     expect(warned.checks[0]?.detail).toBe("CalculiX warned that 3 elements are badly shaped.")
     expect(v.checks.find((c) => c.id === "singularity")?.detail).toBeNull()
@@ -155,24 +163,100 @@ describe("verdictView", () => {
     expect(v.mesh).toBe("26,001 elements · 1.95 mm")
   })
 
-  it("marks a fail and drops context it does not have", () => {
-    const bad = verdictView(
-      summary({
+  // Audit #8 (user's screenshot): "Last result: Fails: displacement …" was two colons, a long light
+  // sentence, a fragment "von Mises 203 MPa of 276 yield" repeating the safety factor, and the
+  // place glued to the trust word. Now: a short title, then one paragraph of numbers and place.
+  it("leads with a short title, then the numbers and the place as one paragraph", () => {
+    const both = view(
+      {
+        verdict: verdict(
+          "fails",
+          "Fails: displacement 4.94 mm against a 3 mm limit, and safety factor 1.36 against a target of 2.",
+        ),
         peaks: {
           ...summary().peaks,
-          safetyFactor: { min: 1.4381, target: 2, at },
-          vonMises: { ...summary().peaks.vonMises, trusted: false },
+          displacement: { ...summary().peaks.displacement, value: 4.94 },
+          safetyFactor: { ...summary().peaks.safetyFactor, min: 1.36, target: 2 },
         },
-        verdict: {
-          outcome: "fails",
-          headline: "Fails: safety factor 1.44 against a target of 2.",
-          detail: "",
-          pass: false,
-          notes: [],
-        },
-      }),
-      { maxDisplacement: null },
-      null,
+      },
+      { value: 3, text: "3 mm" },
+    )
+    expect(both.title).toEqual({
+      word: "Fails",
+      rest: " on displacement and safety factor",
+      failed: true,
+    })
+    expect(both.facts.join(" ")).toBe(
+      "Displacement 4.94 mm, limit 3 mm. Safety factor 1.36, target 2.",
+    )
+    const held = view({}, null)
+    expect(held.title.word).toBe("Holds")
+    expect(held.title.failed).toBe(false)
+    expect(held.facts.join(" ")).toBe("Safety factor 5.41, target 2. Displacement 0.119 mm.")
+    for (const t of [both.title, held.title]) expect(`${t.word ?? ""}${t.rest}`).not.toMatch(/:/)
+  })
+
+  // Audit #8: with no target, the card said so in the headline, again as a note, and once more as
+  // the "Set a target" action. The action says what to do; the note is not repeated.
+  it("says 'no target' once: the action, not a note restating it", () => {
+    const none = verdictView(
+      withLimit(
+        summary({
+          verdict: {
+            ...verdict("unchecked", "No pass/fail criteria set: minimum safety factor 5.41."),
+            notes: ["Set a target safety factor to get a pass or fail."],
+            fix: { cmd: "study.set", targetSafetyFactor: 2 },
+          },
+        }),
+        null,
+      ),
+    )
+    expect(none.fix).not.toBeNull()
+    expect(none.notes).toEqual([])
+  })
+
+  // Audit #8: "1,204", then "1500 mm", then "1.25e6 yield" in one card.
+  it("groups thousands and never writes exponent form, in the headline and the numbers", () => {
+    const huge = verdictView(
+      withLimit(
+        summary({
+          verdict: {
+            ...verdict("holds", "Holds: displacement 1234.5678 mm against a limit of 1500 mm."),
+          },
+          peaks: {
+            ...summary().peaks,
+            vonMises: { ...summary().peaks.vonMises, value: 1038.6 },
+            // A yield of about 1,250,000 MPa, solved into the result.
+            safetyFactor: { min: 1203.5, target: null },
+          },
+        }),
+        { value: 1500, text: "1500 mm" },
+      ),
+    )
+    const text = `${huge.headline.rest} ${huge.facts.join(" ")}`
+    expect(text).toContain("1,500 mm")
+    expect(text).not.toMatch(/\d{4}|\de\d/)
+  })
+
+  it("marks a fail and drops context it does not have", () => {
+    const bad = verdictView(
+      withLimit(
+        summary({
+          peaks: {
+            ...summary().peaks,
+            safetyFactor: { min: 1.4381, target: 2 },
+            vonMises: { ...summary().peaks.vonMises, trusted: false },
+          },
+          verdict: {
+            outcome: "fails",
+            headline: "Fails: safety factor 1.44 against a target of 2.",
+            detail: "",
+            pass: false,
+            notes: [],
+          },
+        }),
+        null,
+      ),
     )
     expect(bad.headline).toEqual({
       word: "Fails",
@@ -180,7 +264,7 @@ describe("verdictView", () => {
       failed: true,
     })
     // An unconverged peak stays a plain number; the convergence check says why it is approximate.
-    expect(bad.figures).toEqual(["von Mises 51.03 MPa", "displacement 0.119 mm"])
+    expect(bad.facts.join(" ")).toBe("Safety factor 1.44, target 2. Displacement 0.119 mm.")
     expect(bad.checks.find((c) => c.id === "convergence")?.line).toBe(
       "Peak is approximate: moved 3% on refinement",
     )
@@ -213,31 +297,6 @@ describe("verdictView", () => {
         failed: false,
       })
     })
-
-    it("does not repeat in the figures a number the headline already names", () => {
-      const disp = { ...summary().peaks.displacement, value: 4.94 }
-      // Displacement fails and is named; the passing safety factor is not, so it joins the row.
-      const disp4 = view({
-        verdict: verdict("fails", "Fails: displacement 4.94 mm against a 0.5 mm limit."),
-        peaks: { ...summary().peaks, displacement: disp },
-      })
-      expect(disp4.figures).toEqual(["safety factor 5.41", "von Mises 51.03 MPa of 275 yield"])
-      // Safety factor fails and is named; the passing displacement is not.
-      const sf = view({
-        verdict: verdict("fails", "Fails: safety factor 1.44 against a target of 2."),
-        peaks: { ...summary().peaks, safetyFactor: { min: 1.44, target: 2, at } },
-      })
-      expect(sf.figures).toEqual([
-        "von Mises 51.03 MPa of 275 yield",
-        "displacement 0.119 mm of 0.5 mm",
-      ])
-      // No target: a displacement-only "Holds" leaves the safety factor for the row.
-      const noTarget = view({
-        verdict: verdict("holds", "Holds: displacement 0.119 mm within a 0.5 mm limit."),
-        peaks: { ...summary().peaks, safetyFactor: { min: 5.41, target: null, at } },
-      })
-      expect(noTarget.figures).toEqual(["safety factor 5.41", "von Mises 51.03 MPa of 275 yield"])
-    })
   })
 
   it("carries the server's suggested fixes, never for a passing check", () => {
@@ -246,22 +305,47 @@ describe("verdictView", () => {
     const refine = { cmd: "mesh.refine", target: "f12", size: "0.5 mm" } as const
     const base = summary()
     const w = verdictView(
-      summary({
-        verdict: { ...base.verdict, fix: target },
-        quality: {
-          badge: "amber",
-          checks: [
-            { id: "convergence", status: "warn", message: "Moved.", value: 6, fix: fine },
-            { id: "mesh", status: "pass", message: "Fine.", value: 0, fix: fine },
-          ],
-        },
-        singularities: base.singularities.map((x) => ({ ...x, fix: refine })),
-      }),
-      criteria,
-      275,
+      withLimit(
+        summary({
+          verdict: { ...base.verdict, fix: target },
+          quality: {
+            badge: "amber",
+            checks: [
+              { id: "convergence", status: "warn", message: "Moved.", value: 6, fix: fine },
+              { id: "mesh", status: "pass", message: "Fine.", value: 0, fix: fine },
+            ],
+          },
+          singularities: base.singularities.map((x) => ({ ...x, fix: refine })),
+        }),
+        criteria.maxDisplacement,
+      ),
     )
     expect(w.fix).toEqual(target)
     expect(w.checks.map((c) => c.fix)).toEqual([fine, null])
     expect(w.singular[0]?.fix).toEqual(refine)
+  })
+})
+
+// During a rerun the study already has the new material, but the card still shows the old
+// result: it must quote the yield that result was solved with, never the study's current one.
+describe("the yield a verdict quotes", () => {
+  it("is the one its result was solved with, carried in the summary", () => {
+    const s = summary({
+      peaks: {
+        ...summary().peaks,
+        vonMises: { ...summary().peaks.vonMises, value: 100 },
+        safetyFactor: { min: 2.41, target: 2 },
+      },
+      limits: { yield: 241, maxDisplacement: null },
+    })
+    const v = verdictView(withLimit(s, null))
+    expect(v.figures.join(" ")).toContain("of 241 yield")
+  })
+  it("is none when the result had no yield strength", () => {
+    const s = summary({
+      peaks: { ...summary().peaks, safetyFactor: { min: null, target: null } },
+      limits: { yield: null, maxDisplacement: null },
+    })
+    expect(verdictView(withLimit(s, null)).figures.join(" ")).not.toContain("yield")
   })
 })

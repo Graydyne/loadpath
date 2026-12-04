@@ -4,7 +4,6 @@
  * peak keeps growing. The L bracket's base is fixed and the top of the upright pushed sideways
  * (M = 500 N × 25 mm at the inside corner y = 5, z = 5).
  */
-import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { solveLinearStatic, type LinearSolver, type SolveResult } from "../src/index.ts"
 import {
@@ -15,6 +14,7 @@ import {
   nodesOf,
   planeWithNormal,
   type Part,
+  runLive,
 } from "./fixtures.ts"
 
 const aluminium = { E: 68_900, nu: 0.33, density: 2.7e-9 }
@@ -34,7 +34,7 @@ const bracket = (refine: boolean) =>
 const solve = (part: Part, solver: LinearSolver) => {
   const bottom = part.face(planeWithNormal([0, 0, -1]))
   const top = part.face((f) => planeWithNormal([0, 0, 1])(f) && near(f.centroid[2], 30))
-  return Effect.runPromise(
+  return runLive(
     solveLinearStatic({
       mesh: part.mesh,
       material: aluminium,

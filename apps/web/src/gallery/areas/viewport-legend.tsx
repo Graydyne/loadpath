@@ -1,5 +1,6 @@
+import { SINGULAR_LINE } from "@loadpath/viewport"
 import { _roots, Canvas } from "@react-three/fiber"
-import { useRef, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import {
   legendFormat,
   legendRange,
@@ -14,12 +15,13 @@ import { viewportColors } from "@/components/viewport/theme-colors"
 import { ViewCube } from "@/components/viewport/ViewCube"
 import { Viewport } from "@/components/viewport/Viewport"
 import { ViewToolbar } from "@/components/viewport/ViewToolbar"
-import { formatGrowth, formatNumber } from "../../lib/format"
+import { formatNumber } from "@loadpath/contracts"
+import { placeLabels } from "../../lib/label-layout"
 import type { Plot } from "../../lib/plot"
 import type { Callout } from "../../lib/probe"
 import { geometryNames } from "../../lib/study-view"
 import { useSession } from "../../state/session-store"
-import { useUi } from "../../state/ui-store"
+import { useUi, type UiSeed } from "../../state/ui-store"
 import { BRACKET_SETUP, mockStudy, Seeded } from "../seed"
 import type { GalleryEntry } from "../types"
 
@@ -99,17 +101,39 @@ const legend = (
 const STRESS = { plot: "vonMises", min: 6.1, max: 274.1 } as const
 
 /** A callout drawn where the projector would put it, on the viewport background. */
-function Pinned({ callouts }: { callouts: readonly (readonly [Callout, CalloutSide])[] }) {
+/** A pinned callout and where its dot sits in the 360×200 frame. */
+type PinnedCallout = readonly [Callout, { readonly x: number; readonly y: number }]
+
+/**
+ * Callouts at fixed anchors, their sides chosen by the viewport's own label layout
+ * (lib/label-layout `placeLabels`), so the gallery shows what the scene would: never overlapping.
+ */
+function Pinned({ callouts }: { callouts: readonly PinnedCallout[] }) {
+  const frame = useRef<HTMLDivElement>(null)
+  const [sides, setSides] = useState<readonly CalloutSide[] | null>(null)
+  useLayoutEffect(() => {
+    const el = frame.current
+    if (el === null) return
+    const boxes = [...el.children].map((c) => c.lastElementChild)
+    const labels = callouts.map(([, at], i) => {
+      const box = boxes[i]
+      return {
+        ...at,
+        w: box instanceof HTMLElement ? box.offsetWidth : 0,
+        h: box instanceof HTMLElement ? box.offsetHeight : 0,
+        visible: true,
+      }
+    })
+    setSides(placeLabels(labels, { width: el.clientWidth, height: el.clientHeight }))
+  }, [callouts])
   return (
-    <div className="viewport-bg relative h-[150px] overflow-hidden">
-      {callouts.map(([c, side], i) => (
+    <div ref={frame} className="viewport-bg relative h-[200px] overflow-hidden">
+      {callouts.map(([c, at], i) => (
         <CalloutLabel
           key={c.key}
           callout={c}
-          side={side}
-          style={{
-            transform: `translate(${side.x === "e" ? 24 + i * 8 : 300 - i * 8}px, ${side.y === "n" ? 110 - i * 50 : 30 + i * 50}px)`,
-          }}
+          side={sides?.[i] ?? NE}
+          style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
         />
       ))}
     </div>
@@ -121,7 +145,10 @@ const callout = (key: string, label: string, text: string, tone: Callout["tone"]
 
 const stressFormat = legendFormat(legendRange(STRESS.min, STRESS.max))
 const NE: CalloutSide = { x: "e", y: "n" }
-const SW: CalloutSide = { x: "w", y: "s" }
+/** Dot positions in the callout frame, spread as a part's hot spots would be. */
+const AT_A = { x: 40, y: 170 }
+const AT_B = { x: 330, y: 60 }
+const AT_C = { x: 230, y: 120 }
 
 const callouts = (head: Head<"Callouts">, list: Parameters<typeof Pinned>[0]["callouts"]) =>
   ({
@@ -193,8 +220,7 @@ const toolbar = (head: Head<"ViewToolbar">, setup: () => Promise<void>): Gallery
   ),
 })
 
-const setUi = (patch: Parameters<ReturnType<typeof useUi.getState>["set"]>[0]) =>
-  useUi.getState().set(patch)
+const setUi = (patch: UiSeed) => useUi.setState(patch)
 
 function Cube() {
   const theme = useUi((s) => s.theme)
@@ -283,6 +309,14 @@ export const entries: GalleryEntry[] = [
     },
   ),
   legend(
+    {
+      id: "legend-hatched-long",
+      component: "Legend",
+      state: "vonMises, hatched peak with a long value: the note wraps inside the legend",
+    },
+    { ...STRESS, max: 96.2, yieldValue: 276, excludedPeak: 123456.7 },
+  ),
+  legend(
     { id: "legend-banded", component: "Legend", state: "vonMises, banded" },
     { ...STRESS, yieldValue: 200 },
     { banded: true },
@@ -330,17 +364,17 @@ export const entries: GalleryEntry[] = [
 
   // Callouts.
   callouts({ id: "callout-max", component: "Callouts", state: "Max" }, [
-    [callout("Max", "Max", `${stressFormat(274.1)} MPa`), NE],
+    [callout("Max", "Max", `${stressFormat(274.1)} MPa`), AT_A],
   ]),
   callouts({ id: "callout-min", component: "Callouts", state: "Min, factor of safety" }, [
-    [callout("Min", "Min", "1.44"), NE],
+    [callout("Min", "Min", "1.44"), AT_A],
   ]),
   callouts({ id: "callout-singular", component: "Callouts", state: "Singular" }, [
-    [callout("singular0", "Singular 1", formatGrowth(32), "singular"), NE],
-    [callout("singular1", "Singular 2", formatGrowth(18), "singular"), SW],
+    [callout("singular0", SINGULAR_LINE, "", "singular"), AT_A],
+    [callout("singular1", SINGULAR_LINE, "", "singular"), AT_B],
   ]),
   callouts({ id: "callout-probe-trusted", component: "Callouts", state: "probe, trusted" }, [
-    [callout("probe1", "Probe 1", `${formatNumber(84.27)} MPa`), NE],
+    [callout("probe1", "Probe 1", `${formatNumber(84.27)} MPa`), AT_A],
   ]),
   callouts(
     {
@@ -348,7 +382,7 @@ export const entries: GalleryEntry[] = [
       component: "Callouts",
       state: "probe, inside a singular region",
     },
-    [[callout("probe2", "Probe 2", `${formatNumber(118.8)} MPa, singular`, "singular"), NE]],
+    [[callout("probe2", "Probe 2", SINGULAR_LINE.toLowerCase(), "singular"), AT_A]],
   ),
   callouts(
     {
@@ -357,9 +391,9 @@ export const entries: GalleryEntry[] = [
       state: "Max, probes and a singular spot together",
     },
     [
-      [callout("Max", "Max", `${stressFormat(274.1)} MPa`), NE],
-      [callout("probe1", "Probe 1", `${formatNumber(84.27)} MPa`), SW],
-      [callout("singular0", "Singular 1", formatGrowth(32), "singular"), SW],
+      [callout("Max", "Max", `${stressFormat(274.1)} MPa`), AT_A],
+      [callout("probe1", "Probe 1", `${formatNumber(84.27)} MPa`), AT_B],
+      [callout("singular0", SINGULAR_LINE, "", "singular"), AT_C],
     ],
   ),
 
@@ -398,12 +432,12 @@ export const entries: GalleryEntry[] = [
     },
     async () => {
       await ran()
-      setUi({ deformed: true, banded: true, colormap: "turbo" })
+      setUi({ deformation: "deformed", banded: true, colormap: "turbo" })
     },
   ),
   toolbar({ id: "view-toolbar-probe", component: "ViewToolbar", state: "probing" }, async () => {
     await ran()
-    setUi({ probeMode: true })
+    setUi({ mode: { kind: "probing" } })
   }),
 
   // View cube (light and dark come from the two theme frames).
@@ -445,7 +479,7 @@ export const entries: GalleryEntry[] = [
     { id: "viewport-probes", component: "Viewport", state: "results with probes" },
     async () => {
       await ran()
-      setUi({ probeMode: true })
+      setUi({ mode: { kind: "probing" } })
     },
   ),
   viewport({ id: "viewport-setup", component: "Viewport", state: "setup, before a run" }, () =>

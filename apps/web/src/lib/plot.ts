@@ -1,4 +1,4 @@
-import type { ResultSummary } from "@loadpath/contracts"
+import { type ResultSummary, staticResultsOf } from "@loadpath/contracts"
 import {
   plotModel,
   RESULT_FIELD_PRESENTATION,
@@ -43,17 +43,18 @@ export function plotField(
   plot: Plot,
   r: ResultScene,
   summary: ResultSummary,
-  yieldStrength: number | null,
   deformation: PlotInput["deformation"],
 ): PlotField | null {
   const v = values(plot, r)
-  if (v === null) return null
+  // Stress and displacement plots read a static solve's peaks; other types draw their own fields.
+  const stat = staticResultsOf(summary)
+  if (v === null || stat === null) return null
   const common = {
     values: v,
     positions: r.surface.positions,
-    yieldStrength,
-    targetSafetyFactor: summary.peaks.safetyFactor.target,
-    extremes: summaryExtremes(plot, summary.peaks),
+    yieldStrength: stat.limits.yield,
+    targetSafetyFactor: stat.peaks.safetyFactor.target,
+    extremes: summaryExtremes(plot, stat.peaks),
     deformation,
   }
   const model =
@@ -63,7 +64,7 @@ export function plotField(
           ...common,
           field: plot,
           trusted: r.trusted,
-          singularities: summary.singularities.map((s) => s.at),
+          singularities: stat.singularities.map((s) => s.at),
         })
   const hatched = model.hatched
   return {

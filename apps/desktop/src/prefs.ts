@@ -1,12 +1,12 @@
 import { readFile, rename, writeFile } from "node:fs/promises"
+import { ThemeSchema } from "@loadpath/contracts/desktop"
 import { Option, Schema } from "effect"
 
 /** Preferences kept in `<userData>/preferences.json`. */
-export const ThemeSchema = Schema.Literals(["dark", "light"])
 export type Theme = typeof ThemeSchema.Type
 
 const PrefsSchema = Schema.Struct({
-  /** "Let AI agents connect": serve the session on 127.0.0.1:7878 without a token. */
+  /** "Let AI agents connect": serve the session on 127.0.0.1:7878, gated by a per-launch token. */
   agentAccess: Schema.Boolean,
   /** The UI theme, so the window's first paint matches it (no white flash). */
   theme: ThemeSchema,

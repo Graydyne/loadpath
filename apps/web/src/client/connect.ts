@@ -1,6 +1,6 @@
 import { readDesktopBridge, type DesktopBridge } from "./desktop-bridge"
 import { MockSessionClient } from "./mock/mock-session"
-import type { SessionClient } from "./session-client"
+import type { SelectingClient } from "./session-client"
 import { WsSessionClient } from "./ws-client"
 
 /** Where to find the session, decided once from the URL and the desktop bridge. */
@@ -26,7 +26,7 @@ export function sessionTarget(
   return { kind: "default" }
 }
 
-export async function connectSession(target: SessionTarget): Promise<SessionClient> {
+export async function connectSession(target: SessionTarget): Promise<SelectingClient> {
   switch (target.kind) {
     case "mock":
       return new MockSessionClient({ reason: "requested" })

@@ -1,5 +1,10 @@
 import { readFile } from "node:fs/promises"
-import type { ResultSummary, SessionEvent } from "@loadpath/contracts"
+import {
+  type RunAnswered,
+  type SessionEvent,
+  type StaticSummary,
+  materialLibrary,
+} from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { PointProbe, RegionProbe, Session } from "../src/index.ts"
 import {
@@ -15,6 +20,8 @@ import {
   reportText,
 } from "./helpers.ts"
 
+/** Aluminium 6061-T6, as the material library has it. */
+const YIELD = materialLibrary["al-6061-t6"].yield ?? NaN
 /*
  * PRD scenario 1: Maya imports the L bracket, fixes the two bolt holes, puts 500 N down on the
  * tab, sets aluminium 6061 and a target of 2, and runs. A 3 mm mesh keeps the test quick; the
@@ -22,10 +29,10 @@ import {
  */
 
 let session: Session
-let summary: ResultSummary
+let summary: StaticSummary
 const events: SessionEvent["type"][] = []
 let busyFix = ""
-let summaryReadDuringRun: ResultSummary | string | undefined
+let summaryReadDuringRun: StaticSummary | string | undefined
 let busyDuringRun: string | undefined
 
 beforeAll(async () => {
@@ -65,9 +72,9 @@ beforeAll(async () => {
   busyFix = busy.ok ? "" : busy.error.fix
   const result = await run
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
-  summary = result.value as ResultSummary
+  summary = (result.value as RunAnswered).summary as StaticSummary
   const read = await waited
-  summaryReadDuringRun = read.ok ? (read.value as ResultSummary) : read.error.code
+  summaryReadDuringRun = read.ok ? (read.value as StaticSummary) : read.error.code
 })
 
 describe("scenario 1: Maya checks a bracket", () => {
@@ -76,7 +83,7 @@ describe("scenario 1: Maya checks a bracket", () => {
   })
 
   it("says how to wait in terms any client has, not server internals", () => {
-    expect(busyFix).toContain("run.finished")
+    expect(busyFix).toContain("job.ended")
     expect(busyFix).toContain("results.summary")
     expect(busyFix).not.toContain("snapshot()")
   })
@@ -119,8 +126,10 @@ describe("scenario 1: Maya checks a bracket", () => {
     // a 60 × 5 mm section → σ ≈ 6M / (b t²) = 40 MPa nominal; holes concentrate it 2–3×.
     expect(vm).toBeGreaterThan(30)
     expect(vm).toBeLessThan(250)
+    // The run is judged against the library's yield, and the factor is that yield over the peak.
+    expect(summary.limits.yield).toBe(YIELD)
     const sf = summary.peaks.safetyFactor.min ?? NaN
-    expect(sf).toBeCloseTo(276 / vm, 6)
+    expect(sf).toBeCloseTo(YIELD / vm, 6)
     expect(summary.peaks.safetyFactor.target).toBe(2)
     expect(summary.verdict.pass).toBe(sf >= 2)
     expect(summary.verdict.headline).toMatch(
@@ -133,7 +142,7 @@ describe("scenario 1: Maya checks a bracket", () => {
 
   it("names regions in words, never face ids", () => {
     expect(summary.verdict.detail).toContain("Weakest at the ")
-    expect(summary.peaks.vonMises.region).toMatch(/\bbase\b/)
+    expect(summary.peaks.governing?.region).toMatch(/\bbase\b/)
     expect(textsOf(summary).filter((t) => FACE_ID.test(t))).toEqual([])
   })
 
@@ -171,7 +180,7 @@ describe("scenario 1: Maya checks a bracket", () => {
       .value as PointProbe
     expect(point.method).toBe("interpolated")
     expect(point.vonMises).toBeGreaterThan(0)
-    expect(point.safetyFactor).toBeCloseTo(276 / point.vonMises, 6)
+    expect(point.safetyFactor).toBeCloseTo(YIELD / point.vonMises, 6)
     const outside = (await ok(session, { cmd: "results.probe", at: [30, 20, 50] }))
       .value as PointProbe
     expect(outside.method).toBe("nearest-node")
@@ -193,13 +202,13 @@ describe("scenario 1: Maya checks a bracket", () => {
     expect(Buffer.from(value.base64, "base64").subarray(1, 4).toString()).toBe("PNG")
   })
 
-  it("exports an HTML report and refuses formats it cannot write", async () => {
+  it("exports an HTML report and refuses a path that names another format", async () => {
     const path = `${tempDir()}/report.html`
     await ok(session, { cmd: "report.export", path }, maya)
     expect(reportText(await readFile(path, "utf8"))).toContain(summary.verdict.headline)
-    expect((await fail(session, { cmd: "report.export", path: "r.pdf", format: "pdf" })).code).toBe(
-      "UnsupportedFormat",
-    )
+    expect(
+      (await fail(session, { cmd: "report.export", path: "r.pdf", format: "html" })).code,
+    ).toBe("InvalidCommand")
   })
 
   it("marks results stale after a change instead of reporting them as current", async () => {

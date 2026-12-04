@@ -15,9 +15,14 @@
     "@loadpath/brand": "workspace:*",
     "@loadpath/contracts": "workspace:*",
     "@loadpath/study": "workspace:*",
-    "@loadpath/viewport": "workspace:*"
+    "@loadpath/viewport": "workspace:*",
+    "docx": "^9.16.2"
   },
   "devDependencies": {
-    "effect": "4.1.7"
-  }
+    "@xmldom/xmldom": "^0.8.15",
+    "effect": "4.1.7",
+    "fflate": "^0.8.3"
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

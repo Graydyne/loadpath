@@ -2,11 +2,25 @@ export {
   DEFAULT_SWEEP_LIMIT,
   type Listener,
   type Session,
+  type SessionClient,
   type SessionOptions,
   type ToolPaths,
   createSession,
+  sessionSend,
 } from "./session.ts"
+/** Hosts resolve the native tools once, at their edge, and pass them to createSession. */
+export { resolveTools } from "@loadpath/tools"
 export { type RunningServer, type ServerOptions, encodeEvent, startServer } from "./server.ts"
+export {
+  agentTokenFile,
+  type AgentToken,
+  cliTokenDir,
+  desktopTokenDir,
+  newToken,
+  readAgentToken,
+  removeAgentToken,
+  writeAgentToken,
+} from "./agent-token.ts"
 /** The snapshot shape is owned by @loadpath/contracts (with its schema); re-exported here. */
 export {
   type FieldRef,
@@ -19,7 +33,11 @@ export {
   StudySnapshotSchema,
   type TessellationRef,
 } from "@loadpath/contracts"
-export type { Blob, BlobDType, BlobMeta } from "./blobs.ts"
+export type { Blob, BlobDType, BlobMeta } from "@loadpath/session-core"
 export type { PointProbe, RegionProbe } from "@loadpath/contracts"
 /** The verdict builder every surface uses (browser-safe, from @loadpath/study). */
 export { type Verdict, type VerdictInput, verdictOf } from "@loadpath/study"
+/** Feature handles for agent text (MCP, CLI): "the front hole in the base" → hole1. */
+export { featureHandles } from "@loadpath/study"
+/** How the desktop app plugs its own PDF printer (Electron) into createSession. */
+export { type Paper, type PdfJob, type PrintPdf, paperFor } from "@loadpath/report"

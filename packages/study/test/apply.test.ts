@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { materialLibrary } from "@loadpath/contracts"
 import { Result } from "effect"
 import {
   commit,
   describeEntry,
   emptyStudy,
+  itemsOf,
   redo,
   redoMove,
   startTimeline,
@@ -19,14 +21,14 @@ describe("applyCommand", () => {
     const study = withGeometry()
     const support = apply(study, { cmd: "support.add", kind: "fixed", target: "hole1" }, human)
     expect(support.created).toEqual(["support-1"])
-    expect(support.study.supports[0]?.createdBy).toEqual(human)
+    expect(itemsOf(support.study, "support")[0]?.createdBy).toEqual(human)
     const load = apply(
       support.study,
       { cmd: "load.add", kind: "force", target: "face.top", value: "500 N", direction: "-Z" },
       agent,
     )
     expect(load.created).toEqual(["load-1"])
-    expect(load.study.loads[0]?.createdBy).toEqual(agent)
+    expect(itemsOf(load.study, "load")[0]?.createdBy).toEqual(agent)
     expect(load.entry).toMatchObject({ id: "h-3", author: agent, at: "2026-12-02T12:00:00.000Z" })
     expect(load.entry.cmd.cmd).toBe("load.add")
     expect(load.study.history.map((h) => h.cmd.cmd)).toEqual([
@@ -50,7 +52,7 @@ describe("applyCommand", () => {
     const e = expectFailure(
       tryApply(emptyStudy, { cmd: "support.add", kind: "fixed", target: "hole1" }),
     )
-    expect(e.code).toBe("NoGeometry")
+    expect(e._tag).toBe("NoGeometry")
     expect(e.fix).toContain("geometry.import")
   })
 
@@ -58,14 +60,14 @@ describe("applyCommand", () => {
     const e = expectFailure(
       tryApply(withGeometry(), { cmd: "support.add", kind: "fixed", target: "hole9" }),
     )
-    expect(e.code).toBe("SelectorUnresolved")
+    expect(e._tag).toBe("SelectorUnresolved")
   })
 
   it("requires cylindrical faces for pinned supports and bearing loads", () => {
     const study = withGeometry()
     expect(
       expectFailure(tryApply(study, { cmd: "support.add", kind: "pinned", target: "face.top" }))
-        .code,
+        ._tag,
     ).toBe("TargetNotCylindrical")
     expect(
       expectFailure(
@@ -85,7 +87,9 @@ describe("applyCommand", () => {
 
   it("assigns library and custom materials in internal units", () => {
     const lib = apply(emptyStudy, { cmd: "material.assign", material: "pla" }).study.material
-    expect(lib?.properties).toMatchObject({ name: "PLA (FDM printed)", printed: true, E: 3500 })
+    // The library is the source: a data edit there must not break this test.
+    expect(lib?.properties).toEqual(materialLibrary.pla)
+    expect(lib?.properties.printed).toBe(true)
     const custom = apply(emptyStudy, {
       cmd: "material.assign",
       custom: { name: "Delrin", E: "3.1 GPa", nu: 0.35, density: "1.41 g/cm^3" },
@@ -102,7 +106,7 @@ describe("applyCommand", () => {
       id: "load-1",
       patch: { value: "750 N", target: "f2" },
     }).study
-    const load = updated.loads[0]
+    const load = itemsOf(updated, "load")[0]
     expect(load?.command.kind === "force" && load.command.value.value).toBe(750)
     expect(load?.target === null ? [] : load && targetFaces(load.target)).toEqual(["f2"])
     expect(load?.createdBy).toEqual(human)
@@ -119,7 +123,7 @@ describe("applyCommand", () => {
 
   it("suggests the closest id for an unknown item", () => {
     const e = expectFailure(tryApply(bracketStudy(), { cmd: "item.remove", id: "load-11" }))
-    expect(e.code).toBe("ItemNotFound")
+    expect(e._tag).toBe("ItemNotFound")
     expect(e.message).toContain("existing items: support-1, load-1")
     expect(e.fix).toContain('"load-1"')
   })
@@ -130,9 +134,9 @@ describe("applyCommand", () => {
       id: "support-1",
       suppressed: true,
     }).study
-    expect(study.supports[0]?.suppressed).toBe(true)
+    expect(itemsOf(study, "support")[0]?.suppressed).toBe(true)
     expect(
-      apply(study, { cmd: "item.suppress", id: "support-1", suppressed: false }).study.supports[0]
+      apply(study, { cmd: "item.suppress", id: "support-1", suppressed: false }).study.items[0]
         ?.suppressed,
     ).toBe(false)
   })
@@ -153,8 +157,10 @@ describe("applyCommand", () => {
       { cmd: "mesh.set", size: "2 mm" },
     ])
     expect(study.name).toBe("Bracket")
-    expect(study.criteria.targetSafetyFactor).toBe(3)
-    expect(study.criteria.maxDisplacement?.value).toBe(0.5)
+    expect(study.analysis).toMatchObject({
+      type: "static",
+      criteria: { targetSafetyFactor: 3, maxDisplacement: { value: 0.5 } },
+    })
     expect(study.mesh.size).toMatchObject({ preset: null, size: { value: 2 } })
   })
 })
@@ -171,8 +177,8 @@ describe("timeline", () => {
     if (Result.isFailure(redone)) throw new Error("redo failed")
     expect(redone.success.present).toBe(b)
     t = commit(undone.success, apply(a, { cmd: "material.assign", material: "pla" }).study)
-    expect(expectFailure(redo(t)).code).toBe("NothingToRedo")
-    expect(expectFailure(undo(startTimeline(a))).code).toBe("NothingToUndo")
+    expect(expectFailure(redo(t))._tag).toBe("NothingToRedo")
+    expect(expectFailure(undo(startTimeline(a)))._tag).toBe("NothingToUndo")
   })
 })
 
@@ -213,14 +219,14 @@ describe("timeline: several changes in one move", () => {
   it("changes nothing when the move goes too far, and says how far it can go", () => {
     const { t } = states()
     const tooFar = expectFailure(undoMove(t, { steps: 4 }))
-    expect(tooFar.code).toBe("NothingToUndo")
+    expect(tooFar._tag).toBe("NothingToUndo")
     expect(tooFar.fix).toContain('"steps": 3')
     // h-1 (the import) is in the history but before the timeline started.
     expect(expectFailure(undoMove(t, { to: "h-1" })).message).toContain(
       "before this study was opened",
     )
     expect(expectFailure(undoMove(t, { to: "h-9" })).message).toContain("newest is h-4")
-    expect(expectFailure(redoMove(t, { steps: 1 })).code).toBe("NothingToRedo")
+    expect(expectFailure(redoMove(t, { steps: 1 }))._tag).toBe("NothingToRedo")
   })
 })
 
@@ -248,8 +254,9 @@ describe("study.set with null", () => {
       maxDisplacement: "0.5 mm",
     }).study
     const cleared = apply(set, { cmd: "study.set", targetSafetyFactor: null }).study
-    expect(cleared.criteria.targetSafetyFactor).toBeNull()
-    expect(cleared.criteria.maxDisplacement?.text).toBe("0.5 mm")
+    expect(cleared.analysis).toMatchObject({
+      criteria: { targetSafetyFactor: null, maxDisplacement: { text: "0.5 mm" } },
+    })
   })
 })
 
@@ -268,7 +275,7 @@ describe("selection.remove", () => {
     const e = expectFailure(
       tryApply(bracketStudy(), { cmd: "selection.remove", name: "holes.mount" }),
     )
-    expect(e.code).toBe("SelectionInUse")
+    expect(e._tag).toBe("SelectionInUse")
     expect(e.message).toContain("support-1")
     expect(e.fix).toContain('"item.remove"')
   })
@@ -277,7 +284,7 @@ describe("selection.remove", () => {
     const e = expectFailure(
       tryApply(bracketStudy(), { cmd: "selection.remove", name: "holes.mnt" }),
     )
-    expect(e.code).toBe("SelectionNotFound")
+    expect(e._tag).toBe("SelectionNotFound")
     expect(e.message).toContain('"holes.mount"')
   })
 })
@@ -291,10 +298,10 @@ describe("study.new", () => {
     const cleared = apply(before, { cmd: "study.new" }, agent)
     const s = cleared.study
     expect(s.geometry).toBe(before.geometry)
-    expect([s.selections, s.supports, s.loads, s.mesh.refinements]).toEqual([[], [], [], []])
+    expect([s.selections, s.items]).toEqual([[], []])
     expect(s.material).toBeNull()
     expect(s.name).toBeNull()
-    expect(s.criteria).toEqual(emptyStudy.criteria)
+    expect(s.analysis).toEqual(emptyStudy.analysis)
     expect(s.mesh.size).toEqual({ preset: "auto" })
     expect(s.history.slice(0, -1)).toEqual(before.history)
     expect(describeEntry(cleared.entry)).toBe(

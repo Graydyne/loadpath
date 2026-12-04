@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   type Dimension,
   type LoadpathError,
+  DIMENSION_NAMES,
   formatQuantity,
   parseForceOrMass,
   parseQuantity,
@@ -64,13 +65,13 @@ describe("parseQuantity converts to internal units (mm, N, MPa, t, s)", () => {
 describe("parseQuantity rejects what it cannot be sure of", () => {
   it("rejects a bare number with a fix that shows the unit", () => {
     const e = failure(parseQuantity("500", "force"))
-    expect(e.code).toBe("UnitMissing")
+    expect(e._tag).toBe("UnitMissing")
     expect(e.fix).toContain('"500 N"')
   })
 
   it("rejects the wrong dimension and names the expected one", () => {
     const e = failure(parseQuantity("5 mm", "force"))
-    expect(e.code).toBe("UnitWrongDimension")
+    expect(e._tag).toBe("UnitWrongDimension")
     expect(e.message).toBe('"5 mm" is a length, but a force is expected here.')
     expect(e.fix).toContain("kN")
   })
@@ -82,16 +83,16 @@ describe("parseQuantity rejects what it cannot be sure of", () => {
   })
 
   it("rejects unknown units and non-numbers", () => {
-    expect(failure(parseQuantity("5 furlongs", "length")).code).toBe("UnitUnknown")
-    expect(failure(parseQuantity("lots N", "force")).code).toBe("QuantityInvalid")
-    expect(failure(parseQuantity("", "force")).code).toBe("QuantityInvalid")
+    expect(failure(parseQuantity("5 furlongs", "length"))._tag).toBe("UnitUnknown")
+    expect(failure(parseQuantity("lots N", "force"))._tag).toBe("QuantityInvalid")
+    expect(failure(parseQuantity("", "force"))._tag).toBe("QuantityInvalid")
   })
 
   it("enforces sign rules, pointing forces at direction", () => {
     const e = failure(parseQuantity("-500 N", "force", "positive"))
-    expect(e.code).toBe("QuantityOutOfRange")
+    expect(e._tag).toBe("QuantityOutOfRange")
     expect(e.fix).toContain("direction")
-    expect(failure(parseQuantity("0 MPa", "pressure", "nonzero")).code).toBe("QuantityOutOfRange")
+    expect(failure(parseQuantity("0 MPa", "pressure", "nonzero"))._tag).toBe("QuantityOutOfRange")
   })
 })
 
@@ -142,8 +143,8 @@ describe("parseRange", () => {
   })
 
   it("rejects bare numbers inside ranges", () => {
-    expect(failure(parseRange("< 10", "length")).code).toBe("UnitMissing")
-    expect(failure(parseRange("8 mm ± 0.5", "length")).code).toBe("UnitMissing")
+    expect(failure(parseRange("< 10", "length"))._tag).toBe("UnitMissing")
+    expect(failure(parseRange("8 mm ± 0.5", "length"))._tag).toBe("UnitMissing")
   })
 })
 
@@ -151,6 +152,20 @@ describe("formatQuantity", () => {
   it("formats internal values with 4 significant digits", () => {
     expect(formatQuantity(500, "force")).toBe("500 N")
     expect(formatQuantity(49.03325, "force")).toBe("49.03 N")
-    expect(formatQuantity(2.7e-9, "density")).toBe("2.7e−9 t/mm^3")
+    // Never exponent form (UI audit #8); people see density in kg/m³, this is the solver unit.
+    expect(formatQuantity(2.7e-9, "density")).toBe("0.0000000027 t/mm³")
+  })
+})
+
+describe("units on screen", () => {
+  // The legend read "von Mises (N/mm^2 (MPa))": a caret is how agents type a power, not how a
+  // unit is shown. Every quantity Loadpath writes shows ² ³ ·, and still parses back.
+  it("never show a caret, and read back as written", () => {
+    for (const dimension of DIMENSION_NAMES) {
+      const text = formatQuantity(1.5, dimension)
+      expect(text, dimension).not.toMatch(/\^|\*/)
+      const back = parseQuantity(text, dimension)
+      expect(Result.isSuccess(back) ? back.success.value : NaN, text).toBeCloseTo(1.5, 9)
+    }
   })
 })

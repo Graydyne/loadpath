@@ -1,6 +1,29 @@
 import { Result } from "effect"
-import type { Megapascals, TonnesPerCubicMillimetre } from "./units"
+import { type FatigueData, type SNCurve } from "./material-fatigue"
+import {
+  type Cited,
+  MATERIAL_ROWS,
+  type MaterialFamily,
+  type MaterialRow,
+  type Missing,
+  type Ref,
+  type StrengthBasis,
+} from "./material-rows"
+import { MATERIAL_SOURCES, type MaterialSource } from "./material-sources"
+import type {
+  Dimension,
+  InternalUnits,
+  Megapascals,
+  PerKelvin,
+  TonnesPerCubicMillimetre,
+  WattsPerMetreKelvin,
+} from "./units"
 import { parseQuantity } from "./units"
+
+export type { FatigueData, SNCurve, StressCycle } from "./material-fatigue"
+export { cyclesToFailure } from "./material-fatigue"
+export type { MaterialFamily, StrengthBasis } from "./material-rows"
+export { MATERIAL_SOURCES, type MaterialSource, type MaterialSourceId } from "./material-sources"
 
 /** Linear elastic, isotropic material in internal units. */
 export interface MaterialProperties {
@@ -15,145 +38,194 @@ export interface MaterialProperties {
    * isotropic values below suggest, so verdicts must say the result is optimistic.
    */
   readonly printed: boolean
+  /** Ultimate tensile strength. */
+  readonly ultimate?: Megapascals
+  /** Linear coefficient of thermal expansion near room temperature; null when not known. */
+  readonly thermalExpansion?: PerKelvin | null
+  /** Thermal conductivity near room temperature; null when not known. */
+  readonly thermalConductivity?: WattsPerMetreKelvin | null
+  /** A stress-life curve for smooth specimens, where a public source publishes one. */
+  readonly fatigue?: FatigueData
+}
+
+/** The properties every library value is cited for. */
+export type CitedProperty =
+  "E" | "nu" | "density" | "yield" | "ultimate" | "thermalExpansion" | "thermalConductivity"
+
+/**
+ * Where a value comes from. For a value the library leaves out (no yield point, or no public
+ * source yet), `source` is null and `at` says why.
+ */
+export interface Citation {
+  readonly source: MaterialSource | null
+  /** Table or figure, page, and the column the value was taken from; or why there is no value. */
+  readonly at: string
 }
 
 export interface LibraryMaterial extends MaterialProperties {
   readonly id: MaterialId
+  readonly family: MaterialFamily
+  readonly aliases: readonly string[]
+  readonly ultimate: Megapascals
+  readonly thermalExpansion: PerKelvin | null
+  readonly thermalConductivity: WattsPerMetreKelvin | null
+  /** Whether yield and ultimate are design minimums or typical values. */
+  readonly yieldBasis: StrengthBasis | null
+  readonly ultimateBasis: StrengthBasis
+  readonly citations: Readonly<Record<CitedProperty, Citation>>
+  /** The fatigue curve's citation, when the material has one. */
+  readonly fatigueCitation: Citation | null
+  /** Caveats to read before trusting the values. */
+  readonly notes: readonly string[]
+  /** One line naming the sources, for reports: "MIL-HDBK-5J (2003); NIST cryogenic material properties". */
   readonly source: string
 }
 
-interface Row {
-  readonly name: string
-  readonly E: string
-  readonly nu: number
-  readonly density: string
-  readonly yield: string
-  readonly printed: boolean
-  readonly source: string
-}
-
-const ROWS = {
-  "al-6061-t6": {
-    name: "Aluminium 6061-T6",
-    E: "68.9 GPa",
-    nu: 0.33,
-    density: "2.70 g/cm^3",
-    yield: "276 MPa",
-    printed: false,
-    source: "ASM Aerospace Specification Metals datasheet, 6061-T6 (typical, room temperature).",
-  },
-  "al-7075-t6": {
-    name: "Aluminium 7075-T6",
-    E: "71.7 GPa",
-    nu: 0.33,
-    density: "2.81 g/cm^3",
-    yield: "503 MPa",
-    printed: false,
-    source: "ASM Aerospace Specification Metals datasheet, 7075-T6 (typical, room temperature).",
-  },
-  "steel-1018": {
-    name: "Steel AISI 1018 (cold drawn)",
-    E: "205 GPa",
-    nu: 0.29,
-    density: "7.87 g/cm^3",
-    yield: "370 MPa",
-    printed: false,
-    source: "MatWeb / AZoM, AISI 1018 cold drawn (typical).",
-  },
-  "steel-a36": {
-    name: "Steel ASTM A36",
-    E: "200 GPa",
-    nu: 0.26,
-    density: "7.85 g/cm^3",
-    yield: "250 MPa",
-    printed: false,
-    source: "ASTM A36 minimum yield; modulus and density typical (MatWeb).",
-  },
-  "stainless-304": {
-    name: "Stainless steel 304 (annealed)",
-    E: "193 GPa",
-    nu: 0.29,
-    density: "8.00 g/cm^3",
-    yield: "215 MPa",
-    printed: false,
-    source: "ASM / AK Steel 304 annealed datasheet (typical).",
-  },
-  "ti-6al-4v": {
-    name: "Titanium Ti-6Al-4V (grade 5, annealed)",
-    E: "113.8 GPa",
-    nu: 0.342,
-    density: "4.43 g/cm^3",
-    yield: "880 MPa",
-    printed: false,
-    source: "ASM Aerospace Specification Metals datasheet, Ti-6Al-4V annealed (typical).",
-  },
-  abs: {
-    name: "ABS (FDM printed)",
-    E: "2.2 GPa",
-    nu: 0.35,
-    density: "1.04 g/cm^3",
-    yield: "40 MPa",
-    printed: true,
-    source:
-      "Typical FDM filament datasheets, in-plane (XY) printed specimens; strength across layers (Z) can be 50% lower.",
-  },
-  pla: {
-    name: "PLA (FDM printed)",
-    E: "3.5 GPa",
-    nu: 0.36,
-    density: "1.24 g/cm^3",
-    yield: "50 MPa",
-    printed: true,
-    source:
-      "Typical FDM filament datasheets (e.g. Prusament PLA), in-plane (XY) printed specimens; strength across layers (Z) can be 50% lower.",
-  },
-  petg: {
-    name: "PETG (FDM printed)",
-    E: "2.1 GPa",
-    nu: 0.38,
-    density: "1.27 g/cm^3",
-    yield: "45 MPa",
-    printed: true,
-    source:
-      "Typical FDM filament datasheets (e.g. Prusament PETG), in-plane (XY) printed specimens; strength across layers (Z) can be 50% lower.",
-  },
-  "nylon-pa12": {
-    name: "Nylon PA12 (SLS/MJF printed)",
-    E: "1.7 GPa",
-    nu: 0.39,
-    density: "1.01 g/cm^3",
-    yield: "48 MPa",
-    printed: true,
-    source:
-      "Typical PA12 powder-bed datasheets (e.g. HP MJF PA12, EOS PA2200), XY orientation; Z orientation is weaker.",
-  },
-} as const satisfies Record<string, Row>
-
-export type MaterialId = keyof typeof ROWS
-export const MATERIAL_IDS = Object.keys(ROWS) as readonly MaterialId[] as readonly [
+export type MaterialId = keyof typeof MATERIAL_ROWS
+export const MATERIAL_IDS = Object.keys(MATERIAL_ROWS) as readonly MaterialId[] as readonly [
   MaterialId,
   ...MaterialId[],
 ]
 
-const mustParse = <A>(r: Result.Result<A, unknown>, what: string): A =>
-  Result.getOrElse(r, () => {
-    throw new Error(`Material table entry is malformed: ${what}`)
-  })
+const ROWS: Readonly<Record<MaterialId, MaterialRow>> = MATERIAL_ROWS
 
-const build = (id: MaterialId, row: Row): LibraryMaterial => ({
-  id,
-  name: row.name,
-  E: mustParse(parseQuantity(row.E, "pressure", "positive"), `${id}.E`).value,
-  nu: row.nu,
-  density: mustParse(parseQuantity(row.density, "density", "positive"), `${id}.density`).value,
-  yield: mustParse(parseQuantity(row.yield, "pressure", "positive"), `${id}.yield`).value,
-  printed: row.printed,
-  source: row.source,
-})
+/** A malformed table entry is a programming error, caught by the library's own tests at load. */
+const parse = <D extends Dimension>(
+  id: MaterialId,
+  property: string,
+  cited: Cited,
+  dimension: D,
+): InternalUnits[D] =>
+  Result.getOrElse(parseQuantity(cited.value, dimension, "positive"), (e) => {
+    throw new Error(`Material table entry ${id}.${property} is malformed: ${e.message}`)
+  }).value
 
-/** The built-in material library, keyed by id. Values in internal units (MPa, t/mm³). */
+const cite = (c: { readonly ref: Ref } | Missing): Citation =>
+  "why" in c
+    ? { source: null, at: c.why }
+    : { source: MATERIAL_SOURCES[c.ref.source], at: c.ref.at }
+
+const parseOrNull = <D extends Dimension>(
+  id: MaterialId,
+  property: string,
+  value: Cited | Missing,
+  dimension: D,
+): InternalUnits[D] | null => ("why" in value ? null : parse(id, property, value, dimension))
+
+const fatigueFrom = (id: MaterialId, row: MaterialRow): FatigueData | undefined => {
+  const f = row.fatigue
+  if (f === undefined) return undefined
+  // Restate a fit made in another stress unit in MPa: with S_unit = S_MPa / k,
+  // log N = a − b·log((S_MPa − c·k) / k) = (a + b·log k) − b·log(S_MPa − c·k).
+  const k = parse(id, "fatigue.unit", { value: `1 ${f.unit}`, ref: f.ref }, "pressure")
+  const a = f.a + f.b * Math.log10(k)
+  const c = (f.c * k) as Megapascals
+  const curve: SNCurve =
+    f.kind === "equivalent-stress"
+      ? { kind: f.kind, a, b: f.b, c, m: f.m }
+      : { kind: f.kind, a, b: f.b, c }
+  return { curve, conditions: f.conditions }
+}
+
+const summary = (row: MaterialRow): string => {
+  const refs = [
+    row.E,
+    row.nu,
+    row.density,
+    row.yield,
+    row.ultimate,
+    row.thermalExpansion,
+    row.thermalConductivity,
+  ].flatMap((c) => ("why" in c ? [] : [c.ref.source]))
+  const shorts = [...new Set(refs)].map((s) => MATERIAL_SOURCES[s].short)
+  const basis = "basis" in row.yield ? row.yield.basis : row.ultimate.basis
+  return `${shorts.join("; ")} (${basis === "minimum" ? "minimum" : "typical"} strengths).`
+}
+
+const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
+  const fatigue = fatigueFrom(id, row)
+  return {
+    id,
+    name: row.name,
+    family: row.family,
+    aliases: row.aliases,
+    printed: row.printed,
+    E: parse(id, "E", row.E, "pressure"),
+    nu: row.nu.value,
+    density: parse(id, "density", row.density, "density"),
+    yield: parseOrNull(id, "yield", row.yield, "pressure"),
+    yieldBasis: "basis" in row.yield ? row.yield.basis : null,
+    ultimate: parse(id, "ultimate", row.ultimate, "pressure"),
+    ultimateBasis: row.ultimate.basis,
+    thermalExpansion: parseOrNull(id, "thermalExpansion", row.thermalExpansion, "thermalExpansion"),
+    thermalConductivity: parseOrNull(
+      id,
+      "thermalConductivity",
+      row.thermalConductivity,
+      "thermalConductivity",
+    ),
+    ...(fatigue === undefined ? {} : { fatigue }),
+    citations: {
+      E: cite(row.E),
+      nu: cite(row.nu),
+      density: cite(row.density),
+      yield: cite(row.yield),
+      ultimate: cite(row.ultimate),
+      thermalExpansion: cite(row.thermalExpansion),
+      thermalConductivity: cite(row.thermalConductivity),
+    },
+    fatigueCitation: row.fatigue === undefined ? null : cite(row.fatigue),
+    notes: row.notes,
+    source: summary(row),
+  }
+}
+
+/** The built-in material library, keyed by id. Values in internal units (MPa, t/mm³, 1/K, W/(m·K)). */
 export const materialLibrary: Readonly<Record<MaterialId, LibraryMaterial>> = Object.fromEntries(
   MATERIAL_IDS.map((id) => [id, build(id, ROWS[id])]),
 ) as Record<MaterialId, LibraryMaterial>
 
-export const isMaterialId = (s: string): s is MaterialId => s in ROWS
+export const isMaterialId = (s: string): s is MaterialId => Object.hasOwn(MATERIAL_ROWS, s)
+
+/** Lower case, with hyphens, dots and other punctuation treated as spaces: "Ti-6Al-4V" → "ti 6al 4v". */
+const words = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+
+/** Words a family is searched by, beyond its name: spellings and common shorthand. */
+const FAMILY_WORDS: Readonly<Record<MaterialFamily, string>> = {
+  Aluminium: "aluminum al alloy metal",
+  Steel: "carbon alloy metal",
+  "Stainless steel": "inox ss metal",
+  Titanium: "ti alloy metal",
+  "Cast iron": "casting metal",
+  "Copper alloy": "copper cu metal",
+  "Printed plastic": "plastic polymer 3d print additive",
+}
+
+const haystacks: Readonly<Record<MaterialId, string>> = Object.fromEntries(
+  MATERIAL_IDS.map((id) => {
+    const m = materialLibrary[id]
+    const text = [id, m.name, m.family, FAMILY_WORDS[m.family], ...m.aliases].map(words).join(" ")
+    // Also index each designation with its punctuation removed, so "ti64" finds "Ti64" and
+    // "6061t6" finds "6061-T6".
+    const joined = [m.name, ...m.aliases].map((a) => a.toLowerCase().replace(/[^a-z0-9]/g, ""))
+    return [id, ` ${text} ${joined.join(" ")} `]
+  }),
+) as Record<MaterialId, string>
+
+/**
+ * Library materials matching a free-text query, in library order. Every word of the query must
+ * start a word of the material's id, name, family or aliases: "6061", "al 7075", "stainless 316",
+ * "nylon", "17-4". An empty query returns the whole library.
+ */
+export const searchMaterials = (query: string): readonly LibraryMaterial[] => {
+  const terms = words(query)
+    .split(" ")
+    .filter((t) => t !== "")
+  return MATERIAL_IDS.filter((id) => terms.every((t) => haystacks[id].includes(` ${t}`))).map(
+    (id) => materialLibrary[id],
+  )
+}

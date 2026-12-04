@@ -2,18 +2,30 @@ import { timingSafeEqual } from "node:crypto"
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import type { Duplex } from "node:stream"
-import { HistoryEntrySchema, type SessionEvent, isRecord } from "@loadpath/contracts"
-import { Schema } from "effect"
+import {
+  RPC_ERROR,
+  RPC_METHODS,
+  type RpcId,
+  type RpcMethod,
+  type RpcParams,
+  RpcRequestSchema,
+  type RpcResult,
+  type SessionEvent,
+  SessionEventSchema,
+  encodeRpcEvent,
+  isRpcMethod,
+} from "@loadpath/contracts"
+import { Result, Schema } from "effect"
 import { type WebSocket, WebSocketServer } from "ws"
 import type { Session, SessionClient } from "./session.ts"
 
 /*
  * Process mode: the session over WebSocket JSON-RPC 2.0 plus HTTP blob downloads, on loopback
- * only. Requests whose Host or Origin is not loopback are refused (DNS-rebinding defence), and an
- * optional bearer token gates everything.
+ * only. Requests whose Host or Origin is not loopback are refused (DNS-rebinding defence), and a
+ * bearer token, made per launch by the host, gates everything.
  *
- *   WS  /            methods: execute {command, author} → CommandResult, snapshot → StudySnapshot,
- *                    subscribe → {subscribed: true}, then notifications {method: "event", params}
+ *   WS  /            the methods of RPC_METHODS (@loadpath/contracts), with notifications
+ *                    {method: "event", params} after subscribe
  *   GET /blob/:id       raw bytes (application/octet-stream)
  *   GET /blob/:id/meta  {id, dtype, length, itemSize, bytes, contentType}
  *   GET /health         {ok: true}
@@ -29,8 +41,11 @@ export interface ServerOptions {
   readonly port: number
   /** Loopback only: "127.0.0.1" (default), "::1" or "localhost". */
   readonly host?: string
-  /** When set, every request needs `Authorization: Bearer <token>` or `?token=<token>`. */
-  readonly token?: string
+  /**
+   * Every request needs `Authorization: Bearer <token>` or `?token=<token>`. Hosts make one per
+   * launch (`newToken`); there is no token-less server.
+   */
+  readonly token: string
   /** Extra browser origins to accept besides http(s)://localhost|127.0.0.1|[::1]:*. */
   readonly allowedOrigins?: readonly string[]
   /** Called with the number of open WebSocket connections whenever it changes. */
@@ -89,15 +104,17 @@ const loopbackGate = (req: IncomingMessage, options: ServerOptions): Gate => {
   return { ok: true }
 }
 
-/** The bearer token, when the server has one: as a header or a ?token= query parameter. */
+const TOKEN_REFUSED =
+  "Missing or wrong token. This Loadpath server needs the token it was started with, as `Authorization: Bearer <token>` or `?token=<token>`. `loadpath mcp` reads it from the agent-token-<port> file that `loadpath serve` and the desktop app write (readable only by you)."
+
+/** The bearer token: as a header or a ?token= query parameter. */
 const tokenGate = (req: IncomingMessage, options: ServerOptions): Gate => {
-  if (options.token === undefined) return { ok: true }
   const auth = req.headers.authorization
   const bearer = auth?.startsWith("Bearer ") === true ? auth.slice("Bearer ".length) : null
   const query = new URL(req.url ?? "/", "http://localhost").searchParams.get("token")
   return tokenMatches(options.token, bearer) || tokenMatches(options.token, query)
     ? { ok: true }
-    : { ok: false, status: 401, reason: "Missing or wrong token." }
+    : { ok: false, status: 401, reason: TOKEN_REFUSED }
 }
 
 /** Everything but a preflight passes both gates. */
@@ -146,117 +163,156 @@ const preflight = (req: IncomingMessage, res: ServerResponse, options: ServerOpt
   res.end()
 }
 
-const encodeHistoryEntry = Schema.encodeSync(HistoryEntrySchema)
-
-/** The JSON form of an event (history entries carry decoded commands in process). */
+/** The JSON form of an event, as the `event` notification carries it. */
 export const encodeEvent = (event: SessionEvent): unknown =>
-  event.type === "command.applied"
-    ? { type: event.type, entry: encodeHistoryEntry(event.entry) }
-    : event
+  Schema.encodeSync(SessionEventSchema)(event)
 
 // ---------------------------------------------------------------------------------------------
-// JSON-RPC 2.0
+// JSON-RPC 2.0, one handler per entry of RPC_METHODS
 
-type Id = string | number | null
+interface Connection {
+  readonly session: Session
+  readonly client: SessionClient
+  readonly subscribe: () => void
+  readonly unsubscribe: () => void
+}
 
-const rpcError = (id: Id, code: number, message: string, data?: unknown) => ({
+type Handlers = {
+  readonly [M in RpcMethod]: (params: RpcParams<M>, c: Connection) => Promise<RpcResult<M>>
+}
+
+const HANDLERS: Handlers = {
+  execute: async ({ command, author }, c) => c.client.execute(command, author),
+  snapshot: async (_, c) => c.session.snapshot(),
+  subscribe: async (_, c) => {
+    c.subscribe()
+    return { subscribed: true }
+  },
+  unsubscribe: async (_, c) => {
+    c.unsubscribe()
+    return { subscribed: false }
+  },
+  select: async (selection, c) => c.client.select(selection),
+  viewer: async (report, c) => {
+    c.client.viewer(report)
+    return { viewing: true }
+  },
+  selection: async (_, c) => c.session.selection(),
+  recovery: async (_, c) => c.session.recovery.offer(),
+  recoveryRestore: async (_, c) => c.session.recovery.restore(),
+  recoveryDiscard: async (_, c) => {
+    await c.session.recovery.discard("offered")
+    return { discarded: true }
+  },
+}
+
+const rpcError = (id: RpcId, code: number, message: string) => ({
   jsonrpc: "2.0" as const,
   id,
-  error: data === undefined ? { code, message } : { code, message, data },
+  error: { code, message },
 })
 
-const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: "2.0" as const, id, result })
+const issueText = (error: Schema.SchemaError): string => error.message
 
-const handleRequest = async (
-  message: unknown,
-  session: Session,
-  client: SessionClient,
-  subscribe: () => void,
-  unsubscribe: () => void,
-): Promise<unknown> => {
-  if (!isRecord(message) || message["jsonrpc"] !== "2.0" || typeof message["method"] !== "string") {
+/** One method call: params decoded and the result encoded with the method's schemas. */
+const call = async <M extends RpcMethod>(
+  method: M,
+  rawParams: unknown,
+  c: Connection,
+): Promise<Result.Result<unknown, { readonly code: number; readonly message: string }>> => {
+  const entry = RPC_METHODS[method]
+  const params = Schema.decodeUnknownResult(entry.params as Schema.Codec<RpcParams<M>, unknown>)(
+    rawParams,
+  )
+  if (Result.isFailure(params)) {
+    return Result.fail({
+      code: RPC_ERROR.invalidParams,
+      message: `Invalid params for ${method}: ${issueText(params.failure)}`,
+    })
+  }
+  const handler: (p: RpcParams<M>, c: Connection) => Promise<RpcResult<M>> = HANDLERS[method]
+  const result = await handler(params.success, c)
+  return Result.succeed(
+    Schema.encodeSync(entry.result as Schema.Codec<RpcResult<M>, unknown>)(result),
+  )
+}
+
+const handleRequest = async (message: unknown, c: Connection): Promise<unknown> => {
+  const request = Schema.decodeUnknownResult(RpcRequestSchema)(message)
+  if (Result.isFailure(request)) {
     return rpcError(
       null,
-      -32600,
+      RPC_ERROR.invalidRequest,
       'Invalid request: expected {jsonrpc: "2.0", method, params?, id?}.',
     )
   }
-  const rawId = message["id"]
-  const id: Id = typeof rawId === "string" || typeof rawId === "number" ? rawId : null
-  const isNotification = !("id" in message)
-  const params = message["params"]
-  const reply = (r: unknown) => (isNotification ? undefined : r)
-  switch (message["method"]) {
-    case "execute": {
-      if (!isRecord(params) || !("command" in params)) {
-        return reply(rpcError(id, -32602, "execute needs params {command, author}."))
-      }
-      const result = await client.execute(params["command"], params["author"])
-      return reply(
-        rpcResult(id, result.ok ? { ...result, events: result.events.map(encodeEvent) } : result),
-      )
-    }
-    case "snapshot":
-      return reply(rpcResult(id, session.snapshot()))
-    case "subscribe":
-      subscribe()
-      return reply(rpcResult(id, { subscribed: true }))
-    case "unsubscribe":
-      unsubscribe()
-      return reply(rpcResult(id, { subscribed: false }))
-    default:
-      return reply(
-        rpcError(
-          id,
-          -32601,
-          `Unknown method "${String(message["method"])}". Methods: execute, snapshot, subscribe, unsubscribe.`,
-        ),
-      )
+  const { method, params } = request.success
+  const id = request.success.id ?? null
+  // A notification (no id) gets no reply.
+  const reply = (r: unknown) => (request.success.id === undefined ? undefined : r)
+  if (!isRpcMethod(method)) {
+    return reply(
+      rpcError(
+        id,
+        RPC_ERROR.methodNotFound,
+        `Unknown method "${method}". Methods: ${Object.keys(RPC_METHODS).join(", ")}.`,
+      ),
+    )
   }
+  const result = await call(method, params, c)
+  return reply(
+    Result.isSuccess(result)
+      ? { jsonrpc: "2.0", id, result: result.success }
+      : rpcError(id, result.failure.code, result.failure.message),
+  )
 }
 
 const attachRpc = (socket: WebSocket, session: Session, onClose: () => void) => {
   const client = session.connect()
   let stop: (() => void) | null = null
-  const subscribe = () => {
-    stop ??= session.subscribe((event) => {
-      if (socket.readyState === socket.OPEN) {
-        socket.send(JSON.stringify({ jsonrpc: "2.0", method: "event", params: encodeEvent(event) }))
-      }
-    })
-  }
-  const unsubscribe = () => {
-    stop?.()
-    stop = null
+  const connection: Connection = {
+    session,
+    client,
+    subscribe: () => {
+      stop ??= session.subscribe((event) => {
+        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(encodeRpcEvent(event)))
+      })
+    },
+    unsubscribe: () => {
+      stop?.()
+      stop = null
+    },
   }
   socket.on("message", (data) => {
     let parsed: unknown
     try {
       parsed = JSON.parse(String(data))
     } catch {
-      socket.send(JSON.stringify(rpcError(null, -32700, "Parse error: the message is not JSON.")))
+      socket.send(
+        JSON.stringify(rpcError(null, RPC_ERROR.parse, "Parse error: the message is not JSON.")),
+      )
       return
     }
     const work = Array.isArray(parsed)
-      ? Promise.all(
-          parsed.map((m: unknown) => handleRequest(m, session, client, subscribe, unsubscribe)),
-        ).then((rs) => {
+      ? Promise.all(parsed.map((m: unknown) => handleRequest(m, connection))).then((rs) => {
           const replies = rs.filter((r) => r !== undefined)
           return replies.length === 0 ? undefined : replies
         })
-      : handleRequest(parsed, session, client, subscribe, unsubscribe)
+      : handleRequest(parsed, connection)
     work.then(
       (reply) => {
         if (reply !== undefined && socket.readyState === socket.OPEN)
           socket.send(JSON.stringify(reply))
       },
       (error: unknown) => {
-        socket.send(JSON.stringify(rpcError(null, -32603, `Internal error: ${String(error)}`)))
+        socket.send(
+          JSON.stringify(rpcError(null, RPC_ERROR.internal, `Internal error: ${String(error)}`)),
+        )
       },
     )
   })
   socket.on("close", () => {
-    unsubscribe()
+    connection.unsubscribe()
     client.close()
     onClose()
   })
@@ -271,6 +327,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
       `Refusing to listen on ${host}: Loadpath serves loopback only (127.0.0.1, ::1, localhost).`,
     )
   }
+  if (options.token === "") throw new Error("A Loadpath server needs a non-empty token.")
   const { session } = options
 
   const http = createServer((req, res) => {
@@ -340,8 +397,9 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
   http.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const allowed = gate(req, options)
     if (!allowed.ok) {
+      const status = allowed.status === 401 ? "401 Unauthorized" : `${allowed.status} Forbidden`
       socket.write(
-        `HTTP/1.1 ${allowed.status} Forbidden\r\nConnection: close\r\n\r\n${allowed.reason}`,
+        `HTTP/1.1 ${status}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${allowed.reason}`,
       )
       socket.destroy()
       return

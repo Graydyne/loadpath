@@ -16,6 +16,18 @@ export type RuleId =
   | "contrast-aa"
   | "never-truncated"
   | "no-command-ids"
+  | "page-scrolls"
+  | "tree-row-one-line"
+  | "no-nested-boxes"
+  | "no-dim-after-label"
+  | "no-e-notation"
+  | "thousands-grouped"
+  | "no-raw-uri"
+  | "overlays-apart"
+  | "no-edge-accent"
+  | "no-sparkles"
+  | "stable-slot"
+  | "planted-missed"
 
 export interface Violation {
   readonly rule: RuleId
@@ -37,7 +49,22 @@ const RULE_TEXT: Record<RuleId, string> = {
   "contrast-aa": `${DESIGN} Visual language, "Every text token pair is held to WCAG AA"`,
   "no-command-ids": `${DESIGN} Copy, "plain, short, specific": a command id like support.add shown to a person`,
   "never-truncated": `${DESIGN} Outside references, "the solver run shows its real stage": text marked data-never-truncate is cut off`,
+  "page-scrolls": `A page taller than the window must scroll (the full-bleed workspace clips itself, never the body)`,
+  "tree-row-one-line": `${DESIGN} Visual language, "Compact rows (28px)": a tree row is one line`,
+  "no-nested-boxes": `${DESIGN} Outside references, "Spacing over boxes ... no nested panels": a bordered box inside a bordered box`,
+  "no-dim-after-label": `${DESIGN} Hard rules, "no subtext": grey description after a label; say it inline or drop it`,
+  "no-e-notation": `${DESIGN} Copy, "plain, short, specific": a number in exponent form ("1.25e6")`,
+  "thousands-grouped": `${DESIGN} Visual language, "instrument-panel precision": a number of four or more digits without its thousands grouped`,
+  "no-raw-uri": `${DESIGN} Copy, "plain, short, specific": a part named by its raw URI or query string`,
+  "overlays-apart": `${DESIGN} Information density, "Panels float over it": two floating layers overlap`,
+  "no-sparkles": `${DESIGN} Agents, "one quiet agent marker": a sparkle icon; an agent is marked by the agent dot (common/AgentMark), never sparkles`,
+  "no-edge-accent": `${DESIGN} Hard rules, "One colour accent per card at most, and only for fail": a coloured stripe on a panel's edge; a panel is a plain surface`,
+  "stable-slot": `A control keeps its place in every state of its slot (data-stable-slot): a part (data-stable-part) moved or resized between states, so it jumps under the pointer`,
+  "planted-missed": `A planted fixture (data-planted) must break its rule; the rule did not fire, so the check is broken`,
 }
+
+/** Every rule, so a test can ask that each one has a planted fixture that breaks it. */
+export const RULE_IDS = Object.keys(RULE_TEXT) as readonly RuleId[]
 
 // ---------------------------------------------------------------------------------------------
 // Pure helpers
@@ -64,7 +91,64 @@ export function isPropertySheet(rows: readonly (readonly string[])[]): boolean {
   )
 }
 
+/** A number written in exponent form ("1.25e6", "3.12e−5"), or null. */
+export function eNotationIn(text: string): string | null {
+  return /(?<![\w.])\d+(?:\.\d+)?e[−-]?\d+\b/.exec(text)?.[0] ?? null
+}
+
+const UNIT_WORDS = "mm|cm|m|N|kN|MPa|GPa|kPa|Pa|psi|ksi|in|lbf|kg|g|s|ms|elements|nodes|faces|items"
+/**
+ * A quantity of four or more digits printed without grouping ("1500 mm"), or any bare run of five
+ * or more digits ("26001"); years in dates and ids with letters around them are not quantities.
+ */
+export function ungroupedIn(text: string): string | null {
+  const quantity = new RegExp(`(?<![\\w.,:#/-])\\d{4,}(?:\\.\\d+)?(?=\\s?(?:${UNIT_WORDS})\\b)`)
+  const bare = /(?<![\w.,:#/-])\d{5,}(?![\w.,:/-])/
+  return quantity.exec(text)?.[0] ?? bare.exec(text)?.[0] ?? null
+}
+
+/** A part named by what the agent sent rather than a name: a URI scheme or a query string. */
+export function rawUriIn(text: string): string | null {
+  return /\b[a-z][a-z0-9+.-]*:\/\/\S+|[\w.-]+\?[\w-]+=[^\s]*/i.exec(text)?.[0] ?? null
+}
+
 export type Rgba = readonly [number, number, number, number]
+
+export type Side = "top" | "right" | "bottom" | "left"
+const OPPOSITE: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" }
+const SIDES: readonly Side[] = ["top", "right", "bottom", "left"]
+/** Colourful enough to read as an accent, not a grey hairline. */
+const accentColour = (c: Rgba | null): boolean =>
+  c !== null && c[3] > 0.3 && (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2])) / 255 > 0.2
+
+/**
+ * The side of a box whose border is a coloured accent stripe: a chromatic border on one side that
+ * the opposite side does not repeat (a uniform coloured ring is a focus or selection state).
+ */
+export function edgeAccentIn(
+  widths: Readonly<Record<Side, number>>,
+  colours: Readonly<Record<Side, Rgba | null>>,
+): Side | null {
+  for (const side of SIDES) {
+    if (widths[side] < 1 || !accentColour(colours[side])) continue
+    const o = OPPOSITE[side]
+    if (widths[o] !== widths[side] || !accentColour(colours[o])) return side
+  }
+  return null
+}
+
+/** An inset box-shadow drawn as a coloured stripe on one edge ("inset 3px 0 0 orange"). */
+export function insetAccentIn(boxShadow: string): boolean {
+  for (const layer of boxShadow.split(/,(?![^(]*\))/)) {
+    if (!/\binset\b/.test(layer)) continue
+    const colour = parseColor(/(rgba?\([^)]*\)|color\([^)]*\))/.exec(layer)?.[1] ?? "")
+    const [x = 0, y = 0] = [
+      ...layer.replace(/(rgba?|color)\([^)]*\)/g, "").matchAll(/(-?[\d.]+)px/g),
+    ].map((m) => Number(m[1]))
+    if ((x !== 0 || y !== 0) && accentColour(colour)) return true
+  }
+  return false
+}
 
 /** Parse a computed CSS colour: rgb()/rgba(), or color(srgb …) as Chrome reports some. */
 export function parseColor(css: string): Rgba | null {
@@ -268,13 +352,16 @@ export function declaredTokens(el: Element): string[] {
 
 /** Run every rule over `root` (an entry in the gallery, or any rendered subtree). */
 export function checkDesignRules(root: Element): Violation[] {
-  const out: Violation[] = []
+  const found: { readonly el: Element; readonly v: Violation }[] = []
   const add = (rule: RuleId, el: Element, text: string, detail = "") =>
-    out.push({
-      rule,
-      message: `${RULE_TEXT[rule]}${detail ? ` (${detail})` : ""}.`,
-      where: where(el),
-      text,
+    found.push({
+      el,
+      v: {
+        rule,
+        message: `${RULE_TEXT[rule]}${detail ? ` (${detail})` : ""}.`,
+        where: where(el),
+        text,
+      },
     })
   const isMuted = mutedTest()
   const status = readTokens(STATUS_TOKENS)
@@ -455,6 +542,36 @@ export function checkDesignRules(root: Element): Violation[] {
     }
   }
 
+  // Sparkles are the stock "AI" look; the agent is the dot (common/AgentMark).
+  for (const svg of root.querySelectorAll("svg.lucide-sparkle, svg.lucide-sparkles"))
+    if (visible(svg))
+      add("no-sparkles", svg, svg.closest("[aria-label]")?.getAttribute("aria-label") ?? "")
+
+  // A panel is a plain surface: no coloured stripe on an edge, whether a border, an inset shadow
+  // or a thin coloured element laid along it (audit #8: an orange stripe down the verdict card).
+  for (const card of root.querySelectorAll(CARD)) {
+    if (!visible(card)) continue
+    const rc = card.getBoundingClientRect()
+    for (const el of [card, ...card.querySelectorAll("*")]) {
+      if (!visible(el) || el.closest("svg, canvas, [data-slot=progress]")) continue
+      const s = getComputedStyle(el)
+      const px = (side: Side) => parseFloat(s.getPropertyValue(`border-${side}-width`)) || 0
+      const col = (side: Side) => parseColor(s.getPropertyValue(`border-${side}-color`))
+      const side = edgeAccentIn(
+        { top: px("top"), right: px("right"), bottom: px("bottom"), left: px("left") },
+        { top: col("top"), right: col("right"), bottom: col("bottom"), left: col("left") },
+      )
+      const r = el.getBoundingClientRect()
+      const stripe =
+        el !== card &&
+        accentColour(parseColor(s.backgroundColor)) &&
+        ((r.width <= 4 && r.height >= 16 && (r.left - rc.left <= 6 || rc.right - r.right <= 6)) ||
+          (r.height <= 4 && r.width >= 16 && (r.top - rc.top <= 6 || rc.bottom - r.bottom <= 6)))
+      if (side !== null || insetAccentIn(s.boxShadow) || stripe)
+        add("no-edge-accent", el, el.textContent?.trim().slice(0, 40) ?? "", side ?? "stripe")
+    }
+  }
+
   // Words that must be read whole (the running stage) are never ellipsized or clipped.
   for (const el of root.querySelectorAll("[data-never-truncate]")) {
     const r = el.getBoundingClientRect()
@@ -467,5 +584,207 @@ export function checkDesignRules(root: Element): Violation[] {
     if (clipped) add("never-truncated", el, el.textContent?.trim() ?? "")
   }
 
-  return out
+  checkLayoutRules(root, all, texts, isMuted, add)
+  return planted(root, found, add)
+}
+
+type Add = (rule: RuleId, el: Element, text: string, detail?: string) => void
+const related = (a: Element, b: Element) => a === b || a.contains(b) || b.contains(a)
+
+/**
+ * Planted fixtures (`data-planted="<rule>"`, gallery/areas/rules.tsx) must break their rule: the
+ * expected violation is dropped, and a fixture its rule missed is reported. Other rules still apply
+ * inside a fixture, so a fixture breaks exactly one rule.
+ */
+function planted(
+  root: Element,
+  found: readonly { readonly el: Element; readonly v: Violation }[],
+  add: Add,
+): Violation[] {
+  const plants = [...root.querySelectorAll("[data-planted]")]
+  const expected = (f: { el: Element; v: Violation }) =>
+    plants.some((p) => p.getAttribute("data-planted") === f.v.rule && related(p, f.el))
+  const before = found.length
+  for (const p of plants) {
+    const rule = p.getAttribute("data-planted")
+    if (!found.some((f) => f.v.rule === rule && related(p, f.el)))
+      add("planted-missed", p, rule ?? "", `${rule} did not fire`)
+  }
+  return [...found.slice(0, before).filter((f) => !expected(f)), ...found.slice(before)].map(
+    (f) => f.v,
+  )
+}
+
+/** Same-line test for two boxes: their vertical centres within 4px. */
+const sameLine = (a: DOMRect, b: DOMRect) =>
+  Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) <= 4
+
+/** Line boxes a text element's own text breaks into. */
+function lineCount(el: Element): number {
+  const tops = new Set<number>()
+  for (const node of el.childNodes) {
+    if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top))
+  }
+  return tops.size
+}
+
+/** A box: an element with a visible border or 1px ring on every side, big enough to hold content. */
+function isBox(el: Element): boolean {
+  if (el.matches(`${INTERACTIVE}, [data-slot^=input], [data-slot^=combobox], [data-slot=kbd]`))
+    return false
+  const r = el.getBoundingClientRect()
+  if (r.width < 40 || r.height < 40) return false
+  const s = getComputedStyle(el)
+  const border = (["top", "right", "bottom", "left"] as const).every(
+    (side) =>
+      parseFloat(s.getPropertyValue(`border-${side}-width`)) >= 1 &&
+      (parseColor(s.getPropertyValue(`border-${side}-color`))?.[3] ?? 0) > 0.05,
+  )
+  const ring = /(?:^|,)\s*(?:rgba?\([^)]*\)|color\([^)]*\))\s+0px 0px 0px [0-9.]+px/.test(
+    s.boxShadow,
+  )
+  return border || ring
+}
+
+/** Text a person never reads as a quantity or a name: code, keys, inputs. */
+const verbatim = (el: Element) => el.closest("code, pre, kbd, [data-slot=kbd], input, textarea")
+
+/** The layout and copy rules over the walk's visible elements and texts. */
+function checkLayoutRules(
+  root: Element,
+  all: readonly Element[],
+  texts: readonly Element[],
+  isMuted: (c: Rgba) => boolean,
+  add: Add,
+) {
+  // Numbers and names in the words people read.
+  for (const el of texts) {
+    if (verbatim(el)) continue
+    const text = ownText(el)
+    const e = eNotationIn(text)
+    if (e !== null) add("no-e-notation", el, text, e)
+    const ungrouped = ungroupedIn(text)
+    if (ungrouped !== null) add("thousands-grouped", el, text, ungrouped)
+    const uri = rawUriIn(text)
+    if (uri !== null) add("no-raw-uri", el, text, uri)
+  }
+
+  // The page scrolls when it is taller than the window; only the workspace clips itself.
+  const page = document.scrollingElement ?? document.documentElement
+  const clips = [document.documentElement, document.body].some((e) =>
+    ["hidden", "clip"].includes(getComputedStyle(e).overflowY),
+  )
+  if (root.contains(document.body) || root === document.body)
+    if (clips && page.scrollHeight > window.innerHeight + 1)
+      add(
+        "page-scrolls",
+        document.body,
+        "",
+        `${page.scrollHeight}px in a ${window.innerHeight}px window`,
+      )
+
+  // A tree row is one 28px line: nothing in it wraps and the row never grows.
+  for (const row of root.querySelectorAll("[role=treeitem]")) {
+    if (!visible(row)) continue
+    const h = row.getBoundingClientRect().height
+    const wraps = [row, ...row.querySelectorAll("*")].some(
+      (el) => !el.closest("[role=group]") && lineCount(el) > 1,
+    )
+    if (h > 29 || wraps)
+      add(
+        "tree-row-one-line",
+        row,
+        ownText(row) || (row.textContent ?? "").trim().slice(0, 40),
+        `${Math.round(h)}px`,
+      )
+  }
+
+  // Spacing over boxes: a bordered box inside a bordered box or a panel.
+  for (const el of all) {
+    if (!isBox(el) || el.matches(CARD)) continue
+    const outer = el.parentElement?.closest(CARD)
+    let box: Element | null = el.parentElement
+    while (box && box !== outer && !isBox(box)) box = box.parentElement
+    if (box && (isBox(box) || box.matches(CARD)) && box !== root)
+      add("no-nested-boxes", el, (el.textContent ?? "").trim().slice(0, 40))
+  }
+
+  // No grey description after a label, beside it or under it, outside tables.
+  for (const b of texts) {
+    if (b.closest("table, [role=table], [role=tooltip]")) continue
+    const tb = ownText(b)
+    const cb = parseColor(getComputedStyle(b).color)
+    if (!cb || !isMuted(cb) || isValue(tb) || tb.split(" ").length < 3) continue
+    const rb = b.getBoundingClientRect()
+    for (const a of texts) {
+      if (related(a, b) || a.closest("table")) continue
+      const ca = parseColor(getComputedStyle(a).color)
+      if (!ca || isMuted(ca) || !isLabel(ownText(a))) continue
+      const ra = a.getBoundingClientRect()
+      const beside = sameLine(ra, rb) && rb.left >= ra.right - 1 && rb.left - ra.right <= 12
+      const under =
+        Math.abs(ra.left - rb.left) <= 2 && rb.top - ra.bottom >= -1 && rb.top - ra.bottom <= 6
+      if (beside || under) {
+        add("no-dim-after-label", b, `${ownText(a)} / ${tb}`)
+        break
+      }
+    }
+  }
+
+  // Floating layers never cover each other.
+  const layers = [...root.querySelectorAll(".dock, .float")].filter(
+    (el) =>
+      visible(el) &&
+      !el.parentElement?.closest(
+        ".dock, .float, [role=dialog], [role=menu], [data-slot$=-content]",
+      ),
+  )
+  for (let i = 0; i < layers.length; i++)
+    for (let j = i + 1; j < layers.length; j++) {
+      const [a, b] = [layers[i], layers[j]] as [Element, Element]
+      const ra = a.getBoundingClientRect()
+      const rb = b.getBoundingClientRect()
+      const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left)
+      const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top)
+      if (w > 1 && h > 1)
+        add("overlays-apart", b, where(a), `${Math.round(w)}×${Math.round(h)}px overlap`)
+    }
+
+  // Stable slots: every state of one control lays its parts out the same way.
+  const slots = new Map<string, Element[]>()
+  for (const el of root.querySelectorAll("[data-stable-slot]")) {
+    const name = el.getAttribute("data-stable-slot") ?? ""
+    slots.set(name, [...(slots.get(name) ?? []), el])
+  }
+  for (const [name, list] of slots) {
+    const widths = new Set(list.map((s) => Math.round(s.getBoundingClientRect().width)))
+    if (widths.size > 1)
+      add("stable-slot", list[0] as Element, name, `slot widths ${[...widths].join(", ")}px`)
+    const parts = new Map<string, { el: Element; box: string }[]>()
+    for (const slot of list) {
+      const rs = slot.getBoundingClientRect()
+      for (const part of slot.querySelectorAll("[data-stable-part]")) {
+        if (!visible(part)) continue
+        const key = part.getAttribute("data-stable-part") ?? ""
+        const r = part.getBoundingClientRect()
+        const box = [r.left - rs.left, r.top - rs.top, r.width, r.height]
+          .map((n) => Math.round(n))
+          .join(",")
+        parts.set(key, [...(parts.get(key) ?? []), { el: part, box }])
+      }
+    }
+    for (const [key, seen] of parts) {
+      const boxes = new Set(seen.map((p) => p.box))
+      if (boxes.size > 1)
+        add(
+          "stable-slot",
+          (seen[0] as { el: Element }).el,
+          `${name} ${key}`,
+          `x,y,w,h ${[...boxes].join(" | ")}`,
+        )
+    }
+  }
 }

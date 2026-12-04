@@ -2,21 +2,14 @@ import { useState } from "react"
 import type { SupportKind } from "@loadpath/contracts"
 import { faceFits } from "@loadpath/study"
 import { tokenFaces, tokensToSelector } from "../../lib/selection"
-import { SUPPORT_TITLE, faceInfoMap, supportsOf } from "../../lib/study-view"
+import { SUPPORT_KIND_UI, SUPPORT_UI } from "../../lib/item-kinds"
+import { faceInfoMap, supportsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { exec } from "../../state/session-store"
+import type { Target } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
-import { SUPPORT_ICON } from "../icons"
 import { SelectionBox } from "@/components/common/SelectionBox"
-import { FieldError } from "@/components/ui/field"
-import { RadioGroup } from "@/components/ui/radio-group"
-import { ChoiceCard, PropertiesPanel, Section, TextField } from "./PropertiesPanel"
-
-const KINDS: readonly { kind: SupportKind; detail: string }[] = [
-  { kind: "fixed", detail: "No movement at all. Use for bolted or welded faces." },
-  { kind: "sliding", detail: "Slides in its plane, can't move through it." },
-  { kind: "pinned", detail: "Turns about a hole's axis, nothing else." },
-]
+import { KindList, PropertiesPanel, TextField } from "./PropertiesPanel"
 
 /** What the faces must be, for a pick that fails the study's fit rule (study `faceFits`). */
 const MISFIT: Readonly<Record<Exclude<SupportKind, "fixed">, string>> = {
@@ -26,18 +19,17 @@ const MISFIT: Readonly<Record<Exclude<SupportKind, "fixed">, string>> = {
 
 export function FixturePanel({
   snap,
-  itemId,
-  preset,
+  target: opened,
 }: {
   snap: StudySnapshot
-  itemId?: string | undefined
-  preset?: SupportKind | undefined
+  target: Target<SupportKind>
 }) {
-  const item = itemId ? supportsOf(snap).find((s) => s.id === itemId) : undefined
-  const [kind, setKind] = useState<SupportKind>(item?.command.kind ?? preset ?? "fixed")
+  const item = supportsOf(snap).find((s) => s.id === opened.edit)
+  // An item deleted while its editor was open edits as a new one of the same kind.
+  const [kind, setKind] = useState<SupportKind>(item?.command.kind ?? opened.new ?? "fixed")
   const [name, setName] = useState(item?.name ?? "")
   const pick = useUi((s) => s.pick)
-  const setUi = useUi((s) => s.set)
+  const setPick = useUi((s) => s.setPick)
   const close = useUi((s) => s.closeEditor)
   const target = tokensToSelector(pick)
   const faces = faceInfoMap(snap)
@@ -66,41 +58,31 @@ export function FixturePanel({
 
   return (
     <PropertiesPanel
-      icon={SUPPORT_ICON[kind]}
+      icon={SUPPORT_UI[kind].icon}
       tone="fixture"
-      title={item ? `Edit ${item.label}` : SUPPORT_TITLE[kind]}
-      subtitle={KINDS.find((k) => k.kind === kind)?.detail}
+      title={item ? `Edit ${item.label}` : SUPPORT_UI[kind].title}
+      about={SUPPORT_UI[kind].tooltip}
       okDisabled={!target}
       okReason="Pick at least one face."
       onOk={ok}
       onCancel={close}
     >
-      <Section title="Type">
-        <RadioGroup
-          aria-label="Fixture type"
-          value={kind}
-          onValueChange={(v) => setKind(v as SupportKind)}
-          className="gap-1.5"
-        >
-          {KINDS.map((k) => (
-            <ChoiceCard
-              key={k.kind}
-              value={k.kind}
-              icon={SUPPORT_ICON[k.kind]}
-              title={SUPPORT_TITLE[k.kind]}
-            />
-          ))}
-        </RadioGroup>
-      </Section>
+      <KindList
+        label="Fixture type"
+        kinds={SUPPORT_KIND_UI}
+        value={kind}
+        onChange={setKind}
+        tone="fixture"
+      />
       <SelectionBox
-        label="Faces to hold"
+        label="Faces"
         tone="fixture"
         tokens={pick}
-        onChange={(t) => setUi({ pick: t })}
+        onChange={setPick}
         snapshot={snap}
         placeholder="Click faces, or type hole1, holes.mount…"
+        error={misfit}
       />
-      {misfit === null ? null : <FieldError className="-mt-3 text-xs">{misfit}</FieldError>}
       <TextField
         label="Name"
         value={name}

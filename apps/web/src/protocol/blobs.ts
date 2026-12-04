@@ -1,4 +1,4 @@
-import type { BlobDType } from "@loadpath/server"
+import type { BlobDType } from "@loadpath/session-core"
 import { Schema } from "effect"
 
 /*

@@ -1,5 +1,4 @@
 import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -42,9 +41,9 @@ const subschemas = (node: unknown, isProperty = false): Sub[] => {
   const out: Sub[] = [{ schema: node as Record<string, unknown>, isProperty }]
   for (const [k, v] of Object.entries(node)) {
     if (k === "properties" && typeof v === "object" && v !== null) {
-      out.push(...Object.values(v).flatMap((p) => subschemas(p, true)))
+      for (const x of Object.values(v).flatMap((p) => subschemas(p, true))) out.push(x)
     } else if (k !== "examples" && k !== "enum" && k !== "required") {
-      out.push(...subschemas(v))
+      for (const x of subschemas(v)) out.push(x)
     }
   }
   return out
@@ -61,7 +60,10 @@ describe("tool definitions", () => {
     study_apply: 3_600,
   }
   // Was 30,974 before docs/exemplars/agent-tool-design.md; raise it only with a reason.
-  const TOTAL = 25_000
+  // 25,000 → 29,000: view_focus, view_set and selection_set (3.7k together, with a compact
+  // target instead of the 3.5k selector schema each) let agents show the user what they mean.
+  // 29,000 → 30,000: geometry_heal (0.9k), the opt-in repair the import report points to.
+  const TOTAL = 30_000
 
   it("stay within the token budget, per tool and in total", async () => {
     const { tools } = await h.client.listTools()
@@ -156,7 +158,8 @@ describe("replies", () => {
   })
 
   it("link the file study_save wrote", async () => {
-    const path = join(mkdtempSync(join(tmpdir(), "loadpath-mcp-save-")), "bracket.loadpath.json")
+    // Inside the study folder: an agent may not write elsewhere (PathOutsideStudy).
+    const path = join(mkdtempSync(join(h.workDir, "save-")), "bracket.loadpath.json")
     const reply = await h.call("study_save", { path })
     expect(reply.isError).toBe(false)
     expect(reply.links).toEqual([
@@ -241,7 +244,7 @@ describe("cancelled requests", () => {
 })
 
 describe("tool list", () => {
-  it("is the documented 17 tools", () => {
-    expect(TOOLS.length).toBe(17)
+  it("is the documented 21 tools", () => {
+    expect(TOOLS.length).toBe(21)
   })
 })

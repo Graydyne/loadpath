@@ -1,24 +1,30 @@
 import {
   type FaceId,
+  type GoverningPoint,
+  type MaterialProperties,
   type ResultLocation,
-  type ResultSummary,
+  type StaticSummary,
+  type StressCriteria,
   type Vec3,
   formatPercent,
 } from "@loadpath/contracts"
+import type { ReadyStudy } from "@loadpath/session-core"
 import {
-  type Criteria,
   type Study,
-  type VerdictInput,
+  badgeOf,
+  itemsOf,
   targetFaces,
+  verdictDetail,
+  verdictNotes,
   verdictOf,
 } from "@loadpath/study"
-import { type BracketModel, type BracketParams, buildBracket } from "./bracket"
+import { type BracketModel, type BracketParams, bracketHoles, buildBracket } from "./bracket"
 import { createFieldModel } from "./fields"
 
 /*
- * The mock's stand-in for mesh + CalculiX: believable (not exact) fields for the procedural
- * L-bracket from a beam model (fields.ts), laid out exactly like the server's result skin, plus a
- * ResultSummary with the same quality block and verdict rules the UI expects.
+ * The demo solver's numbers: believable (not exact) fields for the procedural L-bracket from a
+ * beam model (fields.ts), laid out exactly like the server's result skin, and a ResultSummary
+ * worded by study's builders (verdict, detail, notes, badge), as the server words its own.
  */
 
 export interface MockSkin {
@@ -35,7 +41,7 @@ export interface MockSkin {
 }
 
 export interface MockSolution {
-  readonly summary: ResultSummary
+  readonly summary: StaticSummary
   readonly skin: MockSkin
   readonly meshSize: number
 }
@@ -75,7 +81,7 @@ function loadCase(study: Study, model: BracketModel) {
   const M = [0, 0, 0]
   let wsum = 0
   const density = study.material?.properties.density ?? 2.7e-9
-  for (const l of study.loads) {
+  for (const l of itemsOf(study, "load")) {
     if (l.suppressed) continue
     const c = l.command
     const faces = l.target === null ? [] : targetFaces(l.target)
@@ -85,14 +91,14 @@ function loadCase(study: Study, model: BracketModel) {
     if (c.kind === "pressure") {
       mag *= areaOf(model, faces)
       const fi = model.index.faces.find((x) => x.id === faces[0])
-      const n = fi?.normal ?? [0, 0, 1]
+      const n: Vec3 = fi?.kind === "plane" ? fi.normal : [0, 0, 1]
       dir = [-n[0], -n[1], -n[2]]
     } else {
       dir = c.direction.vector
     }
     if (c.kind === "gravity") {
       mag = model.volume * density * mag
-      at = [model.params.L * 0.35, model.params.W / 2, model.params.H * 0.3]
+      at = [model.params.W / 2, model.params.L * 0.35, model.params.H * 0.3]
     }
     for (let k = 0; k < 3; k++) {
       F[k] = (F[k] ?? 0) + (dir[k] ?? 0) * mag
@@ -102,7 +108,9 @@ function loadCase(study: Study, model: BracketModel) {
   }
   const at: Vec3 =
     wsum > 0 ? [(M[0] ?? 0) / wsum, (M[1] ?? 0) / wsum, (M[2] ?? 0) / wsum] : [0, 0, 0]
-  const supports = study.supports.filter((s) => !s.suppressed).flatMap((s) => targetFaces(s.target))
+  const supports = itemsOf(study, "support")
+    .filter((s) => !s.suppressed)
+    .flatMap((s) => targetFaces(s.target))
   return {
     force: [F[0] ?? 0, F[1] ?? 0, F[2] ?? 0] as Vec3,
     at,
@@ -112,31 +120,30 @@ function loadCase(study: Study, model: BracketModel) {
 
 export function regionName(p: Vec3, g: BracketParams): string {
   const { t, r } = g
-  if (Math.hypot(p[0] - t - r, p[2] - t - r) < r + 5 && p[0] < t + r + 5 && p[2] < t + r + 5) {
+  if (Math.hypot(p[1] - t - r, p[2] - t - r) < r + 5 && p[1] < t + r + 5 && p[2] < t + r + 5) {
     return r > 0
-      ? "the inside fillet between the tab and the flange"
-      : "the inside corner between the tab and the flange"
+      ? "the inside fillet between the base and the upright"
+      : "the inside corner between the base and the upright"
   }
-  const holes: [string, Vec3, number][] = [
-    ["hole1", [t / 2, g.mountY[0], g.mountZ], g.mountD],
-    ["hole2", [t / 2, g.mountY[1], g.mountZ], g.mountD],
-    ["hole3", [g.loadX, g.loadY, t / 2], g.loadD],
-  ]
-  for (const [name, c, d] of holes) {
-    const dd =
-      name === "hole3" ? Math.hypot(p[0] - c[0], p[1] - c[1]) : Math.hypot(p[1] - c[1], p[2] - c[2])
-    if (dd < d * 0.9 && (name === "hole3" ? p[2] <= t + 0.5 : p[0] <= t + 0.5))
-      return `the edge of ${name}`
+  for (const h of bracketHoles(g)) {
+    const [c0, c1, c2] = h.center
+    const onWall = h.axis === 1 ? p[1] <= t + 0.5 : p[2] <= t + 0.5
+    const dd = h.axis === 1 ? Math.hypot(p[0] - c0, p[2] - c2) : Math.hypot(p[0] - c0, p[1] - c1)
+    if (dd < h.d * 0.9 && onWall) return `the edge of ${h.name}`
   }
-  if (p[0] > g.L - 6) return "the free end of the tab"
-  if (p[2] <= t + 0.5 && p[0] > t) return "the tab"
-  return "the flange"
+  if (p[1] > g.L - 6) return "the free end of the base"
+  if (p[2] <= t + 0.5 && p[1] > t) return "the base"
+  return "the upright"
 }
 
-/** Solve the study on its bracket, or null when it has no geometry or material. */
-export function solveMock(study: Study, params: BracketParams, seq: number): MockSolution | null {
-  const material = study.material
-  if (material === null) return null
+/** Solve the ready study on its bracket, judged by its stress criteria (only static runs here). */
+export function solveMock(
+  ready: ReadyStudy,
+  criteria: StressCriteria,
+  params: BracketParams,
+  seq: number,
+): MockSolution {
+  const { study, material } = ready
   const model = buildBracket(params, 2)
   const lc = loadCase(study, model)
   const h = meshSizeFor(study, params.t)
@@ -186,19 +193,27 @@ export function solveMock(study: Study, params: BracketParams, seq: number): Moc
     faceTags[t] = faceTag(tess.faceIds[fi] ?? ("f0" as FaceId))
   })
 
-  const singularities: ResultSummary["singularities"][number][] = []
+  /** The face a skin vertex lies on: the first triangle that uses it. */
+  const faceOfVertex = (vertex: number): FaceId => {
+    for (let t = 0; t * 3 < tess.indices.length; t++)
+      if ([0, 1, 2].some((k) => tess.indices[t * 3 + k] === vertex))
+        return tess.faceIds[tess.triangleFace[t] ?? 0] ?? ("f0" as FaceId)
+    return "f0" as FaceId
+  }
+
+  const singularities: StaticSummary["singularities"][number][] = []
   if (cornerActive) {
     const at = pos(peakAll.i)
     const growth = (fm.vonMises(at, h / 2) / Math.max(1e-9, fm.vonMises(at, h)) - 1) * 100
     singularities.push({
       at,
-      region: "the inside corner between the tab and the flange",
+      region: "the inside corner between the base and the upright",
       growthPct: Math.round(growth),
       why: "The corner is perfectly sharp, so its stress keeps rising as the mesh gets finer. The real value depends on the corner radius.",
       advice: "Add a fillet of 2 mm or more in SolidCraft and run again.",
     })
   }
-  const supports = study.supports.filter((s) => !s.suppressed)
+  const supports = itemsOf(study, "support").filter((s) => !s.suppressed)
   const supportArea =
     areaOf(
       model,
@@ -218,11 +233,14 @@ export function solveMock(study: Study, params: BracketParams, seq: number): Moc
   const elements = Math.round(model.volume / (h ** 3 / 8.5))
   const totalMag = Math.hypot(...lc.force)
   const summary = judge({
-    criteria: study.criteria,
+    criteria,
     material: material.properties,
     trustedPeak: peakTrusted.v,
-    trustedAt: pos(peakTrusted.i),
-    trustedRegion: regionName(pos(peakTrusted.i), params),
+    weakest: {
+      at: pos(peakTrusted.i),
+      region: regionName(pos(peakTrusted.i), params),
+      faces: [faceOfVertex(peakTrusted.i)],
+    },
     dispPeak: peakDisp.v,
     dispAt: pos(peakDisp.i),
     dispRegion: regionName(pos(peakDisp.i), params),
@@ -256,25 +274,25 @@ export function solveMock(study: Study, params: BracketParams, seq: number): Moc
 }
 
 export interface JudgeInput {
-  readonly criteria: Criteria
-  readonly material: VerdictInput["material"]
+  readonly criteria: StressCriteria
+  readonly material: MaterialProperties
   readonly trustedPeak: number
-  readonly trustedAt: Vec3
-  readonly trustedRegion: string
+  /** Where the trusted peak is: the governing point. */
+  readonly weakest: GoverningPoint
   readonly dispPeak: number
   readonly dispAt: Vec3
   readonly dispRegion: string
   readonly vmMin: ResultLocation
   readonly dispMin: ResultLocation
-  readonly singularities: ResultSummary["singularities"]
-  readonly reactions: ResultSummary["reactions"]
+  readonly singularities: StaticSummary["singularities"]
+  readonly reactions: StaticSummary["reactions"]
   readonly applied: Vec3
-  readonly mesh: ResultSummary["mesh"]
+  readonly mesh: StaticSummary["mesh"]
   readonly eqErrPct: number
 }
 
 /** Verdict and quality block from the peaks and the study's criteria. */
-export function judge(i: JudgeInput): ResultSummary {
+export function judge(i: JudgeInput): StaticSummary {
   const yieldStress = i.material.yield
   const sfMin = yieldStress !== null && i.trustedPeak > 0 ? yieldStress / i.trustedPeak : null
   // The same verdict builder as the server: outcome, headline and pass.
@@ -286,13 +304,15 @@ export function judge(i: JudgeInput): ResultSummary {
     material: i.material,
   })
   const target = i.criteria.targetSafetyFactor
-  const detail = [`Weakest at ${i.trustedRegion}.`]
-  if (i.singularities.length > 0)
-    detail.push(
-      "The stress right at the sharp corner is a singularity, so it is left out and the peak is read just outside it.",
-    )
+  const detail = verdictDetail({
+    weakest: { vonMises: i.trustedPeak, point: i.weakest },
+    displacement: i.dispPeak,
+    displacementRegion: i.dispRegion,
+    material: i.material,
+  })
+  const { notes, fix } = verdictNotes({ criteria: i.criteria, material: i.material })
   const growth = i.singularities[0]?.growthPct ?? 0
-  const checks: ResultSummary["quality"]["checks"] = [
+  const checks: StaticSummary["quality"]["checks"] = [
     {
       id: "equilibrium",
       status: i.eqErrPct <= 0.1 ? "pass" : "fail",
@@ -325,21 +345,17 @@ export function judge(i: JudgeInput): ResultSummary {
     },
     { id: "rigidBody", status: "pass", message: "All rigid-body motion is restrained." },
   ]
-  const badge = checks.some((c) => c.status === "fail")
-    ? "red"
-    : checks.some((c) => c.status === "warn")
-      ? "amber"
-      : "green"
+  const badge = badgeOf(checks)
   return {
-    status: badge === "green" ? "ok" : "warning",
-    verdict: { ...verdict, detail: detail[0] ?? "", notes: detail.slice(1) },
+    analysis: "static",
+    status: badge !== "green" || i.material.printed ? "warning" : "ok",
+    verdict: { ...verdict, detail, notes: [...notes], ...(fix === undefined ? {} : { fix }) },
     quality: { badge, checks },
     peaks: {
+      governing: i.weakest,
       vonMises: {
         value: i.trustedPeak,
         unit: "MPa",
-        at: i.trustedAt,
-        region: i.trustedRegion,
         trusted: true,
         min: i.vmMin,
       },
@@ -350,12 +366,19 @@ export function judge(i: JudgeInput): ResultSummary {
         region: i.dispRegion,
         min: i.dispMin,
       },
-      safetyFactor: { min: sfMin, target, at: i.trustedAt },
+      safetyFactor: { min: sfMin, target },
     },
     reactions: i.reactions,
     appliedTotal: i.applied,
     mesh: i.mesh,
     singularities: i.singularities,
+    limits: {
+      yield: i.material.yield,
+      maxDisplacement:
+        i.criteria.maxDisplacement === null
+          ? null
+          : { value: i.criteria.maxDisplacement.value, text: i.criteria.maxDisplacement.text },
+    },
     units: { length: "mm", force: "N", stress: "MPa" },
   }
 }

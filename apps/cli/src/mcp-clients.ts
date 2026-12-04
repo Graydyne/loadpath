@@ -10,7 +10,8 @@ import {
 } from "node:fs"
 import { dirname, join } from "node:path"
 import { Result } from "effect"
-import { type CliError, cliError } from "./cli.ts"
+import { loadpathError } from "@loadpath/contracts"
+import { type Failure, toolFailure } from "./cli.ts"
 
 /*
  * Where each MCP client keeps its user-level server list, and the one edit `loadpath mcp setup`
@@ -140,12 +141,13 @@ export const readIfExists: Read = (path) => {
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 
-const refuse = (path: string, problem: string): CliError =>
-  cliError(
-    "failed",
-    `${path} ${problem}; nothing was changed.`,
-    "Fix or move the file aside, then run the setup again. `--dry-run` shows the entry to add by hand.",
-    "after-fix",
+const refuse = (path: string, problem: string): Failure =>
+  toolFailure(
+    loadpathError(
+      "ClientConfigUnreadable",
+      `${path} ${problem}; nothing was changed.`,
+      "Fix or move the file aside, then run the setup again. `--dry-run` shows the entry to add by hand.",
+    ),
   )
 
 const sameEntry = (a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>) =>
@@ -156,7 +158,7 @@ const planJson = (
   path: string,
   current: string | null,
   launch: Launch,
-): Result.Result<Omit<Plan, "client" | "label" | "path" | "launch" | "restart">, CliError> => {
+): Result.Result<Omit<Plan, "client" | "label" | "path" | "launch" | "restart">, Failure> => {
   const wanted = info.entry?.(launch) ?? plain(launch)
   let doc: Readonly<Record<string, unknown>> = {}
   if (current !== null && current.trim() !== "") {
@@ -247,7 +249,7 @@ export const planSetup = (
   launch: Launch,
   machine: Machine,
   read: Read = readIfExists,
-): Result.Result<Plan, CliError> => {
+): Result.Result<Plan, Failure> => {
   const info = CLIENT_INFO[client]
   const path = info.path(machine)
   const current = read(path)
@@ -278,4 +280,61 @@ export const applyPlan = (plan: Plan): void => {
   writeFileSync(temporary, plan.text, { mode: 0o600 })
   if (exists) chmodSync(temporary, statSync(target).mode & 0o777)
   renameSync(temporary, target)
+}
+
+const launchOf = (command: unknown, args: unknown): Launch | null =>
+  typeof command === "string" &&
+  Array.isArray(args) &&
+  args.every((a): a is string => typeof a === "string")
+    ? { command, args }
+    : null
+
+const tomlValue = (line: string | undefined): unknown => {
+  if (line === undefined) return undefined
+  try {
+    // Setup writes basic strings and arrays of them, which read as JSON.
+    return JSON.parse(line.slice(line.indexOf("=") + 1).trim())
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The "loadpath" entry a client's config holds now: its launch, null when the file or the entry is
+ * not there, or a failure saying why the file cannot be read. Reads only (`loadpath doctor`).
+ */
+export const installedLaunch = (
+  client: Client,
+  machine: Machine,
+  read: Read = readIfExists,
+): Result.Result<Launch | null, string> => {
+  const info = CLIENT_INFO[client]
+  const path = info.path(machine)
+  const text = read(path)
+  if (text === null || text.trim() === "") return Result.succeed(null)
+  if (info.format === "toml") {
+    const lines = text.split("\n")
+    const start = lines.findIndex((l) => TABLE_RE.test(l))
+    if (start < 0) return Result.succeed(null)
+    const after = lines.findIndex((l, i) => i > start && ANY_TABLE_RE.test(l))
+    const body = lines.slice(start + 1, after < 0 ? lines.length : after)
+    const value = (key: string) => tomlValue(body.find((l) => keyOf(l) === key))
+    const launch = launchOf(value("command"), value("args") ?? [])
+    return launch === null
+      ? Result.fail(`${path} has a [mcp_servers.${SERVER_NAME}] table without a command`)
+      : Result.succeed(launch)
+  }
+  let doc: unknown
+  try {
+    doc = JSON.parse(text)
+  } catch {
+    return Result.fail(`${path} is not valid JSON`)
+  }
+  const servers = isRecord(doc) ? doc["mcpServers"] : undefined
+  const entry = isRecord(servers) ? servers[SERVER_NAME] : undefined
+  if (entry === undefined) return Result.succeed(null)
+  const launch = isRecord(entry) ? launchOf(entry["command"], entry["args"] ?? []) : null
+  return launch === null
+    ? Result.fail(`${path} has a "${SERVER_NAME}" server without a command`)
+    : Result.succeed(launch)
 }

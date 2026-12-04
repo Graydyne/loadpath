@@ -1,0 +1,177 @@
+import { NodeFileSystem, NodePath } from "@effect/platform-node"
+import { type Paper, PRINT_IMAGE_PX, type PrintPdf, exportReport } from "@loadpath/report"
+import {
+  Blobs,
+  Mesher,
+  type PackedTessellation,
+  Renderer,
+  type SessionServices,
+  type Solved,
+  Solver,
+} from "@loadpath/session-core"
+import type { LoadpathError, ReportFormat, ResultsRender } from "@loadpath/contracts"
+import { loadpathError } from "@loadpath/contracts"
+import { type ToolServices, untilSettled } from "@loadpath/tools"
+import { Effect, Layer, Result } from "effect"
+import { healStep, importStep } from "./geometry.ts"
+import { NoChromium } from "./pdf.ts"
+import { runAnalysis } from "./pipeline/kinds.ts"
+import { reportInput } from "./report.ts"
+import {
+  type RunResults,
+  probe,
+  publishResults,
+  render,
+  renderAnswer,
+  renderInput,
+} from "./results.ts"
+
+/*
+ * The session's services on this machine: gmsh imports parts, gmsh and CalculiX solve them, the
+ * headless renderer draws pictures, and files are on disk.
+ */
+
+const REPORT_FIELDS = ["setup", "vonMises", "displacement", "safetyFactor"] as const
+
+/** A picture of the study (setup) or of a run's field, as results.render answers it. */
+const picture = (
+  command: ResultsRender,
+  study: RunResults["study"],
+  tessellation: PackedTessellation | null,
+  results: RunResults | null,
+) =>
+  Result.map(
+    Result.flatMap(renderInput(command, study, tessellation, results), (options) =>
+      render(options, command.field),
+    ),
+    renderAnswer,
+  )
+
+/** How reports are written on this host: the paper, and the Chromium that prints PDFs. */
+export interface ReportHost {
+  readonly paper: Paper
+  readonly printPdf: PrintPdf
+}
+
+/** The on-screen size of a report picture; printed formats draw theirs at print resolution. */
+const SCREEN_IMAGE_PX = { width: 800, height: 600 } as const
+
+/** The report's pictures; a field that does not apply (no yield strength, refused run) has none. */
+const reportImages = (
+  results: RunResults,
+  tessellation: PackedTessellation,
+  format: ReportFormat,
+) => {
+  const { width, height } = format === "html" ? SCREEN_IMAGE_PX : PRINT_IMAGE_PX
+  const images: Record<string, Uint8Array> = {}
+  for (const field of REPORT_FIELDS) {
+    const view: ResultsRender = { cmd: "results.render", field, view: "iso", width, height }
+    const input = renderInput(view, results.study, tessellation, results)
+    if (Result.isFailure(input)) continue
+    const image = render(input.success, field)
+    if (Result.isFailure(image)) return Result.fail(image.failure)
+    images[field] = image.success.png
+  }
+  return Result.succeed(images)
+}
+
+const reportError = (error: unknown): LoadpathError =>
+  error instanceof NoChromium
+    ? loadpathError(
+        "ToolMissing",
+        `PDF reports are printed by Chromium, and none could be started (tried ${error.tried.join(", ")}).`,
+        'Install Google Chrome or Microsoft Edge, or set LOADPATH_CHROMIUM to a Chromium executable. Or export "html" or "docx", which need no browser.',
+      )
+    : loadpathError(
+        "ReportFailed",
+        `The report could not be built: ${error instanceof Error ? error.message : String(error)}.`,
+        "This is a bug in Loadpath; results.summary still has the verdict and numbers.",
+      )
+
+/** The report file's bytes in one format. */
+const reportBytes = (
+  host: ReportHost,
+  results: RunResults,
+  images: Readonly<Record<string, Uint8Array>>,
+  studyFile: string,
+  generatedAt: string,
+  format: ReportFormat,
+) =>
+  Effect.tryPromise({
+    try: () =>
+      exportReport(
+        reportInput({ analysis: results.analysis, studyFile, images, generatedAt }),
+        format,
+        host,
+      ),
+    catch: reportError,
+  })
+
+/** A published run, with the reads its fields answer. */
+const solvedOf = (
+  host: ReportHost,
+  results: RunResults,
+  tessellation: PackedTessellation,
+): Solved => ({
+  summary: results.analysis.summary,
+  snapshot: results.snapshot,
+  probe: (command) => probe(results, command),
+  render: (command) => picture(command, results.study, tessellation, results),
+  report: ({ studyFile, generatedAt, format }) =>
+    Effect.fromResult(reportImages(results, tessellation, format)).pipe(
+      Effect.flatMap((images) =>
+        reportBytes(host, results, images, studyFile, generatedAt, format).pipe(
+          Effect.map((bytes) => ({ bytes, images: Object.keys(images) })),
+        ),
+      ),
+    ),
+})
+
+const mesher = (tools: Layer.Layer<ToolServices>) =>
+  Layer.succeed(Mesher, {
+    importPart: (path, scratchDir) =>
+      Effect.promise(() => importStep(path, scratchDir, tools)).pipe(
+        Effect.flatMap(Effect.fromResult),
+      ),
+    healPart: (path, outPath, tolerance) =>
+      Effect.promise(() => healStep(path, outPath, tolerance, tools)).pipe(
+        Effect.flatMap(Effect.fromResult),
+      ),
+  })
+
+const solver = (tools: Layer.Layer<ToolServices>, host: ReportHost) =>
+  Layer.effect(
+    Solver,
+    Effect.gen(function* () {
+      const blobs = yield* Blobs
+      return {
+        // Interrupting the effect aborts the signal and waits: the mesher and solver kill their
+        // processes, and study.cancel answers only once they have exited.
+        solve: ({ ready, part, workDir, onProgress }) =>
+          untilSettled((signal) =>
+            runAnalysis({ ready, stepPath: part.stepPath, workDir, onProgress, signal, tools }),
+          ).pipe(
+            Effect.flatMap(Effect.fromResult),
+            Effect.map((analysis) => ({
+              summary: analysis.summary,
+              publish: (finishedAt: string) =>
+                solvedOf(host, publishResults(blobs, analysis, finishedAt), part.tessellation),
+            })),
+          ),
+      }
+    }),
+  )
+
+const renderer = Layer.succeed(Renderer, {
+  setup: (command, study, tessellation) => picture(command, study, tessellation, null),
+})
+
+/** Every session service on this machine, with these native tools and this report host. */
+export const nodeLayer = (
+  tools: Layer.Layer<ToolServices>,
+  report: ReportHost,
+): Layer.Layer<SessionServices> =>
+  Layer.mergeAll(mesher(tools), solver(tools, report), renderer).pipe(
+    Layer.provideMerge(Blobs.layer),
+    Layer.provideMerge(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)),
+  )

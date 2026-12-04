@@ -1,49 +1,32 @@
-import { formatProblems } from "@loadpath/mcp"
+import type { Host } from "@loadpath/tools"
+import { formatProblems } from "@loadpath/text"
 import { Result } from "effect"
-import { EXIT, cliError, defaultAuthor, fromToolError, output, parse, report } from "../cli.ts"
-import { exec, openStudy } from "../study.ts"
-import { decodeProblems } from "./problems.ts"
+import { EXIT, defaultAuthor, report, start, toolFailure, usage } from "../cli.ts"
+import { openStudy } from "../study.ts"
 
-export const CHECK_HELP = `Usage: loadpath check <study.loadpath.json> [--json]
+export const CHECK_HELP = `Usage: loadpath check <study.loadpath.json> [--json | --human]
 
 Open a study, re-match its geometry and run the pre-solve checks (missing material, supports or
 loads, under-constrained parts, unresolved targets, suspicious magnitudes). Prints each problem
 with its fix. Exit code 1 when any error is found, 0 when the study is ready to run.`
 
-export const check = async (argv: readonly string[]): Promise<number> => {
-  const args = parse(
-    argv,
-    {
-      json: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
-    "check",
-  )
-  if (Result.isFailure(args)) return report(output(false), args.failure)
-  const out = output(args.success.values.json === true)
-  if (args.success.values.help === true) {
-    process.stdout.write(`${CHECK_HELP}\n`)
-    return EXIT.ok
-  }
-  const file = args.success.positionals[0]
+export const check = async (argv: readonly string[], host: Host): Promise<number> => {
+  const started = start(argv, {}, "check", CHECK_HELP)
+  if (started.done !== null) return started.done
+  const { out, positionals } = started
+  const file = positionals[0]
   if (file === undefined) {
     return report(
       out,
-      cliError(
-        "usage",
-        "loadpath check needs a study file.",
-        "Run `loadpath check --help` for the usage.",
-      ),
+      usage("loadpath check needs a study file.", "Run `loadpath check --help` for the usage."),
     )
   }
   const author = defaultAuthor(undefined)
-  const session = await openStudy(file, author)
-  if (Result.isFailure(session)) return report(out, fromToolError(session.failure), session.failure)
-  const checked = Result.flatMap(
-    await exec(session.success, { cmd: "study.check" }, author),
-    decodeProblems,
-  )
-  if (Result.isFailure(checked)) return report(out, fromToolError(checked.failure), checked.failure)
+  const study = await openStudy(host, file, author)
+  if (Result.isFailure(study)) return report(out, toolFailure(study.failure))
+  out.nameFrom(() => study.success.session.snapshot())
+  const checked = await study.success.client.run({ cmd: "study.check" })
+  if (Result.isFailure(checked)) return report(out, toolFailure(checked.failure))
   const problems = checked.success
   const errors = problems.filter((p) => p.severity === "error").length
   out.text(formatProblems(problems))

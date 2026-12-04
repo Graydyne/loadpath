@@ -1,21 +1,26 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { SessionEvent } from "@loadpath/contracts"
+import type { RunAnswered, SessionEvent } from "@loadpath/contracts"
 import { solveDeck } from "@loadpath/solver-calculix"
+import { ToolsLive, resolveTools, toolsLayer } from "@loadpath/tools"
 import { Effect, Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { createSession } from "../src/session.ts"
+import { type ToolPaths, createSession } from "../src/session.ts"
 import { claude, example, fail, maya, ok, tempDir } from "./helpers.ts"
 import { oneTetDeck } from "./one-tet-deck.ts"
 
-/** ccx processes this test process started (direct children). */
-const ccxChildren = (): string[] =>
-  execFileSync("ps", ["-A", "-o", "ppid=,comm="], { encoding: "utf8" })
+/**
+ * The tool processes this test process started that are still in the process table: running, or
+ * exited but not yet reaped (macOS shows those as `(ccx)` or `<defunct>`). Once study.cancel has
+ * answered there must be none, in either state. The `ps` running this check is left out.
+ */
+const toolChildren = (): string[] =>
+  execFileSync("ps", ["-A", "-o", "ppid=,stat=,comm="], { encoding: "utf8" })
     .split("\n")
     .map((l) => l.trim().split(/\s+/))
-    .filter(([ppid, comm]) => ppid === String(process.pid) && (comm ?? "").includes("ccx"))
-    .map(([, comm]) => comm ?? "")
+    .filter(([ppid, , comm]) => ppid === String(process.pid) && comm !== "ps")
+    .map(([, stat, comm]) => `${stat ?? ""} ${comm ?? ""}`)
 
 /** True once `pid` has exited (or is only a zombie awaiting its parent), within two seconds. */
 const gone = async (pid: number): Promise<boolean> => {
@@ -27,9 +32,9 @@ const gone = async (pid: number): Promise<boolean> => {
   return false
 }
 
-const setUp = async (stepPath: string) => {
+const setUp = async (stepPath: string, tools: ToolPaths = {}) => {
   const scratch = tempDir("loadpath-cancel-scratch-")
-  const session = createSession({ workDir: tempDir(), scratchDir: scratch })
+  const session = createSession({ workDir: tempDir(), scratchDir: scratch, tools })
   const events: SessionEvent[] = []
   session.subscribe((e) => events.push(e))
   await ok(session, { cmd: "geometry.import", path: stepPath })
@@ -53,7 +58,7 @@ const setUp = async (stepPath: string) => {
 const solving = (events: SessionEvent[]) =>
   new Promise<void>((done) => {
     const poll = setInterval(() => {
-      if (events.some((e) => e.type === "run.progress" && e.stage === "solving")) {
+      if (events.some((e) => e.type === "run.progress" && e.progress.stage === "solving")) {
         clearInterval(poll)
         done()
       }
@@ -78,9 +83,9 @@ describe("study.cancel", () => {
     expect(cancelled.value).toEqual({ cancelled: "run" })
     const reply = await run
     expect(reply).toMatchObject({ ok: false, error: { code: "RunCancelled", retry: "never" } })
-    expect(events).toContainEqual({ type: "run.cancelled", kind: "run", by: claude })
+    expect(events).toContainEqual({ type: "run.cancelled", author: maya, kind: "run", by: claude })
     expect(events.some((e) => e.type === "run.failed")).toBe(false)
-    expect(ccxChildren()).toEqual([])
+    expect(toolChildren()).toEqual([])
     expect(readdirSync(scratch).filter((d) => d.startsWith("run-"))).toEqual([])
     const after = session.snapshot()
     expect(after.history).toEqual(before.history)
@@ -106,7 +111,7 @@ describe("a failed or cancelled re-solve keeps the last good result", () => {
     await ok(session, { cmd: "mesh.set", size: "5 mm" })
     await fail(session, { cmd: "study.run" })
     const results = session.snapshot().results
-    expect(results?.summary).toEqual(first.value)
+    expect(results?.summary).toEqual((first.value as RunAnswered).summary)
     expect(results?.stale).toBe(true)
     expect(results?.staleReason).toMatch(/^Last run failed: /)
   }, 300_000)
@@ -123,13 +128,30 @@ describe("a failed or cancelled re-solve keeps the last good result", () => {
     await ok(session, { cmd: "study.cancel" }, maya)
     await run
     const results = session.snapshot().results
-    expect(results?.summary).toEqual(first.value)
+    expect(results?.summary).toEqual((first.value as RunAnswered).summary)
     expect(results?.stale).toBe(true)
     expect(results?.staleReason).toBe("Last run was cancelled.")
   }, 300_000)
 })
 
 describe("cancelling a solve", () => {
+  it("answers only once every tool process it started has exited and been reaped", async () => {
+    // A stand-in ccx at a new path, so the solver first probes it (three runs at once, which
+    // cannot be interrupted). Cancelling then must wait for those runs, not answer while they live.
+    const bin = tempDir("loadpath-cancel-probe-")
+    const fake = join(bin, "ccx")
+    const pids = join(bin, "pids")
+    writeFileSync(fake, `#!/bin/sh\necho $$ >> "${pids}"\nexec sleep 2\n`, { mode: 0o755 })
+    const { session, events } = await setUp(example("l-bracket"), { ccx: fake })
+    await ok(session, { cmd: "mesh.set", size: "4 mm" })
+    const run = session.execute({ cmd: "study.run" }, maya)
+    await solving(events)
+    while (!existsSync(pids) || readFileSync(pids, "utf8").trim().split("\n").length < 3)
+      await new Promise((r) => setTimeout(r, 5))
+    await ok(session, { cmd: "study.cancel" }, claude)
+    expect(toolChildren()).toEqual([])
+    expect(await run).toMatchObject({ ok: false, error: { code: "RunCancelled" } })
+  }, 120_000)
   it("releases the solver's lock on its work folder, so the next solve there runs", async () => {
     const workDir = tempDir("loadpath-cancel-lock-")
     const deck = {
@@ -143,22 +165,19 @@ describe("cancelling a solve", () => {
     const fake = join(bin, "ccx")
     const pidFile = join(bin, "pid")
     writeFileSync(fake, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 60\n`, { mode: 0o755 })
-    const realCcx = process.env["LOADPATH_CCX"]
-    process.env["LOADPATH_CCX"] = fake
     const controller = new AbortController()
-    const first = Effect.runPromise(Effect.result(solveDeck(deck)), {
+    const withFake = toolsLayer({ ...resolveTools(), ccx: fake })
+    const first = Effect.runPromise(Effect.result(solveDeck(deck)).pipe(Effect.provide(withFake)), {
       signal: controller.signal,
     }).catch((e: unknown) => e)
     while (!existsSync(pidFile) || readFileSync(pidFile, "utf8").trim() === "")
       await new Promise((r) => setTimeout(r, 5))
     const pid = Number(readFileSync(pidFile, "utf8"))
-    if (realCcx === undefined) delete process.env["LOADPATH_CCX"]
-    else process.env["LOADPATH_CCX"] = realCcx
     controller.abort()
     expect(await first).not.toMatchObject({ _tag: "Success" })
     expect(await gone(pid)).toBe(true)
     const second = await Promise.race([
-      Effect.runPromise(Effect.result(solveDeck(deck))),
+      Effect.runPromise(Effect.result(solveDeck(deck)).pipe(Effect.provide(ToolsLive))),
       new Promise<"stuck">((done) => setTimeout(() => done("stuck"), 30_000)),
     ])
     expect(second === "stuck" ? second : Result.isSuccess(second) ? "ok" : second.failure).toBe(

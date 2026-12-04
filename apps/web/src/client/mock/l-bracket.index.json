@@ -1,0 +1,726 @@
+{
+  "source": {
+    "kind": "step",
+    "path": "l-bracket.step",
+    "sha256": "883e6ad8ceff4a2a47be67f8a6c61e025f41f621994af5d37abae9549f0ed079",
+    "units": "mm"
+  },
+  "bodies": [
+    {
+      "id": "b1",
+      "volume": 18916.841864,
+      "bbox": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          60,
+          40,
+          30
+        ]
+      },
+      "faces": [
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7",
+        "f8",
+        "f9",
+        "f10",
+        "f11"
+      ]
+    }
+  ],
+  "faces": [
+    {
+      "kind": "plane",
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "area": 325,
+      "centroid": [
+        0,
+        13.269231,
+        8.269231
+      ],
+      "id": "f1",
+      "bbox": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          0,
+          40,
+          30
+        ]
+      },
+      "adjacent": [
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7"
+      ],
+      "fingerprint": "plane|325.0|0.0,13.3,8.3|-1.00|0.00|0.00"
+    },
+    {
+      "kind": "plane",
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "area": 1749.734518,
+      "centroid": [
+        30,
+        0,
+        14.856363
+      ],
+      "id": "f2",
+      "bbox": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          60,
+          0,
+          30
+        ]
+      },
+      "adjacent": [
+        "f1",
+        "f3",
+        "f7",
+        "f8",
+        "f9"
+      ],
+      "fingerprint": "plane|1749.7|30.0,0.0,14.9|0.00|-1.00|0.00"
+    },
+    {
+      "kind": "plane",
+      "normal": [
+        0,
+        0,
+        -1
+      ],
+      "area": 2333.633855,
+      "centroid": [
+        30,
+        19.857805,
+        0
+      ],
+      "id": "f3",
+      "bbox": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          60,
+          40,
+          0
+        ]
+      },
+      "adjacent": [
+        "f1",
+        "f2",
+        "f4",
+        "f8",
+        "f10",
+        "f11"
+      ],
+      "fingerprint": "plane|2333.6|30.0,19.9,0.0|0.00|0.00|-1.00"
+    },
+    {
+      "kind": "plane",
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "area": 300,
+      "centroid": [
+        30,
+        40,
+        2.5
+      ],
+      "id": "f4",
+      "bbox": {
+        "min": [
+          0,
+          40,
+          0
+        ],
+        "max": [
+          60,
+          40,
+          5
+        ]
+      },
+      "adjacent": [
+        "f1",
+        "f3",
+        "f5",
+        "f8"
+      ],
+      "fingerprint": "plane|300.0|30.0,40.0,2.5|0.00|1.00|0.00"
+    },
+    {
+      "kind": "plane",
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "area": 2033.633855,
+      "centroid": [
+        30,
+        22.418414,
+        5
+      ],
+      "id": "f5",
+      "bbox": {
+        "min": [
+          0,
+          5,
+          5
+        ],
+        "max": [
+          60,
+          40,
+          5
+        ]
+      },
+      "adjacent": [
+        "f1",
+        "f4",
+        "f6",
+        "f8",
+        "f10",
+        "f11"
+      ],
+      "fingerprint": "plane|2033.6|30.0,22.4,5.0|0.00|0.00|1.00"
+    },
+    {
+      "kind": "plane",
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "area": 1449.734518,
+      "centroid": [
+        30,
+        5,
+        17.41332
+      ],
+      "id": "f6",
+      "bbox": {
+        "min": [
+          0,
+          5,
+          5
+        ],
+        "max": [
+          60,
+          5,
+          30
+        ]
+      },
+      "adjacent": [
+        "f1",
+        "f5",
+        "f7",
+        "f8",
+        "f9"
+      ],
+      "fingerprint": "plane|1449.7|30.0,5.0,17.4|0.00|1.00|0.00"
+    },
+    {
+      "kind": "plane",
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "area": 300,
+      "centroid": [
+        30,
+        2.5,
+        30
+      ],
+      "id": "f7",
+      "bbox": {
+        "min": [
+          0,
+          0,
+          30
+        ],
+        "max": [
+          60,
+          5,
+          30
+        ]
+      },
+      "adjacent": [
+        "f1",
+        "f2",
+        "f6",
+        "f8"
+      ],
+      "fingerprint": "plane|300.0|30.0,2.5,30.0|0.00|0.00|1.00"
+    },
+    {
+      "kind": "plane",
+      "normal": [
+        1,
+        0,
+        0
+      ],
+      "area": 325,
+      "centroid": [
+        60,
+        13.269231,
+        8.269231
+      ],
+      "id": "f8",
+      "bbox": {
+        "min": [
+          60,
+          0,
+          0
+        ],
+        "max": [
+          60,
+          40,
+          30
+        ]
+      },
+      "adjacent": [
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7"
+      ],
+      "fingerprint": "plane|325.0|60.0,13.3,8.3|1.00|0.00|0.00"
+    },
+    {
+      "kind": "cylinder",
+      "axis": {
+        "origin": [
+          30,
+          2.5,
+          20
+        ],
+        "direction": [
+          0,
+          1,
+          0
+        ]
+      },
+      "radius": 4,
+      "concave": true,
+      "area": 125.663706,
+      "centroid": [
+        30,
+        2.5,
+        20
+      ],
+      "id": "f9",
+      "bbox": {
+        "min": [
+          26.001897,
+          0,
+          16.007587
+        ],
+        "max": [
+          33.998103,
+          5,
+          24
+        ]
+      },
+      "adjacent": [
+        "f2",
+        "f6"
+      ],
+      "fingerprint": "cylinder|125.7|30.0,2.5,20.0|0.00|1.00|0.00|4.00"
+    },
+    {
+      "kind": "cylinder",
+      "axis": {
+        "origin": [
+          15,
+          25,
+          2.5
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ]
+      },
+      "radius": 3.25,
+      "concave": true,
+      "area": 102.101761,
+      "centroid": [
+        15,
+        25,
+        2.5
+      ],
+      "id": "f10",
+      "bbox": {
+        "min": [
+          11.756164,
+          21.751541,
+          0
+        ],
+        "max": [
+          18.25,
+          28.248459,
+          5
+        ]
+      },
+      "adjacent": [
+        "f3",
+        "f5"
+      ],
+      "fingerprint": "cylinder|102.1|15.0,25.0,2.5|0.00|0.00|1.00|3.25"
+    },
+    {
+      "kind": "cylinder",
+      "axis": {
+        "origin": [
+          45,
+          25,
+          2.5
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ]
+      },
+      "radius": 3.25,
+      "concave": true,
+      "area": 102.101761,
+      "centroid": [
+        45,
+        25,
+        2.5
+      ],
+      "id": "f11",
+      "bbox": {
+        "min": [
+          41.756164,
+          21.751541,
+          0
+        ],
+        "max": [
+          48.25,
+          28.248459,
+          5
+        ]
+      },
+      "adjacent": [
+        "f3",
+        "f5"
+      ],
+      "fingerprint": "cylinder|102.1|45.0,25.0,2.5|0.00|0.00|1.00|3.25"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "faces": [
+        "f1",
+        "f2"
+      ],
+      "length": 30,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e2",
+      "faces": [
+        "f1",
+        "f3"
+      ],
+      "length": 40,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e3",
+      "faces": [
+        "f1",
+        "f4"
+      ],
+      "length": 5,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e4",
+      "faces": [
+        "f1",
+        "f5"
+      ],
+      "length": 35,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e5",
+      "faces": [
+        "f1",
+        "f6"
+      ],
+      "length": 25,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e6",
+      "faces": [
+        "f1",
+        "f7"
+      ],
+      "length": 5,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e7",
+      "faces": [
+        "f2",
+        "f3"
+      ],
+      "length": 60,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e8",
+      "faces": [
+        "f2",
+        "f7"
+      ],
+      "length": 60,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e9",
+      "faces": [
+        "f2",
+        "f8"
+      ],
+      "length": 30,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e10",
+      "faces": [
+        "f2",
+        "f9"
+      ],
+      "length": 25.132741,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e11",
+      "faces": [
+        "f3",
+        "f8"
+      ],
+      "length": 40,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e12",
+      "faces": [
+        "f3",
+        "f4"
+      ],
+      "length": 60,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e13",
+      "faces": [
+        "f3",
+        "f10"
+      ],
+      "length": 20.420352,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e14",
+      "faces": [
+        "f3",
+        "f11"
+      ],
+      "length": 20.420352,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e15",
+      "faces": [
+        "f4",
+        "f5"
+      ],
+      "length": 60,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e16",
+      "faces": [
+        "f4",
+        "f8"
+      ],
+      "length": 5,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e17",
+      "faces": [
+        "f5",
+        "f6"
+      ],
+      "length": 60,
+      "dihedralDeg": 270,
+      "sharpConcave": true
+    },
+    {
+      "id": "e18",
+      "faces": [
+        "f5",
+        "f8"
+      ],
+      "length": 35,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e19",
+      "faces": [
+        "f5",
+        "f10"
+      ],
+      "length": 20.420352,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e20",
+      "faces": [
+        "f5",
+        "f11"
+      ],
+      "length": 20.420352,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e21",
+      "faces": [
+        "f6",
+        "f8"
+      ],
+      "length": 25,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e22",
+      "faces": [
+        "f6",
+        "f7"
+      ],
+      "length": 60,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e23",
+      "faces": [
+        "f6",
+        "f9"
+      ],
+      "length": 25.132741,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e24",
+      "faces": [
+        "f7",
+        "f8"
+      ],
+      "length": 5,
+      "dihedralDeg": 90,
+      "sharpConcave": false
+    },
+    {
+      "id": "e25",
+      "faces": [
+        "f9"
+      ],
+      "length": 5,
+      "dihedralDeg": 180,
+      "sharpConcave": false
+    },
+    {
+      "id": "e26",
+      "faces": [
+        "f10"
+      ],
+      "length": 5,
+      "dihedralDeg": 180,
+      "sharpConcave": false
+    },
+    {
+      "id": "e27",
+      "faces": [
+        "f11"
+      ],
+      "length": 5,
+      "dihedralDeg": 180,
+      "sharpConcave": false
+    }
+  ],
+  "report": {
+    "closed": true,
+    "repairs": [],
+    "issues": [],
+    "counts": {},
+    "limits": {
+      "tinyEdge": 0.019525624272990608,
+      "sliverWidth": 0.019525624272990608,
+      "gap": 0.007810249709196243
+    }
+  }
+}

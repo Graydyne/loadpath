@@ -1,4 +1,4 @@
-import { commandCatalog } from "@loadpath/contracts"
+import { commandCatalog, isMutatingCommandName } from "@loadpath/contracts"
 import { fromJsonSchema } from "@modelcontextprotocol/server"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { INSTRUCTIONS, SKILL_URI, TOOLS } from "../src/index.ts"
@@ -71,7 +71,9 @@ describe("tools/list", () => {
   it("accepts every setup example in one study_apply call and rejects read commands", async () => {
     const { tools } = await h.client.listTools()
     const schema = tools.find((t) => t.name === "study_apply")?.inputSchema
-    const setup = commandCatalog.filter((c) => c.mutating).flatMap((c) => c.examples)
+    const setup = commandCatalog
+      .filter((c) => isMutatingCommandName(c.name))
+      .flatMap((c) => c.examples)
     expect(await validate(schema, { commands: setup })).toEqual([])
     expect(await validate(schema, { commands: [{ cmd: "study.run" }] })).not.toEqual([])
   })

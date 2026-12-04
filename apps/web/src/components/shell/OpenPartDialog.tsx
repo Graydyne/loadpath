@@ -9,7 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { ErrorLine } from "@/components/common/FieldRow"
 import { Input } from "@/components/ui/input"
 import { importPath, isStepPath } from "@/lib/open-part"
 import { useUi } from "@/state/ui-store"
@@ -17,16 +18,12 @@ import { useUi } from "@/state/ui-store"
 /** Asks for the part's path on the server's disk (a browser page can't see a file's path). */
 export function OpenPartDialog() {
   const openPart = useUi((s) => s.openPart)
-  const setUi = useUi((s) => s.set)
+  const askPartPath = useUi((s) => s.askPartPath)
   return (
-    <Dialog open={openPart !== null} onOpenChange={(o) => !o && setUi({ openPart: null })}>
+    <Dialog open={openPart !== null} onOpenChange={(o) => !o && askPartPath(null)}>
       <DialogContent className="sm:max-w-[480px]">
         {openPart !== null ? (
-          <PathForm
-            key={openPart.path}
-            initial={openPart.path}
-            onDone={() => setUi({ openPart: null })}
-          />
+          <PathForm key={openPart.path} initial={openPart.path} onDone={() => askPartPath(null)} />
         ) : null}
       </DialogContent>
     </Dialog>
@@ -79,11 +76,7 @@ function PathForm({ initial, onDone }: { initial: string; onDone: () => void }) 
           }}
           className="num"
         />
-        {error !== null ? (
-          <FieldError id="open-part-error" className="text-xs">
-            {error}
-          </FieldError>
-        ) : null}
+        <ErrorLine id="open-part-error" error={error} />
       </Field>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>

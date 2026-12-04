@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto"
 import { basename } from "node:path"
-import { type Author, type HistoryEntry, type MutatingCommandName } from "@loadpath/contracts"
+import {
+  type Author,
+  type HistoryEntry,
+  type MutatingCommandName,
+  stressCriteriaOf,
+} from "@loadpath/contracts"
 import type { ReportInput, StudyReportInput } from "@loadpath/report"
 import {
   type Item,
-  describeCommand,
   itemSnapshot,
+  itemsOf,
   materialSource,
   meshDescription,
   setupItem,
@@ -61,22 +66,22 @@ export const reportInput = (sources: ReportSources): ReportInput => {
         name: "unknown",
       },
     },
-    supports: study.supports.map(row),
-    loads: study.loads.map(row),
+    supports: itemsOf(study, "support").map(row),
+    loads: itemsOf(study, "load").map(row),
     mesh: {
       description: meshDescription(meshSize.preset ?? meshSize.size.text),
       createdBy: lastAuthor(study.history, "mesh.set"),
-      refinements: study.mesh.refinements.map(row),
+      refinements: itemsOf(study, "refine").map(row),
     },
     settings: {
-      targetSafetyFactor: study.criteria.targetSafetyFactor,
-      maxDisplacement: study.criteria.maxDisplacement?.value ?? null,
+      targetSafetyFactor: stressCriteriaOf(study.analysis)?.targetSafetyFactor ?? null,
+      maxDisplacement: stressCriteriaOf(study.analysis)?.maxDisplacement?.value ?? null,
       createdBy: lastAuthor(study.history, "study.set"),
     },
     history: study.history.map((h) => ({
       at: h.at,
       author: h.author,
-      text: h.sentence ?? describeCommand(h.cmd),
+      text: h.sentence,
     })),
     file: {
       loadpathVersion: LOADPATH_VERSION,

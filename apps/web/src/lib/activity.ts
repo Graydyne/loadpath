@@ -1,3 +1,5 @@
+import { commandSpec } from "@loadpath/contracts"
+import { tidyPartRefs } from "./format"
 import type { Author } from "@loadpath/contracts"
 import type { HistorySnapshot } from "../protocol/snapshot"
 import type { ActivityEvent } from "../state/session-store"
@@ -35,7 +37,7 @@ export interface ActivityGroup {
 }
 
 export const authorOf = (a: ActivityItem): Author | null =>
-  a.kind === "change" ? a.entry.author : null
+  a.kind === "change" ? a.entry.author : "by" in a ? a.by : null
 
 const sameAuthor = (a: Author | null, b: Author | null) =>
   a?.kind === b?.kind && a?.name === b?.name
@@ -72,17 +74,50 @@ export function groupActivity(
 
 /**
  * A change as a sentence with its author, for the one-line activity pill: "Claude Code set target
- * safety factor 2". The history sentence is "Claude Code (agent): Set …"; the pill has no column
- * for the author, so the name leads and the verb follows in the past tense the server wrote.
+ * safety factor 2". The pill has no column for the author, so the name leads and the change
+ * follows in the past tense the server wrote.
  */
 export function bylineOf(entry: HistorySnapshot): string {
-  const prefix = `${entry.author.name} (${entry.author.kind}): `
-  const what = entry.sentence.startsWith(prefix)
-    ? entry.sentence.slice(prefix.length)
-    : entry.sentence
+  const what = tidyPartRefs(entry.change)
   // "Set" → "set", but an acronym or a name ("STEP", "Fixed-1") keeps its case.
   const lowered = /^[A-Z][a-z]/.test(what) ? what[0]?.toLowerCase() + what.slice(1) : what
   return `${entry.author.name} ${lowered}`
+}
+
+/**
+ * The past tense of the catalog's leading "-ing" verbs ("adding a load" → "added a load").
+ * test/activity-byline.test.ts covers every mutating command.
+ */
+const PAST: Readonly<Record<string, string>> = {
+  adding: "added",
+  assigning: "assigned",
+  cancelling: "cancelled",
+  changing: "changed",
+  checking: "checked",
+  deleting: "deleted",
+  editing: "edited",
+  exporting: "exported",
+  naming: "named",
+  opening: "opened",
+  pausing: "paused",
+  redoing: "redid",
+  refining: "refined",
+  removing: "removed",
+  running: "ran",
+  saving: "saved",
+  setting: "set",
+  starting: "started",
+  suppressing: "suppressed",
+  undoing: "undid",
+}
+
+/**
+ * A change in a few words for the activity pill, from the command catalog: "Claude added a load."
+ * The full sentence (bylineOf) is the feed's; the pill never cuts a sentence mid-word.
+ */
+export function shortByline(entry: HistorySnapshot): string {
+  const [verb = "", ...rest] = commandSpec(entry.cmd.cmd).doing.split(" ")
+  return `${entry.author.name} ${[PAST[verb] ?? verb, ...rest].join(" ")}.`
 }
 
 /** How long the latest change stays news in the activity pill before the pill fades out. */
@@ -100,7 +135,7 @@ export interface ActivityPill {
 }
 
 const glyphOf = (item: ActivityItem | undefined): PillGlyph => {
-  const author = item?.kind === "run-cancelled" ? item.by : item ? authorOf(item) : null
+  const author = item ? authorOf(item) : null
   return author === null ? "history" : author.kind === "agent" ? "agent" : "person"
 }
 

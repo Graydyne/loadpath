@@ -4,6 +4,8 @@ import {
   type JsonSchemaObject,
   MUTATING_COMMAND_NAMES,
   commandCatalog,
+  commandSpec,
+  isMutatingCommandName,
 } from "@loadpath/contracts"
 
 /*
@@ -12,11 +14,7 @@ import {
  * options. A change to a command's schema changes the tool with it.
  */
 
-export const specOf = (name: CommandName): CommandSpec => {
-  const spec = commandCatalog.find((c) => c.name === name)
-  if (spec === undefined) throw new Error(`No catalog entry for ${name}`)
-  return spec
-}
+export const specOf = (name: CommandName): CommandSpec => commandSpec(name)
 
 type JsonObject = Readonly<Record<string, unknown>>
 
@@ -55,15 +53,13 @@ export const commandArgsSchema = (
   return compactSchema(schema as Json) as JsonSchemaObject
 }
 
-export const MUTATING: ReadonlySet<string> = new Set(MUTATING_COMMAND_NAMES)
-
 /**
  * Examples for the study_apply description: the first of every setup command, and every load
  * (each kind has its own fields). commands_describe has the rest.
  */
 export const setupExamples = (): string =>
   commandCatalog
-    .filter((c) => c.mutating && c.name !== "geometry.import")
+    .filter((c) => isMutatingCommandName(c.name) && c.name !== "geometry.import")
     .flatMap((c) => (c.name === "load.add" ? c.examples : c.examples.slice(0, 1)))
     .map((e) => JSON.stringify(e))
     .join("\n")

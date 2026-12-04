@@ -1,6 +1,8 @@
-import type { FreeMotion, Problem } from "@loadpath/contracts"
-import { useUi, type Editor } from "../state/ui-store"
-import { runCommand } from "./commands"
+import type { FreeMotion, Problem, ProblemCode } from "@loadpath/contracts"
+import type { StudySnapshot } from "../protocol"
+import type { Editor } from "../state/ui-store"
+import type { CommandId } from "./commands"
+import { findItem } from "./study-view"
 
 /*
  * Pre-solve problems as people read them. A Problem's `message` and `fix` are written for agents
@@ -42,6 +44,9 @@ function motionText(motions: readonly FreeMotion[]): string {
 export function problemText(p: Problem, snap: Labelled): string {
   const first = labelOf(snap, p.items?.[0])
   switch (p.code) {
+    case "AnalysisNotAvailable":
+      // The study's own words: "This build cannot run a frequency study yet."
+      return p.message
     case "NoGeometry":
       return "No part is open."
     case "NoMaterial":
@@ -78,34 +83,75 @@ export function problemText(p: Problem, snap: Labelled): string {
   }
 }
 
-const editorFor = (id: string): Editor | null =>
-  id.startsWith("support")
-    ? { kind: "fixture", itemId: id }
-    : id.startsWith("load")
-      ? { kind: "load", itemId: id }
-      : id.startsWith("refine")
-        ? { kind: "refine", itemId: id }
-        : null
+/**
+ * The tree row that carries a problem's warning triangle. Problems about one item are shown on
+ * that item's row from its own target state, so they map to null here, as does a missing part
+ * (the tree is empty then).
+ */
+export type ProblemRow = "part" | "fixtures" | "loads"
 
-/** The action that fixes a problem, as a button: its label and what it does. */
-export function problemFix(
-  p: Problem,
-): { readonly label: string; readonly run: () => void } | null {
-  const ui = useUi.getState()
+const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
+  AnalysisNotAvailable: null,
+  NoGeometry: null,
+  NoMaterial: "part",
+  NoSupports: "fixtures",
+  UnderConstrained: "fixtures",
+  FreeBody: "fixtures",
+  NoLoads: "loads",
+  SelectorUnresolved: null,
+  SuspiciousMagnitude: null,
+  LoadOnSupportedFace: null,
+  SlidingNeedsPlane: null,
+  TargetNotCylindrical: null,
+}
+
+/** The warning a tree row shows for the study's problems, in problemText's words; null if none. */
+export function problemsAt(
+  snap: Pick<StudySnapshot, "items" | "problems">,
+  row: ProblemRow,
+): string | null {
+  const texts = snap.problems
+    .filter((p) => PROBLEM_ROW[p.code] === row)
+    .map((p) => problemText(p, snap))
+  return texts.length === 0 ? null : texts.join(" ")
+}
+
+/** The editor that changes an item, from the item's own kind. */
+const EDITOR_KIND = { support: "fixture", load: "load", refine: "refine" } as const
+
+/** The action that fixes a problem: a command to run, or an item's editor to open. */
+export type ProblemFix =
+  | { readonly label: string; readonly kind: "command"; readonly command: CommandId }
+  | { readonly label: string; readonly kind: "editor"; readonly editor: Editor }
+
+const command = (label: string, id: CommandId): ProblemFix => ({
+  label,
+  kind: "command",
+  command: id,
+})
+
+/** How a problem is fixed, as a button: its label and what it does. Null when no one button fixes it. */
+export function problemFix(p: Problem, snap: Pick<StudySnapshot, "items">): ProblemFix | null {
   switch (p.code) {
     case "NoGeometry":
-      return { label: "Open sample", run: () => runCommand("geometry.sample") }
+      return command("Open sample", "geometry.sample")
     case "NoMaterial":
-      return { label: "Add material", run: () => ui.openEditor({ kind: "material" }) }
+      return { label: "Add material", kind: "editor", editor: { kind: "material" } }
     case "NoSupports":
     case "UnderConstrained":
     case "FreeBody":
-      return { label: "Add fixture", run: () => runCommand("fixture.advisor") }
+      return command("Add fixture", "fixture.advisor")
     case "NoLoads":
-      return { label: "Add load", run: () => runCommand("load.advisor") }
+      return command("Add load", "load.advisor")
     default: {
-      const editor = p.items?.[0] === undefined ? null : editorFor(p.items[0])
-      return editor ? { label: "Edit", run: () => ui.openEditor(editor) } : null
+      const item = p.items?.[0] === undefined ? null : findItem(snap, p.items[0])
+      return item === null
+        ? null
+        : {
+            label: "Edit",
+            kind: "editor",
+            editor: { kind: EDITOR_KIND[item.kind], target: { edit: item.id } },
+          }
     }
   }
 }

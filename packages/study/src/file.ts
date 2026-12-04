@@ -1,80 +1,41 @@
 import {
+  AnalysisSettingsSchema,
   type Author,
-  type HistoryEntry,
-  type MutatingCommand,
-  AuthorSchema,
-  BearingLoadSchema,
-  FACE_KINDS,
-  FaceIdSchema,
-  ForceLoadSchema,
-  GravityLoadSchema,
-  HistoryEntrySchema,
-  ItemIdSchema,
-  LengthSchema,
   type LoadpathError,
+  type MutatingCommand,
   MaterialAssignSchema,
-  MeshRefineSchema,
   MeshSizeSchema,
-  PressureLoadSchema,
-  RemoteLoadSchema,
-  SelectorSchema,
-  SupportAddSchema,
-  Vec3Schema,
   decodeOrError,
   isRecord,
   loadpathError,
 } from "@loadpath/contracts"
 import { Result, Schema } from "effect"
 import { materialFrom } from "./apply"
-import { describeCommand } from "./describe"
-import type { FaceRef, Item, Member, NonEmpty, Recorded, Study, Target } from "./model"
+import { StudyFileV1Schema, migrateV1 } from "./file-v1"
+import { StudyFileV2Schema, migrateV2 } from "./file-v2"
+import {
+  CountersSchema,
+  ItemSchema,
+  type Recorded,
+  RecordedSchema,
+  type Study,
+  TargetSchema,
+  insertItem,
+} from "./model"
 
 /*
- * `<name>.loadpath.json`: pretty-printed, 2-space indent, keys in the order of the schemas below,
- * arrays in creation order, timestamps only in history. Items store the command that created
- * them (as the author wrote it) plus their resolved faces with fingerprints for re-matching.
+ * `<name>.loadpath.json`: pretty-printed, 2-space indent, keys in the order of the schema below,
+ * items in tree order, timestamps only in history. Each item stores the command that created it
+ * (as the author wrote it) plus its resolved faces with fingerprints for re-matching. The parts
+ * are the model's own schemas, so the file cannot describe a study differently from the model.
+ *
+ * Version 1 kept supports, loads and refinements in three lists (file-v1.ts); version 2 kept
+ * static criteria at the top level (file-v2.ts). Both are migrated on load, oldest first, and
+ * saving always writes the current version.
  */
 
 export const STUDY_FORMAT = "loadpath.study"
-export const STUDY_FORMAT_VERSION = 1
-
-const FaceRefFile = Schema.Struct({
-  id: FaceIdSchema,
-  fingerprint: Schema.String,
-  kind: Schema.Literals(FACE_KINDS),
-  area: Schema.Finite,
-  centroid: Vec3Schema,
-  normal: Schema.optionalKey(Vec3Schema),
-  radius: Schema.optionalKey(Schema.Finite),
-})
-
-const TargetFile = Schema.Struct({
-  selector: SelectorSchema,
-  status: Schema.Literals(["ok", "needs-confirmation", "lost"]),
-  members: Schema.NonEmptyArray(
-    Schema.Struct({ label: Schema.String, faces: Schema.NonEmptyArray(FaceRefFile) }),
-  ),
-})
-
-const itemFields = <C extends Schema.Top, T extends Schema.Top>(command: C, target: T) => ({
-  id: ItemIdSchema,
-  command,
-  target,
-  suppressed: Schema.Boolean,
-  createdBy: AuthorSchema,
-})
-
-const LoadFile = Schema.Union([
-  Schema.Struct(
-    itemFields(
-      Schema.Union([ForceLoadSchema, PressureLoadSchema, BearingLoadSchema, RemoteLoadSchema]),
-      TargetFile,
-    ),
-  ),
-  Schema.Struct(itemFields(GravityLoadSchema, Schema.Null)),
-])
-
-const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+export const STUDY_FORMAT_VERSION = 3
 
 export const StudyFileSchema = Schema.Struct({
   format: Schema.Literal(STUDY_FORMAT),
@@ -87,97 +48,26 @@ export const StudyFileSchema = Schema.Struct({
       sha256: Schema.String,
     }),
   ),
-  selections: Schema.Array(Schema.Struct({ name: Schema.String, target: TargetFile })),
+  selections: Schema.Array(Schema.Struct({ name: Schema.String, target: TargetSchema })),
   material: Schema.NullOr(MaterialAssignSchema),
-  supports: Schema.Array(Schema.Struct(itemFields(SupportAddSchema, TargetFile))),
-  loads: Schema.Array(LoadFile),
-  mesh: Schema.Struct({
-    size: MeshSizeSchema,
-    refinements: Schema.Array(Schema.Struct(itemFields(MeshRefineSchema, TargetFile))),
-  }),
-  criteria: Schema.Struct({
-    targetSafetyFactor: Schema.NullOr(Schema.Finite),
-    maxDisplacement: Schema.NullOr(LengthSchema),
-  }),
-  counters: Schema.Struct({ support: Count, load: Count, refine: Count }),
-  history: Schema.Array(HistoryEntrySchema),
+  items: Schema.Array(ItemSchema),
+  mesh: Schema.Struct({ size: MeshSizeSchema }),
+  analysis: AnalysisSettingsSchema,
+  counters: CountersSchema,
+  history: Schema.Array(RecordedSchema),
 })
-type StudyFile = typeof StudyFileSchema.Type
-type TargetData = typeof TargetFile.Type
-type FaceRefData = typeof FaceRefFile.Type
-
-const faceToFile = (ref: FaceRef): FaceRefData => ({
-  id: ref.id,
-  fingerprint: ref.fingerprint,
-  kind: ref.signature.kind,
-  area: ref.signature.area,
-  centroid: ref.signature.centroid,
-  ...(ref.signature.normal === undefined ? {} : { normal: ref.signature.normal }),
-  ...(ref.signature.radius === undefined ? {} : { radius: ref.signature.radius }),
-})
-
-const faceFromFile = (f: FaceRefData): FaceRef => ({
-  id: f.id,
-  fingerprint: f.fingerprint,
-  signature: {
-    kind: f.kind,
-    area: f.area,
-    centroid: f.centroid,
-    ...(f.normal === undefined ? {} : { normal: f.normal }),
-    ...(f.radius === undefined ? {} : { radius: f.radius }),
-  },
-})
-
-const targetToFile = (t: Target): TargetData => ({
-  selector: t.selector,
-  status: t.status,
-  members: t.members.map((m) => ({
-    label: m.label,
-    faces: m.faces.map(faceToFile),
-  })) as unknown as TargetData["members"],
-})
-
-const targetFromFile = (t: TargetData): Target => ({
-  selector: t.selector,
-  status: t.status,
-  members: t.members.map((m): Member => ({
-    label: m.label,
-    faces: m.faces.map(faceFromFile) as unknown as NonEmpty<FaceRef>,
-  })) as unknown as NonEmpty<Member>,
-})
-
-const itemMeta = (item: Item) => ({
-  id: item.id,
-  suppressed: item.suppressed,
-  createdBy: item.createdBy,
-})
+export type StudyFile = typeof StudyFileSchema.Type
 
 const toFile = (study: Study): StudyFile => ({
   format: STUDY_FORMAT,
   version: STUDY_FORMAT_VERSION,
   name: study.name,
   geometry: study.geometry.status === "none" ? null : study.geometry.source,
-  selections: study.selections.map((s) => ({ name: s.name, target: targetToFile(s.target) })),
+  selections: study.selections.map((s) => ({ name: s.name, target: s.target })),
   material: study.material?.command ?? null,
-  supports: study.supports.map((s) => ({
-    ...itemMeta(s),
-    command: s.command,
-    target: targetToFile(s.target),
-  })),
-  loads: study.loads.map((l) =>
-    l.target === null
-      ? { ...itemMeta(l), command: l.command, target: null }
-      : { ...itemMeta(l), command: l.command, target: targetToFile(l.target) },
-  ),
-  mesh: {
-    size: study.mesh.size,
-    refinements: study.mesh.refinements.map((r) => ({
-      ...itemMeta(r),
-      command: r.command,
-      target: targetToFile(r.target),
-    })),
-  },
-  criteria: study.criteria,
+  items: study.items,
+  mesh: study.mesh,
+  analysis: study.analysis,
   counters: study.counters,
   history: study.history,
 })
@@ -190,29 +80,28 @@ const fileError = (what: string, message: string, fix: string): LoadpathError =>
   loadpathError("StudyFileInvalid", `${what}: ${message}`, fix)
 
 const checkIds = (file: StudyFile, what: string): Result.Result<StudyFile, LoadpathError> => {
-  const lists = [
-    { kind: "support" as const, ids: file.supports.map((s) => s.id) },
-    { kind: "load" as const, ids: file.loads.map((l) => l.id) },
-    { kind: "refine" as const, ids: file.mesh.refinements.map((r) => r.id) },
-  ]
-  for (const { kind, ids } of lists) {
-    const misplaced = ids.find((id) => !id.startsWith(`${kind}-`))
-    if (misplaced !== undefined) {
-      return Result.fail(
-        fileError(
-          what,
-          `item "${misplaced}" is in the ${kind} list.`,
-          `Move it to the right list or give it a "${kind}-N" id.`,
-        ),
-      )
-    }
-    const duplicate = ids.find((id, i) => ids.indexOf(id) !== i)
-    if (duplicate !== undefined) {
-      return Result.fail(
-        fileError(what, `item id "${duplicate}" appears twice.`, "Give each item a unique id."),
-      )
-    }
-    const highest = Math.max(0, ...ids.map((id) => Number(id.slice(kind.length + 1))))
+  const ids = file.items.map((i) => i.id)
+  const misplaced = file.items.find((i) => !i.id.startsWith(`${i.kind}-`))
+  if (misplaced !== undefined) {
+    return Result.fail(
+      fileError(
+        what,
+        `item "${misplaced.id}" is a ${misplaced.kind}.`,
+        `Give it a "${misplaced.kind}-N" id.`,
+      ),
+    )
+  }
+  const duplicate = ids.find((id, i) => ids.indexOf(id) !== i)
+  if (duplicate !== undefined) {
+    return Result.fail(
+      fileError(what, `item id "${duplicate}" appears twice.`, "Give each item a unique id."),
+    )
+  }
+  for (const kind of ["support", "load", "refine"] as const) {
+    const numbers = file.items
+      .filter((i) => i.kind === kind)
+      .map((i) => Number(i.id.slice(kind.length + 1)))
+    const highest = Math.max(0, ...numbers)
     if (highest > file.counters[kind]) {
       return Result.fail(
         fileError(
@@ -234,7 +123,7 @@ const UNRECORDED: Author = { kind: "human", name: "study file" }
  * an author; the history (always saved with the study) says who set them.
  */
 const lastAuthor = (
-  history: readonly HistoryEntry[],
+  history: readonly Recorded[],
   test: (cmd: MutatingCommand) => boolean,
 ): Author => history.findLast((e) => test(e.cmd))?.author ?? UNRECORDED
 
@@ -243,8 +132,7 @@ const fromFile = (file: StudyFile): Study => ({
   geometry:
     file.geometry === null ? { status: "none" } : { status: "detached", source: file.geometry },
   selections: file.selections.map((s) => ({
-    name: s.name,
-    target: targetFromFile(s.target),
+    ...s,
     createdBy: lastAuthor(file.history, (c) => c.cmd === "selection.name" && c.name === s.name),
   })),
   material:
@@ -254,54 +142,16 @@ const fromFile = (file: StudyFile): Study => ({
           file.material,
           lastAuthor(file.history, (c) => c.cmd === "material.assign"),
         ),
-  supports: file.supports.map((s) => ({ ...s, kind: "support", target: targetFromFile(s.target) })),
-  loads: file.loads.map((l) =>
-    l.target === null
-      ? {
-          id: l.id,
-          suppressed: l.suppressed,
-          createdBy: l.createdBy,
-          kind: "load",
-          command: l.command,
-          target: null,
-        }
-      : {
-          id: l.id,
-          suppressed: l.suppressed,
-          createdBy: l.createdBy,
-          kind: "load",
-          command: l.command,
-          target: targetFromFile(l.target),
-        },
-  ) as Study["loads"],
-  mesh: {
-    size: file.mesh.size,
-    refinements: file.mesh.refinements.map((r) => ({
-      ...r,
-      kind: "refine",
-      target: targetFromFile(r.target),
-    })),
-  },
-  criteria: file.criteria,
+  items: file.items.reduce(insertItem, []),
+  mesh: file.mesh,
+  analysis: file.analysis,
   counters: file.counters,
-  history: file.history.map((e): Recorded => ({
-    ...e,
-    sentence: e.sentence ?? describeCommand(e.cmd),
-  })),
+  history: file.history,
 })
 
-/**
- * Parse the text of a *.loadpath.json file. The geometry comes back "detached": call
- * `attachGeometry` with the re-imported index to re-match selections. Errors say what is wrong
- * and where.
- */
-export const parseStudy = (
-  text: string,
-  fileName = "study file",
-): Result.Result<Study, LoadpathError> => {
-  let json: unknown
+const parseJson = (text: string, fileName: string): Result.Result<unknown, LoadpathError> => {
   try {
-    json = JSON.parse(text)
+    return Result.succeed(JSON.parse(text))
   } catch (e) {
     return Result.fail(
       fileError(
@@ -311,6 +161,10 @@ export const parseStudy = (
       ),
     )
   }
+}
+
+/** The file in the current version's shape, from whichever version wrote it. */
+const decodeFile = (json: unknown, fileName: string): Result.Result<StudyFile, LoadpathError> => {
   if (!isRecord(json) || json["format"] !== STUDY_FORMAT) {
     return Result.fail(
       fileError(
@@ -330,11 +184,28 @@ export const parseStudy = (
       ),
     )
   }
-  return Result.map(
+  const context = { what: fileName, code: "StudyFileInvalid" } as const
+  if (version === 1)
+    return Result.map(decodeOrError(StudyFileV1Schema, json, context), (v1) =>
+      migrateV2(migrateV1(v1)),
+    )
+  if (version === 2) return Result.map(decodeOrError(StudyFileV2Schema, json, context), migrateV2)
+  return decodeOrError(StudyFileSchema, json, context)
+}
+
+/**
+ * Parse the text of a *.loadpath.json file of any version. The geometry comes back "detached":
+ * call `attachGeometry` with the re-imported index to re-match selections. Errors say what is
+ * wrong and where.
+ */
+export const parseStudy = (
+  text: string,
+  fileName = "study file",
+): Result.Result<Study, LoadpathError> =>
+  Result.map(
     Result.flatMap(
-      decodeOrError(StudyFileSchema, json, { what: fileName, code: "StudyFileInvalid" }),
+      Result.flatMap(parseJson(text, fileName), (json) => decodeFile(json, fileName)),
       (file) => checkIds(file, fileName),
     ),
     fromFile,
   )
-}

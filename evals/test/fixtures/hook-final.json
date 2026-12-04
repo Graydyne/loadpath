@@ -223,9 +223,12 @@
     "size": "auto",
     "lastGlobalSize": 1.9525624189766635
   },
-  "criteria": {
-    "targetSafetyFactor": 2,
-    "maxDisplacement": null
+  "analysis": {
+    "type": "static",
+    "criteria": {
+      "targetSafetyFactor": 2,
+      "maxDisplacement": null
+    }
   },
   "problems": [],
   "history": [

@@ -1,5 +1,10 @@
-import type { EdgeId, FaceId, Vec3 } from "@loadpath/contracts"
-import type { Refinement, VolumeMesh } from "@loadpath/mesher-gmsh"
+import { type EdgeId, type FaceId, type Vec3, cross, dot, sub } from "@loadpath/contracts"
+import {
+  type Refinement,
+  type VolumeMesh,
+  refinementCells,
+  refinementEdgeCells,
+} from "@loadpath/mesher-gmsh"
 import type { LoadedGeometry } from "@loadpath/study"
 import type { MeshPlan } from "./request.ts"
 import { distanceToNodes, facesNear, nodeAt, sharedNodes } from "./regions.ts"
@@ -31,6 +36,13 @@ const GROWTH_SIZES = 1.5
  */
 const ON_FEATURE_SIZES = GROWTH_SIZES
 export const GROWTH_LIMIT = 0.1
+/**
+ * A hot spot stands out from the surface: its stress is more than this many times the median
+ * surface stress. A bar in uniform tension has every surface node at 99.999 MPa ± 1e-9, so its
+ * highest nodes are rounding, not hot spots; the same bar with its root fixed peaks 2% above the
+ * median at its fixed edge on a 5 mm mesh (26% on 2.5 mm: singular), which must still be checked.
+ */
+const SPOT_CONTRAST = 1.01
 
 export interface HotSpot {
   readonly at: Vec3
@@ -162,10 +174,12 @@ export const findHotSpots = (
   )
   const peak = vonMises[skin[0] ?? 0] ?? 0
   if (!(peak > 0)) return []
+  const typical = vonMises[skin[Math.floor(skin.length / 2)] ?? 0] ?? 0
+  const floor = Math.max(SPOT_FLOOR * peak, SPOT_CONTRAST * typical)
   const picked: { node: number; at: Vec3; anchor: FeatureAnchor | null }[] = []
   const tolerance = ON_FEATURE_SIZES * globalSize
   for (const node of skin) {
-    if ((vonMises[node] ?? 0) < SPOT_FLOOR * peak || picked.length >= MAX_SPOTS) break
+    if ((vonMises[node] ?? 0) <= floor || picked.length >= MAX_SPOTS) break
     const at = nodeAt(mesh, node)
     const far = picked.every(
       (p) =>
@@ -201,22 +215,9 @@ export const refinedPlan = (plan: MeshPlan, spots: readonly HotSpot[]): MeshPlan
     ...plan.refinements,
     ...spots
       .filter((s) => s.faces.length > 0)
-      .map((s): Refinement => ({ faces: s.faces, size: s.localSize / 2 })),
+      .map((s): Refinement => ({ by: "faces", faces: s.faces, size: s.localSize / 2 })),
   ],
 })
-
-/**
- * Nodes added by refining a face of `area` to `size` in a mesh of global size `h` whose density
- * is `density` nodes per mm³ at unit element size (nodes ≈ density · volume / size³). Integrates
- * the excess density over the mesher's sizing field: `size` out to `size` from the face, then
- * growing linearly back to `h` at `size + 3(h − size)`, on the material side of the face.
- */
-const refinementNodes = (area: number, size: number, h: number, density: number): number => {
-  if (!(size < h)) return 0
-  const core = size * (1 / size ** 3 - 1 / h ** 3)
-  const ramp = 3 * (1 / (2 * size ** 2) - 1 / (2 * h ** 2) - (h - size) / h ** 3)
-  return density * area * (core + ramp)
-}
 
 export interface CheckPlan {
   /** The mesh plan of the re-solve: the original plan refined around `checked`. */
@@ -229,15 +230,80 @@ export interface CheckPlan {
 
 export interface FirstMesh {
   readonly nodes: number
-  /** Part volume, mm³. */
-  readonly volume: number
+  /** Nodes per mm³ where elements are 1 mm (`nodeDensity`). */
+  readonly density: number
+}
+
+/**
+ * Gmsh's tetrahedra come out with mean edges about this many times the size its field asks for.
+ * Fitted with `refinementNodes` to the nodes 31 real re-solve meshes added (test/resolve-meshes.json:
+ * geometric mean 1.0); 1.22, measured as the cube root of `nodeDensity` over the nodes per mm³ the
+ * field size implies, ignored the zone around the refined face's edges.
+ */
+const EDGE_PER_FIELD_SIZE = 1.28
+
+const norm = (v: Vec3): number => Math.hypot(v[0], v[1], v[2])
+
+/**
+ * Nodes that refining a face (area mm², perimeter mm) to half the element size `edge` (mm, mean
+ * edge in the first mesh) adds to a mesh of `density` (`nodeDensity`): under the face and around
+ * its edges, wherever the refinement's field is finer than the first mesh's.
+ */
+export const refinementNodes = (
+  face: { readonly area: number; readonly perimeter: number },
+  edge: number,
+  density: number,
+): number => {
+  const size = edge / 2
+  const first = edge / EDGE_PER_FIELD_SIZE
+  return (
+    (density / EDGE_PER_FIELD_SIZE ** 3) *
+    (refinementCells(face.area, size, first) + refinementEdgeCells(face.perimeter, size, first))
+  )
+}
+
+/** Length of each face's boundary, mm: the sum of its edges. */
+const perimeters = (geometry: LoadedGeometry): ReadonlyMap<FaceId, number> => {
+  const out = new Map<FaceId, number>()
+  for (const edge of geometry.index.edges)
+    for (const face of edge.faces) out.set(face, (out.get(face) ?? 0) + edge.length)
+  return out
+}
+
+const CORNER_EDGES = [
+  [0, 1],
+  [1, 2],
+  [2, 0],
+  [0, 3],
+  [1, 3],
+  [2, 3],
+] as const
+
+/**
+ * Nodes per mm³ of a mesh whose elements are 1 mm: nodes / Σ volume / (mean edge)³ over its
+ * elements. A property of the element shape and order, measured on the mesh itself, so it holds
+ * wherever the mesh is finer or coarser than its global size.
+ */
+export const nodeDensity = (mesh: VolumeMesh): number => {
+  let cells = 0
+  for (let e = 0; e < mesh.elements.length / 10; e++) {
+    const p = [0, 1, 2, 3].map((k) => nodeAt(mesh, mesh.elements[10 * e + k] ?? 0))
+    const [a, b, c, d] = p as [Vec3, Vec3, Vec3, Vec3]
+    const volume = Math.abs(dot(cross(sub(b, a), sub(c, a)), sub(d, a))) / 6
+    const edge =
+      CORNER_EDGES.reduce((sum, [i, j]) => sum + norm(sub(p[i] ?? a, p[j] ?? a)), 0) /
+      CORNER_EDGES.length
+    cells += volume / edge ** 3
+  }
+  return cells > 0 ? mesh.nodes.length / 3 / cells : 0
 }
 
 /**
  * Choose the spots to check so the refined mesh stays within RESOLVE_NODE_FACTOR × the first
  * mesh's nodes: in stress order, each spot is checked if the estimated added nodes of all checked
- * refinements still fit. The estimate is coarse; `withoutWeakest` is the fallback when the real
- * mesh still comes out too large.
+ * refinements still fit. A refinement halves the element size the first mesh has at the spot, so
+ * it adds nodes only where its field is finer than that size. The estimate is coarse;
+ * `withoutWeakest` is the fallback when the real mesh still comes out too large.
  */
 export const planCheck = (
   plan: MeshPlan,
@@ -245,22 +311,24 @@ export const planCheck = (
   first: FirstMesh,
   geometry: LoadedGeometry,
 ): CheckPlan => {
-  const h = plan.globalSize
-  const density = (first.nodes * h ** 3) / first.volume
   const budget = (RESOLVE_NODE_FACTOR - 1) * first.nodes
+  const perimeter = perimeters(geometry)
+  /** Per refined face, the smallest element size (mean edge) at a spot on it. */
   const finest = new Map<FaceId, number>()
-  const cost = (sizes: ReadonlyMap<FaceId, number>) =>
-    [...sizes].reduce(
-      (sum, [face, size]) =>
-        sum + refinementNodes(geometry.faces.get(face)?.area ?? 0, size, h, density),
-      0,
-    )
+  const cost = (local: ReadonlyMap<FaceId, number>) =>
+    [...local].reduce((sum, [face, edge]) => {
+      const shape = {
+        area: geometry.faces.get(face)?.area ?? 0,
+        perimeter: perimeter.get(face) ?? 0,
+      }
+      return sum + refinementNodes(shape, edge, first.density)
+    }, 0)
   const checked: HotSpot[] = []
   const unchecked: HotSpot[] = []
   for (const spot of spots) {
     const trial = new Map(finest)
     for (const face of spot.faces)
-      trial.set(face, Math.min(trial.get(face) ?? Infinity, spot.localSize / 2))
+      trial.set(face, Math.min(trial.get(face) ?? Infinity, spot.localSize))
     if (cost(trial) <= budget) {
       checked.push(spot)
       for (const [face, size] of trial) finest.set(face, size)

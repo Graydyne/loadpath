@@ -15,7 +15,9 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@loadpath/contracts": "workspace:*",
     "@loadpath/server": "workspace:*",
+    "@loadpath/tools": "workspace:*",
     "effect": "4.1.7",
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
@@ -48,6 +50,17 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "../../packages/viewport/src/headless/generated/Geist-OFL.txt",
+        "to": "licenses/Geist-OFL.txt"
+      },
+      {
+        "from": "../../packaging/build/${os}-${arch}/licenses",
+        "to": "licenses",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "afterPack": "build/after-pack.mjs",
@@ -73,6 +86,12 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },
@@ -94,5 +113,7 @@
         }
       ]
     }
-  }
+  },
+  "author": "Graydyne LLC (https://graydyne.com)",
+  "license": "MIT OR Apache-2.0"
 }

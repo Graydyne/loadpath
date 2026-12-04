@@ -1,12 +1,5 @@
 import { inflateSync } from "node:zlib"
-import {
-  MONO_12,
-  MONO_24,
-  SANS_13,
-  SANS_26,
-  SANS_SEMIBOLD_15,
-  SANS_SEMIBOLD_30,
-} from "./generated/fonts"
+import { SANS_13, SANS_26, SANS_SEMIBOLD_15, SANS_SEMIBOLD_30 } from "./generated/fonts"
 import type { Rgb8, RgbImage } from "./image"
 
 /** One baked atlas, as scripts/gen-font.py writes it into generated/fonts.ts. */
@@ -72,17 +65,42 @@ function loadFont(data: FontData): Font {
   return font
 }
 
-/** The three faces the overlays use, at 1× or 2× pixel density. */
+/** The faces the overlays use, at 1× or 2× pixel density: all the app's own, Geist. */
 export interface FontSet {
   readonly sans: Font
   readonly semibold: Font
-  readonly mono: Font
+  /** Legend ticks and callout values: the regular face with tabular figures, as in the app. */
+  readonly numbers: Font
 }
+
+const DIGITS = [..."0123456789"].map((d) => d.codePointAt(0) ?? 0)
+const tabularCache = new Map<Font, Font>()
+
+/**
+ * `font` with tabular figures (CSS `font-variant-numeric: tabular-nums`): every digit advances
+ * by the widest digit and sits centred in that width, so columns of numbers line up.
+ */
+function tabular(font: Font): Font {
+  const hit = tabularCache.get(font)
+  if (hit) return hit
+  const width = Math.max(...DIGITS.map((cp) => font.glyphs.get(cp)?.advance ?? 0))
+  const glyphs = new Map(font.glyphs)
+  for (const cp of DIGITS) {
+    const g = font.glyphs.get(cp)
+    if (g)
+      glyphs.set(cp, { ...g, left: g.left + Math.round((width - g.advance) / 2), advance: width })
+  }
+  const out = { ...font, glyphs }
+  tabularCache.set(font, out)
+  return out
+}
+
+const faces = (sans: Font, semibold: Font): FontSet => ({ sans, semibold, numbers: tabular(sans) })
 
 export const fontSet = (density: 1 | 2): FontSet =>
   density === 2
-    ? { sans: loadFont(SANS_26), semibold: loadFont(SANS_SEMIBOLD_30), mono: loadFont(MONO_24) }
-    : { sans: loadFont(SANS_13), semibold: loadFont(SANS_SEMIBOLD_15), mono: loadFont(MONO_12) }
+    ? faces(loadFont(SANS_26), loadFont(SANS_SEMIBOLD_30))
+    : faces(loadFont(SANS_13), loadFont(SANS_SEMIBOLD_15))
 
 const QUESTION_MARK = 63
 

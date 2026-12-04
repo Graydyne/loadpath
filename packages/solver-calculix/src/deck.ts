@@ -1,22 +1,21 @@
 import type { CompiledConstraints } from "./constraints.ts"
 import type { CompiledLoads } from "./loads.ts"
-import { norm } from "./math.ts"
+import { writeStaticBlock } from "./steps.ts"
 import type { LinearSolver, Material, SolverMesh } from "./types.ts"
 
 /** ccx reads numbers from fields of at most 20 characters: 12 significant digits fit. */
-const num = (x: number): string => x.toExponential(11)
+export const num = (x: number): string => x.toExponential(11)
 
-const idLines = (ids: readonly number[]): string[] => {
-  const lines: string[] = []
+/** Appends `ids` ten to a line; into `out`, as a set can hold every node of the mesh. */
+const writeIdLines = (out: string[], ids: readonly number[]): void => {
   for (let i = 0; i < ids.length; i += 10) {
-    lines.push(
+    out.push(
       ids
         .slice(i, i + 10)
         .map((id) => `${id},`)
         .join(" "),
     )
   }
-  return lines
 }
 
 export const reactionSetName = (support: number): string => `NR${support + 1}`
@@ -31,13 +30,10 @@ export interface DeckInput {
   readonly solver: LinearSolver
 }
 
-const SOLVER_KEYWORD: Record<LinearSolver, string> = {
-  pastix: "PASTIX",
-  spooles: "SPOOLES",
-  "iterative-scaling": "ITERATIVE SCALING",
-}
-
-/** CalculiX input deck for a linear static step. Node and element ids are index + 1. */
+/**
+ * CalculiX input deck: the model (nodes, elements, material, sets, constraints) is shared by every
+ * step kind; the step block comes from the step's entry in STEPS. Node and element ids are index + 1.
+ */
 export const writeDeck = ({
   mesh,
   material,
@@ -66,7 +62,11 @@ export const writeDeck = ({
 
   reactionSets.forEach((nodes, i) => {
     if (nodes.length === 0) return
-    out.push(`*NSET, NSET=${reactionSetName(i)}`, ...idLines(nodes.map((n) => n + 1)))
+    out.push(`*NSET, NSET=${reactionSetName(i)}`)
+    writeIdLines(
+      out,
+      nodes.map((n) => n + 1),
+    )
   })
 
   for (const eq of constraints.equations) {
@@ -78,25 +78,7 @@ export const writeDeck = ({
     for (const { node, dof } of constraints.spc) out.push(`${node + 1}, ${dof}, ${dof}, 0`)
   }
 
-  out.push("*STEP", `*STATIC, SOLVER=${SOLVER_KEYWORD[solver]}`)
-  if (loads.nodalForces.size > 0) {
-    out.push("*CLOAD")
-    for (const [node, f] of [...loads.nodalForces.entries()].toSorted((a, b) => a[0] - b[0])) {
-      f.forEach((value, k) => {
-        if (value !== 0) out.push(`${node + 1}, ${k + 1}, ${num(value)}`)
-      })
-    }
-  }
-  if (loads.gravity !== undefined && norm(loads.gravity) > 0) {
-    const g = norm(loads.gravity)
-    const [dx, dy, dz] = loads.gravity.map((c) => c / g) as [number, number, number]
-    out.push("*DLOAD", `EALL, GRAV, ${num(g)}, ${num(dx)}, ${num(dy)}, ${num(dz)}`)
-  }
-  out.push("*NODE FILE", "U", "*EL FILE", "S")
-  reactionSets.forEach((nodes, i) => {
-    if (nodes.length > 0) out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES`, "RF")
-  })
-  out.push("*EL PRINT, ELSET=EALL", "S")
-  out.push("*END STEP", "")
+  writeStaticBlock(out, { loads, reactionSets, solver })
+  out.push("")
   return out.join("\n")
 }

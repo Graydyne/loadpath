@@ -1,60 +1,90 @@
-import type {
-  Author,
-  FaceId,
-  FaceKind,
-  GeometrySource,
-  GravityLoad,
-  HistoryEntry,
-  ItemId,
-  ItemKind,
-  LoadAdd,
-  MaterialAssign,
-  MaterialId,
-  MaterialProperties,
-  MeshRefine,
-  MeshSize,
-  Quantity,
-  Selector,
-  SupportAdd,
-  Vec3,
+import {
+  type AnalysisSettings,
+  type CriteriaOf,
+  type Author,
+  type ItemKind,
+  type MaterialAssign,
+  type MaterialId,
+  type MaterialProperties,
+  type MeshSize,
+  AuthorSchema,
+  BearingLoadSchema,
+  FACE_KINDS,
+  FaceIdSchema,
+  ForceLoadSchema,
+  GravityLoadSchema,
+  HistoryEntrySchema,
+  ITEM_KINDS,
+  ItemIdSchema,
+  MeshRefineBallSchema,
+  MeshRefineFacesSchema,
+  PressureLoadSchema,
+  RemoteLoadSchema,
+  SelectorSchema,
+  SupportAddSchema,
+  TARGET_STATUSES,
+  Vec3Schema,
+  type FaceId,
+  type GeometrySource,
+  type ItemId,
 } from "@loadpath/contracts"
+import { Schema } from "effect"
+import { ANALYSIS_KIND } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
+
+/*
+ * The study's stored parts are schemas, so the study file (file.ts) is these schemas composed,
+ * not a second description of the same shapes.
+ */
 
 export type NonEmpty<A> = readonly [A, ...A[]]
 
-/** What re-matching needs to recognise a face after the geometry changes. */
-export interface FaceSignature {
-  readonly kind: FaceKind
-  readonly area: number
-  readonly centroid: Vec3
-  readonly normal?: Vec3
-  readonly radius?: number
-}
+const OTHER_FACE_KINDS = FACE_KINDS.filter(
+  (k): k is Exclude<(typeof FACE_KINDS)[number], "plane" | "cylinder" | "sphere"> =>
+    k !== "plane" && k !== "cylinder" && k !== "sphere",
+)
 
-export interface FaceRef {
-  readonly id: FaceId
-  readonly fingerprint: string
-  readonly signature: FaceSignature
-}
+const signature = <K extends Schema.Top, F extends Schema.Struct.Fields>(kind: K, shape: F) =>
+  Schema.Struct({ kind, area: Schema.Finite, centroid: Vec3Schema, ...shape })
+
+/**
+ * What re-matching needs to recognise a face after the geometry changes: size and place, plus
+ * the normal of a plane and the radius of a cylinder or sphere.
+ */
+export const MatchSignatureSchema = Schema.Union([
+  signature(Schema.Literal("plane"), { normal: Vec3Schema }),
+  signature(Schema.Literals(["cylinder", "sphere"]), { radius: Schema.Finite }),
+  signature(Schema.Literals(OTHER_FACE_KINDS), {}),
+])
+export type MatchSignature = typeof MatchSignatureSchema.Type
+
+export const FaceRefSchema = Schema.Struct({
+  id: FaceIdSchema,
+  fingerprint: Schema.String,
+  signature: MatchSignatureSchema,
+})
+export type FaceRef = typeof FaceRefSchema.Type
 
 /** One addressable thing in a target: a hole, a boss, a named planar face, or a single face. */
-export interface Member {
-  readonly label: string
-  readonly faces: NonEmpty<FaceRef>
-}
+export const MemberSchema = Schema.Struct({
+  label: Schema.String,
+  faces: Schema.NonEmptyArray(FaceRefSchema),
+})
+export type Member = typeof MemberSchema.Type
 
 /**
  * "ok": resolved against the current geometry. "needs-confirmation": re-matched after a geometry
  * change but the best match was ambiguous or partial. "lost": nothing matched.
  */
-export type TargetStatus = "ok" | "needs-confirmation" | "lost"
+export type TargetStatus = (typeof TARGET_STATUSES)[number]
 
-export interface Target {
+export const TargetSchema = Schema.Struct({
   /** What the author wrote, kept for display and re-resolution. */
-  readonly selector: Selector
-  readonly members: NonEmpty<Member>
-  readonly status: TargetStatus
-}
+  selector: SelectorSchema,
+  status: Schema.Literals(TARGET_STATUSES),
+  members: Schema.NonEmptyArray(MemberSchema),
+})
+export type Target = typeof TargetSchema.Type
 
 export interface NamedSet {
   readonly name: string
@@ -63,31 +93,44 @@ export interface NamedSet {
   readonly createdBy: Author
 }
 
-interface ItemBase {
-  readonly id: ItemId
-  readonly suppressed: boolean
-  readonly createdBy: Author
-}
+const itemSchema = <K extends ItemKind, C extends Schema.Top, T extends Schema.Top>(
+  kind: K,
+  command: C,
+  target: T,
+) =>
+  Schema.Struct({
+    id: ItemIdSchema,
+    kind: Schema.Literal(kind),
+    command,
+    target,
+    suppressed: Schema.Boolean,
+    createdBy: AuthorSchema,
+  })
 
-export interface SupportItem extends ItemBase {
-  readonly kind: "support"
-  readonly command: SupportAdd
-  readonly target: Target
-}
+const SupportItemSchema = itemSchema("support", SupportAddSchema, TargetSchema)
+const TargetedLoadItemSchema = itemSchema(
+  "load",
+  Schema.Union([ForceLoadSchema, PressureLoadSchema, BearingLoadSchema, RemoteLoadSchema]),
+  TargetSchema,
+)
+/** Gravity has no target; nor has refinement inside a ball. */
+const GravityItemSchema = itemSchema("load", GravityLoadSchema, Schema.Null)
+const FacesRefineItemSchema = itemSchema("refine", MeshRefineFacesSchema, TargetSchema)
+const BallRefineItemSchema = itemSchema("refine", MeshRefineBallSchema, Schema.Null)
 
-export type TargetedLoad = Exclude<LoadAdd, GravityLoad>
-
-export type LoadItem =
-  | (ItemBase & { readonly kind: "load"; readonly command: TargetedLoad; readonly target: Target })
-  | (ItemBase & { readonly kind: "load"; readonly command: GravityLoad; readonly target: null })
-
-export interface RefinementItem extends ItemBase {
-  readonly kind: "refine"
-  readonly command: MeshRefine
-  readonly target: Target
-}
-
-export type Item = SupportItem | LoadItem | RefinementItem
+/** A support, load or mesh control: the command that made it plus the faces it resolved to. */
+export const ItemSchema = Schema.Union([
+  SupportItemSchema,
+  TargetedLoadItemSchema,
+  GravityItemSchema,
+  FacesRefineItemSchema,
+  BallRefineItemSchema,
+])
+export type Item = typeof ItemSchema.Type
+export type ItemOf<K extends ItemKind> = Extract<Item, { readonly kind: K }>
+export type SupportItem = ItemOf<"support">
+export type LoadItem = ItemOf<"load">
+export type RefinementItem = ItemOf<"refine">
 
 export interface Material {
   readonly command: MaterialAssign
@@ -101,7 +144,11 @@ export interface Material {
  * A history entry as the study keeps it: always with the sentence written when it was applied
  * (study files from before sentences get one on load).
  */
-export type Recorded = HistoryEntry & { readonly sentence: string }
+export const RecordedSchema = Schema.Struct({
+  ...HistoryEntrySchema.fields,
+  sentence: Schema.String,
+})
+export type Recorded = typeof RecordedSchema.Type
 
 export interface StudyGeometrySource {
   readonly kind: GeometrySource["kind"]
@@ -123,12 +170,14 @@ export type GeometryState =
       readonly geometry: LoadedGeometry
     }
 
-export interface Criteria {
-  readonly targetSafetyFactor: number | null
-  readonly maxDisplacement: Quantity<"length"> | null
-}
+/** A static study's pass/fail criteria: what the static verdict judges by. */
+export type StaticCriteria = CriteriaOf<"static">
 
-export type Counters = Readonly<Record<ItemKind, number>>
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+/** Last number used per item kind, so ids are never reused within a study. */
+export const CountersSchema = Schema.Struct({ support: Count, load: Count, refine: Count })
+export type Counters = typeof CountersSchema.Type
 
 /** The whole study. Immutable: every change returns a new value. */
 export interface Study {
@@ -136,10 +185,11 @@ export interface Study {
   readonly geometry: GeometryState
   readonly selections: readonly NamedSet[]
   readonly material: Material | null
-  readonly supports: readonly SupportItem[]
-  readonly loads: readonly LoadItem[]
-  readonly mesh: { readonly size: MeshSize; readonly refinements: readonly RefinementItem[] }
-  readonly criteria: Criteria
+  /** Supports, then loads, then mesh controls, each kind in creation order: the tree's order. */
+  readonly items: readonly Item[]
+  readonly mesh: { readonly size: MeshSize }
+  /** The analysis type, its settings and its own pass/fail criteria. */
+  readonly analysis: AnalysisSettings
   /** Last number used per item kind, so ids are never reused within a study. */
   readonly counters: Counters
   /** Applied mutating commands leading to this state, oldest first. */
@@ -151,22 +201,34 @@ export const emptyStudy: Study = {
   geometry: { status: "none" },
   selections: [],
   material: null,
-  supports: [],
-  loads: [],
-  mesh: { size: { preset: "auto" }, refinements: [] },
-  criteria: { targetSafetyFactor: null, maxDisplacement: null },
+  items: [],
+  mesh: { size: { preset: "auto" } },
+  analysis: ANALYSIS_KIND.static.defaults,
   counters: { support: 0, load: 0, refine: 0 },
   history: [],
 }
 
-export const allItems = (study: Study): readonly Item[] => [
-  ...study.supports,
-  ...study.loads,
-  ...study.mesh.refinements,
+export const itemsOf = <K extends ItemKind>(study: Study, kind: K): readonly ItemOf<K>[] =>
+  study.items.filter((i): i is ItemOf<K> => i.kind === kind)
+
+/** `f` over a non-empty list, keeping it non-empty. */
+export const mapNonEmpty = <A, B>(list: NonEmpty<A>, f: (a: A) => B): NonEmpty<B> => [
+  f(list[0]),
+  ...list.slice(1).map(f),
 ]
 
+/**
+ * `items` with `added` in tree order: after the last item of its kind or of a kind before it.
+ * Every insertion goes through here, so `Study.items` stays grouped by kind.
+ */
+export const insertItem = (items: readonly Item[], added: Item): readonly Item[] => {
+  const rank = ITEM_KINDS.indexOf(added.kind)
+  const at = items.findLastIndex((i) => ITEM_KINDS.indexOf(i.kind) <= rank) + 1
+  return [...items.slice(0, at), added, ...items.slice(at)]
+}
+
 export const findItem = (study: Study, id: ItemId): Item | undefined =>
-  allItems(study).find((item) => item.id === id)
+  study.items.find((item) => item.id === id)
 
 export const targetFaces = (target: Target): readonly FaceId[] => [
   ...new Set(target.members.flatMap((m) => m.faces.map((f) => f.id))),

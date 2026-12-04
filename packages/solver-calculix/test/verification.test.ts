@@ -4,16 +4,15 @@
  *
  * Units: mm, N, MPa. Steel: E = 210 000 MPa, ν = 0.3.
  */
-import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import {
   ccxSolvers,
-  resolveCcx,
   solveLinearStatic,
   type LinearSolver,
   type SolveResult,
   type Vec3,
 } from "../src/index.ts"
+import { resolveTools } from "@loadpath/tools"
 import {
   coord,
   elementFacesOf,
@@ -25,6 +24,8 @@ import {
   planeWithNormal,
   relativeError,
   type Part,
+  cylinderOf,
+  runLive,
 } from "./fixtures.ts"
 
 const steel = { E: 210_000, nu: 0.3, density: 7.85e-9 }
@@ -42,8 +43,8 @@ const mean = (xs: readonly number[]) => xs.reduce((s, x) => s + x, 0) / xs.lengt
 
 // Every solver chooseSolver can pick must pass: PaStiX when this ccx has it, SPOOLES, and for
 // models too large for a direct solver's memory, the iterative solver.
-const ccx = resolveCcx()
-const available = ccx === undefined ? new Set() : await Effect.runPromise(ccxSolvers(ccx))
+const ccx = resolveTools().ccx
+const available = ccx === null ? new Set() : await runLive(ccxSolvers(ccx))
 const SOLVERS: readonly LinearSolver[] = (
   ["pastix", "spooles", "iterative-scaling"] as const
 ).filter((s) => available.has(s))
@@ -62,7 +63,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const root = part.face(planeWithNormal([-1, 0, 0]))
       const tip = part.face(planeWithNormal([1, 0, 0]))
       const top = part.face(planeWithNormal([0, 0, 1]))
-      const result = await Effect.runPromise(
+      const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
           material: steel,
@@ -129,7 +130,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const second = closest([-100, 40, 0])
       expect(Math.abs(coord(part.mesh, anchor)[1])).toBeLessThan(1e-9)
 
-      const result = await Effect.runPromise(
+      const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
           material: steel,
@@ -181,7 +182,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           },
         ])
         const bore = part.face((f) => f.kind === "cylinder" && f.concave === true)
-        const result = await Effect.runPromise(
+        const result = await runLive(
           solveLinearStatic({
             mesh: part.mesh,
             material: steel,
@@ -256,7 +257,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const part = await meshPart("cantilever", 2.5)
       const root = part.face(planeWithNormal([-1, 0, 0]))
       const tip = part.face(planeWithNormal([1, 0, 0]))
-      const result = await Effect.runPromise(
+      const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
           material: steel,
@@ -282,7 +283,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
     it("balances gravity within 0.1%", async () => {
       const part = await meshPart("cantilever", 2.5)
       const root = part.face(planeWithNormal([-1, 0, 0]))
-      const result = await Effect.runPromise(
+      const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
           material: steel,
@@ -299,23 +300,23 @@ describe.each(SOLVERS)("solver %s", (solver) => {
 
     it("holds the L bracket by two pinned holes under a bearing load, and reports each reaction", async () => {
       const part = await meshPart("l-bracket", 2.5)
-      const mounts = part.index.faces.filter((f) => f.kind === "cylinder" && f.radius === 3.25)
-      const tab = part.face((f) => f.kind === "cylinder" && f.radius === 4)
-      const result = await Effect.runPromise(
+      const mounts = part.index.faces.filter(cylinderOf(3.25))
+      const tab = part.face(cylinderOf(4))
+      const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
           material: steel,
           supports: mounts.map((m) => ({
             kind: "pinned" as const,
             nodes: nodesOf(part, m),
-            axis: m.axis ?? { origin: [0, 0, 0], direction: [0, 0, 1] },
+            axis: m.axis,
           })),
           loads: [
             {
               kind: "bearing",
               faces: elementFacesOf(part, tab),
               total: [0, 0, -500],
-              axis: tab.axis ?? { origin: [0, 0, 0], direction: [0, 1, 0] },
+              axis: tab.axis,
             },
           ],
           workDir: part.workDir,
@@ -335,7 +336,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const part = await meshPart("l-bracket", 2.5)
       const bottom = part.face(planeWithNormal([0, 0, -1]))
       const top = part.face((f) => planeWithNormal([0, 0, 1])(f) && near(f.centroid[2], 30, 1e-6))
-      const result = await Effect.runPromise(
+      const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
           material: steel,
@@ -405,7 +406,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
 
     it("names the free rotation when a part hangs on one pinned hole", async () => {
       const part = await meshPart("l-bracket", 4)
-      const tab = part.face((f) => f.kind === "cylinder" && f.radius === 4)
+      const tab = part.face(cylinderOf(4))
       const top = part.face((f) => planeWithNormal([0, 0, 1])(f) && near(f.centroid[2], 5, 1e-6))
       const error = await failureOf(
         solveLinearStatic({
@@ -415,7 +416,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
             {
               kind: "pinned",
               nodes: nodesOf(part, tab),
-              axis: tab.axis ?? { origin: [0, 0, 0], direction: [0, 1, 0] },
+              axis: tab.axis,
             },
           ],
           loads: [{ kind: "faceForce", faces: elementFacesOf(part, top), total: [0, 0, -100] }],

@@ -1,17 +1,26 @@
 import { basename } from "node:path"
 import { pathToFileURL } from "node:url"
 import {
+  REPORT_FILE,
   type Author,
+  type CommandClient,
+  type CommandName,
+  type CommandOutput,
+  closestMatches,
+  commandCatalog,
+  commandInput,
   type JsonSchemaObject,
   type LoadpathError,
   type StudySnapshot,
+  type McpCategory,
   errorReply,
   loadpathError,
+  withMessage,
 } from "@loadpath/contracts"
 import { Result } from "effect"
 import type { Backend } from "./backend.ts"
-import { formatError } from "./format/study.ts"
-import type { Jobs } from "./jobs.ts"
+import { jobEnd } from "./jobs.ts"
+import { formatError } from "@loadpath/text"
 
 export interface TextBlock {
   readonly type: "text"
@@ -43,6 +52,8 @@ export interface ToolReply {
 
 export interface ToolContext {
   readonly backend: Backend
+  /** Commands as the agent: every value comes back decoded and typed by its command. */
+  readonly client: CommandClient
   /** The agent, named after the MCP client (clientInfo.name). */
   readonly author: Author
   /**
@@ -52,9 +63,10 @@ export interface ToolContext {
   readonly progress: (pct: number, message: string) => Promise<void>
   /** Aborted when the client cancels this request: stop waiting (a run keeps going). */
   readonly signal: AbortSignal
-  readonly jobs: Jobs
   /** How long a long call (run, sweep) waits before answering "still running". */
   readonly waitMs: number
+  /** The tool that sends `cmd`, if any: the only way a reply may name a tool for a command. */
+  readonly toolFor: (cmd: CommandName) => string | undefined
 }
 
 export interface ToolAnnotations {
@@ -69,6 +81,8 @@ export type Args = Readonly<Record<string, unknown>>
 
 export interface ToolDef {
   readonly name: string
+  /** The commands it sends: how errors name the tool for a command, never by guessing. */
+  readonly sends: readonly CommandName[]
   readonly description: string
   readonly inputSchema: JsonSchemaObject
   readonly annotations: ToolAnnotations
@@ -76,23 +90,15 @@ export interface ToolDef {
 }
 
 /**
- * What a tool does, which decides its MCP annotations:
- * - "read": looks only (read-only, idempotent);
- * - "compute": runs the mesher and solver; only results change, never the setup (additive,
- *   idempotent);
- * - "change": edits the study locally; every edit is recorded in history and history_undo
- *   reverts it, so it is not destructive (not idempotent: each call is a new history entry);
- * - "replace": swaps out the open study or its geometry (destructive, not idempotent);
- * - "write": writes a file, overwriting one that exists (destructive, idempotent).
- * Every hint and why is recorded in tool-annotations.json, which a test holds to tools/list.
+ * A tool's MCP annotations follow from its category (contracts `McpCategory`, derived from the
+ * command's access for a tool that sends one command). Every hint and why is recorded in
+ * tool-annotations.json, which a test holds to tools/list.
  */
-export type Effect = "read" | "compute" | "change" | "replace" | "write"
-
-export const annotations = (title: string, effect: Effect): ToolAnnotations => ({
+export const annotations = (title: string, category: McpCategory): ToolAnnotations => ({
   title,
-  readOnlyHint: effect === "read",
-  destructiveHint: effect === "replace" || effect === "write",
-  idempotentHint: effect !== "change" && effect !== "replace",
+  readOnlyHint: category === "read",
+  destructiveHint: category === "replace" || category === "write",
+  idempotentHint: category !== "change" && category !== "replace",
   openWorldHint: false,
 })
 
@@ -123,7 +129,7 @@ export const failureAs = (format: Format, error: LoadpathError, context?: string
         ...json({
           ok: false,
           error: errorReply(
-            context === undefined ? error : { ...error, message: `${context} ${error.message}` },
+            context === undefined ? error : withMessage(error, `${context} ${error.message}`),
           ),
         }),
         isError: true,
@@ -132,8 +138,9 @@ export const failureAs = (format: Format, error: LoadpathError, context?: string
 
 const MIME_TYPES: Readonly<Record<string, string>> = {
   ".json": "application/json",
-  ".html": "text/html",
   ".png": "image/png",
+  // Reports: .html, .pdf, .docx, from the one table report.export names its files by.
+  ...Object.fromEntries(Object.values(REPORT_FILE).map((f) => [f.ext, f.mime])),
 }
 
 /** Link a file the tool wrote. */
@@ -167,18 +174,44 @@ export const splitFormat = (
   )
 }
 
-/** Run one command as the agent; a failed command becomes a Result failure. */
-export const execute = async (
+export const snapshot = (ctx: ToolContext): Promise<Result.Result<StudySnapshot, LoadpathError>> =>
+  ctx.backend.snapshot()
+
+/**
+ * Run `cmd` with fields from the agent's arguments. They are checked first, with the session's own
+ * errors and fixes; the value comes back decoded and typed by `cmd`.
+ */
+export const run = async <K extends CommandName>(
   ctx: ToolContext,
-  command: Readonly<Record<string, unknown>>,
-): Promise<Result.Result<unknown, LoadpathError>> => {
-  const result = await ctx.backend.execute(command, ctx.author)
-  return result.ok ? Result.succeed(result.value) : Result.fail(result.error)
+  cmd: K,
+  fields: Args = {},
+): Promise<Result.Result<CommandOutput<K>, LoadpathError>> => {
+  const input = commandInput(cmd, fields)
+  if (Result.isFailure(input)) return Result.fail(input.failure)
+  // Refused because a job is in progress: await its job.ended (bounded) and send it once more,
+  // instead of handing the agent a Busy to poll on.
+  const end = jobEnd(ctx)
+  try {
+    const first = await ctx.client.run(input.success)
+    if (Result.isSuccess(first) || first.failure._tag !== "Busy") return first
+    return (await end.ended) ? ctx.client.run(input.success) : first
+  } finally {
+    end.stop()
+  }
 }
 
-export const snapshot = async (
-  ctx: ToolContext,
-): Promise<Result.Result<StudySnapshot, LoadpathError>> => {
-  const snap = await ctx.backend.snapshot()
-  return snap.ok ? Result.succeed(snap.value) : Result.fail(snap.error)
+/**
+ * " Use the results_summary tool for it." for a command some tool sends; for a name that is not a
+ * command, the same for its closest real command; otherwise nothing. Tool names come only from
+ * what the tools declare they send, so a hint never names a tool that does not exist.
+ */
+export const toolHint = (cmd: string, ctx: Pick<ToolContext, "toolFor">): string => {
+  const names = commandCatalog.map((spec) => spec.name)
+  const closest = closestMatches(cmd, names, 1)[0]
+  const real = names.find((n) => n === cmd) ?? names.find((n) => n === closest)
+  const tool = real === undefined ? undefined : ctx.toolFor(real)
+  if (real === undefined || tool === undefined) return ""
+  return real === cmd
+    ? ` Use the ${tool} tool for it.`
+    : ` Did you mean "${real}"? The ${tool} tool sends it.`
 }

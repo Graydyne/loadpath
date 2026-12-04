@@ -25,7 +25,7 @@ describe("editorPick", () => {
     const snap = await snapshot(c)
     const load = loadsOf(snap)[0]
     expect(load).toBeDefined()
-    const pick = editorPick({ kind: "load", itemId: load?.id ?? "" }, snap)
+    const pick = editorPick({ kind: "load", target: { edit: load?.id ?? "" } }, snap)
     expect(pick).toHaveLength(1)
     // Saving the editor unchanged keeps the same target.
     expect(tokensToSelector(pick)).toEqual("hole3")
@@ -34,6 +34,6 @@ describe("editorPick", () => {
   it("starts a new item editor empty", async () => {
     const c = new MockSessionClient()
     await c.execute({ cmd: "geometry.import", path: "l-bracket.step" }, you)
-    expect(editorPick({ kind: "fixture" }, await snapshot(c))).toEqual([])
+    expect(editorPick({ kind: "fixture", target: { new: "fixed" } }, await snapshot(c))).toEqual([])
   })
 })

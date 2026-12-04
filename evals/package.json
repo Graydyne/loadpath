@@ -20,5 +20,6 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0"
-  }
+  },
+  "license": "MIT OR Apache-2.0"
 }

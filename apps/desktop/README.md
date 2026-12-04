@@ -17,8 +17,9 @@ From the repo, studies live in `examples/` and tools come from `.tools/env/bin` 
 `LOADPATH_PYTHON`, `LOADPATH_GMSH` win). A packaged app uses `~/Documents/Loadpath`.
 
 "Let AI Agents Connect" (menu checkbox, or `agentAccess.set` from the renderer) is saved in
-`<userData>/preferences.json`. While on, the same session is served token-less on
-`127.0.0.1:7878` for `loadpath mcp --connect`.
+`<userData>/preferences.json`. While on, the same session is served on `127.0.0.1:7878` behind its
+own per-launch token, written to `<userData>/agent-token-<port>` (readable only by the user)
+while the listener runs. `loadpath mcp` reads that file to connect; nothing without the token gets in.
 
 `LOADPATH_SCREENSHOT=<file.png>` captures the window after load and quits (smoke test).
 

@@ -23,7 +23,10 @@ if ! command -v micromamba >/dev/null; then
   echo "micromamba is required: https://mamba.readthedocs.io (brew install micromamba)" >&2
   exit 1
 fi
-micromamba create -y -p .tools/env -c conda-forge python=3.12 calculix gmsh python-gmsh
+# Pillow, FreeType and fontTools are pinned because packages/viewport/scripts/gen-font.py
+# rasterises the headless font atlases with them: another version changes the committed pixels.
+micromamba create -y -p .tools/env -c conda-forge python=3.12 calculix gmsh python-gmsh \
+  pillow=13.0.0 freetype=2.15.0 fonttools=4.69.1
 .tools/env/bin/ccx -v | head -2
 .tools/env/bin/python -c "import gmsh; print('gmsh', gmsh.__version__)"
 

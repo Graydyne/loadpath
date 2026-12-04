@@ -4,7 +4,7 @@
  * red, where the scale starts, which number a callout prints or what a legend note says.
  * Pure: arrays in, a value out.
  */
-import { formatNumber, type ResultSummary } from "@loadpath/contracts"
+import { formatFactor, formatNumber, type StaticResults } from "@loadpath/contracts"
 import {
   bandT,
   type ColormapName,
@@ -18,6 +18,7 @@ import {
   unit,
 } from "./colormap"
 import {
+  SINGULAR_SPOT,
   legendTitle,
   RESULT_FIELD_PRESENTATION,
   type FieldPresentation,
@@ -104,8 +105,8 @@ export interface PlotModel {
   readonly values: Float32Array
   readonly range: LegendRange
   /**
-   * Low values are the danger (factor of safety): red at or below the target, blue from twice
-   * the target up. Already applied to `t` and `barColour`.
+   * Low values are the danger (factor of safety): red at the trusted minimum, blue at the
+   * scale's cap and above. Already applied to `t` and `barColour`.
    */
   readonly inverted: boolean
   /** Per vertex, the colormap coordinate: 0 blue … 1 red; above {@link ABOVE_T} is above the scale. */
@@ -116,8 +117,10 @@ export interface PlotModel {
   readonly hatched: Uint8Array | null
   /** Legend labels, top of the bar first. */
   readonly ticks: readonly PlotTick[]
-  /** The legend's number format, shared by ticks and callouts. */
+  /** The legend's tick format; callouts and notes print values as the verdict does. */
   readonly format: LegendFormat
+  /** How a callout, a probe or a note prints one value: as the verdict and the report do. */
+  readonly formatValue: (value: number) => string
   readonly callouts: readonly PlotCallout[]
   /** The yield strength on a stress legend; `t` is its position on the bar. */
   readonly yield: PlotMarker | null
@@ -135,15 +138,20 @@ export interface PlotModel {
 /** The summary's located extremes for one field. */
 export function summaryExtremes(
   field: ResultFieldKey,
-  peaks: ResultSummary["peaks"],
+  peaks: StaticResults["peaks"],
 ): SummaryExtreme[] {
+  // Stress Max and safety factor Min are both where the part is weakest: one point, read once.
+  const g = peaks.governing
   if (field === "safetyFactor") {
-    const sf = peaks.safetyFactor
-    return sf.min === null ? [] : [{ label: "Min", at: sf.at, value: sf.min }]
+    const sf = peaks.safetyFactor.min
+    return sf === null || g === null ? [] : [{ label: "Min", at: g.at, value: sf }]
   }
   const p = peaks[field]
+  const maxAt = field === "vonMises" ? g?.at : peaks.displacement.at
   return [
-    ...(p.value === null ? [] : [{ label: "Max" as const, at: p.at, value: p.value }]),
+    ...(p.value === null || maxAt === undefined
+      ? []
+      : [{ label: "Max" as const, at: maxAt, value: p.value }]),
     ...(p.min === null ? [] : [{ label: "Min" as const, at: p.min.at, value: p.min.value }]),
   ]
 }
@@ -164,18 +172,18 @@ function nearestVertex(positions: Float32Array, at: V3): number {
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 
-/**
- * The factor of safety the scale is anchored to: the study's target, else 1 (the yield
- * definition), so red always means "at or below what the study asks for".
- */
+/** The factor of safety the scale's cap follows: the study's target, else 1 (yield). */
 const sfAnchor = (input: PlotInput) => input.targetSafetyFactor ?? 1
 
 /**
- * The legend range. Factor of safety is anchored to the target, not the data: [0, 2·target].
- * Displacement starts at 0; other fields span their trusted values.
+ * The legend range. Factor of safety runs from its trusted minimum (the red end, as SolidWorks
+ * scales from the minimum) up to max(2 × target, 2 × minimum): far-from-critical areas would
+ * otherwise stretch the scale until everything near the weakest spot is one colour (SolidWorks
+ * caps at 100 for the same reason). Displacement starts at 0; other fields span their trusted
+ * values.
  */
 function scale(input: PlotInput, lo: number, hi: number): LegendRange {
-  if (input.field === "safetyFactor") return legendRange(0, 2 * sfAnchor(input))
+  if (input.field === "safetyFactor") return legendRange(lo, Math.max(2 * sfAnchor(input), 2 * lo))
   return input.field === "displacement" ? legendRange(0, hi) : legendRange(lo, hi)
 }
 
@@ -203,12 +211,8 @@ export function plotModel(input: PlotInput): PlotModel {
   const span = range.max - range.min
   /** Position on the colour bar: 0 at range.min (bottom), 1 at range.max (top). */
   const along = (v: number) => (Number.isFinite(v) ? (v - range.min) / span : 0)
-  /**
-   * Bar position → colormap coordinate. Inverted (factor of safety on [0, 2·target]): red up to
-   * the target (the lower half), then red → blue to twice the target. Otherwise the bar is the
-   * colormap.
-   */
-  const barColour = p.inverted ? (x: number) => clamp01(2 - 2 * x) : (x: number) => x
+  /** Bar position → colormap coordinate: inverted fields (factor of safety) are red at the bottom. */
+  const barColour = p.inverted ? (x: number) => clamp01(1 - x) : (x: number) => x
   /** Inverted fields clamp at both ends: above the range is "very safe", drawn blue, not grey. */
   const tOf = (v: number) => (p.inverted ? barColour(clamp01(along(v))) : Math.max(0, along(v)))
   const t = new Float32Array(values.length)
@@ -222,6 +226,9 @@ export function plotModel(input: PlotInput): PlotModel {
   const ticks = legendTicks(range)
     .map((value) => ({ value, t: along(value), label: format(value) }))
     .toSorted((a, b) => b.t - a.t)
+  // A value (callout, hatch note) reads as it does in the verdict and the report; only the ticks
+  // use the legend's scale format.
+  const value = input.field === "safetyFactor" ? formatFactor : formatNumber
   const shown: readonly ("max" | "min")[] = p.callouts
   const callouts = input.extremes
     .filter((e) => shown.includes(e.label === "Max" ? "max" : "min"))
@@ -232,7 +239,7 @@ export function plotModel(input: PlotInput): PlotModel {
         label: e.label,
         vertex,
         at: [ps[vertex * 3] ?? 0, ps[vertex * 3 + 1] ?? 0, ps[vertex * 3 + 2] ?? 0],
-        text: p.shortUnit === null ? format(e.value) : `${format(e.value)} ${p.shortUnit}`,
+        text: p.shortUnit === null ? value(e.value) : `${value(e.value)} ${p.shortUnit}`,
       }
     })
   const y = p.yieldMarker ? input.yieldStrength : null
@@ -256,13 +263,18 @@ export function plotModel(input: PlotInput): PlotModel {
         ]),
     ...(target === null
       ? []
-      : [{ mark: "target" as const, text: `Target ${formatNumber(target.value)}` }]),
+      : [
+          {
+            mark: "target" as const,
+            text: `Target ${formatNumber(target.value)}${target.where === "inside" ? "" : ` ${target.where} scale`}`,
+          },
+        ]),
     ...(excluded === null
       ? []
       : [
           {
             mark: "hatch" as const,
-            text: `Hatched: singular, ${p.inverted ? "min" : "peak"} ${formatNumber(excluded.peak)}`,
+            text: `Hatched: ${SINGULAR_SPOT.toLowerCase()}, ${value(excluded.peak)} excluded`,
           },
         ]),
     ...(!above
@@ -293,6 +305,7 @@ export function plotModel(input: PlotInput): PlotModel {
     hatched: trusted !== null && count > 0 ? trusted.map((f) => (f === 1 ? 0 : 1)) : null,
     ticks,
     format,
+    formatValue: value,
     callouts,
     yield: yieldMark,
     target,

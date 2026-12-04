@@ -1,5 +1,6 @@
 import {
   dimensionNoun,
+  displayUnit,
   formatQuantity,
   parseQuantityField,
   STANDARD_GRAVITY,
@@ -45,6 +46,15 @@ const INTERNAL_UNIT: Record<Dimension, string> = {
   acceleration: "m/s^2",
   density: "g/cm^3",
   mass: "kg",
+  thermalExpansion: "/K",
+  thermalConductivity: "W/(m*K)",
+  frequency: "Hz",
+  temperature: "°C",
+  filmCoefficient: "W/(m^2*K)",
+  heatFlux: "W/m^2",
+  power: "W",
+  specificHeat: "J/(kg*K)",
+  angularVelocity: "rpm",
 }
 
 const bareNoun = (d: Dimension) => dimensionNoun(d).replace(/^an? /, "")
@@ -87,9 +97,9 @@ export function parseField(input: string, kind: QuantityKind): ParsedQuantity {
   const bare = input.trim()
   const suggestion =
     problem.kind === "no-unit"
-      ? `${bare} ${INTERNAL_UNIT[dim]}`
+      ? `${bare} ${displayUnit(INTERNAL_UNIT[dim])}`
       : problem.kind === "unknown-unit"
-        ? `${problem.number} ${INTERNAL_UNIT[dim]}`
+        ? `${problem.number} ${displayUnit(INTERNAL_UNIT[dim])}`
         : problem.kind === "not-positive" && bare.startsWith("-")
           ? bare.slice(1).trim()
           : null
