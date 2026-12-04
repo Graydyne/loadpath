@@ -37,12 +37,10 @@ You set up a study the way you would in SolidWorks Simulation: pick a material, 
 An unedited run, with Claude Code driving the app through the MCP server (the solve is sped up 8×):
 
 <p align="center">
-  <a href="docs/images/real-run.mp4">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/images/real-run.png">
-      <img alt="Play the unedited run: Claude imports the bracket, fixes the base holes, loads the upright hole, solves and turns to the weakest spot" src="docs/images/real-run-light.png" width="860">
-    </picture>
-  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/real-run.gif">
+    <img alt="Unedited run: Claude imports the bracket, fixes the base holes, loads the upright hole, solves, and turns to the weakest spot" src="docs/images/real-run-light.gif" width="860">
+  </picture>
 </p>
 
 ## Features
