@@ -122,6 +122,26 @@ const pythonMissing = (message: string, details?: string) =>
     details,
   )
 
+/**
+ * A helper that died without a reply (a signal, or an exit with no response). Inside
+ * OpenCASCADE's STEP reader that is the file's doing (NIST FTC-08's AP242 tessellated file kills
+ * it), not a Loadpath bug.
+ */
+const died = (script: string, how: string, stderr: string): MesherError =>
+  lastStage(stderr) === READING_STAGE
+    ? mesherError(
+        "GeometryImportFailed",
+        `OpenCASCADE crashed while reading the STEP file (${how}).`,
+        "Re-export the part from CAD as STEP AP214 or AP242 with B-rep geometry (not tessellated or PMI-only), then import it again.",
+        tail(stderr),
+      )
+    : mesherError(
+        "HelperCrashed",
+        `The Gmsh helper ${script} crashed (${how}).`,
+        "Check the helper log in `details` and report the file if it repeats.",
+        tail(stderr),
+      )
+
 /** Run one Python helper: send `request` as JSON, return its decoded `value`. */
 export const runHelper = <A>(
   job: HelperJob,
@@ -159,7 +179,11 @@ export const runHelper = <A>(
       },
     ).pipe(
       Effect.catchTag("ProcessFailed", (e) =>
-        Effect.fail(pythonMissing(`Could not start Python at ${python}: ${e.reason}`)),
+        Effect.fail(
+          e.stderr === ""
+            ? pythonMissing(`Could not start Python at ${python}: ${e.reason}`)
+            : died(script, e.reason, e.stderr),
+        ),
       ),
     )
     if (raw.stderr.includes("No module named 'gmsh'")) {
@@ -175,6 +199,9 @@ export const runHelper = <A>(
     const parsed = parseJson(raw.stdout)
     const envelope = decodeEnvelope(parsed)
     if (Exit.isFailure(envelope)) {
+      if (lastStage(raw.stderr) === READING_STAGE) {
+        return yield* Effect.fail(died(script, `exit code ${String(raw.exitCode)}`, raw.stderr))
+      }
       return yield* Effect.fail(
         mesherError(
           "ProtocolError",

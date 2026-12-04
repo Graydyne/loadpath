@@ -226,6 +226,23 @@ describe("importGeometry", () => {
     expect(error.fix).not.toMatch(/tiny or degenerate/)
   })
 
+  it("says OpenCASCADE crashed reading the file when the helper dies there", async () => {
+    // NIST FTC-08's AP242 tessellated file kills the helper inside OpenCASCADE's reader; the
+    // reply called it a Loadpath bug ("ProtocolError") with no way forward.
+    const helpers = workDir()
+    writeFileSync(
+      join(helpers, "import_step.py"),
+      "import os, sys\nprint('stage: reading the STEP file', file=sys.stderr, flush=True)\nos.abort()\n",
+    )
+    const error = await failure(
+      runHelper(importJob(0), { stepPath: step("l-bracket"), workDir: workDir() }, ImportResponse),
+      withHelpers(helpers),
+    )
+    expect(error.code).toBe("GeometryImportFailed")
+    expect(error.message).toMatch(/OpenCASCADE crashed while reading the STEP file/)
+    expect(error.fix).toMatch(/AP214/)
+  })
+
   it("gives a larger STEP file more time to import", () => {
     expect(importJob(200_000).timeoutMs).toBe(120_000)
     // 25 MB (the NASA CRM): 30 s more for each MB after the first, within the 900 s a mesh gets.
