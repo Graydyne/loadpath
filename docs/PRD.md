@@ -8,7 +8,7 @@ Loadpath is an open-source, agent-native structural analysis (FEA) app. You desc
 
 It runs as a desktop app, a web app, a CLI and an MCP server, all driven by one command layer. It reads STEP files from any CAD tool and links directly to [SolidCraft](https://github.com/tangency-labs/solidcraft), so a design change reruns the analysis without redoing the setup.
 
-**Elevator pitch:** SolidWorks Simulation for everyone, that an AI agent can drive and that proves its own accuracy.
+**Elevator pitch:** know whether a part will hold before you make it: structural analysis anyone can run, that an AI agent can drive and that proves its own accuracy.
 
 **Why "Loadpath":** a load path is the route force takes through a structure, which is what every analysis is really asking about. It is short, says what the product does, and avoids the "-craft" pattern. It is a working name until the checks in Open questions are done.
 
@@ -65,7 +65,7 @@ These settle trade-offs. When two requirements conflict, the higher principle wi
 3. **Agents are first-class users.** Design each feature as a command first, then build the UI on top. If a human can do it, an agent can do it, and the reverse.
 4. **One command layer.** The desktop app, web app, CLI, scripts and MCP all send the same JSON commands. There is no second API.
 5. **Refer to geometry in words.** "The four mounting holes" must work as well as clicking faces, for people and agents.
-6. **Standard over clever.** Follow the conventions engineers know from SolidWorks Simulation and ANSYS: study tree, units, color maps, terms.
+6. **Shared terms, our own design.** Use the vocabulary engineers already know from SolidWorks Simulation and ANSYS: study tree, fixtures, loads, units, color maps, plot names. Decide layout and flow by what is clearest for someone running their first analysis, not by where an incumbent puts it. Many users have never used FEA; a familiar term helps everyone, a copied layout helps only switchers.
 7. **Safe defaults, expert knobs one level down.** A non-expert gets a trustworthy result without touching mesh settings. Priya can still change everything.
 
 ## Key scenarios
@@ -273,12 +273,13 @@ The first public release ships only when all of these hold. There are no dates i
 
 **Decision log:**
 
-| Date       | Decision                                               | Why                                                                                       |
-| ---------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| 2026-12-02 | Agents are first-class users alongside Maya            | Agent-native is the core bet. Every feature ships as a command first.                     |
-| 2026-12-02 | No timeline in this PRD                                | Release is gated on criteria, not dates.                                                  |
-| 2026-12-02 | Working name "Loadpath"                                | Descriptive, short, not "-craft". Pending checks.                                         |
-| 2026-12-02 | TypeScript and Electron (t3code-style stack), not Rust | Strong three.js viewport tooling. Heavy compute runs in native solver binaries anyway.    |
-| 2026-12-02 | Wrap CalculiX and Gmsh instead of writing a solver     | Proven, open solvers. The gap is the front end.                                           |
-| 2026-12-02 | Build FEA before an open AnyLogic                      | Best fit with SolidCraft, mature solvers, easiest to verify.                              |
-| 2026-12-03 | Contact between bodies is in scope (H9)                | Assemblies are what keeps SolidWorks Simulation users from switching; see docs/PARITY.md. |
+| Date       | Decision                                                               | Why                                                                                                                              |
+| ---------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-02 | Agents are first-class users alongside Maya                            | Agent-native is the core bet. Every feature ships as a command first.                                                            |
+| 2026-12-02 | No timeline in this PRD                                                | Release is gated on criteria, not dates.                                                                                         |
+| 2026-12-02 | Working name "Loadpath"                                                | Descriptive, short, not "-craft". Pending checks.                                                                                |
+| 2026-12-02 | TypeScript and Electron (t3code-style stack), not Rust                 | Strong three.js viewport tooling. Heavy compute runs in native solver binaries anyway.                                           |
+| 2026-12-02 | Wrap CalculiX and Gmsh instead of writing a solver                     | Proven, open solvers. The gap is the front end.                                                                                  |
+| 2026-12-02 | Build FEA before an open AnyLogic                                      | Best fit with SolidCraft, mature solvers, easiest to verify.                                                                     |
+| 2026-12-03 | Contact between bodies is in scope (H9)                                | Assemblies are what keeps SolidWorks Simulation users from switching; see docs/PARITY.md.                                        |
+| 2026-12-04 | Lead with the job, not the incumbent; borrow its terms, not its layout | Many users have never used FEA, and "alternative to SolidWorks Simulation" invites a feature comparison Loadpath cannot win yet. |

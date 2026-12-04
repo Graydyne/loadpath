@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-Loadpath tells you whether a part will hold: give it a STEP file, the fixtures and the loads, and it returns a verified safety factor and how far to trust it. It is a free, open-source alternative to SolidWorks Simulation that your AI agent can drive. If you know SolidWorks Simulation, you already know how to use it.
+Know whether a part will hold before you make it. Give Loadpath a STEP file, the fixtures and the loads, and it returns a verified safety factor, says how far to trust it, and refuses to show a number it can't stand behind. It is free and open source, and an AI agent can do the whole setup while you watch.
 
 <p align="center">
   <picture>
@@ -49,7 +49,7 @@ An unedited run, with Claude Code driving the app through the MCP server (the so
 
 <img src="docs/images/features/trust.svg" width="18" height="18" align="top" alt=""> **Results you can trust, or a clear reason not to.** Every run checks force equilibrium, whether the peak stress converges on refinement, and mesh quality. It also finds stress singularities at sharp corners, hatches them, and leaves them out of the verdict.
 
-<img src="docs/images/features/setup.svg" width="18" height="18" align="top" alt=""> **Familiar setup.** The study tree, fixtures (Fixed Geometry, Roller/Slider, Fixed Hinge), loads (Force, Pressure, Gravity, Bearing, Remote) and plots follow SolidWorks Simulation conventions.
+<img src="docs/images/features/setup.svg" width="18" height="18" align="top" alt=""> **Familiar terms.** The study tree, fixtures (Fixed Geometry, Roller/Slider, Fixed Hinge), loads (Force, Pressure, Gravity, Bearing, Remote) and plots use the terms engineers already know. Coming from SolidWorks Simulation? The study tree, fixtures, loads and plots work the way you expect.
 
 <img src="docs/images/features/agents.svg" width="18" height="18" align="top" alt=""> **Built for agents.** Loadpath has an MCP server with 21 tools and a CLI with JSON output. Agents pick faces by name, or by a CadQuery-style selector such as `>Z` or `%CYLINDER and |Z`. Their edits appear live in the app, with an agent cursor, and can be undone like yours.
 
