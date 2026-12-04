@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-Loadpath tells you whether a part will hold: give it a STEP file, the fixtures and the loads, and it returns a verified safety factor and how far to trust it. It is free, open structural analysis in the style of SolidWorks Simulation, for engineers and the AI agents that work with them.
+Loadpath tells you whether a part will hold: give it a STEP file, the fixtures and the loads, and it returns a verified safety factor and how far to trust it. It is a free, open-source alternative to SolidWorks Simulation that your AI agent can drive. If you know SolidWorks Simulation, you already know how to use it.
 
 <p align="center">
   <picture>
@@ -152,4 +152,4 @@ Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for set
 
 ## License
 
-Loadpath is made by [Graydyne](https://graydyne.com), which builds precision robot parts. It is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Bundled tools (CalculiX, Gmsh, PaStiX) keep their own licences, listed in [ATTRIBUTION.md](ATTRIBUTION.md).
+Loadpath is made by [Graydyne](https://graydyne.com), which builds precision robot parts. It is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Bundled tools (CalculiX, Gmsh, PaStiX) keep their own licences, listed in [ATTRIBUTION.md](ATTRIBUTION.md). SolidWorks is a trademark of Dassault Systèmes; Loadpath is not affiliated with or endorsed by Dassault Systèmes.
