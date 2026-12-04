@@ -1,0 +1,188 @@
+{
+  "setup": [
+    {
+      "cmd": "geometry.import",
+      "path": "l-bracket.step"
+    },
+    {
+      "cmd": "material.assign",
+      "material": "al-6061-t6"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "names": [
+          "hole1",
+          "hole3"
+        ]
+      }
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": "hole2",
+      "value": "500 N",
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "cmd": "study.set",
+      "targetSafetyFactor": 2
+    }
+  ],
+  "summary": {
+    "analysis": "static",
+    "status": "warning",
+    "verdict": {
+      "outcome": "holds",
+      "headline": "Holds: safety factor 4.89 against a target of 2.",
+      "pass": true,
+      "detail": "Weakest at the underside of the base, next to hole1: von Mises 49.35 MPa against a yield strength of 241.3 MPa.",
+      "notes": []
+    },
+    "quality": {
+      "badge": "amber",
+      "checks": [
+        {
+          "id": "rigidBody",
+          "status": "pass",
+          "message": "The supports hold the part: no free rigid-body motion."
+        },
+        {
+          "id": "equilibrium",
+          "status": "pass",
+          "message": "Reactions balance the applied loads within < 0.01% (limit 0.1%).",
+          "value": 2.574548769872363e-7
+        },
+        {
+          "id": "mesh",
+          "status": "pass",
+          "message": "29,052 elements, < 0.01% poorly shaped (limit 1%), minimum quality 0.2.",
+          "value": 0.0034421038138510254
+        },
+        {
+          "id": "singularity",
+          "status": "warn",
+          "message": "2 stress singularities excluded from the peak: the edge of hole3 on the underside of the base (+14%); the edge of hole1 on the top of the base (+29%).",
+          "value": 28.967367220174147
+        },
+        {
+          "id": "convergence",
+          "status": "pass",
+          "message": "Converged: the trusted peak stress changed −0.4% when the mesh around the hot spots was halved (limit 10%).",
+          "value": -0.40029858858288137
+        },
+        {
+          "id": "solver",
+          "status": "pass",
+          "message": "CalculiX finished without warnings."
+        }
+      ]
+    },
+    "peaks": {
+      "governing": {
+        "at": [
+          15.287148872653825,
+          19.30467501868075,
+          0
+        ],
+        "region": "the underside of the base, next to hole1",
+        "faces": [
+          "f3"
+        ]
+      },
+      "vonMises": {
+        "value": 49.34610260889878,
+        "unit": "MPa",
+        "trusted": true,
+        "min": {
+          "value": 0.001861365423787957,
+          "at": [
+            60,
+            4.416494150401635,
+            29.37463681068997
+          ],
+          "region": "the edge between the inner face of the wall and the +X side of the part"
+        }
+      },
+      "displacement": {
+        "value": 0.0902537657621061,
+        "unit": "mm",
+        "at": [
+          30.00000000000003,
+          0,
+          30
+        ],
+        "region": "the edge between the outer face of the wall and the top of the wall",
+        "min": {
+          "value": 0,
+          "at": [
+            18.25,
+            25,
+            0
+          ],
+          "region": "the edge of hole1 on the underside of the base"
+        }
+      },
+      "safetyFactor": {
+        "min": 4.890284997246673,
+        "target": 2
+      }
+    },
+    "reactions": [
+      {
+        "itemId": "support-1",
+        "name": "fixed support",
+        "force": [
+          1.455761e-10,
+          1.799858e-10,
+          500
+        ],
+        "magnitude": 500
+      }
+    ],
+    "appliedTotal": [
+      0,
+      0,
+      -499.9999999999994
+    ],
+    "mesh": {
+      "nodes": 48870,
+      "elements": 29052,
+      "size": 1.9525624189766635
+    },
+    "singularities": [
+      {
+        "at": [
+          44.15883810341681,
+          21.86074106456053,
+          0
+        ],
+        "region": "the edge of hole3 on the underside of the base",
+        "growthPct": 14.042653800144134,
+        "why": "A perfectly rigid support concentrates stress at its edge that a real fastener would not.",
+        "advice": "Model the fastener with a pinned support, or read the stress a short distance from the edge."
+      },
+      {
+        "at": [
+          15.841161896583197,
+          21.86074106456053,
+          5
+        ],
+        "region": "the edge of hole1 on the top of the base",
+        "growthPct": 28.967367220174147,
+        "why": "A perfectly rigid support concentrates stress at its edge that a real fastener would not.",
+        "advice": "Model the fastener with a pinned support, or read the stress a short distance from the edge."
+      }
+    ],
+    "units": {
+      "length": "mm",
+      "force": "N",
+      "stress": "MPa"
+    }
+  }
+}

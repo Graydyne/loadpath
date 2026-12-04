@@ -1,0 +1,51 @@
+/* Loadpath's dark ladder (apps/web/src/styles.css) on GitHub's dark page. */
+.social {
+  --agent: #a78bfa;
+  position: relative;
+  width: 1280px;
+  height: 640px;
+  overflow: hidden;
+  background: radial-gradient(90% 120% at 72% 55%, #1c1c20 0%, #0d1117 70%);
+  color: #f4f4f5;
+  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+.social__copy {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 80px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+  width: 440px;
+}
+
+.social__wordmark {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.social h1 {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.social__part {
+  position: absolute;
+  top: 50%;
+  right: 24px;
+  width: 760px;
+  translate: 0 -50%;
+}

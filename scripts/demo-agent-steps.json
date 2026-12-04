@@ -1,0 +1,78 @@
+{
+  "request": "Open examples/l-bracket.step. Bolted down through the two base holes, 500 N down on the upright hole, aluminium 6061-T6. Will it hold with a safety factor of 2? Show me the weakest spot.",
+  "pauseMs": 1200,
+  "steps": [
+    {
+      "note": "Open the part",
+      "tool": "geometry_import",
+      "args": {
+        "path": "examples/l-bracket.step"
+      }
+    },
+    {
+      "note": "Set up: the base holes bolted, 500 N down on the upright hole, 6061-T6, target 2",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "selection.name",
+            "name": "mounting_holes",
+            "target": {
+              "query": {
+                "kind": "hole",
+                "normal": "+Z"
+              }
+            }
+          },
+          {
+            "cmd": "material.assign",
+            "material": "al-6061-t6"
+          },
+          {
+            "cmd": "support.add",
+            "kind": "fixed",
+            "target": "mounting_holes[*]",
+            "name": "Bolt holes"
+          },
+          {
+            "cmd": "load.add",
+            "kind": "bearing",
+            "target": "hole2",
+            "value": "500 N",
+            "direction": "-Z",
+            "name": "Upright hole load"
+          },
+          {
+            "cmd": "study.set",
+            "targetSafetyFactor": 2,
+            "name": "L-bracket static"
+          }
+        ]
+      }
+    },
+    {
+      "note": "Run the study",
+      "tool": "study_run",
+      "args": {}
+    },
+    {
+      "note": "Read the verdict",
+      "tool": "results_summary",
+      "args": {}
+    },
+    {
+      "note": "Show the weakest spot",
+      "tool": "view_focus",
+      "args": {
+        "target": "weakest"
+      }
+    },
+    {
+      "note": "Animate the deformed shape",
+      "tool": "view_set",
+      "args": {
+        "animate": true
+      }
+    }
+  ]
+}

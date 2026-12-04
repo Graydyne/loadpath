@@ -1,0 +1,76 @@
+{
+  "request": "Run it and tell me how far to trust the answer.",
+  "seconds": 8,
+  "pauseMs": 1000,
+  "prelude": [
+    {
+      "note": "Open the part",
+      "tool": "geometry_import",
+      "args": {
+        "path": "examples/l-bracket.step"
+      }
+    },
+    {
+      "note": "Set the scene",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "selection.name",
+            "name": "mounting_holes",
+            "target": {
+              "query": {
+                "kind": "hole",
+                "normal": "+Z"
+              }
+            }
+          },
+          {
+            "cmd": "material.assign",
+            "material": "al-6061-t6"
+          },
+          {
+            "cmd": "support.add",
+            "kind": "fixed",
+            "target": "mounting_holes[*]",
+            "name": "Bolt holes"
+          },
+          {
+            "cmd": "load.add",
+            "kind": "bearing",
+            "target": "hole2",
+            "value": "500 N",
+            "direction": "-Z",
+            "name": "Upright hole load"
+          },
+          {
+            "cmd": "study.set",
+            "targetSafetyFactor": 2,
+            "name": "L-bracket static"
+          }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "note": "Run the study",
+      "tool": "study_run",
+      "args": {}
+    },
+    {
+      "note": "Open the verdict's checks",
+      "tool": "view_set",
+      "args": {
+        "verdictDetails": true
+      }
+    },
+    {
+      "note": "Show a singular corner at a bolt hole",
+      "tool": "view_focus",
+      "args": {
+        "target": "hole1"
+      }
+    }
+  ]
+}

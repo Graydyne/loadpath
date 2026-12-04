@@ -1,0 +1,98 @@
+{
+  "request": "Show me the stress, the displacement and the safety factor, animate it, then the weakest spot.",
+  "seconds": 10,
+  "pauseMs": 1000,
+  "prelude": [
+    {
+      "note": "Open the part",
+      "tool": "geometry_import",
+      "args": {
+        "path": "examples/l-bracket.step"
+      }
+    },
+    {
+      "note": "Set the scene",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "selection.name",
+            "name": "mounting_holes",
+            "target": {
+              "query": {
+                "kind": "hole",
+                "normal": "+Z"
+              }
+            }
+          },
+          {
+            "cmd": "material.assign",
+            "material": "al-6061-t6"
+          },
+          {
+            "cmd": "support.add",
+            "kind": "fixed",
+            "target": "mounting_holes[*]",
+            "name": "Bolt holes"
+          },
+          {
+            "cmd": "load.add",
+            "kind": "bearing",
+            "target": "hole2",
+            "value": "500 N",
+            "direction": "-Z",
+            "name": "Upright hole load"
+          },
+          {
+            "cmd": "study.set",
+            "targetSafetyFactor": 2,
+            "name": "L-bracket static"
+          }
+        ]
+      }
+    },
+    {
+      "note": "Run the study",
+      "tool": "study_run",
+      "args": {}
+    }
+  ],
+  "steps": [
+    {
+      "note": "Displacement",
+      "tool": "view_set",
+      "args": {
+        "plot": "displacement"
+      }
+    },
+    {
+      "note": "Safety factor",
+      "tool": "view_set",
+      "args": {
+        "plot": "safetyFactor"
+      }
+    },
+    {
+      "note": "Animate the deformed shape",
+      "tool": "view_set",
+      "args": {
+        "animate": true
+      }
+    },
+    {
+      "note": "Go to the weakest spot",
+      "tool": "view_focus",
+      "args": {
+        "target": "weakest"
+      }
+    },
+    {
+      "note": "Pin a probe at the weakest spot",
+      "tool": "results_probe",
+      "args": {
+        "at": "weakest",
+        "pin": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "request": "Hold it by the two base holes, and let the base slide on the table it sits on.",
+  "seconds": 9,
+  "pauseMs": 1000,
+  "prelude": [
+    {
+      "note": "Open the part",
+      "tool": "geometry_import",
+      "args": {
+        "path": "examples/l-bracket.step"
+      }
+    },
+    {
+      "note": "Material, load and target",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "material.assign",
+            "material": "al-6061-t6"
+          },
+          {
+            "cmd": "load.add",
+            "kind": "bearing",
+            "target": "hole2",
+            "value": "500 N",
+            "direction": "-Z",
+            "name": "Upright hole load"
+          },
+          {
+            "cmd": "study.set",
+            "targetSafetyFactor": 2,
+            "name": "L-bracket static"
+          }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "note": "Fixed: the base holes, picked by a selector",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "selection.name",
+            "name": "mounting_holes",
+            "target": {
+              "query": {
+                "kind": "hole",
+                "normal": "+Z"
+              }
+            }
+          },
+          {
+            "cmd": "support.add",
+            "kind": "fixed",
+            "target": "mounting_holes[*]",
+            "name": "Bolt holes"
+          }
+        ]
+      }
+    },
+    {
+      "note": "Sliding: the bottom face, picked by name",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "support.add",
+            "kind": "sliding",
+            "target": "face.bottom",
+            "name": "Table"
+          }
+        ]
+      }
+    },
+    {
+      "note": "Turn to the bottom to show the sliding support",
+      "tool": "view_focus",
+      "args": {
+        "view": "bottom"
+      },
+      "holdMs": 2500
+    },
+    {
+      "note": "Back to the iso view",
+      "tool": "view_focus",
+      "args": {
+        "view": "iso"
+      }
+    },
+    {
+      "note": "Run the study",
+      "tool": "study_run",
+      "args": {}
+    }
+  ]
+}

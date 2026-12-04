@@ -1,0 +1,100 @@
+{
+  "request": "Load it: 500 N down on the upright hole, 0.2 MPa on the top face, and its own weight.",
+  "seconds": 9,
+  "pauseMs": 1000,
+  "prelude": [
+    {
+      "note": "Open the part",
+      "tool": "geometry_import",
+      "args": {
+        "path": "examples/l-bracket.step"
+      }
+    },
+    {
+      "note": "Material, supports and target",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "selection.name",
+            "name": "mounting_holes",
+            "target": {
+              "query": {
+                "kind": "hole",
+                "normal": "+Z"
+              }
+            }
+          },
+          {
+            "cmd": "material.assign",
+            "material": "al-6061-t6"
+          },
+          {
+            "cmd": "support.add",
+            "kind": "fixed",
+            "target": "mounting_holes[*]",
+            "name": "Bolt holes"
+          },
+          {
+            "cmd": "study.set",
+            "targetSafetyFactor": 2,
+            "name": "L-bracket static"
+          }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "note": "Bearing load on the upright hole",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "load.add",
+            "kind": "bearing",
+            "target": "hole2",
+            "value": "500 N",
+            "direction": "-Z",
+            "name": "Upright hole load"
+          }
+        ]
+      }
+    },
+    {
+      "note": "Pressure on the top face",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "load.add",
+            "kind": "pressure",
+            "target": "face.top",
+            "value": "0.2 MPa",
+            "name": "Top pressure"
+          }
+        ]
+      }
+    },
+    {
+      "note": "Gravity",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "load.add",
+            "kind": "gravity",
+            "value": "9.81 m/s^2",
+            "direction": "-Z",
+            "name": "Weight"
+          }
+        ]
+      }
+    },
+    {
+      "note": "Run the study",
+      "tool": "study_run",
+      "args": {}
+    }
+  ]
+}

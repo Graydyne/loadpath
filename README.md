@@ -1,65 +1,120 @@
-# Loadpath
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/brand/wordmark-color-dark.svg">
+    <img alt="Loadpath" src="apps/web/public/brand/wordmark-color-light.svg" height="48">
+  </picture>
+</p>
 
-Loadpath is an open-source, agent-native structural analysis (FEA) app. Describe a part, how it is held and what loads it carries, and Loadpath returns a verified answer: does it hold, by how much, and how sure we are. It runs as a desktop app, a web app, a CLI and an MCP server, all driven by one command layer, on top of Gmsh and CalculiX.
+Loadpath tells you whether a part will hold: give it a STEP file, the fixtures and the loads, and it returns a verified safety factor and how far to trust it. It is free, open structural analysis in the style of SolidWorks Simulation, for engineers and the AI agents that work with them.
 
-See [docs/PRD.md](docs/PRD.md) for the product and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the packages fit together.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.gif">
+    <img alt="Claude Code asks whether an L-bracket holds 500 N; Loadpath sets up the study, solves it and shows the stress plot with the verdict: holds, safety factor 4.89" src="docs/images/demo-light.gif" width="860">
+  </picture>
+</p>
 
-## Getting started
+<p align="center">
+  <a href="#get-started"><b>Get started</b></a> ·
+  <a href="#connect-an-ai-agent"><b>Connect an AI agent</b></a> ·
+  <a href="#verification"><b>See the verification results</b></a> ·
+  <a href="examples/"><b>Example parts</b></a>
+</p>
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[STEP file] --> B[Set up the study:<br/>material, fixtures, loads]
+  B --> C[Mesh with Gmsh]
+  C --> D[Solve with CalculiX]
+  D --> E[Check the result:<br/>equilibrium, convergence,<br/>singularities]
+  E --> F[Verdict and report]
+```
+
+You set up a study the way you would in SolidWorks Simulation: pick a material, hold faces with fixtures, and apply forces or pressures. Loadpath meshes the part, solves it, then checks its own answer before showing it. A result that fails those checks is withheld rather than shown wrong. People and agents use the same command layer, so anything you can click, an agent can do, and you watch it happen. More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+An unedited run, with Claude Code driving the app through the MCP server (the solve is sped up 8×):
+
+<p align="center">
+  <a href="docs/images/real-run.mp4">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/real-run.png">
+      <img alt="Play the unedited run: Claude imports the bracket, fixes the base holes, loads the upright hole, solves and turns to the weakest spot" src="docs/images/real-run-light.png" width="860">
+    </picture>
+  </a>
+</p>
+
+## Features
+
+<img src="docs/images/features/verdict.svg" width="18" height="18" align="top" alt=""> **A verdict first.** Each run opens with one sentence: does the part hold its target safety factor, and where is it weakest. Each verdict also says how far to trust it: trusted, trusted with caveats, or not trusted.
+
+<img src="docs/images/features/trust.svg" width="18" height="18" align="top" alt=""> **Results you can trust, or a clear reason not to.** Every run checks force equilibrium, whether the peak stress converges on refinement, and mesh quality. It also finds stress singularities at sharp corners, hatches them, and leaves them out of the verdict.
+
+<img src="docs/images/features/setup.svg" width="18" height="18" align="top" alt=""> **Familiar setup.** The study tree, fixtures (Fixed Geometry, Roller/Slider, Fixed Hinge), loads (Force, Pressure, Gravity, Bearing, Remote) and plots follow SolidWorks Simulation conventions.
+
+<img src="docs/images/features/agents.svg" width="18" height="18" align="top" alt=""> **Built for agents.** Loadpath has an MCP server with 21 tools and a CLI with JSON output. Agents pick faces by name, or by a CadQuery-style selector such as `>Z` or `%CYLINDER and |Z`. Their edits appear live in the app, with an agent cursor, and can be undone like yours.
+
+<img src="docs/images/features/reports.svg" width="18" height="18" align="top" alt=""> **Reports.** It exports a report as HTML, PDF or Word, with the verdict, the checks, the plots, the reactions and the full setup history.
+
+<img src="docs/images/features/offline.svg" width="18" height="18" align="top" alt=""> **Offline.** The desktop app bundles CalculiX and Gmsh and runs without a network connection.
+
+<details>
+<summary>Watch Claude use each feature</summary>
+
+<table>
+<tr>
+<td><img src="docs/images/tour/1-fixtures.gif" width="420" alt="Fixtures: a sliding support under the base"><br>Fixtures: a sliding support under the base</td>
+<td><img src="docs/images/tour/2-loads.gif" width="420" alt="Loads: pressure and gravity"><br>Loads: pressure and gravity</td>
+</tr>
+<tr>
+<td><img src="docs/images/tour/3-mesh.gif" width="420" alt="Mesh: refine a fillet and run again"><br>Mesh: refine a fillet and run again</td>
+<td><img src="docs/images/tour/4-trust.gif" width="420" alt="Trust: the checks behind the verdict"><br>Trust: the checks behind the verdict</td>
+</tr>
+<tr>
+<td><img src="docs/images/tour/5-plots.gif" width="420" alt="Plots: safety factor and a probe on the weakest spot"><br>Plots: safety factor and a probe on the weakest spot</td>
+<td><img src="docs/images/tour/6-iterate.gif" width="420" alt="Iterate: 6061 fails, 7075 holds"><br>Iterate: 6061 fails, 7075 holds</td>
+</tr>
+<tr>
+<td><img src="docs/images/tour/7-report.gif" width="420" alt="Reports: export a PDF and open it"><br>Reports: export a PDF and open it</td>
+<td><img src="docs/images/tour/8-undo.gif" width="420" alt="Undo: take back Claude's change"><br>Undo: take back Claude's change</td>
+</tr>
+</table>
+
+</details>
+
+## Get started
+
+Loadpath is pre-release. Run it from source on macOS or Linux:
 
 ```sh
-scripts/setup-tools.sh   # CalculiX and Gmsh into .tools/env (needs micromamba)
+scripts/setup-tools.sh --with-pastix   # CalculiX (with PaStiX) and Gmsh into .tools/ (needs micromamba)
 pnpm install
-pnpm check               # format, lint, typecheck, tests
+pnpm dev:web                           # the app in your browser
 ```
+
+If something is missing, `node apps/cli/bin/loadpath.js doctor` checks the tools, token files, MCP clients and server, and says how to fix each.
+
+Or work from the command line. A study is a JSON list of the same commands the app sends:
+
+```sh
+node apps/cli/bin/loadpath.js commands                          # every command, with examples
+node apps/cli/bin/loadpath.js run study.json --assert "sf>=2"   # exit code 3 if the part fails
+```
+
+Piped or captured, the CLI prints one JSON document; `--human` forces text and `--json` forces JSON.
+
+The macOS installer is built with `packaging/`. Windows and Linux installers are scripted but not yet tested.
 
 ## Connect an AI agent
 
-Loadpath has no built-in chat: you bring your own agent (Claude Code, Claude Desktop, Cursor,
-Codex, Gemini CLI or any MCP client) and it drives Loadpath through the MCP server
-`loadpath mcp`. When the Loadpath app is running the agent works in it while you watch;
-otherwise it gets a headless session in its working folder.
-
-Register the server with one command per client. It edits only the client's user-level config,
-keeps every other server, and running it again changes nothing; `--dry-run` prints the change
-instead of making it:
+Bring your own agent. Loadpath has no built-in chat. Register the MCP server with one command:
 
 ```sh
-loadpath mcp setup claude           # Claude Code: ~/.claude.json (user scope)
-loadpath mcp setup claude-desktop   # Claude Desktop: claude_desktop_config.json
-loadpath mcp setup cursor           # Cursor: ~/.cursor/mcp.json
-loadpath mcp setup codex            # Codex: ~/.codex/config.toml
-loadpath mcp setup gemini           # Gemini CLI: ~/.gemini/settings.json
+loadpath mcp setup claude      # also: claude-desktop, cursor, codex, gemini
 ```
 
-Without a global `loadpath` command, run it from the clone instead
-(`node apps/cli/bin/loadpath.js mcp setup claude`): the entry then starts Node and the CLI script
-by absolute path. Claude Desktop and Cursor always get absolute paths, because apps started from
-the Dock or Start menu do not see your shell's `PATH`. Restart the agent afterwards.
-
-### Plugins
-
-`skills/` is a Claude Code and Cursor plugin: the `loadpath` MCP server (`loadpath mcp`, which
-needs `loadpath` on your `PATH`) plus the `loadpath-fea` skill, the setup-run-report workflow with
-the full playbook the `skill_reference` tool serves. In Claude Code:
-
-```text
-/plugin marketplace add /path/to/loadpath
-/plugin install loadpath@loadpath
-```
-
-Use the plugin or `loadpath mcp setup claude`, not both, or Claude Code starts two servers. To
-drop the manual entry: `claude mcp remove --scope user loadpath`.
-
-### What the agent can do
-
-Every tool declares `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`,
-with a one-line reason for each in `packages/mcp/tool-annotations.json`: reads and queries are
-read-only, runs only add results, study edits and undo are not destructive (local, recorded in
-history, undoable), importing geometry or opening a study can replace what is open, saves and
-reports overwrite files, and nothing reaches the network. Faces are picked by name, by
-a query, or by a CadQuery-style selector string such as `{"query": "%CYLINDER and |Z"}` (see
-`docs/ARCHITECTURE.md`). `pnpm skills:validate` checks the plugins and annotations; `pnpm test`
-runs the same checks.
+It edits only that client's user config, and running it again changes nothing. With the desktop app's "Let AI Agents Connect" on, or `loadpath serve` running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there, and nothing without it can connect. `skills/` also ships Loadpath as a Claude Code and Cursor plugin. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and in the agent playbook, [skills/loadpath-fea](skills/loadpath-fea/SKILL.md).
 
 ## Verification
 
@@ -89,3 +144,14 @@ runs the same checks.
 | CalculiX test beam under end tension                        | pass                               |
 
 <!-- verification:end -->
+
+How the solver, mesh, stress averaging, load distribution, singularity check and safety factor
+work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](docs/RESULTS-METHOD.md).
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks every change must pass, and read the [code of conduct](CODE_OF_CONDUCT.md). Issues labelled [good first issue](https://github.com/tylergibbs1/loadpath/labels/good%20first%20issue) are a good place to begin. The design and engineering rules are in [docs/DESIGN.md](docs/DESIGN.md), [docs/EFFECT.md](docs/EFFECT.md) and [docs/CLEAN-ROOM.md](docs/CLEAN-ROOM.md).
+
+## License
+
+Loadpath is made by [Graydyne](https://graydyne.com), which builds precision robot parts. It is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Bundled tools (CalculiX, Gmsh, PaStiX) keep their own licences, listed in [ATTRIBUTION.md](ATTRIBUTION.md).
