@@ -2,20 +2,20 @@
 
 :root,
 [data-theme="dark"] {
-  --vp-top: #1c1c20;
-  --vp-bottom: #0c0c0e;
-  --vp-grid: #222226;
-  --vp-grid-major: #2d2d33;
+  --vp-top: #2e3440;
+  --vp-bottom: #2e3440;
+  --vp-grid: #3b414c;
+  --vp-grid-major: #494f5a;
   --vp-part: #a6a8ae;
   --vp-edge: #07070a;
   --vp-mesh: #1b1b1f;
   --vp-hover: #ffffff;
   --vp-selected: #4c8dff;
   --vp-preview: #9cc4ff;
-  --vp-above: #6b6b74;
-  --vp-cube: #26262b;
+  --vp-above: #7a808c;
+  --vp-cube: #3b414c;
   --vp-cube-ink: #e4e4e7;
-  --vp-cube-line: #45454d;
+  --vp-cube-line: #5c6370;
   --vp-axis-x: #e5484d;
   --vp-axis-y: #30a46c;
   --vp-axis-z: #3e8cf0;
