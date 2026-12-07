@@ -148,7 +148,7 @@ work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](
 
 ## Contributing
 
-Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks every change must pass, and read the [code of conduct](CODE_OF_CONDUCT.md). Issues labelled [good first issue](https://github.com/tylergibbs1/loadpath/labels/good%20first%20issue) are a good place to begin. The design and engineering rules are in [docs/DESIGN.md](docs/DESIGN.md), [docs/EFFECT.md](docs/EFFECT.md) and [docs/CLEAN-ROOM.md](docs/CLEAN-ROOM.md).
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks every change must pass, and read the [code of conduct](CODE_OF_CONDUCT.md). Issues labelled [good first issue](https://github.com/Graydyne/loadpath/labels/good%20first%20issue) are a good place to begin. The design and engineering rules are in [docs/DESIGN.md](docs/DESIGN.md), [docs/EFFECT.md](docs/EFFECT.md) and [docs/CLEAN-ROOM.md](docs/CLEAN-ROOM.md).
 
 ## License
 

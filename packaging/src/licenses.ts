@@ -25,7 +25,7 @@ export const LICENSE_INDEX = `${LICENSES_DIR}/index.json`
 export const SOURCE_OFFER = "SOURCE-OFFER.txt"
 
 /** Where people ask for source code: the project's public issue tracker. */
-export const SOURCE_REQUESTS = "https://github.com/tylergibbs1/loadpath/issues"
+export const SOURCE_REQUESTS = "https://github.com/Graydyne/loadpath/issues"
 
 /** One installed conda package, from `<prefix>/conda-meta/<name>-<version>-<build>.json`. */
 export interface CondaRecord {
