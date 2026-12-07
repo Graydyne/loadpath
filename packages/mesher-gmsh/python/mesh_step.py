@@ -24,8 +24,10 @@ from typing import Any, Iterable
 import gmsh
 import numpy as np
 
-from common import HelperError, face_id, load_step, log, parse_tag, require, serve
+from common import HelperError, face_id, load_step, log, parse_tag, require, serve, versions
 from ball_field import ball_field
+from imprint import imprint
+from element_guard import GUARD
 
 TET10 = 11
 TRI6 = 9
@@ -82,6 +84,36 @@ SURFACE_REMEDIES = (
     (MESH_ADAPT, 1.0),
 )
 FAILED_SURFACE = re.compile(r"surface (\d+)")
+# Gmsh's 2D mesher can leave inverted triangles on a surface and only warn ("2 elements remain
+# invalid in surface 191", SimJEB bracket 124 next to a sliver face). The 3D mesher then stops on
+# them ("PLC Error: A segment and a facet intersect"), so such a surface is rescued like a failed one.
+INVALID_SURFACE = re.compile(r"elements remain invalid in surface (\d+)")
+# Where a failure names its surfaces: "surface 12" and "f12" in errors, and the facets of Gmsh's
+# 3D boundary check ("Facet: [3,8,9] #12", the number after # being the surface).
+FAILED_FACE = re.compile(r"(?:surface |\bf|Facet:[^#\n]*#)(\d+)")
+
+
+def failing_faces(texts: Iterable[str], surfaces: set[int]) -> list[str]:
+    """The face ids a failure's message and log name, in order, limited to the part's surfaces."""
+    tags = dict.fromkeys(int(m) for text in texts for m in FAILED_FACE.findall(text))
+    return [face_id(t) for t in tags if t in surfaces]
+
+
+def generate_logged(dim: int) -> list[str]:
+    """gmsh.model.mesh.generate(dim), returning what Gmsh logged meanwhile (its warnings included)."""
+    gmsh.logger.start()
+    GUARD.start()
+    try:
+        gmsh.model.mesh.generate(dim)
+    finally:
+        messages = gmsh.logger.get()
+        gmsh.logger.stop()
+    return messages
+
+
+def invalid_surfaces(messages: list[str]) -> list[int]:
+    """The surfaces Gmsh's log says it left inverted triangles on, in order."""
+    return list(dict.fromkeys(int(m) for line in messages for m in INVALID_SURFACE.findall(line)))
 
 
 @dataclass(frozen=True)
@@ -113,6 +145,7 @@ class SizeFloor:
         return max(self.fraction, own.get(tag, 0.0))
 
     def __call__(self, dim: int, tag: int, x: float, y: float, z: float, lc: float) -> float:
+        GUARD.count(dim)
         requested = self.global_size
         for x0, y0, z0, x1, y1, z1, size in self.boxes:
             if size < requested and x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1:
@@ -207,12 +240,15 @@ class SurfaceMesher:
     floor in `floor.surfaces`, so later trials and the final mesh mesh it the same way at once.
     """
 
-    def __init__(self, floor: SizeFloor, fail_below: dict[int, float]) -> None:
-        """`fail_below` (testing only, the request's `failSurfaces`): surfaces whose 2D mesh is made
-        to fail while their floor is below the given fraction, as bracket 0's f252 fails for real."""
+    def __init__(self, floor: SizeFloor, fail_below: dict[int, float], invalid_below: dict[int, float]) -> None:
+        """Testing only: `fail_below` (the request's `failSurfaces`) names surfaces whose 2D mesh is
+        made to fail while their floor is below the given fraction, as bracket 0's f252 fails for
+        real; `invalid_below` (`invalidSurfaces`) those left with inverted triangles, as bracket
+        124's f191 is."""
         self.floor = floor
         self.fixes: dict[int, SurfaceFix] = {}
         self.fail_below = fail_below
+        self.invalid_below = invalid_below
 
     def generate(self) -> None:
         """Gmsh's 2D mesh of every surface; a surface it names in an error is rescued alone.
@@ -243,15 +279,25 @@ class SurfaceMesher:
             gmsh.option.setNumber("Mesh.MeshOnlyEmpty", 0)
 
     def _generate_all(self) -> None:
-        gmsh.model.mesh.generate(2)
-        self._check_injected(s for _, s in gmsh.model.getEntities(2))
+        invalid = self._mesh_2d(s for _, s in gmsh.model.getEntities(2))
+        if invalid:
+            raise RuntimeError("; ".join(f"Inverted elements remain invalid in surface {s}" for s in invalid))
 
-    def _check_injected(self, surfaces: Iterable[int]) -> None:
-        for s in surfaces:
+    def _mesh_2d(self, surfaces: Iterable[int]) -> list[int]:
+        """Gmsh's 2D mesh; returns the surfaces it left inverted triangles on."""
+        messages = generate_logged(2)
+        checked = list(surfaces)
+        for s in checked:
             below = self.fail_below.get(s)
             if below is not None and self.floor.at(2, s) < below:
                 gmsh.model.mesh.clear([(2, s)])
                 raise RuntimeError(f"Impossible to mesh periodic surface {s} (injected for testing)")
+        injected = [
+            f"1 elements remain invalid in surface {s} (injected for testing)"
+            for s in checked
+            if s in self.invalid_below and self.floor.at(2, s) < self.invalid_below[s] and surface_elements(s) > 0
+        ]
+        return invalid_surfaces(messages + injected)
 
     @staticmethod
     def _named(message: str) -> list[int]:
@@ -283,11 +329,11 @@ class SurfaceMesher:
             self.floor.surfaces[surface] = fraction
             self.floor.curves.update({c: fraction for c in curves})
             started = time.monotonic()
+            invalid: list[int] = []
             try:
                 # Gmsh skips the 1D step once the model has a mesh, so the cleared curves first.
                 gmsh.model.mesh.generate(1)
-                gmsh.model.mesh.generate(2)
-                self._check_injected([surface])
+                invalid = self._mesh_2d([surface])
             except Exception as retry:  # noqa: BLE001 - try the next remedy
                 # generate(2) also meshes the surfaces the first error left empty; one of those
                 # failing is the caller's next surface to rescue, not this remedy failing.
@@ -298,6 +344,9 @@ class SurfaceMesher:
                     )
                     continue
             if surface_elements(surface) == 0:
+                continue
+            if surface in invalid:
+                log(f"{face_id(surface)}: {ALGORITHM_NAMES[algorithm]} at floor {fraction} left inverted triangles")
                 continue
             self.fixes[surface] = SurfaceFix(surface, reason, algorithm, fraction)
             log(
@@ -361,23 +410,43 @@ def generate(surfaces: SurfaceMesher) -> None:
     gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
     gmsh.option.setNumber("Mesh.ElementOrder", 1)
     gmsh.option.setNumber("Mesh.SecondOrderLinear", 0)
+    # The trial 2D meshes in choose_floor rescue every surface that fails or keeps inverted
+    # triangles, and the final mesh meshes those surfaces the same way. There is no second try
+    # after a failed 3D mesh: Gmsh cannot mesh that model again (after mesh.clear(), generate()
+    # makes nothing), which turned every 3D failure into "no tetrahedra".
+    part = {tag for _, tag in gmsh.model.getEntities(2)}
     try:
         choose_floor(surfaces)
-        try:
-            gmsh.model.mesh.generate(3)
-        except Exception as error:  # noqa: BLE001 - mesh the surfaces first, rescuing any that fail
-            log(f"3D mesh in one go failed ({error}); meshing the surfaces first")
-            gmsh.model.mesh.clear()
-            surfaces.generate()
-            gmsh.model.mesh.generate(3)
-        gmsh.model.mesh.setOrder(2)
     except Exception as error:  # noqa: BLE001
         raise HelperError(
             "MeshingFailed",
-            f"Gmsh could not mesh the part: {error}",
+            f"Gmsh could not mesh the part's surfaces: {error}",
             "Try a smaller mesh size, remove tiny features (sliver faces, short edges) or repair the CAD.",
+            failing_faces([str(error)], part),
         ) from error
+    gmsh.logger.start()
+    try:
+        GUARD.start()
+        gmsh.model.mesh.generate(3)
+    except Exception as error:  # noqa: BLE001
+        logged = gmsh.logger.get()
+        raise HelperError(
+            "MeshingFailed",
+            f"Gmsh could not fill the part with tetrahedra: {error}",
+            VOLUME_FIX,
+            failing_faces([str(error), *logged], part),
+        ) from error
+    finally:
+        gmsh.logger.stop()
+    GUARD.check_tets(sum(len(tags) for tags in gmsh.model.mesh.getElements(3)[1]))
+    gmsh.model.mesh.setOrder(2)
     straighten_poor()
+
+
+VOLUME_FIX = (
+    "The surface mesh crosses itself, which happens where faces pass through each other or a sliver face folds "
+    "(the import report names such faces). Run geometry.heal, or repair those faces in CAD and import the part again."
+)
 
 
 def straighten_poor() -> None:
@@ -425,10 +494,21 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         raise HelperError("BadRequest", "globalSize must be positive.", "Pass a mesh size in mm, such as 2.")
 
     fail_below = {parse_tag(f): float(v) for f, v in request.get("failSurfaces", {}).items()}
+    invalid_below = {parse_tag(f): float(v) for f, v in request.get("invalidSurfaces", {}).items()}
 
     volumes = load_step(step_path).volumes
+    # The memory-derived element cap (element_guard.py); a request without one has none.
+    GUARD.configure(request.get("maxElements"))
+    GUARD.check_bulk(
+        sum(gmsh.model.occ.getMass(3, v) for v in volumes),
+        global_size,
+        float(request.get("elementsPerCell", 0)),
+    )
+    # Patches (part of a face a support or load acts on) are cut into their faces first.
+    imprinted = imprint(request.get("patches", []), volumes)
+    volumes, refinements = imprinted.volumes, imprinted.remap_refinements(refinements)
     surfaces = {tag for _, tag in gmsh.model.getEntities(2)}
-    mesher = SurfaceMesher(apply_sizing(global_size, refinements, surfaces), fail_below)
+    mesher = SurfaceMesher(apply_sizing(global_size, refinements, surfaces), fail_below, invalid_below)
     generate(mesher)
 
     node_tags, coords, _ = gmsh.model.mesh.getNodes()
@@ -475,14 +555,19 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     face_layout = []
     node_offset = 0
     elem_face_offset = 0
-    for s in sorted(surfaces):
-        tri_tags, tri_nodes = gmsh.model.mesh.getElementsByType(TRI6, s)
-        tri = index_of_tag[np.asarray(tri_nodes, dtype=np.int64).reshape(-1, 6)]
+    patch_layout = []
+    # Each face of the part once (a patched face as all its pieces), then each patch's own region.
+    for s, group, is_patch in imprinted.output_groups(surfaces):
+        tri_nodes = np.concatenate(
+            [np.asarray(gmsh.model.mesh.getElementsByType(TRI6, g)[1], dtype=np.int64) for g in group]
+        )
+        tri = index_of_tag[tri_nodes.reshape(-1, 6)]
         if (tri < 0).any():
             raise HelperError(
                 "MeshingFailed",
-                f"Surface mesh of {face_id(s)} is not attached to the volume mesh.",
+                f"Surface mesh of {s} is not attached to the volume mesh.",
                 "The part may contain an internal or dangling face; repair the CAD.",
+                [] if is_patch else [s],
             )
         tri_keys = face_keys(tri[:, :3], base)
         pos = np.searchsorted(sorted_keys, tri_keys)
@@ -490,8 +575,9 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         if not np.array_equal(sorted_keys[pos], tri_keys):
             raise HelperError(
                 "MeshingFailed",
-                f"Surface triangles of {face_id(s)} do not match tetrahedron faces.",
+                f"Surface triangles of {s} do not match tetrahedron faces.",
                 "The mesh is not conformal; try another mesh size or repair the CAD.",
+                [] if is_patch else [s],
             )
         flat = order[pos]
         elem = flat // 4
@@ -499,13 +585,14 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         pairs = np.stack([elem, local + 1], axis=1).astype(np.uint32)
         # Outward-wound skin triangles: reverse the inward CalculiX face ordering.
         ccx_face_nodes = elements[elem[:, None], CCX_FACES[local]]
-        surface_tris.append(ccx_face_nodes[:, [0, 2, 1, 5, 4, 3]])
+        if not is_patch:
+            surface_tris.append(ccx_face_nodes[:, [0, 2, 1, 5, 4, 3]])
         face_set = np.unique(tri).astype(np.uint32)
         face_nodes_blob.append(face_set)
         face_elem_blob.append(pairs.reshape(-1))
-        face_layout.append(
+        (patch_layout if is_patch else face_layout).append(
             {
-                "faceId": face_id(s),
+                ("key" if is_patch else "faceId"): s,
                 "nodesStart": node_offset,
                 "nodesLength": int(face_set.size),
                 "elementFacesStart": elem_face_offset,
@@ -525,6 +612,8 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         ("surfaceTriangles", np.concatenate(surface_tris).astype(np.uint32)),
         ("faceNodes", np.concatenate(face_nodes_blob).astype(np.uint32)),
         ("faceElementFaces", np.concatenate(face_elem_blob).astype(np.uint32)),
+        # Each element's minimum SICN, in element order: the mesh quality plot.
+        ("elementQuality", qualities.astype(np.float32)),
     ]
     os.makedirs(work_dir, exist_ok=True)
     mesh_path = os.path.join(work_dir, "mesh.bin")
@@ -540,8 +629,10 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     return {
         "path": mesh_path,
         "surfaceFixes": [fix.describe() for _, fix in sorted(mesher.fixes.items())],
+        "versions": versions(),
         "layout": layout,
         "faces": face_layout,
+        "patches": patch_layout,
         "quality": {
             "elements": int(len(elements)),
             "nodes": int(len(nodes)),

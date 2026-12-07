@@ -27,16 +27,12 @@ jobs:
         include:
           - os: macos-latest # arm64
             conda: osx-arm64
-            builder: --mac dmg --arm64
           - os: macos-15-intel # UNTESTED
             conda: osx-64
-            builder: --mac dmg --x64
           - os: ubuntu-22.04 # UNTESTED; oldest supported glibc keeps the AppImage portable
             conda: linux-64
-            builder: --linux AppImage deb --x64
           - os: windows-latest # UNTESTED
             conda: win-64
-            builder: --win nsis --x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
@@ -73,23 +69,23 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      # Stage, trim, relocate and hash the tools into packaging/build/<os>-<arch>/tools.
+      # Stage, trim, relocate and hash the tools into packaging/build/<os>-<arch>/tools. The ccx
+      # is the platform's row in packaging/src/solvers.ts: conda-forge's on every platform while
+      # PASTIX_LICENCE is blocked (clearing it means adding scripts/build-ccx-pastix.sh back here).
       - name: Build the tools bundle
         run: node packaging/src/build.ts
 
       # Clean-env runs of ccx, gmsh and Python, then examples/l-bracket.step through the CLI
-      # with only the bundled tools (expects the dev result, SF 5.41).
+      # with only the bundled tools (expects the dev result, SF 5.41, solved with the platform's
+      # fastest bundled solver, SPOOLES).
       - name: Verify the tools bundle
         run: node packaging/src/verify.ts --solve
 
-      - name: Build the app
-        run: |
-          pnpm --filter @loadpath/web build
-          pnpm --filter @loadpath/desktop build
-
-      # electron-builder signs and notarises when the secrets are set. Its afterPack hook
-      # (packaging/electron/after-pack.mjs) fails the build if the tools are missing or altered.
-      - name: Package
+      # pnpm dist builds the web app, main and preload and the notices, then packages this
+      # runner's platform and arch (packaging/src/platform.ts builderArgs). electron-builder signs
+      # and notarises when the secrets are set. Its afterPack hook (packaging/electron/after-pack.mjs)
+      # fails the build if the web app, tools or notices are missing or the tools are altered.
+      - name: Build and package the app
         working-directory: apps/desktop
         env:
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || secrets.WIN_CSC_LINK }}
@@ -102,7 +98,7 @@ jobs:
             unset CSC_LINK CSC_KEY_PASSWORD
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
-          pnpm exec electron-builder ${{ matrix.builder }} --publish never
+          pnpm dist --publish never
 
       # Run the tools from the installed artifact, as a user gets them. Signing rewrites Mach-O
       # files, so hashes are checked by afterPack before signing, not here.

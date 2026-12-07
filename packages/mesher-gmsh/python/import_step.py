@@ -19,7 +19,7 @@ import gmsh
 import numpy as np
 
 from common import HelperError, body_id, edge_id, face_id, load_step, log, model_diagonal, parse_tag, require, serve, watertight
-from diagnostics import import_report
+from diagnostics import import_report, joined_bodies
 
 KIND_BY_GMSH_TYPE = {
     "Plane": "plane",
@@ -468,7 +468,8 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     triangulations = {s: (face.points, face.triangles) for s, face in samplers.items()}
     closed = all(watertight(v) and encloses[v] for v in volumes)
     untriangulated = sorted(s for s, face in samplers.items() if face.fanned)
-    report = import_report(sorted(samplers), diag, triangulations, repairs, closed, untriangulated)
+    joined = joined_bodies(face_volumes)
+    report = import_report(sorted(samplers), diag, triangulations, repairs, closed, untriangulated, joined)
 
     os.makedirs(work_dir, exist_ok=True)
     tess_path = os.path.join(work_dir, "tessellation.bin")

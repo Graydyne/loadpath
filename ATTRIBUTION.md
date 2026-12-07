@@ -32,8 +32,10 @@ copyright notices are reproduced here as the licences require.
 
 ## loading-dev
 
-- Source: https://loading.dev (npm `loading-dev`), the `Arc` spinner.
-- Used in: `apps/web/src/components/ui/spinner.tsx`, the one loading indicator.
+- Source: https://github.com/jakubkrehel/loading (npm `loading-dev`, 0.3.8), the `Arc` and `Steps`
+  indicators, used as a dependency (no code copied).
+- Used in: `apps/web/src/components/ui/spinner.tsx` (the one spinner) and
+  `apps/web/src/components/ui/run-stages.tsx` (the run's stages).
 - Licence: MIT, Copyright (c) 2026 Jakub Krehel.
 
 ## opencode
@@ -124,3 +126,22 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   of `apps/server`, which drives an installed Chrome or Edge to print PDF reports
   (`apps/server/src/pdf.ts`). No browser is bundled.
 - Licence: Apache-2.0, Copyright (c) Microsoft Corporation.
+
+## CalculiX, PaStiX and the installers' native tools
+
+- Source: CalculiX 2.24 (https://www.dhondt.de/, `ccx_2.24.src.tar.bz2`) and PaStiX 6.4.0 with
+  its SPM library (https://files.inria.fr/pastix/releases/v6/pastix-6.4.0.tar.gz), both pinned by
+  sha256 in `scripts/build-ccx-pastix.sh`.
+- Modified: `scripts/patches/ccx-2.24-pastix-ldlt.patch` changes CalculiX's PaStiX binding to
+  factor symmetric matrices as LDL^T, and `scripts/patches/pastix-6.4.0-gmres-stall.patch` stops
+  PaStiX's GMRES refinement once a restart no longer halves the residual. These are used only
+  when you build CalculiX with PaStiX on your own machine (`scripts/setup-tools.sh
+--with-pastix`), linked against conda-forge libraries pinned in
+  `packaging/env/locks/ccx-pastix-<platform>.txt`. No installer ships that build until CalculiX's
+  licence question is settled (`PASTIX_LICENCE` in `packaging/src/solvers.ts`); every installer
+  ships conda-forge's unmodified ccx, which links SPOOLES 2.2 statically.
+- Licences: CalculiX GPL-2.0-only, as its source headers state it ("version 2", no "or later";
+  conda-forge's metadata says GPL-2.0-or-later, see `docs/exemplars/freecad-bundle.md`), SPOOLES
+  public domain, PaStiX LGPL-3.0-or-later, SPM CeCILL-2.0. Every native
+  file in an installer, with its licence texts and source, is listed in the installer's
+  `THIRD-PARTY-LICENSES.txt` and `tools/licenses/`, written by `packaging/src/licenses.ts`.

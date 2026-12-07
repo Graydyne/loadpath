@@ -1,8 +1,9 @@
+import { spawn, spawnSync } from "node:child_process"
 import { mkdtempSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { type RunResult, icaclsPrincipals, osFor } from "../src/os.ts"
+import { type RunResult, currentOs, icaclsPrincipals, osFor } from "../src/os.ts"
 
 /** A Windows whose programs are recorded, not run, answering with `reply`. */
 const fakeWindows = (reply: (file: string, args: readonly string[]) => RunResult) => {
@@ -111,5 +112,147 @@ describe("osFor('darwin')", () => {
     expect(os.searchPath({ PATH: "/usr/bin::/bin" })).toEqual(["/usr/bin", "/bin"])
     expect(os.stopSignals).toEqual(["SIGINT", "SIGTERM", "SIGHUP"])
     expect(os.bareEnv()).toEqual({})
+  })
+})
+
+describe("the agent token endpoint", () => {
+  it("is a socket in a folder of its own beside the token file on macOS and Linux", () => {
+    for (const name of ["darwin", "linux"] as const) {
+      expect(osFor(name).agentEndpoint("/home/ada/.loadpath", 7878)).toEqual({
+        kind: "socket",
+        dir: "/home/ada/.loadpath/ipc",
+        path: "/home/ada/.loadpath/ipc/7878.sock",
+      })
+    }
+  })
+
+  it("is a named pipe on Windows, one per token folder and port", () => {
+    const os = osFor("win32", { env: { USERNAME: "ada" } })
+    const a = os.agentEndpoint("C:\\Users\\ada\\AppData\\Roaming\\Loadpath", 7878)
+    expect(a).toEqual({
+      kind: "pipe",
+      path: expect.stringMatching(/^\\\\\.\\pipe\\loadpath-[0-9a-f]{16}-7878$/),
+    })
+    // The same folder spelled in another case is the same folder on Windows.
+    expect(os.agentEndpoint("c:\\users\\ada\\appdata\\roaming\\loadpath", 7878)).toEqual(a)
+    expect(os.agentEndpoint("C:\\Users\\bo\\AppData\\Roaming\\Loadpath", 7878)).not.toEqual(a)
+  })
+})
+
+describe("the process listening on a port", () => {
+  it("is named by lsof on macOS and Linux", () => {
+    const calls: string[][] = []
+    const os = osFor("darwin", {
+      run: (file, args) => {
+        calls.push([file, ...args])
+        return { status: 0, output: "p94894\ncLoadpath\nf70\n" }
+      },
+    })
+    expect(os.listeningProcess(7878)).toEqual({ pid: 94894, command: "Loadpath" })
+    expect(calls).toEqual([["lsof", "-nP", "-iTCP:7878", "-sTCP:LISTEN", "-Fpc"]])
+  })
+
+  it("is unknown when lsof finds nothing or is missing", () => {
+    expect(osFor("linux", { run: () => ({ status: 1, output: "" }) }).listeningProcess(7878)).toBe(
+      null,
+    )
+  })
+
+  it("is found with netstat and tasklist on Windows", () => {
+    const { os } = fakeWindows((file) =>
+      file === "netstat"
+        ? {
+            status: 0,
+            output: [
+              "  Proto  Local Address          Foreign Address        State           PID",
+              "  TCP    127.0.0.1:78780        0.0.0.0:0              LISTENING       11",
+              "  TCP    127.0.0.1:7878         127.0.0.1:50000        ESTABLISHED     12",
+              "  TCP    127.0.0.1:7878         0.0.0.0:0              LISTENING       4242",
+            ].join("\r\n"),
+          }
+        : { status: 0, output: '"Loadpath.exe","4242","Console","1","120,000 K"\r\n' },
+    )
+    expect(os.listeningProcess(7878)).toEqual({ pid: 4242, command: "Loadpath.exe" })
+  })
+})
+
+const linuxStatus = (rss: number, swap: number) =>
+  `Name:\tpython3\nVmPeak:\t 9999 kB\nVmRSS:\t ${rss} kB\nVmSwap:\t ${swap} kB\n`
+
+describe("a tool's memory footprint", () => {
+  it("is macOS's phys_footprint summed over the process group, swapped and compressed pages included", () => {
+    const probe = osFor("darwin").footprintProbe(4242)
+    expect([probe.file, ...probe.args].join(" ")).toContain("footprint -f bytes --noCategories")
+    expect(probe.args).toContain("4242")
+    const output = [
+      "python3.12 [4243]: 64-bit    Footprint: 2000000 B (16384 bytes per page)",
+      "Auxiliary data:",
+      "    phys_footprint: 2000000 B",
+      "    phys_footprint_peak: 9000000 B",
+      "sh [4242]: 64-bit    Footprint: 1000 B (16384 bytes per page)",
+      "    phys_footprint: 1000 B",
+      "Summary Footprint: 2001000 B",
+    ].join("\n")
+    expect(probe.parse(output)).toBe(2_001_000)
+    expect(probe.parse("footprint: Unable to find any processes")).toBe(null)
+  })
+
+  it("is resident plus swapped memory over the process group on Linux", () => {
+    const probe = osFor("linux").footprintProbe(4242)
+    expect(probe.args).toContain("4242")
+    expect(probe.parse(linuxStatus(1000, 24) + linuxStatus(10, 0))).toBe(1034 * 1024)
+    expect(probe.parse("")).toBe(null)
+  })
+
+  it("is the private bytes of the process on Windows", () => {
+    const probe = osFor("win32").footprintProbe(4242)
+    expect(probe.args.join(" ")).toContain("4242")
+    expect(probe.parse("123456789\r\n")).toBe(123_456_789)
+    expect(probe.parse("")).toBe(null)
+  })
+
+  it("is measured on this machine for a process group the probe did not start", () => {
+    const os = currentOs()
+    if (os.windows) return
+    const child = spawn("/bin/sh", ["-c", "sleep 5"], { detached: true, stdio: "ignore" })
+    try {
+      const pid = child.pid ?? 0
+      const probe = os.footprintProbe(pid)
+      const output = spawnSync(probe.file, [...probe.args], { encoding: "utf8" }).stdout
+      expect(probe.parse(output)).toBeGreaterThan(100_000)
+    } finally {
+      os.killTree(child.pid ?? 0)
+    }
+  })
+})
+
+describe("available memory", () => {
+  it("is macOS's memory-status level (memory_pressure's free percentage) of physical memory", () => {
+    const os = osFor("darwin", {
+      totalmem: () => 24e9,
+      run: (file, args) =>
+        file === "sysctl" && args.join(" ") === "-n kern.memorystatus_level"
+          ? { status: 0, output: "57\n" }
+          : { status: 1, output: "" },
+    })
+    expect(os.availableMemory()).toBeCloseTo(0.57 * 24e9, 0)
+  })
+
+  it("is MemAvailable on Linux", () => {
+    const os = osFor("linux", {
+      run: () => ({
+        status: 0,
+        output: "MemTotal: 100 kB\nMemFree: 10 kB\nMemAvailable:   2048 kB\n",
+      }),
+    })
+    expect(os.availableMemory()).toBe(2048 * 1024)
+  })
+
+  it("is the free physical memory Windows reports", () => {
+    expect(osFor("win32", { freemem: () => 5e9 }).availableMemory()).toBe(5e9)
+  })
+
+  it("is unknown when the OS will not say", () => {
+    expect(osFor("darwin", { run: () => ({ status: 1, output: "" }) }).availableMemory()).toBe(null)
   })
 })

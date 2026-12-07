@@ -1,16 +1,24 @@
 import { readFile, stat } from "node:fs/promises"
 import { resolve } from "node:path"
 import { type HealedRepair, withFingerprint } from "@loadpath/contracts"
-import type { ToolServices } from "@loadpath/tools"
+import { ToolMemory, type ToolServices } from "@loadpath/tools"
 import { Effect } from "effect"
-import { HEAL_JOB, MESH_JOB, importJob, mesherError, runHelper } from "./helper.ts"
-import { HealResponse, ImportResponse, MeshResponse } from "./schema.ts"
+import { ELEMENTS_PER_CELL, estimateMesh, meshLimits, meshTooLarge } from "./estimate.ts"
+import { HEAL_JOB, MESH_JOB, VERSIONS_JOB, importJob, mesherError, runHelper } from "./helper.ts"
+import {
+  HealResponse,
+  ImportResponse,
+  MeshResponse,
+  type MesherVersions,
+  MesherVersionsSchema,
+} from "./schema.ts"
 import type {
   ElementFace,
   FaceId,
   GeometryIndexRaw,
   MeshQuality,
   MeshRequest,
+  PatchRegion,
   MesherError,
   Tessellation,
   VolumeMesh,
@@ -129,6 +137,14 @@ export const healGeometry = (
     }
   })
 
+/** Where one face's or patch's entries sit in the helper's face arrays. */
+interface RegionSpan {
+  readonly nodesStart: number
+  readonly nodesLength: number
+  readonly elementFacesStart: number
+  readonly elementFacesLength: number
+}
+
 const validateRequest = (req: MeshRequest): MesherError | undefined => {
   const sizes = [req.globalSize, ...req.refinements.map((r) => r.size)]
   if (sizes.some((s) => !Number.isFinite(s) || s <= 0)) {
@@ -155,13 +171,38 @@ const validateRequest = (req: MeshRequest): MesherError | undefined => {
   return undefined
 }
 
+/** The Gmsh and OpenCASCADE releases the helpers run with, without meshing anything. */
+export const mesherVersions: Effect.Effect<MesherVersions, MesherError, ToolServices> = runHelper(
+  VERSIONS_JOB,
+  {},
+  MesherVersionsSchema,
+)
+
 /** Mesh a STEP file with second-order tetrahedra (C3D10). FaceIds match `importGeometry`'s. */
 export const mesh = (
   req: MeshRequest,
-): Effect.Effect<{ mesh: VolumeMesh; quality: MeshQuality }, MesherError, ToolServices> =>
+): Effect.Effect<
+  {
+    mesh: VolumeMesh
+    quality: MeshQuality
+    versions: MesherVersions
+    /** Each element's minimum SICN, in `mesh.elements` order (1 ideal, ≤ 0 inverted). */
+    elementQuality: Float32Array
+    /** Each patch's region in the mesh, by its key (none when the request had no patches). */
+    patches: Readonly<Record<string, PatchRegion>>
+  },
+  MesherError,
+  ToolServices
+> =>
   Effect.gen(function* () {
     const invalid = validateRequest(req)
     if (invalid !== undefined) return yield* Effect.fail(invalid)
+    const machine = (yield* ToolMemory).limitBytes()
+    if (req.part !== undefined) {
+      const refused = meshTooLarge(req.part, req, machine)
+      if (refused !== null) return yield* Effect.fail(refused)
+    }
+    const limits = meshLimits(req.part === undefined ? null : estimateMesh(req.part, req), machine)
     const response = yield* runHelper(
       MESH_JOB,
       {
@@ -169,8 +210,12 @@ export const mesh = (
         workDir: resolve(req.workDir),
         globalSize: req.globalSize,
         refinements: req.refinements,
+        patches: req.patches ?? [],
+        maxElements: limits.maxElements,
+        elementsPerCell: ELEMENTS_PER_CELL,
       },
       MeshResponse,
+      limits.memoryLimitBytes,
     )
     const file = yield* readBinary(response.path)
     const { layout } = response
@@ -179,30 +224,41 @@ export const mesh = (
     const surfaceTriangles = slice(file, layout.surfaceTriangles, Uint32Array)
     const faceNodes = slice(file, layout.faceNodes, Uint32Array)
     const faceElementFacesFlat = slice(file, layout.faceElementFaces, Uint32Array)
+    const elementQuality = slice(file, layout.elementQuality, Float32Array)
     if (
       nodes === undefined ||
       elements === undefined ||
       surfaceTriangles === undefined ||
       faceNodes === undefined ||
-      faceElementFacesFlat === undefined
+      faceElementFacesFlat === undefined ||
+      elementQuality === undefined
     ) {
       return yield* Effect.fail(truncated(response.path))
     }
     const faceNodeSets: Record<FaceId, readonly number[]> = {}
     const faceElementFaces: Record<FaceId, readonly ElementFace[]> = {}
-    for (const face of response.faces) {
-      faceNodeSets[face.faceId] = Array.from(
-        faceNodes.subarray(face.nodesStart, face.nodesStart + face.nodesLength),
-      )
+    const regionOf = (span: RegionSpan): PatchRegion => {
       const pairs: ElementFace[] = []
-      for (let i = 0; i < face.elementFacesLength; i++) {
-        const at = 2 * (face.elementFacesStart + i)
+      for (let i = 0; i < span.elementFacesLength; i++) {
+        const at = 2 * (span.elementFacesStart + i)
         pairs.push([faceElementFacesFlat[at] ?? 0, faceElementFacesFlat[at + 1] ?? 0])
       }
-      faceElementFaces[face.faceId] = pairs
+      const spanNodes = Array.from(
+        faceNodes.subarray(span.nodesStart, span.nodesStart + span.nodesLength),
+      )
+      return { nodes: spanNodes, elementFaces: pairs }
     }
+    for (const face of response.faces) {
+      const region = regionOf(face)
+      faceNodeSets[face.faceId] = region.nodes
+      faceElementFaces[face.faceId] = region.elementFaces
+    }
+    const patches = Object.fromEntries(response.patches.map((p) => [p.key, regionOf(p)]))
     return {
       mesh: { nodes, elements, faceNodeSets, faceElementFaces, surfaceTriangles },
       quality: { ...response.quality, surfaceFixes: response.surfaceFixes },
+      versions: response.versions,
+      elementQuality,
+      patches,
     }
   })

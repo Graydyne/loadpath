@@ -248,6 +248,9 @@ importers:
       '@loadpath/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@loadpath/packaging':
+        specifier: workspace:*
+        version: link:../../packaging
       '@loadpath/server':
         specifier: workspace:*
         version: link:../server
@@ -572,6 +575,9 @@ importers:
       '@loadpath/mesher-gmsh':
         specifier: workspace:*
         version: link:../mesher-gmsh
+      '@loadpath/packaging':
+        specifier: workspace:*
+        version: link:../../packaging
 
   packages/study:
     dependencies:

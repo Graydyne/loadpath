@@ -1,0 +1,90 @@
+{
+  "request": "Cut the cylinder open to show the stress through its wall, then list the values across it.",
+  "seconds": 10,
+  "pauseMs": 1200,
+  "prelude": [
+    {
+      "note": "Open the part",
+      "tool": "geometry_import",
+      "args": { "path": "examples/thick-cylinder.step" }
+    },
+    {
+      "note": "Set the scene",
+      "tool": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "material.assign",
+            "custom": {
+              "name": "Structural steel",
+              "E": "210 GPa",
+              "nu": 0.3,
+              "density": "7.85 g/cm^3"
+            }
+          },
+          {
+            "cmd": "support.add",
+            "kind": "sliding",
+            "target": { "query": { "kind": "plane", "normal": "-X" } },
+            "name": "Symmetry x = 0"
+          },
+          {
+            "cmd": "support.add",
+            "kind": "sliding",
+            "target": { "query": { "kind": "plane", "normal": "-Y" } },
+            "name": "Symmetry y = 0"
+          },
+          {
+            "cmd": "support.add",
+            "kind": "sliding",
+            "target": { "query": { "kind": "plane", "normal": "-Z" } },
+            "name": "Bottom"
+          },
+          {
+            "cmd": "load.add",
+            "kind": "pressure",
+            "target": { "query": { "kind": "cylinder", "radius": "50 mm" } },
+            "value": "100 MPa",
+            "name": "Bore pressure"
+          },
+          { "cmd": "mesh.set", "size": "4 mm" }
+        ]
+      }
+    },
+    {
+      "note": "Run the study",
+      "tool": "study_run",
+      "args": {}
+    }
+  ],
+  "steps": [
+    {
+      "note": "Cut it open across its height",
+      "tool": "view_set",
+      "args": { "clip": { "normal": "+Z", "at": 10 } }
+    },
+    {
+      "note": "Look down at the cut face",
+      "tool": "view_focus",
+      "args": { "view": "top" }
+    },
+    {
+      "note": "List the stress across the wall",
+      "tool": "results_list",
+      "args": {
+        "path": { "from": [35.36, 35.36, 10], "to": [70.71, 70.71, 10], "points": 11 },
+        "fields": ["vonMises", "principalMax"]
+      }
+    },
+    {
+      "note": "Cut across x instead",
+      "tool": "view_set",
+      "args": { "clip": { "normal": "+X", "at": 40 } }
+    },
+    {
+      "note": "Close the section",
+      "tool": "view_set",
+      "args": { "clip": null }
+    }
+  ]
+}

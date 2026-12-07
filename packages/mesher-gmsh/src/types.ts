@@ -1,3 +1,4 @@
+import type { MeasuredPart } from "./estimate.ts"
 import type { Body, EdgeInfo, FaceId, FaceInfo, ImportReport, Vec3 } from "@loadpath/contracts"
 
 export type {
@@ -92,13 +93,44 @@ export interface BallRefinement {
 
 export type Refinement = FaceRefinement | BallRefinement
 
+/**
+ * Part of one flat face to cut into faces of its own before meshing (a patch target): a disc of
+ * `radius`, or a rectangle `width` along `u` by `height` along `v`, about `center` (mm).
+ */
+export interface PatchImprint {
+  /** Names the patch's region in the mesh result. */
+  readonly key: string
+  readonly face: FaceId
+  readonly center: Vec3
+  readonly u: Vec3
+  readonly v: Vec3
+  readonly normal: Vec3
+  readonly shape:
+    | { readonly kind: "disc"; readonly radius: number }
+    | { readonly kind: "rectangle"; readonly width: number; readonly height: number }
+}
+
+/** A patch's faces in the mesh: its nodes and its (element, local face) pairs. */
+export interface PatchRegion {
+  readonly nodes: readonly number[]
+  readonly elementFaces: readonly ElementFace[]
+}
+
 export interface MeshRequest {
   readonly stepPath: string
   readonly workDir: string
   /** mm, positive */
   readonly globalSize: number
   readonly refinements: readonly Refinement[]
+  /** Patches to imprint; none when left out. */
+  readonly patches?: readonly PatchImprint[]
   readonly order: 2
+  /**
+   * The part's volume and face areas (its geometry index). With them the mesh is estimated first:
+   * refused before Gmsh starts when it cannot fit in memory, and capped at three times the
+   * estimate. Without them only the machine's cap for a tool applies.
+   */
+  readonly part?: MeasuredPart
 }
 
 export type MesherErrorCode =
@@ -114,6 +146,8 @@ export type MesherErrorCode =
   | "HelperCrashed"
   | "ImportTimeout"
   | "MeshTimeout"
+  | "MeshTooLarge"
+  | "OutOfMemory"
   | "ProtocolError"
 
 export interface MesherError {
@@ -123,4 +157,6 @@ export interface MesherError {
   readonly fix: string
   /** Helper log tail, for humans debugging a failure. */
   readonly details?: string
+  /** The faces the failure happened on, when the mesher could tell (a surface it could not mesh). */
+  readonly faces?: readonly FaceId[]
 }

@@ -20,19 +20,47 @@ import numpy as np
 
 
 class HelperError(Exception):
-    def __init__(self, code: str, message: str, fix: str) -> None:
+    """A typed failure. `faces` names the surfaces it happened on (face ids), when known."""
+
+    def __init__(self, code: str, message: str, fix: str, faces: list[str] | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.fix = fix
+        self.faces = faces or []
 
 
 def log(message: str) -> None:
     print(message, file=sys.stderr, flush=True)
 
 
+def error_response(error: HelperError) -> dict[str, Any]:
+    response: dict[str, Any] = {"ok": False, "error": {"code": error.code, "message": error.message, "fix": error.fix}}
+    if error.faces:
+        response["error"]["faces"] = error.faces
+    return response
+
+
+# The saved stdout the response goes to, while `serve` runs.
+_response_fd: int | None = None
+
+
+def abort(error: HelperError) -> None:
+    """Answer with `error` and exit now, from inside Gmsh (a size callback), where raising is lost.
+
+    Gmsh calls Python callbacks through ctypes, which prints an exception and carries on meshing;
+    so a guard that must stop Gmsh writes the response itself and ends the process.
+    """
+    if _response_fd is not None:
+        os.write(_response_fd, json.dumps(error_response(error)).encode("utf-8"))
+    log(f"stopped: {error.message}")
+    os._exit(3)
+
+
 def serve(handler: Callable[[dict[str, Any]], Any]) -> None:
+    global _response_fd
     response_fd = os.dup(1)
+    _response_fd = response_fd
     os.dup2(2, 1)
     sys.stdout = sys.stderr
     try:
@@ -40,7 +68,7 @@ def serve(handler: Callable[[dict[str, Any]], Any]) -> None:
         request = json.loads(sys.stdin.buffer.read())
         response: dict[str, Any] = {"ok": True, "value": handler(request)}
     except HelperError as error:
-        response = {"ok": False, "error": {"code": error.code, "message": error.message, "fix": error.fix}}
+        response = error_response(error)
     except Exception as error:  # noqa: BLE001 - every failure must become a typed response
         traceback.print_exc(file=sys.stderr)
         response = {
@@ -56,6 +84,13 @@ def serve(handler: Callable[[dict[str, Any]], Any]) -> None:
             gmsh.finalize()
     with os.fdopen(response_fd, "w", encoding="utf-8") as out:
         json.dump(response, out)
+
+
+def versions() -> dict[str, str]:
+    """Gmsh's release and the OpenCASCADE release it was built with, for the toolchain stamp."""
+    build = gmsh.option.getString("General.BuildInfo")
+    occ = next((part.split(":", 1)[1].strip() for part in build.split(";") if part.strip().startswith("OCC version:")), "")
+    return {"gmsh": gmsh.__version__, "occ": occ}
 
 
 def require(request: dict[str, Any], key: str, kind: type) -> Any:

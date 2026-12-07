@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 # Builds CalculiX 2.24 with the PaStiX direct solver (plus SPOOLES and the iterative solvers) into
-# .tools/ccx-pastix/bin/ccx. Everything stays inside .tools: nothing is installed system-wide.
+# .tools/ccx-pastix/bin/ccx. Everything stays inside .tools: nothing is installed system-wide. The
+# installers bundle this build on the platforms packaging/src/solvers.ts lists as "pastix".
 #
-#   scripts/build-ccx-pastix.sh          # takes about 2 minutes on an M-series Mac
-#   JOBS=4 scripts/build-ccx-pastix.sh   # limit parallel compile jobs
+#   scripts/build-ccx-pastix.sh                  # takes about 2 minutes on an M-series Mac
+#   JOBS=4 scripts/build-ccx-pastix.sh           # limit parallel compile jobs
+#   scripts/build-ccx-pastix.sh --prefix <dir>   # build into <dir> (compilers in <dir>-build)
 #
-# Sources, each checked against a pinned sha256:
+# Sources, each pinned by version and hash:
 #   - CalculiX 2.24 from dhondt.de. dhondt.de publishes no checksum; the pin is the one the
 #     conda-forge calculix feedstock uses for the same file.
 #   - PaStiX 6.4.0, the Inria release tarball (the pin matches the conda-forge pastix feedstock).
-#   - hwloc, Scotch, OpenBLAS (+ LAPACKE), ARPACK, SPOOLES, OpenMP runtime: conda-forge packages,
-#     installed by micromamba into .tools/ccx-pastix (ccx finds them via a relative rpath).
-#   - Compilers, CMake, Ninja: conda-forge, in .tools/ccx-pastix-build (deletable after the build).
+#   - hwloc, Scotch, OpenBLAS (+ LAPACKE), ARPACK, SPOOLES, OpenMP runtime: conda-forge packages
+#     from packaging/env/locks/ccx-pastix-<platform>.txt (url and md5 of each), installed by
+#     micromamba into the prefix (ccx finds them via a relative rpath).
+#   - Compilers, CMake, Ninja: conda-forge, from packaging/env/locks/ccx-pastix-build-<platform>.txt,
+#     in <prefix>-build (deletable after the build).
+#
+# The prefix keeps a record of the build in share/loadpath-ccx/: the platform, the sha256 of every
+# input (locks, this script, every patch in scripts/patches), the static libraries linked into ccx and their licence
+# texts. packaging/src/build.ts bundles from it and refuses a record that is stale or incomplete.
 #
 # CalculiX 2.24 ships its own binding for upstream PaStiX 6.4.0 (src/cmake/compat/pastix/v6.4.0);
 # it is compiled in place of src/pastix.c, as CalculiX's CMake build does with -DPASTIX=ON, with
@@ -19,7 +27,7 @@
 # instead of LU, which halves PaStiX's memory. CCX_PASTIX_LU=1 at run time restores upstream LU.
 # (PaStiX4CalculiX, the older fork of PaStiX 6.0.1, needs PaRSEC and an ILP64 tool chain; upstream
 # 6.4.0 needs neither.) conda-forge's own libpastix is not used: its macOS build is unmaintained
-# (the feedstock skips osx) and aborts inside Scotch.
+# (the feedstock skips osx) and aborts inside Scotch, and it has no win-64 build at all.
 #
 # Integers are 32-bit throughout (CalculiX, PaStiX, SPM, Scotch), the same as the conda-forge ccx
 # in .tools/env, so the one binary keeps SPOOLES and the iterative solvers as fallbacks.
@@ -35,58 +43,92 @@ PASTIX_URL="https://files.inria.fr/pastix/releases/v6/pastix-${PASTIX_VERSION}.t
 PASTIX_SHA256=891d426188eed56c1075fb34d2d80132593a1536ffc05cf333567f68a4811e55
 
 PREFIX="$ROOT/.tools/ccx-pastix"
-BUILD_ENV="$ROOT/.tools/ccx-pastix-build"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --prefix)
+      PREFIX=$(mkdir -p "$2" && cd "$2" && pwd)
+      shift 2
+      ;;
+    *)
+      echo "unknown option $1 (expected --prefix <dir>)" >&2
+      exit 2
+      ;;
+  esac
+done
+BUILD_ENV="$PREFIX-build"
 WORK="$BUILD_ENV/work"
+RECORD="$PREFIX/share/loadpath-ccx"
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
+
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) PLATFORM=osx-arm64 ;;
+  Darwin-x86_64) PLATFORM=osx-64 ;;
+  Linux-x86_64) PLATFORM=linux-64 ;;
+  *)
+    echo "no PaStiX build for $(uname -s) $(uname -m): packaging/src/solvers.ts lists the platforms" >&2
+    exit 1
+    ;;
+esac
+RUNTIME_LOCK="packaging/env/locks/ccx-pastix-$PLATFORM.txt"
+BUILD_LOCK="packaging/env/locks/ccx-pastix-build-$PLATFORM.txt"
+CCX_PATCH="scripts/patches/ccx-2.24-pastix-ldlt.patch"
+PASTIX_PATCH="scripts/patches/pastix-6.4.0-gmres-stall.patch"
+
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
 if ! command -v micromamba >/dev/null; then
   echo "micromamba is required: https://mamba.readthedocs.io (brew install micromamba)" >&2
   exit 1
 fi
 
-# Runtime libraries. spooles build 1006 has the aarch64 data-race fix in its threaded solver (see
-# the calculix feedstock). Scotch must use 32-bit integers to match PaStiX.
-micromamba create -y -p "$PREFIX" -c conda-forge --override-channels \
-  "libscotch=7.0.13=int32_*" "libhwloc=2.15" "libopenblas=0.3.34" "libblas=3.11=*openblas" \
-  "liblapack=3.11=*openblas" "liblapacke=3.11=*openblas" "arpack=3.9.1" "spooles=2.2.0=*_1006" \
-  llvm-openmp
-micromamba create -y -p "$BUILD_ENV" -c conda-forge --override-channels \
-  c-compiler fortran-compiler make "cmake>=3.28" ninja pkg-config python
+# Runtime libraries and compilers, exactly as locked (packaging/env/ccx-pastix*.yml says why each).
+micromamba create -y -p "$PREFIX" --file "$RUNTIME_LOCK"
+micromamba create -y -p "$BUILD_ENV" --file "$BUILD_LOCK"
 
 case "$(uname -s)" in
   Darwin)
     CC="$BUILD_ENV/bin/clang"
+    CXX="$BUILD_ENV/bin/clang++"
     FC=$(echo "$BUILD_ENV"/bin/*-apple-darwin*-gfortran)
     SHLIB=dylib
     # CalculiX's C has K&R-era implicit declarations that clang rejects by default.
     EXTRA_CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types"
     LINK_EXTRA="-Wl,-rpath,@executable_path/../lib"
+    # clang's OpenMP runtime; gfortran's -fopenmp resolves to it too (conda's libgomp is libomp).
+    OMP_LIB="-lomp"
+    # Without it the binaries need the build machine's macOS; build.ts refuses any newer than this.
+    export MACOSX_DEPLOYMENT_TARGET=11.0
     ;;
   Linux)
     CC=$(echo "$BUILD_ENV"/bin/*-linux-gnu-cc)
+    CXX=$(echo "$BUILD_ENV"/bin/*-linux-gnu-c++)
     FC=$(echo "$BUILD_ENV"/bin/*-linux-gnu-gfortran)
     SHLIB=so
     EXTRA_CFLAGS=""
-    # make turns $$ into $, and the linker reads $ORIGIN literally.
-    # shellcheck disable=SC2016
-    LINK_EXTRA='-Wl,-rpath,$$ORIGIN/../lib -lrt'
-    ;;
-  *)
-    echo "unsupported OS $(uname -s)" >&2
-    exit 1
+    # make turns $$ into $; the quotes keep the shell make runs from expanding $ORIGIN to nothing
+    # (which left ccx with no rpath at all), so the linker reads it literally.
+    LINK_EXTRA="-Wl,-rpath,'\$\$ORIGIN/../lib' -lrt"
+    # GCC's -fopenmp links libgomp; a second OpenMP runtime (libomp) in one process is unsafe.
+    OMP_LIB=""
     ;;
 esac
 export PATH="$BUILD_ENV/bin:$PATH"
 
 # PaStiX looks for OpenBLAS by its own name to find openblas_set_num_threads (it runs BLAS
-# single-threaded inside its own threads); conda-forge only ships the versioned file.
-ln -sf "libopenblas.0.$SHLIB" "$PREFIX/lib/libopenblas.$SHLIB"
+# single-threaded inside its own threads); conda-forge may ship only the versioned file.
+if [[ ! -e "$PREFIX/lib/libopenblas.$SHLIB" ]]; then
+  if [[ $SHLIB == dylib ]]; then
+    ln -s libopenblas.0.dylib "$PREFIX/lib/libopenblas.dylib"
+  else
+    ln -s libopenblas.so.0 "$PREFIX/lib/libopenblas.so"
+  fi
+fi
 
 fetch() { # url sha256 -> path of the verified file
   local file
   file="$WORK/$(basename "$1")"
   [[ -f "$file" ]] || { curl -fsSL --retry 3 -o "$file.part" "$1" && mv "$file.part" "$file"; }
-  echo "$2  $file" | shasum -a 256 -c - >&2
+  echo "$2  $file" | sha256 -c - >&2
   echo "$file"
 }
 mkdir -p "$WORK"
@@ -96,7 +138,11 @@ PASTIX_TARBALL=$(fetch "$PASTIX_URL" "$PASTIX_SHA256")
 # --- PaStiX: static libraries into $PREFIX/lib.
 rm -rf "$WORK/pastix-$PASTIX_VERSION"
 tar -xzf "$PASTIX_TARBALL" -C "$WORK"
-CC="$CC" FC="$FC" cmake -S "$WORK/pastix-$PASTIX_VERSION" -B "$WORK/pastix-build" -G Ninja \
+# Loadpath's one change to PaStiX: GMRES refinement stops once a restart no longer halves the
+# residual. CalculiX asks for 1e-12, below the floor most stiffness matrices reach in mixed
+# precision, and PaStiX then restarted once per iteration up to 50 times (half the solve time).
+patch -s -p1 -d "$WORK/pastix-$PASTIX_VERSION" <"$ROOT/$PASTIX_PATCH"
+CC="$CC" CXX="$CXX" FC="$FC" cmake -S "$WORK/pastix-$PASTIX_VERSION" -B "$WORK/pastix-build" -G Ninja \
   -Wno-dev -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_PREFIX_PATH="$PREFIX" \
   -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DBLA_VENDOR=OpenBLAS \
@@ -126,7 +172,11 @@ sed -e 's|"../../../../src/CalculiX.h"|"CalculiX.h"|' \
   "$SRC/cmake/compat/pastix/v6.4.0/pastix.c" >"$SRC/pastix.c"
 # Loadpath's one change to CalculiX: factor symmetric stiffness matrices as LDL^T from their lower
 # triangle instead of LU on the expanded matrix (half the memory and flops; same results to 1e-9).
-patch -s -p1 -d "$SRC" <"$ROOT/scripts/patches/ccx-2.24-pastix-ldlt.patch"
+patch -s -p1 -d "$SRC" <"$ROOT/$CCX_PATCH"
+
+# Linked into ccx whole, so no shared-library closure will ever see them: each must have a licence
+# entry in packaging/src/ccx-build.ts, which reads this list from the record.
+STATIC_LIBS=(lib/libpastix.a lib/libpastix_kernels.a lib/libspm.a lib/spoolesMT.a lib/spooles.a)
 
 cat >"$SRC/Makefile_pastix" <<EOF
 # Upstream Makefile_MT plus -DPASTIX; flags as in the conda-forge calculix feedstock.
@@ -150,9 +200,8 @@ OCCXF = \$(SCCXF:.f=.o)
 OCCXC = \$(SCCXC:.c=.o)
 OCCXMAIN = \$(SCCXMAIN:.c=.o)
 
-LIBS = $PREFIX/lib/libpastix.a $PREFIX/lib/libpastix_kernels.a $PREFIX/lib/libspm.a \\
-  $PREFIX/lib/spoolesMT.a $PREFIX/lib/spooles.a \\
-  -L$PREFIX/lib -lscotch -lscotcherr -lhwloc -larpack -lopenblas -lomp -lpthread -lz -lm \\
+LIBS = $(for lib in "${STATIC_LIBS[@]}"; do printf '%s ' "$PREFIX/$lib"; done) \\
+  -L$PREFIX/lib -lscotch -lscotcherr -lhwloc -larpack -lopenblas $OMP_LIB -lpthread -lz -lm \\
   $LINK_EXTRA
 
 ccx: \$(OCCXMAIN) ccx.a
@@ -176,6 +225,14 @@ if [[ "$(uname -s)" == Darwin ]]; then
   otool -l "$PREFIX/bin/ccx" | awk '$1 == "path" { print $2 }' | grep -F "$BUILD_ENV" |
     while read -r rpath; do install_name_tool -delete_rpath "$rpath" "$PREFIX/bin/ccx"; done
   codesign --force --sign - "$PREFIX/bin/ccx" 2>/dev/null
+else
+  # gfortran adds the build env's lib to the rpath too; keep only the prefix's.
+  command -v patchelf >/dev/null || {
+    echo "patchelf is required on Linux (apt-get install patchelf); packaging needs it too" >&2
+    exit 1
+  }
+  # shellcheck disable=SC2016
+  patchelf --set-rpath '$ORIGIN/../lib' "$PREFIX/bin/ccx"
 fi
 
 # Smoke test: every solver runs and PaStiX agrees with SPOOLES.
@@ -188,4 +245,15 @@ if [[ -z "$spooles" || -z "$pastix" ]] ||
   echo "smoke test failed: SPOOLES '$spooles', PaStiX '$pastix'" >&2
   exit 1
 fi
-echo "built $PREFIX/bin/ccx"
+# The record packaging/src/build.ts bundles from (see the header).
+mkdir -p "$RECORD/licenses"
+echo "$PLATFORM" >"$RECORD/platform"
+printf '%s\n' "${STATIC_LIBS[@]}" >"$RECORD/static-libs.txt"
+cp "$SRC/gpl-2.0.txt" "$RECORD/licenses/CalculiX-gpl-2.0.txt"
+cp "$WORK/pastix-$PASTIX_VERSION/LICENSE" "$RECORD/licenses/PaStiX-LICENSE.txt"
+cp "$WORK/pastix-$PASTIX_VERSION/spm/LICENSE" "$RECORD/licenses/SPM-LICENSE.txt"
+# Every patch in scripts/patches, sorted: ccx-build.ts hashes the same list, so a new patch cannot
+# be left out of the record (or of the recipe the installers ship).
+sha256 "$RUNTIME_LOCK" "$BUILD_LOCK" scripts/build-ccx-pastix.sh $(LC_ALL=C ls scripts/patches/*.patch) \
+  >"$RECORD/inputs.sha256"
+echo "built $PREFIX/bin/ccx for $PLATFORM"

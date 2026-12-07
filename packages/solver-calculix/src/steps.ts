@@ -135,7 +135,10 @@ export const writeStaticBlock = (
     const [dx, dy, dz] = loads.gravity.map((c) => c / g) as [number, number, number]
     out.push("*DLOAD", `EALL, GRAV, ${num(g)}, ${num(dx)}, ${num(dy)}, ${num(dz)}`)
   }
-  out.push("*NODE FILE", "U", "*EL FILE", "S")
+  // NOE: since 2.14 asking for S also writes ccx's ERR field, a heuristic (30 × the spread of the
+  // worst principal stress inside each element, in %), not an energy-norm estimate. Loadpath
+  // computes its own error from the integration-point stresses (server recovery.ts).
+  out.push("*NODE FILE", "U", "*EL FILE", "S, NOE")
   reactionSets.forEach((nodes, i) => {
     if (nodes.length > 0) out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES`, "RF")
   })

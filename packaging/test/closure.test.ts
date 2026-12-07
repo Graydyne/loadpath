@@ -25,6 +25,7 @@ const dylib = (deps: string[], rpaths: string[] = ["@loader_path/"]): Binary => 
   deps,
   rpaths,
   executable: false,
+  minOs: null,
 })
 
 const so = (deps: string[], rpaths: string[] = []): Binary => ({
@@ -52,6 +53,7 @@ describe("closure", () => {
             ],
             rpaths: ["@loader_path/../lib"],
             executable: true,
+            minOs: null,
           },
           "lib/libopenblas.0.dylib": dylib(["@rpath/libgfortran.5.dylib"], []),
           "lib/libgfortran.5.dylib": dylib([]),
@@ -92,6 +94,13 @@ describe("closure", () => {
     expect([...result.files.keys()].toSorted()).toEqual(["bin/gmsh", "lib/libgmsh.so.4.15"])
     expect([...result.system.keys()].toSorted()).toEqual(["libGL.so.1", "libc.so.6"])
     expect(result.missing).toEqual([{ from: "lib/libgmsh.so.4.15", dep: "libmystery.so.2" }])
+  })
+
+  it("leaves every glibc library to the system, including libmvec (gfortran's vector maths)", () => {
+    const glibc = ["libc.so.6", "libm.so.6", "libmvec.so.1", "libanl.so.1", "libdl.so.2"]
+    const result = closure("elf", view({ "bin/ccx": so(glibc, []) }), ["bin/ccx"])
+    expect([...result.system.keys()].toSorted()).toEqual(glibc.toSorted())
+    expect(result.missing).toEqual([])
   })
 
   it("finds DLLs case-insensitively next to the loader or in Library/bin", () => {

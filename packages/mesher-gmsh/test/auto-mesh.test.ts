@@ -138,7 +138,7 @@ describe("autoMesh", () => {
   it("scales the global size with the preset and refines what is smaller than it", () => {
     const part = plate(cylinder("f2", 2.5, 10))
     expect(autoMesh(part, "coarse").globalSize).toBeCloseTo(2 * PLATE_SIZE, 12)
-    expect(autoMesh(part, "medium").globalSize).toBeCloseTo(PLATE_SIZE, 12)
+    expect(autoMesh(part, "auto").globalSize).toBeCloseTo(PLATE_SIZE, 12)
     expect(autoMesh(part, "fine").globalSize).toBeCloseTo(PLATE_SIZE / 2, 12)
     expect(autoMesh(part, "auto").refinements.map((r) => r.size)).toEqual([2.5])
     expect(autoMesh(part, "fine").refinements).toEqual([])

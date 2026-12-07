@@ -4,8 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./app-resources": "./src/app-resources.ts",
     "./layout": "./src/layout.ts",
-    "./os": "./src/os.ts"
+    "./os": "./src/os.ts",
+    "./platform": "./src/platform.ts",
+    "./solvers": "./src/solvers.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",

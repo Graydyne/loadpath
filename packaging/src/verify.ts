@@ -9,14 +9,16 @@
  * 1. Every file matches tools/manifest.json (size and sha256). Skipped for a signed app, whose
  *    Mach-O files codesign has changed; electron-builder's afterPack hook checks before signing.
  * 2. Every file is covered by a licence in tools/licenses/index.json (licenses.ts), and every
- *    component there has its licence text. --static stops here: it checks a bundle built for
- *    another platform (a Windows bundle made on a Mac) without running it.
+ *    component there has its licence text; the manifest's linear solvers are the platform's row
+ *    in solvers.ts. --static stops here: it checks a bundle built for another platform (a
+ *    Windows bundle made on a Mac) without running it.
  * 3. ccx, gmsh and Python run with an empty environment (no PATH, no PYTHONHOME, no
  *    DYLD_ or LD_ variables), from a scratch folder: Python imports numpy and gmsh, reads a STEP file
  *    through OpenCASCADE and meshes it.
  * 4. --solve: the repo CLI solves examples/l-bracket.step with only the bundled tools
- *    (LOADPATH_* pointing into the bundle, PATH=/usr/bin:/bin) and the safety factor must match
- *    the dev setup's (5.41 with the default mesh).
+ *    (LOADPATH_* pointing into the bundle, PATH=/usr/bin:/bin): the safety factor must match
+ *    the dev setup's (5.41 with the default mesh), and the app must have solved it with the
+ *    bundle's fastest solver (PaStiX where solvers.ts ships it), as its own probe found it.
  */
 import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -30,6 +32,7 @@ import { LICENSE_INDEX, type LicenseIndex, licenseProblems } from "./licenses.ts
 import { MANIFEST, type Manifest, checkFiles } from "./manifest.ts"
 import { currentOs } from "./os.ts"
 import { hostPlatform } from "./platform.ts"
+import { bundledSolvers, pastixBundleRefusal } from "./solvers.ts"
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const STEP = join(REPO, "examples", "l-bracket.step")
@@ -85,6 +88,23 @@ export const verifyLicenses = (root: string): Check => {
   }
 }
 
+/** The bundle ships the solvers its platform's row in solvers.ts promises. */
+export const verifySolvers = (manifest: Manifest): Check => {
+  const expected = bundledSolvers(manifest.platform).join(", ")
+  const actual = (manifest.linearSolvers ?? []).join(", ")
+  const refusal = pastixBundleRefusal()
+  if (manifest.linearSolvers?.includes("pastix") === true && refusal !== null)
+    return { name: "solvers", ok: false, detail: refusal }
+  return {
+    name: "solvers",
+    ok: actual === expected,
+    detail:
+      actual === expected
+        ? `${manifest.platform}: ${actual}`
+        : `${manifest.platform} ships ${expected} (packaging/src/solvers.ts), but this bundle has ${actual === "" ? "none recorded" : actual}`,
+  }
+}
+
 export const verifyTools = (
   root: string,
   options: { readonly hashes: boolean; readonly run: boolean },
@@ -106,6 +126,7 @@ export const verifyTools = (
       })
     }
     checks.push(verifyLicenses(root))
+    checks.push(verifySolvers(manifest))
     if (!options.run) return checks
     const env = cleanEnv()
     const ccx = run(tool(manifest.tools.ccx), ["-v"], scratch, env)
@@ -187,12 +208,20 @@ export const solveBracket = (root: string, expectSf: number): Check => {
         stdio: ["ignore", "pipe", "pipe"],
       },
     )
-    const parsed = JSON.parse(out) as { summary?: { peaks?: { safetyFactor?: { min?: number } } } }
+    const parsed = JSON.parse(out) as {
+      summary?: {
+        peaks?: { safetyFactor?: { min?: number } }
+        run?: { toolchain?: { linearSolver?: string | null } }
+      }
+    }
     const sf = parsed.summary?.peaks?.safetyFactor?.min
+    // A small study: the app's solver choice is the fastest solver its probe found in this ccx.
+    const solver = parsed.summary?.run?.toolchain?.linearSolver ?? "none"
+    const fastest = manifest.linearSolvers[0] ?? "none"
     return {
       name: "l-bracket",
-      ok: sf !== undefined && Math.abs(sf - expectSf) < 0.01,
-      detail: `safety factor ${sf?.toFixed(4) ?? "missing"} (dev ${expectSf})`,
+      ok: sf !== undefined && Math.abs(sf - expectSf) < 0.01 && solver === fastest,
+      detail: `safety factor ${sf?.toFixed(4) ?? "missing"} (dev ${expectSf}), solved with ${solver} (expected ${fastest})`,
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true })

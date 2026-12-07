@@ -1,0 +1,134 @@
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { describe, expect, it } from "vitest"
+import { lockedVersion } from "../src/build.ts"
+import { disagreements, envLockPath, lockedUrls, packageOf } from "../src/lock.ts"
+import { PLATFORMS } from "../src/platform.ts"
+import {
+  CCX_BUILDS,
+  type Licence,
+  PASTIX_LICENCE,
+  PASTIX_SOURCE_PLATFORMS,
+  bundledSolvers,
+  ccxBuildFor,
+  pastixBundleRefusal,
+} from "../src/solvers.ts"
+import type { Manifest } from "../src/manifest.ts"
+import { verifySolvers } from "../src/verify.ts"
+
+const DOC = join(import.meta.dirname, "..", "..", "docs", "exemplars", "freecad-bundle.md")
+
+const NAMES = { pastix: "PaStiX", spooles: "SPOOLES", "iterative-scaling": "iterative scaling" }
+
+/** The cells of the doc table's row for a platform. */
+const docRow = (platform: string): string[] => {
+  const line = readFileSync(DOC, "utf8")
+    .split("\n")
+    .find((l) => l.startsWith(`| ${platform} `))
+  return (line ?? "")
+    .split("|")
+    .map((cell) => cell.trim())
+    .slice(1, -1)
+}
+
+describe("the solver per platform", () => {
+  it.each(PLATFORMS)("%s: the docs' table says what solvers.ts ships", (p) => {
+    const [, , build, solvers, why] = docRow(p)
+    expect(build).toBe(CCX_BUILDS[p].kind === "pastix" ? "PaStiX build" : "conda-forge calculix")
+    expect(solvers).toBe(
+      bundledSolvers(p)
+        .map((s) => NAMES[s])
+        .join(", "),
+    )
+    const planned = CCX_BUILDS[p]
+    expect(why).toBe(planned.kind === "conda" ? planned.why : "")
+  })
+
+  it.each(PASTIX_SOURCE_PLATFORMS)(
+    "%s: the PaStiX build's libraries and compilers are locked",
+    (p) => {
+      for (const env of ["ccx-pastix", "ccx-pastix-build"] as const) {
+        const lock = readFileSync(envLockPath(env, p), "utf8")
+        const urls = lock.split("\n").filter((l) => l.startsWith("https://"))
+        expect(urls.length).toBeGreaterThan(0)
+        for (const url of urls) {
+          expect(url).toMatch(
+            new RegExp(
+              `^https://conda\\.anaconda\\.org/conda-forge/(${p}|noarch)/.+#[0-9a-f]{32}$`,
+            ),
+          )
+        }
+      }
+      const runtime = readFileSync(envLockPath("ccx-pastix", p), "utf8")
+      expect(lockedVersion(runtime, "libscotch")).toMatch(/^7\.0\./)
+      expect(lockedVersion(runtime, "spooles")).toBe("2.2.0")
+      expect(lockedVersion(runtime, "libopenblas")).toBe("0.3.34")
+    },
+  )
+
+  it.each(PASTIX_SOURCE_PLATFORMS)(
+    "%s: the PaStiX build's libraries are the tools lock's builds wherever both have one",
+    (p) => {
+      const pastix = lockedUrls(readFileSync(envLockPath("ccx-pastix", p), "utf8"))
+      const tools = lockedUrls(readFileSync(envLockPath("tools", p), "utf8"))
+      expect(disagreements(pastix, tools)).toEqual([])
+    },
+  )
+
+  it("reads a package's name, version and build from its URL, and finds two builds of one", () => {
+    const base = "https://conda.anaconda.org/conda-forge/osx-arm64"
+    expect(packageOf(`${base}/python-gmsh-4.15.2-h1_0.conda`)).toEqual({
+      name: "python-gmsh",
+      version: "4.15.2",
+      build: "h1_0",
+    })
+    expect(
+      disagreements(
+        [`${base}/libzlib-1.3.2-hd9a3630_4.conda`, `${base}/spooles-2.2.0-h3810f48_1006.conda`],
+        [`${base}/libzlib-1.3.2-h8088a28_3.conda`],
+      ),
+    ).toEqual([
+      `libzlib: ${base}/libzlib-1.3.2-hd9a3630_4.conda vs ${base}/libzlib-1.3.2-h8088a28_3.conda`,
+    ])
+  })
+
+  it("has no PaStiX locks for a platform the PaStiX script cannot build on", () => {
+    const conda = PLATFORMS.filter((p) => !PASTIX_SOURCE_PLATFORMS.includes(p))
+    for (const p of conda) expect(existsSync(envLockPath("ccx-pastix", p))).toBe(false)
+  })
+
+  // The user's decision: no installer ships the PaStiX ccx until CalculiX's author confirms
+  // "or later" (ccx_2.24.c says "Free Software Foundation(version 2);", PaStiX is LGPL-3.0).
+  it.each(PLATFORMS)("%s: the installer ships conda-forge's ccx while PaStiX is blocked", (p) => {
+    expect(PASTIX_LICENCE.status).toBe("blocked")
+    expect(CCX_BUILDS[p].kind).toBe("conda")
+    expect(bundledSolvers(p)).toEqual(["spooles", "iterative-scaling"])
+  })
+
+  it("names the licence question as the reason, and refuses a PaStiX bundle with it", () => {
+    const blocked: Licence = { status: "blocked", reason: "CalculiX GPL-2.0-only vs LGPL" }
+    expect(ccxBuildFor("osx-arm64", blocked)).toEqual({
+      kind: "conda",
+      why: "PaStiX build blocked: CalculiX GPL-2.0-only vs LGPL",
+    })
+    expect(pastixBundleRefusal(blocked)).toMatch(/CalculiX GPL-2\.0-only vs LGPL/)
+  })
+
+  it("ships PaStiX where it builds once the licence is cleared, and never on win-64", () => {
+    const cleared: Licence = { status: "cleared", by: "upstream confirmation" }
+    for (const p of PASTIX_SOURCE_PLATFORMS)
+      expect(ccxBuildFor(p, cleared)).toEqual({ kind: "pastix" })
+    expect(ccxBuildFor("win-64", cleared).kind).toBe("conda")
+    expect(pastixBundleRefusal(cleared)).toBeNull()
+  })
+
+  it("fails verification of a bundle whose ccx has PaStiX, giving the licence reason", () => {
+    const manifest = {
+      platform: "osx-arm64",
+      linearSolvers: ["pastix", "spooles", "iterative-scaling"],
+    } as unknown as Manifest
+    const check = verifySolvers(manifest)
+    expect(check.ok).toBe(false)
+    expect(check.detail).toContain(PASTIX_LICENCE.status === "blocked" ? PASTIX_LICENCE.reason : "")
+  })
+})

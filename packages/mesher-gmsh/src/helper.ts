@@ -2,7 +2,8 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { type ToolServices, Tools, runProcess } from "@loadpath/tools"
 import { Effect, Exit, Schema } from "effect"
-import type { MesherError, MesherErrorCode } from "./types.ts"
+import { FaceIdSchema } from "@loadpath/contracts"
+import type { FaceId, MesherError, MesherErrorCode } from "./types.ts"
 
 /** This package's own python/, for when the session's Tools name no helpers folder. */
 const BUNDLED_HELPERS = join(dirname(fileURLToPath(import.meta.url)), "..", "python")
@@ -13,7 +14,7 @@ const LOG_TAIL_LINES = 30
  * timeout error comes only from here, so an import timeout cannot carry meshing advice.
  */
 export interface HelperJob {
-  readonly script: "import_step.py" | "mesh_step.py" | "heal_step.py"
+  readonly script: "import_step.py" | "mesh_step.py" | "heal_step.py" | "versions.py"
   readonly timeoutMs: number
   readonly timeoutCode: Extract<MesherErrorCode, "ImportTimeout" | "MeshTimeout">
   /** What did not finish, as the subject of "... did not finish within N s." */
@@ -23,6 +24,8 @@ export interface HelperJob {
    * null when it announced none.
    */
   readonly timeoutFix: (stage: string | null) => string
+  /** What to do when the helper held more memory than its cap and was stopped. */
+  readonly memoryFix: string
 }
 
 /** The stage a helper's stderr last announced with "stage: <what it is doing>". */
@@ -54,6 +57,8 @@ export const importJob = (fileBytes: number): HelperJob => ({
   ),
   timeoutCode: "ImportTimeout",
   task: "Importing the STEP file",
+  memoryFix:
+    "Close other programs to free memory, or import one part or a section of the model at a time.",
   timeoutFix: (stage) =>
     stage === null || stage === READING_STAGE
       ? "OpenCASCADE could not read the file in time, so retrying unchanged will not help. Simplify " +
@@ -68,6 +73,8 @@ export const MESH_JOB: HelperJob = {
   timeoutMs: 900_000,
   timeoutCode: "MeshTimeout",
   task: "Meshing the part",
+  memoryFix:
+    "Use a coarser global mesh size, and refine locally where the stress matters instead of shrinking the whole mesh.",
   timeoutFix: () =>
     "Use a coarser global mesh size or fewer and larger local refinements, then run the study again.",
 }
@@ -77,8 +84,18 @@ export const HEAL_JOB: HelperJob = {
   timeoutMs: 300_000,
   timeoutCode: "ImportTimeout",
   task: "Healing the STEP file",
+  memoryFix: "Close other programs to free memory, or keep the part as imported.",
   timeoutFix: () =>
     "Healing ran out of time on this part. Keep the part as imported, or repair it in CAD and import it again.",
+}
+
+export const VERSIONS_JOB: HelperJob = {
+  script: "versions.py",
+  timeoutMs: 60_000,
+  timeoutCode: "ImportTimeout",
+  task: "Asking Gmsh its version",
+  memoryFix: "Check that LOADPATH_PYTHON starts a Python with the gmsh module.",
+  timeoutFix: () => "Check that LOADPATH_PYTHON starts a Python with the gmsh module.",
 }
 
 export const mesherError = (
@@ -86,10 +103,15 @@ export const mesherError = (
   message: string,
   fix: string,
   details?: string,
-): MesherError =>
-  details === undefined
-    ? { _tag: "MesherError", code, message, fix }
-    : { _tag: "MesherError", code, message, fix, details }
+  faces: readonly FaceId[] = [],
+): MesherError => ({
+  _tag: "MesherError",
+  code,
+  message,
+  fix,
+  ...(details === undefined ? {} : { details }),
+  ...(faces.length === 0 ? {} : { faces }),
+})
 
 const HelperErrorCode = Schema.Literals([
   "FileNotFound",
@@ -101,13 +123,19 @@ const HelperErrorCode = Schema.Literals([
   "UnknownFace",
   "BadRequest",
   "HelperCrashed",
+  "MeshTooLarge",
 ])
 
 const Envelope = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), value: Schema.Unknown }),
   Schema.Struct({
     ok: Schema.Literal(false),
-    error: Schema.Struct({ code: HelperErrorCode, message: Schema.String, fix: Schema.String }),
+    error: Schema.Struct({
+      code: HelperErrorCode,
+      message: Schema.String,
+      fix: Schema.String,
+      faces: Schema.optionalKey(Schema.Array(FaceIdSchema)),
+    }),
   }),
 ])
 const decodeEnvelope = Schema.decodeUnknownExit(Envelope)
@@ -147,6 +175,8 @@ export const runHelper = <A>(
   job: HelperJob,
   request: unknown,
   response: Schema.Codec<A, unknown>,
+  /** Memory the helper may hold, below the machine's cap for a tool (`meshLimits`). */
+  memoryLimitBytes?: number,
 ): Effect.Effect<A, MesherError, ToolServices> =>
   Effect.gen(function* () {
     const { script } = job
@@ -163,6 +193,7 @@ export const runHelper = <A>(
         cwd: dir,
         env: { PYTHONDONTWRITEBYTECODE: "1" },
         stdin: JSON.stringify(request),
+        ...(memoryLimitBytes === undefined ? {} : { memoryLimitBytes }),
       },
       {
         after: job.timeoutMs,
@@ -178,6 +209,16 @@ export const runHelper = <A>(
         },
       },
     ).pipe(
+      Effect.catchTag("MemoryLimitExceeded", (e) =>
+        Effect.fail(
+          mesherError(
+            "OutOfMemory",
+            `${job.task} was stopped: ${e.reason}.`,
+            job.memoryFix,
+            tail(e.printed.stderr),
+          ),
+        ),
+      ),
       Effect.catchTag("ProcessFailed", (e) =>
         Effect.fail(
           e.stderr === ""
@@ -214,7 +255,13 @@ export const runHelper = <A>(
     const body = envelope.value
     if (!body.ok) {
       return yield* Effect.fail(
-        mesherError(body.error.code, body.error.message, body.error.fix, tail(raw.stderr)),
+        mesherError(
+          body.error.code,
+          body.error.message,
+          body.error.fix,
+          tail(raw.stderr),
+          body.error.faces,
+        ),
       )
     }
     const value = Schema.decodeUnknownExit(response)(body.value)

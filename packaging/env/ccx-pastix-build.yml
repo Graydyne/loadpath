@@ -1,0 +1,17 @@
+# The compilers and build tools scripts/build-ccx-pastix.sh uses, in .tools/ccx-pastix-build. Not
+# shipped, but locked like the libraries (env/locks/ccx-pastix-build-<platform>.txt) so a rebuild
+# makes the same binary.
+name: loadpath-ccx-pastix-build
+channels:
+  - conda-forge
+dependencies:
+  - c-compiler
+  # PaStiX's CMake project enables C++.
+  - cxx-compiler
+  - fortran-compiler
+  - make
+  - cmake>=3.28
+  - ninja
+  - pkg-config
+  - python
+  - patch

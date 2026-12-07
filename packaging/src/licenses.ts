@@ -54,6 +54,8 @@ export interface Component {
   readonly texts: ReadonlyMap<string, string>
   /** Build recipe files and folders (scripts, patches), shipped for copyleft components. */
   readonly recipe: readonly string[]
+  /** Why its licence differs from what its package metadata says. */
+  readonly note?: string
 }
 
 /** tools/licenses/index.json */
@@ -72,6 +74,7 @@ export interface LicenseIndex {
     readonly recipe: string | null
     /** Bundle-relative paths of the files it covers. */
     readonly files: readonly string[]
+    readonly note?: string
   }[]
 }
 
@@ -88,6 +91,10 @@ const text = (o: unknown, key: string): string | null => {
   const v = field(o, key)
   return typeof v === "string" && v !== "" ? v : null
 }
+
+/** Whether every package of `prefix` is still extracted in the package cache it was linked from. */
+export const packageCacheIntact = (prefix: string): boolean =>
+  readCondaRecords(prefix).every((r) => existsSync(join(r.packageDir, "info")))
 
 export const readCondaRecords = (prefix: string): CondaRecord[] => {
   const meta = join(prefix, "conda-meta")
@@ -129,17 +136,101 @@ const listTree = (dir: string, sub = ""): string[] =>
  */
 export const STANDARD_TEXTS = join(import.meta.dirname, "..", "licenses")
 
+/**
+ * Licences that are additions to another one, whose text must ship too: the LGPL-3.0 is "the GNU
+ * GPL version 3, supplemented by the additional permissions" it lists, so it means nothing alone.
+ */
+const SUPPLEMENTS: ReadonlyMap<string, string> = new Map([
+  ["LGPL-3.0-only", "GPL-3.0-only"],
+  ["LGPL-3.0-or-later", "GPL-3.0-only"],
+])
+
 const standardTexts = (spdx: string): Map<string, string> =>
   new Map(
     (spdx.match(/[A-Za-z0-9.+-]+/g) ?? [])
       .filter((id) => !["AND", "OR", "WITH"].includes(id))
+      .flatMap((id) => {
+        const base = SUPPLEMENTS.get(id)
+        return base === undefined ? [id] : [id, base]
+      })
       .map((id) => [`${id}.txt`, join(STANDARD_TEXTS, `${id}.txt`)] as const)
       .filter(([, path]) => existsSync(path)),
   )
 
+/**
+ * Texts for packages that ship none and name no licence with a standard text (conda-forge's
+ * spooles says only "Public Domain"): package name to files in packaging/licenses.
+ */
+const PACKAGE_TEXTS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["spooles", ["spooles-public-domain.txt"]],
+])
+
+/**
+ * CalculiX's licence as its source headers state it (ccx_2.24.c: "either version 2 of the
+ * License, or (at your option) any later version" is absent; it says "Free Software
+ * Foundation(version 2);"). conda-forge's metadata says GPL-2.0-or-later.
+ */
+export const CALCULIX_LICENSE = {
+  license: "GPL-2.0-only",
+  note:
+    'GPL-2.0-only as CalculiX\'s source headers state it (version 2, no "or later"); ' +
+    "conda-forge's metadata says GPL-2.0-or-later.",
+} as const
+
+/** conda-forge licence metadata that the upstream sources contradict, by package name. */
+const LICENSE_CORRECTIONS: ReadonlyMap<
+  string,
+  { readonly license: string; readonly note: string }
+> = new Map([["calculix", CALCULIX_LICENSE]])
+
+/** A library linked into another package's binaries, with its texts in packaging/licenses. */
+interface StaticPart {
+  readonly name: string
+  readonly license: string
+  readonly home: string | null
+  readonly texts: readonly string[]
+}
+
+/**
+ * Libraries a conda package links statically, by package name: they are inside its binaries,
+ * where no shared-library closure sees them. Each is read from the package's rendered recipe,
+ * which names the exact build it linked.
+ */
+const STATICALLY_LINKED: ReadonlyMap<string, readonly StaticPart[]> = new Map([
+  [
+    "calculix",
+    [
+      {
+        name: "spooles",
+        license: "Public Domain",
+        home: "http://www.netlib.org/linalg/spooles/spooles.2.2.html",
+        texts: ["spooles-public-domain.txt"],
+      },
+    ],
+  ],
+])
+
+/** `texts` plus the standard texts `spdx` names (and the ones they supplement) it lacks. */
+export const withStandardTexts = (
+  spdx: string,
+  texts: ReadonlyMap<string, string>,
+): Map<string, string> => {
+  const out = new Map(texts)
+  for (const [name, path] of standardTexts(spdx)) if (!out.has(name)) out.set(name, path)
+  return out
+}
+
 /** A conda package as a component: its licence files, its recipe and where its source is. */
 export const condaComponent = (r: CondaRecord, prefix: string): Component => {
   const info = join(r.packageDir, "info")
+  // Licence texts live only in the package cache; a moved or cleaned cache (a micromamba upgrade)
+  // would otherwise look like a package that ships no licence.
+  if (!existsSync(info)) {
+    throw new Error(
+      `${r.name}'s extracted package ${r.packageDir} is gone (micromamba's package cache moved or ` +
+        `was cleaned): reinstall ${prefix}.`,
+    )
+  }
   const about = existsSync(join(info, "about.json")) ? readJson(join(info, "about.json")) : {}
   const extra = field(about, "extra")
   const feedstock = text(extra, "remote_url")
@@ -152,13 +243,15 @@ export const condaComponent = (r: CondaRecord, prefix: string): Component => {
   for (const f of r.files.filter((p) => /(^|\/)share\/licenses\//i.test(p))) {
     if (existsSync(join(prefix, f))) texts.set(posix.basename(f), join(prefix, f))
   }
-  for (const [name, path] of standardTexts(r.license)) if (!texts.has(name)) texts.set(name, path)
   const recipe = join(info, "recipe")
+  const correction = LICENSE_CORRECTIONS.get(r.name)
+  const license = correction?.license ?? r.license
   return {
     id: `${r.name}-${r.version}`,
     name: r.name,
     version: r.version,
-    license: r.license,
+    license,
+    ...(correction === undefined ? {} : { note: correction.note }),
     home: text(about, "home") ?? text(about, "dev_url"),
     source: [
       ...(text(about, "dev_url") === null ? [] : [`upstream: ${text(about, "dev_url")}`]),
@@ -167,12 +260,55 @@ export const condaComponent = (r: CondaRecord, prefix: string): Component => {
         : [`conda-forge recipe: ${feedstock}${commit === null ? "" : `/tree/${commit}/recipe`}`]),
       `conda package: ${r.url}`,
     ],
-    texts,
+    texts: withStandardTexts(
+      license,
+      new Map([
+        ...texts,
+        ...(PACKAGE_TEXTS.get(r.name) ?? []).map((f) => [f, join(STANDARD_TEXTS, f)] as const),
+      ]),
+    ),
     recipe:
-      isCopyleft(r.license) && existsSync(recipe)
+      isCopyleft(license) && existsSync(recipe)
         ? readdirSync(recipe).map((f) => join(recipe, f))
         : [],
   }
+}
+
+/**
+ * A conda package's components: its own, then one per library it links statically (named in
+ * STATICALLY_LINKED, version and build from its rendered recipe). Throws when the recipe does not
+ * name the build of a library it should link.
+ */
+export const condaComponents = (r: CondaRecord, prefix: string): Component[] => {
+  const linked = STATICALLY_LINKED.get(r.name) ?? []
+  if (linked.length === 0) return [condaComponent(r, prefix)]
+  const rendered = join(r.packageDir, "info", "recipe", "rendered_recipe.yaml")
+  const recipe = existsSync(rendered) ? readFileSync(rendered, "utf8") : ""
+  return [
+    condaComponent(r, prefix),
+    ...linked.map(({ name, license, home, texts }): Component => {
+      const match = new RegExp(
+        `^\\s*url: (https://\\S+/${name}-([^-/]+)-[^-/]+\\.(?:conda|tar\\.bz2))\\s*$`,
+        "m",
+      ).exec(recipe)
+      if (match?.[1] === undefined || match[2] === undefined) {
+        throw new Error(
+          `${r.name} links ${name} statically, but ${rendered} does not name the ${name} build ` +
+            `it linked: add its licence another way.`,
+        )
+      }
+      return {
+        id: `${name}-${match[2]}`,
+        name,
+        version: match[2],
+        license,
+        home,
+        source: [`statically linked into ${r.name} ${r.version}`, `conda package: ${match[1]}`],
+        texts: new Map(texts.map((f) => [f, join(STANDARD_TEXTS, f)] as const)),
+        recipe: [],
+      }
+    }),
+  ]
 }
 
 /** Where a bundled file came from: the prefix and the prefix-relative path. */
@@ -207,9 +343,10 @@ export interface Attribution {
 }
 
 /**
- * Trace every bundled file to the conda package that installed it in its prefix, or to one of
- * `extra` (tools built from source, matched by origin). Paths compare case-insensitively: a
- * Windows prefix installed on macOS may differ in case from its conda-meta (Lib vs lib).
+ * Trace every bundled file to the conda package that installed it in its prefix, or to the ones
+ * of `extra` that name its origin (a tool built from source: one component per library linked
+ * into it). Paths compare case-insensitively: a Windows prefix installed on macOS may differ in
+ * case from its conda-meta (Lib vs lib).
  */
 export const attribute = (
   origin: ReadonlyMap<string, Origin>,
@@ -223,22 +360,26 @@ export const attribute = (
     owner.set(prefix, byPath)
   }
   const components = new Map<string, { component: Component; files: string[] }>()
-  const fromRecord = new Map<CondaRecord, Component>()
+  const fromRecord = new Map<CondaRecord, readonly Component[]>()
   const uncovered: string[] = []
   for (const [dest, o] of origin) {
-    const built = extra.find((e) => e.origin.prefix === o.prefix && e.origin.rel === o.rel)
+    const built = extra
+      .filter((e) => e.origin.prefix === o.prefix && e.origin.rel === o.rel)
+      .map((e) => e.component)
     const record = owner.get(o.prefix)?.get(o.rel.toLowerCase())
-    if (record !== undefined && !fromRecord.has(record))
-      fromRecord.set(record, condaComponent(record, o.prefix))
-    const component =
-      built?.component ?? (record === undefined ? undefined : fromRecord.get(record))
-    if (component === undefined) {
-      uncovered.push(dest)
-      continue
+    if (built.length === 0 && record !== undefined && !fromRecord.has(record))
+      fromRecord.set(record, condaComponents(record, o.prefix))
+    const covering: readonly (Component | undefined)[] =
+      built.length > 0 ? built : record === undefined ? [undefined] : (fromRecord.get(record) ?? [])
+    for (const component of covering) {
+      if (component === undefined) {
+        uncovered.push(dest)
+        continue
+      }
+      const entry = components.get(component.id) ?? { component, files: [] }
+      entry.files.push(dest)
+      components.set(component.id, entry)
     }
-    const entry = components.get(component.id) ?? { component, files: [] }
-    entry.files.push(dest)
-    components.set(component.id, entry)
   }
   return {
     components: [...components.values()].toSorted((a, b) =>
@@ -282,6 +423,7 @@ export const writeLicenses = (bundle: string, attribution: Attribution): License
         texts,
         recipe: c.recipe.length === 0 ? null : `${dir}/recipe`,
         files: files.toSorted(),
+        ...(c.note === undefined ? {} : { note: c.note }),
       }
     }),
   }
@@ -317,6 +459,12 @@ export const licenseProblems = (manifest: Manifest, index: LicenseIndex): string
     for (const t of c.texts) if (!onDisk.has(t)) problems.push(`${t} is missing`)
     if (isCopyleft(c.license) && c.recipe === null && c.source.length === 0)
       problems.push(`${c.id} (${c.license}) has no source offer`)
+    // The LGPL-3.0 is a set of permissions added to the GPL-3.0: shipped alone it grants nothing.
+    if (
+      /\bLGPL-3\.0/.test(c.license) &&
+      !c.texts.some((t) => /(^|[^L])GPL-3\.0/.test(posix.basename(t)))
+    )
+      problems.push(`${c.id} (${c.license}) ships no GPL-3.0 text, which the LGPL-3.0 supplements`)
   }
   return problems
 }

@@ -1,5 +1,5 @@
 {
-  "request": "Show me the stress, the displacement and the safety factor, animate it, then the weakest spot.",
+  "request": "Show me the stress, unaveraged too, the error estimate, the displacement and the safety factor, animate it, then the weakest spot.",
   "seconds": 10,
   "pauseMs": 1000,
   "prelude": [
@@ -58,6 +58,21 @@
     }
   ],
   "steps": [
+    {
+      "note": "Element stress, not averaged",
+      "tool": "view_set",
+      "args": {
+        "plot": "vonMises",
+        "stress": "element"
+      }
+    },
+    {
+      "note": "Where the mesh is too coarse",
+      "tool": "view_set",
+      "args": {
+        "plot": "error"
+      }
+    },
     {
       "note": "Displacement",
       "tool": "view_set",

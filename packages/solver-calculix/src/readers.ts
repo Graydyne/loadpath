@@ -78,7 +78,15 @@ export interface DatResults {
   readonly nodeForces: ReadonlyMap<number, readonly [number, number, number]>
   /** Per element (index = id - 1): the largest von Mises stress over its integration points. */
   readonly elementPeakVonMises: Float64Array
+  /**
+   * The stress tensor at each integration point: `INTEGRATION_POINTS` × 6 per element (index =
+   * id - 1), points in ccx order, components xx yy zz xy yz zx like the nodal stress.
+   */
+  readonly integrationStress: Float64Array
 }
+
+/** C3D10 is integrated at 4 points; `*EL PRINT` prints one line per point. */
+export const INTEGRATION_POINTS = 4
 
 const TOTAL_RE = /^\s*total force \(fx,fy,fz\) for set (\S+) and time/
 const NODE_FORCES_RE = /^\s*forces \(fx,fy,fz\) for set \S+ and time/
@@ -93,6 +101,8 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
   const totals = new Map<string, readonly [number, number, number]>()
   const nodeForces = new Map<number, readonly [number, number, number]>()
   const peak = new Float64Array(elementCount)
+  const integrationStress = new Float64Array(6 * INTEGRATION_POINTS * elementCount)
+  // Per element: bit g set when integration point g + 1 was printed.
   const printed = new Uint8Array(elementCount)
   let notANumber = false
   for (let i = 0; i < lines.length; i++) {
@@ -128,7 +138,7 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
     for (; j < lines.length; j++) {
       const parts = (lines[j] ?? "").trim().split(/\s+/)
       if (parts.length !== 8) break
-      const [e, , xx, yy, zz, xy, xz, yz] = parts.map(fortranNumber) as [
+      const [e, g, xx, yy, zz, xy, xz, yz] = parts.map(fortranNumber) as [
         number,
         number,
         number,
@@ -138,10 +148,11 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
         number,
         number,
       ]
-      if (!(e >= 1 && e <= elementCount)) continue
+      if (!(e >= 1 && e <= elementCount && g >= 1 && g <= INTEGRATION_POINTS)) continue
       const vm = vonMises(xx, yy, zz, xy, yz, xz)
       if (!Number.isFinite(vm)) notANumber = true
-      printed[e - 1] = 1
+      printed[e - 1] = (printed[e - 1] ?? 0) | (1 << (g - 1))
+      integrationStress.set([xx, yy, zz, xy, yz, xz], 6 * (INTEGRATION_POINTS * (e - 1) + g - 1))
       if (vm > (peak[e - 1] ?? 0)) peak[e - 1] = vm
     }
     i = j - 1
@@ -151,5 +162,12 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
   }
   const missing = printed.indexOf(0)
   if (missing >= 0) return `the .dat file has no stresses for element ${missing + 1}`
-  return { totals, nodeForces, elementPeakVonMises: peak }
+  const all = (1 << INTEGRATION_POINTS) - 1
+  const partial = printed.findIndex((bits) => bits !== all)
+  if (partial >= 0) {
+    const bits = printed[partial] ?? 0
+    const point = [0, 1, 2, 3].find((g) => (bits & (1 << g)) === 0) ?? 0
+    return `the .dat file has no stress for integration point ${point + 1} of element ${partial + 1}`
+  }
+  return { totals, nodeForces, elementPeakVonMises: peak, integrationStress }
 }

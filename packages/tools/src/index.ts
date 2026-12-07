@@ -1,10 +1,13 @@
 export {
   type Deadline,
+  MemoryLimitExceeded,
   ProcessFailed,
   ProcessLayer,
   type ProcessOutput,
   type ProcessSpec,
   type ProcessText,
+  ToolMemory,
+  machineToolMemoryLimit,
   runProcess,
 } from "./process.ts"
 export {
@@ -23,6 +26,9 @@ export { killLiveChildren, liveChildren } from "./children.ts"
 export { untilSettled } from "./settled.ts"
 export { type Host, type HostOptions, type StopReason, exitOnSignals, runHost } from "./host.ts"
 export {
+  type AgentEndpoint,
+  type FootprintProbe,
+  type ListeningProcess,
   type Os,
   type OsName,
   type Privacy,

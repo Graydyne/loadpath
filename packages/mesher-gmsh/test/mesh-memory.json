@@ -1,0 +1,566 @@
+{
+  "method": "python/mesh_step.py (Gmsh 4.15.2, .tools/env Python 3.12) run alone under macOS /usr/bin/time -l, one mesh at a time, no other refinements than listed; peak memory footprint (phys_footprint, counts compressed and swapped pages) and max RSS of the helper process. Volume and area from OpenCASCADE (gmsh.model.occ.getMass) of the same STEP. Apple silicon, 24 GB. A face refinement is listed with the total area of its faces (the holes, or the l-bracket's three hole faces).",
+  "measuredAt": "2026-12-07",
+  "measurements": [
+    {
+      "label": "ccx-beam-shear",
+      "part": "benchmarks/cases/ccx-beam-shear/part.step",
+      "volume": 8.0,
+      "area": 34.0,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [1.0, 1.0, 8.0]
+      },
+      "globalSize": 0.17,
+      "refinements": [],
+      "elements": 9112,
+      "nodes": 15215,
+      "peakFootprintBytes": 55477640,
+      "maxRssBytes": 123224064,
+      "seconds": 0.79
+    },
+    {
+      "label": "code-aster-sslv04",
+      "part": "benchmarks/cases/code-aster-sslv04/part.step",
+      "volume": 471238.898,
+      "area": 60548.668,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [200.0, 200.0, 20.0]
+      },
+      "globalSize": 5,
+      "refinements": [],
+      "elements": 18920,
+      "nodes": 31371,
+      "peakFootprintBytes": 70125008,
+      "maxRssBytes": 170311680,
+      "seconds": 1.24
+    },
+    {
+      "label": "deep-beam-end-load",
+      "part": "benchmarks/cases/deep-beam-end-load/part.step",
+      "volume": 8000000000.0,
+      "area": 34000000.0,
+      "bbox": {
+        "min": [-0.0, -500.0, -500.0],
+        "max": [8000.0, 500.0, 500.0]
+      },
+      "globalSize": 167,
+      "refinements": [],
+      "elements": 9288,
+      "nodes": 15451,
+      "peakFootprintBytes": 59835736,
+      "maxRssBytes": 126156800,
+      "seconds": 0.65
+    },
+    {
+      "label": "elliptic-shaft-torsion",
+      "part": "benchmarks/cases/elliptic-shaft-torsion/part.step",
+      "volume": 15707963.268,
+      "area": 515854.061,
+      "bbox": {
+        "min": [-100.0, -50.0, -0.0],
+        "max": [100.0, 50.0, 1000.0]
+      },
+      "globalSize": 10,
+      "refinements": [],
+      "elements": 66654,
+      "nodes": 101456,
+      "peakFootprintBytes": 124651104,
+      "maxRssBytes": 330235904,
+      "seconds": 5.31
+    },
+    {
+      "label": "long-beam-self-weight",
+      "part": "benchmarks/cases/long-beam-self-weight/part.step",
+      "volume": 32000000000.0,
+      "area": 130000000.0,
+      "bbox": {
+        "min": [-0.0, -500.0, -500.0],
+        "max": [32000.0, 500.0, 500.0]
+      },
+      "globalSize": 167,
+      "refinements": [],
+      "elements": 36517,
+      "nodes": 60212,
+      "peakFootprintBytes": 85870056,
+      "maxRssBytes": 237617152,
+      "seconds": 2.17
+    },
+    {
+      "label": "nafems-le1",
+      "part": "benchmarks/cases/nafems-le1/part.step",
+      "volume": 272434987.928,
+      "area": 11404533.808,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [3250.0, 2750.0, 50.0]
+      },
+      "globalSize": 60,
+      "refinements": [],
+      "elements": 12459,
+      "nodes": 24841,
+      "peakFootprintBytes": 66635144,
+      "maxRssBytes": 158547968,
+      "seconds": 1.03
+    },
+    {
+      "label": "plate-hole-kt",
+      "part": "benchmarks/cases/plate-hole-kt/part.step",
+      "volume": 12303.65,
+      "area": 10582.19,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [100.0, 50.0, 2.5]
+      },
+      "globalSize": 1.25,
+      "refinements": [],
+      "elements": 36352,
+      "nodes": 64565,
+      "peakFootprintBytes": 98698776,
+      "maxRssBytes": 269205504,
+      "seconds": 2.4
+    },
+    {
+      "label": "ss-plate-pressure",
+      "part": "benchmarks/cases/ss-plate-pressure/part.step",
+      "volume": 51892.557,
+      "area": 24321.987,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [102.5, 102.5, 5.0]
+      },
+      "globalSize": 1.67,
+      "refinements": [],
+      "elements": 94925,
+      "nodes": 157830,
+      "peakFootprintBytes": 130598472,
+      "maxRssBytes": 423968768,
+      "seconds": 6.17
+    },
+    {
+      "label": "thick-sphere",
+      "part": "benchmarks/cases/thick-sphere/part.step",
+      "volume": 458148.929,
+      "area": 37306.413,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [100.0, 100.0, 100.0]
+      },
+      "globalSize": 5,
+      "refinements": [],
+      "elements": 17187,
+      "nodes": 26825,
+      "peakFootprintBytes": 62834056,
+      "maxRssBytes": 152993792,
+      "seconds": 1.09
+    },
+    {
+      "label": "torsion-shaft",
+      "part": "benchmarks/cases/torsion-shaft/part.step",
+      "volume": 31415.927,
+      "area": 6911.504,
+      "bbox": {
+        "min": [-10.0, -10.0, -0.0],
+        "max": [10.0, 10.0, 100.0]
+      },
+      "globalSize": 2,
+      "refinements": [],
+      "elements": 17629,
+      "nodes": 27867,
+      "peakFootprintBytes": 71468472,
+      "maxRssBytes": 163332096,
+      "seconds": 1.15
+    },
+    {
+      "label": "l-bracket",
+      "part": "examples/l-bracket.step",
+      "volume": 18916.842,
+      "area": 9146.604,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [60.0, 40.0, 30.0]
+      },
+      "globalSize": 1.78,
+      "refinements": [],
+      "elements": 20501,
+      "nodes": 35152,
+      "peakFootprintBytes": 68355512,
+      "maxRssBytes": 170311680,
+      "seconds": 1.28
+    },
+    {
+      "label": "l-bracket",
+      "part": "examples/l-bracket.step",
+      "volume": 18916.842,
+      "area": 9146.604,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [60.0, 40.0, 30.0]
+      },
+      "globalSize": 1.04,
+      "refinements": [],
+      "elements": 79647,
+      "nodes": 127487,
+      "peakFootprintBytes": 124864072,
+      "maxRssBytes": 411992064,
+      "seconds": 5.15
+    },
+    {
+      "label": "l-bracket",
+      "part": "examples/l-bracket.step",
+      "volume": 18916.842,
+      "area": 9146.604,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [60.0, 40.0, 30.0]
+      },
+      "globalSize": 0.72,
+      "refinements": [],
+      "elements": 221735,
+      "nodes": 338865,
+      "peakFootprintBytes": 190531576,
+      "maxRssBytes": 779059200,
+      "seconds": 17.48
+    },
+    {
+      "label": "hook",
+      "part": "examples/hook.step",
+      "volume": 17356.842,
+      "area": 8008.223,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [30.0, 40.0, 60.0]
+      },
+      "globalSize": 1.73,
+      "refinements": [],
+      "elements": 24204,
+      "nodes": 40651,
+      "peakFootprintBytes": 63145424,
+      "maxRssBytes": 183582720,
+      "seconds": 1.36
+    },
+    {
+      "label": "hook",
+      "part": "examples/hook.step",
+      "volume": 17356.842,
+      "area": 8008.223,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [30.0, 40.0, 60.0]
+      },
+      "globalSize": 1.01,
+      "refinements": [],
+      "elements": 78687,
+      "nodes": 124555,
+      "peakFootprintBytes": 138184264,
+      "maxRssBytes": 408682496,
+      "seconds": 5.19
+    },
+    {
+      "label": "thick-cylinder",
+      "part": "examples/thick-cylinder.step",
+      "volume": 117809.725,
+      "area": 18493.361,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [100.0, 100.0, 20.0]
+      },
+      "globalSize": 3.28,
+      "refinements": [],
+      "elements": 16609,
+      "nodes": 26625,
+      "peakFootprintBytes": 62522664,
+      "maxRssBytes": 151552000,
+      "seconds": 1.07
+    },
+    {
+      "label": "thick-cylinder",
+      "part": "examples/thick-cylinder.step",
+      "volume": 117809.725,
+      "area": 18493.361,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [100.0, 100.0, 20.0]
+      },
+      "globalSize": 1.92,
+      "refinements": [],
+      "elements": 72006,
+      "nodes": 108489,
+      "peakFootprintBytes": 135464496,
+      "maxRssBytes": 370049024,
+      "seconds": 5.12
+    },
+    {
+      "label": "thick-cylinder",
+      "part": "examples/thick-cylinder.step",
+      "volume": 117809.725,
+      "area": 18493.361,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [100.0, 100.0, 20.0]
+      },
+      "globalSize": 1.33,
+      "refinements": [],
+      "elements": 209685,
+      "nodes": 305516,
+      "peakFootprintBytes": 232736736,
+      "maxRssBytes": 693157888,
+      "seconds": 15.18
+    },
+    {
+      "label": "plate-with-hole",
+      "part": "examples/plate-with-hole.step",
+      "volume": 98429.204,
+      "area": 42685.841,
+      "bbox": {
+        "min": [-100.0, -50.0, -0.0],
+        "max": [100.0, 50.0, 5.0]
+      },
+      "globalSize": 3.09,
+      "refinements": [],
+      "elements": 20896,
+      "nodes": 39102,
+      "peakFootprintBytes": 72172960,
+      "maxRssBytes": 199294976,
+      "seconds": 1.5
+    },
+    {
+      "label": "plate-with-hole",
+      "part": "examples/plate-with-hole.step",
+      "volume": 98429.204,
+      "area": 42685.841,
+      "bbox": {
+        "min": [-100.0, -50.0, -0.0],
+        "max": [100.0, 50.0, 5.0]
+      },
+      "globalSize": 1.81,
+      "refinements": [],
+      "elements": 88111,
+      "nodes": 149309,
+      "peakFootprintBytes": 139921016,
+      "maxRssBytes": 437567488,
+      "seconds": 6.45
+    },
+    {
+      "label": "plate-with-hole",
+      "part": "examples/plate-with-hole.step",
+      "volume": 98429.204,
+      "area": 42685.841,
+      "bbox": {
+        "min": [-100.0, -50.0, -0.0],
+        "max": [100.0, 50.0, 5.0]
+      },
+      "globalSize": 1.14,
+      "refinements": [],
+      "elements": 303252,
+      "nodes": 482986,
+      "peakFootprintBytes": 325994776,
+      "maxRssBytes": 1017708544,
+      "seconds": 25.17
+    },
+    {
+      "label": "cantilever",
+      "part": "examples/cantilever.step",
+      "volume": 10000.0,
+      "area": 4200.0,
+      "bbox": {
+        "min": [-0.0, -5.0, -5.0],
+        "max": [100.0, 5.0, 5.0]
+      },
+      "globalSize": 1.06,
+      "refinements": [],
+      "elements": 39065,
+      "nodes": 61561,
+      "peakFootprintBytes": 80954736,
+      "maxRssBytes": 228130816,
+      "seconds": 2.08
+    },
+    {
+      "label": "cantilever",
+      "part": "examples/cantilever.step",
+      "volume": 10000.0,
+      "area": 4200.0,
+      "bbox": {
+        "min": [-0.0, -5.0, -5.0],
+        "max": [100.0, 5.0, 5.0]
+      },
+      "globalSize": 0.67,
+      "refinements": [],
+      "elements": 143670,
+      "nodes": 214995,
+      "peakFootprintBytes": 175998656,
+      "maxRssBytes": 553697280,
+      "seconds": 8.2
+    },
+    {
+      "label": "stacked-blocks",
+      "part": "examples/stacked-blocks.step",
+      "volume": 12000.0,
+      "area": 4400.0,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [40.0, 20.0, 20.0]
+      },
+      "globalSize": 1.0,
+      "refinements": [],
+      "elements": 52966,
+      "nodes": 79446,
+      "peakFootprintBytes": 109643240,
+      "maxRssBytes": 275382272,
+      "seconds": 2.55
+    },
+    {
+      "label": "l-bracket-fillet",
+      "part": "examples/l-bracket-fillet.step",
+      "volume": 19238.745,
+      "area": 9028.573,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [60.0, 40.0, 30.0]
+      },
+      "globalSize": 1.0,
+      "refinements": [],
+      "elements": 88210,
+      "nodes": 139951,
+      "peakFootprintBytes": 119588304,
+      "maxRssBytes": 399327232,
+      "seconds": 4.95
+    },
+    {
+      "label": "plate-hole-kt",
+      "part": "benchmarks/cases/plate-hole-kt/part.step",
+      "volume": 12303.65,
+      "area": 10582.19,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [100.0, 50.0, 2.5]
+      },
+      "globalSize": 2.5,
+      "refinements": [
+        {
+          "by": "faces",
+          "size": 0.5,
+          "area": 39.27
+        }
+      ],
+      "elements": 9294,
+      "nodes": 17840,
+      "peakFootprintBytes": 56444296,
+      "maxRssBytes": 133660672,
+      "seconds": 1.02
+    },
+    {
+      "label": "plate-hole-kt",
+      "part": "benchmarks/cases/plate-hole-kt/part.step",
+      "volume": 12303.65,
+      "area": 10582.19,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [100.0, 50.0, 2.5]
+      },
+      "globalSize": 2.5,
+      "refinements": [
+        {
+          "by": "faces",
+          "size": 0.25,
+          "area": 39.27
+        }
+      ],
+      "elements": 15719,
+      "nodes": 28394,
+      "peakFootprintBytes": 61900096,
+      "maxRssBytes": 157483008,
+      "seconds": 1.07
+    },
+    {
+      "label": "plate-with-hole",
+      "part": "examples/plate-with-hole.step",
+      "volume": 98429.204,
+      "area": 42685.841,
+      "bbox": {
+        "min": [-100.0, -50.0, -0.0],
+        "max": [100.0, 50.0, 5.0]
+      },
+      "globalSize": 4,
+      "refinements": [
+        {
+          "by": "faces",
+          "size": 0.5,
+          "area": 314.159
+        }
+      ],
+      "elements": 28580,
+      "nodes": 50464,
+      "peakFootprintBytes": 78431576,
+      "maxRssBytes": 217530368,
+      "seconds": 1.76
+    },
+    {
+      "label": "l-bracket",
+      "part": "examples/l-bracket.step",
+      "volume": 18916.842,
+      "area": 9146.604,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [60.0, 40.0, 30.0]
+      },
+      "globalSize": 3,
+      "refinements": [
+        {
+          "by": "faces",
+          "size": 0.4,
+          "area": 329.867
+        }
+      ],
+      "elements": 37225,
+      "nodes": 61348,
+      "peakFootprintBytes": 88229352,
+      "maxRssBytes": 256114688,
+      "seconds": 2.36
+    },
+    {
+      "label": "l-bracket",
+      "part": "examples/l-bracket.step",
+      "volume": 18916.842,
+      "area": 9146.604,
+      "bbox": {
+        "min": [-0.0, -0.0, -0.0],
+        "max": [60.0, 40.0, 30.0]
+      },
+      "globalSize": 3,
+      "refinements": [
+        {
+          "by": "around",
+          "around": {
+            "center": [0, 0, 0],
+            "radius": 10
+          },
+          "size": 0.4
+        }
+      ],
+      "elements": 43337,
+      "nodes": 65888,
+      "peakFootprintBytes": 104367664,
+      "maxRssBytes": 270942208,
+      "seconds": 2.77
+    },
+    {
+      "label": "plate-with-hole",
+      "part": "examples/plate-with-hole.step",
+      "volume": 98429.204,
+      "area": 42685.841,
+      "bbox": {
+        "min": [-100.0, -50.0, -0.0],
+        "max": [100.0, 50.0, 5.0]
+      },
+      "globalSize": 0.8,
+      "refinements": [],
+      "elements": 832913,
+      "nodes": 1268743,
+      "peakFootprintBytes": 1086885752,
+      "maxRssBytes": 1840431104,
+      "seconds": 68.51
+    }
+  ]
+}

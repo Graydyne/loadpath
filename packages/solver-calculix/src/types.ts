@@ -81,7 +81,7 @@ export interface SolveRequest {
   readonly supports: readonly Support[]
   readonly loads: readonly Load[]
   readonly workDir: string
-  /** OpenMP threads for ccx; default: available parallelism (max 8). */
+  /** OpenMP threads for ccx; default 8, at most the process's core budget (`solverCores`). */
   readonly threads?: number
   /** Default 30 minutes. */
   readonly timeoutMs?: number
@@ -114,6 +114,8 @@ export interface SolveResult {
   readonly principal: Float64Array
   /** 1 per element: the largest von Mises stress over its integration points, MPa */
   readonly elementPeakVonMises: Float64Array
+  /** 24 per element: the stress at each of its 4 integration points (ccx order), xx yy zz xy yz zx, MPa */
+  readonly integrationStress: Float64Array
   /** Reaction force of each support (same order as `supports`), N. A node shared by two supports counts for the first. */
   readonly reactions: readonly Vec3[]
   /** Sum of all applied loads, N. Equilibrium: Σ reactions + appliedTotal ≈ 0. */
@@ -140,6 +142,7 @@ export type SolverErrorCode =
   | "RigidBodyMotion"
   | "SolverFailed"
   | "SolverTimeout"
+  | "OutOfMemory"
   | "ResultsUnreadable"
 
 export interface SolverError {

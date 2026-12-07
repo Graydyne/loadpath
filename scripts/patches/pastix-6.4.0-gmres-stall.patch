@@ -1,0 +1,29 @@
+--- a/refinement/z_refine_gmres.c
++++ b/refinement/z_refine_gmres.c
+@@ -66,6 +66,7 @@
+     pastix_complex64_t  tmp;
+     pastix_fixdbl_t     t0, t3;
+     double              eps, resid, resid_b;
++    double              last_resid_b = 0.;
+     double              norm, normb, normx;
+     pastix_int_t        n, im, im1, itermax;
+     pastix_int_t        i, j,  ldw, iters;
+@@ -172,6 +173,18 @@
+             break;
+         }
+ 
++        /*
++         * Loadpath: also exit once a restart no longer halves the true residual. In mixed
++         * precision ||b - Ax|| stalls at a floor set by the matrix's conditioning; when that floor
++         * is above eps, every restart ran a single inner iteration until itermax.
++         */
++        if ( (iters > 0) && (resid_b > 0.5 * last_resid_b) )
++        {
++            outflag = 0;
++            break;
++        }
++        last_resid_b = resid_b;
++
+         /* Compute v0 = r0 / resid */
+         tmp = (pastix_complex64_t)( 1.0 / resid );
+         solver.scal( pastix_data, n, tmp, gmVi );

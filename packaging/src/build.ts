@@ -7,39 +7,53 @@
  *    conda-forge packages only; reused while the lock is unchanged). --platform defaults to this
  *    machine's; win-64 builds anywhere, since Windows binaries need no relocation or stripping.
  * 2. Stage ccx, gmsh, Python with numpy and the gmsh module, and their native closure, into
- *    packaging/build/<os>-<arch>/tools, plus the mesher's helper scripts.
+ *    packaging/build/<os>-<arch>/tools, plus the mesher's helper scripts. Which ccx is the
+ *    platform's row in solvers.ts: the PaStiX build in .tools/ccx-pastix
+ *    (scripts/build-ccx-pastix.sh, which must be current: ccx-build.ts) or the lock's conda ccx.
+ *    A PaStiX build is refused while PASTIX_LICENCE in solvers.ts is blocked.
  * 3. Make every binary relocatable (rpaths, install names), strip local and debug symbols, and
- *    prove the result by re-resolving the closure inside the bundle alone.
+ *    prove the result by re-resolving the closure inside the bundle alone. A Mach-O that needs a
+ *    macOS newer than MACOS_MINIMUM fails the build.
  * 4. --pyc: precompile Python bytecode (+15 MB on osx-arm64, about 0.5 s faster per Python
  *    start). Off by default: the mesher runs Python with PYTHONDONTWRITEBYTECODE, so the signed,
  *    read-only bundle is never written to either way.
  * 5. Trace every file to the conda package (or source build) it came from and copy their
  *    licence texts, recipes and a source offer into tools/licenses (see licenses.ts).
- * 6. Write tools/manifest.json: tool paths, versions, sizes and the sha256 of every file.
+ * 6. Write tools/manifest.json: tool paths, versions, linear solvers, sizes and the sha256 of
+ *    every file.
  *
- * --ccx bundles another CalculiX (e.g. the PaStiX build in .tools/ccx-pastix) instead of the
- * lock's: any ccx inside a conda-layout prefix, whose libraries are taken from that prefix.
+ * --ccx bundles another CalculiX instead (any ccx inside a conda-layout prefix, whose libraries
+ * are taken from that prefix), for people packaging their own; the build says when that differs
+ * from the platform's row in solvers.ts, and verify.ts then fails its solver check.
  */
 import { execFileSync } from "node:child_process"
 import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, posix, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
-import { dllNamesIn, readBinary } from "./binary.ts"
+import { compareVersions, dllNamesIn, readBinary } from "./binary.ts"
+import { bundledCcxKind, ccxComponents, readRecord } from "./ccx-build.ts"
 import { closure } from "./closure.ts"
 import { HELPERS_DIR, isNativeModule, toolLayout, toolPaths } from "./layout.ts"
 import {
-  type Component,
-  type Origin,
   attribute,
   licenseProblems,
   origins,
+  packageCacheIntact,
   readCondaRecords,
   writeLicenses,
 } from "./licenses.ts"
 import { lockPath } from "./lock.ts"
 import { MANIFEST, type Manifest, describeFiles, listFiles, sha256 } from "./manifest.ts"
-import { type Platform, builderTarget, formatOf, hostPlatform, parsePlatform } from "./platform.ts"
+import {
+  MACOS_MINIMUM,
+  type Platform,
+  builderTarget,
+  formatOf,
+  hostPlatform,
+  parsePlatform,
+} from "./platform.ts"
+import { CCX_BUILDS, SOLVERS } from "./solvers.ts"
 import { absoluteRefs, applyFix, planFix } from "./rpath.ts"
 import {
   type Source,
@@ -79,10 +93,14 @@ export const canBuild = (target: Platform, host: Platform | null): boolean =>
 /** The conda prefix the lock is installed into. */
 export const envDir = (p: Platform): string => join(REPO, ".tools", p)
 
+/** Where scripts/build-ccx-pastix.sh builds by default: the ccx a PaStiX platform bundles. */
+export const PASTIX_CCX_PREFIX = join(REPO, ".tools", "ccx-pastix")
+
 const ensureEnv = (p: Platform, lock: string): string => {
   const env = envDir(p)
   const stamp = join(env, ".loadpath-lock-sha256")
-  if (existsSync(stamp) && readFileSync(stamp, "utf8") === sha256(lock)) return env
+  if (existsSync(stamp) && readFileSync(stamp, "utf8") === sha256(lock) && packageCacheIntact(env))
+    return env
   rmSync(env, { recursive: true, force: true })
   log(`installing ${lockPath(p)} into ${env}`)
   execFileSync(
@@ -140,6 +158,18 @@ const fixAndCheck = (
     fixed++
   }
   for (const rel of binaries) stripSymbols(p, join(out, rel))
+  const tooNew = binaries.flatMap((rel) => {
+    const b = view.inspect(rel)
+    return b?.format === "macho" && b.minOs !== null && compareVersions(b.minOs, MACOS_MINIMUM) > 0
+      ? [`  ${rel} needs macOS ${b.minOs}`]
+      : []
+  })
+  if (tooNew.length > 0) {
+    throw new Error(
+      `These binaries do not run on macOS ${MACOS_MINIMUM}, the oldest the installers support ` +
+        `(build them with MACOSX_DEPLOYMENT_TARGET=${MACOS_MINIMUM}):\n${tooNew.join("\n")}`,
+    )
+  }
   log(
     formatOf(p) === "pe"
       ? `${binaries.length} binaries (PE: nothing to strip or relocate)`
@@ -157,43 +187,6 @@ const fixAndCheck = (
   if (result.missing.length > 0) {
     const list = result.missing.map((m) => `  ${m.from} needs ${m.dep}`).join("\n")
     throw new Error(`The bundle does not resolve on its own:\n${list}`)
-  }
-}
-
-/**
- * The CalculiX that scripts/build-ccx-pastix.sh builds from source (PaStiX linked in) is in no
- * conda package; this names its sources, licences and build script so it can be bundled.
- */
-const pastixBuild = (ccxPrefix: string, rel: string): { origin: Origin; component: Component } => {
-  const work = join(REPO, ".tools", "ccx-pastix-build", "work")
-  const texts = new Map([
-    ["CalculiX-gpl-2.0.txt", join(work, "CalculiX", "ccx_2.24", "src", "gpl-2.0.txt")],
-    ["PaStiX-LICENSE.txt", join(work, "pastix-6.4.0", "LICENSE")],
-    ["SPM-LICENSE.txt", join(work, "pastix-6.4.0", "spm", "LICENSE")],
-  ])
-  for (const path of texts.values())
-    if (!existsSync(path)) throw new Error(`${path} is missing: run scripts/build-ccx-pastix.sh.`)
-  const script = readFileSync(join(REPO, "scripts", "build-ccx-pastix.sh"), "utf8")
-  const pin = (name: string) => new RegExp(`^${name}=(\\S+)$`, "m").exec(script)?.[1] ?? "?"
-  return {
-    origin: { prefix: ccxPrefix, rel },
-    component: {
-      id: "ccx-2.24-pastix-6.4.0",
-      name: "CalculiX 2.24 with PaStiX 6.4.0",
-      version: "2.24",
-      license: "GPL-2.0-or-later AND LGPL-3.0-or-later",
-      home: "https://www.dhondt.de/",
-      source: [
-        `CalculiX: https://www.dhondt.de/ccx_2.24.src.tar.bz2 (sha256 ${pin("CCX_SHA256")})`,
-        `PaStiX: https://files.inria.fr/pastix/releases/v6/pastix-6.4.0.tar.gz (sha256 ${pin("PASTIX_SHA256")})`,
-        "built by build-ccx-pastix.sh with ccx-2.24-pastix-ldlt.patch (both in recipe/)",
-      ],
-      texts,
-      recipe: [
-        join(REPO, "scripts", "build-ccx-pastix.sh"),
-        join(REPO, "scripts", "patches", "ccx-2.24-pastix-ldlt.patch"),
-      ],
-    },
   }
 }
 
@@ -245,6 +238,27 @@ const main = () => {
   const lock = readFileSync(lockPath(p), "utf8")
   const env = ensureEnv(p, lock)
 
+  // The prefix ccx comes from, when it is not the lock's env.
+  const ccxPrefix = (() => {
+    if (values.ccx === undefined) return CCX_BUILDS[p].kind === "pastix" ? PASTIX_CCX_PREFIX : null
+    const ccx = resolve(values.ccx)
+    const suffix = `/${layout.ccx}`
+    if (!ccx.endsWith(suffix))
+      throw new Error(`--ccx must be a conda-layout <prefix>${suffix}, got ${ccx}`)
+    return ccx.slice(0, -suffix.length)
+  })()
+  if (ccxPrefix !== null && !existsSync(join(ccxPrefix, layout.ccx)))
+    throw new Error(`${join(ccxPrefix, layout.ccx)} is missing: run scripts/build-ccx-pastix.sh.`)
+  const ccxBuild = bundledCcxKind(ccxPrefix)
+  const planned = CCX_BUILDS[p]
+  if (ccxBuild !== planned.kind) {
+    log(
+      `WARNING: bundling the ${ccxBuild} ccx, but solvers.ts ships the ${planned.kind} ccx on ${p}; ` +
+        `verify.ts will fail its solver check`,
+    )
+  }
+  log(`ccx: ${ccxBuild} build (${SOLVERS[ccxBuild].join(", ")})`)
+
   const sources: Source[] = []
   const conda: Source = {
     prefix: env,
@@ -252,19 +266,13 @@ const main = () => {
       layout.python,
       layout.gmsh,
       layout.libgmsh,
-      ...(values.ccx === undefined ? [layout.ccx] : []),
+      ...(ccxPrefix === null ? [layout.ccx] : []),
     ],
     data: pythonFiles(env, layout),
     renamed: crossInstalledPython(env, layout),
   }
   sources.push(conda)
-  if (values.ccx !== undefined) {
-    const ccx = resolve(values.ccx)
-    const suffix = `/${layout.ccx}`
-    if (!ccx.endsWith(suffix))
-      throw new Error(`--ccx must be a conda-layout <prefix>${suffix}, got ${ccx}`)
-    sources.push({ prefix: ccx.slice(0, -suffix.length), entries: [layout.ccx], data: [] })
-  }
+  if (ccxPrefix !== null) sources.push({ prefix: ccxPrefix, entries: [layout.ccx], data: [] })
 
   const out = bundleDir(p)
   rmSync(out, { recursive: true, force: true })
@@ -276,11 +284,13 @@ const main = () => {
 
   const prefixes = sources.map((s) => s.prefix)
   const records = new Map(prefixes.map((prefix) => [prefix, readCondaRecords(prefix)]))
-  const ccxSource = sources[1]
+  // A source-built ccx is covered by one component per part linked into it (ccx-build.ts).
   const built =
-    ccxSource !== undefined &&
-    !(records.get(ccxSource.prefix) ?? []).some((r) => r.files.includes(layout.ccx))
-      ? [pastixBuild(ccxSource.prefix, layout.ccx)]
+    ccxPrefix !== null && ccxBuild === "pastix"
+      ? ccxComponents(ccxPrefix, p, REPO, records.get(ccxPrefix) ?? []).map((component) => ({
+          origin: { prefix: ccxPrefix, rel: layout.ccx },
+          component,
+        }))
       : []
   const licenses = writeLicenses(out, attribute(origins(staged.files, prefixes), records, built))
   log(`${licenses.components.length} licensed components in tools/licenses`)
@@ -310,18 +320,21 @@ const main = () => {
     platform: p,
     tools: toolPaths(p),
     versions: {
-      ccx:
-        values.ccx === undefined
-          ? lockedVersion(lock, "calculix")
-          : `${lockedVersion(lock, "calculix")} from ${values.ccx}`,
+      ccx: built[0]?.component.version ?? lockedVersion(lock, "calculix"),
       gmsh: lockedVersion(lock, "gmsh"),
       python: lockedVersion(lock, "python"),
     },
     source: {
       lock: posix.relative(REPO, lockPath(p).split("\\").join("/")),
       lockSha256: sha256(lock),
-      ccx: values.ccx ?? "conda",
+      ccx:
+        ccxBuild === "pastix"
+          ? `scripts/build-ccx-pastix.sh, inputs sha256 ${sha256(readRecord(ccxPrefix ?? "")?.inputs ?? "")}`
+          : ccxPrefix === null
+            ? "conda"
+            : "conda, from --ccx",
     },
+    linearSolvers: SOLVERS[ccxBuild],
     systemLibraries: staged.system,
     sizes: {
       envBytes: bytes(env),

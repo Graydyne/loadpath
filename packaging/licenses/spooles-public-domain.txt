@@ -1,0 +1,6 @@
+SPOOLES 2.2: SParse Object Oriented Linear Equations Solver
+
+From the SPOOLES 2.2 release page, https://www.netlib.org/linalg/spooles/spooles.2.2.html:
+
+  "This release is entirely within the public domain; there are no licensing restrictions, and
+  there is no warranty of any sort."

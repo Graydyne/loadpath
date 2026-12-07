@@ -1,0 +1,129 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { describe, expect, it } from "vitest"
+import {
+  RECORD_DIR,
+  buildInputs,
+  bundledCcxKind,
+  ccxComponents,
+  inputsDigest,
+} from "../src/ccx-build.ts"
+import { readCondaRecords } from "../src/licenses.ts"
+
+const write = (root: string, files: Record<string, string>) => {
+  for (const [rel, data] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true })
+    writeFileSync(join(root, rel), data)
+  }
+}
+
+const SCRIPT = [
+  "CCX_VERSION=2.24",
+  "CCX_SHA256=aaaa",
+  "PASTIX_VERSION=6.4.0",
+  "PASTIX_SHA256=bbbb",
+  "",
+].join("\n")
+
+/** A repo with the build's inputs, and a prefix the script built from them for osx-arm64. */
+const builtPrefix = (staticLibs: readonly string[]) => {
+  const root = mkdtempSync(join(tmpdir(), "loadpath-ccx-build-"))
+  const repo = join(root, "repo")
+  const prefix = join(root, "ccx-pastix")
+  write(repo, {
+    "packaging/env/locks/ccx-pastix-osx-arm64.txt": "@EXPLICIT\n",
+    "packaging/env/locks/ccx-pastix-build-osx-arm64.txt": "@EXPLICIT\n",
+    "scripts/build-ccx-pastix.sh": SCRIPT,
+    "scripts/patches/ccx-2.24-pastix-ldlt.patch": "--- a\n",
+  })
+  // SPOOLES comes from a conda package; its static library is linked into ccx.
+  const spooles = join(root, "pkgs", "spooles-2.2.0-1006")
+  write(spooles, { "info/licenses/LICENSE": "public domain", "info/about.json": "{}" })
+  write(prefix, {
+    "bin/ccx": "ccx",
+    "lib/spooles.a": "archive",
+    "conda-meta/spooles-2.2.0-1006.json": JSON.stringify({
+      name: "spooles",
+      version: "2.2.0",
+      license: "Public Domain",
+      url: "https://conda.anaconda.org/conda-forge/osx-arm64/spooles-2.2.0-1006.conda",
+      files: ["lib/spooles.a"],
+      extracted_package_dir: spooles,
+    }),
+    [`${RECORD_DIR}/platform`]: "osx-arm64\n",
+    [`${RECORD_DIR}/inputs.sha256`]: inputsDigest(repo, "osx-arm64"),
+    [`${RECORD_DIR}/static-libs.txt`]: `${staticLibs.join("\n")}\n`,
+    [`${RECORD_DIR}/licenses/CalculiX-gpl-2.0.txt`]: "GPL-2.0",
+    [`${RECORD_DIR}/licenses/PaStiX-LICENSE.txt`]: "LGPL-3.0",
+    [`${RECORD_DIR}/licenses/SPM-LICENSE.txt`]: "CeCILL 2.0",
+  })
+  return { repo, prefix, records: readCondaRecords(prefix) }
+}
+
+const LINKED = ["lib/libpastix.a", "lib/libpastix_kernels.a", "lib/libspm.a", "lib/spooles.a"]
+
+describe("the PaStiX ccx's licence components", () => {
+  it("covers ccx with CalculiX and every library linked into it, each under its own licence", () => {
+    const { repo, prefix, records } = builtPrefix(LINKED)
+    const components = ccxComponents(prefix, "osx-arm64", repo, records)
+    expect(components.map((c) => [c.id, c.license])).toEqual([
+      ["calculix-2.24-pastix", "GPL-2.0-only"],
+      ["pastix-6.4.0", "LGPL-3.0-or-later"],
+      ["spm-6.4.0", "CECILL-2.0"],
+      ["spooles-2.2.0", "Public Domain"],
+    ])
+    // The LGPL-3.0 ships with the GPL-3.0 it adds permissions to.
+    expect([...(components[1]?.texts.keys() ?? [])]).toEqual(["LICENSE.txt", "GPL-3.0-only.txt"])
+    expect(components[0]?.source[0]).toBe(
+      "https://www.dhondt.de/ccx_2.24.src.tar.bz2 (sha256 aaaa)",
+    )
+  })
+
+  it("refuses a static library that has no licence entry", () => {
+    const { repo, prefix, records } = builtPrefix([...LINKED, "lib/libmystery.a"])
+    expect(() => ccxComponents(prefix, "osx-arm64", repo, records)).toThrow(
+      /static libraries with no licence entry: lib\/libmystery\.a/,
+    )
+  })
+
+  it.each([
+    ["the script changed", { "scripts/build-ccx-pastix.sh": `${SCRIPT}# edited\n` }],
+    ["a patch was added", { "scripts/patches/pastix-6.4.0-new.patch": "--- b\n" }],
+  ])("refuses a build made before %s", (_, edit) => {
+    const { repo, prefix, records } = builtPrefix(LINKED)
+    write(repo, edit)
+    expect(() => ccxComponents(prefix, "osx-arm64", repo, records)).toThrow(/changed since/)
+  })
+
+  it("ships every patch in the recipe", () => {
+    const { repo, prefix, records } = builtPrefix(LINKED)
+    write(repo, { "scripts/patches/pastix-6.4.0-new.patch": "--- b\n" })
+    write(prefix, { [`${RECORD_DIR}/inputs.sha256`]: inputsDigest(repo, "osx-arm64") })
+    const recipe = ccxComponents(prefix, "osx-arm64", repo, records)[0]?.recipe ?? []
+    expect(recipe.map((f) => f.slice(repo.length + 1))).toEqual(buildInputs(repo, "osx-arm64"))
+    expect(recipe.some((f) => f.endsWith("pastix-6.4.0-new.patch"))).toBe(true)
+  })
+
+  it("refuses a build made for another platform", () => {
+    const { repo, prefix, records } = builtPrefix(LINKED)
+    expect(() => ccxComponents(prefix, "osx-64", repo, records)).toThrow(
+      /built for osx-arm64, not osx-64/,
+    )
+  })
+})
+
+describe("which ccx build.ts bundles", () => {
+  it("refuses a PaStiX build while its licence is blocked, naming the reason", () => {
+    const { prefix } = builtPrefix(LINKED)
+    expect(() =>
+      bundledCcxKind(prefix, { status: "blocked", reason: "GPL-2.0-only vs LGPL-3.0" }),
+    ).toThrow(/may not ship the PaStiX ccx: GPL-2\.0-only vs LGPL-3\.0/)
+  })
+
+  it("bundles a PaStiX build once the licence is cleared, and conda's ccx otherwise", () => {
+    const { prefix } = builtPrefix(LINKED)
+    expect(bundledCcxKind(prefix, { status: "cleared", by: "upstream" })).toBe("pastix")
+    expect(bundledCcxKind(null, { status: "blocked", reason: "x" })).toBe("conda")
+  })
+})

@@ -70,7 +70,7 @@ Pass: no `ccx.exe`, `gmsh.exe` or `python.exe` from Loadpath is left running (ch
 
 ## 6. The agent token is private (1 minute)
 
-1. In Loadpath's menu, turn on **Let AI Agents Connect**.
+1. Open Loadpath (it opens the agent server at launch).
 2. In PowerShell:
 
 ```powershell

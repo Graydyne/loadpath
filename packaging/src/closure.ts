@@ -31,17 +31,31 @@ export interface Closure {
   readonly missing: readonly { readonly from: string; readonly dep: string }[]
 }
 
-/** glibc and kernel-interface libraries every Linux desktop has; anything else must be bundled. */
+/**
+ * Libraries every Linux desktop has; anything else must be bundled. The glibc names are every
+ * library Ubuntu 22.04's libc6 package installs (`dpkg -L libc6`, glibc 2.35, the oldest glibc
+ * the installers target), so a glibc library is never mistaken for a missing one.
+ */
 export const LINUX_SYSTEM_LIBS: ReadonlySet<string> = new Set([
-  "libc.so.6",
-  "libm.so.6",
-  "libdl.so.2",
-  "libpthread.so.0",
-  "librt.so.1",
-  "libutil.so.1",
-  "libresolv.so.2",
   "ld-linux-x86-64.so.2",
   "ld-linux-aarch64.so.1",
+  "libBrokenLocale.so.1",
+  "libanl.so.1",
+  "libc.so.6",
+  "libc_malloc_debug.so.0",
+  "libdl.so.2",
+  "libm.so.6",
+  "libmvec.so.1",
+  "libnsl.so.1",
+  "libnss_compat.so.2",
+  "libnss_dns.so.2",
+  "libnss_files.so.2",
+  "libnss_hesiod.so.2",
+  "libpthread.so.0",
+  "libresolv.so.2",
+  "librt.so.1",
+  "libthread_db.so.1",
+  "libutil.so.1",
   // OpenGL and X11 come from the system driver stack, never from the bundle.
   "libGL.so.1",
   "libGLU.so.1",

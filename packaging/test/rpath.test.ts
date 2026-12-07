@@ -9,6 +9,7 @@ describe("planFix", () => {
       deps: ["@rpath/libomp.dylib", "/usr/lib/libSystem.B.dylib"],
       rpaths: ["@loader_path/../lib"],
       executable: true,
+      minOs: null,
     } as const
     expect(planFix("bin/ccx", b)).toBeNull()
     expect(absoluteRefs(b)).toEqual([])
@@ -21,6 +22,7 @@ describe("planFix", () => {
       deps: ["/build/env/lib/libbar.2.dylib", "/System/Library/Frameworks/OpenGL.framework/OpenGL"],
       rpaths: ["/build/env/lib"],
       executable: false,
+      minOs: null,
     } as const
     expect(absoluteRefs(b)).toEqual([
       "/build/env/lib",
@@ -47,6 +49,7 @@ describe("planFix", () => {
       deps: ["@rpath/libblas.3.dylib", "@rpath/libomp.dylib"],
       rpaths: ["@loader_path/../lib"],
       executable: true,
+      minOs: null,
     } as const
     const fix = planFix("bin/ccx", b, new Map([["libblas.3.dylib", "libopenblas.0.dylib"]]))
     expect(fix).toEqual({

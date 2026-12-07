@@ -1,5 +1,14 @@
 export { ccxSolvers } from "./capabilities.ts"
-export { chooseSolver, solveLinearStatic } from "./solve.ts"
+export { ccxVersion, parseCcxVersion } from "./version.ts"
+export {
+  MAX_THREADS_PER_SOLVE,
+  SOLVER_CORES_ENV,
+  type CorePool,
+  coreBudget,
+  makeCorePool,
+  solverCores,
+} from "./cores.ts"
+export { TIMINGS_FILE, chooseSolver, solveLinearStatic } from "./solve.ts"
 export {
   STEP_KINDS,
   STEPS,

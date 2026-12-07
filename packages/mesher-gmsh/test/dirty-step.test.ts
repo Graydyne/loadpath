@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { importReportLines } from "@loadpath/contracts"
+import { type ImportReport, type Vec3, importReportLines } from "@loadpath/contracts"
 import { ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
@@ -23,6 +23,16 @@ afterAll(() => {
   for (const dir of created.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
+/** The report as the import reply words it, for the part's bounding box. */
+const reportLines = (index: {
+  readonly bodies: readonly { readonly bbox: { readonly min: Vec3; readonly max: Vec3 } }[]
+  readonly report: ImportReport
+}): string[] => {
+  const lo = [0, 1, 2].map((i) => Math.min(...index.bodies.map((b) => b.bbox.min[i] ?? 0)))
+  const hi = [0, 1, 2].map((i) => Math.max(...index.bodies.map((b) => b.bbox.max[i] ?? 0)))
+  return importReportLines(index.report, Math.hypot(...hi.map((h, i) => h - (lo[i] ?? 0))))
+}
+
 const DEADLINE = "120 seconds"
 const load = (name: string) =>
   Effect.runPromise(
@@ -32,12 +42,27 @@ const load = (name: string) =>
     ),
   )
 
-/** The mesh helper's raw response, with surfaces made to fail below a curvature floor. */
-const meshFailing = (name: string, globalSize: number, failSurfaces: Record<FaceId, number>) =>
+/**
+ * The mesh helper's raw response, with surfaces made to fail (`failSurfaces`) or to keep inverted
+ * triangles (`invalidSurfaces`) while their curvature floor is below the given fraction.
+ */
+const meshFailing = (
+  name: string,
+  globalSize: number,
+  failSurfaces: Record<FaceId, number>,
+  invalidSurfaces: Record<FaceId, number> = {},
+) =>
   Effect.runPromise(
     runHelper(
       MESH_JOB,
-      { stepPath: fixture(name), workDir: workDir(), globalSize, refinements: [], failSurfaces },
+      {
+        stepPath: fixture(name),
+        workDir: workDir(),
+        globalSize,
+        refinements: [],
+        failSurfaces,
+        invalidSurfaces,
+      },
       MeshResponse,
     ).pipe(Effect.timeout(DEADLINE), Effect.provide(ToolsLive)),
   )
@@ -54,7 +79,7 @@ describe("a STEP with surfaces but no solid", () => {
     expect(repair).toMatchObject({ kind: "closed-shell", faces: 7 })
     // The top face was lifted 0.2 um: sewing needed more than OpenCASCADE's 1e-7 mm.
     expect(repair?.kind === "closed-shell" && repair.tolerance).toBeGreaterThan(2e-4)
-    expect(importReportLines(index.report)).toEqual([
+    expect(reportLines(index)).toEqual([
       "The part is a closed solid.",
       "The file had surfaces but no solid. Loadpath closed them into a solid; check the volume: 22.4 cm³.",
     ])
@@ -101,7 +126,7 @@ describe("the import report", () => {
   it("is empty for a clean solid", async () => {
     const { index } = await load("tiny-hole")
     expect(index.report).toMatchObject({ closed: true, repairs: [], issues: [], counts: {} })
-    expect(importReportLines(index.report)).toEqual(["The part is a closed solid."])
+    expect(reportLines(index)).toEqual(["The part is a closed solid."])
   })
 })
 
@@ -151,7 +176,7 @@ describe("a face OpenCASCADE cannot triangulate", () => {
     const { report } = response.index
     expect(report.closed).toBe(true)
     expect(report.issues).toEqual([{ kind: "untriangulated-face", face: bore.id }])
-    expect(importReportLines(report)[1]).toMatch(
+    expect(reportLines(response.index)[1]).toMatch(
       /^Import found 1 face that could not be drawn \(faces f\d+\)/,
     )
   })
@@ -210,5 +235,74 @@ describe("a surface the 2D mesher fails on", () => {
     // Only that surface changed: the whole part did not fall back to a coarser curvature floor,
     // which would drop the elements on every other fillet.
     expect(rescued.quality.elements / clean.quality.elements).toBeGreaterThan(0.9)
+  })
+})
+
+describe("a surface the 2D mesher leaves with inverted triangles", () => {
+  it("is re-meshed alone, before the inverted triangles can stop the 3D mesh", async () => {
+    // SimJEB bracket 124's refined re-mesh left 2 inverted triangles on f191, next to a sliver
+    // face; Gmsh only warned, and its 3D mesher then stopped on "a segment and a facet intersect".
+    const { index } = await load("mixed-fillets")
+    const fillet = index.faces.find((f) => f.kind === "cylinder" && Math.abs(f.radius - 0.3) < 1e-6)
+    if (fillet === undefined) throw new Error("no 0.3 mm fillet in mixed-fillets.step")
+    const rescued = await meshFailing("mixed-fillets", 3, {}, { [fillet.id]: 0.3 })
+    expect(rescued.surfaceFixes).toEqual([
+      {
+        face: fillet.id,
+        error: expect.stringContaining(`elements remain invalid in surface ${fillet.id.slice(1)}`),
+        algorithm: "Frontal-Delaunay",
+        curvatureFloor: 0.5,
+      },
+    ])
+  })
+})
+
+describe("a part whose surface mesh crosses itself", () => {
+  it("fails with Gmsh's reason and the import report's advice, not 'no tetrahedra'", async () => {
+    const error = await Effect.runPromise(
+      runHelper(
+        MESH_JOB,
+        { stepPath: fixture("crossing"), workDir: workDir(), globalSize: 3, refinements: [] },
+        MeshResponse,
+      ).pipe(Effect.flip, Effect.timeout(DEADLINE), Effect.provide(ToolsLive)),
+    )
+    expect(error.code).toBe("MeshingFailed")
+    expect(error.message).toContain("A segment and a facet intersect")
+    expect(error.message).not.toContain("no tetrahedra")
+    expect(error.fix).toContain("pass through each other")
+  })
+})
+
+describe("a meshing failure", () => {
+  const meshFails = (name: string, failSurfaces: Record<FaceId, number> = {}) =>
+    Effect.runPromise(
+      runHelper(
+        MESH_JOB,
+        {
+          stepPath: fixture(name),
+          workDir: workDir(),
+          globalSize: 3,
+          refinements: [],
+          failSurfaces,
+        },
+        MeshResponse,
+      ).pipe(Effect.flip, Effect.timeout(DEADLINE), Effect.provide(ToolsLive)),
+    )
+
+  it("names the surface no remedy could mesh", async () => {
+    const { index } = await load("mixed-fillets")
+    const fillet = index.faces.find((f) => f.kind === "cylinder" && Math.abs(f.radius - 0.3) < 1e-6)
+    if (fillet === undefined) throw new Error("no 0.3 mm fillet in mixed-fillets.step")
+    // Failing below a floor of 2 fails every remedy (the last is a floor of 1).
+    const error = await meshFails("mixed-fillets", { [fillet.id]: 2 })
+    expect(error.code).toBe("MeshingFailed")
+    expect(error.faces).toEqual([fillet.id])
+  })
+
+  it("names no face when Gmsh does not say where (its 3D check gives only a point)", async () => {
+    // The import report names the crossing faces; the server falls back to it.
+    const error = await meshFails("crossing")
+    expect(error.code).toBe("MeshingFailed")
+    expect(error.faces).toBeUndefined()
   })
 })

@@ -30,7 +30,6 @@ const AUTO_DIVISIONS = 40
 const PRESET_FACTOR: Readonly<Record<MeshPreset, number>> = {
   coarse: 2,
   auto: 1,
-  medium: 1,
   fine: 0.5,
 }
 /**

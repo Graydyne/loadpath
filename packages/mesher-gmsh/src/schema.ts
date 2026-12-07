@@ -5,6 +5,7 @@ import {
   FaceIdSchema,
   ImportReportSchema,
   Vec3Schema as Vec3,
+  VersionSchema,
 } from "@loadpath/contracts"
 import { Schema } from "effect"
 
@@ -42,19 +43,35 @@ export const SurfaceFixSchema = Schema.Struct({
   curvatureFloor: Schema.Finite,
 })
 
+/** The Gmsh and OpenCASCADE releases that meshed the part (toolchain stamp). */
+export const MesherVersionsSchema = Schema.Struct({ gmsh: VersionSchema, occ: VersionSchema })
+export type MesherVersions = typeof MesherVersionsSchema.Type
+
 export const MeshResponse = Schema.Struct({
   path: Schema.String,
   surfaceFixes: Schema.Array(SurfaceFixSchema),
+  versions: MesherVersionsSchema,
   layout: Schema.Struct({
     nodes: ArraySpan,
     elements: ArraySpan,
     surfaceTriangles: ArraySpan,
     faceNodes: ArraySpan,
     faceElementFaces: ArraySpan,
+    elementQuality: ArraySpan,
   }),
   faces: Schema.Array(
     Schema.Struct({
       faceId: FaceIdSchema,
+      nodesStart: Schema.Int,
+      nodesLength: Schema.Int,
+      elementFacesStart: Schema.Int,
+      elementFacesLength: Schema.Int,
+    }),
+  ),
+  /** Each patch's region, in the same face node and element-face arrays as `faces`. */
+  patches: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
       nodesStart: Schema.Int,
       nodesLength: Schema.Int,
       elementFacesStart: Schema.Int,

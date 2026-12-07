@@ -18,7 +18,17 @@ describe("readBinary", () => {
       deps: ["@rpath/libomp.dylib", "/usr/lib/libSystem.B.dylib", "@rpath/libweak.dylib"],
       rpaths: ["@loader_path/", "/opt/build/lib"],
       executable: false,
+      minOs: null,
     })
+  })
+
+  it("reads the oldest macOS a Mach-O runs on, the newest of a universal binary's slices", () => {
+    const deps = ["/usr/lib/libSystem.B.dylib"]
+    expect(readBinary(machO({ deps, minOs: 0x000b0000 }))).toMatchObject({ minOs: "11.0" })
+    expect(readBinary(machO({ deps, minOs: 0x000a0f02 }))).toMatchObject({ minOs: "10.15.2" })
+    expect(
+      readBinary(fatMachO(machO({ deps, minOs: 0x000b0000 }), machO({ deps, minOs: 0x001c0000 }))),
+    ).toMatchObject({ minOs: "28.0" })
   })
 
   it("merges the slices of a universal binary", () => {

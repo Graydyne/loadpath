@@ -1,15 +1,14 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
-import { availableParallelism } from "node:os"
 import { join, resolve } from "node:path"
 import { formatPoint } from "@loadpath/contracts"
 import { type ToolServices, Tools, ToolsLive, runProcess } from "@loadpath/tools"
 import { Effect, Result, Semaphore } from "effect"
 import { parseDat, parseFrd, type DatResults, type FrdFields } from "./readers.ts"
+import { solverCores } from "./cores.ts"
 import { diagnoseLog } from "./log.ts"
 import { solverError, type SolverError, type Vec3 } from "./types.ts"
 
 const DEFAULT_TIMEOUT_MS = 30 * 60_000
-const MAX_DEFAULT_THREADS = 8
 const LOG_TAIL_LINES = 40
 
 export interface DeckRun {
@@ -103,7 +102,10 @@ const findCcx = Effect.gen(function* () {
   return ccx === null ? yield* Effect.fail(ccxMissing("CalculiX (ccx) was not found.")) : ccx
 })
 
-/** Run `ccx -i <job>` in `cwd`; its log is stdout then stderr. */
+/**
+ * Run `ccx -i <job>` in `cwd` with `threads` cores of the process's pool (`solverCores`), waiting
+ * until they are free; its log is stdout then stderr. The timeout starts when ccx does.
+ */
 const exec = (ccx: string, job: string, cwd: string, threads: number, timeoutMs: number) =>
   runProcess(
     {
@@ -132,6 +134,17 @@ const exec = (ccx: string, job: string, cwd: string, threads: number, timeoutMs:
     Effect.catchTag("ProcessFailed", (e) =>
       Effect.fail(ccxMissing(`Could not start CalculiX at ${ccx}: ${e.reason}`)),
     ),
+    Effect.catchTag("MemoryLimitExceeded", (e) =>
+      Effect.fail(
+        solverError(
+          "OutOfMemory",
+          `CalculiX was stopped: ${e.reason}.`,
+          "Use a coarser mesh, or close other programs to free memory, then run again.",
+          tail(e.printed.stdout + e.printed.stderr),
+        ),
+      ),
+    ),
+    solverCores.withCores(threads),
   )
 
 /** A ccx run outside the solve pipeline: it either finished cleanly or failed for `reason`. */
@@ -152,7 +165,9 @@ export const runCcx = async (
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const run = await Effect.runPromise(
     Effect.result(
-      Effect.flatMap(findCcx, (ccx) => exec(ccx, job, resolve(dir), options.threads, timeoutMs)),
+      Effect.flatMap(findCcx, (ccx) =>
+        exec(ccx, job, resolve(dir), solverCores.threadsFor(options.threads), timeoutMs),
+      ),
     ).pipe(Effect.provide(ToolsLive)),
   )
   if (Result.isFailure(run))
@@ -196,7 +211,7 @@ const runDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServi
     const ccx = yield* findCcx
     const job = run.jobName ?? "job"
     const dir = resolve(run.workDir)
-    const threads = run.threads ?? Math.min(MAX_DEFAULT_THREADS, availableParallelism())
+    const threads = solverCores.threadsFor(run.threads)
     const timeoutMs = run.timeoutMs ?? DEFAULT_TIMEOUT_MS
     yield* io("create the work directory", () => mkdir(dir, { recursive: true }))
     yield* io("remove old results", async () => {

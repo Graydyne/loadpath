@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import {
   importGeometry,
   mesh,
+  mesherVersions,
   type FaceId,
   type FaceInfo,
   type GeometryIndexRaw,
@@ -302,9 +303,20 @@ const bracket = async (globalSize: number, refine?: Refinement) => {
   return { index, ...result }
 }
 
+describe("mesherVersions", () => {
+  it("asks the helpers' Gmsh its release and the OpenCASCADE it was built with", async () => {
+    const versions = await run(mesherVersions)
+    expect(versions.gmsh).toMatch(/^\d+(\.\d+)+$/)
+    expect(versions.occ).toMatch(/^\d+(\.\d+)+$/)
+  })
+})
+
 describe("mesh", () => {
   it("produces valid C3D10 elements with CalculiX numbering and outward skin", async () => {
-    const { index, mesh: m, quality } = await bracket(3)
+    const { index, mesh: m, quality, versions } = await bracket(3)
+    // The toolchain stamp's Gmsh and OpenCASCADE releases come from the mesher that ran.
+    expect(versions.gmsh).toMatch(/^\d+(\.\d+)+$/)
+    expect(versions.occ).toMatch(/^\d+(\.\d+)+$/)
     const elementCount = m.elements.length / 10
     expect(quality.elements).toBe(elementCount)
     expect(quality.nodes).toBe(m.nodes.length / 3)

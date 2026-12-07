@@ -24,6 +24,18 @@ interface MachOSpec {
   readonly weakDeps?: readonly string[]
   readonly rpaths?: readonly string[]
   readonly executable?: boolean
+  /** LC_BUILD_VERSION's minos, e.g. 0x000b0000 for macOS 11.0. */
+  readonly minOs?: number
+}
+
+const buildVersion = (minOs: number) => {
+  const b = Buffer.alloc(24)
+  b.writeUInt32LE(0x32, 0) // LC_BUILD_VERSION
+  b.writeUInt32LE(24, 4)
+  b.writeUInt32LE(1, 8) // PLATFORM_MACOS
+  b.writeUInt32LE(minOs, 12)
+  b.writeUInt32LE(minOs, 16) // sdk
+  return b
 }
 
 const command = (cmd: number, headerSize: number, text: string) => {
@@ -36,9 +48,13 @@ const command = (cmd: number, headerSize: number, text: string) => {
   return b
 }
 
-/** A thin 64-bit Mach-O with LC_ID_DYLIB, LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB and LC_RPATH. */
+/**
+ * A thin 64-bit Mach-O with LC_ID_DYLIB, LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_RPATH and
+ * LC_BUILD_VERSION.
+ */
 export const machO = (spec: MachOSpec): Buffer => {
   const cmds = [
+    ...(spec.minOs === undefined ? [] : [buildVersion(spec.minOs)]),
     ...(spec.id === undefined ? [] : [command(0xd, 24, spec.id)]),
     ...(spec.deps ?? []).map((d) => command(0xc, 24, d)),
     ...(spec.weakDeps ?? []).map((d) => command(0x80000018, 24, d)),

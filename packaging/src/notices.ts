@@ -47,6 +47,7 @@ export const thirdPartyText = (
   ]
   for (const c of index.components) {
     lines.push(`${c.name} ${c.version}`, `  licence: ${c.license}`)
+    if (c.note !== undefined) lines.push(`  note: ${c.note}`)
     if (c.home !== null) lines.push(`  home: ${c.home}`)
     lines.push(`  texts: ${c.texts.map((t) => `tools/${t}`).join(", ")}`, "")
   }

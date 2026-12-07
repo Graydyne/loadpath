@@ -13,6 +13,11 @@ export interface MachO {
   readonly deps: readonly string[]
   readonly rpaths: readonly string[]
   readonly executable: boolean
+  /**
+   * The oldest macOS it runs on ("11.0"), from LC_BUILD_VERSION or LC_VERSION_MIN_MACOSX; the
+   * newest of a universal binary's slices; null when it names none.
+   */
+  readonly minOs: string | null
 }
 
 export interface Elf {
@@ -47,7 +52,26 @@ const DYLIB_LOADS = new Set([
   0x20, // LC_LAZY_LOAD_DYLIB
   0x80000023, // LC_LOAD_UPWARD_DYLIB
 ])
+const LC_VERSION_MIN_MACOSX = 0x24
+const LC_BUILD_VERSION = 0x32
 const MH_EXECUTE = 2
+
+/** A Mach-O version, xxxx.yy.zz in nibbles, as "major.minor" (or "major.minor.patch"). */
+const machVersion = (v: number): string => {
+  const patch = v & 0xff
+  return `${v >>> 16}.${(v >>> 8) & 0xff}${patch === 0 ? "" : `.${patch}`}`
+}
+
+/** Compare dotted versions numerically: negative when a is older. */
+export const compareVersions = (a: string, b: string): number => {
+  const pa = a.split(".").map(Number)
+  const pb = b.split(".").map(Number)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
 
 const readThinMachO = (buf: Buffer): MachO => {
   const magic = buf.readUInt32LE(0)
@@ -59,15 +83,19 @@ const readThinMachO = (buf: Buffer): MachO => {
   let id: string | null = null
   const deps: string[] = []
   const rpaths: string[] = []
+  let minOs: string | null = null
   for (let i = 0; i < ncmds; i++) {
     const cmd = buf.readUInt32LE(offset)
     const size = buf.readUInt32LE(offset + 4)
-    if (cmd === LC_ID_DYLIB) id = cstring(buf, offset + buf.readUInt32LE(offset + 8))
+    // LC_BUILD_VERSION: platform at +8, minos at +12. LC_VERSION_MIN_MACOSX: version at +8.
+    if (cmd === LC_BUILD_VERSION) minOs = machVersion(buf.readUInt32LE(offset + 12))
+    else if (cmd === LC_VERSION_MIN_MACOSX) minOs = machVersion(buf.readUInt32LE(offset + 8))
+    else if (cmd === LC_ID_DYLIB) id = cstring(buf, offset + buf.readUInt32LE(offset + 8))
     else if (DYLIB_LOADS.has(cmd)) deps.push(cstring(buf, offset + buf.readUInt32LE(offset + 8)))
     else if (cmd === LC_RPATH) rpaths.push(cstring(buf, offset + buf.readUInt32LE(offset + 8)))
     offset += size
   }
-  return { format: "macho", id, deps, rpaths, executable: filetype === MH_EXECUTE }
+  return { format: "macho", id, deps, rpaths, executable: filetype === MH_EXECUTE, minOs }
 }
 
 const readMachO = (buf: Buffer): MachO => {
@@ -88,6 +116,10 @@ const readMachO = (buf: Buffer): MachO => {
     deps: union((m) => m.deps),
     rpaths: union((m) => m.rpaths),
     executable: slices.some((m) => m.executable),
+    minOs: slices
+      .map((m) => m.minOs)
+      .filter((v) => v !== null)
+      .reduce<string | null>((a, b) => (a === null || compareVersions(b, a) > 0 ? b : a), null),
   }
 }
 

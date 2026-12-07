@@ -1,13 +1,17 @@
 // electron-builder afterPack hook: runs after the app folder is assembled and before signing.
-// Fails the build when the tools for this platform and arch are missing or differ from their
-// manifest, or when their licences or the licence folder are incomplete, so an installer can
+// Fails the build when the app lacks a required resource (src/app-resources.ts: the web build,
+// the tools, the notices, the samples), when the tools for this platform and arch are missing or differ from their
+// manifest, when their ccx is not the one packaging/src/solvers.ts ships on the platform (or is a
+// PaStiX build while its licence is blocked), or when their licences or the licence folder are incomplete, so an installer can
 // never ship without its solver and mesher or their licences (extraResources silently copies
 // nothing when packaging/build/<os>-<arch>/tools does not exist).
-import { accessSync, constants, existsSync, readFileSync } from "node:fs"
+import { accessSync, constants, readFileSync } from "node:fs"
 import { join } from "node:path"
+import { missingResources } from "../src/app-resources.ts"
 import { LICENSE_INDEX, licenseProblems } from "../src/licenses.ts"
 import { checkFiles } from "../src/manifest.ts"
 import { osFor } from "../src/os.ts"
+import { bundledSolvers, pastixBundleRefusal } from "../src/solvers.ts"
 
 // electron-builder's Arch enum: 1 = x64, 3 = arm64.
 const CONDA = {
@@ -30,6 +34,12 @@ export default async function afterPack(context) {
           "Resources",
         )
       : join(context.appOutDir, "resources")
+  const missing = missingResources(resources, platform)
+  if (missing.length > 0) {
+    throw new Error(
+      `The packaged app at ${resources} is incomplete: ${missing.join("; ")}. pnpm dist in apps/desktop makes all but the tools.`,
+    )
+  }
   // esbuild bundles main and preload, so the app needs no node_modules. A runtime dependency
   // makes electron-builder copy workspace packages whole: @loadpath/packaging once dragged its
   // build/ folder (conda envs, other platforms' tools) into the installer.
@@ -40,15 +50,18 @@ export default async function afterPack(context) {
     )
   }
   const tools = join(resources, "tools")
-  const manifestPath = join(tools, "manifest.json")
-  if (!existsSync(manifestPath)) {
-    throw new Error(
-      `${tools} has no manifest.json: run node packaging/src/build.ts on ${platform} first.`,
-    )
-  }
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
+  const manifest = JSON.parse(readFileSync(join(tools, "manifest.json"), "utf8"))
   if (manifest.platform !== platform) {
     throw new Error(`${tools} holds ${manifest.platform} tools, but this build is ${platform}.`)
+  }
+  const solvers = (manifest.linearSolvers ?? []).join(", ")
+  const refusal = pastixBundleRefusal()
+  if ((manifest.linearSolvers ?? []).includes("pastix") && refusal !== null)
+    throw new Error(refusal)
+  if (solvers !== bundledSolvers(platform).join(", ")) {
+    throw new Error(
+      `${tools} has a ccx with ${solvers || "no recorded solvers"}, but ${platform} ships ${bundledSolvers(platform).join(", ")} (packaging/src/solvers.ts).`,
+    )
   }
   const problems = checkFiles(tools, manifest)
   if (problems.length > 0)
@@ -58,19 +71,12 @@ export default async function afterPack(context) {
     const target = osFor(context.electronPlatformName)
     accessSync(join(tools, tool), target.needsExecBit ? constants.X_OK : constants.F_OK)
   }
-  // Licences: every tool file covered, and the app's licence folder from notices.ts present.
+  // Licences: every tool file covered (the licence folder itself is a required resource).
   const index = JSON.parse(readFileSync(join(tools, LICENSE_INDEX), "utf8"))
   const unlicensed = licenseProblems(manifest, index)
   if (unlicensed.length > 0)
     throw new Error(`Bundled tools without licences: ${unlicensed.slice(0, 10).join("; ")}`)
-  for (const file of ["THIRD-PARTY-LICENSES.txt", "SOURCE-OFFER.txt", "NOTICE"]) {
-    if (!existsSync(join(resources, "licenses", file))) {
-      throw new Error(
-        `${join(resources, "licenses", file)} is missing: run node packaging/src/notices.ts --platform ${platform} first.`,
-      )
-    }
-  }
   console.warn(
-    `after-pack: ${manifest.files.length} tool files and ${index.components.length} licences verified for ${platform}`,
+    `after-pack: ${manifest.files.length} tool files and ${index.components.length} licences verified for ${platform}; linear solvers ${solvers}`,
   )
 }

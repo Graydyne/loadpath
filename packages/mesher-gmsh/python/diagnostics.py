@@ -20,7 +20,7 @@ from typing import Any
 import gmsh
 import numpy as np
 
-from common import edge_id, edge_uses, face_id, is_degenerate, log
+from common import body_id, edge_id, edge_uses, face_id, is_degenerate, log
 
 TINY_FRACTION = 1 / 4000
 GAP_FRACTION = 1e-4
@@ -194,6 +194,25 @@ def self_intersections(
     return found, True
 
 
+def joined_bodies(face_volumes: dict[int, list[int]]) -> list[list[int]]:
+    """Groups of two or more volumes that share a face: bodies that touched in the file and that
+    load_step's fragment joined, so they mesh with shared nodes (bonded). Sorted, for a stable report."""
+    parent: dict[int, int] = {}
+
+    def root(v: int) -> int:
+        while parent.setdefault(v, v) != v:
+            v = parent[v]
+        return v
+
+    for volumes in face_volumes.values():
+        for other in volumes[1:]:
+            parent[root(other)] = root(volumes[0])
+    groups: dict[int, list[int]] = {}
+    for v in {v for vs in face_volumes.values() for v in vs}:
+        groups.setdefault(root(v), []).append(v)
+    return sorted(sorted(g) for g in groups.values() if len(g) > 1)
+
+
 def import_report(
     surfaces: list[int],
     diagonal: float,
@@ -201,6 +220,7 @@ def import_report(
     repairs: list[dict[str, Any]],
     closed: bool,
     untriangulated: list[int],
+    joined: list[list[int]],
 ) -> dict[str, Any]:
     """The import report (contracts ImportReport): repairs, issues by kind, counts, thresholds.
 
@@ -227,4 +247,5 @@ def import_report(
         "issues": [issue for issues in by_kind.values() for issue in issues[:MAX_ISSUES_PER_KIND]],
         "counts": {kind: len(issues) for kind, issues in by_kind.items() if issues},
         "limits": limits.describe(),
+        "joined": [[body_id(v) for v in group] for group in joined],
     }

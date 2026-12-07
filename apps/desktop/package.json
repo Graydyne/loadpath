@@ -10,12 +10,13 @@
     "build": "node scripts/build.ts",
     "dev": "pnpm build && electron . --dev",
     "start": "electron .",
-    "dist": "pnpm build && electron-builder",
+    "dist": "node scripts/dist.ts",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
     "@loadpath/contracts": "workspace:*",
+    "@loadpath/packaging": "workspace:*",
     "@loadpath/server": "workspace:*",
     "@loadpath/tools": "workspace:*",
     "effect": "4.1.7",
@@ -52,6 +53,15 @@
         ]
       },
       {
+        "from": "../../examples",
+        "to": "samples",
+        "filter": [
+          "l-bracket.step",
+          "robot-arm-link.step",
+          "robot-arm-link.loadpath.json"
+        ]
+      },
+      {
         "from": "../../packages/viewport/src/headless/generated/Geist-OFL.txt",
         "to": "licenses/Geist-OFL.txt"
       },
@@ -70,13 +80,7 @@
       "entitlements": "../../packaging/macos/entitlements.plist",
       "entitlementsInherit": "../../packaging/macos/entitlements.plist",
       "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
+        "dmg"
       ]
     },
     "win": {

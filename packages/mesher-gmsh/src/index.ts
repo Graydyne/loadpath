@@ -1,5 +1,15 @@
-export { healGeometry, importGeometry, mesh } from "./api.ts"
+export { healGeometry, importGeometry, mesh, mesherVersions } from "./api.ts"
 export { surfaceFixSentence } from "./surface-fix.ts"
+export {
+  type MeasuredPart,
+  type MeshEstimate,
+  type MeshLimits,
+  type MeshSizing,
+  estimateMesh,
+  meshLimits,
+  meshTooLarge,
+  sizeThatFits,
+} from "./estimate.ts"
 export {
   AUTO_ELEMENT_BUDGET,
   type AutoMesh,
@@ -24,6 +34,8 @@ export type {
   GeometryIndexRaw,
   MeshQuality,
   MeshRequest,
+  PatchImprint,
+  PatchRegion,
   MesherError,
   MesherErrorCode,
   Refinement,
@@ -32,3 +44,4 @@ export type {
   Vec3,
   VolumeMesh,
 } from "./types.ts"
+export type { MesherVersions } from "./schema.ts"

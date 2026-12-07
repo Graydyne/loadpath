@@ -1,4 +1,6 @@
+import { writeFile } from "node:fs/promises"
 import { totalmem } from "node:os"
+import { join } from "node:path"
 import {
   BEARING_AXIAL_TOLERANCE,
   formatNumber,
@@ -20,8 +22,15 @@ import {
   type SolveRequest,
   type SolveResult,
   type SolverError,
+  type StageTimings,
   type Vec3,
 } from "./types.ts"
+
+/**
+ * The solve's stage timings and size, written next to the deck and the solver log (JSON), so a
+ * slow run can be read back from its work directory (`pnpm bench --timings` does).
+ */
+export const TIMINGS_FILE = "job.timings.json"
 
 /** Displacements larger than this many model sizes mean the solver hit a near-singular matrix. */
 const RUNAWAY_DISPLACEMENT = 1e3
@@ -358,12 +367,27 @@ export const solveLinearStatic = (
         ),
       )
     }
+    const timings: StageTimings = {
+      prepareMs: prepared - started,
+      deckWriteMs: formatMs + run.timings.writeMs,
+      ccxMs: run.timings.ccxMs,
+      readMs: run.timings.readMs,
+      postMs: performance.now() - postStart,
+    }
+    // Diagnostics only: a work directory that cannot take the file does not fail a good solve.
+    yield* Effect.promise(() =>
+      writeFile(
+        join(req.workDir, TIMINGS_FILE),
+        JSON.stringify({ solver, nodes: nodeCount, elements: elementCount, ...timings }),
+      ).catch(() => undefined),
+    )
     return {
       displacement: run.displacement,
       stress: run.stress,
       vonMises: vm,
       principal: principalStress,
       elementPeakVonMises: run.elementPeakVonMises,
+      integrationStress: run.integrationStress,
       reactions,
       appliedTotal: loads.appliedTotal,
       nodalReactions,
@@ -372,12 +396,6 @@ export const solveLinearStatic = (
       logTail: run.logTail,
       wallTimeMs: performance.now() - started,
       solver,
-      timings: {
-        prepareMs: prepared - started,
-        deckWriteMs: formatMs + run.timings.writeMs,
-        ccxMs: run.timings.ccxMs,
-        readMs: run.timings.readMs,
-        postMs: performance.now() - postStart,
-      },
+      timings,
     }
   })

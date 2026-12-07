@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -47,6 +47,12 @@ const condaPrefix = () => {
     "info/licenses/LICENSE": "GPL text",
     "info/recipe/build.bat": "make",
     "info/recipe/patches/fix.patch": "--- a",
+    // conda-forge's calculix links SPOOLES statically; its rendered recipe names the build.
+    "info/recipe/rendered_recipe.yaml": [
+      "    - name: spooles",
+      "      fn: spooles-2.2.0-hfa92662_1006.conda",
+      "      url: https://conda.anaconda.org/conda-forge/win-64/spooles-2.2.0-hfa92662_1006.conda",
+    ].join("\n"),
     "info/about.json": JSON.stringify({
       home: "https://www.dhondt.de/",
       dev_url: "https://github.com/Dhondtguido/CalculiX",
@@ -73,6 +79,7 @@ const manifestOf = (paths: readonly string[]): Manifest => ({
   tools: { ccx: "", python: "", gmsh: "", gmshHelpers: "" },
   versions: { ccx: "", gmsh: "", python: "" },
   source: { lock: "", lockSha256: "", ccx: "conda" },
+  linearSolvers: ["spooles", "iterative-scaling"],
   systemLibraries: [],
   sizes: { envBytes: 0, freecadStyleBytes: 0, bundleBytes: 0 },
   files: paths.map((path) => ({ path, size: 0, sha256: "" })),
@@ -94,7 +101,7 @@ describe("the licence bundle", () => {
       [
         "calculix-1.0",
         ["Library/bin/ccx.exe"],
-        ["licenses/calculix-1.0/LICENSE"],
+        ["licenses/calculix-1.0/LICENSE", "licenses/calculix-1.0/GPL-2.0-only.txt"],
         "licenses/calculix-1.0/recipe",
       ],
       // GCC's runtime ships only the exception; the GPL text comes from packaging/licenses.
@@ -104,15 +111,59 @@ describe("the licence bundle", () => {
         ["licenses/libgcc-1.0/RUNTIME.LIBRARY.EXCEPTION", "licenses/libgcc-1.0/GPL-3.0-only.txt"],
         null,
       ],
+      [
+        "spooles-2.2.0",
+        ["Library/bin/ccx.exe"],
+        ["licenses/spooles-2.2.0/spooles-public-domain.txt"],
+        null,
+      ],
     ])
     expect(existsSync(join(bundle, "licenses/calculix-1.0/recipe/patches/fix.patch"))).toBe(true)
     expect(JSON.parse(readFileSync(join(bundle, LICENSE_INDEX), "utf8"))).toEqual(index)
     const offer = readFileSync(join(bundle, "licenses/SOURCE-OFFER.txt"), "utf8")
-    expect(offer).toContain("calculix 1.0 (GPL-2.0-or-later)")
+    expect(offer).toContain("calculix 1.0 (GPL-2.0-only)")
     expect(offer).toContain(
       "conda-forge recipe: https://github.com/conda-forge/calculix-feedstock/tree/abc123/recipe",
     )
     expect(offer).toContain("Written offer")
+  })
+
+  it("credits CalculiX under its source headers' GPL-2.0-only, saying conda-forge's metadata differs", () => {
+    const prefix = condaPrefix()
+    const staged = new Map([["Library/bin/ccx.exe", join(prefix, "Library/bin/ccx.exe")]])
+    const { components } = attribute(
+      origins(staged, [prefix]),
+      new Map([[prefix, readCondaRecords(prefix)]]),
+    )
+    const calculix = components.find((c) => c.component.name === "calculix")?.component
+    expect(calculix?.license).toBe("GPL-2.0-only")
+    expect(calculix?.note).toMatch(/conda-forge.*GPL-2\.0-or-later/)
+    const spooles = components.find((c) => c.component.id === "spooles-2.2.0")
+    expect(spooles?.component.license).toBe("Public Domain")
+    expect(spooles?.component.source).toContain(
+      "conda package: https://conda.anaconda.org/conda-forge/win-64/spooles-2.2.0-hfa92662_1006.conda",
+    )
+  })
+
+  it("refuses conda-forge's calculix when its recipe does not say which SPOOLES it links", () => {
+    const prefix = condaPrefix()
+    const records = readCondaRecords(prefix)
+    const calculix = records.find((r) => r.name === "calculix")
+    rmSync(join(calculix?.packageDir ?? "", "info/recipe/rendered_recipe.yaml"))
+    const staged = new Map([["Library/bin/ccx.exe", join(prefix, "Library/bin/ccx.exe")]])
+    expect(() => attribute(origins(staged, [prefix]), new Map([[prefix, records]]))).toThrow(
+      /calculix links spooles statically.*rendered_recipe\.yaml/,
+    )
+  })
+
+  it("says so when the package cache holding the licence texts moved, instead of a missing text", () => {
+    const prefix = condaPrefix()
+    const records = readCondaRecords(prefix)
+    rmSync(records[0]?.packageDir ?? "", { recursive: true })
+    const staged = new Map([["Library/bin/ccx.exe", join(prefix, "Library/bin/ccx.exe")]])
+    expect(() => attribute(origins(staged, [prefix]), new Map([[prefix, records]]))).toThrow(
+      /package cache moved or was cleaned/,
+    )
   })
 
   it("refuses a bundled file that no package installed", () => {
@@ -129,27 +180,48 @@ describe("the licence bundle", () => {
     )
   })
 
-  it("attributes a tool built from source to the component its build names", () => {
+  it("covers a tool built from source with every component linked into it", () => {
     const prefix = mkdtempSync(join(tmpdir(), "loadpath-pastix-"))
-    write(prefix, { "bin/ccx": "ccx", LICENSE: "GPL" })
-    const component: Component = {
-      id: "ccx-pastix",
-      name: "CalculiX with PaStiX",
-      version: "2.24",
-      license: "GPL-2.0-or-later AND LGPL-3.0-or-later",
+    write(prefix, { "bin/ccx": "ccx", GPL: "GPL", LGPL: "LGPL" })
+    const component = (id: string, license: string, text: string): Component => ({
+      id,
+      name: id,
+      version: "1",
+      license,
       home: null,
-      source: ["https://www.dhondt.de/ccx_2.24.src.tar.bz2"],
-      texts: new Map([["LICENSE", join(prefix, "LICENSE")]]),
+      source: [`https://example.org/${id}.tar.gz`],
+      texts: new Map([["LICENSE", join(prefix, text)]]),
       recipe: [],
-    }
+    })
     const staged = new Map([["bin/ccx", join(prefix, "bin/ccx")]])
+    const origin = { prefix, rel: "bin/ccx" }
     const attribution = attribute(origins(staged, [prefix]), new Map(), [
-      { origin: { prefix, rel: "bin/ccx" }, component },
+      { origin, component: component("calculix", "GPL-2.0-or-later", "GPL") },
+      { origin, component: component("pastix", "LGPL-3.0-or-later", "LGPL") },
     ])
     expect(attribution.components.map((c) => [c.component.id, c.files])).toEqual([
-      ["ccx-pastix", ["bin/ccx"]],
+      ["calculix", ["bin/ccx"]],
+      ["pastix", ["bin/ccx"]],
     ])
   })
+})
+
+/** An index with one LGPL-3.0 component that ships `texts`. */
+const lgpl = (texts: string[]): LicenseIndex => ({
+  schema: 1,
+  components: [
+    {
+      id: "pastix-6.4.0",
+      name: "PaStiX",
+      version: "6.4.0",
+      license: "LGPL-3.0-or-later",
+      home: null,
+      source: ["https://example.org/pastix.tar.gz"],
+      texts,
+      recipe: null,
+      files: ["bin/ccx"],
+    },
+  ],
 })
 
 describe("licenseProblems (what verify and afterPack check)", () => {
@@ -178,6 +250,15 @@ describe("licenseProblems (what verify and afterPack check)", () => {
       "mesher-gmsh/python/common.py",
     ])
     expect(licenseProblems(manifest, index)).toEqual(["Library/bin/unknown.dll has no licence"])
+  })
+
+  it("fails an LGPL-3.0 component that ships without the GPL-3.0 it supplements", () => {
+    const alone = ["licenses/pastix-6.4.0/LICENSE.txt"]
+    expect(licenseProblems(manifestOf(["bin/ccx", ...alone]), lgpl(alone))).toEqual([
+      "pastix-6.4.0 (LGPL-3.0-or-later) ships no GPL-3.0 text, which the LGPL-3.0 supplements",
+    ])
+    const both = [...alone, "licenses/pastix-6.4.0/GPL-3.0-only.txt"]
+    expect(licenseProblems(manifestOf(["bin/ccx", ...both]), lgpl(both))).toEqual([])
   })
 
   it("fails a component whose text is missing from the bundle", () => {

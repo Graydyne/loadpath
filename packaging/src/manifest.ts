@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, lstatSync } from "node:fs"
 import { join, posix } from "node:path"
 import type { ToolName } from "./layout.ts"
 import type { Platform } from "./platform.ts"
+import type { BundledSolver } from "./solvers.ts"
 
 export interface ManifestFile {
   readonly path: string
@@ -21,9 +22,11 @@ export interface Manifest {
     /** packaging/env/locks/<platform>.txt and its sha256. */
     readonly lock: string
     readonly lockSha256: string
-    /** "conda" (from the lock) or the path of the ccx that was bundled instead. */
+    /** "conda" (the lock's), "conda, from --ccx", or the PaStiX build and its inputs' hash. */
     readonly ccx: string
   }
+  /** The linear solvers the bundled ccx has, fastest first (solvers.ts). */
+  readonly linearSolvers: readonly BundledSolver[]
   /** Libraries the bundle expects from the operating system. */
   readonly systemLibraries: readonly string[]
   readonly sizes: {

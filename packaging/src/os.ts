@@ -4,7 +4,9 @@
  * and tests pass `osFor("win32", fakes)` to run the Windows branches on any machine.
  */
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { chmodSync, statSync } from "node:fs"
+import { freemem, totalmem } from "node:os"
 import { posix, win32 } from "node:path"
 
 export type OsName = "darwin" | "linux" | "win32"
@@ -23,6 +25,30 @@ export interface RunResult {
   readonly output: string
 }
 
+/**
+ * Where a server hands its agent token to a client of the same user, with no file: a Unix socket
+ * in a folder only the user may enter (macOS, Linux), or a named pipe (Windows).
+ */
+export type AgentEndpoint =
+  | { readonly kind: "socket"; readonly dir: string; readonly path: string }
+  | { readonly kind: "pipe"; readonly path: string }
+
+/** A process with a listening socket. */
+export interface ListeningProcess {
+  readonly pid: number
+  readonly command: string
+}
+
+/**
+ * How to measure the memory a process group holds: a program to run and how to read what it
+ * printed (bytes, or null when the group is gone or the program said nothing usable).
+ */
+export interface FootprintProbe {
+  readonly file: string
+  readonly args: readonly string[]
+  readonly parse: (output: string) => number | null
+}
+
 /** What an `Os` does to the machine; tests replace it. */
 export interface OsEffects {
   readonly env: Readonly<Record<string, string | undefined>>
@@ -31,6 +57,10 @@ export interface OsEffects {
   readonly chmod: (path: string, mode: number) => void
   /** Permission bits of a file (POSIX). */
   readonly mode: (path: string) => number
+  /** Bytes of physical memory. */
+  readonly totalmem: () => number
+  /** Bytes of physical memory the OS calls free. */
+  readonly freemem: () => number
 }
 
 export interface Os {
@@ -57,6 +87,24 @@ export interface Os {
   readonly bareEnv: () => Record<string, string>
   /** Whether a file needs the executable bit to run (Windows runs any .exe). */
   readonly needsExecBit: boolean
+  /** The token endpoint of the agent server on `port` whose token folder is `dir`. */
+  readonly agentEndpoint: (dir: string, port: number) => AgentEndpoint
+  /** The process listening on TCP `port`, or null when none or the OS will not say. */
+  readonly listeningProcess: (port: number) => ListeningProcess | null
+  /**
+   * How to measure the memory of the process group `pid` leads, counting what resident size
+   * leaves out. macOS: phys_footprint (`footprint`), which counts compressed and swapped pages.
+   * Linux: VmRSS + VmSwap. Windows: the process's private bytes (pagefile-backed included).
+   */
+  readonly footprintProbe: (pid: number) => FootprintProbe
+  /** Bytes of physical memory. */
+  readonly totalMemory: () => number
+  /**
+   * Bytes of physical memory a new program can take without the machine swapping, or null when
+   * the OS will not say. macOS: the memory-status level (memory_pressure's "free percentage") of
+   * physical memory, which counts reclaimable cache that vm_stat's free pages leave out.
+   */
+  readonly availableMemory: () => number | null
 }
 
 const realEffects = (): OsEffects => ({
@@ -77,6 +125,8 @@ const realEffects = (): OsEffects => ({
   kill: (pid, signal) => process.kill(pid, signal),
   chmod: chmodSync,
   mode: (path) => statSync(path).mode & 0o777,
+  totalmem,
+  freemem,
 })
 
 const ignoreGone = (kill: () => void): void => {
@@ -110,6 +160,64 @@ export const icaclsPrincipals = (output: string, path: string): string[] => {
   return entries
 }
 
+/** `lsof -Fpc` output: a `p<pid>` line, then a `c<command>` line. */
+const lsofProcess = (output: string): ListeningProcess | null => {
+  const pid = /^p(\d+)$/m.exec(output)?.[1]
+  const command = /^c(.+)$/m.exec(output)?.[1]
+  return pid === undefined || command === undefined ? null : { pid: Number(pid), command }
+}
+
+/** The PID `netstat -ano` lists as LISTENING on `port`. */
+const netstatPid = (output: string, port: number): number | null => {
+  for (const line of output.split(/\r?\n/)) {
+    const [proto, local, , state, pid] = line.trim().split(/\s+/)
+    if (
+      proto === "TCP" &&
+      local?.endsWith(`:${port}`) &&
+      state === "LISTENING" &&
+      pid !== undefined
+    )
+      return Number(pid)
+  }
+  return null
+}
+
+const sum = (values: readonly number[]): number | null =>
+  values.length === 0 ? null : values.reduce((a, b) => a + b, 0)
+
+/** `footprint -f bytes` output: one `phys_footprint: N B` line per process. */
+const footprintBytes = (output: string): number | null =>
+  sum([...output.matchAll(/^\s*phys_footprint: (\d+) B$/gm)].map((m) => Number(m[1])))
+
+/** /proc/<pid>/status of each process: resident and swapped kB. */
+const procStatusBytes = (output: string): number | null =>
+  sum([...output.matchAll(/^Vm(?:RSS|Swap):\s+(\d+) kB$/gm)].map((m) => 1024 * Number(m[1])))
+
+/** The members of process group $1, then a command over them (POSIX sh). */
+const overGroup = (pid: number, perProcess: string): FootprintProbe["args"] => [
+  "-c",
+  `for p in $(pgrep -g "$1"); do ${perProcess}; done`,
+  "sh",
+  String(pid),
+]
+
+const darwinFootprint = (pid: number): FootprintProbe => ({
+  file: "/bin/sh",
+  args: [
+    "-c",
+    'pids=$(pgrep -g "$1" | sed "s/^/-p /"); [ -n "$pids" ] && footprint -f bytes --noCategories $pids',
+    "sh",
+    String(pid),
+  ],
+  parse: footprintBytes,
+})
+
+const linuxFootprint = (pid: number): FootprintProbe => ({
+  file: "/bin/sh",
+  args: overGroup(pid, 'cat "/proc/$p/status" 2>/dev/null'),
+  parse: procStatusBytes,
+})
+
 const posixOs = (name: "darwin" | "linux", fx: OsEffects): Os => ({
   name,
   windows: false,
@@ -130,6 +238,29 @@ const posixOs = (name: "darwin" | "linux", fx: OsEffects): Os => ({
   },
   bareEnv: () => ({}),
   needsExecBit: true,
+  agentEndpoint: (dir, port) => ({
+    kind: "socket",
+    dir: posix.join(dir, "ipc"),
+    path: posix.join(dir, "ipc", `${port}.sock`),
+  }),
+  listeningProcess: (port) => {
+    const r = fx.run("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpc"])
+    return r.status === 0 ? lsofProcess(r.output) : null
+  },
+  footprintProbe: name === "darwin" ? darwinFootprint : linuxFootprint,
+  totalMemory: fx.totalmem,
+  availableMemory: () => {
+    if (name === "darwin") {
+      const r = fx.run("sysctl", ["-n", "kern.memorystatus_level"])
+      const percent = Number(r.output.trim())
+      return r.status === 0 && r.output.trim() !== "" && percent >= 0 && percent <= 100
+        ? (percent / 100) * fx.totalmem()
+        : null
+    }
+    const r = fx.run("cat", ["/proc/meminfo"])
+    const kb = /^MemAvailable:\s+(\d+) kB$/m.exec(r.output)?.[1]
+    return r.status === 0 && kb !== undefined ? 1024 * Number(kb) : null
+  },
 })
 
 const windowsOs = (fx: OsEffects): Os => {
@@ -165,6 +296,27 @@ const windowsOs = (fx: OsEffects): Os => {
     },
     bareEnv: () => ({ SystemRoot: fx.env["SystemRoot"] ?? "C:\\Windows" }),
     needsExecBit: false,
+    // Pipes share one machine-wide namespace: the folder's hash keeps users and folders apart.
+    agentEndpoint: (dir, port) => {
+      const id = createHash("sha256").update(dir.toLowerCase()).digest("hex").slice(0, 16)
+      return { kind: "pipe", path: `\\\\.\\pipe\\loadpath-${id}-${port}` }
+    },
+    listeningProcess: (port) => {
+      const listed = fx.run("netstat", ["-ano", "-p", "TCP"])
+      const pid = listed.status === 0 ? netstatPid(listed.output, port) : null
+      if (pid === null) return null
+      const task = fx.run("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"])
+      const command = /^"([^"]+)"/.exec(task.output.trim())?.[1]
+      return { pid, command: task.status === 0 && command !== undefined ? command : "unknown" }
+    },
+    footprintProbe: (pid) => ({
+      file: "powershell",
+      args: ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).PrivateMemorySize64`],
+      parse: (output) => (/^\d+$/.test(output.trim()) ? Number(output.trim()) : null),
+    }),
+    totalMemory: fx.totalmem,
+    // Windows' free physical memory is what it can hand out without paging (AvailPhys).
+    availableMemory: () => fx.freemem(),
   }
 }
 

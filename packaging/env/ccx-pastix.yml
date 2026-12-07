@@ -1,0 +1,23 @@
+# The libraries the PaStiX build of CalculiX links (scripts/build-ccx-pastix.sh), installed next to
+# it in .tools/ccx-pastix and bundled from there. packaging/src/lock.ts solves this spec into
+# env/locks/ccx-pastix-<platform>.txt for each platform in packaging/src/solvers.ts that ships
+# PaStiX; the build installs from those lock files only.
+name: loadpath-ccx-pastix
+channels:
+  - conda-forge
+dependencies:
+  # Scotch must use 32-bit integers to match PaStiX and CalculiX.
+  # 7.0.13 on macOS; conda-forge has built 7.0.11 at most for linux-64.
+  - libscotch>=7.0.11,<7.1=int32_*
+  - libhwloc=2.15
+  - libopenblas=0.3.34
+  - libblas=3.11=*openblas
+  - liblapack=3.11=*openblas
+  - liblapacke=3.11=*openblas
+  - arpack=3.9.1
+  # Build 1006 has the aarch64 data-race fix in the threaded solver (see the calculix feedstock).
+  - spooles=2.2.0=*_1006
+  # macOS: the OpenMP runtime clang's -fopenmp needs (Linux uses GCC's libgomp).
+  - llvm-openmp
+  # libz.so to link against (libzlib ships only the versioned library).
+  - zlib
