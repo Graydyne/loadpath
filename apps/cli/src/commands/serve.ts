@@ -22,7 +22,7 @@ import {
 } from "../cli.ts"
 import { hostedSession } from "../study.ts"
 
-export const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}]
+export const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>]
 
 Serve one Loadpath session to the web app and to \`loadpath mcp\`: WebSocket JSON-RPC at
 ws://127.0.0.1:<port>/ and binary blobs over HTTP, on this computer only. Every client must send
@@ -31,7 +31,19 @@ $LOADPATH_HOME), readable only by you, where \`loadpath mcp\` finds it. Relative
 in commands resolve against --workdir. --sweep-limit caps how many runs one study.sweep may
 start. Agents may write files only in --workdir and each --allow folder (they may read any file).
 Unsaved changes are copied to ~/.loadpath/recovery; the app offers to restore them next time.
-Stop with Ctrl-C.`
+--web <url> prints a link that opens the web app at <url> already connected, token included
+(e.g. --web http://127.0.0.1:5173 for \`pnpm dev:web\`). Stop with Ctrl-C.`
+
+/**
+ * The web app's address with this server and its token in the query, as the app reads them.
+ * The one place that builds it, so the token is always the bare token, never the token file.
+ */
+export const webAppLink = (web: URL, serverUrl: string, token: string): string => {
+  const link = new URL(web)
+  link.searchParams.set("server", serverUrl)
+  link.searchParams.set("token", token)
+  return link.toString()
+}
 
 export const serve = async (argv: readonly string[], host: Host): Promise<number> => {
   const args = parse(
@@ -41,6 +53,7 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
       workdir: { type: "string" },
       allow: { type: "string", multiple: true },
       "sweep-limit": { type: "string" },
+      web: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     "serve",
@@ -62,6 +75,16 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
   }
   const sweepLimit = positiveInt(values["sweep-limit"], "--sweep-limit", DEFAULT_SWEEP_LIMIT)
   if (Result.isFailure(sweepLimit)) return report(out, sweepLimit.failure)
+  const web = values.web === undefined ? undefined : URL.parse(values.web)
+  if (web === null || (web !== undefined && !/^https?:$/.test(web.protocol))) {
+    return report(
+      out,
+      usage(
+        `--web must be an http(s) address, got "${values.web}".`,
+        "Example: --web http://127.0.0.1:5173",
+      ),
+    )
+  }
   const workDir = resolve(values.workdir ?? process.cwd())
   const token = newToken()
   const tokenDir = cliTokenDir()
@@ -103,7 +126,11 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
     )
   }
   out.note(
-    `loadpath serve: ${server.url} (study folder ${workDir}). Agents connect with \`loadpath mcp --connect 127.0.0.1:${server.port}\`, which reads the token from ${tokenFile}. The web app connects with ?server=${encodeURIComponent(server.url)}&token=<the token in that file>.`,
+    `loadpath serve: ${server.url} (study folder ${workDir}). Agents connect with \`loadpath mcp --connect 127.0.0.1:${server.port}\`, which reads the token from ${tokenFile}. ${
+      web === undefined
+        ? ` For the web app, start with --web <its address> to get a link that connects.`
+        : ` Open the web app: ${webAppLink(web, server.url, token)}`
+    }`,
   )
   await host.stopped
   // Unsaved changes stay in the recovery folder; the app offers them when it next connects.
