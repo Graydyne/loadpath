@@ -5,7 +5,13 @@
 
 import { formatNumber } from "@loadpath/contracts"
 
-export type ColormapName = "rainbow" | "turbo"
+/** The colour maps a person chooses between for a contour (view.set colormap). */
+export type UserColormap = "rainbow" | "turbo"
+/**
+ * Every colour table a renderer draws with: the person's choice, or the one a plot fixes
+ * (`plotColormap`): "diverging" for principal stress, "twoTone" for the below-target view.
+ */
+export type ColormapName = UserColormap | "diverging" | "twoTone"
 export type Rgb = readonly [number, number, number]
 
 /** Value in [0, 1]. Construct with `unit()`, which clamps. */
@@ -55,8 +61,34 @@ function piecewise(stops: readonly Rgb[], t: Unit): Rgb {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
 }
 
+/**
+ * Compression blue, zero a light neutral, tension red: Moreland's cool-warm map ("Diverging
+ * Color Maps for Scientific Visualization", ISVC 2009), so the sign reads before the size.
+ */
+const DIVERGING: readonly Rgb[] = [
+  [0.23, 0.299, 0.754],
+  [0.552, 0.69, 0.996],
+  [0.866, 0.866, 0.866],
+  [0.957, 0.604, 0.482],
+  [0.706, 0.016, 0.15],
+]
+
+/** The below-target view: a neutral grey where the target is met, the fail red below it. */
+export const TWO_TONE = {
+  meets: [0.62, 0.635, 0.66] as Rgb,
+  below: [0.898, 0.282, 0.302] as Rgb,
+} as const
+
+const SAMPLERS: { readonly [N in ColormapName]: (t: Unit) => Rgb } = {
+  rainbow: (t) => piecewise(RAINBOW, t),
+  turbo,
+  diverging: (t) => piecewise(DIVERGING, t),
+  // The upper half is the danger end, as on every scale (red at 1).
+  twoTone: (t) => (t >= 0.5 ? TWO_TONE.below : TWO_TONE.meets),
+}
+
 export function sampleColormap(name: ColormapName, t: Unit): Rgb {
-  return name === "turbo" ? turbo(t) : piecewise(RAINBOW, t)
+  return SAMPLERS[name](t)
 }
 
 /**
@@ -172,6 +204,39 @@ export function legendFormat(range: LegendRange, ticks = 11): LegendFormat {
     decimals += 1
   return (v) => (Number.isFinite(v) ? withDecimals(v, decimals) : "—")
 }
+
+/** The diagonal of the box around xyz positions: the part size the automatic scale reads. */
+export function boxDiagonal(positions: Float32Array): number {
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < positions.length; i++) {
+    const v = positions[i] ?? 0
+    const c = i % 3
+    lo[c] = Math.min(lo[c] ?? v, v)
+    hi[c] = Math.max(hi[c] ?? v, v)
+  }
+  const d = Math.hypot(...[0, 1, 2].map((c) => (hi[c] ?? 0) - (lo[c] ?? 0)))
+  return Number.isFinite(d) && d > 0 ? d : 1
+}
+
+/** How a deformed shape is drawn: by this factor, chosen automatically or set. */
+export interface Deformation {
+  readonly scale: number
+  readonly auto: boolean
+}
+
+/**
+ * The factor a deformation setting draws with: "auto" is {@link autoDeformationScale}, a number
+ * is itself (1 is the true scale).
+ */
+export const deformationOf = (
+  setting: "auto" | number,
+  maxDisplacement: number,
+  modelDiagonal: number,
+): Deformation =>
+  setting === "auto"
+    ? { scale: autoDeformationScale(maxDisplacement, modelDiagonal), auto: true }
+    : { scale: setting, auto: false }
 
 /**
  * SolidWorks-style automatic deformation scale: the largest displacement is drawn as a

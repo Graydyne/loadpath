@@ -3,12 +3,22 @@ import type {
   GeometryIndex,
   HealedRepair,
   LoadpathError,
+  MeshPreviewSnapshot,
+  MeshSummary,
   ProbeResult,
   RenderResult,
+  MarkupSnapshot,
   ReportFormat,
   ResultSummary,
   PlacedProbe,
-  ResultsRender,
+  PreviousRun,
+  Problem,
+  ToolVersions,
+  EXPORT_PLOTS,
+  PlacedList,
+  PlacedRender,
+  ResultExportFormat,
+  ResultsListed,
   ResultsSnapshot,
   RunStage,
 } from "@loadpath/contracts"
@@ -105,6 +115,8 @@ export interface SolveInput {
   readonly workDir: string
   /** The stage the solve is in and how far into it, 0 to 1 (contracts `progressOf` places it). */
   readonly onProgress: (stage: RunStage, withinStage: number) => void
+  /** The last run kept with the study, which the summary's `run.change` compares with. */
+  readonly previous: PreviousRun | null
 }
 
 /** The results snapshot without its staleness, which the session decides. */
@@ -115,18 +127,47 @@ export interface Solved {
   readonly summary: ResultSummary
   readonly snapshot: PublishedResults
   readonly probe: (command: PlacedProbe) => Result.Result<ProbeResult, LoadpathError>
-  /** A result field drawn from this run's fields (the session draws "setup" itself). */
-  readonly render: (command: ResultsRender) => Result.Result<RenderResult, LoadpathError>
+  /**
+   * A result field drawn from this run's fields (the session draws "setup" itself). With
+   * `compare`, `previous` is the run before it (the session refuses compare without one).
+   */
+  readonly render: (
+    command: PlacedRender,
+    previous?: Solved,
+  ) => Result.Result<RenderResult, LoadpathError>
+  /** A table of this run's values along a path, over faces or on a section (results.list). */
+  readonly list: (command: PlacedList) => Result.Result<ResultsListed, LoadpathError>
+  /** Equal for two runs exactly when their meshes are the same, node for node. */
+  readonly meshKey: string
+  /** The bytes of this run's published blobs: what keeping it costs. */
+  readonly bytes: number
+  /** Drop this run's published blobs (the session no longer keeps it). */
+  readonly release: () => void
+  /** This run's results as a file for people without Loadpath (results.export). */
+  readonly export: (input: {
+    readonly format: ResultExportFormat
+    readonly field: (typeof EXPORT_PLOTS)[number]
+    readonly generatedAt: string
+  }) => Effect.Effect<ExportedFile, LoadpathError>
   /** The report of this run in one format, as its file's bytes, and the pictures in it. */
   readonly report: (input: {
     /** The study file text as it would be saved, for the report's fingerprint. */
     readonly studyFile: string
     readonly generatedAt: string
     readonly format: ReportFormat
+    /** The review notes beside the study, placed as they are now; the open ones are reported. */
+    readonly notes: readonly MarkupSnapshot[]
   }) => Effect.Effect<
     { readonly bytes: Uint8Array; readonly images: readonly string[] },
     LoadpathError
   >
+}
+
+/** A results.export file: its bytes, the frames of an animation, and what it holds in words. */
+export interface ExportedFile {
+  readonly bytes: Uint8Array
+  readonly frames?: number
+  readonly note: string
 }
 
 /** A solved study before its fields are published (a sweep publishes none). */
@@ -136,10 +177,42 @@ export interface Solution {
   readonly publish: (finishedAt: string) => Solved
 }
 
-/** Meshes and solves a ready study. Interrupting the effect stops the solve. */
+/** What mesh.generate meshes: the study as set up on its part (no material needed). */
+export interface MeshInput {
+  readonly study: Study
+  readonly geometry: LoadedGeometry
+  readonly part: Part
+  /** Scratch folder for this mesh. */
+  readonly workDir: string
+  readonly onProgress: (stage: RunStage, withinStage: number) => void
+}
+
+/** A mesh made on its own: what it is, its picture for the app, and its quality plot. */
+export interface MeshPreview {
+  readonly summary: MeshSummary
+  /** Publish its skin and quality as blobs: the snapshot's `mesh.generated`, without staleness. */
+  readonly publish: () => Omit<MeshPreviewSnapshot, "stale">
+  /** results.render of the mesh on its own ("meshQuality", "mesh"). */
+  readonly render: (command: PlacedRender) => Result.Result<RenderResult, LoadpathError>
+}
+
+/**
+ * Meshes and solves a ready study. Interrupting the effect stops the solve. A mesh made by `mesh`
+ * is kept, and a solve of a study that meshes the same reuses it.
+ */
 export class Solver extends Context.Service<
   Solver,
-  { readonly solve: (input: SolveInput) => Effect.Effect<Solution, LoadpathError> }
+  {
+    readonly solve: (input: SolveInput) => Effect.Effect<Solution, LoadpathError>
+    readonly mesh: (input: MeshInput) => Effect.Effect<MeshPreview, LoadpathError>
+    /**
+     * What stops the study's mesh on this machine before it is made (MeshTooLarge: it would not fit
+     * in memory), for study.check; study.run and mesh.generate refuse with the same problems.
+     */
+    readonly meshProblems: (study: Study, geometry: LoadedGeometry) => readonly Problem[]
+    /** The tools on this machine and their versions, for a draft issue; null for one not found. */
+    readonly toolVersions: Effect.Effect<ToolVersions>
+  }
 >()("@loadpath/session-core/Solver") {}
 
 /** Draws the setup (the part with its supports and loads) for results.render "setup". */
@@ -147,7 +220,7 @@ export class Renderer extends Context.Service<
   Renderer,
   {
     readonly setup: (
-      command: ResultsRender,
+      command: PlacedRender,
       study: Study,
       tessellation: PackedTessellation | null,
     ) => Result.Result<RenderResult, LoadpathError>

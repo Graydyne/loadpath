@@ -73,8 +73,34 @@ const SCRIPT: readonly (readonly [CommandJson, Author])[] = [
   [{ cmd: "results.summary" }, claude],
   [{ cmd: "history.undo", steps: 2 }, maya],
   [{ cmd: "history.redo" }, maya],
+  [
+    {
+      cmd: "study.apply",
+      commands: [{ cmd: "support.add", kind: "pinned", target: "hole3" }],
+      propose: true,
+    },
+    claude,
+  ],
+  [{ cmd: "proposal.accept", id: "p-1" }, claude],
+  [{ cmd: "proposal.reject", id: "p-1", reason: "Not a pin." }, maya],
+  [
+    {
+      cmd: "study.apply",
+      commands: [{ cmd: "support.add", kind: "fixed", target: "hole3" }],
+      propose: true,
+    },
+    claude,
+  ],
+  [{ cmd: "proposal.accept", id: "p-2" }, maya],
+  [{ cmd: "proposal.accept", id: "p-2" }, maya],
+  [{ cmd: "markup.add", text: "Edge distance?", on: "hole1" }, claude],
+  // Sent as a client that skips the type would: the session refuses it the same way on both.
+  [{ cmd: "markup.reject", id: "note-1" } as unknown as CommandJson, maya],
+  [{ cmd: "markup.reject", id: "note-1", reason: "Checked by hand." }, maya],
   [{ cmd: "study.save", path: "bracket.loadpath.json" }, maya],
+  [{ cmd: "markup.reply", id: "note-1", text: "Thanks." }, claude],
   [{ cmd: "study.open", path: "bracket.loadpath.json" }, maya],
+  [{ cmd: "markup.list" }, claude],
   [{ cmd: "study.check" }, claude],
 ]
 
@@ -117,6 +143,10 @@ const eventLine = (e: SessionEvent): string => {
       return `selection.set by ${e.author.name}: ${e.faces.length} faces`
     case "report.show":
       return `report.show ${e.format} by ${e.author.name}`
+    case "markups.changed":
+      return `markups.changed ${e.id} by ${e.author.name}: ${e.change}`
+    case "proposal.changed":
+      return `proposal.changed ${e.id} ${e.state}`
   }
 }
 
@@ -134,13 +164,26 @@ const replyText = (cmd: CommandJson["cmd"], r: ExecResult): string => {
     case "geometry.query":
       return JSON.stringify((v["matches"] as { name: string; kind: string }[]).map((m) => m.name))
     case "study.apply":
-      return timeless({ ...v, items: (v["items"] as unknown[]).length })
+    case "proposal.accept":
+      // Snapshot versions count each session's own changes (agents connecting, too).
+      return timeless({
+        ...v,
+        items: (v["items"] as unknown[]).length,
+        ...(v["proposal"] === undefined
+          ? {}
+          : { proposal: { ...(v["proposal"] as object), version: null } }),
+      })
+    case "proposal.reject":
+      return timeless({ ...v, version: null })
     case "study.run":
     case "results.summary":
       return "solved"
     case "study.save":
     case "study.open":
       return timeless({ ...v, path: null, bytes: null, rematch: null })
+    case "markup.list":
+      // The notes file is beside the study, whose folder differs between the two sessions.
+      return timeless({ ...v, file: v["file"] === null ? null : "beside the study" })
     default:
       return timeless(v)
   }
@@ -200,6 +243,7 @@ const shape = (s: StudySnapshot) => ({
   canUndo: s.canUndo,
   canRedo: s.canRedo,
   agents: s.agents,
+  proposal: s.proposal === null ? null : [s.proposal.id, s.proposal.status],
   results: s.results === null ? null : { stale: s.results.stale, hasSkin: s.results.skin !== null },
 })
 

@@ -1,6 +1,6 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AnalysisSettingsSchema } from "./analysis"
-import { CommandSchema } from "./commands"
+import { CommandSchema, PROPOSAL_STATES, ProposalIdSchema } from "./commands"
 import {
   BoxSchema,
   EdgeInfoSchema,
@@ -8,8 +8,13 @@ import {
   FeatureSchema,
   ITEM_KINDS,
   ItemIdSchema,
+  UpAxisSchema,
+  Vec3Schema,
 } from "./geometry"
 import { ImportReportSchema } from "./import-report"
+import { IntentLineSchema } from "./intent-lines"
+import { MarkupSnapshotSchema } from "./markups"
+import { MeshSummarySchema } from "./mesh-preview"
 import { ProgressSchema } from "./progress"
 import {
   AgentsStateSchema,
@@ -17,6 +22,7 @@ import {
   ProblemSchema,
   JOB_KINDS,
   ResultSummarySchema,
+  RunComparisonSchema,
 } from "./results"
 
 /*
@@ -60,6 +66,8 @@ export const GeometrySnapshotSchema = Schema.Union([
     faces: Schema.Array(FaceInfoSchema),
     edges: Schema.Array(EdgeInfoSchema),
     features: Schema.Array(FeatureSchema),
+    /** Which model axis the view treats as up (study.set up); the geometry keeps its own axes. */
+    up: UpAxisSchema,
     /** What import found wrong with the file and what it repaired (geometry.heal can fix some). */
     importReport: Schema.optionalKey(ImportReportSchema),
     /** Null only if the tessellation is not cached (e.g. geometry restored by undo after eviction). */
@@ -67,6 +75,21 @@ export const GeometrySnapshotSchema = Schema.Union([
   }),
 ]).annotate({ identifier: "GeometrySnapshot" })
 export type GeometrySnapshot = typeof GeometrySnapshotSchema.Type
+
+/**
+ * What a re-import left unsettled about a target, for the tree and the confirm panel: what it was
+ * on in words, and the faces it could be on now (the best guess first; none when it is lost).
+ * Null when the target is settled.
+ */
+export const TargetReviewSchema = Schema.NullOr(
+  Schema.Struct({
+    was: Schema.String,
+    candidates: Schema.Array(
+      Schema.Struct({ faces: Schema.Array(Schema.String), score: Schema.Finite }),
+    ),
+  }),
+).annotate({ identifier: "TargetReview" })
+export type TargetReview = typeof TargetReviewSchema.Type
 
 export const ItemSnapshotSchema = Schema.Struct({
   id: ItemIdSchema,
@@ -83,8 +106,15 @@ export const ItemSnapshotSchema = Schema.Struct({
   faces: Schema.Array(Schema.String),
   /** Null for gravity (no target). */
   status: Schema.NullOr(TargetStatusSchema),
+  review: TargetReviewSchema,
   /** The command that created the item, as JSON. */
   command: CommandJsonSchema,
+  /**
+   * The unit vector a load with a direction acts along now, with a reference ("normal to",
+   * "along") resolved on the current geometry. Absent for pressure, supports, mesh controls and a
+   * reference that does not resolve.
+   */
+  direction: Schema.optionalKey(Vec3Schema),
 }).annotate({ identifier: "ItemSnapshot" })
 export type ItemSnapshot = typeof ItemSnapshotSchema.Type
 
@@ -97,8 +127,62 @@ export const HistorySnapshotSchema = Schema.Struct({
   /** `change` with its author, for display: "Claude (agent): Added fixed support on …". */
   sentence: Schema.String,
   cmd: CommandJsonSchema,
+  /** The person who accepted it, when an agent proposed it. */
+  approvedBy: Schema.optionalKey(AuthorSchema),
 }).annotate({ identifier: "HistorySnapshot" })
 export type HistorySnapshot = typeof HistorySnapshotSchema.Type
+
+/** Which proposal study.apply with propose made, and the snapshot version that first shows it. */
+export const ProposalRefSchema = Schema.Struct({
+  id: ProposalIdSchema,
+  version: Schema.Finite,
+}).annotate({ identifier: "ProposalRef" })
+export type ProposalRef = typeof ProposalRefSchema.Type
+
+/**
+ * Where a proposal is. Only a pending one can be answered; the others say how it ended until the
+ * next proposal replaces it.
+ */
+export const ProposalStatusSchema = Schema.Union([
+  Schema.Struct({ state: Schema.Literal("pending") }),
+  Schema.Struct({ state: Schema.Literal("accepted"), by: AuthorSchema }),
+  Schema.Struct({
+    state: Schema.Literal("rejected"),
+    by: AuthorSchema,
+    /** The person's reason, for the agent; null when they gave none. */
+    reason: Schema.NullOr(Schema.String),
+  }),
+  /** The setup changed before the person answered, so it was dropped unapplied. */
+  Schema.Struct({ state: Schema.Literal("stale") }),
+]).annotate({ identifier: "ProposalStatus" })
+export type ProposalStatus = typeof ProposalStatusSchema.Type
+
+// Every state the proposal.changed event names has a case here.
+PROPOSAL_STATES satisfies readonly ProposalStatus["state"][]
+
+/** The session's latest proposal: what it would change, and where it is. */
+export const ProposalSnapshotSchema = Schema.Struct({
+  id: ProposalIdSchema,
+  /** The agent that proposed it. */
+  by: AuthorSchema,
+  at: Schema.String,
+  /** The snapshot version that first showed it. */
+  version: Schema.Finite,
+  /** The study revision it was made against: it can be accepted only while the study is that one. */
+  revision: Schema.Finite,
+  /** The setup commands, as the agent sent them: accepting applies exactly these. */
+  commands: Schema.Array(CommandJsonSchema),
+  /** What each command would do, in words, in order. */
+  changes: Schema.Array(Schema.String),
+  /** The supports, loads and refinements it adds or changes, as they would be: drawn as ghosts. */
+  items: Schema.Array(ItemSnapshotSchema),
+  /** The setup in words as it would be (study.check's intent of the proposed study). */
+  intent: Schema.Array(IntentLineSchema),
+  /** study.check of the proposed study. */
+  problems: Schema.Array(ProblemSchema),
+  status: ProposalStatusSchema,
+}).annotate({ identifier: "ProposalSnapshot" })
+export type ProposalSnapshot = typeof ProposalSnapshotSchema.Type
 
 export const RunSnapshotSchema = Schema.Union([
   Schema.Struct({ state: Schema.Literal("idle") }),
@@ -125,6 +209,60 @@ export const FieldRefSchema = Schema.Struct({
   unit: Schema.String,
 }).annotate({ identifier: "FieldRef" })
 export type FieldRef = typeof FieldRefSchema.Type
+
+/** Blob ids of the solved volume: every node, the C3D10 elements and nodal fields. */
+export const VolumeRefSchema = Schema.Struct({
+  /** float32, 3 per node (mm, undeformed). */
+  positions: Schema.String,
+  /** uint32, 10 per element: 4 corners, then the mid-edge nodes 12 23 31 14 24 34. */
+  elements: Schema.String,
+  nodes: Schema.Finite,
+  elementCount: Schema.Finite,
+  /** float32 per node (MPa). */
+  vonMises: Schema.String,
+  /** float32 per node (MPa): the largest von Mises of the node's elements, not averaged. */
+  vonMisesElement: Schema.String,
+  /** float32 per node: the error indicator, a ratio. */
+  error: Schema.String,
+  /** float32, 3 per node (mm). */
+  displacement: Schema.String,
+  /** float32 per node (mm). */
+  displacementMagnitude: Schema.String,
+  /** float32 per node; null when the material has no yield strength. */
+  safetyFactor: Schema.NullOr(Schema.String),
+  /** float32, 3 per node (MPa): P1, P2, P3; null in runs saved before it was published. */
+  principal: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** uint8 per node: 1 where the stress is trusted. */
+  trusted: Schema.String,
+}).annotate({ identifier: "VolumeRef" })
+export type VolumeRef = typeof VolumeRefSchema.Type
+
+/**
+ * The mesh of the setup on its own (mesh.generate), drawn before any results: its outer skin and
+ * each skin vertex's element quality (the worst element there), for "Show mesh" and the mesh
+ * quality plot.
+ */
+export const MeshPreviewSnapshotSchema = Schema.Struct({
+  summary: MeshSummarySchema,
+  /**
+   * True once the setup changed in a way that meshes differently (mesh settings, refinements,
+   * the part): the picture is of an older mesh, and a run will mesh again.
+   */
+  stale: Schema.Boolean,
+  skin: Schema.Struct({
+    /** float32, 3 per vertex (mm). */
+    positions: Schema.String,
+    /** uint32, 3 per triangle. */
+    indices: Schema.String,
+    /** uint32, 1 per triangle: gmsh face tag. */
+    faceIds: Schema.String,
+    vertices: Schema.Finite,
+    triangles: Schema.Finite,
+  }),
+  /** float32 per skin vertex: the lowest quality (SICN) of the elements meeting there. */
+  quality: FieldRefSchema,
+}).annotate({ identifier: "MeshPreviewSnapshot" })
+export type MeshPreviewSnapshot = typeof MeshPreviewSnapshotSchema.Type
 
 export const ResultsSnapshotSchema = Schema.Struct({
   /**
@@ -156,6 +294,10 @@ export const ResultsSnapshotSchema = Schema.Struct({
   fields: Schema.NullOr(
     Schema.Struct({
       vonMises: FieldRefSchema,
+      /** Element (unaveraged) von Mises, MPa: the largest of the elements' own stresses there. */
+      vonMisesElement: FieldRefSchema,
+      /** The error indicator, a ratio: where the mesh is too coarse for the stress. */
+      error: FieldRefSchema,
       /** Vector ux uy uz (mm). */
       displacement: FieldRefSchema,
       displacementMagnitude: FieldRefSchema,
@@ -167,8 +309,33 @@ export const ResultsSnapshotSchema = Schema.Struct({
       trusted: FieldRefSchema,
     }),
   ),
+  /**
+   * The solved volume mesh, for section views: every node and the C3D10 elements, with nodal
+   * fields. A client loads it only to draw a section. Absent or null when there is none (a
+   * refused run, the in-browser demo).
+   */
+  volume: Schema.optionalKey(Schema.NullOr(VolumeRefSchema)),
 }).annotate({ identifier: "ResultsSnapshot" })
 export type ResultsSnapshot = typeof ResultsSnapshotSchema.Type
+
+/**
+ * The previous run as the snapshot shows it: its own blobs (null when they were dropped to save
+ * memory) and how the last run compares with it.
+ */
+const PreviousResultsStruct = Schema.Struct({
+  finishedAt: Schema.String,
+  summary: ResultSummarySchema,
+  skin: ResultsSnapshotSchema.fields.skin,
+  fields: ResultsSnapshotSchema.fields.fields,
+  comparison: RunComparisonSchema,
+})
+// Interfaces, so the study snapshot's inferred type stays short enough to emit.
+export interface PreviousResultsSnapshot extends Readonly<typeof PreviousResultsStruct.Type> {}
+interface PreviousResultsSnapshotJson extends Readonly<typeof PreviousResultsStruct.Encoded> {}
+export const PreviousResultsSnapshotSchema: Schema.Codec<
+  PreviousResultsSnapshot,
+  PreviousResultsSnapshotJson
+> = PreviousResultsStruct.annotate({ identifier: "PreviousResultsSnapshot" })
 
 /** A named set as the snapshot shows it. */
 export const SelectionSnapshotSchema = Schema.Struct({
@@ -176,6 +343,7 @@ export const SelectionSnapshotSchema = Schema.Struct({
   /** Who last named this set. */
   createdBy: AuthorSchema,
   status: TargetStatusSchema,
+  review: TargetReviewSchema,
   members: Schema.Array(
     Schema.Struct({ label: Schema.String, faces: Schema.Array(Schema.String) }),
   ),
@@ -189,7 +357,7 @@ export type SelectionSnapshot = typeof SelectionSnapshotSchema.Type
 export const SessionIdSchema = Schema.NonEmptyString.pipe(Schema.brand("SessionId"))
 export type SessionId = typeof SessionIdSchema.Type
 
-export const StudySnapshotSchema = Schema.Struct({
+const StudySnapshotStruct = Schema.Struct({
   /** The session this snapshot is of. */
   session: SessionIdSchema,
   /**
@@ -230,10 +398,12 @@ export const StudySnapshotSchema = Schema.Struct({
   ),
   items: Schema.Array(ItemSnapshotSchema),
   mesh: Schema.Struct({
-    /** "auto" | "coarse" | "medium" | "fine" | "2 mm" */
+    /** "auto" | "coarse" | "fine" | "2 mm" */
     size: Schema.String,
     /** Global element size of the last run, mm; null before a run. */
     lastGlobalSize: Schema.NullOr(Schema.Finite),
+    /** The mesh mesh.generate made (or the last run meshed first); null before one. */
+    generated: Schema.NullOr(MeshPreviewSnapshotSchema),
   }),
   /** The analysis type, its settings and its own pass/fail criteria. */
   analysis: AnalysisSettingsSchema,
@@ -243,6 +413,12 @@ export const StudySnapshotSchema = Schema.Struct({
   canRedo: Schema.Boolean,
   run: RunSnapshotSchema,
   results: Schema.NullOr(ResultsSnapshotSchema),
+  /**
+   * The run before the last one, kept so the two can be compared (results.compare): its blobs,
+   * and how it compares. Absent or null when there is none (first run, or it was dropped to save
+   * memory, which `comparison` then still describes when only the fields were dropped).
+   */
+  previousResults: Schema.optionalKey(Schema.NullOr(PreviousResultsSnapshotSchema)),
   /** Largest study.sweep the session accepts. */
   sweepLimit: Schema.Finite,
   /**
@@ -262,7 +438,19 @@ export const StudySnapshotSchema = Schema.Struct({
   }),
   /** Whether agents are paused, and the agents on live connections. */
   agents: AgentsStateSchema,
+  /** Review notes beside the study (never part of it), open first, each placed on the part now. */
+  markups: Schema.Array(MarkupSnapshotSchema),
+  /** The latest setup change an agent proposed, waiting for the person or how it ended. */
+  proposal: Schema.NullOr(ProposalSnapshotSchema),
 }).annotate({ identifier: "StudySnapshot" })
+
+/**
+ * The snapshot's schema under a name of its own: an interface is referred to by name wherever it
+ * is used (rpc.ts, client types), where the struct's inferred type would be spelled out in full
+ * and outgrow what the compiler will write.
+ */
+export interface StudySnapshotCodec extends Schema.Struct<typeof StudySnapshotStruct.fields> {}
+export const StudySnapshotSchema: StudySnapshotCodec = StudySnapshotStruct
 export type StudySnapshot = typeof StudySnapshotSchema.Type
 
 /** Whether the study has changes its file does not hold: close and quit ask to save them. */

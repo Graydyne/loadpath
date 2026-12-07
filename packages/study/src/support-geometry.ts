@@ -71,7 +71,13 @@ export interface BearingGeometry {
 
 /** The codes a misfit fails with, in support.add and as a check Problem alike. */
 export type ShapeError = LoadpathErrorOf<
-  "SlidingNeedsPlane" | "TargetNotCylindrical" | "BearingAlongAxis" | "BearingFacesMissLoad"
+  | "SlidingNeedsPlane"
+  | "TargetNotCylindrical"
+  | "BearingAlongAxis"
+  | "BearingFacesMissLoad"
+  // A load's direction taken from faces that give none (direction.ts).
+  | "DirectionNotPlanar"
+  | "DirectionNoAxis"
 >
 
 const asPlane = (face: FaceInfo): PlaneFace | null => {

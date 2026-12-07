@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { buildReport, DISCLAIMER, ReportInputError } from "../src"
 import { CLAUDE, CODEX, input, MAYA, snapshot, summary, TINY_PNG } from "./fixture"
+import { REVIEW_NOTES } from "./states"
 
 const text = (html: string) =>
   html
@@ -57,6 +58,34 @@ describe("buildReport", () => {
     expect(html).toContain(snapshot.file?.studyFileSha256 ?? "?")
     expect(html).toContain(snapshot.geometry?.sha256 ?? "?")
     expect(html).toContain("Loadpath 0.1.0")
+  })
+
+  it("names the tools behind the numbers", () => {
+    expect(text(html)).toContain(
+      "Toolchain Loadpath 0.0.0 · CalculiX 2.24 · linear solver PaStiX · Gmsh 4.15.2 · OpenCASCADE 8.0.2 · element type C3D10 · mesh size 2 mm",
+    )
+  })
+
+  it("says with the verdict what changed since the last run on another toolchain", () => {
+    const changed = buildReport(
+      input({
+        summary: {
+          ...summary,
+          run: {
+            ...summary.run,
+            change: {
+              previous: { ...summary.run.toolchain, linearSolver: "spooles" },
+              trustedPeak: 190,
+              sameSetup: true,
+            },
+          },
+        },
+      }),
+    )
+    const verdict = text(changed.slice(0, changed.indexOf('id="results"')))
+    expect(verdict).toContain(
+      "Since the last run the toolchain changed (linear solver SPOOLES → PaStiX); the trusted peak moved from 190 MPa to",
+    )
   })
 
   it("lists each result next to its limit and leaves the judgment to the headline", () => {
@@ -140,5 +169,24 @@ describe("buildReport", () => {
     )
     expect(buildReport(input())).toBe(html)
     expect(buildReport(input({ images: { vonMises: TINY_PNG } }))).not.toBe(html)
+  })
+})
+
+describe("review notes", () => {
+  it("lists the open notes, each placed in words, and leaves resolved ones out", () => {
+    const page = text(buildReport(input({ notes: REVIEW_NOTES })))
+    expect(page).toContain("Review notes")
+    expect(page).toContain(
+      "The hole near the middle of the base, moved from the right hole in the base",
+    )
+    expect(page).toContain("Claude: 2.1 diameters: enough for a static load.")
+    expect(page).toContain("The slot in the wall, no longer on the part")
+    expect(page).toContain("on results that are out of date")
+    expect(page).not.toContain("Resolved already")
+    expect(page).not.toMatch(/\bf\d+\b/)
+  })
+
+  it("has no section when no note is open", () => {
+    expect(text(buildReport(input()))).not.toContain("Review notes")
   })
 })

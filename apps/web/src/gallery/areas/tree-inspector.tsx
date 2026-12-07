@@ -12,13 +12,16 @@ import { Dock, Inspector } from "../../components/inspector/Inspector"
 import { FixturePanel } from "../../components/inspector/FixturePanel"
 import { LoadPanel } from "../../components/inspector/LoadPanel"
 import { MaterialPanel } from "../../components/inspector/MaterialPanel"
+import { NotesPanel, type SendMarkup } from "../../components/inspector/NotesPanel"
 import { StudyTree } from "../../components/tree/StudyTree"
-import { geometryNames } from "../../lib/study-view"
+import { NEW_PATCH, type PatchEdit } from "../../lib/patch"
+import { faceInfoMap, geometryNames } from "../../lib/study-view"
 import type { Token } from "../../lib/selection"
 import type { StudySnapshot } from "../../protocol"
 import type { Run } from "../../state/run"
 import { refresh, useSession } from "../../state/session-store"
 import { useUi, type Editor } from "../../state/ui-store"
+import { DECIDED_NOTES, NOTES, snapshotFixture } from "../fixtures"
 import { mockStudy, Seeded } from "../seed"
 import type { GalleryEntry } from "../types"
 
@@ -263,10 +266,53 @@ const lose =
       fix: "Re-target it, or remove it.",
       items: [item.id],
     }
+    const review = { was: "the upper hole in the wall", candidates: [] }
     return {
       ...s,
-      items: s.items.map((i) => (i.id === item.id ? { ...i, status: "lost", faces: [] } : i)),
+      items: s.items.map((i) =>
+        i.id === item.id ? { ...i, status: "lost", review, faces: [] } : i,
+      ),
       problems: [...s.problems, lost],
+    }
+  }
+
+/**
+ * Mark one item waiting for confirmation after a re-import, its best match first and one other
+ * hole as the alternative, with the check's problem and its selection.confirm, as the server does.
+ */
+const waitFor =
+  (idPrefix: string) =>
+  (s: StudySnapshot): StudySnapshot => {
+    const item = s.items.find((i) => i.id.startsWith(idPrefix))
+    const holes =
+      s.geometry.status === "loaded" ? s.geometry.features.filter((f) => f.kind === "hole") : []
+    const [face, ...rest] = item?.faces ?? []
+    if (!item || face === undefined) return s
+    const other = holes.find((h) => !h.faces.some((f) => item.faces.includes(f)))
+    const candidates = [
+      { faces: [...item.faces], score: 0.42 },
+      ...(other ? [{ faces: [...other.faces], score: 0.38 }] : []),
+    ]
+    const waiting: Problem = {
+      code: "SelectorUnresolved",
+      severity: "error",
+      message: `${item.label} was on the right hole in the base; after the part changed its best match is not certain, so it waits for confirmation.`,
+      fix: "Confirm the best match with selection.confirm.",
+      items: [item.id],
+      command: { cmd: "selection.confirm", target: { item: item.id }, faces: [face, ...rest] },
+    }
+    return {
+      ...s,
+      items: s.items.map((i) =>
+        i.id === item.id
+          ? {
+              ...i,
+              status: "needs-confirmation",
+              review: { was: "the right hole in the base", candidates },
+            }
+          : i,
+      ),
+      problems: [...s.problems, waiting],
     }
   }
 
@@ -327,6 +373,24 @@ const treeEntries: GalleryEntry[] = [
               staleReason: STALE_CHANGED,
             },
           }
+        },
+      }),
+  ),
+  tree(
+    {
+      id: "rematch",
+      component: "StudyTree",
+      state: "after a re-import: one fixture matched, one load waiting for confirmation, one lost",
+    },
+    () =>
+      study({
+        commands: [
+          ...SETUP,
+          { cmd: "load.add", kind: "pressure", target: "face.top", value: "0.2 MPa" },
+        ],
+        patch: (s) => {
+          const [, pressure] = s.items.filter((i) => i.kind === "load")
+          return pressure ? lose(pressure.id)(waitFor("load-1")(s)) : waitFor("load-1")(s)
         },
       }),
   ),
@@ -407,7 +471,40 @@ const treeEntries: GalleryEntry[] = [
 ]
 
 const setup = () => study({ commands: SETUP })
+
+/** A force on the top face with its direction taken from the part. */
+const DIRECTED = (by: "normal" | "along", on: string, reverse = false): CommandJson => ({
+  cmd: "load.add",
+  kind: "force",
+  target: "face.top",
+  value: "200 N",
+  direction: by === "normal" ? { normal: on, reverse } : { along: on, reverse },
+})
+
+/** Open the newest load's panel, as a double-click on its row does. */
+const editLast = () => {
+  const id = snap().items.findLast((i) => i.kind === "load")?.id
+  if (id) useUi.getState().openEditor({ kind: "load", target: { edit: id } })
+}
+
+/** Press one of the load panel's direction choices by its words. */
+const chooseDirection = (words: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("[aria-label=Direction] button")]
+    .find((b) => b.textContent?.trim() === words)
+    ?.click()
 const itemOf = (type: string) => snap().items.find((i) => i.type === type)?.id
+
+/** The open panel set to a patch centred on a named face's centroid. */
+const patchOn =
+  (name: string, patch: Partial<PatchEdit> = {}) =>
+  () => {
+    const [token] = nameTokens(name)
+    const face = token?.kind === "name" ? token.faces[0] : undefined
+    const centroid = face === undefined ? undefined : faceInfoMap(snap()).get(face)?.centroid
+    if (token === undefined || centroid === undefined) throw new Error(`gallery: no face "${name}"`)
+    useUi.getState().setPick([token])
+    useUi.getState().setPatch({ ...NEW_PATCH, center: centroid, picking: false, ...patch })
+  }
 
 /**
  * Several panels in one frame, each in a dock the height of the right column: OK and Cancel sit
@@ -491,6 +588,64 @@ const pmEntries: GalleryEntry[] = [
   ),
 
   pm(
+    {
+      id: "fixture-patch-picking",
+      component: "PatchFields",
+      state: "Patch… pressed: waiting for a click on the face",
+    },
+    setup,
+    { kind: "fixture", target: { new: "fixed" } },
+    { act: () => useUi.getState().setPatch(NEW_PATCH) },
+  ),
+  pm(
+    { id: "fixture-patch-disc", component: "PatchFields", state: "a disc patch on a flat face" },
+    setup,
+    { kind: "fixture", target: { new: "fixed" } },
+    { act: patchOn("face.bottom") },
+  ),
+  pm(
+    {
+      id: "load-patch-rectangle",
+      component: "LoadPanel",
+      state: "pressure on a rectangle patch",
+    },
+    setup,
+    { kind: "load", target: { new: "pressure" } },
+    { act: patchOn("face.bottom", { shape: "rectangle" }) },
+  ),
+  pm(
+    { id: "fixture-patch-edit", component: "FixturePanel", state: "editing a fixture on a patch" },
+    () =>
+      study({
+        commands: [
+          IMPORT,
+          MATERIAL,
+          {
+            cmd: "support.add",
+            kind: "fixed",
+            target: { patch: { on: "face.bottom", center: [30, 10, 0], radius: "4 mm" } },
+          },
+        ],
+      }),
+    { kind: "fixture", target: { new: "fixed" } },
+    {
+      act: () => {
+        const id = itemOf("fixed")
+        if (id) useUi.getState().openEditor({ kind: "fixture", target: { edit: id } })
+      },
+    },
+  ),
+  pm(
+    {
+      id: "fixture-patch-curved",
+      component: "PatchFields",
+      state: "a patch on a hole: says it needs a flat face",
+    },
+    setup,
+    { kind: "fixture", target: { new: "fixed" } },
+    { act: patchOn("hole1") },
+  ),
+  pm(
     { id: "fixture-edit", component: "FixturePanel", state: "editing an existing fixture" },
     setup,
     { kind: "fixture", target: { new: "fixed" } },
@@ -553,6 +708,60 @@ const pmEntries: GalleryEntry[] = [
       act: () => {
         const id = itemOf("force")
         if (id) useUi.getState().openEditor({ kind: "load", target: { edit: id } })
+      },
+    },
+  ),
+  pm(
+    {
+      id: "load-direction-picking",
+      component: "LoadPanel",
+      state: "direction: Normal chosen, waiting for a click on the part",
+    },
+    setup,
+    { kind: "load", target: { new: "force" } },
+    {
+      pick: () => nameTokens("face.top"),
+      act: async () => {
+        chooseDirection("Normal")
+        await frames(1)
+      },
+    },
+  ),
+  pm(
+    {
+      id: "load-direction-normal",
+      component: "LoadPanel",
+      state: "editing a force normal to a face, into the part",
+    },
+    () => study({ commands: [...SETUP, DIRECTED("normal", "face.top")] }),
+    { kind: "load", target: { new: "force" } },
+    { act: () => editLast() },
+  ),
+  pm(
+    {
+      id: "load-direction-along",
+      component: "LoadPanel",
+      state: "editing a force along a hole's axis, reversed",
+    },
+    () => study({ commands: [...SETUP, DIRECTED("along", "hole3", true)] }),
+    { kind: "load", target: { new: "force" } },
+    { act: () => editLast() },
+  ),
+  pm(
+    {
+      id: "load-direction-refused",
+      component: "LoadPanel",
+      state: "normal to a curved face: says why and keeps OK off",
+    },
+    setup,
+    { kind: "load", target: { new: "force" } },
+    {
+      pick: () => nameTokens("face.top"),
+      act: async () => {
+        chooseDirection("Normal")
+        await frames(1)
+        useUi.getState().setReference({ by: "normal", tokens: nameTokens("hole3"), picking: false })
+        await frames(1)
       },
     },
   ),
@@ -767,6 +976,22 @@ const guideEntries: GalleryEntry[] = [
         ],
       }),
   ),
+  guide(
+    {
+      id: "under-constrained-turn",
+      component: "SetupGuide",
+      state: "one pinned hole leaves the part free to turn",
+    },
+    () =>
+      study({
+        commands: [
+          IMPORT,
+          MATERIAL,
+          { cmd: "support.add", kind: "pinned", target: "hole1" },
+          FORCE,
+        ],
+      }),
+  ),
   guide({ id: "free-body", component: "SetupGuide", state: "a body with no support" }, () =>
     study({
       commands: SETUP,
@@ -783,6 +1008,202 @@ const guideEntries: GalleryEntry[] = [
     { id: "selector-unresolved", component: "SetupGuide", state: "a load lost its faces" },
     () => study({ commands: SETUP, patch: lose("load") }),
   ),
+  guide(
+    {
+      id: "confirm",
+      component: "ConfirmStep",
+      state: "confirm panel: a load waits after a re-import, best match and one other hole",
+    },
+    () => study({ commands: SETUP, patch: waitFor("load") }),
+  ),
 ]
 
-export const entries: readonly GalleryEntry[] = [...treeEntries, ...pmEntries, ...guideEntries]
+// ---------------------------------------------------------------------------------------------
+// An agent's proposal, waiting and after the answer
+
+/** The setup Claude proposes in every proposal entry: a fixture and a load on the bracket. */
+const PROPOSE: CommandJson = { cmd: "study.apply", commands: [FIXED, FORCE], propose: true }
+
+function proposalEntry(
+  { id, component, state }: Meta,
+  after: (id: string) => readonly (readonly [Author, CommandJson])[],
+  ui: { rejecting?: boolean } = {},
+): GalleryEntry {
+  return {
+    id: `proposal-${id}`,
+    area: "tree-inspector",
+    component,
+    state,
+    width: 360,
+    render: () => (
+      <Seeded
+        setup={async () => {
+          await study({ commands: [IMPORT, MATERIAL], by: [[CLAUDE, PROPOSE], ...after("p-1")] })
+          if (ui.rejecting) useUi.setState({ rejecting: "p-1" })
+        }}
+      >
+        <DockStage>
+          <Inspector panel="proposal" />
+        </DockStage>
+      </Seeded>
+    ),
+  }
+}
+
+const proposalEntries: readonly GalleryEntry[] = [
+  proposalEntry(
+    { id: "pending", component: "ProposalPanel", state: "pending: Accept and Reject" },
+    () => [],
+  ),
+  proposalEntry(
+    {
+      id: "pending-reason",
+      component: "ProposalPanel",
+      state: "pending, asking why it is rejected",
+    },
+    () => [],
+    { rejecting: true },
+  ),
+  proposalEntry(
+    {
+      id: "rejected",
+      component: "ProposalPanel",
+      state: "rejected, with the reason Claude was told",
+    },
+    (p) => [
+      [YOU, { cmd: "proposal.reject", id: p, reason: "It is welded at the base, not bolted." }],
+    ],
+  ),
+  proposalEntry(
+    { id: "rejected-no-reason", component: "ProposalPanel", state: "rejected without a reason" },
+    (p) => [[YOU, { cmd: "proposal.reject", id: p }]],
+  ),
+  proposalEntry(
+    {
+      id: "stale",
+      component: "ProposalPanel",
+      state: "stale: the setup changed before the answer",
+    },
+    () => [[YOU, { cmd: "mesh.set", size: "3 mm" }]],
+  ),
+]
+
+// ---------------------------------------------------------------------------------------------
+// Review notes in the dock: one entry per place a note can be in and per decision, from fixtures
+// worded as the session words them, and one live session where a note is being added.
+
+type NoteJson =
+  (typeof NOTES)[keyof typeof NOTES] | (typeof DECIDED_NOTES)[keyof typeof DECIDED_NOTES]
+
+const sendNothing: SendMarkup = () => Promise.resolve({ ok: true, value: null, events: [] })
+
+function notes(
+  { id, component, state }: Meta,
+  markups: readonly NoteJson[],
+  act?: () => Promise<void> | void,
+): GalleryEntry {
+  return {
+    id: `notes-${id}`,
+    area: "tree-inspector",
+    component,
+    state,
+    width: 360,
+    render: () => (
+      <Seeded
+        setup={() => {
+          useUi.setState({ selection: [] })
+        }}
+      >
+        <DockStage>
+          <Dock panel="notes">
+            <NotesPanel snap={snapshotFixture({ markups })} send={sendNothing} />
+          </Dock>
+        </DockStage>
+        {act ? <Then act={act} /> : null}
+      </Seeded>
+    ),
+  }
+}
+
+const press = (name: string) => () => {
+  const button = [...document.querySelectorAll("button")].find((b) => b.textContent === name)
+  if (!button) throw new Error(`gallery: no ${name} button`)
+  button.click()
+}
+
+const notesEntries: GalleryEntry[] = [
+  notes({ id: "empty", component: "NotesPanel", state: "empty: no notes yet" }, []),
+  notes({ id: "anchored", component: "NotesPanel", state: "anchored: on a hole" }, [
+    NOTES.anchored,
+  ]),
+  notes({ id: "moved", component: "NotesPanel", state: "moved: its hole moved on re-import" }, [
+    NOTES.moved,
+  ]),
+  notes(
+    { id: "waiting", component: "NotesPanel", state: "waiting: the part changed, a best guess" },
+    [NOTES.waiting],
+  ),
+  notes({ id: "gone", component: "NotesPanel", state: "gone: its fixture was removed" }, [
+    NOTES.gone,
+  ]),
+  notes({ id: "stale", component: "NotesPanel", state: "stale: on results now out of date" }, [
+    NOTES.stale,
+  ]),
+  notes({ id: "open", component: "NotesPanel", state: "open: replied to, on current results" }, [
+    DECIDED_NOTES.replied,
+    NOTES.resultAnchored,
+  ]),
+  notes({ id: "resolved", component: "NotesPanel", state: "resolved" }, [DECIDED_NOTES.resolved]),
+  notes({ id: "rejected", component: "NotesPanel", state: "rejected, with its reason" }, [
+    DECIDED_NOTES.rejected,
+  ]),
+  notes(
+    { id: "rejecting", component: "NotesPanel", state: "open, rejecting: a reason is needed" },
+    [NOTES.anchored],
+    press("Reject"),
+  ),
+  notes(
+    { id: "replying", component: "NotesPanel", state: "open, replying" },
+    [NOTES.anchored],
+    press("Reply"),
+  ),
+  {
+    id: "notes-adding",
+    area: "tree-inspector",
+    component: "NotesPanel",
+    state: "open, adding a note on the selected hole (live session)",
+    width: 360,
+    render: () => (
+      <Seeded
+        setup={async () => {
+          await study({
+            commands: SETUP,
+            by: [
+              [
+                CLAUDE,
+                { cmd: "markup.add", text: "Bolt preload is not modelled here.", on: "hole2" },
+              ],
+              [YOU, { cmd: "markup.add", text: "Is 500 N the worst case?", on: "load-1" }],
+            ],
+          })
+          const g = snap().geometry
+          const hole =
+            g.status === "loaded" ? g.features.find((f) => f.name === "hole1") : undefined
+          useUi.setState({ selection: hole ? [...hole.faces] : [] })
+        }}
+      >
+        <DockStage>
+          <Inspector panel="notes" />
+        </DockStage>
+      </Seeded>
+    ),
+  },
+]
+
+export const entries: readonly GalleryEntry[] = [
+  ...treeEntries,
+  ...pmEntries,
+  ...guideEntries,
+  ...proposalEntries,
+  ...notesEntries,
+]

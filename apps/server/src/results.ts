@@ -7,6 +7,7 @@ import {
   RENDER_VIEWS,
   type RenderResult,
   type PlacedProbe,
+  type PlacedRender,
   type ResultsRender,
   type ResultsSnapshot,
   type Selector,
@@ -16,8 +17,12 @@ import {
   loadpathError,
 } from "@loadpath/contracts"
 import {
+  type LoadItem,
+  type LoadedGeometry,
   type Study,
+  checkStudy,
   itemsOf,
+  loadDirection,
   loadedGeometry,
   resolveSelector,
   studyTitle,
@@ -42,13 +47,29 @@ import {
 } from "./pipeline/fields.ts"
 import type { Analysis, Solution } from "./pipeline/run.ts"
 import { nodeAt, regionAt } from "./pipeline/regions.ts"
-import { hiddenFrom, type PlotModel, plotModel, summaryExtremes } from "@loadpath/viewport"
+import {
+  boxDiagonal,
+  deformationOf,
+  hiddenFrom,
+  type PlotModel,
+  plotModel,
+  type ResultFieldKey,
+  summaryExtremes,
+} from "@loadpath/viewport"
 import {
   type RenderOptions,
   renderImage,
   type ViewName,
   viewBasis,
 } from "@loadpath/viewport/headless"
+import {
+  type SectionField,
+  type VolumeFields,
+  renderSection,
+  volumeArrays,
+  volumeOf,
+  volumeRef,
+} from "./volume.ts"
 
 /** A finished run: the study it solved, its analysis, and the skin published as blobs. */
 export interface RunResults {
@@ -57,7 +78,32 @@ export interface RunResults {
   readonly analysis: Analysis
   readonly finishedAt: string
   readonly skin: SkinFields | null
+  /** The solved volume, for section views and results.list; null when refused. */
+  readonly volume: VolumeFields | null
   readonly snapshot: Omit<ResultsSnapshot, "stale" | "staleReason">
+  /** The blob group this run's fields are published in, its own, so an earlier run's survive. */
+  readonly group: string
+  /** Bytes of the published fields: what keeping this run costs. */
+  readonly bytes: number
+  /** Equal for two runs exactly when their volume meshes are the same, node for node. */
+  readonly meshKey: string
+}
+
+/** Each run publishes into a group of its own: "results-1", "results-2", ... */
+let published = 0
+
+/**
+ * A key of a mesh: its node coordinates and element connectivity, hashed exactly (FNV-1a over
+ * the bytes), with the counts in front so a collision would also need the same sizes.
+ */
+export const meshKeyOf = (nodes: Float64Array, elements: Uint32Array): string => {
+  let h = 0x811c9dc5
+  const mix = (words: Uint32Array) => {
+    for (let i = 0; i < words.length; i++) h = Math.imul(h ^ (words[i] ?? 0), 0x01000193)
+  }
+  mix(new Uint32Array(nodes.buffer, nodes.byteOffset, nodes.byteLength / 4))
+  mix(elements)
+  return `${nodes.length / 3}:${elements.length}:${(h >>> 0).toString(16)}`
 }
 
 export interface SkinFields {
@@ -67,6 +113,8 @@ export interface SkinFields {
   readonly displacementMagnitude: Float32Array
   readonly principal: Float32Array
   readonly safetyFactor: Float32Array | null
+  readonly vonMisesElement: Float32Array
+  readonly error: Float32Array
   readonly trusted: Uint8Array
 }
 
@@ -82,14 +130,19 @@ export const publishResults = (
 ): RunResults => {
   const study = analysis.ready.study
   const solution = analysis.solution
+  published += 1
+  const group = `results-${published}`
   if (solution === null) {
-    blobs.clear("results")
     return {
       study,
       analysis,
       finishedAt,
+      group,
+      bytes: 0,
+      meshKey: "",
       skin: null,
-      snapshot: { finishedAt, summary: analysis.summary, skin: null, fields: null },
+      volume: null,
+      snapshot: { finishedAt, summary: analysis.summary, skin: null, fields: null, volume: null },
     }
   }
   const { result } = solution.solved
@@ -98,6 +151,7 @@ export const publishResults = (
   skin.nodes.forEach((n, i) => {
     trusted[i] = solution.trusted[n] ?? 0
   })
+  const volume = volumeOf(solution)
   const fields: SkinFields = {
     skin,
     vonMises: onSkin(skin, result.vonMises),
@@ -105,6 +159,8 @@ export const publishResults = (
     displacementMagnitude: onSkin(skin, solution.displacementMagnitude),
     principal: onSkin(skin, result.principal, 3),
     safetyFactor: solution.safetyFactor === null ? null : onSkin(skin, solution.safetyFactor),
+    vonMisesElement: onSkin(skin, solution.vonMisesElement),
+    error: onSkin(skin, solution.error),
     trusted,
   }
   const arrays: Record<string, { array: TypedArray; itemSize: number }> = {
@@ -118,15 +174,22 @@ export const publishResults = (
     ...(fields.safetyFactor === null
       ? {}
       : { safetyFactor: { array: fields.safetyFactor, itemSize: 1 } }),
+    vonMisesElement: { array: fields.vonMisesElement, itemSize: 1 },
+    error: { array: fields.error, itemSize: 1 },
     trusted: { array: trusted, itemSize: 1 },
+    ...volumeArrays(volume),
   }
-  const ids: Readonly<Record<string, string>> = blobs.publish("results", arrays)
+  const ids: Readonly<Record<string, string>> = blobs.publish(group, arrays)
   const id = (key: string): string => ids[key] ?? ""
   return {
     study,
     analysis,
     finishedAt,
+    group,
+    bytes: Object.values(arrays).reduce((n, a) => n + a.array.byteLength, 0),
+    meshKey: meshKeyOf(solution.solved.mesh.nodes, solution.solved.mesh.elements),
     skin: fields,
+    volume,
     snapshot: {
       finishedAt,
       summary: analysis.summary,
@@ -172,8 +235,16 @@ export const publishResults = (
                 range: spanRange(extremes.safetyFactor),
                 unit: "",
               },
+        vonMisesElement: {
+          blob: id("vonMisesElement"),
+          itemSize: 1,
+          range: spanRange(extremes.vonMisesElement),
+          unit: "MPa",
+        },
+        error: { blob: id("error"), itemSize: 1, range: spanRange(extremes.error), unit: "" },
         trusted: { blob: id("trusted"), itemSize: 1, range: [0, 1], unit: "" },
       },
+      volume: volumeRef(volume, id),
     },
   }
 }
@@ -181,7 +252,7 @@ export const publishResults = (
 // ---------------------------------------------------------------------------------------------
 // results.probe
 
-const noSolution = (): LoadpathError =>
+export const noSolution = (): LoadpathError =>
   loadpathError(
     "NoResults",
     "The last run was refused, so there are no result fields to probe or draw.",
@@ -234,7 +305,7 @@ const untrustedReason = (results: RunResults, at: Vec3): string => {
 }
 
 /** The node of the containing element nearest the point: its trust is the point's. */
-const nearestNodeOf = (
+export const nearestNodeOf = (
   mesh: VolumeMesh,
   location: ReturnType<typeof locatePoint>,
   at: Vec3,
@@ -259,7 +330,7 @@ const withTrust = <A extends object>(
     : { ...value, trusted: false, untrustedReason: untrustedReason(results, at) }
 
 /** Safety factor from a stress value (not interpolated: yield / σ is not linear in σ). */
-const safetyFactorAt = (results: RunResults, vonMises: number): number | null => {
+export const safetyFactorAt = (results: RunResults, vonMises: number): number | null => {
   const strength = results.analysis.summary.limits.yield
   return strength === null
     ? null
@@ -318,6 +389,7 @@ const pointProbe = (results: RunResults, solution: Solution, at: Vec3): PointPro
       displacementMagnitude: sample(solution.displacementMagnitude)[0] ?? 0,
       principal: vec(sample(result.principal, 3)),
       safetyFactor: safetyFactorAt(results, vonMises),
+      error: sample(solution.error)[0] ?? 0,
       units: UNITS,
     },
     solution.trusted[nearestNodeOf(mesh, location, at)] === 1,
@@ -350,6 +422,7 @@ const regionProbe = (
   const disp = nodeStats(mesh, solution.displacementMagnitude, nodes)
   const sf =
     solution.safetyFactor === null ? null : nodeStats(mesh, solution.safetyFactor, stressNodes)
+  const error = nodeStats(mesh, solution.error, stressNodes)
   return Result.succeed(
     withTrust(
       {
@@ -359,6 +432,7 @@ const regionProbe = (
         displacementMagnitude: { min: disp.min, max: disp.max, mean: disp.mean, maxAt: disp.maxAt },
         safetyFactor:
           sf === null ? null : { min: sf.min, max: sf.max, mean: sf.mean, minAt: sf.minAt },
+        error: { min: error.min, max: error.max, mean: error.mean, maxAt: error.maxAt },
         excludedNodes: nodes.length - trustedNodes.length,
         note: "Mean is the plain average over the face nodes (not area-weighted).",
         units: UNITS,
@@ -375,6 +449,12 @@ const regionProbe = (
 
 type Glyph = NonNullable<RenderOptions["glyphs"]>[number]
 
+/** Which way a load acts on the part now; null when its direction gives none. */
+const resolvedDirection = (l: LoadItem, geometry: LoadedGeometry): Vec3 | null => {
+  const d = loadDirection(l, geometry)
+  return d === null || Result.isFailure(d) ? null : d.success.direction.vector
+}
+
 /** Fixtures and loads as glyphs on their target faces; the renderer places them where visible. */
 const glyphsFor = (study: Study): Glyph[] => {
   const geometry = loadedGeometry(study)
@@ -388,14 +468,15 @@ const glyphsFor = (study: Study): Glyph[] => {
     if (l.suppressed || l.target === null) continue
     const ids = targetFaces(l.target)
     const c = l.command
-    const dir: Vec3 =
+    const dir: Vec3 | null =
       c.kind === "pressure"
         ? (() => {
             const face = geometry.faces.get(ids[0] ?? ("" as FaceId))
             const n: Vec3 = face?.kind === "plane" ? face.normal : [0, 0, 1]
             return c.value.value >= 0 ? [-n[0], -n[1], -n[2]] : n
           })()
-        : c.direction.vector
+        : resolvedDirection(l, geometry)
+    if (dir === null) continue
     glyphs.push({ kind: "load", faces: ids.map(faceTag), dir })
   }
   return glyphs
@@ -412,7 +493,7 @@ const setupFaces = (study: Study): number[] => [
 
 /** The camera of a render: the view asked for, or with frame "weakest" one that sees that spot. */
 const framing = (
-  command: ResultsRender,
+  command: PlacedRender,
   study: Study,
   results: RunResults | null,
 ): Result.Result<{ view: ViewName; focus?: Vec3 }, LoadpathError> => {
@@ -444,7 +525,7 @@ const framing = (
 }
 
 export const renderInput = (
-  command: ResultsRender,
+  command: PlacedRender,
   study: Study,
   tessellation: PackedTessellation | null,
   results: RunResults | null,
@@ -456,22 +537,33 @@ export const renderInput = (
       height: command.height ?? 600,
       title: studyTitle(study),
       background: command.theme ?? "dark",
+      // The part stands as the study shows it in the app.
+      up: study.geometry.status === "none" ? "+Z" : study.geometry.source.up,
     }),
   )
 
 /** What every render shares: camera, size, title and theme. */
 type RenderBase = Pick<
   RenderOptions,
-  "view" | "focus" | "width" | "height" | "title" | "background"
+  "view" | "focus" | "width" | "height" | "title" | "background" | "up"
 >
 
 const renderWith = (
-  command: ResultsRender,
+  command: PlacedRender,
   study: Study,
   tessellation: PackedTessellation | null,
   results: RunResults | null,
   base: RenderBase,
 ): Result.Result<RenderOptions, LoadpathError> => {
+  // The mesh on its own is drawn from the mesh mesh.generate kept (mesh-view.ts), never a run.
+  if (command.field === "meshQuality")
+    return Result.fail(
+      loadpathError(
+        "NoResults",
+        "Mesh quality is drawn from the mesh made on its own.",
+        `Mesh the part first: ${commandText({ cmd: "mesh.generate" })}.`,
+      ),
+    )
   if (command.field === "setup") {
     if (tessellation === null) {
       return Result.fail(
@@ -491,6 +583,9 @@ const renderWith = (
       },
       highlightFaces: setupFaces(study),
       glyphs: glyphsFor(study),
+      motions: checkStudy(study).flatMap((p) =>
+        p.code === "UnderConstrained" ? (p.motions ?? []) : [],
+      ),
       plot: null,
     })
   }
@@ -505,42 +600,84 @@ const renderWith = (
   }
   if (results.study !== study) return Result.fail(staleError())
   const skin = results.skin
-  if (skin === null) return Result.fail(noSolution())
+  const solution = results.analysis.solution
+  if (skin === null || solution === null) return Result.fail(noSolution())
   const surface = {
     positions: skin.skin.positions,
     indices: skin.skin.indices,
     faceIds: skin.skin.faceIds,
   }
-  const scale = command.deformed !== undefined && command.deformed > 0 ? command.deformed : null
+  const summary = results.analysis.summary
+  // "auto" reads the part's size from its CAD tessellation, as the app's automatic scale does.
+  const deformation =
+    command.deformed === "auto"
+      ? deformationOf(
+          "auto",
+          summary.peaks.displacement.value ?? 0,
+          boxDiagonal(tessellation?.positions ?? skin.skin.positions),
+        )
+      : command.deformed !== undefined && command.deformed > 0
+        ? deformationOf(command.deformed, 0, 1)
+        : null
+  const scale = deformation?.scale ?? null
   const displaced = scale === null ? {} : { displacement: skin.displacement }
+  const volume = results.volume
+  const clip = command.clip
+  /** The section the command asks for, cut from the volume, with the drawn field on it. */
+  const sectioned = (field: SectionField) =>
+    clip === undefined || volume === null
+      ? {}
+      : { section: renderSection(clip, skin.skin.positions, volume, field, scale !== null) }
   if (command.field === "mesh")
     return Result.succeed({
       ...base,
       ...displaced,
       ...(scale === null ? {} : { deformScale: scale }),
+      ...sectioned({ kind: "none" }),
       surface,
       plot: null,
     })
-  const summary = results.analysis.summary
   const common = {
     positions: skin.skin.positions,
     // The yield the run was solved with, not the study's material now.
     yieldStrength: summary.limits.yield,
     targetSafetyFactor: summary.peaks.safetyFactor.target,
-    extremes: summaryExtremes(command.field, summary.peaks),
-    deformation: scale === null ? null : { scale, trueScale: scale === 1 },
+    extremes: summaryExtremes(drawnField(command.field, command), summary.peaks),
+    deformation,
+    undeformed: command.undeformed === true,
+    range: command.range ?? "auto",
+    isolate: command.isolate === "singular",
+    belowTarget: summary.peaks.safetyFactor.belowTarget,
   }
   // Stress-derived fields carry the trusted mask: excluded singular regions are drawn hatched,
   // kept out of the legend and the Max/Min callouts, and labelled (principle 1).
   const singular = {
     trusted: skin.trusted,
-    singularities: summary.singularities.map((s) => s.at),
+    singularities: summary.singularities.map((s) => ({ at: s.at, stress: s.stress })),
   }
-  const plotted = (plot: PlotModel) => Result.succeed({ ...base, ...displaced, surface, plot })
+  const plotted = (plot: PlotModel, field: SectionField) =>
+    Result.succeed({ ...base, ...displaced, ...sectioned(field), surface, plot })
   switch (command.field) {
     case "vonMises":
+      // Element values: each element's own stress at the node, the largest; no averaging.
+      if (command.stress === "element")
+        return plotted(
+          plotModel({
+            ...common,
+            ...singular,
+            field: "vonMisesElement",
+            values: skin.vonMisesElement,
+          }),
+          volume === null ? { kind: "none" } : { kind: "stress", values: volume.vonMisesElement },
+        )
       return plotted(
         plotModel({ ...common, ...singular, field: "vonMises", values: skin.vonMises }),
+        volume === null ? { kind: "none" } : { kind: "stress", values: volume.vonMises },
+      )
+    case "error":
+      return plotted(
+        plotModel({ ...common, ...singular, field: "error", values: skin.error }),
+        volume === null ? { kind: "none" } : { kind: "stress", values: volume.error },
       )
     case "displacement":
       return plotted(
@@ -550,6 +687,9 @@ const renderWith = (
           values: skin.displacementMagnitude,
           trusted: null,
         }),
+        volume === null
+          ? { kind: "none" }
+          : { kind: "plain", values: volume.displacementMagnitude },
       )
     case "safetyFactor":
       if (skin.safetyFactor === null) {
@@ -562,10 +702,49 @@ const renderWith = (
         )
       }
       return plotted(
-        plotModel({ ...common, ...singular, field: "safetyFactor", values: skin.safetyFactor }),
+        plotModel({
+          ...common,
+          ...singular,
+          field: command.fos === "belowTarget" ? "belowTarget" : "safetyFactor",
+          values: skin.safetyFactor,
+        }),
+        volume === null || volume.safetyFactor === null
+          ? { kind: "none" }
+          : { kind: "stress", values: volume.safetyFactor },
       )
+    case "principalMax":
+    case "principalMin": {
+      // P1 is the first of the three sorted principal stresses at each node, P3 the last.
+      const k = command.field === "principalMax" ? 0 : 2
+      return plotted(
+        plotModel({
+          ...common,
+          ...singular,
+          field: command.field,
+          values: component(skin.principal, k),
+        }),
+        volume === null
+          ? { kind: "none" }
+          : { kind: "stress", values: component(volume.principal, k) },
+      )
+    }
   }
 }
+
+/** Component `k` of a field with three values per node. */
+const component = (xyz: Float32Array, k: number): Float32Array =>
+  Float32Array.from({ length: xyz.length / 3 }, (_, i) => xyz[i * 3 + k] ?? 0)
+
+/** The plot a render draws: von Mises as element values, a safety factor split at the target. */
+const drawnField = (
+  field: Exclude<PlacedRender["field"], "mesh" | "setup">,
+  options: Pick<PlacedRender, "stress" | "fos">,
+): ResultFieldKey =>
+  field === "vonMises" && options.stress === "element"
+    ? "vonMisesElement"
+    : field === "safetyFactor" && options.fos === "belowTarget"
+      ? "belowTarget"
+      : field
 
 /** Render to PNG with every text drawn on it. Bad input is a bug here, reported as RenderFailed. */
 export const render = (options: RenderOptions, field: ResultsRender["field"]) => {

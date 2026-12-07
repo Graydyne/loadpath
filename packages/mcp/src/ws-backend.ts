@@ -23,16 +23,21 @@ import type { BridgedBackend } from "./backend.ts"
  * with how to start it.
  */
 
+export interface FoundToken {
+  readonly token: string
+  /** Where it came from ("--token", a file, a socket), for the error when the server refuses it. */
+  readonly source: string
+}
+
 export interface WsBackendOptions {
   /** ws://127.0.0.1:7878/ */
   readonly url: string
   /**
    * The server's token, looked up at every connection attempt: the app makes a new one each
-   * launch, and this MCP server outlives app restarts. Null when none is known.
+   * launch (and on Reconnect Agents), and this MCP server outlives both. When there is none, the
+   * error to answer with, saying what is listening and how to fix it.
    */
-  readonly token: () => Promise<string | null>
-  /** Where the token comes from, for the error when there is none or it is refused. */
-  readonly tokenSource: string
+  readonly token: () => Promise<Result.Result<FoundToken, LoadpathError>>
   /** How long a connection attempt may take. Default 2000 ms. */
   readonly connectTimeoutMs?: number
 }
@@ -41,14 +46,14 @@ const appNotRunning = (url: string, reason: string): LoadpathError =>
   loadpathError(
     "AppNotRunning",
     `No Loadpath app is answering at ${url} (${reason}).`,
-    "Start it (`loadpath serve`, or open the Loadpath desktop app and turn on Let AI agents connect), then call the tool again. Or restart this MCP server with `loadpath mcp --headless` to work without the app.",
+    "Start it (open the Loadpath desktop app, or run `loadpath serve`), then call the tool again. Or restart this MCP server with `loadpath mcp --headless` to work without the app.",
   )
 
-const connectionLost = (url: string): LoadpathError =>
+const connectionLost = (url: string, reason: string): LoadpathError =>
   loadpathError(
     "AppDisconnected",
-    `The Loadpath app at ${url} closed the connection before answering; the command may or may not have run.`,
-    "Call study_snapshot to see the current study before sending a change again.",
+    `The Loadpath app at ${url} closed the connection before answering${reason === "" ? "" : ` (${reason})`}; the command may or may not have run.`,
+    "Call study_snapshot to see the current study before sending a change again; the next call connects again.",
   )
 
 const versionMismatch = (method: string, issue: string): LoadpathError =>
@@ -74,12 +79,9 @@ export const wsUrl = (hostPort: string): string => {
 const open = async (
   options: WsBackendOptions,
 ): Promise<Result.Result<WebSocket, LoadpathError>> => {
-  const token = await options.token()
-  if (token === null) {
-    return Result.fail(
-      appNotRunning(options.url, `no token for it in ${options.tokenSource}; is the app running?`),
-    )
-  }
+  const found = await options.token()
+  if (Result.isFailure(found)) return Result.fail(found.failure)
+  const { token, source } = found.success
   return new Promise((resolve) => {
     const socket = new WebSocket(options.url, {
       headers: { Authorization: `Bearer ${token}` },
@@ -98,7 +100,7 @@ const open = async (
     socket.once("unexpected-response", (_req, res) =>
       fail(
         res.statusCode === 401
-          ? `it refused the token from ${options.tokenSource}; the app may have restarted since`
+          ? `it refused the token from ${source}; the app may have restarted since`
           : `HTTP ${res.statusCode ?? "error"}`,
       ),
     )
@@ -146,9 +148,11 @@ export const wsBackend = (options: WsBackendOptions): WsBackend => {
         const ws = opened.success
         socket = ws
         ws.on("message", onMessage)
-        ws.on("close", () => {
+        // The app says why when it closes on purpose (Reconnect Agents: 1012 and a reason).
+        ws.on("close", (_code, reason) => {
           socket = null
-          for (const waiter of pending.values()) waiter(Result.fail(connectionLost(options.url)))
+          const lost = connectionLost(options.url, String(reason))
+          for (const waiter of pending.values()) waiter(Result.fail(lost))
           pending.clear()
         })
         ws.on("error", () => ws.terminate())

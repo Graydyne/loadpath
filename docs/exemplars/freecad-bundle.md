@@ -30,6 +30,55 @@ Our pipeline is `packaging/` (TypeScript, run with Node 24; `pnpm --filter @load
 | CI                  | One matrix job per OS (win, mac arm64, mac x64, linux x64, linux arm64), Miniforge, upload to a release | `.github/workflows/installers.yml`: same matrix minus linux arm64, micromamba, lock cache, verify before and after packaging               | Sketch, untested              |
 | Proof               | None in the scripts                                                                                     | `packaging/src/verify.ts`: clean-env runs and the l-bracket solve; `afterPack` hash check before signing                                   | Ours                          |
 
+## Solver per platform
+
+Each installer ships one CalculiX, and today every installer ships conda-forge's: SPOOLES, then
+iterative scaling. The PaStiX build is faster, but installers may not ship it until CalculiX's
+author confirms "or later". `ccx_2.24.c` says "Free Software Foundation(version 2);", and 1142 of
+CalculiX's 1176 source files say "version 2" with no "or any later version". Read that way,
+CalculiX is GPL-2.0-only, and statically linking LGPL-3.0 PaStiX into it and distributing the
+result is a combination the FSF lists as incompatible. conda-forge's metadata says
+GPL-2.0-or-later; the bundle credits CalculiX as GPL-2.0-only and says so.
+
+`packaging/src/solvers.ts` holds this table. `PASTIX_LICENCE` there is `blocked` with that
+reason. While it is, `build.ts`, `verify.ts` and electron-builder's `afterPack` refuse a PaStiX
+ccx, and setting it to `cleared` is the one-line change that puts PaStiX back on the platforms
+it builds on. `packages/solver-calculix/test/bundled-solvers.test.ts` checks the built bundle
+against the table, and a test fails when this copy disagrees.
+
+| Platform  | Installer               | CalculiX build       | Linear solvers (fastest first) | Why not PaStiX                                                                                          |
+| --------- | ----------------------- | -------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| osx-arm64 | macOS arm64 DMG         | conda-forge calculix | SPOOLES, iterative scaling     | PaStiX build blocked: CalculiX GPL-2.0-only vs PaStiX LGPL-3.0, awaiting upstream clarification         |
+| osx-64    | macOS x64 DMG           | conda-forge calculix | SPOOLES, iterative scaling     | PaStiX build blocked: CalculiX GPL-2.0-only vs PaStiX LGPL-3.0, awaiting upstream clarification         |
+| linux-64  | Linux x64 AppImage, deb | conda-forge calculix | SPOOLES, iterative scaling     | PaStiX build blocked: CalculiX GPL-2.0-only vs PaStiX LGPL-3.0, awaiting upstream clarification         |
+| win-64    | Windows x64 NSIS, zip   | conda-forge calculix | SPOOLES, iterative scaling     | conda-forge has no libpastix for win-64, and scripts/build-ccx-pastix.sh builds on macOS and Linux only |
+
+conda-forge's calculix links SPOOLES 2.2 statically. `packaging/src/licenses.ts` reads the exact
+SPOOLES build from the package's rendered recipe and credits it (public domain, netlib's
+statement) next to CalculiX in every bundle, Windows included; a recipe that does not name it
+fails the build.
+
+**Building from source keeps PaStiX.** Compiling on your own machine is not distribution, so
+`scripts/setup-tools.sh --with-pastix` still builds `.tools/ccx-pastix`, and the app, CLI and
+benchmarks pick PaStiX from it with no setting; its memory guard still falls back to SPOOLES,
+then iterative scaling, when the PaStiX estimate (`estimatePastixBytes`) does not fit.
+
+The PaStiX build is `scripts/build-ccx-pastix.sh`: CalculiX 2.24 and PaStiX 6.4.0 from their
+release tarballs (sha256-pinned), with Loadpath's patches (CalculiX LDL^T, PaStiX GMRES stall),
+compiled and linked against conda-forge libraries installed from
+`packaging/env/locks/ccx-pastix-<platform>.txt` with compilers from
+`ccx-pastix-build-<platform>.txt` (both solved by `lock.ts`, URL and md5 per package). The prefix
+it builds keeps a record in `share/loadpath-ccx/`: the platform, the sha256 of the locks, the
+script and every patch in `scripts/patches`, the static libraries linked into ccx and their
+licence texts. `packaging/src/ccx-build.ts` refuses a stale record or one built for another
+platform, and gives every static library its own licence entry (CalculiX GPL-2.0-only, PaStiX
+LGPL-3.0-or-later with the GPL-3.0 text it supplements, SPM CeCILL-2.0, SPOOLES public domain); a
+static library with no entry fails the build. The shared libraries (Scotch CeCILL-C, hwloc,
+OpenBLAS, ARPACK BSD-3-Clause, LLVM OpenMP Apache-2.0 with LLVM exception, libgfortran GPL-3.0
+with the GCC runtime exception, zlib) are traced through the closure to their conda packages like
+every other file. The build, bundling and verification of it were proven on macOS arm64 and Linux
+x64 (below) before it was blocked.
+
 ## Environment per platform
 
 FreeCAD creates the environment straight from package names on each CI run (`mamba create --copy
@@ -80,18 +129,18 @@ refuses to start without it. A gmsh built without MED would remove about 50 MB.
 
 ### Sizes (osx-arm64)
 
-| Stage                                                   | Size     |
-| ------------------------------------------------------- | -------- |
-| Dev `.tools/env` (unpinned spec)                        | 2.1 GB   |
-| Locked env as installed                                 | 501.8 MB |
-| Locked env, FreeCAD-Bundle's trim                       | 360.6 MB |
-| Closure + Python rules                                  | 238.2 MB |
-| + one OpenBLAS instead of three                         | 211.6 MB |
-| + stripped symbols (shipped)                            | 197.6 MB |
-| + precompiled bytecode (`--pyc`, not shipped)           | +15 MB   |
-| With the PaStiX ccx (`--ccx .tools/ccx-pastix/bin/ccx`) | 200.5 MB |
-| Loadpath.app (Electron 263 MB + tools + web + asar)     | 494 MB   |
-| DMG (ULFO)                                              | 197 MB   |
+| Stage                                                              | Size     |
+| ------------------------------------------------------------------ | -------- |
+| Dev `.tools/env` (unpinned spec)                                   | 2.1 GB   |
+| Locked env as installed                                            | 501.8 MB |
+| Locked env, FreeCAD-Bundle's trim                                  | 360.6 MB |
+| Closure + Python rules                                             | 238.2 MB |
+| + one OpenBLAS instead of three                                    | 211.6 MB |
+| + stripped symbols (shipped)                                       | 197.6 MB |
+| + precompiled bytecode (`--pyc`, not shipped)                      | +15 MB   |
+| With the PaStiX ccx (not shipped; same-day SPOOLES build 201.2 MB) | 204.0 MB |
+| Loadpath.app (Electron 263 MB + tools + web + asar)                | 494 MB   |
+| DMG (ULFO)                                                         | 197 MB   |
 
 Bytecode: precompiled `.pyc` saves about 0.3 to 1.3 s per Python start on a loaded machine but
 costs 15 MB. The mesher sets `PYTHONDONTWRITEBYTECODE`, so without it Python never writes into
@@ -165,8 +214,15 @@ fonts and can run any `usr/bin` tool by name, then `appimagetool --comp zstd` wi
 We let electron-builder make the AppImage (and a deb); the tools go to `resources/tools` with
 `$ORIGIN` rpaths, so no `AppRun` changes are needed. The linux-64 closure resolves fully (844
 files, 325 MB before stripping, `liblapack`/`libblas`/`libcblas` collapsed into
-`libopenblasp-r0.3.34.so`) and asks the system only for glibc. The bundle has not run on Linux.
-Still to decide: zstd compression and zsync updates.
+`libopenblasp-r0.3.34.so`) and asks the system only for glibc (every library Ubuntu 22.04's libc6
+installs, `libmvec` included: the PaStiX ccx's gfortran code calls it).
+
+Before the licence block, the tools bundle with the PaStiX ccx ran in an Ubuntu 22.04 x64 container (emulated on an
+arm64 Mac): `verify.ts` passes (1355 files, 74 licence components), the probe finds PaStiX,
+SPOOLES and iterative scaling, `ccx -v` runs with an empty environment, and the cantilever case
+solves with PaStiX to the macOS result (mean tip uz -0.190577 mm). It is 255.4 MB, 93.1 MB
+gzipped, against 251.1 MB and 90.9 MB with conda's SPOOLES ccx. The AppImage and deb have not
+been built or run. Still to decide: zstd compression and zsync updates.
 
 ## Windows (untested)
 
@@ -211,17 +267,19 @@ is a sketch: none of it has run on GitHub.
 - The full verification suite (`pnpm bench --convergence`, M16) with only the bundled tools:
   16 of 16 cases pass (2 pending on analysis types we lack), 4 of 4 CalculiX cross-checks, 12 of
   12 CalculiX test decks.
-- The PaStiX ccx from `.tools/ccx-pastix` bundles through `--ccx`, passes the same checks, and
-  `scripts/ccx-solver-probe.sh` finds PASTIX, SPOOLES and ITERATIVE SCALING in the bundled copy.
+- Before the licence block, the PaStiX ccx from `.tools/ccx-pastix` bundled, passed the same
+  checks, and `scripts/ccx-solver-probe.sh` found PASTIX, SPOOLES and ITERATIVE SCALING in the
+  bundled copy. `build.ts` now refuses it (`PASTIX_LICENCE` in `solvers.ts`).
 
 ## Using it
 
 ```sh
-node packaging/src/lock.ts                 # re-solve the locks after editing environment.yml
+node packaging/src/lock.ts                 # re-solve the locks after editing a spec in packaging/env
+scripts/setup-tools.sh --with-pastix       # macOS and Linux: the faster PaStiX ccx, for this machine only
 node packaging/src/build.ts                # stage packaging/build/<os>-<arch>/tools for this machine
-node packaging/src/build.ts --ccx .tools/ccx-pastix/bin/ccx   # bundle the PaStiX ccx instead
+node packaging/src/build.ts --ccx <prefix>/bin/ccx   # bundle another conda-layout ccx
 node packaging/src/verify.ts --solve       # clean-env runs + l-bracket solve
-cd apps/desktop && pnpm build && pnpm exec electron-builder --mac dmg --arm64
+pnpm --filter @loadpath/desktop dist   # web, main, notices, then this machine's installer
 ```
 
 `tools/manifest.json` records the platform, the tools' paths and versions, the lock file and its
@@ -230,8 +288,10 @@ and sha256 of every file.
 
 ## Follow-ups
 
-- Decide the PRD open question: these installers bundle the tools; the PaStiX ccx is one flag.
-  Building it on CI per platform is not done (`scripts/build-ccx-pastix.sh` is macOS only today).
+- Ask CalculiX's author (Guido Dhondt) whether CalculiX is GPL-2.0 "or later"; if so, set
+  `PASTIX_LICENCE` to `cleared` and rebuild the installers with `scripts/build-ccx-pastix.sh`.
+- Windows has no PaStiX build (see "Solver per platform"): building PaStiX and CalculiX with
+  MinGW from conda-forge's m2w64 tool chain would be the step after that.
 - Run the workflow once per OS; expect to extend `LINUX_SYSTEM_LIBS` and `WINDOWS_SYSTEM_DLLS`
   in `packaging/src/closure.ts`, which fail the build loudly when a library is unaccounted for.
 - Ask conda-forge (or build) a gmsh without MED to drop HDF5, curl and ICU (about 50 MB).

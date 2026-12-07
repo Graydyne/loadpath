@@ -150,7 +150,8 @@ describe("plugin and annotation policy", () => {
 describe("tools/list carries the recorded annotations", () => {
   let h: Harness
   beforeAll(async () => {
-    h = await connect()
+    // Bridged to the app: every tool is listed.
+    h = await connect({ app: true })
   })
   afterAll(() => h.close())
 

@@ -1,11 +1,19 @@
-import { type EdgeId, type FaceId, type Vec3, cross, dot, sub } from "@loadpath/contracts"
+import {
+  type EdgeId,
+  type FaceId,
+  type Vec3,
+  cross,
+  dot,
+  insidePatch,
+  sub,
+} from "@loadpath/contracts"
 import {
   type Refinement,
   type VolumeMesh,
   refinementCells,
   refinementEdgeCells,
 } from "@loadpath/mesher-gmsh"
-import type { LoadedGeometry } from "@loadpath/study"
+import type { LoadedGeometry, PlacedPatch } from "@loadpath/study"
 import type { MeshPlan } from "./request.ts"
 import { distanceToNodes, facesNear, nodeAt, sharedNodes } from "./regions.ts"
 
@@ -90,6 +98,11 @@ export type SpotCause =
 export interface BoundaryFaces {
   readonly supported: ReadonlySet<FaceId>
   readonly loaded: ReadonlySet<FaceId>
+  /** Supports and loads on patches: their boundary is the patch's outline. */
+  readonly patches: readonly {
+    readonly kind: "support" | "load"
+    readonly placed: PlacedPatch
+  }[]
 }
 
 /** A place where stress can be unbounded, with the mesh nodes that lie on it. */
@@ -116,6 +129,29 @@ const boundaryAnchors = (
     return nodes.length === 0 ? [] : [{ cause, key: causeKey(cause), nodes }]
   })
 
+/** Nodes of a patch's face on its outline: where a support or load on the patch ends. */
+const patchAnchors = (
+  mesh: VolumeMesh,
+  geometry: LoadedGeometry,
+  patches: BoundaryFaces["patches"],
+): FeatureAnchor[] =>
+  patches.flatMap(({ kind, placed }, i) => {
+    const tolerance = 1e-5 * geometry.diagonal
+    const { center, shape, frame } = placed
+    const nodes = (mesh.faceNodeSets[placed.host.id] ?? []).filter((n) => {
+      const p = nodeAt(mesh, n)
+      return (
+        insidePatch(p, center, shape, frame, tolerance) &&
+        !insidePatch(p, center, shape, frame, -tolerance)
+      )
+    })
+    const cause: SpotCause = {
+      kind: kind === "support" ? "supportBoundary" : "loadBoundary",
+      face: placed.host.id,
+    }
+    return nodes.length === 0 ? [] : [{ cause, key: `${causeKey(cause)}:patch${i}`, nodes }]
+  })
+
 /** Sharp concave edges and support/load boundaries, located on one mesh. */
 export const featureAnchors = (
   mesh: VolumeMesh,
@@ -131,6 +167,7 @@ export const featureAnchors = (
   }),
   ...boundaryAnchors(mesh, geometry, boundary.supported, "supportBoundary"),
   ...boundaryAnchors(mesh, geometry, boundary.loaded, "loadBoundary"),
+  ...patchAnchors(mesh, geometry, boundary.patches),
 ]
 
 const anchorAt = (
@@ -210,7 +247,8 @@ export const RESOLVE_NODE_FACTOR = 2
 
 /** The mesh plan for the check: the original plan plus half-size refinement around each spot. */
 export const refinedPlan = (plan: MeshPlan, spots: readonly HotSpot[]): MeshPlan => ({
-  globalSize: plan.globalSize,
+  // The same size and patches: the re-solve must apply every support and load as the first did.
+  ...plan,
   refinements: [
     ...plan.refinements,
     ...spots

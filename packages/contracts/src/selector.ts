@@ -1,7 +1,18 @@
 import { Result, Schema, SchemaGetter } from "effect"
 import { loadpathError } from "./errors"
-import { DirectionSchema, FaceIdSchema, Vec3Schema } from "./geometry"
-import { rangeSchema } from "./quantities"
+import {
+  FaceIdSchema,
+  FixedDirectionSchema,
+  type UnitVec3,
+  type Vec3,
+  Vec3Schema,
+  cross,
+  dot,
+  normalise,
+  scale,
+  sub,
+} from "./geometry"
+import { LengthSchema, rangeSchema } from "./quantities"
 import { isRecord, stringCodec, withBy } from "./schema-util"
 import {
   type FaceExpression,
@@ -154,7 +165,7 @@ export const QuerySchema = Schema.Struct({
   radius: Schema.optionalKey(rangeSchema("length")),
   area: Schema.optionalKey(rangeSchema("area")),
   normal: Schema.optionalKey(
-    DirectionSchema.annotate({
+    FixedDirectionSchema.annotate({
       description:
         'Planar faces whose outward normal points this way (within 5°); for holes, bosses and cylinders, those whose axis is parallel to it. E.g. "+Z".',
     }),
@@ -214,9 +225,158 @@ export const SelectorSchema = Schema.Union([
 })
 export type Selector = typeof SelectorSchema.Type
 
+/*
+ * A patch: a disc or rectangle on one planar face, which the mesher imprints so a support or
+ * load can act on part of a face without editing the CAD (a clamp pad, a bolt-head footprint, a
+ * contact patch). Only support and load targets take one (TargetSelectorSchema).
+ */
+
+const PatchOn = NameSelectorSchema.annotate({
+  description: 'The one flat face the patch lies on: "face.top", a named set or a face id "f12".',
+})
+const PatchCenter = Vec3Schema.annotate({ description: "Centre of the patch on that face, mm." })
+/** A key the other shape has may not be given too: exactly one of radius and size. */
+const Absent = Schema.optionalKey(Schema.Never)
+
+const DiscPatchSchema = Schema.Struct({
+  on: PatchOn,
+  center: PatchCenter,
+  radius: LengthSchema.annotate({ description: 'Radius of a disc patch, e.g. "5 mm".' }),
+  size: Absent,
+})
+const RectanglePatchSchema = Schema.Struct({
+  on: PatchOn,
+  center: PatchCenter,
+  size: Schema.Tuple([LengthSchema, LengthSchema]).annotate({
+    description:
+      'A rectangle patch\'s sides, e.g. ["20 mm", "10 mm"]: the first along the face\'s u axis (world X laid into the face, or Y when the face faces X), the second across it.',
+  }),
+  radius: Absent,
+})
+
+export const PatchSchema = Schema.Union([DiscPatchSchema, RectanglePatchSchema]).annotate({
+  expected:
+    'a patch {"on": "face.top", "center": [x, y, z], "radius": "5 mm"} or with "size": ["20 mm", "10 mm"] instead of radius (not both)',
+})
+export type Patch = typeof PatchSchema.Type
+
+export const PatchSelectorSchema = withBy(
+  "patch",
+  Schema.Struct({
+    patch: PatchSchema.annotate({
+      description:
+        "Part of one flat face, imprinted into the mesh: a disc (radius) or a rectangle (size) about a centre on it. For a clamp pad, a bolt head's footprint or a contact patch.",
+    }),
+  }),
+)
+export type PatchSelector = typeof PatchSelectorSchema.Type
+
+/** What supports and loads target: any selector, or a patch on one face. */
+export const TargetSelectorSchema = Schema.Union([
+  NameSelectorSchema,
+  FacesSelectorSchema,
+  NamesSelectorSchema,
+  QuerySelectorSchema,
+  PatchSelectorSchema,
+]).annotate({
+  identifier: "TargetSelector",
+  expected:
+    'a selector: a name ("face.top", "hole1", "holes.mount[*]"), {"names": [...]}, {"faces": [...]}, {"query": {...}}, or {"patch": {"on": "face.top", "center": [x, y, z], "radius": "5 mm"}}',
+  description:
+    'Which geometry, as geometry.query takes it (a name, {"names": [...]}, {"faces": [...]}, {"query": {...}}), or part of one flat face: {"patch": {"on": "face.top", "center": [x, y, z], "radius": "5 mm"}} (a disc) or "size": ["20 mm", "10 mm"] (a rectangle).',
+})
+export type TargetSelector = typeof TargetSelectorSchema.Type
+
+/** A patch's outline: a disc of `radius`, or a rectangle `width` along u by `height` along v. */
+export type PatchShape =
+  | { readonly kind: "disc"; readonly radius: number }
+  | { readonly kind: "rectangle"; readonly width: number; readonly height: number }
+
+export const patchShape = (p: Patch): PatchShape =>
+  "radius" in p && p.radius !== undefined
+    ? { kind: "disc", radius: p.radius.value }
+    : { kind: "rectangle", width: p.size[0].value, height: p.size[1].value }
+
+/** A patch's frame on a face of outward normal `normal`: u is world X laid into the face, or Y. */
+export interface PatchFrame {
+  readonly u: UnitVec3
+  readonly v: UnitVec3
+  readonly normal: UnitVec3
+}
+
+export const patchFrame = (normal: Vec3): PatchFrame | null => {
+  const n = normalise(normal)
+  if (n === null) return null
+  const ref: Vec3 = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0]
+  const u = normalise(sub(ref, scale(n, dot(ref, n))))
+  const v = u === null ? null : normalise(cross(n, u))
+  return u === null || v === null ? null : { u, v, normal: n }
+}
+
+/** Points along a patch's outline (`n` per disc, per rectangle side), in the face's plane. */
+export const patchOutline = (
+  center: Vec3,
+  shape: PatchShape,
+  frame: PatchFrame,
+  n = 32,
+): readonly Vec3[] => {
+  const at = (a: number, b: number): Vec3 => [
+    center[0] + a * frame.u[0] + b * frame.v[0],
+    center[1] + a * frame.u[1] + b * frame.v[1],
+    center[2] + a * frame.u[2] + b * frame.v[2],
+  ]
+  if (shape.kind === "disc")
+    return Array.from({ length: n }, (_, i) => {
+      const t = (2 * Math.PI * i) / n
+      return at(shape.radius * Math.cos(t), shape.radius * Math.sin(t))
+    })
+  const w = shape.width / 2
+  const h = shape.height / 2
+  const corners: readonly (readonly [number, number])[] = [
+    [-w, -h],
+    [w, -h],
+    [w, h],
+    [-w, h],
+  ]
+  const steps = Math.max(1, Math.round(n / 4))
+  return corners.flatMap(([a0, b0], i) => {
+    const [a1, b1] = corners[(i + 1) % 4] ?? corners[0] ?? [0, 0]
+    return Array.from({ length: steps }, (_, k) =>
+      at(a0 + ((a1 - a0) * k) / steps, b0 + ((b1 - b0) * k) / steps),
+    )
+  })
+}
+
+/** Whether `p` (on the face's plane) lies inside the patch. */
+export const insidePatch = (
+  p: Vec3,
+  center: Vec3,
+  shape: PatchShape,
+  frame: PatchFrame,
+  tolerance = 0,
+): boolean => {
+  const d = sub(p, center)
+  const a = dot(d, frame.u)
+  const b = dot(d, frame.v)
+  return shape.kind === "disc"
+    ? Math.hypot(a, b) <= shape.radius + tolerance
+    : Math.abs(a) <= shape.width / 2 + tolerance && Math.abs(b) <= shape.height / 2 + tolerance
+}
+
+/** A patch's area, mm². */
+export const patchArea = (shape: PatchShape): number =>
+  shape.kind === "disc" ? Math.PI * shape.radius ** 2 : shape.width * shape.height
+
+const formatPatch = (p: Patch): string =>
+  "radius" in p && p.radius !== undefined
+    ? `R${p.radius.text} patch on ${formatNameSelector(p.on)}`
+    : `${p.size[0].text} × ${p.size[1].text} patch on ${formatNameSelector(p.on)}`
+
 /** Short human form of a selector for sentences and errors. */
-export const formatSelector = (s: Selector): string => {
+export const formatSelector = (s: TargetSelector): string => {
   switch (s.by) {
+    case "patch":
+      return formatPatch(s.patch)
     case "name":
       return formatNameSelector(s)
     case "names":

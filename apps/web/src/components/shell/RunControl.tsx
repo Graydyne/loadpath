@@ -12,8 +12,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Progress } from "@/components/ui/progress"
+import { RunStages } from "@/components/ui/run-stages"
 import { Spinner } from "@/components/ui/spinner"
 import { problemFix, problemText } from "@/lib/problems"
+import { motionPreviewProps } from "@/lib/motion-preview"
 import { runFix } from "./command-context"
 import { cn } from "@/lib/utils"
 import type { JobKind, Problem, RunSnapshot, RunStage, StudySnapshot } from "@loadpath/contracts"
@@ -24,6 +26,7 @@ import { useUi } from "@/state/ui-store"
 import { editorOf } from "@/state/editor"
 import { rightPanel } from "@/lib/panels"
 import { Icon } from "../icon"
+import { MeshFailure } from "./MeshFailure"
 
 export const STAGES: readonly { id: RunStage; label: string }[] = [
   { id: "meshing", label: "Meshing" },
@@ -38,6 +41,7 @@ const JOB_LABEL = {
   run: "Starting run",
   sweep: "Running sweep",
   report: "Writing report",
+  mesh: "Meshing part",
 } as const
 
 /**
@@ -69,10 +73,12 @@ function ProblemList({ problems, onFix }: { problems: readonly Problem[]; onFix:
           </>
         )
         const key = `${p.code}-${p.items?.join() ?? ""}`
+        const preview = motionPreviewProps(p)
         return fix ? (
           <Item
             key={key}
             size="xs"
+            {...preview}
             render={
               <Button
                 variant="ghost"
@@ -91,7 +97,7 @@ function ProblemList({ problems, onFix }: { problems: readonly Problem[]; onFix:
             </ItemActions>
           </Item>
         ) : (
-          <Item key={key} size="xs">
+          <Item key={key} size="xs" {...preview}>
             {body}
           </Item>
         )
@@ -110,6 +116,8 @@ const slot = { "data-stable-slot": "run-control" } as const
 /** A job in progress as the Run area shows it: the running word, percent and time left. */
 export interface RunActivity {
   readonly kind: JobKind
+  /** The run's stage, drawn beside its word; null for jobs without stages. */
+  readonly stage: RunStage | null
   readonly label: string
   /** Overall percent, 0..100. */
   readonly total: number
@@ -133,6 +141,7 @@ export function runActivity(snapshotJob: RunSnapshot, run: Run): RunActivity | n
   const startedAt = run.state === "running" && progress !== null ? run.startedAt : null
   return {
     kind,
+    stage,
     label: stage !== null ? (STAGES.find((s) => s.id === stage)?.label ?? stage) : JOB_LABEL[kind],
     total,
     left: stage === null ? null : timeLeft(startedAt, progress?.at ?? 0, total),
@@ -148,6 +157,7 @@ export function RunControl() {
   const open = useUi((s) => s.problemsOpen)
   const setOpen = useUi((s) => s.setOpen)
   const flashGuide = useUi((s) => s.flashGuide)
+  const dismissedProposal = useUi((s) => s.dismissedProposal)
   if (snap?.geometry.status !== "loaded") return null
   return (
     <RunControlView
@@ -158,7 +168,9 @@ export function RunControl() {
       problemsOpen={open}
       onProblemsOpenChange={(o) => setOpen("problems", o)}
       // The setup guide already lists the problems: point at it rather than repeat it.
-      onShowProblems={rightPanel(snap, editorOpen) === "guide" ? flashGuide : null}
+      onShowProblems={
+        rightPanel(snap, editorOpen, dismissedProposal) === "guide" ? flashGuide : null
+      }
     />
   )
 }
@@ -185,14 +197,18 @@ export function RunControlView({
   cancelOpen?: boolean
 }) {
   if (activity) {
-    const { kind, label, total, left, waiting } = activity
+    const { kind, stage, label, total, left, waiting } = activity
     return (
       <div {...slot} className={SLOT}>
         {/* Inline progress, never a modal: "Solving · 1:20 left   41%" on one line, a 2px track under
             it. The percent has its own fixed column at the end, so neither the stage word nor the
             digit count moves it. */}
         <div role="status" className="flex h-8 min-w-0 flex-1 items-center gap-1.5 pl-2.5 text-xs">
-          {waiting ? <Spinner className="text-dim" label={label} /> : null}
+          {stage !== null ? (
+            <RunStages stage={stage} />
+          ) : waiting ? (
+            <Spinner className="text-dim" label={label} />
+          ) : null}
           {/* The stage word is the news: it never truncates (design rule "never-truncated"). */}
           <span data-never-truncate className="shimmer shrink-0 font-medium whitespace-nowrap">
             {label}
@@ -260,6 +276,7 @@ export function RunControlView({
               <PopoverTitle>{runError.message}</PopoverTitle>
             </PopoverHeader>
             <p className="text-xs">{runError.fix}</p>
+            <MeshFailure error={runError} />
           </PopoverContent>
         </Popover>
       ) : null}

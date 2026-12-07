@@ -1,12 +1,13 @@
 import type { StudySnapshot } from "../protocol"
 import type { Rect } from "./label-layout"
+import { shownProposal } from "./proposal"
 
 /*
  * Which floating panels the workspace shows (DESIGN.md "show less, reveal on demand"). One place
  * decides, so the viewport can keep its view cube clear of the right column.
  */
 
-export type RightPanel = "editor" | "verdict" | "guide" | null
+export type RightPanel = "editor" | "proposal" | "notes" | "verdict" | "guide" | null
 
 /** Width of the study tree, the head of the left overlay column, px. Rows truncate to it. */
 export const TREE_WIDTH = 264
@@ -57,12 +58,20 @@ export function overlayRects(
 }
 
 /**
- * The editor while one is open; else the verdict once there are results; else the setup guide
- * while something still blocks the run. A ready study shows nothing: Run is the next step.
+ * The editor while one is open; else an agent's proposal while it waits (or until a rejected or
+ * dropped one is closed); else the review notes while they are open; else the verdict once there are results; else the setup guide while
+ * something still blocks the run. A ready study shows nothing: Run is the next step.
  */
-export function rightPanel(snap: StudySnapshot | null, editorOpen: boolean): RightPanel {
+export function rightPanel(
+  snap: StudySnapshot | null,
+  editorOpen: boolean,
+  dismissedProposal: string | null = null,
+  notesOpen = false,
+): RightPanel {
   if (snap?.geometry.status !== "loaded") return null
   if (editorOpen) return "editor"
+  if (shownProposal(snap, dismissedProposal) !== null) return "proposal"
+  if (notesOpen) return "notes"
   if (snap.results) return "verdict"
   return snap.problems.some((p) => p.severity === "error") ? "guide" : null
 }

@@ -51,7 +51,9 @@ const minColourPixels = (values: number[], trusted: number[]) => {
       values: new Float32Array(values),
       positions: tri.positions,
       trusted: new Uint8Array(trusted),
-      singularities: trusted.includes(0) ? [[0, 10, 0]] : [],
+      singularities: trusted.includes(0)
+        ? [{ at: [0, 10, 0], stress: { first: 100, refined: 140 } }]
+        : [],
       yieldStrength: null,
       targetSafetyFactor: null,
       extremes: [],

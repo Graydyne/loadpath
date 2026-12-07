@@ -10,10 +10,12 @@ import {
   header,
   heroImage,
   history,
+  notes,
   keyResults,
   otherImages,
   setup,
   singularities,
+  toolchain,
   verdict,
 } from "./sections"
 import { STYLES } from "./styles"
@@ -68,7 +70,8 @@ export function toHtml(m: ReportDocument): string {
           ${header(m.header)} ${r === null ? null : [verdict(r), keyResults(r)]}
           ${heroImage(m.images)}
           <div class="break-before"></div>
-          ${otherImages(m.images)} ${setup(m.setup)} ${r === null ? null : singularities(r)}
+          ${otherImages(m.images)} ${setup(m.setup)}
+          ${r === null ? null : [singularities(r), toolchain(r)]} ${notes(m.notes)}
           ${history(m.history)} ${footer(m.footer)}
         </main>
       </body>

@@ -16,6 +16,7 @@
     "fmt:check": "prettier --check .",
     "bench": "pnpm --filter @loadpath/benchmarks bench",
     "bench:import": "pnpm --filter @loadpath/benchmarks bench:import",
+    "bench:rematch": "pnpm --filter @loadpath/benchmarks bench:rematch",
     "dev:web": "pnpm --filter @loadpath/web dev",
     "dev:server": "node apps/cli/bin/loadpath.js serve --workdir examples",
     "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"

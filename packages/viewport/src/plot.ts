@@ -4,10 +4,18 @@
  * red, where the scale starts, which number a callout prints or what a legend note says.
  * Pure: arrays in, a value out.
  */
-import { formatFactor, formatNumber, type StaticResults } from "@loadpath/contracts"
+import {
+  formatFactor,
+  formatNumber,
+  formatPercent,
+  type LegendRangeSetting,
+  type StaticResults,
+} from "@loadpath/contracts"
 import {
   bandT,
   type ColormapName,
+  type Deformation,
+  type UserColormap,
   legendFormat,
   type LegendFormat,
   legendRange,
@@ -19,7 +27,9 @@ import {
 } from "./colormap"
 import {
   SINGULAR_SPOT,
+  type SingularStress,
   legendTitle,
+  singularEvidence,
   RESULT_FIELD_PRESENTATION,
   type FieldPresentation,
   type ResultFieldKey,
@@ -45,12 +55,27 @@ interface PlotInputBase {
   readonly positions: Float32Array
   /** The material's yield strength; marked on legends of stress fields. */
   readonly yieldStrength: number | null
-  /** The study's target factor of safety; sets the factor-of-safety scale (2 when unset). */
+  /** The study's target factor of safety; sets the factor-of-safety scale (1, yield, when unset). */
   readonly targetSafetyFactor: number | null
   /** The summary's located extremes for this field ({@link summaryExtremes}). */
   readonly extremes: readonly SummaryExtreme[]
   /** The drawn deformation, or null for the undeformed shape. */
-  readonly deformation: { readonly scale: number; readonly trueScale: boolean } | null
+  readonly deformation: Deformation | null
+  /** Outline the undeformed shape over a deformed one (no effect undeformed). */
+  readonly undeformed?: boolean
+  /** The legend range asked for; "auto" when left out. A below-target plot keeps its own. */
+  readonly range?: LegendRangeSetting
+  /** The summary's share of the trusted volume below the target, for a below-target legend. */
+  readonly belowTarget?: number | null
+  /** Dim everything but the excluded singular regions. */
+  readonly isolate?: boolean
+}
+
+/** An excluded singularity: where it is and its stress on the check's two meshes. */
+export interface SingularSpotInput {
+  readonly at: V3
+  /** Null for a run saved before both meshes' stresses were kept. */
+  readonly stress: SingularStress | null
 }
 
 /**
@@ -62,14 +87,14 @@ export type PlotInput = PlotInputBase &
     | {
         readonly field: SingularFieldKey
         readonly trusted: Uint8Array
-        readonly singularities: readonly V3[]
+        readonly singularities: readonly SingularSpotInput[]
       }
     | { readonly field: Exclude<ResultFieldKey, SingularFieldKey>; readonly trusted: null }
   )
 
 /** One line under the legend, with the mark that explains it. */
 export interface PlotNote {
-  readonly mark: "yield" | "target" | "hatch" | "above" | "none"
+  readonly mark: "yield" | "target" | "hatch" | "above" | "below" | "meets" | "none"
   readonly text: string
 }
 
@@ -111,6 +136,8 @@ export interface PlotModel {
   readonly inverted: boolean
   /** Per vertex, the colormap coordinate: 0 blue … 1 red; above {@link ABOVE_T} is above the scale. */
   readonly t: Float32Array
+  /** The colormap coordinate of any value on this scale, as `t` holds for the vertices. */
+  readonly tOf: (value: number) => number
   /** The colormap coordinate to draw at a position on the colour bar (0 bottom … 1 top). */
   readonly barColour: (position: number) => number
   /** Per vertex, 1 inside an excluded singular region (drawn hatched); null when none. */
@@ -129,11 +156,25 @@ export interface PlotModel {
   readonly notes: readonly PlotNote[]
   /** Excluded singular regions: how many vertices, and their worst (not real) value. */
   readonly excluded: { readonly count: number; readonly peak: number } | null
-  /** Where each excluded singularity is, for its label. */
-  readonly singularities: readonly V3[]
+  /** Each excluded singularity and its label: "Sharp corner, excluded: 118 → 152 MPa when refined". */
+  readonly singularities: readonly { readonly at: V3; readonly label: string }[]
   /** The drawn deformation, as given; its scale is the one the renderers apply. */
   readonly deformation: PlotInput["deformation"]
+  /** Draw the undeformed shape's outline over the deformed one. */
+  readonly undeformed: boolean
+  /** The colour scale's kind; {@link plotColormap} picks the table. */
+  readonly scheme: FieldPresentation["scheme"]
+  /** Where the legend range came from: the values, the field's limit, or numbers given. */
+  readonly rangeSource: "auto" | "limit" | "set"
+  /** Every trusted fragment dimmed toward the part grey, the hatched regions left in colour. */
+  readonly isolate: boolean
 }
+
+/** The colour table a plot is drawn with: the person's map, unless the plot fixes its own. */
+export const plotColormap = (
+  model: Pick<PlotModel, "scheme">,
+  chosen: UserColormap,
+): ColormapName => (model.scheme === "sequential" ? chosen : model.scheme)
 
 /** The summary's located extremes for one field. */
 export function summaryExtremes(
@@ -142,9 +183,16 @@ export function summaryExtremes(
 ): SummaryExtreme[] {
   // Stress Max and safety factor Min are both where the part is weakest: one point, read once.
   const g = peaks.governing
-  if (field === "safetyFactor") {
+  // A signed principal stress has no located extreme in the summary, nor has the mesh before a
+  // solve: their callers locate their own, or the legend says the range.
+  if (field === "principalMax" || field === "principalMin" || field === "meshQuality") return []
+  if (field === "safetyFactor" || field === "belowTarget") {
     const sf = peaks.safetyFactor.min
     return sf === null || g === null ? [] : [{ label: "Min", at: g.at, value: sf }]
+  }
+  if (field === "vonMisesElement" || field === "error") {
+    const max = peaks[field]
+    return max === undefined ? [] : [{ label: "Max", at: max.at, value: max.value }]
   }
   const p = peaks[field]
   const maxAt = field === "vonMises" ? g?.at : peaks.displacement.at
@@ -182,10 +230,71 @@ const sfAnchor = (input: PlotInput) => input.targetSafetyFactor ?? 1
  * caps at 100 for the same reason). Displacement starts at 0; other fields span their trusted
  * values.
  */
-function scale(input: PlotInput, lo: number, hi: number): LegendRange {
+function autoScale(input: PlotInput, p: FieldPresentation, lo: number, hi: number): LegendRange {
+  // The target sits in the middle of a two-colour scale, so the split falls at it.
+  if (p.scheme === "twoTone") return legendRange(0, 2 * sfAnchor(input))
   if (input.field === "safetyFactor") return legendRange(lo, Math.max(2 * sfAnchor(input), 2 * lo))
+  // Quality tops out at 1 (ideal); the scale keeps 0 in view so a poor mesh reads as poor.
+  if (input.field === "meshQuality") return legendRange(Math.min(0, lo), 1)
+  // A signed stress keeps zero in the middle, so the neutral colour means no stress.
+  if (p.scheme === "diverging") {
+    const m = Math.max(Math.abs(lo), Math.abs(hi))
+    return legendRange(-m, m)
+  }
   return input.field === "displacement" ? legendRange(0, hi) : legendRange(lo, hi)
 }
+
+/** The range a "limit" setting asks for, or null when the field or the run has no such limit. */
+function limitScale(input: PlotInput, p: FieldPresentation, auto: LegendRange): LegendRange | null {
+  const y = input.yieldStrength
+  const of: { readonly [L in NonNullable<FieldPresentation["limit"]>]: () => LegendRange | null } =
+    {
+      yield: () => (y === null ? null : legendRange(auto.min < y ? auto.min : 0, y)),
+      yieldBothWays: () => (y === null ? null : legendRange(-y, y)),
+      target: () => legendRange(0, sfAnchor(input)),
+    }
+  return p.limit === null ? null : of[p.limit]()
+}
+
+/** Numbers given for the range; one left out stays automatic. Never empty or upside down. */
+function setScale(bounds: { readonly min?: number; readonly max?: number }, auto: LegendRange) {
+  const span = auto.max - auto.min
+  const top = bounds.max ?? auto.max
+  const min = bounds.min ?? (auto.min < top ? auto.min : top - span)
+  const max = bounds.max ?? (auto.max > min ? auto.max : min + span)
+  return legendRange(Math.min(min, max), Math.max(min, max))
+}
+
+/** The legend range and where it came from: the setting when it applies, else the values. */
+function scale(
+  input: PlotInput,
+  p: FieldPresentation,
+  lo: number,
+  hi: number,
+): { readonly range: LegendRange; readonly source: PlotModel["rangeSource"] } {
+  const auto = autoScale(input, p, lo, hi)
+  const setting = input.range ?? "auto"
+  if (p.scheme === "twoTone" || setting === "auto") return { range: auto, source: "auto" }
+  if (setting === "limit") {
+    const limit = limitScale(input, p, auto)
+    return limit === null ? { range: auto, source: "auto" } : { range: limit, source: "limit" }
+  }
+  return { range: setScale(setting, auto), source: "set" }
+}
+
+/** "Scale ends at yield": what a limit range was set to, in words. */
+const LIMIT_NOTE: {
+  readonly [L in NonNullable<FieldPresentation["limit"]>]: (input: PlotInput) => string
+} = {
+  yield: () => "Scale ends at yield",
+  yieldBothWays: () => "Scale runs from −yield to yield",
+  target: (input) =>
+    input.targetSafetyFactor === null ? "Scale ends at 1, yield" : "Scale ends at the target",
+}
+
+/** "Deformation ×120, automatic": the scale a deformed shape is drawn at, always said. */
+export const deformationNote = (d: Deformation): string =>
+  `Deformation ×${formatNumber(d.scale)}${d.auto ? ", automatic" : d.scale === 1 ? ", true scale" : ""}`
 
 export function plotModel(input: PlotInput): PlotModel {
   const p: FieldPresentation = RESULT_FIELD_PRESENTATION[input.field]
@@ -207,7 +316,7 @@ export function plotModel(input: PlotInput): PlotModel {
     hi = Math.max(hi, v)
   }
   if (!Number.isFinite(lo)) [lo, hi] = [0, 1]
-  const range = scale(input, lo, hi)
+  const { range, source } = scale(input, p, lo, hi)
   const span = range.max - range.min
   /** Position on the colour bar: 0 at range.min (bottom), 1 at range.max (top). */
   const along = (v: number) => (Number.isFinite(v) ? (v - range.min) / span : 0)
@@ -217,18 +326,28 @@ export function plotModel(input: PlotInput): PlotModel {
   const tOf = (v: number) => (p.inverted ? barColour(clamp01(along(v))) : Math.max(0, along(v)))
   const t = new Float32Array(values.length)
   let above = false
+  let below = false
   for (let i = 0; i < values.length; i++) {
     const v = values[i] ?? 0
     t[i] = tOf(v)
-    if (along(v) > ABOVE_T && (trusted === null || trusted[i] === 1)) above = true
+    if (trusted !== null && trusted[i] !== 1) continue
+    if (along(v) > ABOVE_T) above = true
+    if (along(v) < -(ABOVE_T - 1)) below = true
   }
+  /** "276 MPa": a scale value with the field's unit, as a note prints it. */
+  const withUnit = (v: number) =>
+    p.shortUnit === null ? formatNumber(v) : `${formatNumber(v)} ${p.shortUnit}`
+  const isolate = input.isolate === true && count > 0
   const format = legendFormat(range)
-  const ticks = legendTicks(range)
-    .map((value) => ({ value, t: along(value), label: format(value) }))
+  // A two-colour scale has one value that matters: the target it splits at.
+  const tickValues = p.scheme === "twoTone" ? [sfAnchor(input)] : legendTicks(range)
+  const tickLabel = p.scheme === "twoTone" ? formatNumber : format
+  const ticks = tickValues
+    .map((value) => ({ value, t: along(value), label: tickLabel(value) }))
     .toSorted((a, b) => b.t - a.t)
   // A value (callout, hatch note) reads as it does in the verdict and the report; only the ticks
   // use the legend's scale format.
-  const value = input.field === "safetyFactor" ? formatFactor : formatNumber
+  const value = p.inverted ? formatFactor : formatNumber
   const shown: readonly ("max" | "min")[] = p.callouts
   const callouts = input.extremes
     .filter((e) => shown.includes(e.label === "Max" ? "max" : "min"))
@@ -248,11 +367,14 @@ export function plotModel(input: PlotInput): PlotModel {
   const marker = (v: number): PlotMarker => ({ value: v, where: where(v), t: clamp01(along(v)) })
   const yieldMark = y === null ? null : marker(y)
   const target =
-    input.field === "safetyFactor" && input.targetSafetyFactor !== null
+    (input.field === "safetyFactor" || input.field === "belowTarget") &&
+    input.targetSafetyFactor !== null
       ? marker(input.targetSafetyFactor)
       : null
   const excluded = count > 0 && Number.isFinite(worst) ? { count, peak: worst } : null
   const notes: PlotNote[] = [
+    // The below-target view leads with its answer: how much of the part fails the target.
+    ...(p.scheme === "twoTone" ? targetNotes(input) : []),
     ...(yieldMark === null
       ? []
       : [
@@ -261,7 +383,8 @@ export function plotModel(input: PlotInput): PlotModel {
             text: `Yield ${formatNumber(yieldMark.value)}${yieldMark.where === "inside" ? "" : ` ${yieldMark.where} scale`}`,
           },
         ]),
-    ...(target === null
+    // The below-target view's first line already names the target.
+    ...(target === null || p.scheme === "twoTone"
       ? []
       : [
           {
@@ -277,21 +400,37 @@ export function plotModel(input: PlotInput): PlotModel {
             text: `Hatched: ${SINGULAR_SPOT.toLowerCase()}, ${value(excluded.peak)} excluded`,
           },
         ]),
-    ...(!above
+    ...(!above || p.scheme === "twoTone"
       ? []
       : p.inverted
         ? [{ mark: "none" as const, text: `Above ${formatNumber(range.max)}: shown blue` }]
-        : [{ mark: "above" as const, text: "Above scale" }]),
-    ...(input.deformation === null
+        : [
+            {
+              mark: "above" as const,
+              text: `Above ${withUnit(range.max)}${source === "limit" && p.limit === "yield" ? ", yield" : ""}`,
+            },
+          ]),
+    ...(!below || source === "auto"
       ? []
       : [
           {
             mark: "none" as const,
-            text: input.deformation.trueScale
-              ? "Deformation scale 1, true scale"
-              : `Deformation scale ${formatNumber(input.deformation.scale)}`,
+            text: `Below ${withUnit(range.min)}: shown ${p.inverted ? "red" : "blue"}`,
           },
         ]),
+    ...(source === "limit" && p.limit !== null
+      ? [{ mark: "none" as const, text: LIMIT_NOTE[p.limit](input) }]
+      : source === "set"
+        ? [{ mark: "none" as const, text: "Scale set, not automatic" }]
+        : []),
+    ...(p.note === null ? [] : [{ mark: "none" as const, text: p.note }]),
+    ...(input.deformation === null
+      ? []
+      : [{ mark: "none" as const, text: deformationNote(input.deformation) }]),
+    ...(input.deformation !== null && input.undeformed === true
+      ? [{ mark: "none" as const, text: "Outline: the undeformed shape" }]
+      : []),
+    ...(isolate ? [{ mark: "none" as const, text: "Dimmed: all but the sharp corners" }] : []),
   ]
   return {
     field: input.field,
@@ -301,6 +440,7 @@ export function plotModel(input: PlotInput): PlotModel {
     range,
     inverted: p.inverted,
     t,
+    tOf,
     barColour,
     hatched: trusted !== null && count > 0 ? trusted.map((f) => (f === 1 ? 0 : 1)) : null,
     ticks,
@@ -311,9 +451,37 @@ export function plotModel(input: PlotInput): PlotModel {
     target,
     notes,
     excluded,
-    singularities: input.trusted === null ? [] : input.singularities,
+    singularities:
+      input.trusted === null
+        ? []
+        : input.singularities.map((x) => ({
+            at: x.at,
+            label: singularEvidence(x.stress),
+          })),
     deformation: input.deformation,
+    undeformed: input.deformation !== null && input.undeformed === true,
+    scheme: p.scheme,
+    rangeSource: source,
+    isolate,
   }
+}
+
+/** The below-target legend's two lines: how much of the part fails the target, and the rest. */
+function targetNotes(input: PlotInput): PlotNote[] {
+  const target = input.targetSafetyFactor
+  const split =
+    target === null ? "Below 1, yield (no target set)" : `Below target ${formatNumber(target)}`
+  const share = input.belowTarget
+  return [
+    {
+      mark: "below",
+      text:
+        share === null || share === undefined
+          ? split
+          : `${split}: ${formatPercent(share * 100)} of the volume`,
+    },
+    { mark: "meets", text: target === null ? "At or above yield" : "Meets the target" },
+  ]
 }
 
 const BAR_STEPS = 120
@@ -322,7 +490,8 @@ const BAR_STEPS = 120
  * CSS stops for the legend bar, bottom to top (`linear-gradient(0deg, …)`), sampled through the
  * model's `barColour` so the app's bar is the PNG's bar. `bands` quantises like the shader.
  */
-export function plotBarCss(model: PlotModel, name: ColormapName, bands: number | null): string {
+export function plotBarCss(model: PlotModel, chosen: UserColormap, bands: number | null): string {
+  const name = plotColormap(model, chosen)
   const colour = (position: number) => {
     const t = unit(model.barColour(position))
     return toCss(sampleColormap(name, bands === null ? t : bandT(t, bands)))

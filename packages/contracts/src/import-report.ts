@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { formatNumber, plural } from "./format"
-import { EdgeIdSchema, FaceIdSchema } from "./ids"
+import { BodyIdSchema, EdgeIdSchema, type FaceId, FaceIdSchema } from "./ids"
 
 /*
  * What import found wrong with a STEP file, and what it changed to make a solid of it. Made by the
@@ -103,6 +103,12 @@ export const ImportRepairSchema = Schema.Union([
 ]).annotate({ identifier: "ImportRepair" })
 export type ImportRepair = typeof ImportRepairSchema.Type
 
+/** Bodies that touched in the file and were joined into one solid (meshed with shared nodes). */
+export const JoinedBodiesSchema = Schema.TupleWithRest(Schema.Tuple([BodyIdSchema, BodyIdSchema]), [
+  BodyIdSchema,
+])
+export type JoinedBodies = typeof JoinedBodiesSchema.Type
+
 export const ImportReportSchema = Schema.Struct({
   /**
    * Whether every body is a closed solid: each edge bounds exactly two of its faces, and its
@@ -121,6 +127,11 @@ export const ImportReportSchema = Schema.Struct({
     sliverWidth: Schema.Finite,
     gap: Schema.Finite,
   }),
+  /**
+   * Bodies that touched and were joined into one solid, one group per solid: they share nodes
+   * where they touch, so they act as bonded. Empty when no bodies touched.
+   */
+  joined: Schema.Array(JoinedBodiesSchema),
 }).annotate({ identifier: "ImportReport" })
 export type ImportReport = typeof ImportReportSchema.Type
 
@@ -144,7 +155,7 @@ const ISSUE_KINDS = Object.keys(ISSUE_NOUNS) as ImportIssueKind[]
 
 const cm3 = (mm3: number): string => `${formatNumber(mm3 / 1000, 3)} cm³`
 
-const facesOf = (issue: ImportIssue): readonly string[] => {
+const facesOf = (issue: ImportIssue): readonly FaceId[] => {
   switch (issue.kind) {
     case "free-edge":
     case "sliver-face":
@@ -156,6 +167,28 @@ const facesOf = (issue: ImportIssue): readonly string[] => {
       return issue.faces
   }
 }
+
+/**
+ * The import report's words for what it found wrong on `face` ("sliver face", "self-intersection"),
+ * worst first as the report lists them; empty when it found nothing there.
+ */
+export const issueNounsOn = (report: ImportReport, face: FaceId): readonly string[] => [
+  ...new Set(
+    report.issues.filter((i) => facesOf(i).includes(face)).map((i) => ISSUE_NOUNS[i.kind].one),
+  ),
+]
+
+/**
+ * Faces the import report flags with a defect that breaks meshing (crossings, slivers, gaps, tiny
+ * edges), in the report's order: where a mesh that failed without saying where most likely did.
+ */
+export const meshBreakingFaces = (report: ImportReport): readonly FaceId[] => [
+  ...new Set(
+    report.issues
+      .filter((i) => i.kind !== "free-edge" && i.kind !== "untriangulated-face")
+      .flatMap(facesOf),
+  ),
+]
 
 /** One sentence per repair, for people and agents alike. */
 export const repairSentence = (r: ImportRepair): string => {
@@ -182,13 +215,74 @@ export const issueLines = (report: ImportReport, maxFaces = 8): string[] =>
     return [`${plural(count, ISSUE_NOUNS[kind])} (faces ${named}${more})`]
   })
 
-/** The import report as text: whether the part is closed, repairs, then issues. */
-export const importReportLines = (report: ImportReport): string[] => {
+/**
+ * The bounding-box diagonals, mm, outside which a part's size is more likely a units mistake than
+ * a real part. A judgement, not from a source: a watch gear is a few mm, and the largest benchmark
+ * case is a 32 m beam (long-beam-self-weight), so the top is 100 m rather than 10 m. Outside them
+ * import warns and goes on; it never refuses.
+ */
+export const PLAUSIBLE_PART_DIAGONAL = { min: 1, max: 100_000 } as const
+
+interface UnitMistake {
+  /** How many times too small or too large the part reads in mm. */
+  readonly factor: number
+  /** The units the file was probably written in. */
+  readonly cause: string
+}
+
+/** Units a file may have been written in without saying so, as the factor it is off by in mm. */
+const UNIT_MISTAKES: {
+  readonly small: readonly [UnitMistake, ...UnitMistake[]]
+  readonly large: readonly [UnitMistake, ...UnitMistake[]]
+} = {
+  small: [
+    { factor: 1000, cause: "metres" },
+    { factor: 25.4, cause: "inches" },
+    { factor: 10, cause: "centimetres" },
+  ],
+  large: [{ factor: 1000, cause: "µm" }],
+}
+/** The size, mm, a corrected part is assumed to be nearest to (log scale) when guessing a cause. */
+const TYPICAL_DIAGONAL = 100
+
+const lengthText = (mm: number): string =>
+  mm >= 1000 ? `${formatNumber(mm / 1000, 3)} m` : `${formatNumber(mm, 3)} mm`
+
+/**
+ * One sentence when a part's diagonal is outside PLAUSIBLE_PART_DIAGONAL: its size and the units
+ * mistake that best explains it. Null for a plausible size.
+ */
+export const partSizeSentence = (diagonal: number): string | null => {
+  const { min, max } = PLAUSIBLE_PART_DIAGONAL
+  if (diagonal >= min && diagonal <= max) return null
+  const small = diagonal < min
+  const corrected = (factor: number) => (small ? diagonal * factor : diagonal / factor)
+  const distance = (factor: number) => Math.abs(Math.log(corrected(factor) / TYPICAL_DIAGONAL))
+  const [first, ...rest] = small ? UNIT_MISTAKES.small : UNIT_MISTAKES.large
+  const likely = rest.reduce<UnitMistake>(
+    (best, m) => (distance(m.factor) < distance(best.factor) ? m : best),
+    first,
+  )
+  return `The part is ${lengthText(diagonal)} across its bounding box, likely ${formatNumber(likely.factor)}× too ${small ? "small" : "large"}: was it exported in ${likely.cause}? If so, export it again in mm.`
+}
+
+/** One sentence per group of bodies joined into one solid. */
+const joinedSentence = (bodies: JoinedBodies): string =>
+  `${formatNumber(bodies.length)} bodies touched and were joined into one solid; they act as bonded.`
+
+/**
+ * The import report as text: whether the part is closed, a size that suggests a units mistake
+ * (from the part's bounding-box diagonal, mm), bodies joined, repairs, then issues.
+ */
+export const importReportLines = (report: ImportReport, diagonal: number): string[] => {
   const issues = issueLines(report)
+  const size = partSizeSentence(diagonal)
   return [
     report.closed
       ? "The part is a closed solid."
       : "The part is not a closed solid: its faces leave a hole or do not enclose its volume, so the mesh or the volume may be wrong.",
+    ...(size === null ? [] : [size]),
+    ...report.joined.map(joinedSentence),
     ...report.repairs.map(repairSentence),
     ...(issues.length === 0
       ? []

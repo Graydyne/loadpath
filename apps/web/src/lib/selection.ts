@@ -1,5 +1,6 @@
 import type { FaceId, SelectorSchema } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol/snapshot"
+import { type PatchEdit, type TargetJson, patchEditOf, patchJsonOf } from "./patch"
 import { editedItem, type Editor } from "../state/editor"
 import { faceInfoMap, findItem, geometryNames, type GeometryName } from "./study-view"
 
@@ -37,8 +38,10 @@ export function tokenFaces(tokens: readonly Token[]): FaceId[] {
 const nameToken = (n: GeometryName): Token => ({ kind: "name", name: n.name, faces: n.faces })
 
 /** Rebuild tokens from a selector (for editing an existing item). */
-export function selectorToTokens(sel: SelectorJson | undefined, snap: StudySnapshot): Token[] {
+export function selectorToTokens(sel: TargetJson | undefined, snap: StudySnapshot): Token[] {
   if (sel === undefined) return []
+  // A patch's face: the panel edits the patch itself beside it.
+  if (typeof sel === "object" && "patch" in sel) return selectorToTokens(sel.patch.on, snap)
   if (typeof sel === "string") {
     const n = geometryNames(snap).find((x) => x.name === sel)
     if (n) return [nameToken(n)]
@@ -108,6 +111,15 @@ export function suggest(query: string, snap: StudySnapshot): Suggestion[] {
   const face = faceInfoMap(snap).get(q)
   if (face) add({ label: face.id, detail: face.kind, tokens: [{ kind: "face", face: face.id }] })
   return out.slice(0, 8)
+}
+
+/** The patch an editor starts with: an existing item's patch target, else none. */
+export function editorPatch(editor: Editor, snap: StudySnapshot | null): PatchEdit | null {
+  const id = editedItem(editor)
+  const item = snap === null || id === null ? null : findItem(snap, id)
+  const c = item?.command
+  const patch = c !== undefined && "target" in c ? patchJsonOf(c.target) : null
+  return patch === null ? null : patchEditOf(patch)
 }
 
 /** The faces an editor starts with: an existing item's target, so editing never starts empty. */

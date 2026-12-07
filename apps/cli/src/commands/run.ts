@@ -9,6 +9,7 @@ import {
   type CommandOutput,
   type Imported,
   type LoadpathError,
+  RESULT_EXPORT_FILE,
   type ResultSummary,
   type StudySnapshot,
   errorReply,
@@ -19,13 +20,17 @@ import {
 } from "@loadpath/contracts"
 import {
   formatImported,
+  formatListed,
+  formatMarkups,
   formatProbe,
   formatChecked,
+  formatComparison,
   formatQuery,
   formatSummary,
   formatSelectionShown,
   formatViewFocused,
   formatViewSet,
+  formatIssueDraft,
 } from "@loadpath/text"
 import { Result } from "effect"
 import { type AssertionOutcome, evaluate, parseAssertions } from "../assert.ts"
@@ -130,6 +135,7 @@ const STEP_LINES: {
   "study.new": change,
   "selection.name": change,
   "selection.remove": change,
+  "selection.confirm": change,
   "material.assign": change,
   "support.add": change,
   "load.add": change,
@@ -140,17 +146,28 @@ const STEP_LINES: {
   "item.remove": change,
   "item.suppress": change,
   "study.apply": (value) => value.applied.map((step) => step.change).join("; "),
+  "proposal.accept": (value) => value.applied.map((step) => step.change).join("; "),
+  "proposal.reject": done,
   "study.check": formatChecked,
   "study.save": wrote,
   "report.export": wrote,
   "geometry.query": (value, { command }) => formatQuery(value, command.target === undefined),
   "study.run": done,
+  "mesh.generate": (value) => value.mesh.sentence,
   "results.summary": (value) => formatSummary(value, { forAgent: false }),
   "results.probe": formatProbe,
+  "results.list": formatListed,
+  "results.export": (value) =>
+    `wrote ${value.path} (${Math.ceil(value.bytes / 1024)} kB${value.frames === undefined ? "" : `, ${value.frames} frames`}). ${RESULT_EXPORT_FILE[value.format].opens}`,
+  "results.compare": formatComparison,
   "results.render": (value) =>
     `rendered ${value.field}, ${value.view} view, ${value.width} x ${value.height}; write it to a file with loadpath render`,
   "study.sweep": done,
   "study.open": done,
+  "study.sample": (value) =>
+    `copied the sample ${value.sample} to ${value.study ?? value.step} and opened it`,
+  "study.copy": (value) =>
+    [`wrote ${value.path} and opened it`, ...value.dropped.map((d) => `dropped ${d}`)].join("; "),
   "history.undo": done,
   "history.redo": done,
   "agents.pause": done,
@@ -158,6 +175,13 @@ const STEP_LINES: {
   "view.focus": formatViewFocused,
   "view.set": formatViewSet,
   "selection.set": formatSelectionShown,
+  "markup.add": (value) => value.change,
+  "markup.list": formatMarkups,
+  "markup.reply": (value) => value.change,
+  "markup.resolve": (value) => value.change,
+  "markup.reject": (value) => value.change,
+  "markup.reopen": (value) => value.change,
+  "diagnostics.report": formatIssueDraft,
 }
 
 /** The table's line for a step. `ran` is the reply to `command`, as the client's run types it. */

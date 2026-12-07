@@ -17,6 +17,10 @@ import type { Token } from "@/lib/selection"
 import { useSession } from "../../state/session-store"
 import { holdReady, mockStudy, Seeded } from "../seed"
 import type { GalleryEntry } from "../types"
+import { RUN_STAGES } from "@loadpath/contracts"
+import { RunStages } from "@/components/ui/run-stages"
+import { Spinner } from "@/components/ui/spinner"
+import { STAGES } from "@/components/shell/RunControl"
 
 // Shared building blocks from components/common. They live in the chrome area of the gallery.
 
@@ -323,6 +327,37 @@ export const entries: GalleryEntry[] = [
       <Seeded setup={() => mockStudy().then(() => undefined)}>
         <Selection />
       </Seeded>
+    ),
+  },
+  // The two loading indicators (docs/DESIGN.md: one family, from loading.dev). Each screen that
+  // waits shows them in place; these put them side by side at the size they are used.
+  {
+    id: "spinner-waiting",
+    area: "chrome",
+    component: "Spinner",
+    state: "a wait with no measurable progress, after its 300ms delay",
+    width: 240,
+    render: () => (
+      <p className="flex items-center gap-1.5 text-xs">
+        <Spinner label="Connecting" /> Connecting…
+      </p>
+    ),
+  },
+  {
+    id: "run-stages-all",
+    area: "chrome",
+    component: "RunStages",
+    state: "each run stage beside its word",
+    width: 240,
+    render: () => (
+      <div className="flex flex-col gap-2 text-xs">
+        {RUN_STAGES.map((stage) => (
+          <p key={stage} className="flex items-center gap-1.5">
+            <RunStages stage={stage} />
+            <span className="font-medium">{STAGES.find((s) => s.id === stage)?.label}</span>
+          </p>
+        ))}
+      </div>
     ),
   },
 ]

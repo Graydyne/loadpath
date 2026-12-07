@@ -1,14 +1,7 @@
 import { useShallow } from "zustand/react/shallow"
 import { commandsOf } from "../../client/commands"
 import { playAgentSession, type DemoHandle } from "../../client/mock/agent-demo"
-import {
-  canRun,
-  commandById,
-  SAMPLE_PATH,
-  type AppActions,
-  type CommandId,
-  type Ctx,
-} from "../../lib/commands"
+import { canRun, commandById, type AppActions, type CommandId, type Ctx } from "../../lib/commands"
 import type { ProblemFix } from "../../lib/problems"
 import {
   LOCAL_AUTHOR,
@@ -20,6 +13,7 @@ import {
   useSession,
 } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
+import { openViewMenu } from "../../state/view-menu"
 
 /*
  * Binds the command registry (lib/commands) to the running app: the session, the UI store and the
@@ -47,7 +41,8 @@ export async function startAgentDemo() {
   const snap = useSession.getState().snapshot
   const first = snap?.history[0]
   if (first !== undefined) await undoFrom(first.id)
-  await exec({ cmd: "geometry.import", path: SAMPLE_PATH }, { quiet: true })
+  // The scripted session is about the bracket, whichever sample the app offers.
+  await exec({ cmd: "study.sample", name: "l-bracket" }, { quiet: true })
   useUi.getState().resetResultView()
   demo = playAgentSession(client, (m) => pushToast({ tone: "error", message: m }))
 }
@@ -56,6 +51,7 @@ const actions: AppActions = {
   openFile: () => app.openFile(),
   navigate: (to) => app.navigate(to),
   playAgentDemo: () => void startAgentDemo(),
+  openViewMenu: () => openViewMenu(),
 }
 const toast = (message: string) => pushToast({ tone: "info", message })
 const run: Ctx["exec"] = (command) => exec(command)

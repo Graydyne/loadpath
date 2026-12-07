@@ -10,6 +10,7 @@ import { COMMAND_SPECS } from "../src/lib/commands"
 
 /** Names that keep their capitals: SolidWorks terms, products and people. */
 const PROPER = [
+  "ParaView",
   "Fixed Geometry",
   "Roller/Slider",
   "Fixed Hinge",

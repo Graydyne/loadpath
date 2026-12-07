@@ -25,6 +25,7 @@ const ONE_OF_EACH = {
   "study.set": { cmd: "study.set", targetSafetyFactor: 2 },
   "item.update": { cmd: "item.update", id: "load-1", patch: { value: "750 N" } },
   "item.remove": { cmd: "item.remove", id: "load-1" },
+  "selection.confirm": { cmd: "selection.confirm", target: { item: "load-1" }, faces: ["f12"] },
   "item.suppress": { cmd: "item.suppress", id: "load-1", suppressed: true },
 } as const satisfies { readonly [K in SuggestedFix["cmd"]]: SuggestedFix & { cmd: K } }
 

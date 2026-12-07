@@ -6,8 +6,8 @@ import { type Os, currentOs } from "@loadpath/tools"
 import { Option, Schema } from "effect"
 
 /*
- * Every server that agents may reach (`loadpath serve`, the desktop app's "Let AI agents
- * connect") has a bearer token made at launch. It is written to `agent-token-<port>`, one file
+ * Every server that agents may reach (`loadpath serve`, the desktop app's agent server) has a
+ * bearer token made at launch. It is written to `agent-token-<port>`, one file
  * per server so two never overwrite each other, readable by the user only; `loadpath mcp`
  * reads it from there to connect: another local user or a web page cannot. "The user only" is
  * mode 0600 on macOS and Linux, and on Windows an ACL with one entry, the user, and inheritance
@@ -18,6 +18,9 @@ import { Option, Schema } from "effect"
 export const agentTokenFile = (port: number): string => `agent-token-${port}`
 
 const FILE_PATTERN = /^agent-token-\d+$/
+
+/** Whether a file name is an agent token file's. */
+export const isAgentTokenFile = (name: string): boolean => FILE_PATTERN.test(name)
 
 export const AgentTokenSchema = Schema.Struct({
   port: Schema.Int,
@@ -34,12 +37,17 @@ export const newToken = (): string => randomBytes(32).toString("hex")
 export const cliTokenDir = (env: NodeJS.ProcessEnv = process.env, home = homedir()): string =>
   env["LOADPATH_HOME"] ?? join(home, ".loadpath")
 
-/** The desktop app's folder (Electron's userData for productName "Loadpath") on this platform. */
+/**
+ * The desktop app's folder (Electron's userData for productName "Loadpath") on this platform, or
+ * $LOADPATH_USER_DATA, which the app also takes as its userData (tests point it at a temp folder).
+ */
 export const desktopTokenDir = (
   os: Os = currentOs(),
   env: NodeJS.ProcessEnv = process.env,
   home = homedir(),
 ): string => {
+  const given = env["LOADPATH_USER_DATA"]
+  if (given !== undefined && given !== "") return given
   const at = os.path.join
   if (os.name === "darwin") return at(home, "Library", "Application Support", "Loadpath")
   if (os.windows) return at(env["APPDATA"] ?? at(home, "AppData", "Roaming"), "Loadpath")
@@ -76,6 +84,7 @@ const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(AgentTokenS
 
 interface Found {
   readonly entry: AgentToken
+  readonly path: string
   readonly mtime: number
 }
 
@@ -83,7 +92,7 @@ const readEntry = async (path: string): Promise<Found | null> => {
   try {
     const [text, info] = await Promise.all([readFile(path, "utf8"), stat(path)])
     const entry = decodeEntry(text.trim())
-    return Option.isSome(entry) ? { entry: entry.value, mtime: info.mtimeMs } : null
+    return Option.isSome(entry) ? { entry: entry.value, path, mtime: info.mtimeMs } : null
   } catch {
     return null
   }
@@ -121,7 +130,13 @@ export const removeAgentToken = async (dir: string, port: number, token: string)
 export const readAgentToken = async (
   dirs: readonly string[],
   port?: number,
-): Promise<AgentToken | null> => {
+): Promise<AgentToken | null> => (await readAgentTokenFile(dirs, port))?.entry ?? null
+
+/** As `readAgentToken`, with the file it came from. */
+export const readAgentTokenFile = async (
+  dirs: readonly string[],
+  port?: number,
+): Promise<{ readonly entry: AgentToken; readonly path: string } | null> => {
   const paths =
     port === undefined
       ? (await Promise.all(dirs.map(listTokenFiles))).flat()
@@ -130,5 +145,6 @@ export const readAgentToken = async (
     (f): f is Found =>
       f !== null && (port === undefined ? alive(f.entry.pid) : f.entry.port === port),
   )
-  return found.toSorted((a, b) => b.mtime - a.mtime)[0]?.entry ?? null
+  const newest = found.toSorted((a, b) => b.mtime - a.mtime)[0]
+  return newest === undefined ? null : { entry: newest.entry, path: newest.path }
 }

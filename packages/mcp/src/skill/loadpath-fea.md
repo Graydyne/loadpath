@@ -98,6 +98,20 @@ variant and then change the setup back, run again before you report the numbers.
 - 3D-printed materials (`pla`, `abs`, `petg`, `nylon-pa12`) use in-plane strength; across layers
   a print can be about half as strong. Say that the result is optimistic for printed parts.
 
+## Looking inside: sections
+
+A section cuts the part open and colours the cut face from inside the wall. The side the normal
+points to is removed. The same section works in `results_render {clip}`, `results_list
+{section}` (one row per point on the cut face) and, with the app open, its view's `clip`:
+
+- `{"normal": "+Z", "at": 10}`: square to z, at z = 10 mm.
+- `{"through": "weakest", "normal": "+Y"}`: through the verdict's weakest spot. Start here when
+  asked where or why the part is weak.
+- `{"through": [20, 5, 3], "normal": [1, 0, 1]}`: any plane, through a point.
+- `{"through": "face.top"}`: in a flat face's own plane (a curved face needs a normal).
+
+Read a value on the cut face with `results_probe {"at": [x, y, z]}`; it matches the list there.
+
 ## Worked example 1: a bracket by hand (scenario 1)
 
 User: "Aluminium 6061 bracket, bolted through the two base holes, 500 N down on the tab. Target a

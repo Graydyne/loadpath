@@ -40,15 +40,18 @@ export function itemView(item: ItemSnapshot): ItemView | null {
   return null
 }
 
-const views = (snap: StudySnapshot): ItemView[] =>
+/** The supports, loads and refinements of a snapshot, or of a proposal (its ghosts). */
+type HasItems = Pick<StudySnapshot, "items">
+
+const views = (snap: HasItems): ItemView[] =>
   snap.items.flatMap((i) => {
     const v = itemView(i)
     return v === null ? [] : [v]
   })
 
-export const supportsOf = (snap: StudySnapshot): SupportView[] =>
+export const supportsOf = (snap: HasItems): SupportView[] =>
   views(snap).filter((v): v is SupportView => v.kind === "support")
-export const loadsOf = (snap: StudySnapshot): LoadView[] =>
+export const loadsOf = (snap: HasItems): LoadView[] =>
   views(snap).filter((v): v is LoadView => v.kind === "load")
 export const refinementsOf = (snap: StudySnapshot): RefineView[] =>
   views(snap).filter((v): v is RefineView => v.kind === "refine")
@@ -58,10 +61,21 @@ export const findItem = (snap: Pick<StudySnapshot, "items">, id: string): ItemVi
 }
 
 /** "−Z", "normal to face", "(0, −0.6, −0.8)". */
-export function directionText(d: string | readonly number[] | undefined): string {
+export function directionText(
+  d:
+    | string
+    | readonly number[]
+    | { readonly normal: unknown; readonly reverse?: boolean }
+    | { readonly along: unknown; readonly reverse?: boolean }
+    | undefined,
+): string {
   if (d === undefined) return ""
-  if (typeof d !== "string") return formatVector(d)
-  return d.replace("-", "−")
+  if (typeof d === "string") return d.replace("-", "−")
+  if (!("reverse" in d || "normal" in d || "along" in d)) return formatVector(d)
+  // Taken from the part: the item's sentence names the face; a row says only how.
+  const back = "reverse" in d && d.reverse === true
+  if ("normal" in d) return back ? "normal, out of the part" : "normal, into the part"
+  return back ? "along, reversed" : "along"
 }
 
 /** The part as people read it ("l-bracket.step", never a URI): see `partDisplayName`. */
@@ -156,9 +170,14 @@ export function massKg(snap: StudySnapshot): number | null {
 
 /** The tree's warning for an item whose faces moved or vanished after a geometry change. */
 export function targetWarning(item: ItemSnapshot): string | null {
-  if (item.status === "lost") return "Lost its faces after the part changed. Edit to pick again."
+  if (item.status === "lost")
+    return item.review
+      ? `Was on ${item.review.was}, which the changed part no longer has. Edit to pick again.`
+      : "Lost its faces after the part changed. Edit to pick again."
   if (item.status === "needs-confirmation")
-    return "Re-matched after the part changed. Check the faces."
+    return item.review
+      ? `Was on ${item.review.was}. Confirm where it is on the changed part.`
+      : "Re-matched after the part changed. Confirm its faces."
   if (item.status !== null && item.faces.length === 0)
     return "Points at no faces. Edit to pick again."
   return null

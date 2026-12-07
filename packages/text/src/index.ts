@@ -14,8 +14,11 @@ export {
   geometryText,
   problemLine,
 } from "./study.ts"
+export { formatProposal } from "./proposal.ts"
 export {
   type SummaryOptions,
+  comparedLine,
+  formatComparison,
   formatProbe,
   formatSummary,
   formatSweep,
@@ -32,4 +35,7 @@ export {
 export { axisName, direction, magnitude, plural } from "./numbers.ts"
 export { criteriaPhrases } from "./analysis-text.ts"
 export { formatSelectionShown, formatViewFocused, formatViewSet } from "./view.ts"
+export { formatListed } from "./list.ts"
+export { formatIssueDraft } from "./issue.ts"
+export { formatMarkupChanged, formatMarkups } from "./markups.ts"
 export { type FeatureHandle, withHandles } from "./handles.ts"

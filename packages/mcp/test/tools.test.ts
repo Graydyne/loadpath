@@ -1,7 +1,7 @@
 import { commandCatalog, isMutatingCommandName } from "@loadpath/contracts"
 import { fromJsonSchema } from "@modelcontextprotocol/server"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { INSTRUCTIONS, SKILL_URI, TOOLS } from "../src/index.ts"
+import { INSTRUCTIONS, SKILL_URI, TOOLS, toolsFor } from "../src/index.ts"
 import { hoistRepeats } from "../src/schemas.ts"
 import { type Harness, connect, example } from "./harness.ts"
 
@@ -30,6 +30,7 @@ const SINGLE: Readonly<Record<string, string>> = {
   geometry_query: "geometry.query",
   results_probe: "results.probe",
   results_render: "results.render",
+  results_list: "results.list",
   study_sweep: "study.sweep",
   report_export: "report.export",
   study_save: "study.save",
@@ -38,7 +39,9 @@ const SINGLE: Readonly<Record<string, string>> = {
 
 describe("tools/list", () => {
   it("lists every tool with a name every client accepts", async () => {
-    const { tools } = await h.client.listTools()
+    const app = await connect({ app: true })
+    const { tools } = await app.client.listTools()
+    await app.close()
     expect(tools.map((t) => t.name).toSorted()).toEqual(TOOLS.map((t) => t.name).toSorted())
     for (const tool of tools) {
       // Anthropic and OpenAI tool names: no dots, at most 64 characters.
@@ -72,17 +75,21 @@ describe("tools/list", () => {
     const { tools } = await h.client.listTools()
     const schema = tools.find((t) => t.name === "study_apply")?.inputSchema
     const setup = commandCatalog
-      .filter((c) => isMutatingCommandName(c.name))
+      .filter((c) => isMutatingCommandName(c.name) && c.name !== "geometry.import")
       .flatMap((c) => c.examples)
     expect(await validate(schema, { commands: setup })).toEqual([])
     expect(await validate(schema, { commands: [{ cmd: "study.run" }] })).not.toEqual([])
+    // geometry.import reads a file, so study_apply refuses it: its schema does not offer it.
+    expect(
+      await validate(schema, { commands: [{ cmd: "geometry.import", path: "part.step" }] }),
+    ).not.toEqual([])
   })
 })
 
 describe("instructions and references", () => {
-  it("names only tools that exist", () => {
+  it("names only tools that exist, headless too", () => {
     const named = new Set(INSTRUCTIONS.match(/\b[a-z]+_[a-z_]+\b/g) ?? [])
-    const tools = new Set(TOOLS.map((t) => t.name))
+    const tools = new Set(toolsFor("headless").map((t) => t.name))
     expect([...named].filter((n) => !tools.has(n))).toEqual([])
     expect(h.client.getInstructions()).toContain("Backend: headless session")
   })
@@ -95,7 +102,7 @@ describe("instructions and references", () => {
     expect(doc).toContain("Worked example 3")
     const tool = await h.call("skill_reference")
     expect(tool.text).toBe(doc)
-    const tools = new Set(TOOLS.map((t) => t.name))
+    const tools = new Set(toolsFor("headless").map((t) => t.name))
     const named = new Set(doc.match(/`([a-z]+_[a-z_]+)\b/g)?.map((n) => n.slice(1)) ?? [])
     expect([...named].filter((n) => !tools.has(n))).toEqual([])
   })
@@ -203,5 +210,42 @@ describe("study_check with expect", () => {
     } finally {
       await c.close()
     }
+  })
+})
+
+describe("the tool list follows the connection", () => {
+  const VIEW_TOOLS = ["selection_set", "view_focus", "view_set"]
+
+  it("lists the view tools only when bridged to the app", async () => {
+    const headless = (await h.client.listTools()).tools.map((t) => t.name)
+    expect(headless.filter((n) => VIEW_TOOLS.includes(n))).toEqual([])
+    expect(headless.length).toBe(TOOLS.length - VIEW_TOOLS.length)
+    const app = await connect({ app: true })
+    try {
+      const bridged = (await app.client.listTools()).tools.map((t) => t.name)
+      expect(bridged.filter((n) => VIEW_TOOLS.includes(n)).toSorted()).toEqual(VIEW_TOOLS)
+      const all = await app.call("commands_describe")
+      expect(all.text).not.toContain("[app]")
+    } finally {
+      await app.close()
+    }
+  })
+
+  it("says why headless when an agent calls a view tool anyway", async () => {
+    const reply = await h.call("view_focus", { target: "weakest" })
+    expect(reply.isError).toBe(true)
+    expect(reply.text).toContain("this session is headless")
+    expect(reply.text).not.toContain("There is no tool")
+  })
+
+  it("marks the commands only the app acts on in commands_describe, and names no hidden tool", async () => {
+    const all = await h.call("commands_describe")
+    for (const cmd of ["view.focus", "view.set", "selection.set"]) {
+      expect(all.text).toContain(`  ${cmd} [app]: `)
+    }
+    const sent = await h.call("study_apply", { commands: [{ cmd: "view.focus" }] })
+    expect(sent.isError).toBe(true)
+    expect(sent.text).toContain("this session is headless")
+    expect(sent.text).not.toContain("view_focus")
   })
 })

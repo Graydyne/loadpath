@@ -84,7 +84,11 @@ export const parseDirection = (input: string | Vec3): Result.Result<Direction, L
     : Result.succeed({ vector, label: null })
 }
 
-export const DirectionSchema = parsedCodec(
+/**
+ * A direction written as numbers: an axis or a vector. Gravity, queries and expectations take only
+ * this; loads also take a reference to the part (`DirectionSchema` in direction.ts).
+ */
+export const FixedDirectionSchema = parsedCodec(
   Schema.Union([Schema.Literals(AXIS_LABELS), Vec3Schema]).annotate({
     expected: 'an axis "+X", "-X", "+Y", "-Y", "+Z", "-Z" or a non-zero vector [x, y, z]',
     description:
@@ -272,11 +276,25 @@ export const EdgeInfoSchema = Schema.Struct({
 }).annotate({ identifier: "EdgeInfo" })
 export type EdgeInfo = typeof EdgeInfoSchema.Type
 
+/**
+ * Which model axis the view treats as up. Only the view turns: geometry, commands, results and
+ * reports keep the file's own axes, so "+Y" means the model's +Y whichever way is up. SolidWorks
+ * and the files it writes have Y up; Loadpath's default, like most CAE, is Z up.
+ */
+export const UP_AXES = ["+Z", "+Y"] as const
+export const UpAxisSchema = Schema.Literals(UP_AXES).annotate({
+  description:
+    'Which model axis the view treats as up: "+Z" (the default) or "+Y" (parts saved lying on their back). Only the view turns; directions such as "-Z" keep meaning the model\'s own axes.',
+})
+export type UpAxis = typeof UpAxisSchema.Type
+
 export const GeometrySourceSchema = Schema.Struct({
   kind: Schema.Literals(["step", "solidcraft"]),
   path: Schema.String,
   sha256: Schema.String,
   units: Schema.Literal("mm"),
+  /** The program that wrote the file, as its header names it (STEP FILE_NAME), when it does. */
+  producer: Schema.optionalKey(Schema.String),
 })
 export type GeometrySource = typeof GeometrySourceSchema.Type
 

@@ -6,10 +6,21 @@ import {
   GeometryQuerySchema,
 } from "./commands/geometry"
 import { LOAD_SETUP } from "./commands/load"
+import { MARKUP_COMMANDS } from "./commands/markup"
+import { DiagnosticsReportSchema } from "./commands/diagnostics"
 import { MATERIAL_SETUP } from "./commands/material"
-import { MESH_SETUP } from "./commands/mesh"
+import { MESH_SETUP, MeshGenerateSchema } from "./commands/mesh"
+import { PROPOSAL_COMMANDS } from "./commands/proposal"
 import { ReportExportSchema } from "./commands/report"
-import { ResultsProbeSchema, ResultsRenderSchema, ResultsSummarySchema } from "./commands/results"
+import { StudySampleSchema } from "./commands/sample"
+import {
+  ResultsCompareSchema,
+  ResultsExportSchema,
+  ResultsListSchema,
+  ResultsProbeSchema,
+  ResultsRenderSchema,
+  ResultsSummarySchema,
+} from "./commands/results"
 import {
   AgentsPauseSchema,
   HistoryRedoSchema,
@@ -17,6 +28,7 @@ import {
   STUDY_SETUP,
   StudyCancelSchema,
   StudyCheckSchema,
+  StudyCopySchema,
   StudyNewSchema,
   StudyOpenSchema,
   StudyRunSchema,
@@ -32,12 +44,16 @@ import { SelectionSetSchema, ViewFocusSchema, ViewSetSchema } from "./commands/v
  * working on different families never edit one file together.
  */
 
+export * from "./commands/diagnostics"
 export * from "./commands/geometry"
 export * from "./commands/load"
+export * from "./commands/markup"
 export * from "./commands/material"
 export * from "./commands/mesh"
+export * from "./commands/proposal"
 export * from "./commands/report"
 export * from "./commands/results"
+export * from "./commands/sample"
 export * from "./commands/study"
 export * from "./commands/support"
 export * from "./commands/view"
@@ -71,7 +87,17 @@ export const StudyApplySchema = Schema.Struct({
       description: "true to answer as if applied without changing the study. Default false.",
     }),
   ),
-})
+  propose: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "true to show the change to the person as a proposal on the model and change nothing until they accept it. Default false.",
+    }),
+  ),
+}).check(
+  Schema.makeFilter(
+    (c) => !(c.dryRun === true && c.propose === true) || 'give "dryRun" or "propose", not both',
+  ),
+)
 
 export const MutatingCommandSchema = Schema.Union([
   GeometryImportSchema,
@@ -90,13 +116,19 @@ export const SessionCommandSchema = Schema.Union([
   GeometryHealSchema,
   StudyCheckSchema,
   StudyRunSchema,
+  MeshGenerateSchema,
   ResultsSummarySchema,
   ResultsProbeSchema,
   ResultsRenderSchema,
+  ResultsListSchema,
+  ResultsCompareSchema,
+  ResultsExportSchema,
   StudySweepSchema,
   ReportExportSchema,
   StudySaveSchema,
   StudyOpenSchema,
+  StudyCopySchema,
+  StudySampleSchema,
   HistoryUndoSchema,
   HistoryRedoSchema,
   AgentsPauseSchema,
@@ -105,6 +137,9 @@ export const SessionCommandSchema = Schema.Union([
   ViewFocusSchema,
   ViewSetSchema,
   SelectionSetSchema,
+  ...MARKUP_COMMANDS,
+  ...PROPOSAL_COMMANDS,
+  DiagnosticsReportSchema,
 ]).annotate({ identifier: "SessionCommand" })
 
 export const CommandSchema = Schema.Union([MutatingCommandSchema, SessionCommandSchema]).annotate({

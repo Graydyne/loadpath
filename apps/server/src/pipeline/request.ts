@@ -6,20 +6,31 @@ import {
   loadpathError,
   scale,
 } from "@loadpath/contracts"
-import { type Refinement, type VolumeMesh, autoMesh } from "@loadpath/mesher-gmsh"
+import {
+  type PatchImprint,
+  type PatchRegion,
+  type Refinement,
+  type VolumeMesh,
+  autoMesh,
+} from "@loadpath/mesher-gmsh"
 import type { Load, SolveRequest, Support } from "@loadpath/solver-calculix"
 import {
   type LoadedGeometry,
   type LoadItem,
   type Study,
   type SupportItem,
+  type Target,
   bearingGeometry,
   itemsOf,
+  loadDirection,
+  loadedGeometry,
+  placedPatchOf,
   supportGeometry,
   targetFaces,
 } from "@loadpath/study"
 import type { ReadyStudy } from "@loadpath/session-core"
 import { Result } from "effect"
+import type { BoundaryFaces } from "./singularity.ts"
 
 export { type ReadyStudy, readyStudy } from "@loadpath/session-core"
 
@@ -27,13 +38,33 @@ export interface MeshPlan {
   /** Global element size, mm. */
   readonly globalSize: number
   readonly refinements: readonly Refinement[]
+  /** Patches of active supports and loads, each once, for the mesher to imprint. */
+  readonly patches: readonly PatchImprint[]
+}
+
+/** A patch target as the mesher imprints it; its key names its region in the mesh. */
+const imprintOf = (target: Target | null, geometry: LoadedGeometry): PatchImprint | null => {
+  const placed = target === null ? null : placedPatchOf(target, geometry)
+  if (placed === null) return null
+  const { host, frame, center, shape } = placed
+  const fields = { face: host.id, center, u: frame.u, v: frame.v, normal: frame.normal, shape }
+  return { key: JSON.stringify([host.id, center, shape]), ...fields }
+}
+
+/** The study's patches, each once: two items on the same patch share its region. */
+const patchesOf = (study: Study, geometry: LoadedGeometry): readonly PatchImprint[] => {
+  const targets = [...itemsOf(study, "support"), ...itemsOf(study, "load")]
+    .filter((i) => !i.suppressed)
+    .map((i) => imprintOf(i.target, geometry))
+  const byKey = new Map(targets.flatMap((p) => (p === null ? [] : [[p.key, p] as const])))
+  return [...byKey.values()]
 }
 
 /**
  * Global size and refinements from the study's mesh setting (a preset gets `autoMesh`'s size and its
  * refinement of small holes and fillets), plus the study's own mesh.refine items.
  */
-export const meshPlan = ({ study, geometry }: ReadyStudy): MeshPlan => {
+export const meshPlan = ({ study, geometry }: Pick<ReadyStudy, "study" | "geometry">): MeshPlan => {
   const size = study.mesh.size
   const base =
     size.preset === null
@@ -51,7 +82,11 @@ export const meshPlan = ({ study, geometry }: ReadyStudy): MeshPlan => {
           }
         : { by: "faces", faces: [...targetFaces(r.target)], size: local }
     })
-  return { globalSize: base.globalSize, refinements: [...base.refinements, ...refinements] }
+  return {
+    globalSize: base.globalSize,
+    refinements: [...base.refinements, ...refinements],
+    patches: patchesOf(study, geometry),
+  }
 }
 
 /** A solver request plus, for each solver support, the study item it came from. */
@@ -152,9 +187,18 @@ const loadsOf = (
     return Result.succeed([{ kind: "gravity", accel: scale(c.direction.vector, c.value.value) }])
   }
   const c = item.command
+  const target = item.target
+  const faces = collect(targetFaces(target), mesh.faceElementFaces)
+  if (c.kind === "pressure")
+    return Result.map(faces, (f): Load[] => [{ kind: "pressure", faces: f, value: c.value.value }])
+  // A direction taken from the part is worked out on this geometry (refused when it gives none).
+  const resolved = loadDirection(item, geometry)
+  if (resolved === null) return Result.succeed([])
+  if (Result.isFailure(resolved)) return Result.fail(resolved.failure)
+  const direction = resolved.success.direction
   if (c.kind === "bearing") {
     // Several holes share the load in proportion to their bearing area.
-    return Result.flatMap(bearingGeometry(item.target, c.direction, geometry), ({ members }) => {
+    return Result.flatMap(bearingGeometry(target, direction, geometry), ({ members }) => {
       const totalArea = members.reduce((sum, m) => sum + m.area, 0)
       return allOf(
         members.map((m) =>
@@ -162,7 +206,7 @@ const loadsOf = (
             kind: "bearing",
             faces,
             total: scale(
-              c.direction.vector,
+              direction.vector,
               c.value.value * (totalArea > 0 ? m.area / totalArea : 1 / members.length),
             ),
             axis: m.axis,
@@ -171,7 +215,6 @@ const loadsOf = (
       )
     })
   }
-  const faces = collect(targetFaces(item.target), mesh.faceElementFaces)
   if (Result.isFailure(faces)) return Result.fail(faces.failure)
   switch (c.kind) {
     case "force":
@@ -179,21 +222,47 @@ const loadsOf = (
         {
           kind: "faceForce",
           faces: faces.success,
-          total: scale(c.direction.vector, c.value.value),
+          total: scale(direction.vector, c.value.value),
         },
       ])
-    case "pressure":
-      return Result.succeed([{ kind: "pressure", faces: faces.success, value: c.value.value }])
     case "remote":
       return Result.succeed([
         {
           kind: "remote",
           faces: faces.success,
-          total: scale(c.direction.vector, c.value.value),
+          total: scale(direction.vector, c.value.value),
           point: c.point,
         },
       ])
   }
+}
+
+/**
+ * The mesh as an item sees it: for a patch target, its host face's nodes and element faces are
+ * the patch's region alone, so supports and loads map onto the patch exactly as onto a face.
+ */
+const meshFor = (
+  target: Target | null,
+  geometry: LoadedGeometry,
+  mesh: VolumeMesh,
+  patches: Readonly<Record<string, PatchRegion>>,
+): Result.Result<VolumeMesh, LoadpathError> => {
+  const imprint = imprintOf(target, geometry)
+  if (imprint === null) return Result.succeed(mesh)
+  const region = patches[imprint.key]
+  if (region === undefined)
+    return Result.fail(
+      loadpathError(
+        "MeshFaceMissing",
+        "The mesh has no elements on a patch, so the support or load on it cannot be applied.",
+        "Run again: the patch changed after the part was meshed.",
+      ),
+    )
+  return Result.succeed({
+    ...mesh,
+    faceNodeSets: { ...mesh.faceNodeSets, [imprint.face]: region.nodes },
+    faceElementFaces: { ...mesh.faceElementFaces, [imprint.face]: region.elementFaces },
+  })
 }
 
 /** Map the study's active supports and loads onto a mesh of its geometry. */
@@ -201,13 +270,16 @@ export const solveRequest = (
   ready: ReadyStudy,
   mesh: VolumeMesh,
   workDir: string,
+  patches: Readonly<Record<string, PatchRegion>>,
 ): Result.Result<MappedRequest, LoadpathError> => {
   const { study, geometry, material } = ready
   const supports: Support[] = []
   const reactionOwners: ItemId[] = []
   for (const item of itemsOf(study, "support")) {
     if (item.suppressed) continue
-    const mapped = supportsOf(item, geometry, mesh)
+    const mapped = Result.flatMap(meshFor(item.target, geometry, mesh, patches), (m) =>
+      supportsOf(item, geometry, m),
+    )
     if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
     for (const support of mapped.success) {
       supports.push(support)
@@ -217,7 +289,9 @@ export const solveRequest = (
   const loads: Load[] = []
   for (const item of itemsOf(study, "load")) {
     if (item.suppressed) continue
-    const mapped = loadsOf(item, geometry, mesh)
+    const mapped = Result.flatMap(meshFor(item.target, geometry, mesh, patches), (m) =>
+      loadsOf(item, geometry, m),
+    )
     if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
     for (const x of mapped.success) loads.push(x)
   }
@@ -237,18 +311,32 @@ export const solveRequest = (
   })
 }
 
-/** Faces held by active supports, and faces carrying active loads (singularity boundaries). */
-export const boundaryFaces = (
-  study: Study,
-): { readonly supported: ReadonlySet<FaceId>; readonly loaded: ReadonlySet<FaceId> } => ({
-  supported: new Set(
-    itemsOf(study, "support")
-      .filter((s) => !s.suppressed)
-      .flatMap((s) => [...targetFaces(s.target)]),
-  ),
-  loaded: new Set(
-    itemsOf(study, "load")
-      .filter((l) => !l.suppressed && l.target !== null)
-      .flatMap((l) => (l.target === null ? [] : [...targetFaces(l.target)])),
-  ),
-})
+/**
+ * Faces held by active supports, and faces carrying active loads (singularity boundaries). A
+ * patch's boundary is its outline inside its face, not the face's edges: patches are listed
+ * apart, and their faces are not in `supported` or `loaded` for them.
+ */
+export const boundaryFaces = (study: Study): BoundaryFaces => {
+  const geometry = loadedGeometry(study)
+  const active = [...itemsOf(study, "support"), ...itemsOf(study, "load")].filter(
+    (i) => !i.suppressed,
+  )
+  const patchOf = (target: Target | null) =>
+    target === null || geometry === null ? null : placedPatchOf(target, geometry)
+  const wholeFaces = (kind: "support" | "load") =>
+    new Set(
+      active.flatMap((i) =>
+        i.kind !== kind || i.target === null || patchOf(i.target) !== null
+          ? []
+          : [...targetFaces(i.target)],
+      ),
+    )
+  return {
+    supported: wholeFaces("support"),
+    loaded: wholeFaces("load"),
+    patches: active.flatMap((i) => {
+      const placed = patchOf(i.target)
+      return placed === null ? [] : [{ kind: i.kind === "support" ? "support" : "load", placed }]
+    }),
+  }
+}

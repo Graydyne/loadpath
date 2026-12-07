@@ -1,3 +1,6 @@
+import type { Draft } from "../lib/draft-preview"
+import type { PatchEdit } from "../lib/patch"
+import type { Token } from "../lib/selection"
 import type { LoadKind, SupportKind } from "../protocol"
 
 /**
@@ -19,8 +22,27 @@ export type Editor =
 /** What the pointer does on the part: preselect faces, fill the open editor, or probe results. */
 export type Mode =
   | { readonly kind: "idle" }
-  | { readonly kind: "editing"; readonly editor: Editor }
+  | {
+      readonly kind: "editing"
+      readonly editor: Editor
+      /** What the open item panel's OK would send, drawn on the part until then. */
+      readonly draft?: Draft
+      /** The load panel's direction taken from the part, and whether a click is choosing it. */
+      readonly reference?: Reference
+      /** A fixture's or load's patch: the item acts on part of its one face. */
+      readonly patch?: PatchEdit
+    }
   | { readonly kind: "probing" }
+
+/**
+ * A load direction taken from the part: normal to a face, or along an axis or edge. While
+ * `picking`, the next click on the part chooses `tokens` instead of adding to the selection box.
+ */
+export interface Reference {
+  readonly by: "normal" | "along"
+  readonly tokens: readonly Token[]
+  readonly picking: boolean
+}
 
 export const IDLE_MODE: Mode = { kind: "idle" }
 

@@ -45,5 +45,6 @@ export function reportInputOf(snap: StudySnapshot): ReportModelInput {
     summary: snap.results?.summary ?? null,
     images: {},
     generatedAt: snap.results?.finishedAt ?? new Date(0).toISOString(),
+    notes: snap.markups,
   }
 }

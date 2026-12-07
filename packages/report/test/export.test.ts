@@ -85,6 +85,7 @@ describe("the Word report", async () => {
       ["Heading3", LABELS.reactions],
       ["Heading2", LABELS.setup],
       ["Heading2", LABELS.singularities],
+      ["Heading2", LABELS.toolchain],
       ["Heading2", LABELS.history],
     ])
     // The heading styles are defined, so Word lists them in its TOC.

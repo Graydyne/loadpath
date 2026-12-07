@@ -32,6 +32,7 @@ import {
   type SummaryFixtureInput,
 } from "../fixtures"
 import type { GalleryEntry } from "../types"
+import type { ExecError } from "@/protocol/rpc"
 
 /*
  * Every state of the verdict card and the Run control. Summaries come from gallery/fixtures, which
@@ -387,6 +388,7 @@ function Run(props: {
   elapsed?: number
   open?: boolean
   cancelOpen?: boolean
+  runError?: ExecError
 }) {
   const [open, setOpen] = useState(props.open ?? false)
   const now = 1_000_000
@@ -408,7 +410,7 @@ function Run(props: {
         problems={props.problems ?? []}
         results={props.results ?? null}
         activity={activity}
-        runError={null}
+        runError={props.runError ?? null}
         problemsOpen={open}
         onProblemsOpenChange={setOpen}
         cancelOpen={props.cancelOpen ?? false}
@@ -420,8 +422,33 @@ function Run(props: {
 const fresh = solved(FAIL_SF).results
 const stale = solved(FAIL_SF, { stale: "Last run was cancelled." }).results
 
+/** A mesh that failed on a face the import report flagged, as the server says it. */
+const MESH_FAILED: ExecError = {
+  code: "MeshingFailed",
+  retry: "never",
+  message:
+    "Gmsh could not mesh the fillet between the base and the upright (a sliver face in the import report).",
+  fix: "Try a smaller mesh size, remove tiny features (sliver faces, short edges) or repair the CAD.",
+  details: {
+    faces: ["f7"],
+    places: ["the fillet between the base and the upright (a sliver face in the import report)"],
+    likely: false,
+  },
+}
+
 const runEntries: GalleryEntry[] = [
   entry({ component: "RunControl", state: "ready", render: () => <Run /> }),
+  entry({
+    component: "RunControl",
+    state: "creating mesh: 30%",
+    render: () => <Run run={busy("mesh", "meshing", 30)} elapsed={2} />,
+  }),
+  entry({
+    component: "RunControl",
+    state: "mesh failed on a named face, Refine here",
+    width: 420,
+    render: () => <Run runError={MESH_FAILED} />,
+  }),
   entry({ component: "RunControl", state: "up to date", render: () => <Run results={fresh} /> }),
   entry({
     component: "RunControl",

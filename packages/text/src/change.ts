@@ -43,6 +43,8 @@ export type ChangeFact =
       readonly replaced: boolean
     }
   | { readonly kind: "set-removed"; readonly name: string }
+  /** selection.confirm: `what` (an item label or named set) settled on `place`, in words. */
+  | { readonly kind: "confirmed"; readonly what: string; readonly place: string }
   | { readonly kind: "material-set"; readonly from: string | null; readonly to: string }
   | { readonly kind: "mesh-sized"; readonly from: string | null; readonly to: string }
   /** study.set: `type` when the analysis type changed, then each criterion it set. */
@@ -93,6 +95,8 @@ export const changeText = (fact: ChangeFact): string => {
         : `Named ${fact.target} as "${fact.name}"`
     case "set-removed":
       return `Removed named set "${fact.name}"`
+    case "confirmed":
+      return `Confirmed ${fact.what} on ${fact.place}`
     case "material-set":
       return fact.from === null || fact.from === fact.to
         ? `Set material ${fact.to}`

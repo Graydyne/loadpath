@@ -42,6 +42,7 @@ const context = (send: Backend["send"]) => {
     signal: new AbortController().signal,
     waitMs: 1000,
     toolFor: () => undefined,
+    appCommands: [],
   }
   return { ctx, progress, emit: (e: SessionEvent) => listeners.forEach((l) => l(e)) }
 }

@@ -109,7 +109,7 @@ describe("scenario 1 end to end: Maya's bracket at the default mesh", () => {
 
   it("draws von Mises the SolidWorks way, scaled to the trusted peak", () => {
     const { annotations } = images["vonMises"] ?? expect.unreachable()
-    expect(annotations.title[0]).toBe("Static study · Stress1 (-vonMises-)")
+    expect(annotations.title[0]).toBe("Static study · Stress1 (von Mises)")
     expect(annotations.legend?.heading).toBe("von Mises (MPa)")
     expect(annotations.legend?.range[1]).toBeCloseTo(summary.peaks.vonMises.value ?? NaN, 3)
     // The peak is quoted with the legend's digits, as a callout or (if hidden) a note.
@@ -118,15 +118,17 @@ describe("scenario 1 end to end: Maya's bracket at the default mesh", () => {
     )
     expect(max?.startsWith(`Max ${annotations.legend?.ticks[0]} MPa`)).toBe(true)
     expect(
-      annotations.callouts.filter((c) => /^Singular \d+$/.test(c.text)).length,
+      annotations.callouts.filter((c) =>
+        /^Sharp corner, excluded: [\d.,]+ → [\d.,]+ MPa when refined$/.test(c.text),
+      ).length,
     ).toBeGreaterThan(0)
   })
 
   it("titles displacement and factor of safety plots with their units and scale", () => {
     const disp = images["displacement"]?.annotations
     // One title line; the deformation scale is a legend footer note, as in the app.
-    expect(disp?.title).toEqual(["Static study · Displacement1 (-Res disp-)"])
-    expect(disp?.notes).toContain("Deformation scale 200")
+    expect(disp?.title).toEqual(["Static study · Displacement1 (Res disp)"])
+    expect(disp?.notes).toContain("Deformation ×200")
     expect(disp?.legend?.heading).toBe("URES (mm)")
     const fos = images["safetyFactor"]?.annotations
     expect(fos?.legend?.heading).toBe("Factor of Safety")

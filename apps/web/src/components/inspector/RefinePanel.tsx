@@ -1,12 +1,13 @@
 import { useState } from "react"
-import { formatNumber } from "@loadpath/contracts"
-import { tokensToSelector } from "../../lib/selection"
+import { type CommandJson, formatNumber } from "@loadpath/contracts"
+import { tokenFaces, tokensToSelector } from "../../lib/selection"
 import { parseField } from "../../lib/quantity"
 import { refinementsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { exec } from "../../state/session-store"
 import type { Target } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
+import { useDraft } from "../../state/use-draft"
 import { SelectionBox } from "@/components/common/SelectionBox"
 import { UnitInput } from "@/components/common/UnitInput"
 import { PropertiesPanel, TextField } from "./PropertiesPanel"
@@ -29,22 +30,19 @@ export function RefinePanel({
   const target = tokensToSelector(pick)
   const parsed = parseField(size, LENGTH)
   const reason = !target ? "Pick faces to refine." : !parsed.ok ? "Fix the size." : null
-  const ok = async () => {
-    if (reason || !target || !parsed.ok) return null
-    return item
-      ? exec(
-          {
+  // What OK sends; the part shows it as a draft until then (useDraft).
+  const command: CommandJson | null =
+    reason || !target || !parsed.ok
+      ? null
+      : item
+        ? {
             cmd: "item.update",
             id: item.id,
             patch: { target, size: parsed.text, ...(name && name !== item.name ? { name } : {}) },
-          },
-          { quiet: true },
-        )
-      : exec(
-          { cmd: "mesh.refine", target, size: parsed.text, ...(name ? { name } : {}) },
-          { quiet: true },
-        )
-  }
+          }
+        : { cmd: "mesh.refine", target, size: parsed.text, ...(name ? { name } : {}) }
+  useDraft(command, tokenFaces(pick))
+  const ok = async () => (command ? exec(command, { quiet: true }) : null)
   return (
     <PropertiesPanel
       icon="mesh-control"

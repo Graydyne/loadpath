@@ -5,7 +5,7 @@ import {
   type ProblemCode,
   type Selector,
   type SuggestedFix,
-  DirectionSchema,
+  FixedDirectionSchema,
   SelectorSchema,
   formatNumber,
 } from "@loadpath/contracts"
@@ -29,7 +29,7 @@ export interface Region {
 /** A selector as a command takes it. */
 export const selectorJson = Schema.encodeSync(SelectorSchema)
 /** A direction as a command takes it: the axis as written, else the vector. */
-export const directionJson = Schema.encodeSync(DirectionSchema)
+export const directionJson = Schema.encodeSync(FixedDirectionSchema)
 
 /** Where faces are, in place words: never a face id. */
 export const placeWords = (geometry: LoadedGeometry, faces: Iterable<FaceId>): string =>

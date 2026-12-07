@@ -1,10 +1,18 @@
-import type { ProbeResult, ResultMetrics, ResultSummary, SweepResult } from "@loadpath/contracts"
+import type {
+  ProbeResult,
+  ResultMetrics,
+  ResultSummary,
+  RunComparison,
+  SweepResult,
+} from "@loadpath/contracts"
 import {
   formatCount,
   formatFactor,
   formatNumber,
   formatVector,
   matchSummary,
+  summaryRunChange,
+  toolchainRows,
 } from "@loadpath/contracts"
 import { SUMMARY_TEXT, fixLine } from "./analysis-text.ts"
 import { plural } from "./numbers.ts"
@@ -44,6 +52,19 @@ export interface SummaryOptions {
   readonly forAgent?: boolean
 }
 
+/** The previous run beside this one, in one line (results.compare, and the summary's `compared`). */
+export const comparedLine = (c: RunComparison): string =>
+  `Compared with the previous run (${c.previous.finishedAt}): ${c.sentence}`
+
+/** results.compare: the comparison line, and whether a difference plot can be drawn and why not. */
+export const formatComparison = (c: RunComparison): string =>
+  [
+    comparedLine(c),
+    c.differenceUnavailable === null
+      ? 'Same mesh in both: results.render compare "difference" draws this run minus the previous one.'
+      : `No difference plot: ${c.differenceUnavailable}`,
+  ].join("\n")
+
 export const formatSummary = (s: ResultSummary, options: SummaryOptions = {}): string => {
   const lines = [verdictLine(s)]
   lines.push("Quality checks:")
@@ -55,11 +76,18 @@ export const formatSummary = (s: ResultSummary, options: SummaryOptions = {}): s
   if (s.verdict.detail !== "") lines.push(`Detail: ${s.verdict.detail}`)
   for (const note of s.verdict.notes) lines.push(`Note: ${note}`)
   if (s.verdict.fix !== undefined) lines.push(fixLine(s.verdict.fix))
+  const change = summaryRunChange(s)
+  if (change !== null) lines.push(change)
+  if (s.compared !== undefined) lines.push(formatComparison(s.compared))
   // The type's own numbers (or, refused, why there are none): one table entry per type.
   for (const x of matchSummary(s, SUMMARY_TEXT)) lines.push(x)
-  if (s.status === "refused") return lines.join("\n")
+  const toolchain = `Toolchain: ${toolchainRows(s.run.toolchain)
+    .map((r) => `${r.label} ${r.value}`)
+    .join(", ")}.`
+  if (s.status === "refused") return [...lines, toolchain].join("\n")
   lines.push(
     `Mesh: ${formatCount(s.mesh.elements)} elements, ${formatCount(s.mesh.nodes)} nodes, global size ${formatNumber(s.mesh.size)} mm.`,
+    toolchain,
   )
   if (s.quality.badge !== "green" && options.forAgent !== false) lines.push(QUOTE_RULE)
   return lines.join("\n")
@@ -89,6 +117,7 @@ export const formatProbe = (p: ProbeResult): string => {
       `  principal ${p.principal.map((v) => formatNumber(v)).join(" / ")} MPa${flag}`,
       `  displacement ${formatNumber(p.displacementMagnitude)} mm (ux ${formatNumber(p.displacement[0])}, uy ${formatNumber(p.displacement[1])}, uz ${formatNumber(p.displacement[2])})`,
       `  safety factor ${p.safetyFactor === null ? "n/a (no yield strength)" : `${formatFactor(p.safetyFactor)}${flag}`}`,
+      `  error indicator ${formatNumber(p.error, 2)} (relative to the part's mean stress)`,
       ...why,
       ...pin,
     ].join("\n")
@@ -100,6 +129,7 @@ export const formatProbe = (p: ProbeResult): string => {
     p.safetyFactor === null
       ? "  safety factor n/a (no yield strength)"
       : `  safety factor min ${formatFactor(p.safetyFactor.min)} (at ${formatVector(p.safetyFactor.minAt)})${flag}`,
+    `  error indicator max ${formatNumber(p.error.max, 2)} (at ${formatVector(p.error.maxAt)}), relative to the part's mean stress`,
     ...why,
   ]
   if (p.trusted && p.excludedNodes > 0) {

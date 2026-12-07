@@ -1,3 +1,4 @@
+import { freeMotionWords } from "@loadpath/viewport"
 import { describe, expect, it } from "vitest"
 import type { Author, CommandJson, Problem } from "@loadpath/contracts"
 import { MockSessionClient } from "../src/client/mock/mock-session"
@@ -40,10 +41,23 @@ describe("problemText", () => {
     const text = problemText(p as Problem, snap)
     expectHuman(text)
     expect(text).toMatch(/^Roller\/Slider-1 lets the part (slide|turn) .*\.$/)
+    // The same phrase the viewport's ghost and the setup render say ("Free to slide along …").
+    expect(text).toContain(freeMotionWords(p?.motions ?? []))
   })
 
   it("speaks every problem in human words, never the agent's", async () => {
     const snap = await studyAfter([{ cmd: "geometry.import", path: "l-bracket.step" }])
     for (const p of snap.problems) expectHuman(problemText(p, snap))
+  })
+
+  it("says a direction taken from the part gives none, by the load's label", async () => {
+    const snap = await studyAfter(SETUP)
+    for (const code of ["DirectionNotPlanar", "DirectionNoAxis"] as const) {
+      const items = snap.items.filter((i) => i.id === "load-1").map((i) => i.id)
+      const p: Problem = { code, severity: "error", message: "", fix: "", items }
+      const text = problemText(p, snap)
+      expect(text).toMatch(/^Force-1 /)
+      expectHuman(text)
+    }
   })
 })

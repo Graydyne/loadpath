@@ -10,6 +10,8 @@ import {
   commandText,
   formatFactor,
   formatGrowth,
+  formatPercent,
+  formatRefinement,
   formatNumber,
   formatVector,
   matchAnalysis,
@@ -59,10 +61,16 @@ const staticLines = (
       ? "  safety factor  not available (the material has no yield strength, or no trusted stress)"
       : `  safety factor  ${formatFactor(sf.min)} minimum${sf.target === null ? "" : ` (target ${formatNumber(sf.target)})`}${where}`,
   )
+  if (sf.belowTarget !== null)
+    lines.push(
+      `  below target   ${formatPercent(sf.belowTarget * 100)} of the volume below ${sf.target === null ? "1 (yield; no target set)" : formatNumber(sf.target)}`,
+    )
   if (s.singularities.length > 0) {
     lines.push("Singularities, left out of the peaks:")
     for (const g of s.singularities) {
-      lines.push(`  ${g.region} (${formatGrowth(g.growthPct)} when refined). ${g.why} ${g.advice}`)
+      lines.push(
+        `  ${g.region} (${g.stress === null ? "" : `${formatRefinement(g.stress)}, `}${formatGrowth(g.growthPct)}). ${g.why} ${g.advice}`,
+      )
       if (g.fix !== undefined) lines.push(`    ${fixLine(g.fix)}`)
     }
   }

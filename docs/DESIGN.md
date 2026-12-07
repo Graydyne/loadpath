@@ -168,7 +168,8 @@ Clerk's mono eyebrows and pill badges), the hard rules win.
 - **Loading indicators come from loading.dev** (`loading-dev`, MIT, React 19): one spinner family
   app-wide at 14-16px in `currentColor`. A spinner only for waits with no measurable progress
   (connecting, opening a file); the solver run shows its real stage and progress instead
-  ("Meshing 82k elements", "Solving 41%"). Nothing appears for waits under ~300ms.
+  ("Meshing 82k elements", "Solving 41%"), with loading.dev `Steps` beside the stage word as its
+  four stages (`ui/run-stages.tsx`). Nothing appears for waits under ~300ms.
 - **Ladders, not one-off colours** (Linear, `docs/exemplars/refs/linear.design.md`): dark theme
   tokens form fixed ladders and components pick a rung, never a new hex. Canvas, then four surface
   steps a few points apart (Linear: `#010102`, `#0f1011`, `#141516`, `#18191a`, `#191a1b`), three

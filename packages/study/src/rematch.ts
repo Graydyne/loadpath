@@ -1,143 +1,56 @@
 import {
   type FaceId,
   type FaceInfo,
-  type RematchReport,
   type NamesSelector,
+  type RematchReport,
   type Selector,
-  type TargetRef,
-  type Vec3,
+  type TargetSelector,
   add,
-  distance,
-  dot,
-  normalise,
-  scale,
+  sub,
+  type TargetRef,
 } from "@loadpath/contracts"
 import { Result } from "effect"
-import { type LoadedGeometry, faceRefOf, signatureOf } from "./features"
-import type { FaceRef, MatchSignature, Member, NamedSet, NonEmpty, Target } from "./model"
+import { type LoadedGeometry, faceRefOf } from "./features"
+import { type MemberMatch, type MemberMatcher, matchMembers } from "./match-members"
+import {
+  type Candidate,
+  type FaceRef,
+  type Member,
+  type NamedSet,
+  type NonEmpty,
+  type Target,
+  membersFaces,
+} from "./model"
 import { type ResolveContext, resolveSelector } from "./resolve"
+import { wasOf } from "./target-words"
 
-/** Below this similarity a member counts as lost. */
-const LOST_BELOW = 0.3
-/** A runner-up within this fraction of the best makes the match ambiguous. */
-const AMBIGUOUS_RATIO = 0.9
-
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x))
-const relativeChange = (a: number, b: number): number => Math.abs(a - b) / Math.max(a, b, 1e-12)
-
-/**
- * Similarity in 0..1 between two face (or face group) signatures. Kind must match; position
- * matters most (falls to zero at 20% of the part's diagonal), then orientation, area and radius.
+/*
+ * Re-matching a study's targets after its geometry changed: each target's members go where the
+ * member matcher (match-members.ts) put them, and the target is ok only when every member is
+ * surely matched. Anything else waits for selection.confirm or is lost, with what it was on in
+ * words.
  */
-export const signatureSimilarity = (
-  a: MatchSignature,
-  b: MatchSignature,
-  diagonal: number,
-): number => {
-  if (a.kind !== b.kind) return 0
-  const position = clamp01(1 - distance(a.centroid, b.centroid) / Math.max(0.2 * diagonal, 1e-9))
-  const area = clamp01(1 - relativeChange(a.area, b.area) / 0.5)
-  return position * shapeSimilarity(a, b) * (0.5 + 0.5 * area)
+
+export { signatureSimilarity } from "./match-members"
+
+/** What re-matching needs: the new geometry, the sets re-matched so far, and the matcher. */
+export interface RematchContext extends ResolveContext {
+  readonly matcher: MemberMatcher
+  /** The geometry the targets were set up on, when it was loaded, for naming what they were on. */
+  readonly previous: LoadedGeometry | null
 }
 
-/** Orientation (planes) or radius (cylinders, spheres) agreement of two signatures of one kind. */
-const shapeSimilarity = (a: MatchSignature, b: MatchSignature): number => {
-  if (a.kind === "plane" && b.kind === "plane") {
-    const na = normalise(a.normal) ?? a.normal
-    const nb = normalise(b.normal) ?? b.normal
-    return clamp01((dot(na, nb) - 0.7) / 0.3)
-  }
-  if (
-    (a.kind === "cylinder" || a.kind === "sphere") &&
-    (b.kind === "cylinder" || b.kind === "sphere")
+/** A matcher for every member of `targets` on `geometry`, matched together. */
+export const matcherFor = (
+  targets: readonly Target[],
+  geometry: LoadedGeometry,
+  previous: LoadedGeometry | null,
+): MemberMatcher =>
+  matchMembers(
+    targets.flatMap((t) => t.members),
+    geometry,
+    previous,
   )
-    return 0.5 + 0.5 * clamp01(1 - relativeChange(a.radius, b.radius) / 0.5)
-  return 1
-}
-
-/** The combined signature of several faces, so a hole is matched as a whole, not half by half. */
-const groupSignature = (signatures: NonEmpty<MatchSignature>): MatchSignature => {
-  const [first] = signatures
-  if (signatures.length === 1) return first
-  const area = signatures.reduce((sum, s) => sum + s.area, 0)
-  const centroid =
-    area > 0
-      ? scale(
-          signatures.reduce<Vec3>((acc, s) => add(acc, scale(s.centroid, s.area)), [0, 0, 0]),
-          1 / area,
-        )
-      : first.centroid
-  return signatures.every((s) => s.kind === first.kind)
-    ? { ...first, area, centroid }
-    : { kind: "other", area, centroid }
-}
-
-interface Candidate {
-  readonly faces: NonEmpty<FaceInfo>
-  readonly signature: MatchSignature
-}
-
-type MemberMatch =
-  | { readonly status: "matched"; readonly faces: NonEmpty<FaceInfo>; readonly score: number }
-  | {
-      readonly status: "ambiguous"
-      readonly best: NonEmpty<FaceInfo>
-      readonly candidates: readonly { readonly faces: readonly FaceId[]; readonly score: number }[]
-    }
-  | { readonly status: "lost" }
-
-const uniqueExact = (ref: FaceRef, geometry: LoadedGeometry): FaceInfo | undefined => {
-  if (ref.fingerprint === "") return undefined
-  const exact = geometry.index.faces.filter((f) => f.fingerprint === ref.fingerprint)
-  return exact.length === 1 ? exact[0] : undefined
-}
-
-/** Single faces match single faces; multi-face members (holes, face groups) match features. */
-const candidatesFor = (member: Member, geometry: LoadedGeometry): readonly Candidate[] => {
-  if (member.faces.length === 1) {
-    return geometry.index.faces.map((face) => ({ faces: [face], signature: signatureOf(face) }))
-  }
-  return geometry.features.flatMap((feature) => {
-    const infos = feature.faces.flatMap((id) => {
-      const face = geometry.faces.get(id)
-      return face === undefined ? [] : [face]
-    })
-    const [first, ...rest] = infos
-    if (first === undefined) return []
-    const faces: NonEmpty<FaceInfo> = [first, ...rest]
-    const [sig, ...sigs] = faces.map(signatureOf)
-    return sig === undefined ? [] : [{ faces, signature: groupSignature([sig, ...sigs]) }]
-  })
-}
-
-const matchMember = (member: Member, geometry: LoadedGeometry): MemberMatch => {
-  const exact = member.faces.map((ref) => uniqueExact(ref, geometry))
-  const [firstExact, ...restExact] = exact
-  if (firstExact !== undefined && restExact.every((f): f is FaceInfo => f !== undefined)) {
-    return { status: "matched", faces: [firstExact, ...restExact], score: 1 }
-  }
-  const [firstRef, ...restRefs] = member.faces
-  const signature = groupSignature([firstRef.signature, ...restRefs.map((r) => r.signature)])
-  const ranked = candidatesFor(member, geometry)
-    .map((c) => ({
-      faces: c.faces,
-      score: signatureSimilarity(signature, c.signature, geometry.diagonal),
-    }))
-    .filter((c) => c.score >= LOST_BELOW)
-    .toSorted((a, b) => b.score - a.score)
-  const [best, second] = ranked
-  if (best === undefined) return { status: "lost" }
-  if (second !== undefined && second.score >= AMBIGUOUS_RATIO * best.score) {
-    return {
-      status: "ambiguous",
-      best: best.faces,
-      candidates: ranked
-        .slice(0, 3)
-        .map((c) => ({ faces: c.faces.map((f) => f.id), score: c.score })),
-    }
-  }
-  return { status: "matched", faces: best.faces, score: best.score }
-}
 
 export interface TargetRematch {
   readonly target: Target
@@ -152,12 +65,10 @@ export interface TargetRematch {
     | {
         readonly kind: "ambiguous"
         readonly from: readonly FaceId[]
-        readonly candidates: readonly {
-          readonly faces: readonly FaceId[]
-          readonly score: number
-        }[]
+        readonly candidates: NonEmpty<Candidate>
+        readonly was: string
       }
-    | { readonly kind: "lost"; readonly from: readonly FaceId[] }
+    | { readonly kind: "lost"; readonly from: readonly FaceId[]; readonly was: string }
 }
 
 const faceIds = (members: readonly Member[]): readonly FaceId[] => [
@@ -202,8 +113,49 @@ const renamedList = (
     : { selector: renamed, note: `"${before}" is now "${after}"` }
 }
 
+/**
+ * A patch after its host face moved from `before` to `members`: `on` renamed like a name, and the
+ * centre carried with the face (by the move of the face's centroid), so it stays on the part of
+ * the face it was on.
+ */
+const movedPatch = (
+  selector: Extract<TargetSelector, { readonly by: "patch" }>,
+  before: NonEmpty<Member>,
+  members: NonEmpty<Member>,
+  geometry: LoadedGeometry,
+): { readonly selector: TargetSelector; readonly note?: string } => {
+  const renamed = renamedSelector(selector.patch.on, members, geometry)
+  const on = renamed.selector.by === "name" ? renamed.selector : selector.patch.on
+  const host = geometry.faces.get(members[0].faces[0].id)
+  const shift =
+    host === undefined
+      ? ([0, 0, 0] as const)
+      : sub(host.centroid, before[0].faces[0].signature.centroid)
+  const moved = Math.hypot(...shift) > 0
+  const patch = { ...selector.patch, on, center: add(selector.patch.center, shift) }
+  const notes = [
+    ...(renamed.note === undefined ? [] : [renamed.note]),
+    ...(moved ? ["the patch moved with its face"] : []),
+  ]
+  return {
+    selector: { by: "patch", patch },
+    ...(notes.length === 0 ? {} : { note: notes.join("; ") }),
+  }
+}
+
+/** Rename a target's selector after its faces moved from `before` to `members`. */
+export const renamedTarget = (
+  selector: TargetSelector,
+  before: NonEmpty<Member>,
+  members: NonEmpty<Member>,
+  geometry: LoadedGeometry,
+): { readonly selector: TargetSelector; readonly note?: string } =>
+  selector.by === "patch"
+    ? movedPatch(selector, before, members, geometry)
+    : renamedSelector(selector, members, geometry)
+
 /** Rename a selector after its faces moved: to the feature with exactly these faces, else explicit ids. */
-const renamedSelector = (
+export const renamedSelector = (
   selector: Selector,
   members: NonEmpty<Member>,
   geometry: LoadedGeometry,
@@ -231,67 +183,87 @@ const renamedSelector = (
       }
 }
 
-const followNamedSet = (target: Target, set: NamedSet, ctx: ResolveContext): TargetRematch => {
-  const from = faceIds(target.members)
-  return Result.match(resolveSelector(target.selector, ctx), {
-    onSuccess: (members) => ({
-      target: { selector: target.selector, members, status: set.target.status },
-      outcome:
-        set.target.status === "ok"
-          ? {
-              kind: "matched",
-              from,
-              to: faceIds(members),
-              score: 1,
-              note: `follows named set "${set.name}"`,
-            }
-          : { kind: "ambiguous", from, candidates: [{ faces: faceIds(members), score: 0 }] },
-    }),
-    onFailure: () => ({ target: { ...target, status: "lost" }, outcome: { kind: "lost", from } }),
-  })
+/** A target that lost its faces: it keeps them for the record and says what they were. */
+const lostTarget = (target: Target, ctx: RematchContext): TargetRematch => {
+  const was = wasOf(target.members, ctx.previous)
+  return {
+    target: { selector: target.selector, members: target.members, status: "lost", was },
+    outcome: { kind: "lost", from: faceIds(target.members), was },
+  }
 }
+
+/** A target whose best guess `members` waits for confirmation among `candidates`. */
+const unsureTarget = (
+  target: Target,
+  members: NonEmpty<Member>,
+  candidates: NonEmpty<Candidate>,
+  ctx: RematchContext,
+): TargetRematch => {
+  const was = wasOf(target.members, ctx.previous)
+  return {
+    target: { selector: target.selector, members, status: "needs-confirmation", was, candidates },
+    outcome: { kind: "ambiguous", from: faceIds(target.members), candidates, was },
+  }
+}
+
+const followNamedSet = (target: Target, set: NamedSet, ctx: RematchContext): TargetRematch => {
+  const from = faceIds(target.members)
+  const resolved = resolveSelector(target.selector, ctx)
+  if (Result.isFailure(resolved)) return lostTarget(target, ctx)
+  const members = resolved.success
+  const to = faceIds(members)
+  switch (set.target.status) {
+    case "ok":
+      return {
+        target: { selector: target.selector, members, status: "ok" },
+        outcome: { kind: "matched", from, to, score: 1, note: `follows named set "${set.name}"` },
+      }
+    case "needs-confirmation":
+      // Settled when the set is: selection.confirm on the set confirms what follows it.
+      return unsureTarget(target, members, [{ faces: membersFaces(members), score: 0 }], ctx)
+    case "lost":
+      return lostTarget(target, ctx)
+  }
+}
+
+const membersOf = (infos: NonEmpty<FaceInfo>, label: string): Member => ({
+  label,
+  faces: dedupe(infos.map(faceRefOf)) ?? [faceRefOf(infos[0])],
+})
 
 /**
  * Re-match one stored target against new geometry. Targets naming a user set follow that set
- * (re-matched first); everything else is re-matched face by face by fingerprint similarity.
+ * (re-matched first); everything else takes its members from the matcher, and is ok only when
+ * every member is surely matched.
  */
-export const rematchTarget = (target: Target, ctx: ResolveContext): TargetRematch => {
+export const rematchTarget = (target: Target, ctx: RematchContext): TargetRematch => {
   const selector = target.selector
   if (selector.by === "name") {
     const set = ctx.selections.find((s) => s.name === selector.name)
     if (set !== undefined) return followNamedSet(target, set, ctx)
   }
   const from = faceIds(target.members)
-  const results = target.members.map((member) => ({
-    member,
-    match: matchMember(member, ctx.geometry),
-  }))
-  if (results.every((r) => r.match.status === "lost")) {
-    return { target: { ...target, status: "lost" }, outcome: { kind: "lost", from } }
-  }
-  const newMembers = results.flatMap(({ member, match }) => {
-    const infos =
-      match.status === "matched" ? match.faces : match.status === "ambiguous" ? match.best : null
-    const faces = infos === null ? null : dedupe(infos.map(faceRefOf))
-    return faces === null ? [] : [{ label: member.label, faces }]
-  })
+  const results = target.members.map((member) => ({ member, match: ctx.matcher.match(member) }))
+  const newMembers = results.flatMap(({ member, match }) =>
+    match.status === "lost" ? [] : [membersOf(match.faces, member.label)],
+  )
   const [firstMember, ...restMembers] = newMembers
-  if (firstMember === undefined)
-    return { target: { ...target, status: "lost" }, outcome: { kind: "lost", from } }
+  if (firstMember === undefined) return lostTarget(target, ctx)
   const members: NonEmpty<Member> = [firstMember, ...restMembers]
   const to = faceIds(members)
   const matches = results.map((r) => r.match)
   if (!matches.every((m) => m.status === "matched")) {
-    const firstAmbiguous = matches.find((m) => m.status === "ambiguous")
-    const candidates =
-      firstAmbiguous?.status === "ambiguous" ? firstAmbiguous.candidates : [{ faces: to, score: 0 }]
-    return {
-      target: { selector: target.selector, members, status: "needs-confirmation" },
-      outcome: { kind: "ambiguous", from, candidates },
-    }
+    // One member's choices when one member is unsure; else (members lost too) the whole guess.
+    const unsureOnes = matches.flatMap((m) => (m.status === "unsure" ? [m] : []))
+    const [only] = unsureOnes
+    const candidates: NonEmpty<Candidate> =
+      unsureOnes.length === 1 && only !== undefined && members.length === 1
+        ? only.candidates
+        : [{ faces: membersFaces(members), score: Math.min(...scores(matches)) }]
+    return unsureTarget(target, members, candidates, ctx)
   }
-  const score = Math.min(...matches.map((m) => (m.status === "matched" ? m.score : 0)))
-  const renamed = renamedSelector(selector, members, ctx.geometry)
+  const score = Math.min(...scores(matches))
+  const renamed = renamedTarget(selector, target.members, members, ctx.geometry)
   const relabelled: NonEmpty<Member> =
     members.length === 1 && renamed.selector.by === "name"
       ? [{ ...firstMember, label: renamed.selector.name }]
@@ -307,6 +279,11 @@ export const rematchTarget = (target: Target, ctx: ResolveContext): TargetRematc
     },
   }
 }
+
+const scores = (matches: readonly MemberMatch[]): readonly number[] =>
+  matches.map((m) =>
+    m.status === "matched" ? m.score : m.status === "unsure" ? m.candidates[0].score : 0,
+  )
 
 export const emptyReport: RematchReport = { matched: [], ambiguous: [], lost: [] }
 
@@ -334,9 +311,12 @@ export const addToReport = (
     case "ambiguous":
       return {
         ...report,
-        ambiguous: [...report.ambiguous, { target: ref, from: o.from, candidates: o.candidates }],
+        ambiguous: [
+          ...report.ambiguous,
+          { target: ref, from: o.from, candidates: o.candidates, was: o.was },
+        ],
       }
     case "lost":
-      return { ...report, lost: [...report.lost, { target: ref, from: o.from }] }
+      return { ...report, lost: [...report.lost, { target: ref, from: o.from, was: o.was }] }
   }
 }

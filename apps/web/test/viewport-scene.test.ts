@@ -1,34 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { createPartMaterial, FaceState, setPartDisplay } from "@loadpath/viewport/three"
-import {
-  faceStateOf,
-  floorBelow,
-  glyphAnchors,
-  type DrawnSurface,
-} from "../src/components/viewport/scene-data"
+import { faceStateOf, glyphAnchors, type DrawnSurface } from "../src/components/viewport/scene-data"
 import type { FaceId } from "@loadpath/contracts"
-
-// Audit 2026-12-03 #4: the ground grid crossed the top of the plate. It sat 0.05 mm under the
-// undeformed part, and the deformed result sags below that, through the grid.
-describe("floorBelow", () => {
-  // A 100 mm cantilever tip at z = 0 that the result pulls 20 mm down (scale 1).
-  const positions = Float32Array.of(0, 0, 0, 100, 0, 0, 100, 0, 10)
-  const displacement = Float32Array.of(0, 0, 0, 0, 0, -20, 0, 0, -20)
-
-  it("lies under every point of the shape as drawn, deformed or not", () => {
-    for (const deform of [0, 0.5, 1, 3]) {
-      const floor = floorBelow(positions, displacement, deform, 100)
-      for (let i = 0; i < positions.length; i += 3) {
-        const z = (positions[i + 2] ?? 0) + deform * (displacement[i + 2] ?? 0)
-        expect(floor).toBeLessThan(z)
-      }
-    }
-  })
-
-  it("keeps a gap that scales with the part, not a fixed hundredth of a millimetre", () => {
-    expect(floorBelow(positions, null, 0, 1000)).toBeLessThanOrEqual(-1)
-  })
-})
 
 // Audit #15: hovering in probe mode tinted the whole face, washing out the colour being probed.
 describe("faceStateOf", () => {

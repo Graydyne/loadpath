@@ -1,4 +1,4 @@
-import { type RunSnapshot, percentOf } from "@loadpath/contracts"
+import { type RunSnapshot, type SessionEvent, percentOf } from "@loadpath/contracts"
 import type { ToolContext } from "./tool.ts"
 
 /*
@@ -52,18 +52,19 @@ export const stillRunning = (run: RunSnapshot, retry: string): string => {
 }
 
 /**
- * Resolves true when the session's job ends (job.ended), false when the call may wait no longer.
- * Subscribe before sending the command that may be refused as Busy, so an end between the refusal
- * and the wait is not missed.
+ * Resolves true when a session event passes `test`, false when the call may wait no longer
+ * (waitMs, or the client cancelled). Subscribe before sending the command whose answer it awaits,
+ * so an event between the reply and the wait is not missed.
  */
-export const jobEnd = (
+export const untilEvent = (
   ctx: ToolContext,
+  test: (event: SessionEvent) => boolean,
 ): { readonly ended: Promise<boolean>; readonly stop: () => void } => {
   let settle: ((ended: boolean) => void) | undefined
   const ended = new Promise<boolean>((r) => (settle = r))
   const resolve = (value: boolean) => settle?.(value)
   const off = ctx.backend.subscribe((event) => {
-    if (event.type === "job.ended") resolve(true)
+    if (test(event)) resolve(true)
   })
   const timer = setTimeout(() => resolve(false), ctx.waitMs)
   const abort = () => resolve(false)
@@ -76,3 +77,10 @@ export const jobEnd = (
   }
   return { ended, stop }
 }
+
+/**
+ * Resolves true when the session's job ends (job.ended), false when the call may wait no longer.
+ * Subscribe before sending the command that may be refused as Busy, so an end between the refusal
+ * and the wait is not missed.
+ */
+export const jobEnd = (ctx: ToolContext) => untilEvent(ctx, (event) => event.type === "job.ended")

@@ -1,7 +1,18 @@
-import { formatNumber } from "@loadpath/contracts"
-import { autoDeformationScale, type ColormapName, colormapTable } from "../colormap"
-import { plotTitle, RESULT_FIELD_PRESENTATION } from "../fields"
-import { ABOVE_T, type PlotModel } from "../plot"
+import type { UpAxis } from "@loadpath/contracts"
+import type { FreeMotion } from "@loadpath/contracts"
+import { autoDeformationScale, colormapTable, type UserColormap } from "../colormap"
+import { ISOLATE_DIM, plotName, plotTitle } from "../fields"
+import { freeMotionSentence } from "../free-motion"
+import { ABOVE_T, deformationNote, plotColormap, type PlotModel } from "../plot"
+import {
+  blendField,
+  blendFlags,
+  type ClipPlane,
+  clipSurface,
+  removedBy,
+  type SectionCap,
+  sectionCaption,
+} from "../section"
 import {
   focusOn,
   placePart,
@@ -11,12 +22,17 @@ import {
   type ViewName,
   VIEW_NAMES,
   viewBasis,
+  viewBasisUp,
   viewLabel,
 } from "./camera"
+import { floorBelow, groundGrid } from "../grid"
+import { upComponent } from "../up"
 import { fontSet, measureText } from "./font"
+import { drawGrid, gridViewOfProjection } from "./grid"
 import { drawGlyphs, type Glyph, glyphReach, placeGlyphs } from "./glyphs"
 import { mix, type Rgb8, RgbImage } from "./image"
 import { prepareMesh } from "./mesh"
+import { drawMotions, motionReach } from "./motion"
 import {
   drawCallout,
   drawKey,
@@ -47,8 +63,22 @@ export interface RenderSurface {
   readonly faceIds?: Uint32Array
 }
 
+/** A section view: the plane, and the cut face with the drawn field on it (`section.ts`). */
+export interface RenderSection {
+  readonly plane: ClipPlane
+  readonly cap: SectionCap
+  /** The plotted field per cap vertex; null without a plot. */
+  readonly values: Float32Array | null
+  /** 1 per cap vertex whose stress is trusted; null for a field that is always real. */
+  readonly trusted: Uint8Array | null
+  /** xyz per cap vertex; required when `displacement` is given. */
+  readonly displacement: Float32Array | null
+}
+
 export interface RenderOptions {
   readonly surface: RenderSurface
+  /** Cut the part by a plane and fill the cut face; callouts on the removed side become notes. */
+  readonly section?: RenderSection
   /** A result plot from `plotModel`; null for a grey setup / geometry view. */
   readonly plot: PlotModel | null
   /** xyz per vertex, added to positions times `deformScale`. */
@@ -64,12 +94,30 @@ export interface RenderOptions {
   readonly highlightFaces?: number[]
   /** Fixtures and loads, drawn on the visible parts of their target faces (needs faceIds). */
   readonly glyphs?: Glyph[]
-  /** Study name. Contours add the plot name: "Bracket static · Stress1 (-vonMises-)". */
+  /**
+   * A setup view of an under-held part: how it would move, as a ghost slid or swung along each
+   * free motion with an arrow or arc (the study's UnderConstrained problem's `motions`).
+   */
+  readonly motions?: readonly FreeMotion[]
+  /** Study name. Contours add the plot name: "Bracket static · Stress1 (von Mises)". */
   readonly title?: string
-  readonly colormap?: ColormapName
+  /** The person's colour map; a plot with its own (principal stress, below target) keeps it. */
+  readonly colormap?: UserColormap
   readonly background?: "dark" | "light"
   /** A model point to close in on, centred: the weakest spot. Omitted, the whole part is fitted. */
   readonly focus?: V3
+  /**
+   * The displacement the camera and ground are fitted to, instead of `displacement`: an
+   * animation's frames pass their largest one, so every frame shares one camera.
+   */
+  readonly fitDisplacement?: Float32Array
+  /**
+   * Points the camera also fits (the corners of another run's part), so two pictures drawn with
+   * the same ones share one camera.
+   */
+  readonly fitAlso?: readonly V3[]
+  /** Which model axis stands up in the picture (the study's `up`); Z when omitted. */
+  readonly up?: UpAxis
 }
 
 /** Thrown when the caller passes inconsistent buffers or sizes. Carries an agent-actionable fix. */
@@ -154,7 +202,116 @@ function validate(o: RenderOptions): void {
     )
   if (o.glyphs?.length && !faceIds)
     fail("glyphs need surface.faceIds.", "Pass faceIds with the surface, or omit glyphs.")
+  const section = o.section
+  if (section) {
+    const nc = section.cap.positions.length / 3
+    if (section.cap.blend.w.length !== nc)
+      fail("section.cap.blend does not match its vertices.", "Build the cap with sectionCap.")
+    if (plot && section.values?.length !== nc)
+      fail(
+        `section has ${section.values?.length ?? 0} values for ${nc} cap vertices.`,
+        "Blend the plotted field onto the cap with blendField.",
+      )
+    if (section.trusted && section.trusted.length !== nc)
+      fail(
+        `section has ${section.trusted.length} trusted flags for ${nc} cap vertices.`,
+        "Blend the trusted mask onto the cap with blendFlags.",
+      )
+    if (o.displacement && section.displacement?.length !== nc * 3)
+      fail(
+        "section.displacement does not give an xyz per cap vertex.",
+        "Blend the displacement onto the cap with blendField(…, 3).",
+      )
+  }
 }
+
+/** Face id of the cut face's triangles: never a CAD face's, so its outline is drawn. */
+const CAP_FACE = 0xffffffff
+
+/** What the rasteriser draws: the surface, cut and capped when there is a section. */
+interface Drawn {
+  readonly positions: Float32Array
+  readonly indices: Uint32Array
+  readonly faceIds: Uint32Array | undefined
+  readonly t: Float32Array | undefined
+  readonly excluded: Uint8Array | undefined
+  readonly displacement: Float32Array | undefined
+}
+
+const concat = (a: Float32Array, b: Float32Array, c: Float32Array): Float32Array => {
+  const out = new Float32Array(a.length + b.length + c.length)
+  out.set(a)
+  out.set(b, a.length)
+  out.set(c, a.length + b.length)
+  return out
+}
+
+/**
+ * The surface as drawn. With a section, the source vertices keep their indices (callouts point
+ * at them), the cut edges' vertices follow, then the cap's.
+ */
+function drawn(o: RenderOptions): Drawn {
+  const plot = o.plot
+  const s = o.section
+  const excludedOf = (h: Uint8Array | null | undefined) => (h ? h : undefined)
+  if (!s)
+    return {
+      positions: o.surface.positions,
+      indices: o.surface.indices,
+      faceIds: o.surface.faceIds,
+      t: plot?.t,
+      excluded: excludedOf(plot?.hatched),
+      displacement: o.displacement,
+    }
+  const clipped = clipSurface(o.surface, s.plane)
+  const base = clipped.positions.length / 3
+  const cap = s.cap
+  const indices = new Uint32Array(clipped.indices.length + cap.indices.length)
+  indices.set(clipped.indices)
+  for (let i = 0; i < cap.indices.length; i++)
+    indices[clipped.indices.length + i] = (cap.indices[i] ?? 0) + base
+  const capTris = cap.indices.length / 3
+  const faceIds = new Uint32Array(indices.length / 3)
+  faceIds.set(clipped.faceIds ?? new Uint32Array(clipped.indices.length / 3))
+  faceIds.fill(CAP_FACE, faceIds.length - capTris)
+  const nc = cap.positions.length / 3
+  const t =
+    plot && s.values
+      ? concat(plot.t, blendField(clipped.added, plot.t), s.values.map(plot.tOf))
+      : undefined
+  // Excluded (hatched) where the stress is not real: a cut-edge vertex if either end is.
+  const skinTrusted = plot?.hatched ? plot.hatched.map((h) => (h === 1 ? 0 : 1)) : null
+  const capTrusted = plot ? s.trusted : null
+  const excluded =
+    skinTrusted === null && capTrusted === null
+      ? undefined
+      : Uint8Array.from(
+          [
+            ...(skinTrusted ?? new Uint8Array(clipped.sourceCount).fill(1)),
+            ...(skinTrusted
+              ? blendFlags(clipped.added, skinTrusted)
+              : new Uint8Array(clipped.added.w.length).fill(1)),
+            ...(capTrusted ?? new Uint8Array(nc).fill(1)),
+          ],
+          (f) => (f === 1 ? 0 : 1),
+        )
+  const displacement =
+    o.displacement && s.displacement
+      ? concat(o.displacement, blendField(clipped.added, o.displacement, 3), s.displacement)
+      : undefined
+  return {
+    positions: concat(clipped.positions, new Float32Array(0), cap.positions),
+    indices,
+    faceIds,
+    t,
+    excluded,
+    displacement,
+  }
+}
+
+/** The displacement the camera fits: `fitDisplacement` on an uncut part, else what is drawn. */
+const fitCut = (o: RenderOptions, cut: Drawn): Float32Array | undefined =>
+  o.section === undefined ? o.fitDisplacement : cut.displacement
 
 const hidden = (n: number) =>
   n === 0 ? "" : ` (${n} face${n === 1 ? "" : "s"} hidden in this view)`
@@ -187,7 +344,7 @@ export interface RenderAnnotations {
     /** Tick labels, top of the colour bar first. */
     readonly ticks: readonly string[]
   } | null
-  /** Callouts with leader lines: "Max 50.98 MPa", "Min 1.44", "Singular 1". */
+  /** Callouts: "Max 50.98 MPa", "Min 1.44", "Sharp corner, excluded: 118 → 152 MPa when refined". */
   readonly callouts: readonly { readonly text: string; readonly at: V3 }[]
   /**
    * Legend footer notes ("Yield 276 above scale", "Hatched: singular, peak 118.8", "Deformation
@@ -201,6 +358,8 @@ export interface RenderAnnotations {
 export interface RenderedImage {
   readonly png: Uint8Array
   readonly annotations: RenderAnnotations
+  /** The picture's RGB bytes (width × height × 3), for composing panes. */
+  readonly rgb: Uint8Array
 }
 
 /**
@@ -221,7 +380,10 @@ export function renderImage(o: RenderOptions): RenderedImage {
   const theme = THEMES[o.background ?? "dark"]
   const d = o.width >= 1800 || o.height >= 1200 ? 2 : 1
   const fonts = fontSet(d)
-  const { positions, indices, faceIds } = o.surface
+  const { positions } = o.surface
+  const cut = drawn(o)
+  const { indices, faceIds } = cut
+  const section = o.section ?? null
 
   // Deformation.
   let deformScale = 0
@@ -237,28 +399,27 @@ export function renderImage(o: RenderOptions): RenderedImage {
         ? (plot.deformation?.scale ?? 0)
         : (o.deformScale ?? autoDeformationScale(maxDisp, restDiagonal(positions)))
   }
-  const mesh = prepareMesh(positions, indices, faceIds, o.displacement, deformScale)
+  const mesh = prepareMesh(cut.positions, indices, faceIds, cut.displacement, deformScale)
 
-  const t = plot?.t
-  const lut = colormapTable(o.colormap ?? "rainbow", 1024)
+  const t = cut.t
+  const chosen = o.colormap ?? "rainbow"
+  const lut = colormapTable(plot === null ? chosen : plotColormap(plot, chosen), 1024)
 
   // Layout (1× pixels).
   const title =
     plot === null
       ? o.title
       : o.title === undefined
-        ? RESULT_FIELD_PRESENTATION[plot.field].plot
+        ? plotName(plot.field)
         : plotTitle(o.title, plot.field)
   // With a plot the deformation scale is one of its legend notes, as in the app; a setup view
   // has no legend, so it stays under the title.
-  const captions =
-    plot === null && o.displacement
-      ? [
-          deformScale === 1
-            ? "Deformation scale 1, true scale"
-            : `Deformation scale ${formatNumber(deformScale)}`,
-        ]
-      : []
+  const captions = [
+    ...(section === null ? [] : [sectionCaption(section.plane)]),
+    ...(plot === null && o.displacement
+      ? [deformationNote({ scale: deformScale, auto: o.deformScale === undefined })]
+      : []),
+  ]
   const titleLines =
     (title ? fonts.semibold.ascent + 6 * d : 0) + captions.length * (fonts.sans.ascent + 3 * d)
   const titleBottom = 18 * d + titleLines
@@ -275,9 +436,20 @@ export function renderImage(o: RenderOptions): RenderedImage {
   const top = t ? Math.max(titleBottom, 24 * d) : Math.max(titleBottom + 8 * d, 24 * d)
   const area = { x: 16 * d, y: top, w: o.width - 32 * d, h: o.height - top - 28 * d }
   const glyphs = o.glyphs ?? []
-  const basis = viewBasis(o.view)
-  const reach = faceIds && glyphs.length > 0 ? glyphReach(glyphs, mesh, faceIds) : []
-  const whole = placePart(basis, mesh.positions, reach, area, legendRight)
+  const up = o.up ?? "+Z"
+  const basis = viewBasisUp(o.view, up)
+  const motions = plot === null ? (o.motions ?? []) : []
+  const reach = [
+    ...(o.fitAlso ?? []),
+    ...(faceIds && glyphs.length > 0 ? glyphReach(glyphs, mesh, faceIds) : []),
+    ...motionReach(motions, mesh),
+  ]
+  // An animation fits every frame to its largest one, so the camera holds still.
+  const fitted =
+    o.fitDisplacement === undefined
+      ? mesh.positions
+      : prepareMesh(cut.positions, indices, faceIds, fitCut(o, cut), deformScale).positions
+  const whole = placePart(basis, fitted, reach, area, legendRight)
   // A close-up keeps clear of the legend: it may not fill the space beside it.
   const clear = Math.max(area.x, legendRight)
   const beside = { ...area, x: clear, w: area.x + area.w - clear }
@@ -293,6 +465,23 @@ export function renderImage(o: RenderOptions): RenderedImage {
   }
   const color = new RgbImage(o.width * S, o.height * S)
   fillBackground(color, theme)
+  // The ground grid under the shape as drawn, as the app draws it for this view.
+  const floor = floorBelow(
+    positions,
+    o.fitDisplacement ?? o.displacement ?? null,
+    deformScale,
+    restDiagonal(positions),
+    upComponent(up),
+  )
+  // The grid lies in the Z-up frame: the same picture, seen through the frame's own basis.
+  const frame: Projection = { ...big, basis: viewBasis(o.view) }
+  drawGrid(
+    color,
+    frame,
+    groundGrid(gridViewOfProjection(frame, color.width, color.height, floor)),
+    { minor: theme.grid, major: theme.gridMajor },
+    S * d,
+  )
   const target = createTarget(color)
   const screen = projectVertices(mesh, big)
   let highlighted: Uint8Array | undefined
@@ -315,8 +504,9 @@ export function renderImage(o: RenderOptions): RenderedImage {
       base: theme.part,
       highlight: mix(theme.part, theme.selected, 0.82),
       highlighted,
-      excluded: plot?.hatched ?? undefined,
+      excluded: cut.excluded,
       hatch: (x, y) => hatchColor(theme, x, y, hatchPeriod),
+      ...(plot?.isolate === true ? { dim: { toward: theme.part, amount: ISOLATE_DIM } } : {}),
       ambient: results ? 0.58 : 0.5,
       diffuse: results ? 0.46 : 0.6,
       specular: results ? 0.05 : 0.12,
@@ -326,6 +516,12 @@ export function renderImage(o: RenderOptions): RenderedImage {
   const px = S * d
   rasterEdges(target, mesh, screen, theme.edge, results ? 0.55 : 0.9, mesh.diagonal * 0.004, px)
   rasterSilhouette(target, theme.edge, results ? 0.7 : 0.95, 3 / big.scale)
+  // The undeformed shape's feature edges over the deformed one, never hidden by it: which way
+  // the part moved reads at a glance, and the contour stays readable (no second shaded body).
+  if (plot?.undeformed === true && deformScale > 0) {
+    const rest = prepareMesh(cut.positions, indices, faceIds, undefined, 0)
+    rasterEdges(target, rest, projectVertices(rest, big), theme.ghost, 0.6, Infinity, px)
+  }
   const placement = faceIds
     ? placeGlyphs(glyphs, mesh, faceIds, screen, target, big)
     : { placed: [], hiddenFaces: { fixture: 0, load: 0 } }
@@ -337,6 +533,7 @@ export function renderImage(o: RenderOptions): RenderedImage {
     { fixture: theme.fixture, load: theme.load },
     px,
   )
+  drawMotions(target, motions, mesh, big, theme.fail, px)
 
   // 2D overlays at 1×.
   const img = color.downsample(S)
@@ -384,34 +581,43 @@ export function renderImage(o: RenderOptions): RenderedImage {
       drawCallout(ctx, [p[0], p[1]], text, marker, occupied, [dirX, dirY], covered)
       callouts.push({ text, at })
     }
+    const restVertex = (i: number): V3 => [
+      positions[i * 3] ?? 0,
+      positions[i * 3 + 1] ?? 0,
+      positions[i * 3 + 2] ?? 0,
+    ]
     const vertex = (i: number): V3 => [
       mesh.positions[i * 3] ?? 0,
       mesh.positions[i * 3 + 1] ?? 0,
       mesh.positions[i * 3 + 2] ?? 0,
     ]
-    // An extreme behind the part gets a note instead of a leader to a misleading spot.
+    // An extreme behind the part gets a note instead of a leader to a misleading spot, and so
+    // does one the section cut away.
+    const cutAway = (c: { readonly at: V3 }) => section !== null && removedBy(section.plane, c.at)
     const extremes = plot.callouts.map((c) => ({
       at: vertex(c.vertex),
       text: `${c.label} ${c.text}`,
       marker: colourAt(c.vertex),
+      cut: cutAway(c),
     }))
     const hiddenNotes = extremes
-      .filter((e) => !visible(e.at))
-      .map((e) => `${e.text}, hidden in this view`)
+      .filter((e) => e.cut || !visible(e.at))
+      .map((e) => `${e.text}, ${e.cut ? "cut away by the section" : "hidden in this view"}`)
     if (hiddenNotes.length > 0) {
       occupied.push(drawNotes(ctx, hiddenNotes))
       for (const x of hiddenNotes) notes.push(x)
     }
-    for (const e of extremes) if (visible(e.at)) callout(e.at, e.text, e.marker)
+    for (const e of extremes) if (!e.cut && visible(e.at)) callout(e.at, e.text, e.marker)
     const excluded = plot.hatched
     if (excluded !== null) {
       // Label each singularity on the visible part of its hatched region, nearest the hot spot.
       const labelReach = mesh.diagonal * 0.15
-      for (const [n, at] of plot.singularities.entries()) {
+      for (const { at, label } of plot.singularities) {
         let best = -1
         let bestD = labelReach
         for (let i = 0; i < excluded.length; i++) {
           if (excluded[i] !== 1) continue
+          if (section !== null && removedBy(section.plane, restVertex(i))) continue
           const dd = Math.hypot(
             (positions[i * 3] ?? 0) - at[0],
             (positions[i * 3 + 1] ?? 0) - at[1],
@@ -422,7 +628,7 @@ export function renderImage(o: RenderOptions): RenderedImage {
             best = i
           }
         }
-        if (best >= 0) callout(vertex(best), `Singular ${n + 1}`, theme.excludedA)
+        if (best >= 0) callout(vertex(best), label, theme.excludedA)
       }
     }
   } else {
@@ -438,18 +644,21 @@ export function renderImage(o: RenderOptions): RenderedImage {
         color: theme.load,
       })
     if (highlighted) entries.push({ label: "Selected faces", color: theme.selected })
+    if (motions.length > 0) {
+      const sentence = freeMotionSentence(motions)
+      entries.push({ label: sentence.replace(/\.$/, ""), color: theme.fail })
+      notes.push(sentence)
+    }
     if (entries.length) drawKey(ctx, entries)
     for (const x of entries.map((e) => e.label)) key.push(x)
   }
   drawTriad(ctx, basis, viewLabel(o.view))
 
-  const png = encodePng(
-    new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength),
-    img.width,
-    img.height,
-  )
+  const rgb = new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength)
+  const png = encodePng(rgb, img.width, img.height)
   return {
     png,
+    rgb,
     annotations: {
       title: [...(title === undefined ? [] : [title]), ...captions],
       legend:

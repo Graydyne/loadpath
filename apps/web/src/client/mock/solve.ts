@@ -7,17 +7,25 @@ import {
   type StressCriteria,
   type Vec3,
   formatPercent,
+  type PreviousRun,
+  type RunInfo,
+  type ToolVersions,
+  VersionSchema,
+  runInfo,
 } from "@loadpath/contracts"
 import type { ReadyStudy } from "@loadpath/session-core"
 import {
   type Study,
   badgeOf,
   itemsOf,
+  loadDirection,
+  loadedGeometry,
   targetFaces,
   verdictDetail,
   verdictNotes,
   verdictOf,
 } from "@loadpath/study"
+import { Result } from "effect"
 import { type BracketModel, type BracketParams, bracketHoles, buildBracket } from "./bracket"
 import { createFieldModel } from "./fields"
 
@@ -37,6 +45,10 @@ export interface MockSkin {
   readonly displacementMagnitude: Float32Array
   readonly principal: Float32Array
   readonly safetyFactor: Float32Array | null
+  /** Element (unaveraged) von Mises: never below the averaged value. */
+  readonly vonMisesElement: Float32Array
+  /** The error indicator, a ratio to the part's mean stress. */
+  readonly error: Float32Array
   readonly trusted: Uint8Array
 }
 
@@ -55,7 +67,6 @@ export function meshSizeFor(study: Study, t: number): number {
   const m = study.mesh.size
   if (m.preset === null) return Math.min(4, Math.max(0.8, m.size.value))
   if (m.preset === "coarse") return 4
-  if (m.preset === "medium") return 2.6
   if (m.preset === "fine") return 1.25
   return Math.min(2.6, Math.max(1.2, t / 2))
 }
@@ -94,7 +105,10 @@ function loadCase(study: Study, model: BracketModel) {
       const n: Vec3 = fi?.kind === "plane" ? fi.normal : [0, 0, 1]
       dir = [-n[0], -n[1], -n[2]]
     } else {
-      dir = c.direction.vector
+      // A direction taken from the part, worked out as the server would; none gives no load.
+      const d = loadDirection(l, loadedGeometry(study))
+      if (d === null || Result.isFailure(d)) continue
+      dir = d.success.direction.vector
     }
     if (c.kind === "gravity") {
       mag = model.volume * density * mag
@@ -137,11 +151,35 @@ export function regionName(p: Vec3, g: BracketParams): string {
 }
 
 /** Solve the ready study on its bracket, judged by its stress criteria (only static runs here). */
+/** The tools the demo stands in for: the versions a desktop bundle ships. */
+export const DEMO_TOOL_VERSIONS: ToolVersions = {
+  loadpath: VersionSchema.make("0.0.0"),
+  ccx: VersionSchema.make("2.24"),
+  linearSolvers: ["pastix", "spooles", "iterative-scaling"],
+  gmsh: VersionSchema.make("4.15.2"),
+  occ: VersionSchema.make("8.0.2"),
+}
+
+const demoRun = (meshSize: number, previous: PreviousRun | null): RunInfo =>
+  runInfo(
+    {
+      loadpath: DEMO_TOOL_VERSIONS.loadpath,
+      ccx: VersionSchema.make("2.24"),
+      linearSolver: "pastix",
+      gmsh: VersionSchema.make("4.15.2"),
+      occ: VersionSchema.make("8.0.2"),
+      elementType: "C3D10",
+      meshSize,
+    },
+    previous,
+  )
+
 export function solveMock(
   ready: ReadyStudy,
   criteria: StressCriteria,
   params: BracketParams,
   seq: number,
+  previous: PreviousRun | null,
 ): MockSolution {
   const { study, material } = ready
   const model = buildBracket(params, 2)
@@ -157,6 +195,10 @@ export function solveMock(
   const yieldStress = material.properties.yield
   const sf = yieldStress === null ? null : new Float32Array(nv)
   const trusted = new Uint8Array(nv)
+  // Element values and the error estimate stand in for the server's patch recovery: the stress
+  // the next mesh would give, against this one's.
+  const vmElement = new Float32Array(nv)
+  const error = new Float32Array(nv)
   const singularZone = Math.max(3, 2 * h)
   const cornerActive = params.r === 0 && Math.abs(fm.nominalCornerStress) > 1e-6
   let peakAll = { v: -1, i: 0 }
@@ -174,6 +216,9 @@ export function solveMock(
     const v = fm.vonMises(p, h)
     const d = fm.displacement(p)
     vm[i] = v
+    const finer = fm.vonMises(p, h / 2)
+    vmElement[i] = Math.max(v, finer)
+    error[i] = Math.abs(finer - v)
     disp.set(d, i * 3)
     const dm = Math.hypot(...d)
     dmag[i] = dm
@@ -187,6 +232,17 @@ export function solveMock(
     if (dm > peakDisp.v) peakDisp = { v: dm, i }
     if (!singular && v < lowTrusted.v) lowTrusted = { v, i }
     if (dm < lowDisp.v) lowDisp = { v: dm, i }
+  }
+  const meanVm = vm.reduce((a, b) => a + b, 0) / Math.max(1, nv)
+  for (let i = 0; i < nv; i++) error[i] = meanVm > 0 ? (error[i] ?? 0) / meanVm : 0
+  /** The largest trusted value of a field, located: the summary's peak for its plot. */
+  const trustedMax = (field: Float32Array) => {
+    let best = -1
+    for (let i = 0; i < nv; i++)
+      if (trusted[i] === 1 && (best < 0 || (field[i] ?? 0) > (field[best] ?? 0))) best = i
+    return best < 0
+      ? undefined
+      : { value: field[best] ?? 0, at: pos(best), region: regionName(pos(best), params) }
   }
   const faceTags = new Uint32Array(tess.triangleFace.length)
   tess.triangleFace.forEach((fi, t) => {
@@ -204,11 +260,14 @@ export function solveMock(
   const singularities: StaticSummary["singularities"][number][] = []
   if (cornerActive) {
     const at = pos(peakAll.i)
-    const growth = (fm.vonMises(at, h / 2) / Math.max(1e-9, fm.vonMises(at, h)) - 1) * 100
+    const first = fm.vonMises(at, h)
+    const refined = fm.vonMises(at, h / 2)
+    const growth = (refined / Math.max(1e-9, first) - 1) * 100
     singularities.push({
       at,
       region: "the inside corner between the base and the upright",
       growthPct: Math.round(growth),
+      stress: { first, refined },
       why: "The corner is perfectly sharp, so its stress keeps rising as the mesh gets finer. The real value depends on the corner radius.",
       advice: "Add a fillet of 2 mm or more in SolidCraft and run again.",
     })
@@ -232,7 +291,7 @@ export function solveMock(
   })
   const elements = Math.round(model.volume / (h ** 3 / 8.5))
   const totalMag = Math.hypot(...lc.force)
-  const summary = judge({
+  const judged = judge({
     criteria,
     material: material.properties,
     trustedPeak: peakTrusted.v,
@@ -254,8 +313,20 @@ export function solveMock(
     reactions,
     applied: lc.force,
     mesh: { nodes: Math.round(elements * 1.62), elements, size: h },
+    run: demoRun(h, previous),
     eqErrPct: totalMag > 0 ? eqErr * 100 : 0,
+    belowTarget: shareBelow(sf, trusted, criteria.targetSafetyFactor),
   })
+  const elementPeak = trustedMax(vmElement)
+  const errorPeak = trustedMax(error)
+  const summary: StaticSummary = {
+    ...judged,
+    peaks: {
+      ...judged.peaks,
+      ...(elementPeak === undefined ? {} : { vonMisesElement: elementPeak }),
+      ...(errorPeak === undefined ? {} : { error: errorPeak }),
+    },
+  }
   return {
     summary,
     meshSize: h,
@@ -268,9 +339,24 @@ export function solveMock(
       displacementMagnitude: dmag,
       principal,
       safetyFactor: sf,
+      vonMisesElement: vmElement,
+      error,
       trusted,
     },
   }
+}
+
+/** The share of trusted vertices whose safety factor is below the target, or 1 without one. */
+const shareBelow = (sf: Float32Array | null, trusted: Uint8Array, target: number | null) => {
+  if (sf === null) return 0
+  let all = 0
+  let below = 0
+  for (let i = 0; i < sf.length; i++) {
+    if (trusted[i] !== 1) continue
+    all += 1
+    if ((sf[i] ?? 0) < (target ?? 1)) below += 1
+  }
+  return all > 0 ? below / all : 0
 }
 
 export interface JudgeInput {
@@ -288,7 +374,10 @@ export interface JudgeInput {
   readonly reactions: StaticSummary["reactions"]
   readonly applied: Vec3
   readonly mesh: StaticSummary["mesh"]
+  readonly run: RunInfo
   readonly eqErrPct: number
+  /** The share of the trusted part below the target (or 1); the demo counts skin vertices. */
+  readonly belowTarget: number
 }
 
 /** Verdict and quality block from the peaks and the study's criteria. */
@@ -366,11 +455,12 @@ export function judge(i: JudgeInput): StaticSummary {
         region: i.dispRegion,
         min: i.dispMin,
       },
-      safetyFactor: { min: sfMin, target },
+      safetyFactor: { min: sfMin, target, belowTarget: sfMin === null ? null : i.belowTarget },
     },
     reactions: i.reactions,
     appliedTotal: i.applied,
     mesh: i.mesh,
+    run: i.run,
     singularities: i.singularities,
     limits: {
       yield: i.material.yield,

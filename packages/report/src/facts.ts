@@ -53,6 +53,14 @@ export function reportFacts(m: ReportDocument): readonly string[] {
     if (r.singularities.length === 0) facts.push(NO_SINGULARITIES)
     for (const s of r.singularities) facts.push(s.place, s.text)
   }
+  if (m.notes.length > 0) {
+    facts.push(LABELS.notes)
+    for (const x of LABELS.notesColumns) facts.push(x)
+    for (const note of m.notes) {
+      facts.push(note.where, note.text, note.by.name)
+      for (const r of note.replies) facts.push(`${r.author.name}: ${r.text}`)
+    }
+  }
   if (m.history.rows.length > 0) {
     facts.push(LABELS.history)
     for (const x of LABELS.historyColumns) facts.push(x)

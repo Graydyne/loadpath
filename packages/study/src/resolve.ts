@@ -11,7 +11,9 @@ import {
   type NameSelector,
   type Query,
   type QueryKind,
+  type Patch,
   type Selector,
+  type TargetSelector,
   type Vec3,
   closestMatches,
   cross,
@@ -33,6 +35,7 @@ import { resolveFaceExpression } from "./face-expression"
 import { FEATURE_ALIASES, type LoadedGeometry, faceRefOf, featureByName } from "./features"
 import type { Member, NamedSet, NonEmpty } from "./model"
 import { faceName } from "./places"
+import { patchFit, patchNeedsFlatFace, placePatch } from "./patch"
 
 export interface ResolveContext {
   readonly geometry: LoadedGeometry
@@ -512,14 +515,41 @@ const resolveQuery = (
   })
 
 /**
+ * A patch resolves to its host face, which must be one flat face the patch lies on: the mesher
+ * imprints the patch there, and the solve applies the support or load to the patch alone.
+ */
+const resolvePatch = (
+  patch: Patch,
+  ctx: ResolveContext,
+): Result.Result<NonEmpty<Member>, LoadpathError> =>
+  Result.flatMap(resolveName(patch.on, ctx), (members) => {
+    const [member, ...others] = members
+    const face = member.faces.length === 1 ? ctx.geometry.faces.get(member.faces[0].id) : undefined
+    const placed = others.length === 0 && face !== undefined ? placePatch(patch, face) : null
+    if (placed === null)
+      return Result.fail(
+        patchNeedsFlatFace(
+          patch,
+          face === undefined || others.length > 0
+            ? `"${formatNameSelector(patch.on)}" names ${members.length > 1 || member.faces.length > 1 ? "several faces" : "no face"}`
+            : faceName(ctx.geometry.places, face.id),
+        ),
+      )
+    const misfit = patchFit(placed, ctx.geometry)
+    return misfit === null ? Result.succeed([member]) : Result.fail(misfit)
+  })
+
+/**
  * Resolve a selector to its members (each a hole, boss, named face or single face) against the
  * current geometry and named sets. Fails with closest matches when nothing fits.
  */
 export const resolveSelector = (
-  selector: Selector,
+  selector: TargetSelector,
   ctx: ResolveContext,
 ): Result.Result<NonEmpty<Member>, LoadpathError> => {
   switch (selector.by) {
+    case "patch":
+      return resolvePatch(selector.patch, ctx)
     case "name":
       return resolveName(selector, ctx)
     case "names":

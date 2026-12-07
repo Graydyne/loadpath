@@ -6,21 +6,25 @@ import {
   type SuggestedFix,
   type Vec3,
   MATERIAL_IDS,
-  SelectorSchema,
   add,
   commandText,
   formatNumber,
   formatPoint,
   formatQuantity,
+  patchArea,
   formatVector,
   scale,
 } from "@loadpath/contracts"
-import { Result, Schema } from "effect"
+import { Result } from "effect"
 import { analysisProblems, requiresItems } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
 import { type FreeMotion, type HeldFace, freeMotions, heldFaces } from "./kinematics"
-import { type Item, type Study, type Target, itemsOf, targetFaces } from "./model"
+import { type Item, type Study, type Target, itemsOf, loadedGeometry, targetFaces } from "./model"
+import { itemLabel } from "./describe"
+import { rematchChecks } from "./rematch-checks"
+import { loadDirection, referenceFaces } from "./direction"
 import { type ShapeError, bearingGeometry, supportGeometry } from "./support-geometry"
+import { patchTargetError, patchesOverlap, placedPatchOf } from "./patch"
 import { suggestTargets } from "./suggest"
 
 /** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
@@ -54,9 +58,6 @@ const active = <I extends Item>(items: readonly I[]): readonly I[] =>
 
 const QUERY_FIX = `Run ${commandText({ cmd: "geometry.query" })} to see current names.`
 
-/** A selector as a command takes it. */
-const selectorJson = Schema.encodeSync(SelectorSchema)
-
 const axisName = (v: Vec3): string => {
   const labels = ["X", "Y", "Z"] as const
   const i = [0, 1, 2].reduce((b, k) => (Math.abs(v[k] ?? 0) > Math.abs(v[b] ?? 0) ? k : b), 0)
@@ -72,8 +73,8 @@ const principal = (v: Vec3): "X" | "Y" | "Z" | null => {
 /** The motion as data, for a client to phrase (Problem.motions). */
 const motionData = (m: FreeMotion) =>
   m.kind === "translation"
-    ? { kind: "slide" as const, axis: principal(m.direction) }
-    : { kind: "turn" as const, axis: principal(m.axis) }
+    ? { kind: "slide" as const, axis: principal(m.direction), vector: m.direction }
+    : { kind: "turn" as const, axis: principal(m.axis), vector: m.axis, through: m.through }
 
 const describeMotion = (m: FreeMotion): string =>
   m.kind === "translation"
@@ -199,68 +200,46 @@ const shapeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[]
           onFailure: (e) => [shapeProblem(s.id, s.target, e)],
         }),
   ),
-  ...active(itemsOf(study, "load")).flatMap((l) =>
-    l.target === null || l.target.status === "lost" || l.command.kind !== "bearing"
+  ...active(itemsOf(study, "load")).flatMap((l): Problem[] => {
+    if (l.target === null || l.target.status === "lost") return []
+    // A direction whose faces wait for confirmation or are lost is the re-match check's.
+    if ("reference" in l && l.reference !== undefined && l.reference.status !== "ok") return []
+    const direction = loadDirection(l, geometry)
+    if (direction === null) return []
+    if (Result.isFailure(direction))
+      return [
+        {
+          ...shapeProblem(l.id, l.target, direction.failure),
+          faces: [...referenceFaces(l)],
+        },
+      ]
+    return l.command.kind !== "bearing"
       ? []
-      : Result.match(bearingGeometry(l.target, l.command.direction, geometry), {
+      : Result.match(bearingGeometry(l.target, direction.success.direction, geometry), {
           onSuccess: () => [],
           onFailure: (e) => [shapeProblem(l.id, l.target, e)],
-        }),
-  ),
+        })
+  }),
 ]
 
-const selectorChecks = (study: Study): readonly Problem[] => {
-  const items = active(study.items).filter(
-    (i): i is Item & { target: NonNullable<Item["target"]> } =>
-      i.target !== null && i.target.status !== "ok",
-  )
-  const sets = study.selections.filter((s) => s.target.status !== "ok")
-  return [
-    ...items.map((i): Problem => {
-      const base = { code: "SelectorUnresolved", severity: "error", items: [i.id] } as const
-      if (i.target.status === "lost") {
-        return {
-          ...base,
-          message: `${i.id} lost its faces when the geometry changed; it applies to nothing.`,
-          fix: `Re-target it with item.update, or remove it with ${commandText({ cmd: "item.remove", id: i.id })}. ${QUERY_FIX}`,
-          faces: targetFaces(i.target),
-        }
-      }
-      // Re-sending the same target confirms it.
-      const command: SuggestedFix = {
-        cmd: "item.update",
-        id: i.id,
-        patch: { target: selectorJson(i.target.selector) },
-      }
-      return {
-        ...base,
-        message: `${i.id} was re-matched after the geometry changed, but the match is uncertain.`,
-        fix: `Confirm the target by sending it again, ${commandText(command)}, or correct it with item.update. ${QUERY_FIX}`,
-        faces: targetFaces(i.target),
-        command,
-      }
-    }),
-    ...sets.map((s): Problem => {
-      const remove: SuggestedFix = { cmd: "selection.remove", name: s.name }
-      const confirm: SuggestedFix = {
-        cmd: "selection.name",
-        name: s.name,
-        target: selectorJson(s.target.selector),
-      }
-      return {
-        code: "SelectorUnresolved",
-        severity: "warning",
-        message: `Named set "${s.name}" ${s.target.status === "lost" ? "lost its faces" : "was re-matched uncertainly"} after the geometry changed.`,
-        fix:
-          s.target.status === "lost"
-            ? `Redefine it with selection.name, or delete it with ${commandText(remove)}. ${QUERY_FIX}`
-            : `Confirm it by naming it again, ${commandText(confirm)}, or delete it with ${commandText(remove)}. ${QUERY_FIX}`,
-        faces: targetFaces(s.target),
-        command: s.target.status === "lost" ? remove : confirm,
-      }
-    }),
-  ]
-}
+/** Patches that do not fit on their face (one may stop fitting when the part is re-imported). */
+const patchChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] =>
+  active(study.items).flatMap((item): Problem[] => {
+    if (item.target === null) return []
+    const error = patchTargetError(item.target, geometry)
+    return error === null
+      ? []
+      : [
+          {
+            code: error._tag === "PatchOffFace" ? "PatchOffFace" : "PatchNeedsFlatFace",
+            severity: "error",
+            message: `${itemLabel(item)}: ${error.message}`,
+            fix: `${error.fix} Change its target with item.update, or remove it with ${commandText({ cmd: "item.remove", id: item.id })}.`,
+            items: [item.id],
+            faces: targetFaces(item.target),
+          },
+        ]
+  })
 
 /** item.update setting load `id` to a thousandth of `value` (in `unit`, the internal one). */
 const thousandth = (id: ItemId, value: number, unit: "MPa" | "N"): string =>
@@ -308,7 +287,8 @@ const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Probl
           ]
         : []
     }
-    const area = areaOf(faces, geometry)
+    const placed = placedPatchOf(load.target, geometry)
+    const area = placed === null ? areaOf(faces, geometry) : patchArea(placed.shape)
     if (yieldStress === null || !(area > 0)) return []
     const stress = c.value.value / area
     return stress > MAX_STRESS_TO_YIELD * yieldStress
@@ -326,14 +306,23 @@ const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Probl
   })
 }
 
+/** Two patches on the same face that do not overlap share no surface, though they share a face. */
+const apart = (a: Target, b: Target, geometry: LoadedGeometry | null): boolean => {
+  if (geometry === null) return false
+  const pa = placedPatchOf(a, geometry)
+  const pb = placedPatchOf(b, geometry)
+  return pa !== null && pb !== null && !patchesOverlap(pa, pb)
+}
+
 const loadOnSupportChecks = (study: Study): readonly Problem[] => {
+  const geometry = loadedGeometry(study)
   const held = active(itemsOf(study, "support")).filter((s) => s.command.kind !== "sliding")
   return active(itemsOf(study, "load")).flatMap((load): Problem[] => {
     if (load.target === null || load.command.kind === "remote") return []
     const loadFaces = targetFaces(load.target)
     return held.flatMap((support): Problem[] => {
       const shared = targetFaces(support.target).filter((id) => loadFaces.includes(id))
-      return shared.length === 0
+      return shared.length === 0 || apart(load.target, support.target, geometry)
         ? []
         : [
             {
@@ -400,10 +389,11 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       ...withAdvice(targets),
     })
   }
-  for (const x of selectorChecks(study)) problems.push(x)
+  for (const x of rematchChecks(study)) problems.push(x)
   if (study.geometry.status === "loaded") {
     const geometry = study.geometry.geometry
     for (const checks of [
+      patchChecks(study, geometry),
       shapeChecks(study, geometry),
       supportChecks(study, geometry),
       magnitudeChecks(study, geometry),

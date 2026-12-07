@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@effect/vitest"
 import type { SessionEvent } from "@loadpath/contracts"
 import { Effect, FileSystem, Layer, Path } from "effect"
-import { Blobs, Mesher, Renderer, type SessionServices, Solver, makeSession } from "../src/index.ts"
+import {
+  Blobs,
+  Mesher,
+  Renderer,
+  type SessionServices,
+  makeSession,
+  NOTHING_PRIVATE,
+} from "../src/index.ts"
+import { stubSolver } from "./memory.ts"
 import { CAMERA_GRACE_MS, createViewers } from "../src/view.ts"
 
 /*
@@ -48,7 +56,7 @@ const services: Layer.Layer<SessionServices> = Layer.mergeAll(
   Path.layer,
   Blobs.layer,
   Layer.succeed(Mesher, { importPart: unused("importing"), healPart: unused("healing") }),
-  Layer.succeed(Solver, { solve: unused("solving") }),
+  stubSolver(),
   Layer.succeed(Renderer, {
     setup: () => {
       throw new Error("drawing is not part of this test")
@@ -61,7 +69,9 @@ const newSession = makeSession({
   scratchDir: "/scratch",
   sweepLimit: 25,
   allowedRoots: [],
+  samplesDir: "/no-samples",
   recovery: null,
+  privacy: () => NOTHING_PRIVATE,
 })
 
 const claude = { kind: "agent", name: "Claude" } as const
@@ -132,6 +142,12 @@ describe("view commands on a session", () => {
         { type: "view.turn", author: claude, view: "top", camera: true },
         { type: "view.turn", author: claude, view: "top", camera: false },
       ])
+      // Previous View is a turn like any other: the app steps back through its own views.
+      expect(
+        yield* Effect.promise(() =>
+          session.execute({ cmd: "view.focus", view: "previous" }, claude),
+        ),
+      ).toMatchObject({ ok: true, value: { view: "previous", camera: "held" } })
     }).pipe(Effect.provide(services)),
   )
 

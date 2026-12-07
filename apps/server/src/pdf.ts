@@ -17,7 +17,11 @@ export class NoChromium extends Error {
   }
 }
 
-const launch = async (chromium: BrowserType, executable: string | undefined): Promise<Browser> => {
+/** An installed headless Chromium (see above); NoChromium when none starts. */
+export const launchChromium = async (
+  chromium: BrowserType,
+  executable: string | undefined = process.env["LOADPATH_CHROMIUM"],
+): Promise<Browser> => {
   const tried: string[] = []
   const attempts: readonly [string, Parameters<BrowserType["launch"]>[0]][] =
     executable !== undefined
@@ -47,7 +51,7 @@ export const chromiumPrinter =
   (executable: string | undefined = process.env["LOADPATH_CHROMIUM"]): PrintPdf =>
   async (job: PdfJob) => {
     const { chromium } = await import("playwright-core")
-    const browser = await launch(chromium, executable)
+    const browser = await launchChromium(chromium, executable)
     try {
       const context = await browser.newContext({ javaScriptEnabled: false, offline: true })
       const page = await context.newPage()

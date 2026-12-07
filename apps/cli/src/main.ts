@@ -2,9 +2,11 @@ import { type Host, runHost } from "@loadpath/tools"
 import { check } from "./commands/check.ts"
 import { commands } from "./commands/catalog.ts"
 import { doctor } from "./commands/doctor.ts"
+import { exportResults } from "./commands/export.ts"
 import { mcp } from "./commands/mcp.ts"
 import { render } from "./commands/render.ts"
 import { report } from "./commands/report.ts"
+import { reportIssue } from "./commands/report-issue.ts"
 import { run } from "./commands/run.ts"
 import { serve } from "./commands/serve.ts"
 import { sweep } from "./commands/sweep.ts"
@@ -20,6 +22,9 @@ Commands:
   sweep <study>         Re-run a study for several values of one field; table, CSV, --assert
   render <study>        Run a study and write a PNG of a result (--field vonMises --out x.png)
   report <study>        Run a study and write the HTML report (--out report.html)
+  export <study>        Run a study and write its results to share: an offline HTML viewer, VTU
+                        for ParaView or a GIF (--format viewer|vtu|gif)
+  report-issue <study>  Run a study and draft a GitHub issue for you to file (nothing is sent)
   commands [name]       List the command catalog, or one command's schema and examples
   serve                 Serve a session to the app and to agents (ws://127.0.0.1:7878)
   mcp                   MCP server for AI agents over stdio (auto: the running app, else headless)
@@ -37,6 +42,8 @@ const COMMANDS: Readonly<Record<string, (argv: readonly string[], host: Host) =>
     sweep,
     render,
     report,
+    export: exportResults,
+    "report-issue": reportIssue,
     commands,
     serve,
     mcp,

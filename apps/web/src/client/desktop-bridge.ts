@@ -1,5 +1,5 @@
 import {
-  type AgentAccess,
+  type AgentServer,
   type Bootstrap,
   BootstrapSchema,
   DESKTOP_IPC,
@@ -21,7 +21,7 @@ import { Option, Schema } from "effect"
  * else touches `window`.
  */
 
-export { AGENT_PORT, type AgentAccess } from "@loadpath/contracts/desktop"
+export { AGENT_PORT, type AgentServer } from "@loadpath/contracts/desktop"
 
 /** The plain data part of the bridge: the preload passes main's bootstrap through undecoded. */
 const BridgeDataSchema = Schema.Struct({ version: Schema.Literal(1), bootstrap: BootstrapSchema })
@@ -40,10 +40,11 @@ export interface DesktopBridge extends Bootstrap {
     readonly get: () => Promise<boolean | null>
     readonly onChange: Listen<boolean>
   }
-  readonly agentAccess: {
-    readonly get: () => Promise<AgentAccess | null>
-    readonly set: (enabled: boolean) => Promise<AgentAccess | null>
-    readonly onChange: Listen<AgentAccess>
+  /** The agent server after launch (`agentServer` is its status when the page opened). */
+  readonly agents: {
+    readonly onChange: Listen<AgentServer>
+    /** Reconnect Agents: the new status, or null when main refused. */
+    readonly reconnect: () => Promise<AgentServer | null>
   }
 }
 
@@ -85,16 +86,15 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
   const r = rec(raw)
   const data = Schema.decodeUnknownOption(BridgeDataSchema)(raw)
   const fullScreen = rec(r?.["fullScreen"])
-  const agent = rec(r?.["agentAccess"])
+  const agents = rec(r?.["agents"])
   const f = {
     openStepDialog: r?.["openStepDialog"],
     pathForFile: r?.["pathForFile"],
     setTheme: r?.["setTheme"],
     fullScreenGet: fullScreen?.["get"],
     fullScreenOn: fullScreen?.["onChange"],
-    agentGet: agent?.["get"],
-    agentSet: agent?.["set"],
-    agentOn: agent?.["onChange"],
+    agentsOn: agents?.["onChange"],
+    agentsReconnect: agents?.["reconnect"],
   }
   if (
     Option.isNone(data) ||
@@ -103,16 +103,14 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     !isFn(f.setTheme) ||
     !isFn(f.fullScreenGet) ||
     !isFn(f.fullScreenOn) ||
-    !isFn(f.agentGet) ||
-    !isFn(f.agentSet) ||
-    !isFn(f.agentOn)
+    !isFn(f.agentsOn) ||
+    !isFn(f.agentsReconnect)
   ) {
     if (r !== null) console.error("window.loadpathDesktop does not match the bridge contract.")
     return null
   }
   const pathForFile = f.pathForFile
   const setTheme = f.setTheme
-  const agentSet = invoker("agentAccessSet", f.agentSet)
   return {
     version: data.value.version,
     ...data.value.bootstrap,
@@ -123,10 +121,9 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
       get: invoker("fullScreenGet", f.fullScreenGet),
       onChange: listener("fullScreenChanged", f.fullScreenOn),
     },
-    agentAccess: {
-      get: invoker("agentAccessGet", f.agentGet),
-      set: (enabled) => agentSet(enabled),
-      onChange: listener("agentAccessChanged", f.agentOn),
+    agents: {
+      onChange: listener("agentServerChanged", f.agentsOn),
+      reconnect: invoker("reconnectAgents", f.agentsReconnect),
     },
   }
 }

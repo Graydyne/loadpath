@@ -43,6 +43,11 @@ interface Allowed {
 
 const ALLOWED: readonly Allowed[] = [
   {
+    file: "viewport/ViewCube.tsx",
+    match: "#ffffff",
+    reason: "White multiplies a face's texture by one: the face is untinted when not hovered.",
+  },
+  {
     file: "viewport/AgentCursor.tsx",
     match: '"white"',
     reason:

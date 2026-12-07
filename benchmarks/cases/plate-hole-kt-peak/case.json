@@ -1,0 +1,102 @@
+{
+  "id": "plate-hole-kt-peak",
+  "tier": 1,
+  "status": "supported",
+  "title": "Plate with a central hole in tension, uniform mesh (error estimate peak)",
+  "summary": "The plate of plate-hole-kt without its hole-edge refinement, so the mesh is uniform at each size. The whole-part peak of the error estimate must fall when the mesh is halved; the hole-edge stress is still checked against Howland's finite-width solution.",
+  "meshSizes": ["2.5 mm", "1.25 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../plate-hole-kt/part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Mid-plane"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "-10 MPa",
+      "name": "End tension"
+    }
+  ],
+  "checks": [
+    {
+      "id": "peak-stress-midplane",
+      "quantity": "Hole-edge stress at the mid-plane (MPa)",
+      "at": [0, 10, 0],
+      "field": "principalMax",
+      "reference": {
+        "formula": "plateHoleMaxStress",
+        "args": {
+          "sigma": 10,
+          "d": 20,
+          "W": 100
+        }
+      }
+    },
+    {
+      "id": "peak-stress-surface",
+      "quantity": "Hole-edge stress at the free surface (MPa)",
+      "at": [0, 10, 2.5],
+      "field": "principalMax",
+      "reference": {
+        "formula": "plateHoleMaxStress",
+        "args": {
+          "sigma": 10,
+          "d": 20,
+          "W": 100
+        }
+      }
+    }
+  ],
+  "errorProbe": {
+    "quantity": "Largest error estimate on the part",
+    "at": "peak"
+  }
+}

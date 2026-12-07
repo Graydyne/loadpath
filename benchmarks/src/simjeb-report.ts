@@ -1,5 +1,6 @@
 import { SIMJEB_END, SIMJEB_START } from "./report.ts"
-import type { BracketRun, LoadCaseResult, ReferencePeaks } from "./simjeb.ts"
+import type { LoadCaseResult, ReferencePeaks } from "./simjeb.ts"
+import type { PublishedCase, PublishedRun } from "./simjeb-results.ts"
 import { SIMJEB } from "./simjeb-data.ts"
 
 /*
@@ -46,13 +47,16 @@ const relative = (value: number | null, reference: number | null): number | null
 export const bcError = (p: ReferencePeaks): number | null => relative(p.c3d4, p.optistruct)
 
 /** Loadpath's peak displacement against the C3D10 reference (a function, not a tolerance). */
-export const displacementError = (c: LoadCaseResult): number | null =>
+/** A load case as run (it may hold a harness error) or as published. */
+type AnyCase = LoadCaseResult | PublishedCase
+
+export const displacementError = (c: AnyCase): number | null =>
   c.loadpath.ran ? relative(c.loadpath.displacement, c.peaks.c3d10) : null
 
 /** Loadpath's run against its own run of the same load case on a finer mesh. */
 export const selfConvergence = (
-  c: LoadCaseResult,
-  finer: LoadCaseResult | undefined,
+  c: AnyCase,
+  finer: AnyCase | undefined,
 ): { readonly displacement: number | null; readonly vonMises: number | null } | null =>
   c.loadpath.ran && finer?.loadpath.ran === true
     ? {
@@ -62,16 +66,38 @@ export const selfConvergence = (
     : null
 
 export type Verdict =
-  "agrees" | "differs" | "converged" | "not converged" | "not run" | "boundary conditions differ"
+  | "agrees"
+  | "differs"
+  | "converged"
+  | "not converged"
+  | "not run"
+  | "boundary conditions differ"
+  | "no reference"
+  | "harness error"
+
+/** Whether CalculiX C3D4 on OptiStruct's mesh reproduces OptiStruct, or has not run at all. */
+export type BcCheck = "holds" | "differs" | "not run"
+export const bcCheck = (p: ReferencePeaks): BcCheck => {
+  const error = bcError(p)
+  if (error === null) return "not run"
+  return Math.abs(error) <= TOLERANCE.bcCheck ? "holds" : "differs"
+}
 
 /**
  * Against the C3D10 reference when there is one; otherwise, Loadpath against its own finer run
  * (and its own convergence check). The C3D4 check must hold either way: it is what makes
  * OptiStruct's supports and loads the ones Loadpath was given.
  */
-export const verdict = (c: LoadCaseResult, finer?: LoadCaseResult): Verdict => {
-  const bc = bcError(c.peaks)
-  if (bc === null || Math.abs(bc) > TOLERANCE.bcCheck) return "boundary conditions differ"
+export const verdict = (c: AnyCase, finer?: AnyCase): Verdict => {
+  if (!c.loadpath.ran && c.loadpath.stoppedBy === "harness") return "harness error"
+  switch (bcCheck(c.peaks)) {
+    case "not run":
+      return "no reference"
+    case "differs":
+      return "boundary conditions differ"
+    case "holds":
+      break
+  }
   if (!c.loadpath.ran) return "not run"
   if (c.peaks.c3d10 !== null) {
     const d = displacementError(c)
@@ -108,7 +134,7 @@ const mm = (x: number | null) => (x === null ? "–" : `${num(x)} mm`)
 /** The failure `--part references` records for Loadpath, which did not run at all. */
 export const NOT_RUN = "not run: --part references"
 
-const outcome = (c: LoadCaseResult, finer: LoadCaseResult | undefined): string => {
+const outcome = (c: PublishedCase, finer: PublishedCase | undefined): string => {
   if (!c.loadpath.ran && c.loadpath.failure === NOT_RUN) return "Loadpath not run yet"
   if (!c.loadpath.ran) return `**${stage(c.loadpath.failure)} failed**: ${c.loadpath.failure}`
   const v = verdict(c, finer)
@@ -116,7 +142,7 @@ const outcome = (c: LoadCaseResult, finer: LoadCaseResult | undefined): string =
 }
 
 /** One bracket's numbers, all four load cases, as the evidence for the linear-tetrahedron gap. */
-const evidence = (run: BracketRun): string[] => [
+const evidence = (run: PublishedRun): string[] => [
   row(["Load case", "OptiStruct", "CalculiX C3D4", "CalculiX C3D10", "Loadpath"]),
   row(["---", "---:", "---:", "---:", "---:"]),
   ...run.cases.map((c) =>
@@ -136,7 +162,7 @@ const evidence = (run: BracketRun): string[] => [
  * The SimJEB section. `runs` holds one run per bracket and mesh size; the first mesh size is the
  * one judged, a second (finer) one is Loadpath's own convergence check.
  */
-export const simjebMarkdown = (runs: readonly BracketRun[], generatedAt: string): string => {
+export const simjebMarkdown = (runs: readonly PublishedRun[], generatedAt: string): string => {
   const judgedMesh = runs[0]?.meshSize ?? ""
   const primary = runs.filter((r) => r.meshSize === judgedMesh)
   const finerRun = (id: number) => runs.find((r) => r.id === id && r.meshSize !== judgedMesh)
@@ -168,7 +194,7 @@ export const simjebMarkdown = (runs: readonly BracketRun[], generatedAt: string)
     SIMJEB_START,
     "## Tier 3: SimJEB brackets",
     "",
-    `**${count("agrees")} of ${referenced.length} load cases agree with the C3D10 reference; ${count("converged")} of ${selfChecked.length} without one converge** (Loadpath at ${judgedMesh}${fineMesh === null ? "" : ` against ${fineMesh}`}). ${primary.length} brackets, ${pairs.length} load cases: Loadpath ran ${pairs.filter((p) => p.c.loadpath.ran).length}, has not run ${pairs.filter((p) => !p.c.loadpath.ran && p.c.loadpath.failure === NOT_RUN).length} yet and stopped on ${pairs.filter((p) => !p.c.loadpath.ran && p.c.loadpath.failure !== NOT_RUN).length}; the boundary-condition check holds on ${bcErrors.filter((e) => e <= TOLERANCE.bcCheck).length} of ${pairs.length}. Generated by \`pnpm bench:simjeb --publish\` on ${generatedAt.slice(0, 10)}.`,
+    `**${count("agrees")} of ${referenced.length} load cases agree with the C3D10 reference; ${count("converged")} of ${selfChecked.length} without one converge** (Loadpath at ${judgedMesh}${fineMesh === null ? "" : ` against ${fineMesh}`}). ${primary.length} brackets, ${pairs.length} load cases: Loadpath ran ${pairs.filter((p) => p.c.loadpath.ran).length}, has not run ${pairs.filter((p) => !p.c.loadpath.ran && p.c.loadpath.failure === NOT_RUN).length} yet and stopped on ${pairs.filter((p) => !p.c.loadpath.ran && p.c.loadpath.failure !== NOT_RUN).length}; the boundary-condition check holds on ${pairs.filter((p) => bcCheck(p.c.peaks) === "holds").length} of ${pairs.length}. Generated by \`pnpm bench:simjeb --publish\` on ${generatedAt.slice(0, 10)}.`,
     "",
     `Real jet engine bracket designs from SimJEB (${SIMJEB.citation}), each published with an Altair OptiStruct solution for four load cases. Licence: ${SIMJEB.licence}.`,
     "",

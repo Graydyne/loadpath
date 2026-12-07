@@ -6,6 +6,7 @@ import {
   type VerdictOutcome,
   formatFactor,
   formatGrowth,
+  formatRefinement,
   formatNumber,
   matchAnalysis,
   tidyNumbers,
@@ -137,7 +138,10 @@ const staticNumbers = (s: StaticView): VerdictNumbers => {
     singular: s.singularities.map((x, i) => ({
       key: `${x.at.join()}-${i}`,
       place: capitalise(x.region),
-      growth: formatGrowth(x.growthPct),
+      evidence:
+        x.stress === null
+          ? `${formatGrowth(x.growthPct)} on refinement`
+          : `${formatRefinement(x.stress)}, ${formatGrowth(x.growthPct)}`,
       why: tidyNumbers(x.why),
       advice: tidyNumbers(x.advice),
       at: x.at,

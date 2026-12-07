@@ -89,8 +89,15 @@ const menuOpenClose = (name: string, trigger: Locator): Action[] => [
   { name: `menu close: ${name}`, own: [trigger], steps: [press("Escape")] },
 ]
 
+/**
+ * The empty state's sample link: "or open the sample " and the default sample's title (contracts
+ * SAMPLES). Plain node cannot load contracts here; apps/web/test/commands.test.ts keeps them equal.
+ */
+export const SAMPLE_LINK_TEXT = "or open the sample robot arm link"
+const SAMPLE_LINK = role("button", SAMPLE_LINK_TEXT)
+
 /** On screen once the app has booted into its empty state; the run starts when it appears. */
-export const READY = role("button", "or open the sample bracket")
+export const READY = SAMPLE_LINK
 /** On screen until the session answers; a click before that is dropped. */
 export const CONNECTING = text(/^(Connecting|Reconnecting)…$/)
 
@@ -99,10 +106,7 @@ export const ACTIONS: readonly Action[] = [
   {
     name: "open the sample",
     own: [setupStep("Material")],
-    steps: [
-      click(role("button", "or open the sample bracket")),
-      waitFor(setupStep("Material"), 30000),
-    ],
+    steps: [click(SAMPLE_LINK), waitFor(setupStep("Material"), 30000)],
   },
 
   // ---------- material ----------

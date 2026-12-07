@@ -1,4 +1,4 @@
-import type { StaticSummary } from "@loadpath/contracts"
+import { type MarkupSnapshot, type StaticSummary, makeMarkupId } from "@loadpath/contracts"
 import type { ReportInput } from "../src"
 import { CLAUDE, CODEX, input, MAYA, snapshot, summary } from "./fixture"
 
@@ -8,6 +8,81 @@ import { CLAUDE, CODEX, input, MAYA, snapshot, summary } from "./fixture"
  */
 
 type Check = StaticSummary["quality"]["checks"][number]
+
+const note = (
+  id: number,
+  text: string,
+  anchor: MarkupSnapshot["anchor"],
+  over: Partial<MarkupSnapshot> = {},
+): MarkupSnapshot => ({
+  id: makeMarkupId(id),
+  text,
+  author: MAYA,
+  at: `2026-12-02T15:1${id}:00Z`,
+  state: { status: "open" },
+  replies: [],
+  anchor,
+  ...over,
+})
+
+/** One open note in each place a note can be, and a resolved one the report leaves out. */
+export const REVIEW_NOTES: readonly MarkupSnapshot[] = [
+  note(
+    1,
+    "Is the edge distance enough for an M8 bolt?",
+    {
+      on: "part",
+      status: "moved",
+      was: "the right hole in the base",
+      place: "the hole near the middle of the base",
+      at: [40, 25, 2.5],
+    },
+    {
+      replies: [
+        {
+          author: CLAUDE,
+          at: "2026-12-02T15:20:00Z",
+          text: "2.1 diameters: enough for a static load.",
+        },
+      ],
+    },
+  ),
+  note(
+    2,
+    "Where does 500 N come from?",
+    {
+      on: "item",
+      item: "load-1" as never,
+      status: "anchored",
+      was: "Tab load on the load hole",
+      place: "Tab load on the load hole",
+      at: [30, 2.5, 20],
+    },
+    { author: CLAUDE },
+  ),
+  note(3, "Fillet this corner?", {
+    on: "result",
+    spot: "weakest",
+    run: "2026-12-02T15:00:00Z",
+    status: "stale",
+    was: "the weakest spot, the inside corner between the base and the wall",
+    place: "the weakest spot, the inside corner between the base and the wall",
+    at: [30, 5, 5],
+  }),
+  note(4, "Was there a slot here?", { on: "part", status: "gone", was: "the slot in the wall" }),
+  note(
+    5,
+    "Resolved already",
+    {
+      on: "part",
+      status: "anchored",
+      was: "the top of the base",
+      place: "the top of the base",
+      at: [30, 20, 5],
+    },
+    { state: { status: "resolved", by: MAYA, at: "2026-12-02T15:30:00Z" } },
+  ),
+]
 const checks = (replace: Check): StaticSummary["quality"]["checks"] =>
   summary.quality.checks.some((c) => c.id === replace.id)
     ? summary.quality.checks.map((c) => (c.id === replace.id ? replace : c))
@@ -185,6 +260,7 @@ export const STATES: Record<string, StaticState> = {
       ],
     },
   },
+  "review-notes": { notes: REVIEW_NOTES },
 }
 
 /** Each state's full input. */

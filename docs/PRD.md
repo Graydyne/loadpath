@@ -262,10 +262,15 @@ The first public release ships only when all of these hold. There are no dates i
     path, since a first-run download would need the same per-platform build hosted somewhere. PaStiX
     is LGPL-3.0 and statically linked into the GPL ccx, which is fine for a separate GPL program but
     belongs in the lawyer check on bundling. Windows is not built yet.
-  - Note (2026-12): `packaging/` now bundles the tools (conda-forge ccx by default, or the PaStiX
-    build with `--ccx`): 198 MB of tools in a 197 MB macOS arm64 DMG, proven offline with an
-    empty environment. Other platforms are scripted but untested. See
+  - Note (2026-12): `packaging/` now bundles the tools: 198 MB of tools in a 197 MB macOS arm64
+    DMG, proven offline with an empty environment. Other platforms are scripted but untested. See
     `docs/exemplars/freecad-bundle.md`.
+  - Note (2026-12, D1): blocked on licence. CalculiX's source headers say GPL version 2 with no
+    "or later", and PaStiX is LGPL-3.0, so no installer ships the PaStiX ccx until CalculiX's
+    author confirms "or later". Every installer ships conda-forge's SPOOLES ccx;
+    `scripts/build-ccx-pastix.sh` builds and records the PaStiX ccx from locked sources on macOS
+    and Linux, ready for when it is cleared (`PASTIX_LICENCE` in `packaging/src/solvers.ts`;
+    `docs/exemplars/freecad-bundle.md`, "Solver per platform").
 - [ ] Can NAFEMS benchmark values be published in an open repo?
 - [ ] Partner with the SolidCraft team on a shared command schema and geometry naming?
 - [ ] Should modal analysis (H3) move up to Must?

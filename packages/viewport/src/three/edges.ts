@@ -3,8 +3,10 @@ import {
   BufferGeometry,
   Color,
   ShaderMaterial,
+  Vector4,
   type ColorRepresentation,
 } from "three"
+import { type ClipPlane, clipUniform } from "../section"
 
 /** Feature edge polylines (xyz per point) and, optionally, a highlighted subset. */
 export interface EdgeInput {
@@ -91,7 +93,13 @@ export function writeEdgeDisplacement(
 }
 
 export type EdgeMaterial = ShaderMaterial & {
-  uniforms: { uColor: { value: Color }; uOpacity: { value: number }; uDeform: { value: number } }
+  uniforms: {
+    uColor: { value: Color }
+    uOpacity: { value: number }
+    uDeform: { value: number }
+    uClip: { value: Vector4 }
+    uClipOn: { value: number }
+  }
 }
 
 export function createEdgeMaterial(color: ColorRepresentation): EdgeMaterial {
@@ -102,11 +110,16 @@ export function createEdgeMaterial(color: ColorRepresentation): EdgeMaterial {
       uColor: { value: new Color(color) },
       uOpacity: { value: 1 },
       uDeform: { value: 0 },
+      uClip: { value: new Vector4(0, 0, 1, 0) },
+      uClipOn: { value: 0 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 displacement;
       uniform float uDeform;
+      uniform vec4 uClip;
+      varying float vClip;
       void main() {
+        vClip = dot(position, uClip.xyz) - uClip.w;
         vec4 mv = modelViewMatrix * vec4(position + displacement * uDeform, 1.0);
         mv.z += 0.02;
         gl_Position = projectionMatrix * mv;
@@ -115,7 +128,10 @@ export function createEdgeMaterial(color: ColorRepresentation): EdgeMaterial {
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       uniform float uOpacity;
+      uniform float uClipOn;
+      varying float vClip;
       void main() {
+        if (uClipOn > 0.5 && vClip > 0.0) discard;
         gl_FragColor = vec4(uColor, uOpacity);
         #include <colorspace_fragment>
       }
@@ -129,4 +145,10 @@ export function setEdgeColor(m: EdgeMaterial, color: ColorRepresentation) {
 
 export function setEdgeDeform(m: EdgeMaterial, deform: number) {
   m.uniforms.uDeform.value = deform
+}
+
+/** Cut the edges by the section plane, as the part is (null: whole). */
+export function setEdgeClip(m: EdgeMaterial, plane: ClipPlane | null) {
+  m.uniforms.uClipOn.value = plane === null ? 0 : 1
+  if (plane !== null) m.uniforms.uClip.value.set(...clipUniform(plane))
 }

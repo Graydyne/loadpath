@@ -1,6 +1,7 @@
 import { Effect, Schema, SchemaGetter } from "effect"
 import { loadpathError } from "../errors"
 import { commandText } from "../fix"
+import { FaceIdSchema, ItemIdSchema } from "../geometry"
 import { LengthSchema } from "../quantities"
 import { issueFromError } from "../schema-util"
 import { AnyQuerySchema, SelectorSchema } from "../selector"
@@ -49,6 +50,38 @@ export const SelectionRemoveSchema = Schema.Struct({
   name: SetName.annotate({
     description:
       'The named set to delete, e.g. "holes.mount". Refused while a support, load or refinement targets it.',
+  }),
+})
+
+/** A named set or an item, as a re-match report names it: {"item": "load-2"} or {"selection": "holes.mount"}. */
+export const TargetRefSchema = Schema.Union([
+  Schema.Struct({ selection: Schema.String }),
+  Schema.Struct({
+    item: ItemIdSchema,
+    /** "direction": the faces a load's direction is taken from, not its target. */
+    of: Schema.optionalKey(Schema.Literal("direction")),
+  }),
+])
+export type TargetRef = typeof TargetRefSchema.Type
+
+/**
+ * Settle a target a re-import left waiting ("needs-confirmation") or lost: put it on `faces`,
+ * usually one of the candidates the re-match report offered. Confirming a named set confirms the
+ * items that target it.
+ */
+export const SelectionConfirmSchema = Schema.Struct({
+  cmd: Schema.Literal("selection.confirm"),
+  target: TargetRefSchema.annotate({
+    description:
+      'The waiting target, as the re-match report names it: {"item": "load-2"} or {"selection": "holes.mount"}.',
+  }),
+  faces: Schema.Union([
+    Schema.Literal("best"),
+    Schema.NonEmptyArray(FaceIdSchema),
+    SelectorSchema,
+  ]).annotate({
+    description:
+      'Where it belongs now: "best" for the report\'s best guess, a selector ("hole2", {"query": {"kind": "hole", "near": [x, y, z], "count": 1}}), or face ids from a candidate (["f12", "f13"]).',
   }),
 })
 
@@ -103,10 +136,15 @@ function targetOrQueryFix(): string {
 }
 
 /** This family's setup commands, in the order the command unions list them. */
-export const GEOMETRY_SETUP = [SelectionNameSchema, SelectionRemoveSchema] as const
+export const GEOMETRY_SETUP = [
+  SelectionNameSchema,
+  SelectionRemoveSchema,
+  SelectionConfirmSchema,
+] as const
 
 export type GeometryImport = typeof GeometryImportSchema.Type
 export type GeometryHeal = typeof GeometryHealSchema.Type
 export type SelectionName = typeof SelectionNameSchema.Type
 export type SelectionRemove = typeof SelectionRemoveSchema.Type
+export type SelectionConfirm = typeof SelectionConfirmSchema.Type
 export type GeometryQuery = typeof GeometryQuerySchema.Type

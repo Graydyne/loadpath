@@ -54,6 +54,8 @@ interface Seed {
   readonly latest?: { readonly cmd: CommandJson; readonly by: Author }
   readonly run?: boolean
   readonly platform?: DesktopBridge["platform"]
+  /** The desktop app's agent server; listening unless given. */
+  readonly agentServer?: DesktopBridge["agentServer"]
   readonly fullScreen?: boolean
   readonly geometry?: boolean
   /** UI state set before the entry renders (an open dialog, the feed). */
@@ -65,19 +67,19 @@ interface Seed {
 type UiPatch = UiSeed
 
 const noop = () => undefined
-const fakeBridge = (platform: DesktopBridge["platform"]): DesktopBridge => ({
+const fakeBridge = (
+  platform: DesktopBridge["platform"],
+  agentServer: DesktopBridge["agentServer"] = { state: "listening", port: 7878, problem: null },
+): DesktopBridge => ({
   version: 1,
   platform,
   server: { url: "ws://127.0.0.1:7600/", token: "gallery" },
+  agentServer,
   openStepDialog: () => Promise.resolve(null),
   pathForFile: () => "",
   setTheme: noop,
   fullScreen: { get: () => Promise.resolve(false), onChange: () => noop },
-  agentAccess: {
-    get: () => Promise.resolve(null),
-    set: () => Promise.resolve(null),
-    onChange: () => noop,
-  },
+  agents: { onChange: () => noop, reconnect: () => Promise.resolve(agentServer) },
 })
 
 async function seed(o: Seed) {
@@ -113,7 +115,11 @@ async function seed(o: Seed) {
     agentFocus: null,
   })
   if (o.platform)
-    useDesktop.setState({ bridge: fakeBridge(o.platform), fullScreen: o.fullScreen ?? false })
+    useDesktop.setState({
+      bridge: fakeBridge(o.platform, o.agentServer),
+      agentServer: o.agentServer ?? { state: "listening", port: 7878, problem: null },
+      fullScreen: o.fullScreen ?? false,
+    })
   if (o.refuseImport) {
     const execute = client.execute.bind(client)
     client.execute = (cmd, by) =>
@@ -359,6 +365,13 @@ export const entries: readonly GalleryEntry[] = [
   titleBar(
     { id: "full-screen", component: "TitleBar", state: "desktop, full screen" },
     { platform: "darwin", fullScreen: true },
+  ),
+  titleBar(
+    { id: "agents-unavailable", component: "TitleBar", state: "agent port taken" },
+    {
+      platform: "darwin",
+      agentServer: { state: "failed", port: 7878, error: "Port 7878 is in use by another app." },
+    },
   ),
 
   // Command bar

@@ -6,12 +6,16 @@ import { parseDesktopBridge } from "../src/client/desktop-bridge"
 const fn = () => undefined
 const complete = {
   version: 1,
-  bootstrap: { platform: "darwin", server: { url: "ws://127.0.0.1:5123/", token: "t" } },
+  bootstrap: {
+    platform: "darwin",
+    server: { url: "ws://127.0.0.1:5123/", token: "t" },
+    agentServer: { state: "listening", port: 7878, problem: null },
+  },
   openStepDialog: fn,
   pathForFile: fn,
   setTheme: fn,
   fullScreen: { get: fn, onChange: fn },
-  agentAccess: { get: fn, set: fn, onChange: fn },
+  agents: { onChange: fn, reconnect: fn },
 }
 
 describe("parseDesktopBridge", () => {
@@ -22,6 +26,52 @@ describe("parseDesktopBridge", () => {
   it.each(["setTheme"])("rejects a bridge without %s", (key) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined)
     expect(parseDesktopBridge({ ...complete, [key]: undefined })).toBeNull()
+  })
+
+  it("carries why agents cannot connect when the agent server failed to listen", () => {
+    const agentServer = {
+      state: "failed",
+      port: 7878,
+      error: "Port 7878 is in use by another app.",
+    }
+    const bridge = parseDesktopBridge({
+      ...complete,
+      bootstrap: { ...complete.bootstrap, agentServer },
+    })
+    expect(bridge?.agentServer).toEqual(agentServer)
+  })
+
+  it("rejects a bridge without the agent server's status (a mismatched build)", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { agentServer: _, ...bootstrap } = complete.bootstrap
+    expect(parseDesktopBridge({ ...complete, bootstrap })).toBeNull()
+  })
+
+  it("rejects a bridge without Reconnect Agents or the agent server's changes", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(parseDesktopBridge({ ...complete, agents: { onChange: fn } })).toBeNull()
+    expect(parseDesktopBridge({ ...complete, agents: { reconnect: fn } })).toBeNull()
+  })
+
+  it("passes on agent server changes that decode, and the status Reconnect Agents returns", async () => {
+    let push: (value: unknown) => void = fn
+    const status = { state: "listening", port: 7878, problem: "Could not write the file." }
+    const bridge = parseDesktopBridge({
+      ...complete,
+      agents: {
+        onChange: (listen: (value: unknown) => void) => {
+          push = listen
+          return fn
+        },
+        reconnect: () => Promise.resolve({ ...status, problem: null }),
+      },
+    })
+    const seen: unknown[] = []
+    bridge?.agents.onChange((s) => seen.push(s))
+    push(status)
+    push({ state: "listening" })
+    expect(seen).toEqual([status])
+    expect(await bridge?.agents.reconnect()).toEqual({ ...status, problem: null })
   })
 
   it("rejects a bridge that cannot report full screen (the title bar's traffic-light gap)", () => {

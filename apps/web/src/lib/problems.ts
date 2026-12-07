@@ -1,4 +1,5 @@
-import type { FreeMotion, Problem, ProblemCode } from "@loadpath/contracts"
+import type { Problem, ProblemCode } from "@loadpath/contracts"
+import { freeMotionWords } from "@loadpath/viewport"
 import type { StudySnapshot } from "../protocol"
 import type { Editor } from "../state/ui-store"
 import type { CommandId } from "./commands"
@@ -23,23 +24,6 @@ export interface Labelled {
 const labelOf = (snap: Labelled, id: string | undefined): string | null =>
   id === undefined ? null : (snap.items.find((i) => i.id === id)?.label ?? null)
 
-/** "slide along Y and Z and turn about X". */
-function motionText(motions: readonly FreeMotion[]): string {
-  const part = (kind: FreeMotion["kind"], verb: string, prep: string) => {
-    const ms = motions.filter((m) => m.kind === kind)
-    if (ms.length === 0) return null
-    const named = [...new Set(ms.flatMap((m) => (m.axis ? [m.axis] : [])))]
-    const tilted = ms.some((m) => m.axis === null)
-    const axes = [...named, ...(tilted ? ["a tilted axis"] : [])]
-    return `${verb} ${prep} ${list(axes)}`
-  }
-  return list(
-    [part("slide", "slide", "along"), part("turn", "turn", "about")].filter(
-      (x): x is string => x !== null,
-    ),
-  )
-}
-
 /** One short sentence for a problem, naming items by their tree labels. */
 export function problemText(p: Problem, snap: Labelled): string {
   const first = labelOf(snap, p.items?.[0])
@@ -60,7 +44,7 @@ export function problemText(p: Problem, snap: Labelled): string {
       const who = names.length > 0 ? list(names) : "The fixtures"
       const verb = names.length === 1 ? "lets" : "let"
       return p.motions && p.motions.length > 0
-        ? `${who} ${verb} the part ${motionText(p.motions)}.`
+        ? `${who} ${verb} the part ${freeMotionWords(p.motions)}.`
         : `${who} ${verb} the part move freely.`
     }
     case "FreeBody":
@@ -69,7 +53,7 @@ export function problemText(p: Problem, snap: Labelled): string {
       if (first === null) return p.message
       return /lost/.test(p.message)
         ? `${first} lost its faces when the part changed.`
-        : `${first} was re-matched after the part changed. Check its faces.`
+        : `${first} may have moved when the part changed. Confirm where it is.`
     case "SuspiciousMagnitude":
       return `${first ?? "A load"} looks far too large. Check its unit.`
     case "SlidingNeedsPlane":
@@ -80,6 +64,16 @@ export function problemText(p: Problem, snap: Labelled): string {
       return `${first ?? "A bearing load"} points along its hole; it must push across it.`
     case "BearingFacesMissLoad":
       return `${first ?? "A bearing load"} points away from the faces it presses on. Select the whole hole.`
+    case "MeshTooLarge":
+      return "The mesh is too fine for this computer's memory. Use a coarser size."
+    case "DirectionNotPlanar":
+      return `${first ?? "A load"} is normal to faces that are not flat. Pick a flat face, or load along its axis.`
+    case "DirectionNoAxis":
+      return `${first ?? "A load"} runs along something with no axis or straight edge. Pick a hole or an edge.`
+    // The study says where the patch runs off in place words, after the item's label.
+    case "PatchOffFace":
+    case "PatchNeedsFlatFace":
+      return p.message
     case "LoadOnSupportedFace": {
       const support = labelOf(snap, p.items?.[1])
       return `${first ?? "A load"} acts on faces ${support ?? "a fixture"} holds, so it stresses nothing.`
@@ -123,6 +117,11 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   TargetNotCylindrical: null,
   BearingAlongAxis: null,
   BearingFacesMissLoad: null,
+  PatchOffFace: null,
+  PatchNeedsFlatFace: null,
+  DirectionNotPlanar: null,
+  DirectionNoAxis: null,
+  MeshTooLarge: null,
   LoadMissing: "loads",
   LoadUnexpected: null,
   LoadKindMismatch: null,

@@ -13,6 +13,8 @@ export interface LaunchConfig {
    * (`<resources>/tools`, staged by packaging/src/build.ts), or the repo whose `.tools` holds them.
    */
   readonly tools: { readonly prefix: string | null; readonly root: string | null }
+  /** The bundled samples study.sample copies from: `<resources>/samples`, or the repo's examples. */
+  readonly samplesDir: string
   /** When set, capture the window to this PNG after load and quit (smoke test). */
   readonly screenshot: string | null
 }
@@ -72,6 +74,7 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
         repo === null
           ? { prefix: join(input.resourcesPath, "tools"), root: null }
           : { prefix: null, root: repo },
+      samplesDir: repo === null ? join(input.resourcesPath, "samples") : join(repo, "examples"),
       screenshot: screenshot === undefined || screenshot === "" ? null : resolve(screenshot),
     },
   }

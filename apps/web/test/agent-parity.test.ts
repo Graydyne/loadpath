@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest"
 import {
   type CommandName,
+  type FaceId,
+  type Problem,
+  SetupCommandSchema,
   VIEW_FOCUS_SPOTS,
   ViewSetSchema,
   commandCatalog,
   decodeCommand,
 } from "@loadpath/contracts"
 import { Result } from "effect"
+import { MockSessionClient } from "../src/client/mock/mock-session"
 import { COMMANDS, type CommandId } from "../src/lib/commands"
+import { draftScene } from "../src/lib/draft-preview"
+import { motionPreviewProps } from "../src/lib/motion-preview"
+import { useUi } from "../src/state/ui-store"
+import { freeMotionSentence } from "@loadpath/viewport"
+import { geometryNames, type ItemView, itemView } from "../src/lib/study-view"
 
 /*
  * Agent parity: whatever a person can do from the app's commands, an agent can do through the
@@ -28,7 +37,7 @@ const VIEW = { cmd: "view.focus" } as const
 
 const PARITY: Readonly<Record<CommandId, Parity>> = {
   "geometry.open": { cmd: "geometry.import" },
-  "geometry.sample": { cmd: "geometry.import" },
+  "geometry.sample": { cmd: "study.sample" },
   "geometry.solidcraft": { cmd: "geometry.import" },
   "study.material": { cmd: "material.assign" },
   "study.settings": { cmd: "study.set" },
@@ -47,22 +56,47 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "mesh.settings": { cmd: "mesh.set" },
   "mesh.control": { cmd: "mesh.refine" },
   "view.mesh": { cmd: "view.set", field: "meshView" },
+  "view.meshQuality": { cmd: "view.set", field: "meshQuality" },
+  "mesh.generate": { cmd: "mesh.generate" },
   "study.run": { cmd: "study.run" },
   "run.problems": { cmd: "study.check" },
   "plot.stress": { cmd: "view.set", field: "plot" },
   "plot.displacement": { cmd: "view.set", field: "plot" },
   "plot.fos": { cmd: "view.set", field: "plot" },
+  "plot.error": { cmd: "view.set", field: "plot" },
+  "plot.stress-element": { cmd: "view.set", field: "stress" },
+  "plot.p1": { cmd: "view.set", field: "plot" },
+  "plot.p3": { cmd: "view.set", field: "plot" },
+  "plot.fos-below": { cmd: "view.set", field: "fos" },
   "results.deformed": { cmd: "view.set", field: "deformed" },
+  // view.set deformed: "auto", or a factor (1 is the true scale).
+  "results.deformAuto": { cmd: "view.set", field: "deformed" },
+  "results.deformTrue": { cmd: "view.set", field: "deformed" },
+  "results.undeformed": { cmd: "view.set", field: "undeformed" },
+  "results.isolate": { cmd: "view.set", field: "isolate" },
+  "results.rangeAuto": { cmd: "view.set", field: "range" },
+  "results.rangeLimit": { cmd: "view.set", field: "range" },
   "results.animate": { cmd: "view.set", field: "animate" },
   // results.probe with pin: true puts the same marker up.
   "results.probe": { cmd: "results.probe" },
   "results.clearProbes": { cmd: "view.set", field: "probes" },
+  "results.section": { cmd: "view.set", field: "clip" },
+  "results.sectionWeakest": { cmd: "view.set", field: "clip" },
+  "results.sectionFace": { cmd: "view.set", field: "clip" },
+  "results.compare": { cmd: "view.set", field: "compare" },
+  "results.list": { cmd: "results.list" },
   "results.rainbow": { cmd: "view.set", field: "colormap" },
   "results.turbo": { cmd: "view.set", field: "colormap" },
   "results.banded": { cmd: "view.set", field: "banded" },
   "report.open": { cmd: "report.export" },
   "report.export": { cmd: "report.export" },
+  "share.viewer": { cmd: "results.export" },
+  "share.vtu": { cmd: "results.export" },
+  "share.gif": { cmd: "results.export" },
+  // The panel lists the notes and sends markup.add, reply, resolve, reject and reopen.
+  "review.notes": { cmd: "markup.list" },
   "study.save": { cmd: "study.save" },
+  "study.copy": { cmd: "study.copy" },
   "edit.undo": { cmd: "history.undo" },
   "edit.redo": { cmd: "history.redo" },
   "app.palette": { chrome: "Opens the command palette, the person's way to find these commands." },
@@ -74,10 +108,33 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "view.top": VIEW,
   "view.bottom": VIEW,
   "view.iso": VIEW,
+  // view.focus {look: "normal"}, {target} and view.turn "previous" (a view.focus turn).
+  "view.normal": VIEW,
+  "view.zoomSelection": VIEW,
+  "view.previous": VIEW,
+  "view.up.z": { cmd: "study.set" },
+  "view.up.y": { cmd: "study.set" },
+  "view.menu": {
+    chrome:
+      "Opens the right-click menu from the keyboard; each of its rows is a command placed here.",
+  },
   "view.edges": { cmd: "view.set", field: "edges" },
   "app.theme": { chrome: "The person's own light or dark preference, kept in their browser." },
+  "view.nav.middleRotate": {
+    chrome: "How the person's own mouse moves the view, kept in their browser.",
+  },
+  "view.nav.middlePan": {
+    chrome: "How the person's own mouse moves the view, kept in their browser.",
+  },
+  "view.nav.rightRotate": {
+    chrome: "How the person's own mouse moves the view, kept in their browser.",
+  },
+  "view.zoomCentre": { chrome: "How the person's own wheel zooms, kept in their browser." },
   "app.dock": { chrome: "Shows or hides the activity panel, which already lists what agents did." },
   "agents.pause": { cmd: "agents.pause" },
+  // A person's answer to an agent's proposal: the commands exist, and only a person may send them.
+  "proposal.accept": { cmd: "proposal.accept" },
+  "proposal.reject": { cmd: "proposal.reject" },
   "demo.agent": { chrome: "Plays the scripted agent session of the in-browser demo." },
   "app.shortcuts": { chrome: "Lists the keyboard shortcuts, which only a person types." },
 }
@@ -103,7 +160,18 @@ describe("agent parity", () => {
   it("leaves only app chrome to people", () => {
     const chrome = Object.entries(PARITY).flatMap(([id, p]) => ("chrome" in p ? [id] : []))
     expect(chrome.toSorted()).toEqual(
-      ["app.palette", "app.theme", "app.dock", "demo.agent", "app.shortcuts"].toSorted(),
+      [
+        "app.palette",
+        "app.theme",
+        "app.dock",
+        "demo.agent",
+        "app.shortcuts",
+        "view.nav.middleRotate",
+        "view.nav.middlePan",
+        "view.nav.rightRotate",
+        "view.zoomCentre",
+        "view.menu",
+      ].toSorted(),
     )
   })
 
@@ -114,6 +182,7 @@ describe("agent parity", () => {
         [{ cmd: "view.focus", target: spot }, "target"],
         [{ cmd: "selection.set", target: spot }, "target"],
         [{ cmd: "results.probe", at: spot }, "at"],
+        [{ cmd: "markup.add", text: "Check this.", on: spot }, "on"],
       ] as const
       // The spot itself, not a face or set that happens to be called "weakest".
       for (const [command, field] of places)
@@ -121,6 +190,130 @@ describe("agent parity", () => {
           Result.map(decodeCommand(command), (c) => (c as Record<string, unknown>)[field]),
           `${command.cmd} ${spot}`,
         ).toEqual(Result.succeed(spot))
+      // A section cuts through the same spots: view.set, results.render and results.list.
+      const clip = { through: spot, normal: "+Z" }
+      const sections = [
+        [{ cmd: "view.set", clip }, "clip"],
+        [{ cmd: "results.render", field: "vonMises", clip }, "clip"],
+        [{ cmd: "results.list", section: clip }, "section"],
+      ] as const
+      for (const [command, field] of sections)
+        expect(
+          Result.map(
+            decodeCommand(command),
+            (c) => ((c as Record<string, unknown>)[field] as { through: unknown }).through,
+          ),
+          `${command.cmd} ${field} through ${spot}`,
+        ).toEqual(Result.succeed(spot))
     }
+  })
+})
+
+/*
+ * The open panel's preview (its draft, drawn before OK) is no command of its own: an agent gets
+ * the same picture by proposing the command (study.apply {propose: true}), whose ghosts the app
+ * draws. Both are drawn from the command alone, so they show the same item.
+ */
+const drawnAs = (v: ItemView) => ({
+  kind: v.kind,
+  type: v.type,
+  command: v.command,
+  faces: v.faces.toSorted(),
+  direction: v.direction,
+})
+
+describe("a person's draft and an agent's proposal of one command look the same", () => {
+  const you = { kind: "human", name: "You" } as const
+
+  it.each<[string, typeof SetupCommandSchema.Encoded, string]>([
+    ["a fixture", { cmd: "support.add", kind: "fixed", target: "hole2" }, "hole2"],
+    [
+      "a force",
+      { cmd: "load.add", kind: "force", target: "hole3", value: "500 N", direction: "+X" },
+      "hole3",
+    ],
+    // A direction taken from the part: the panel works it out on the shown part, the session on
+    // its own; both draw the same arrow.
+    [
+      "a force normal to a face",
+      {
+        cmd: "load.add",
+        kind: "force",
+        target: "face.top",
+        value: "500 N",
+        direction: { normal: "face.top" },
+      },
+      "face.top",
+    ],
+    [
+      "a force along a hole's axis, reversed",
+      {
+        cmd: "load.add",
+        kind: "force",
+        target: "hole3",
+        value: "500 N",
+        direction: { along: "hole3", reverse: true },
+      },
+      "hole3",
+    ],
+    ["a mesh control", { cmd: "mesh.refine", target: "hole1", size: "0.5 mm" }, "hole1"],
+  ])("%s", async (_, command, on) => {
+    const client = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+    for (const c of [
+      { cmd: "geometry.import", path: "l-bracket.step" },
+      { cmd: "material.assign", material: "al-6061-t6" },
+    ] as const)
+      await client.execute(c, you)
+    const before = await client.snapshot()
+    if (!before.ok) throw new Error(before.error.message)
+    const faces = (geometryNames(before.snapshot).find((n) => n.name === on)?.faces ??
+      []) as FaceId[]
+    const draft = draftScene(before.snapshot, { command, faces })
+    const mine = [
+      ...(draft?.supports ?? []),
+      ...(draft?.loads ?? []),
+      ...(draft?.refinements ?? []),
+    ]
+
+    await client.execute(
+      { cmd: "study.apply", commands: [command], propose: true },
+      { kind: "agent", name: "Claude" },
+    )
+    const after = await client.snapshot()
+    if (!after.ok) throw new Error(after.error.message)
+    const proposed = (after.snapshot.proposal?.items ?? []).flatMap((i) => {
+      const v = itemView(i)
+      return v === null ? [] : [v]
+    })
+    expect(mine.map(drawnAs)).toEqual(proposed.map(drawnAs))
+  })
+})
+
+/*
+ * Hovering an under-held problem draws how the part would move. It is no command of its own: an
+ * agent reads the same motions from study.check and sees the same picture in results.render
+ * {field: "setup"}, whose note says it in the row's words.
+ */
+describe("a person's free-motion picture and an agent's check say the same", () => {
+  it("draws the motions study.check gives, in the words the setup render prints", async () => {
+    const you = { kind: "human", name: "You" } as const
+    const client = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+    for (const c of [
+      { cmd: "geometry.import", path: "l-bracket.step" },
+      { cmd: "material.assign", material: "al-6061-t6" },
+      { cmd: "support.add", kind: "pinned", target: "hole1" },
+    ] as const)
+      await client.execute(c, you)
+    const checked = await client.execute({ cmd: "study.check" }, you)
+    if (!checked.ok) throw new Error(checked.error.message)
+    const problems = (checked.value as { problems: readonly Problem[] }).problems
+    const under = problems.find((p) => p.code === "UnderConstrained")
+    if (under === undefined) throw new Error("one pinned hole should leave the part free")
+    const row = motionPreviewProps(under)
+    row.onPointerEnter?.()
+    expect(useUi.getState().motions).toEqual(under.motions)
+    expect(freeMotionSentence(useUi.getState().motions ?? [])).toBe("Free to turn about Z.")
+    row.onPointerLeave?.()
+    expect(useUi.getState().motions).toBeNull()
   })
 })

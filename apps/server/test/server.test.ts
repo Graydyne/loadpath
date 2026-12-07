@@ -185,6 +185,17 @@ describe("process mode: connections", () => {
       await local.close()
     }
   })
+
+  it("closing with a goodbye tells each client why (1012, service restart)", async () => {
+    const local = await startServer({ session: newSession(), port: 0, token: TOKEN })
+    const socket = new WebSocket(local.url, { headers: auth })
+    await new Promise((resolve) => socket.once("open", resolve))
+    const closed = new Promise<[number, string]>((resolve) =>
+      socket.once("close", (code, reason) => resolve([code, String(reason)])),
+    )
+    await local.close("Reconnect, please.")
+    expect(await closed).toEqual([1012, "Reconnect, please."])
+  })
 })
 
 describe("process mode: the RPC table", () => {

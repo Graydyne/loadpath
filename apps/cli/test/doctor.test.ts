@@ -1,8 +1,11 @@
 import { spawnSync } from "node:child_process"
+import { type AddressInfo, createServer } from "node:net"
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { AgentTokenMissing } from "@loadpath/contracts"
 import { osFor } from "@loadpath/tools"
+import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type Check, type DoctorEnv, doctorExit, runDoctor } from "../src/doctor-checks.ts"
 
@@ -60,6 +63,9 @@ const healthy = (overrides: Partial<DoctorEnv> = {}): DoctorEnv => {
         : { ran: true, exitCode: 0, stdout: "4.15.0\n", stderr: "" },
     isAlive: (pid) => pid === process.pid,
     reachable: async () => true,
+    agentPort: 7878,
+    lookUpToken: async () =>
+      Result.succeed({ token: "t", from: join(tokenDir, "agent-token-7878"), via: "file" }),
     ...overrides,
   }
 }
@@ -130,9 +136,13 @@ describe("loadpath doctor", () => {
             : { ran: true, exitCode: 0, stdout: "4.15.0\n", stderr: "" },
       }),
     )
+    // Installers ship SPOOLES only until PaStiX's licence with CalculiX is clarified.
     expect(byId(checks, "ccx")).toMatchObject({
       status: "warn",
-      fix: expect.stringContaining("--with-pastix"),
+      message: expect.stringMatching(
+        /has SPOOLES but not PaStiX, the faster direct solver\. Installers leave PaStiX out until its licence with CalculiX is clarified\.$/,
+      ),
+      fix: "PaStiX is available when you build from source: scripts/setup-tools.sh --with-pastix (macOS and Linux), then set LOADPATH_CCX=.tools/ccx-pastix/bin/ccx.",
     })
   })
 
@@ -237,13 +247,63 @@ describe("loadpath doctor", () => {
     expect(byId(deaf, "server")).toMatchObject({ status: "fail" })
   })
 
-  it("--json prints one document and exits non-zero exactly when a check fails", () => {
-    const home = temp("loadpath-doctor-cli-")
-    const result = spawnSync(process.execPath, [BIN, "doctor", "--json", "--workdir", home], {
-      encoding: "utf8",
-      env: { PATH: process.env["PATH"] ?? "", HOME: home, LOADPATH_HOME: join(home, ".loadpath") },
-      timeout: 60_000,
+  it("fails an agent port where a Loadpath listens without a token, with the fix", async () => {
+    const env = healthy({
+      tokenDirs: [temp("loadpath-doctor-tokens-")],
+      lookUpToken: async () =>
+        Result.fail(
+          new AgentTokenMissing({
+            message:
+              "Loadpath (PID 94894) is listening on 127.0.0.1:7878 as a Loadpath agent server, but its token is in none of …",
+            fix: "In Loadpath, choose Reconnect Agents.",
+          }),
+        ),
     })
+    const checks = await runDoctor(env)
+    expect(byId(checks, "agent-port:7878")).toMatchObject({
+      status: "fail",
+      message: expect.stringContaining("PID 94894"),
+      fix: "In Loadpath, choose Reconnect Agents.",
+    })
+    // Not also "No Loadpath server is running": one is, and the check above says what is wrong.
+    expect(checks.map((c) => c.id)).not.toContain("server")
+    expect(doctorExit(checks)).toBe(1)
+  })
+
+  it("warns when agents get the token from the socket only, the file being gone", async () => {
+    const checks = await runDoctor(
+      healthy({
+        lookUpToken: async () =>
+          Result.succeed({ token: "t", from: "/u/.loadpath/ipc/7878.sock", via: "endpoint" }),
+      }),
+    )
+    expect(byId(checks, "agent-port:7878")).toMatchObject({
+      status: "warn",
+      message: expect.stringContaining("/u/.loadpath/ipc/7878.sock"),
+      fix: expect.stringContaining("Reconnect Agents"),
+    })
+  })
+
+  it("--json prints one document and exits non-zero exactly when a check fails", async () => {
+    const home = temp("loadpath-doctor-cli-")
+    // A port nothing listens on, so the run never probes an app this machine may be running.
+    const free = createServer()
+    await new Promise<void>((resolve) => free.listen(0, "127.0.0.1", resolve))
+    const port = (free.address() as AddressInfo).port
+    await new Promise((resolve) => free.close(resolve))
+    const result = spawnSync(
+      process.execPath,
+      [BIN, "doctor", "--json", "--workdir", home, "--port", String(port)],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: process.env["PATH"] ?? "",
+          HOME: home,
+          LOADPATH_HOME: join(home, ".loadpath"),
+        },
+        timeout: 60_000,
+      },
+    )
     const report = JSON.parse(result.stdout) as { ok: boolean; checks: Check[] }
     expect(report.checks.map((c) => c.id)).toContain("node")
     expect(report.ok).toBe(!report.checks.some((c) => c.status === "fail"))

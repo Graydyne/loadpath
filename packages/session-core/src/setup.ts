@@ -1,5 +1,4 @@
 import {
-  type Applied,
   type GeometryHeal,
   type GeometryImport,
   type Healed,
@@ -7,7 +6,6 @@ import {
   type HistoryRedo,
   type HistoryUndo,
   type Imported,
-  type ItemId,
   type SetupCommand,
   type StudyApplied,
   commandText,
@@ -17,22 +15,20 @@ import {
 } from "@loadpath/contracts"
 import {
   type HistoryMove as TimelineMove,
-  type Recorded,
   type Study,
   applyCommand,
   applyCommands,
-  checkStudy,
   commit,
   describeEntry,
   historySnapshot,
   importGeometry,
-  itemSnapshot,
   redoMove,
-  selectionSnapshot,
   undoMove,
 } from "@loadpath/study"
 import { Result } from "effect"
+import { appliedStep, batchApplied } from "./applied.ts"
 import { startJob } from "./jobs.ts"
+import { propose } from "./proposals.ts"
 import { resolveRead, resolveWrite } from "./paths.ts"
 import { type ImportedGeometry, drawnOf } from "./services.ts"
 import { type Call, type Core, type Outcome, attempt } from "./state.ts"
@@ -56,58 +52,47 @@ const EMPTY_REPORT = {
   issues: [],
   counts: {},
   limits: { tinyEdge: 0, sliverWidth: 0, gap: 0 },
+  joined: [],
 } as const
-
-const applied = (entry: Recorded, created: readonly ItemId[]): Applied => ({
-  entry: historySnapshot(entry),
-  change: entry.sentence,
-  sentence: describeEntry(entry),
-  created,
-})
 
 export const mutate = (core: Core, command: SetupCommand, { author, events }: Call) =>
   Result.map(applyCommand(core.timeline.present, command, author), ({ study, entry, created }) => {
     core.timeline = commit(core.timeline, study)
     core.changed()
     core.emit({ type: "command.applied", entry }, events)
-    return applied(entry, created)
+    return appliedStep(entry, created)
   })
-
-/** The named sets a batch named, as the snapshot shows them. */
-const namedSets = (study: Study, commands: readonly SetupCommand[]) => {
-  const names = new Set(commands.flatMap((c) => (c.cmd === "selection.name" ? [c.name] : [])))
-  return study.selections.filter((s) => names.has(s.name)).map(selectionSnapshot)
-}
 
 /**
  * study.apply: fold the commands over the study in memory, then commit once (one undo step), or
- * on any failure change nothing and name the failing command. A dry run commits nothing.
+ * on any failure change nothing and name the failing command. A dry run commits nothing; a
+ * proposal commits nothing and waits for the person (proposals.ts).
  */
-export const applyBatch = (
-  core: Core,
-  command: StudyApply,
-  { author, events }: Call,
-): Outcome<StudyApplied> => {
-  const folded = applyCommands(core.timeline.present, command.commands, author)
+export const applyBatch = (core: Core, command: StudyApply, call: Call): Outcome<StudyApplied> => {
+  const folded = applyCommands(core.timeline.present, command.commands, call.author)
   if (Result.isFailure(folded)) {
     const { index, error } = folded.failure
     return Result.fail(stepError(error, index, command.commands[index]?.cmd ?? "?"))
   }
-  const { study, steps } = folded.success
+  const batch = folded.success
+  if (command.propose === true) {
+    const proposal = propose(core, command.commands, batch, call)
+    return Result.succeed(batchApplied(batch, command.commands, { dryRun: true, proposal }))
+  }
   const dryRun = command.dryRun ?? false
   if (!dryRun) {
-    core.timeline = commit(core.timeline, study)
+    core.timeline = commit(core.timeline, batch.study)
     core.changed()
-    for (const step of steps) core.emit({ type: "command.applied", entry: step.entry }, events)
+    for (const step of batch.steps)
+      core.emit({ type: "command.applied", entry: step.entry }, call.events)
   }
-  const created = new Set(steps.flatMap((s) => s.created))
-  return Result.succeed({
-    dryRun,
-    applied: steps.map((s) => applied(s.entry, s.created)),
-    items: study.items.filter((i) => created.has(i.id)).map((i) => itemSnapshot(study, i)),
-    selections: namedSets(study, command.commands),
-    problems: checkStudy(study),
-  })
+  return Result.succeed(batchApplied(batch, command.commands, { dryRun }))
+}
+
+/** An import committed: its answer, and the study it committed (read before any later await). */
+export interface Adopted {
+  readonly imported: Imported
+  readonly study: Study
 }
 
 /** Make an imported part the study's geometry, as the command `command` did. */
@@ -117,7 +102,7 @@ const adopt = (
   stepPath: string,
   { index, tessellation }: ImportedGeometry,
   { author, events }: Call,
-): Imported => {
+): Adopted => {
   core.assets.store(index.source.sha256, stepPath, tessellation)
   const next = importGeometry(
     core.timeline.present,
@@ -134,13 +119,28 @@ const adopt = (
   const report = next.report
   if (report.matched.length + report.ambiguous.length + report.lost.length > 0)
     core.emit({ type: "selection.rematched", report }, events)
-  return {
-    ...applied(next.entry, []),
+  const imported: Imported = {
+    ...appliedStep(next.entry, []),
     faces: index.faces.length,
     features:
       next.study.geometry.status === "loaded" ? next.study.geometry.geometry.features.length : 0,
     rematch: report,
   }
+  return { imported, study: next.study }
+}
+
+/** Import the part at `stepPath` (absolute) as `command` asks, inside a job already running. */
+export const importAt = async (
+  core: Core,
+  command: GeometryImport,
+  stepPath: string,
+  call: Call,
+): Promise<Outcome<Adopted>> => {
+  const imported = await attempt(
+    core.platform.mesher.importPart(stepPath, await core.scratch("import")),
+  )
+  if (Result.isFailure(imported)) return Result.fail(imported.failure)
+  return Result.succeed(adopt(core, command, stepPath, imported.success, call))
 }
 
 export const importPart = (core: Core, command: GeometryImport, call: Call) => {
@@ -149,13 +149,8 @@ export const importPart = (core: Core, command: GeometryImport, call: Call) => {
     kind: "import",
     key: stepPath,
     call,
-    work: async (): Promise<Outcome<Imported>> => {
-      const imported = await attempt(
-        core.platform.mesher.importPart(stepPath, await core.scratch("import")),
-      )
-      if (Result.isFailure(imported)) return Result.fail(imported.failure)
-      return Result.succeed(adopt(core, command, stepPath, imported.success, call))
-    },
+    work: async (): Promise<Outcome<Imported>> =>
+      Result.map(await importAt(core, command, stepPath, call), (a) => a.imported),
   })
 }
 
@@ -198,7 +193,13 @@ export const healPart = (
         ...imported.success,
         index: { ...index, report: { ...report, repairs: [...report.repairs, repair.success] } },
       }
-      const done = adopt(core, { cmd: "geometry.import", path: outPath }, outPath, withRepair, call)
+      const done = adopt(
+        core,
+        { cmd: "geometry.import", path: outPath },
+        outPath,
+        withRepair,
+        call,
+      ).imported
       return Result.succeed({ ...done, path: outPath, repair: repair.success })
     },
   })

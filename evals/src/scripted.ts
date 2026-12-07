@@ -25,8 +25,15 @@ const UNITS: Readonly<Record<ValueDimension, string>> = {
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 
+/** A dotted path into a reply; a number steps into an array ("list.rows.5.4"). */
 const at = (value: unknown, path: string): unknown =>
-  path.split(".").reduce<unknown>((v, key) => (isRecord(v) ? v[key] : undefined), value)
+  path
+    .split(".")
+    .reduce<unknown>(
+      (v, key) =>
+        Array.isArray(v) && /^\d+$/.test(key) ? v[Number(key)] : isRecord(v) ? v[key] : undefined,
+      value,
+    )
 
 const finite = (v: unknown, what: string): Result.Result<number, string> =>
   typeof v === "number" && Number.isFinite(v)

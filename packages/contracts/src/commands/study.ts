@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { AnalysisInputSchema, CRITERION_FIELDS, CRITERION_KEYS } from "../analysis"
 import { commandText } from "../fix"
-import { ItemIdSchema } from "../geometry"
+import { ItemIdSchema, UpAxisSchema } from "../geometry"
 import { ExpectationsSchema } from "../intent"
 import { OptionalName } from "./shared"
 
@@ -29,11 +29,12 @@ export const StudySetSchema = Schema.Struct({
   avoid: Schema.optionalKey(CRITERION_FIELDS.avoid),
   minLoadFactor: Schema.optionalKey(CRITERION_FIELDS.minLoadFactor),
   maxTemperature: Schema.optionalKey(CRITERION_FIELDS.maxTemperature),
+  up: Schema.optionalKey(UpAxisSchema),
 }).check(
   Schema.makeFilter(
     (s) =>
       Object.keys(s).some((k) => k !== "cmd") ||
-      `study.set needs at least one of "name", "analysis", ${CRITERION_KEYS.map((k) => `"${k}"`).join(", ")}.`,
+      `study.set needs at least one of "name", "analysis", ${CRITERION_KEYS.map((k) => `"${k}"`).join(", ")}, "up".`,
   ),
 )
 
@@ -122,6 +123,19 @@ export const StudyOpenSchema = Schema.Struct({
   path: Schema.NonEmptyString.annotate({ description: "A *.loadpath.json study file." }),
 })
 
+/**
+ * Copy the open study's setup into a new study file and open the copy. With `analysis`, the copy
+ * is of that type and keeps only what the type accepts; the answer says what was dropped.
+ */
+export const StudyCopySchema = Schema.Struct({
+  cmd: Schema.Literal("study.copy"),
+  path: Schema.NonEmptyString.annotate({
+    description: "Where to write the copy's *.loadpath.json, relative to the study folder.",
+  }),
+  name: OptionalName,
+  analysis: Schema.optionalKey(AnalysisInputSchema),
+})
+
 const HistoryEntryIdSchema = Schema.String.check(
   Schema.isPattern(/^h-[1-9][0-9]*$/, {
     message: 'History entry ids look like "h-3"; take one from the study history.',
@@ -188,6 +202,7 @@ export type StudyCheck = typeof StudyCheckSchema.Type
 export type StudySweep = typeof StudySweepSchema.Type
 export type StudySave = typeof StudySaveSchema.Type
 export type StudyOpen = typeof StudyOpenSchema.Type
+export type StudyCopy = typeof StudyCopySchema.Type
 export type HistoryUndo = typeof HistoryUndoSchema.Type
 export type HistoryRedo = typeof HistoryRedoSchema.Type
 export type AgentsPause = typeof AgentsPauseSchema.Type

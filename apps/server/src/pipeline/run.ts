@@ -3,17 +3,28 @@ import { join } from "node:path"
 import {
   type AnalysisOf,
   type LoadpathError,
+  type PreviousRun,
   type RUN_STAGES,
+  type RunInfo,
   type StaticSummary,
+  type Version,
   loadpathError,
+  runInfo,
 } from "@loadpath/contracts"
 import {
   type MeshQuality,
   type MesherError,
+  type MesherVersions,
+  type PatchRegion,
   type VolumeMesh,
   mesh as meshStep,
 } from "@loadpath/mesher-gmsh"
-import { type SolverError, solveLinearStatic } from "@loadpath/solver-calculix"
+import {
+  type LinearSolver,
+  type SolverError,
+  ccxVersion,
+  solveLinearStatic,
+} from "@loadpath/solver-calculix"
 import { NOT_HELD_HEADLINE } from "@loadpath/study"
 import type { ToolServices } from "@loadpath/tools"
 import { Effect, type Layer, Result } from "effect"
@@ -33,7 +44,10 @@ import {
   trustedMask,
   withoutWeakest,
 } from "./singularity.ts"
+import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
+import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
+import { LOADPATH_VERSION } from "../report.ts"
 
 /*
  * The static results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) →
@@ -55,6 +69,10 @@ export interface AnalysisInput {
   readonly signal: AbortSignal
   /** The native tools and the process spawner the mesher and solver run with. */
   readonly tools: Layer.Layer<ToolServices>
+  /** The last run kept with the study, to say what changed if the toolchain did; null: none. */
+  readonly previous: PreviousRun | null
+  /** The mesh mesh.generate kept: a pass meshing the same setup takes it instead of meshing. */
+  readonly meshes: MeshCache
 }
 
 /** Everything a solved study offers besides its summary: fields for display, probes and renders. */
@@ -66,6 +84,10 @@ export interface Solution {
   readonly displacementMagnitude: Float64Array
   /** yield / von Mises per node (capped), or null when the material has no yield strength. */
   readonly safetyFactor: Float64Array | null
+  /** Element (unaveraged) von Mises per node: the largest of the elements' own stresses there. */
+  readonly vonMisesElement: Float64Array
+  /** The Zienkiewicz–Zhu error indicator per node (stress-recovery.ts). */
+  readonly error: Float64Array
   /** The outer surface the fields are drawn on. */
   readonly skin: Skin
   /** The one source of every peak, minimum and legend range (see extremes.ts). */
@@ -97,7 +119,31 @@ type Step<A> = Result.Result<A, LoadpathError> | { readonly refused: StaticSumma
 interface Meshed {
   readonly mesh: VolumeMesh
   readonly quality: MeshQuality
+  readonly versions: MesherVersions
+  /** Each patch's region of the mesh, by its key (see request.ts). */
+  readonly patches: Readonly<Record<string, PatchRegion>>
 }
+
+/** The run's `run` block: the tools that made this mesh and solve, against the last run's. */
+const runOf = (
+  input: AnalysisInput,
+  ccx: Version | null,
+  meshed: Meshed,
+  linearSolver: LinearSolver | null,
+  meshSize: number,
+): RunInfo =>
+  runInfo(
+    {
+      loadpath: LOADPATH_VERSION,
+      ccx,
+      linearSolver,
+      gmsh: meshed.versions.gmsh,
+      occ: meshed.versions.occ,
+      elementType: "C3D10",
+      meshSize,
+    },
+    input.previous,
+  )
 
 const meshOn = async (
   input: AnalysisInput,
@@ -107,28 +153,33 @@ const meshOn = async (
 ): Promise<Result.Result<Meshed, LoadpathError>> => {
   await mkdir(dir, { recursive: true })
   input.onProgress(...progress)
+  const kept = input.meshes.get(meshCacheKey(input.stepPath, plan))
+  if (kept !== undefined) return Result.succeed(kept)
   const meshed = await run(
     meshStep({
       stepPath: input.stepPath,
       workDir: dir,
       globalSize: plan.globalSize,
       refinements: plan.refinements,
+      patches: plan.patches,
       order: 2,
+      part: input.ready.geometry.index,
     }),
     input,
   )
-  return Result.mapError(meshed, fromAdapter)
+  return Result.mapError(meshed, (e) => meshingError(e, input.ready.geometry))
 }
 
 const solveMeshed = async (
   input: AnalysisInput,
+  ccx: Version | null,
   analysis: AnalysisOf<"static">,
   plan: MeshPlan,
   meshed: Meshed,
   dir: string,
   progress: [RunStage, number],
 ): Promise<Step<Solved>> => {
-  const mapped = solveRequest(input.ready, meshed.mesh, dir)
+  const mapped = solveRequest(input.ready, meshed.mesh, dir, meshed.patches)
   if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
   input.onProgress(...progress)
   const solved = await run(solveLinearStatic(mapped.success.request), input)
@@ -141,6 +192,8 @@ const solveMeshed = async (
           error.message,
           [error.fix],
           [{ id: "rigidBody", status: "fail", message: `${error.message} ${error.fix}` }],
+          // Refused before CalculiX ran: no linear solver was used.
+          runOf(input, ccx, meshed, null, plan.globalSize),
           [0, 0, 0],
           {
             nodes: meshed.quality.nodes,
@@ -159,11 +212,13 @@ const solveMeshed = async (
     globalSize: plan.globalSize,
     result: solved.success,
     reactionOwners: mapped.success.reactionOwners,
+    run: runOf(input, ccx, meshed, solved.success.solver, plan.globalSize),
   })
 }
 
 const solveOn = async (
   input: AnalysisInput,
+  ccx: Version | null,
   analysis: AnalysisOf<"static">,
   plan: MeshPlan,
   dir: string,
@@ -172,7 +227,7 @@ const solveOn = async (
   const meshed = await meshOn(input, plan, dir, progress.meshing)
   return Result.isFailure(meshed)
     ? Result.fail(meshed.failure)
-    : solveMeshed(input, analysis, plan, meshed.success, dir, progress.solving)
+    : solveMeshed(input, ccx, analysis, plan, meshed.success, dir, progress.solving)
 }
 
 /**
@@ -203,7 +258,9 @@ export const runStatic = async (
   analysis: AnalysisOf<"static">,
 ): Promise<Result.Result<Analysis, LoadpathError>> => {
   const plan = meshPlan(input.ready)
-  const first = await solveOn(input, analysis, plan, join(input.workDir, "pass1"), {
+  const ccx = await run(ccxVersion, input)
+  if (Result.isFailure(ccx)) return Result.fail(fromAdapter(ccx.failure))
+  const first = await solveOn(input, ccx.success, analysis, plan, join(input.workDir, "pass1"), {
     meshing: ["meshing", 0],
     solving: ["solving", 0],
   })
@@ -244,7 +301,7 @@ export const runStatic = async (
     const { check, meshed } = planned.success
     unchecked = check.unchecked
     if (meshed !== null) {
-      const second = await solveMeshed(input, analysis, check.plan, meshed, dir, [
+      const second = await solveMeshed(input, ccx.success, analysis, check.plan, meshed, dir, [
         "checking-singularities",
         0.5,
       ])
@@ -280,6 +337,12 @@ export const runStatic = async (
   const safetyFactor =
     yieldStrength === null ? null : safetyFactorField(final.result.vonMises, yieldStrength)
   const skin = buildSkin(final.mesh)
+  const vonMisesElement = elementVonMises(final.mesh, final.result.integrationStress)
+  const error = errorEstimate(
+    final.mesh,
+    final.result.integrationStress,
+    input.ready.material.properties,
+  ).indicator
   const extremes = resultExtremes({
     mesh: final.mesh,
     surface: skin.nodes,
@@ -288,6 +351,8 @@ export const runStatic = async (
     displacementMagnitude: magnitude,
     safetyFactor,
     principal: final.result.principal,
+    vonMisesElement,
+    error,
   })
   const summary = buildSummary({
     ready: input.ready,
@@ -297,6 +362,7 @@ export const runStatic = async (
     unchecked,
     extremes,
     trustedPeakBefore,
+    fields: { safetyFactor, trusted },
   })
   return Result.succeed({
     ready: input.ready,
@@ -307,6 +373,8 @@ export const runStatic = async (
       trusted,
       displacementMagnitude: magnitude,
       safetyFactor,
+      vonMisesElement,
+      error,
       skin,
       extremes,
     },

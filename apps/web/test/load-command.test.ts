@@ -25,6 +25,7 @@ const existing: LoadView = {
   createdBy: you,
   faces: [],
   status: "ok",
+  review: null,
   command: {
     cmd: "load.add",
     kind: "remote",

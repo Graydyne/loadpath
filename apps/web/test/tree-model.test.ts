@@ -55,6 +55,7 @@ describe("treeModel", () => {
       "vonMises",
       "displacement",
       "safetyFactor",
+      "error",
     ])
   })
 
@@ -115,7 +116,9 @@ describe("what a row can do follows from its kind", () => {
     const nodes = treeModel(await studyAfter(SETUP), IDLE)
     const labels = (id: string) => {
       const n = node(nodes, id)
-      return n ? menuOf(n, { hasResults: false, plot: null }).map((m) => m.label) : []
+      return n
+        ? menuOf(n, { hasResults: false, hasMesh: false, plot: null }).map((m) => m.label)
+        : []
     }
     expect(labels("fixtures")).toEqual(["Fixed Geometry…", "Roller/Slider…", "Fixed Hinge…"])
     expect(labels("loads")).toEqual([
@@ -125,6 +128,7 @@ describe("what a row can do follows from its kind", () => {
       "Bearing Load…",
       "Remote Load…",
     ])
+    expect(labels("study")).toEqual(["Copy study…"])
   })
 
   // Audit #13: the Stress1 menu offered both Show and Hide while the plot was showing.
@@ -133,7 +137,7 @@ describe("what a row can do follows from its kind", () => {
     const stress = node(nodes, "vonMises")
     if (!stress) throw new Error("no stress row")
     const labels = (plot: "vonMises" | "displacement" | null) =>
-      menuOf(stress, { hasResults: true, plot }).map((m) => m.label)
+      menuOf(stress, { hasResults: true, hasMesh: false, plot }).map((m) => m.label)
     expect(labels("vonMises")).toEqual(["Hide"])
     expect(labels("displacement")).toEqual(["Show"])
     expect(labels(null)).toEqual(["Show"])

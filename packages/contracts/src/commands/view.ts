@@ -1,7 +1,22 @@
 import { Schema } from "effect"
 import { ItemIdSchema } from "../geometry"
 import { SelectorSchema } from "../selector"
-import { RESULT_FIELDS, RESULT_SPOTS, type ResultSpot } from "./results"
+import {
+  COMPARE_MODES,
+  ClipSchema,
+  PlacedClipSchema,
+  RESULT_FIELDS,
+  RESULT_SPOTS,
+  STRESS_MODES,
+  type ResultSpot,
+  DeformScaleSchema,
+  FOS_TEXT,
+  FOS_VIEWS,
+  ISOLATE_TARGETS,
+  ISOLATE_TEXT,
+  LegendRangeSchema,
+  RANGE_TEXT,
+} from "./results"
 
 /* Showing the user something in the app: focus, display settings and selection. */
 
@@ -9,8 +24,21 @@ import { RESULT_FIELDS, RESULT_SPOTS, type ResultSpot } from "./results"
 export const VIEW_FOCUS_SPOTS = RESULT_SPOTS
 export type ViewFocusSpot = ResultSpot
 
-/** The app's standard views (its View menu and keys 1 to 7) and fit (F). */
-export const APP_VIEWS = ["iso", "front", "back", "left", "right", "top", "bottom", "fit"] as const
+/**
+ * The app's standard views (its View menu and keys 1 to 7), fit (F) and "previous": back to the
+ * view before the last change, as SolidWorks' Previous View (the app keeps the last ten).
+ */
+export const APP_VIEWS = [
+  "iso",
+  "front",
+  "back",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "fit",
+  "previous",
+] as const
 export type AppView = (typeof APP_VIEWS)[number]
 
 /** The app's colour maps for result plots. */
@@ -37,7 +65,13 @@ export const ViewFocusSchema = Schema.Struct({
   view: Schema.optionalKey(
     Schema.Literals(APP_VIEWS).annotate({
       description:
-        'A standard view of the whole part, as the app\'s View menu; "fit" keeps the direction.',
+        'A standard view of the whole part, as the app\'s View menu; "fit" keeps the direction; "previous" goes back to the view before the last change.',
+    }),
+  ),
+  look: Schema.optionalKey(
+    Schema.Literal("normal").annotate({
+      description:
+        "With a target: look straight at its faces (Normal To; a hole along its axis). Sent again for the same faces, it turns to the other side.",
     }),
   ),
 }).check(
@@ -45,6 +79,12 @@ export const ViewFocusSchema = Schema.Struct({
     (s) =>
       (s.target === undefined) !== (s.view === undefined) ||
       'view.focus takes one of "target" or "view".',
+  ),
+  Schema.makeFilter(
+    (s) =>
+      s.look === undefined ||
+      s.target !== undefined ||
+      'view.focus "look" needs a "target": the faces to look straight at.',
   ),
 )
 
@@ -54,11 +94,31 @@ export const ViewFocusSchema = Schema.Struct({
 export const VIEW_SETTING_FIELDS = {
   plot: Schema.optionalKey(
     Schema.NullOr(Schema.Literals(RESULT_FIELDS)).annotate({
-      description: 'The result plot: "vonMises", "displacement", "safetyFactor", or null for none.',
+      description: 'The result plot; "error": where the mesh is too coarse; null: none.',
+    }),
+  ),
+  stress: Schema.optionalKey(
+    Schema.Literals(STRESS_MODES).annotate({
+      description: 'von Mises as "averaged" nodal values or "element" (unaveraged) values.',
     }),
   ),
   deformed: Schema.optionalKey(
-    Schema.Boolean.annotate({ description: "true draws the deformed shape (exaggerated)." }),
+    Schema.Union([Schema.Boolean, DeformScaleSchema]).annotate({
+      description:
+        'The deformed shape: true at its current scale, "auto", or a factor (1 = true scale); false: undeformed.',
+    }),
+  ),
+  undeformed: Schema.optionalKey(
+    Schema.Boolean.annotate({ description: "true outlines the undeformed shape over it." }),
+  ),
+  range: Schema.optionalKey(
+    LegendRangeSchema.annotate({ description: `${RANGE_TEXT} Kept per plot.` }),
+  ),
+  fos: Schema.optionalKey(Schema.Literals(FOS_VIEWS).annotate({ description: FOS_TEXT })),
+  isolate: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(ISOLATE_TARGETS)).annotate({
+      description: `${ISOLATE_TEXT} null: off.`,
+    }),
   ),
   animate: Schema.optionalKey(
     Schema.Boolean.annotate({
@@ -67,6 +127,11 @@ export const VIEW_SETTING_FIELDS = {
   ),
   meshView: Schema.optionalKey(
     Schema.Boolean.annotate({ description: "true draws the element edges (Show mesh)." }),
+  ),
+  meshQuality: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "true colours the mesh by element quality (mesh.generate makes it).",
+    }),
   ),
   colormap: Schema.optionalKey(
     Schema.Literals(COLORMAPS).annotate({ description: "The plot's colour map." }),
@@ -85,6 +150,27 @@ export const VIEW_SETTING_FIELDS = {
   verdictDetails: Schema.optionalKey(
     Schema.Boolean.annotate({ description: "true opens the verdict's checks list." }),
   ),
+  clip: Schema.optionalKey(
+    Schema.NullOr(ClipSchema).annotate({
+      description:
+        'A section view, the cut face filled from the volume field: {"normal": "+Z", "at": 10} cuts across Z at z = 10 mm; {"through": "weakest", "normal": "+Y"} through the weakest spot; {"through": "face.top"} in that face\'s plane; null removes it.',
+    }),
+  ),
+  compare: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(COMPARE_MODES)).annotate({
+      description:
+        'Compare with the previous run: "side-by-side" or "difference" (same mesh only); null ends it. Plot settings stay editable.',
+    }),
+  ),
+}
+
+/**
+ * The settings as the app is sent them: a section with its plane worked out (a spot or a face
+ * becomes the point it passes through), so every app cuts at the same place.
+ */
+export const VIEW_SHOWN_FIELDS = {
+  ...VIEW_SETTING_FIELDS,
+  clip: Schema.optionalKey(Schema.NullOr(PlacedClipSchema)),
 }
 
 export const ViewSetSchema = Schema.Struct({

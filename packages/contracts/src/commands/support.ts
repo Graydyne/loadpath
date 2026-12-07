@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { OptionalName, target } from "./shared"
+import { OptionalName, supportOrLoadTarget } from "./shared"
 
 /* support.add: the fixture kinds. */
 
@@ -12,7 +12,7 @@ export const SupportAddSchema = Schema.Struct({
     description:
       '"fixed": no movement at all. "sliding": no movement normal to the face, free in-plane (symmetry planes, resting contact). "pinned": on a hole, free to rotate about its axis only (pins, bolts with clearance).',
   }),
-  target: target("The faces to hold."),
+  target: supportOrLoadTarget("The faces to hold."),
   name: OptionalName,
 })
 

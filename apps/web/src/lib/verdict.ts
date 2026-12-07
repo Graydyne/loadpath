@@ -39,7 +39,8 @@ export interface SingularSpot {
   readonly key: string
   /** "Edge of hole3 on the underside of the base". */
   readonly place: string
-  readonly growth: string
+  /** "118 → 152 MPa when refined, +29%"; the growth alone for a run that kept no stresses. */
+  readonly evidence: string
   readonly why: string
   readonly advice: string
   readonly at: readonly [number, number, number]

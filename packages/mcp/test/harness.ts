@@ -3,7 +3,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type Session, createSession } from "@loadpath/server"
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client"
-import { createMcpServer, sessionBackend } from "../src/index.ts"
+import { Result } from "effect"
+import { type Backend, createMcpServer, sessionBackend } from "../src/index.ts"
 
 export const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 export const example = (name: string) => join(EXAMPLES, `${name}.step`)
@@ -36,15 +37,29 @@ export interface Harness {
   readonly close: () => Promise<void>
 }
 
-/** A headless MCP server over a fresh session, with an SDK client connected in memory. */
+/**
+ * The session as a server bridged to the app sees it (`loadpath mcp --connect`): every tool is
+ * listed and every reply carries the user's selection in the app.
+ */
+const appBackend = (session: Session, workDir: string): Backend => ({
+  ...sessionBackend(session, workDir),
+  mode: "bridged",
+  selection: () => Promise.resolve(Result.succeed(session.selection())),
+  describe: () => "bridged to the Loadpath app (an in-process session in these tests)",
+})
+
+/**
+ * An MCP server over a fresh session, with an SDK client connected in memory: headless, or with
+ * `app`, bridged to the app.
+ */
 export const connect = async (
-  options: { waitMs?: number; agentName?: string } = {},
+  options: { waitMs?: number; agentName?: string; app?: boolean } = {},
 ): Promise<Harness> => {
   const workDir = mkdtempSync(join(tmpdir(), "loadpath-mcp-test-"))
   // The examples are imported by absolute path: allow their folder, as a host allows the user's.
   const session = createSession({ workDir })
   const server = createMcpServer({
-    backend: sessionBackend(session, workDir),
+    backend: options.app === true ? appBackend(session, workDir) : sessionBackend(session, workDir),
     ...(options.waitMs === undefined ? {} : { waitMs: options.waitMs }),
     ...(options.agentName === undefined ? {} : { agentName: options.agentName }),
   })

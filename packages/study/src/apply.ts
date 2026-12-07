@@ -1,7 +1,10 @@
 import {
   type Author,
+  type Direction,
+  type DirectionSpec,
   type GeometryImport,
   type GeometryIndex,
+  type UpAxis,
   type ItemId,
   type ItemUpdate,
   type LoadAdd,
@@ -13,12 +16,14 @@ import {
   type MeshRefineBall,
   type MutatingCommand,
   type RematchReport,
-  type Selector,
+  type TargetSelector,
   type SupportAdd,
   closestMatches,
   commandText,
   decodeCommand,
+  directionRefParts,
   encodeCommand,
+  isDirectionRef,
   loadpathError,
   makeItemId,
   materialLibrary,
@@ -27,6 +32,7 @@ import {
 import { type ChangeFact, changeText } from "@loadpath/text"
 import { Result } from "effect"
 import { setAnalysis } from "./analysis-kinds"
+import { confirmTarget } from "./confirm"
 import {
   criterionEdits,
   fieldEdit,
@@ -35,6 +41,7 @@ import {
   meshSizeWords,
   namedSetWords,
 } from "./describe"
+import { referenceDirection } from "./direction"
 import { type DrawnFaces, NO_DRAWN_FACES } from "./drawn"
 import { type LoadedGeometry, loadGeometry } from "./features"
 import {
@@ -54,7 +61,8 @@ import {
   loadedGeometry,
   nextItemNumber,
 } from "./model"
-import { addToReport, emptyReport, rematchTarget } from "./rematch"
+import { detectUp } from "./up-axis"
+import { addToReport, emptyReport, matcherFor, rematchTarget } from "./rematch"
 import { resolveSelector } from "./resolve"
 import { bearingGeometry, supportGeometry } from "./support-geometry"
 
@@ -83,10 +91,17 @@ const requireGeometry = (
     ? Result.succeed(study.geometry.geometry)
     : Result.fail(noGeometry(what))
 
+/** The geometry with the view's up axis set; null when there is no part to set it on. */
+const withUp = (geometry: Study["geometry"], up: UpAxis | undefined): Study["geometry"] | null => {
+  if (up === undefined) return geometry
+  if (geometry.status === "none") return null
+  return { ...geometry, source: { ...geometry.source, up } }
+}
+
 /** The target `selector` names now, with the geometry it was resolved against. */
 const resolveOn = (
   study: Study,
-  selector: Selector,
+  selector: TargetSelector,
   what: string,
 ): Result.Result<{ readonly target: Target; readonly geometry: LoadedGeometry }, LoadpathError> =>
   Result.flatMap(requireGeometry(study, what), (geometry) =>
@@ -98,7 +113,7 @@ const resolveOn = (
 
 const resolveTarget = (
   study: Study,
-  selector: Selector,
+  selector: TargetSelector,
   what: string,
 ): Result.Result<Target, LoadpathError> =>
   Result.map(resolveOn(study, selector, what), ({ target }) => target)
@@ -144,10 +159,38 @@ const buildSupport = (
     })),
   )
 
+/**
+ * A load's direction on the part: a fixed one as written, a reference resolved to its faces (or
+ * `kept`, the re-matched faces of the item being updated, when its direction did not change) and
+ * refused when those faces give no such direction.
+ */
+const directionOn = (
+  study: Study,
+  spec: DirectionSpec,
+  geometry: LoadedGeometry,
+  kept: Target | undefined,
+): Result.Result<
+  { readonly direction: Direction; readonly reference: Target | undefined },
+  LoadpathError
+> => {
+  if (!isDirectionRef(spec)) return Result.succeed({ direction: spec, reference: undefined })
+  const resolved: Result.Result<Target, LoadpathError> =
+    kept === undefined
+      ? resolveTarget(study, directionRefParts(spec).target, "take a direction from the part")
+      : Result.succeed(kept)
+  return Result.flatMap(resolved, (reference) =>
+    Result.map(referenceDirection(spec, reference, geometry), ({ direction }) => ({
+      direction,
+      reference,
+    })),
+  )
+}
+
 const buildLoad = (
   study: Study,
   command: LoadAdd,
   base: ItemBase,
+  kept?: Target,
 ): Result.Result<LoadItem, LoadpathError> => {
   if (command.kind === "gravity") {
     return Result.map(requireGeometry(study, "add gravity"), (): LoadItem => ({
@@ -158,10 +201,23 @@ const buildLoad = (
     }))
   }
   return Result.flatMap(resolveOn(study, command.target, "add a load"), ({ target, geometry }) => {
-    const item: LoadItem = { ...base, kind: "load", command, target }
-    return command.kind === "bearing"
-      ? Result.map(bearingGeometry(target, command.direction, geometry), () => item)
-      : Result.succeed(item)
+    if (command.kind === "pressure")
+      return Result.succeed<LoadItem>({ ...base, kind: "load", command, target })
+    return Result.flatMap(
+      directionOn(study, command.direction, geometry, kept),
+      ({ direction, reference }) => {
+        const item: LoadItem = {
+          ...base,
+          kind: "load",
+          command,
+          target,
+          ...(reference === undefined ? {} : { reference }),
+        }
+        return command.kind === "bearing"
+          ? Result.map(bearingGeometry(target, direction, geometry), () => item)
+          : Result.succeed(item)
+      },
+    )
   })
 }
 
@@ -253,7 +309,13 @@ const updateItem = (study: Study, command: ItemUpdate): Result.Result<Change, Lo
       item.kind === "support" && decoded.cmd === "support.add"
         ? buildSupport(study, decoded, base)
         : item.kind === "load" && decoded.cmd === "load.add"
-          ? buildLoad(study, decoded, base)
+          ? buildLoad(
+              study,
+              decoded,
+              base,
+              // A direction the patch leaves alone stays on its (re-matched) faces.
+              "direction" in command.patch || !("reference" in item) ? undefined : item.reference,
+            )
           : item.kind === "refine" && decoded.cmd === "mesh.refine"
             ? buildRefinement(study, decoded, base)
             : Result.fail(
@@ -356,6 +418,8 @@ const change = (
       return Result.map(removeSelection(study, command.name), (next) =>
         quiet(next, { kind: "set-removed", name: command.name }),
       )
+    case "selection.confirm":
+      return Result.map(confirmTarget(study, command), ({ study: next, fact }) => quiet(next, fact))
     case "selection.name":
       return Result.map(resolveTarget(study, command.target, "name a selection"), (target) => {
         const set: NamedSet = { name: command.name, target, createdBy: author }
@@ -399,10 +463,12 @@ const change = (
       )
     case "mesh.refine":
       return addItem(study, "refine", author, (base) => buildRefinement(study, command, base))
-    case "study.set":
+    case "study.set": {
+      const turned = withUp(study.geometry, command.up)
+      if (turned === null) return Result.fail(noGeometry("set which way is up"))
       return Result.map(setAnalysis(study.analysis, command), (set) =>
         quiet(
-          { ...study, name: command.name ?? study.name, analysis: set.analysis },
+          { ...study, name: command.name ?? study.name, analysis: set.analysis, geometry: turned },
           {
             kind: "criteria-set",
             type: set.changedTo === null ? null : { to: set.changedTo, dropped: set.dropped },
@@ -410,6 +476,7 @@ const change = (
           },
         ),
       )
+    }
     case "item.update":
       return updateItem(study, command)
     case "item.remove":
@@ -468,6 +535,10 @@ export interface Attached {
   readonly report: RematchReport
 }
 
+/** The up axis a freshly imported part opens with (`detectUp`): its program, else its shape. */
+const upOfImport = (index: GeometryIndex) =>
+  detectUp({ producer: index.source.producer ?? null, faces: index.faces })
+
 /**
  * Load geometry into the study and re-match every named set and item target to it (named sets
  * first, so targets that name a set follow it). Used by geometry.import, study.open and
@@ -483,21 +554,44 @@ export const attachGeometry = (
   const geometrySource =
     source ??
     (study.geometry.status === "none"
-      ? { kind: index.source.kind, path: index.source.path, sha256: index.source.sha256 }
+      ? {
+          kind: index.source.kind,
+          path: index.source.path,
+          sha256: index.source.sha256,
+          up: upOfImport(index),
+        }
       : { ...study.geometry.source, sha256: index.source.sha256 })
+  const previous = loadedGeometry(study)
+  // Every member of every target matched together: one old face never lands on two new ones.
+  const matcher = matcherFor(
+    [
+      ...study.selections.map((s) => s.target),
+      ...study.items.flatMap((i) => (i.target === null ? [] : [i.target])),
+      ...study.items.flatMap((i) =>
+        "reference" in i && i.reference !== undefined ? [i.reference] : [],
+      ),
+    ],
+    geometry,
+    previous,
+  )
   let report = emptyReport
   let selections: readonly NamedSet[] = []
   for (const set of study.selections) {
-    const rematch = rematchTarget(set.target, { geometry, selections })
+    const rematch = rematchTarget(set.target, { geometry, selections, matcher, previous })
     report = addToReport(report, { selection: set.name }, rematch)
     selections = [...selections, { ...set, target: rematch.target }]
   }
-  const ctx = { geometry, selections }
+  const ctx = { geometry, selections, matcher, previous }
   const retarget = <I extends Item>(item: I): I => {
     if (item.target === null) return item
     const rematch = rematchTarget(item.target, ctx)
     report = addToReport(report, { item: item.id }, rematch)
-    return { ...item, target: rematch.target }
+    if (!("reference" in item) || item.reference === undefined)
+      return { ...item, target: rematch.target }
+    // A direction taken from the part follows its faces too.
+    const reference = rematchTarget(item.reference, ctx)
+    report = addToReport(report, { item: item.id, of: "direction" }, reference)
+    return { ...item, target: rematch.target, reference: reference.target }
   }
   const next: Study = {
     ...study,
@@ -517,13 +611,18 @@ export const importGeometry = (
   at: Date = new Date(),
   drawn: DrawnFaces = NO_DRAWN_FACES,
 ): Attached & { readonly entry: Recorded } => {
+  const before = study.geometry.status === "none" ? null : study.geometry.source.path
+  // The same file again keeps the way up the study already shows it; a new one is detected.
+  const up =
+    before === command.path && study.geometry.status !== "none"
+      ? study.geometry.source.up
+      : upOfImport(index)
   const attached = attachGeometry(
     study,
     index,
-    { kind: index.source.kind, path: command.path, sha256: index.source.sha256 },
+    { kind: index.source.kind, path: command.path, sha256: index.source.sha256, up },
     drawn,
   )
-  const before = study.geometry.status === "none" ? null : study.geometry.source.path
   const fact: ChangeFact = {
     kind: "geometry-imported",
     path: command.path,

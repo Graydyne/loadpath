@@ -2,13 +2,16 @@ import {
   type ItemId,
   type GoverningPoint,
   type ResultSummary,
+  type RunInfo,
   type StaticSummary,
   type SuggestedFix,
   type Vec3,
   formatCount,
+  formatDataNumber,
   formatGrowth,
   formatNumber,
   formatPercent,
+  sub,
 } from "@loadpath/contracts"
 import { type MeshQuality, type VolumeMesh, surfaceFixSentence } from "@loadpath/mesher-gmsh"
 import { type SolveResult, resultBalance } from "@loadpath/solver-calculix"
@@ -25,6 +28,7 @@ import {
 import type { Extreme, Extremes } from "./extremes.ts"
 import { regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
+import { belowTargetShare } from "./below-target.ts"
 import { GROWTH_LIMIT, type HotSpot, type SpotAssessment } from "./singularity.ts"
 
 /*
@@ -129,6 +133,8 @@ export interface Solved {
   readonly globalSize: number
   readonly result: SolveResult
   readonly reactionOwners: readonly ItemId[]
+  /** The tools that meshed and solved this model, against the last run's. */
+  readonly run: RunInfo
 }
 
 export interface SummaryInput {
@@ -147,6 +153,8 @@ export interface SummaryInput {
    * when no refined re-solve ran.
    */
   readonly trustedPeakBefore: number | null
+  /** The nodal safety factor (null without a yield strength) and the trusted mask it is read with. */
+  readonly fields: { readonly safetyFactor: Float64Array | null; readonly trusted: Uint8Array }
 }
 
 const nice = (x: number): number => {
@@ -182,39 +190,89 @@ export const adviceFor = (a: SpotAssessment, globalSize: number): string => {
   }
 }
 
+/** A place the convergence check compared between the two meshes. */
+export interface ComparedSpot {
+  readonly at: Vec3
+  /** The place in words: "the inside corner". */
+  readonly region: string
+  /** Mean element edge length there in the first mesh, mm. */
+  readonly localSize: number
+  /** Change of the stress there when the mesh around it was halved, %. */
+  readonly growthPct: number
+}
+
+/**
+ * Halve the mesh again in a ball around a spot that did not converge: the cheapest refinement
+ * that answers the warning. The ball (2 local element sizes) covers the zone the check compared.
+ */
+const refineAround = (s: ComparedSpot): SuggestedFix => ({
+  cmd: "mesh.refine",
+  around: { center: hundredths(s.at), radius: `${formatDataNumber(2 * s.localSize, 2)} mm` },
+  size: `${formatDataNumber(s.localSize / 2, 2)} mm`,
+})
+
 /** Whether the trusted peak held still when the mesh around the hot spots was halved. */
 export const convergenceCheck = (c: {
-  /** Change of the trusted peak between the meshes, %; null when it could not be compared. */
-  readonly growthPct: number | null
-  /** Hot spots that kept changing, in words: "the inside corner (+9%)". */
-  readonly unconverged: readonly string[]
+  /** The trusted peak and how much it changed; null when it could not be compared. */
+  readonly peak: ComparedSpot | null
+  /** Hot spots that kept changing. */
+  readonly unconverged: readonly ComparedSpot[]
   readonly hotSpots: number
+  /** Where the error indicator is largest on the trusted surface, and its value (a ratio). */
+  readonly largestError: { readonly region: string; readonly value: number } | null
+  /** The trusted peak averaged and as element (unaveraged) values, MPa. */
+  readonly averaging: { readonly averaged: number; readonly element: number } | null
 }): Check => {
-  const { growthPct, unconverged } = c
-  if (growthPct === null) {
+  const { peak, unconverged } = c
+  const estimate = [
+    ...(c.largestError === null
+      ? []
+      : [
+          `The estimated error is largest at ${c.largestError.region} (indicator ${formatNumber(c.largestError.value, 2)}, relative to the part's mean stress).`,
+        ]),
+    ...(c.averaging === null || !(c.averaging.averaged > 0)
+      ? []
+      : [
+          `Element values, not averaged, reach ${formatNumber(c.averaging.element)} MPa, ${formatPercent((c.averaging.element / c.averaging.averaged - 1) * 100)} above the averaged peak.`,
+        ]),
+  ]
+  const withEstimate = (message: string) => [message, ...estimate].join(" ")
+  if (peak === null) {
     return {
       id: "convergence",
       status: "pass",
-      message:
+      message: withEstimate(
         c.hotSpots === 0
           ? "No hot spots needed a convergence check."
           : "The trusted peak could not be compared between meshes.",
+      ),
     }
   }
+  const growthPct = peak.growthPct
   const converged = Math.abs(growthPct) <= GROWTH_LIMIT * 100
-  if (!converged || unconverged.length > 0) {
+  const moving = [...(converged ? [] : [peak]), ...unconverged]
+  const worst = moving.reduce<ComparedSpot | undefined>(
+    (w, s) => (w === undefined || Math.abs(s.growthPct) > Math.abs(w.growthPct) ? s : w),
+    undefined,
+  )
+  if (worst !== undefined) {
+    const notConverged = unconverged.map((u) => `${u.region} (${formatGrowth(u.growthPct)})`)
     return {
       id: "convergence",
       status: "warn",
-      message: `${converged ? "" : `The trusted peak stress changed ${formatPercent(growthPct)} when the mesh around the hot spots was halved (limit ${GROWTH_LIMIT * 100}%). `}${unconverged.length > 0 ? `Not converged at ${unconverged.join(", ")}. ` : ""}Use a finer mesh, or refine the mesh there, for a reliable number.`,
+      message: withEstimate(
+        `${converged ? "" : `The trusted peak stress changed ${formatPercent(growthPct)} when the mesh around the hot spots was halved (limit ${GROWTH_LIMIT * 100}%). `}${notConverged.length > 0 ? `Not converged at ${notConverged.join(", ")}. ` : ""}Refine the mesh at ${worst.region} for a reliable number.`,
+      ),
       value: growthPct,
-      fix: { cmd: "mesh.set", size: "fine" },
+      fix: refineAround(worst),
     }
   }
   return {
     id: "convergence",
     status: "pass",
-    message: `Converged: the trusted peak stress changed ${formatPercent(growthPct)} when the mesh around the hot spots was halved (limit ${GROWTH_LIMIT * 100}%).`,
+    message: withEstimate(
+      `Converged: the trusted peak stress changed ${formatPercent(growthPct)} when the mesh around the hot spots was halved (limit ${GROWTH_LIMIT * 100}%).`,
+    ),
     value: growthPct,
   }
 }
@@ -269,8 +327,9 @@ export const refusedSummary = (
   detail: string,
   notes: readonly string[],
   checks: readonly Check[],
-  appliedTotal: Vec3 = ORIGIN,
-  mesh: StaticSummary["mesh"] = { nodes: 0, elements: 0, size: 0 },
+  run: RunInfo,
+  appliedTotal: Vec3,
+  mesh: StaticSummary["mesh"],
   judged: Judged = UNJUDGED,
 ): StaticSummary => ({
   analysis: "static",
@@ -281,11 +340,12 @@ export const refusedSummary = (
     governing: null,
     vonMises: { value: null, unit: "MPa", trusted: false, min: null },
     displacement: { value: null, unit: "mm", at: ORIGIN, region: "", min: null },
-    safetyFactor: { min: null, target: judged.target },
+    safetyFactor: { min: null, target: judged.target, belowTarget: null },
   },
   reactions: [],
   appliedTotal,
   mesh,
+  run,
   singularities: [],
   limits: judged.limits,
   units: UNITS,
@@ -312,6 +372,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
       QUALITY_REFUSAL.detail,
       QUALITY_REFUSAL.notes,
       [rigidBodyPass, equilibrium, meshQuality, solverCheck(result.warnings)],
+      solved.run,
       result.appliedTotal,
       meshSummary,
       judged,
@@ -332,8 +393,8 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const unconverged = assessments.filter((a) => a.kind === "unconverged")
 
   // Peaks and minima: read from the run's extremes, never recomputed here.
-  const location = (e: Extreme | undefined) =>
-    e === undefined ? null : { value: e.value, at: e.at, region: region(e.at) }
+  const placed = (e: Extreme) => ({ value: e.value, at: e.at, region: region(e.at) })
+  const location = (e: Extreme | undefined) => (e === undefined ? null : placed(e))
   const peak = extremes.vonMises?.max
   const peakValue = peak?.value ?? null
   const governing = peak === undefined ? null : governingAt(peak.at)
@@ -348,6 +409,8 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   // An unstressed part has no meaningful safety factor (the field is capped there).
   const weakest = peakValue !== null && peakValue > 0 ? extremes.safetyFactor?.min : undefined
   const minSf = weakest?.value ?? null
+  const errorPeak = extremes.error?.max
+  const elementPeak = extremes.vonMisesElement?.max
 
   // Quality checks.
   const uncheckedNote =
@@ -373,10 +436,30 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
               : "No singularities: no hot spot on a sharp corner or support edge kept growing with a finer mesh.") +
             uncheckedNote,
         }
+  const compared = (a: SpotAssessment): ComparedSpot => ({
+    at: a.spot.at,
+    region: region(a.spot.at),
+    localSize: a.spot.localSize,
+    growthPct: a.growthPct,
+  })
   const convergence = convergenceCheck({
-    growthPct: peakGrowth,
-    unconverged: unconverged.map((u) => `${region(u.spot.at)} (${formatGrowth(u.growthPct)})`),
+    peak:
+      peakGrowth === null || governing === null
+        ? null
+        : {
+            at: governing.at,
+            region: governing.region,
+            localSize: localSizeAt(governing.at, assessments, solved.globalSize),
+            growthPct: peakGrowth,
+          },
+    unconverged: unconverged.map(compared),
     hotSpots: assessments.length,
+    largestError:
+      errorPeak === undefined ? null : { region: region(errorPeak.at), value: errorPeak.value },
+    averaging:
+      peakValue === null || elementPeak === undefined
+        ? null
+        : { averaged: peakValue, element: elementPeak.value },
   })
   const checks = [
     rigidBodyPass,
@@ -434,16 +517,28 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
         region: region(dispAt),
         min: location(extremes.displacement?.min),
       },
-      safetyFactor: { min: minSf, target },
+      safetyFactor: {
+        min: minSf,
+        target,
+        // Against the target, or 1 (yield) without one: what the below-target view splits at.
+        belowTarget:
+          minSf === null || input.fields.safetyFactor === null
+            ? null
+            : belowTargetShare(mesh, input.fields.safetyFactor, input.fields.trusted, target ?? 1),
+      },
+      ...(elementPeak === undefined ? {} : { vonMisesElement: placed(elementPeak) }),
+      ...(errorPeak === undefined ? {} : { error: placed(errorPeak) }),
     },
     reactions: reactionsByItem(ready, solved),
     appliedTotal: result.appliedTotal,
     mesh: meshSummary,
+    run: solved.run,
     singularities: singular.map((a) => ({
       at: a.spot.at,
       region: region(a.spot.at),
       ...(a.cause?.kind === "sharpEdge" ? { edge: a.cause.edge } : {}),
       growthPct: a.growthPct,
+      stress: { first: a.before, refined: a.after },
       why: whyFor(a),
       advice: adviceFor(a, solved.globalSize),
       ...withFix(singularityFix(a, solved.globalSize)),
@@ -451,6 +546,15 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     limits: judged.limits,
     units: UNITS,
   }
+}
+
+/** The element size at a point: that of the nearest checked hot spot, else the global size. */
+const localSizeAt = (p: Vec3, assessments: readonly SpotAssessment[], globalSize: number) => {
+  const nearest = assessments.reduce<SpotAssessment | undefined>(
+    (n, a) => (n === undefined || norm(sub(a.spot.at, p)) < norm(sub(n.spot.at, p)) ? a : n),
+    undefined,
+  )
+  return nearest?.spot.localSize ?? globalSize
 }
 
 const reactionsByItem = (ready: ReadyStudy, solved: Solved): StaticSummary["reactions"] => {

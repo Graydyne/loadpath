@@ -47,10 +47,12 @@ const mockVerdict = (summary: StaticSummary, criteria: StaticCriteria) => {
     dispRegion: d.region,
     vmMin: { value: 0, at: ORIGIN, region: "" },
     dispMin: { value: 0, at: ORIGIN, region: "" },
+    belowTarget: summary.peaks.safetyFactor.belowTarget ?? 0,
     singularities: [],
     reactions: [],
     applied: [0, 0, 0],
     mesh: summary.mesh,
+    run: summary.run,
     eqErrPct: 0,
   }).verdict
 }

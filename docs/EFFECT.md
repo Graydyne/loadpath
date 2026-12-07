@@ -25,6 +25,7 @@ Loadpath runs on `effect@4.1.7`. In this version the core library holds Schema, 
 
 - Run them through `effect/process` (`ChildProcess` plus `ChildProcessSpawner`), with `NodeChildProcessSpawner.layer` from `@effect/platform-node` pinned to 4.1.7. The process belongs to a `Scope`, so interruption kills it. This replaces both hand-written spawn/timeout/abort helpers, their `running` sets and their `process.on("exit")` handlers.
 - Timeouts use `Effect.timeoutOption`/`timeout` and map to the specific tagged error: an import timeout is distinct from a solve timeout.
+- Memory is capped the same way for every tool child: `runProcess` samples the footprint of its process group about once a second (the `Os` footprint probe: phys_footprint on macOS, which counts compressed and swapped memory) and kills it past its cap with `MemoryLimitExceeded`. The cap is the machine's (`ToolMemory`, three quarters of RAM, less on a busy machine); a caller may only lower it (`memoryLimitBytes`; the mesher uses three times its estimate). Product code may not import `node:child_process` (oxlint), so nothing spawns around it.
 - Cancellation means fiber interruption. `study.cancel` interrupts the job fiber, and AbortSignal exists only at the outermost Promise boundary.
 - Promise work that takes that signal runs through `untilSettled` (`@loadpath/tools`), which waits for the promise after aborting it. `Effect.promise` and `Effect.tryPromise` abort without waiting, so an interruption would finish while tool processes still run; a source test bans them with a signal.
 

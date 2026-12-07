@@ -1,15 +1,20 @@
-import { existsSync, readFileSync, statSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { type Server, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
-import {
-  type AgentAccessController,
-  createAgentAccess,
-  followPaused,
-  pauseAgents,
-} from "../src/agent-access.ts"
+import type { AgentServer } from "@loadpath/contracts/desktop"
+import { findAgentToken } from "@loadpath/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { followPaused, pauseAgents } from "../src/agent-pause.ts"
 import { startCore } from "../src/server.ts"
 
 const freePort = async (): Promise<number> => {
@@ -27,34 +32,32 @@ const occupy = async (port: number): Promise<Server> => {
   return server
 }
 
-const until = async (check: () => boolean) => {
-  for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 10))
-  expect(check()).toBe(true)
-}
-
-/** Agent access over a real core, wired as the desktop main process wires it. */
-const setup = async () => {
+/**
+ * A core as the desktop main process starts it at launch, in a fresh userData folder: no
+ * preferences file, nothing that could turn the agent server off.
+ */
+const launch = async (port: number, prepare?: (userData: string) => void) => {
   const workDir = await mkdtemp(join(tmpdir(), "loadpath-agent-"))
-  const tokenDir = await mkdtemp(join(tmpdir(), "loadpath-userdata-"))
+  // Short: the agent socket lives under it, and a socket path must fit in 103 bytes on macOS.
+  const userData = await mkdtemp(join(tmpdir(), "lp-ud-"))
+  prepare?.(userData)
+  const statuses: AgentServer[] = []
   const core = await startCore({
     workDir,
+    samplesDir: workDir,
     tools: {},
     allowedOrigins: [],
-    tokenDir,
-    recoveryDir: join(tokenDir, "recovery"),
+    agentPort: port,
+    tokenDir: userData,
+    recoveryDir: join(userData, "recovery"),
     // These tests export no reports; the app passes Electron's printer.
     printPdf: () => Promise.reject(new Error("No PDF printing in this test.")),
     paper: "A4",
+    onAgentServer: (status) => statuses.push(status),
+    log: () => undefined,
   })
-  const port = await freePort()
-  const agents = createAgentAccess({
-    port,
-    startServer: core.startAgentServer,
-    onChange: () => undefined,
-  })
-  controller = agents
   closeCore = core.close
-  return { agents, port, session: core.session, tokenFile: join(tokenDir, `agent-token-${port}`) }
+  return { core, userData, statuses, tokenFile: join(userData, `agent-token-${port}`) }
 }
 
 /** The token `loadpath mcp` reads from the app's token file. */
@@ -64,6 +67,11 @@ const tokenIn = (file: string): string =>
 /** A WebSocket JSON-RPC client, as `loadpath mcp --connect` opens one. */
 const connectAgent = async (port: number, token: string) => {
   const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`)
+  const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+    socket.addEventListener("close", (event) =>
+      resolve({ code: event.code, reason: event.reason }),
+    ),
+  )
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve())
     socket.addEventListener("error", () => reject(new Error("WebSocket failed")))
@@ -85,77 +93,63 @@ const connectAgent = async (port: number, token: string) => {
     })
   const execute = (command: unknown) =>
     call("execute", { command, author: { kind: "agent", name: "Claude" } })
-  return { socket, call, execute }
+  return { socket, call, execute, closed }
 }
 
-let controller: AgentAccessController | null = null
 let closeCore: (() => Promise<void>) | null = null
 afterEach(async () => {
-  await controller?.close()
   await closeCore?.()
-  controller = null
   closeCore = null
 })
 
-describe("agent access", () => {
-  it("is off until enabled", async () => {
-    const { agents, port } = await setup()
-    expect(agents.status()).toEqual({
-      enabled: false,
-      port,
-      listening: false,
-      clients: 0,
-      error: null,
-    })
-  })
+describe("agent server", () => {
+  it("is listening after launch with no preferences at all, behind the per-launch token", async () => {
+    const port = await freePort()
+    const { core, userData, tokenFile } = await launch(port)
+    expect(readdirSync(userData)).not.toContain("preferences.json")
+    expect(core.agentServer()).toEqual({ state: "listening", port, problem: null })
 
-  it("serves the session on the agent port and counts sockets as they open and close", async () => {
-    const { agents, port, tokenFile } = await setup()
-    expect(await agents.setEnabled(true)).toEqual({
-      enabled: true,
-      port,
-      listening: true,
-      clients: 0,
-      error: null,
-    })
-    // The per-launch token, with the port, in a file only the user can read.
+    // The token, with the port, in a file only the user can read.
     expect(statSync(tokenFile).mode & 0o777).toBe(0o600)
     expect(JSON.parse(readFileSync(tokenFile, "utf8"))).toMatchObject({ port })
     await expect(connectAgent(port, "wrong")).rejects.toThrow()
 
-    const agent = await connectAgent(port, tokenIn(tokenFile))
-    await until(() => agents.status().clients === 1)
-    expect(await agent.call("snapshot")).toMatchObject({ id: 1, result: expect.any(Object) })
-
-    agent.socket.close()
-    await until(() => agents.status().clients === 0)
-
     const token = tokenIn(tokenFile)
-    expect(await agents.setEnabled(false)).toMatchObject({ enabled: false, listening: false })
+    const agent = await connectAgent(port, token)
+    expect(await agent.call("snapshot")).toMatchObject({ id: 1, result: expect.any(Object) })
+    agent.socket.close()
+
+    // Quitting stops it and takes the token file with it.
+    await core.close()
+    closeCore = null
     expect(existsSync(tokenFile)).toBe(false)
     await expect(connectAgent(port, token)).rejects.toThrow()
   })
 
-  it("reports a taken port as a plain error and recovers once it is free", async () => {
-    const { agents, port } = await setup()
+  it("leaves the app running and says why when the port is taken", async () => {
+    const port = await freePort()
     const blocker = await occupy(port)
-    expect(await agents.setEnabled(true)).toEqual({
-      enabled: true,
-      port,
-      listening: false,
-      clients: 0,
-      error: `Port ${port} is in use by another app.`,
-    })
-
-    await new Promise<void>((resolve) => blocker.close(() => resolve()))
-    expect(await agents.setEnabled(true)).toMatchObject({ listening: true, error: null })
+    try {
+      const { core, tokenFile } = await launch(port)
+      expect(core.agentServer()).toEqual({
+        state: "failed",
+        port,
+        error: `Port ${port} is in use by another app.`,
+      })
+      expect(existsSync(tokenFile)).toBe(false)
+      // The renderer's own server is up regardless.
+      expect(core.server.url).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\/$/)
+    } finally {
+      await new Promise<void>((resolve) => blocker.close(() => resolve()))
+    }
   })
 
   it("pausing from the menu refuses the agent's next command with AgentsPaused", async () => {
-    const { agents, port, session, tokenFile } = await setup()
+    const port = await freePort()
+    const { core, tokenFile } = await launch(port)
+    const session = core.session
     const paused: boolean[] = []
     followPaused(session, (p) => paused.push(p))
-    await agents.setEnabled(true)
     const agent = await connectAgent(port, tokenIn(tokenFile))
     expect(await agent.execute({ cmd: "study.check" })).toMatchObject({ result: { ok: true } })
 
@@ -169,5 +163,61 @@ describe("agent access", () => {
     expect(await agent.execute({ cmd: "study.check" })).toMatchObject({ result: { ok: true } })
     expect(paused).toEqual([false, true, false])
     agent.socket.close()
+  })
+})
+
+describe("agent server redundancy", () => {
+  it("writes its token file again when it goes missing while the app runs", async () => {
+    const port = await freePort()
+    const { tokenFile } = await launch(port)
+    const token = tokenIn(tokenFile)
+    // FSEvents misses changes in a watch's first moments; the periodic check would catch it later.
+    await new Promise((r) => setTimeout(r, 200))
+    rmSync(tokenFile)
+    await vi.waitFor(() => expect(existsSync(tokenFile)).toBe(true), { timeout: 5000 })
+    expect(tokenIn(tokenFile)).toBe(token)
+  })
+
+  it("hands agents the token through the socket when there is no file", async () => {
+    const port = await freePort()
+    const { core, userData } = await launch(port, (at) => {
+      // A folder the app cannot write a file in, but whose socket folder already exists.
+      mkdirSync(join(at, "ipc"), { mode: 0o700 })
+      chmodSync(at, 0o500)
+    })
+    try {
+      const status = core.agentServer()
+      expect(status).toMatchObject({ state: "listening", port })
+      expect(status.state === "listening" && status.problem).toMatch(
+        /^Could not write the agent token file .*Agents still get the token from /,
+      )
+      const found = await findAgentToken([userData], port)
+      expect(found?.from).toBe(join(userData, "ipc", `${port}.sock`))
+      const agent = await connectAgent(port, found?.entry.token ?? "")
+      expect(await agent.call("snapshot")).toMatchObject({ result: expect.any(Object) })
+      agent.socket.close()
+    } finally {
+      chmodSync(userData, 0o700)
+    }
+  })
+
+  it("Reconnect agents restarts the server on the same port with a new token file", async () => {
+    const port = await freePort()
+    const { core, tokenFile, statuses } = await launch(port)
+    const before = tokenIn(tokenFile)
+    const agent = await connectAgent(port, before)
+
+    expect(await core.reconnectAgents()).toEqual({ state: "listening", port, problem: null })
+    expect(await agent.closed).toEqual({
+      code: 1012,
+      reason: "Loadpath restarted its agent server. Call the tool again to reconnect.",
+    })
+    const after = tokenIn(tokenFile)
+    expect(after).not.toBe(before)
+    await expect(connectAgent(port, before)).rejects.toThrow()
+    const again = await connectAgent(port, after)
+    expect(await again.call("snapshot")).toMatchObject({ result: expect.any(Object) })
+    again.socket.close()
+    expect(statuses.at(-1)).toEqual({ state: "listening", port, problem: null })
   })
 })

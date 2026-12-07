@@ -106,3 +106,29 @@ describe("version 1 files", () => {
     expect(sentences.filter((s) => /\bf\d+\b/.test(s))).toEqual([])
   })
 })
+
+/** The golden file as an older Loadpath wrote it with "medium", which was the same as "auto". */
+const withMedium = (version: 2 | 3) => {
+  const file = JSON.parse(readFileSync(version === 3 ? GOLDEN_V3 : V2, "utf8")) as {
+    mesh: { size: string }
+    history: { cmd: { cmd: string; size?: string } }[]
+  }
+  file.mesh.size = "medium"
+  for (const e of file.history) if (e.cmd.cmd === "mesh.set") e.cmd.size = "medium"
+  return JSON.stringify(file)
+}
+
+describe("files that use the retired medium mesh preset", () => {
+  it.each([2, 3] as const)("open as auto from format version %i", (version) => {
+    const study = parse(withMedium(version), "medium.loadpath.json")
+    expect(study.mesh.size).toEqual({ preset: "auto" })
+    const sets = study.history.filter((e) => e.cmd.cmd === "mesh.set")
+    expect(sets.length).toBeGreaterThan(0)
+    for (const e of sets) expect(e.cmd).toEqual({ cmd: "mesh.set", size: { preset: "auto" } })
+  })
+
+  it("save without it", () => {
+    const saved = serializeStudy(parse(withMedium(3), "medium.loadpath.json"))
+    expect(saved).not.toContain('"medium"')
+  })
+})

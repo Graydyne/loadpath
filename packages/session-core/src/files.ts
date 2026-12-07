@@ -4,20 +4,28 @@ import {
   type SessionEvent,
   type Opened,
   type Saved,
+  type StudyCopied,
+  type StudyCopy,
   type StudyOpen,
   type StudySave,
   loadpathError,
 } from "@loadpath/contracts"
 import {
+  type MarkupBook,
   type Study,
   attachGeometry,
+  emptyBook,
   checkStudy,
+  copyStudy as copySetup,
   parseStudy,
   serializeStudy,
   startTimeline,
 } from "@loadpath/study"
 import { Effect, type PlatformError, Result } from "effect"
+import { dropRuns } from "./compare.ts"
 import { startJob } from "./jobs.ts"
+import { type KeptRun, readLastRun, writeLastRun } from "./last-run.ts"
+import { readBook, writeBook } from "./markups.ts"
 import { drawnOf } from "./services.ts"
 import { resolveRead, resolveWrite, studyDir } from "./paths.ts"
 import {
@@ -30,11 +38,12 @@ import {
   attempt,
   byteLength,
   fileOf,
+  keptResults,
   reduceFile,
 } from "./state.ts"
 
 /*
- * study.save and study.open, and the file writing report.export shares.
+ * study.save, study.open and study.copy, and the file writing report.export shares.
  */
 
 /** The study with its geometry path written relative to the file it is saved in. */
@@ -54,6 +63,36 @@ const reasonOf = (error: PlatformError.PlatformError): string =>
 /** Write `text` to `target`, creating its folder. */
 export const writeText = (core: Core, target: string, text: string): Promise<Outcome<void>> =>
   writeBytes(core, target, new TextEncoder().encode(text))
+
+/**
+ * Write `text` to `target` whole or not at all: to a temporary file beside it, then renamed over
+ * it, so a reader never sees half a file and a failed write leaves the old one.
+ */
+export const writeAtomically = (
+  core: Core,
+  target: string,
+  text: string,
+): Promise<Outcome<void>> => {
+  const { files } = core.platform
+  const temporary = `${target}.${Math.random().toString(36).slice(2)}.tmp`
+  return writeText(core, temporary, text).then((written) =>
+    Result.isFailure(written)
+      ? written
+      : attempt(
+          files
+            .rename(temporary, target)
+            .pipe(
+              Effect.mapError((error) =>
+                loadpathError(
+                  "WriteFailed",
+                  `Could not write ${target}: ${reasonOf(error)}.`,
+                  "Choose a folder you can write to.",
+                ),
+              ),
+            ),
+        ),
+  )
+}
 
 /** Write `bytes` to `target`, creating its folder. */
 export const writeBytes = (
@@ -96,8 +135,17 @@ export const saveStudy = async (
   // The study written is the study marked saved: a change landing during the write stays unsaved.
   const study = core.timeline.present
   const text = serializeStudy(forFile(core, study, target.success))
+  // The notes go first: if they cannot be written, neither is the study, and nothing is saved.
+  if (core.markups.markups.length > 0) {
+    const notes = await writeBook(core, target.success, core.markups, { author })
+    if (Result.isFailure(notes)) return Result.fail(notes.failure)
+  }
   const written = await writeText(core, target.success, text)
   if (Result.isFailure(written)) return Result.fail(written.failure)
+  if (core.lastRun !== null) {
+    const kept = await writeLastRun(core, target.success, core.lastRun)
+    if (Result.isFailure(kept)) return Result.fail(kept.failure)
+  }
   const file = { path: target.success, chosenBy: author.kind }
   core.file = reduceFile(core.file, { type: "saved", file, study })
   core.changed()
@@ -127,14 +175,27 @@ export interface Loaded {
   readonly rematch: ReturnType<typeof attachGeometry>["report"] | null
   /** Why the study opened without its part, when it did. */
   readonly geometryNote: string | null
+  /** The review notes beside the study's file (none for a copy with no file). */
+  readonly markups: MarkupBook
+  /** The last run kept beside the study's file, if any. */
+  readonly lastRun: KeptRun | null
 }
 
-/** Read and parse a study file, then import the part it names (relative to the file). */
-export const loadStudy = async (core: Core, path: string): Promise<Outcome<Loaded>> => {
+/**
+ * Read and parse a study file, then import the part it names (relative to the file). Its notes
+ * are read from beside `notesOf`: the file itself, or the file a recovery copy stands for.
+ */
+export const loadStudy = async (
+  core: Core,
+  path: string,
+  notesOf: string | null = path,
+): Promise<Outcome<Loaded>> => {
   const text = await readStudyFile(core, path)
   if (Result.isFailure(text)) return Result.fail(text.failure)
   const parsed = parseStudy(text.success, path)
   if (Result.isFailure(parsed)) return Result.fail(parsed.failure)
+  const markups = notesOf === null ? Result.succeed(emptyBook) : await readBook(core, notesOf)
+  if (Result.isFailure(markups)) return Result.fail(markups.failure)
   let study = parsed.success
   let rematch = null
   let geometryNote: string | null = null
@@ -155,7 +216,8 @@ export const loadStudy = async (core: Core, path: string): Promise<Outcome<Loade
       geometryNote = `${imported.failure.message} The study is open without geometry; ${imported.failure.fix}`
     }
   }
-  return Result.succeed({ path, study, rematch, geometryNote })
+  const lastRun = notesOf === null ? null : await readLastRun(core, notesOf)
+  return Result.succeed({ path, study, rematch, geometryNote, markups: markups.success, lastRun })
 }
 
 /** Where an installed study came from: its file (which holds it), or restored unsaved changes. */
@@ -173,7 +235,11 @@ export const installStudy = (
   const { study, rematch, geometryNote } = loaded
   core.timeline = startTimeline(study)
   core.file = reduceFile(core.file, origin.type === "opened" ? { ...origin, study } : origin)
+  // Neither the last run nor the one before it describes the study being opened.
+  dropRuns(core, keptResults(core.results))
   core.results = NO_RESULTS
+  core.markups = loaded.markups
+  core.lastRun = loaded.lastRun
   core.blobs.clear("results")
   core.changed()
   core.emit({ type: "study.changed", reason: "open" }, events)
@@ -206,5 +272,74 @@ export const openStudy = (core: Core, command: StudyOpen, { author, events }: Ca
         ),
       )
     },
+  })
+}
+
+const copyOverOpen = (path: string): LoadpathError =>
+  loadpathError(
+    "InvalidCommand",
+    `${path} is the open study's own file; a copy needs a file of its own.`,
+    `Give another path, e.g. ${commandText({ cmd: "study.copy", path: "bracket-copy.loadpath.json" })}.`,
+    { path: ["path"] },
+  )
+
+/** "bracket-frequency" for ".../bracket-frequency.loadpath.json". */
+const stemOf = (core: Core, file: string): string =>
+  core.platform.path.basename(file).replace(/(\.loadpath)?\.json$/, "")
+
+/**
+ * study.copy: write the setup, as its new type accepts it, to a new file and open that file. The
+ * copy keeps the history (it holds who set the material and named sets) and adds one entry saying
+ * where it came from; like study.open, it starts a fresh undo history and has no results.
+ */
+export const copyStudy = async (
+  core: Core,
+  command: StudyCopy,
+  { author, events }: Call,
+): Promise<Outcome<StudyCopied>> => {
+  const target = resolveWrite(core, command.path, author)
+  if (Result.isFailure(target)) return Result.fail(target.failure)
+  const source = fileOf(core.file)
+  if (source?.path === target.success) return Result.fail(copyOverOpen(target.success))
+  const paths = core.platform.path
+  const name = command.name ?? stemOf(core, target.success)
+  const copied = copySetup(
+    core.timeline.present,
+    {
+      name,
+      from: source === null ? "an unsaved study" : paths.basename(source.path),
+      ...(command.analysis === undefined ? {} : { analysis: command.analysis }),
+    },
+    author,
+    new Date(core.platform.now()),
+  )
+  const study = forFile(core, copied.study, target.success)
+  const written = await writeAtomically(core, target.success, serializeStudy(study))
+  if (Result.isFailure(written)) return Result.fail(written.failure)
+  // A copy beside a file a person chose stays in that person's folder, so an agent may save it.
+  const chosenBy =
+    source !== null && paths.dirname(source.path) === paths.dirname(target.success)
+      ? source.chosenBy
+      : author.kind
+  const opened = installStudy(
+    core,
+    {
+      path: target.success,
+      study: copied.study,
+      rematch: null,
+      geometryNote: null,
+      markups: emptyBook,
+      lastRun: null,
+    },
+    { type: "opened", file: { path: target.success, chosenBy } },
+    events,
+  )
+  return Result.succeed({
+    path: target.success,
+    name,
+    analysis: copied.study.analysis.type,
+    kept: copied.kept,
+    dropped: copied.dropped,
+    problems: opened.problems,
   })
 }

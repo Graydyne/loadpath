@@ -16,6 +16,8 @@ import {
   type StudySnapshot,
   type Vec3,
   type FaceId,
+  type RunInfo,
+  VersionSchema,
 } from "@loadpath/contracts"
 import {
   QUALITY_REFUSAL,
@@ -110,6 +112,7 @@ export const SPOTS: readonly Spot[] = [
     at: [30, 34, 8],
     region: "the edge of the middle hole on the underside of the base",
     growthPct: 38.4,
+    stress: { first: 118, refined: 163.3 },
     why: "A sharp inside corner has no finite peak stress; the real value depends on the corner radius.",
     advice: "Add a fillet of at least 2 mm radius to the corner and run again.",
   },
@@ -117,6 +120,7 @@ export const SPOTS: readonly Spot[] = [
     at: [4, 20, 8],
     region: "the inside corner between the base and the upright",
     growthPct: 21.7,
+    stress: { first: 96.2, refined: 117.1 },
     why: "A perfectly rigid support concentrates stress at its edge that a real fastener would not.",
     advice:
       "Model the fastener with a pinned support, or read the stress a short distance from the edge.",
@@ -128,6 +132,7 @@ export const UNKNOWN_SPOT: Spot = {
   at: [12, 4, 30],
   region: "the face where the rib meets the base",
   growthPct: 24.1,
+  stress: { first: 84, refined: 104.2 },
   why: "The stress here kept rising as the mesh got finer, and the geometry does not say why.",
   advice: "Refine the mesh here and run again to see whether it settles.",
   fix: { cmd: "mesh.refine", target: { query: { near: [12, 4, 30], count: 1 } }, size: "0.975 mm" },
@@ -192,6 +197,18 @@ export const reactionsFixture = (n: number): StaticSummary["reactions"] => {
 }
 
 const UNITS = { length: "mm", force: "N", stress: "MPa" } as const
+const RUN: RunInfo = {
+  toolchain: {
+    loadpath: VersionSchema.make("0.0.0"),
+    ccx: VersionSchema.make("2.24"),
+    linearSolver: "pastix",
+    gmsh: VersionSchema.make("4.15.2"),
+    occ: VersionSchema.make("8.0.2"),
+    elementType: "C3D10",
+    meshSize: 1.95,
+  },
+  change: null,
+}
 const WEAKEST = { at: [12, 20, 8] as Vec3, region: "the inside face of hole3" }
 const DISPLACED = { at: [4, 20, 60] as Vec3, region: "the top of the upright" }
 
@@ -199,6 +216,8 @@ export interface SummaryFixtureInput {
   readonly criteria: StaticCriteria
   /** Trusted minimum safety factor; null without a yield strength or when all is singular. */
   readonly sf: number | null
+  /** The share of the trusted volume below the target, 0 to 1; 0 when omitted. */
+  readonly belowTarget?: number
   /** Trusted peak von Mises, MPa; null when every hot spot is singular. */
   readonly vonMises: number | null
   /** Largest displacement, mm. */
@@ -263,7 +282,11 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
         region: DISPLACED.region,
         min: { value: 0, at: [0, 0, 0], region: "the bolt holes" },
       },
-      safetyFactor: { min: i.sf, target: i.criteria.targetSafetyFactor },
+      safetyFactor: {
+        min: i.sf,
+        target: i.criteria.targetSafetyFactor,
+        belowTarget: i.sf === null ? null : (i.belowTarget ?? 0),
+      },
     },
     reactions: i.reactions ?? reactionsFixture(1),
     appliedTotal: [0, 0, -500],
@@ -276,6 +299,7 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
           ? null
           : { value: i.criteria.maxDisplacement.value, text: i.criteria.maxDisplacement.text },
     },
+    run: RUN,
     units: UNITS,
   }
 }
@@ -306,13 +330,14 @@ export function refusedFixture(
       governing: null,
       vonMises: { value: null, unit: "MPa", trusted: false, min: null },
       displacement: { value: null, unit: "mm", at: origin, region: "", min: null },
-      safetyFactor: { min: null, target: o.target === undefined ? 2 : o.target },
+      safetyFactor: { min: null, target: o.target === undefined ? 2 : o.target, belowTarget: null },
     },
     reactions: [],
     appliedTotal: [0, 0, -500],
     mesh: { nodes: 40_213, elements: 26_001, size: 1.95 },
     singularities: [],
     limits: { yield: ALUMINIUM.yield, maxDisplacement: null },
+    run: RUN,
     units: UNITS,
   }
 }
@@ -329,6 +354,7 @@ const ITEMS: SnapshotJson["items"] = [
     createdBy: CLAUDE,
     faces: ["f3", "f4"],
     status: "ok",
+    review: null,
     command: { cmd: "support.add", kind: "fixed", target: "holes.mount[*]" },
   },
   {
@@ -342,6 +368,7 @@ const ITEMS: SnapshotJson["items"] = [
     createdBy: MAYA,
     faces: ["f9" as FaceId],
     status: "ok",
+    review: null,
     command: {
       cmd: "load.add",
       kind: "force",
@@ -365,6 +392,12 @@ export interface SnapshotFixtureInput {
   readonly results?: ResultSummary | null
   /** Why the results are out of date; absent when they are current. */
   readonly stale?: string
+  /** Review notes, as the session reports them; none by default. */
+  readonly markups?: SnapshotJson["markups"]
+  /** An agent's proposal, as the session reports it; none by default. */
+  readonly proposal?: SnapshotJson["proposal"]
+  /** The mesh mesh.generate made; none by default. */
+  readonly generatedMesh?: SnapshotJson["mesh"]["generated"]
 }
 
 /** The L-bracket study with Fixed-1 and Force-1, solved or not, decoded as the app receives it. */
@@ -382,7 +415,7 @@ export function snapshotFixture(o: SnapshotFixtureInput = {}): StudySnapshot {
     selections: [],
     material: o.material === undefined ? studyMaterial("al-6061-t6", ALUMINIUM) : o.material,
     items: ITEMS,
-    mesh: { size: "auto", lastGlobalSize: 1.95 },
+    mesh: { size: "auto", lastGlobalSize: 1.95, generated: o.generatedMesh ?? null },
     analysis: o.analysis ?? {
       type: "static",
       criteria: {
@@ -419,6 +452,8 @@ export function snapshotFixture(o: SnapshotFixtureInput = {}): StudySnapshot {
       refine: "Mesh Control-1",
     },
     agents: { paused: false, connected: [] },
+    markups: [...(o.markups ?? [])],
+    proposal: o.proposal ?? null,
   } satisfies SnapshotJson)
 }
 
@@ -453,6 +488,7 @@ export function modalFixture(checks: readonly Check[] = []): ModalSummary {
     ),
     quality: { badge, checks: [...checks] },
     mesh: MESH,
+    run: RUN,
     units: UNITS,
     modes: [212.4, 488.1, 903.6].map((frequency, i) => ({
       n: i + 1,
@@ -477,6 +513,7 @@ export function bucklingFixture(): BucklingSummary {
     ),
     quality: { badge: "green", checks: [...PASS_CHECKS] },
     mesh: MESH,
+    run: RUN,
     units: UNITS,
     factors: [{ n: 1, factor: 0.82, peak: DISPLACED }],
     criticalLoads: [{ itemId: "load-1", name: "Force-1", value: "410 N" }],
@@ -497,6 +534,7 @@ export function thermalFixture(checks: readonly Check[] = []): ThermalSummary {
     ),
     quality: { badge, checks: [...checks] },
     mesh: MESH,
+    run: RUN,
     units: UNITS,
     temperature: {
       max: { value: 84.2, ...DISPLACED },
@@ -507,3 +545,95 @@ export function thermalFixture(checks: readonly Check[] = []): ThermalSummary {
     boundaries: [],
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Review notes: one per place a note can be in, and one per decision, worded as the session
+// words them (packages/study/src/markup-anchor.ts).
+
+type MarkupJson = SnapshotJson["markups"][number]
+
+const note = (
+  n: number,
+  author: Author,
+  text: string,
+  anchor: MarkupJson["anchor"],
+  more: Partial<Pick<MarkupJson, "state" | "replies">> = {},
+): MarkupJson => ({
+  id: `note-${n}`,
+  text,
+  author,
+  at: `2026-12-03T11:${String(20 + n).padStart(2, "0")}:00.000Z`,
+  state: more.state ?? { status: "open" },
+  replies: more.replies ?? [],
+  anchor,
+})
+
+const RUN_AT = "2026-12-03T11:20:00.000Z"
+const RIGHT_HOLE = "the right hole in the base"
+
+export const NOTES = {
+  anchored: note(1, MAYA, "Is the edge distance enough here?", {
+    on: "part",
+    status: "anchored",
+    was: RIGHT_HOLE,
+    place: RIGHT_HOLE,
+    at: [70, 10, 4],
+  }),
+  moved: note(2, CLAUDE, "Bolt preload is not modelled at this hole.", {
+    on: "part",
+    status: "moved",
+    was: "the hole at (60, 10, 4)",
+    place: "the hole at (40, 10, 4)",
+    at: [40, 10, 4],
+  }),
+  waiting: note(3, MAYA, "Fillet radius from the drawing?", {
+    on: "part",
+    status: "waiting",
+    was: "the inside corner of the bend",
+    place: "the inside corner of the bend",
+    at: [4, 10, 4],
+  }),
+  gone: note(4, CLAUDE, "Fixed-1 here is stiffer than the real bolt.", {
+    on: "item",
+    item: "support-1",
+    status: "gone",
+    was: "Fixed-1 on the mount holes",
+  }),
+  stale: note(5, MAYA, "Peak looks singular; check with a finer mesh.", {
+    on: "result",
+    spot: "weakest",
+    run: RUN_AT,
+    status: "stale",
+    was: "the weakest spot, the inside corner of the bend",
+    place: "the inside corner of the bend",
+    at: [4, 10, 4],
+  }),
+  resultAnchored: note(6, CLAUDE, "Safety factor 1.4 here, under the target of 2.", {
+    on: "result",
+    spot: "weakest",
+    run: RUN_AT,
+    status: "anchored",
+    was: "the weakest spot, the inside corner of the bend",
+    place: "the inside corner of the bend",
+    at: [4, 10, 4],
+  }),
+} as const satisfies Record<string, MarkupJson>
+
+export const DECIDED_NOTES = {
+  replied: note(1, MAYA, "Is the edge distance enough here?", NOTES.anchored.anchor, {
+    replies: [
+      { author: CLAUDE, at: "2026-12-03T11:30:00.000Z", text: "It is 2.3 hole diameters." },
+    ],
+  }),
+  resolved: note(2, CLAUDE, "Bolt preload is not modelled at this hole.", NOTES.moved.anchor, {
+    state: { status: "resolved", by: MAYA, at: "2026-12-03T11:40:00.000Z" },
+  }),
+  rejected: note(3, CLAUDE, "Fixed-1 here is stiffer than the real bolt.", NOTES.gone.anchor, {
+    state: {
+      status: "rejected",
+      by: MAYA,
+      at: "2026-12-03T11:41:00.000Z",
+      reason: "The bolt is preloaded, so fixed is right.",
+    },
+  }),
+} as const satisfies Record<string, MarkupJson>

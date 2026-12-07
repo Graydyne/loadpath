@@ -10,9 +10,12 @@ import { EmptyState } from "../empty/EmptyState"
 import { Inspector } from "../inspector/Inspector"
 import { CommandPalette } from "../palette/CommandPalette"
 import { StudyTree } from "../tree/StudyTree"
+import { CompareView } from "../viewport/CompareView"
 import { Viewport } from "../viewport/Viewport"
 import { CommandBar } from "./CommandBar"
 import { OpenPartDialog } from "./OpenPartDialog"
+import { ListDialog } from "../results/ListDialog"
+import { CopyStudyDialog } from "./CopyStudyDialog"
 import { TitleBar } from "./TitleBar"
 import { useShortcuts } from "./useShortcuts"
 
@@ -36,7 +39,11 @@ export function Workspace() {
   const snap = useSession((s) => s.snapshot)
   const editorKind = useUi((s) => editorOf(s.mode)?.kind ?? "none")
   const hasGeometry = snap?.geometry.status === "loaded"
-  const right = rightPanel(snap, editorKind !== "none")
+  // The compare view stands in for the 3D view while both runs exist; the panels stay usable.
+  const comparing = useUi((s) => s.compare !== null) && !!snap?.results && !!snap.previousResults
+  const dismissedProposal = useUi((s) => s.dismissedProposal)
+  const notesOpen = useUi((s) => s.notesOpen)
+  const right = rightPanel(snap, editorKind !== "none", dismissedProposal, notesOpen)
   const [dragging, setDragging] = useState(false)
 
   const onDrop = (e: DragEvent) => {
@@ -62,7 +69,11 @@ export function Workspace() {
       <TitleBar />
       <main aria-label="Study" className="relative min-h-0 flex-1 overflow-hidden">
         <PanelBoundary name="3D view">
-          <Viewport sidebar={hasGeometry ? <StudyTree /> : null} right={right} />
+          {comparing ? (
+            <CompareView sidebar={hasGeometry ? <StudyTree /> : null} />
+          ) : (
+            <Viewport sidebar={hasGeometry ? <StudyTree /> : null} right={right} />
+          )}
         </PanelBoundary>
         {hasGeometry ? (
           <Overlays
@@ -80,6 +91,8 @@ export function Workspace() {
       </main>
       <CommandPalette />
       <OpenPartDialog />
+      <ListDialog />
+      <CopyStudyDialog />
     </div>
   )
 }

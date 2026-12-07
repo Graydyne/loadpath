@@ -57,7 +57,11 @@ export interface RunningServer {
   readonly host: string
   /** ws://host:port/ */
   readonly url: string
-  readonly close: () => Promise<void>
+  /**
+   * Stop serving. With a `goodbye` (at most 123 bytes), each client is first closed with code 1012
+   * (service restart) and that reason, so an agent can say why and connect again.
+   */
+  readonly close: (goodbye?: string) => Promise<void>
 }
 
 const hostnameOf = (hostHeader: string): string => {
@@ -420,12 +424,27 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     port,
     host,
     url: `ws://${urlHost}:${port}/`,
-    close: () =>
-      new Promise<void>((resolve) => {
+    close: async (goodbye) => {
+      if (goodbye !== undefined) await sayGoodbye(wss, goodbye)
+      await new Promise<void>((resolve) => {
         for (const client of wss.clients) client.terminate()
         wss.close()
         http.close(() => resolve())
         http.closeAllConnections()
-      }),
+      })
+    },
   }
+}
+
+/** WebSocket close code 1012: the service is restarting; the client should connect again. */
+const SERVICE_RESTART = 1012
+
+/** Close every client with `reason`, waiting a moment for each to close back. */
+const sayGoodbye = async (wss: WebSocketServer, reason: string): Promise<void> => {
+  const clients = [...wss.clients]
+  const closed = clients.map(
+    (c) => new Promise<void>((resolve) => c.once("close", () => resolve())),
+  )
+  for (const client of clients) client.close(SERVICE_RESTART, reason)
+  await Promise.race([Promise.all(closed), new Promise((resolve) => setTimeout(resolve, 1000))])
 }

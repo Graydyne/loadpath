@@ -1,5 +1,5 @@
 import { SINGULAR_LINE } from "@loadpath/viewport"
-import type { Vec3 } from "@loadpath/contracts"
+import { formatRefinement, type Vec3 } from "@loadpath/contracts"
 import type { PlotField } from "./plot"
 
 type Three<T> = readonly [T, T, T]
@@ -84,8 +84,11 @@ export interface Callout {
   readonly label: string
   /** "50.98 MPa", "left out". */
   readonly text: string
-  /** singular: a singular spot, or a probe inside one, whose value is not real. */
-  readonly tone: "normal" | "singular"
+  /**
+   * singular: a singular spot, or a probe inside one, whose value is not real. note: a review
+   * note's pin, a square dot, so it never reads as a result value.
+   */
+  readonly tone: "normal" | "singular" | "note"
 }
 
 interface ResultMesh {
@@ -106,7 +109,7 @@ const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
  * which is solver noise at this scale and reads as the legend would print it ("0.0", not
  * "0.00006067").
  */
-function reading(value: number, unit: string, field: PlotField): string {
+export function reading(value: number, unit: string, field: PlotField): string {
   const { min, max } = field.model.range
   const noise = Math.abs(value) < Math.abs(max - min) * 1e-3
   const text = noise ? field.model.format(value) : field.model.formatValue(value)
@@ -164,11 +167,14 @@ export function plotCallouts(
 }
 
 /**
- * Excluded singular spots as callouts: "Sharp corner, excluded", with the hatched dot. The verdict
- * card says how much the stress grew; on the part the words say why there is no number.
+ * Excluded singular spots as callouts with the hatched dot: "Sharp corner, excluded: 118 → 152 MPa
+ * when refined", the evidence that the peak is not a real number (the PNG prints the same).
  */
 export function singularCallouts(
-  spots: readonly { readonly at: Vec3; readonly growthPct: number }[],
+  spots: readonly {
+    readonly at: Vec3
+    readonly stress: { readonly first: number; readonly refined: number } | null
+  }[],
   mesh: ResultMesh,
 ): Callout[] {
   return spots.map((s, i) => ({
@@ -176,7 +182,7 @@ export function singularCallouts(
     label: SINGULAR_LINE,
     at: s.at,
     shift: vertexShift(mesh.positions, mesh.displacement, s.at),
-    text: "",
+    text: s.stress === null ? "" : formatRefinement(s.stress),
     tone: "singular",
   }))
 }

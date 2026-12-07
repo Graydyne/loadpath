@@ -8,7 +8,12 @@ import { OptionalName, target } from "./shared"
 
 /* mesh.set and mesh.refine. */
 
-export const MESH_PRESETS = ["auto", "coarse", "medium", "fine"] as const
+export const MESH_PRESETS = ["auto", "coarse", "fine"] as const
+/**
+ * A preset older versions offered with the same size as "auto". Study files that saved it are
+ * migrated on load (`@loadpath/study` file.ts); a command that sends it is pointed to "auto".
+ */
+export const RETIRED_MEDIUM_PRESET = "medium"
 export type MeshPreset = (typeof MESH_PRESETS)[number]
 
 export type MeshSize =
@@ -19,12 +24,20 @@ const isMeshPreset = (s: string): s is MeshPreset => (MESH_PRESETS as readonly s
 export const MeshSizeSchema = stringCodec<MeshSize>({
   identifier: "MeshSize",
   description:
-    'Global element size: "auto" (recommended: bbox diagonal / 40, refined for small features), "coarse", "medium", "fine", or a length such as "2 mm".',
+    'Global element size: "auto" (recommended: bbox diagonal / 40, refined for small features), "coarse" (2× auto), "fine" (half of auto), or a length such as "2 mm".',
   examples: ["auto", "2 mm"],
   is: hasKey<MeshSize>("preset"),
   parse: (s) => {
     const trimmed = s.trim()
     if (isMeshPreset(trimmed)) return Result.succeed({ preset: trimmed })
+    if (trimmed === RETIRED_MEDIUM_PRESET)
+      return Result.fail(
+        loadpathError(
+          "QuantityInvalid",
+          'There is no "medium" mesh size any more: it was the same as "auto".',
+          'Use "auto", or "coarse" or "fine" for a mesh twice or half its size.',
+        ),
+      )
     return Result.mapError(
       Result.map(parseQuantity(trimmed, "length", "positive"), (size) => ({
         preset: null,
@@ -33,7 +46,7 @@ export const MeshSizeSchema = stringCodec<MeshSize>({
       (e) =>
         loadpathError(
           e._tag,
-          `${e.message.replace(/\.$/, "")} (mesh size must be "auto", "coarse", "medium", "fine" or a length).`,
+          `${e.message.replace(/\.$/, "")} (mesh size must be "auto", "coarse", "fine" or a length).`,
           'Use "auto" unless you need control, or a length like "2 mm".',
         ),
     )
@@ -79,6 +92,13 @@ export const MeshRefineBallSchema = withBy(
 )
 
 export const MeshRefineSchema = Schema.Union([MeshRefineFacesSchema, MeshRefineBallSchema])
+
+/**
+ * Mesh the study as it is set up, without solving: the mesh a following study.run reuses. Its
+ * answer gives the element count, the size and the element quality.
+ */
+export const MeshGenerateSchema = Schema.Struct({ cmd: Schema.Literal("mesh.generate") })
+export type MeshGenerate = typeof MeshGenerateSchema.Type
 
 /** This family's setup commands, in the order the command unions list them. */
 export const MESH_SETUP = [MeshSetSchema, MeshRefineSchema] as const

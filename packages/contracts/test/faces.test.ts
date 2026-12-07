@@ -5,7 +5,8 @@ import {
   type FaceInfo,
   type FaceSignature,
   FaceInfoSchema,
-  type Selector,
+  type TargetSelector,
+  TargetSelectorSchema,
   SelectorSchema,
   type Vec3,
   commandCatalog,
@@ -128,7 +129,7 @@ const decoded = (json: unknown) => {
   return r.success
 }
 
-const targetOf = (target: unknown): Selector => {
+const targetOf = (target: unknown): TargetSelector => {
   const r = decodeCommand({ cmd: "support.add", kind: "fixed", target })
   if (Result.isFailure(r) || r.success.cmd !== "support.add") throw new Error("no decode")
   return r.success.target
@@ -141,6 +142,17 @@ describe("selector by-tag", () => {
     { cmd: "support.add", kind: "fixed", target: { faces: ["f12", "f13"] } },
     { cmd: "support.add", kind: "fixed", target: { names: ["hole1", "holes.mount[0]"] } },
     { cmd: "support.add", kind: "fixed", target: { query: ">Z[-2]" } },
+    {
+      cmd: "support.add",
+      kind: "fixed",
+      target: { patch: { on: "face.top", center: [1, 2, 3], radius: "5 mm" } },
+    },
+    {
+      cmd: "load.add",
+      kind: "pressure",
+      value: "2 MPa",
+      target: { patch: { on: "f12", center: [1, 2, 3], size: ["20 mm", "10 mm"] } },
+    },
     { cmd: "mesh.refine", around: { center: [1, 2, 3], radius: "5 mm" }, size: "0.5 mm" },
   ]
 
@@ -150,8 +162,14 @@ describe("selector by-tag", () => {
       const command = decoded(example)
       if (!("target" in command) || command.target === null) throw new Error("no target")
       // view.focus and selection.set also take spot names and item ids: checked below.
-      if (command.cmd === "view.focus" || command.cmd === "selection.set") continue
-      expect(JSON.stringify(Schema.encodeSync(SelectorSchema)(command.target))).toBe(
+      // selection.confirm's target names a set or an item, not faces.
+      if (
+        command.cmd === "view.focus" ||
+        command.cmd === "selection.set" ||
+        command.cmd === "selection.confirm"
+      )
+        continue
+      expect(JSON.stringify(Schema.encodeSync(TargetSelectorSchema)(command.target))).toBe(
         JSON.stringify(example.target),
       )
     }

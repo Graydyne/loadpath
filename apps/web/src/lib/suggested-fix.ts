@@ -13,6 +13,7 @@ const LABEL: { readonly [K in SuggestedFix["cmd"]]: (fix: Fix<K>) => string } = 
   "study.new": () => "Start a new study",
   "selection.name": () => "Name these faces",
   "selection.remove": () => "Remove the named set",
+  "selection.confirm": () => "Confirm the best match",
   "material.assign": () => "Assign a material",
   "support.add": () => "Add a fixture",
   "load.add": () => "Add a load",

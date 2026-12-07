@@ -21,6 +21,7 @@ import {
   MaterialAssignSchema,
   MaterialCustomSchema,
   MaterialLibrarySchema,
+  MeshGenerateSchema,
   MeshRefineSchema,
   MeshSetSchema,
   type MutatingCommand,
@@ -30,13 +31,19 @@ import {
   RemoteLoadSchema,
   ReportExportSchema,
   ResultsProbeSchema,
+  ResultsCompareSchema,
+  ResultsExportSchema,
+  ResultsListSchema,
   ResultsRenderSchema,
   ResultsSummarySchema,
+  SelectionConfirmSchema,
   SelectionNameSchema,
   SelectionRemoveSchema,
   StudyCheckSchema,
   StudyNewSchema,
   StudyOpenSchema,
+  StudyCopySchema,
+  StudySampleSchema,
   StudyRunSchema,
   StudySaveSchema,
   StudySetSchema,
@@ -46,6 +53,15 @@ import {
   ViewFocusSchema,
   ViewSetSchema,
   SelectionSetSchema,
+  MarkupAddSchema,
+  MarkupListSchema,
+  MarkupReplySchema,
+  MarkupResolveSchema,
+  MarkupRejectSchema,
+  MarkupReopenSchema,
+  ProposalAcceptSchema,
+  ProposalRejectSchema,
+  DiagnosticsReportSchema,
 } from "./commands"
 import { decodeOrError } from "./decode"
 import { type LoadpathError, type LoadpathErrorOf, loadpathError } from "./errors"
@@ -65,9 +81,10 @@ export type JsonSchemaObject = Readonly<Record<string, unknown>>
  * - "look": reads the study or its results; each answer is announced as a command.read event;
  * - "job": meshes and solves (study.run, study.sweep);
  * - "file": writes a file from the current study (study.save, report.export);
- * - "control": steers the session, not the study (agents.pause, study.cancel).
+ * - "control": steers the session, not the study (agents.pause, study.cancel);
+ * - "review": writes the review notes beside the study, never the study (markup.add, ...).
  */
-export const ACCESSES = ["setup", "replace", "look", "job", "file", "control"] as const
+export const ACCESSES = ["setup", "replace", "look", "job", "file", "control", "review"] as const
 export type Access = (typeof ACCESSES)[number]
 
 /**
@@ -159,6 +176,26 @@ const SETUP_SOURCES = {
     schema: SelectionRemoveSchema,
     examples: [{ cmd: "selection.remove", name: "holes.mount" }],
   },
+  "selection.confirm": {
+    summary:
+      "After a re-import, settle a target that needs confirmation or was lost: accept the best guess, or put it on a selector's faces. study.run refuses until every target is settled.",
+    doing: "confirming a target",
+    access: "setup",
+    schema: SelectionConfirmSchema,
+    examples: [
+      { cmd: "selection.confirm", target: { item: "load-2" }, faces: "best" },
+      {
+        cmd: "selection.confirm",
+        target: { item: "load-2" },
+        faces: { query: { kind: "hole", near: [30, 2.5, 20], count: 1 } },
+      },
+      {
+        cmd: "selection.confirm",
+        target: { selection: "holes.mount" },
+        faces: ["f9", "f10", "f11"],
+      },
+    ],
+  },
   "study.new": {
     summary:
       "Start over on the same part: clear named sets, material, supports, loads, refinements, mesh settings, criteria and name in one undoable step (geometry and history stay).",
@@ -201,6 +238,11 @@ const SETUP_SOURCES = {
       },
       { cmd: "support.add", kind: "pinned", target: "hole2" },
       { cmd: "support.add", kind: "sliding", target: "face.bottom" },
+      {
+        cmd: "support.add",
+        kind: "fixed",
+        target: { patch: { on: "face.bottom", center: [30, 20, 0], radius: "5 mm" } },
+      },
     ],
   },
   "load.add": {
@@ -229,7 +271,13 @@ const SETUP_SOURCES = {
       LOAD_EXAMPLE,
       { cmd: "load.add", kind: "pressure", target: "face.top", value: "2 MPa" },
       { cmd: "load.add", kind: "bearing", target: "hole2", value: "1 kN", direction: "-Z" },
-      { cmd: "load.add", kind: "force", target: "face.top", value: "5 kg", direction: "-Z" },
+      {
+        cmd: "load.add",
+        kind: "force",
+        target: "face.top",
+        value: "5 kg",
+        direction: { normal: "face.top" },
+      },
       { cmd: "load.add", kind: "gravity", value: "9.81 m/s^2", direction: "-Z" },
       {
         cmd: "load.add",
@@ -243,7 +291,7 @@ const SETUP_SOURCES = {
   },
   "mesh.set": {
     summary:
-      'Set the global mesh size: "auto" (recommended default), "coarse", "medium", "fine", or an element size like "2 mm".',
+      'Set the global mesh size: "auto" (recommended default), "coarse", "fine", or an element size like "2 mm".',
     doing: "setting the mesh",
     access: "setup",
     schema: MeshSetSchema,
@@ -424,6 +472,14 @@ const SESSION_SOURCES = {
     schema: StudyRunSchema,
     examples: [{ cmd: "study.run" }],
   },
+  "mesh.generate": {
+    summary:
+      "Mesh the study as set up without solving, to judge the mesh first: element count, size and quality (share of poor elements, and whether any touch a fixture or load). study.run reuses this mesh. Needs only a part.",
+    doing: "meshing the part",
+    access: "job",
+    schema: MeshGenerateSchema,
+    examples: [{ cmd: "mesh.generate" }],
+  },
   "results.summary": {
     summary:
       "Get the verdict, quality checks, peak stress, displacement, safety factor and reactions of the last run as JSON; always includes the quality block.",
@@ -434,7 +490,7 @@ const SESSION_SOURCES = {
   },
   "results.probe": {
     summary:
-      "Read result values at a point [x, y, z] (interpolated) or over selected faces (min, max, mean).",
+      "Read result values, the error estimate among them, at a point [x, y, z] (interpolated) or over selected faces (min, max, mean).",
     doing: "probing",
     access: "look",
     schema: ResultsProbeSchema,
@@ -446,7 +502,7 @@ const SESSION_SOURCES = {
   },
   "results.render": {
     summary:
-      "Render a PNG of a result contour (vonMises, displacement, safetyFactor), the mesh, or the setup, from a chosen view; for agents that can see images.",
+      "Render a PNG of a result contour (vonMises, averaged or element; displacement; safetyFactor; error, where the mesh is too coarse), the mesh, or the setup, from a chosen view; for agents that can see images.",
     doing: "drawing the results",
     access: "look",
     schema: ResultsRenderSchema,
@@ -455,6 +511,47 @@ const SESSION_SOURCES = {
       { cmd: "results.render", field: "setup", view: "iso", width: 1000, height: 650 },
       { cmd: "results.render", field: "displacement", view: "-Y", deformed: 200 },
       { cmd: "results.render", field: "safetyFactor" },
+      { cmd: "results.render", field: "vonMises", stress: "element" },
+      { cmd: "results.render", field: "error" },
+      { cmd: "results.render", field: "vonMises", view: "+Z", clip: { normal: "+Z", at: 10 } },
+      { cmd: "results.render", field: "vonMises", clip: { through: "weakest", normal: "+Y" } },
+      { cmd: "results.render", field: "safetyFactor", compare: "side-by-side" },
+    ],
+  },
+  "results.list": {
+    summary:
+      "List result values as a table with units in the header, in JSON or CSV: at evenly spaced points along a straight path through the part (interpolated), or at every node of some faces. Each row says whether its stress is trusted.",
+    doing: "listing results",
+    access: "look",
+    schema: ResultsListSchema,
+    examples: [
+      {
+        cmd: "results.list",
+        path: { from: [35.36, 35.36, 10], to: [70.71, 70.71, 10], points: 11 },
+        fields: ["vonMises", "principalMax"],
+      },
+      { cmd: "results.list", target: "hole1", fields: ["vonMises", "safetyFactor"], format: "csv" },
+      { cmd: "results.list", section: { through: "weakest", normal: "+Z" }, format: "csv" },
+    ],
+  },
+  "results.compare": {
+    summary:
+      "Compare the last run with the run before it, which the session keeps: each run's verdict, safety factor, peak stress and displacement, what changed in one sentence, and whether a difference plot can be drawn (the same mesh). Draw them with results.render compare.",
+    doing: "comparing two runs",
+    access: "look",
+    schema: ResultsCompareSchema,
+    examples: [{ cmd: "results.compare" }],
+  },
+  "results.export": {
+    summary:
+      'Write the last run\'s results for people without Loadpath: "viewer", one HTML file with the mesh, fields, legend and verdict that opens and orbits in any browser offline; "vtu" for ParaView; "gif", the deformation looping.',
+    doing: "exporting the results",
+    access: "file",
+    schema: ResultsExportSchema,
+    examples: [
+      { cmd: "results.export", format: "viewer" },
+      { cmd: "results.export", format: "vtu", path: "bracket.vtu" },
+      { cmd: "results.export", format: "gif", field: "displacement" },
     ],
   },
   "study.sweep": {
@@ -507,6 +604,28 @@ const SESSION_SOURCES = {
     schema: StudyOpenSchema,
     examples: [{ cmd: "study.open", path: "bracket.loadpath.json" }],
   },
+  // "replace": it writes the copy and then swaps the open study for it, as study.open does, so it
+  // waits for a running job (Busy) and starts a fresh undo history.
+  "study.copy": {
+    summary:
+      "Copy the study's setup into a new study file and open it, optionally as another analysis type: keeps what that type accepts and says what it dropped.",
+    doing: "copying the study",
+    access: "replace",
+    schema: StudyCopySchema,
+    examples: [
+      { cmd: "study.copy", path: "bracket-frequency.loadpath.json", analysis: { type: "modal" } },
+      { cmd: "study.copy", path: "bracket-v2.loadpath.json", name: "Bracket, thicker base" },
+    ],
+  },
+  // "replace": it copies the sample into the study folder, then imports its part or opens its study.
+  "study.sample": {
+    summary:
+      "Open a sample Loadpath ships, copied into the study folder: its part, or its ready-to-run study when it has one.",
+    doing: "opening a sample",
+    access: "replace",
+    schema: StudySampleSchema,
+    examples: [{ cmd: "study.sample", name: "l-bracket" }],
+  },
   "history.undo": {
     summary:
       'Undo the last study change, the last N ("steps"), or every change back to and including a history entry ("to": "h-4"), as one step.',
@@ -548,7 +667,7 @@ const SESSION_SOURCES = {
   },
   "study.apply": {
     summary:
-      "Apply setup commands as one change, all or nothing: one undo step takes them all back, and if any fails nothing changes and the error names commands[i]. dryRun answers without changing the study.",
+      "Apply setup commands as one change, all or nothing: one undo step takes them all back, and if any fails nothing changes and the error names commands[i]. dryRun answers without changing the study; propose shows the change on the model for the person to accept or reject, and changes nothing until they accept.",
     doing: "changing the setup",
     access: "setup",
     schema: StudyApplySchema,
@@ -565,6 +684,37 @@ const SESSION_SOURCES = {
         cmd: "study.apply",
         commands: [{ cmd: "item.update", id: "load-1", patch: { value: "750 N" } }],
         dryRun: true,
+      },
+      {
+        cmd: "study.apply",
+        commands: [
+          { cmd: "support.add", kind: "fixed", target: "holes.mount[*]" },
+          { cmd: "load.add", kind: "force", target: "hole3", value: "500 N", direction: "-Z" },
+        ],
+        propose: true,
+      },
+    ],
+  },
+  "proposal.accept": {
+    summary:
+      "Accept the waiting proposal: its commands are applied exactly as shown, as one change credited to the agent that proposed it and approved by you. Refused with ProposalStale once the setup has changed since it was proposed. Only a person can send it.",
+    doing: "accepting a proposal",
+    access: "setup",
+    schema: ProposalAcceptSchema,
+    examples: [{ cmd: "proposal.accept", id: "p-1" }],
+  },
+  "proposal.reject": {
+    summary:
+      "Reject the waiting proposal, optionally saying why; the reason reaches the agent that proposed it and nothing changes. Only a person can send it.",
+    doing: "rejecting a proposal",
+    access: "control",
+    schema: ProposalRejectSchema,
+    examples: [
+      { cmd: "proposal.reject", id: "p-1" },
+      {
+        cmd: "proposal.reject",
+        id: "p-1",
+        reason: "The bracket is welded at the base, not bolted.",
       },
     ],
   },
@@ -584,16 +734,21 @@ const SESSION_SOURCES = {
   },
   "view.set": {
     summary:
-      "Set how the user's Loadpath app draws the results, as its menus do: the plot (vonMises, displacement, safetyFactor, or null), the deformed shape and its animation, the mesh, colour map, bands, feature edges, probe markers ([] clears them) and the verdict's checks list. Answers even when no app is open. Changes nothing in the study.",
+      "Set how the user's Loadpath app draws the results, as its menus do: the plot (vonMises, displacement, safetyFactor, error, or null) and averaged or element stress, the deformed shape and its animation, the mesh, colour map, bands, feature edges, probe markers ([] clears them), the verdict's checks list, a section view (clip) and comparing with the previous run (compare). Answers even when no app is open. Changes nothing in the study.",
     doing: "changing the view",
     access: "control",
     schema: ViewSetSchema,
     examples: [
       { cmd: "view.set", plot: "safetyFactor" },
+      { cmd: "view.set", plot: "vonMises", stress: "element" },
       { cmd: "view.set", deformed: true, animate: true },
       { cmd: "view.set", plot: null },
       { cmd: "view.set", meshView: true, colormap: "turbo", banded: true },
       { cmd: "view.set", probes: [], verdictDetails: true },
+      { cmd: "view.set", clip: { normal: "+Z", at: 10 } },
+      { cmd: "view.set", clip: { through: "weakest", normal: "+Y" } },
+      { cmd: "view.set", clip: null },
+      { cmd: "view.set", compare: "side-by-side" },
     ],
   },
   "selection.set": {
@@ -606,6 +761,68 @@ const SESSION_SOURCES = {
       { cmd: "selection.set", target: "hole1" },
       { cmd: "selection.set", target: { query: { kind: "hole", normal: "+Z" } } },
       { cmd: "selection.set", target: "load-1" },
+    ],
+  },
+  "markup.add": {
+    summary:
+      'Add a review note on the part or the results: on a selector ("hole1"), an item id, "weakest" or "max" (a spot of the last run) or a point [x, y, z]. Notes are kept beside the study, never in it or its undo history; a note follows its faces when the part is re-imported.',
+    doing: "adding a review note",
+    access: "review",
+    schema: MarkupAddSchema,
+    examples: [
+      { cmd: "markup.add", text: "Is this hole big enough for an M8 bolt?", on: "hole1" },
+      { cmd: "markup.add", text: "Check this against the hand calculation.", on: "weakest" },
+      { cmd: "markup.add", text: "Who chose 500 N?", on: "load-1" },
+      { cmd: "markup.add", text: "Burr here on the prototype.", on: [10, 0, 5] },
+    ],
+  },
+  "markup.list": {
+    summary:
+      "List the review notes, open first: each with its replies and where it is now: anchored, moved (its faces matched elsewhere on a changed part), waiting (a guess to check), gone, or stale (a note on results a later change or run replaced), with what it was on in words.",
+    doing: "reading the review notes",
+    access: "look",
+    schema: MarkupListSchema,
+    examples: [{ cmd: "markup.list" }],
+  },
+  "markup.reply": {
+    summary: "Reply to a review note; the reply is kept with it.",
+    doing: "replying to a review note",
+    access: "review",
+    schema: MarkupReplySchema,
+    examples: [{ cmd: "markup.reply", id: "note-1", text: "Yes: 8.5 mm clearance." }],
+  },
+  "markup.resolve": {
+    summary: "Mark a review note resolved: what it asked for is done.",
+    doing: "resolving a review note",
+    access: "review",
+    schema: MarkupResolveSchema,
+    examples: [{ cmd: "markup.resolve", id: "note-1" }],
+  },
+  "markup.reject": {
+    summary: "Reject a review note, saying why (a reason is required).",
+    doing: "rejecting a review note",
+    access: "review",
+    schema: MarkupRejectSchema,
+    examples: [
+      { cmd: "markup.reject", id: "note-2", reason: "The load comes from the customer's spec." },
+    ],
+  },
+  "markup.reopen": {
+    summary: "Reopen a resolved or rejected review note.",
+    doing: "reopening a review note",
+    access: "review",
+    schema: MarkupReopenSchema,
+    examples: [{ cmd: "markup.reopen", id: "note-1" }],
+  },
+  "diagnostics.report": {
+    summary:
+      'Draft a GitHub issue for the person to file: the toolchain, the last failing command and its error, and the mesher and solver log tails, with home paths, the user name and token contents removed. Answers a link to open (or a file when the draft is too long for one); it files and sends nothing. The STEP file only with include ["step"], when the person agrees.',
+    doing: "drafting an issue report",
+    access: "file",
+    schema: DiagnosticsReportSchema,
+    examples: [
+      { cmd: "diagnostics.report", what: "Meshing fails on the bracket after a fillet change" },
+      { cmd: "diagnostics.report", what: "The solver crashes on this part", include: ["step"] },
     ],
   },
 } satisfies { readonly [K in SessionCommandName]: SpecSource<K, Access> }
@@ -652,6 +869,20 @@ export const commandSpec = (name: CommandName): CommandSpec => {
 
 export const accessOf = (name: CommandName): Access => SOURCES[name].access
 
+/**
+ * Commands only a person may send. The session refuses an agent's before it runs, in one place
+ * (session-core `dispatch`), and no MCP tool sends one (packages/mcp tests).
+ */
+export const HUMAN_ONLY_COMMANDS = [
+  "agents.pause",
+  "proposal.accept",
+  "proposal.reject",
+] as const satisfies readonly SessionCommandName[]
+export type HumanOnlyCommandName = (typeof HUMAN_ONLY_COMMANDS)[number]
+
+export const isHumanOnly = (name: CommandName): name is HumanOnlyCommandName =>
+  (HUMAN_ONLY_COMMANDS as readonly CommandName[]).includes(name)
+
 const isCommandName = (s: string): s is CommandName => s in SOURCES
 
 /** The commands recorded in history: the keys of the setup table, so the union and it agree. */
@@ -683,6 +914,7 @@ const DURING_JOB: { readonly [A in Access]: boolean } = {
   look: true,
   file: true,
   control: true,
+  review: true,
   setup: false,
   replace: false,
   job: false,
@@ -710,6 +942,8 @@ export const MCP_CATEGORY: { readonly [A in Access]: McpCategory } = {
   look: "read",
   job: "compute",
   control: "compute",
+  // A note is a new entry each time, and taken back only by another markup command.
+  review: "change",
   setup: "change",
   replace: "replace",
   file: "write",

@@ -59,6 +59,21 @@
       }
     },
     {
+      "id": "hoop-stress-through-wall",
+      "quantity": "Hoop stress through the wall at 45°, worst of 11 points (MPa)",
+      "at": [35.355339, 35.355339, 10],
+      "along": {
+        "to": [70.710678, 70.710678, 10],
+        "points": 11,
+        "radius": { "arg": "r", "axis": [0, 0, 1] }
+      },
+      "field": "principalMax",
+      "reference": {
+        "formula": "lameHoopStress",
+        "args": { "p": 100, "ri": 50, "ro": 100, "r": 75 }
+      }
+    },
+    {
       "id": "radial-displacement-bore",
       "quantity": "Radial displacement of the bore (mm)",
       "at": [50, 0, 10],

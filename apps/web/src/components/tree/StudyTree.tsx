@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react"
-import { RESULT_FIELD_PRESENTATION } from "@loadpath/viewport"
+import { RESULT_FIELD_PRESENTATION, plotName } from "@loadpath/viewport"
 import type { Author, FaceId } from "@loadpath/contracts"
 import { LOAD_UI, SUPPORT_UI } from "../../lib/item-kinds"
-import type { Plot } from "../../lib/plot"
 import {
   abilitiesOf,
   menuOf,
@@ -16,7 +15,7 @@ import type { ItemView } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { exec, jobOf, useSession } from "../../state/session-store"
 import { editedItem, editorOf, type Editor } from "../../state/editor"
-import { useUi } from "../../state/ui-store"
+import { type Plot, useUi } from "../../state/ui-store"
 import { Icon, type IconName } from "../icon"
 import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { TREE_WIDTH } from "@/lib/panels"
@@ -28,6 +27,9 @@ const PLOT_ICON: { readonly [P in Plot]: IconName } = {
   vonMises: "stress",
   displacement: "displacement",
   safetyFactor: "safety-factor",
+  error: "mesh-control",
+  principalMax: "stress",
+  principalMin: "stress",
 }
 
 const itemIcon = (v: ItemView): IconName =>
@@ -43,15 +45,6 @@ const itemEditor = (v: ItemView): Editor =>
     : v.kind === "load"
       ? { kind: "load", target: { edit: v.id } }
       : { kind: "refine", target: { edit: v.id } }
-
-/**
- * A SolidWorks name with its parenthesised note, "Stress1 (-vonMises-)", split so the row shows the
- * name and the note joins the hover-only summary (DESIGN.md: secondary text on hover).
- */
-export function splitNote(label: string): { readonly name: string; readonly note: string | null } {
-  const m = /^(.*?)\s*\(-(.+)-\)$/.exec(label)
-  return m ? { name: m[1] ?? label, note: m[2] ?? null } : { name: label, note: null }
-}
 
 /** How a node looks: its icon, label, full name and secondary text. */
 function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "name" | "summary" | "warn"> & {
@@ -98,9 +91,14 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "name" | "summ
         warn: n.warn,
       }
     case "result": {
-      const full = RESULT_FIELD_PRESENTATION[n.plot].plot
-      const { name, note } = splitNote(full)
-      return { icon: PLOT_ICON[n.plot], label: name, name: full, summary: note, warn: n.warn }
+      const { name, note } = RESULT_FIELD_PRESENTATION[n.plot].plot
+      return {
+        icon: PLOT_ICON[n.plot],
+        label: name,
+        name: plotName(n.plot),
+        summary: note,
+        warn: n.warn,
+      }
     }
   }
 }
@@ -129,7 +127,9 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
   const setSelection = useUi((s) => s.setSelection)
   const showPlot = useUi((s) => s.showPlot)
   const hidePlot = useUi((s) => s.hidePlot)
+  const setOpen = useUi((s) => s.setOpen)
   const showMesh = useUi((s) => s.showMesh)
+  const showMeshQuality = useUi((s) => s.showMeshQuality)
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const [selected, setSelected] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -239,8 +239,16 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       case "showMesh":
         showMesh(true)
         return
+      case "createMesh":
+        void exec({ cmd: "mesh.generate" }).then((r) => {
+          if (r.ok) showMeshQuality(true)
+        })
+        return
       case "hidePlot":
         hidePlot()
+        return
+      case "copyStudy":
+        setOpen("copyStudy", true)
     }
   }
 
@@ -261,7 +269,11 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       ...(n.kind === "item" || n.kind === "namedSet" ? { faces: n.faces } : {}),
       renaming: renaming === n.id,
       can: abilitiesOf(n),
-      menu: menuOf(n, { hasResults: snap.results !== null, plot }),
+      menu: menuOf(n, {
+        hasResults: snap.results !== null,
+        hasMesh: snap.mesh.generated !== null,
+        plot,
+      }),
     }
   }
 

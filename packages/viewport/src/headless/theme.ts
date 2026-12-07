@@ -11,8 +11,12 @@ export interface Theme {
   readonly panelBorder: Rgb8
   readonly part: Rgb8
   readonly edge: Rgb8
+  readonly grid: Rgb8
+  readonly gridMajor: Rgb8
   /** Colour for values above the legend range (e.g. a singular peak clipped out of the scale). */
   readonly above: Rgb8
+  /** The undeformed shape's outline over a deformed result. */
+  readonly ghost: Rgb8
   /** The two stripe colours of excluded singular regions, as the app's shader mixes them. */
   readonly excludedA: Rgb8
   readonly excludedB: Rgb8
@@ -46,7 +50,10 @@ const theme = (name: "dark" | "light"): Theme => {
     panelBorder: hex(c.panelBorder),
     part: hex(t.part),
     edge: hex(t.edge),
+    grid: hex(t.grid),
+    gridMajor: hex(t.gridMajor),
     above,
+    ghost: hex(t.ghost),
     excludedA: above,
     excludedB: [above[0] * HATCH_DARK, above[1] * HATCH_DARK, above[2] * HATCH_DARK],
     selected: hex(t.selected),

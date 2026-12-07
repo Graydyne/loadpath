@@ -3,7 +3,6 @@ import { writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { type Backend, createMcpServer, sessionBackend, wsBackend, wsUrl } from "@loadpath/mcp"
 import {
-  agentTokenFile,
   DEFAULT_SWEEP_LIMIT,
   type StudySnapshot,
   cliTokenDir,
@@ -13,6 +12,7 @@ import {
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio"
 import { Result } from "effect"
 import { EXIT, defaultAuthor, output, parse, positiveInt, report, usage } from "../cli.ts"
+import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
 import { hostedSession } from "../study.ts"
 import { mcpSetup } from "./mcp-setup.ts"
 
@@ -33,7 +33,8 @@ Options:
                           by default only the study folder)
   --token <secret>        Token of the app's server (or LOADPATH_TOKEN). By default it is read,
                           for the port connected to, from the agent-token-<port> file that
-                          \`loadpath serve\` and the desktop app write (readable only by you)
+                          \`loadpath serve\` and the desktop app write (readable only by you),
+                          else asked of the server's socket beside it (ipc/<port>.sock)
   --wait <seconds>        How long study_run, study_sweep and results_summary wait before
                           answering "still running" (default 50; keep it under the client's
                           tool timeout)
@@ -128,20 +129,26 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
   const given = values.token ?? process.env["LOADPATH_TOKEN"]
   const dirs = [cliTokenDir(), desktopTokenDir()]
   /**
-   * The app to drive and its token. A given address uses the token file for its port, read again
-   * at every connection; with none, the newest server whose token file is live, else the app's
-   * default port.
+   * The app to drive and its token. A given address uses the token for its port (its file, else
+   * its socket), looked up again at every connection; with none, the newest server whose token
+   * file is live, else the app's default port. No token: the error says what listens and the fix.
    */
   const target = async (address: string) => {
     const found = address === "" ? await readAgentToken(dirs) : null
     const url = wsUrl(address === "" ? `127.0.0.1:${found?.port ?? 7878}` : address)
     if (given !== undefined && given !== "")
-      return { url, token: () => Promise.resolve(given), tokenSource: "--token" }
+      return {
+        url,
+        token: () => Promise.resolve(Result.succeed({ token: given, source: "--token" })),
+      }
     const port = Number(new URL(url).port || 80)
     return {
       url,
-      token: async () => (await readAgentToken(dirs, port))?.token ?? null,
-      tokenSource: dirs.map((dir) => `${dir}/${agentTokenFile(port)}`).join(" or "),
+      token: async () =>
+        Result.map(await lookUpToken(port, realAgentPortEnv(dirs)), (lookup) => ({
+          token: lookup.token,
+          source: lookup.from,
+        })),
     }
   }
 

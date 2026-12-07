@@ -4,6 +4,7 @@ import { Result } from "effect"
 import type { Backend } from "./backend.ts"
 import { INSTRUCTIONS } from "./instructions.ts"
 import { PROMPTS } from "./prompts.ts"
+import { markupTools } from "./tools/markups.ts"
 import { referenceTools, SKILL_NAME, SKILL_URI, skillText } from "./tools/reference.ts"
 import { resultTools } from "./tools/results.ts"
 import { setupTools } from "./tools/setup.ts"
@@ -12,16 +13,21 @@ import { handleNamer } from "./handles.ts"
 import { withSelection } from "./selection.ts"
 import { type Args, type ToolContext, type ToolDef, type ToolReply, failure } from "./tool.ts"
 
+/** Every tool, as a session bridged to the app lists them. */
 export const TOOLS: readonly ToolDef[] = [
   ...setupTools,
   ...resultTools,
   ...viewTools,
+  ...markupTools,
   ...referenceTools,
 ]
 
-/** The tool that sends `cmd`, from what each tool declares it sends. */
-export const toolFor = (cmd: CommandName): string | undefined =>
-  TOOLS.find((t) => t.sends.includes(cmd))?.name
+/**
+ * The tools a session lists. The view tools act only on the user's screen: headless, no app
+ * shows the session, so they would change nothing and only crowd the agent's list.
+ */
+export const toolsFor = (mode: Backend["mode"]): readonly ToolDef[] =>
+  mode === "bridged" ? TOOLS : TOOLS.filter((t) => !viewTools.includes(t))
 
 export interface McpServerOptions {
   readonly backend: Backend
@@ -53,6 +59,13 @@ export const agentName = (clientName: string | undefined): string => {
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 
+/** What tools/call answers: the reply's MCP fields only. */
+const result = (reply: ToolReply) => ({
+  content: [...reply.content],
+  ...(reply.structuredContent === undefined ? {} : { structuredContent: reply.structuredContent }),
+  ...(reply.isError === true ? { isError: true } : {}),
+})
+
 export const createMcpServer = (options: McpServerOptions): Server => {
   const { backend } = options
   const server = new Server(
@@ -69,6 +82,12 @@ export const createMcpServer = (options: McpServerOptions): Server => {
     return server.getClientVersion()?.name
   }
 
+  const tools = toolsFor(backend.mode)
+  const toolFor = (cmd: CommandName): string | undefined =>
+    tools.find((t) => t.sends.includes(cmd))?.name
+  /** Commands whose tools only a session bridged to the app lists. */
+  const appCommands = TOOLS.filter((t) => !tools.includes(t)).flatMap((t) => t.sends)
+
   const named = handleNamer(backend)
   /**
    * Bridged, every reply carries the user's selection in the app; headless has none. Then every
@@ -81,7 +100,7 @@ export const createMcpServer = (options: McpServerOptions): Server => {
   }
 
   server.setRequestHandler("tools/list", async () => ({
-    tools: TOOLS.map((t) => ({
+    tools: tools.map((t) => ({
       name: t.name,
       title: t.annotations.title,
       description: t.description,
@@ -91,18 +110,26 @@ export const createMcpServer = (options: McpServerOptions): Server => {
   }))
 
   server.setRequestHandler("tools/call", async (request, ctx) => {
-    const tool = TOOLS.find((t) => t.name === request.params.name)
+    const name = request.params.name
+    const tool = tools.find((t) => t.name === name)
     if (tool === undefined) {
+      const appOnly = TOOLS.some((t) => t.name === name)
       const reply = await selected(
         failure(
-          loadpathError(
-            "UnknownTool",
-            `There is no tool "${request.params.name}".`,
-            `Use one of ${TOOLS.map((t) => t.name).join(", ")}.`,
-          ),
+          appOnly
+            ? loadpathError(
+                "UnknownTool",
+                `${name} acts on the Loadpath app, and this session is headless: no app shows it.`,
+                "Say in your answer what the user should look at. To show them in the app, they open it and register the server with loadpath mcp --connect.",
+              )
+            : loadpathError(
+                "UnknownTool",
+                `There is no tool "${name}".`,
+                `Use one of ${tools.map((t) => t.name).join(", ")}.`,
+              ),
         ),
       )
-      return { ...reply, content: [...reply.content] }
+      return result(reply)
     }
     const author: Author = {
       kind: "agent",
@@ -117,6 +144,7 @@ export const createMcpServer = (options: McpServerOptions): Server => {
       signal,
       waitMs: options.waitMs ?? 50_000,
       toolFor,
+      appCommands,
       progress: async (pct, message) => {
         // MCP: progress only for a request that is still active.
         if (progressToken === undefined || signal.aborted) return
@@ -132,8 +160,7 @@ export const createMcpServer = (options: McpServerOptions): Server => {
     }
     const args: Args = isRecord(request.params.arguments) ? request.params.arguments : {}
     try {
-      const reply = await selected(await tool.run(args, toolContext))
-      return { ...reply, content: [...reply.content] }
+      return result(await selected(await tool.run(args, toolContext)))
     } catch (error) {
       const reply = await selected(
         failure(
@@ -144,7 +171,7 @@ export const createMcpServer = (options: McpServerOptions): Server => {
           ),
         ),
       )
-      return { ...reply, content: [...reply.content] }
+      return result(reply)
     }
   })
 

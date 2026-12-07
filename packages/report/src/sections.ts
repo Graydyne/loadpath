@@ -216,6 +216,16 @@ export function singularities(r: ReportResults): Html {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Toolchain
+
+export function toolchain(r: ReportResults): Html {
+  return html`<section id="toolchain" aria-label="Toolchain">
+    <h2>${LABELS.toolchain}</h2>
+    <p>${r.toolchain.join(" · ")}</p>
+  </section>`
+}
+
+// ---------------------------------------------------------------------------------------------
 // History
 
 export function history(h: ReportDocument["history"]): Html {
@@ -236,6 +246,36 @@ export function history(h: ReportDocument["history"]): Html {
               <td class="when">${r.time}</td>
               <td>${r.author === null ? null : authorCell(r.author)}</td>
               <td>${r.text}</td>
+            </tr>`,
+        )}
+      </tbody>
+    </table>
+  </section>`
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review notes
+
+export function notes(n: ReportDocument["notes"]): Html {
+  if (n.length === 0) return html``
+  return html`<section id="notes">
+    <h2>${LABELS.notes}</h2>
+    <table class="history" aria-label="Review notes">
+      <thead>
+        <tr>
+          ${LABELS.notesColumns.map((c) => html`<th>${c}</th>`)}
+        </tr>
+      </thead>
+      <tbody>
+        ${n.map(
+          (r) =>
+            html`<tr>
+              <td>${r.where}</td>
+              <td>
+                ${r.text}
+                ${r.replies.map((x) => html`<br /><span class="when">${x.author.name}: ${x.text}</span>`)}
+              </td>
+              <td>${authorCell(r.by)}</td>
             </tr>`,
         )}
       </tbody>

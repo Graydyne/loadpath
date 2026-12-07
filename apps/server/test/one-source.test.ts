@@ -20,8 +20,15 @@ let session: Session
 let summary: StaticSummary
 let snapshot: StudySnapshot
 
-const render = async (field: string): Promise<RenderResult> =>
-  (await ok(session, { cmd: "results.render", field, view: "iso" })).value as RenderResult
+const render = async (field: string, stress?: string): Promise<RenderResult> =>
+  (
+    await ok(session, {
+      cmd: "results.render",
+      field,
+      view: "iso",
+      ...(stress === undefined ? {} : { stress }),
+    })
+  ).value as RenderResult
 
 const probe = async (at: unknown) =>
   (await ok(session, { cmd: "results.probe", at })).value as PointProbe | RegionProbe
@@ -112,6 +119,28 @@ describe("one source for every result number", () => {
     const range = snapshot.results?.fields?.displacementMagnitude.range
     relClose(range?.[1], d.value)
     relClose(range?.[0], d.min?.value)
+  })
+
+  it("agrees on the element (unaveraged) peak, which is at least the averaged one", async () => {
+    const element = summary.peaks.vonMisesElement
+    const image = await render("vonMises", "element")
+    expectShows(shown(image, "Max"), element?.value)
+    relClose(snapshot.results?.fields?.vonMisesElement.range[1], element?.value)
+    expect(element?.value ?? 0).toBeGreaterThanOrEqual(summary.peaks.vonMises.value ?? Infinity)
+    const point = (await probe(element?.at)) as PointProbe
+    expect(point.trusted).toBe(true)
+  })
+
+  it("agrees on the largest error estimate and probes it where it is", async () => {
+    const error = summary.peaks.error
+    const image = await render("error")
+    expectShows(shown(image, "Max"), error?.value)
+    relClose(snapshot.results?.fields?.error.range[1], error?.value)
+    const point = (await probe(error?.at)) as PointProbe
+    relClose(point.error, error?.value)
+    const convergence = summary.quality.checks.find((c) => c.id === "convergence")
+    expect(convergence?.message).toContain(error?.region)
+    expect(convergence?.message).not.toMatch(/indicator [0-9.]+ ?%/)
   })
 })
 

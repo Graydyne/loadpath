@@ -97,7 +97,28 @@ export interface SuiteResult {
 const sizesFor = (bench: SupportedCase, mode: MeshMode): readonly string[] => {
   const coarse = bench.meshSizes[0]
   const fine = bench.meshSizes[bench.meshSizes.length - 1] ?? coarse
-  return mode === "convergence" ? bench.meshSizes : mode === "quick" ? [coarse] : [fine]
+  if (mode === "quick") return [coarse]
+  // An error probe compares meshes, so its case runs them all.
+  return mode === "convergence" || bench.errorProbe !== null ? bench.meshSizes : [fine]
+}
+
+/** Why the error estimate at the case's probe point did not fall with every finer mesh. */
+export const errorProbeReasons = (
+  probe: SupportedCase["errorProbe"],
+  runs: readonly Pick<MeshRun, "meshSize" | "errorProbe">[],
+): string[] => {
+  if (probe === null || runs.length < 2) return []
+  return runs.flatMap((run, i) => {
+    const before = runs[i - 1]
+    if (before === undefined) return []
+    if (run.errorProbe === null || before.errorProbe === null)
+      return [`${probe.quantity}: no error estimate at ${run.meshSize}`]
+    return run.errorProbe < before.errorProbe
+      ? []
+      : [
+          `${probe.quantity}: the error estimate did not fall from ${before.meshSize} (${before.errorProbe.toPrecision(3)}) to ${run.meshSize} (${run.errorProbe.toPrecision(3)})`,
+        ]
+  })
 }
 
 const pct = (x: number) => `${(100 * x).toFixed(2)} %`
@@ -175,7 +196,10 @@ const runSupported = async (
       ? [`${row.id}: not converged, changed ${pct(row.change)} between the last two meshes`]
       : []
   })
-  const reasons = final === undefined ? ["no run"] : [...judge(final), ...unconverged]
+  const reasons =
+    final === undefined
+      ? ["no run"]
+      : [...judge(final), ...unconverged, ...errorProbeReasons(bench.errorProbe, runs)]
   return {
     id: bench.id,
     tier: bench.tier,

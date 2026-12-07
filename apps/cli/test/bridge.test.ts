@@ -186,14 +186,15 @@ describe("loadpath mcp, bridged with the token file", () => {
     expect(existsSync(tokenFile)).toBe(true)
   }, 120_000)
 
-  it("says there is no token to use when no app wrote one", async () => {
+  it("says a Loadpath listens but its token is nowhere, and how to fix that", async () => {
     const elsewhere = mkdtempSync(join(tmpdir(), "loadpath-bridge-none-"))
     const agent = await mcp(["--connect", `127.0.0.1:${port}`], isolatedEnv(elsewhere))
     try {
       const reply = await agent.call("study_snapshot")
       expect(reply.isError).toBe(true)
-      expect(reply.text).toContain("AppNotRunning")
-      expect(reply.text).toContain("no token for it")
+      expect(reply.text).toContain("AgentTokenMissing")
+      expect(reply.text).toContain(`listening on 127.0.0.1:${port} as a Loadpath agent server`)
+      expect(reply.text).toContain("Reconnect Agents")
     } finally {
       await agent.close()
     }

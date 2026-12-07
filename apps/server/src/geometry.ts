@@ -7,6 +7,7 @@ import {
   type MesherError,
   type Tessellation,
 } from "@loadpath/mesher-gmsh"
+import { STEP_HEADER_BYTES, stepProducer } from "@loadpath/study"
 import type { ToolServices } from "@loadpath/tools"
 import type { ImportedGeometry, PackedTessellation } from "@loadpath/session-core"
 import { Effect, type Layer, Result } from "effect"
@@ -32,10 +33,14 @@ export const packTessellation = (faces: Tessellation): PackedTessellation => {
   return { positions, normals, indices, faceIds }
 }
 
-const sha256 = async (path: string): Promise<string> =>
-  createHash("sha256")
-    .update(await readFile(path))
-    .digest("hex")
+/** The file's bytes, hashed, and the program its STEP header names (null when none). */
+const fingerprint = async (path: string): Promise<{ sha256: string; producer: string | null }> => {
+  const bytes = await readFile(path)
+  return {
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    producer: stepProducer(bytes.subarray(0, STEP_HEADER_BYTES).toString("latin1")),
+  }
+}
 
 const fromMesher = (e: MesherError): LoadpathError =>
   loadpathError(e.code, e.message, e.fix, e.details === undefined ? undefined : { log: e.details })
@@ -78,11 +83,18 @@ export const importStep = async (
   )
   if (Result.isFailure(imported)) return Result.fail(fromMesher(imported.failure))
   const { index, tessellation } = imported.success
+  const { sha256, producer } = await fingerprint(absolutePath)
   return Result.succeed({
     // The whole index, so a field the mesher adds reaches the study (the import report once did not).
     index: {
       ...index,
-      source: { kind: "step", path: absolutePath, sha256: await sha256(absolutePath), units: "mm" },
+      source: {
+        kind: "step",
+        path: absolutePath,
+        sha256,
+        units: "mm",
+        ...(producer === null ? {} : { producer }),
+      },
     },
     tessellation: packTessellation(tessellation),
   })

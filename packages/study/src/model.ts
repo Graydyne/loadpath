@@ -20,17 +20,19 @@ import {
   MeshRefineFacesSchema,
   PressureLoadSchema,
   RemoteLoadSchema,
-  SelectorSchema,
+  TargetSelectorSchema,
   SupportAddSchema,
   TARGET_STATUSES,
   Vec3Schema,
   type FaceId,
   type GeometrySource,
   type ItemId,
+  type UpAxis,
 } from "@loadpath/contracts"
-import { Schema } from "effect"
+import { Schema, SchemaGetter } from "effect"
 import { ANALYSIS_KIND } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
+import { wasOfMembers } from "./target-words"
 
 /*
  * The study's stored parts are schemas, so the study file (file.ts) is these schemas composed,
@@ -78,13 +80,73 @@ export type Member = typeof MemberSchema.Type
  */
 export type TargetStatus = (typeof TARGET_STATUSES)[number]
 
-export const TargetSchema = Schema.Struct({
-  /** What the author wrote, kept for display and re-resolution. */
-  selector: SelectorSchema,
-  status: Schema.Literals(TARGET_STATUSES),
-  members: Schema.NonEmptyArray(MemberSchema),
+/** Faces a re-matched target could be on, with their similarity to what it was on (0..1). */
+export const CandidateSchema = Schema.Struct({
+  faces: Schema.NonEmptyArray(FaceIdSchema),
+  score: Schema.Finite,
 })
+export type Candidate = typeof CandidateSchema.Type
+
+/** What the author wrote, kept for display and re-resolution. */
+const SelectorField = TargetSelectorSchema
+const MembersField = Schema.NonEmptyArray(MemberSchema)
+
+/**
+ * Where a target is. Only a target that waits for confirmation has candidates, and only a target
+ * that lost or may have lost its faces says, in words, what it was on (`was`), so a check can
+ * name it and the app can offer the choices.
+ * - "ok": on `members`, resolved against the current geometry;
+ * - "needs-confirmation": re-matched after a geometry change without certainty; `members` is the
+ *   best guess, `candidates` every choice (the guess first), and `study.run` refuses until
+ *   `selection.confirm` settles it;
+ * - "lost": nothing matched; `members` keeps the old faces, for the record.
+ */
+const TargetTypeSchema = Schema.Union([
+  Schema.Struct({ selector: SelectorField, status: Schema.Literal("ok"), members: MembersField }),
+  Schema.Struct({
+    selector: SelectorField,
+    status: Schema.Literal("needs-confirmation"),
+    members: MembersField,
+    was: Schema.String,
+    candidates: Schema.NonEmptyArray(CandidateSchema),
+  }),
+  Schema.Struct({
+    selector: SelectorField,
+    status: Schema.Literal("lost"),
+    members: MembersField,
+    was: Schema.String,
+  }),
+])
+
+/** As files store a target: files written before re-match reviews carry no `was` or candidates. */
+const StoredTargetSchema = Schema.Struct({
+  selector: SelectorField,
+  status: Schema.Literals(TARGET_STATUSES),
+  members: MembersField,
+  was: Schema.optionalKey(Schema.String),
+  candidates: Schema.optionalKey(Schema.NonEmptyArray(CandidateSchema)),
+})
+
+/** A target as stored by any file version: what an older file lacks is made from its members. */
+export const targetOfStored = (
+  stored: typeof StoredTargetSchema.Type,
+): typeof TargetTypeSchema.Type => {
+  const { selector, members } = stored
+  if (stored.status === "ok") return { selector, members, status: "ok" }
+  const was = stored.was ?? wasOfMembers(members)
+  if (stored.status === "lost") return { selector, members, status: "lost", was }
+  const candidates = stored.candidates ?? [{ faces: membersFaces(members), score: 0 }]
+  return { selector, members, status: "needs-confirmation", was, candidates }
+}
+
+export const TargetSchema = StoredTargetSchema.pipe(
+  Schema.decodeTo(Schema.toType(TargetTypeSchema), {
+    decode: SchemaGetter.transform(targetOfStored),
+    encode: SchemaGetter.transform((target) => target),
+  }),
+)
 export type Target = typeof TargetSchema.Type
+export type TargetOf<S extends TargetStatus> = Extract<Target, { readonly status: S }>
 
 export interface NamedSet {
   readonly name: string
@@ -108,11 +170,19 @@ const itemSchema = <K extends ItemKind, C extends Schema.Top, T extends Schema.T
   })
 
 const SupportItemSchema = itemSchema("support", SupportAddSchema, TargetSchema)
-const TargetedLoadItemSchema = itemSchema(
-  "load",
-  Schema.Union([ForceLoadSchema, PressureLoadSchema, BearingLoadSchema, RemoteLoadSchema]),
-  TargetSchema,
-)
+const TargetedLoadItemSchema = Schema.Struct({
+  ...itemSchema(
+    "load",
+    Schema.Union([ForceLoadSchema, PressureLoadSchema, BearingLoadSchema, RemoteLoadSchema]),
+    TargetSchema,
+  ).fields,
+  /**
+   * The faces a direction taken from the part ({"normal": …}, {"along": …}) is on, re-matched
+   * like `target`. Present exactly when the command's direction is such a reference
+   * (`withReference` in apply.ts makes every load item).
+   */
+  reference: Schema.optionalKey(TargetSchema),
+})
 /** Gravity has no target; nor has refinement inside a ball. */
 const GravityItemSchema = itemSchema("load", GravityLoadSchema, Schema.Null)
 const FacesRefineItemSchema = itemSchema("refine", MeshRefineFacesSchema, TargetSchema)
@@ -155,6 +225,8 @@ export interface StudyGeometrySource {
   /** Path as the author gave it (relative to the study file when possible). */
   readonly path: string
   readonly sha256: string
+  /** Which model axis the view treats as up: detected on import, changed by study.set up. */
+  readonly up: UpAxis
 }
 
 /**
@@ -230,9 +302,15 @@ export const insertItem = (items: readonly Item[], added: Item): readonly Item[]
 export const findItem = (study: Study, id: ItemId): Item | undefined =>
   study.items.find((item) => item.id === id)
 
-export const targetFaces = (target: Target): readonly FaceId[] => [
-  ...new Set(target.members.flatMap((m) => m.faces.map((f) => f.id))),
-]
+/** Every face of some members, each once, in order. */
+export const membersFaces = (members: NonEmpty<Member>): NonEmpty<FaceId> => {
+  const first = members[0].faces[0].id
+  const rest = new Set(members.flatMap((m) => m.faces.map((f) => f.id)))
+  rest.delete(first)
+  return [first, ...rest]
+}
+
+export const targetFaces = (target: Target): readonly FaceId[] => membersFaces(target.members)
 
 export const loadedGeometry = (study: Study): LoadedGeometry | null =>
   study.geometry.status === "loaded" ? study.geometry.geometry : null

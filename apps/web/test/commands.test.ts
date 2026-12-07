@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest"
-import { LOAD_KINDS, SUPPORT_KINDS, type Author } from "@loadpath/contracts"
+import {
+  DEFAULT_SAMPLE,
+  LOAD_KINDS,
+  SAMPLES,
+  SAMPLE_NAMES,
+  SUPPORT_KINDS,
+  type Author,
+  staticResultsOf,
+} from "@loadpath/contracts"
+import { SAMPLE_LINK_TEXT } from "../scripts/layout-check/actions"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import { SERVER_CAPABILITIES } from "../src/client/ws-client"
-import { COMMAND_SPECS, commandById, type CommandId, type Ctx } from "../src/lib/commands"
+import { COMMAND_SPECS, canRun, commandById, type CommandId, type Ctx } from "../src/lib/commands"
 import type { StudySnapshot } from "../src/protocol"
 import { LOAD_UI, SUPPORT_UI } from "../src/lib/item-kinds"
 
@@ -36,7 +45,12 @@ const stubCtx: Ctx = {
   exec: () => Promise.reject(new Error("no session")),
   run: () => Promise.reject(new Error("no session")),
   toast: () => undefined,
-  app: { openFile: () => undefined, navigate: () => undefined, playAgentDemo: () => undefined },
+  app: {
+    openFile: () => undefined,
+    navigate: () => undefined,
+    playAgentDemo: () => undefined,
+    openViewMenu: () => undefined,
+  },
 }
 
 /** The sample L-bracket, imported and nothing else. */
@@ -66,5 +80,109 @@ describe("the advisors", () => {
       [{ name: "hole1" }, { name: "hole3" }],
     ])
     expect(advise("load.advisor", snap)).toMatchObject([{ kind: "load" }, [{ name: "hole2" }]])
+  })
+})
+
+/** The sample bracket, set up and run in the mock session. */
+async function ranBracket() {
+  const c = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+  const you: Author = { kind: "human", name: "You" }
+  for (const cmd of [
+    { cmd: "geometry.import", path: "l-bracket.step" },
+    { cmd: "material.assign", material: "al-6061-t6" },
+    { cmd: "support.add", kind: "fixed", target: "hole1" },
+    { cmd: "load.add", kind: "force", target: "hole3", value: "500 N", direction: "-Z" },
+    { cmd: "study.run" },
+  ] as const)
+    expect((await c.execute(cmd, you)).ok).toBe(true)
+  const r = await c.snapshot()
+  if (!r.ok) throw new Error(r.error.message)
+  c.close()
+  // The mock solves no volume; a real run's ids are all a section's commands look for.
+  const results = r.snapshot.results
+  if (results === null) throw new Error("the run has results")
+  return {
+    ...r.snapshot,
+    results: { ...results, volume: {} as NonNullable<typeof results.volume> },
+  }
+}
+
+describe("a section with one click", () => {
+  it("cuts through the weakest spot the verdict names", async () => {
+    const snap = await ranBracket()
+    const at = staticResultsOf(snap.results.summary)?.peaks.governing?.at
+    const cuts: unknown[] = []
+    const ui = { sectionThrough: (...a: unknown[]) => cuts.push(a) } as unknown as Ctx["ui"]
+    const ctx = { ...stubCtx, snap, ui }
+    expect(canRun(commandById("results.sectionWeakest"), ctx)).toBe(true)
+    commandById("results.sectionWeakest").run(ctx)
+    expect(at).toBeDefined()
+    expect(cuts).toEqual([[at, "the weakest spot"]])
+  })
+
+  it("cuts in a selected flat face's plane, named in words, and refuses a hole", async () => {
+    const snap = await ranBracket()
+    if (snap.geometry.status !== "loaded") throw new Error("a part")
+    const flat = snap.geometry.faces.find((f) => f.kind === "plane")
+    const hole = snap.geometry.faces.find((f) => f.kind === "cylinder")
+    if (flat === undefined || hole === undefined) throw new Error("a flat face and a hole")
+    const set: unknown[] = []
+    const ui = (selection: string[]) =>
+      ({ selection, setClip: (c: unknown) => set.push(c) }) as unknown as Ctx["ui"]
+    const spec = commandById("results.sectionFace")
+    spec.run({ ...stubCtx, snap, ui: ui([flat.id]) })
+    expect(set).toHaveLength(1)
+    const clip = set[0] as { normal: unknown; through: number[]; label: string }
+    expect(clip.normal).toEqual(flat.normal)
+    expect(clip.through).toEqual(flat.centroid)
+    expect(clip.label).not.toMatch(/\bf\d+\b/)
+    expect(spec.disabledReason?.({ ...stubCtx, snap, ui: ui([hole.id]) })).toBe(
+      "The selection is not one flat face to take a plane from.",
+    )
+  })
+})
+
+// "or open the sample bracket" sent geometry.import with "l-bracket.step", a path relative to the
+// study folder, which only the repo's examples folder held: the packaged app had no such file.
+describe("the sample command", () => {
+  it("asks the session for the default sample by name, not by a path", async () => {
+    const sent: unknown[] = []
+    const exec: Ctx["exec"] = (command) => {
+      sent.push(command)
+      return Promise.resolve({ ok: true } as Awaited<ReturnType<Ctx["exec"]>>)
+    }
+    commandById("geometry.sample").run({ ...stubCtx, exec })
+    expect(sent).toEqual([{ cmd: "study.sample", name: DEFAULT_SAMPLE }])
+  })
+
+  it("opens it in a session whose study folder is empty", async () => {
+    const c = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+    const you: Author = { kind: "human", name: "You" }
+    expect((await c.execute({ cmd: "study.sample", name: "l-bracket" }, you)).ok).toBe(true)
+    const r = await c.snapshot()
+    c.close()
+    expect(r.ok && r.snapshot.geometry.status).toBe("loaded")
+  })
+
+  it("is the link the layout check clicks", () => {
+    expect(SAMPLE_LINK_TEXT).toBe(`or open the sample ${SAMPLES[DEFAULT_SAMPLE].title}`)
+  })
+
+  it("opens each sample's study ready to run in the demo, set up and without problems", async () => {
+    const you: Author = { kind: "human", name: "You" }
+    for (const name of SAMPLE_NAMES.filter((n) => SAMPLES[n].study !== null)) {
+      const c = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+      expect((await c.execute({ cmd: "study.sample", name }, you)).ok).toBe(true)
+      const opened = await c.snapshot()
+      if (!opened.ok) throw new Error(opened.error.message)
+      expect(opened.snapshot.material).not.toBeNull()
+      expect(opened.snapshot.items.map((i) => i.kind).toSorted()).toEqual(["load", "support"])
+      expect(opened.snapshot.problems).toEqual([])
+      expect((await c.execute({ cmd: "study.run" }, you)).ok).toBe(true)
+      const ran = await c.snapshot()
+      c.close()
+      if (!ran.ok) throw new Error(ran.error.message)
+      expect(ran.snapshot.results?.summary.verdict.outcome).toBe("holds")
+    }
   })
 })

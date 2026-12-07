@@ -1,0 +1,492 @@
+{
+  "format": "loadpath.study",
+  "version": 3,
+  "name": "Robot arm link",
+  "geometry": {
+    "kind": "step",
+    "path": "robot-arm-link.step",
+    "sha256": "58de3de4233a6ceaf4c03d73241d3f2db487a73535ebce2475a65ce9a7e16f80"
+  },
+  "selections": [],
+  "material": {
+    "cmd": "material.assign",
+    "material": "al-6061-t6"
+  },
+  "items": [
+    {
+      "id": "support-1",
+      "kind": "support",
+      "command": {
+        "cmd": "support.add",
+        "kind": "fixed",
+        "target": {
+          "query": {
+            "kind": "hole",
+            "diameter": "5.5 mm",
+            "near": [
+              0,
+              0,
+              0
+            ],
+            "count": 8
+          }
+        },
+        "name": "Root joint bolts"
+      },
+      "target": {
+        "selector": {
+          "query": {
+            "kind": "hole",
+            "diameter": "5.5 mm",
+            "near": [
+              0,
+              0,
+              0
+            ],
+            "count": 8
+          }
+        },
+        "status": "ok",
+        "members": [
+          {
+            "label": "hole1",
+            "faces": [
+              {
+                "id": "f107",
+                "fingerprint": "cylinder|293.7|-18.0,-7.5,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    -18.015651,
+                    -7.462327,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole2",
+            "faces": [
+              {
+                "id": "f110",
+                "fingerprint": "cylinder|293.7|-18.0,7.5,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    -18.015651,
+                    7.462327,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole3",
+            "faces": [
+              {
+                "id": "f106",
+                "fingerprint": "cylinder|293.7|-7.5,-18.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    -7.462327,
+                    -18.015651,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole4",
+            "faces": [
+              {
+                "id": "f111",
+                "fingerprint": "cylinder|293.7|-7.5,18.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    -7.462327,
+                    18.015651,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole6",
+            "faces": [
+              {
+                "id": "f108",
+                "fingerprint": "cylinder|293.7|7.5,-18.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    7.462327,
+                    -18.015651,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole7",
+            "faces": [
+              {
+                "id": "f114",
+                "fingerprint": "cylinder|293.7|7.5,18.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    7.462327,
+                    18.015651,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole8",
+            "faces": [
+              {
+                "id": "f109",
+                "fingerprint": "cylinder|293.7|18.0,-7.5,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    18.015651,
+                    -7.462327,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole9",
+            "faces": [
+              {
+                "id": "f113",
+                "fingerprint": "cylinder|293.7|18.0,7.5,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    18.015651,
+                    7.462327,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "suppressed": false,
+      "createdBy": {
+        "kind": "human",
+        "name": "Loadpath"
+      }
+    },
+    {
+      "id": "load-1",
+      "kind": "load",
+      "command": {
+        "cmd": "load.add",
+        "kind": "remote",
+        "target": {
+          "query": {
+            "kind": "hole",
+            "diameter": "5.5 mm",
+            "near": [
+              200,
+              0,
+              0
+            ],
+            "count": 6
+          }
+        },
+        "value": "100 N",
+        "direction": "-Y",
+        "point": [
+          800,
+          0,
+          0
+        ],
+        "name": "Payload"
+      },
+      "target": {
+        "selector": {
+          "query": {
+            "kind": "hole",
+            "diameter": "5.5 mm",
+            "near": [
+              200,
+              0,
+              0
+            ],
+            "count": 6
+          }
+        },
+        "status": "ok",
+        "members": [
+          {
+            "label": "hole10",
+            "faces": [
+              {
+                "id": "f100",
+                "fingerprint": "cylinder|293.7|187.9,-7.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    187.875644,
+                    -7,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole11",
+            "faces": [
+              {
+                "id": "f102",
+                "fingerprint": "cylinder|293.7|187.9,7.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    187.875644,
+                    7,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole15",
+            "faces": [
+              {
+                "id": "f101",
+                "fingerprint": "cylinder|293.7|212.1,-7.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    212.124356,
+                    -7,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole16",
+            "faces": [
+              {
+                "id": "f105",
+                "fingerprint": "cylinder|293.7|212.1,7.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    212.124356,
+                    7,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole12",
+            "faces": [
+              {
+                "id": "f99",
+                "fingerprint": "cylinder|293.7|200.0,-14.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    200,
+                    -14,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          },
+          {
+            "label": "hole14",
+            "faces": [
+              {
+                "id": "f104",
+                "fingerprint": "cylinder|293.7|200.0,14.0,0.0|0.00|0.00|1.00|2.75",
+                "signature": {
+                  "kind": "cylinder",
+                  "area": 293.738913,
+                  "centroid": [
+                    200,
+                    14,
+                    0
+                  ],
+                  "radius": 2.75
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "suppressed": false,
+      "createdBy": {
+        "kind": "human",
+        "name": "Loadpath"
+      }
+    }
+  ],
+  "mesh": {
+    "size": "auto"
+  },
+  "analysis": {
+    "type": "static",
+    "criteria": {
+      "targetSafetyFactor": 2,
+      "maxDisplacement": null
+    }
+  },
+  "counters": {
+    "support": 1,
+    "load": 1,
+    "refine": 0
+  },
+  "history": [
+    {
+      "id": "h-1",
+      "cmd": {
+        "cmd": "geometry.import",
+        "path": "robot-arm-link.step"
+      },
+      "author": {
+        "kind": "human",
+        "name": "Loadpath"
+      },
+      "at": "2026-12-07T20:38:09.106Z",
+      "sentence": "Imported geometry robot-arm-link.step"
+    },
+    {
+      "id": "h-2",
+      "cmd": {
+        "cmd": "material.assign",
+        "material": "al-6061-t6"
+      },
+      "author": {
+        "kind": "human",
+        "name": "Loadpath"
+      },
+      "at": "2026-12-07T20:38:09.111Z",
+      "sentence": "Set material Aluminium 6061-T6"
+    },
+    {
+      "id": "h-3",
+      "cmd": {
+        "cmd": "support.add",
+        "kind": "fixed",
+        "target": {
+          "query": {
+            "kind": "hole",
+            "diameter": "5.5 mm",
+            "near": [
+              0,
+              0,
+              0
+            ],
+            "count": 8
+          }
+        },
+        "name": "Root joint bolts"
+      },
+      "author": {
+        "kind": "human",
+        "name": "Loadpath"
+      },
+      "at": "2026-12-07T20:38:09.112Z",
+      "sentence": "Added Root joint bolts: fixed support on holes ⌀5.5 mm near (0, 0, 0) first 8 (hole1, hole2, hole3, hole4, ...)"
+    },
+    {
+      "id": "h-4",
+      "cmd": {
+        "cmd": "load.add",
+        "kind": "remote",
+        "target": {
+          "query": {
+            "kind": "hole",
+            "diameter": "5.5 mm",
+            "near": [
+              200,
+              0,
+              0
+            ],
+            "count": 6
+          }
+        },
+        "value": "100 N",
+        "direction": "-Y",
+        "point": [
+          800,
+          0,
+          0
+        ],
+        "name": "Payload"
+      },
+      "author": {
+        "kind": "human",
+        "name": "Loadpath"
+      },
+      "at": "2026-12-07T20:38:09.113Z",
+      "sentence": "Added Payload: remote force 100 N on holes ⌀5.5 mm near (200, 0, 0) first 6 (hole10, hole11, hole15, hole16, ...), −Y, at (800, 0, 0) mm"
+    },
+    {
+      "id": "h-5",
+      "cmd": {
+        "cmd": "study.set",
+        "name": "Robot arm link",
+        "targetSafetyFactor": 2
+      },
+      "author": {
+        "kind": "human",
+        "name": "Loadpath"
+      },
+      "at": "2026-12-07T20:38:09.113Z",
+      "sentence": "Set name \"Robot arm link\"; set target safety factor 2"
+    }
+  ]
+}

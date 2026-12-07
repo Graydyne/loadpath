@@ -87,6 +87,10 @@ function Spot({
 }) {
   const [open, setOpen] = useState(defaultOpen)
   const focusAt = useUi((u) => u.focusAt)
+  const isolated = useUi((u) => u.isolate)
+  const toggle = useUi((u) => u.toggle)
+  const plot = useUi((u) => u.plot)
+  const showPlot = useUi((u) => u.showPlot)
   return (
     <li className="py-1">
       <div className="flex items-start gap-2">
@@ -95,7 +99,7 @@ function Spot({
           className="mt-1.5 size-2 shrink-0 rotate-45 rounded-[1px] border border-warn bg-[repeating-linear-gradient(45deg,var(--vp-above)_0_1.5px,transparent_1.5px_3px)]"
         />
         <p className="min-w-0 flex-1 text-xs">
-          {s.place}, <span className="tnum">{s.growth}</span> on refinement
+          {s.place}, <span className="tnum">{s.evidence}</span>
         </p>
         <Button
           variant="ghost"
@@ -127,6 +131,18 @@ function Spot({
           <div className="flex gap-3">
             <Button variant="ghost" className={TEXT_ACTION} onClick={() => focusAt(s.at)}>
               Show spot
+            </Button>
+            <Button
+              variant="ghost"
+              aria-pressed={isolated}
+              className={TEXT_ACTION}
+              onClick={() => {
+                // Isolating needs a plot that hatches the corners; displacement does not.
+                if (!isolated && (plot === null || plot === "displacement")) showPlot("vonMises")
+                toggle("isolate")
+              }}
+            >
+              {isolated ? "Show all" : "Isolate"}
             </Button>
             {canFillet ? (
               <Tip

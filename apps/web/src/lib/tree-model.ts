@@ -4,7 +4,7 @@ import { formatNumber, plural } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol"
 import type { IconName } from "../components/icon"
 import { LOAD_KIND_UI, SUPPORT_KIND_UI } from "./item-kinds"
-import type { Plot } from "./plot"
+import type { ResultField as Plot } from "@loadpath/contracts"
 import { problemsAt } from "./problems"
 import {
   directionText,
@@ -84,7 +84,7 @@ export interface TreeRunState {
 }
 
 const FACES = { one: "face", other: "faces" }
-const PLOTS: readonly Plot[] = ["vonMises", "displacement", "safetyFactor"]
+const PLOTS: readonly Plot[] = ["vonMises", "displacement", "safetyFactor", "error"]
 const PARENT = { support: "fixtures", load: "loads", refine: "mesh" } as const
 
 function itemSummary(v: ItemView): string {
@@ -243,7 +243,9 @@ export type TreeAction =
   | { readonly type: "addLoad"; readonly kind: LoadKind }
   | { readonly type: "meshControl" }
   | { readonly type: "showMesh" }
+  | { readonly type: "createMesh" }
   | { readonly type: "hidePlot" }
+  | { readonly type: "copyStudy" }
 
 /** The keyboard's verbs on a row (Enter, F2, Delete, arrows), by kind. */
 export interface Abilities {
@@ -284,15 +286,20 @@ export interface TreeMenuItem {
 }
 
 /**
- * A row's ⋯ and right-click menu, by kind. `hasResults` enables Show mesh; `plot` is the plot on
- * screen, so a result row offers Show or Hide, never both.
+ * A row's ⋯ and right-click menu, by kind. A run's results or a mesh made on its own (`hasMesh`)
+ * enable Show mesh; `plot` is the plot on screen, so a result row offers Show or Hide, never both.
  */
 export function menuOf(
   n: TreeNode,
-  { hasResults, plot }: { readonly hasResults: boolean; readonly plot: Plot | null },
+  {
+    hasResults,
+    hasMesh,
+    plot,
+  }: { readonly hasResults: boolean; readonly hasMesh: boolean; readonly plot: Plot | null },
 ): readonly TreeMenuItem[] {
   switch (n.kind) {
     case "study":
+      return [{ label: "Copy study…", icon: "copy", action: { type: "copyStudy" } }]
     case "namedSet":
       return []
     case "part":
@@ -344,11 +351,12 @@ export function menuOf(
           return [
             { label: "Mesh settings…", icon: "mesh", action: { type: "edit" } },
             { label: "Apply Mesh Control…", icon: "mesh-control", action: { type: "meshControl" } },
+            { label: "Create mesh", icon: "mesh-control", action: { type: "createMesh" } },
             {
               label: "Show mesh",
               icon: "grid-2x2",
               action: { type: "showMesh" },
-              disabled: !hasResults,
+              disabled: !hasResults && !hasMesh,
             },
           ]
         case "results":

@@ -81,7 +81,7 @@ One pattern runs through every finding: **a concept is computed in several place
 
 - **S-safety.**
   - Agent file paths are limited to the study folder plus folders the user allows. Today `resolvePath` accepts any absolute path, so an agent can overwrite any file through save or report.
-  - "Let AI agents connect" always uses a per-launch token, written to a file only the user can read. The server already supports a bearer token, but it's optional and off by default. Loopback-only and the Origin check stay.
+  - The desktop app's agent server (always on since the "Let AI agents connect" switch was removed) always uses a per-launch token, written to a file only the user can read. The server already supports a bearer token, but it's optional and off by default. Loopback-only and the Origin check stay.
 - **S-selection.** Every bridged MCP reply includes the user's current selection (faces and the tree item), so "fix this hole" works.
 - **S-expect.** `study_apply` and `study_run` take an optional `expect` (face count and area, total load, mass, a hand-calculated peak), and a mismatch fails the call. This goes with W2-apply.
 - **S-known-failures.** Benchmark cases known to fail are listed. An unlisted failure, or a listed case that starts passing, fails the run. This goes with W3-bench.
@@ -113,7 +113,7 @@ One pattern runs through every finding: **a concept is computed in several place
 
 ## From the Ansys Mechanical and free-tools studies (`docs/exemplars/ansys-mechanical.md`, `free-fea-tools.md`)
 
-- **A-error.** CalculiX already writes a stress error estimate to every `.frd`, and the results reader skips it. Read it and plot it. Feed it into the convergence check, with a note on how much node averaging lowers peaks.
+- **A-error.** CalculiX already writes a stress error estimate to every `.frd`, and the results reader skips it. (W1-error found it is a heuristic percentage, not an energy norm, and computes a Zienkiewicz–Zhu estimate instead; docs/RESULTS-METHOD.md.) Read it and plot it. Feed it into the convergence check, with a note on how much node averaging lowers peaks.
 - **A-mesh-retry.** When Gmsh fails, retry with another algorithm or size, and say which face failed and what fixed it. This partly exists in `mesh_step.py`; the remaining work is re-meshing only the failing surface, because bracket 0 spends 320 s on whole-part re-meshes.
 - **A-moments.** Reaction moments, plus a moment-balance check, alongside the force check.
 - **A-remote.** A rigid or deformable choice for remote loads, plus remote moment and remote displacement.

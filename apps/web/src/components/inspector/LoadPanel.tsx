@@ -3,15 +3,19 @@ import { useState } from "react"
 import { loadCommand, type DirectionJson, type LoadDraft } from "../../lib/load-command"
 import { LOAD_KIND_UI, LOAD_UI } from "../../lib/item-kinds"
 import { parseField } from "../../lib/quantity"
-import { tokensToSelector } from "../../lib/selection"
+import { directionVector, resolveReference } from "../../lib/direction"
+import { selectorToTokens, tokenFaces, tokensToSelector } from "../../lib/selection"
+import { PatchFields, usePanelTarget } from "./PatchFields"
 import { directionText, loadsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { exec } from "../../state/session-store"
-import type { Target } from "../../state/editor"
+import type { Reference, Target } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
+import { useDraft } from "../../state/use-draft"
 import { SelectionBox } from "@/components/common/SelectionBox"
 import { UnitInput } from "@/components/common/UnitInput"
 import { GroupRow } from "@/components/common/FieldRow"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { KindList, PropertiesPanel, Section, TextField } from "./PropertiesPanel"
@@ -19,8 +23,19 @@ import { KindList, PropertiesPanel, Section, TextField } from "./PropertiesPanel
 /** The direction buttons in reading order: a column per axis, + above −. */
 const AXIS_GRID: readonly AxisLabel[] = ["+X", "+Y", "+Z", "-X", "-Y", "-Z"]
 
-/** An axis the user picks, or a vector an agent set (kept as is unless changed). */
-type DirChoice = AxisLabel | "custom"
+/**
+ * An axis the user picks, a vector an agent set (kept as is unless changed), or a direction taken
+ * from the part: normal to a face, or along an edge or a hole's axis.
+ */
+type DirChoice = AxisLabel | "custom" | Reference["by"]
+
+const isRefChoice = (v: string | undefined): v is Reference["by"] => v === "normal" || v === "along"
+
+/** What the line under the direction buttons says while a reference is being picked. */
+const PICK_HINT: Record<Reference["by"], string> = {
+  normal: "Click a flat face on the part.",
+  along: "Click a hole, or a flat face next to the edge.",
+}
 
 const negate = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]]
 
@@ -39,10 +54,30 @@ export function LoadPanel({
   const initialValue = c?.value ?? LOAD_UI[initialKind].defaultValue
   const suction = c?.kind === "pressure" && initialValue.trim().startsWith("-")
   const [value, setValue] = useState(suction ? initialValue.trim().slice(1).trim() : initialValue)
-  const initialDir = c !== undefined && "direction" in c ? c.direction : "-Z"
-  const custom: Vec3 | null = typeof initialDir === "string" ? null : initialDir
-  const [dir, setDir] = useState<DirChoice>(typeof initialDir === "string" ? initialDir : "custom")
-  const [reversed, setReversed] = useState(suction)
+  const initialDir: DirectionJson = c !== undefined && "direction" in c ? c.direction : "-Z"
+  const custom: Vec3 | null = Array.isArray(initialDir) ? (initialDir as Vec3) : null
+  const initialRef =
+    typeof initialDir === "object" && !Array.isArray(initialDir) && !("0" in initialDir)
+      ? "normal" in initialDir
+        ? { by: "normal" as const, sel: initialDir.normal, reverse: initialDir.reverse === true }
+        : "along" in initialDir
+          ? { by: "along" as const, sel: initialDir.along, reverse: initialDir.reverse === true }
+          : null
+      : null
+  const [dir, setDir] = useState<DirChoice>(
+    initialRef !== null ? initialRef.by : typeof initialDir === "string" ? initialDir : "custom",
+  )
+  const [reversed, setReversed] = useState(suction || initialRef?.reverse === true)
+  // The faces a direction from the part is taken from live on the editing mode, where a click on
+  // the part can choose them (PartMesh) and leaving the editor drops them.
+  const picked = useUi((s) => (s.mode.kind === "editing" ? (s.mode.reference ?? null) : null))
+  // Until a choice is made here, an edited load's own reference is the one shown.
+  const reference: Reference | null =
+    picked ??
+    (initialRef !== null && dir === initialRef.by
+      ? { by: initialRef.by, tokens: selectorToTokens(initialRef.sel, snap), picking: false }
+      : null)
+  const setReference = useUi((s) => s.setReference)
   const [point, setPoint] = useState<[string, string, string]>(
     c?.kind === "remote" ? (c.point.map(String) as [string, string, string]) : ["0", "0", "80"],
   )
@@ -53,40 +88,69 @@ export function LoadPanel({
 
   const ui = LOAD_UI[kind]
   const parsed = parseField(value, ui.quantity)
-  const target = tokensToSelector(pick)
+  const { target, reason: patchReason } = usePanelTarget(
+    snap,
+    kind === "force" || kind === "pressure",
+  )
   const needsFaces = kind !== "gravity"
   const pointVec: Vec3 = [Number(point[0]), Number(point[1]), Number(point[2])]
   const pointOk = kind !== "remote" || pointVec.every((x) => Number.isFinite(x))
+  const refSelector =
+    isRefChoice(dir) && reference !== null && reference.by === dir
+      ? tokensToSelector(reference.tokens)
+      : null
+  const turn = reversed ? { reverse: true } : {}
+  const direction: DirectionJson =
+    isRefChoice(dir) && refSelector !== null
+      ? dir === "normal"
+        ? { normal: refSelector, ...turn }
+        : { along: refSelector, ...turn }
+      : dir === "custom" && custom !== null
+        ? reversed
+          ? negate(custom)
+          : custom
+        : dir === "custom" || isRefChoice(dir)
+          ? "-Z"
+          : dir
+  const resolved =
+    isRefChoice(dir) && refSelector !== null ? resolveReference(direction, snap) : null
   const reason =
     needsFaces && !target
-      ? "Pick the faces the load acts on."
+      ? (patchReason ?? "Pick the faces the load acts on.")
       : !parsed.ok
         ? "Fix the value."
         : !pointOk
           ? "Enter the point in mm."
-          : null
-  const direction: DirectionJson =
-    dir === "custom" && custom !== null
-      ? reversed
-        ? negate(custom)
-        : custom
-      : dir === "custom"
-        ? "-Z"
-        : dir
+          : isRefChoice(dir) && refSelector === null
+            ? dir === "normal"
+              ? "Pick the face the load is normal to."
+              : "Pick the edge or hole the load is along."
+            : isRefChoice(dir) && resolved === null
+              ? dir === "normal"
+                ? "That face is not flat: pick a flat face."
+                : "That has no axis or straight edge: pick a hole or an edge."
+              : null
 
   const draft = (text: string): LoadDraft | null => {
-    if (kind === "gravity") return { kind, value: text, direction, name }
+    if (kind === "gravity")
+      return { kind, value: text, direction: directionVector(direction) ?? [0, 0, -1], name }
     if (!target) return null
     if (kind === "pressure") return { kind, value: reversed ? `-${text}` : text, target, name }
-    if (kind === "remote") return { kind, value: text, target, direction, point: pointVec, name }
+    if (kind === "remote") {
+      // A remote load spreads over whole faces: never a patch.
+      const faces = tokensToSelector(pick)
+      return faces === null
+        ? null
+        : { kind, value: text, target: faces, direction, point: pointVec, name }
+    }
     return { kind, value: text, target, direction, name }
   }
 
-  const ok = async () => {
-    if (reason || !parsed.ok) return null
-    const d = draft(parsed.text)
-    return d ? exec(loadCommand(item, d), { quiet: true }) : null
-  }
+  // What OK sends; the part shows it as a draft until then (useDraft).
+  const sent = reason || !parsed.ok ? null : draft(parsed.text)
+  const command = sent ? loadCommand(item, sent) : null
+  useDraft(command, tokenFaces(pick))
+  const ok = async () => (command ? exec(command, { quiet: true }) : null)
 
   return (
     <PropertiesPanel
@@ -123,6 +187,7 @@ export function LoadPanel({
           }
         />
       ) : null}
+      {kind === "force" || kind === "pressure" ? <PatchFields /> : null}
       <UnitInput
         label={ui.valueLabel}
         kind={ui.quantity}
@@ -160,30 +225,52 @@ export function LoadPanel({
               if (d) {
                 setDir(d)
                 setReversed(false)
+                setReference(null)
+              } else if (isRefChoice(v[0])) {
+                // Taken from the part: the next click on it chooses the face or edge.
+                setDir(v[0])
+                setReversed(false)
+                setReference({ by: v[0], tokens: [], picking: true })
               } else if (custom !== null && (v[0] === "custom" || v[0] === "custom-reversed")) {
                 setDir("custom")
                 setReversed(v[0] === "custom-reversed")
               }
             }}
-            className="grid w-full grid-cols-3 gap-1"
+            className="grid w-full grid-cols-6 gap-1"
           >
             {AXIS_GRID.map((d) => (
-              <ToggleGroupItem key={d} value={d} className="num">
+              <ToggleGroupItem key={d} value={d} className="num col-span-2">
                 {d.replace("-", "−")}
               </ToggleGroupItem>
             ))}
             {custom !== null ? (
               <>
-                <ToggleGroupItem value="custom" className="num col-span-3">
+                <ToggleGroupItem value="custom" className="num col-span-6">
                   {directionText(custom)}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="custom-reversed" className="num col-span-3">
+                <ToggleGroupItem value="custom-reversed" className="num col-span-6">
                   {directionText(negate(custom))}
                 </ToggleGroupItem>
               </>
             ) : null}
+            <ToggleGroupItem value="normal" className="col-span-3">
+              Normal
+            </ToggleGroupItem>
+            <ToggleGroupItem value="along" className="col-span-3">
+              Along
+            </ToggleGroupItem>
           </ToggleGroup>
         )}
+        {kind !== "pressure" && isRefChoice(dir) ? (
+          <ReferenceRow
+            by={dir}
+            picking={reference?.picking === true}
+            words={resolved?.words ?? null}
+            reversed={reversed}
+            onPick={() => setReference({ by: dir, tokens: reference?.tokens ?? [], picking: true })}
+            onReverse={() => setReversed((r) => !r)}
+          />
+        ) : null}
       </Section>
       {kind === "remote" ? (
         // One row like every other field: the label, then x, y and z.
@@ -217,5 +304,44 @@ export function LoadPanel({
         placeholder={item?.label ?? snap.nextLabels.load[kind]}
       />
     </PropertiesPanel>
+  )
+}
+
+/**
+ * A direction taken from the part, in words ("normal to the top of the base, into the part"),
+ * with Pick (choose another face or edge by clicking it) and Reverse.
+ */
+function ReferenceRow(p: {
+  by: Reference["by"]
+  picking: boolean
+  words: string | null
+  reversed: boolean
+  onPick: () => void
+  onReverse: () => void
+}) {
+  const said = p.picking
+    ? PICK_HINT[p.by]
+    : p.words !== null
+      ? `${p.words.charAt(0).toUpperCase()}${p.words.slice(1)}.`
+      : // Nothing picked yet, or a pick that gives no direction (the footer says why).
+        PICK_HINT[p.by]
+  return (
+    <div className="mt-2 flex items-center gap-1.5">
+      <p className="min-w-0 flex-1 text-xs text-pretty" aria-live="polite">
+        {said}
+      </p>
+      <Button variant="outline" size="sm" onClick={p.onPick} aria-pressed={p.picking}>
+        Pick
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={p.onReverse}
+        aria-pressed={p.reversed}
+        disabled={p.words === null}
+      >
+        Reverse
+      </Button>
+    </div>
   )
 }

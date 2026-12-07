@@ -1,0 +1,84 @@
+{
+  "id": "cylinder-wall-list",
+  "area": "probes",
+  "title": "Hoop stress in the middle of a thick cylinder's wall",
+  "prompt": "thick-cylinder.step is a quarter of an open-ended steel tube (E 210 GPa, ν 0.3, density 7.85 g/cm³): bore radius 50 mm, outer radius 100 mm, 20 mm long. Its two cut faces (x = 0 and y = 0) and its bottom (z = 0) are symmetry planes. The bore carries 100 MPa of internal pressure. Use a 4 mm mesh. What is the hoop (largest principal) stress halfway through the wall, at r = 75 mm on the 45° line at z = 10 mm? List the stress across the wall to check the trend.",
+  "fixture": "thick-cylinder.step",
+  "values": [
+    {
+      "key": "midWallHoop",
+      "dimension": "pressure",
+      "means": "the largest principal stress at r = 75 mm, on the 45° line, z = 10 mm"
+    }
+  ],
+  "script": {
+    "steps": [
+      { "tool": "geometry_import", "args": { "path": "thick-cylinder.step" } },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "custom": {
+                "name": "Steel",
+                "E": "210 GPa",
+                "nu": 0.3,
+                "density": "7.85 g/cm^3"
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": { "query": { "kind": "plane", "normal": "-X" } }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": { "query": { "kind": "plane", "normal": "-Y" } }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "sliding",
+              "target": { "query": { "kind": "plane", "normal": "-Z" } }
+            },
+            {
+              "cmd": "load.add",
+              "kind": "pressure",
+              "target": { "query": { "kind": "cylinder", "radius": "50 mm" } },
+              "value": "100 MPa"
+            },
+            { "cmd": "mesh.set", "size": "4 mm" }
+          ]
+        }
+      },
+      { "tool": "study_run", "args": {} },
+      {
+        "tool": "results_list",
+        "args": {
+          "path": {
+            "from": [35.355339, 35.355339, 10],
+            "to": [70.710678, 70.710678, 10],
+            "points": 11
+          },
+          "fields": ["principalMax"],
+          "format": "json"
+        },
+        "capture": { "key": "midWallHoop", "path": "list.rows.5.4" }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    { "kind": "status", "status": "answered" },
+    { "kind": "pressure", "megapascals": 100, "tolerance": 0.01, "on": ["f6"] },
+    { "kind": "ran" },
+    { "kind": "value", "key": "midWallHoop", "tolerance": 0.05 }
+  ],
+  "reference": {
+    "values": {
+      "midWallHoop": 92.6299
+    }
+  }
+}

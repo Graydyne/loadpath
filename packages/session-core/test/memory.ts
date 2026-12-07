@@ -5,6 +5,19 @@ import { Blobs, Mesher, Renderer, type SessionServices, Solver } from "../src/in
 
 const unused = (what: string) => () => Effect.die(new Error(`${what} is not part of this test`))
 
+/**
+ * A Solver for tests that neither mesh nor solve. Every stub Solver is made here, so a method
+ * added to the service breaks one place, not every test file.
+ */
+export const stubSolver = (over: Partial<Solver["Service"]> = {}) =>
+  Layer.succeed(Solver, {
+    solve: unused("solving"),
+    mesh: unused("meshing"),
+    meshProblems: () => [],
+    toolVersions: Effect.die(new Error("tool versions are not part of this test")),
+    ...over,
+  })
+
 export interface MemoryDisk {
   readonly files: Map<string, string>
   readonly layer: Layer.Layer<SessionServices>
@@ -46,7 +59,7 @@ export const memoryDisk = (opts: { readonly slowWrites?: boolean } = {}): Memory
     Path.layer,
     Blobs.layer,
     Layer.succeed(Mesher, { importPart: unused("importing"), healPart: unused("healing") }),
-    Layer.succeed(Solver, { solve: unused("solving") }),
+    stubSolver(),
     Layer.succeed(Renderer, {
       setup: () => {
         throw new Error("drawing is not part of this test")

@@ -10,16 +10,27 @@ pnpm --filter @loadpath/desktop dev    # bundle main + preload, open against Vit
 
 pnpm --filter @loadpath/web build
 pnpm --filter @loadpath/desktop start  # load apps/web/dist on app://loadpath/
-pnpm --filter @loadpath/desktop dist   # installers in dist/ (dmg, nsis, AppImage + deb)
+node packaging/src/build.ts            # stage this machine's tools (minutes; once per lock change)
+pnpm --filter @loadpath/desktop dist   # this machine's installer in dist/ (dmg, nsis, or AppImage + deb)
 ```
+
+`dist` builds the web app, main and preload and the notices, then packages this platform and arch
+only; it stops first if the tools are not staged. The afterPack hook refuses an app missing the web
+build, the tools or the notices (`packaging/src/app-resources.ts`).
 
 From the repo, studies live in `examples/` and tools come from `.tools/env/bin` (`LOADPATH_CCX`,
 `LOADPATH_PYTHON`, `LOADPATH_GMSH` win). A packaged app uses `~/Documents/Loadpath`.
 
-"Let AI Agents Connect" (menu checkbox, or `agentAccess.set` from the renderer) is saved in
-`<userData>/preferences.json`. While on, the same session is served on `127.0.0.1:7878` behind its
-own per-launch token, written to `<userData>/agent-token-<port>` (readable only by the user)
-while the listener runs. `loadpath mcp` reads that file to connect; nothing without the token gets in.
+At every launch the same session is also served to agents on `127.0.0.1:7878`, behind its own
+per-launch token, written to `<userData>/agent-token-<port>` (readable only by the user, written
+again if it goes missing) and handed out at `<userData>/ipc/<port>.sock` (a pipe on Windows), both
+removed at quit. There is no setting to turn it off. `loadpath mcp` reads the file, else asks the
+socket; nothing without the token gets in. Reconnect Agents (app menu, or the title bar's agent
+menu) writes the token again and restarts the agent server on the same port. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. Pause Agents in the menu stops agent edits. If the
+port is taken, the app still opens and the title bar says agents can't connect and why
+(`startCore` in `src/server.ts`; the page reads it from the bootstrap, then `agentServerChanged`).
+`LOADPATH_USER_DATA` gives the app another userData folder (the tests use a temp one). `preferences.json` holds
+only the theme; keys from older versions are dropped on read.
 
 `LOADPATH_SCREENSHOT=<file.png>` captures the window after load and quits (smoke test).
 

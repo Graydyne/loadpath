@@ -1,14 +1,16 @@
 import { existsSync, readdirSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
-import type { StaticSummary } from "@loadpath/contracts"
+import type { ListField, ResultsListed, StaticSummary } from "@loadpath/contracts"
+import { Result } from "effect"
+import { evaluateReference } from "./formulas.ts"
 import { type PointProbe, type Session, createSession, resolveTools } from "@loadpath/server"
 import { staticSummaryOf } from "./study-answer.ts"
-import type { Check, Field, QuantityKind, SupportedCase, Vec3 } from "./cases.ts"
+import type { Along, Check, Field, QuantityKind, SupportedCase, Vec3 } from "./cases.ts"
 
 /*
  * Runs one case at one mesh size through the product: a fresh session, the case's command script,
- * mesh.set, study.run, then results.summary and results.probe. Nothing here touches the mesher or
+ * mesh.set, study.run, then results.summary, results.probe and results.list. Nothing here touches the mesher or
  * solver adapters directly, so the benchmark checks what a user (or agent) gets.
  */
 
@@ -41,6 +43,8 @@ export interface MeshRun {
   readonly equilibrium: { readonly status: CheckStatus; readonly value: number | null }
   readonly mesh: { readonly nodes: number; readonly elements: number; readonly size: number } | null
   readonly checks: readonly CheckResult[]
+  /** The error estimate at the case's errorProbe point; null without one or when the probe failed. */
+  readonly errorProbe: number | null
   readonly seconds: number
 }
 
@@ -73,6 +77,81 @@ export const readField = (probe: PointProbe, field: Field): number => {
 export const relativeError = (computed: number, reference: number): number =>
   (computed - reference) / Math.abs(reference)
 
+/** The list columns a field reads: one stress, or the three displacement components. */
+const listFields = (field: Field): [ListField, ...ListField[]] =>
+  typeof field === "string" ? [field] : ["displacementX", "displacementY", "displacementZ"]
+
+/** Distance of `p` from the line through the origin along `axis`. */
+const radiusOf = (p: Vec3, axis: Vec3): number => {
+  const a = unit(axis)
+  const along = dot(p, a)
+  return Math.hypot(p[0] - along * a[0], p[1] - along * a[1], p[2] - along * a[2])
+}
+
+/**
+ * A check along a path: one results.list from `at` to `along.to`, each point against the formula
+ * with its own radius. The result is the worst point's, so the check holds across the section.
+ */
+const evaluateAlong = async (
+  session: Session,
+  check: Check,
+  along: Along,
+  base: Omit<CheckResult, "computed" | "error" | "pass" | "note">,
+): Promise<CheckResult> => {
+  const result = await session.execute(
+    {
+      cmd: "results.list",
+      path: { from: check.at, to: along.to, points: along.points },
+      fields: listFields(check.field),
+    },
+    BENCH_AUTHOR,
+  )
+  const missing = (note: string): CheckResult => ({
+    ...base,
+    computed: null,
+    error: null,
+    pass: false,
+    note,
+  })
+  if (!result.ok) return missing(`${result.error.code}: ${result.error.message}`)
+  const listed = result.value as ResultsListed
+  if (listed.format !== "json") return missing("results.list answered CSV, not rows")
+  let worst: { computed: number; reference: number; error: number; r: number } | null = null
+  let untrusted = 0
+  for (const row of listed.rows) {
+    const at: Vec3 = [Number(row[1]), Number(row[2]), Number(row[3])]
+    const values = row.slice(4, -1).map(Number)
+    if (row.at(-1) !== true) untrusted++
+    const computed =
+      typeof check.field === "string"
+        ? (values[0] ?? NaN)
+        : dot(unit(check.field.displacement), [values[0] ?? 0, values[1] ?? 0, values[2] ?? 0])
+    const r = radiusOf(at, along.radius.axis)
+    const reference = evaluateReference({
+      formula: check.reference.formula,
+      args: { ...check.reference.args, [along.radius.arg]: r },
+    })
+    if (Result.isFailure(reference)) return missing(reference.failure)
+    const error = relativeError(computed, reference.success.value)
+    if (worst === null || !(Math.abs(error) <= Math.abs(worst.error)))
+      worst = { computed, reference: reference.success.value, error, r }
+  }
+  if (worst === null) return missing("results.list returned no rows")
+  const notes = [
+    `worst of ${listed.count} points along the path, at ${along.radius.arg} = ${worst.r.toFixed(2)} mm`,
+    ...listed.notes,
+    ...(untrusted === 0 ? [] : [`${untrusted} points inside an excluded singular region`]),
+  ]
+  return {
+    ...base,
+    reference: worst.reference,
+    computed: worst.computed,
+    error: worst.error,
+    pass: untrusted === 0 && Math.abs(worst.error) <= check.tolerance,
+    note: notes.join("; "),
+  }
+}
+
 const evaluateCheck = async (session: Session, check: Check): Promise<CheckResult> => {
   const base = {
     id: check.id,
@@ -81,6 +160,7 @@ const evaluateCheck = async (session: Session, check: Check): Promise<CheckResul
     reference: check.reference.value,
     tolerance: check.tolerance,
   }
+  if (check.along !== undefined) return evaluateAlong(session, check, check.along, base)
   const result = await session.execute({ cmd: "results.probe", at: check.at }, BENCH_AUTHOR)
   if (!result.ok) {
     return {
@@ -107,6 +187,18 @@ const evaluateCheck = async (session: Session, check: Check): Promise<CheckResul
     pass: probe.trusted && Math.abs(error) <= check.tolerance,
     note: notes.length === 0 ? null : notes.join("; "),
   }
+}
+
+/** The error estimate at the case's probe point, or the summary's whole-part peak. */
+const readErrorProbe = async (
+  session: Session,
+  probe: SupportedCase["errorProbe"],
+  summary: StaticSummary,
+): Promise<number | null> => {
+  if (probe === null) return null
+  if (probe.at === "peak") return summary.peaks.error?.value ?? null
+  const result = await session.execute({ cmd: "results.probe", at: probe.at }, BENCH_AUTHOR)
+  return result.ok ? (result.value as PointProbe).error : null
 }
 
 export const meshSlug = (size: string): string => size.replace(/\s*mm$/, "mm").replace(".", "p")
@@ -136,6 +228,7 @@ export const runCase = async <A = undefined>(
       equilibrium: { status: "missing", value: null },
       mesh: null,
       checks: [],
+      errorProbe: null,
       seconds: seconds(),
     },
     extra: undefined,
@@ -159,6 +252,7 @@ export const runCase = async <A = undefined>(
   const equilibrium = summary.quality.checks.find((c) => c.id === "equilibrium")
   const checks: CheckResult[] = []
   for (const check of bench.checks) checks.push(await evaluateCheck(session, check))
+  const errorProbe = await readErrorProbe(session, bench.errorProbe, summary)
   const extra = after === undefined ? undefined : await after({ session, scratchDir, summary })
   return {
     run: {
@@ -172,6 +266,7 @@ export const runCase = async <A = undefined>(
       },
       mesh: summary.mesh,
       checks,
+      errorProbe,
       seconds: seconds(),
     },
     extra,

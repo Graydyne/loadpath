@@ -5,7 +5,12 @@ import type {
   UserSelection,
   ViewerReport,
 } from "@loadpath/contracts"
-import { DEFAULT_SWEEP_LIMIT, type Session, makeSession } from "@loadpath/session-core"
+import {
+  DEFAULT_SWEEP_LIMIT,
+  NOTHING_PRIVATE,
+  type Session,
+  makeSession,
+} from "@loadpath/session-core"
 import { Effect, Schema } from "effect"
 import { type BlobDType, BlobMetaSchema, decodeBlob } from "../../protocol/blobs"
 import type { ExecResult } from "../../protocol/rpc"
@@ -17,7 +22,7 @@ import type {
   SelectingClient,
   SnapshotResult,
 } from "../session-client"
-import { demoLayer } from "./demo-layers"
+import { DEMO_SAMPLES, demoLayer } from "./demo-layers"
 
 /**
  * The in-browser demo (`?mock=1`, the agent demo, the gallery): the real session core
@@ -52,7 +57,10 @@ export const DEMO_CONFIG = {
   scratchDir: `${DEMO_FOLDER}/.scratch`,
   sweepLimit: DEFAULT_SWEEP_LIMIT,
   allowedRoots: [],
+  samplesDir: DEMO_SAMPLES,
   recovery: null,
+  // The browser holds no user files: a draft issue has nothing private to remove.
+  privacy: () => NOTHING_PRIVATE,
 } as const
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))

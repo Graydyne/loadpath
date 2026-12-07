@@ -3,6 +3,7 @@
 import { useUi } from "@/state/ui-store"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { Icon } from "@/components/icon"
+import { Spinner } from "@/components/ui/spinner"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const theme = useUi((s) => s.theme)
@@ -16,7 +17,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         info: <Icon name="info" size="md" />,
         warning: <Icon name="triangle-alert" size="md" />,
         error: <Icon name="octagon-x" size="md" />,
-        loading: <Icon name="loader-circle" size="md" className="animate-spin" />,
+        loading: <Spinner />,
       }}
       style={
         {

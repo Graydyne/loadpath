@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { delimiter, isAbsolute, join } from "node:path"
 import type { Os, Privacy, ToolPaths } from "@loadpath/tools"
 import { Result } from "effect"
+import type { TokenLookup } from "./agent-port.ts"
 import { CLIENTS, CLIENT_INFO, type Launch, type Machine, installedLaunch } from "./mcp-clients.ts"
 
 /*
@@ -52,6 +53,10 @@ export interface DoctorEnv {
   readonly isAlive: (pid: number) => boolean
   /** Whether the server on `port` answers GET /health with this token. */
   readonly reachable: (port: number, token: string) => Promise<boolean>
+  /** The port agents connect to by default (7878, the desktop app's). */
+  readonly agentPort: number
+  /** The token for 127.0.0.1:`port` as `loadpath mcp` finds it, or what is wrong. */
+  readonly lookUpToken: (port: number) => Promise<TokenLookup>
 }
 
 const pass = (id: string, message: string): Check => ({ id, status: "pass", message })
@@ -120,8 +125,8 @@ const ccx = async (env: DoctorEnv): Promise<Check> => {
       ? pass("ccx", `${path}, with the PaStiX solver.`)
       : warn(
           "ccx",
-          `${path} has no PaStiX solver, so large studies solve slowly.`,
-          "Build the PaStiX ccx: scripts/setup-tools.sh --with-pastix.",
+          `${path} has SPOOLES but not PaStiX, the faster direct solver. Installers leave PaStiX out until its licence with CalculiX is clarified.`,
+          "PaStiX is available when you build from source: scripts/setup-tools.sh --with-pastix (macOS and Linux), then set LOADPATH_CCX=.tools/ccx-pastix/bin/ccx.",
         )
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -292,7 +297,7 @@ const server = async (files: readonly TokenFile[], env: DoctorEnv): Promise<Chec
     return warn(
       "server",
       "No Loadpath server is running.",
-      "Open the desktop app with agent access on, or run `loadpath serve`.",
+      "Open the desktop app, or run `loadpath serve`.",
     )
   const answering: TokenFile[] = []
   for (const file of live) if (await env.reachable(file.port, file.token)) answering.push(file)
@@ -306,9 +311,32 @@ const server = async (files: readonly TokenFile[], env: DoctorEnv): Promise<Chec
       )
 }
 
+/**
+ * The agent port as `loadpath mcp` sees it: something listening there whose token cannot be found
+ * fails; a token found only through the socket warns that the file is gone. Nothing when the
+ * file has it or nothing listens (the server check speaks then).
+ */
+const agentPort = (port: number, lookup: TokenLookup): Check[] => {
+  const id = `agent-port:${port}`
+  if (Result.isFailure(lookup)) {
+    const { _tag, message, fix } = lookup.failure
+    return _tag === "AgentTokenMissing" ? [fail(id, message, fix)] : []
+  }
+  if (lookup.success.via === "file") return []
+  return [
+    warn(
+      id,
+      `The agent server on 127.0.0.1:${port} has no token file; agents get its token from ${lookup.success.from}.`,
+      "In Loadpath, choose Reconnect Agents (in the app menu, or the agent menu in the title bar); it writes the token file again.",
+    ),
+  ]
+}
+
 /** Every check, in the order a person would fix them. */
 export const runDoctor = async (env: DoctorEnv): Promise<readonly Check[]> => {
   const files = await tokenFiles(env.tokenDirs, env.os)
+  const port = agentPort(env.agentPort, await env.lookUpToken(env.agentPort))
+  const live = files.some((f) => f.pid > 0 && env.isAlive(f.pid))
   return [
     node(env.nodeVersion),
     await ccx(env),
@@ -316,8 +344,10 @@ export const runDoctor = async (env: DoctorEnv): Promise<readonly Check[]> => {
     await python(env),
     await studyFolder(env.workDir),
     ...files.map((f) => tokenCheck(f, env.isAlive)),
+    ...port,
     ...mcpClients(env.machine),
-    await server(files, env),
+    // A server listening without a token file is not "no server": the agent-port check says so.
+    ...(live || port.length === 0 ? [await server(files, env)] : []),
   ]
 }
 

@@ -1,14 +1,16 @@
 import { useState } from "react"
-import type { SupportKind } from "@loadpath/contracts"
+import type { CommandJson, SupportKind } from "@loadpath/contracts"
 import { faceFits } from "@loadpath/study"
-import { tokenFaces, tokensToSelector } from "../../lib/selection"
+import { tokenFaces } from "../../lib/selection"
 import { SUPPORT_KIND_UI, SUPPORT_UI } from "../../lib/item-kinds"
 import { faceInfoMap, supportsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { exec } from "../../state/session-store"
 import type { Target } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
+import { useDraft } from "../../state/use-draft"
 import { SelectionBox } from "@/components/common/SelectionBox"
+import { PatchFields, usePanelTarget } from "./PatchFields"
 import { KindList, PropertiesPanel, TextField } from "./PropertiesPanel"
 
 /** What the faces must be, for a pick that fails the study's fit rule (study `faceFits`). */
@@ -31,7 +33,7 @@ export function FixturePanel({
   const pick = useUi((s) => s.pick)
   const setPick = useUi((s) => s.setPick)
   const close = useUi((s) => s.closeEditor)
-  const target = tokensToSelector(pick)
+  const { target, reason: patchReason } = usePanelTarget(snap, kind !== "pinned")
   const faces = faceInfoMap(snap)
   const misfit =
     kind !== "fixed" &&
@@ -42,19 +44,19 @@ export function FixturePanel({
       ? MISFIT[kind]
       : null
 
-  const ok = async () => {
-    if (!target) return null
-    return item
-      ? exec(
-          {
-            cmd: "item.update",
-            id: item.id,
-            patch: { kind, target, ...(name && name !== item.name ? { name } : {}) },
-          },
-          { quiet: true },
-        )
-      : exec({ cmd: "support.add", kind, target, ...(name ? { name } : {}) }, { quiet: true })
-  }
+  // What OK sends; the part shows it as a draft until then (useDraft).
+  const command: CommandJson | null = !target
+    ? null
+    : item
+      ? {
+          cmd: "item.update",
+          id: item.id,
+          patch: { kind, target, ...(name && name !== item.name ? { name } : {}) },
+        }
+      : { cmd: "support.add", kind, target, ...(name ? { name } : {}) }
+  useDraft(command, tokenFaces(pick))
+
+  const ok = async () => (command ? exec(command, { quiet: true }) : null)
 
   return (
     <PropertiesPanel
@@ -63,7 +65,7 @@ export function FixturePanel({
       title={item ? `Edit ${item.label}` : SUPPORT_UI[kind].title}
       about={SUPPORT_UI[kind].tooltip}
       okDisabled={!target}
-      okReason="Pick at least one face."
+      okReason={patchReason ?? "Pick at least one face."}
       onOk={ok}
       onCancel={close}
     >
@@ -83,6 +85,7 @@ export function FixturePanel({
         placeholder="Click faces, or type hole1, holes.mount…"
         error={misfit}
       />
+      {kind !== "pinned" ? <PatchFields /> : null}
       <TextField
         label="Name"
         value={name}

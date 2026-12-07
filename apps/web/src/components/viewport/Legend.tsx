@@ -1,15 +1,30 @@
 import {
   plotBarCss,
-  RESULT_FIELD_PRESENTATION,
-  type ColormapName,
+  plotName,
+  type UserColormap,
   type PlotModel,
   type PlotNote,
+  toCss,
+  TWO_TONE,
 } from "@loadpath/viewport"
-import { useEffect, useRef, useState } from "react"
+import { STRESS_MODES, type StressMode } from "@loadpath/contracts"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Tip } from "@/components/common/Tip"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ticksThatFit } from "@/lib/legend-ticks"
 
 const BANDS = 10
+
+const STRESS_LABEL: { readonly [M in StressMode]: string } = {
+  averaged: "Averaged",
+  element: "Element",
+}
+
+/** The stress legend's switch between averaged nodal values and element values. */
+export interface StressSwitch {
+  readonly value: StressMode
+  readonly onChange: (mode: StressMode) => void
+}
 
 /**
  * SolidWorks-style vertical legend, drawn from the shared plot model (the PNG renderer draws the
@@ -17,20 +32,26 @@ const BANDS = 10
  * and the model's notes underneath. Sits in the left overlay column, under the tree and above the
  * triad.
  */
-/** pt-2.5, the title line, gap, the 96px bar, each note (gap + caption line), pb-3. */
-const legendFloor = (notes: number) =>
-  `calc(0.625rem + 1rem + 0.625rem + 96px + ${notes} * (0.625rem + var(--text-caption) * var(--text-caption--line-height)) + 0.75rem)`
+/** pt-2.5, the title line, gap, the 96px bar, each note (gap + caption line), each control, pb-3. */
+const legendFloor = (notes: number, controls: number) =>
+  `calc(0.625rem + 1rem + 0.625rem + 96px + ${notes} * (0.625rem + var(--text-caption) * var(--text-caption--line-height)) + ${controls} * 2.25rem + 0.75rem)`
 
 export function Legend({
   model,
   colormap,
   banded,
   stale,
+  stress,
+  options,
 }: {
   model: PlotModel
-  colormap: ColormapName
+  colormap: UserColormap
   banded: boolean
   stale: boolean
+  /** Shown on the stress plot: averaged or element values. */
+  stress?: StressSwitch
+  /** The plot's options button (range, deformation, isolate), under everything else. */
+  options?: ReactNode
 }) {
   // Bottom to top, through the model's bar colours (the PNG's bar too).
   const gradient = `linear-gradient(0deg, ${plotBarCss(model, colormap, banded ? BANDS : null)})`
@@ -54,14 +75,19 @@ export function Legend({
       // The left column's second panel: it gives way first (shrink-[8]), its bar compressing to
       // 96px before the study tree above loses a row. Its floor is that bar plus every note
       // (min-content would count the bar's full 220px in a column flexbox).
-      style={{ minHeight: legendFloor(model.notes.length) }}
+      style={{
+        minHeight: legendFloor(
+          model.notes.length,
+          (stress === undefined ? 0 : 1) + (options === undefined ? 0 : 1),
+        ),
+      }}
       // One width for every plot and state, so the column's edge never jumps (audit #25: 170, 183
       // and 233px); the longest SolidWorks title fits it.
       className="dock corner-smooth panel-enter flex w-[208px] shrink-[8] flex-col gap-2.5 rounded-xl px-3 pt-2.5 pb-3"
       aria-label={`${model.heading} legend`}
     >
       {/* One title line; the plot name is on hover. */}
-      <Tip label={RESULT_FIELD_PRESENTATION[model.field].plot} side="right">
+      <Tip label={plotName(model.field)} side="right">
         <figcaption className="shrink-0 truncate text-xs font-medium">{model.heading}</figcaption>
       </Tip>
       {/* Takes what the overlay column leaves between the tree and the triad. */}
@@ -112,6 +138,26 @@ export function Legend({
           <span className="min-w-0 text-pretty">{n.text}</span>
         </p>
       ))}
+      {stress === undefined ? null : (
+        <ToggleGroup
+          aria-label="Stress values"
+          variant="outline"
+          size="sm"
+          className="w-full shrink-0 *:flex-1"
+          value={[stress.value]}
+          onValueChange={(v: string[]) => {
+            const next = STRESS_MODES.find((m) => m === v[0])
+            if (next !== undefined) stress.onChange(next)
+          }}
+        >
+          {STRESS_MODES.map((m) => (
+            <ToggleGroupItem key={m} value={m}>
+              {STRESS_LABEL[m]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      )}
+      {options}
     </figure>
   )
 }
@@ -125,6 +171,14 @@ function NoteMark({ mark }: { mark: PlotNote["mark"] }) {
     )
   if (mark === "above")
     return <span className="size-2 shrink-0 rounded-[2px] bg-[var(--vp-above)]" />
+  // The below-target view's two colours, the same table the part and the PNG are drawn from.
+  if (mark === "below" || mark === "meets")
+    return (
+      <span
+        className="size-2 shrink-0 rounded-[2px]"
+        style={{ background: toCss(TWO_TONE[mark]) }}
+      />
+    )
   return null
 }
 

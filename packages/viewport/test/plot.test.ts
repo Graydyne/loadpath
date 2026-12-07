@@ -5,6 +5,8 @@ import { ABOVE_T, plotModel, type PlotInput } from "../src/plot"
 import { legendTitle, RESULT_FIELD_PRESENTATION } from "../src/fields"
 import { formatNumber } from "@loadpath/contracts"
 import { decodePng } from "./headless/fixtures"
+import { blendField, blendFlags, clipPlane, sectionCap } from "../src/section"
+import { nodalField, skinOf, tetBox } from "./volume-fixture"
 
 /*
  * One plot model for the app viewport, the headless PNG and the server. These pin the rules the
@@ -157,7 +159,14 @@ describe("plotModel", () => {
       trusted[i] === 1 ? v : 400 + i / 1000,
     )
     const peak = Math.max(...values)
-    const m = plotModel(vonMises({ values, trusted, singularities: [[100, 30, 0]], extremes: [] }))
+    const m = plotModel(
+      vonMises({
+        values,
+        trusted,
+        singularities: [{ at: [100, 30, 0], stress: { first: 300, refined: 400 } }],
+        extremes: [],
+      }),
+    )
     expect(m.range.max).toBeCloseTo(100, 3)
     expect(m.excluded?.count).toBe(trusted.filter((f) => f === 0).length)
     expect(m.excluded?.peak).toBeCloseTo(peak, 3)
@@ -247,6 +256,67 @@ describe("renderImage with a plot model", () => {
     const [r, g, b] = colour
     expect(r, `rgb(${r} ${g} ${b})`).toBeGreaterThan(200)
     expect(b, `rgb(${r} ${g} ${b})`).toBeLessThan(60)
+  })
+})
+
+describe("a section view, as the headless renderer draws it", () => {
+  // A 40 × 20 × 10 mm block, stress rising with x; its skin and its volume share their nodes,
+  // like the server's skin and solved mesh.
+  const box = tetBox([0, 0, 0], [40, 20, 10], 4)
+  const skin = skinOf(box)
+  const f = (x: number) => 10 + 2 * x
+  const values = nodalField(box, f)
+  const trusted = new Uint8Array(values.length).fill(1)
+  const model = plotModel({
+    field: "vonMises",
+    values,
+    positions: skin.positions,
+    trusted,
+    singularities: [],
+    yieldStrength: null,
+    targetSafetyFactor: null,
+    extremes: [{ label: "Max", at: [40, 20, 10], value: 90 }],
+    deformation: null,
+  })
+  const plane = clipPlane({ normal: "+X", at: 20 }, skin.positions)
+  const cap = sectionCap(box, plane)
+  const render = () =>
+    renderImage({
+      surface: skin,
+      plot: model,
+      view: "+X",
+      width: 400,
+      height: 300,
+      section: {
+        plane,
+        cap,
+        values: blendField(cap.blend, values),
+        trusted: blendFlags(cap.blend, trusted),
+        displacement: null,
+      },
+    })
+
+  it("says where the section is and that the peak was cut away, instead of a leader to nothing", () => {
+    const { annotations } = render()
+    expect(annotations.title).toContain("Section at x = 20 mm")
+    expect(annotations.callouts).toEqual([])
+    expect(annotations.notes).toContain("Max 90 MPa, cut away by the section")
+  })
+
+  it("colours the cut face from the volume field on the plot's own scale", () => {
+    const { png } = render()
+    const img = decodePng(png, (b) => new Uint8Array(inflateSync(b)))
+    // Looking from +X at the cut: the whole face is x = 20, one colour, the plot's tOf(50).
+    const t = model.tOf(f(20))
+    expect(t).toBeCloseTo(0.5, 6)
+    const px = (x: number, y: number) => {
+      const i = (y * img.width + x) * img.channels
+      return [img.pixels[i] ?? 0, img.pixels[i + 1] ?? 0, img.pixels[i + 2] ?? 0]
+    }
+    // Rainbow at 0.5 is green: the middle of the image is green, not the grey part colour.
+    const [r = 0, g = 0, b = 0] = px(Math.round(img.width * 0.6), Math.round(img.height * 0.55))
+    expect(g, `rgb(${r} ${g} ${b})`).toBeGreaterThan(r)
+    expect(g, `rgb(${r} ${g} ${b})`).toBeGreaterThan(b)
   })
 })
 

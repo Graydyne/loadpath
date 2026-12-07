@@ -11,6 +11,23 @@ import { DESKTOP_CHANNELS as C } from "./desktop-channels"
 /** Fixed loopback port agents attach to with `loadpath mcp --connect 127.0.0.1:7878`. */
 export const AGENT_PORT = 7878
 
+/**
+ * The agent server the desktop app opens at launch, always, on 127.0.0.1:AGENT_PORT behind a
+ * per-launch token. Bootstrap carries it as it was when the window opened; `agentServerChanged`
+ * pushes every change after (a token file that cannot be kept, Reconnect Agents).
+ */
+export const AgentServerSchema = Schema.Union([
+  Schema.Struct({
+    state: Schema.Literal("listening"),
+    port: Schema.Int,
+    /** What keeps agents from the token, in a sentence ("Could not write …"); null when nothing. */
+    problem: Schema.NullOr(Schema.String),
+  }),
+  /** It could not listen; `error` says why ("Port 7878 is in use by another app."). */
+  Schema.Struct({ state: Schema.Literal("failed"), port: Schema.Int, error: Schema.String }),
+])
+export type AgentServer = typeof AgentServerSchema.Type
+
 /** What the preload needs from main before the page runs. */
 export const BootstrapSchema = Schema.Struct({
   platform: Schema.Literals(["darwin", "win32", "linux"]),
@@ -20,22 +37,9 @@ export const BootstrapSchema = Schema.Struct({
     /** Bearer token generated at launch; required by the server for WS and blob requests. */
     token: Schema.NonEmptyString,
   }),
+  agentServer: AgentServerSchema,
 })
 export type Bootstrap = typeof BootstrapSchema.Type
-
-/** The "Let AI agents connect" listener. Pausing agents is the session's `agents.pause`. */
-export const AgentAccessSchema = Schema.Struct({
-  /** The "Let AI agents connect" preference. */
-  enabled: Schema.Boolean,
-  port: Schema.Int,
-  /** True while the agent listener is bound. False when disabled or when the port is taken. */
-  listening: Schema.Boolean,
-  /** WebSocket connections currently open on the agent port. */
-  clients: Schema.Int,
-  /** Why the listener is not running although enabled ("Port 7878 is in use by another app."). */
-  error: Schema.NullOr(Schema.String),
-})
-export type AgentAccess = typeof AgentAccessSchema.Type
 
 export const ThemeSchema = Schema.Literals(["dark", "light"])
 
@@ -54,14 +58,13 @@ export const DESKTOP_IPC = {
   bootstrap: { ...C.bootstrap, arg: None, reply: BootstrapSchema },
   /** Absolute path of the chosen STEP file, or null when cancelled. */
   openStepDialog: { ...C.openStepDialog, arg: None, reply: Schema.NullOr(Schema.String) },
-  agentAccessGet: { ...C.agentAccessGet, arg: None, reply: AgentAccessSchema },
-  /** Turn the agent listener on or off (the persisted preference). */
-  agentAccessSet: { ...C.agentAccessSet, arg: Schema.Boolean, reply: AgentAccessSchema },
-  agentAccessChanged: { ...C.agentAccessChanged, arg: AgentAccessSchema, reply: None },
   /** Follow the UI theme: native theme, the window's first paint, caption button colours. */
   setTheme: { ...C.setTheme, arg: ThemeSchema, reply: None },
   fullScreenGet: { ...C.fullScreenGet, arg: None, reply: Schema.Boolean },
   fullScreenChanged: { ...C.fullScreenChanged, arg: Schema.Boolean, reply: None },
+  agentServerChanged: { ...C.agentServerChanged, arg: AgentServerSchema, reply: None },
+  /** Write the token file again and restart the agent server on the same port. */
+  reconnectAgents: { ...C.reconnectAgents, arg: None, reply: AgentServerSchema },
 } as const satisfies { [N in keyof typeof C]: IpcEntry }
 
 export type DesktopIpc = typeof DESKTOP_IPC

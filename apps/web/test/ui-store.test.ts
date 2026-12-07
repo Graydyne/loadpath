@@ -115,3 +115,52 @@ describe("deformation", () => {
     expect(useUi.getState().deformation).toBe("undeformed")
   })
 })
+
+describe("plot options an agent sets with view.set", () => {
+  it("reads deformed as on or off, the automatic scale, or a factor", () => {
+    ui().applyView({ deformed: 1 })
+    expect([ui().deformation, ui().deformScale]).toEqual(["deformed", 1])
+    ui().applyView({ deformed: false })
+    expect([ui().deformation, ui().deformScale]).toEqual(["undeformed", 1])
+    ui().applyView({ deformed: true })
+    expect([ui().deformation, ui().deformScale]).toEqual(["deformed", 1])
+    ui().applyView({ deformed: "auto" })
+    expect(ui().deformScale).toBe("auto")
+  })
+
+  it("keeps a legend range per plot", () => {
+    ui().applyView({ plot: "vonMises", range: { max: 200 } })
+    ui().applyView({ plot: "displacement" })
+    expect(ui().ranges).toEqual({ vonMises: { max: 200 } })
+    ui().applyView({ range: "auto" })
+    expect(ui().ranges).toEqual({ vonMises: { max: 200 }, displacement: "auto" })
+  })
+
+  it("shows the safety-factor plot when the below-target view is asked for", () => {
+    ui().applyView({ plot: "vonMises", fos: "belowTarget" })
+    expect([ui().plot, ui().fos]).toEqual(["safetyFactor", "belowTarget"])
+  })
+
+  it("sets the outline and the isolate view", () => {
+    ui().applyView({ undeformed: true, isolate: "singular" })
+    expect([ui().undeformed, ui().isolate]).toEqual([true, true])
+    ui().applyView({ isolate: null })
+    expect(ui().isolate).toBe(false)
+  })
+})
+
+describe("the stress switch", () => {
+  it("takes an agent's view.set stress and keeps it until changed, whatever plot is shown", () => {
+    useUi.setState({ stress: "averaged", plot: "displacement" })
+    useUi.getState().applyView({ stress: "element" })
+    expect(useUi.getState().stress).toBe("element")
+    expect(useUi.getState().plot).toBe("displacement")
+    useUi.getState().applyView({ plot: "vonMises" })
+    expect(useUi.getState().stress).toBe("element")
+  })
+  it("shows the stress plot when a person flips it", () => {
+    useUi.setState({ stress: "averaged", plot: "error" })
+    useUi.getState().setStress("element")
+    expect(useUi.getState()).toMatchObject({ stress: "element", plot: "vonMises" })
+  })
+})

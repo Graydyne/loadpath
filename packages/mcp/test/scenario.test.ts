@@ -180,6 +180,6 @@ describe("switching to a different part", () => {
     const refused = await h.call("study_run")
     expect(refused.isError).toBe(true)
     expect(refused.text).toMatch(/^CheckFailed: 2 errors to fix before running:\n/)
-    expect(refused.text.match(/support-1 lost its faces/g)).toHaveLength(1)
+    expect(refused.text.match(/\(support-1\) lost its faces/g)).toHaveLength(1)
   })
 })

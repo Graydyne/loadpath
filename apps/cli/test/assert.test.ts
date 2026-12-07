@@ -4,10 +4,25 @@ import {
   type ResultSummary,
   metricsOf,
   sweepRow,
+  type RunInfo,
+  VersionSchema,
 } from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { evaluate, parseAssertion } from "../src/assert.ts"
+
+const TEST_RUN: RunInfo = {
+  toolchain: {
+    loadpath: VersionSchema.make("0.0.0"),
+    ccx: VersionSchema.make("2.24"),
+    linearSolver: "pastix",
+    gmsh: VersionSchema.make("4.15.2"),
+    occ: VersionSchema.make("8.0.2"),
+    elementType: "C3D10",
+    meshSize: 2,
+  },
+  change: null,
+}
 
 const ok = (text: string) => {
   const parsed = parseAssertion(text)
@@ -46,11 +61,12 @@ const unconverged: ResultSummary = {
     governing: { at, region: "the corner", faces: ["f1" as FaceId] },
     vonMises: { value: 150, unit: "MPa", trusted: false, min: null },
     displacement: { value: 0.2, unit: "mm", at, region: "the tip", min: null },
-    safetyFactor: { min: 1.84, target: 1.5 },
+    safetyFactor: { min: 1.84, target: 1.5, belowTarget: 0 },
   },
   reactions: [],
   appliedTotal: [0, 0, -500],
   mesh: { nodes: 1000, elements: 500, size: 2 },
+  run: TEST_RUN,
   singularities: [],
   limits: { yield: 276, maxDisplacement: null },
   units: { length: "mm", force: "N", stress: "MPa" },

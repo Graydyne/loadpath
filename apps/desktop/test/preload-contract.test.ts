@@ -19,7 +19,11 @@ vi.mock("electron", () => ({
   ipcRenderer: {
     sendSync: (channel: string) => {
       used.add(channel)
-      return { platform: "darwin", server: { url: "ws://127.0.0.1:5123/", token: "t" } }
+      return {
+        platform: "darwin",
+        server: { url: "ws://127.0.0.1:5123/", token: "t" },
+        agentServer: { state: "listening", port: 7878, problem: null },
+      }
     },
     invoke: (channel: string) => {
       used.add(channel)
@@ -87,23 +91,15 @@ const serve = (fromRenderer: boolean) => {
 }
 
 describe("main IPC", () => {
-  const status = { enabled: true, port: 7878, listening: true, clients: 0, error: null }
-
-  it("answers null to a wrongly typed argument without calling the handler", async () => {
+  it("drops a wrongly typed argument without calling the handler", () => {
     const ipc = serve(true)
-    const setAccess = vi.fn(() => status)
     const setTheme = vi.fn()
-    ipc.handle("agentAccessSet", setAccess)
     ipc.handle("setTheme", setTheme)
 
-    expect(await ipc.invoke(DESKTOP_IPC.agentAccessSet.channel, "yes")).toBeNull()
     ipc.send(DESKTOP_IPC.setTheme.channel, 1)
-    expect(setAccess).not.toHaveBeenCalled()
     expect(setTheme).not.toHaveBeenCalled()
 
-    expect(await ipc.invoke(DESKTOP_IPC.agentAccessSet.channel, true)).toEqual(status)
     ipc.send(DESKTOP_IPC.setTheme.channel, "dark")
-    expect(setAccess).toHaveBeenCalledWith(true, {})
     expect(setTheme).toHaveBeenCalledWith("dark", {})
   })
 
@@ -112,11 +108,12 @@ describe("main IPC", () => {
     const bootstrap = vi.fn(() => ({
       platform: "linux" as const,
       server: { url: "ws://127.0.0.1:1/", token: "t" },
+      agentServer: { state: "listening" as const, port: 7878, problem: null },
     }))
     ipc.handle("bootstrap", bootstrap)
-    ipc.handle("agentAccessGet", () => status)
+    ipc.handle("fullScreenGet", () => false)
     expect(ipc.sendSync(DESKTOP_IPC.bootstrap.channel)).toBeNull()
-    expect(await ipc.invoke(DESKTOP_IPC.agentAccessGet.channel, undefined)).toBeNull()
+    expect(await ipc.invoke(DESKTOP_IPC.fullScreenGet.channel, undefined)).toBeNull()
     expect(bootstrap).not.toHaveBeenCalled()
   })
 })

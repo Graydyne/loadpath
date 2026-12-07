@@ -29,6 +29,20 @@ describe("view.focus", () => {
     }
   })
 
+  it("looks straight at a target (Normal To) and goes back a view, and nothing else", () => {
+    for (const ok of [
+      { cmd: "view.focus", target: "hole1", look: "normal" },
+      { cmd: "view.focus", view: "previous" },
+    ]) {
+      const command = decodeCommand(ok)
+      if (Result.isFailure(command)) throw new Error(command.failure.message)
+      expect(encodeCommand(command.success)).toEqual(ok)
+    }
+    // Normal To with no faces to look at says what is missing.
+    const lookless = decodeCommand({ cmd: "view.focus", view: "top", look: "normal" })
+    expect(Result.isFailure(lookless) && lookless.failure.message).toMatch(/needs a "target"/)
+  })
+
   it("refuses a missing or nonsense target with a fix", () => {
     for (const bad of [{ cmd: "view.focus" }, { cmd: "view.focus", target: 42 }]) {
       const command = decodeCommand(bad)

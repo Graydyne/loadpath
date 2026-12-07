@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { TOOLS } from "../src/index.ts"
+import { TOOLS, toolsFor } from "../src/index.ts"
 import { BRACKET_SETUP, type Harness, connect, example } from "./harness.ts"
 
 /*
@@ -49,6 +49,15 @@ const subschemas = (node: unknown, isProperty = false): Sub[] => {
   return out
 }
 
+/** Every tool: bridged to the app, a session lists them all; headless, fewer. */
+const allTools = async () => {
+  const app = await connect({ app: true })
+  const { tools } = await app.client.listTools()
+  await app.close()
+  expect(tools.length).toBe(TOOLS.length)
+  return tools
+}
+
 describe("tool definitions", () => {
   // About 4 characters per token: 2,500 characters is roughly 600 tokens per tool.
   const PER_TOOL = 2_500
@@ -63,10 +72,11 @@ describe("tool definitions", () => {
   // 25,000 → 29,000: view_focus, view_set and selection_set (3.7k together, with a compact
   // target instead of the 3.5k selector schema each) let agents show the user what they mean.
   // 29,000 → 30,000: geometry_heal (0.9k), the opt-in repair the import report points to.
+  // markups (0.3k) fits under it: its arguments are the command, which the session decodes.
   const TOTAL = 30_000
 
   it("stay within the token budget, per tool and in total", async () => {
-    const { tools } = await h.client.listTools()
+    const tools = await allTools()
     const over = tools
       .map((t) => ({ name: t.name, chars: definitionChars(t) }))
       .filter((t) => t.chars > (ALLOWANCE[t.name] ?? PER_TOOL))
@@ -75,7 +85,7 @@ describe("tool definitions", () => {
   })
 
   it("say each nested description and example once per tool", async () => {
-    const { tools } = await h.client.listTools()
+    const tools = await allTools()
     for (const tool of tools) {
       const seen = new Set<string>()
       for (const { schema, isProperty } of subschemas(tool.inputSchema)) {
@@ -92,7 +102,7 @@ describe("tool definitions", () => {
   })
 
   it("carry no bounds or tuples that say nothing", async () => {
-    const { tools } = await h.client.listTools()
+    const tools = await allTools()
     for (const tool of tools) {
       for (const { schema: s } of subschemas(tool.inputSchema)) {
         expect(s["maximum"], tool.name).not.toBe(Number.MAX_SAFE_INTEGER)
@@ -106,8 +116,14 @@ describe("tool definitions", () => {
     }
   })
 
+  // An outputSchema obliges structuredContent on every reply (MCP; the SDK client throws
+  // without it), and Claude Code shows the model structuredContent instead of the text: measured
+  // in 2.1.336 (a probe server's transcript held only the JSON) and read in 2.1.337's code, where
+  // content wins only behind the mcp_content_over_structured gate. Revisit when Claude Code shows
+  // content over structuredContent by default. JSON replies still follow one contracts schema
+  // each (output.ts, json-replies.test.ts).
   it("declare no outputSchema: it would force structuredContent on every reply", async () => {
-    const { tools } = await h.client.listTools()
+    const tools = await allTools()
     expect(tools.filter((t) => t.outputSchema !== undefined).map((t) => t.name)).toEqual([])
   })
 
@@ -243,7 +259,8 @@ describe("cancelled requests", () => {
 })
 
 describe("tool list", () => {
-  it("is the documented 21 tools", () => {
-    expect(TOOLS.length).toBe(21)
+  it("is the documented 23 tools bridged to the app, 20 headless", () => {
+    expect(toolsFor("bridged").length).toBe(23)
+    expect(toolsFor("headless").length).toBe(20)
   })
 })

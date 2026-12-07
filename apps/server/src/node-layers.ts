@@ -1,6 +1,7 @@
 import { NodeFileSystem, NodePath } from "@effect/platform-node"
 import { type Paper, PRINT_IMAGE_PX, type PrintPdf, exportReport } from "@loadpath/report"
 import {
+  type BlobStore,
   Blobs,
   Mesher,
   type PackedTessellation,
@@ -9,14 +10,28 @@ import {
   type Solved,
   Solver,
 } from "@loadpath/session-core"
-import type { LoadpathError, ReportFormat, ResultsRender } from "@loadpath/contracts"
-import { loadpathError } from "@loadpath/contracts"
-import { type ToolServices, untilSettled } from "@loadpath/tools"
+import type { LoadpathError, PlacedRender, ReportFormat, ToolVersions } from "@loadpath/contracts"
+import { LINEAR_SOLVERS, loadpathError } from "@loadpath/contracts"
+import { mesherVersions } from "@loadpath/mesher-gmsh"
+import { ccxSolvers, ccxVersion } from "@loadpath/solver-calculix"
+import {
+  type ToolServices,
+  Tools,
+  currentOs,
+  machineToolMemoryLimit,
+  untilSettled,
+} from "@loadpath/tools"
 import { Effect, Layer, Result } from "effect"
 import { healStep, importStep } from "./geometry.ts"
 import { NoChromium } from "./pdf.ts"
 import { runAnalysis } from "./pipeline/kinds.ts"
-import { reportInput } from "./report.ts"
+import { meshFitProblems } from "./pipeline/mesh-fit.ts"
+import { meshCache, meshOnly } from "./pipeline/mesh-preview.ts"
+import { meshPreviewOf } from "./mesh-view.ts"
+import { comparePicture } from "./compare.ts"
+import { exportFile } from "./export/index.ts"
+import { listResults } from "./list.ts"
+import { LOADPATH_VERSION, type ReportSources, reportInput } from "./report.ts"
 import {
   type RunResults,
   probe,
@@ -35,7 +50,7 @@ const REPORT_FIELDS = ["setup", "vonMises", "displacement", "safetyFactor"] as c
 
 /** A picture of the study (setup) or of a run's field, as results.render answers it. */
 const picture = (
-  command: ResultsRender,
+  command: PlacedRender,
   study: RunResults["study"],
   tessellation: PackedTessellation | null,
   results: RunResults | null,
@@ -65,7 +80,7 @@ const reportImages = (
   const { width, height } = format === "html" ? SCREEN_IMAGE_PX : PRINT_IMAGE_PX
   const images: Record<string, Uint8Array> = {}
   for (const field of REPORT_FIELDS) {
-    const view: ResultsRender = { cmd: "results.render", field, view: "iso", width, height }
+    const view: PlacedRender = { cmd: "results.render", field, view: "iso", width, height }
     const input = renderInput(view, results.study, tessellation, results)
     if (Result.isFailure(input)) continue
     const image = render(input.success, field)
@@ -93,34 +108,63 @@ const reportBytes = (
   host: ReportHost,
   results: RunResults,
   images: Readonly<Record<string, Uint8Array>>,
-  studyFile: string,
-  generatedAt: string,
+  about: Pick<ReportSources, "studyFile" | "generatedAt" | "notes">,
   format: ReportFormat,
 ) =>
   Effect.tryPromise({
     try: () =>
-      exportReport(
-        reportInput({ analysis: results.analysis, studyFile, images, generatedAt }),
-        format,
-        host,
-      ),
+      exportReport(reportInput({ analysis: results.analysis, images, ...about }), format, host),
     catch: reportError,
   })
 
 /** A published run, with the reads its fields answer. */
+/** Each published run's own results, so a compare can draw the run before it. */
+const published = new WeakMap<Solved, RunResults>()
+
 const solvedOf = (
   host: ReportHost,
+  blobs: BlobStore,
+  results: RunResults,
+  tessellation: PackedTessellation,
+): Solved => {
+  const solved = solvedFields(host, blobs, results, tessellation)
+  published.set(solved, results)
+  return solved
+}
+
+const solvedFields = (
+  host: ReportHost,
+  blobs: BlobStore,
   results: RunResults,
   tessellation: PackedTessellation,
 ): Solved => ({
   summary: results.analysis.summary,
   snapshot: results.snapshot,
   probe: (command) => probe(results, command),
-  render: (command) => picture(command, results.study, tessellation, results),
-  report: ({ studyFile, generatedAt, format }) =>
+  render: (command, previous) => {
+    if (command.compare === undefined) return picture(command, results.study, tessellation, results)
+    const before = previous === undefined ? undefined : published.get(previous)
+    return before === undefined
+      ? Result.fail(
+          loadpathError(
+            "NoResults",
+            "There is no earlier run's fields to compare with.",
+            "Run the study twice, then compare.",
+          ),
+        )
+      : comparePicture({ ...command, compare: command.compare }, results, before, tessellation)
+  },
+  list: (command) => listResults(results, command),
+  meshKey: results.meshKey,
+  bytes: results.bytes,
+  release: () => blobs.clear(results.group),
+  // Drawing a GIF takes a few seconds: it runs when the effect does, not when it is built.
+  export: (input) =>
+    Effect.suspend(() => Effect.fromResult(exportFile(results, tessellation, input))),
+  report: ({ studyFile, generatedAt, format, notes }) =>
     Effect.fromResult(reportImages(results, tessellation, format)).pipe(
       Effect.flatMap((images) =>
-        reportBytes(host, results, images, studyFile, generatedAt, format).pipe(
+        reportBytes(host, results, images, { studyFile, generatedAt, notes }, format).pipe(
           Effect.map((bytes) => ({ bytes, images: Object.keys(images) })),
         ),
       ),
@@ -139,23 +183,75 @@ const mesher = (tools: Layer.Layer<ToolServices>) =>
       ),
   })
 
+/** The tools this session runs, each asked its version; null for one missing or silent. */
+const toolVersions = (tools: Layer.Layer<ToolServices>): Effect.Effect<ToolVersions> =>
+  Effect.gen(function* () {
+    const [ccx, meshing] = yield* Effect.all(
+      [ccxVersion, mesherVersions.pipe(Effect.orElseSucceed(() => null))],
+      { concurrency: 2 },
+    )
+    const path = (yield* Tools).ccx
+    const linked = path === null ? new Set() : yield* ccxSolvers(path)
+    return {
+      loadpath: LOADPATH_VERSION,
+      ccx,
+      linearSolvers: LINEAR_SOLVERS.filter((s) => linked.has(s)),
+      gmsh: meshing?.gmsh ?? null,
+      occ: meshing?.occ ?? null,
+    }
+  }).pipe(Effect.provide(tools))
+
 const solver = (tools: Layer.Layer<ToolServices>, host: ReportHost) =>
   Layer.effect(
     Solver,
     Effect.gen(function* () {
       const blobs = yield* Blobs
+      const meshes = meshCache()
       return {
+        toolVersions: toolVersions(tools),
+        meshProblems: (study, geometry) =>
+          meshFitProblems(study, geometry, machineToolMemoryLimit(currentOs())),
+        mesh: ({ study, geometry, part, workDir, onProgress }) =>
+          untilSettled((signal) =>
+            meshOnly({
+              study,
+              geometry,
+              stepPath: part.stepPath,
+              workDir,
+              onProgress: (within) => onProgress("meshing", within),
+              signal,
+              tools,
+              cache: meshes,
+            }),
+          ).pipe(
+            Effect.flatMap(Effect.fromResult),
+            Effect.map(({ meshed, plan }) => meshPreviewOf(blobs, study, meshed, plan)),
+          ),
         // Interrupting the effect aborts the signal and waits: the mesher and solver kill their
         // processes, and study.cancel answers only once they have exited.
-        solve: ({ ready, part, workDir, onProgress }) =>
+        solve: ({ ready, part, workDir, onProgress, previous }) =>
           untilSettled((signal) =>
-            runAnalysis({ ready, stepPath: part.stepPath, workDir, onProgress, signal, tools }),
+            runAnalysis({
+              ready,
+              stepPath: part.stepPath,
+              workDir,
+              onProgress,
+              signal,
+              tools,
+              previous,
+              meshes,
+            }),
           ).pipe(
             Effect.flatMap(Effect.fromResult),
             Effect.map((analysis) => ({
               summary: analysis.summary,
               publish: (finishedAt: string) =>
-                solvedOf(host, publishResults(blobs, analysis, finishedAt), part.tessellation),
+                solvedOf(
+                  host,
+                  blobs,
+                  publishResults(blobs, analysis, finishedAt),
+                  part.tessellation,
+                ),
             })),
           ),
       }

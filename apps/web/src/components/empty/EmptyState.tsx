@@ -10,6 +10,7 @@ import {
 import { Tip } from "@/components/common/Tip"
 import { runCommand } from "@/components/shell/command-context"
 import { Spinner } from "@/components/ui/spinner"
+import { SAMPLE } from "@/lib/commands"
 import { cn } from "@/lib/utils"
 import { useSession } from "@/state/session-store"
 
@@ -63,7 +64,7 @@ export function EmptyState({ dragging }: { dragging: boolean }) {
               className="h-7 px-0"
               onClick={() => runCommand("geometry.sample")}
             >
-              or open the sample bracket
+              or open the sample {SAMPLE.title}
             </Button>
           )}
         </EmptyContent>

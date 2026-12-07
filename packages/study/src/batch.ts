@@ -38,3 +38,22 @@ export const applyCommands = (
   }
   return Result.succeed({ study: current, steps })
 }
+
+/**
+ * The same batch, each of its history entries marked approved by `person`: an agent's proposal
+ * the person accepted. Entries keep the agent as their author.
+ */
+export const approvedBatch = (before: Study, batch: AppliedBatch, person: Author): AppliedBatch => {
+  const from = before.history.length
+  const approve = <E extends { readonly approvedBy?: Author }>(entry: E): E => ({
+    ...entry,
+    approvedBy: person,
+  })
+  return {
+    study: {
+      ...batch.study,
+      history: batch.study.history.map((e, i) => (i < from ? e : approve(e))),
+    },
+    steps: batch.steps.map((s) => ({ ...s, entry: approve(s.entry) })),
+  }
+}

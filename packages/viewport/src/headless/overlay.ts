@@ -1,3 +1,4 @@
+import { type Rgb, TWO_TONE } from "../colormap"
 import type { PlotModel } from "../plot"
 import type { V3, ViewBasis } from "./camera"
 import { drawText, type FontSet, measureText } from "./font"
@@ -79,6 +80,12 @@ function fillHatch(img: RgbImage, x: number, y: number, w: number, h: number, ct
 
 const NOTE_STEP = 18
 
+const rgb8 = (c: Rgb): Rgb8 => [c[0] * 255, c[1] * 255, c[2] * 255]
+
+/** A note's colour swatch: the above-scale grey, or a below-target view's two colours. */
+const swatch = (mark: "above" | "below" | "meets", theme: Theme): Rgb8 =>
+  mark === "above" ? theme.above : rgb8(TWO_TONE[mark])
+
 /** SolidWorks-style vertical legend at the left edge. Returns its right edge in pixels. */
 export function drawLegend(ctx: OverlayContext, spec: LegendSpec): number {
   const { img, fonts, theme, d } = ctx
@@ -139,8 +146,8 @@ export function drawLegend(ctx: OverlayContext, spec: LegendSpec): number {
     else if (note.mark === "hatch") {
       fillHatch(img, sx, ly - 9 * d, 10 * d, 10 * d, ctx)
       strokeRect(img, sx, ly - 9 * d, 10 * d, 10 * d, theme.panelBorder, d)
-    } else if (note.mark === "above") {
-      fillRect(img, sx, ly - 9 * d, 10 * d, 10 * d, theme.above)
+    } else if (note.mark === "above" || note.mark === "below" || note.mark === "meets") {
+      fillRect(img, sx, ly - 9 * d, 10 * d, 10 * d, swatch(note.mark, theme))
       strokeRect(img, sx, ly - 9 * d, 10 * d, 10 * d, theme.panelBorder, d)
     }
     const tx = note.mark === "none" ? sx : x + 14 * d

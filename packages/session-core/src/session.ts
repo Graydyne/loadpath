@@ -24,11 +24,14 @@ import { type Blob, type BlobStore, Blobs } from "./blobs.ts"
 import { Mesher, Renderer, type SessionServices, Solver } from "./services.ts"
 import { agentsPaused, createConnections } from "./agents.ts"
 import { createAssets } from "./assets.ts"
+import { previousSnapshot } from "./compare.ts"
 import { dispatch, handlers } from "./handlers.ts"
 import { type DiscardWhich, type Recovery, createRecovery } from "./recovery.ts"
+import { dropMovedProposal, proposalSnapshot } from "./proposals.ts"
 import { createRevisions } from "./revisions.ts"
 import { createSelection, selectionView } from "./selection.ts"
 import { createViewers } from "./view.ts"
+import { generatedMesh } from "./mesh.ts"
 import {
   type FileState,
   type Platform,
@@ -148,7 +151,11 @@ const sessionOn = (
       version += 1
       cached = null
       recovery?.schedule()
+      // Any change to the setup drops a pending proposal made on the study before it.
+      dropMovedProposal(core)
     },
+    version: () => version,
+    revision: (study) => revisionOf(study),
     emit: (event, into) => {
       into?.push(event)
       for (const listener of listeners) {
@@ -186,15 +193,18 @@ const sessionOn = (
     if (Result.isFailure(command)) return refused(command.failure)
     const events: SessionEvent[] = []
     const outcome = await dispatch(table, core, command.success, { author: author.success, events })
-    return Result.isSuccess(outcome)
-      ? { ok: true, value: outcome.success, events }
-      : refused(outcome.failure)
+    if (Result.isSuccess(outcome)) return { ok: true, value: outcome.success, events }
+    // A draft issue reports the last failure; drafting one is not a failure worth reporting.
+    if (command.success.cmd !== "diagnostics.report")
+      core.lastFailure = { command: input, error: outcome.failure }
+    return refused(outcome.failure)
   }
 
   const snapshot = (): StudySnapshot => {
     if (cached !== null) return cached
     const study = core.timeline.present
-    cached = buildSnapshot({
+    const previousResults = previousSnapshot(core, keptResults(core.results))
+    const built = buildSnapshot({
       session,
       version,
       revision: revisionOf(study),
@@ -207,9 +217,13 @@ const sessionOn = (
       run: runSnapshot(core.job),
       results: resultsSnapshot(core.results, study),
       lastGlobalSize: keptResults(core.results)?.solved.summary.mesh.size ?? null,
+      generatedMesh: generatedMesh(core),
       sweepLimit: core.config.sweepLimit,
       agents: connections.state(),
+      markups: core.markups,
+      proposal: core.proposal === null ? null : proposalSnapshot(core, core.proposal),
     })
+    cached = previousResults === null ? built : { ...built, previousResults }
     return cached
   }
 

@@ -3,26 +3,23 @@ import { Menu, type MenuItemConstructorOptions } from "electron"
 export interface MenuOptions {
   readonly platform: NodeJS.Platform
   readonly dev: boolean
-  readonly agentAccess: boolean
   readonly agentsPaused: boolean
-  readonly setAgentAccess: (enabled: boolean) => void
   readonly setAgentsPaused: (paused: boolean) => void
+  /** Write the agent token file again and restart the agent server on its port. */
+  readonly reconnectAgents: () => void
 }
 
 export const buildMenu = (options: MenuOptions): Menu => {
   const mac = options.platform === "darwin"
-  const agentItem: MenuItemConstructorOptions = {
-    label: "Let AI Agents Connect",
-    type: "checkbox",
-    checked: options.agentAccess,
-    click: (item) => options.setAgentAccess(item.checked),
-  }
   const pauseItem: MenuItemConstructorOptions = {
     label: "Pause Agents",
     type: "checkbox",
     checked: options.agentsPaused,
-    enabled: options.agentAccess,
     click: (item) => options.setAgentsPaused(item.checked),
+  }
+  const reconnectItem: MenuItemConstructorOptions = {
+    label: "Reconnect Agents",
+    click: () => options.reconnectAgents(),
   }
   const template: MenuItemConstructorOptions[] = [
     ...(mac
@@ -32,8 +29,8 @@ export const buildMenu = (options: MenuOptions): Menu => {
             submenu: [
               { role: "about" as const },
               { type: "separator" as const },
-              agentItem,
               pauseItem,
+              reconnectItem,
               { type: "separator" as const },
               { role: "hide" as const },
               { role: "hideOthers" as const },
@@ -48,7 +45,7 @@ export const buildMenu = (options: MenuOptions): Menu => {
       label: "File",
       submenu: mac
         ? [{ role: "close" }]
-        : [agentItem, pauseItem, { type: "separator" }, { role: "quit" }],
+        : [pauseItem, reconnectItem, { type: "separator" }, { role: "quit" }],
     },
     { role: "editMenu" },
     {

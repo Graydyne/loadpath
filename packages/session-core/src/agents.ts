@@ -30,13 +30,6 @@ export const agentsPaused = (): LoadpathError =>
     "Stop and wait: tell the user what you were about to do, and ask the user to resume agents in the app when they are ready. Do not retry in a loop.",
   )
 
-const notForAgents = (): LoadpathError =>
-  loadpathError(
-    "InvalidCommand",
-    "Only a person can pause or resume agents.",
-    "Ask the user to pause or resume agents in the Loadpath app.",
-  )
-
 export interface Connections {
   /** A new live connection; returns its id. */
   readonly open: () => number
@@ -100,7 +93,6 @@ export const pauseAgents = (
   next: boolean,
   { author, events }: Call,
 ): Outcome<AgentsState> => {
-  if (author.kind === "agent") return Result.fail(notForAgents())
   if (core.paused !== next) {
     core.paused = next
     core.changed()

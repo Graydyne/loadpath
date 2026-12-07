@@ -8,8 +8,6 @@ import { useUi } from "../../state/ui-store"
 import { Icon } from "../icon"
 import { UnitInput } from "@/components/common/UnitInput"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldLabel } from "@/components/ui/field"
 import {
   Item,
   ItemActions,
@@ -21,15 +19,13 @@ import {
 import { Slider } from "@/components/ui/slider"
 import { PropertiesPanel, Section } from "./PropertiesPanel"
 
-const STOPS: readonly {
-  size: Exclude<MeshPreset, "auto">
-  label: string
-  mm: number
-}[] = [
+/** Every preset, coarse to fine. Auto's size comes from the part (the last run's, when known). */
+const STOPS: readonly { size: MeshPreset; label: string; mm: number | null }[] = [
   { size: "coarse", label: "Coarse", mm: 4 },
-  { size: "medium", label: "Medium", mm: 2.6 },
+  { size: "auto", label: "Auto (recommended)", mm: null },
   { size: "fine", label: "Fine", mm: 1.25 },
 ]
+const AUTO_STOP = 1
 
 function estimate(volume: number, h: number) {
   const elements = Math.round(volume / (h ** 3 / 8.5))
@@ -42,13 +38,10 @@ export function MeshPanel({ snap }: { snap: StudySnapshot }) {
   const cur = snap.mesh.size
   const isCustom = parseField(cur, LENGTH).ok
   const refinements = refinementsOf(snap)
-  const [auto, setAuto] = useState(cur === "auto")
-  const [stop, setStop] = useState(
-    Math.max(
-      0,
-      STOPS.findIndex((s) => s.size === cur),
-    ),
-  )
+  const [stop, setStop] = useState(() => {
+    const at = STOPS.findIndex((s) => s.size === cur)
+    return at < 0 ? AUTO_STOP : at
+  })
   const [custom, setCustom] = useState(isCustom ? cur : "")
   const [advanced, setAdvanced] = useState(isCustom)
   const close = useUi((s) => s.closeEditor)
@@ -56,18 +49,12 @@ export function MeshPanel({ snap }: { snap: StudySnapshot }) {
   const g = snap.geometry
   const volume = g.status === "loaded" ? g.bodies.reduce((a, b) => a + b.volume, 0) : 0
   const customParsed = custom ? parseField(custom, LENGTH) : null
-  const size: string =
-    advanced && customParsed?.ok
-      ? customParsed.text
-      : auto
-        ? "auto"
-        : (STOPS[stop]?.size ?? "medium")
+  const preset = STOPS[stop] ?? STOPS[AUTO_STOP]
+  const size: string = advanced && customParsed?.ok ? customParsed.text : (preset?.size ?? "auto")
   const h =
     advanced && customParsed?.ok
       ? Number.parseFloat(customParsed.internal)
-      : auto
-        ? (snap.mesh.lastGlobalSize ?? 2)
-        : (STOPS[stop]?.mm ?? 2.6)
+      : (preset?.mm ?? snap.mesh.lastGlobalSize ?? 2)
 
   const ok = () => exec({ cmd: "mesh.set", size }, { quiet: true })
   return (
@@ -101,32 +88,23 @@ export function MeshPanel({ snap }: { snap: StudySnapshot }) {
         </div>
       ) : (
         <Section title="Density">
-          <Field orientation="horizontal">
-            <Checkbox id="mesh-auto" checked={auto} onCheckedChange={(c) => setAuto(c)} />
-            <FieldLabel htmlFor="mesh-auto" className="font-normal">
-              Let Loadpath choose (recommended)
-            </FieldLabel>
-          </Field>
-          {/* Auto picks the size itself, so the density slider shows only when it is off. */}
-          {auto ? null : (
-            <div className="grid gap-1.5">
-              <Slider
-                min={0}
-                max={2}
-                step={1}
-                value={stop}
-                aria-label="Mesh density"
-                onValueChange={(v) => setStop(typeof v === "number" ? v : (v[0] ?? 1))}
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                {STOPS.map((s, i) => (
-                  <span key={s.size} className={i === stop ? "font-medium text-foreground" : ""}>
-                    {s.label}
-                  </span>
-                ))}
-              </div>
+          <div className="grid gap-1.5">
+            <Slider
+              min={0}
+              max={STOPS.length - 1}
+              step={1}
+              value={stop}
+              aria-label="Mesh density"
+              onValueChange={(v) => setStop(typeof v === "number" ? v : (v[0] ?? AUTO_STOP))}
+            />
+            <div className="flex justify-between text-xs text-muted-foreground">
+              {STOPS.map((s, i) => (
+                <span key={s.size} className={i === stop ? "font-medium text-foreground" : ""}>
+                  {s.label}
+                </span>
+              ))}
             </div>
-          )}
+          </div>
           <Button
             variant="link"
             size="xs"

@@ -10,7 +10,9 @@ import {
   tidyNumbers,
 } from "@loadpath/contracts"
 import { criteriaPhrases } from "@loadpath/text"
-import { selectorWords } from "./describe"
+import { Result } from "effect"
+import { directionText, patchWordsOn, selectorWords } from "./describe"
+import { loadDirection } from "./direction"
 import type { LoadedGeometry } from "./features"
 import {
   type Item,
@@ -59,7 +61,8 @@ export const directionWords = (v: Vec3): string =>
 /** Where a target is, in place words ("the left hole in the base"); never a face id. */
 export const targetWords = (target: Target, geometry: LoadedGeometry | null): string => {
   if (geometry === null) return selectorWords(target.selector, null)
-  const words = facesPlace(geometry.places, targetFaces(target))
+  const place = facesPlace(geometry.places, targetFaces(target))
+  const words = target.selector.by === "patch" ? patchWordsOn(target.selector.patch, place) : place
   return target.status === "lost" ? `${words} (its faces were lost when the part changed)` : words
 }
 
@@ -100,17 +103,35 @@ const SUPPORT_WORDS: { readonly [K in SupportItem["command"]["kind"]]: (at: stri
 const supportSentence = (item: SupportItem, geometry: LoadedGeometry | null): string =>
   `${SUPPORT_WORDS[item.command.kind](targetWords(item.target, geometry))}${suppressedWords(item)}`
 
+/**
+ * Which way a load acts, in words: "along −Z (down)", or for a direction taken from the part
+ * "normal to the top of the base, into the part, which is −Z (down)".
+ */
+export const loadDirectionWords = (item: LoadItem, geometry: LoadedGeometry | null): string => {
+  const c = item.command
+  if (c.kind === "pressure") return ""
+  const resolved = loadDirection(item, geometry)
+  if (resolved === null || Result.isFailure(resolved))
+    return `${directionText(c.direction, geometry)}, which gives no direction on the part now`
+  const { direction, words } = resolved.success
+  const along = directionWords(direction.vector)
+  return words === "" ? `along ${along}` : `${words}, which is ${along}`
+}
+
 const loadSentence = (item: LoadItem, geometry: LoadedGeometry | null): string => {
   const c = item.command
   const at = item.target === null ? "the whole part" : targetWords(item.target, geometry)
+  const way = loadDirectionWords(item, geometry)
+  // "normal to the top of the base, into the part, which is −Z (down), on …" needs its comma.
+  const onAt = way.includes(",") ? `, on ${at}` : ` on ${at}`
   const said = (() => {
     switch (c.kind) {
       case "force":
-        return `Loaded by a ${forceWords(c.value)} force along ${directionWords(c.direction.vector)} on ${at}.`
+        return `Loaded by a ${forceWords(c.value)} force ${way}${onAt}.`
       case "bearing":
-        return `Loaded by a ${forceWords(c.value)} bearing load along ${directionWords(c.direction.vector)} on ${at}, as a pin or bolt presses it.`
+        return `Loaded by a ${forceWords(c.value)} bearing load ${way}${onAt}, as a pin or bolt presses it.`
       case "remote":
-        return `Loaded by a ${forceWords(c.value)} force along ${directionWords(c.direction.vector)}, applied at ${formatPoint(c.point)} and carried through ${at}.`
+        return `Loaded by a ${forceWords(c.value)} force ${way}, applied at ${formatPoint(c.point)} and carried through ${at}.`
       case "pressure":
         return c.value.value > 0
           ? `Loaded by a ${quantityWords(c.value)} pressure pushing into ${at}.`

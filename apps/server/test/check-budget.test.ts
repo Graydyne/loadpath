@@ -51,7 +51,7 @@ describe("the singularity check's node budget", () => {
   it("checks a spot whose refinement adds a fraction of a fine first mesh", () => {
     // 233k nodes, 1.5 mm elements at the spot: refining 1000 mm² to 0.75 mm adds about 19k.
     const check = planCheck(
-      { globalSize: 5.6, refinements: [] },
+      { globalSize: 5.6, refinements: [], patches: [] },
       [spot(1.5)],
       { nodes: 233_214, density: 19 },
       geometry,
@@ -61,7 +61,7 @@ describe("the singularity check's node budget", () => {
 
   it("leaves out a spot whose refinement would more than double the first mesh", () => {
     const check = planCheck(
-      { globalSize: 5.6, refinements: [] },
+      { globalSize: 5.6, refinements: [], patches: [] },
       [spot(1.5)],
       { nodes: 15_000, density: 19 },
       geometry,

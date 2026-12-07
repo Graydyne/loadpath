@@ -28,7 +28,8 @@ let firstCheck: unknown
 const runEvents: SessionEvent[] = []
 
 beforeAll(async () => {
-  h = await connect()
+  // Bridged to the app: the view tools are listed only then.
+  h = await connect({ app: true })
   await h.call("geometry_import", { path: example("l-bracket") })
   firstCheck = (await h.call("study_check", { format: "json" })).structured
   h.session.subscribe((e) => {
@@ -235,6 +236,7 @@ describe("view_focus and view_set on the L-bracket", () => {
         faces: g.faces,
         place: g.region,
         camera: "moved",
+        selection: { faces: [], features: [], item: null },
       })
       // The app points at the spot itself: no face lights up and washes out the contour, and the
       // cursor says the place in the verdict's words (the dry run said "showing you on face.bottom").
@@ -279,7 +281,7 @@ describe("view_focus and view_set on the L-bracket", () => {
     try {
       const reply = await h.call("view_set", { plot: "safetyFactor", animate: true })
       expect(reply.text).toBe(
-        "The app now shows the factor of safety plot, the deformation animating.",
+        "The app now shows the factor of safety plot, the deformation animating.\nSelected in the app: nothing.",
       )
       const bad = await h.call("view_set", {})
       expect(bad.isError).toBe(true)
@@ -358,11 +360,13 @@ describe("agent parity with the app on the L-bracket", () => {
     app.viewer({ cameraTouched: false })
     try {
       const selected = await h.call("selection_set", { target: "hole1" })
-      expect(selected.text).toMatch(
+      expect(selected.text.split("\n")[0]).toMatch(
         /^Selected the left hole in the base \(hole1\) \(\d+ faces?\) in the user's app\.$/,
       )
       const turned = await h.call("view_focus", { view: "top" })
-      expect(turned.text).toBe("The user's camera turned to the top view.")
+      expect(turned.text).toBe(
+        "The user's camera turned to the top view.\nSelected in the app: nothing.",
+      )
     } finally {
       app.close()
     }

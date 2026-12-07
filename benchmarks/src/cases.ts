@@ -77,10 +77,24 @@ const DocumentedReferenceSchema = Schema.Struct({
   }),
 })
 
+/**
+ * A check along a straight path, read with one `results.list` from `at` to `to`: at every point
+ * the formula argument `radius.arg` is the point's distance from the axis through the origin
+ * along `radius.axis`, so a closed form in r (Lamé's wall) is checked across the section, not
+ * only at its surfaces. The check holds at its worst point.
+ */
+const AlongSchema = Schema.Struct({
+  to: Vec3,
+  points: Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 501 })),
+  radius: Schema.Struct({ arg: Schema.NonEmptyString, axis: Vec3 }),
+})
+export type Along = typeof AlongSchema.Type
+
 const CheckSchema = Schema.Struct({
   id: Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/)),
   quantity: Schema.NonEmptyString,
   at: Vec3,
+  along: Schema.optionalKey(AlongSchema),
   field: FieldSchema,
   reference: Schema.Union([ReferenceSchema, CalculixReferenceSchema, DocumentedReferenceSchema]),
 })
@@ -132,6 +146,16 @@ const SupportedCaseSchema = Schema.Struct({
   script: Schema.NonEmptyArray(Schema.Unknown),
   checks: Schema.NonEmptyArray(CheckSchema),
   crossCheck: Schema.optionalKey(CrossCheckSchema),
+  /**
+   * Where the error estimate must fall at every finer mesh: a point (`results.probe` error) or
+   * "peak", the whole part's largest value (`peaks.error`).
+   */
+  errorProbe: Schema.optionalKey(
+    Schema.Struct({
+      quantity: Schema.NonEmptyString,
+      at: Schema.Union([Vec3, Schema.Literal("peak")]),
+    }),
+  ),
 })
 
 const UnsupportedCaseSchema = Schema.Struct({
@@ -150,6 +174,8 @@ export interface Check {
   readonly id: string
   readonly quantity: string
   readonly at: Vec3
+  /** Checked at every point of a path from `at`, or only at `at` (`results.probe`). */
+  readonly along?: Along
   readonly field: Field
   readonly kind: QuantityKind
   readonly tolerance: number
@@ -176,6 +202,8 @@ export interface SupportedCase extends CaseBase {
   readonly script: readonly { readonly json: unknown; readonly command: Command }[]
   readonly checks: readonly Check[]
   readonly crossCheck: CrossCheckSpec | null
+  /** Probed at every mesh size, even in reference mode; the estimate must fall each time. */
+  readonly errorProbe: { readonly quantity: string; readonly at: Vec3 | "peak" } | null
 }
 
 export interface UnsupportedCase extends CaseBase {
@@ -198,6 +226,7 @@ const RUNNER_COMMANDS = new Set<Command["cmd"]>([
   "study.run",
   "results.summary",
   "results.probe",
+  "results.list",
   "results.render",
   "study.sweep",
   "study.save",
@@ -382,6 +411,7 @@ const decodeCase = (
             script: script.map((command, i) => ({ json: file.script[i], command })),
             checks: decoded,
             crossCheck: file.crossCheck ?? null,
+            errorProbe: file.errorProbe ?? null,
           })),
         ),
       )

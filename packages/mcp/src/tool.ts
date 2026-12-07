@@ -47,8 +47,12 @@ export interface ToolReply {
    * the text when both are present, so a readable reply must not carry it.
    */
   readonly structuredContent?: Readonly<Record<string, unknown>>
+  /** The text is structuredContent as JSON (format "json"): the two change together. */
+  readonly textIsJson?: true
   readonly isError?: boolean
 }
+
+export type ErrorReply = ToolReply & { readonly isError: true }
 
 export interface ToolContext {
   readonly backend: Backend
@@ -65,8 +69,13 @@ export interface ToolContext {
   readonly signal: AbortSignal
   /** How long a long call (run, sweep) waits before answering "still running". */
   readonly waitMs: number
-  /** The tool that sends `cmd`, if any: the only way a reply may name a tool for a command. */
+  /**
+   * The tool this session lists that sends `cmd`, if any: the only way a reply may name a tool
+   * for a command.
+   */
   readonly toolFor: (cmd: CommandName) => string | undefined
+  /** Commands whose tools are listed only when bridged to the app (none when they are listed). */
+  readonly appCommands: readonly CommandName[]
 }
 
 export interface ToolAnnotations {
@@ -112,18 +121,18 @@ const isObject = (v: unknown): v is Readonly<Record<string, unknown>> =>
  * structured content should also return it serialized). A list or a scalar is wrapped as
  * {"result": value}, since 2025-era clients take only objects.
  */
-export const json = (value: unknown): ToolReply => ({
-  ...text(JSON.stringify(value)),
-  structuredContent: isObject(value) ? value : { result: value },
-})
+export const json = (value: unknown): ToolReply => {
+  const structuredContent = isObject(value) ? value : { result: value }
+  return { ...text(JSON.stringify(value)), structuredContent, textIsJson: true }
+}
 
-export const failure = (error: LoadpathError, context?: string): ToolReply => ({
+export const failure = (error: LoadpathError, context?: string): ErrorReply => ({
   content: [{ type: "text", text: formatError(error, context) }],
   isError: true,
 })
 
 /** A failure in the reply format the agent asked for; JSON is the shape `loadpath --json` prints. */
-export const failureAs = (format: Format, error: LoadpathError, context?: string): ToolReply =>
+export const failureAs = (format: Format, error: LoadpathError, context?: string): ErrorReply =>
   format === "json"
     ? {
         ...json({
@@ -205,10 +214,16 @@ export const run = async <K extends CommandName>(
  * command, the same for its closest real command; otherwise nothing. Tool names come only from
  * what the tools declare they send, so a hint never names a tool that does not exist.
  */
-export const toolHint = (cmd: string, ctx: Pick<ToolContext, "toolFor">): string => {
+export const toolHint = (
+  cmd: string,
+  ctx: Pick<ToolContext, "toolFor" | "appCommands">,
+): string => {
   const names = commandCatalog.map((spec) => spec.name)
   const closest = closestMatches(cmd, names, 1)[0]
   const real = names.find((n) => n === cmd) ?? names.find((n) => n === closest)
+  if (real !== undefined && ctx.appCommands.includes(real)) {
+    return ` ${real} acts on the Loadpath app, and this session is headless: no app shows it.`
+  }
   const tool = real === undefined ? undefined : ctx.toolFor(real)
   if (real === undefined || tool === undefined) return ""
   return real === cmd

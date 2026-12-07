@@ -165,26 +165,6 @@ export function facesCentroid(
 export const MODEL_ROTATION: [number, number, number] = [-Math.PI / 2, 0, 0]
 export const modelToWorld = (p: Vec3): Vec3 => [p[0], p[2], -p[1]]
 
-/**
- * Model Z of the ground grid: under the lowest point of the shape as drawn. The deformed result
- * sags below the undeformed part, so the floor reads the displacement too (an animation runs from
- * undeformed to `deform`, so both ends count), and keeps a gap of half a percent of the part.
- */
-export function floorBelow(
-  positions: Float32Array,
-  displacement: Float32Array | null,
-  deform: number,
-  diagonal: number,
-): number {
-  let low = Infinity
-  for (let i = 2; i < positions.length; i += 3) {
-    const z = positions[i] ?? 0
-    const moved = z + deform * (displacement?.[i] ?? 0)
-    low = Math.min(low, z, moved)
-  }
-  return (Number.isFinite(low) ? low : 0) - diagonal * 0.005
-}
-
 /** The face sets highlighting reads: the agent's focus, the pick or selection, preview, hover. */
 export interface FaceSets {
   readonly agent: ReadonlySet<FaceId>

@@ -6,25 +6,23 @@ import { Option, Schema } from "effect"
 export type Theme = typeof ThemeSchema.Type
 
 const PrefsSchema = Schema.Struct({
-  /** "Let AI agents connect": serve the session on 127.0.0.1:7878, gated by a per-launch token. */
-  agentAccess: Schema.Boolean,
   /** The UI theme, so the window's first paint matches it (no white flash). */
   theme: ThemeSchema,
 })
 export type Prefs = typeof PrefsSchema.Type
 
-export const DEFAULT_PREFS: Prefs = { agentAccess: false, theme: "dark" }
+export const DEFAULT_PREFS: Prefs = { theme: "dark" }
 
 /**
- * Each preference decodes on its own: a file from an older version (no theme) keeps its agent
- * access, and anything invalid reads as that preference's default (agent access off).
+ * Each preference decodes on its own, and anything invalid reads as that preference's default.
+ * Keys this version does not know are dropped, so an old file's `agentAccess: false` (the removed
+ * "Let AI agents connect" switch) never comes back; the next write leaves it out.
  */
 export const decodePrefs = (raw: unknown): Prefs => {
   const r = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {}
   const field = <A>(schema: Schema.Codec<A>, key: keyof Prefs, fallback: A): A =>
     Option.getOrElse(Schema.decodeUnknownOption(schema)(r[key]), () => fallback)
   return {
-    agentAccess: field(Schema.Boolean, "agentAccess", DEFAULT_PREFS.agentAccess),
     theme: field(ThemeSchema, "theme", DEFAULT_PREFS.theme),
   }
 }

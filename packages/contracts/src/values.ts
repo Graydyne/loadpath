@@ -2,27 +2,39 @@ import { Result, Schema } from "effect"
 import {
   type CommandName,
   REPORT_FORMATS,
+  RESULT_EXPORT_FORMATS,
   RENDER_FIELDS,
   RENDER_VIEWS,
   SweepParameterSchema,
   APP_VIEWS,
-  VIEW_SETTING_FIELDS,
+  VIEW_SHOWN_FIELDS,
 } from "./commands"
+import { ANALYSIS_TYPES } from "./analysis"
 import { issueToError } from "./decode"
 import { type LoadpathError, LoadpathErrorReplyJsonSchema } from "./errors"
 import { FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
 import { HealedRepairSchema } from "./import-report"
 import {
   AgentsStateSchema,
-  AuthorSchema,
   GeometryQueryResultSchema,
   ProblemSchema,
   RematchReportSchema,
   type ResultSummary,
   ResultSummarySchema,
+  RunComparisonSchema,
 } from "./results"
+import { MarkupChangedSchema, MarkupsListedSchema } from "./markups"
+import { MeshGeneratedSchema } from "./mesh-preview"
+import { SampleNameSchema } from "./samples"
 import { ResultMetricsSchema, metricsOf } from "./metrics"
-import { HistorySnapshotSchema, ItemSnapshotSchema, SelectionSnapshotSchema } from "./snapshot"
+import { IntentLineSchema } from "./intent-lines"
+import {
+  HistorySnapshotSchema,
+  ItemSnapshotSchema,
+  ProposalRefSchema,
+  ProposalSnapshotSchema,
+  SelectionSnapshotSchema,
+} from "./snapshot"
 
 /*
  * The `value` of a successful command result, per command. The server's answers are typed by
@@ -80,29 +92,14 @@ export const ProblemsSchema = Schema.Array(ProblemSchema)
 // ---------------------------------------------------------------------------------------------
 // study.check
 
-export const INTENT_TOPICS = ["material", "support", "load", "criteria"] as const
-export type IntentTopic = (typeof INTENT_TOPICS)[number]
-
-/** The history entry that last set a line's value: who set it, and how far to undo it. */
-export const SetBySchema = Schema.Struct({
-  entry: Schema.String.check(Schema.isPattern(/^h-[1-9][0-9]*$/)),
-  cmd: Schema.String,
-  author: AuthorSchema,
-}).annotate({ identifier: "SetBy" })
-export type SetBy = typeof SetBySchema.Type
-
-/**
- * One fact of the setup in plain words ("Held fixed at the left hole in the base"), never a face
- * id. `item` is the support or load it describes; `setBy` is null when nothing in the study's
- * history set it (a study file written before history was kept, or the empty default).
- */
-export const IntentLineSchema = Schema.Struct({
-  topic: Schema.Literals(INTENT_TOPICS),
-  sentence: Schema.String,
-  item: Schema.optionalKey(ItemIdSchema),
-  setBy: Schema.NullOr(SetBySchema),
-}).annotate({ identifier: "IntentLine" })
-export type IntentLine = typeof IntentLineSchema.Type
+export {
+  INTENT_TOPICS,
+  type IntentTopic,
+  SetBySchema,
+  type SetBy,
+  IntentLineSchema,
+  type IntentLine,
+} from "./intent-lines"
 
 /**
  * study.check: the problems (with `expect`, every way the setup differs from the request too)
@@ -148,6 +145,8 @@ export const PointProbeSchema = trust({
   displacementMagnitude: Schema.Finite,
   principal: Vec3Schema,
   safetyFactor: Schema.NullOr(Schema.Finite),
+  /** The error indicator: the local energy-norm error over the part's mean, a ratio. */
+  error: Schema.Finite,
   units: ProbeUnitsSchema,
 }).annotate({ identifier: "PointProbe" })
 export type PointProbe = typeof PointProbeSchema.Type
@@ -165,6 +164,7 @@ export const RegionProbeSchema = trust({
   vonMises: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
   displacementMagnitude: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
   safetyFactor: Schema.NullOr(Schema.Struct({ ...StatsFields, minAt: Vec3Schema })),
+  error: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
   /** Nodes inside excluded singular regions, left out of the stress statistics when trusted. */
   excludedNodes: Schema.Finite,
   note: Schema.String,
@@ -216,6 +216,44 @@ export const RenderResultSchema = Schema.Struct({
 export type RenderResult = typeof RenderResultSchema.Type
 
 // ---------------------------------------------------------------------------------------------
+// results.list
+
+/** One column of a results.list table: its key, its header in words and its unit ("" for none). */
+export const ListColumnSchema = Schema.Struct({
+  key: Schema.String,
+  label: Schema.String,
+  unit: Schema.String,
+}).annotate({ identifier: "ListColumn" })
+export type ListColumn = typeof ListColumnSchema.Type
+
+/** A cell: a number, a yes/no (the trusted column), or null where there is no value. */
+const ListCellSchema = Schema.Union([Schema.Finite, Schema.Boolean, Schema.Null])
+
+const ListedFields = {
+  /** "path": points along a line; "target": the nodes of faces; "section": the cut face. */
+  over: Schema.Literals(["path", "target", "section"]),
+  columns: Schema.Array(ListColumnSchema),
+  /** How many rows; also the CSV's lines after the header. */
+  count: Schema.Finite,
+  /** Short sentences: rows outside the part, rows whose stress is not trusted. */
+  notes: Schema.Array(Schema.String),
+}
+
+/**
+ * results.list: a table with units in its header, as rows of cells (json) or CSV text whose first
+ * line is the header ("distance (mm)", "von Mises (MPa)", ...).
+ */
+export const ResultsListedSchema = Schema.Union([
+  Schema.Struct({
+    ...ListedFields,
+    format: Schema.Literal("json"),
+    rows: Schema.Array(Schema.Array(ListCellSchema)),
+  }),
+  Schema.Struct({ ...ListedFields, format: Schema.Literal("csv"), csv: Schema.String }),
+]).annotate({ identifier: "ResultsListed" })
+export type ResultsListed = typeof ResultsListedSchema.Type
+
+// ---------------------------------------------------------------------------------------------
 // study.sweep
 
 const SweepValueSchema = Schema.Union([Schema.String, Schema.Finite])
@@ -264,6 +302,34 @@ export const ReportResultSchema = Schema.Struct({
 }).annotate({ identifier: "ReportResult" })
 export type ReportResult = typeof ReportResultSchema.Type
 
+/** results.export: the file written, its format and size. */
+export const ResultsExportedSchema = Schema.Struct({
+  path: Schema.String,
+  format: Schema.Literals(RESULT_EXPORT_FORMATS),
+  bytes: Schema.Finite,
+  /** gif: how many frames loop (one deformation cycle). */
+  frames: Schema.optionalKey(Schema.Finite),
+  /** One short sentence on what the file holds and what opens it. */
+  note: Schema.String,
+}).annotate({ identifier: "ResultsExported" })
+export type ResultsExported = typeof ResultsExportedSchema.Type
+
+/**
+ * diagnostics.report: a draft issue, never filed. `url` opens the tracker's new-issue page with the
+ * title and body filled in; a body too long for a link is written to `file` instead, and the link
+ * then asks for that file to be pasted in.
+ */
+export const IssueDraftSchema = Schema.Struct({
+  title: Schema.String,
+  /** Markdown, already free of home paths, the user name and token contents. */
+  body: Schema.String,
+  url: Schema.String,
+  file: Schema.NullOr(Schema.String),
+  /** Files for the person to attach by hand: the part's STEP file, only when asked for. */
+  attach: Schema.Array(Schema.String),
+}).annotate({ identifier: "IssueDraft" })
+export type IssueDraft = typeof IssueDraftSchema.Type
+
 export const SavedSchema = Schema.Struct({ path: Schema.String, bytes: Schema.Finite }).annotate({
   identifier: "Saved",
 })
@@ -278,6 +344,33 @@ export const OpenedSchema = Schema.Struct({
   problems: ProblemsSchema,
 }).annotate({ identifier: "Opened" })
 export type Opened = typeof OpenedSchema.Type
+
+/**
+ * study.copy: the copy written and opened, what came over and, in words, what its type left out
+ * ("Force-1, force 500 N on face.top, −Z: a frequency study does not use loads.").
+ */
+export const StudyCopiedSchema = Schema.Struct({
+  path: Schema.String,
+  name: Schema.String,
+  analysis: Schema.Literals(ANALYSIS_TYPES),
+  /** The supports, loads and mesh controls the copy kept, by label. */
+  kept: Schema.Array(Schema.String),
+  /** One sentence per item or criterion left out, and why. */
+  dropped: Schema.Array(Schema.String),
+  problems: ProblemsSchema,
+}).annotate({ identifier: "StudyCopied" })
+export type StudyCopied = typeof StudyCopiedSchema.Type
+
+/** study.sample: the sample's files, as copied into the study folder, and the study now open. */
+export const SampleOpenedSchema = Schema.Struct({
+  sample: SampleNameSchema,
+  /** The part's copy in the study folder. */
+  step: Schema.String,
+  /** The ready-to-run study's copy, now the open study's file; null when the sample is a part. */
+  study: Schema.NullOr(Schema.String),
+  problems: ProblemsSchema,
+}).annotate({ identifier: "SampleOpened" })
+export type SampleOpened = typeof SampleOpenedSchema.Type
 
 // ---------------------------------------------------------------------------------------------
 // Per command
@@ -311,6 +404,8 @@ export const StudyAppliedSchema = Schema.Struct({
   selections: Schema.Array(SelectionSnapshotSchema),
   /** study.check of the study after the commands. */
   problems: Schema.Array(ProblemSchema),
+  /** With propose: the proposal now waiting for the person (dryRun is true: nothing changed). */
+  proposal: Schema.optionalKey(ProposalRefSchema),
 }).annotate({ identifier: "StudyApplied" })
 export type StudyApplied = typeof StudyAppliedSchema.Type
 
@@ -349,7 +444,7 @@ export const ViewFocusedSchema = Schema.Union([
 export type ViewFocused = typeof ViewFocusedSchema.Type
 
 /** How the app is asked to draw the results (view.set's fields, as given). */
-export const ViewSettingsSchema = Schema.Struct(VIEW_SETTING_FIELDS).annotate({
+export const ViewSettingsSchema = Schema.Struct(VIEW_SHOWN_FIELDS).annotate({
   identifier: "ViewSettings",
 })
 export type ViewSettings = typeof ViewSettingsSchema.Type
@@ -375,6 +470,7 @@ interface CommandValueSchemas {
   readonly "study.new": typeof AppliedSchema
   readonly "selection.name": typeof AppliedSchema
   readonly "selection.remove": typeof AppliedSchema
+  readonly "selection.confirm": typeof AppliedSchema
   readonly "material.assign": typeof AppliedSchema
   readonly "support.add": typeof AppliedSchema
   readonly "load.add": typeof AppliedSchema
@@ -387,21 +483,36 @@ interface CommandValueSchemas {
   readonly "geometry.query": typeof GeometryQueryResultSchema
   readonly "study.check": typeof StudyCheckedSchema
   readonly "study.run": typeof RunAnsweredSchema
+  readonly "mesh.generate": typeof MeshGeneratedSchema
   readonly "results.summary": typeof ResultSummarySchema
   readonly "results.probe": typeof ProbeResultSchema
   readonly "results.render": typeof RenderResultSchema
+  readonly "results.list": typeof ResultsListedSchema
+  readonly "results.compare": typeof RunComparisonSchema
+  readonly "results.export": typeof ResultsExportedSchema
   readonly "study.sweep": typeof SweepResultSchema
   readonly "report.export": typeof ReportResultSchema
   readonly "study.save": typeof SavedSchema
   readonly "study.open": typeof OpenedSchema
+  readonly "study.copy": typeof StudyCopiedSchema
+  readonly "study.sample": typeof SampleOpenedSchema
   readonly "history.undo": typeof HistoryMoveSchema
   readonly "history.redo": typeof HistoryMoveSchema
   readonly "agents.pause": typeof AgentsStateSchema
   readonly "study.cancel": typeof CancelledSchema
   readonly "study.apply": typeof StudyAppliedSchema
+  readonly "proposal.accept": typeof StudyAppliedSchema
+  readonly "proposal.reject": typeof ProposalSnapshotSchema
   readonly "view.focus": typeof ViewFocusedSchema
   readonly "view.set": typeof ViewSettingsSetSchema
   readonly "selection.set": typeof SelectionShownSchema
+  readonly "markup.add": typeof MarkupChangedSchema
+  readonly "markup.list": typeof MarkupsListedSchema
+  readonly "markup.reply": typeof MarkupChangedSchema
+  readonly "markup.resolve": typeof MarkupChangedSchema
+  readonly "markup.reject": typeof MarkupChangedSchema
+  readonly "markup.reopen": typeof MarkupChangedSchema
+  readonly "diagnostics.report": typeof IssueDraftSchema
 }
 
 export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
@@ -410,6 +521,7 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "study.new": AppliedSchema,
   "selection.name": AppliedSchema,
   "selection.remove": AppliedSchema,
+  "selection.confirm": AppliedSchema,
   "material.assign": AppliedSchema,
   "support.add": AppliedSchema,
   "load.add": AppliedSchema,
@@ -422,21 +534,36 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "geometry.query": GeometryQueryResultSchema,
   "study.check": StudyCheckedSchema,
   "study.run": RunAnsweredSchema,
+  "mesh.generate": MeshGeneratedSchema,
   "results.summary": ResultSummarySchema,
   "results.probe": ProbeResultSchema,
   "results.render": RenderResultSchema,
+  "results.list": ResultsListedSchema,
+  "results.compare": RunComparisonSchema,
+  "results.export": ResultsExportedSchema,
   "study.sweep": SweepResultSchema,
   "report.export": ReportResultSchema,
   "study.save": SavedSchema,
   "study.open": OpenedSchema,
+  "study.copy": StudyCopiedSchema,
+  "study.sample": SampleOpenedSchema,
   "history.undo": HistoryMoveSchema,
   "history.redo": HistoryMoveSchema,
   "agents.pause": AgentsStateSchema,
   "study.cancel": CancelledSchema,
   "study.apply": StudyAppliedSchema,
+  "proposal.accept": StudyAppliedSchema,
+  "proposal.reject": ProposalSnapshotSchema,
   "view.focus": ViewFocusedSchema,
   "view.set": ViewSettingsSetSchema,
   "selection.set": SelectionShownSchema,
+  "markup.add": MarkupChangedSchema,
+  "markup.list": MarkupsListedSchema,
+  "markup.reply": MarkupChangedSchema,
+  "markup.resolve": MarkupChangedSchema,
+  "markup.reject": MarkupChangedSchema,
+  "markup.reopen": MarkupChangedSchema,
+  "diagnostics.report": IssueDraftSchema,
 } satisfies { readonly [K in CommandName]: Schema.Top }
 
 /** What a successful command `K` returns as its `value`. */

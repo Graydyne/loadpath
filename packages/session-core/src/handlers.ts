@@ -5,6 +5,7 @@ import {
   type CommandValue,
   type LoadpathError,
   allowedDuringJob,
+  isHumanOnly,
   loadpathError,
 } from "@loadpath/contracts"
 import { checkAgainst, queryGeometry } from "@loadpath/study"
@@ -18,16 +19,26 @@ import {
   problemFaces,
   queryFaces,
 } from "./agents.ts"
-import { runStudy, sweepStudy } from "./analysis.ts"
-import { openStudy, saveStudy } from "./files.ts"
+import { meshProblems, runStudy, sweepStudy } from "./analysis.ts"
+import { meshStudy } from "./mesh.ts"
+import { compareWith } from "./compare.ts"
+import { exportResults } from "./export.ts"
+import { draftIssue } from "./diagnostics.ts"
+import { copyStudy, openStudy, saveStudy } from "./files.ts"
+import { openSample } from "./samples.ts"
 import { busyError, cancelJob } from "./jobs.ts"
-import { exportReport, renderResults, summary } from "./report.ts"
+import { changeMarkups, listMarkups } from "./markups.ts"
+import { notForAgents } from "./human-only.ts"
+import { acceptProposal, rejectProposal } from "./proposals.ts"
+import { currentResults, exportReport, listResults, renderResults, summary } from "./report.ts"
 import { applyBatch, healPart, importPart, moveHistory, mutate } from "./setup.ts"
 import type { Call, Core, Outcome } from "./state.ts"
 import {
   type Viewers,
   focusView,
   pinProbe,
+  placeList,
+  placeRender,
   probeSpot,
   selectInView,
   setView,
@@ -61,6 +72,7 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
     "study.new": (c, call) => mutate(core, c, call),
     "selection.name": (c, call) => mutate(core, c, call),
     "selection.remove": (c, call) => mutate(core, c, call),
+    "selection.confirm": (c, call) => mutate(core, c, call),
     "material.assign": (c, call) => mutate(core, c, call),
     "support.add": (c, call) => mutate(core, c, call),
     "load.add": (c, call) => mutate(core, c, call),
@@ -80,11 +92,16 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
       })
       return looked(core, c.cmd, call, result, (r) => queryFaces(r, c.target !== undefined))
     },
-    "study.check": (c, call) =>
-      looked(core, c.cmd, call, checkAgainst(core.timeline.present, c.expect), (checked) =>
-        problemFaces(checked.problems),
-      ),
+    "study.check": (c, call) => {
+      const study = core.timeline.present
+      const checked = Result.map(checkAgainst(study, c.expect), (found) => ({
+        ...found,
+        problems: [...found.problems, ...meshProblems(core, study)],
+      }))
+      return looked(core, c.cmd, call, checked, (found) => problemFaces(found.problems))
+    },
     "study.run": (_c, call) => runStudy(core, call),
+    "mesh.generate": (_c, call) => meshStudy(core, call),
     "results.summary": async (c, call) => looked(core, c.cmd, call, await summary(core), nowhere),
     "results.probe": (c, call) =>
       looked(
@@ -94,11 +111,37 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
         pinProbe(core, viewers, c.pin, call, probeSpot(core, c)),
         probeWhere(spotWords(c.at)),
       ),
-    "results.render": (c, call) => looked(core, c.cmd, call, renderResults(core, c), nowhere),
+    "results.render": (c, call) =>
+      looked(
+        core,
+        c.cmd,
+        call,
+        Result.flatMap(placeRender(core, c), (r) => renderResults(core, r)),
+        nowhere,
+      ),
+    "results.list": (c, call) =>
+      looked(
+        core,
+        c.cmd,
+        call,
+        Result.flatMap(placeList(core, c), (l) => listResults(core, l)),
+        nowhere,
+      ),
+    "results.compare": (c, call) =>
+      looked(
+        core,
+        c.cmd,
+        call,
+        Result.flatMap(currentResults(core), (r) => compareWith(core, r)),
+        nowhere,
+      ),
+    "results.export": (c, call) => exportResults(core, c, call),
     "study.sweep": (c, call) => sweepStudy(core, c, call),
     "report.export": (c, call) => exportReport(core, viewers, c, call),
     "study.save": (c, call) => saveStudy(core, c, call),
     "study.open": (c, call) => openStudy(core, c, call),
+    "study.copy": (c, call) => copyStudy(core, c, call),
+    "study.sample": (c, call) => openSample(core, c, call),
     "history.undo": (c, call) => moveHistory(core, c, call),
     "history.redo": (c, call) => moveHistory(core, c, call),
     "agents.pause": (c, call) => pauseAgents(core, connections, c.paused, call),
@@ -106,6 +149,15 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
     "view.focus": (c, call) => focusView(core, viewers, c, call),
     "view.set": (c, call) => setView(core, viewers, c, call),
     "selection.set": (c, call) => selectInView(core, viewers, c, call),
+    "diagnostics.report": (c, call) => draftIssue(core, c, call),
+    "markup.add": (c, call) => changeMarkups(core, c, call),
+    "markup.list": (c, call) => looked(core, c.cmd, call, listMarkups(core), nowhere),
+    "markup.reply": (c, call) => changeMarkups(core, c, call),
+    "markup.resolve": (c, call) => changeMarkups(core, c, call),
+    "markup.reject": (c, call) => changeMarkups(core, c, call),
+    "markup.reopen": (c, call) => changeMarkups(core, c, call),
+    "proposal.accept": (c, call) => acceptProposal(core, c, call),
+    "proposal.reject": (c, call) => rejectProposal(core, c, call),
   }
 }
 
@@ -119,6 +171,9 @@ export const dispatch = (
   command: Command,
   call: Call,
 ): Promise<Outcome> | Outcome => {
+  // Commands only a person may send are refused here, for every one of them, before any handler.
+  if (isHumanOnly(command.cmd) && call.author.kind === "agent")
+    return Result.fail(notForAgents(command.cmd))
   const job = core.job
   const attaches = command.cmd === "study.run" || command.cmd === "study.sweep"
   if (job.state === "busy" && !allowedDuringJob(command.cmd) && !attaches)

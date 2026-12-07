@@ -4,7 +4,9 @@ import { useEffect, useRef, type ReactNode } from "react"
 import { Tip } from "@/components/common/Tip"
 import { plural, type Problem, type ProblemCode } from "@loadpath/contracts"
 import { runCommand, runFix } from "../shell/command-context"
+import { ConfirmStep, confirmOf } from "./ConfirmStep"
 import { problemFix, problemText } from "../../lib/problems"
+import { type MotionPreviewProps, motionPreviewProps } from "../../lib/motion-preview"
 import { loadsOf, supportsOf } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
 import { useUi } from "../../state/ui-store"
@@ -31,16 +33,19 @@ function Step({
   hint,
   value,
   action,
+  preview,
 }: {
   done: boolean
   title: ReactNode
   hint?: string
   value?: ReactNode
   action: ReactNode
+  /** Hover and focus handlers that show the row's problem on the part. */
+  preview?: MotionPreviewProps
 }) {
   const name = <span className={cn("font-medium", value ? "shrink-0" : "min-w-0")}>{title}</span>
   return (
-    <Item role="listitem" size="xs" className="px-0" data-todo={done ? undefined : ""}>
+    <Item role="listitem" size="xs" className="px-0" data-todo={done ? undefined : ""} {...preview}>
       <ItemMedia>
         {/* The same ring in both states, filled with a check when done, so rows never shift. */}
         <span
@@ -82,6 +87,7 @@ function ProblemStep({ problem: p, snap }: { problem: Problem; snap: StudySnapsh
         <span className="font-normal whitespace-normal text-pretty">{problemText(p, snap)}</span>
       }
       action={action}
+      preview={motionPreviewProps(p)}
     />
   )
 }
@@ -188,9 +194,13 @@ export function SetupGuide({ snap }: { snap: StudySnapshot }) {
                 </Button>
               }
             />
-            {problems.map((p) => (
-              <ProblemStep key={`${p.code}-${p.items?.join() ?? ""}`} problem={p} snap={snap} />
-            ))}
+            {problems.map((p) =>
+              confirmOf(p, snap) ? (
+                <ConfirmStep key={`confirm-${JSON.stringify(p.command)}`} problem={p} snap={snap} />
+              ) : (
+                <ProblemStep key={`${p.code}-${p.items?.join() ?? ""}`} problem={p} snap={snap} />
+              ),
+            )}
           </ItemGroup>
         </div>
       </ScrollArea>

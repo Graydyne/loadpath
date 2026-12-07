@@ -1,16 +1,19 @@
 import { homedir } from "node:os"
 import { resolve } from "node:path"
+import { AGENT_PORT } from "@loadpath/contracts/desktop"
 import { cliTokenDir, desktopTokenDir } from "@loadpath/server"
 import { ProcessLayer, currentOs, resolveTools, runProcess } from "@loadpath/tools"
-import { Effect } from "effect"
-import { EXIT, start } from "../cli.ts"
+import { Effect, Result } from "effect"
+import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
+import { EXIT, positiveInt, report, start } from "../cli.ts"
 import { type Check, type DoctorEnv, type Probe, doctorExit, runDoctor } from "../doctor-checks.ts"
 
-export const DOCTOR_HELP = `Usage: loadpath doctor [--workdir .] [--json | --human]
+export const DOCTOR_HELP = `Usage: loadpath doctor [--workdir .] [--port ${AGENT_PORT}] [--json | --human]
 
 Check what Loadpath needs on this computer, one line per check with how to fix it: Node, CalculiX
 (and whether it has the PaStiX solver), gmsh and the mesher's Python, the study folder, the agent
-token files, the MCP clients \`loadpath mcp setup\` configures, and a running server. It changes
+token files, whether agents can get the token of what listens on --port (default ${AGENT_PORT}, the
+desktop app's), the MCP clients \`loadpath mcp setup\` configures, and a running server. It changes
 no settings or files. Exit 0 when nothing fails (warnings allowed), 1 when a check fails.`
 
 const PROBE_SECONDS = 30
@@ -59,21 +62,31 @@ const line = (check: Check): string =>
   `${check.status.padEnd(4)}  ${check.id.padEnd(18)} ${check.message}${check.status === "pass" ? "" : `\n${" ".repeat(25)}Fix: ${check.fix}`}`
 
 export const doctor = async (argv: readonly string[]): Promise<number> => {
-  const started = start(argv, { workdir: { type: "string" } }, "doctor", DOCTOR_HELP)
+  const started = start(
+    argv,
+    { workdir: { type: "string" }, port: { type: "string" } },
+    "doctor",
+    DOCTOR_HELP,
+  )
   if (started.done !== null) return started.done
   const { out, values } = started
+  const port = positiveInt(values.port, "--port", AGENT_PORT)
+  if (Result.isFailure(port)) return report(out, port.failure)
   const home = homedir()
   const os = currentOs()
+  const tokenDirs = [cliTokenDir(process.env, home), desktopTokenDir(os, process.env, home)]
   const env: DoctorEnv = {
     nodeVersion: process.versions.node,
     tools: resolveTools(),
     workDir: resolve(values.workdir ?? process.cwd()),
     machine: { home, platform: os.name, env: process.env },
     os,
-    tokenDirs: [cliTokenDir(process.env, home), desktopTokenDir(os, process.env, home)],
+    tokenDirs,
     run: probe,
     isAlive,
     reachable,
+    agentPort: port.success,
+    lookUpToken: (p) => lookUpToken(p, realAgentPortEnv(tokenDirs)),
   }
   const checks = await runDoctor(env)
   const code = doctorExit(checks)

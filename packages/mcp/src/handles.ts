@@ -24,7 +24,7 @@ export const handleNamer = (backend: Backend): ((reply: ToolReply) => Promise<To
   }
   return async (reply) => {
     // A JSON reply's text is its structured content; the two stay the same.
-    if (reply.structuredContent !== undefined) return reply
+    if (reply.textIsJson === true) return reply
     if (!reply.content.some((b) => b.type === "text")) return reply
     const known = await current()
     return {

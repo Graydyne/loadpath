@@ -12,6 +12,8 @@ import {
   CLAUDE,
   EQUILIBRIUM_FAIL,
   MAYA,
+  DECIDED_NOTES,
+  NOTES,
   SPOTS,
   checksWith,
   convergenceWarn,
@@ -157,6 +159,7 @@ export type ReportState =
   | "stale-cancelled"
   | "many-fixtures"
   | "long-history"
+  | "review-notes"
   | "no-results"
   | "modal-checks"
   | "thermal-checks"
@@ -189,6 +192,13 @@ export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
   "long-history": solved(
     {},
     { history: [...SENTENCES, ...LONG_HISTORY].map((s, i) => historyRow(i, s)) },
+  ),
+  // Open notes only: the resolved one is left out of the report.
+  "review-notes": solved(
+    {},
+    {
+      markups: [DECIDED_NOTES.replied, NOTES.gone, NOTES.resultAnchored, DECIDED_NOTES.resolved],
+    },
   ),
   "no-results": snapshotFixture({ history: HISTORY, criteria: CRITERIA, results: null }),
   "modal-checks": snapshotFixture({
@@ -425,6 +435,14 @@ export const entries: readonly GalleryEntry[] = [
     render: doc("long-history"),
   },
   {
+    id: "report-review-notes",
+    area: "report",
+    component: "ReportPage",
+    state: "review notes: open ones, gone and on results",
+    width: 820,
+    render: doc("review-notes"),
+  },
+  {
     id: "report-no-results",
     area: "report",
     component: "ReportPage",
@@ -556,5 +574,42 @@ export const entries: readonly GalleryEntry[] = [
     state: "idle, disabled: stale results",
     width: 820,
     render: exportMenu({ phase: "idle" }, { canExport: false }),
+  },
+  {
+    id: "report-export-viewer-exporting",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "exporting the 3D viewer",
+    width: 820,
+    render: exportMenu({ phase: "exporting", format: "viewer" }),
+  },
+  {
+    id: "report-export-vtu-done",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "done: VTU saved, says what opens it",
+    width: 820,
+    render: exportMenu({
+      phase: "done",
+      written: {
+        path: "/Users/maya/parts/l-bracket-results.vtu",
+        format: "vtu",
+        bytes: 7_287_714,
+        note: "The solved mesh (26,001 quadratic tetrahedra) and every nodal field, for ParaView.",
+      },
+    }),
+  },
+  {
+    id: "report-export-gif-failed",
+    area: "report",
+    component: "ExportReportMenu",
+    state: "failed: animation of a part that does not move",
+    width: 820,
+    render: exportMenu({
+      phase: "failed",
+      format: "gif",
+      message: "The animation could not be made: the run has no displacement to draw.",
+      fix: "Run the study again, then export.",
+    }),
   },
 ]

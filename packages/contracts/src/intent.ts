@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { SUPPORT_KINDS } from "./commands/support"
-import { DirectionSchema } from "./geometry"
+import { FixedDirectionSchema } from "./geometry"
 import { MATERIAL_IDS } from "./materials"
 import { AccelerationSchema, ForceOrMassSchema, LengthSchema, PressureSchema } from "./quantities"
 import { SelectorSchema } from "./selector"
@@ -19,7 +19,7 @@ const on = (description: string) => SelectorSchema.annotate({ description })
 const ExpectedForceSchema = Schema.Struct({
   kind: Schema.Literal("force"),
   value: ForceOrMassSchema,
-  direction: Schema.optionalKey(DirectionSchema),
+  direction: Schema.optionalKey(FixedDirectionSchema),
   on: Schema.optionalKey(on("Where the force acts.")),
 })
 
@@ -32,7 +32,7 @@ const ExpectedPressureSchema = Schema.Struct({
 const ExpectedGravitySchema = Schema.Struct({
   kind: Schema.Literal("gravity"),
   value: AccelerationSchema,
-  direction: Schema.optionalKey(DirectionSchema),
+  direction: Schema.optionalKey(FixedDirectionSchema),
 })
 
 /** One load the request names. `kind` picks the dimension `value` is parsed in. */

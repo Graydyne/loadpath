@@ -59,6 +59,10 @@ export class DirectionInvalid extends Schema.TaggedError<DirectionInvalid>()(
 // Study model (study)
 export class NoGeometry extends Schema.TaggedError<NoGeometry>()("NoGeometry", ErrorFields) {}
 export class ItemNotFound extends Schema.TaggedError<ItemNotFound>()("ItemNotFound", ErrorFields) {}
+export class MarkupNotFound extends Schema.TaggedError<MarkupNotFound>()(
+  "MarkupNotFound",
+  ErrorFields,
+) {}
 export class SelectionNotFound extends Schema.TaggedError<SelectionNotFound>()(
   "SelectionNotFound",
   ErrorFields,
@@ -77,6 +81,14 @@ export class BearingAlongAxis extends Schema.TaggedError<BearingAlongAxis>()(
 ) {}
 export class BearingFacesMissLoad extends Schema.TaggedError<BearingFacesMissLoad>()(
   "BearingFacesMissLoad",
+  ErrorFields,
+) {}
+export class DirectionNotPlanar extends Schema.TaggedError<DirectionNotPlanar>()(
+  "DirectionNotPlanar",
+  ErrorFields,
+) {}
+export class DirectionNoAxis extends Schema.TaggedError<DirectionNoAxis>()(
+  "DirectionNoAxis",
   ErrorFields,
 ) {}
 export class NothingToUndo extends Schema.TaggedError<NothingToUndo>()(
@@ -131,6 +143,13 @@ export class SlidingNeedsPlane extends Schema.TaggedError<SlidingNeedsPlane>()(
   "SlidingNeedsPlane",
   ErrorFields,
 ) {}
+/** A patch whose outline leaves its face (over an edge or a hole in it). */
+export class PatchOffFace extends Schema.TaggedError<PatchOffFace>()("PatchOffFace", ErrorFields) {}
+/** A patch whose `on` is not exactly one flat face. */
+export class PatchNeedsFlatFace extends Schema.TaggedError<PatchNeedsFlatFace>()(
+  "PatchNeedsFlatFace",
+  ErrorFields,
+) {}
 export class RenderFailed extends Schema.TaggedError<RenderFailed>()("RenderFailed", ErrorFields) {}
 export class ReportFailed extends Schema.TaggedError<ReportFailed>()("ReportFailed", ErrorFields) {}
 export class WriteFailed extends Schema.TaggedError<WriteFailed>()("WriteFailed", ErrorFields) {}
@@ -138,6 +157,11 @@ export class FileNotFound extends Schema.TaggedError<FileNotFound>()("FileNotFou
 export class AgentsPaused extends Schema.TaggedError<AgentsPaused>()("AgentsPaused", ErrorFields) {}
 export class NothingToCancel extends Schema.TaggedError<NothingToCancel>()(
   "NothingToCancel",
+  ErrorFields,
+) {}
+/** proposal.accept on a proposal that no longer fits the setup, or is no longer waiting. */
+export class ProposalStale extends Schema.TaggedError<ProposalStale>()(
+  "ProposalStale",
   ErrorFields,
 ) {}
 export class RunCancelled extends Schema.TaggedError<RunCancelled>()("RunCancelled", ErrorFields) {}
@@ -172,6 +196,10 @@ export class ImportTimeout extends Schema.TaggedError<ImportTimeout>()(
   ErrorFields,
 ) {}
 export class MeshTimeout extends Schema.TaggedError<MeshTimeout>()("MeshTimeout", ErrorFields) {}
+/** The mesh asked for would not fit in memory: refused before meshing, or stopped by its element cap. */
+export class MeshTooLarge extends Schema.TaggedError<MeshTooLarge>()("MeshTooLarge", ErrorFields) {}
+/** A mesher or solver process held more memory than its cap allows, so it was stopped. */
+export class OutOfMemory extends Schema.TaggedError<OutOfMemory>()("OutOfMemory", ErrorFields) {}
 export class ProtocolError extends Schema.TaggedError<ProtocolError>()(
   "ProtocolError",
   ErrorFields,
@@ -216,6 +244,11 @@ export class AppDisconnected extends Schema.TaggedError<AppDisconnected>()(
   "AppDisconnected",
   ErrorFields,
 ) {}
+/** A Loadpath app listens on the port, but neither its token file nor its socket has the token. */
+export class AgentTokenMissing extends Schema.TaggedError<AgentTokenMissing>()(
+  "AgentTokenMissing",
+  ErrorFields,
+) {}
 export class BridgeError extends Schema.TaggedError<BridgeError>()("BridgeError", ErrorFields) {}
 export class InternalError extends Schema.TaggedError<InternalError>()(
   "InternalError",
@@ -248,11 +281,14 @@ export const LOADPATH_ERRORS = {
   DirectionInvalid,
   NoGeometry,
   ItemNotFound,
+  MarkupNotFound,
   SelectionNotFound,
   SelectionInUse,
   TargetNotCylindrical,
   BearingAlongAxis,
   BearingFacesMissLoad,
+  DirectionNotPlanar,
+  DirectionNoAxis,
   NothingToUndo,
   NothingToRedo,
   StudyFileInvalid,
@@ -269,12 +305,15 @@ export const LOADPATH_ERRORS = {
   RecoveryRefused,
   MeshFaceMissing,
   SlidingNeedsPlane,
+  PatchOffFace,
+  PatchNeedsFlatFace,
   RenderFailed,
   ReportFailed,
   WriteFailed,
   FileNotFound,
   AgentsPaused,
   NothingToCancel,
+  ProposalStale,
   RunCancelled,
   PathOutsideStudy,
   ToolMissing,
@@ -288,6 +327,8 @@ export const LOADPATH_ERRORS = {
   HelperCrashed,
   ImportTimeout,
   MeshTimeout,
+  MeshTooLarge,
+  OutOfMemory,
   ProtocolError,
   MesherOutputInvalid,
   RigidBodyMotion,
@@ -300,6 +341,7 @@ export const LOADPATH_ERRORS = {
   UnexpectedResult,
   AppNotRunning,
   AppDisconnected,
+  AgentTokenMissing,
   BridgeError,
   InternalError,
   Usage,
@@ -348,11 +390,14 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   DirectionInvalid: "after-fix",
   NoGeometry: "after-fix",
   ItemNotFound: "after-fix",
+  MarkupNotFound: "after-fix",
   SelectionNotFound: "after-fix",
   SelectionInUse: "after-fix",
   TargetNotCylindrical: "after-fix",
   BearingAlongAxis: "after-fix",
   BearingFacesMissLoad: "after-fix",
+  DirectionNotPlanar: "after-fix",
+  DirectionNoAxis: "after-fix",
   NothingToUndo: "never",
   NothingToRedo: "never",
   StudyFileInvalid: "after-fix",
@@ -369,12 +414,15 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   RecoveryRefused: "never",
   MeshFaceMissing: "after-fix",
   SlidingNeedsPlane: "after-fix",
+  PatchOffFace: "after-fix",
+  PatchNeedsFlatFace: "after-fix",
   RenderFailed: "safe",
   ReportFailed: "after-fix",
   WriteFailed: "safe",
   FileNotFound: "after-fix",
   AgentsPaused: "never",
   NothingToCancel: "never",
+  ProposalStale: "never",
   RunCancelled: "never",
   PathOutsideStudy: "after-fix",
   ToolMissing: "never",
@@ -388,6 +436,8 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   HelperCrashed: "after-fix",
   ImportTimeout: "after-fix",
   MeshTimeout: "after-fix",
+  MeshTooLarge: "after-fix",
+  OutOfMemory: "after-fix",
   ProtocolError: "never",
   MesherOutputInvalid: "never",
   RigidBodyMotion: "after-fix",
@@ -400,6 +450,7 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   UnexpectedResult: "never",
   AppNotRunning: "never",
   AppDisconnected: "safe",
+  AgentTokenMissing: "after-fix",
   BridgeError: "safe",
   InternalError: "never",
   Usage: "after-fix",

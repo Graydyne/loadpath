@@ -5,6 +5,8 @@ import {
   type MutatingCommand,
   MaterialAssignSchema,
   MeshSizeSchema,
+  RETIRED_MEDIUM_PRESET,
+  UpAxisSchema,
   decodeOrError,
   isRecord,
   loadpathError,
@@ -19,6 +21,7 @@ import {
   type Recorded,
   RecordedSchema,
   type Study,
+  type StudyGeometrySource,
   TargetSchema,
   insertItem,
 } from "./model"
@@ -31,7 +34,8 @@ import {
  *
  * Version 1 kept supports, loads and refinements in three lists (file-v1.ts); version 2 kept
  * static criteria at the top level (file-v2.ts). Both are migrated on load, oldest first, and
- * saving always writes the current version.
+ * saving always writes the current version. Files of any version may name the retired "medium"
+ * mesh preset, which is read as "auto" (`retireMedium`).
  */
 
 export const STUDY_FORMAT = "loadpath.study"
@@ -46,6 +50,8 @@ export const StudyFileSchema = Schema.Struct({
       kind: Schema.Literals(["step", "solidcraft"]),
       path: Schema.String,
       sha256: Schema.String,
+      // Written only for a Y-up part, so a Z-up study's file reads as it always has.
+      up: Schema.optionalKey(UpAxisSchema),
     }),
   ),
   selections: Schema.Array(Schema.Struct({ name: Schema.String, target: TargetSchema })),
@@ -58,11 +64,14 @@ export const StudyFileSchema = Schema.Struct({
 })
 export type StudyFile = typeof StudyFileSchema.Type
 
+const fileSource = ({ up, ...source }: StudyGeometrySource): StudyFile["geometry"] =>
+  up === "+Z" ? source : { ...source, up }
+
 const toFile = (study: Study): StudyFile => ({
   format: STUDY_FORMAT,
   version: STUDY_FORMAT_VERSION,
   name: study.name,
-  geometry: study.geometry.status === "none" ? null : study.geometry.source,
+  geometry: study.geometry.status === "none" ? null : fileSource(study.geometry.source),
   selections: study.selections.map((s) => ({ name: s.name, target: s.target })),
   material: study.material?.command ?? null,
   items: study.items,
@@ -130,7 +139,9 @@ const lastAuthor = (
 const fromFile = (file: StudyFile): Study => ({
   name: file.name,
   geometry:
-    file.geometry === null ? { status: "none" } : { status: "detached", source: file.geometry },
+    file.geometry === null
+      ? { status: "none" }
+      : { status: "detached", source: { ...file.geometry, up: file.geometry.up ?? "+Z" } },
   selections: file.selections.map((s) => ({
     ...s,
     createdBy: lastAuthor(file.history, (c) => c.cmd === "selection.name" && c.name === s.name),
@@ -163,9 +174,30 @@ const parseJson = (text: string, fileName: string): Result.Result<unknown, Loadp
   }
 }
 
+const retiredAsAuto = (size: unknown) => (size === RETIRED_MEDIUM_PRESET ? "auto" : size)
+
+/** "medium" as "auto", the size it always had, wherever a file stores a mesh size. */
+const retireMedium = (file: Record<string, unknown>): Record<string, unknown> => {
+  const mesh = file["mesh"]
+  const history = file["history"]
+  return {
+    ...file,
+    ...(isRecord(mesh) ? { mesh: { ...mesh, size: retiredAsAuto(mesh["size"]) } } : {}),
+    ...(Array.isArray(history)
+      ? {
+          history: history.map((e: unknown) =>
+            isRecord(e) && isRecord(e["cmd"]) && e["cmd"]["cmd"] === "mesh.set"
+              ? { ...e, cmd: { ...e["cmd"], size: retiredAsAuto(e["cmd"]["size"]) } }
+              : e,
+          ),
+        }
+      : {}),
+  }
+}
+
 /** The file in the current version's shape, from whichever version wrote it. */
-const decodeFile = (json: unknown, fileName: string): Result.Result<StudyFile, LoadpathError> => {
-  if (!isRecord(json) || json["format"] !== STUDY_FORMAT) {
+const decodeFile = (raw: unknown, fileName: string): Result.Result<StudyFile, LoadpathError> => {
+  if (!isRecord(raw) || raw["format"] !== STUDY_FORMAT) {
     return Result.fail(
       fileError(
         fileName,
@@ -174,7 +206,7 @@ const decodeFile = (json: unknown, fileName: string): Result.Result<StudyFile, L
       ),
     )
   }
-  const version = json["version"]
+  const version = raw["version"]
   if (typeof version === "number" && version > STUDY_FORMAT_VERSION) {
     return Result.fail(
       fileError(
@@ -184,6 +216,7 @@ const decodeFile = (json: unknown, fileName: string): Result.Result<StudyFile, L
       ),
     )
   }
+  const json = retireMedium(raw)
   const context = { what: fileName, code: "StudyFileInvalid" } as const
   if (version === 1)
     return Result.map(decodeOrError(StudyFileV1Schema, json, context), (v1) =>

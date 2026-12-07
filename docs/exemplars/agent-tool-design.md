@@ -118,8 +118,13 @@ Each rule names the sources that state it.
   has both (a probe server returned both; the transcript's `tool_result` held only the JSON).
   So Loadpath keeps its readable, verdict-first text alone by default and adds
   `structuredContent` only when the agent asks for `format: "json"`. It declares no
-  `outputSchema`, since that would oblige structured content on every reply. Revisit when
-  Claude Code shows both.
+  `outputSchema`, since that would oblige structured content on every reply. Rechecked in
+  2.1.337's code: content wins over structuredContent only behind the
+  `mcp_content_over_structured` gate; declaring schemas on four result tools also grew tools/list
+  from about 40k to about 250k characters. Revisit when Claude Code shows content over
+  structuredContent by default (`agent-interface.test.ts` holds the rule). The JSON replies of
+  `results_summary`, `study_run`, `results_probe` and `study_snapshot` are encoded by one
+  contracts schema each (`packages/mcp/src/output.ts`); `json-replies.test.ts` validates them.
 - **Strict mode.** OpenAI makes every field required with `null` for optional; Anthropic
   allows optional fields but a JSON Schema subset; MCP allows all of 2020-12. Loadpath keeps
   optional fields optional, closes every object, and avoids `$ref` in tool schemas (some

@@ -1,3 +1,5 @@
+import type { UpAxis } from "@loadpath/contracts"
+import { frameToModel } from "../up"
 export type V3 = readonly [number, number, number]
 
 export const VIEW_NAMES = ["iso", "+X", "-X", "+Y", "-Y", "+Z", "-Z"] as const
@@ -43,6 +45,19 @@ export function viewBasis(v: ViewName): ViewBasis {
   const up = norm([s.up[0] - k * toward[0], s.up[1] - k * toward[1], s.up[2] - k * toward[2]])
   const forward: V3 = [-toward[0], -toward[1], -toward[2]]
   return { right: norm(cross(forward, up)), up, toward }
+}
+
+/**
+ * The view's basis in the model's own axes, for a part that stands `up` in the picture: the
+ * standard view of the Z-up frame, turned back into the model (../up.ts).
+ */
+export function viewBasisUp(v: ViewName, up: UpAxis): ViewBasis {
+  const b = viewBasis(v)
+  return {
+    right: frameToModel(up, b.right),
+    up: frameToModel(up, b.up),
+    toward: frameToModel(up, b.toward),
+  }
 }
 
 /** Orthographic projection: world → pixel coordinates (y down) plus depth (larger is nearer). */

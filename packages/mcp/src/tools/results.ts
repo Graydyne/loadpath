@@ -1,16 +1,42 @@
 import {
   type LoadpathError,
+  type MeshGenerated,
+  MeshGeneratedSchema,
+  ProbeResultSchema,
   type RenderAnnotations,
   type ResultSummary,
+  ResultSummarySchema,
+  StaticSummarySchema,
+  EXPORT_PLOTS,
+  REPORT_FORMATS,
+  RESULT_EXPORT_FILE,
   type SweepResult,
   formatVector,
+  loadpathError,
   mcpCategory,
+  resultExportFormatOf,
 } from "@loadpath/contracts"
-import { Result } from "effect"
-import { formatProbe, formatSummary, formatSweep, verdictLine } from "@loadpath/text"
-import { stillRunning, waitFor } from "../jobs.ts"
-import { FORMAT_PROPERTY, commandArgsSchema, objectSchema } from "../schemas.ts"
+import { Result, Schema } from "effect"
 import {
+  formatIssueDraft,
+  formatListed,
+  formatProbe,
+  formatSummary,
+  formatSweep,
+  verdictLine,
+} from "@loadpath/text"
+import { stillRunning, waitFor } from "../jobs.ts"
+import { type StillRunning, StillRunningSchema, jsonReply } from "../output.ts"
+import {
+  CLIP_PROPERTY,
+  FORMAT_PROPERTY,
+  commandArgsSchema,
+  objectSchema,
+  reword,
+} from "../schemas.ts"
+import {
+  type ErrorReply,
+  type Format,
   type ToolContext,
   type ToolDef,
   type ToolReply,
@@ -27,14 +53,33 @@ import {
 
 type Outcome<A> = Result.Result<A, LoadpathError>
 
+const isObject = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === "object" && v !== null && !Array.isArray(v)
+
 /** The last run's summary, for the verdict line that leads every results reply. */
 const currentSummary = (ctx: ToolContext): Promise<Outcome<ResultSummary>> =>
   ctx.client.run({ cmd: "results.summary" })
 
-const summaryReply = (result: Outcome<ResultSummary>, format: "text" | "json"): ToolReply => {
+/** study_run's and results_summary's JSON: the run's summary, or that it is still running. */
+export const SUMMARY_JSON = jsonReply(Schema.Union([ResultSummarySchema, StillRunningSchema]))
+
+/** study_run's JSON: SUMMARY_JSON's, or with mesh: true the mesh made on its own. */
+export const RUN_JSON = jsonReply(
+  Schema.Union([ResultSummarySchema, StillRunningSchema, MeshGeneratedSchema]),
+)
+
+const meshText = (m: MeshGenerated): string =>
+  `${m.outcome === "alreadyMeshed" ? "Already meshed for this setup: " : "Meshed: "}${m.mesh.sentence}`
+
+const summaryReply = (result: Outcome<ResultSummary>, format: Format): ToolReply => {
   if (Result.isFailure(result)) return failureAs(format, result.failure)
-  return format === "json" ? json(result.success) : text(formatSummary(result.success))
+  return SUMMARY_JSON.reply(result.success, format, formatSummary)
 }
+
+const runningReply =
+  (format: Format) =>
+  (running: StillRunning): ToolReply =>
+    SUMMARY_JSON.reply(running, format, (r) => r.stillRunning)
 
 const RUN_RETRY =
   "call results_summary to wait for its result (each call waits a while), or study_snapshot to see its progress."
@@ -43,36 +88,62 @@ const RUN_RETRY =
  * Send a long command and wait for it a bounded time; if it is still going, say so from the
  * session's job state. The job keeps going in the session either way.
  */
-const waitForJob = async <A>(
+const waitForJob = async <A, R extends ToolReply>(
   ctx: ToolContext,
   job: Promise<Outcome<A>>,
   retry: string,
-  reply: (result: Outcome<A>) => ToolReply,
-): Promise<ToolReply> => {
+  reply: (result: Outcome<A>) => R,
+  running: (state: StillRunning) => R,
+): Promise<R | ErrorReply> => {
   const outcome = await waitFor(ctx, job)
   if (outcome !== "timeout") return reply(outcome)
   const snap = await snapshot(ctx)
-  return Result.isSuccess(snap)
-    ? text(stillRunning(snap.success.run, retry))
-    : failure(snap.failure)
+  if (Result.isFailure(snap)) return failure(snap.failure)
+  const state = snap.success.run
+  return running({ stillRunning: stillRunning(state, retry), run: state })
 }
 
 const studyRun: ToolDef = {
   name: "study_run",
-  sends: ["study.run"],
+  sends: ["study.run", "mesh.generate"],
   description:
-    'Mesh and solve the study, check equilibrium, mesh quality and stress singularities, and return the verdict, quality checks and peak values (the same reply as results_summary). Refuses with the list of problems while study_check reports errors. Takes seconds to minutes, with MCP progress notifications if the client asks. If it takes longer than this call may wait, the reply starts with "still running:" and the run keeps going: then call results_summary to wait for the result instead of running again. Called during a run it attaches to it; with up-to-date results it answers them without solving again.',
-  inputSchema: objectSchema({ format: FORMAT_PROPERTY }),
+    'With mesh: true, only mesh the setup (no solve) and report element count, size and quality; the next run reuses that mesh. Otherwise mesh and solve the study, check equilibrium, mesh quality and stress singularities, and return the verdict, quality checks and peak values (the same reply as results_summary). Refuses with the list of problems while study_check reports errors. Takes seconds to minutes, with MCP progress notifications if the client asks. If it takes longer than this call may wait, the reply starts with "still running:" and the run keeps going: then call results_summary to wait for the result instead of running again. Called during a run it attaches to it; with up-to-date results it answers them without solving again.',
+  inputSchema: objectSchema({ mesh: { type: "boolean" }, format: FORMAT_PROPERTY }),
   annotations: annotations("Run the analysis", mcpCategory("study.run")),
   run: async (args, ctx) => {
     const split = splitFormat(args)
     if (Result.isFailure(split)) return failure(split.failure)
-    const format = split.success.format
-    return waitForJob(ctx, ctx.client.run({ cmd: "study.run" }), RUN_RETRY, (r) =>
-      summaryReply(
-        Result.map(r, (answer) => answer.summary),
-        format,
-      ),
+    const { format, rest } = split.success
+    const mesh = rest["mesh"]
+    if (mesh !== undefined && typeof mesh !== "boolean")
+      return failure(
+        loadpathError(
+          "InvalidArguments",
+          `"mesh" must be true or false, got ${JSON.stringify(mesh)}.`,
+          "Pass mesh: true to mesh without solving, or leave it out to run.",
+        ),
+      )
+    if (mesh === true)
+      return waitForJob(
+        ctx,
+        ctx.client.run({ cmd: "mesh.generate" }),
+        "send study_run with mesh: true again to wait for the mesh, or study_snapshot to see its progress.",
+        (r) =>
+          Result.isFailure(r)
+            ? failureAs(format, r.failure)
+            : RUN_JSON.reply(r.success, format, meshText),
+        (running) => RUN_JSON.reply(running, format, (x) => x.stillRunning),
+      )
+    return waitForJob(
+      ctx,
+      ctx.client.run({ cmd: "study.run" }),
+      RUN_RETRY,
+      (r) =>
+        summaryReply(
+          Result.map(r, (answer) => answer.summary),
+          format,
+        ),
+      runningReply(format),
     )
   },
 }
@@ -81,23 +152,52 @@ const resultsSummary: ToolDef = {
   name: "results_summary",
   sends: ["results.summary"],
   description:
-    'Get the last run\'s verdict (PASS/FAIL against the criteria), quality badge and checks (equilibrium, mesh, singularities, convergence, rigid-body), peak von Mises stress, displacement and safety factor with where they occur, singularities left out of the peaks, reactions and mesh size. If a run is in progress it waits for it (up to a limit, then says "still running:"); if the last run failed or was cancelled, it says so. Fails with ResultsStale when the study changed after the run. Read-only.',
+    'Get the last run\'s verdict (PASS/FAIL), quality and its checks, peak von Mises, displacement and safety factor with where they occur, singularities left out of the peaks, reactions, mesh size, and what changed since the previous run. Waits for a run in progress (up to a limit, then says "still running:"); says so if the last run failed or was cancelled. Fails with ResultsStale when the study changed after the run. Read-only.',
   inputSchema: objectSchema({ format: FORMAT_PROPERTY }),
   annotations: annotations("Read the results", mcpCategory("results.summary")),
   run: async (args, ctx) => {
     const split = splitFormat(args)
     if (Result.isFailure(split)) return failure(split.failure)
     const format = split.success.format
-    return waitForJob(ctx, currentSummary(ctx), RUN_RETRY, (r) => summaryReply(r, format))
+    return waitForJob(
+      ctx,
+      currentSummary(ctx),
+      RUN_RETRY,
+      (r) => summaryReply(r, format),
+      runningReply(format),
+    )
   },
 }
+
+/**
+ * results_probe's place, compactly (the full selector schema is geometry_query's, about 3.5k
+ * characters); the session decodes it exactly and names what is wrong.
+ */
+const PROBE_AT = {
+  anyOf: [
+    { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+    { type: "string" },
+    { type: "object" },
+  ],
+  description:
+    'A point [x, y, z] in mm; "weakest" or "max"; or faces as geometry_query takes them ("hole1", {"faces": [...]}, {"query": {...}}).',
+}
+
+/** results_probe's JSON: the probe, led by the run's verdict and quality. */
+export const PROBE_JSON = jsonReply(
+  Schema.Struct({
+    verdict: StaticSummarySchema.fields.verdict,
+    quality: StaticSummarySchema.fields.quality,
+    probe: ProbeResultSchema,
+  }),
+)
 
 const resultsProbe: ToolDef = {
   name: "results_probe",
   sends: ["results.probe"],
   description:
-    'Read results at a point or over faces of the last run. A point [x, y, z] in mm gives interpolated von Mises, principal stresses, displacement and safety factor there; a target (a name like "hole1", {"faces": [...]}, or a query) gives min, mean and max over those faces. Stress and safety factor inside an excluded singular region are marked NOT TRUSTED, with which singularity and why. The reply starts with the run\'s verdict and quality. Read-only.',
-  inputSchema: commandArgsSchema("results.probe"),
+    "Read results at a point or over faces of the last run. A point [x, y, z] in mm gives interpolated von Mises, principal stresses, displacement, safety factor and error estimate there; faces give min, mean and max over those faces. Stress and safety factor inside an excluded singular region are marked NOT TRUSTED, with which singularity and why. The reply starts with the run's verdict and quality. Read-only.",
+  inputSchema: commandArgsSchema("results.probe", { at: PROBE_AT, format: FORMAT_PROPERTY }),
   annotations: annotations("Probe results", mcpCategory("results.probe")),
   run: async (args, ctx) => {
     const split = splitFormat(args)
@@ -108,9 +208,49 @@ const resultsProbe: ToolDef = {
     const probe = await run(ctx, "results.probe", split.success.rest)
     if (Result.isFailure(probe)) return failureAs(format, probe.failure)
     const s = summary.success
-    return format === "json"
-      ? json({ verdict: s.verdict, quality: s.quality, probe: probe.success })
-      : text(`${verdictLine(s)}\n${formatProbe(probe.success)}`)
+    return PROBE_JSON.reply(
+      { verdict: s.verdict, quality: s.quality, probe: probe.success },
+      format,
+      (p) => `${verdictLine(s)}\n${formatProbe(p.probe)}`,
+    )
+  },
+}
+
+/**
+ * results_list's target, compactly: the full selector schema is geometry_query's (about 3.5k
+ * characters) and the session decodes the target exactly, naming what is wrong.
+ */
+const LIST_PATH = {
+  type: "object",
+  description:
+    'A line through the part: {"from": [x, y, z], "to": [x, y, z], "points": 21} in mm (2 to 501 points, ends included), values interpolated.',
+}
+
+const LIST_TARGET = {
+  anyOf: [{ type: "string" }, { type: "object" }],
+  description:
+    'Faces, one row per node: a selector as geometry_query takes it ("hole1", {"faces": [...]}, {"query": {...}}).',
+}
+
+const resultsList: ToolDef = {
+  name: "results_list",
+  sends: ["results.list"],
+  description:
+    "List result values as a table, units in the header: along a path, at every node of a target's faces, or on a section's cut face. Each row ends with trusted yes/no (no: inside an excluded singular region). CSV unless format is \"json\"; the reply starts with the run's verdict and quality. Read-only.",
+  inputSchema: commandArgsSchema("results.list", {
+    target: LIST_TARGET,
+    path: LIST_PATH,
+    section: CLIP_PROPERTY,
+  }),
+  annotations: annotations("List results", mcpCategory("results.list")),
+  run: async (args, ctx) => {
+    const summary = await currentSummary(ctx)
+    if (Result.isFailure(summary)) return failure(summary.failure)
+    const listed = await run(ctx, "results.list", { format: "csv", ...args })
+    if (Result.isFailure(listed)) return failure(listed.failure)
+    const l = listed.success
+    if (l.format === "json") return json({ verdict: summary.success.verdict, list: l })
+    return text(`${verdictLine(summary.success)}\n${formatListed(l)}`)
   },
 }
 
@@ -118,26 +258,57 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   vonMises: "von Mises stress (MPa)",
   displacement: "displacement magnitude (mm)",
   safetyFactor: "safety factor",
+  error: "error estimate (relative to the part's mean stress)",
+  principalMax: "largest principal stress P1 (MPa)",
+  principalMin: "smallest principal stress P3 (MPa)",
   mesh: "mesh",
   setup: "setup (supports and loads)",
+}
+
+/** results_render's fields in fewer words than the command's own (commands_describe has those). */
+const RENDER_WORDS: Readonly<Record<string, string | null>> = {
+  field:
+    '"setup": supports and loads; "mesh": the elements; "meshQuality": their quality (mesh.generate first); "error": where the mesh is too coarse; the rest are results.',
+  view: '"iso" (default) or looking along an axis.',
+  deformed: '"auto" or a factor (1 = true scale); 0: undeformed.',
+  fos: '"contour", or "belowTarget": red below the target, the rest grey.',
+  undeformed: "Outline the undeformed shape over a deformed one.",
+  isolate: '"singular": dim all but the excluded sharp corners.',
+  stress: '"averaged" (default) or "element"; vonMises only.',
+  range:
+    'Legend range: "auto", "limit" (yield, or the target safety factor) or {"min": a, "max": b}.',
+  width: "Default 800.",
+  height: "Default 600.",
+  theme: null,
+  frame: '"weakest" closes in on the governing point.',
+  compare:
+    'With the previous run: "side-by-side" (one legend, one camera) or "difference" (this minus that; same mesh only).',
 }
 
 const resultsRender: ToolDef = {
   name: "results_render",
   sends: ["results.render"],
   description:
-    'Render a picture: a result contour ("vonMises", "displacement", "safetyFactor") with its legend, the "mesh", or the "setup" (supports and loads drawn on the part, useful to confirm targets before running). Returns a PNG image, a caption with the run\'s verdict and quality, and the texts drawn on it (Max/Min callouts with their points, notes such as a peak hidden in this view). Views: "iso" or along an axis ("+Z" looks from +Z down). Default 800 x 600 px. Read-only.',
-  inputSchema: commandArgsSchema("results.render", {}),
+    "Render a PNG of a result with its legend, the mesh, or the setup (to confirm supports and loads before running). The caption gives the verdict, its quality and every text drawn (Max/Min callouts, notes). Read-only.",
+  inputSchema: reword(commandArgsSchema("results.render", { clip: CLIP_PROPERTY }), RENDER_WORDS),
   annotations: annotations("Render a picture", mcpCategory("results.render")),
   run: async (args, ctx) => {
     const rendered = await run(ctx, "results.render", args)
     if (Result.isFailure(rendered)) return failure(rendered.failure)
     const r = rendered.success
     const deformed =
-      typeof args["deformed"] === "number" && args["deformed"] > 0
-        ? `, deformed x${args["deformed"]}`
-        : ""
-    let caption = `${FIELD_LABELS[r.field] ?? r.field}, ${r.view} view${deformed}, ${r.width} x ${r.height}.`
+      args["deformed"] === "auto"
+        ? ", deformed at the automatic scale"
+        : typeof args["deformed"] === "number" && args["deformed"] > 0
+          ? `, deformed x${args["deformed"]}`
+          : ""
+    const compared =
+      args["compare"] === "side-by-side"
+        ? ", the previous run (left) beside this one on one scale"
+        : args["compare"] === "difference"
+          ? ", this run minus the previous one"
+          : ""
+    let caption = `${FIELD_LABELS[r.field] ?? r.field}${compared}, ${r.view} view${deformed}, ${r.width} x ${r.height}.`
     if (r.field !== "setup" && r.field !== "mesh") {
       const summary = await currentSummary(ctx)
       if (Result.isSuccess(summary)) caption = `${caption} ${verdictLine(summary.success)}`
@@ -174,7 +345,7 @@ const studySweep: ToolDef = {
   name: "study_sweep",
   sends: ["study.sweep"],
   description:
-    'Re-run the study once per value of one item field and return a table: verdict, quality, minimum safety factor, peak stress, peak displacement and singularities per value. The study itself is not changed. Example: {"parameter": {"item": "load-1", "field": "value"}, "values": ["250 N", "500 N", "750 N"]}. The user\'s sweep size limit applies (study_snapshot shows it); split bigger sweeps or ask the user. Takes one run per value: if it takes longer than this call may wait, the reply starts with "still running:" and the sweep keeps going.',
+    'Re-run the study once per value of one item field and return a table: verdict, quality, minimum safety factor, peak stress, peak displacement and singularities per value. The study itself is not changed. The user\'s sweep size limit applies (study_snapshot shows it); split bigger sweeps or ask the user. Takes one run per value: if it takes longer than this call may wait, the reply starts with "still running:" and the sweep keeps going.',
   inputSchema: commandArgsSchema("study.sweep"),
   annotations: annotations("Sweep a parameter", mcpCategory("study.sweep")),
   run: async (args, ctx) => {
@@ -185,19 +356,65 @@ const studySweep: ToolDef = {
       if (Result.isFailure(sweep)) return failureAs(format, sweep.failure)
       return format === "json" ? json(sweep.success) : text(formatSweep(sweep.success))
     }
-    return waitForJob(ctx, run(ctx, "study.sweep", rest), SWEEP_RETRY, reply)
+    return waitForJob(ctx, run(ctx, "study.sweep", rest), SWEEP_RETRY, reply, (r) =>
+      text(r.stillRunning),
+    )
   },
 }
 
+/** results.export's formats ride on report_export: the same "write a file of the last run". */
+const RESULT_FILES = ["viewer", "vtu", "gif"] as const
+const isResultFile = (v: unknown): v is (typeof RESULT_FILES)[number] =>
+  RESULT_FILES.some((f) => f === v)
+
 const reportExport: ToolDef = {
   name: "report_export",
-  sends: ["report.export"],
+  sends: ["report.export", "results.export", "diagnostics.report"],
   description:
-    "Write a report of the last run as HTML, PDF or Word: verdict and quality checks first, then results, pictures and the setup with who created each item (human or agent). Needs a fresh run. Overwrites an existing file. The reply repeats the verdict.",
-  inputSchema: commandArgsSchema("report.export", {}),
+    "Write the last run to a file: a report (HTML, PDF, Word; verdict and checks first, then results, pictures and who set up what), or the results for people without Loadpath. Needs a fresh run. Overwrites. The reply repeats the verdict. With issue: a draft bug report whose link the person files.",
+  inputSchema: commandArgsSchema("report.export", {
+    format: {
+      type: "string",
+      enum: [...REPORT_FORMATS, ...RESULT_FILES],
+      description:
+        'Report: "html", "pdf", "docx". Results: "viewer" (one offline HTML page), "vtu" (ParaView), "gif" (deformation loop). Default: the path\'s extension, else "html".',
+    },
+    field: { type: "string", enum: [...EXPORT_PLOTS], description: "gif's plot." },
+    issue: {
+      ...commandArgsSchema("diagnostics.report", {}),
+      description: "Instead of the report: draft an issue.",
+    },
+  }),
   annotations: annotations("Export a report", mcpCategory("report.export")),
   run: async (args, ctx) => {
-    const report = await run(ctx, "report.export", args)
+    const { issue, field, ...rest } = args
+    if (issue !== undefined) {
+      const draft = await run(ctx, "diagnostics.report", isObject(issue) ? issue : {})
+      return Result.isFailure(draft)
+        ? failure(draft.failure)
+        : text(formatIssueDraft(draft.success))
+    }
+    // A ".html" path is a report unless the viewer is asked for; ".vtu" and ".gif" name results.
+    const named = typeof rest["path"] === "string" ? resultExportFormatOf(rest["path"]) : null
+    const format = rest["format"] ?? (named === "viewer" ? undefined : named)
+    if (isResultFile(format)) {
+      const path = rest["path"]
+      const file = await run(ctx, "results.export", {
+        format,
+        ...(path === undefined ? {} : { path }),
+        ...(field === undefined ? {} : { field }),
+      })
+      if (Result.isFailure(file)) return failure(file.failure)
+      const summary = await currentSummary(ctx)
+      const r = file.success
+      const lines = [
+        `Wrote ${r.path} (${Math.ceil(r.bytes / 1024)} kB${r.frames === undefined ? "" : `, ${r.frames} frames`}). ${RESULT_EXPORT_FILE[format].opens}`,
+        r.note,
+        ...(Result.isSuccess(summary) ? [`It shows: ${verdictLine(summary.success)}`] : []),
+      ]
+      return { content: [{ type: "text", text: lines.join("\n") }, fileLink(r.path)] }
+    }
+    const report = await run(ctx, "report.export", rest)
     if (Result.isFailure(report)) return failure(report.failure)
     const summary = await currentSummary(ctx)
     const r = report.success
@@ -238,6 +455,7 @@ export const resultTools: readonly ToolDef[] = [
   studyCancel,
   resultsSummary,
   resultsProbe,
+  resultsList,
   resultsRender,
   studySweep,
   reportExport,

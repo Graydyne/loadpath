@@ -22,6 +22,7 @@ import {
 } from "@loadpath/contracts"
 import { CRITERIA_TEXT, analysisTitle } from "./analysis-text.ts"
 import { axisName, direction, plural } from "./numbers.ts"
+import { formatProposal } from "./proposal.ts"
 import { verdictLine } from "./results.ts"
 
 /** Errors come back verbatim: what went wrong, then what to do: the wire reply, in lines. */
@@ -135,13 +136,14 @@ export const formatRematch = (r: RematchReport | null): string | null => {
     )
   }
   for (const a of r.ambiguous) {
+    const confirm = `; accept the best with ${commandText({ cmd: "selection.confirm", target: a.target, faces: "best" })}`
     lines.push(
-      `  ${rematchName(a.target)}: AMBIGUOUS, needs confirmation; candidates ${a.candidates.map((c) => c.faces.join(" ")).join(" | ")}`,
+      `  ${rematchName(a.target)}: NEEDS CONFIRMATION (was on ${a.was}); candidates ${a.candidates.map((c) => c.faces.join(" ")).join(" | ")}${confirm}. study.run refuses until it is confirmed`,
     )
   }
   for (const l of r.lost)
     lines.push(
-      `  ${rematchName(l.target)}: LOST (was ${l.from.join(" ")}); retarget it with item.update`,
+      `  ${rematchName(l.target)}: LOST (was on ${l.was}, faces ${l.from.join(" ")}); put it on its new faces with selection.confirm, or remove it`,
     )
   const lostItems = r.lost.flatMap((l) => ("item" in l.target ? [l.target.item] : []))
   if (r.matched.length + r.ambiguous.length === 0 && lostItems.length > 0) {
@@ -207,7 +209,8 @@ export const geometryText = (snap: StudySnapshot): string => {
     )
   }
   if (g.importReport !== undefined) {
-    for (const x of importReportLines(g.importReport)) lines.push(x)
+    const diagonal = Math.hypot(...g.bbox.max.map((hi, i) => hi - (g.bbox.min[i] ?? 0)))
+    for (const x of importReportLines(g.importReport, diagonal)) lines.push(x)
   }
   return lines.join("\n")
 }
@@ -278,5 +281,6 @@ export const formatSnapshot = (snap: StudySnapshot): string => {
     `History: ${plural(snap.history.length, "change")}${snap.history.length > recent.length ? `, last ${recent.length}` : ""}${recent.length > 0 ? ":" : "."}`,
   )
   for (const h of recent) lines.push(`  ${h.id} ${h.sentence}`)
+  if (snap.proposal !== null) lines.push(formatProposal(snap.proposal))
   return lines.join("\n")
 }

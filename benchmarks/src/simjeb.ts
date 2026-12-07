@@ -57,8 +57,20 @@ export interface StressAgreement {
   }
 }
 
+/**
+ * Who stopped a load case: Loadpath (a command refused or failed, which the report shows), or
+ * this harness (it could not read an answer, or threw), which says nothing about Loadpath and is
+ * never published (simjeb-results.ts).
+ */
+export type StoppedBy = "loadpath" | "harness"
+
 export type LoadpathCase =
-  | { readonly ran: false; readonly failure: string; readonly seconds: number }
+  | {
+      readonly ran: false
+      readonly stoppedBy: StoppedBy
+      readonly failure: string
+      readonly seconds: number
+    }
   | {
       readonly ran: true
       readonly displacement: number
@@ -140,6 +152,13 @@ export const couple = (
 const direction = (v: Vec3): Vec3 => scale(v, 1 / norm(v))
 
 type Exec = (command: object) => Promise<unknown>
+
+/** A Loadpath command that answered with an error: the product's outcome, not the harness's. */
+export class CommandFailed extends Error {}
+
+const stoppedBy = (error: unknown): StoppedBy =>
+  error instanceof CommandFailed ? "loadpath" : "harness"
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export interface FaceMatch {
   readonly faces: readonly string[]
@@ -267,11 +286,11 @@ export const runBracket = async (
   })
 
   let importSeconds: number | null = null
-  const stopped = (failure: string): BracketRun => {
+  const stopped = (failure: string, by: StoppedBy): BracketRun => {
     const cases = LOAD_CASES.map(({ key }) => ({
       key,
       peaks: peaks(key),
-      loadpath: { ran: false, failure, seconds: 0 } as const,
+      loadpath: { ran: false, stoppedBy: by, failure, seconds: 0 } as const,
     }))
     for (const c of cases) onCase(c)
     return {
@@ -285,14 +304,14 @@ export const runBracket = async (
       seconds: seconds(),
     }
   }
-  if (part === "references") return stopped(NOT_RUN)
+  if (part === "references") return stopped(NOT_RUN, "loadpath")
   await rm(scratchDir, { recursive: true, force: true })
   await mkdir(scratchDir, { recursive: true })
   const session: Session = createSession({ workDir: bracket.dir, scratchDir, tools: TOOLS })
   const exec: Exec = async (command) => {
     const r = await session.execute(command, BENCH_AUTHOR)
     if (!r.ok) {
-      throw new Error(
+      throw new CommandFailed(
         `${(command as { cmd: string }).cmd}: ${r.error.code}: ${r.error.message.split("\n")[0]}`,
       )
     }
@@ -315,7 +334,10 @@ export const runBracket = async (
     const found = await Promise.all([...model.bolts, model.pin].map((c) => couplingFaces(exec, c)))
     const missing = found.find((f) => !f.ok)
     if (missing !== undefined && !missing.ok) {
-      return stopped(`could not find the coupled faces in the STEP file: ${missing.reason}`)
+      return stopped(
+        `could not find the coupled faces in the STEP file: ${missing.reason}`,
+        "loadpath",
+      )
     }
     const faces = found.map((f) => (f.ok ? f.faces : []))
     const pinFaces = faces.at(-1) ?? []
@@ -344,7 +366,7 @@ export const runBracket = async (
     }
     await exec({ cmd: "mesh.set", size: meshSize })
   } catch (error) {
-    return stopped(error instanceof Error ? error.message : String(error))
+    return stopped(messageOf(error), stoppedBy(error))
   }
 
   const candidates = probeCandidates(bracket)
@@ -364,11 +386,17 @@ export const runBracket = async (
       cases.push(result)
       onCase(result)
     }
-    const failed = (failure: string) =>
-      done({ ran: false, failure, seconds: (performance.now() - caseStarted) / 1000 })
+    const failed = (failure: string, by: StoppedBy) =>
+      done({
+        ran: false,
+        stoppedBy: by,
+        failure,
+        seconds: (performance.now() - caseStarted) / 1000,
+      })
     if (meshFailure !== null) {
       done({
         ran: false,
+        stoppedBy: "loadpath",
         failure: `not run, ${meshFailure.key} did not mesh: ${meshFailure.failure}`,
         seconds: 0,
       })
@@ -382,14 +410,14 @@ export const runBracket = async (
         await withMeshLimit(meshLimitSeconds, () => exec({ cmd: "study.run" })),
       )
       if (!answered.ok) {
-        failed(answered.failure)
+        failed(answered.failure, "harness")
         continue
       }
       const { summary } = answered
       elements = summary.mesh.elements
       const ours = summary.peaks.displacement.value
       if (ours === null) {
-        failed(`refused: ${summary.verdict.headline}`)
+        failed(`refused: ${summary.verdict.headline}`, "loadpath")
         continue
       }
       done({
@@ -410,9 +438,10 @@ export const runBracket = async (
         seconds: (performance.now() - caseStarted) / 1000,
       })
     } catch (error) {
-      const failure = error instanceof Error ? error.message : String(error)
-      failed(failure)
-      if (stage(failure) === "mesh") meshFailure = { key, failure }
+      const failure = messageOf(error)
+      failed(failure, stoppedBy(error))
+      if (stoppedBy(error) === "loadpath" && stage(failure) === "mesh")
+        meshFailure = { key, failure }
     }
   }
   return {

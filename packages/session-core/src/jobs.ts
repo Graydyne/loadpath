@@ -69,6 +69,7 @@ const setJob = (core: Core, change: JobChange): void => {
 const CANCELLABLE: Readonly<Record<JobKind, boolean>> = {
   run: true,
   sweep: true,
+  mesh: true,
   import: false,
   open: false,
   report: false,
@@ -79,6 +80,7 @@ const HOW_TO_WAIT: Readonly<Record<JobKind, string>> = {
   run: "wait for the job.ended event, or send results.summary, which waits for the run and then answers with its result",
   sweep:
     "wait for the job.ended event, or send the same study.sweep again, which waits for it and answers with its table",
+  mesh: "wait for the job.ended event, then send mesh.generate again, which answers with the mesh it made",
   import: "wait for the job.ended event",
   open: "wait for the job.ended event",
   report: "wait for the job.ended event",

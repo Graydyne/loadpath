@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { outputMode } from "../src/cli.ts"
+import { clipArg, deformedArg, rangeArg } from "../src/commands/render.ts"
 
 /*
  * The CLI as CI runs it (scenario 4): a script end to end, assertions deciding the exit code,
@@ -296,8 +297,55 @@ describe("loadpath render", () => {
   })
 })
 
+describe("loadpath render --clip", () => {
+  it("takes an axis, an axis at a coordinate, or a section as JSON", () => {
+    expect(clipArg("+Z")).toEqual({ normal: "+Z" })
+    expect(clipArg("-x@12.5")).toEqual({ normal: "-X", at: 12.5 })
+    expect(clipArg('{"through": "weakest", "normal": "+Y"}')).toEqual({
+      through: "weakest",
+      normal: "+Y",
+    })
+    expect(clipArg("sideways")).toBeNull()
+    expect(clipArg("[0, 0, 1]")).toBeNull()
+  })
+
+  it("refuses a section it cannot read before opening the study", () => {
+    const r = loadpath(
+      "render",
+      "nowhere.loadpath.json",
+      "--field",
+      "vonMises",
+      "--out",
+      "x.png",
+      "--clip",
+      "sideways",
+      "--json",
+    )
+    expect(r.code).not.toBe(0)
+    expect(r.stdout).toContain("is not a section")
+  })
+})
+
 // A script names holes the way people read them and with the handle it targets them by: "the
 // left hole in the base (hole1)". Same rule as the MCP server (packages/text withHandles).
+describe("loadpath render plot options", () => {
+  it('reads --deformed as "auto" or a factor', () => {
+    expect(deformedArg("auto")).toBe("auto")
+    expect(deformedArg("1")).toBe(1)
+    expect(deformedArg("x")).toBeNull()
+  })
+
+  it('reads --range as "auto", "limit" or min:max with either end left open', () => {
+    expect(rangeArg("auto")).toBe("auto")
+    expect(rangeArg("limit")).toBe("limit")
+    expect(rangeArg("0:200")).toEqual({ min: 0, max: 200 })
+    expect(rangeArg(":200")).toEqual({ max: 200 })
+    expect(rangeArg("-50:")).toEqual({ min: -50 })
+    expect(rangeArg("lots")).toBeNull()
+    expect(rangeArg(":")).toBeNull()
+  })
+})
+
 describe("feature handles in CLI text", () => {
   it("follow a hole's words with its handle", () => {
     const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
@@ -315,5 +363,37 @@ describe("feature handles in CLI text", () => {
     expect(r.code).toBe(0)
     expect(r.stdout).toContain("The spot is the left hole in the base (hole1) ")
     expect(r.stdout).toContain("The target is the right hole in the base (hole3) (1 face).")
+  })
+})
+
+describe("loadpath report-issue", () => {
+  it("runs the study, drafts an issue to file by hand and sends nothing", () => {
+    const home = mkdtempSync(join(tmpdir(), "loadpath-home-"))
+    const study = join(home, "bracket.loadpath.json")
+    const script = join(home, "s.json")
+    writeFileSync(script, JSON.stringify([{ cmd: "mesh.set", size: "coarse" }]))
+    expect(loadpath("run", script, "--out", study, "--human").code).toBe(0)
+    const r = spawnSync(
+      process.execPath,
+      [BIN, "report-issue", study, "--what", `Run fails in ${home}/bracket`, "--json"],
+      { encoding: "utf8", timeout: 300_000, env: { ...process.env, HOME: home } },
+    )
+    expect(r.status).toBe(0)
+    const { draft } = JSON.parse(r.stdout) as {
+      draft: { title: string; body: string; url: string; file: string | null; attach: string[] }
+    }
+    expect(draft.title).toBe("Run fails in ~/bracket")
+    expect(draft.url.startsWith("https://github.com/Graydyne/loadpath/issues/new?")).toBe(true)
+    expect(draft.body).toContain('{"cmd":"study.run"}')
+    expect(draft.body).toContain("Error `CheckFailed`")
+    expect(draft.body).toContain("The part's STEP file is not included.")
+    expect(`${draft.title}${draft.body}${draft.url}`).not.toContain(home)
+    expect(draft.attach).toEqual([])
+  })
+
+  it("refuses to include anything but the STEP file", () => {
+    const r = loadpath("report-issue", "x.loadpath.json", "--include", "logs", "--json")
+    expect(r.code).toBe(2)
+    expect(r.stdout).toContain("--include takes step")
   })
 })

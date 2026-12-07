@@ -1,6 +1,6 @@
 import { commandCatalog, isMutatingCommandName } from "@loadpath/contracts"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { TOOLS } from "../src/index.ts"
+import { toolsFor } from "../src/index.ts"
 import { connect, type Harness } from "./harness.ts"
 
 /*
@@ -15,7 +15,8 @@ beforeAll(async () => {
 })
 afterAll(() => h.close())
 
-const TOOL_NAMES = new Set(TOOLS.map((t) => t.name))
+// The harness is headless: an error may name only the tools it lists.
+const TOOL_NAMES = new Set(toolsFor("headless").map((t) => t.name))
 const COMMAND_NAMES = new Set<string>(commandCatalog.map((c) => c.name))
 
 /** The names a reply's fix and retry lines point at: tool_names and command.names. */

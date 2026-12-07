@@ -1,6 +1,6 @@
 import { formatDateTime } from "@loadpath/contracts"
 import { STALE_CHANGED } from "@loadpath/study"
-import type { Author } from "@loadpath/contracts"
+import type { Author, UpAxis } from "@loadpath/contracts"
 import {
   type ForceCells,
   NO_SINGULARITIES,
@@ -38,7 +38,8 @@ import { Icon } from "../icon"
 import { Edges } from "../viewport/Edges"
 import { Legend } from "../viewport/Legend"
 import { PartMesh } from "../viewport/PartMesh"
-import { bounds, MODEL_ROTATION, modelToWorld } from "../viewport/scene-data"
+import { bounds, MODEL_ROTATION } from "../viewport/scene-data"
+import { modelToWorldUp, UP_TURN, upOf } from "../../lib/up-frame"
 import { viewportColors } from "../viewport/theme-colors"
 import { useUi } from "@/state/ui-store"
 import { StatusIcon, VerdictHeadline } from "../verdict/VerdictCard"
@@ -87,20 +88,20 @@ function Verdict({ r, stale }: { r: ReportResults; stale: string | null }) {
 }
 
 /** Iso view, fitted to the part, once: the figure is a picture, not a viewer. */
-function FitIso({ center, radius }: { center: Vec3; radius: number }) {
+function FitIso({ center, radius, up }: { center: Vec3; radius: number; up: UpAxis }) {
   const get = useThree((s) => s.get)
   const size = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)
   useLayoutEffect(() => {
     const camera = get().camera as OrthographicCamera
-    const target = new Vector3(...modelToWorld(center))
+    const target = new Vector3(...modelToWorldUp(up, center))
     camera.up.set(0, 1, 0)
     camera.position.copy(target).addScaledVector(new Vector3(1, 0.8, 1).normalize(), radius * 6)
     camera.lookAt(target)
     camera.zoom = Math.min(size.width, size.height) / (2 * radius * 1.1)
     camera.updateProjectionMatrix()
     invalidate()
-  }, [get, size, center, radius, invalidate])
+  }, [get, size, center, radius, up, invalidate])
   return null
 }
 
@@ -129,7 +130,10 @@ function ResultPlot({ snap }: { snap: StudySnapshot }) {
   const results = snap.results
   const result = scene !== null && results?.skin?.positions === scene.key ? scene : null
   const field = useMemo(
-    () => (result && results ? plotField("vonMises", result, results.summary, null) : null),
+    () =>
+      result && results
+        ? plotField("vonMises", result, results.summary, { deformation: null })
+        : null,
     [result, results],
   )
   const box = useMemo(() => (result ? bounds(result.surface.positions) : null), [result])
@@ -159,6 +163,7 @@ function ResultPlot({ snap }: { snap: StudySnapshot }) {
         )}
         {ready ? (
           <PlotCanvas
+            up={upOf(snap)}
             result={result}
             field={field}
             box={box}
@@ -173,12 +178,15 @@ function ResultPlot({ snap }: { snap: StudySnapshot }) {
 
 /** The plot's canvas: the part, its contour and edges, fitted iso. */
 function PlotCanvas({
+  up,
   result,
   field,
   box,
   stale,
   onDrawn,
 }: {
+  /** Which model axis stands up, as the study shows the part. */
+  up: UpAxis
   result: ResultScene
   field: PlotField
   box: { readonly center: Vec3; readonly radius: number }
@@ -203,30 +211,34 @@ function PlotCanvas({
       <directionalLight position={[-60, 120, 80]} intensity={1.6} />
       <directionalLight position={[80, -20, 40]} intensity={0.4} />
       <group rotation={MODEL_ROTATION}>
-        <PartMesh
-          surface={result.surface}
-          field={field}
-          displacement={result.displacement}
-          resultKey={result.key}
-          palette={colors.part}
-          colormap={colormap}
-          banded={false}
-          meshView={false}
-          deform={0}
-          animate={false}
-          stale={stale}
-        />
-        {geometry ? (
-          <Edges
-            outlines={geometry.outlines}
-            result={result}
-            color={colors.edge}
+        <group rotation={UP_TURN[up]}>
+          <PartMesh
+            surface={result.surface}
+            field={field}
+            displacement={result.displacement}
+            resultKey={result.key}
+            palette={colors.part}
+            colormap={colormap}
+            banded={false}
+            meshView={false}
             deform={0}
             animate={false}
+            stale={stale}
+            clip={null}
           />
-        ) : null}
+          {geometry ? (
+            <Edges
+              outlines={geometry.outlines}
+              result={result}
+              color={colors.edge}
+              deform={0}
+              animate={false}
+              clip={null}
+            />
+          ) : null}
+        </group>
       </group>
-      <FitIso center={box.center} radius={box.radius} />
+      <FitIso center={box.center} radius={box.radius} up={up} />
       <FirstFrame onDrawn={onDrawn} />
     </Canvas>
   )
@@ -396,6 +408,14 @@ function Singularities({ r }: { r: ReportResults }) {
   )
 }
 
+function Toolchain({ r }: { r: ReportResults }) {
+  return (
+    <Section title="Toolchain">
+      <p className="text-sm text-pretty">{r.toolchain.join(" · ")}</p>
+    </Section>
+  )
+}
+
 function History({ h }: { h: ReportModel["history"] }) {
   if (h.rows.length === 0) return null
   return (
@@ -415,6 +435,42 @@ function History({ h }: { h: ReportModel["history"] }) {
               <TableCell className="tnum pl-0 text-dim">{r.time}</TableCell>
               <TableCell>{r.author === null ? null : <Who author={r.author} />}</TableCell>
               <TableCell className="pr-0 whitespace-normal text-pretty">{r.text}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Section>
+  )
+}
+
+/** Open review notes, as the exported file lists them: where, what it says (and replies), who. */
+function Notes({ notes }: { notes: ReportModel["notes"] }) {
+  if (notes.length === 0) return null
+  return (
+    <Section title="Review notes">
+      <Table aria-label="Review notes" className="text-sm">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="h-8 w-[32%] pl-0 font-medium">Where</TableHead>
+            <TableHead className="h-8 font-medium">Note</TableHead>
+            <TableHead className="h-8 w-[18%] pr-0 font-medium">By</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {notes.map((n) => (
+            <TableRow key={n.id} className="align-top hover:bg-transparent">
+              <TableCell className="pl-0 whitespace-normal text-pretty">{n.where}</TableCell>
+              <TableCell className="whitespace-normal text-pretty">
+                {n.text}
+                {n.replies.map((r, i) => (
+                  <p key={i} className="mt-1">
+                    {r.author.name}: {r.text}
+                  </p>
+                ))}
+              </TableCell>
+              <TableCell className="pr-0">
+                <Who author={n.by} />
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -468,6 +524,8 @@ export function ReportBody({
       )}
       <Setup rows={model.setup} />
       {r ? <Singularities r={r} /> : null}
+      {r ? <Toolchain r={r} /> : null}
+      <Notes notes={model.notes} />
       <History h={model.history} />
     </article>
   )

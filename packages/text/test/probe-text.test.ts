@@ -15,6 +15,7 @@ const point = {
   displacementMagnitude: 0,
   principal: [171.5, 69.3, 38.4],
   safetyFactor: 2.29,
+  error: 0.214,
   units: { length: "mm", stress: "MPa" },
 } as const
 
@@ -24,6 +25,7 @@ const region = {
   vonMises: { min: 1, max: 114, mean: 20, maxAt: [44, 21.9, 5] },
   displacementMagnitude: { min: 0, max: 0, mean: 0, maxAt: [48, 25, 0] },
   safetyFactor: { min: 2.41, max: 300, mean: 40, minAt: [44, 21.9, 5] },
+  error: { min: 0.01, max: 0.3, mean: 0.05, maxAt: [44, 21.9, 5] },
   excludedNodes: 762,
   note: "Mean is the plain average over the face nodes (not area-weighted).",
   units: { length: "mm", stress: "MPa" },
@@ -54,5 +56,19 @@ describe("probe text inside an excluded singular region", () => {
   it("prints a trusted point without any warning", () => {
     const text = formatProbe(probe({ ...point, trusted: true }))
     expect(text).not.toContain("NOT TRUSTED")
+  })
+})
+
+describe("probe text for the error estimate", () => {
+  it("words the error as a ratio to the part's mean stress, never as a percentage", () => {
+    for (const value of [
+      { ...point, trusted: true },
+      { ...region, trusted: true, excludedNodes: 0 },
+    ]) {
+      const text = formatProbe(probe(value))
+      expect(text).toMatch(/error indicator (max )?0\.(21|3)/)
+      expect(text).toContain("relative to the part's mean stress")
+      expect(text).not.toMatch(/error[^\n]*%/)
+    }
   })
 })

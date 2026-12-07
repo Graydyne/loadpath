@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { RightPanel } from "../../lib/panels"
-import { useSession } from "../../state/session-store"
+import { exec, useSession } from "../../state/session-store"
 import { editorOf } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
 import { VerdictCard } from "../verdict/VerdictCard"
@@ -9,6 +9,8 @@ import { FixturePanel } from "./FixturePanel"
 import { LoadPanel } from "./LoadPanel"
 import { MaterialPanel } from "./MaterialPanel"
 import { MeshPanel } from "./MeshPanel"
+import { NotesPanel } from "./NotesPanel"
+import { ProposalPanel } from "./ProposalPanel"
 import { RefinePanel } from "./RefinePanel"
 import { SetupGuide } from "./SetupGuide"
 import { StudyPanel } from "./StudyPanel"
@@ -34,9 +36,19 @@ export function Inspector({ panel }: { panel: Exclude<RightPanel, null> }) {
     else if (editor?.kind === "refine")
       body = <RefinePanel key={key} snap={snap} target={editor.target} />
     else if (editor?.kind === "study") body = <StudyPanel key={key} snap={snap} />
-  } else if (panel === "verdict") body = <VerdictCard snap={snap} />
+  } else if (panel === "proposal") body = <ProposalPanel snap={snap} answer={exec} />
+  else if (panel === "notes") body = <NotesPanel snap={snap} send={exec} />
+  else if (panel === "verdict") body = <VerdictCard snap={snap} />
   else body = <SetupGuide snap={snap} />
   return <Dock panel={panel}>{body}</Dock>
+}
+
+const DOCK_LABEL: Readonly<Record<Exclude<RightPanel, null>, string>> = {
+  editor: "Properties",
+  proposal: "Proposal",
+  notes: "Review notes",
+  verdict: "Verdict",
+  guide: "Setup",
 }
 
 /** The right dock's frame, sized by the right overlay column (Workspace). */
@@ -49,14 +61,14 @@ export function Dock({
 }) {
   return (
     <aside
-      aria-label={panel === "editor" ? "Properties" : panel === "verdict" ? "Verdict" : "Setup"}
+      aria-label={DOCK_LABEL[panel]}
       data-side="right"
       // It shrinks to make room for the activity feed. A properties panel takes the column's full
       // height whatever it holds, so its OK and Cancel never move when a tab, a type or an error
       // line changes what is above them (layout audit A2-A5).
       className={cn(
         "dock corner-smooth panel-enter flex min-h-0 w-full shrink flex-col overflow-hidden rounded-xl",
-        panel === "editor" && "grow",
+        (panel === "editor" || panel === "notes") && "grow",
       )}
     >
       {children}

@@ -4,8 +4,11 @@ import { plural } from "@loadpath/contracts"
 export type AgentStatus =
   | {
       readonly kind: "offer"
-      /** Nobody is around: connect one, turn the listener on, or watch the sample replay. */
-      readonly offer: "connect" | "turn-on" | "demo"
+      /**
+       * Nobody is around: connect one, say the app's agent server could not open, or watch the
+       * sample replay.
+       */
+      readonly offer: "connect" | "unavailable" | "demo"
     }
   | { readonly kind: "agents"; readonly text: string; readonly working: boolean }
 
@@ -17,7 +20,7 @@ export function agentStatus(i: {
   readonly paused: boolean
   readonly working: boolean
   /** What to offer when there is no agent. */
-  readonly offer: "connect" | "turn-on" | "demo"
+  readonly offer: "connect" | "unavailable" | "demo"
 }): AgentStatus {
   const names = [...new Set(i.connected)]
   const who =

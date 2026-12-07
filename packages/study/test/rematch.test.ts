@@ -96,7 +96,9 @@ describe("attachGeometry re-matching", () => {
   it("marks a target lost when nothing similar remains, and keeps its old faces", () => {
     const study = applyAll(withGeometry(), [{ cmd: "support.add", kind: "fixed", target: "hole2" }])
     const { study: next, report } = attachGeometry(study, bracket({ holes: [] }))
-    expect(report.lost).toEqual([{ target: { item: "support-1" }, from: ["f11", "f12"] }])
+    expect(report.lost).toEqual([
+      { target: { item: "support-1" }, from: ["f11", "f12"], was: "the back hole in the base" },
+    ])
     expect(itemsOf(next, "support")[0]?.target.status).toBe("lost")
     expect(targetFaces(itemsOf(next, "support")[0]?.target)).toEqual(["f11", "f12"])
   })

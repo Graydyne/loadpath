@@ -2,6 +2,8 @@ import {
   type FaceId,
   type LoadpathError,
   RUN_STAGES,
+  SAMPLES,
+  SAMPLE_NAMES,
   STAGE_SHARE,
   type RunStage,
   loadpathError,
@@ -21,7 +23,9 @@ import {
 } from "@loadpath/session-core"
 import { Effect, FileSystem, Layer, Path, PlatformError, Result } from "effect"
 import { type BracketParams, DEFAULT_BRACKET, buildBracket } from "./bracket"
-import { type MockSkin, faceTag, solveMock } from "./solve"
+import { demoMesh } from "./mesh"
+import { presetStudies } from "./sample-studies"
+import { DEMO_TOOL_VERSIONS, type MockSkin, faceTag, solveMock } from "./solve"
 
 /*
  * The in-browser demo's services: files in memory, and a canned mesher and solver that make the
@@ -37,10 +41,34 @@ const notInDemo = (cmd: string): LoadpathError =>
     "Start the core service with `loadpath serve` (or use the desktop app) and reload without ?mock=1.",
   )
 
+/**
+ * Where the demo's samples are, in memory: each part as a stand-in (any part opens the bracket),
+ * and each ready-to-run study set up on that bracket (sample-studies.ts).
+ */
+export const DEMO_SAMPLES = "/samples"
+
 /** Files kept in memory for the life of the session (study.save, study.open, report.export). */
 const memoryFiles = (): FileSystem.FileSystem => {
-  const files = new Map<string, string>()
+  const files = new Map<string, string>([
+    ...SAMPLE_NAMES.map(
+      (name) => [`${DEMO_SAMPLES}/${SAMPLES[name].step}`, "ISO-10303-21;\n"] as const,
+    ),
+    ...presetStudies().map(([file, text]) => [`${DEMO_SAMPLES}/${file}`, text] as const),
+  ])
   return FileSystem.makeNoop({
+    readFile: (path) => {
+      const text = files.get(path)
+      return text === undefined
+        ? Effect.fail(
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "FileSystem",
+              method: "readFile",
+              pathOrDescriptor: path,
+            }),
+          )
+        : Effect.succeed(new TextEncoder().encode(text))
+    },
     readFileString: (path) => {
       const text = files.get(path)
       return text === undefined
@@ -59,6 +87,12 @@ const memoryFiles = (): FileSystem.FileSystem => {
       Effect.sync(() => void files.set(path, new TextDecoder().decode(bytes))),
     makeDirectory: () => Effect.void,
     remove: () => Effect.void,
+    rename: (from, to) =>
+      Effect.sync(() => {
+        const text = files.get(from)
+        files.delete(from)
+        if (text !== undefined) files.set(to, text)
+      }),
   })
 }
 
@@ -100,9 +134,33 @@ const rangeOf = (array: Float32Array | Uint8Array, itemSize: number): readonly [
   return [lo, hi]
 }
 
+/** The demo's mesh is its skin: two runs share a mesh when their skins match point for point. */
+const meshKeyOf = (positions: Float32Array): string => {
+  let h = 0x811c9dc5
+  const words = new Uint32Array(positions.buffer, positions.byteOffset, positions.length)
+  for (const w of words) h = Math.imul(h ^ w, 0x01000193)
+  return `${positions.length / 3}:${(h >>> 0).toString(16)}`
+}
+
+const skinBytes = (s: MockSkin): number =>
+  [
+    s.positions,
+    s.indices,
+    s.faceTags,
+    s.vonMises,
+    s.displacement,
+    s.displacementMagnitude,
+    s.principal,
+    s.vonMisesElement,
+    s.error,
+    s.trusted,
+    ...(s.safetyFactor === null ? [] : [s.safetyFactor]),
+  ].reduce((n, a) => n + a.byteLength, 0)
+
 /** Publish a canned run's skin and fields as the server lays them out. */
 const publish = (
   blobs: BlobStore,
+  group: string,
   s: MockSkin,
   summary: Solved["summary"],
   finishedAt: string,
@@ -116,9 +174,11 @@ const publish = (
     displacementMagnitude: { array: s.displacementMagnitude, itemSize: 1 },
     principal: { array: s.principal, itemSize: 3 },
     ...(s.safetyFactor === null ? {} : { safetyFactor: { array: s.safetyFactor, itemSize: 1 } }),
+    vonMisesElement: { array: s.vonMisesElement, itemSize: 1 },
+    error: { array: s.error, itemSize: 1 },
     trusted: { array: s.trusted, itemSize: 1 },
   }
-  const ids: Readonly<Record<string, string>> = blobs.publish("results", arrays)
+  const ids: Readonly<Record<string, string>> = blobs.publish(group, arrays)
   const id = (key: string): string => ids[key] ?? ""
   const field = (
     key: string,
@@ -147,6 +207,8 @@ const publish = (
       displacementMagnitude: field("displacementMagnitude", s.displacementMagnitude, 1, "mm"),
       principal: field("principal", s.principal, 3, "MPa"),
       safetyFactor: s.safetyFactor === null ? null : field("safetyFactor", s.safetyFactor, 1, ""),
+      vonMisesElement: field("vonMisesElement", s.vonMisesElement, 1, "MPa"),
+      error: field("error", s.error, 1, ""),
       trusted: field("trusted", s.trusted, 1, ""),
     },
   }
@@ -219,7 +281,21 @@ export const demoLayer = ({ runDurationMs }: DemoOptions): Layer.Layer<SessionSe
         Effect.gen(function* () {
           const blobs = yield* Blobs
           return {
-            solve: ({ ready, onProgress }) => {
+            toolVersions: Effect.succeed(DEMO_TOOL_VERSIONS),
+            // The demo's canned meshes are small; nothing to refuse.
+            meshProblems: () => [],
+            mesh: ({ study, geometry, onProgress }) => {
+              const params = parts.get(geometry.index.source.sha256)
+              if (params === undefined) return Effect.die(new Error("No demo part has this hash."))
+              return pace(runDurationMs * STAGE_SHARE.meshing, (stage, within) => {
+                if (stage === "meshing") onProgress(stage, within)
+              }).pipe(
+                Effect.andThen(
+                  Effect.sync(() => demoMesh(blobs, study, params, notInDemo("results.render"))),
+                ),
+              )
+            },
+            solve: ({ ready, onProgress, previous }) => {
               const params = parts.get(ready.geometry.index.source.sha256)
               // Every part a study in this session holds came from this session's mesher.
               if (params === undefined) return Effect.die(new Error("No demo part has this hash."))
@@ -231,15 +307,21 @@ export const demoLayer = ({ runDurationMs }: DemoOptions): Layer.Layer<SessionSe
                 Effect.andThen(
                   Effect.sync(() => {
                     runs += 1
-                    const { summary, skin } = solveMock(ready, criteria, params, runs)
+                    const group = `results-${runs}`
+                    const { summary, skin } = solveMock(ready, criteria, params, runs, previous)
                     return {
                       summary,
                       publish: (finishedAt: string): Solved => ({
                         summary,
-                        snapshot: publish(blobs, skin, summary, finishedAt),
+                        snapshot: publish(blobs, group, skin, summary, finishedAt),
                         probe: () => Result.fail(notInDemo("results.probe")),
                         render: () => Result.fail(notInDemo("results.render")),
+                        list: () => Result.fail(notInDemo("results.list")),
                         report: () => Effect.fail(notInDemo("report.export")),
+                        meshKey: meshKeyOf(skin.positions),
+                        bytes: skinBytes(skin),
+                        release: () => blobs.clear(group),
+                        export: () => Effect.fail(notInDemo("results.export")),
                       }),
                     }
                   }),

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { TreeRow, type TreeRowSpec } from "../src/components/tree/TreeRow"
 
-const LONG = "Factor of Safety1 (-Max von Mises Stress-)"
+const LONG = "Factor of Safety1 (Max von Mises Stress)"
 
 const render = (row: Partial<TreeRowSpec>) =>
   renderToStaticMarkup(

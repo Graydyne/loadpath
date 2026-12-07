@@ -10,7 +10,8 @@
     "bench": "node --import tsx src/main.ts",
     "geometry": "../.tools/env/bin/python geometry/make_geometry.py",
     "bench:simjeb": "node --import tsx src/simjeb-main.ts",
-    "bench:import": "node --import tsx src/import-main.ts"
+    "bench:import": "node --import tsx src/import-main.ts",
+    "bench:rematch": "node --import tsx src/rematch-main.ts"
   },
   "dependencies": {
     "@loadpath/contracts": "workspace:*",

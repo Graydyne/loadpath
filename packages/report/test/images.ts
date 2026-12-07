@@ -84,7 +84,7 @@ export function fixtureImages(
         field: "vonMises",
         values: vonMises,
         trusted,
-        singularities: summary.singularities.map((s) => s.at),
+        singularities: summary.singularities.map((s) => ({ at: s.at, stress: s.stress })),
         extremes: summaryExtremes("vonMises", summary.peaks),
       }),
       title,

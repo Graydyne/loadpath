@@ -4,6 +4,7 @@ import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import {
+  chordOf,
   COMMAND_SPECS,
   commandById,
   isOffered,
@@ -75,7 +76,7 @@ function MenuVerb({
 function ActionVerb({ cmd, ctx, on }: { cmd: CommandSpec; ctx: Ctx; on: boolean }) {
   const reason = cmd.disabledReason?.(ctx) ?? null
   return (
-    <Tip label={cmd.label} detail={reason ?? cmd.tooltip} shortcut={cmd.shortcut}>
+    <Tip label={cmd.label} detail={reason ?? cmd.tooltip} shortcut={chordOf(cmd)}>
       <Button
         variant="ghost"
         className={VERB}

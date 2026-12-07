@@ -13,6 +13,8 @@ import {
   scale,
 } from "@loadpath/contracts"
 import { magnitude } from "@loadpath/text"
+import { Result } from "effect"
+import { loadDirection } from "./direction"
 import { itemLabel } from "./describe"
 import {
   type Region,
@@ -56,6 +58,8 @@ interface Actual {
   readonly family: ExpectedLoadKind
   /** Null for gravity, which acts on the whole part. */
   readonly faces: ReadonlySet<FaceId> | null
+  /** Which way it acts now (a direction from the part resolved); null for pressure or none. */
+  readonly direction: Vec3 | null
 }
 
 export interface ExpectedAt {
@@ -66,9 +70,14 @@ export interface ExpectedAt {
 
 const valueOf = (a: Actual): number => a.item.command.value.value
 
+const resolvedVector = (item: LoadItem, geometry: LoadedGeometry | null): Vec3 | null => {
+  const d = loadDirection(item, geometry)
+  return d === null || Result.isFailure(d) ? null : d.success.direction.vector
+}
+
 /** The vector a force-like or gravity load applies: magnitude times direction. */
 const vectorOf = (a: Actual): Vec3 =>
-  "direction" in a.item.command ? scale(a.item.command.direction.vector, valueOf(a)) : [0, 0, 0]
+  a.direction === null ? [0, 0, 0] : scale(a.direction, valueOf(a))
 
 const within = (actual: number, expected: number): boolean =>
   Math.abs(actual - expected) <= VALUE_TOLERANCE * Math.abs(expected)
@@ -88,7 +97,7 @@ const valueWords = (a: Actual): string => {
 const actualWords = (a: Actual, geometry: LoadedGeometry | null): string => {
   const c = a.item.command
   const value = valueWords(a)
-  const dir = "direction" in c ? ` along ${directionWords(c.direction.vector)}` : ""
+  const dir = a.direction === null ? "" : ` along ${directionWords(a.direction)}`
   const at = a.faces === null ? "" : geometry === null ? "" : ` on ${placeWords(geometry, a.faces)}`
   return `${itemLabel(a.item)} (a ${c.kind} of ${value}${dir}${at})`
 }
@@ -173,8 +182,8 @@ const compare = (e: ExpectedLoad, group: readonly Actual[], words: string): read
 /** How well a candidate matches on value and direction: 0 is both. */
 const misfit = (e: ExpectedLoad, a: Actual): number =>
   (within(Math.abs(valueOf(a)), Math.abs(e.value.value)) ? 0 : 1) +
-  ("direction" in e && e.direction !== undefined && "direction" in a.item.command
-    ? dot(a.item.command.direction.vector, e.direction.vector) >= SAME_WAY
+  ("direction" in e && e.direction !== undefined && a.direction !== null
+    ? dot(a.direction, e.direction.vector) >= SAME_WAY
       ? 0
       : 1
     : 0)
@@ -191,6 +200,7 @@ export const loadProblems = (study: Study, expected: readonly ExpectedAt[]): rea
       item,
       family: FAMILY[item.command.kind],
       faces: item.target === null ? null : new Set(targetFaces(item.target)),
+      direction: resolvedVector(item, geometry),
     }))
   const claimed = new Set<Actual>()
   const free = () => actual.filter((a) => !claimed.has(a))

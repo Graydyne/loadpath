@@ -1,11 +1,12 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { BufferAttribute, BufferGeometry, Mesh, Triangle, Vector3 } from "three"
-import type { ColormapName } from "@loadpath/viewport"
+import { removedBy, type ClipPlane, type ColormapName } from "@loadpath/viewport"
 import {
   buildSurfaceGeometry,
   createPartMaterial,
   FaceState,
+  setPartClip,
   setPartColormap,
   setPartDisplay,
   setPartFrame,
@@ -23,7 +24,10 @@ import { useSession } from "../../state/session-store"
 import { editorOf, picksFaces } from "../../state/editor"
 import { nextProbeId, previewFacesOf, useUi } from "../../state/ui-store"
 import { deformAt } from "./frame"
+import { additive } from "../../lib/navigation"
 import { faceStateOf, type DrawnSurface } from "./scene-data"
+import { facesAlong, PART_MESH, PICK_TABLES } from "./face-picks"
+import { type ClickCycle, cycleClick } from "../../lib/click-cycle"
 
 const CLICK_SLOP_PX = 4
 
@@ -42,6 +46,8 @@ interface Props {
   /** Full deformation scale (0 = undeformed) and whether to loop it. */
   deform: number
   animate: boolean
+  /** A section: the side the plane removes is not drawn, and not picked. */
+  clip: ClipPlane | null
 }
 
 type Ui = ReturnType<typeof useUi.getState>
@@ -87,6 +93,7 @@ export function PartMesh({
   stale,
   deform,
   animate,
+  clip,
 }: Props) {
   const mesh = useRef<Mesh>(null)
   const built = useMemo(() => buildSurfaceGeometry(surface), [surface])
@@ -99,6 +106,13 @@ export function PartMesh({
   const dirty = useRef(true)
 
   useEffect(() => () => built.geometry.dispose(), [built])
+  // Select Other and the right-click menu read every face under the pointer through this.
+  useEffect(() => {
+    const m = mesh.current
+    if (m === null) return
+    PICK_TABLES.set(m, { ...built, positions: surface.positions, clip })
+    return () => void PICK_TABLES.delete(m)
+  }, [built, surface, clip])
   useEffect(() => () => material.dispose(), [material])
   useEffect(() => {
     setPartPalette(material, palette)
@@ -118,6 +132,7 @@ export function PartMesh({
       bands: banded ? 10 : 0,
       meshLines: meshView ? 0.6 : 0,
       stale,
+      isolate: field?.model.isolate === true,
     })
     invalidate()
   }, [material, field, banded, meshView, stale, invalidate])
@@ -128,6 +143,10 @@ export function PartMesh({
     })
     invalidate()
   }, [built, field, displacement, invalidate])
+  useEffect(() => {
+    setPartClip(material, clip)
+    invalidate()
+  }, [material, clip, invalidate])
   useEffect(() => {
     const t = clock.getElapsedTime()
     setPartFrame(material, t, deformAt(t, deform, animate))
@@ -216,6 +235,12 @@ export function PartMesh({
   const faceAt = (e: ThreeEvent<PointerEvent | MouseEvent>): FaceId | null => {
     const t = e.faceIndex
     if (t === undefined || t === null) return null
+    // The section's removed side is not drawn; the shader cuts the undeformed shape.
+    if (clip !== null && mesh.current && e.face) {
+      const k = built.sourceVertex[e.face.a] ?? 0
+      const p = surface.positions
+      if (removedBy(clip, [p[k * 3] ?? 0, p[k * 3 + 1] ?? 0, p[k * 3 + 2] ?? 0])) return null
+    }
     return (built.faceIds[built.triangleFace[t] ?? -1] as FaceId | undefined) ?? null
   }
 
@@ -225,11 +250,14 @@ export function PartMesh({
     useUi.getState().setHoverFace(f)
   }
 
+  // The last plain click on the part, so another at the same spot reaches the face behind.
+  const lastClick = useRef<ClickCycle | null>(null)
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > CLICK_SLOP_PX) return
-    e.stopPropagation()
     const f = faceAt(e)
+    // A hit on the side a section removed is no hit: the click goes on to the cut face behind.
     if (!f) return
+    e.stopPropagation()
     const ui = useUi.getState()
     if (ui.mode.kind === "probing" && field && resultKey && e.face && mesh.current) {
       // The hit is on the shape as drawn (deformed when Deformed is on), so are the corners.
@@ -250,6 +278,18 @@ export function PartMesh({
       return
     }
     const snap = useSession.getState().snapshot
+    // A fixture or load panel is choosing its patch's centre (and so its face).
+    if (ui.mode.kind === "editing" && ui.mode.patch?.picking === true) {
+      const at = mesh.current ? mesh.current.worldToLocal(e.point.clone()) : e.point
+      ui.pickPatchCentre(f, [at.x, at.y, at.z])
+      return
+    }
+    // The load panel is choosing the face or edge its direction is taken from.
+    if (ui.mode.kind === "editing" && ui.mode.reference?.picking === true) {
+      const at = mesh.current ? mesh.current.worldToLocal(e.point.clone()) : e.point
+      ui.pickReference(f, [at.x, at.y, at.z])
+      return
+    }
     if (picksFaces(editorOf(ui.mode)) && snap) {
       const has = tokenFaces(ui.pick).includes(f)
       if (has)
@@ -257,12 +297,36 @@ export function PartMesh({
       else ui.setPick([...ui.pick, ...facesToTokens([f], snap)])
       return
     }
-    ui.toggleFace(f, e.shiftKey || e.metaKey)
+    const add = additive(e)
+    if (add) {
+      lastClick.current = null
+      ui.toggleFace(f, add)
+      return
+    }
+    // A plain click: the nearest face, or the next one back after a click at the same spot.
+    const table = mesh.current ? PICK_TABLES.get(mesh.current) : undefined
+    const hits = e.intersections.filter((h) => h.object === mesh.current)
+    const under = table ? facesAlong(hits, table) : []
+    if (under.length < 2 || under[0] !== f) {
+      lastClick.current = null
+      ui.toggleFace(f, add)
+      return
+    }
+    const cycle = cycleClick(
+      lastClick.current,
+      { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, faces: under },
+      ui.selection,
+    )
+    lastClick.current = cycle
+    const picked = cycle.faces[cycle.at] ?? f
+    if (cycle.at === 0) ui.toggleFace(picked, add)
+    else ui.setSelection([picked])
   }
 
   return (
     <mesh
       ref={mesh}
+      name={PART_MESH}
       geometry={built.geometry}
       material={material}
       onPointerMove={onMove}

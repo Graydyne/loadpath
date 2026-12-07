@@ -21,6 +21,20 @@ export {
   removeAgentToken,
   writeAgentToken,
 } from "./agent-token.ts"
+export {
+  type FoundToken,
+  type TokenEndpoint,
+  agentTokenPlaces,
+  askAgentToken,
+  findAgentToken,
+  serveAgentToken,
+} from "./agent-endpoint.ts"
+export {
+  type PublishOptions,
+  type PublishedToken,
+  type TokenProblem,
+  publishAgentToken,
+} from "./agent-token-keeper.ts"
 /** The snapshot shape is owned by @loadpath/contracts (with its schema); re-exported here. */
 export {
   type FieldRef,

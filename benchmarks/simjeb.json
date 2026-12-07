@@ -1,0 +1,1860 @@
+{
+  "runs": [
+    {
+      "id": 339,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": null
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 2.177,
+            "c3d4": 2.177,
+            "c3d10": 2.416
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 2.399,
+            "vonMises": null,
+            "stress": {
+              "trusted": 24,
+              "median": 0.013999999999999999,
+              "hotspot": {
+                "error": -0.025
+              }
+            },
+            "convergence": {
+              "status": "warn",
+              "growthPct": 87.8
+            },
+            "seconds": 27
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 3.247,
+            "c3d4": 3.247,
+            "c3d10": 3.595
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 3.561,
+            "vonMises": null,
+            "stress": {
+              "trusted": 35,
+              "median": 0.02,
+              "hotspot": {
+                "error": -0.016
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": -5.5
+            },
+            "seconds": 20
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 1.047,
+            "c3d4": 1.047,
+            "c3d10": 1.177
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.165,
+            "vonMises": null,
+            "stress": {
+              "trusted": 38,
+              "median": 0.015,
+              "hotspot": {
+                "error": -0.061
+              }
+            },
+            "convergence": {
+              "status": "warn",
+              "growthPct": 77
+            },
+            "seconds": 27
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 1.703,
+            "c3d4": 1.703,
+            "c3d10": 1.979
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.946,
+            "vonMises": null,
+            "stress": {
+              "trusted": 39,
+              "median": 0.023,
+              "hotspot": {
+                "error": -0.01
+              }
+            },
+            "convergence": {
+              "status": "warn",
+              "growthPct": 22.1
+            },
+            "seconds": 19
+          }
+        }
+      ]
+    },
+    {
+      "id": 65,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": null
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.826,
+            "c3d4": 1.826,
+            "c3d10": 2.05
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 2.043,
+            "vonMises": null,
+            "stress": {
+              "trusted": 49,
+              "median": 0.016,
+              "hotspot": {
+                "error": -0.028999999999999998
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": 3.3
+            },
+            "seconds": 55
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.446,
+            "c3d4": 0.446,
+            "c3d10": 0.4844
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4774,
+            "vonMises": null,
+            "stress": {
+              "trusted": 28,
+              "median": 0.024,
+              "hotspot": {
+                "error": -0.06
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": -0.5
+            },
+            "seconds": 46
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 1.4,
+            "c3d4": 1.4,
+            "c3d10": 1.579
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.575,
+            "vonMises": null,
+            "stress": {
+              "trusted": 41,
+              "median": 0.018000000000000002,
+              "hotspot": {
+                "error": -0.03
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": 2.8
+            },
+            "seconds": 43
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.2127,
+            "c3d4": 0.2127,
+            "c3d10": 0.2374
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.2238,
+            "vonMises": null,
+            "stress": {
+              "trusted": 33,
+              "median": 0.027999999999999997,
+              "hotspot": {
+                "error": -0.035
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": 1.5
+            },
+            "seconds": 67
+          }
+        }
+      ]
+    },
+    {
+      "id": 500,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": null
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.846,
+            "c3d4": 1.846,
+            "c3d10": 1.984
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.98,
+            "vonMises": null,
+            "stress": {
+              "trusted": 60,
+              "median": 0.017,
+              "hotspot": {
+                "error": -0.017
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": -5.5
+            },
+            "seconds": 56
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 1.464,
+            "c3d4": 1.464,
+            "c3d10": 1.575
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.554,
+            "vonMises": null,
+            "stress": {
+              "trusted": 58,
+              "median": 0.02,
+              "hotspot": {
+                "error": -0.052000000000000005
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": 7.7
+            },
+            "seconds": 65
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.7444,
+            "c3d4": 0.7444,
+            "c3d10": 0.7922
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.8006,
+            "vonMises": null,
+            "stress": {
+              "trusted": 60,
+              "median": 0.021,
+              "hotspot": {
+                "error": 0.045
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": 3.6
+            },
+            "seconds": 41
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.8902,
+            "c3d4": 0.8902,
+            "c3d10": 0.9904
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.008,
+            "vonMises": null,
+            "stress": {
+              "trusted": 60,
+              "median": 0.009000000000000001,
+              "hotspot": {
+                "error": 0.017
+              }
+            },
+            "convergence": {
+              "status": "warn",
+              "growthPct": 21.4
+            },
+            "seconds": 49
+          }
+        }
+      ]
+    },
+    {
+      "id": 379,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": null
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.602274,
+            "c3d4": 1.602272165452549,
+            "c3d10": 1.7796649825585151
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.7670045445128315,
+            "vonMises": 1332.3497324769312,
+            "stress": {
+              "trusted": 39,
+              "median": 0.020574155253762987,
+              "hotspot": {
+                "error": 0.019765170937571325
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": 7.364144851620402
+            },
+            "seconds": 47.183253208
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 1.131814,
+            "c3d4": 1.131813914831409,
+            "c3d10": 1.2396580375240587
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.2415474792942878,
+            "vonMises": 727.2080323125771,
+            "stress": {
+              "trusted": 22,
+              "median": 0.03541451366299858,
+              "hotspot": {
+                "error": 0.023743070852944585
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": -0.7389096185645982
+            },
+            "seconds": 34.551696834000005
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.7782905,
+            "c3d4": 0.778290644343744,
+            "c3d10": 0.8863689444977187
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.8796079543262953,
+            "vonMises": 964.8610604201264,
+            "stress": {
+              "trusted": 42,
+              "median": 0.01185509013693401,
+              "hotspot": {
+                "error": 0.021943643373003318
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": 8.592541880622907
+            },
+            "seconds": 44.73711725
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.8056713,
+            "c3d4": 0.8056718206254951,
+            "c3d10": 1.00378945982163
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.9975627474079013,
+            "vonMises": 963.7185217199055,
+            "stress": {
+              "trusted": 42,
+              "median": 0.015427306138334183,
+              "hotspot": {
+                "error": -0.00925018038845971
+              }
+            },
+            "convergence": {
+              "status": "pass",
+              "growthPct": -2.2305564765706998
+            },
+            "seconds": 38.93197012499999
+          }
+        }
+      ]
+    },
+    {
+      "id": 241,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.36,
+            "c3d4": 1.36,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.465,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 0.2
+            },
+            "seconds": 691
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.9622,
+            "c3d4": 0.9622,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.031,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": -7.7
+            },
+            "seconds": 212
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.6255,
+            "c3d4": 0.6255,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.6749,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 0.9
+            },
+            "seconds": 127
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.4024,
+            "c3d4": 0.4024,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4154,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 2.4
+            },
+            "seconds": 103
+          }
+        }
+      ]
+    },
+    {
+      "id": 533,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.82,
+            "c3d4": 1.82,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.883,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 32.8
+            },
+            "seconds": 94
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 1.975,
+            "c3d4": 1.975,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 2.042,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 23.5
+            },
+            "seconds": 80
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.3889,
+            "c3d4": 0.3889,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.393,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 78
+            },
+            "seconds": 81
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.8535,
+            "c3d4": 0.8535,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.9318,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 28.4
+            },
+            "seconds": 70
+          }
+        }
+      ]
+    },
+    {
+      "id": 597,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.201,
+            "c3d4": 1.201,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.314,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 0.8
+            },
+            "seconds": 63
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 1.075,
+            "c3d4": 1.075,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.174,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 5.7
+            },
+            "seconds": 68
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.9949,
+            "c3d4": 0.9949,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.116,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 1.7
+            },
+            "seconds": 69
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.4012,
+            "c3d4": 0.4012,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4415,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 1.3
+            },
+            "seconds": 59
+          }
+        }
+      ]
+    },
+    {
+      "id": 209,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 0.3484,
+            "c3d4": 0.3484,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.3669,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 27.9
+            },
+            "seconds": 92
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.2399,
+            "c3d4": 0.2399,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.2514,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 26.5
+            },
+            "seconds": 70
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.19,
+            "c3d4": 0.19,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.2017,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": -0.3
+            },
+            "seconds": 75
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.1709,
+            "c3d4": 0.1709,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.1794,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 1
+            },
+            "seconds": 69
+          }
+        }
+      ]
+    },
+    {
+      "id": 150,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.578,
+            "c3d4": 1.578,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.806,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 12
+            },
+            "seconds": 62
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.5737,
+            "c3d4": 0.5737,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.6352,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 5.6
+            },
+            "seconds": 73
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 1.503,
+            "c3d4": 1.503,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.857,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 14
+            },
+            "seconds": 96
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.2679,
+            "c3d4": 0.2679,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.2983,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 2.1
+            },
+            "seconds": 112
+          }
+        }
+      ]
+    },
+    {
+      "id": 124,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "C3D10 not solved yet (bench:simjeb --part references)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 2.098425,
+            "c3d4": 2.0984278120157382,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 2.2059358784311933,
+            "vonMises": 2798.4398524895973,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 16.101163308085376
+            },
+            "seconds": 155.50153304100002
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.6107695,
+            "c3d4": 0.6107698390891614,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.6245493891482803,
+            "vonMises": 2171.7485314488463,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 39.903617793684695
+            },
+            "seconds": 347.877496625
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 1.817335,
+            "c3d4": 1.8173323033204467,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.8717966452824302,
+            "vonMises": 2502.683872268929,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 9.76948355103302
+            },
+            "seconds": 97.24774779100007
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.2362889,
+            "c3d4": 0.2362889740812296,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.3184936787291861,
+            "vonMises": 630.8799689113293,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 3.6679944693288613
+            },
+            "seconds": 66.37877575000003
+          }
+        }
+      ]
+    },
+    {
+      "id": 439,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.092,
+            "c3d4": 1.092,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.18,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 5.7
+            },
+            "seconds": 129
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.9867,
+            "c3d4": 0.9867,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.061,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 21.2
+            },
+            "seconds": 102
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.4487,
+            "c3d4": 0.4487,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4879,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 0.3
+            },
+            "seconds": 91
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.4032,
+            "c3d4": 0.4032,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4381,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 36.1
+            },
+            "seconds": 144
+          }
+        }
+      ]
+    },
+    {
+      "id": 0,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 0.3218,
+            "c3d4": 0.3218,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.3388,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 3
+            },
+            "seconds": 1522
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.2399,
+            "c3d4": 0.2399,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.2532,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 4.5
+            },
+            "seconds": 1662
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.1657,
+            "c3d4": 0.1657,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.1741,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 15.3
+            },
+            "seconds": 1503
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.175,
+            "c3d4": 0.175,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.1908,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 0
+            },
+            "seconds": 1610
+          }
+        }
+      ]
+    },
+    {
+      "id": 95,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.721,
+            "c3d4": 1.721,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.782,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": -7.5
+            },
+            "seconds": 127
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.9566,
+            "c3d4": 0.9566,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.004,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 22
+            },
+            "seconds": 135
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.9844,
+            "c3d4": 0.9844,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.036,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": -31
+            },
+            "seconds": 133
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.9364,
+            "c3d4": 0.9364,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.001,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": -33
+            },
+            "seconds": 94
+          }
+        }
+      ]
+    },
+    {
+      "id": 412,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 0.7179,
+            "c3d4": 0.7179,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.7505,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 50.6
+            },
+            "seconds": 218
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.6098,
+            "c3d4": 0.6098,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.6349,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 17
+            },
+            "seconds": 169
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.2542,
+            "c3d4": 0.2542,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.2805,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 81.8
+            },
+            "seconds": 139
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.3967,
+            "c3d4": 0.3967,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4458,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 0.6
+            },
+            "seconds": 279
+          }
+        }
+      ]
+    },
+    {
+      "id": 561,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 0.9189,
+            "c3d4": 0.9189,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.9572,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 12.3
+            },
+            "seconds": 142
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.8657,
+            "c3d4": 0.8657,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.9051,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 15.3
+            },
+            "seconds": 118
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.3982,
+            "c3d4": 0.3982,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4168,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 4.3
+            },
+            "seconds": 163
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.3289,
+            "c3d4": 0.3289,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.3415,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": -0.5
+            },
+            "seconds": 139
+          }
+        }
+      ]
+    },
+    {
+      "id": 309,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 3.48,
+            "c3d4": 3.48,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 3.732,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 44.2
+            },
+            "seconds": 76
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 5.092,
+            "c3d4": 5.092,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 5.516,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 24
+            },
+            "seconds": 66
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 2.013,
+            "c3d4": 2.013,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 2.174,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 31.1
+            },
+            "seconds": 66
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.5697,
+            "c3d4": 0.5697,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.6098,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 9.9
+            },
+            "seconds": 67
+          }
+        }
+      ]
+    },
+    {
+      "id": 474,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 0.4082,
+            "c3d4": 0.4082,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4308,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 30.5
+            },
+            "seconds": 104
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.2058,
+            "c3d4": 0.2058,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.2156,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 20.3
+            },
+            "seconds": 255
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.2896,
+            "c3d4": 0.2896,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.3126,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 2.2
+            },
+            "seconds": 118
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.178,
+            "c3d4": 0.178,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.19,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 1.2
+            },
+            "seconds": 129
+          }
+        }
+      ]
+    },
+    {
+      "id": 269,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 2.194,
+            "c3d4": 2.194,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 2.317,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 0.6
+            },
+            "seconds": 156
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 1.875,
+            "c3d4": 1.875,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.968,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": -0.3
+            },
+            "seconds": 165
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.6742,
+            "c3d4": 0.6742,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.7186,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 0.6
+            },
+            "seconds": 121
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.3269,
+            "c3d4": 0.3269,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.3504,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 4.7
+            },
+            "seconds": 149
+          }
+        }
+      ]
+    },
+    {
+      "id": 185,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 0.5239,
+            "c3d4": 0.5239,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.5527,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 42.9
+            },
+            "seconds": 162
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 0.3459,
+            "c3d4": 0.3459,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.3632,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 47.1
+            },
+            "seconds": 136
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.2584,
+            "c3d4": 0.2584,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.2773,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 30.1
+            },
+            "seconds": 118
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.1812,
+            "c3d4": 0.1812,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.1984,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 1
+            },
+            "seconds": 148
+          }
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "meshSize": "3 mm",
+      "reference": {
+        "c3d10": {
+          "failure": "not recorded (restored from the published REPORT.md table)"
+        }
+      },
+      "failure": null,
+      "cases": [
+        {
+          "key": "ver",
+          "peaks": {
+            "optistruct": 1.751,
+            "c3d4": 1.751,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.814,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 58.9
+            },
+            "seconds": 128
+          }
+        },
+        {
+          "key": "hor",
+          "peaks": {
+            "optistruct": 1.48,
+            "c3d4": 1.48,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 1.533,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 47.6
+            },
+            "seconds": 145
+          }
+        },
+        {
+          "key": "dia",
+          "peaks": {
+            "optistruct": 0.575,
+            "c3d4": 0.575,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.5956,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "warn",
+              "growthPct": 11.5
+            },
+            "seconds": 134
+          }
+        },
+        {
+          "key": "tor",
+          "peaks": {
+            "optistruct": 0.4062,
+            "c3d4": 0.4062,
+            "c3d10": null
+          },
+          "loadpath": {
+            "ran": true,
+            "displacement": 0.4234,
+            "vonMises": null,
+            "stress": null,
+            "convergence": {
+              "status": "pass",
+              "growthPct": 6.5
+            },
+            "seconds": 115
+          }
+        }
+      ]
+    }
+  ]
+}

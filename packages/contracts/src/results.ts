@@ -1,7 +1,16 @@
-import { Result, Schema } from "effect"
+import { Effect, Result, Schema } from "effect"
 import type { AnalysisType } from "./analysis"
 import { LOOK_COMMANDS } from "./catalog"
-import { APP_VIEWS, MutatingCommandSchema, REPORT_FORMATS, VIEW_SETTING_FIELDS } from "./commands"
+import {
+  APP_VIEWS,
+  MarkupIdSchema,
+  MutatingCommandSchema,
+  PROPOSAL_STATES,
+  ProposalIdSchema,
+  REPORT_FORMATS,
+  TargetRefSchema,
+  VIEW_SHOWN_FIELDS,
+} from "./commands"
 import {
   type LoadpathError,
   type LoadpathErrorReply,
@@ -10,6 +19,7 @@ import {
 } from "./errors"
 import { AxisSchema, EdgeIdSchema, FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
 import { ProgressSchema } from "./progress"
+import { RunInfoSchema, runChangeSentence } from "./toolchain"
 
 // ---------------------------------------------------------------------------------------------
 // Authors and history
@@ -35,6 +45,8 @@ export const HistoryEntrySchema = Schema.Struct({
    * Absent only in study files written before sentences were recorded.
    */
   sentence: Schema.optionalKey(Schema.String),
+  /** The person who accepted the change when an agent proposed it (proposal.accept). */
+  approvedBy: Schema.optionalKey(AuthorSchema),
 }).annotate({ identifier: "HistoryEntry" })
 export type HistoryEntry = typeof HistoryEntrySchema.Type
 
@@ -59,6 +71,17 @@ export const PROBLEM_CODES = [
   "TargetNotCylindrical",
   "BearingAlongAxis",
   "BearingFacesMissLoad",
+  // A patch that leaves its face, or is not on one flat face; support.add and load.add fail
+  // with the same codes.
+  "PatchOffFace",
+  "PatchNeedsFlatFace",
+  // A load's direction taken from the part ("normal to", "along") whose faces have no such
+  // direction; the same codes load.add fails with.
+  "DirectionNotPlanar",
+  "DirectionNoAxis",
+  // The mesh the study asks for would not fit in this computer's memory; mesh.generate and
+  // study.run refuse it before meshing with the MeshTooLarge error.
+  "MeshTooLarge",
   // The setup does not match study.check's `expect`: the request's facts.
   "LoadMissing",
   "LoadUnexpected",
@@ -74,14 +97,29 @@ export const PROBLEM_CODES = [
 ] as const
 export type ProblemCode = (typeof PROBLEM_CODES)[number]
 
+const PrincipalAxis = Schema.NullOr(Schema.Literals(["X", "Y", "Z"]))
+
 /**
- * A rigid-body motion the supports leave free, for clients to phrase in their own words: slide
- * along or turn about an axis. `axis` is null when it is not a principal axis.
+ * A rigid-body motion the supports leave free, for clients to phrase and draw: slide along or turn
+ * about an axis. `axis` names a principal axis (null when it is not one); `vector` is the exact
+ * direction, and a turn also says where its axis passes.
  */
-export const FreeMotionSchema = Schema.Struct({
-  kind: Schema.Literals(["slide", "turn"]),
-  axis: Schema.NullOr(Schema.Literals(["X", "Y", "Z"])),
-}).annotate({ identifier: "FreeMotion" })
+export const FreeMotionSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("slide"),
+    axis: PrincipalAxis,
+    /** The unit direction it slides along. */
+    vector: Vec3Schema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("turn"),
+    axis: PrincipalAxis,
+    /** The unit axis it turns about. */
+    vector: Vec3Schema,
+    /** A point that axis passes through (mm). */
+    through: Vec3Schema,
+  }),
+]).annotate({ identifier: "FreeMotion" })
 export type FreeMotion = typeof FreeMotionSchema.Type
 
 /**
@@ -119,12 +157,6 @@ export type Problem = typeof ProblemSchema.Type
 // ---------------------------------------------------------------------------------------------
 // Re-matching after a geometry change
 
-export const TargetRefSchema = Schema.Union([
-  Schema.Struct({ selection: Schema.String }),
-  Schema.Struct({ item: ItemIdSchema }),
-])
-export type TargetRef = typeof TargetRefSchema.Type
-
 export const RematchReportSchema = Schema.Struct({
   matched: Schema.Array(
     Schema.Struct({
@@ -136,6 +168,7 @@ export const RematchReportSchema = Schema.Struct({
       note: Schema.optionalKey(Schema.String),
     }),
   ),
+  /** Waits for selection.confirm: the best guess is the first candidate. */
   ambiguous: Schema.Array(
     Schema.Struct({
       target: TargetRefSchema,
@@ -143,9 +176,17 @@ export const RematchReportSchema = Schema.Struct({
       candidates: Schema.Array(
         Schema.Struct({ faces: Schema.Array(FaceIdSchema), score: Schema.Finite }),
       ),
+      /** What it was on, in words ("the right hole in the base"). */
+      was: Schema.String,
     }),
   ),
-  lost: Schema.Array(Schema.Struct({ target: TargetRefSchema, from: Schema.Array(FaceIdSchema) })),
+  lost: Schema.Array(
+    Schema.Struct({
+      target: TargetRefSchema,
+      from: Schema.Array(FaceIdSchema),
+      was: Schema.String,
+    }),
+  ),
 }).annotate({ identifier: "RematchReport" })
 export type RematchReport = typeof RematchReportSchema.Type
 
@@ -250,6 +291,54 @@ export const VERDICT_OUTCOMES = [
 ] as const
 export type VerdictOutcome = (typeof VERDICT_OUTCOMES)[number]
 
+/** One run as a comparison names it: when it finished, its verdict and its peak numbers. */
+export const RunBriefSchema = Schema.Struct({
+  finishedAt: Schema.String,
+  outcome: Schema.Literals(VERDICT_OUTCOMES),
+  headline: Schema.String,
+  /** Lowest trusted safety factor; null without a yield strength or trusted stress. */
+  safetyFactor: Schema.NullOr(Schema.Finite),
+  /** Trusted peak von Mises, MPa; null when there is none. */
+  vonMises: Schema.NullOr(Schema.Finite),
+  /** Peak displacement magnitude, mm; null when the run was refused. */
+  displacement: Schema.NullOr(Schema.Finite),
+  nodes: Schema.Finite,
+  elements: Schema.Finite,
+}).annotate({ identifier: "RunBrief" })
+export type RunBrief = typeof RunBriefSchema.Type
+
+export const COMPARED_QUANTITIES = ["safetyFactor", "vonMises", "displacement"] as const
+export type ComparedQuantity = (typeof COMPARED_QUANTITIES)[number]
+
+/**
+ * The last run against the one before it (results.compare, and results.summary's `compared`).
+ * `changes` has one entry per number both runs have; `differenceUnavailable` says in plain words
+ * why no difference plot can be drawn (null when it can: the same mesh).
+ */
+export const RunComparisonSchema = Schema.Struct({
+  previous: RunBriefSchema,
+  current: RunBriefSchema,
+  changes: Schema.Array(
+    Schema.Struct({
+      quantity: Schema.Literals(COMPARED_QUANTITIES),
+      from: Schema.Finite,
+      to: Schema.Finite,
+      /** (to − from) / |from| × 100; null when `from` is 0. */
+      changePct: Schema.NullOr(Schema.Finite),
+      /** "safety factor 1.4 → 2.1 (+50%)" */
+      text: Schema.String,
+    }),
+  ),
+  /** Every change in one sentence, verdicts first: what a person or agent reads. */
+  sentence: Schema.String,
+  /** True when both runs solved the same setup (only the toolchain or nothing changed). */
+  sameSetup: Schema.Boolean,
+  /** True when both runs have the same mesh, node for node: a difference plot can be drawn. */
+  sameMesh: Schema.Boolean,
+  differenceUnavailable: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "RunComparison" })
+export type RunComparison = typeof RunComparisonSchema.Type
+
 /** What every summary has, whatever the analysis type: the verdict, the checks, the mesh, units. */
 const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
   /** Which analysis produced it: the tag of the summary union. */
@@ -280,6 +369,13 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
     checks: Schema.Array(QualityCheckSchema),
   }),
   mesh: Schema.Struct({ nodes: Schema.Finite, elements: Schema.Finite, size: Schema.Finite }),
+  /** The tools behind the numbers, and what changed since the last run on another toolchain. */
+  run: RunInfoSchema,
+  /**
+   * Set only by results.summary while the session keeps the run before this one: this run
+   * against it. Never stored with the run.
+   */
+  compared: Schema.optionalKey(RunComparisonSchema),
   units: Schema.Struct({
     length: Schema.Literal("mm"),
     force: Schema.Literal("N"),
@@ -320,7 +416,33 @@ const STATIC_RESULTS = {
     safetyFactor: Schema.Struct({
       min: Schema.NullOr(Schema.Finite),
       target: Schema.NullOr(Schema.Finite),
-    }),
+      /**
+       * The share of the trusted volume (0 to 1) whose safety factor is below the target, or
+       * below 1 (yield) when no target is set; null without a `min`, and in runs saved before
+       * it was measured (decoded as null).
+       */
+      belowTarget: Schema.NullOr(
+        Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+      ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+    }).check(
+      Schema.makeFilter(
+        (sf) =>
+          sf.min !== null ||
+          sf.belowTarget === null ||
+          "peaks.safetyFactor.belowTarget needs a min: no safety factor, no share below it.",
+      ),
+    ),
+    /**
+     * Peak element (unaveraged) von Mises over trusted surface nodes, MPa: each element's own
+     * stress at the node, the largest of those meeting there. Absent when there is none.
+     */
+    vonMisesElement: Schema.optionalKey(ResultLocationSchema),
+    /**
+     * Largest error indicator over trusted surface nodes: where the mesh most needs refining. A
+     * ratio (the local energy-norm error over the part's mean), not a percentage of any stress.
+     * Absent when there is none.
+     */
+    error: Schema.optionalKey(ResultLocationSchema),
   }).check(
     Schema.makeFilter(
       (p) =>
@@ -343,6 +465,13 @@ const STATIC_RESULTS = {
       region: Schema.String,
       edge: Schema.optionalKey(EdgeIdSchema),
       growthPct: Schema.Finite,
+      /**
+       * The local peak von Mises near the spot on the first mesh and the refined one, MPa; null
+       * in runs saved before both were kept (decoded as null).
+       */
+      stress: Schema.NullOr(Schema.Struct({ first: Schema.Finite, refined: Schema.Finite })).pipe(
+        Schema.withDecodingDefaultKey(Effect.succeed(null)),
+      ),
       /** One short sentence: why this stress is not a real value. */
       why: Schema.String,
       /** One short sentence: what to do about it, in plain words. */
@@ -502,6 +631,10 @@ const STATIC_SUMMARY_OF: SummaryTable<StaticSummary | null> = {
   thermalStress: () => null,
 }
 
+/** What changed since the last run's toolchain and how far the trusted peak moved; null if nothing. */
+export const summaryRunChange = (summary: ResultSummary): string | null =>
+  runChangeSentence(summary.run, staticResultsOf(summary)?.peaks.vonMises.value ?? null)
+
 /** The summary itself when it is a static study's, else null. */
 export const staticSummaryOf = (summary: ResultSummary): StaticSummary | null =>
   matchSummary(summary, STATIC_SUMMARY_OF)
@@ -510,7 +643,7 @@ export const staticSummaryOf = (summary: ResultSummary): StaticSummary | null =>
 // Session events and command results
 
 export { RUN_STAGES } from "./progress"
-export const JOB_KINDS = ["import", "open", "run", "sweep", "report"] as const
+export const JOB_KINDS = ["import", "open", "run", "sweep", "report", "mesh"] as const
 export type JobKind = (typeof JOB_KINDS)[number]
 /** How a job ended: its work finished (whatever its answer), failed, or was cancelled. */
 export const JOB_OUTCOMES = ["done", "failed", "cancelled"] as const
@@ -599,9 +732,11 @@ export const SessionEventSchema = Schema.Union([
     at: Vec3Schema,
     faces: Schema.Array(FaceIdSchema),
     camera: Schema.Boolean,
+    /** view.focus look "normal": the faces to look straight at, instead of easing to `at`. */
+    normal: Schema.optionalKey(Schema.Array(FaceIdSchema)),
   }),
   /** view.set: the app draws its results this way (fields left out stay as they are). */
-  Schema.Struct({ type: Schema.Literal("view.set"), author: AuthorSchema, ...VIEW_SETTING_FIELDS }),
+  Schema.Struct({ type: Schema.Literal("view.set"), author: AuthorSchema, ...VIEW_SHOWN_FIELDS }),
   /** view.focus with a view: the app turns to that standard view when `camera` is true. */
   Schema.Struct({
     type: Schema.Literal("view.turn"),
@@ -623,6 +758,22 @@ export const SessionEventSchema = Schema.Union([
     author: AuthorSchema,
     path: Schema.String,
     format: Schema.Literals(REPORT_FORMATS),
+  }),
+  /** A review note was added, answered, resolved, rejected or reopened; the study did not change. */
+  Schema.Struct({
+    type: Schema.Literal("markups.changed"),
+    author: AuthorSchema,
+    id: MarkupIdSchema,
+    change: Schema.String,
+  }),
+  /**
+   * A proposal was made (pending) or stopped waiting: accepted, rejected, or stale because the
+   * setup changed first. The snapshot's proposal has the details (the reason of a rejection).
+   */
+  Schema.Struct({
+    type: Schema.Literal("proposal.changed"),
+    id: ProposalIdSchema,
+    state: Schema.Literals(PROPOSAL_STATES),
   }),
   /** A person paused or resumed agents (agents.pause). */
   Schema.Struct({

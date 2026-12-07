@@ -1,6 +1,7 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import {
+  MESH_PRESETS,
   QUERY_KINDS,
   commandSpec,
   type Command,
@@ -325,5 +326,34 @@ describe("history moves and agents.pause", () => {
 
   it("study.cancel takes no fields and never enters the undo history", () => {
     expect(isMutating(ok({ cmd: "study.cancel" }))).toBe(false)
+  })
+})
+
+describe("results.render stress switch", () => {
+  it("takes averaged or element stress on a von Mises plot", () => {
+    expect(ok({ cmd: "results.render", field: "vonMises", stress: "element" })).toMatchObject({
+      stress: "element",
+    })
+    expect(ok({ cmd: "results.render", field: "error" })).toMatchObject({ field: "error" })
+  })
+
+  it("refuses the switch on any other field, where it would mean nothing", () => {
+    expect(
+      err({ cmd: "results.render", field: "displacement", stress: "element" }).message,
+    ).toMatch(/stress/)
+  })
+})
+
+describe("mesh presets", () => {
+  it("offer coarse, auto and fine, never two names for one size", () => {
+    expect(MESH_PRESETS.toSorted()).toEqual(["auto", "coarse", "fine"])
+    const set = commandCatalog.find((c) => c.name === "mesh.set")
+    expect(JSON.stringify(set)).not.toMatch(/medium/)
+  })
+
+  it('point an agent that sends "medium" to "auto", the same size', () => {
+    const e = err({ cmd: "mesh.set", size: "medium" })
+    expect(`${e.message} ${e.fix}`).toMatch(/"auto"/)
+    expect(e.message).not.toMatch(/"medium", /)
   })
 })

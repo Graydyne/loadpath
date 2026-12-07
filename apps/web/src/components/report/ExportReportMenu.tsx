@@ -1,5 +1,4 @@
-import type { ReportFormat } from "@loadpath/contracts"
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import {
@@ -7,21 +6,30 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
-import { type ExportState, FORMAT_CHOICES, exportLine, exportReport } from "../../lib/report-export"
+import {
+  type ExportFormat,
+  type ExportState,
+  FORMAT_CHOICES,
+  RESULT_CHOICES,
+  exportLine,
+  exportReport,
+} from "../../lib/report-export"
 import { exec, useSession } from "../../state/session-store"
 
 /*
- * "Export report ▾": PDF, Word or HTML, written by the server's report.export into the study
- * folder. One line beside it says what happened, in words; colour only for a failure.
+ * "Export ▾": the report as PDF, Word or HTML (report.export), then the results to share as a 3D
+ * viewer, VTU or GIF (results.export), written into the study folder. One line beside it says
+ * what happened, in words; colour only for a failure.
  */
 
 export interface ExportReportMenuViewProps {
   readonly state: ExportState
   readonly canExport: boolean
-  readonly onExport: (format: ReportFormat) => void
+  readonly onExport: (format: ExportFormat) => void
   /** The gallery's "choosing a format" state renders the menu open. */
   readonly defaultOpen?: boolean
 }
@@ -55,31 +63,36 @@ export function ExportReportMenuView({
               variant="ghost"
               disabled={!canExport || busy}
               focusableWhenDisabled
-              title={canExport ? undefined : "Run the study first; reports need fresh results."}
+              title={canExport ? undefined : "Run the study first; exports need fresh results."}
             >
               {busy ? (
                 <Spinner label="Exporting" />
               ) : (
                 <Icon name="file-down" size="sm" data-icon="inline-start" />
               )}
-              Export report
+              Export
               <Icon name="chevron-down" size="sm" data-icon="inline-end" />
             </Button>
           }
         />
         <DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuGroup>
-            {FORMAT_CHOICES.map((c) => (
-              <DropdownMenuItem
-                key={c.format}
-                onClick={() => onExport(c.format)}
-                className="whitespace-nowrap"
-              >
-                <Icon name={c.icon} size="md" />
-                {c.label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
+          {[FORMAT_CHOICES, RESULT_CHOICES].map((choices, i) => (
+            <Fragment key={choices[0]?.format}>
+              {i > 0 ? <DropdownMenuSeparator /> : null}
+              <DropdownMenuGroup>
+                {choices.map((c) => (
+                  <DropdownMenuItem
+                    key={c.format}
+                    onClick={() => onExport(c.format)}
+                    className="whitespace-nowrap"
+                  >
+                    <Icon name={c.icon} size="md" />
+                    {c.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </Fragment>
+          ))}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -90,7 +103,7 @@ export function ExportReportMenuView({
 export function ExportReportMenu() {
   const results = useSession((s) => s.snapshot?.results ?? null)
   const [state, setState] = useState<ExportState>({ phase: "idle" })
-  const run = async (format: ReportFormat) => {
+  const run = async (format: ExportFormat) => {
     setState({ phase: "exporting", format })
     // Failures show beside the menu, so no toast as well.
     setState(await exportReport((c) => exec(c, { quiet: true }), format))

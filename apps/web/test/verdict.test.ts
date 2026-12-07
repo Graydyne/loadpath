@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest"
-import type { FaceId, StaticSummary } from "@loadpath/contracts"
+import { type FaceId, type StaticSummary, type RunInfo, VersionSchema } from "@loadpath/contracts"
 import { verdictView } from "../src/lib/verdict"
+
+const TEST_RUN: RunInfo = {
+  toolchain: {
+    loadpath: VersionSchema.make("0.0.0"),
+    ccx: VersionSchema.make("2.24"),
+    linearSolver: "pastix",
+    gmsh: VersionSchema.make("4.15.2"),
+    occ: VersionSchema.make("8.0.2"),
+    elementType: "C3D10",
+    meshSize: 2,
+  },
+  change: null,
+}
 
 // The verdict card and the report read this model. The bar: each fact once, numbers grouped and
 // rounded, no prose re-printed from the server.
@@ -53,16 +66,18 @@ function summary(over: Partial<StaticSummary> = {}): StaticSummary {
         region: "tab",
         min: { value: 0, at, region: "" },
       },
-      safetyFactor: { min: 5.4123, target: 2 },
+      safetyFactor: { min: 5.4123, target: 2, belowTarget: 0 },
     },
     reactions: [],
     appliedTotal: [0, 0, -500],
     mesh: { nodes: 40000, elements: 26001, size: 1.95 },
+    run: TEST_RUN,
     singularities: [
       {
         at,
         region: "edge of hole1",
         growthPct: 17.54527950635527,
+        stress: { first: 118, refined: 138.7 },
         why: "Sharp edge.",
         advice: "Add a 2 mm fillet.",
       },
@@ -152,9 +167,14 @@ describe("verdictView", () => {
     expect(v.checks.find((c) => c.id === "mesh")?.detail).toBeNull()
   })
 
-  it("lists singular spots with a signed, rounded growth and their why", () => {
+  it("lists singular spots with both meshes' stress, a signed growth and their why", () => {
     expect(v.singular).toMatchObject([
-      { place: "Edge of hole1", growth: "+18%", why: "Sharp edge.", advice: "Add a 2 mm fillet." },
+      {
+        place: "Edge of hole1",
+        evidence: "118 → 138.7 MPa when refined, +18%",
+        why: "Sharp edge.",
+        advice: "Add a 2 mm fillet.",
+      },
     ])
   })
 
@@ -227,7 +247,7 @@ describe("verdictView", () => {
             ...summary().peaks,
             vonMises: { ...summary().peaks.vonMises, value: 1038.6 },
             // A yield of about 1,250,000 MPa, solved into the result.
-            safetyFactor: { min: 1203.5, target: null },
+            safetyFactor: { min: 1203.5, target: null, belowTarget: 0 },
           },
         }),
         { value: 1500, text: "1500 mm" },
@@ -244,7 +264,7 @@ describe("verdictView", () => {
         summary({
           peaks: {
             ...summary().peaks,
-            safetyFactor: { min: 1.4381, target: 2 },
+            safetyFactor: { min: 1.4381, target: 2, belowTarget: 0.02 },
             vonMises: { ...summary().peaks.vonMises, trusted: false },
           },
           verdict: {
@@ -334,7 +354,7 @@ describe("the yield a verdict quotes", () => {
       peaks: {
         ...summary().peaks,
         vonMises: { ...summary().peaks.vonMises, value: 100 },
-        safetyFactor: { min: 2.41, target: 2 },
+        safetyFactor: { min: 2.41, target: 2, belowTarget: 0 },
       },
       limits: { yield: 241, maxDisplacement: null },
     })
@@ -343,7 +363,7 @@ describe("the yield a verdict quotes", () => {
   })
   it("is none when the result had no yield strength", () => {
     const s = summary({
-      peaks: { ...summary().peaks, safetyFactor: { min: null, target: null } },
+      peaks: { ...summary().peaks, safetyFactor: { min: null, target: null, belowTarget: null } },
       limits: { yield: null, maxDisplacement: null },
     })
     expect(verdictView(withLimit(s, null)).figures.join(" ")).not.toContain("yield")

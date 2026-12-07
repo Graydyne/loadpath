@@ -1,6 +1,6 @@
-import { REPORT_FORMATS } from "@loadpath/contracts"
+import { REPORT_FORMATS, RESULT_EXPORT_FORMATS } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { FORMAT_CHOICES, exportLine, exportReport } from "../src/lib/report-export"
+import { FORMAT_CHOICES, RESULT_CHOICES, exportLine, exportReport } from "../src/lib/report-export"
 
 // The app's export menu: every format the server writes is offered, each choice sends the one
 // report.export command, and the line beside the menu says where the file went or why not.
@@ -50,5 +50,24 @@ describe("the report export menu", () => {
     expect(exportLine({ phase: "exporting", format: "docx" })).toBe("Writing the Word document")
     expect(exportLine({ phase: "idle" })).toBeNull()
     expect(exportLine({ phase: "choosing" })).toBeNull()
+  })
+
+  it("offers exactly the results files results.export writes", () => {
+    expect(RESULT_CHOICES.map((c) => c.format).toSorted()).toEqual(
+      [...RESULT_EXPORT_FORMATS].toSorted(),
+    )
+  })
+
+  it("sends results.export for a results file, and says where it went and what opens it", async () => {
+    const sent: unknown[] = []
+    const written = { path: "/parts/l-bracket-results.vtu", format: "vtu", bytes: 9, note: "Mesh." }
+    const state = await exportReport(async (c) => {
+      sent.push(c)
+      return { ok: true, value: written, events: [] }
+    }, "vtu")
+    expect(sent).toEqual([{ cmd: "results.export", format: "vtu" }])
+    expect(exportLine(state)).toBe(
+      "Saved to /parts/l-bracket-results.vtu. Opens in ParaView or any VTK reader.",
+    )
   })
 })

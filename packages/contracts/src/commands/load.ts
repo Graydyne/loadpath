@@ -1,14 +1,15 @@
 import { Schema } from "effect"
-import { DirectionSchema, Vec3Schema } from "../geometry"
+import { DirectionSchema } from "../direction"
+import { FixedDirectionSchema, Vec3Schema } from "../geometry"
 import { AccelerationSchema, ForceOrMassSchema, PressureSchema } from "../quantities"
-import { OptionalName, target } from "./shared"
+import { OptionalName, supportOrLoadTarget } from "./shared"
 
 /* load.add: one schema per load kind. */
 
 export const ForceLoadSchema = Schema.Struct({
   cmd: Schema.Literal("load.add"),
   kind: Schema.Literal("force"),
-  target: target("Faces that share the force (spread by area)."),
+  target: supportOrLoadTarget("Faces that share the force (spread by area)."),
   value: ForceOrMassSchema,
   direction: DirectionSchema,
   name: OptionalName,
@@ -17,7 +18,7 @@ export const ForceLoadSchema = Schema.Struct({
 export const PressureLoadSchema = Schema.Struct({
   cmd: Schema.Literal("load.add"),
   kind: Schema.Literal("pressure"),
-  target: target("Faces under pressure."),
+  target: supportOrLoadTarget("Faces under pressure."),
   value: PressureSchema,
   name: OptionalName,
 })
@@ -26,14 +27,14 @@ export const GravityLoadSchema = Schema.Struct({
   cmd: Schema.Literal("load.add"),
   kind: Schema.Literal("gravity"),
   value: AccelerationSchema,
-  direction: DirectionSchema,
+  direction: FixedDirectionSchema,
   name: OptionalName,
 })
 
 export const BearingLoadSchema = Schema.Struct({
   cmd: Schema.Literal("load.add"),
   kind: Schema.Literal("bearing"),
-  target: target("A hole (cylindrical faces) loaded by a pin or bolt."),
+  target: supportOrLoadTarget("A hole (cylindrical faces) loaded by a pin or bolt."),
   value: ForceOrMassSchema,
   direction: DirectionSchema,
   name: OptionalName,
@@ -42,7 +43,7 @@ export const BearingLoadSchema = Schema.Struct({
 export const RemoteLoadSchema = Schema.Struct({
   cmd: Schema.Literal("load.add"),
   kind: Schema.Literal("remote"),
-  target: target("Faces the remote force is transferred through."),
+  target: supportOrLoadTarget("Faces the remote force is transferred through."),
   value: ForceOrMassSchema,
   direction: DirectionSchema,
   point: Vec3Schema.annotate({

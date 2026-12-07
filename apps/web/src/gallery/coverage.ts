@@ -1,5 +1,8 @@
 import {
+  type AnchorStatus,
+  type MarkupStatus,
   LOAD_KINDS,
+  PROPOSAL_STATES,
   QUALITY_CHECK_IDS,
   RUN_STAGES,
   SUPPORT_KINDS,
@@ -8,6 +11,7 @@ import {
 import { RESULT_FIELD_PRESENTATION } from "@loadpath/viewport"
 import { EXPORT_PHASES } from "../lib/report-export"
 import type { RowStatus } from "../lib/tree-status"
+import type { SectionVolume } from "../components/viewport/SectionPanel"
 import type { CheckStatus, QualityBadge } from "../lib/verdict"
 
 /**
@@ -23,11 +27,23 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   // Three.js scene objects: they draw into the canvas, seen in the Viewport entries.
   AgentCursor: "scene object inside Viewport",
   CameraRig: "camera control inside Viewport, no visuals",
+  LookTracker: "reads the camera's direction inside Viewport, no visuals",
+  GroundGrid: "scene object inside Viewport",
+  ViewNavigation: "mouse and key navigation inside Viewport, no visuals",
+  "grid-view": "camera-to-grid helper for GroundGrid, no visuals",
+  "view-cube-look": "the ViewCube's colours, seen in the view-cube entry",
   Edges: "scene object inside Viewport",
+  UndeformedOutline: "scene object inside Viewport, seen in viewport-undeformed-outline",
+  FreeMotionGhost: "scene object inside Viewport, seen in the viewport-free-* entries",
   FrameDemand: "render-loop helper, no visuals",
   Glyphs: "scene object inside Viewport",
+  MeshFailure: "inside RunControl's run error, seen in the RunControl mesh-failed entry",
+  RefineGlyphs: "scene object inside Viewport (mesh controls; viewport-refine, viewport-draft-*)",
   PartMesh: "scene object inside Viewport",
+  SectionCap: "scene object inside Viewport (the section's cut face)",
   Triad: "drawn inside Viewport",
+  FacePicker: "scene helper inside Viewport: Select Other's raycast and its see-through face",
+  "face-picks": "helper: raycast hits to faces, nearest first",
   // Thin wrappers whose content has its own entries.
   ReportRoute: "route wrapper around ReportPage",
   Inspector: "panel switch around the *PM entries",
@@ -56,6 +72,22 @@ export interface UnionCoverage {
 }
 
 export const UNIONS: readonly UnionCoverage[] = [
+  {
+    union: "AnchorStatus",
+    component: "NotesPanel",
+    members: all<AnchorStatus>({
+      anchored: true,
+      moved: true,
+      waiting: true,
+      gone: true,
+      stale: true,
+    }),
+  },
+  {
+    union: "MarkupStatus",
+    component: "NotesPanel",
+    members: all<MarkupStatus>({ open: true, resolved: true, rejected: true }),
+  },
   { union: "VerdictOutcome", component: "VerdictCard", members: VERDICT_OUTCOMES },
   {
     union: "QualityBadge",
@@ -74,6 +106,12 @@ export const UNIONS: readonly UnionCoverage[] = [
     members: ["stale-changed", "stale-failed", "stale-cancelled"],
   },
   { union: "RunStage", component: "RunControl", members: RUN_STAGES },
+  // An accepted proposal shows no panel: its changes are in the tree and the history.
+  {
+    union: "ProposalState",
+    component: "ProposalPanel",
+    members: PROPOSAL_STATES.filter((s) => s !== "accepted"),
+  },
   { union: "Plot", component: "Legend", members: Object.keys(RESULT_FIELD_PRESENTATION) },
   {
     union: "RowStatus",
@@ -82,6 +120,11 @@ export const UNIONS: readonly UnionCoverage[] = [
   },
   { union: "SupportKind", component: "FixturePanel", members: SUPPORT_KINDS },
   { union: "LoadKind", component: "LoadPanel", members: LOAD_KINDS },
+  {
+    union: "SectionVolume",
+    component: "SectionPanel",
+    members: all<SectionVolume>({ ready: true, loading: true, none: true, failed: true }),
+  },
   {
     union: "ExportState",
     component: "ExportReportMenu",

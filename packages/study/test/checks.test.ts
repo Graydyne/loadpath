@@ -55,6 +55,25 @@ describe("checkStudy", () => {
     expect(under?.message).toMatch(/rotate about an axis along Z through \(35, 12, [\d.]+\) mm/)
   })
 
+  it("carries each free motion's direction and axis point, so a picture can show it", () => {
+    const under = checkStudy(
+      withBasics([{ cmd: "support.add", kind: "pinned", target: "hole1" }]),
+    ).find((p) => p.code === "UnderConstrained")
+    const [turn] = under?.motions ?? []
+    expect(turn).toMatchObject({ kind: "turn", axis: "Z" })
+    if (turn?.kind !== "turn") throw new Error("one pinned hole leaves a turn free")
+    expect(Math.abs(turn.vector[2])).toBeCloseTo(1)
+    expect(turn.through[0]).toBeCloseTo(35)
+    expect(turn.through[1]).toBeCloseTo(12)
+    const slides = checkStudy(
+      withBasics([{ cmd: "support.add", kind: "sliding", target: "face.bottom" }]),
+    )
+      .find((p) => p.code === "UnderConstrained")
+      ?.motions?.filter((m) => m.kind === "slide")
+    expect(slides?.length).toBe(2)
+    for (const m of slides ?? []) expect(m.vector[2]).toBeCloseTo(0)
+  })
+
   it("accepts two pinned, non-coaxial holes", () => {
     expect(
       codes(
@@ -133,7 +152,7 @@ describe("checkStudy", () => {
       ...bracketStudy(),
       geometry: {
         status: "detached" as const,
-        source: { kind: "step" as const, path: "bracket.step", sha256: "x" },
+        source: { kind: "step" as const, path: "bracket.step", sha256: "x", up: "+Z" as const },
       },
     }
     const p = checkStudy(detached)[0]

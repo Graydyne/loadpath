@@ -4,9 +4,8 @@ import {
   DEFAULT_SWEEP_LIMIT,
   cliTokenDir,
   newToken,
-  removeAgentToken,
+  publishAgentToken,
   startServer,
-  writeAgentToken,
 } from "@loadpath/server"
 import { loadpathError } from "@loadpath/contracts"
 import { Result } from "effect"
@@ -109,22 +108,34 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
       ),
     )
   }
-  let tokenFile: string
-  try {
-    tokenFile = await writeAgentToken(tokenDir, { port: server.port, token })
-  } catch (error) {
+  // The token stays in its file (written again if it goes) and at the socket beside it while this
+  // serves; any trouble keeping it is said on stderr.
+  const published = await publishAgentToken({
+    dir: tokenDir,
+    port: server.port,
+    token,
+    onProblem: (problem) =>
+      out.note(
+        `loadpath serve: ${problem?.message ?? "the agent token is back where agents look."}`,
+      ),
+    onRepair: (what) => out.note(`loadpath serve: ${what}`),
+  })
+  const problem = published.problem()
+  if (problem?.lockedOut === true) {
+    await published.close()
     await server.close()
     return report(
       out,
       toolFailure(
         loadpathError(
           "WriteFailed",
-          `Could not write the token file in ${tokenDir}: ${error instanceof Error ? error.message : String(error)}.`,
+          problem.message,
           "Make the folder writable, or point LOADPATH_HOME at one that is.",
         ),
       ),
     )
   }
+  const tokenFile = published.file
   out.note(
     `loadpath serve: ${server.url} (study folder ${workDir}). Agents connect with \`loadpath mcp --connect 127.0.0.1:${server.port}\`, which reads the token from ${tokenFile}. ${
       web === undefined
@@ -135,7 +146,7 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
   await host.stopped
   // Unsaved changes stay in the recovery folder; the app offers them when it next connects.
   await session.recovery.flush()
-  await removeAgentToken(tokenDir, server.port, token)
+  await published.close()
   await server.close()
   return EXIT.ok
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { hasUnsavedChanges } from "@loadpath/contracts"
 import { Effect } from "effect"
-import { makeSession } from "../src/index.ts"
+import { makeSession, NOTHING_PRIVATE } from "../src/index.ts"
 import { memoryDisk } from "./memory.ts"
 
 /*
@@ -23,7 +23,9 @@ describe("study.save while an agent changes the study", () => {
         scratchDir: "/scratch",
         sweepLimit: 25,
         allowedRoots: [],
+        samplesDir: "/no-samples",
         recovery: null,
+        privacy: () => NOTHING_PRIVATE,
       })
       yield* Effect.promise(() => session.execute({ cmd: "mesh.set", size: "fine" }, maya))
 

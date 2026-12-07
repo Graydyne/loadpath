@@ -176,8 +176,8 @@ export interface CalloutSide {
 }
 
 /**
- * One label pinned to the part: a dot, a leader and one line of text. Max/Min, probes and
- * singular spots all use it. A singular spot (or a probe inside one) gets a hatched dot, the
+ * One label pinned to the part: a dot, a leader and one line of text. Max/Min, probes, singular
+ * spots and review notes (a square dot) all use it. A singular spot (or a probe inside one) gets a hatched dot, the
  * same mark as the hatched region and the legend note, and says "sharp corner, excluded"; the label
  * keeps the normal ink, because colour is only for fail.
  */
@@ -204,7 +204,8 @@ export function CalloutLabel({
     >
       <span
         className={cn(
-          "absolute -top-1 -left-1 size-2 rounded-full ring-2 ring-[var(--overlay)]",
+          "absolute -top-1 -left-1 size-2 ring-2 ring-[var(--overlay)]",
+          c.tone === "note" ? "rounded-[2px]" : "rounded-full",
           c.tone === "singular"
             ? "bg-[repeating-linear-gradient(45deg,var(--text)_0_1.5px,var(--overlay)_1.5px_3px)]"
             : "bg-text",

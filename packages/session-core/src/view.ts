@@ -1,6 +1,12 @@
 import {
   type AppView,
+  type Clip,
   type FaceId,
+  type PlacedClip,
+  type PlacedList,
+  type PlacedRender,
+  type ResultsList,
+  type ResultsRender,
   type FocusTarget,
   type LoadpathError,
   type ProbeResult,
@@ -14,6 +20,7 @@ import {
   type ViewSet,
   type ViewSettingsSet,
   commandText,
+  flatFacesPlane,
   loadpathError,
   staticResultsOf,
 } from "@loadpath/contracts"
@@ -159,6 +166,60 @@ const SPOT_WORDS: Readonly<Record<string, string>> = {
 export const spotWords = (target: unknown): string | undefined =>
   typeof target === "string" ? SPOT_WORDS[target] : undefined
 
+const isPoint = (t: NonNullable<Clip["through"]>): t is Vec3 => Array.isArray(t)
+
+/** A section's plane, worked out: a spot or faces become the point it passes through. */
+export const placeClip = (core: Core, clip: Clip): Outcome<PlacedClip> => {
+  const { through, normal, at } = clip
+  if (through === undefined) {
+    // The schema refuses a section with neither a normal nor faces to take one from.
+    const n = normal ?? "+Z"
+    return Result.succeed(at === undefined ? { normal: n } : { normal: n, at })
+  }
+  if (isPoint(through)) return Result.succeed({ normal: normal ?? "+Z", through })
+  const words = spotWords(through)
+  if (words !== undefined)
+    return Result.map(spotOf(core, through as FocusTarget), (s) => ({
+      normal: normal ?? "+Z",
+      through: s.at,
+      label: words,
+    }))
+  return Result.flatMap(spotOf(core, through as FocusTarget), (s) => {
+    if (normal !== undefined) return Result.succeed({ normal, through: s.at, label: s.place })
+    const geometry = loadedGeometry(core.timeline.present)
+    const faces = s.faces.flatMap((id) => {
+      const f = geometry?.faces.get(id)
+      return f === undefined ? [] : [f]
+    })
+    const plane = flatFacesPlane(faces)
+    return plane === null
+      ? Result.fail(
+          loadpathError(
+            "InvalidCommand",
+            `The section has no normal, and ${s.place} is not one flat face to take a plane from.`,
+            'Give a normal: {"through": ..., "normal": "+Z"} or a vector [x, y, z].',
+          ),
+        )
+      : Result.succeed({ ...plane, label: s.place })
+  })
+}
+
+/** results.render with its section placed. */
+export const placeRender = (core: Core, command: ResultsRender): Outcome<PlacedRender> => {
+  const { clip, ...rest } = command
+  return clip === undefined
+    ? Result.succeed(rest)
+    : Result.map(placeClip(core, clip), (placed) => ({ ...rest, clip: placed }))
+}
+
+/** results.list with its section placed. */
+export const placeList = (core: Core, command: ResultsList): Outcome<PlacedList> => {
+  const { section, ...rest } = command
+  return section === undefined
+    ? Result.succeed(rest)
+    : Result.map(placeClip(core, section), (placed) => ({ ...rest, section: placed }))
+}
+
 const nowMs = (core: Core): number => Date.parse(core.platform.now())
 
 /** view.focus with a view: turn the camera to a standard view of the whole part. */
@@ -205,6 +266,8 @@ export const focusView = (
         at: s.at,
         faces: lit(s),
         camera: state.kind === "free",
+        // Normal To looks along the faces themselves, a named spot's included.
+        ...(command.look === "normal" ? { normal: [...s.faces] } : {}),
       },
       call.events,
     )
@@ -230,11 +293,16 @@ export const setView = (
   command: ViewSet,
   call: Call,
 ): Outcome<ViewSettingsSet> => {
-  const { cmd: _cmd, ...settings } = command
-  if (viewers.camera(nowMs(core)).kind === "no-app")
-    return Result.succeed({ settings, app: "no-app" })
-  core.emit({ type: "view.set", author: call.author, ...settings }, call.events)
-  return Result.succeed({ settings, app: "shown" })
+  const { cmd: _cmd, clip, ...rest } = command
+  // A section through a spot or a face is placed once here, so every app cuts at one point.
+  const placed: Outcome<PlacedClip | null | undefined> =
+    clip === undefined || clip === null ? Result.succeed(clip) : placeClip(core, clip)
+  return Result.map(placed, (c): ViewSettingsSet => {
+    const settings = c === undefined ? rest : { ...rest, clip: c }
+    if (viewers.camera(nowMs(core)).kind === "no-app") return { settings, app: "no-app" }
+    core.emit({ type: "view.set", author: call.author, ...settings }, call.events)
+    return { settings, app: "shown" }
+  })
 }
 
 /** selection.set: select the target's faces in the app, as if the user had picked them. */

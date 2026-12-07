@@ -4,21 +4,31 @@ import {
   type GeometrySnapshot,
   type HistorySnapshot,
   type ItemSnapshot,
+  type ProposalSnapshot,
   type ResultsSnapshot,
+  type Vec3,
   type RunSnapshot,
   type SelectionSnapshot,
   type SessionId,
   type StudySnapshot,
+  type TargetReview,
   type TessellationRef,
   encodeCommand,
+  type MeshPreviewSnapshot,
 } from "@loadpath/contracts"
+import { Result } from "effect"
 import { checkStudy } from "./checks"
+import { meshKey } from "./mesh-key"
+import { loadDirection } from "./direction"
 import { describeEntry, describeItem, itemLabel, nextItemLabel } from "./describe"
+import type { FollowContext } from "./markup-anchor"
+import { type MarkupBook, markupSnapshots } from "./markups"
 import {
   type Item,
   type NamedSet,
   type Recorded,
   type Study,
+  type Target,
   loadedGeometry,
   targetFaces,
 } from "./model"
@@ -29,6 +39,18 @@ import {
  * they cannot drift. Pure and browser-safe.
  */
 
+/** What the confirm panel shows for an unsettled target. */
+const reviewOf = (target: Target): TargetReview => {
+  switch (target.status) {
+    case "ok":
+      return null
+    case "lost":
+      return { was: target.was, candidates: [] }
+    case "needs-confirmation":
+      return { was: target.was, candidates: target.candidates }
+  }
+}
+
 export const historySnapshot = (entry: Recorded): HistorySnapshot => ({
   id: entry.id,
   at: entry.at,
@@ -36,6 +58,7 @@ export const historySnapshot = (entry: Recorded): HistorySnapshot => ({
   change: entry.sentence,
   sentence: describeEntry(entry),
   cmd: encodeCommand(entry.cmd),
+  ...(entry.approvedBy === undefined ? {} : { approvedBy: entry.approvedBy }),
 })
 
 export const itemSnapshot = (study: Study, item: Item): ItemSnapshot => ({
@@ -49,13 +72,23 @@ export const itemSnapshot = (study: Study, item: Item): ItemSnapshot => ({
   createdBy: item.createdBy,
   faces: item.target === null ? [] : [...targetFaces(item.target)],
   status: item.target === null ? null : item.target.status,
+  review: item.target === null ? null : reviewOf(item.target),
   command: encodeCommand(item.command),
+  ...directionOf(study, item),
 })
+
+/** The way a load acts now, for the app and the headless renderer to draw. */
+const directionOf = (study: Study, item: Item): { direction?: Vec3 } => {
+  if (item.kind !== "load") return {}
+  const d = loadDirection(item, loadedGeometry(study))
+  return d === null || Result.isFailure(d) ? {} : { direction: d.success.direction.vector }
+}
 
 export const selectionSnapshot = (set: NamedSet): SelectionSnapshot => ({
   name: set.name,
   createdBy: set.createdBy,
   status: set.target.status,
+  review: reviewOf(set.target),
   members: set.target.members.map((m) => ({ label: m.label, faces: m.faces.map((f) => f.id) })),
 })
 
@@ -86,9 +119,25 @@ export interface SnapshotParts {
   readonly run: RunSnapshot
   readonly results: ResultsSnapshot | null
   readonly lastGlobalSize: number | null
+  /**
+   * The mesh mesh.generate made and the study it was made for (its `meshKey`); the snapshot says
+   * it is stale once the study meshes differently.
+   */
+  readonly generatedMesh: {
+    readonly key: string
+    readonly snapshot: Omit<MeshPreviewSnapshot, "stale">
+  } | null
   readonly sweepLimit: number
   readonly agents: AgentsState
+  /** The review notes beside the study; placed on the part and results as they are now. */
+  readonly markups: MarkupBook
+  /** The latest proposal (session state: it is not part of the study). */
+  readonly proposal: ProposalSnapshot | null
 }
+
+/** The run results come from, for notes on its spots: null when there are none. */
+export const runOf = (results: ResultsSnapshot | null): FollowContext["results"] =>
+  results === null ? null : { run: results.finishedAt, stale: results.stale }
 
 export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
   const { study } = parts
@@ -111,6 +160,7 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
             faces: g.geometry.index.faces,
             edges: g.geometry.index.edges,
             features: g.geometry.features,
+            up: g.source.up,
             ...(g.geometry.index.report === undefined
               ? {}
               : { importReport: g.geometry.index.report }),
@@ -143,6 +193,13 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
     mesh: {
       size: study.mesh.size.preset ?? study.mesh.size.size.text,
       lastGlobalSize: parts.lastGlobalSize,
+      generated:
+        parts.generatedMesh === null
+          ? null
+          : {
+              ...parts.generatedMesh.snapshot,
+              stale: parts.generatedMesh.key !== meshKey(study),
+            },
     },
     analysis: study.analysis,
     problems: checkStudy(study),
@@ -152,6 +209,7 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
     run: parts.run,
     results: parts.results,
     sweepLimit: parts.sweepLimit,
+    markups: markupSnapshots(parts.markups, { study, results: runOf(parts.results) }),
     nextLabels: {
       support: {
         fixed: nextItemLabel(study, { kind: "support", type: "fixed" }),
@@ -168,5 +226,6 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
       refine: nextItemLabel(study, { kind: "refine" }),
     },
     agents: parts.agents,
+    proposal: parts.proposal,
   }
 }

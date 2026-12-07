@@ -1,19 +1,23 @@
 import {
   ANALYSIS_TITLE,
+  type DirectionSpec,
   type FaceId,
   type LoadKind,
   type MeshRefineBall,
   type MeshSize,
   type MutatingCommand,
   type NameSelector,
-  type Selector,
+  type Patch,
+  type TargetSelector,
   type StudySet,
   type SupportKind,
+  directionRefParts,
   formatDirection,
   formatNameSelector,
   formatPoint as point,
   formatQuantity,
   formatSelector,
+  isDirectionRef,
   isMaterialId,
   materialLibrary,
   plural,
@@ -143,8 +147,13 @@ const nameWords = (s: NameSelector, geometry: LoadedGeometry | null): string =>
     : formatNameSelector(s)
 
 /** Words for a selector, never a face id. */
-export const selectorWords = (selector: Selector, geometry: LoadedGeometry | null): string => {
+export const selectorWords = (
+  selector: TargetSelector,
+  geometry: LoadedGeometry | null,
+): string => {
   switch (selector.by) {
+    case "patch":
+      return patchWordsOn(selector.patch, nameWords(selector.patch.on, geometry))
     case "name":
       return nameWords(selector, geometry)
     case "names":
@@ -155,6 +164,12 @@ export const selectorWords = (selector: Selector, geometry: LoadedGeometry | nul
       return formatSelector(selector)
   }
 }
+
+/** "a 5 mm radius patch on the top of the base", "a 20 mm by 10 mm patch on ...". */
+export const patchWordsOn = (patch: Patch, place: string): string =>
+  "radius" in patch && patch.radius !== undefined
+    ? `a ${patch.radius.text} radius patch on ${place}`
+    : `a ${patch.size[0].text} by ${patch.size[1].text} patch on ${place}`
 
 /** A member's label in words: labels of single picked faces are face ids. */
 const labelWords = (label: string, geometry: LoadedGeometry | null): string =>
@@ -200,6 +215,16 @@ const forceText = (value: {
 const ballWords = (ball: MeshRefineBall["around"]): string =>
   `${quantityWords(ball.radius)} of ${formatVector(ball.center)}`
 
+/** A load's direction as written: "−Z", "normal to the top of the base", "along hole1, reversed". */
+export const directionText = (d: DirectionSpec, geometry: LoadedGeometry | null): string => {
+  if (!isDirectionRef(d)) return formatDirection(d)
+  const { by, target, reverse } = directionRefParts(d)
+  const on = selectorWords(target, geometry)
+  return by === "normal"
+    ? `normal to ${on}, ${reverse ? "out of" : "into"} the part`
+    : `along ${on}${reverse ? ", reversed" : ""}`
+}
+
 /** The item's sentence without its name or suppression: "Force 500 N on face.top, −Z". */
 const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
   const on = targetText(item, geometry)
@@ -220,11 +245,11 @@ const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
         case "pressure":
           return `Pressure ${quantityWords(c.value)} on ${on}`
         case "force":
-          return `Force ${forceText(c.value)} on ${on}, ${formatDirection(c.direction)}`
+          return `Force ${forceText(c.value)} on ${on}, ${directionText(c.direction, geometry)}`
         case "bearing":
-          return `Bearing load ${forceText(c.value)} on ${on}, ${formatDirection(c.direction)}`
+          return `Bearing load ${forceText(c.value)} on ${on}, ${directionText(c.direction, geometry)}`
         case "remote":
-          return `Remote force ${forceText(c.value)} on ${on}, ${formatDirection(c.direction)}, at ${point(c.point)}`
+          return `Remote force ${forceText(c.value)} on ${on}, ${directionText(c.direction, geometry)}, at ${point(c.point)}`
       }
     }
   }
@@ -257,7 +282,7 @@ const fieldText = (item: Item, field: string, geometry: LoadedGeometry | null): 
   if (field === "name") return item.command.name === undefined ? "none" : `“${item.command.name}”`
   if (raw === undefined) return "none"
   if (field === "direction" && item.kind === "load" && "direction" in item.command)
-    return formatDirection(item.command.direction)
+    return directionText(item.command.direction, geometry)
   if (field === "point" && item.kind === "load" && item.command.kind === "remote")
     return point(item.command.point)
   if (typeof raw === "object" && raw !== null && "text" in raw)
@@ -300,7 +325,7 @@ const libraryMaterialName = (id: string): string =>
 /** The name and criteria a study.set names, `from` the study's values before it (null when unknown). */
 export const criterionEdits = (
   command: StudySet,
-  before: Pick<Study, "name" | "analysis"> | null,
+  before: Pick<Study, "name" | "analysis" | "geometry"> | null,
 ): readonly CriterionEdit[] => [
   ...(command.name === undefined
     ? []
@@ -312,6 +337,16 @@ export const criterionEdits = (
         },
       ]),
   ...criterionChanges(command, before?.analysis ?? null),
+  ...(command.up === undefined
+    ? []
+    : [
+        {
+          criterion: "the view's up axis",
+          from:
+            before === null || before.geometry.status === "none" ? null : before.geometry.source.up,
+          to: command.up,
+        },
+      ]),
 ]
 
 /**
@@ -333,6 +368,10 @@ export const describeCommand = (command: MutatingCommand): string => {
       })
     case "selection.remove":
       return changeText({ kind: "set-removed", name: command.name })
+    case "selection.confirm":
+      return "item" in command.target
+        ? `Confirmed ${command.target.item} after a re-import`
+        : `Confirmed named set "${command.target.selection}" after a re-import`
     case "material.assign":
       return "material" in command
         ? changeText({
@@ -373,7 +412,10 @@ export const describeCommand = (command: MutatingCommand): string => {
 
 /**
  * "Claude (agent): Added Fixed-1: fixed support on holes.mount[*] (hole1, hole2)": the change
- * with its author, composed only for display. Code that needs the change reads `sentence`.
+ * with its author (and who approved it, for a proposal), composed only for display. Code that
+ * needs the change reads `sentence`.
  */
 export const describeEntry = (entry: Recorded): string =>
-  `${entry.author.name} (${entry.author.kind}): ${entry.sentence}`
+  `${entry.author.name} (${entry.author.kind}${
+    entry.approvedBy === undefined ? "" : `, approved by ${entry.approvedBy.name}`
+  }): ${entry.sentence}`

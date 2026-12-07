@@ -2,6 +2,7 @@ import { Result, Schema } from "effect"
 import { describe, expect, expectTypeOf, it } from "vitest"
 import {
   type Access,
+  HUMAN_ONLY_COMMANDS,
   LOOK_COMMANDS,
   type LookCommandName,
   MUTATING_COMMAND_NAMES,
@@ -11,6 +12,7 @@ import {
   allowedDuringJob,
   commandCatalog,
   decodeCommand,
+  isHumanOnly,
   isMutating,
   mcpCategory,
   readsDuringJobText,
@@ -33,7 +35,7 @@ describe("command access", () => {
         if (inUnion) expect(["setup", "replace"], spec.name).toContain(spec.access)
       }
     }
-    expect(MUTATING_COMMAND_NAMES).toHaveLength(13)
+    expect(MUTATING_COMMAND_NAMES).toHaveLength(14)
     // The source table for mutating commands only takes these two; anything else is a type error.
     expectTypeOf<SetupAccess>().toEqualTypeOf<"setup" | "replace">()
   })
@@ -45,7 +47,10 @@ describe("command access", () => {
       "results.summary",
       "results.probe",
       "results.render",
+      "results.list",
+      "results.compare",
       "view.focus",
+      "markup.list",
     ]
     expect([...LOOK_COMMANDS].toSorted()).toEqual(looks.toSorted())
     expectTypeOf<LookCommandName>().toEqualTypeOf<
@@ -54,7 +59,10 @@ describe("command access", () => {
       | "results.summary"
       | "results.probe"
       | "results.render"
+      | "results.list"
+      | "results.compare"
       | "view.focus"
+      | "markup.list"
     >()
   })
 
@@ -65,10 +73,22 @@ describe("command access", () => {
         ...LOOK_COMMANDS,
         "study.save",
         "report.export",
+        // Files of the run's results, written beside the study as a report is.
+        "results.export",
         "agents.pause",
         "study.cancel",
         "view.set",
         "selection.set",
+        // Review notes are beside the study, so a run cannot be disturbed by them.
+        "markup.add",
+        "markup.reply",
+        "markup.resolve",
+        "markup.reject",
+        "markup.reopen",
+        // Rejecting a proposal changes nothing, so it can be answered while a run goes on.
+        "proposal.reject",
+        // A draft issue only reads the session and writes beside the study.
+        "diagnostics.report",
       ].toSorted(),
     )
     // The Busy fix names exactly that set, so its text cannot disagree with the rule.
@@ -78,12 +98,26 @@ describe("command access", () => {
   it("maps access onto the MCP annotation categories", () => {
     expect(mcpCategory("geometry.import")).toBe("replace")
     expect(mcpCategory("study.open")).toBe("replace")
+    expect(mcpCategory("study.copy")).toBe("replace")
     expect(mcpCategory("history.undo")).toBe("change")
     expect(mcpCategory("load.add")).toBe("change")
     expect(mcpCategory("study.run")).toBe("compute")
     expect(mcpCategory("study.cancel")).toBe("compute")
     expect(mcpCategory("report.export")).toBe("write")
     expect(mcpCategory("results.probe")).toBe("read")
+    expect(mcpCategory("markup.add")).toBe("change")
+    expect(mcpCategory("markup.list")).toBe("read")
+    expect(mcpCategory("proposal.accept")).toBe("change")
+  })
+
+  it("names the commands only a person may send, and each one says so", () => {
+    expect([...HUMAN_ONLY_COMMANDS].toSorted()).toEqual(
+      ["agents.pause", "proposal.accept", "proposal.reject"].toSorted(),
+    )
+    for (const spec of commandCatalog)
+      expect(spec.summary.includes("Only a person can send it."), spec.name).toBe(
+        isHumanOnly(spec.name),
+      )
   })
 
   it("gives every command a doing phrase in plain lower-case words", () => {

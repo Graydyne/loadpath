@@ -2,7 +2,7 @@ import {
   type CommandName,
   type CommandSpec,
   type JsonSchemaObject,
-  MUTATING_COMMAND_NAMES,
+  SETUP_COMMAND_NAMES,
   commandCatalog,
   commandSpec,
   isMutatingCommandName,
@@ -24,8 +24,7 @@ const isObject = (v: unknown): v is JsonObject =>
 export const FORMAT_PROPERTY: JsonObject = {
   type: "string",
   enum: ["text", "json"],
-  description:
-    '"text" (default): a few lines to read. "json": every field, also as structuredContent.',
+  description: '"json": every field, as structuredContent too; default "text".',
 }
 
 /**
@@ -36,6 +35,52 @@ export const EXPECT_PROPERTY: JsonObject = {
   type: "object",
   description:
     'The user\'s facts in their words; omit what they did not say. Load kinds: force, pressure, gravity. E.g. {"loads":[{"kind":"force","value":"1 kN","direction":"+Y","on":"hole2"}],"held":[{"on":"hole1"},{"on":"hole3"}],"material":"al-6061-t6","targetSafetyFactor":2}',
+}
+
+/**
+ * A section, compactly: `through` takes a selector (about 3.5k characters as a schema), which the
+ * session decodes exactly, naming what is wrong. Shared by results_render, results_list, view_set.
+ */
+export const CLIP_PROPERTY: JsonObject = {
+  type: "object",
+  description:
+    'A section, the side normal points to removed: {"normal": "+Z", "at": 10}, {"through": "weakest" | [x, y, z] | selector, "normal": "+Y" | [x, y, z]}, or a flat face alone {"through": "face.top"}.',
+}
+
+/**
+ * Some fields of a tool's schema in fewer words: each named field loses its nested descriptions
+ * and property maps (the session decodes them exactly) and takes the description given, or none
+ * when null (view_set's fields that results_render already describes).
+ */
+export const reword = (
+  schema: JsonSchemaObject,
+  words: Readonly<Record<string, string | null>>,
+): JsonSchemaObject => {
+  const properties = schema["properties"]
+  if (!isObject(properties)) return schema
+  const bare = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(bare)
+      : isObject(v)
+        ? Object.fromEntries(
+            Object.entries(v)
+              .filter(
+                ([k]) => k !== "description" && k !== "properties" && k !== "additionalProperties",
+              )
+              .map(([k, x]) => [k, bare(x)]),
+          )
+        : v
+  return {
+    ...schema,
+    properties: Object.fromEntries(
+      Object.entries(properties).map(([k, v]) => {
+        const said = words[k]
+        if (said === undefined) return [k, v]
+        const b = bare(v) as JsonObject
+        return [k, said === null ? b : { ...b, description: said }]
+      }),
+    ),
+  }
 }
 
 /**
@@ -80,20 +125,23 @@ export const studyApplySchema = (): JsonSchemaObject => ({
     commands: {
       type: "array",
       minItems: 1,
-      description:
-        'Setup commands, run in order as one all-or-nothing step. Each is a command object with "cmd" and its fields; commands_describe gives any command\'s full schema.',
+      description: 'Setup command objects ("cmd" and its fields), in order.',
       items: {
         type: "object",
         properties: {
-          cmd: { type: "string", enum: [...MUTATING_COMMAND_NAMES] },
+          cmd: { type: "string", enum: [...SETUP_COMMAND_NAMES] },
         },
         required: ["cmd"],
       },
     },
     dry_run: {
       type: "boolean",
+      description: "true: say what they would do and what study_check would say; nothing changes.",
+    },
+    propose: {
+      type: "boolean",
       description:
-        "true: apply the commands, report what they did and what study_check would say, then undo them all. The study is left unchanged. Default false.",
+        "true: show them on the model and wait for the user to accept or reject (with a reason); nothing changes unless accepted. Use for a setup from the user's request.",
     },
     format: FORMAT_PROPERTY,
   },

@@ -2,6 +2,7 @@ import {
   type Author,
   type CommandJson,
   type SessionEvent,
+  type StudyApplied,
   type StudySnapshot,
   hasUnsavedChanges,
 } from "@loadpath/contracts"
@@ -12,6 +13,8 @@ import { demoLayer } from "../src/client/mock/demo-layers"
 import type { ConnectionStatus, SessionClient } from "../src/client/session-client"
 import type { ExecResult } from "../src/protocol/rpc"
 import { attachClient, exec, refresh, useSession } from "../src/state/session-store"
+import { draftScene } from "../src/lib/draft-preview"
+import { useUi } from "../src/state/ui-store"
 
 /*
  * modelCheck: random orders of what people, agents and the host do, run through the real session
@@ -32,6 +35,13 @@ export const STEPS = [
   "reconnect",
   "restart",
   "settle",
+  "agentPropose",
+  "personAccept",
+  "personReject",
+  "agentAnswers",
+  "personDrafts",
+  "personCancels",
+  "personPicksDirection",
 ] as const
 export type Step = (typeof STEPS)[number]
 
@@ -124,6 +134,9 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
   }
 
   const pending = new Set<Promise<unknown>>()
+  // Values only a panel's draft has held: OK was never pressed, so the session never sees them.
+  const drafted = new Set<string>()
+  useUi.setState(useUi.getInitialState(), true)
   let runRequests = 0
   let saves = 0
   let counter = 0
@@ -173,6 +186,41 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
     if (wentBack !== null) fail(wentBack)
     const snap: StudySnapshot = server.session.snapshot()
     const store = useSession.getState()
+    // A waiting proposal belongs to the study shown: had proposing (or anything since) changed the
+    // setup without dropping it, the study would no longer be the one it was made against.
+    const proposal = snap.proposal
+    if (proposal?.status.state === "pending" && proposal.revision !== snap.revision)
+      fail(
+        `proposal ${proposal.id} waits on revision ${proposal.revision}, the study is ${snap.revision}`,
+      )
+    // Only a person approves: every approved entry is an agent's, approved by a person.
+    for (const h of snap.history)
+      if (
+        h.approvedBy !== undefined &&
+        (h.author.kind !== "agent" || h.approvedBy.kind !== "human")
+      )
+        fail(`${h.id} is approved by ${h.approvedBy.name} for ${h.author.name}`)
+    // A panel's draft is the panel's alone until OK: no history entry or item ever holds it.
+    for (const value of drafted)
+      if (
+        snap.history.some((h) => JSON.stringify(h.cmd).includes(value)) ||
+        snap.items.some((i) => JSON.stringify(i.command).includes(value))
+      )
+        fail(`the draft value ${value} reached the session without OK`)
+    // A direction picked on the part is the panel's too: no agent here sends one, so a
+    // reference in the session can only be a pick that leaked without OK.
+    if (
+      snap.history.some((h) => /"(normal|along)":/.test(JSON.stringify(h.cmd))) ||
+      snap.items.some((i) => /"(normal|along)":/.test(JSON.stringify(i.command)))
+    )
+      fail("a direction picked on the part reached the session without OK")
+    // A draft replaces only an item the study shown still has.
+    const mode = useUi.getState().mode
+    if (mode.kind === "editing" && mode.draft !== undefined && store.snapshot) {
+      const hidden = draftScene(store.snapshot, mode.draft)?.hidden ?? null
+      if (hidden !== null && !store.snapshot.items.some((i) => i.id === hidden))
+        fail(`the draft hides ${hidden}, which the study does not have`)
+    }
     // The store's run is going only while the session's job is, or a request awaits its reply.
     if (store.run.state === "running" && snap.run.state === "idle" && runRequests === 0)
       fail("the store's run is running, but the session is idle and no request is waiting")
@@ -270,6 +318,82 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
         case "settle":
           await settle()
           break
+        case "agentPropose":
+          track(
+            server.client.execute(
+              {
+                cmd: "study.apply",
+                commands: [
+                  { cmd: "item.update", id: "load-1", patch: { value: `${700 + counter} N` } },
+                ],
+                propose: true,
+              },
+              claude,
+            ),
+          )
+          break
+        case "personAccept": {
+          // The person accepts the proposal they see; the session applies exactly its commands.
+          const shown = useSession.getState().snapshot?.proposal
+          if (shown?.status.state !== "pending") break
+          track(
+            exec({ cmd: "proposal.accept", id: shown.id }, { quiet: true }).then((r) => {
+              if (r.ok) {
+                const applied = (r.value as StudyApplied).applied.map((a) => a.entry.cmd)
+                if (JSON.stringify(applied) !== JSON.stringify(shown.commands))
+                  fail(`accepting ${shown.id} applied other commands than it showed`)
+              } else if (r.error.code !== "ProposalStale" && r.error.code !== "Busy")
+                fail(`accepting ${shown.id} failed with ${r.error.code}`)
+              return r
+            }),
+          )
+          break
+        }
+        case "personReject": {
+          const shown = useSession.getState().snapshot?.proposal
+          if (shown?.status.state !== "pending") break
+          track(
+            exec({ cmd: "proposal.reject", id: shown.id, reason: "Not that." }, { quiet: true }),
+          )
+          break
+        }
+        case "agentAnswers": {
+          // An agent may never answer a proposal, its own or another's.
+          const id = server.session.snapshot().proposal?.id ?? "p-1"
+          for (const cmd of ["proposal.accept", "proposal.reject"] as const)
+            track(
+              server.client.execute({ cmd, id }, claude).then((r) => {
+                if (r.ok) fail(`an agent's ${cmd} was applied`)
+                return r
+              }),
+            )
+          break
+        }
+        case "personDrafts": {
+          // The person edits Force-1 in its panel: the draft is drawn, nothing is sent.
+          const value = `${9000 + counter} N`
+          drafted.add(value)
+          useUi.getState().openEditor({ kind: "load", target: { edit: "load-1" } }, [])
+          useUi.getState().setDraft({
+            command: { cmd: "item.update", id: "load-1", patch: { value } },
+            faces: [],
+          })
+          break
+        }
+        case "personCancels":
+          useUi.getState().closeEditor()
+          break
+        case "personPicksDirection": {
+          // The person sets Force-1 normal to a face by clicking it: drawn, nothing sent.
+          const g = useSession.getState().snapshot?.geometry
+          const face = g?.status === "loaded" ? g.faces[counter % g.faces.length]?.id : undefined
+          const ui = useUi.getState()
+          if (ui.mode.kind !== "editing")
+            ui.openEditor({ kind: "load", target: { edit: "load-1" } }, [])
+          useUi.getState().setReference({ by: "normal", tokens: [], picking: true })
+          if (face !== undefined) useUi.getState().pickReference(face, [0, 0, 0])
+          break
+        }
       }
       // Microtasks only: a step's slow work (a file write, a run's next stage) is still in flight
       // when the next step lands, as it would be when a person and an agent act together.

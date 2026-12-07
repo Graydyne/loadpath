@@ -29,6 +29,41 @@ describe("the session and the web store agree", () => {
   it("a sweep's progress", async () => {
     await modelCheck(["agentSweep", "settle"])
   })
+  it("a proposal answered after another change dropped it", async () => {
+    await modelCheck(["agentPropose", "settle", "personEdit", "personAccept", "agentAnswers"])
+    await modelCheck([
+      "agentPropose",
+      "settle",
+      "agentAnswers",
+      "personAccept",
+      "settle",
+      "personRun",
+    ])
+    await modelCheck(["agentPropose", "settle", "personReject", "agentPropose", "personAccept"])
+  })
+  it("a panel's draft drawn across agent edits, runs and restarts, then cancelled", async () => {
+    await modelCheck([
+      "personDrafts",
+      "agentEdit",
+      "personRun",
+      "restart",
+      "settle",
+      "personDrafts",
+      "personCancels",
+      "settle",
+    ])
+  })
+  it("a direction picked on the part across agent edits and a restart, then cancelled", async () => {
+    await modelCheck([
+      "personPicksDirection",
+      "agentEdit",
+      "restart",
+      "settle",
+      "personPicksDirection",
+      "personCancels",
+      "settle",
+    ])
+  })
   it("a cancel racing the end of a run", async () => {
     await modelCheck(["personRun", "cancel", "settle", "agentEdit", "personRun", "cancel"])
     expect(true).toBe(true)

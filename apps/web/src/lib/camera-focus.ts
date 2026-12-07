@@ -91,6 +91,34 @@ export function focusOrbit(part: Triangles, at: V3, current: Orbit, whole: Whole
   return { target: frame.target, dir: norm(dir), zoom: current.zoom * frame.zoom }
 }
 
+const cross = (a: V3, b: V3): V3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+]
+
+/**
+ * The direction `k` (0 to 1) of the way round the great circle from `a` to `b`, so the camera
+ * keeps its distance and turns at an even rate. Opposite directions (Normal To pressed twice)
+ * have no one circle: they go round one across the up axis (model Z, or X when looking along Z).
+ */
+function turnToward(a: V3, b: V3, k: number): V3 {
+  const cos = Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))
+  if (cos > 1 - 1e-9) return b
+  if (cos < -1 + 1e-9) {
+    const across = norm(cross(a, Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]))
+    const side = cross(across, a)
+    const t = Math.PI * k
+    return norm(
+      add([a[0] * Math.cos(t), a[1] * Math.cos(t), a[2] * Math.cos(t)], side, Math.sin(t)),
+    )
+  }
+  const angle = Math.acos(cos)
+  const wa = Math.sin((1 - k) * angle) / Math.sin(angle)
+  const wb = Math.sin(k * angle) / Math.sin(angle)
+  return norm([a[0] * wa + b[0] * wb, a[1] * wa + b[1] * wb, a[2] * wa + b[2] * wb])
+}
+
 /** Ease in and out (cubic): the camera starts and lands gently. */
 const ease = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
 
@@ -104,12 +132,9 @@ export function orbitAt(from: Orbit, to: Orbit, t: number): Orbit {
     a[1] + (b[1] - a[1]) * k,
     a[2] + (b[2] - a[2]) * k,
   ]
-  let dir = lerp(from.dir, to.dir)
-  // Opposite directions pass through zero: go round by way of up instead.
-  if (Math.hypot(...dir) < 1e-6) dir = lerp(from.dir, [0, 0, 1])
   return {
     target: lerp(from.target, to.target),
-    dir: norm(dir),
+    dir: turnToward(norm(from.dir), norm(to.dir), k),
     zoom: from.zoom * (to.zoom / from.zoom) ** k,
   }
 }

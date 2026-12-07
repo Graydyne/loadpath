@@ -7,8 +7,8 @@ import { nodeAt } from "./regions.ts"
  * a number: the summary's peaks and Min locations, the snapshot's field ranges (the UI legend)
  * and, through the same skin vertices and trusted mask, the rendered Max/Min callouts. They are
  * taken over the surface nodes, the only place a picture or a person can point at, and stress
- * fields (von Mises, principal, safety factor) over trusted nodes only: a value inside an
- * excluded singular region is not a real stress.
+ * fields (von Mises, principal, safety factor, the error indicator) over trusted nodes only: a
+ * value inside an excluded singular region is not a real stress.
  */
 
 export interface Extreme {
@@ -32,6 +32,10 @@ export interface Extremes {
   readonly safetyFactor: Span | null
   /** Smallest and largest principal stress component over trusted surface nodes. */
   readonly principal: readonly [number, number] | null
+  /** Element (unaveraged) von Mises over trusted surface nodes. */
+  readonly vonMisesElement: Span | null
+  /** The error indicator over trusted surface nodes: its max is where the mesh is too coarse. */
+  readonly error: Span | null
 }
 
 /** Unique node indices of a mesh's outer skin (corner and midside nodes). */
@@ -74,6 +78,8 @@ export interface ExtremesInput {
   readonly safetyFactor: Float64Array | null
   /** σ1 σ2 σ3 per node. */
   readonly principal: Float64Array
+  readonly vonMisesElement: Float64Array
+  readonly error: Float64Array
 }
 
 export const resultExtremes = (input: ExtremesInput): Extremes => {
@@ -95,5 +101,7 @@ export const resultExtremes = (input: ExtremesInput): Extremes => {
     safetyFactor:
       input.safetyFactor === null ? null : spanOver(mesh, input.safetyFactor, surface, trusted),
     principal: pLo <= pHi ? [pLo, pHi] : null,
+    vonMisesElement: spanOver(mesh, input.vonMisesElement, surface, trusted),
+    error: spanOver(mesh, input.error, surface, trusted),
   }
 }

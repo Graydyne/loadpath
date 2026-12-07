@@ -123,6 +123,38 @@
       }
     },
     {
+      // Product code starts tool processes only through runProcess (@loadpath/tools), which kills
+      // them on cancel and caps their memory. A mesh once grew to 105 GB with nothing to stop it.
+      "files": ["packages/*/src/**/*.ts", "apps/*/src/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:process",
+                "importNames": ["platform"],
+                "message": "Platform differences go through @loadpath/tools (packaging/src/os.ts): take an Os (currentOs(), or osFor(name) in tests) instead of reading the platform here."
+              },
+              {
+                "name": "node:os",
+                "importNames": ["platform"],
+                "message": "Platform differences go through @loadpath/tools (packaging/src/os.ts): take an Os (currentOs(), or osFor(name) in tests) instead of reading the platform here."
+              },
+              {
+                "name": "node:child_process",
+                "message": "Run tools through runProcess (@loadpath/tools): it kills them on cancel and caps their memory. Only packaging/src/os.ts may spawn its own probes."
+              },
+              {
+                "name": "child_process",
+                "message": "Run tools through runProcess (@loadpath/tools): it kills them on cancel and caps their memory. Only packaging/src/os.ts may spawn its own probes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": [
         "packages/session-core/src/**/*.ts",
         "apps/web/src/**/*.ts",

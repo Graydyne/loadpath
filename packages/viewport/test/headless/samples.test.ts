@@ -38,7 +38,7 @@ describe.skipIf(!dir)("render samples", () => {
       targetSafetyFactor: 2,
       yieldStrength: 276,
     }
-    const vm = (yieldStrength: number, deformation: { scale: number; trueScale: boolean } | null) =>
+    const vm = (yieldStrength: number, deformation: { scale: number; auto: boolean } | null) =>
       plotModel({
         ...common,
         field: "vonMises",
@@ -85,7 +85,7 @@ describe.skipIf(!dir)("render samples", () => {
     time("render-vonmises-front-light.png", () =>
       renderPng({
         surface: b.surface,
-        plot: vm(276, { scale: 40, trueScale: false }),
+        plot: vm(276, { scale: 40, auto: false }),
         displacement: b.displacement,
         view: "-Y",
         width: 1200,

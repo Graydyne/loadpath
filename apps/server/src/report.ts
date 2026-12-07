@@ -3,7 +3,9 @@ import { basename } from "node:path"
 import {
   type Author,
   type HistoryEntry,
+  type MarkupSnapshot,
   type MutatingCommandName,
+  VersionSchema,
   stressCriteriaOf,
 } from "@loadpath/contracts"
 import type { ReportInput, StudyReportInput } from "@loadpath/report"
@@ -25,7 +27,7 @@ import type { Analysis } from "./pipeline/run.ts"
  */
 
 /** Version written into reports; matches the server package. */
-export const LOADPATH_VERSION = "0.0.0"
+export const LOADPATH_VERSION = VersionSchema.make("0.0.0")
 
 /** Who last ran a command of this kind, or null if nobody did. */
 const lastAuthor = (history: readonly HistoryEntry[], cmd: MutatingCommandName): Author | null =>
@@ -38,6 +40,8 @@ export interface ReportSources {
   readonly studyFile: string
   readonly images: Readonly<Record<string, Uint8Array>>
   readonly generatedAt: string
+  /** The review notes beside the study, as the session places them now. */
+  readonly notes: readonly MarkupSnapshot[]
 }
 
 export const reportInput = (sources: ReportSources): ReportInput => {
@@ -93,5 +97,6 @@ export const reportInput = (sources: ReportSources): ReportInput => {
     summary: analysis.summary,
     images: sources.images,
     generatedAt: sources.generatedAt,
+    notes: sources.notes,
   }
 }

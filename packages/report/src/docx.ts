@@ -389,6 +389,10 @@ function singularities(r: ReportResults): Paragraph[] {
   ]
 }
 
+function toolchain(r: ReportResults): Paragraph[] {
+  return [heading(LABELS.toolchain, "2"), para([r.toolchain.join(" · ")])]
+}
+
 function history(h: ReportDocument["history"], w: number): (Paragraph | Table)[] {
   if (h.rows.length === 0) return []
   return [
@@ -402,6 +406,30 @@ function history(h: ReportDocument["history"], w: number): (Paragraph | Table)[]
           { runs: [{ text: r.time, color: DIM }] },
           { runs: r.author === null ? [] : authorRuns(r.author) },
           { runs: [r.text] },
+        ]),
+      },
+      w,
+    ),
+  ]
+}
+
+function notes(n: ReportDocument["notes"], w: number): (Paragraph | Table)[] {
+  if (n.length === 0) return []
+  return [
+    heading(LABELS.notes, "2"),
+    table(
+      {
+        columns: [0.3, 0.52, 0.18],
+        header: head(LABELS.notesColumns),
+        rows: n.map((r) => [
+          { runs: [r.where] },
+          {
+            runs: [
+              r.text,
+              ...r.replies.map((x) => ({ text: ` ${x.author.name}: ${x.text}`, color: DIM })),
+            ],
+          },
+          { runs: authorRuns(r.by) },
         ]),
       },
       w,
@@ -506,6 +534,8 @@ export async function toDocx(m: ReportDocument, paper: Paper): Promise<Uint8Arra
           ...(others === null ? [] : [others]),
           ...setup(m.setup, textWidth),
           ...(r === null ? [] : singularities(r)),
+          ...(r === null ? [] : toolchain(r)),
+          ...notes(m.notes, textWidth),
           ...history(m.history, textWidth),
           ...closing(m.footer),
         ],

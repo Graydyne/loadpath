@@ -1,5 +1,6 @@
-import { HATCH_AT, HATCH_INK, HATCH_LINE_PX, HATCH_PERIOD_PX } from "../fields"
+import { HATCH_AT, HATCH_INK, HATCH_LINE_PX, HATCH_PERIOD_PX, ISOLATE_DIM } from "../fields"
 import { ABOVE_T } from "../plot"
+import { type ClipPlane, clipUniform } from "../section"
 import {
   Color,
   DataTexture,
@@ -8,6 +9,7 @@ import {
   ShaderMaterial,
   SRGBColorSpace,
   UnsignedByteType,
+  Vector4,
   type ColorRepresentation,
 } from "three"
 import { colormapTable, type ColormapName } from "../colormap"
@@ -41,13 +43,18 @@ const vertexShader = /* glsl */ `
   attribute float trusted;
   attribute vec3 displacement;
   uniform float uDeform;
+  uniform vec4 uClip;
   varying vec3 vNormal;
   varying vec3 vView;
   varying vec3 vBary;
   varying float vState;
   varying float vScalar;
   varying float vTrusted;
+  varying float vClip;
   void main() {
+    // The section cuts the undeformed part (section.ts sideOf): what it removes stays removed
+    // while the shape deforms.
+    vClip = dot(position, uClip.xyz) - uClip.w;
     vec3 p = position + displacement * uDeform;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     vView = -mv.xyz;
@@ -76,6 +83,9 @@ const fragmentShader = /* glsl */ `
   uniform float uOrtho;
   uniform float uPixelRatio;
   uniform float uStale;     // 1 = the result is out of date: the contour fades toward the part grey
+  uniform float uIsolate;   // 1 = only the excluded singular regions keep their colour
+  uniform float uClipOn;    // 1 = a section removes what lies on the positive side of uClip
+  varying float vClip;
   varying vec3 vNormal;
   varying vec3 vView;
   varying vec3 vBary;
@@ -86,6 +96,7 @@ const fragmentShader = /* glsl */ `
   vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
 
   void main() {
+    if (uClipOn > 0.5 && vClip > 0.0) discard;
     vec3 n = normalize(vNormal);
     if (!gl_FrontFacing) n = -n;
     vec3 v = uOrtho > 0.5 ? vec3(0.0, 0.0, 1.0) : normalize(vView);
@@ -120,6 +131,9 @@ const fragmentShader = /* glsl */ `
         float aa = fwidth(d) * 0.75;
         float line = 1.0 - smoothstep(${(HATCH_LINE_PX / 2).toFixed(2)} - aa, ${(HATCH_LINE_PX / 2).toFixed(2)} + aa, w);
         albedo = mix(albedo, albedo * ${HATCH_INK.toFixed(2)}, line);
+      } else if (uIsolate > 0.5) {
+        // Isolate: everything but the hatched regions fades toward the part grey (fields.ts).
+        albedo = mix(albedo, uBase, ${ISOLATE_DIM.toFixed(2)});
       }
       // Out of date: say so on the model too, as the verdict and legend do (desaturated, faded).
       if (uStale > 0.5) {
@@ -181,6 +195,9 @@ export type PartMaterial = ShaderMaterial & {
     uOrtho: { value: number }
     uPixelRatio: { value: number }
     uStale: { value: number }
+    uIsolate: { value: number }
+    uClip: { value: Vector4 }
+    uClipOn: { value: number }
   }
 }
 
@@ -208,6 +225,9 @@ export function createPartMaterial(
       uOrtho: { value: 1 },
       uPixelRatio: { value: 1 },
       uStale: { value: 0 },
+      uIsolate: { value: 0 },
+      uClip: { value: new Vector4(0, 0, 1, 0) },
+      uClipOn: { value: 0 },
     },
     polygonOffset: true,
     polygonOffsetFactor: 1,
@@ -240,6 +260,8 @@ export interface PartDisplay {
   readonly meshLines: number
   /** The result is out of date: the contour fades toward the part grey. */
   readonly stale?: boolean
+  /** Only the excluded singular regions keep their colour; the rest fades toward the part grey. */
+  readonly isolate?: boolean
 }
 
 export function setPartDisplay(m: PartMaterial, d: PartDisplay) {
@@ -247,6 +269,7 @@ export function setPartDisplay(m: PartMaterial, d: PartDisplay) {
   m.uniforms.uBands.value = Math.max(0, Math.round(d.bands))
   m.uniforms.uMesh.value = Math.min(1, Math.max(0, d.meshLines))
   m.uniforms.uStale.value = d.stale === true ? 1 : 0
+  m.uniforms.uIsolate.value = d.isolate === true ? 1 : 0
 }
 
 /** Device pixels per CSS pixel, so the hatch lines keep their width on a HiDPI screen. */
@@ -258,4 +281,10 @@ export function setPartPixelRatio(m: PartMaterial, ratio: number) {
 export function setPartFrame(m: PartMaterial, seconds: number, deform: number) {
   m.uniforms.uTime.value = seconds
   m.uniforms.uDeform.value = deform
+}
+
+/** Cut the part by a section plane (null: whole). Pass null for the cap, which lies on it. */
+export function setPartClip(m: PartMaterial, plane: ClipPlane | null) {
+  m.uniforms.uClipOn.value = plane === null ? 0 : 1
+  if (plane !== null) m.uniforms.uClip.value.set(...clipUniform(plane))
 }

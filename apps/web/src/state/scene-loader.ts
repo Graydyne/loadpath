@@ -1,5 +1,6 @@
 import type { SessionClient } from "../client/session-client"
 import { BlobFormatError } from "../protocol/blobs"
+import type { MeshPreviewSnapshot, VolumeRef } from "@loadpath/contracts"
 import type { ResultFields, ResultSkinRef, TessellationRef } from "../protocol/snapshot"
 import {
   faceOutlines,
@@ -29,8 +30,19 @@ export interface ResultScene {
   readonly displacementMagnitude: Float32Array
   readonly principal: Float32Array
   readonly safetyFactor: Float32Array | null
+  /** Element (unaveraged) von Mises: the largest of the elements' own stresses at the vertex. */
+  readonly vonMisesElement: Float32Array
+  /** The error indicator: the local energy-norm error over the part's mean, a ratio. */
+  readonly error: Float32Array
   /** 1 where the stress is trusted, 0 inside an excluded singular region. */
   readonly trusted: Uint8Array
+}
+
+/** The mesh mesh.generate made, before any run: its skin and each vertex's element quality. */
+export interface MeshScene {
+  readonly key: string
+  readonly surface: DrawnSurface
+  readonly quality: Float32Array
 }
 
 function expectLength(what: string, array: { readonly length: number }, n: number) {
@@ -57,6 +69,28 @@ export async function loadGeometryScene(
   return { key: ref.positions, surface, outlines: faceOutlines(surface) }
 }
 
+export async function loadMeshScene(
+  client: SessionClient,
+  ref: MeshPreviewSnapshot,
+  signal: AbortSignal,
+): Promise<MeshScene> {
+  const [positions, indices, faceTags, quality] = await Promise.all([
+    client.fetchBlob(ref.skin.positions, "float32", signal),
+    client.fetchBlob(ref.skin.indices, "uint32", signal),
+    client.fetchBlob(ref.skin.faceIds, "uint32", signal),
+    client.fetchBlob(ref.quality.blob, "float32", signal),
+  ])
+  expectLength("mesh's positions", positions, ref.skin.vertices * 3)
+  expectLength("mesh's triangles", indices, ref.skin.triangles * 3)
+  expectLength("mesh's face tags", faceTags, ref.skin.triangles)
+  expectLength("mesh quality field", quality, ref.skin.vertices)
+  return {
+    key: ref.skin.positions,
+    surface: surfaceFromPacked({ positions, indices, faceTags }),
+    quality,
+  }
+}
+
 export async function loadResultScene(
   client: SessionClient,
   skin: ResultSkinRef,
@@ -64,18 +98,31 @@ export async function loadResultScene(
   signal: AbortSignal,
 ): Promise<ResultScene> {
   const f32 = (id: string) => client.fetchBlob(id, "float32", signal)
-  const [positions, indices, faceTags, vonMises, displacement, magnitude, principal, sf, trusted] =
-    await Promise.all([
-      f32(skin.positions),
-      client.fetchBlob(skin.indices, "uint32", signal),
-      client.fetchBlob(skin.faceIds, "uint32", signal),
-      f32(fields.vonMises.blob),
-      f32(fields.displacement.blob),
-      f32(fields.displacementMagnitude.blob),
-      f32(fields.principal.blob),
-      fields.safetyFactor === null ? Promise.resolve(null) : f32(fields.safetyFactor.blob),
-      client.fetchBlob(fields.trusted.blob, "uint8", signal),
-    ])
+  const [
+    positions,
+    indices,
+    faceTags,
+    vonMises,
+    displacement,
+    magnitude,
+    principal,
+    sf,
+    trusted,
+    vonMisesElement,
+    error,
+  ] = await Promise.all([
+    f32(skin.positions),
+    client.fetchBlob(skin.indices, "uint32", signal),
+    client.fetchBlob(skin.faceIds, "uint32", signal),
+    f32(fields.vonMises.blob),
+    f32(fields.displacement.blob),
+    f32(fields.displacementMagnitude.blob),
+    f32(fields.principal.blob),
+    fields.safetyFactor === null ? Promise.resolve(null) : f32(fields.safetyFactor.blob),
+    client.fetchBlob(fields.trusted.blob, "uint8", signal),
+    f32(fields.vonMisesElement.blob),
+    f32(fields.error.blob),
+  ])
   const n = skin.vertices
   expectLength("result skin's positions", positions, n * 3)
   expectLength("result skin's triangles", indices, skin.triangles * 3)
@@ -86,6 +133,8 @@ export async function loadResultScene(
   expectLength("principal stress field", principal, n * 3)
   if (sf !== null) expectLength("safety factor field", sf, n)
   expectLength("trusted mask", trusted, n)
+  expectLength("element von Mises field", vonMisesElement, n)
+  expectLength("error field", error, n)
   return {
     key: skin.positions,
     surface: surfaceFromPacked({ positions, indices, faceTags }),
@@ -94,6 +143,80 @@ export async function loadResultScene(
     displacementMagnitude: magnitude,
     principal,
     safetyFactor: sf,
+    vonMisesElement,
+    error,
+    trusted,
+  }
+}
+
+/** The solved volume a section cap is cut from: every node, the C3D10 elements, nodal fields. */
+export interface VolumeScene {
+  /** The volume's positions blob id: a new id means a new run. */
+  readonly key: string
+  readonly positions: Float32Array
+  readonly elements: Uint32Array
+  readonly vonMises: Float32Array
+  readonly vonMisesElement: Float32Array
+  readonly error: Float32Array
+  readonly displacement: Float32Array
+  readonly displacementMagnitude: Float32Array
+  readonly safetyFactor: Float32Array | null
+  /** P1, P2, P3 per node; null for a run saved before it was published. */
+  readonly principal: Float32Array | null
+  readonly trusted: Uint8Array
+}
+
+export async function loadVolumeScene(
+  client: SessionClient,
+  ref: VolumeRef,
+  signal: AbortSignal,
+): Promise<VolumeScene> {
+  const f32 = (id: string) => client.fetchBlob(id, "float32", signal)
+  const [
+    positions,
+    elements,
+    vonMises,
+    vonMisesElement,
+    error,
+    displacement,
+    magnitude,
+    sf,
+    principal,
+    trusted,
+  ] = await Promise.all([
+    f32(ref.positions),
+    client.fetchBlob(ref.elements, "uint32", signal),
+    f32(ref.vonMises),
+    f32(ref.vonMisesElement),
+    f32(ref.error),
+    f32(ref.displacement),
+    f32(ref.displacementMagnitude),
+    ref.safetyFactor === null ? Promise.resolve(null) : f32(ref.safetyFactor),
+    ref.principal === null ? Promise.resolve(null) : f32(ref.principal),
+    client.fetchBlob(ref.trusted, "uint8", signal),
+  ])
+  const n = ref.nodes
+  expectLength("volume's positions", positions, n * 3)
+  expectLength("volume's elements", elements, ref.elementCount * 10)
+  expectLength("volume's von Mises field", vonMises, n)
+  expectLength("volume's element von Mises field", vonMisesElement, n)
+  expectLength("volume's error field", error, n)
+  expectLength("volume's displacement field", displacement, n * 3)
+  expectLength("volume's displacement magnitude", magnitude, n)
+  if (sf !== null) expectLength("volume's safety factor field", sf, n)
+  if (principal !== null) expectLength("volume's principal stresses", principal, n * 3)
+  expectLength("volume's trusted mask", trusted, n)
+  return {
+    key: ref.positions,
+    positions,
+    elements,
+    vonMises,
+    vonMisesElement,
+    error,
+    displacement,
+    displacementMagnitude: magnitude,
+    safetyFactor: sf,
+    principal,
     trusted,
   }
 }

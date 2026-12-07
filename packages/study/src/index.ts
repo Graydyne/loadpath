@@ -7,14 +7,16 @@ export {
   importGeometry,
   materialFrom,
 } from "./apply"
-export { type AppliedBatch, type StepFailure, applyCommands } from "./batch"
+export { type AppliedBatch, type StepFailure, applyCommands, approvedBatch } from "./batch"
 export { checkStudy, hasErrors } from "./checks"
+export { type PlacedPatch, patchesOverlap, placedPatchOf } from "./patch"
 export { checkAgainst, expectationProblems } from "./expect"
-export { intentOf } from "./intent"
+export { directionWords, intentOf, loadDirectionWords } from "./intent"
 export {
   describeCommand,
   describeEntry,
   describeItem,
+  directionText,
   itemLabel,
   selectorWords,
   studyTitle,
@@ -28,18 +30,42 @@ export {
   placesOf,
 } from "./features"
 export { type DrawnFace, type DrawnFaces, NO_DRAWN_FACES, drawnFaces } from "./drawn"
+export { STEP_HEADER_BYTES, detectUp, restingUp, stepProducer } from "./up-axis"
 export { STUDY_FORMAT, STUDY_FORMAT_VERSION, parseStudy, serializeStudy } from "./file"
 export { type FreeMotion, freeMotions } from "./kinematics"
+export {
+  type BookChange,
+  type MarkupBook,
+  type Stamp,
+  type StoredMarkup,
+  MARKUPS_FORMAT,
+  changeBook,
+  emptyBook,
+  markupSnapshots,
+  markupsPathOf,
+  parseBook,
+  serializeBook,
+} from "./markups"
+export type { FollowContext, PlaceContext, SpotFound } from "./markup-anchor"
 export * from "./model"
 export { signatureSimilarity } from "./rematch"
 export { type ResolveContext, queryGeometry, resolveSelector } from "./resolve"
 export {
   type SnapshotParts,
   buildSnapshot,
+  runOf,
   historySnapshot,
   itemSnapshot,
   selectionSnapshot,
 } from "./snapshot"
+export {
+  type DirectionError,
+  type ResolvedDirection,
+  directionOnFaces,
+  loadDirection,
+  referenceDirection,
+  referenceFaces,
+} from "./direction"
 export {
   type AxisMember,
   type BearingGeometry,
@@ -94,6 +120,9 @@ export {
   verdictNotes,
   verdictOf,
 } from "./verdict"
+export { meshFailureDetails, meshFailureSentence } from "./mesh-failure"
+export { meshKey } from "./mesh-key"
+export { meshSummary } from "./mesh-summary"
 export {
   LOAD_TITLE,
   REFINE_TITLE,
@@ -114,3 +143,4 @@ export {
   requiresItems,
   setAnalysis,
 } from "./analysis-kinds"
+export { type Copied, type CopyRequest, copyStudy } from "./copy"

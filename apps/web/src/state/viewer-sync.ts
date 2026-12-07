@@ -2,6 +2,8 @@ import type { SessionEvent, ViewerReport } from "@loadpath/contracts"
 import { CAMERA_GRACE_MS } from "@loadpath/session-core"
 import { navigateTo } from "../components/shell/command-context"
 import { anchorAt } from "../lib/probe-pin"
+import { facesLook } from "../lib/normal-to"
+import { faceInfoMap } from "../lib/study-view"
 import { useSession } from "./session-store"
 import { nextProbeId, useUi } from "./ui-store"
 
@@ -27,11 +29,21 @@ export function applyViewEvent(event: SessionEvent, now = Date.now()): void {
   const ui = useUi.getState()
   const cameraFree = now - ui.cameraTouchedAt >= CAMERA_GRACE_MS
   switch (event.type) {
-    case "view.focus":
-      if (event.camera && cameraFree) ui.focusAt(event.at)
+    case "view.focus": {
+      if (!event.camera || !cameraFree) return
+      if (event.normal === undefined) {
+        ui.focusAt(event.at)
+        return
+      }
+      // Normal To, as Ctrl+8 does it: straight at the faces, the other side when already there.
+      const look = facesLook(faceInfoMap(useSession.getState().snapshot), event.normal)
+      ui.askView({ kind: "normal", normal: look?.normal ?? null, at: look?.at ?? event.at })
       return
+    }
     case "view.turn":
-      if (event.camera && cameraFree) ui.requestView(event.view)
+      if (!event.camera || !cameraFree) return
+      if (event.view === "previous") ui.askView({ kind: "previous" })
+      else ui.requestView(event.view)
       return
     case "view.set": {
       const { type: _type, author: _author, ...view } = event

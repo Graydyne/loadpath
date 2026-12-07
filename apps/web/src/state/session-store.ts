@@ -20,7 +20,9 @@ import type { ExecError, ExecResult } from "../protocol/rpc"
 import type { StudySnapshot } from "../protocol/snapshot"
 import {
   loadGeometryScene,
+  loadMeshScene,
   loadResultScene,
+  type MeshScene,
   type GeometryScene,
   type ResultScene,
 } from "./scene-loader"
@@ -100,10 +102,20 @@ interface SessionState {
   snapshot: StudySnapshot | null
   geometry: GeometryScene | null
   results: ResultScene | null
+  /** The run before the last one, loaded only while the compare view shows it (wantPrevious). */
+  previous: ResultScene | null
+  /** Whether a compare view is showing the previous run, so its fields are worth loading. */
+  previousWanted: boolean
+  /** The mesh mesh.generate made, drawn before any results. */
+  mesh: MeshScene | null
   /** The part's scene load: on its way, or why it failed (state/scene-load.ts). */
   geometryLoad: SceneLoad
   /** The result contour's scene load, apart from the part's: one failing never hides the other. */
   resultLoad: SceneLoad
+  /** The generated mesh's scene load. */
+  meshLoad: SceneLoad
+  /** The previous run's scene load. */
+  previousLoad: SceneLoad
   /** The Run area's run: going, or how the last one ended (state/run.ts). */
   run: Run
   activity: ActivityEvent[]
@@ -148,8 +160,13 @@ export const useSession = create<SessionState>(() => ({
   snapshot: null,
   geometry: null,
   results: null,
+  previous: null,
+  previousWanted: false,
+  mesh: null,
   geometryLoad: NO_LOAD,
   resultLoad: NO_LOAD,
+  meshLoad: NO_LOAD,
+  previousLoad: NO_LOAD,
   run: IDLE,
   activity: [],
   agentFocus: null,
@@ -198,7 +215,7 @@ const nextId = (prefix: string) => `${prefix}${++eventSeq}`
 
 const runEvent = (e: RunEvent) => useSession.setState((s) => ({ run: reduceRun(s.run, e) }))
 
-type LoadSlot = "geometryLoad" | "resultLoad"
+type LoadSlot = "geometryLoad" | "resultLoad" | "meshLoad" | "previousLoad"
 
 /** Step one scene load; returns the load before and after, so the caller can start or abort. */
 function stepLoad(slot: LoadSlot, e: SceneLoadEvent): { before: SceneLoad; after: SceneLoad } {
@@ -265,6 +282,36 @@ function loadScenes(c: SessionClient, snap: StudySnapshot) {
     useSession.getState().results,
     (results) => useSession.setState({ results }),
   )
+  const generated = snap.mesh.generated
+  wantScene(
+    "meshLoad",
+    generated === null
+      ? null
+      : { key: generated.skin.positions, fetch: (s) => loadMeshScene(c, generated, s) },
+    useSession.getState().mesh,
+    (mesh) => useSession.setState({ mesh }),
+  )
+  const before = useSession.getState().previousWanted ? (snap.previousResults ?? null) : null
+  const beforeSkin = before?.skin ?? null
+  const beforeFields = before?.fields ?? null
+  wantScene(
+    "previousLoad",
+    beforeSkin === null || beforeFields === null
+      ? null
+      : {
+          key: beforeSkin.positions,
+          fetch: (s) => loadResultScene(c, beforeSkin, beforeFields, s),
+        },
+    useSession.getState().previous,
+    (previous) => useSession.setState({ previous }),
+  )
+}
+
+/** Load the previous run's fields while a compare view shows them; drop them after. */
+export function wantPrevious(on: boolean) {
+  useSession.setState({ previousWanted: on })
+  const snap = useSession.getState().snapshot
+  if (client !== null && snap !== null) loadScenes(client, snap)
 }
 
 async function refreshOnce(c: SessionClient) {
@@ -404,7 +451,7 @@ async function flushBatch() {
 export function attachClient(c: SessionClient) {
   client?.close()
   client = c
-  for (const slot of ["geometryLoad", "resultLoad"] as const) {
+  for (const slot of ["geometryLoad", "resultLoad", "meshLoad", "previousLoad"] as const) {
     const load = useSession.getState()[slot]
     if (load.state === "loading") load.abort.abort()
   }
@@ -414,8 +461,12 @@ export function attachClient(c: SessionClient) {
     snapshot: null,
     geometry: null,
     results: null,
+    previous: null,
+    mesh: null,
     geometryLoad: NO_LOAD,
     resultLoad: NO_LOAD,
+    meshLoad: NO_LOAD,
+    previousLoad: NO_LOAD,
     run: IDLE,
     agentTurn: new Set(),
   })
@@ -538,6 +589,10 @@ export function attachClient(c: SessionClient) {
       case "selection.rematched":
       case "agents.paused":
       case "agents.connected":
+      // A proposal appeared or was answered: the snapshot carries it.
+      case "proposal.changed":
+      // A review note was added or decided: the snapshot carries the notes, kept out of history.
+      case "markups.changed":
         void refresh()
         break
     }

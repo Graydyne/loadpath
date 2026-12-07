@@ -1,14 +1,30 @@
 import type { RunRow } from "../lib/tree-status"
 import type { ProbeAnchor } from "../lib/probe"
+import type { SectionProbe } from "../lib/section-probe"
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import type { ColormapName } from "@loadpath/viewport"
-import type { Plot } from "../lib/plot"
-import { editorPick, type Token } from "../lib/selection"
+import type { UserColormap } from "@loadpath/viewport"
+import { type Draft, draftKey } from "../lib/draft-preview"
+import { editorPatch, editorPick, facesToTokens, type Token } from "../lib/selection"
+import type { PatchEdit } from "../lib/patch"
 import type { FaceId, Vec3 } from "../protocol"
-import type { GoverningPoint, ViewSettings } from "@loadpath/contracts"
-import { IDLE_MODE, type Editor, type Mode } from "./editor"
+import type {
+  CompareMode,
+  DeformScale,
+  FosView,
+  LegendRangeSetting,
+  PlacedClip,
+  FreeMotion,
+  GoverningPoint,
+  ResultField,
+  StressMode,
+  ViewSettings,
+} from "@loadpath/contracts"
+import { referenceTokens } from "../lib/direction"
+import { facingAxis, viewLook } from "../lib/view-look"
+import { IDLE_MODE, type Editor, type Mode, type Reference } from "./editor"
 import { useSession } from "./session-store"
+import { DEFAULT_NAV_PRESET, navPresetOf, type NavPresetId } from "../lib/navigation"
 
 /**
  * UI-only state: what is open, selected, hovered and how results are drawn.
@@ -16,11 +32,27 @@ import { useSession } from "./session-store"
  * named actions below; there is no public patch, so no caller can open an editor while probing.
  */
 
-export type { Editor, Mode, Plot }
+/** The result plot the user picked; the stress switch picks how von Mises is drawn. */
+export type Plot = ResultField
+export type { Editor, Mode }
 export type StandardView = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso"
 
+/**
+ * A camera move that is not a standard view (`viewRequest`) or a spot (`focusRequest`), in model
+ * coordinates: Normal To (`normal` null: square up to the nearest standard view), framing some
+ * faces (Zoom to Selection), or back to the previous view.
+ */
+export type ViewAsk =
+  | {
+      readonly kind: "normal"
+      readonly normal: readonly [number, number, number] | null
+      readonly at: Vec3 | null
+    }
+  | { readonly kind: "frame"; readonly at: Vec3; readonly radius: number }
+  | { readonly kind: "previous" }
+
 /** Who is previewing faces: a hovered tree row, a hovered chip or suggestion, a typed query. */
-export type PreviewSource = "tree" | "combo" | "query"
+export type PreviewSource = "tree" | "combo" | "query" | "failure"
 
 /** One source's previewed faces. The newest source present is the one drawn. */
 export interface FacePreview {
@@ -46,28 +78,47 @@ const OVERLAY = {
   activity: "activityOpen",
   /** The verdict card's checks, singular spots and setup. */
   verdict: "verdictOpen",
+  /** The results table (results.list). */
+  list: "listOpen",
+  /** The "Copy study" dialog (study.copy). */
+  copyStudy: "copyStudyOpen",
+  /** The review notes in the right dock (markup.list). */
+  notes: "notesOpen",
+  /** The view dock's standard views menu (Space, as SolidWorks opens view orientation). */
+  views: "viewsOpen",
 } as const
 export type Overlay = keyof typeof OVERLAY
 
 /** Display switches that only flip. */
-export type DisplayFlag = "banded" | "meshView" | "edges" | "treeCollapsed"
+export type DisplayFlag =
+  "banded" | "meshView" | "edges" | "treeCollapsed" | "zoomAboutCentre" | "undeformed" | "isolate"
 
 /** How a result's shape is drawn. Animating loops the deformation, so it is deformed too. */
 export type Deformation = "undeformed" | "deformed" | "animating"
 
+/** Choosing a scale shows the deformed shape; an animation keeps running at the new scale. */
+const deformedNow = (s: { readonly deformation: Deformation }): Deformation =>
+  s.deformation === "undeformed" ? "deformed" : s.deformation
+
 /** An agent's view.set names the deformation with two fields; read them as one of the three. */
 export function deformationAfter(
   current: Deformation,
-  v: { readonly deformed?: boolean; readonly animate?: boolean },
+  v: { readonly deformed?: boolean | DeformScale; readonly animate?: boolean },
 ): Deformation {
   if (v.animate === true) return "animating"
   if (v.deformed === false) return "undeformed"
-  if (v.deformed === true || (v.animate === false && current === "animating")) return "deformed"
+  if (v.deformed !== undefined || (v.animate === false && current === "animating"))
+    return "deformed"
   return current
 }
 
 interface UiData {
   theme: "dark" | "light"
+  /** Which CAD program's mouse navigation the view follows (persists). */
+  navPreset: NavPresetId
+  /** The wheel zooms about the middle of the view, not the pointer (persists). */
+  zoomAboutCentre: boolean
+  viewsOpen: boolean
   mode: Mode
   /** Faces picked in the viewport (preselection, or the open PropertiesPanel's selection box). */
   selection: FaceId[]
@@ -77,13 +128,38 @@ interface UiData {
   /** Faces previewed in the viewport, oldest source first; read with `previewFacesOf`. */
   preview: readonly FacePreview[]
   plot: Plot | null
-  colormap: ColormapName
+  /** How von Mises is drawn: averaged nodal values (every reported number) or element values. */
+  stress: StressMode
+  colormap: UserColormap
   banded: boolean
   deformation: Deformation
-  trueScale: boolean
+  /** How far the deformed shape is drawn: the automatic factor, or a set one (1 = true scale). */
+  deformScale: DeformScale
+  /** The undeformed shape's outline is drawn over the deformed one. */
+  undeformed: boolean
+  /** Each plot's legend range; a plot not listed is automatic. */
+  ranges: Partial<Record<Plot, LegendRangeSetting>>
+  /** The safety factor as a contour, or split at the target into below and meets. */
+  fos: FosView
+  /** Everything but the excluded singular regions is dimmed. */
+  isolate: boolean
   meshView: boolean
+  /** The mesh mesh.generate made, coloured by element quality, in place of any result. */
+  meshQuality: boolean
   edges: boolean
   probes: Probe[]
+  /** Probes on a section's cut face, inside the part (lib/section-probe). */
+  sectionProbes: SectionProbe[]
+  /** The section view: the plane that cuts the part open (removed side faces away), or none. */
+  clip: PlacedClip | null
+  /** The last run beside the run before it (one scale, one camera), this run minus it, or neither. */
+  compare: CompareMode | null
+  /** The results table (results.list) is open. */
+  listOpen: boolean
+  /** The "Copy study" dialog is open. */
+  copyStudyOpen: boolean
+  /** The review notes are open in the right dock. */
+  notesOpen: boolean
   paletteOpen: boolean
   problemsOpen: boolean
   connectAgentOpen: boolean
@@ -98,14 +174,23 @@ interface UiData {
   viewRequest: { view: StandardView | "fit"; seq: number }
   /** Where the camera eases next, and the faces there: "Show weakest spot" or an agent's view.focus. */
   focusRequest: { at: Vec3; seq: number } | null
+  /** Normal To, Zoom to Selection or Previous View, newest last (CameraRig carries it out). */
+  viewAsk: { readonly ask: ViewAsk; readonly seq: number } | null
   /** When the user last moved the camera (ms since epoch); 0 if never. Agents leave it alone a while. */
   cameraTouchedAt: number
   /** Bumped to point at the setup guide (the Run button's problems, when the guide is showing). */
   guideFlash: number
+  /** The rejected or dropped proposal the person has read and closed (its id). */
+  dismissedProposal: string | null
+  /** The proposal whose Reject is asking for the optional reason (its id). */
+  rejecting: string | null
+  /** The free motions of a hovered or focused under-held problem, drawn on the part; null for none. */
+  motions: readonly FreeMotion[] | null
 }
 
 interface UiActions {
   setTheme: (theme: "dark" | "light") => void
+  setNavPreset: (preset: NavPresetId) => void
   setOpen: (overlay: Overlay, open: boolean) => void
   toggle: (flag: DisplayFlag) => void
   /** Deformed on or off; off also stops an animation. */
@@ -113,11 +198,19 @@ interface UiActions {
   /** Animate loops the deformed shape; stopping it leaves the shape deformed. */
   toggleAnimate: () => void
   toggleColormap: () => void
+  setDeformScale: (scale: DeformScale) => void
+  /** The shown plot's legend range. */
+  setRange: (range: LegendRangeSetting) => void
+  /** Show the safety factor as a contour or as below / meets the target. */
+  setFos: (fos: FosView) => void
   /** Show a result plot; an open editor closes, since a plot replaces the setup view. */
   showPlot: (plot: Plot) => void
   hidePlot: () => void
+  /** Draw von Mises averaged or as element (unaveraged) values; shows the stress plot. */
+  setStress: (stress: StressMode) => void
   /** Draw element edges, on a plot (stress unless one is showing). */
   showMesh: (on: boolean) => void
+  showMeshQuality: (on: boolean) => void
   /** A run finished: show its stress plot, drop probes of the old result, mark its rows new. */
   showNewResult: () => void
   /** Start from the stress plot with nothing open: the agent demo's clean slate. */
@@ -128,8 +221,27 @@ interface UiActions {
   toggleProbing: () => void
   stopProbing: () => void
   addProbe: (p: Probe) => void
+  addSectionProbe: (p: SectionProbe) => void
   clearProbes: () => void
+  /** Cut the part open with a plane, or close the section (null). */
+  setClip: (clip: PlacedClip | null) => void
+  setCompare: (compare: CompareMode | null) => void
+  /** A section through a point ("the weakest spot"), its cut face toward the camera. */
+  sectionThrough: (at: Vec3, label: string) => void
   setPick: (pick: Token[]) => void
+  /**
+   * The open item panel's draft (what its OK would send), drawn on the part; null clears it.
+   * Kept on the editing mode, so leaving the editor, any way, drops it.
+   */
+  setDraft: (draft: Draft | null) => void
+  /** The open load panel's direction from the part (null: an axis or vector). Editing only. */
+  setReference: (reference: Reference | null) => void
+  /** A click on `face` at `at` (model mm) while a reference is being picked chooses it. */
+  pickReference: (face: FaceId, at: Vec3) => void
+  /** The open fixture or load panel's patch (null: the whole faces). Editing only. */
+  setPatch: (patch: PatchEdit | null) => void
+  /** A click on `face` at `at` (model mm) while a patch's centre is being picked: its face and centre. */
+  pickPatchCentre: (face: FaceId, at: Vec3) => void
   setSelection: (faces: readonly FaceId[]) => void
   toggleFace: (f: FaceId, additive: boolean) => void
   setHoverFace: (f: FaceId | null) => void
@@ -140,6 +252,8 @@ interface UiActions {
   askPartPath: (fileName: string | null) => void
   requestView: (view: StandardView | "fit") => void
   focusAt: (at: Vec3) => void
+  /** Normal To, Zoom to Selection or Previous View. */
+  askView: (ask: ViewAsk) => void
   /** The verdict's "Show weakest spot": the factor of safety plot, eased to the governing point. */
   showWeakestSpot: (weakest: GoverningPoint) => void
   /** The user started moving the camera (orbit, pan, zoom). */
@@ -147,6 +261,11 @@ interface UiActions {
   /** Draw the results as view.set asks; fields left out stay. Animating turns Deformed on. */
   applyView: (view: ViewSettings) => void
   flashGuide: () => void
+  dismissProposal: (id: string) => void
+  /** Show the reason field for rejecting proposal `id`; null closes it. */
+  askRejectReason: (id: string | null) => void
+  /** Show how an under-held part would move (a problem row hovered or focused); null stops. */
+  showMotions: (motions: readonly FreeMotion[] | null) => void
 }
 
 export type UiState = UiData & UiActions
@@ -163,6 +282,9 @@ export const useUi = create<UiState>()(
   persist(
     (set, get) => ({
       theme: "dark",
+      navPreset: DEFAULT_NAV_PRESET,
+      zoomAboutCentre: false,
+      viewsOpen: false,
       mode: IDLE_MODE,
       selection: [],
       pick: [],
@@ -170,13 +292,25 @@ export const useUi = create<UiState>()(
       preview: [],
       // Results open on the stress plot; the tree's Hide sets null.
       plot: "vonMises",
+      stress: "averaged",
       colormap: "rainbow",
       banded: false,
       deformation: "deformed",
-      trueScale: false,
+      deformScale: "auto",
+      undeformed: false,
+      ranges: {},
+      fos: "contour",
+      isolate: false,
       meshView: false,
+      meshQuality: false,
       edges: true,
       probes: [],
+      sectionProbes: [],
+      clip: null,
+      compare: null,
+      listOpen: false,
+      copyStudyOpen: false,
+      notesOpen: false,
       paletteOpen: false,
       problemsOpen: false,
       connectAgentOpen: false,
@@ -187,42 +321,110 @@ export const useUi = create<UiState>()(
       unseenDone: [],
       viewRequest: { view: "iso", seq: 0 },
       focusRequest: null,
+      viewAsk: null,
       cameraTouchedAt: 0,
       guideFlash: 0,
+      dismissedProposal: null,
+      rejecting: null,
+      motions: null,
 
       setTheme: (theme) => set({ theme }),
-      setOpen: (overlay, open) => set({ [OVERLAY[overlay]]: open }),
+      setNavPreset: (navPreset) => set({ navPreset }),
+      // A closing popover or dialog takes its rows with it, so a motion they showed stops too.
+      setOpen: (overlay, open) =>
+        set({ [OVERLAY[overlay]]: open, ...(open ? {} : { motions: null }) }),
       toggle: (flag) => set({ [flag]: !get()[flag] }),
       toggleDeformed: () =>
         set({ deformation: get().deformation === "undeformed" ? "deformed" : "undeformed" }),
       toggleAnimate: () =>
         set({ deformation: get().deformation === "animating" ? "deformed" : "animating" }),
       toggleColormap: () => set({ colormap: get().colormap === "turbo" ? "rainbow" : "turbo" }),
+      setDeformScale: (deformScale) => set({ deformScale, deformation: deformedNow(get()) }),
+      setRange: (range) => {
+        const plot = get().plot
+        if (plot !== null) set({ ranges: { ...get().ranges, [plot]: range } })
+      },
+      setFos: (fos) => set({ fos, plot: "safetyFactor", mode: leaveEditor(get().mode) }),
       showPlot: (plot) => set({ plot, mode: leaveEditor(get().mode) }),
       hidePlot: () => set({ plot: null }),
-      showMesh: (on) => set({ meshView: on, plot: get().plot ?? "vonMises" }),
+      setStress: (stress) => set({ stress, plot: "vonMises", mode: leaveEditor(get().mode) }),
+      showMesh: (on) =>
+        set({
+          meshView: on,
+          plot: get().plot ?? "vonMises",
+          ...(on ? {} : { meshQuality: false }),
+        }),
+      showMeshQuality: (on) =>
+        set(on ? { meshQuality: true, meshView: true } : { meshQuality: false }),
       showNewResult: () =>
         set({
           plot: get().plot ?? "vonMises",
           probes: [],
+          sectionProbes: [],
           mode: leaveEditor(get().mode),
           unseenDone: ["mesh", "results"],
         }),
-      resetResultView: () => set({ plot: "vonMises", probes: [], mode: leaveEditor(get().mode) }),
-      openEditor: (editor, pick) =>
+      resetResultView: () =>
+        set({ plot: "vonMises", probes: [], sectionProbes: [], mode: leaveEditor(get().mode) }),
+      openEditor: (editor, pick) => {
+        const patch = editorPatch(editor, useSession.getState().snapshot)
         set({
-          mode: { kind: "editing", editor },
+          mode: patch === null ? { kind: "editing", editor } : { kind: "editing", editor, patch },
           pick: pick ?? editorPick(editor, useSession.getState().snapshot),
           selection: [],
-        }),
+          motions: null,
+        })
+      },
       closeEditor: () =>
         set({ mode: leaveEditor(get().mode), pick: [], selection: [], preview: [] }),
       toggleProbing: () =>
         set({ mode: get().mode.kind === "probing" ? IDLE_MODE : { kind: "probing" } }),
       stopProbing: () => set({ mode: get().mode.kind === "probing" ? IDLE_MODE : get().mode }),
       addProbe: (p) => set({ probes: [...get().probes, p] }),
-      clearProbes: () => set({ probes: [] }),
+      addSectionProbe: (p) => set({ sectionProbes: [...get().sectionProbes, p] }),
+      clearProbes: () => set({ probes: [], sectionProbes: [] }),
+      setClip: (clip) => set({ clip }),
+      setCompare: (compare) => set({ compare }),
+      sectionThrough: (at, label) => {
+        set({ clip: { normal: facingAxis(viewLook()), through: at, label } })
+        get().focusAt(at)
+      },
       setPick: (pick) => set({ pick }),
+      setDraft: (draft) => {
+        const mode = get().mode
+        if (mode.kind !== "editing") return
+        if (draftKey(mode.draft ?? null) === draftKey(draft)) return
+        const { draft: _old, ...editing } = mode
+        set({ mode: draft === null ? editing : { ...editing, draft } })
+      },
+      setReference: (reference) => {
+        const mode = get().mode
+        if (mode.kind !== "editing") return
+        const { reference: _old, ...editing } = mode
+        set({ mode: reference === null ? editing : { ...editing, reference } })
+      },
+      pickReference: (face, at) => {
+        const mode = get().mode
+        const snap = useSession.getState().snapshot
+        if (mode.kind !== "editing" || mode.reference?.picking !== true || snap === null) return
+        const tokens = referenceTokens(mode.reference.by, face, at, snap)
+        set({ mode: { ...mode, reference: { ...mode.reference, tokens, picking: false } } })
+      },
+      setPatch: (patch) => {
+        const mode = get().mode
+        if (mode.kind !== "editing") return
+        const { patch: _old, ...editing } = mode
+        set({ mode: patch === null ? editing : { ...editing, patch } })
+      },
+      pickPatchCentre: (face, at) => {
+        const mode = get().mode
+        const snap = useSession.getState().snapshot
+        if (mode.kind !== "editing" || mode.patch?.picking !== true || snap === null) return
+        set({
+          mode: { ...mode, patch: { ...mode.patch, center: at, picking: false } },
+          pick: facesToTokens([face], snap),
+        })
+      },
       setSelection: (faces) => set({ selection: [...faces] }),
       toggleFace: (f, additive) => {
         const sel = get().selection
@@ -246,7 +448,12 @@ export const useUi = create<UiState>()(
       askPartPath: (fileName) => set({ openPart: fileName === null ? null : { path: fileName } }),
       requestView: (view) => set({ viewRequest: { view, seq: get().viewRequest.seq + 1 } }),
       flashGuide: () => set({ guideFlash: get().guideFlash + 1 }),
+      dismissProposal: (id) => set({ dismissedProposal: id }),
+      showMotions: (motions) =>
+        set({ motions: motions === null || motions.length === 0 ? null : motions }),
+      askRejectReason: (id) => set({ rejecting: id }),
       focusAt: (at) => set({ focusRequest: { at, seq: (get().focusRequest?.seq ?? 0) + 1 } }),
+      askView: (ask) => set({ viewAsk: { ask, seq: (get().viewAsk?.seq ?? 0) + 1 } }),
       showWeakestSpot: (weakest) => {
         get().showPlot("safetyFactor")
         get().focusAt(weakest.at)
@@ -255,13 +462,24 @@ export const useUi = create<UiState>()(
       applyView: (v) => {
         if (v.plot === null) get().hidePlot()
         else if (v.plot !== undefined) get().showPlot(v.plot)
+        if (v.fos !== undefined) get().setFos(v.fos)
+        if (v.range !== undefined) get().setRange(v.range)
         if (v.meshView !== undefined) get().showMesh(v.meshView)
+        if (v.meshQuality !== undefined) get().showMeshQuality(v.meshQuality)
         if (v.probes !== undefined) get().clearProbes()
         if (v.verdictDetails !== undefined) get().setOpen("verdict", v.verdictDetails)
         set({
           ...(v.banded === undefined ? {} : { banded: v.banded }),
           ...(v.edges === undefined ? {} : { edges: v.edges }),
           ...(v.colormap === undefined ? {} : { colormap: v.colormap }),
+          ...(v.clip === undefined ? {} : { clip: v.clip }),
+          ...(v.compare === undefined ? {} : { compare: v.compare }),
+          ...(v.stress === undefined ? {} : { stress: v.stress }),
+          ...(typeof v.deformed === "boolean" || v.deformed === undefined
+            ? {}
+            : { deformScale: v.deformed }),
+          ...(v.undeformed === undefined ? {} : { undeformed: v.undeformed }),
+          ...(v.isolate === undefined ? {} : { isolate: v.isolate !== null }),
           deformation: deformationAfter(get().deformation, v),
         })
       },
@@ -269,8 +487,20 @@ export const useUi = create<UiState>()(
     {
       name: "loadpath.ui",
       version: 3,
+      // Stored state is read from outside the program: an unknown preset falls back to the default.
+      merge: (stored, current) => {
+        const p = (stored ?? {}) as Partial<UiData>
+        return {
+          ...current,
+          ...p,
+          navPreset: navPresetOf(p.navPreset),
+          zoomAboutCentre: p.zoomAboutCentre === true,
+        }
+      },
       partialize: (s) => ({
         theme: s.theme,
+        navPreset: s.navPreset,
+        zoomAboutCentre: s.zoomAboutCentre,
         colormap: s.colormap,
         banded: s.banded,
         treeCollapsed: s.treeCollapsed,

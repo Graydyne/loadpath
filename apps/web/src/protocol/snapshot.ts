@@ -12,6 +12,7 @@ export {
   type GeometrySnapshot,
   type HistorySnapshot,
   type ItemSnapshot,
+  type ProposalSnapshot,
   type ResultsSnapshot,
   type RunSnapshot,
   type StudySnapshot,

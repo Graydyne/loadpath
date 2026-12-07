@@ -1,3 +1,5 @@
+import { POOR_ELEMENT_QUALITY, formatRefinement } from "@loadpath/contracts"
+
 /**
  * How each result field is named on screen, in SolidWorks Simulation's words. One table shared by
  * the interactive viewport (legend, study tree) and the headless renderer, so the two never drift.
@@ -10,8 +12,11 @@ export interface FieldPresentation {
   readonly unit: string | null
   /** Short unit for callouts and probes ("274.1 MPa"), or null for a dimensionless field. */
   readonly shortUnit: string | null
-  /** Plot name as the study tree shows it, e.g. "Stress1 (-vonMises-)". */
-  readonly plot: string
+  /**
+   * The plot's name and what it shows, in words: the study tree's row and hover text, and
+   * `plotName` ("Stress1 (von Mises)") everywhere else.
+   */
+  readonly plot: { readonly name: string; readonly note: string }
   /**
    * True when values in excluded singular regions are not real (stress and what derives from
    * it). Renders of these fields must say which vertices are trusted.
@@ -26,6 +31,18 @@ export interface FieldPresentation {
   readonly inverted: boolean
   /** True when the legend marks the yield strength (fields in stress units). */
   readonly yieldMarker: boolean
+  /** A line under the legend that says what the values are, when the heading cannot. */
+  readonly note: string | null
+  /**
+   * The colour scale: the person's map for a magnitude, "diverging" (blue compression, red
+   * tension, zero in the middle) for a signed stress, "twoTone" split at the target.
+   */
+  readonly scheme: "sequential" | "diverging" | "twoTone"
+  /**
+   * What a "limit" legend range ends at: the yield strength, ± yield for a signed stress, the
+   * target safety factor (1, yield, when unset); null when the field has no such limit.
+   */
+  readonly limit: "yield" | "yieldBothWays" | "target" | null
 }
 
 export const RESULT_FIELD_PRESENTATION = {
@@ -33,31 +50,126 @@ export const RESULT_FIELD_PRESENTATION = {
     quantity: "von Mises",
     unit: "MPa",
     shortUnit: "MPa",
-    plot: "Stress1 (-vonMises-)",
+    plot: { name: "Stress1", note: "von Mises" },
     singular: true,
     callouts: ["max"],
     inverted: false,
     yieldMarker: true,
+    note: null,
+    scheme: "sequential",
+    limit: "yield",
+  },
+  // Each element's own stress at the node, the largest there: no averaging across elements.
+  vonMisesElement: {
+    quantity: "von Mises",
+    unit: "MPa",
+    shortUnit: "MPa",
+    plot: { name: "Stress1", note: "von Mises" },
+    singular: true,
+    callouts: ["max"],
+    inverted: false,
+    yieldMarker: true,
+    note: "Element values, not averaged",
+    scheme: "sequential",
+    limit: "yield",
   },
   displacement: {
     quantity: "URES",
     unit: "mm",
     shortUnit: "mm",
-    plot: "Displacement1 (-Res disp-)",
+    plot: { name: "Displacement1", note: "Res disp" },
     singular: false,
     callouts: ["max"],
     inverted: false,
     yieldMarker: false,
+    note: null,
+    scheme: "sequential",
+    limit: null,
   },
   safetyFactor: {
     quantity: "Factor of Safety",
     unit: null,
     shortUnit: null,
-    plot: "Factor of Safety1 (-Max von Mises Stress-)",
+    plot: { name: "Factor of Safety1", note: "Max von Mises Stress" },
     singular: true,
     callouts: ["min"],
     inverted: true,
     yieldMarker: false,
+    note: null,
+    scheme: "sequential",
+    limit: "target",
+  },
+  // The Zienkiewicz–Zhu estimate as a ratio to the part's mean, never a percentage of a stress.
+  // Plot name as SolidWorks Simulation's help and reseller guides name the component.
+  error: {
+    quantity: "Energy norm error",
+    unit: null,
+    shortUnit: null,
+    plot: { name: "Stress1", note: "ERR: Energy norm error" },
+    singular: true,
+    callouts: ["max"],
+    inverted: false,
+    yieldMarker: false,
+    note: "Relative to the part's mean stress",
+    scheme: "sequential",
+    limit: null,
+  },
+  // The principal stresses, signed: the sign says tension or compression, which von Mises cannot.
+  principalMax: {
+    quantity: "Principal stress P1",
+    unit: "MPa",
+    shortUnit: "MPa",
+    plot: { name: "Stress2", note: "1st principal" },
+    singular: true,
+    callouts: [],
+    inverted: false,
+    yieldMarker: false,
+    note: "Red tension, blue compression",
+    scheme: "diverging",
+    limit: "yieldBothWays",
+  },
+  principalMin: {
+    quantity: "Principal stress P3",
+    unit: "MPa",
+    shortUnit: "MPa",
+    plot: { name: "Stress3", note: "3rd principal" },
+    singular: true,
+    callouts: [],
+    inverted: false,
+    yieldMarker: false,
+    note: "Red tension, blue compression",
+    scheme: "diverging",
+    limit: "yieldBothWays",
+  },
+  // The safety factor in two colours split at the target: SolidWorks' "areas below factor of
+  // safety". The minimum keeps its callout; the legend says how much of the part is below.
+  belowTarget: {
+    quantity: "Factor of Safety",
+    unit: null,
+    shortUnit: null,
+    plot: { name: "Factor of Safety1", note: "Areas below target" },
+    singular: true,
+    callouts: ["min"],
+    inverted: true,
+    yieldMarker: false,
+    note: null,
+    scheme: "twoTone",
+    limit: null,
+  },
+  // Element quality before any solve: Gmsh's scaled inverse condition number, worst element at
+  // each vertex. Low is the danger, as for a factor of safety.
+  meshQuality: {
+    quantity: "Element quality",
+    unit: null,
+    shortUnit: null,
+    plot: { name: "Mesh quality", note: "Element SICN" },
+    singular: false,
+    callouts: ["min"],
+    inverted: true,
+    yieldMarker: false,
+    note: `Poor below ${POOR_ELEMENT_QUALITY}; 1 is ideal`,
+    scheme: "sequential",
+    limit: null,
   },
 } as const satisfies Record<string, FieldPresentation>
 
@@ -74,9 +186,15 @@ export const legendTitle = (field: ResultFieldKey): string => {
   return p.unit === null ? p.quantity : `${p.quantity} (${p.unit})`
 }
 
-/** "Bracket static · Stress1 (-vonMises-)". */
+/** "Stress1 (von Mises)". */
+export const plotName = (field: ResultFieldKey): string => {
+  const { name, note } = RESULT_FIELD_PRESENTATION[field].plot
+  return `${name} (${note})`
+}
+
+/** "Bracket static · Stress1 (von Mises)". */
 export const plotTitle = (study: string, field: ResultFieldKey): string =>
-  `${study} · ${RESULT_FIELD_PRESENTATION[field].plot}`
+  `${study} · ${plotName(field)}`
 
 /**
  * A fragment is hatched (singular, not a real value) when no more than this share of its weight
@@ -105,6 +223,22 @@ export const HATCH_INK = 0.35
  */
 export const SINGULAR_SPOT = "Sharp corner"
 export const SINGULAR_LINE = `${SINGULAR_SPOT}, excluded`
+
+/** A singular spot's stress on the two meshes of the convergence check, MPa. */
+export interface SingularStress {
+  readonly first: number
+  readonly refined: number
+}
+
+/**
+ * The evidence for a singular spot, the same on the part, in the verdict and in a PNG:
+ * "118 → 152 MPa when refined". Numbers as the verdict prints them.
+ */
+export const singularEvidence = (s: SingularStress | null): string =>
+  s === null ? SINGULAR_LINE : `${SINGULAR_LINE}: ${formatRefinement(s)}`
+
+/** An isolate view mixes every trusted fragment this far toward the part grey. */
+export const ISOLATE_DIM = 0.8
 
 /** The shared hatch rule, for the headless rasteriser and the tests of the browser shader. */
 export const isHatched = (trustWeight: number): boolean => trustWeight <= HATCH_AT

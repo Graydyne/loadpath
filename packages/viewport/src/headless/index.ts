@@ -5,7 +5,11 @@ export {
   type RenderedImage,
   RenderInputError,
   type RenderOptions,
+  type RenderSection,
   type RenderSurface,
   renderImage,
   renderPng,
 } from "./render"
+export { type Projection, project, viewBasisUp } from "./camera"
+export { drawGrid, gridViewOfProjection } from "./grid"
+export { renderPanes } from "./panes"

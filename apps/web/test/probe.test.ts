@@ -125,9 +125,15 @@ describe("callout wording", () => {
   // model (SINGULAR_SPOT), on the part, in the probe and in the legend.
   // Dry run 4: on the safety-factor plot it said "excluded from max", where it is the minimum.
   // The words are the same on every plot.
-  it("calls a singular spot a sharp corner, excluded, with no number, on every plot", () => {
-    const spot = singularCallouts([{ at: [0, 0, 0], growthPct: 32 }], mesh)[0]
-    expect(spot && calloutLine(spot)).toBe("Sharp corner, excluded")
+  it("calls a singular spot a sharp corner, excluded, with its two meshes' stress", () => {
+    const spot = singularCallouts(
+      [{ at: [0, 0, 0], stress: { first: 118, refined: 152 } }],
+      mesh,
+    )[0]
+    expect(spot && calloutLine(spot)).toBe("Sharp corner, excluded: 118 → 152 MPa when refined")
+    // A run saved before both stresses were kept says only why there is no number.
+    const old = singularCallouts([{ at: [0, 0, 0], stress: null }], mesh)[0]
+    expect(old && calloutLine(old)).toBe("Sharp corner, excluded")
     for (const unit of ["MPa", "mm", ""]) {
       const inside = plotCallouts(field(unit, [900, 200, 100], [0, 1, 1]), [probe], mesh)
       expect(inside.map(calloutLine), unit).toContain("Probe 1: sharp corner, excluded")

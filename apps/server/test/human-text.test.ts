@@ -53,16 +53,19 @@ describe("human-facing summary text", () => {
 
   it("keeps the convergence warning and generic singularity advice in plain words", () => {
     const check = convergenceCheck({
-      growthPct: 12,
-      unconverged: ["the inside corner (+9%)"],
+      peak: { at: [30, 5, 5], region: "the inside corner", localSize: 2, growthPct: 12 },
+      unconverged: [{ at: [30, 5, 5], region: "the inside corner", localSize: 2, growthPct: 9 }],
       hotSpots: 2,
+      largestError: { region: "the inside corner", value: 0.3 },
+      averaging: { averaged: 100, element: 130 },
     })
     expect(check.status).toBe("warn")
     expect(check.message).not.toMatch(AGENT_TEXT)
-    expect(check.fix).toEqual({ cmd: "mesh.set", size: "fine" })
+    expect(check.fix).toMatchObject({ cmd: "mesh.refine", size: "1 mm" })
     const unknownCause = {
       kind: "singularity",
       growthPct: 40,
+      stress: { first: 100, refined: 140 },
       cause: null,
       spot: { at: [10, 20, 30] },
     } as unknown as Parameters<typeof adviceFor>[0]

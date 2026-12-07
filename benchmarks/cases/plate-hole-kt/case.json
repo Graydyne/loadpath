@@ -59,6 +59,7 @@
       "reference": { "formula": "plateHoleMaxStress", "args": { "sigma": 10, "d": 20, "W": 100 } }
     }
   ],
+  "errorProbe": { "quantity": "Error estimate at the hole edge, mid-plane", "at": [0, 10, 0] },
   "crossCheck": {
     "material": { "E": 210000, "nu": 0.3, "density": 7.85e-9 },
     "boundaries": [

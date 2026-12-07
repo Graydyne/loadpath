@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   formatCount,
+  formatDataNumber,
   formatFactor,
   formatGrowth,
   formatNumber,
@@ -37,6 +38,24 @@ describe("formatNumber", () => {
   ]
   it.each(cases)("%s: %d → %s", (_why, v, sig, out) => {
     expect(formatNumber(v, sig)).toBe(out)
+  })
+})
+
+// CSV from results.list is read by programs: a grouping comma would split a cell in two, and a
+// true minus sign does not parse as a number.
+describe("formatDataNumber", () => {
+  it.each([
+    [366.6667, "366.667"],
+    [-51.03, "-51.03"],
+    [1_250_000, "1250000"],
+    [1_234_567.89, "1234570"],
+    [0.0000312, "0.0000312"],
+    [0.048, "0.048"],
+    [-0.0000004, "-0.0000004"],
+    [0, "0"],
+    [Number.NaN, ""],
+  ] as const)("%d → %s", (v, out) => {
+    expect(formatDataNumber(v)).toBe(out)
   })
 })
 

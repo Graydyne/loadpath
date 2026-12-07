@@ -1,5 +1,14 @@
-import { commandById, type CommandId, type CommandSpec, type Ctx } from "../../lib/commands"
+import {
+  canRun,
+  chordOf,
+  commandById,
+  shortcutOf,
+  type CommandId,
+  type CommandSpec,
+  type Ctx,
+} from "../../lib/commands"
 import { useCommandContext } from "../shell/command-context"
+import { useUi } from "../../state/ui-store"
 import { ActionMenu } from "@/components/common/menus"
 import { Icon } from "@/components/icon"
 import { Tip } from "@/components/common/Tip"
@@ -15,8 +24,15 @@ const PRIMARY: readonly CommandId[] = [
   "results.deformed",
   "results.animate",
   "results.probe",
+  "results.section",
+  "results.list",
   "results.turbo",
   "results.banded",
+]
+const NAVIGATION: readonly CommandId[] = [
+  "view.nav.middleRotate",
+  "view.nav.middlePan",
+  "view.nav.rightRotate",
 ]
 const VIEWS: readonly CommandId[] = [
   "view.front",
@@ -27,12 +43,16 @@ const VIEWS: readonly CommandId[] = [
   "view.bottom",
   "view.iso",
 ]
+/** Turning to what is selected and back, after the standard views. */
+const LOOKS: readonly CommandId[] = ["view.normal", "view.zoomSelection", "view.previous"]
+/** Which model axis is up: a study setting, one of two. */
+const UP: readonly CommandId[] = ["view.up.z", "view.up.y"]
 
 function Btn({ cmd, ctx }: { cmd: CommandSpec; ctx: Ctx }) {
   const reason = cmd.disabledReason?.(ctx) ?? null
   const on = cmd.active?.(ctx) ?? false
   return (
-    <Tip label={cmd.label} detail={reason ?? undefined} side="top" shortcut={cmd.shortcut}>
+    <Tip label={cmd.label} detail={reason ?? undefined} side="top" shortcut={chordOf(cmd)}>
       {cmd.active && reason === null ? (
         <Toggle
           aria-label={cmd.label}
@@ -71,6 +91,8 @@ const FULL_WIDTH =
 
 export function ViewToolbar() {
   const ctx = useCommandContext()
+  const viewsOpen = useUi((s) => s.viewsOpen)
+  const setOpen = useUi((s) => s.setOpen)
   const hasResults = !!ctx.snap?.results
   const ids = hasResults ? PRIMARY : PRIMARY.slice(0, 2)
   return (
@@ -95,6 +117,8 @@ export function ViewToolbar() {
         <ActionMenu
           side="top"
           align="center"
+          open={viewsOpen}
+          onOpenChange={(open) => setOpen("views", open)}
           trigger={
             <Button
               variant="ghost"
@@ -105,15 +129,59 @@ export function ViewToolbar() {
               Views <Icon name="chevron-up" size="md" data-icon="inline-end" />
             </Button>
           }
-          items={VIEWS.map((id) => {
-            const c = commandById(id)
-            return {
-              label: c.label.replace(" view", ""),
-              icon: c.icon,
-              ...(c.shortcut ? { shortcut: c.shortcut } : {}),
-              onSelect: () => c.run(ctx),
-            }
-          })}
+          items={[
+            ...VIEWS.map((id) => {
+              const c = commandById(id)
+              return {
+                label: c.label.replace(" view", ""),
+                icon: c.icon,
+                ...shortcutOf(c),
+                onSelect: () => c.run(ctx),
+              }
+            }),
+            ...LOOKS.map((id, i) => {
+              const c = commandById(id)
+              return {
+                label: c.label,
+                icon: c.icon,
+                ...shortcutOf(c),
+                separatorBefore: i === 0,
+                disabled: !canRun(c, ctx),
+                onSelect: () => c.run(ctx),
+              }
+            }),
+            ...UP.map((id, i) => {
+              const c = commandById(id)
+              return {
+                label: c.label,
+                icon: c.icon,
+                radio: true,
+                checked: c.active?.(ctx) ?? false,
+                separatorBefore: i === 0,
+                disabled: !canRun(c, ctx),
+                onSelect: () => c.run(ctx),
+              }
+            }),
+            // The mouse navigation, one of a set: the menu Space opens is where it is chosen.
+            ...NAVIGATION.map((id, i) => {
+              const c = commandById(id)
+              return {
+                label: c.label,
+                icon: c.icon,
+                radio: true,
+                checked: c.active?.(ctx) ?? false,
+                separatorBefore: i === 0,
+                onSelect: () => c.run(ctx),
+              }
+            }),
+            {
+              label: commandById("view.zoomCentre").label,
+              icon: commandById("view.zoomCentre").icon,
+              checked: commandById("view.zoomCentre").active?.(ctx) ?? false,
+              separatorBefore: true,
+              onSelect: () => commandById("view.zoomCentre").run(ctx),
+            },
+          ]}
         />
         <Separator orientation="vertical" className="mx-1 h-5 self-center" />
         {ids.slice(1).map((id, i) => {

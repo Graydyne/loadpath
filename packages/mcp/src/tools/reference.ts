@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { commandCatalog, isMutatingCommandName, unknownCommandError } from "@loadpath/contracts"
+import {
+  type CommandName,
+  commandCatalog,
+  isMutatingCommandName,
+  unknownCommandError,
+} from "@loadpath/contracts"
 import { compactSchema, hoistRepeats, objectSchema } from "../schemas.ts"
 import { type ToolDef, annotations, failure, text } from "../tool.ts"
 
@@ -11,14 +16,18 @@ export const SKILL_URI = `loadpath://skills/${SKILL_NAME}/SKILL.md`
 export const skillText = (): string =>
   readFileSync(join(import.meta.dirname, "..", "skill", `${SKILL_NAME}.md`), "utf8")
 
-const describeAll = (): string =>
-  [
-    "Commands (study_apply takes the setup ones; the others have their own tools):",
-    ...commandCatalog.map(
-      (c) => `  ${c.name}${isMutatingCommandName(c.name) ? " [setup]" : ""}: ${c.summary}`,
-    ),
+/** Every command in a line; in a headless session, the ones that act on the app are marked. */
+const describeAll = (appCommands: readonly CommandName[]): string => {
+  const mark = (name: CommandName) =>
+    isMutatingCommandName(name) ? " [setup]" : appCommands.includes(name) ? " [app]" : ""
+  return [
+    appCommands.length === 0
+      ? "Commands (study_apply takes the setup ones; the others have their own tools):"
+      : "Commands (study_apply takes the setup ones; the others have their own tools, except [app] ones: they act on the Loadpath app, and no app shows this headless session):",
+    ...commandCatalog.map((c) => `  ${c.name}${mark(c.name)}: ${c.summary}`),
     'commands_describe {"name": "<command>"} gives one command\'s fields, JSON Schema and examples.',
   ].join("\n")
+}
 
 const commandsDescribe: ToolDef = {
   name: "commands_describe",
@@ -33,9 +42,9 @@ const commandsDescribe: ToolDef = {
     },
   }),
   annotations: annotations("Describe commands", "read"),
-  run: async (args) => {
+  run: async (args, ctx) => {
     const name = args["name"]
-    if (name === undefined) return text(describeAll())
+    if (name === undefined) return text(describeAll(ctx.appCommands))
     const spec = commandCatalog.find((c) => c.name === name)
     if (spec === undefined) {
       return failure(unknownCommandError(typeof name === "string" ? name : JSON.stringify(name)))

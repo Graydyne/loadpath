@@ -79,7 +79,11 @@ const corner = (() => {
 })()
 const singular: RenderOptions = {
   ...still,
-  plot: stress({ trusted: corner.trusted, singularities: [[8, 20, 8]], yieldStrength: 276 }),
+  plot: stress({
+    trusted: corner.trusted,
+    singularities: [{ at: [8, 20, 8], stress: { first: 118, refined: 152 } }],
+    yieldStrength: 276,
+  }),
 }
 
 /** Count pixels in a rectangle that satisfy a predicate on [r, g, b]. */
@@ -101,6 +105,7 @@ const saturated = (r: number, g: number, b: number) => Math.max(r, g, b) - Math.
 const accentBlue = (r: number, g: number, b: number) =>
   b > 200 && b - r > 90 && b - g > 40 && g > 100
 const magenta = (r: number, g: number, b: number) => r > 170 && b > 190 && g < 130
+const red = (r: number, g: number, b: number) => r > 200 && g < 140 && b < 140
 
 const renderWithBadScalars = () =>
   renderPng({
@@ -159,6 +164,23 @@ describe("renderPng", () => {
     const none = count(decode(renderPng({ ...setup, glyphs: [] })), magenta)
     expect(withLoad).toBeGreaterThan(80)
     expect(none).toBe(0)
+  })
+
+  it("draws how an under-held part would move in the fail red, and says it", () => {
+    const free = renderImage({
+      ...setup,
+      glyphs: [],
+      motions: [
+        { kind: "slide", axis: "X", vector: [1, 0, 0] },
+        { kind: "turn", axis: "Z", vector: [0, 0, 1], through: [0, 0, 0] },
+      ],
+    })
+    const held = renderImage({ ...setup, glyphs: [] })
+    // The triad's X axis is red in both.
+    expect(count(decode(free.png), red) - count(decode(held.png), red)).toBeGreaterThan(400)
+    expect(free.annotations.notes).toEqual(["Free to slide along X and turn about Z."])
+    expect(free.annotations.key).toContain("Free to slide along X and turn about Z")
+    expect(held.annotations.notes).toEqual([])
   })
 
   it("is deterministic for the same input and changes with the view", () => {
@@ -231,11 +253,11 @@ describe("renderPng", () => {
   it("titles contours the SolidWorks way: study · plot, legend with units, deformation scale", () => {
     const { annotations } = renderImage({
       ...results,
-      plot: stress({ deformation: { scale: 250, trueScale: false } }),
+      plot: stress({ deformation: { scale: 250, auto: false } }),
     })
     // One title line; the deformation scale is a legend footer note in normal ink, as in the app.
-    expect(annotations.title).toEqual(["Bracket static · Stress1 (-vonMises-)"])
-    expect(annotations.notes).toContain("Deformation scale 250")
+    expect(annotations.title).toEqual(["Bracket static · Stress1 (von Mises)"])
+    expect(annotations.notes).toContain("Deformation ×250")
     expect(annotations.legend?.heading).toBe("von Mises (MPa)")
     const disp = renderImage({
       ...results,
@@ -251,7 +273,7 @@ describe("renderPng", () => {
       }),
     })
     expect(disp.annotations.legend?.heading).toBe("URES (mm)")
-    expect(disp.annotations.title[0]).toBe("Bracket static · Displacement1 (-Res disp-)")
+    expect(disp.annotations.title[0]).toBe("Bracket static · Displacement1 (Res disp)")
     const sf = part.vonMises.map((v) => 276 / v)
     const min = sf.indexOf(Math.min(...sf))
     const fos = renderImage({
@@ -304,7 +326,9 @@ describe("renderPng", () => {
     expect(max?.text).toBe(`Max ${back.legend?.ticks[0]} MPa`)
     expect(Math.hypot((max?.at[0] ?? 8) - 8, (max?.at[2] ?? 8) - 8)).toBeGreaterThanOrEqual(6)
     // Same words as the app's callouts and legend footer.
-    expect(annotations.callouts.map((c) => c.text)).toContain("Singular 1")
+    expect(annotations.callouts.map((c) => c.text)).toContain(
+      "Sharp corner, excluded: 118 → 152 MPa when refined",
+    )
     expect(
       annotations.notes.some((n) => /^Hatched: sharp corner, \d[\d.]* excluded$/.test(n)),
     ).toBe(true)

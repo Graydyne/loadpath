@@ -11,7 +11,7 @@ import { shortcutLabel } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 import { titleBarInset } from "@/lib/window-chrome"
 import { geometryName, studyName } from "@/lib/study-view"
-import { setAgentAccess, useDesktop } from "@/state/desktop-store"
+import { reconnectAgents, useDesktop } from "@/state/desktop-store"
 import { exec, getClient, useSession } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
 import { Logo } from "@/components/brand/Logo"
@@ -124,8 +124,21 @@ function AgentStatus() {
   const agentWorking = useSession((s) => s.agentWorking)
   const focus = useSession((s) => s.agentFocus)
   const canDemo = useSession((s) => s.capabilities.agentDemo)
-  const desktop = useDesktop((s) => s.bridge) !== null
-  const access = useDesktop((s) => s.agentAccess)
+  const agentServer = useDesktop((s) => s.agentServer)
+  const problem =
+    agentServer === null
+      ? null
+      : agentServer.state === "failed"
+        ? {
+            label: "Agents can’t connect",
+            detail: `${agentServer.error} Quit the app that uses it, then restart Loadpath.`,
+          }
+        : agentServer.problem === null
+          ? null
+          : {
+              label: "Agent connection problem",
+              detail: `${agentServer.problem} Reconnect agents writes the token again.`,
+            }
   const setOpen = useUi((s) => s.setOpen)
   const paused = snap?.agents.paused ?? false
   const recent =
@@ -137,7 +150,7 @@ function AgentStatus() {
     recent,
     paused,
     working: agentWorking,
-    offer: canDemo ? "demo" : desktop && !(access?.listening ?? false) ? "turn-on" : "connect",
+    offer: canDemo ? "demo" : problem !== null ? "unavailable" : "connect",
   })
 
   const items: MenuEntry[] = [
@@ -152,13 +165,12 @@ function AgentStatus() {
       onSelect: () => setOpen("connectAgent", true),
       separatorBefore: true,
     },
-    ...(desktop
+    ...(agentServer !== null
       ? [
           {
-            label: "Let AI agents connect",
-            icon: "link",
-            checked: access?.enabled ?? false,
-            onSelect: () => void setAgentAccess(!(access?.enabled ?? false)),
+            label: "Reconnect agents",
+            icon: "rotate-ccw",
+            onSelect: () => void reconnectAgents(),
           } satisfies MenuEntry,
         ]
       : []),
@@ -190,6 +202,20 @@ function AgentStatus() {
           </Button>
         </Tip>
       )
+    if (status.offer === "unavailable" && problem !== null)
+      return (
+        <Tip label={problem.label} detail={problem.detail}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-dim hover:text-foreground"
+            onClick={() => setOpen("connectAgent", true)}
+          >
+            <span className="size-1.5 rounded-full bg-fail" aria-hidden />
+            {problem.label}
+          </Button>
+        </Tip>
+      )
     return (
       <Button
         variant="ghost"
@@ -198,7 +224,7 @@ function AgentStatus() {
         onClick={() => setOpen("connectAgent", true)}
       >
         <Icon name="link" size="sm" data-icon="inline-start" />
-        {status.offer === "turn-on" ? "Agents off" : "Connect an agent"}
+        Connect an agent
       </Button>
     )
   }
@@ -213,6 +239,9 @@ function AgentStatus() {
         >
           <AgentMark working={status.working} className="-ml-1" />
           {status.text}
+          {problem === null ? null : (
+            <span className="size-1.5 rounded-full bg-fail" aria-label={problem.label} />
+          )}
         </Button>
       }
       items={items}
@@ -226,6 +255,7 @@ const FILE_MENU: readonly CommandId[] = [
   "geometry.sample",
   "geometry.solidcraft",
   "study.save",
+  "study.copy",
   "report.open",
   "report.export",
   "app.shortcuts",

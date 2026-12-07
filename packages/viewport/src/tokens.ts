@@ -21,10 +21,14 @@ export interface ViewportTokens {
   readonly preview: Hex
   /** Values above the legend range; excluded singular regions are hatched from it. */
   readonly above: Hex
-  /** drei lights the cube's faces, so these are set darker than they show. */
+  /** The undeformed shape's outline, drawn over a deformed result. */
+  readonly ghost: Hex
+  /** The view cube's faces (top; the sides are shaded darker), labels and outline. */
   readonly cube: Hex
   readonly cubeInk: Hex
   readonly cubeLine: Hex
+  /** The round well the view cube sits in, so the grid never runs behind it. */
+  readonly cubeWell: Hex
   readonly axisX: Hex
   readonly axisY: Hex
   readonly axisZ: Hex
@@ -49,9 +53,11 @@ export const VIEWPORT_TOKENS: Record<"dark" | "light", ViewportTokens> = {
     selected: "#4c8dff",
     preview: "#9cc4ff",
     above: "#7a808c",
-    cube: "#3b414c",
-    cubeInk: "#e4e4e7",
-    cubeLine: "#5c6370",
+    ghost: "#eceff4",
+    cube: "#eceff4",
+    cubeInk: "#262a32",
+    cubeLine: "#555e6e",
+    cubeWell: "#262b35",
     axisX: "#e5484d",
     axisY: "#30a46c",
     axisZ: "#3e8cf0",
@@ -72,9 +78,11 @@ export const VIEWPORT_TOKENS: Record<"dark" | "light", ViewportTokens> = {
     selected: "#2678da",
     preview: "#4c8dff",
     above: "#8d9099",
-    cube: "#c4c7cf",
-    cubeInk: "#0b0b0d",
-    cubeLine: "#3f3f46",
+    ghost: "#262a32",
+    cube: "#eceff4",
+    cubeInk: "#262a32",
+    cubeLine: "#4b5262",
+    cubeWell: "#ffffff",
     axisX: "#e5484d",
     axisY: "#30a46c",
     axisZ: "#3e8cf0",
@@ -98,9 +106,11 @@ const CSS_NAMES: Record<Exclude<keyof ViewportTokens, "agent">, string> = {
   selected: "--vp-selected",
   preview: "--vp-preview",
   above: "--vp-above",
+  ghost: "--vp-ghost",
   cube: "--vp-cube",
   cubeInk: "--vp-cube-ink",
   cubeLine: "--vp-cube-line",
+  cubeWell: "--vp-cube-well",
   axisX: "--vp-axis-x",
   axisY: "--vp-axis-y",
   axisZ: "--vp-axis-z",

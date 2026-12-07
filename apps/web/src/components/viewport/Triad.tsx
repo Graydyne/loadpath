@@ -1,13 +1,17 @@
 import { useFrame } from "@react-three/fiber"
-import { useRef, useState, type RefObject } from "react"
+import { useMemo, useRef, useState, type RefObject } from "react"
 import { Quaternion, Vector3 } from "three"
+import type { UpAxis } from "@loadpath/contracts"
+import { modelToWorldUp } from "../../lib/up-frame"
 
-// Model axes in world space (model Z-up, world Y-up).
 const AXES = [
-  { label: "X", world: new Vector3(1, 0, 0) },
-  { label: "Y", world: new Vector3(0, 0, -1) },
-  { label: "Z", world: new Vector3(0, 1, 0) },
+  { label: "X", model: [1, 0, 0] },
+  { label: "Y", model: [0, 1, 0] },
+  { label: "Z", model: [0, 0, 1] },
 ] as const
+
+/** The model's axes in world space: they always name the file's own X, Y and Z. */
+const worldAxes = (up: UpAxis) => AXES.map((a) => new Vector3(...modelToWorldUp(up, a.model)))
 
 const R = 26
 
@@ -15,7 +19,15 @@ const R = 26
  * Inside the Canvas: project the model axes with the camera rotation and move the SVG. Runs only
  * when the canvas renders a frame (on demand), so an idle view touches no DOM.
  */
-export function TriadDriver({ svg }: { svg: RefObject<SVGSVGElement | null> }) {
+export function TriadDriver({
+  svg,
+  up,
+}: {
+  svg: RefObject<SVGSVGElement | null>
+  /** Which model axis the view treats as up. */
+  up: UpAxis
+}) {
+  const axes = useMemo(() => worldAxes(up), [up])
   const [inv] = useState(() => new Quaternion())
   const [v] = useState(() => new Vector3())
   const nodes = useRef<{ lines: NodeListOf<SVGLineElement>; labels: NodeListOf<SVGTextElement> }>(
@@ -30,8 +42,8 @@ export function TriadDriver({ svg }: { svg: RefObject<SVGSVGElement | null> }) {
     }
     const { lines, labels } = nodes.current
     inv.copy(camera.quaternion).invert()
-    AXES.forEach((a, i) => {
-      v.copy(a.world).applyQuaternion(inv)
+    axes.forEach((world, i) => {
+      v.copy(world).applyQuaternion(inv)
       const line = lines[i]
       const label = labels[i]
       line?.setAttribute("x2", (32 + v.x * R).toFixed(1))
@@ -44,7 +56,7 @@ export function TriadDriver({ svg }: { svg: RefObject<SVGSVGElement | null> }) {
   return null
 }
 
-/** Bottom-left reference triad in model axes (Z up). */
+/** Bottom-left reference triad in the model's own axes, whichever is up. */
 export function Triad({
   svg,
   colors,

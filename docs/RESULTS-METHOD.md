@@ -27,7 +27,7 @@ because the optimizer does not give the same mesh run to run.
 The automatic size (`packages/mesher-gmsh/src/auto-mesh.ts`) works like this:
 
 - **Global size** = the part's bounding-box diagonal / 40. The presets scale that: `coarse` ×2,
-  `auto` and `medium` ×1, `fine` ×0.5. You can also set a size in mm.
+  `auto` ×1, `fine` ×0.5. You can also set a size in mm.
 - **Holes and inside fillets** (concave cylinders and spheres) with a radius smaller than the
   global size are refined on their own faces to their radius, rounded into at most one size per
   octave.
@@ -51,12 +51,14 @@ then averages, at each node, the values from every element that shares it (manua
 Loadpath reads these averaged nodal stress components from the `.frd` file
 (`packages/solver-calculix/src/readers.ts`) and computes von Mises and the principal stresses from
 the averaged components at each node (`packages/solver-calculix/src/solve.ts`). It does not average
-von Mises values themselves, and it does not use a patch-recovery scheme of its own.
+von Mises values themselves. Patch recovery is used only for the error estimate (below), never for
+a reported stress.
 
 Every reported stress peak, plot range and safety factor is taken from these averaged nodal
 values on the part's outer surface nodes (corner and midside), excluding singular regions (below).
-CalculiX's raw integration-point stresses are also read (`*EL PRINT`), but only as a per-element
-diagnostic; no reported number comes from them.
+CalculiX's raw integration-point stresses are also read (`*EL PRINT`, all 4 points of every
+element). They feed the element stress switch and the error estimate below, and the singularity
+check's per-element peak; the default plots and peaks stay averaged.
 
 What averaging does to peaks: at a stress concentration the elements around a node disagree, and
 the average sits between them. With a coarse mesh this usually lowers the peak compared with the
@@ -68,6 +70,67 @@ Malkus, Plesha and Witt, _Concepts and Applications of Finite Element Analysis_,
 calculation and error estimation; Zienkiewicz and Zhu, "The superconvergent patch recovery and a
 posteriori error estimates. Part 1: The recovery technique", _Int. J. Numer. Methods Eng._ 33
 (1992) 1331–1364, describe the patch-recovery alternative that some tools use instead.
+
+### Averaged or element stress
+
+Stress plots have a switch (`results.render {field: "vonMises", stress: "element"}`, `view.set
+{stress}`, the toggle under the app's stress legend). "Averaged" is the default described above.
+"Element" shows each element's own stress before averaging: Loadpath extrapolates the element's 4
+integration points to its corners exactly as CalculiX does (coefficients 1.927051 on the corner's
+own point and −0.309017 on the others, edge nodes the mean of their two corners), takes von Mises
+of that element's tensor at the node, and shows at each node the largest value over the elements
+meeting there (`apps/server/src/pipeline/stress-recovery.ts`). Averaging those same element
+tensors reproduces the nodal stress CalculiX writes to within 1e-4 (a test checks it on a real
+solve), so the two states differ only by averaging.
+
+Because von Mises is convex, the von Mises of an average is never above the largest von Mises of
+what was averaged, so the element value at a node is always at least the averaged one. This is
+the worst element at the node, not a per-element mean of its integration points (which some tools
+call "element stress"); the larger of the two conventions is the one to compare with a tool's
+unaveraged peak. The peak is reported as `peaks.vonMisesElement` beside the averaged peak, and
+singular regions are hatched and left out of both. The convergence check says how far the element
+peak sits above the averaged one: a gap of more than a few percent means the elements disagree
+there and the mesh is still coarse.
+
+## The error estimate
+
+The error plot (`results.render {field: "error"}`) and the `error` value in every probe show where
+the mesh is too coarse for the stress. It is the Zienkiewicz–Zhu estimate: Zienkiewicz and Zhu, "A
+simple error estimator and adaptive procedure for practical engineering analysis", _Int. J. Numer.
+Methods Eng._ 24 (1987) 337–357, doi:10.1002/nme.1620240206, with stresses recovered by
+superconvergent patches (_IJNME_ 33 (1992) 1331–1364, doi:10.1002/nme.1620330702).
+
+1. **Recovery.** For each corner node, a polynomial is fitted by least squares to the
+   integration-point stresses of the elements around it (a full quadratic, 10 terms, when the
+   patch has at least 4 elements and the fit is well conditioned, otherwise linear). On the
+   surface the patch also takes the next ring of elements, so the fit is not extrapolated from
+   one side. Each polynomial is evaluated at its own node and the adjacent edge nodes, and the
+   values are averaged: that is the recovered stress σ\*.
+2. **Error per element.** η²ₑ = ∫ (σ\* − σₕ)ᵀ C⁻¹ (σ\* − σₕ) dV over the element, with σₕ the
+   element's own stress, both interpolated with the 10-node shape functions and integrated exactly
+   with the tetrahedron's mass matrix.
+3. **Indicator per node.** The error energy density over the elements meeting at the node, divided
+   by the part's mean strain energy density, square-rooted: sqrt((Σ η²ₑ / Σ Vₑ) / (U / V)). Edge
+   nodes take the mean of their two corners.
+
+The indicator is a ratio with no unit. 0.1 means the local error in the stress is about a tenth of
+the part's mean stress level; it is **not** a percentage error of the peak, and Loadpath never
+words it as one. It compares places within one run and the same place between meshes: where it
+is largest, refine (`mesh.refine`). On the tests it estimates the true energy-norm error of a
+quadratic stress field to within 10 % and falls when the mesh is refined; on `plate-hole-kt` it falls at the hole edge from 2.5 mm to 1.25 mm, and on `plate-hole-kt-peak`
+(the same plate meshed uniformly, without the hole refinement) its whole-part peak falls from
+0.020 to 0.0091 (the benchmarks in [benchmarks/REPORT.md](../benchmarks/REPORT.md) fail if they
+do not). With a refined hole and a coarse plate, the peak sits where the two mesh sizes meet, so
+it need not fall when only the plate's size is halved. Its peak over the surface
+is `peaks.error`, found over trusted nodes only, and the convergence check names the region where
+it is largest.
+
+**Why not CalculiX's `ERR`.** CalculiX 2.24 can write an error output (`*EL FILE` `ERR`, shown as
+`STR(%)`). It is not an energy-norm estimate: for each node it compares the extrapolated stresses
+of the elements meeting there and scales their spread by a fixed factor (30 for C3D10) into a
+percentage. That makes it a heuristic of element disagreement, worded as a percentage of the
+stress, which is exactly the wording this page rules out. Loadpath writes `S, NOE` (no `ERR`) and
+computes the estimate itself from the integration-point stresses.
 
 ## How loads are applied
 
@@ -134,6 +197,13 @@ plots and listed with the reason and a fix (add a fillet, pin the fastener, spre
 every hot spot is singular, there is no trusted peak and no safety factor, and the verdict says so
 instead of showing a number.
 
+Each singularity keeps the evidence: the local peak on both meshes (`singularities[].stress`,
+`first` and `refined`, MPa). The callout on the part, the PNG, the verdict card, the summary text
+and the report all say it the same way, "118 → 152 MPa when refined", through one formatter
+(`formatRefinement`). Runs saved before this field existed read it as null and show the growth
+only. The isolate view (`view.set { isolate: "singular" }`, `results.render { isolate }`) dims
+everything but the excluded regions, so the corners the numbers leave out are easy to find.
+
 ## Quality checks
 
 Every run carries a quality block (`apps/server/src/pipeline/summary.ts`):
@@ -149,8 +219,10 @@ Every run carries a quality block (`apps/server/src/pipeline/summary.ts`):
 - **Mesh**: fails on inverted elements (the run is refused); warns above 1% poorly shaped elements.
 - **Convergence**: the trusted peak von Mises on the first mesh is compared with the trusted peak
   on the refined mesh, with singular regions excluded from both the same way. A change above 10%,
-  or any hot spot classified as not converged, warns and suggests a finer mesh. This is a local,
-  one-step check around the hot spots, not a full mesh-convergence study.
+  or any hot spot classified as not converged, warns. The suggested fix halves the mesh again in a
+  ball around the place that changed most (`mesh.refine` with `around`), not the whole part, which
+  would cost about 8× the elements. This is a local, one-step check around the hot spots, not a
+  full mesh-convergence study.
 - **Singularities**: lists every excluded region and any hot spot left unchecked.
 - **Solver**: any warning CalculiX printed is shown, and the result reads as trusted with caveats.
 
@@ -174,6 +246,93 @@ The criterion is applied as written: it does not account for brittle materials (
 printed plastics in tension), fatigue, buckling or stresses beyond yield, which a linear analysis
 cannot follow.
 
+**Below target.** `peaks.safetyFactor.belowTarget` is the share of the trusted volume whose
+safety factor is below the target, or below 1 (yield) when no target is set
+(`apps/server/src/pipeline/below-target.ts`). Each element counts whole, by the mean safety
+factor at its four corner nodes, weighted by its straight-sided volume; an element with any
+untrusted corner is left out of both the share and the whole, as the peaks leave out singular
+regions. It is null when there is no minimum safety factor. The below-target view (`fos:
+"belowTarget"`) draws the same split in two colours, red below and grey at or above, and its
+legend states the share.
+
+## Result plots
+
+Every plot is one model (`plotModel`, `packages/viewport/src/plot.ts`) that the app and the
+headless PNG renderer both draw, with its per-field rules in one table
+(`RESULT_FIELD_PRESENTATION`, `packages/viewport/src/fields.ts`).
+
+- **Deformation scale.** Automatic draws the largest displacement as 8% of the part's
+  bounding-box diagonal; true scale is ×1; any factor above 0 can be set (`view.set { deformed }`,
+  `results.render { deformed }`, `loadpath render --deformed`). The legend always states the
+  factor and how it was chosen, e.g. "Deformation ×120, automatic". The undeformed outline
+  (`undeformed: true`) draws the part's CAD edges at rest over the deformed shape, never hidden by
+  it.
+- **Legend range.** Automatic spans the trusted values. "limit" ends a stress scale at yield (P1
+  and P3 run from −yield to yield) and a safety-factor scale at the target (or 1). A set min or
+  max is kept per plot; values past either end are drawn in the out-of-range grey and the legend
+  says so. Excluded singular regions stay hatched and out of the range whatever it is.
+- **Principal stresses.** P1 and P3 are the largest and smallest principal stresses of the
+  averaged nodal tensor. They are signed, so they use a diverging map centred on zero: red for
+  tension, blue for compression. Singular regions are hatched as for von Mises.
+
+## Section views
+
+A section cuts the part with a plane and shows the inside of the wall: the side the plane's
+normal points to is removed, and the cut face is coloured from the solved volume, not left
+hollow. The plane can be square to an axis at a coordinate, slanted (any normal), through a
+point, through the weakest spot the verdict names, or in the plane of a flat face. Section
+through weakest spot puts the plane through that point with the cut face toward you.
+
+On the cut face each value is read where the plane crosses an element edge: the two nodes of
+the edge are blended by how far along it the plane passes. Each quadratic element is split into
+eight linear pieces through its mid-edge nodes first, so a stress that varies across the wall
+(Lamé's thick cylinder, checked in the tests within the stress tolerance) is followed inside the
+element, not only at its corners. Listing values on a section gives one row per such point, and a
+probe clicked on the cut face blends the same nodes, so the picture, the list and the probe agree.
+A point is trusted only when both nodes of its edge are; inside an excluded singular region the
+cut face is hatched as the surface is. The section is drawn on the undeformed part.
+
+## Comparing two runs
+
+Loadpath keeps the run before the last one, so you can see what a change did. Compare with
+previous run shows both runs side by side through one camera and on one colour scale: the scale
+spans the lowest and highest values of both runs (or the range you set, for both), so the same
+colour means the same stress in each picture. Under each picture is that run's verdict and its
+peak; above them, one sentence says what changed, for example "Fails before, holds now: safety
+factor 0.9 → 1.6 (+78%)". Percentages are (new − old) / |old|.
+
+The difference plot shows this run minus the previous one at each node, red where the value
+rose and blue where it fell, with zero in the middle of the scale. It is drawn only when both
+runs used the same mesh, node for node: values at different nodes cannot be subtracted honestly,
+and interpolating one mesh onto the other would add its own error. Change the mesh and Loadpath
+says so and offers the side-by-side view instead. Where either run's stress is excluded as a
+singularity, the change is hatched too.
+
+Only one earlier run is kept. Opening another study drops it, and a run too large to keep twice
+(over 256 MiB of result fields) keeps only its numbers: the sentence and the peaks still compare,
+the pictures do not.
+
+## Results files to share
+
+Export writes the last run for people without Loadpath, in one of three files.
+
+The 3D viewer is one HTML page that opens offline in any browser: the part with its stress,
+displacement and safety factor plots, the same legend, notes and Max/Min marks as the app, and
+the verdict with its quality. Its numbers are for looking, not for measuring: positions are
+stored to 1/65,535 of the part's size, colours to 1/65,535 of the scale and displacements to
+1/32,767 of the largest, so a picture in it matches the app's to the eye. The legend's numbers
+and the verdict are written in full, as the app writes them.
+
+The VTU file is for ParaView and other VTK tools, at full precision: the solved mesh of quadratic
+tetrahedra, with displacement (a vector and its size), von Mises, principal stresses and the
+safety factor averaged at the nodes, each element's own von Mises at its nodes (the largest where
+elements meet, as Element values shows), the error estimate, and `trusted`, which is 0 inside an
+excluded singular region. Values there are written as solved; it is up to the reader to leave
+them out, as Loadpath does.
+
+The animation is a looping GIF of one plot as the part deforms, from rest to the deformation
+the legend states and back, in 24 frames drawn by the same renderer as the pictures in a report.
+
 ## Why your numbers may differ from another tool
 
 Two correct analyses of the same part can report different peaks. The usual reasons:
@@ -181,7 +340,8 @@ Two correct analyses of the same part can report different peaks. The usual reas
 - **Averaging.** Loadpath reports nodal stresses extrapolated from integration points and averaged
   across elements, as CalculiX writes them. Commercial tools often let you show unaveraged
   (element) stresses or use a different recovery scheme; at a concentration on a coarse mesh,
-  unaveraged peaks are typically higher. Compare averaged with averaged.
+  unaveraged peaks are typically higher. Compare averaged with averaged, or switch Loadpath's
+  stress plot to "element" to compare unaveraged with unaveraged.
 - **Element order.** Loadpath always uses quadratic tetrahedra. A tool set to linear ("draft")
   tetrahedra will be stiffer and give lower displacements and different stresses, sometimes by a
   lot in bending.

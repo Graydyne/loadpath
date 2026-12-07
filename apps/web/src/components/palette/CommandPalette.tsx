@@ -8,7 +8,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command"
-import { canRun, COMMAND_SPECS, isOffered, type CommandSpec } from "@/lib/commands"
+import { canRun, chordOf, COMMAND_SPECS, isOffered, type CommandSpec } from "@/lib/commands"
 import { commandContext, useCommandContext } from "@/components/shell/command-context"
 import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { shortcutLabel } from "@/lib/shortcuts"
@@ -77,8 +77,8 @@ export function CommandPalette() {
                         {c.active?.(ctx) ? (
                           <span className="text-xs text-muted-foreground">on</span>
                         ) : null}
-                        {c.shortcut ? (
-                          <CommandShortcut>{shortcutLabel(c.shortcut)}</CommandShortcut>
+                        {chordOf(c) ? (
+                          <CommandShortcut>{shortcutLabel(chordOf(c) ?? "")}</CommandShortcut>
                         ) : null}
                       </CommandItem>
                     )

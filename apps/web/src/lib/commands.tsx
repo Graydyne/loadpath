@@ -1,32 +1,48 @@
 import { Result } from "effect"
 import type { CurrentJob } from "../state/run"
 import {
+  DEFAULT_SAMPLE,
   LOAD_KINDS,
+  SAMPLES,
   plural,
   SUPPORT_KINDS,
   type CommandClient,
   type CommandJson,
+  type PlacedClip,
+  RESULT_EXPORT_FILE,
+  type UpAxis,
+  type Vec3,
+  flatFacesPlane,
+  staticResultsOf,
 } from "@loadpath/contracts"
-import { REFINE_TITLE, suggestTargets } from "@loadpath/study"
+import { REFINE_TITLE, facesPlace, suggestTargets } from "@loadpath/study"
 import type { IconName } from "../components/icon"
 import type { ClientCapabilities } from "../client/session-client"
 import type { ExecResult } from "../protocol/rpc"
 import type { LoadKind, StudySnapshot, SupportKind } from "../protocol"
 import type { StandardView, useUi } from "../state/ui-store"
 import { LOAD_UI, SUPPORT_UI } from "./item-kinds"
-import { facesToTokens, selectorToTokens, type Token } from "./selection"
+import { NAV_PRESETS, type NavPresetId } from "./navigation"
+import { chordKey, chordsOn, HERE, type Chords, type Where } from "./shortcuts"
+import { pendingProposal } from "./proposal"
+import { facesToTokens, selectorToTokens, tokenFaces, type Token } from "./selection"
+import { facesLook } from "./normal-to"
+import { faceInfoMap, partPlaces } from "./study-view"
+import { upOf } from "./up-frame"
 
 /** Which command-bar menu a command lives in (SolidWorks CommandManager tabs). */
 export type CommandMenu = "study" | "fixtures" | "loads" | "mesh" | "run" | "results" | "report"
 
-/** The bundled sample part, relative to the session's study folder (examples/ in the repo). */
-export const SAMPLE_PATH = "l-bracket.step"
+/** The sample the app offers: the server copies it into the study folder and opens it. */
+export const SAMPLE = SAMPLES[DEFAULT_SAMPLE]
 
 /** What the app shell does for commands that leave the study: files, routes, the demo. */
 export interface AppActions {
   readonly openFile: () => void
   readonly navigate: (to: "/" | "/report") => void
   readonly playAgentDemo: () => void
+  /** The viewport's right-click menu, opened from the keyboard at the hovered or selected faces. */
+  readonly openViewMenu: () => void
 }
 
 /**
@@ -56,7 +72,8 @@ export interface CommandSpec {
   readonly tab: CommandMenu | null
   readonly group: string
   readonly icon: IconName
-  readonly shortcut?: string
+  /** Its key chord ("mod+s"), or several by platform and host; read them with `chordsOf`. */
+  readonly shortcut?: string | Chords
   readonly keywords?: string
   readonly tooltip?: string
   /**
@@ -75,7 +92,33 @@ export interface CommandSpec {
 
 const needGeometry = (c: Ctx) =>
   c.snap?.geometry.status === "loaded" ? null : "Open a part first."
+const noProposal = (c: Ctx) =>
+  pendingProposal(c.snap) === null ? "No agent proposal is waiting." : null
 const needResults = (c: Ctx) => (c.snap?.results ? null : "Run the study to see results.")
+const needVolume = (c: Ctx) =>
+  needResults(c) ??
+  (c.snap?.results?.volume
+    ? null
+    : "This run has no volume field to fill a cut face. Run the study again.")
+/** Where the verdict says the part is weakest, as "Show weakest spot" goes there. */
+const weakestOf = (c: Ctx): Vec3 | null => {
+  const peaks = c.snap?.results ? staticResultsOf(c.snap.results.summary)?.peaks : undefined
+  return peaks === undefined || peaks.safetyFactor.min === null
+    ? null
+    : (peaks.governing?.at ?? null)
+}
+/** The selected faces' shared plane, as view.set {clip: {through: faces}} places it. */
+const selectedPlane = (c: Ctx): PlacedClip | null => {
+  const faces = faceInfoMap(c.snap)
+  const plane = flatFacesPlane(c.ui.selection.flatMap((id) => faces.get(id) ?? []))
+  const places = partPlaces(c.snap)
+  return plane === null
+    ? null
+    : {
+        ...plane,
+        ...(places === null ? {} : { label: facesPlace(places, c.ui.selection) }),
+      }
+}
 const notRunning = (c: Ctx) => (c.job !== null ? "A run is in progress." : null)
 const both =
   (...fs: ((c: Ctx) => string | null)[]) =>
@@ -139,6 +182,47 @@ const loadCmd = <K extends LoadKind>(kind: K) =>
     run: (c) => openLoad(c, kind),
   }) as const satisfies CommandSpec
 
+const navCmd = <P extends NavPresetId>(preset: P) =>
+  ({
+    id: `view.nav.${preset}`,
+    label: `Mouse: ${NAV_PRESETS[preset].label.toLowerCase()}`,
+    tab: null,
+    group: "View",
+    icon: "mouse",
+    keywords: "mouse navigation rotate pan zoom orbit",
+    tooltip: NAV_PRESETS[preset].help,
+    active: (c) => c.ui.navPreset === preset,
+    radio: true,
+    run: (c) => c.ui.setNavPreset(preset),
+  }) as const satisfies CommandSpec
+
+/** The faces the view commands act on: the open panel's selection box, else the selection. */
+const selectedFaces = (c: Ctx) =>
+  c.ui.mode.kind === "editing" ? tokenFaces(c.ui.pick) : c.ui.selection
+const selectedLook = (c: Ctx) =>
+  c.snap === null ? null : facesLook(faceInfoMap(c.snap), selectedFaces(c))
+
+/** Which model axis the view shows up: a study setting (study.set up), saved with the study. */
+const upCmd = <U extends UpAxis>(up: U, label: string) =>
+  ({
+    id: up === "+Z" ? "view.up.z" : "view.up.y",
+    label,
+    tab: null,
+    group: "View",
+    icon: "up-axis",
+    keywords: "up axis orientation y-up z-up solidworks lying on its back",
+    tooltip:
+      up === "+Y"
+        ? "Show the part with its Y axis up, as many CAD programs draw it. Only the view turns."
+        : "Show the part with its Z axis up. Only the view turns.",
+    disabledReason: needGeometry,
+    active: (c) => upOf(c.snap) === up,
+    radio: true,
+    run: (c) => {
+      if (upOf(c.snap) !== up) void c.exec({ cmd: "study.set", up })
+    },
+  }) as const satisfies CommandSpec & { readonly id: `view.up.${"z" | "y"}` }
+
 const viewCmd = <V extends StandardView>(view: V, label: string, key: string) =>
   ({
     id: `view.${view}`,
@@ -146,7 +230,8 @@ const viewCmd = <V extends StandardView>(view: V, label: string, key: string) =>
     tab: null,
     group: "View",
     icon: "view",
-    shortcut: key,
+    // Ctrl+number as in SolidWorks, in the desktop app only: Chrome takes Ctrl+1 to Ctrl+8.
+    shortcut: { all: [key], desktop: [`mod+${key}`] },
     run: (c) => c.ui.requestView(view),
   }) as const satisfies CommandSpec
 
@@ -165,12 +250,12 @@ export const COMMANDS = [
   },
   {
     id: "geometry.sample",
-    label: "Sample bracket",
+    label: `Sample ${SAMPLE.title}`,
     tab: "study",
     group: "Geometry",
     icon: "sample",
-    tooltip: "Open the L-bracket sample.",
-    run: (c) => void c.exec({ cmd: "geometry.import", path: SAMPLE_PATH }),
+    tooltip: `Open the sample ${SAMPLE.title} (study.sample).`,
+    run: (c) => void c.exec({ cmd: "study.sample", name: DEFAULT_SAMPLE }),
   },
   {
     id: "geometry.solidcraft",
@@ -273,10 +358,36 @@ export const COMMANDS = [
     group: "Display",
     icon: "grid-2x2",
     shortcut: "m",
-    tooltip: "Draw element edges on the result surface.",
-    disabledReason: (c) => (c.snap?.results ? null : "Run the study to mesh the part."),
+    tooltip: "Draw element edges on the part.",
+    disabledReason: (c) =>
+      c.snap?.results || c.snap?.mesh.generated ? null : "Create the mesh or run the study first.",
     active: (c) => c.ui.meshView,
     run: (c) => c.ui.showMesh(!c.ui.meshView),
+  },
+  {
+    id: "mesh.generate",
+    label: "Create mesh",
+    tab: "mesh",
+    group: "Display",
+    icon: "mesh-control",
+    tooltip: "Mesh the part without solving, to check the mesh first.",
+    keywords: "generate preview quality",
+    disabledReason: both(needGeometry, notRunning),
+    run: (c) =>
+      void c.exec({ cmd: "mesh.generate" }).then((r) => {
+        if (r.ok) c.ui.showMeshQuality(true)
+      }),
+  },
+  {
+    id: "view.meshQuality",
+    label: "Mesh quality",
+    tab: "mesh",
+    group: "Display",
+    icon: "grid-2x2",
+    tooltip: "Colour the mesh by element quality; red is poor.",
+    disabledReason: (c) => (c.snap?.mesh.generated ? null : "Create the mesh first."),
+    active: (c) => c.ui.meshQuality,
+    run: (c) => c.ui.showMeshQuality(!c.ui.meshQuality),
   },
 
   // Run
@@ -344,6 +455,69 @@ export const COMMANDS = [
     run: (c) => c.ui.showPlot("safetyFactor"),
   },
   {
+    id: "plot.error",
+    label: "Error estimate",
+    tab: "results",
+    group: "Plots",
+    icon: "mesh-control",
+    tooltip: "Where the mesh is too coarse for the stress (energy norm error).",
+    keywords: "err energy norm refine convergence",
+    disabledReason: needResults,
+    active: (c) => c.ui.plot === "error",
+    run: (c) => c.ui.showPlot("error"),
+  },
+  {
+    id: "plot.stress-element",
+    label: "Element stress",
+    tab: "results",
+    group: "Plots",
+    icon: "stress",
+    tooltip: "von Mises as element values, not averaged across elements.",
+    keywords: "unaveraged nodal averaged element values",
+    disabledReason: needResults,
+    active: (c) => c.ui.plot === "vonMises" && c.ui.stress === "element",
+    run: (c) => c.ui.setStress(c.ui.stress === "element" ? "averaged" : "element"),
+  },
+  {
+    id: "plot.p1",
+    label: "Principal P1",
+    tab: "results",
+    group: "Plots",
+    icon: "stress",
+    tooltip: "The largest principal stress: red tension, blue compression.",
+    keywords: "principal tension max stress2",
+    disabledReason: needResults,
+    active: (c) => c.ui.plot === "principalMax",
+    run: (c) => c.ui.showPlot("principalMax"),
+  },
+  {
+    id: "plot.p3",
+    label: "Principal P3",
+    tab: "results",
+    group: "Plots",
+    icon: "stress",
+    tooltip: "The smallest principal stress: blue compression, red tension.",
+    keywords: "principal compression min stress3",
+    disabledReason: needResults,
+    active: (c) => c.ui.plot === "principalMin",
+    run: (c) => c.ui.showPlot("principalMin"),
+  },
+  {
+    id: "plot.fos-below",
+    label: "Below target",
+    tab: "results",
+    group: "Plots",
+    icon: "safety-factor",
+    tooltip: "Red where the safety factor is below the target, grey where it meets it.",
+    keywords: "fos areas below factor of safety two colour",
+    disabledReason: needResults,
+    active: (c) => c.ui.plot === "safetyFactor" && c.ui.fos === "belowTarget",
+    run: (c) =>
+      c.ui.setFos(
+        c.ui.plot === "safetyFactor" && c.ui.fos === "belowTarget" ? "contour" : "belowTarget",
+      ),
+  },
+  {
     id: "results.deformed",
     label: "Deformed",
     tab: "results",
@@ -368,6 +542,61 @@ export const COMMANDS = [
     run: (c) => c.ui.toggleAnimate(),
   },
   {
+    id: "results.deformAuto",
+    label: "Automatic scale",
+    tab: "results",
+    group: "Deformation scale",
+    icon: "deformed",
+    tooltip: "Draw the largest displacement as a set share of the part's size.",
+    keywords: "deformation scale factor exaggerate",
+    disabledReason: needResults,
+    active: (c) => c.ui.deformScale === "auto",
+    radio: true,
+    run: (c) => c.ui.setDeformScale("auto"),
+  },
+  {
+    id: "results.deformTrue",
+    label: "True scale",
+    tab: "results",
+    group: "Deformation scale",
+    icon: "deformed",
+    tooltip: "Draw the deformed shape as it really moves (×1).",
+    keywords: "deformation scale factor 1 actual",
+    disabledReason: needResults,
+    active: (c) => c.ui.deformScale === 1,
+    radio: true,
+    run: (c) => c.ui.setDeformScale(1),
+  },
+  {
+    id: "results.undeformed",
+    label: "Undeformed outline",
+    tab: "results",
+    group: "Display",
+    icon: "part",
+    tooltip: "Outline the part's original shape over the deformed one.",
+    keywords: "ghost superimpose original model",
+    disabledReason: (c) =>
+      needResults(c) ?? (c.ui.deformation === "undeformed" ? "Turn Deformed on first." : null),
+    active: (c) => c.ui.undeformed,
+    run: (c) => c.ui.toggle("undeformed"),
+  },
+  {
+    id: "results.isolate",
+    label: "Isolate sharp corners",
+    tab: "results",
+    group: "Display",
+    icon: "targets",
+    tooltip: "Dim the part except the excluded sharp corners.",
+    keywords: "singular hot spot isolate singularity",
+    disabledReason: (c) =>
+      needResults(c) ??
+      (c.snap?.results && (staticResultsOf(c.snap.results.summary)?.singularities.length ?? 0) > 0
+        ? null
+        : "This run has no sharp corners left out."),
+    active: (c) => c.ui.isolate,
+    run: (c) => c.ui.toggle("isolate"),
+  },
+  {
     id: "results.probe",
     label: "Probe",
     tab: "results",
@@ -378,6 +607,83 @@ export const COMMANDS = [
     disabledReason: needResults,
     active: (c) => c.ui.mode.kind === "probing",
     run: (c) => c.ui.toggleProbing(),
+  },
+  {
+    id: "results.section",
+    label: "Section",
+    tab: "results",
+    group: "Inspect",
+    icon: "section",
+    shortcut: "x",
+    keywords: "clip cut plane section view inside",
+    tooltip: "Cut the part open with a plane to see inside the wall.",
+    disabledReason: needVolume,
+    active: (c) => c.ui.clip !== null,
+    run: (c) => c.ui.setClip(c.ui.clip === null ? { normal: "+Z" } : null),
+  },
+  {
+    id: "results.sectionWeakest",
+    label: "Section through weakest spot",
+    tab: "results",
+    group: "Inspect",
+    icon: "section",
+    keywords: "clip cut plane section weakest governing inside",
+    tooltip: "Cut the part open through where it is weakest, the cut face toward you.",
+    disabledReason: (c) =>
+      needVolume(c) ??
+      (weakestOf(c) === null ? "This run has no weakest spot to cut through." : null),
+    run: (c) => {
+      const at = weakestOf(c)
+      if (at !== null) c.ui.sectionThrough(at, "the weakest spot")
+    },
+  },
+  {
+    id: "results.sectionFace",
+    label: "Section in this face's plane",
+    tab: null,
+    group: "Inspect",
+    icon: "section",
+    keywords: "clip cut plane section face flat inside",
+    tooltip: "Cut the part open in the plane of the selected flat face.",
+    disabledReason: (c) =>
+      needVolume(c) ??
+      (c.ui.selection.length === 0
+        ? "Select a flat face first."
+        : selectedPlane(c) === null
+          ? "The selection is not one flat face to take a plane from."
+          : null),
+    run: (c) => {
+      const plane = selectedPlane(c)
+      if (plane !== null) c.ui.setClip(plane)
+    },
+  },
+  {
+    id: "results.compare",
+    label: "Compare with previous run",
+    tab: "results",
+    group: "Inspect",
+    icon: "compare",
+    keywords: "compare previous run before after side by side difference change",
+    tooltip: "This run beside the one before it, on one scale and one camera.",
+    disabledReason: (c) =>
+      needResults(c) ??
+      (c.snap?.previousResults
+        ? null
+        : "There is no earlier run to compare with. Change the study and run it again."),
+    active: (c) => c.ui.compare !== null,
+    run: (c) => c.ui.setCompare(c.ui.compare === null ? "side-by-side" : null),
+  },
+  {
+    id: "results.list",
+    label: "List values",
+    tab: "results",
+    group: "Inspect",
+    icon: "table",
+    keywords: "list table csv export path values",
+    tooltip: "A table of values along a line through the part, ready to copy as CSV.",
+    disabledReason: needResults,
+    active: (c) => c.ui.listOpen,
+    run: (c) => c.ui.setOpen("list", !c.ui.listOpen),
   },
   {
     id: "results.clearProbes",
@@ -430,6 +736,32 @@ export const COMMANDS = [
     active: (c) => c.ui.banded,
     run: (c) => c.ui.toggle("banded"),
   },
+  {
+    id: "results.rangeAuto",
+    label: "Automatic range",
+    tab: "results",
+    group: "Legend",
+    icon: "contrast",
+    tooltip: "The legend spans the trusted values.",
+    keywords: "legend range min max scale",
+    disabledReason: needResults,
+    active: (c) => c.ui.plot !== null && (c.ui.ranges[c.ui.plot] ?? "auto") === "auto",
+    radio: true,
+    run: (c) => c.ui.setRange("auto"),
+  },
+  {
+    id: "results.rangeLimit",
+    label: "Scale to yield",
+    tab: "results",
+    group: "Legend",
+    icon: "contrast",
+    tooltip: "End the stress legend at yield, the safety factor's at the target.",
+    keywords: "legend range yield target max scale",
+    disabledReason: needResults,
+    active: (c) => c.ui.plot !== null && c.ui.ranges[c.ui.plot] === "limit",
+    radio: true,
+    run: (c) => c.ui.setRange("limit"),
+  },
 
   // Report
   {
@@ -453,6 +785,64 @@ export const COMMANDS = [
     run: (c) => c.app.navigate("/report"),
   },
   {
+    id: "share.viewer",
+    label: "3D viewer",
+    tab: "results",
+    group: "Share",
+    icon: "part",
+    keywords: "export share html viewer offline browser",
+    tooltip:
+      "One HTML file with the part, its plots, the legend and the verdict; opens offline in any browser.",
+    disabledReason: needResults,
+    run: async (c) => {
+      const file = await c.run({ cmd: "results.export", format: "viewer" })
+      if (Result.isSuccess(file))
+        c.toast(`Saved ${file.success.path}. ${RESULT_EXPORT_FILE.viewer.opens}`)
+    },
+  },
+  {
+    id: "share.vtu",
+    label: "Results for ParaView",
+    tab: "results",
+    group: "Share",
+    icon: "file-down",
+    keywords: "export vtu paraview vtk mesh fields",
+    tooltip: "The solved mesh and every field at full precision, as a VTU file for ParaView.",
+    disabledReason: needResults,
+    run: async (c) => {
+      const file = await c.run({ cmd: "results.export", format: "vtu" })
+      if (Result.isSuccess(file))
+        c.toast(`Saved ${file.success.path}. ${RESULT_EXPORT_FILE.vtu.opens}`)
+    },
+  },
+  {
+    id: "share.gif",
+    label: "Animation",
+    tab: "results",
+    group: "Share",
+    icon: "animate",
+    keywords: "export gif animation deformation loop share",
+    tooltip: "The deformation looping as a GIF, for chats and slides.",
+    disabledReason: needResults,
+    run: async (c) => {
+      const file = await c.run({ cmd: "results.export", format: "gif" })
+      if (Result.isSuccess(file))
+        c.toast(`Saved ${file.success.path}. ${RESULT_EXPORT_FILE.gif.opens}`)
+    },
+  },
+  {
+    id: "review.notes",
+    label: "Review notes",
+    tab: "report",
+    group: "Review",
+    icon: "notes",
+    keywords: "markup comment note review annotate",
+    tooltip: "Notes on faces or results, kept beside the study and never in its history.",
+    disabledReason: needGeometry,
+    active: (c) => c.ui.notesOpen,
+    run: (c) => c.ui.setOpen("notes", !c.ui.notesOpen),
+  },
+  {
     id: "study.save",
     label: "Save study",
     tab: "report",
@@ -464,6 +854,17 @@ export const COMMANDS = [
       const saved = await c.run({ cmd: "study.save" })
       if (Result.isSuccess(saved)) c.toast(`Saved ${saved.success.path}.`)
     },
+  },
+  {
+    id: "study.copy",
+    label: "Copy study…",
+    tab: "study",
+    group: "File",
+    icon: "copy",
+    keywords: "copy duplicate study frequency type new study",
+    tooltip: "A new study file with this setup, as the same or another study type.",
+    disabledReason: needGeometry,
+    run: (c) => c.ui.setOpen("copyStudy", true),
   },
 
   // Palette and shortcuts only
@@ -483,7 +884,8 @@ export const COMMANDS = [
     tab: null,
     group: "Edit",
     icon: "redo",
-    shortcut: "mod+shift+z",
+    // Ctrl+Shift+Z is SolidWorks' Previous View: off a Mac it must never redo a study change.
+    shortcut: { mac: ["mod+shift+z"], other: ["mod+y"] },
     disabledReason: (c) => (c.snap?.canRedo === true ? null : "Nothing to redo."),
     run: (c) => void c.exec({ cmd: "history.redo" }),
   },
@@ -512,6 +914,79 @@ export const COMMANDS = [
   viewCmd("top", "Top", "5"),
   viewCmd("bottom", "Bottom", "6"),
   viewCmd("iso", "Isometric", "7"),
+  {
+    id: "view.normal",
+    label: "Normal to",
+    tab: null,
+    group: "View",
+    icon: "normal-to",
+    shortcut: { all: ["8"], desktop: ["mod+8"] },
+    keywords: "look straight at face perpendicular flip square",
+    tooltip:
+      "Look straight at the selected faces; again turns to the other side. With nothing selected, the nearest standard view.",
+    disabledReason: needGeometry,
+    run: (c) => {
+      const look = selectedLook(c)
+      c.ui.askView({ kind: "normal", normal: look?.normal ?? null, at: look?.at ?? null })
+    },
+  },
+  {
+    id: "view.zoomSelection",
+    label: "Zoom to selection",
+    tab: null,
+    group: "View",
+    icon: "zoom-to",
+    keywords: "frame focus fit selected faces",
+    disabledReason: (c) =>
+      needGeometry(c) ?? (selectedFaces(c).length > 0 ? null : "Select a face first."),
+    run: (c) => {
+      const look = selectedLook(c)
+      if (look !== null) c.ui.askView({ kind: "frame", at: look.at, radius: look.radius })
+    },
+  },
+  {
+    id: "view.previous",
+    label: "Previous view",
+    tab: null,
+    group: "View",
+    icon: "history",
+    // SolidWorks' chord off a Mac. There ⇧⌘Z is redo, so Previous View is ⌥⌘Z, which nothing
+    // in macOS or the browser takes.
+    shortcut: { mac: ["mod+alt+z"], other: ["mod+shift+z"] },
+    keywords: "back undo view camera",
+    tooltip: "Back to the view before the last change, up to ten views back.",
+    disabledReason: needGeometry,
+    run: (c) => c.ui.askView({ kind: "previous" }),
+  },
+  {
+    id: "view.menu",
+    label: "Shortcut menu",
+    tab: null,
+    group: "View",
+    icon: "ellipsis",
+    // Windows' own key for a right-click menu, as SolidWorks takes it.
+    shortcut: "shift+f10",
+    keywords: "right click context menu keyboard",
+    tooltip: "The right-click menu for the hovered or selected faces.",
+    disabledReason: needGeometry,
+    run: (c) => c.app.openViewMenu(),
+  },
+  upCmd("+Z", "Z up"),
+  upCmd("+Y", "Y up"),
+  navCmd("middleRotate"),
+  navCmd("middlePan"),
+  navCmd("rightRotate"),
+  {
+    id: "view.zoomCentre",
+    label: "Zoom about screen centre",
+    tab: null,
+    group: "View",
+    icon: "search",
+    keywords: "wheel zoom pointer cursor",
+    tooltip: "The wheel zooms about the middle of the view instead of the pointer",
+    active: (c) => c.ui.zoomAboutCentre,
+    run: (c) => c.ui.toggle("zoomAboutCentre"),
+  },
   {
     id: "view.edges",
     label: "Feature edges",
@@ -549,6 +1024,33 @@ export const COMMANDS = [
     disabledReason: (c) => (c.snap ? null : "Not connected to a Loadpath session yet."),
     active: (c) => c.snap?.agents.paused ?? false,
     run: (c) => void c.exec({ cmd: "agents.pause", paused: !(c.snap?.agents.paused ?? false) }),
+  },
+  {
+    id: "proposal.accept",
+    label: "Accept proposal",
+    tab: null,
+    group: "Agents",
+    icon: "check",
+    keywords: "approve agent claude setup",
+    disabledReason: noProposal,
+    run: (c) => {
+      const p = pendingProposal(c.snap)
+      if (p !== null) void c.exec({ cmd: "proposal.accept", id: p.id })
+    },
+  },
+  {
+    id: "proposal.reject",
+    label: "Reject proposal",
+    tab: null,
+    group: "Agents",
+    icon: "x",
+    keywords: "decline agent claude setup",
+    disabledReason: noProposal,
+    // The panel asks for the optional reason before anything is sent.
+    run: (c) => {
+      const p = pendingProposal(c.snap)
+      if (p !== null) c.ui.askRejectReason(p.id)
+    },
   },
   {
     id: "demo.agent",
@@ -592,19 +1094,32 @@ export const isOffered = (cmd: CommandSpec, c: Ctx): boolean => cmd.offered?.(c)
 export const canRun = (cmd: CommandSpec, c: Ctx): boolean =>
   isOffered(cmd, c) && (cmd.disabledReason?.(c) ?? null) === null
 
+/** The command's chords where it runs (or `where`). */
+export const chordsOf = (cmd: CommandSpec, where: Where = HERE): readonly string[] =>
+  chordsOn(cmd.shortcut, where)
+
+/** The chord menus show for the command, if it has one here. */
+export const chordOf = (cmd: CommandSpec, where: Where = HERE): string | undefined =>
+  chordsOf(cmd, where)[0]
+
+/** `{ shortcut }` for a menu row when the command has a chord here, else nothing. */
+export function shortcutOf(cmd: CommandSpec): { readonly shortcut?: string } {
+  const chord = chordOf(cmd)
+  return chord === undefined ? {} : { shortcut: chord }
+}
+
 /** Match a keyboard event against command shortcuts. */
-export function matchShortcut(e: KeyboardEvent): CommandSpec | undefined {
+export function matchShortcut(e: KeyboardEvent, where: Where = HERE): CommandSpec | undefined {
   const mod = e.metaKey || e.ctrlKey
-  const key = e.key.toLowerCase()
-  return COMMAND_SPECS.find((c) => {
-    if (!c.shortcut) return false
-    const parts = c.shortcut.split("+")
-    const k = parts[parts.length - 1]
+  const key = chordKey(e)
+  const matches = (chord: string) => {
+    const parts = chord.split("+")
     return (
-      k === key &&
+      parts.at(-1) === key &&
       parts.includes("mod") === mod &&
       parts.includes("shift") === e.shiftKey &&
       parts.includes("alt") === e.altKey
     )
-  })
+  }
+  return COMMAND_SPECS.find((c) => chordsOf(c, where).some(matches))
 }

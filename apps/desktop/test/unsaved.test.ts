@@ -20,17 +20,23 @@ afterEach(async () => {
 
 const setup = async (answers: { choice: CloseChoice; file?: string | null }) => {
   const workDir = await mkdtemp(join(tmpdir(), "loadpath-unsaved-"))
-  const userData = await mkdtemp(join(tmpdir(), "loadpath-userdata-"))
+  // Short: the agent socket lives under it, and a socket path must fit in 103 bytes on macOS.
+  const userData = await mkdtemp(join(tmpdir(), "lp-ud-"))
   const recoveryDir = join(userData, "recovery")
   const core = await startCore({
     workDir,
+    samplesDir: workDir,
     tools: {},
     allowedOrigins: [],
+    // Any free port: these tests do not talk to agents.
+    agentPort: 0,
     tokenDir: userData,
     recoveryDir,
     // These tests export no reports; the app passes Electron's printer.
     printPdf: () => Promise.reject(new Error("No PDF printing in this test.")),
     paper: "A4",
+    onAgentServer: () => undefined,
+    log: () => undefined,
   })
   closeCore = core.close
   const asked: string[] = []

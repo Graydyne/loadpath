@@ -1,7 +1,20 @@
 import { mcpCategory } from "@loadpath/contracts"
 import { formatSelectionShown, formatViewFocused, formatViewSet } from "@loadpath/text"
 import { Result } from "effect"
-import { FORMAT_PROPERTY, commandArgsSchema } from "../schemas.ts"
+import { CLIP_PROPERTY, FORMAT_PROPERTY, reword, commandArgsSchema } from "../schemas.ts"
+
+/** view_set's fields that results_render describes. */
+const RENDER_SHARED = {
+  ...Object.fromEntries(
+    ["stress", "deformed", "undeformed", "range", "fos", "isolate", "clip", "compare"].map((k) => [
+      k,
+      null,
+    ]),
+  ),
+  plot: '"error": where the mesh is too coarse; null: none.',
+  meshQuality: "Colour the mesh by element quality (mesh.generate makes it).",
+  probes: "[] clears the probe markers.",
+}
 import {
   type ToolDef,
   annotations,
@@ -25,7 +38,7 @@ import {
 const TARGET = {
   anyOf: [{ type: "string" }, { type: "object" }],
   description:
-    '"weakest" (where the part is weakest, the verdict\'s place), "max" (the trusted peak stress), an item id ("load-1"), or a selector as geometry_query takes it ("hole1", "face.top", {"faces": [...]}, {"query": {...}}).',
+    '"weakest" (the verdict\'s place), "max" (the trusted peak stress), an item id ("load-1"), or a selector as geometry_query takes it ("hole1", {"faces": [...]}).',
 }
 const targetArgs = (name: "view.focus" | "selection.set") =>
   commandArgsSchema(name, { target: TARGET, format: FORMAT_PROPERTY }, ["target"])
@@ -34,7 +47,7 @@ const viewFocus: ToolDef = {
   name: "view_focus",
   sends: ["view.focus"],
   description:
-    'Show the user a spot in their Loadpath app: the camera eases there and your cursor points at it, as the verdict\'s "Show weakest spot" does; or turn it to a standard view ("top", "iso", "fit"). Use it when you tell the user where to look. If the user moved the camera in the last few seconds it stays put and the reply says so; with no app open the reply says nothing moved. Changes nothing in the study.',
+    "Show the user a spot in their Loadpath app (the camera eases there and your cursor points at it), or turn it to a standard view. Use it when you tell the user where to look. If the user just moved the camera it stays put and the reply says so; with no app open nothing moves. Changes nothing in the study.",
   inputSchema: targetArgs("view.focus"),
   annotations: annotations("Show the user a spot", mcpCategory("view.focus")),
   run: async (args, ctx) => {
@@ -51,8 +64,11 @@ const viewSet: ToolDef = {
   name: "view_set",
   sends: ["view.set"],
   description:
-    "Set how the user's Loadpath app draws the results, as its menus do: the plot, deformed shape and animation, mesh, colour map, bands, feature edges, probe markers (probes: [] clears them) and the verdict's checks list. Fields left out stay as they are. With no app open the reply says nothing changed. Changes nothing in the study.",
-  inputSchema: commandArgsSchema("view.set"),
+    "Set how the user's Loadpath app draws results, as its menus do. Fields left out stay as they are; null turns one off. stress, deformed, undeformed, range, fos, isolate, clip and compare mean what they do in results_render. With no app open the reply says nothing changed. Changes nothing in the study.",
+  inputSchema: reword(
+    commandArgsSchema("view.set", { clip: CLIP_PROPERTY, format: FORMAT_PROPERTY }),
+    RENDER_SHARED,
+  ),
   annotations: annotations("Set the results view", mcpCategory("view.set")),
   run: async (args, ctx) => {
     const split = splitFormat(args)

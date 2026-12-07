@@ -1,5 +1,5 @@
 import type { MenuEntry } from "@/components/common/menus"
-import type { CommandSpec, Ctx } from "@/lib/commands"
+import { shortcutOf, type CommandSpec, type Ctx } from "@/lib/commands"
 
 /**
  * A command as a menu row, the one way every menu (the command bar's, the title bar's File menu)
@@ -14,7 +14,7 @@ export function commandEntry(c: CommandSpec, ctx: Ctx): MenuEntry {
     onSelect: () => c.run(ctx),
     disabled: reason !== null,
     ...(reason ? { hint: reason } : {}),
-    ...(c.shortcut ? { shortcut: c.shortcut } : {}),
+    ...shortcutOf(c),
     ...(c.active ? { checked: c.active(ctx) } : {}),
     ...(c.radio ? { radio: true } : {}),
   }

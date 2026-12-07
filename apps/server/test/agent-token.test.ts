@@ -94,6 +94,12 @@ describe("the agent token file", () => {
     expect(await readAgentToken([at], 7878)).toBeNull()
   })
 
+  it("names the desktop app's folder from LOADPATH_USER_DATA when it is set (tests, portable runs)", () => {
+    expect(desktopTokenDir(osFor("darwin"), { LOADPATH_USER_DATA: "/tmp/ud" }, "/Users/u")).toBe(
+      "/tmp/ud",
+    )
+  })
+
   it("names the desktop app's folder per platform", () => {
     expect(desktopTokenDir(osFor("darwin"), {}, "/Users/u")).toBe(
       "/Users/u/Library/Application Support/Loadpath",

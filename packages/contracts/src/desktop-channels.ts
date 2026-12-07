@@ -8,12 +8,11 @@
 export const DESKTOP_CHANNELS = {
   bootstrap: { channel: "loadpath:bootstrap", kind: "sync" },
   openStepDialog: { channel: "loadpath:open-step-dialog", kind: "invoke" },
-  agentAccessGet: { channel: "loadpath:agent-access:get", kind: "invoke" },
-  agentAccessSet: { channel: "loadpath:agent-access:set", kind: "invoke" },
-  agentAccessChanged: { channel: "loadpath:agent-access:changed", kind: "push" },
   setTheme: { channel: "loadpath:set-theme", kind: "send" },
   fullScreenGet: { channel: "loadpath:full-screen:get", kind: "invoke" },
   fullScreenChanged: { channel: "loadpath:full-screen:changed", kind: "push" },
+  agentServerChanged: { channel: "loadpath:agent-server:changed", kind: "push" },
+  reconnectAgents: { channel: "loadpath:agent-server:reconnect", kind: "invoke" },
 } as const satisfies Record<
   string,
   { readonly channel: string; readonly kind: "sync" | "invoke" | "send" | "push" }

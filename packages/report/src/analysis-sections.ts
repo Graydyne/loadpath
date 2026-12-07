@@ -4,6 +4,7 @@ import {
   formatColumn,
   formatFactor,
   formatGrowth,
+  formatRefinement,
   formatNumber,
   tidyNumbers,
 } from "@loadpath/contracts"
@@ -83,7 +84,7 @@ const staticSections =
       ? null
       : s.singularities.map((x) => ({
           place: sentenceCase(x.region),
-          text: `stress grew ${formatGrowth(x.growthPct)} on refinement, so it is left out of the peak stress and safety factor. ${tidyNumbers(x.why)} ${tidyNumbers(x.advice)}`,
+          text: `stress ${x.stress === null ? `grew ${formatGrowth(x.growthPct)} on refinement` : `went ${formatRefinement(x.stress)} (${formatGrowth(x.growthPct)})`}, so it is left out of the peak stress and safety factor. ${tidyNumbers(x.why)} ${tidyNumbers(x.advice)}`,
         })),
   })
 

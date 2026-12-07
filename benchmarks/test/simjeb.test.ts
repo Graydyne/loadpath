@@ -157,6 +157,12 @@ describe("judging a SimJEB load case", () => {
     )
   })
 
+  it("says the reference is missing, not that the boundary conditions differ, before C3D4 ran", () => {
+    // Bracket 379 run with --part loadpath before its references were solved.
+    const unsolved = { optistruct: 1.6023, c3d4: null, c3d10: null }
+    expect(verdict(result(unsolved, ran(1.767, 0, 0)))).toBe("no reference")
+  })
+
   it("without a C3D10 reference, judges Loadpath against its own finer mesh", () => {
     const noReference = { ...peaks, c3d10: null }
     const coarse = result(noReference, ran(2.03, 0, 0))
@@ -171,8 +177,23 @@ describe("judging a SimJEB load case", () => {
     expect(verdict(result(noReference, drifting))).toBe("not converged")
   })
 
+  it("tells a harness error apart from a Loadpath failure in the run log", () => {
+    const unreadable: LoadpathCase = {
+      ran: false,
+      stoppedBy: "harness",
+      failure: "study.run answered an unexpected value",
+      seconds: 37,
+    }
+    expect(verdict(result(peaks, unreadable))).toBe("harness error")
+  })
+
   it("reports a load case Loadpath could not run as not run", () => {
-    const failed: LoadpathCase = { ran: false, failure: "study.run: MeshTimeout", seconds: 120 }
+    const failed: LoadpathCase = {
+      ran: false,
+      stoppedBy: "loadpath",
+      failure: "study.run: MeshTimeout",
+      seconds: 120,
+    }
     expect(verdict(result(peaks, failed))).toBe("not run")
   })
 })

@@ -20,7 +20,14 @@ import {
 import { Schema } from "effect"
 import { describeCommand } from "./describe"
 import type { StudyFileV2 } from "./file-v2"
-import { CountersSchema, type FaceRef, type Item, type Target, mapNonEmpty } from "./model"
+import {
+  CountersSchema,
+  type FaceRef,
+  type Item,
+  type Target,
+  mapNonEmpty,
+  targetOfStored,
+} from "./model"
 
 /*
  * Study file version 1, read only to migrate it: supports, loads and refinements in three lists,
@@ -104,14 +111,15 @@ const faceRefFromV1 = ({ id, fingerprint, ...signature }: typeof FaceRefV1.Type)
   signature,
 })
 
-const targetFromV1 = (t: typeof TargetV1.Type): Target => ({
-  selector: t.selector,
-  status: t.status,
-  members: mapNonEmpty(t.members, (m) => ({
-    label: m.label,
-    faces: mapNonEmpty(m.faces, faceRefFromV1),
-  })),
-})
+const targetFromV1 = (t: typeof TargetV1.Type): Target =>
+  targetOfStored({
+    selector: t.selector,
+    status: t.status,
+    members: mapNonEmpty(t.members, (m) => ({
+      label: m.label,
+      faces: mapNonEmpty(m.faces, faceRefFromV1),
+    })),
+  })
 
 /**
  * A version 1 file as version 2: one item list in tree order (supports, loads, refinements),

@@ -225,7 +225,7 @@ describe("report says each thing once, in one format", () => {
       [...html.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].find((m) =>
         (m[2] ?? "").includes(label),
       )?.[1]
-    expect(classOf("Export report")).toBeDefined()
-    expect(classOf("Export report")).toBe(classOf("Print report"))
+    expect(classOf("Export")).toBeDefined()
+    expect(classOf("Export")).toBe(classOf("Print report"))
   })
 })

@@ -1,6 +1,7 @@
 import type { CaseResult, SuiteResult, SupportedResult } from "./suite.ts"
 import { CALCULIX_TESTS } from "./calculix-tests.ts"
 import { deckCount, headline } from "./suite.ts"
+import { TIMINGS_END, TIMINGS_START } from "./timings.ts"
 
 /*
  * The published verification report: `report.json` (everything, for tools) and `REPORT.md` (the
@@ -208,6 +209,25 @@ export const reportMarkdown = (result: SuiteResult, env: ReportEnvironment): str
     }
     out.push("")
   }
+  const probed = supported.filter((c) => c.runs.some((r) => r.errorProbe !== null))
+  if (probed.length > 0) {
+    out.push(
+      "## Error estimate under refinement",
+      "",
+      "The Zienkiewicz–Zhu error indicator (`results.probe` error, relative to the part's mean stress) at every mesh size, at the case's probe point (`plate-hole-kt`: the hole edge) or as the whole part's peak (`plate-hole-kt-peak`, uniform mesh). It must fall each time the mesh is refined.",
+      "",
+      row(["Case", "Quantity", "Mesh", "Error indicator"]),
+      row(["---", "---", "---", "---:"]),
+    )
+    for (const c of probed) {
+      for (const [i, r] of c.runs.entries()) {
+        out.push(
+          row([i === 0 ? c.id : "", i === 0 ? "error probe" : "", r.meshSize, sig(r.errorProbe)]),
+        )
+      }
+    }
+    out.push("")
+  }
   const crossed = supported.filter((c) => c.crossCheck !== null)
   if (crossed.length > 0) {
     out.push(
@@ -265,19 +285,46 @@ export const reportMarkdown = (result: SuiteResult, env: ReportEnvironment): str
 export const SIMJEB_START = "<!-- simjeb:start -->"
 export const SIMJEB_END = "<!-- simjeb:end -->"
 
-/** The SimJEB block of a report (written by `pnpm bench:simjeb`), or "" when there is none. */
-export const simjebBlock = (report: string): string => {
-  const start = report.indexOf(SIMJEB_START)
-  const end = report.indexOf(SIMJEB_END)
-  return start < 0 || end < start ? "" : report.slice(start, end + SIMJEB_END.length)
+/**
+ * Sections of REPORT.md that other commands write (`pnpm bench:simjeb`, `pnpm bench --timings`),
+ * each between its own markers, so a rewrite of the rest keeps them.
+ */
+export interface Markers {
+  readonly start: string
+  readonly end: string
+}
+export const SIMJEB: Markers = { start: SIMJEB_START, end: SIMJEB_END }
+export const TIMINGS: Markers = { start: TIMINGS_START, end: TIMINGS_END }
+/** The re-import section, written by `pnpm bench:rematch --publish` (rematch.ts). */
+export const REMATCH: Markers = { start: "<!-- rematch:start -->", end: "<!-- rematch:end -->" }
+
+/** The block between `markers` in a report, markers included, or "" when there is none. */
+export const markedBlock = (report: string, markers: Markers): string => {
+  const start = report.indexOf(markers.start)
+  const end = report.indexOf(markers.end)
+  return start < 0 || end < start ? "" : report.slice(start, end + markers.end.length)
 }
 
-/** `report` with its SimJEB block replaced by `block` (appended when it has none). */
-export const withSimjebBlock = (report: string, block: string): string => {
+/** `report` with its block between `markers` replaced by `block` (appended when it has none). */
+export const withMarkedBlock = (report: string, markers: Markers, block: string): string => {
   if (block === "") return report
-  const old = simjebBlock(report)
-  return old === "" ? `${report.trimEnd()}\n\n${block}\n` : report.replace(old, block)
+  const old = markedBlock(report, markers)
+  return old === "" ? `${report.trimEnd()}\n\n${block}\n` : report.replace(old, () => block)
 }
+
+/** The SimJEB block of a report (written by `pnpm bench:simjeb`), or "" when there is none. */
+export const simjebBlock = (report: string): string => markedBlock(report, SIMJEB)
+
+/** `report` with its SimJEB block replaced by `block` (appended when it has none). */
+export const withSimjebBlock = (report: string, block: string): string =>
+  withMarkedBlock(report, SIMJEB, block)
+
+/** A rewritten report that keeps every block another command wrote into `previous`. */
+export const keepingBlocks = (report: string, previous: string): string =>
+  [TIMINGS, SIMJEB, REMATCH].reduce(
+    (out, markers) => withMarkedBlock(out, markers, markedBlock(previous, markers)),
+    report,
+  )
 
 const README_START = "<!-- verification:start -->"
 const README_END = "<!-- verification:end -->"

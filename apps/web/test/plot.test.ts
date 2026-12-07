@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest"
-import type { FaceId, StaticSummary } from "@loadpath/contracts"
-import { plotField } from "../src/lib/plot"
+import { type FaceId, type StaticSummary, type RunInfo, VersionSchema } from "@loadpath/contracts"
+import { drawnPlot, plotField } from "../src/lib/plot"
 import type { ResultScene } from "../src/state/scene-loader"
+
+const TEST_RUN: RunInfo = {
+  toolchain: {
+    loadpath: VersionSchema.make("0.0.0"),
+    ccx: VersionSchema.make("2.24"),
+    linearSolver: "pastix",
+    gmsh: VersionSchema.make("4.15.2"),
+    occ: VersionSchema.make("8.0.2"),
+    elementType: "C3D10",
+    meshSize: 2,
+  },
+  change: null,
+}
 
 /** Five skin vertices: a smooth field from 10 to 100 MPa plus one singular corner at 400 MPa. */
 function scene(): ResultScene {
@@ -16,8 +29,11 @@ function scene(): ResultScene {
     vonMises: Float32Array.of(10, 40, 70, 100, 400),
     displacement: new Float32Array(15),
     displacementMagnitude: Float32Array.of(0, 0.1, 0.5, 0.2, 0.05),
-    principal: new Float32Array(15),
+    // P1, P2, P3 per vertex: P1 tension, P3 compression.
+    principal: Float32Array.of(5, 0, -1, 20, 0, -4, 35, 0, -7, 50, 0, -10, 200, 0, -40),
     safetyFactor: Float32Array.of(27.6, 6.9, 3.94, 2.76, 0.69),
+    vonMisesElement: Float32Array.of(12, 46, 81, 118, 520),
+    error: Float32Array.of(0.01, 0.03, 0.08, 0.12, 0.9),
     trusted: Uint8Array.of(1, 1, 1, 1, 0),
   }
 }
@@ -44,19 +60,31 @@ function summary(): StaticSummary {
         region: "",
         min: { value: 0, at: [2, 0, 0], region: "" },
       },
-      safetyFactor: { min: 2.76, target: 2 },
+      safetyFactor: { min: 2.76, target: 2, belowTarget: 0 },
     },
     reactions: [],
     appliedTotal: [0, 0, 0],
     mesh: { nodes: 5, elements: 1, size: 1 },
-    singularities: [{ at: [9, 9, 9], region: "corner", growthPct: 40, why: "", advice: "" }],
+    run: TEST_RUN,
+    singularities: [
+      {
+        at: [9, 9, 9],
+        region: "corner",
+        growthPct: 40,
+        stress: { first: 285.7, refined: 400 },
+        why: "",
+        advice: "",
+      },
+    ],
     limits: { yield: 276, maxDisplacement: null },
     units: { length: "mm", force: "N", stress: "MPa" },
   }
 }
 
-const field = (plot: "vonMises" | "displacement" | "safetyFactor") => {
-  const f = plotField(plot, scene(), summary(), null)
+const NO_OPTIONS = { deformation: null } as const
+
+const field = (plot: Parameters<typeof plotField>[0]) => {
+  const f = plotField(plot, scene(), summary(), NO_OPTIONS)
   if (f === null) throw new Error(`no ${plot} field`)
   return f
 }
@@ -117,7 +145,7 @@ describe("plotField", () => {
 
   it("has no factor-of-safety plot without a yield strength", () => {
     expect(
-      plotField("safetyFactor", { ...scene(), safetyFactor: null }, summary(), null),
+      plotField("safetyFactor", { ...scene(), safetyFactor: null }, summary(), NO_OPTIONS),
     ).toBeNull()
   })
 
@@ -135,5 +163,53 @@ describe("plotField", () => {
     ["safetyFactor", ["Min"]],
   ] as const)("calls out the %s extremes the summary locates", (plot, labels) => {
     expect(field(plot).model.callouts.map((c) => c.label)).toEqual(labels)
+  })
+
+  it("draws element values for the stress plot only when the switch says element", () => {
+    expect(drawnPlot("vonMises", "element", "contour")).toBe("vonMisesElement")
+    expect(drawnPlot("vonMises", "averaged", "contour")).toBe("vonMises")
+    expect(drawnPlot("error", "element", "contour")).toBe("error")
+    expect(drawnPlot("safetyFactor", "element", "contour")).toBe("safetyFactor")
+  })
+
+  it("draws the safety factor below / meets the target only on the safety-factor plot", () => {
+    expect(drawnPlot("safetyFactor", "averaged", "belowTarget")).toBe("belowTarget")
+    expect(drawnPlot("vonMises", "averaged", "belowTarget")).toBe("vonMises")
+    const f = field("belowTarget")
+    expect(f.valueAt(3)).toBeCloseTo(2.76, 6)
+    expect(f.model.scheme).toBe("twoTone")
+  })
+
+  it("plots P1 and P3 from the principal stresses, on a scale centred on zero", () => {
+    const p1 = field("principalMax")
+    const p3 = field("principalMin")
+    expect([p1.valueAt(3), p3.valueAt(3)]).toEqual([50, -10])
+    expect(p1.model.range.min).toBe(-p1.model.range.max)
+    expect(p1.trustedAt(4)).toBe(false)
+    expect(p1.unit).toBe("MPa")
+  })
+
+  it("passes the person's view options through to the model", () => {
+    const f = plotField("vonMises", scene(), summary(), {
+      deformation: { scale: 12, auto: true },
+      undeformed: true,
+      range: { max: 50 },
+      isolate: true,
+    })
+    expect(f?.model.range.max).toBe(50)
+    expect(f?.model.undeformed).toBe(true)
+    expect(f?.model.isolate).toBe(true)
+    expect(f?.model.notes.map((n) => n.text)).toContain("Deformation ×12, automatic")
+  })
+
+  it("plots element stress and the error estimate from their own fields, singular vertices hatched", () => {
+    const element = field("vonMisesElement")
+    expect(element.valueAt(3)).toBe(118)
+    expect(element.model.range.max).toBeCloseTo(118, 6)
+    expect(element.model.notes.map((n) => n.text)).toContain("Element values, not averaged")
+    const error = field("error")
+    expect(error.unit).toBe("")
+    expect(error.trusted[4]).toBe(0)
+    expect(error.model.range.max).toBeCloseTo(0.12, 6)
   })
 })

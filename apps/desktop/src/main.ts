@@ -1,7 +1,8 @@
+import { mkdirSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
 import { userInfo } from "node:os"
 import { join } from "node:path"
-import type { Bootstrap } from "@loadpath/contracts/desktop"
+import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
 import { paperFor } from "@loadpath/server"
 import {
   type Host,
@@ -12,13 +13,7 @@ import {
   runHost,
 } from "@loadpath/tools"
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session } from "electron"
-import {
-  AGENT_PORT,
-  type AgentAccess,
-  createAgentAccess,
-  followPaused,
-  pauseAgents,
-} from "./agent-access.ts"
+import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, parseLaunch } from "./launch.ts"
 import { buildMenu } from "./menu.ts"
@@ -34,12 +29,6 @@ import { overlay, THEME_BACKGROUND } from "./chrome.ts"
 const log = (message: string) => process.stdout.write(`[loadpath] ${message}\n`)
 
 const os = currentOs()
-
-const broadcast = (status: AgentAccess) => {
-  for (const window of BrowserWindow.getAllWindows()) {
-    push(window.webContents, "agentAccessChanged", status)
-  }
-}
 
 /** Smoke test: report the bridge, capture the page, quit. */
 const screenshotAndQuit = (window: BrowserWindow, file: string) => {
@@ -133,14 +122,25 @@ const run = async (config: LaunchConfig, host: Host) => {
   const tools = resolveTools(nodeLookup(config.tools))
   const core = await startCore({
     workDir: config.workDir,
+    samplesDir: config.samplesDir,
     tools,
     allowedOrigins: serverAllowedOrigins(config.renderer),
+    agentPort: AGENT_PORT,
     tokenDir: app.getPath("userData"),
     recoveryDir: join(app.getPath("userData"), "recovery"),
     printPdf: electronPrinter,
     paper: paperFor(app.getSystemLocale()),
+    onAgentServer: (status) => {
+      for (const w of BrowserWindow.getAllWindows())
+        push(w.webContents, "agentServerChanged", status)
+    },
+    log,
   })
   log(`core server ${core.server.url} (study folder ${config.workDir})`)
+  const reconnectAgents = () => {
+    log("reconnecting agents")
+    return core.reconnectAgents()
+  }
 
   hardenSessions(session.defaultSession, config.renderer)
 
@@ -159,10 +159,9 @@ const run = async (config: LaunchConfig, host: Host) => {
       buildMenu({
         platform: os.name,
         dev,
-        agentAccess: prefs.agentAccess,
         agentsPaused,
-        setAgentAccess: (enabled) => void setAgentAccess(enabled),
         setAgentsPaused: (paused) => void pauseAgents(core.session, paused, person),
+        reconnectAgents: () => void reconnectAgents(),
       }),
     )
   followPaused(core.session, (paused) => {
@@ -171,26 +170,13 @@ const run = async (config: LaunchConfig, host: Host) => {
     log(`agents ${paused ? "paused" : "resumed"}`)
     applyMenu()
   })
-  const agents = createAgentAccess({
-    port: AGENT_PORT,
-    startServer: core.startAgentServer,
-    onChange: (status) => {
-      if (status.listening)
-        log(`agent listener on 127.0.0.1:${status.port}, ${status.clients} clients`)
-      if (status.error !== null) log(`agent listener: ${status.error}`)
-      broadcast(status)
-    },
-  })
-  const setAgentAccess = async (enabled: boolean): Promise<AgentAccess> => {
-    if (prefs.agentAccess !== enabled) {
-      prefs = { ...prefs, agentAccess: enabled }
-      await writePrefs(prefsFile, prefs)
-      applyMenu()
-    }
-    return agents.setEnabled(enabled)
-  }
 
-  handle("bootstrap", () => ({ platform, server: { url: core.server.url, token: core.token } }))
+  handle("bootstrap", () => ({
+    platform,
+    server: { url: core.server.url, token: core.token },
+    agentServer: core.agentServer(),
+  }))
+  handle("reconnectAgents", () => reconnectAgents())
   handle("openStepDialog", async (_, event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options = {
@@ -204,11 +190,8 @@ const run = async (config: LaunchConfig, host: Host) => {
         : await dialog.showOpenDialog(window, options)
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
-  handle("agentAccessGet", () => agents.status())
-  handle("agentAccessSet", (enabled) => setAgentAccess(enabled))
 
   applyMenu()
-  if (prefs.agentAccess) void agents.setEnabled(true)
 
   let closing = false
   const window = createMainWindow(config.renderer, prefs.theme)
@@ -306,7 +289,8 @@ const run = async (config: LaunchConfig, host: Host) => {
     void core.session.recovery
       .flush()
       .catch(() => undefined)
-      .then(() => Promise.allSettled([agents.close(), core.close()]))
+      .then(() => core.close())
+      .catch(() => undefined)
       .then(() => exitApp(0))
   })
 }
@@ -314,6 +298,12 @@ const run = async (config: LaunchConfig, host: Host) => {
 /** The app ends through will-quit (exitApp), never by main settling. */
 const main = (host: Host): Promise<number> => {
   const running = new Promise<number>(() => undefined)
+  // Tests and portable runs give the app its own folder; it must exist and be set before ready.
+  const userData = process.env["LOADPATH_USER_DATA"]
+  if (userData !== undefined && userData !== "") {
+    mkdirSync(userData, { recursive: true, mode: 0o700 })
+    app.setPath("userData", userData)
+  }
   const launch = parseLaunch({
     env: process.env,
     argv: process.argv,

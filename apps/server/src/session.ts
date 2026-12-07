@@ -4,6 +4,7 @@ import { join, resolve } from "node:path"
 import { systemLocale } from "@loadpath/contracts"
 import {
   DEFAULT_SWEEP_LIMIT,
+  type Privacy,
   type RecoveryClock,
   type Session,
   makeSession,
@@ -13,6 +14,7 @@ import { Effect } from "effect"
 import { type Paper, type PrintPdf, paperFor } from "@loadpath/report"
 import { nodeLayer } from "./node-layers.ts"
 import { chromiumPrinter } from "./pdf.ts"
+import { machinePrivacy } from "./privacy.ts"
 
 /*
  * The session on this machine: the shared session core (@loadpath/session-core) on Node layers.
@@ -61,6 +63,11 @@ export interface SessionOptions {
    */
   readonly allowedRoots?: readonly string[]
   /**
+   * The bundled samples study.sample copies from. Default: the repo's examples/, which holds them
+   * when the server runs from source; a bundled host (the desktop app) passes its own.
+   */
+  readonly samplesDir?: string
+  /**
    * Where copies of unsaved changes go, so a crash or a quit cannot lose them (the desktop's
    * userData/recovery, `loadpath serve`'s ~/.loadpath/recovery). Default: none are kept.
    */
@@ -76,9 +83,14 @@ export interface SessionOptions {
   readonly printPdf?: PrintPdf
   /** The paper printed reports are laid out on. Default: by this process's locale (paperFor). */
   readonly paper?: Paper
+  /** What a draft issue must not contain. Default: this machine's home, user and token files. */
+  readonly privacy?: () => Privacy
 }
 
 export const RECOVERY_DEBOUNCE_MS = 1000
+
+/** The repo's examples/, where the samples live when the server runs from source. */
+export const REPO_SAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 
 /** This machine's clock and timers, for recovery copies. */
 const systemClock: RecoveryClock = {
@@ -96,6 +108,7 @@ export const createSession = (options: SessionOptions): Session =>
       scratchDir: options.scratchDir ?? mkdtempSync(join(tmpdir(), "loadpath-session-")),
       sweepLimit: options.sweepLimit ?? DEFAULT_SWEEP_LIMIT,
       allowedRoots: (options.allowedRoots ?? []).map((root) => resolve(root)),
+      samplesDir: resolve(options.samplesDir ?? REPO_SAMPLES),
       recovery:
         options.recoveryDir === undefined
           ? null
@@ -104,6 +117,7 @@ export const createSession = (options: SessionOptions): Session =>
               debounceMs: options.recoveryDebounceMs ?? RECOVERY_DEBOUNCE_MS,
               clock: options.recoveryClock ?? systemClock,
             },
+      privacy: options.privacy ?? machinePrivacy,
     }).pipe(
       Effect.provide(
         nodeLayer(toolsLayer(toolsOf(options.tools)), {

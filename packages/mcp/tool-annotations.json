@@ -78,6 +78,21 @@
       }
     },
     {
+      "name": "markups",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Adds, answers and decides review notes, written to their own file beside the study.",
+        "destructiveHint": "Never touches the study; a note is only added to or marked, never deleted, and a decision can be reopened.",
+        "idempotentHint": "Each add or reply is a new note or reply, so sending it twice makes two.",
+        "openWorldHint": "Writes only the notes file beside the study; no network or outside system."
+      }
+    },
+    {
       "name": "report_export",
       "annotations": {
         "readOnlyHint": false,
@@ -90,6 +105,21 @@
         "destructiveHint": "Overwrites an existing file at the given path.",
         "idempotentHint": "Exporting the same run to the same path again writes the same report.",
         "openWorldHint": "Writes a local file only."
+      }
+    },
+    {
+      "name": "results_list",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Reads result values along a path or over faces of the last run.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The same path or faces on the same results give the same table.",
+        "openWorldHint": "Reads the in-memory results only."
       }
     },
     {

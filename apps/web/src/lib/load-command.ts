@@ -1,7 +1,19 @@
-import type { AxisLabel, CommandJson, LoadKind, Vec3 } from "@loadpath/contracts"
+import type {
+  CommandJson,
+  DirectionSchema,
+  FixedDirectionSchema,
+  LoadKind,
+  Vec3,
+} from "@loadpath/contracts"
 
-/** A direction as commands carry it: an axis label or a vector. */
-export type DirectionJson = AxisLabel | Vec3
+/**
+ * A direction as commands carry it: an axis label, a vector, or a reference to the part
+ * ({"normal": …}, {"along": …}, with an optional "reverse").
+ */
+export type DirectionJson = typeof DirectionSchema.Encoded
+/** Gravity's direction: an axis or a vector only. */
+export type FixedDirectionJson = typeof FixedDirectionSchema.Encoded
+import type { TargetJson } from "./patch"
 import type { SelectorJson } from "./selection"
 import type { LoadView } from "./study-view"
 
@@ -16,11 +28,11 @@ interface DraftBase {
  * remote load always has its point.
  */
 export type LoadDraft =
-  | (DraftBase & { readonly kind: "gravity"; readonly direction: DirectionJson })
-  | (DraftBase & { readonly kind: "pressure"; readonly target: SelectorJson })
+  | (DraftBase & { readonly kind: "gravity"; readonly direction: FixedDirectionJson })
+  | (DraftBase & { readonly kind: "pressure"; readonly target: TargetJson })
   | (DraftBase & {
       readonly kind: Exclude<LoadKind, "gravity" | "remote" | "pressure">
-      readonly target: SelectorJson
+      readonly target: TargetJson
       readonly direction: DirectionJson
     })
   | (DraftBase & {
@@ -46,30 +58,31 @@ export function loadCommand(item: LoadView | undefined, d: LoadDraft): CommandJs
       id: item.id,
       patch: { ...fields(d), ...(d.name && d.name !== item.name ? { name: d.name } : {}) },
     }
-  const name = d.name ? { name: d.name } : {}
+  // Name each command through one generic, so the spread keeps its exact command type: spreading
+  // `{} | { name }` into a literal whose kind is "force" | "bearing" defeats the union's match.
+  const named = <C extends CommandJson>(command: C): C =>
+    d.name ? { ...command, name: d.name } : command
   switch (d.kind) {
     case "gravity":
-      return { cmd: "load.add", kind: d.kind, value: d.value, direction: d.direction, ...name }
+      return named({ cmd: "load.add", kind: d.kind, value: d.value, direction: d.direction })
     case "pressure":
-      return { cmd: "load.add", kind: d.kind, value: d.value, target: d.target, ...name }
+      return named({ cmd: "load.add", kind: d.kind, value: d.value, target: d.target })
     case "remote":
-      return {
+      return named({
         cmd: "load.add",
         kind: d.kind,
         value: d.value,
         target: d.target,
         direction: d.direction,
         point: d.point,
-        ...name,
-      }
+      })
     default:
-      return {
+      return named({
         cmd: "load.add",
         kind: d.kind,
         value: d.value,
         target: d.target,
         direction: d.direction,
-        ...name,
-      }
+      })
   }
 }

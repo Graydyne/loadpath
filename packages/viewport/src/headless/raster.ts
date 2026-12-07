@@ -32,6 +32,8 @@ export interface SurfaceStyle {
   readonly excluded: Uint8Array | undefined
   /** Stripe colour at a pixel, for excluded regions. */
   readonly hatch: (x: number, y: number) => Rgb8
+  /** An isolate view: every fragment outside the excluded regions mixed this far toward `toward`. */
+  readonly dim?: { readonly toward: Rgb8; readonly amount: number }
   readonly ambient: number
   readonly diffuse: number
   readonly specular: number
@@ -206,6 +208,12 @@ export function rasterSurface(
             r = lut[li] ?? 0
             g = lut[li + 1] ?? 0
             b = lut[li + 2] ?? 0
+          }
+          if (s.dim !== undefined) {
+            const k = s.dim.amount
+            r += (s.dim.toward[0] - r) * k
+            g += (s.dim.toward[1] - g) * k
+            b += (s.dim.toward[2] - b) * k
           }
         }
         const o = di * 3

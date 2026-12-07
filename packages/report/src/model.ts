@@ -1,6 +1,7 @@
 import {
   type Author,
   type ResultSummary,
+  anchorWords,
   matchSummary,
   staticResultsOf,
   formatClockTime,
@@ -10,7 +11,9 @@ import {
   formatPercent,
   isSameDay,
   plural,
+  summaryRunChange,
   tidyNumbers,
+  toolchainRows,
 } from "@loadpath/contracts"
 import { type HeadlineParts, splitHeadline } from "@loadpath/study"
 import { REPORT_SECTIONS } from "./analysis-sections"
@@ -91,6 +94,17 @@ export interface ReportHistoryRow {
   readonly text: string
 }
 
+/** An open review note: where it is, in words, what it says, and the replies under it. */
+export interface ReportNote {
+  readonly id: string
+  /** "The right hole in the base", with how it moved or went when it did. */
+  readonly where: string
+  readonly text: string
+  readonly by: Author
+  readonly time: string
+  readonly replies: readonly { readonly author: Author; readonly text: string }[]
+}
+
 export interface ReportFigure {
   readonly key: string
   readonly caption: string
@@ -105,6 +119,8 @@ export interface ReportResults {
   readonly reactions: ReportReactions | null
   /** Null when the run was refused; empty when none were found. */
   readonly singularities: readonly ReportSingularity[] | null
+  /** The tools behind the numbers, each "label value": "CalculiX 2.24", "linear solver PaStiX". */
+  readonly toolchain: readonly string[]
 }
 
 export interface ReportDocument {
@@ -120,6 +136,8 @@ export interface ReportDocument {
   /** Null before the study has been run. */
   readonly results: ReportResults | null
   readonly setup: readonly ReportSetupRow[]
+  /** Open review notes, oldest first; empty when there are none (no section). */
+  readonly notes: readonly ReportNote[]
   readonly history: {
     readonly rows: readonly ReportHistoryRow[]
     /** "The 14 earlier changes are in the study file.", or null when every change is shown. */
@@ -152,8 +170,11 @@ export const LABELS = {
   /** "Set up by" for settings nobody changed. */
   defaultAuthor: "Default",
   singularities: "Stress singularities",
+  toolchain: "Toolchain",
   history: "Change history",
   historyColumns: ["Time", "By", "Change"],
+  notes: "Review notes",
+  notesColumns: ["Where", "Note", "By"],
 } as const
 
 export const QUALITY_WORD: { readonly [K in Badge]: string } = {
@@ -240,6 +261,8 @@ export const reportCheck = (c: Check, s: ResultSummary): ReportCheck => {
 // ---------------------------------------------------------------------------------------------
 // Results
 
+const nonNull = <A>(a: A | null): A[] => (a === null ? [] : [a])
+
 function results(input: ReportModelInput, s: ResultSummary): ReportResults {
   return {
     verdict: {
@@ -247,9 +270,11 @@ function results(input: ReportModelInput, s: ResultSummary): ReportResults {
       detail: tidyNumbers(s.verdict.detail),
       quality: QUALITY_WORD[s.quality.badge],
       badge: s.quality.badge,
-      notes: s.verdict.notes.map(tidyNumbers),
+      // What changed since the last run's toolchain belongs with the verdict it qualifies.
+      notes: [...s.verdict.notes.map(tidyNumbers), ...nonNull(summaryRunChange(s))],
     },
     checks: s.quality.checks.map((c) => reportCheck(c, s)),
+    toolchain: toolchainRows(s.run.toolchain).map((r) => `${r.label} ${r.value}`),
     // The type's own numbers: one entry per analysis type (analysis-sections.ts).
     ...matchSummary(s, REPORT_SECTIONS)(input),
   }
@@ -382,6 +407,22 @@ function history(input: ReportModelInput): ReportDocument["history"] {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Review notes
+
+function notes(input: ReportModelInput): readonly ReportNote[] {
+  return input.notes
+    .filter((n) => n.state.status === "open")
+    .map((n) => ({
+      id: n.id,
+      where: anchorWords(n.anchor),
+      text: n.text,
+      by: n.author,
+      time: formatDateTime(n.at),
+      replies: n.replies.map((r) => ({ author: r.author, text: r.text })),
+    }))
+}
+
+// ---------------------------------------------------------------------------------------------
 // Images
 
 const CAPTIONS: Record<(typeof KNOWN_IMAGES)[number], string> = {
@@ -432,6 +473,7 @@ export function reportModel(input: ReportModelInput): ReportDocument {
     },
     results: input.summary === null ? null : results(input, input.summary),
     setup: setup(input),
+    notes: notes(input),
     history: history(input),
     images: images(input),
     footer: s.file,

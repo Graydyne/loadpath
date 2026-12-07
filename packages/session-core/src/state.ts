@@ -2,15 +2,18 @@ import type {
   Author,
   JobKind,
   LoadpathError,
+  MeshPreviewSnapshot,
   ResultsSnapshot,
   Progress,
   RunSnapshot,
   SessionEvent,
 } from "@loadpath/contracts"
 import {
+  type MarkupBook,
   STALE_CHANGED,
   type Study,
   type Timeline,
+  emptyBook,
   emptyStudy,
   startTimeline,
 } from "@loadpath/study"
@@ -24,8 +27,12 @@ import {
   type Result,
 } from "effect"
 import type { Assets } from "./assets.ts"
+import type { Failure } from "./diagnostics.ts"
+import type { KeptRun } from "./last-run.ts"
+import type { Privacy } from "./redact.ts"
 import type { BlobStore } from "./blobs.ts"
-import type { Mesher, Renderer, Solved, Solver } from "./services.ts"
+import type { Proposal } from "./proposals.ts"
+import type { Mesher, MeshPreview, Renderer, Solved, Solver } from "./services.ts"
 
 /*
  * The session's state, in one place, as unions rather than nullable fields: a job is idle or
@@ -59,6 +66,15 @@ export interface RunResults {
   /** Results are stale once the present study is a different one. */
   readonly study: Study
   readonly solved: Solved
+}
+
+/**
+ * The run before the last one (compare.ts). `fields: "dropped"` when its result fields were
+ * released to save memory: its numbers still compare, its pictures do not.
+ */
+export interface KeptPrevious {
+  readonly results: RunResults
+  readonly fields: "kept" | "dropped"
 }
 
 /**
@@ -114,8 +130,12 @@ export interface SessionConfig {
   readonly sweepLimit: number
   /** Folders besides the study folder that agents may read and write. */
   readonly allowedRoots: readonly string[]
+  /** The bundled samples (contracts SAMPLES): the repo's examples/, or a packaged app's resources/samples. */
+  readonly samplesDir: string
   /** Where unsaved changes are copied, debounced, so a crash or quit cannot lose them; null: off. */
   readonly recovery: RecoveryConfig | null
+  /** What a draft issue must not contain (redact.ts), asked when a draft is made. */
+  readonly privacy: () => Privacy
 }
 
 export interface RecoveryConfig {
@@ -181,6 +201,13 @@ export const savedOf = (state: FileState): Study | null =>
   state.kind === "restored" ? null : state.saved
 
 /** Everything the session's modules share. Mutable fields change only through these modules. */
+/** A mesh made on its own and published, with the `meshKey` of the study it was made for. */
+export interface KeptMesh {
+  readonly key: string
+  readonly preview: MeshPreview
+  readonly snapshot: Omit<MeshPreviewSnapshot, "stale">
+}
+
 export interface Core {
   readonly config: SessionConfig
   readonly platform: Platform
@@ -191,9 +218,29 @@ export interface Core {
   file: FileState
   job: JobState
   results: ResultsState
+  /**
+   * The good run before the last one, kept so the two can be compared (compare.ts); only one is
+   * kept, and an older one is released when a new run lands.
+   */
+  previous: KeptPrevious | null
+  /** Review notes beside the study, never part of it; changed only by markups.ts and files.ts. */
+  markups: MarkupBook
+  /** The last run kept with the study (last-run.ts): what a rerun's toolchain is compared with. */
+  lastRun: KeptRun | null
+  /** The mesh mesh.generate made, for the study whose `meshKey` is `key` (mesh.ts). */
+  mesh: KeptMesh | null
+  /** The command that failed last, for a draft issue (diagnostics.ts); set only by `execute`. */
+  lastFailure: Failure | null
   paused: boolean
+  /** The latest proposal (proposals.ts), and how many the session has made. */
+  proposal: Proposal | null
+  proposalCount: number
   /** Bumps the snapshot version and drops the cached snapshot. */
   readonly changed: () => void
+  /** The snapshot version now. */
+  readonly version: () => number
+  /** The revision number of a study state (revisions.ts). */
+  readonly revision: (study: Study) => number
   /** Push an event to subscribers, and into the command's own `events` when given. */
   readonly emit: (event: SessionEvent, into?: SessionEvent[]) => void
   /** A fresh scratch folder for one step of a job. */
@@ -205,7 +252,7 @@ export const makeCore = (
   platform: Platform,
   blobs: BlobStore,
   assets: Assets,
-  hooks: Pick<Core, "changed" | "emit">,
+  hooks: Pick<Core, "changed" | "emit" | "version" | "revision">,
 ): Core => {
   let counter = 0
   return {
@@ -217,7 +264,14 @@ export const makeCore = (
     file: { kind: "untitled", saved: emptyStudy },
     job: IDLE,
     results: NO_RESULTS,
+    previous: null,
+    markups: emptyBook,
+    lastRun: null,
+    mesh: null,
+    lastFailure: null,
     paused: false,
+    proposal: null,
+    proposalCount: 0,
     ...hooks,
     scratch: async (kind) => {
       counter += 1

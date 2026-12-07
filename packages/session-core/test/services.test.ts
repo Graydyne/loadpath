@@ -1,6 +1,14 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer, Path, PlatformError } from "effect"
-import { Blobs, Mesher, Renderer, type SessionServices, Solver, makeSession } from "../src/index.ts"
+import {
+  Blobs,
+  Mesher,
+  Renderer,
+  type SessionServices,
+  makeSession,
+  NOTHING_PRIVATE,
+} from "../src/index.ts"
+import { stubSolver } from "./memory.ts"
 
 /*
  * The session core against stub host services: what a host's service says must reach the reply
@@ -32,7 +40,7 @@ const readOnlyDisk: Layer.Layer<SessionServices> = Layer.mergeAll(
   Path.layer,
   Blobs.layer,
   Layer.succeed(Mesher, { importPart: unused("importing"), healPart: unused("healing") }),
-  Layer.succeed(Solver, { solve: unused("solving") }),
+  stubSolver(),
   Layer.succeed(Renderer, {
     setup: () => {
       throw new Error("drawing is not part of this test")
@@ -48,7 +56,9 @@ describe("session core on stub services", () => {
         scratchDir: "/scratch",
         sweepLimit: 25,
         allowedRoots: [],
+        samplesDir: "/no-samples",
         recovery: null,
+        privacy: () => NOTHING_PRIVATE,
       })
       const reply = yield* Effect.promise(() =>
         session.execute({ cmd: "study.save", path: "out/bracket.loadpath.json" }, maya),

@@ -2,6 +2,8 @@ import {
   commandText,
   type LoadpathError,
   type PartOf,
+  type PreviousRun,
+  type Problem,
   type ResultSummary,
   type RunAnswered,
   type RunStage,
@@ -20,27 +22,37 @@ import {
   applyCommand,
   checkStudy,
   hasErrors,
+  loadedGeometry,
 } from "@loadpath/study"
 import { Result } from "effect"
 import { type JobScope, startJob } from "./jobs.ts"
+import { keptRunOf, previousFor } from "./last-run.ts"
 import { type Solution, readyStudy } from "./services.ts"
-import { type Call, type Core, type Outcome, attempt, failedRun } from "./state.ts"
+import { keepPrevious } from "./compare.ts"
+import { type Call, type Core, type Outcome, attempt, failedRun, keptResults } from "./state.ts"
 
 /*
  * study.run and study.sweep: check, mesh and solve as the session's job.
  */
+
+/** Whether `study`'s mesh fits this machine (Solver.meshProblems); study.check reports these too. */
+export const meshProblems = (core: Core, study: Study): readonly Problem[] => {
+  const geometry = loadedGeometry(study)
+  return geometry === null ? [] : core.platform.solver.meshProblems(study, geometry)
+}
 
 /** Check, then analyse `study`. Errors: check problems, mesher or solver failures. */
 const analyse = async (
   core: Core,
   study: Study,
   scope: JobScope,
+  previous: PreviousRun | null,
   part?: PartOf,
 ): Promise<Outcome<Solution>> => {
   // A type this build cannot solve is its own error, not one problem among the check's.
   const unavailable = analysisUnavailable(study.analysis)
   if (unavailable !== null) return Result.fail(unavailable)
-  const problems = checkStudy(study)
+  const problems = [...checkStudy(study), ...meshProblems(core, study)]
   const ready = readyStudy(study)
   if (hasErrors(problems) || ready === null) {
     const errors = problems.filter((p) => p.severity === "error")
@@ -67,7 +79,7 @@ const analyse = async (
   const onProgress = (stage: RunStage, withinStage: number) =>
     scope.progress(progressOf(stage, withinStage, part))
   return attempt(
-    core.platform.solver.solve({ ready, part: asset, workDir, onProgress }),
+    core.platform.solver.solve({ ready, part: asset, workDir, onProgress, previous }),
     scope.signal,
   )
 }
@@ -93,7 +105,7 @@ const solve = (core: Core, study: Study, call: Call): Promise<Outcome<ResultSumm
     key: "",
     call,
     work: async (scope) => {
-      const outcome = await analyse(core, study, scope)
+      const outcome = await analyse(core, study, scope, previousFor(core.lastRun, study))
       // A cancelled run's outcome is the job's, not this one.
       if (scope.signal.aborted) return Result.fail(cancelledLate())
       if (Result.isFailure(outcome)) {
@@ -108,6 +120,9 @@ const solve = (core: Core, study: Study, call: Call): Promise<Outcome<ResultSumm
         return Result.fail(outcome.failure)
       }
       scope.progress(progressOf("post", 1))
+      core.lastRun = keptRunOf(study, outcome.success.summary)
+      // The last good run becomes the previous one, kept to compare with (compare.ts).
+      keepPrevious(core, keptResults(core.results))
       core.results = {
         state: "fresh",
         results: { study, solved: outcome.success.publish(core.platform.now()) },
@@ -183,7 +198,8 @@ export const sweepStudy = (
           rows.push({ value, ok: false, error: errorReply(variant.failure) })
           continue
         }
-        const outcome = await analyse(core, variant.success, scope, { index: i, of: n })
+        // A sweep's variants are not reruns of the study: none is compared with the last run.
+        const outcome = await analyse(core, variant.success, scope, null, { index: i, of: n })
         if (scope.signal.aborted) return Result.fail(cancelledLate())
         rows.push(
           Result.isFailure(outcome)

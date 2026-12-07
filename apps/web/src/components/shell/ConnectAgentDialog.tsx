@@ -9,41 +9,19 @@ import {
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AGENT_PORT } from "@/client/desktop-bridge"
-import { useDesktop } from "@/state/desktop-store"
+import { reconnectAgents, useDesktop } from "@/state/desktop-store"
 import { useUi } from "@/state/ui-store"
 import { Icon } from "../icon"
 
 /**
  * How to point your own agent at Loadpath. Loadpath ships no agent and asks for no keys: the
- * agent you already use runs `loadpath mcp`, which drives this app when it is listening.
+ * agent you already use runs `loadpath mcp`, which drives this app; `loadpath mcp setup` registers
+ * it with that agent once.
  */
 export const AGENT_SETUPS = [
-  {
-    id: "claude",
-    label: "Claude Code",
-    logo: "claude-code",
-    // A command: run once in a terminal, shown after a "$" prompt.
-    file: null,
-    snippet: "claude mcp add loadpath -- loadpath mcp",
-  },
-  {
-    id: "codex",
-    label: "Codex",
-    logo: "codex",
-    file: "~/.codex/config.toml",
-    snippet: '[mcp_servers.loadpath]\ncommand = "loadpath"\nargs = ["mcp"]',
-  },
-  {
-    id: "cursor",
-    label: "Cursor",
-    logo: "cursor",
-    file: ".cursor/mcp.json",
-    snippet: JSON.stringify(
-      { mcpServers: { loadpath: { command: "loadpath", args: ["mcp"] } } },
-      null,
-      2,
-    ),
-  },
+  { id: "claude", label: "Claude Code", logo: "claude-code", command: "loadpath mcp setup claude" },
+  { id: "codex", label: "Codex", logo: "codex", command: "loadpath mcp setup codex" },
+  { id: "cursor", label: "Cursor", logo: "cursor", command: "loadpath mcp setup cursor" },
 ] as const
 
 type Setup = (typeof AGENT_SETUPS)[number]
@@ -69,10 +47,7 @@ function CopyButton({ text, ref }: { text: string; ref?: Ref<HTMLButtonElement> 
   )
 }
 
-/**
- * The snippet as it is used: a terminal command after a "$" prompt on one row, or a config file
- * whose path heads the block like an editor tab. The copy button sits on the row it copies, centred.
- */
+/** The command after a "$" prompt, with its copy button on the same row. */
 function CopyBlock({
   setup,
   copyRef,
@@ -80,25 +55,15 @@ function CopyBlock({
   setup: Setup
   copyRef?: Ref<HTMLButtonElement> | undefined
 }) {
-  if (setup.file === null)
-    return (
-      <div className="flex items-center gap-2 rounded-md border bg-field py-1 pr-1 pl-3">
-        <pre className="num min-w-0 flex-1 overflow-x-auto py-1.5 text-xs">
-          <span aria-hidden className="text-dim select-none">
-            ${" "}
-          </span>
-          {setup.snippet}
-        </pre>
-        <CopyButton text={setup.snippet} ref={copyRef} />
-      </div>
-    )
   return (
-    <div className="rounded-md border bg-field">
-      <div className="flex items-center gap-2 border-b py-1 pr-1 pl-3">
-        <span className="num min-w-0 flex-1 truncate text-xs">{setup.file}</span>
-        <CopyButton text={setup.snippet} ref={copyRef} />
-      </div>
-      <pre className="num overflow-x-auto p-3 text-xs leading-relaxed">{setup.snippet}</pre>
+    <div className="flex items-center gap-2 rounded-md border bg-field py-1 pr-1 pl-3">
+      <pre className="num min-w-0 flex-1 overflow-x-auto py-1.5 text-xs">
+        <span aria-hidden className="text-dim select-none">
+          ${" "}
+        </span>
+        {setup.command}
+      </pre>
+      <CopyButton text={setup.command} ref={copyRef} />
     </div>
   )
 }
@@ -106,25 +71,32 @@ function CopyBlock({
 export function ConnectAgentDialog() {
   const open = useUi((s) => s.connectAgentOpen)
   const setOpen = useUi((s) => s.setOpen)
-  const access = useDesktop((s) => s.agentAccess)
-  const desktop = useDesktop((s) => s.bridge) !== null
   const [tab, setTab] = useState<Setup["id"]>("claude")
   const copy = useRef<HTMLButtonElement>(null)
-  const status = !desktop ? (
-    <>
-      Your agent finds this session through <code className="font-mono">loadpath serve</code> on{" "}
-      <span className="tnum">127.0.0.1:{AGENT_PORT}</span>.
-    </>
-  ) : access?.listening ? (
-    <>
-      Agents can connect on <span className="tnum">127.0.0.1:{access.port}</span>.
-    </>
-  ) : (
-    <>
-      Turn on “Let AI agents connect” in the app menu so agents can reach{" "}
-      <span className="tnum">127.0.0.1:{AGENT_PORT}</span>.
-    </>
-  )
+  const server = useDesktop((s) => s.agentServer)
+  const status =
+    server === null ? (
+      <>
+        Your agent finds this session through <code className="font-mono">loadpath serve</code> on{" "}
+        <span className="tnum">127.0.0.1:{AGENT_PORT}</span>.
+      </>
+    ) : server.state === "listening" && server.problem === null ? (
+      <>
+        Your agent finds this app on <span className="tnum">127.0.0.1:{server.port}</span>.
+      </>
+    ) : server.state === "listening" ? (
+      <span className="flex items-start justify-between gap-3">
+        <span>{server.problem}</span>
+        <Button variant="outline" size="sm" onClick={() => void reconnectAgents()}>
+          Reconnect agents
+        </Button>
+      </span>
+    ) : (
+      <>
+        Agents can’t connect right now. {server.error} Quit the app that uses it, then restart
+        Loadpath.
+      </>
+    )
   return (
     <Dialog open={open} onOpenChange={(o) => setOpen("connectAgent", o)}>
       {/*

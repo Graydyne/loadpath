@@ -3,11 +3,13 @@ import { useEffect, useMemo, useState } from "react"
 import {
   buildEdgeGeometry,
   createEdgeMaterial,
+  setEdgeClip,
   setEdgeColor,
   setEdgeDeform,
   writeEdgeDisplacement,
   type EdgeMaterial,
 } from "@loadpath/viewport/three"
+import type { ClipPlane } from "@loadpath/viewport"
 import type { ResultScene } from "../../state/scene-loader"
 import { deformAt } from "./frame"
 
@@ -18,6 +20,7 @@ export function Edges({
   color,
   deform,
   animate,
+  clip,
 }: {
   /** Face-boundary polylines of the part (where two CAD faces meet). */
   outlines: readonly Float32Array[]
@@ -25,6 +28,8 @@ export function Edges({
   color: string
   deform: number
   animate: boolean
+  /** A section: edges on the removed side are not drawn. */
+  clip: ClipPlane | null
 }) {
   const geometry = useMemo(() => buildEdgeGeometry({ polylines: outlines }), [outlines])
   const invalidate = useThree((s) => s.invalidate)
@@ -45,6 +50,10 @@ export function Edges({
     setEdgeDeform(material, result ? deformAt(clock.getElapsedTime(), deform, animate) : 0)
     invalidate()
   }, [material, result, deform, animate, clock, invalidate])
+  useEffect(() => {
+    setEdgeClip(material, clip)
+    invalidate()
+  }, [material, clip, invalidate])
   useFrame((s) => {
     setEdgeDeform(material, result ? deformAt(s.clock.elapsedTime, deform, animate) : 0)
   })

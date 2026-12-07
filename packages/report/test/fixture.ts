@@ -4,10 +4,25 @@ import {
   materialLibrary,
   type StaticSummary,
   type FaceId,
+  type RunInfo,
+  VersionSchema,
 } from "@loadpath/contracts"
 import { describeCommand } from "@loadpath/study"
 import { Schema } from "effect"
 import type { ReportInput, StudyReportInput } from "../src"
+
+const TEST_RUN: RunInfo = {
+  toolchain: {
+    loadpath: VersionSchema.make("0.0.0"),
+    ccx: VersionSchema.make("2.24"),
+    linearSolver: "pastix",
+    gmsh: VersionSchema.make("4.15.2"),
+    occ: VersionSchema.make("8.0.2"),
+    elementType: "C3D10",
+    meshSize: 2,
+  },
+  change: null,
+}
 
 export const MAYA: Author = { kind: "human", name: "Maya Chen" }
 export const CLAUDE: Author = { kind: "agent", name: "Claude" }
@@ -166,18 +181,20 @@ export const summary: StaticSummary = {
       region: "the top of the upright",
       min: { value: 0, at: [0, 0, 0], region: "Bolt holes" },
     },
-    safetyFactor: { min: 1.42, target: 2 },
+    safetyFactor: { min: 1.42, target: 2, belowTarget: 0.031 },
   },
   reactions: [
     { itemId: "support-1", name: "Bolt holes", force: [0.4, -0.2, 500.1], magnitude: 500.1 },
   ],
   appliedTotal: [0, 0, -500],
   mesh: { nodes: 48213, elements: 29877, size: 2 },
+  run: TEST_RUN,
   singularities: [
     {
       at: [30, 34, 8],
       region: "the sharp edge by hole2",
       growthPct: 38,
+      stress: { first: 118, refined: 162.8 },
       why: "A sharp edge has no finite stress, so the peak there grows with every refinement.",
       advice:
         "Its real stress depends on the corner radius: add a fillet in SolidCraft to get a meaningful value.",
@@ -200,5 +217,6 @@ export const input = (over: Partial<ReportInput> = {}): ReportInput => ({
   summary,
   images: { vonMises: TINY_PNG, displacement: TINY_PNG, setup: TINY_PNG },
   generatedAt: "2026-12-02T15:04:00Z",
+  notes: [],
   ...over,
 })

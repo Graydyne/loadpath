@@ -9,14 +9,19 @@ import {
   type ReportResult,
   type ResultSummary,
   type PlacedProbe,
-  type ResultsRender,
+  type PlacedList,
+  type PlacedRender,
+  type ResultsListed,
   loadpathError,
   reportFormatOf,
 } from "@loadpath/contracts"
 import { serializeStudy } from "@loadpath/study"
 import { Result } from "effect"
 import { forFile, writeBytes } from "./files.ts"
+import { comparedFor, previousRun } from "./compare.ts"
 import { awaitJob } from "./jobs.ts"
+import { renderMesh } from "./mesh.ts"
+import { markupsNow } from "./markups.ts"
 import { resolveWrite } from "./paths.ts"
 import {
   type Call,
@@ -62,18 +67,38 @@ export const summary = async (core: Core): Promise<Outcome<ResultSummary>> => {
   const job = core.job
   if (job.state === "busy" && job.kind === "run") await awaitJob(job)
   if (core.results.state === "failed") return Result.fail(core.results.error)
-  return Result.map(currentResults(core), (r) => r.solved.summary)
+  // With an earlier run kept, the summary says how this one compares with it.
+  return Result.map(currentResults(core), (r) => {
+    const compared = comparedFor(core, r)
+    return compared === undefined ? r.solved.summary : { ...r.solved.summary, compared }
+  })
 }
 
 export const probeResults = (core: Core, command: PlacedProbe): Outcome<ProbeResult> =>
   Result.flatMap(currentResults(core), (r) => r.solved.probe(command))
 
-/** The setup drawn from the present study; a result field from the last run, if it still fits. */
-export const renderResults = (core: Core, command: ResultsRender): Outcome<RenderResult> => {
+/** results.list: a table of the last run's values, if they still describe the study. */
+export const listResults = (core: Core, command: PlacedList): Outcome<ResultsListed> =>
+  Result.flatMap(currentResults(core), (r) => r.solved.list(command))
+
+/**
+ * The setup drawn from the present study; a result field from the last run, if it still fits;
+ * with `compare`, beside (or minus) the run before it.
+ */
+export const renderResults = (core: Core, command: PlacedRender): Outcome<RenderResult> => {
   const study = core.timeline.present
+  // The mesh before any run is the one mesh.generate made.
+  if (
+    command.field === "meshQuality" ||
+    (command.field === "mesh" && core.mesh !== null && Result.isFailure(currentResults(core)))
+  )
+    return renderMesh(core, command)
   if (command.field === "setup")
     return core.platform.renderer.setup(command, study, core.assets.of(study)?.tessellation ?? null)
-  return Result.flatMap(currentResults(core), (r) => r.solved.render(command))
+  return Result.flatMap(currentResults(core), (r) => {
+    if (command.compare === undefined) return r.solved.render(command)
+    return Result.flatMap(previousRun(core), (p) => r.solved.render(command, p.solved))
+  })
 }
 
 /** "l-bracket-report.pdf": the default report file, in the study folder, named for the part. */
@@ -120,6 +145,7 @@ export const exportReport = async (
       studyFile: serializeStudy(forFile(core, study, target.success)),
       generatedAt: core.platform.now(),
       format: format.success,
+      notes: markupsNow(core),
     }),
   )
   if (Result.isFailure(report)) return Result.fail(report.failure)

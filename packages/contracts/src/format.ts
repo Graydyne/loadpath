@@ -40,6 +40,23 @@ export function formatNumber(v: number, sig = 4): string {
 }
 
 /** A whole count with thousands grouped: 26001 → "26,001". */
+/**
+ * A number in a data file (results.list CSV) that programs read back: `sig` significant digits
+ * (6 unless asked), trailing zeros trimmed, an ASCII minus and no grouping, so a comma is only
+ * ever a separator. Never exponent form. Not finite → "".
+ */
+export function formatDataNumber(v: number, sig = 6): string {
+  if (!Number.isFinite(v)) return ""
+  if (v === 0) return "0"
+  const magnitude = Math.floor(Math.log10(Math.abs(v)))
+  const decimals = Math.min(100, Math.max(0, sig - 1 - magnitude))
+  // Whole numbers longer than `sig` digits keep their place value: 1234567.89 → 1234570.
+  const step = magnitude >= sig ? 10 ** (magnitude - sig + 1) : 1
+  const a = step === 1 ? Math.abs(v) : Math.round(Math.abs(v) / step) * step
+  const body = trimZeros(a.toFixed(decimals))
+  return body === "0" ? "0" : `${v < 0 ? "-" : ""}${body}`
+}
+
 export const formatCount = (n: number): string => {
   const body = group(String(Math.round(Math.abs(n))))
   return `${signOf(n, body)}${body}`
@@ -91,6 +108,14 @@ export function formatPercent(v: number): string {
 /** A signed change in percent: "+18%", "−3%". */
 export const formatGrowth = (v: number): string =>
   `${v >= 0 ? "+" : MINUS}${formatPercent(Math.abs(v))}`
+
+/**
+ * A hot spot's von Mises on the convergence check's two meshes, MPa: "118 → 152 MPa when
+ * refined". The evidence for a singularity, the same on the part, in the verdict, the summary
+ * text and a PNG.
+ */
+export const formatRefinement = (s: { readonly first: number; readonly refined: number }): string =>
+  `${formatNumber(s.first)} → ${formatNumber(s.refined)} MPa when refined`
 
 /**
  * A coordinate, length or vector component: rounded to 0.001 first, since below that it is
