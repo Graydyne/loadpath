@@ -9,3 +9,7 @@ coverage/
 benchmarks/runs/
 packaging/build/
 .local/
+
+# Python bytecode
+__pycache__/
+*.pyc

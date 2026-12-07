@@ -1,0 +1,34 @@
+# Working on Loadpath as an agent
+
+Read this before changing code. It applies to every coding agent (Claude Code, Codex, Cursor and others).
+
+## Look up library APIs, don't recall them
+
+Use Context7 (`resolve-library-id`, then `query-docs` with the version below) before writing or changing code that calls a library. Training data lags these versions, and several changed their APIs recently.
+
+| Library                                      | Version                 | Used in                                                                     |
+| -------------------------------------------- | ----------------------- | --------------------------------------------------------------------------- |
+| effect                                       | 4.1.7                   | server, session-core, contracts, CLI (see [docs/EFFECT.md](docs/EFFECT.md)) |
+| react                                        | 19                      | web app                                                                     |
+| @react-three/fiber, @react-three/drei, three | 9, 10, 0.187            | viewport                                                                    |
+| @base-ui/react (via shadcn)                  | 1.9                     | web components (see [apps/web/COMPONENTS.md](apps/web/COMPONENTS.md))       |
+| tailwindcss                                  | 4                       | web styles                                                                  |
+| electron                                     | 45                      | desktop app                                                                 |
+| vite, vitest                                 | 8, 5                    | build and tests                                                             |
+| Gmsh Python API, CalculiX                    | as bundled in `.tools/` | mesher and solver                                                           |
+
+Take versions from the nearest `package.json` when they differ from this table.
+
+## Rules that the checks don't catch
+
+- Read the doc that owns the area first: [ARCHITECTURE](docs/ARCHITECTURE.md), [DESIGN](docs/DESIGN.md), [EFFECT](docs/EFFECT.md), [RESULTS-METHOD](docs/RESULTS-METHOD.md), [CLEAN-ROOM](docs/CLEAN-ROOM.md).
+- Make invalid states unrepresentable with types, and validate at the boundary (contracts), not deep inside.
+- Fix a bug test-first, then fix why it was possible: a type, a lint rule, a guard test.
+- Test at module boundaries. Anything a person can click, an agent can do (`apps/web/test/agent-parity.test.ts`).
+- Plain words in the UI and in replies, never face ids.
+- MCP tool descriptions stay within the budget in `packages/mcp/test/agent-interface.test.ts`: trim, never raise it.
+- Clean-room: never copy code or artwork from other FEA or CAD products.
+
+## Before you say you're done
+
+Run `pnpm check` (format, lint, typecheck, tests). When many agents share the tree, run the tests for what you touched first and the full check once at the end. Kill only processes you started, by PID.
