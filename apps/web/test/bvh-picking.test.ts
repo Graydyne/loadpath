@@ -48,7 +48,7 @@ describe("bounds tree picking", () => {
     const index = geometry.index === null ? null : Array.from(geometry.index.array)
     const plain = new Mesh(geometry)
     const fast = new Mesh(geometry.clone())
-    fast.raycast = bvhRaycast
+    fast.raycast = (ray, hits) => bvhRaycast(fast, ray, hits)
 
     geometry.computeBoundingBox()
     const box = geometry.boundingBox

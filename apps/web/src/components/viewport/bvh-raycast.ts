@@ -12,9 +12,9 @@ const treeOf = (g: BufferGeometry) => (g.boundsTree ??= new MeshBVH(g, OPTIONS))
  * The part's raycast through a bounds tree, so a pointer move tests a few triangles instead of
  * every one. Every hit is kept (Select Other and the right-click menu read them all).
  */
-export function bvhRaycast(this: Mesh, raycaster: Raycaster, hits: Intersection[]) {
-  treeOf(this.geometry)
-  acceleratedRaycast.call(this, raycaster, hits)
+export function bvhRaycast(mesh: Mesh, raycaster: Raycaster, hits: Intersection[]) {
+  treeOf(mesh.geometry)
+  acceleratedRaycast.call(mesh, raycaster, hits)
 }
 
 /**

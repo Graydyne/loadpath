@@ -204,9 +204,11 @@ const readTime = (at: Date | string): Date | null => {
 
 /** The calendar day `date` falls on in the zone, as a day count, so days can be subtracted. */
 const dayNumber = (date: Date, zone: TimeZoneOptions): number => {
-  const parts = formatter(zone, { year: "numeric", month: "numeric", day: "numeric" })
-    .formatToParts(date)
-    .reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.type]: Number(p.value) }), {})
+  const parts: Record<string, number> = Object.fromEntries(
+    formatter(zone, { year: "numeric", month: "numeric", day: "numeric" })
+      .formatToParts(date)
+      .map((p) => [p.type, Number(p.value)]),
+  )
   return Date.UTC(parts["year"] ?? 0, (parts["month"] ?? 1) - 1, parts["day"] ?? 1) / DAY_MS
 }
 

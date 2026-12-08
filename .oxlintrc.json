@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "react", "import", "unicorn"],
+  "plugins": ["typescript", "react", "import", "unicorn", "oxc"],
   "categories": {
     "correctness": "error",
     "suspicious": "warn"
@@ -34,6 +34,8 @@
     ],
     // Modules depend one way: a shared piece moves down to a module both can import.
     "import/no-cycle": ["error", { "ignoreTypes": true }],
+    // A spread into a reduce's accumulator copies it every step: quadratic in the list.
+    "oxc/no-accumulating-spread": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "eqeqeq": "error",
