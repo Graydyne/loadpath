@@ -1,6 +1,6 @@
 ---
 name: loadpath-fea
-description: Set up, run and report structural analyses (linear static FEA) with Loadpath's MCP tools. Use it whenever someone asks whether a part holds, how much it deflects, what its safety factor is, where it is weakest, how to make it lighter at a given safety factor, or to set up supports and loads on a STEP file, including 3D-printed parts and bolted brackets. It also covers connecting Loadpath to the agent.
+description: Sets up, runs and reports structural analyses of STEP parts with Loadpath's MCP tools, as static stress (safety factor, deflection), frequency (natural frequencies, mode shapes) or linear buckling studies. Use it whenever someone asks whether a part holds or breaks, how much it bends, its safety factor or weakest spot, how to make it lighter at a target safety factor, its natural or resonant frequencies or whether it will vibrate at a motor speed, whether a column, strut or thin wall buckles, which material meets a strength or weight need, or how to hold and load a STEP file, including 3D-printed parts and bolted brackets. It also covers connecting Loadpath to the agent.
 compatibility: macOS on Apple silicon with the Loadpath app (it bundles CalculiX and Gmsh). The MCP server is the `loadpath` command, which the app does not install yet; from a source checkout, `node apps/cli/bin/loadpath.js mcp setup <client>` registers it, and the plugin needs that script on PATH as `loadpath`.
 ---
 
@@ -12,8 +12,8 @@ invent a load, support or material the user did not give. Ask, or state the assu
 
 ## Connect
 
-1. If tools such as `geometry_import` and `study_run` are available, Loadpath is connected: read
-   its server instructions and go on.
+1. If tools such as `geometry_import` and `study_run` are available (the client may prefix them
+   with the server's name), Loadpath is connected: read its server instructions and go on.
 2. If not, the server is not registered. The user runs, once, in a terminal:
    `loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>` (from a source checkout,
    `node apps/cli/bin/loadpath.js mcp setup ...`; add `--dry-run` to see the change first), then
@@ -35,7 +35,12 @@ invent a load, support or material the user did not give. Ask, or state the assu
 3. One `study_apply` with the whole setup: `selection.name` for faces you reuse, then
    `material.assign`, `support.add`, `load.add` and `study.set` with the user's criteria
    (`targetSafetyFactor`, `maxDisplacement`). Read what every target resolved to. A load that
-   comes through a bolt or pin is a `bearing` load on its hole, not a `force`.
+   comes through a bolt or pin is a `bearing` load on its hole, not a `force`. A material named
+   loosely ("a stainless with a yield over 500 MPa") comes from `material_search`: say which id
+   you picked.
+   For natural frequencies or buckling, `study.set` also takes the analysis type and its criteria:
+   `{"analysis": {"type": "modal", "modes": 6}, "minFrequency": "100 Hz"}` (supports only; loads
+   are ignored) or `{"analysis": {"type": "buckling"}, "minLoadFactor": 3}` (needs the loads).
    When you built the setup from a person's request and they watch in the app, send it with
    `"propose": true`: they see it on the model and accept or reject it, and the call waits for
    the answer. A rejection carries their reason: fix that and propose again. Don't propose every
@@ -52,7 +57,9 @@ invent a load, support or material the user did not give. Ask, or state the assu
 ## Report
 
 Lead with the verdict and the quality badge, then the numbers with units and where they are
-(place words such as "the top of the base", never face ids). Explain any warning: a singular
+(place words such as "the top of the base", never face ids). A frequency study has no safety
+factor: give the first elastic frequency and the mass it captured. A buckling factor is for a
+perfect part with no knockdown: say real parts buckle earlier. Explain any warning: a singular
 stress at a rigid support or sharp corner is left out of the peak on purpose; printed plastics are
 weaker across layers than the result assumes. Offer `report_export` for a shareable report.
 

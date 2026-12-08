@@ -1,8 +1,10 @@
-# Loadpath FEA: how to set up, run and report a linear static study
+# Loadpath FEA: how to set up, run and report a study
 
 Loadpath answers "does this part hold, by how much, and how sure are we". You describe the part
 (STEP), how it is held (supports), what it carries (loads) and what it must survive (criteria);
-Loadpath meshes, solves with CalculiX and returns a verdict with a quality block.
+Loadpath meshes, solves with CalculiX and returns a verdict with a quality block. A study is static
+(stress, safety factor, deflection; the default), frequency (natural frequencies) or buckling (load
+factors): see "Frequency and buckling studies" below.
 
 ## The loop
 

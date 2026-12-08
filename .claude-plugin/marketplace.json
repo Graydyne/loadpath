@@ -9,7 +9,7 @@
     {
       "name": "loadpath",
       "source": "./skills",
-      "description": "Structural analysis (linear static FEA) through MCP: import a STEP part, set up supports, loads and a material, run it, and report whether it holds with a safety factor and a quality check.",
+      "description": "Structural analysis through MCP: import a STEP part, set up supports, loads and a material, run a static, frequency or buckling study, and report whether it holds with a safety factor and a quality check.",
       "version": "0.1.0",
       "category": "productivity",
       "skills": ["./loadpath-fea"]

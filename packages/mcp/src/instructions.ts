@@ -3,7 +3,7 @@
  * quirks and worked examples belong in the skill reference, not here. A test checks that every
  * tool named here exists.
  */
-export const INSTRUCTIONS = `Loadpath is a structural analysis app (linear static FEA). These tools drive one study: a part (STEP), its material, supports, loads and pass/fail criteria, and the verdict. Internal units are mm, N and MPa.
+export const INSTRUCTIONS = `Loadpath is a structural analysis app (FEA: static stress, natural frequencies, linear buckling). These tools drive one study: a part (STEP), its material, supports, loads and pass/fail criteria, and the verdict. Internal units are mm, N and MPa.
 
 Start: for anything beyond a quick question, read skill_reference once (selectors, units, worked examples, traps). In a session bridged to the app, call study_snapshot first: the user may already have set things up. Each app tab is its own study; the tabs tool lists, opens and switches them.
 
