@@ -161,6 +161,8 @@ describe("projects", () => {
     const lib = library()
     await run(lib, { cmd: "project.create", step: downloaded("Bracket") })
     await run(lib, { cmd: "project.create", step: downloaded("Hook", "hook") })
+    // Pictures are drawn in the background: compare lists once they are all drawn.
+    await lib.workspace.thumbnails?.idle()
     const before = await list(lib)
     const index = join(lib.folder, ".loadpath", "index.json")
     expect(existsSync(index)).toBe(true)
