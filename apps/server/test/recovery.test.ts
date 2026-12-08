@@ -39,6 +39,16 @@ const launches = () => {
 }
 
 describe("recovery copies", () => {
+  it("are not written once the session has closed, though a change was waiting to be", async () => {
+    // A late write would make the recovery folder again after the host (or a test) removed it.
+    const { launch, copies, time } = launches()
+    const session = launch()
+    await ok(session, { cmd: "mesh.set", size: "fine" })
+    await session.close()
+    await time.advance(DEBOUNCE_MS)
+    expect(copies()).toEqual([])
+  })
+
   it("are written after a change, offered next launch, and restore with unsaved changes", async () => {
     const { launch, copies } = launches()
     const first = launch()

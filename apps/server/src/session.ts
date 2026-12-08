@@ -128,9 +128,10 @@ const scratchRoot = (given: string | undefined): Effect.Effect<string, never, Sc
 export const sessionScoped = (
   options: SessionOptions,
 ): Effect.Effect<Session, never, Scope.Scope> =>
-  Effect.map(scratchRoot(options.scratchDir), (scratchDir) =>
-    sessionWith({ ...options, scratchDir }, undefined),
-  )
+  Effect.gen(function* () {
+    const scratchDir = yield* scratchRoot(options.scratchDir)
+    return sessionWith({ ...options, scratchDir }, undefined, yield* Effect.scope)
+  })
 
 export const createSession = (options: SessionOptions): Closable<Session> =>
   closable(sessionScoped(options))
@@ -145,7 +146,9 @@ export const workspaceScoped = (
   options: SessionOptions,
   app?: AppHost,
 ): Effect.Effect<Workspace, never, Scope.Scope> =>
-  Effect.map(scratchRoot(options.scratchDir), (root) => {
+  Effect.gen(function* () {
+    const root = yield* scratchRoot(options.scratchDir)
+    const scope = yield* Effect.scope
     // The tabs' recovery copies are siblings: none is offered as an earlier launch's.
     const siblings = new Set<string>()
     let opened = 0
@@ -156,7 +159,7 @@ export const workspaceScoped = (
     }
     const tab = () => {
       opened += 1
-      return sessionWith({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings)
+      return sessionWith({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings, scope)
     }
     return makeWorkspace({
       first: tab(),
@@ -168,11 +171,16 @@ export const workspaceScoped = (
 export const createWorkspace = (options: SessionOptions, app?: AppHost): Closable<Workspace> =>
   closable(workspaceScoped(options, app))
 
+/**
+ * A session that ends with `scope`: before its scratch folder goes, its recovery copies stop, so
+ * no late write makes a folder again after it was removed.
+ */
 const sessionWith = (
   options: SessionOptions & { readonly scratchDir: string },
   siblings: Set<string> | undefined,
-): Session =>
-  Effect.runSync(
+  scope: Scope.Scope,
+): Session => {
+  const session = Effect.runSync(
     makeSession({
       workDir: resolve(options.workDir),
       scratchDir: options.scratchDir,
@@ -198,3 +206,11 @@ const sessionWith = (
       ),
     ),
   )
+  Effect.runSync(
+    Scope.addFinalizer(
+      scope,
+      Effect.promise(() => session.recovery.stop()),
+    ),
+  )
+  return session
+}

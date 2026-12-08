@@ -90,6 +90,8 @@ export interface SessionRecovery {
   readonly discard: (which: DiscardWhich) => Promise<void>
   /** Write or delete this session's copy now instead of after the debounce; call before exiting. */
   readonly flush: () => Promise<void>
+  /** The session ends: nothing is written after this resolves (a pending copy is dropped). */
+  readonly stop: () => Promise<void>
 }
 
 export interface SessionClient {
@@ -268,6 +270,7 @@ const sessionOn = (
       },
       discard: async (which) => recovery?.discard(which),
       flush: async () => recovery?.flush(),
+      stop: async () => recovery?.stop(),
     },
     connect: () => {
       const id = connections.open()

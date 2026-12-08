@@ -310,6 +310,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
             )
         }
         await tab.session.recovery.discard("own")
+        await tab.session.recovery.stop()
         tab.stop()
         tabs.delete(tab.id)
         for (const a of attachments) if (a.pinned === tab.id) a.pinned = null
