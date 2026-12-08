@@ -94,6 +94,7 @@ const PARSE_AS: Readonly<Record<Exclude<ValueDimension, "number">, Dimension>> =
   force: "force",
   pressure: "pressure",
   length: "length",
+  frequency: "frequency",
 }
 
 /** A reported value in internal units: "5 kg" is its weight in N, "2 kN" is 2000. */
@@ -285,6 +286,8 @@ const CHECKS: {
         : `"${check.name}" ${missing.length > 0 ? `misses ${missing.join(", ")}` : ""}${missing.length > 0 && extra.length > 0 ? " and " : ""}${extra.length > 0 ? `also holds ${extra.join(", ")}` : ""}`,
     )
   },
+  analysis: (check, { snap, out }) =>
+    out(snap.analysis.type === check.type, `the study is a ${snap.analysis.type} study`),
   criteria: (check, { snap, out }) => {
     const sf = snap.analysis.criteria.targetSafetyFactor ?? null
     return out(sf === check.targetSafetyFactor, `target safety factor is ${sf ?? "not set"}`)

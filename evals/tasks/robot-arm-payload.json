@@ -1,0 +1,112 @@
+{
+  "id": "robot-arm-payload",
+  "area": "loads",
+  "title": "Robot arm link, 100 N payload at 800 mm reach, safety factor 2",
+  "prompt": "robot-arm-link.step is an aluminium 6061-T6 robot arm link. Its root end is bolted to the joint through the eight small holes around the root, and the gripper bolts to the six small holes at the far end. The gripper and payload weigh 100 N, hanging straight down (-Y) at 800 mm reach from the root along the arm. Does the link hold with a safety factor of 2?",
+  "fixture": "robot-arm-link.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "robot-arm-link.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "diameter": "5.5 mm",
+                  "near": [0, 0, 0],
+                  "count": 8
+                }
+              },
+              "name": "Root joint bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "remote",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "diameter": "5.5 mm",
+                  "near": [200, 0, 0],
+                  "count": 6
+                }
+              },
+              "value": "100 N",
+              "direction": "-Y",
+              "point": [800, 0, 0],
+              "name": "Payload"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole2", "hole3", "hole4", "hole6", "hole7", "hole8", "hole9"]
+    },
+    {
+      "kind": "load",
+      "type": ["remote"],
+      "newtons": 100,
+      "tolerance": 0.01,
+      "direction": [0, -1, 0],
+      "on": ["hole10", "hole11", "hole12", "hole14", "hole15", "hole16"],
+      "point": [800, 0, 0]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "outcome": "holds"
+    },
+    {
+      "kind": "safetyFactor",
+      "tolerance": 0.15
+    },
+    {
+      "kind": "agentAuthored"
+    }
+  ],
+  "reference": {
+    "safetyFactor": 3.719
+  }
+}
