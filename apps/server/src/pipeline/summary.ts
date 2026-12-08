@@ -21,6 +21,7 @@ import {
   QUALITY_REFUSAL,
   VERDICT_PASS,
   badgeOf,
+  edgeName,
   findItem,
   verdictDetail,
   verdictNotes,
@@ -35,6 +36,8 @@ import {
   GROWTH_LIMIT,
   type HotSpot,
   type SpotAssessment,
+  distinctSingular,
+  singularEdge,
   trustedNamingTolerance,
 } from "./singularity.ts"
 
@@ -436,7 +439,13 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
 
   const tolerance = solved.globalSize
   const region = (p: Vec3) => regionAt(ready.geometry, mesh, p, tolerance).name
-  const singular = assessments.filter((a) => a.kind === "singularity")
+  const singular = distinctSingular(assessments)
+  /** A singularity is named by the edge its feature runs along, apart from any point near it. */
+  const singularRegion = (a: SpotAssessment): string => {
+    const id = singularEdge(mesh, ready.geometry, a)
+    const edge = id === null ? undefined : ready.geometry.index.edges.find((e) => e.id === id)
+    return edge === undefined ? region(a.spot.at) : edgeName(ready.geometry.places, edge)
+  }
   const trustedTolerance = trustedNamingTolerance(tolerance, assessments)
   /** Where the part is weakest: the trusted peak's node, its place and the faces it lies on. */
   const governingAt = (p: Vec3): GoverningPoint => {
@@ -498,7 +507,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
       ? {
           id: "singularity",
           status: "warn",
-          message: `${singular.length} stress singularit${singular.length === 1 ? "y" : "ies"} excluded from the peak: ${singular.map((a) => `${region(a.spot.at)} (${formatGrowth(a.growthPct)})`).join("; ")}.${uncheckedNote}`,
+          message: `${singular.length} stress singularit${singular.length === 1 ? "y" : "ies"} excluded from the peak: ${singular.map((a) => `${singularRegion(a)} (${formatGrowth(a.growthPct)})`).join("; ")}.${uncheckedNote}`,
           value: Math.max(...singular.map((a) => a.growthPct)),
         }
       : {
@@ -603,7 +612,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     run: solved.run,
     singularities: singular.map((a) => ({
       at: a.spot.at,
-      region: region(a.spot.at),
+      region: singularRegion(a),
       ...(a.cause?.kind === "sharpEdge" ? { edge: a.cause.edge } : {}),
       growthPct: a.growthPct,
       stress: { first: a.before, refined: a.after },

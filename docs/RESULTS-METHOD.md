@@ -213,7 +213,11 @@ preset. `bun run bench:sweep` solves both samples at every mesh in
 than 10 % across them.
 
 A spot within a singular feature's exclusion distance belongs to that feature, not to a separate
-hot spot, so a run never reports a second hot spot inside a zone it already leaves out.
+hot spot, so a run never reports a second hot spot inside a zone it already leaves out. A
+singularity is listed once per feature and once per peak (two spots that read the same local peak,
+or that sit on the same edge or boundary, are one), and it is named by the edge its feature runs
+along ("the edge of the left hole on the top of the base"), not by a point near it, so its name
+never reads like the weakest spot's beside it.
 
 Why 0.4 t. Near a sharp notch at a plate surface the stress has three parts through the
 thickness: a membrane part, a bending part and a non-linear peak that the notch adds. The
