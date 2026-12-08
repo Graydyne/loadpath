@@ -384,7 +384,6 @@ type UpdateParity =
 const UPDATE_PARITY: Readonly<Record<UpdateAction, UpdateParity>> = {
   restart: { cmd: "app.update", restart: true },
   install: { person: "Downloading a new version of the app is the person's choice to make." },
-  retry: { person: "Retries the download the person chose; an agent never started one." },
   skip: { person: "Which versions of the app to skip is the person's own preference." },
   later: { person: "Puts the button away for the person; an agent's request is answered by it." },
 }
@@ -406,6 +405,6 @@ describe("an agent and the app's update", () => {
       expect(Result.isSuccess(decodeCommand({ cmd: p.cmd, restart: p.restart })), action).toBe(true)
     }
     const people = Object.entries(UPDATE_PARITY).flatMap(([a, p]) => ("person" in p ? [a] : []))
-    expect(people.toSorted()).toEqual(["install", "later", "retry", "skip"])
+    expect(people.toSorted()).toEqual(["install", "later", "skip"])
   })
 })

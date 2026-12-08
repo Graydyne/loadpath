@@ -76,12 +76,13 @@ describe("the update machine", () => {
   it("a failed check knows no version; a failed download keeps the one it was getting", () => {
     expect(run(idle, [{ type: "check" }, failed]).at(-1)).toEqual({
       state: "failed",
-      version: null,
+      stage: "check",
       error: "offline",
       retryAt: "2026-12-07T11:00:00.000Z",
     })
     expect(stepUpdate({ state: "downloading", version: "0.2.0", percent: 40 }, failed)).toEqual({
       state: "failed",
+      stage: "download",
       version: "0.2.0",
       error: "offline",
       retryAt: "2026-12-07T11:00:00.000Z",
@@ -89,13 +90,18 @@ describe("the update machine", () => {
   })
 
   it("retries a failed download, and checks again after either failure", () => {
-    const afterDownload: UpdatePhase = { ...failed, state: "failed", version: "0.2.0" }
+    const afterDownload: UpdatePhase = {
+      ...failed,
+      state: "failed",
+      stage: "download",
+      version: "0.2.0",
+    }
     expect(stepUpdate(afterDownload, { type: "download" })).toEqual({
       state: "downloading",
       version: "0.2.0",
       percent: 0,
     })
-    const afterCheck: UpdatePhase = { ...failed, state: "failed", version: null }
+    const afterCheck: UpdatePhase = { ...failed, state: "failed", stage: "check" }
     expect(stepUpdate(afterCheck, { type: "download" })).toEqual(afterCheck)
     for (const from of [afterDownload, afterCheck])
       expect(stepUpdate(from, { type: "check" })).toEqual({ state: "checking" })
@@ -130,13 +136,28 @@ describe("the update machine", () => {
     expect(stepUpdate(ready, failed)).toEqual(ready)
   })
 
-  it("a failed restart says so, with the version to retry", () => {
-    expect(
-      stepUpdate(
-        { state: "restarting", version: "0.2.0" },
-        { type: "failed", error: "install failed", retryAt: "y" },
-      ),
-    ).toEqual({ state: "failed", version: "0.2.0", error: "install failed", retryAt: "y" })
+  it("a failed restart says so, and Retry restarts again without downloading or checking", () => {
+    const installFailed = stepUpdate(
+      { state: "restarting", version: "0.2.0" },
+      { type: "failed", error: "install failed", retryAt: "y" },
+    )
+    expect(installFailed).toEqual({
+      state: "failed",
+      stage: "install",
+      version: "0.2.0",
+      error: "install failed",
+      retryAt: "y",
+    })
+    expect(stepUpdate(installFailed, { type: "restart" })).toEqual({
+      state: "restarting",
+      version: "0.2.0",
+    })
+    for (const event of [
+      { type: "check" },
+      { type: "download" },
+      { type: "skip", at: AT },
+    ] as const)
+      expect(stepUpdate(installFailed, event)).toEqual(installFailed)
   })
 
   it("drops a download report that comes before anything was found", () => {

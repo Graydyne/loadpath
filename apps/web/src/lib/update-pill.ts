@@ -8,8 +8,11 @@ import { type UpdateView, releaseNotesUrl } from "@loadpath/contracts"
  * disagree and each state is tested without rendering.
  */
 
-/** What the person can press in the popover. The first one offered is the filled button. */
-export type UpdateAction = "install" | "retry" | "restart" | "skip" | "later"
+/**
+ * What the person can press in the popover. The first one offered is the filled button. After a
+ * failure, the action that failed is offered again as Retry: Install (download) or Restart.
+ */
+export type UpdateAction = "install" | "restart" | "skip" | "later"
 
 export interface UpdatePillView {
   /** Changes when there is something new to say: Later hides the button until then. */
@@ -35,11 +38,9 @@ export interface UpdatePillView {
 export const actionLabel = (action: UpdateAction, pill: UpdatePillView): string => {
   switch (action) {
     case "install":
-      return "Install"
-    case "retry":
-      return "Retry"
+      return pill.mark === "failed" ? "Retry" : "Install"
     case "restart":
-      return "Restart"
+      return pill.mark === "failed" ? "Retry" : "Restart"
     case "skip":
       return "Skip this version"
     case "later":
@@ -120,20 +121,24 @@ export const updatePill = (
         actions: [],
       }
     case "failed":
-      // A failed check is quiet (it tries again by itself); a failed download is the person's to retry.
-      return update.version === null
-        ? null
-        : {
-            key: `failed ${update.version} ${update.retryAt}`,
-            version: update.version,
-            label: "Update failed",
-            mark: "failed",
-            askedBy: null,
-            title: `Loadpath ${update.version} did not download.`,
-            detail: sentence(update.error),
-            percent: null,
-            notes: releaseNotesUrl(update.version),
-            actions: ["retry", "skip", "later"],
-          }
+      // A failed check is quiet (it tries again by itself); a failed download or install is the
+      // person's to retry.
+      if (update.stage === "check") return null
+      return {
+        key: `failed ${update.stage} ${update.version} ${update.retryAt}`,
+        version: update.version,
+        label: "Update failed",
+        mark: "failed",
+        askedBy: null,
+        title:
+          update.stage === "download"
+            ? `Loadpath ${update.version} did not download.`
+            : `Loadpath ${update.version} did not install.`,
+        detail: sentence(update.error),
+        percent: null,
+        notes: releaseNotesUrl(update.version),
+        // Retry downloads again, or restarts again; a version already downloaded is not skipped.
+        actions: update.stage === "download" ? ["install", "skip", "later"] : ["restart", "later"],
+      }
   }
 }

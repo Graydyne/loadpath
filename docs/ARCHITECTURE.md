@@ -1313,7 +1313,10 @@ up to date, "Update available", "Downloading 42%", "Restart to update", or "Upda
 failed download (a failed check stays quiet and is retried). Its popover has the version, the
 release notes and the actions: Install (downloads, differential from the blockmaps), Restart, Skip
 this version (kept in the preferences; a newer version is offered), Later, Retry. A downloaded
-update also installs at the next quit. The state is one union, `UpdatePhase` in
+update also installs at the next quit. Installing quits the app; if it is still running 30 s
+after Restart (Squirrel refused the update, or a build that cannot install), the state becomes a
+failed install (`stage: "install"`) and the button says so, with Retry: it never spins on
+"Restarting" for good. The state is one union, `UpdatePhase` in
 `@loadpath/contracts`, changed only by `stepUpdate`; main pushes it to the window (`updateChanged`).
 Run from source with `LOADPATH_FAKE_UPDATE=0.9.0` (or `0.9.0,fail`) to try it against a stand-in
 feed (`updates/fake.ts`); an installed app ignores it.

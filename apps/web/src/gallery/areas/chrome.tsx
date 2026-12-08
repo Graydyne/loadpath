@@ -878,9 +878,29 @@ export const entries: readonly GalleryEntry[] = [
       <UpdateRoom
         update={updateAt({
           state: "failed",
+          stage: "download",
           version: "0.2.0",
-          error: "net::ERR_CONNECTION_RESET",
+          error:
+            "Loadpath could not reach the update server. Check the internet connection, then retry.",
           retryAt: ago(-3_600_000),
+        })}
+      />
+    ),
+  },
+  {
+    id: "update-install-failed",
+    area: "chrome",
+    component: "UpdatePill",
+    state: "failed: the restart to install never came, with Retry",
+    width: 400,
+    render: () => (
+      <UpdateRoom
+        update={updateAt({
+          state: "failed",
+          stage: "install",
+          version: "0.2.0",
+          error: "Loadpath did not restart to install it. Try again, or quit and reopen Loadpath.",
+          retryAt: ago(0),
         })}
       />
     ),

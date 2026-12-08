@@ -13,7 +13,7 @@ describe("the update button in the title bar", () => {
       { state: "idle", checkedAt: null },
       { state: "idle", checkedAt: RETRY_AT },
       { state: "checking" },
-      { state: "failed", version: null, error: "offline", retryAt: RETRY_AT },
+      { state: "failed", stage: "check", error: "offline", retryAt: RETRY_AT },
     ] as const)
       expect(updatePill(at(update), null), update.state).toBeNull()
     expect(updatePill(null, null)).toBeNull()
@@ -83,6 +83,7 @@ describe("the update button in the title bar", () => {
       updatePill(
         at({
           state: "failed",
+          stage: "download",
           version: "0.2.0",
           error: "The server stopped answering",
           retryAt: RETRY_AT,
@@ -95,7 +96,26 @@ describe("the update button in the title bar", () => {
       title: "Loadpath 0.2.0 did not download.",
       // The updater's sentence, ended with a full stop.
       detail: "The server stopped answering.",
-      actions: ["retry", "skip", "later"],
+      actions: ["install", "skip", "later"],
     })
+  })
+
+  it("leaves Restarting when the install never came, and offers Restart again as Retry", () => {
+    const pill = updatePill(
+      at({
+        state: "failed",
+        stage: "install",
+        version: "0.2.0",
+        error: "Loadpath did not restart to install it.",
+        retryAt: RETRY_AT,
+      }),
+      null,
+    )
+    expect(pill).toMatchObject({
+      label: "Update failed",
+      title: "Loadpath 0.2.0 did not install.",
+      actions: ["restart", "later"],
+    })
+    expect(pill?.actions.map((a) => actionLabel(a, pill))).toEqual(["Retry", "Later"])
   })
 })

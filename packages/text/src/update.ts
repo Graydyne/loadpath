@@ -29,8 +29,13 @@ export const formatUpdate = ({ running, update }: UpdateView): string => {
     case "restarting":
       return `Loadpath is restarting to install ${update.version}.`
     case "failed":
-      return update.version === null
-        ? `Loadpath ${running}; the last update check failed (${update.error}). It tries again by itself.`
-        : `Loadpath ${running}; downloading ${update.version} failed (${update.error}). The user can retry from the title bar.`
+      switch (update.stage) {
+        case "check":
+          return `Loadpath ${running}; the last update check failed (${update.error}). It tries again by itself.`
+        case "download":
+          return `Loadpath ${running}; downloading ${update.version} failed (${update.error}). The user can retry from the title bar.`
+        case "install":
+          return `Loadpath ${running}; installing ${update.version} failed (${update.error}). The user can retry from the title bar.`
+      }
   }
 }

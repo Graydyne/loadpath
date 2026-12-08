@@ -128,7 +128,6 @@ export function UpdatePill() {
   const act = (action: UpdateAction) => {
     switch (action) {
       case "install":
-      case "retry":
         return installUpdate()
       case "restart":
         return void restartToUpdate(pill.key)

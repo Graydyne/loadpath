@@ -13,10 +13,12 @@ describe("the app's update for agents", () => {
 
   it("tells a failed check from a failed download", () => {
     const retryAt = "2026-12-07T11:00:00.000Z"
-    expect(at({ state: "failed", version: null, error: "offline", retryAt })).toBe(
+    expect(at({ state: "failed", stage: "check", error: "offline", retryAt })).toBe(
       "Loadpath 0.1.0; the last update check failed (offline). It tries again by itself.",
     )
-    expect(at({ state: "failed", version: "0.2.0", error: "offline", retryAt })).toBe(
+    expect(
+      at({ state: "failed", stage: "download", version: "0.2.0", error: "offline", retryAt }),
+    ).toBe(
       "Loadpath 0.1.0; downloading 0.2.0 failed (offline). The user can retry from the title bar.",
     )
   })

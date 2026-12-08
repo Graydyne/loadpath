@@ -16,9 +16,10 @@ import { useDesktop } from "../../src/state/desktop-store"
 
 const at = (update: UpdateView["update"]): UpdateView => ({ running: "0.1.0", update })
 
+const noop = () => undefined
+
 async function mountWith(update: UpdateView, width = 1200) {
   const pressed: string[] = []
-  const noop = () => undefined
   const bridge: DesktopBridge = {
     version: 1,
     platform: "darwin",
@@ -65,7 +66,7 @@ describe("the update button in the title bar", () => {
       at({ state: "idle", checkedAt: null }),
       at({ state: "checking" }),
       at({ state: "off", reason: "Run from source." }),
-      at({ state: "failed", version: null, error: "offline", retryAt: "2026-12-07T11:00:00Z" }),
+      at({ state: "failed", stage: "check", error: "offline", retryAt: "2026-12-07T11:00:00Z" }),
     ]) {
       useDesktop.setState({ update })
       await mountWith(update)
@@ -136,6 +137,7 @@ describe("the update button in the title bar", () => {
     const pressed = await mountWith(
       at({
         state: "failed",
+        stage: "download",
         version: "0.2.0",
         error:
           "Loadpath could not reach the update server. Check the internet connection, then retry.",
@@ -146,6 +148,22 @@ describe("the update button in the title bar", () => {
     await expect.element(page.getByText(/could not reach the update server/)).toBeVisible()
     await page.getByRole("button", { name: "Retry" }).click()
     expect(pressed).toEqual(["download"])
+  })
+
+  it("shows a restart that never came plainly, and Retry restarts again", async () => {
+    const pressed = await mountWith(
+      at({
+        state: "failed",
+        stage: "install",
+        version: "0.2.0",
+        error: "Loadpath did not restart to install it. Try again, or quit and reopen Loadpath.",
+        retryAt: "2026-12-07T11:00:00Z",
+      }),
+    )
+    await pill("Update failed").click()
+    await expect.element(page.getByText("Loadpath 0.2.0 did not install.")).toBeVisible()
+    await page.getByRole("button", { name: "Retry" }).click()
+    expect(pressed).toEqual(["restart"])
   })
 
   it("keeps only its icon in a narrow window, still named for screen readers", async () => {

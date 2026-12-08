@@ -23,8 +23,8 @@ const Version = ReleaseVersionSchema
  * - ready: downloaded and its signature accepted; it installs on restart or the next quit.
  *   `asked` is the agent that last asked the person to restart, and when (ISO time).
  * - restarting: the person chose Restart and nothing held it back.
- * - failed: a check failed (`version` null: nothing to show the person), or the download or
- *   install of `version` did (the person sees it, with Retry); checked again at `retryAt`.
+ * - failed: what failed (`stage`) and why. A failed check knows no version, stays quiet and is
+ *   tried again at `retryAt`; a failed download or install of `version` is shown, with Retry.
  */
 export const UpdatePhaseSchema = Schema.Union([
   Schema.Struct({ state: Schema.Literal("off"), reason: Schema.String }),
@@ -44,7 +44,14 @@ export const UpdatePhaseSchema = Schema.Union([
   Schema.Struct({ state: Schema.Literal("restarting"), version: Version }),
   Schema.Struct({
     state: Schema.Literal("failed"),
-    version: Schema.NullOr(Version),
+    stage: Schema.Literal("check"),
+    error: Schema.String,
+    retryAt: Schema.String,
+  }),
+  Schema.Struct({
+    state: Schema.Literal("failed"),
+    stage: Schema.Literals(["download", "install"]),
+    version: Version,
     error: Schema.String,
     retryAt: Schema.String,
   }),

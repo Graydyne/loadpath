@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import {
   CHECK_EVERY_MS,
   FIRST_CHECK_MS,
+  RESTART_TIMEOUT_MS,
   RETRY_AFTER_MS,
   type UpdateSource,
   type UpdaterEvent,
@@ -159,7 +160,7 @@ describe("checking for updates", () => {
     t.emit({ type: "error", message: "net::ERR_INTERNET_DISCONNECTED" })
     expect(t.updates.view().update).toEqual({
       state: "failed",
-      version: null,
+      stage: "check",
       error:
         "Loadpath could not reach the update server. Check the internet connection, then retry.",
       retryAt: new Date(t.clock.now() + RETRY_AFTER_MS).toISOString(),
@@ -205,7 +206,11 @@ describe("checking for updates", () => {
     t.emit({ type: "found", version: "0.2.0" })
     t.updates.download()
     t.emit({ type: "error", message: "net::ERR_CONNECTION_RESET" })
-    expect(t.updates.view().update).toMatchObject({ state: "failed", version: "0.2.0" })
+    expect(t.updates.view().update).toMatchObject({
+      state: "failed",
+      stage: "download",
+      version: "0.2.0",
+    })
     t.updates.download()
     expect(t.calls.downloads).toBe(2)
     expect(t.updates.view().update).toEqual({ state: "downloading", version: "0.2.0", percent: 0 })
@@ -277,6 +282,39 @@ describe("restarting to update", () => {
     expect(t.calls.installs).toBe(0)
     expect(t.calls.saved).toBe(0)
     expect(t.updates.view().update.state).toBe("ready")
+  })
+
+  // The founder saw "Restarting…" spin for good: installing began, the app never quit (a stand-in
+  // feed, or Squirrel refusing the update), and nothing ever left "restarting".
+  it("leaves Restarting with a plain error when the app has not restarted in time", async () => {
+    const t = setup()
+    toReady(t)
+    expect(await t.updates.restart()).toEqual({ state: "restarting" })
+    t.clock.advance(RESTART_TIMEOUT_MS - 1)
+    expect(t.updates.view().update.state).toBe("restarting")
+    t.clock.advance(1)
+    expect(t.updates.view().update).toMatchObject({
+      state: "failed",
+      stage: "install",
+      version: "0.2.0",
+      error: "Loadpath did not restart to install it. Try again, or quit and reopen Loadpath.",
+    })
+    // Retry restarts again from the download it has; nothing is checked or downloaded anew.
+    expect(await t.updates.restart()).toEqual({ state: "restarting" })
+    expect(t.calls).toMatchObject({ checks: 1, downloads: 1, installs: 2 })
+    t.clock.advance(CHECK_EVERY_MS)
+    expect(t.calls.checks).toBe(1)
+  })
+
+  it("says a refused install plainly, and keeps it for Retry", async () => {
+    const t = setup()
+    toReady(t)
+    await t.updates.restart()
+    t.emit({ type: "error", message: "Code signature at URL file:///x did not pass validation" })
+    expect(t.updates.view().update).toMatchObject({ state: "failed", stage: "install" })
+    t.clock.advance(CHECK_EVERY_MS)
+    expect(t.calls.checks).toBe(1)
+    expect(t.updates.view().update).toMatchObject({ state: "failed", stage: "install" })
   })
 
   it("restarts once for two presses at once", async () => {

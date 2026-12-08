@@ -20,13 +20,20 @@ import { type UpdateEvent, stepUpdate } from "./machine.ts"
  * title bar; it downloads once the person chooses Install (or is never offered again once they
  * skip it), and it never restarts on its own: a ready update installs when the person presses
  * Restart, or when they next quit. A failed check is logged and tried again later, quietly; a
- * failed download is shown, with Retry.
+ * failed download is shown, with Retry. A restart that has not happened RESTART_TIMEOUT_MS after
+ * installing began (Squirrel refused it, or a build that cannot install) is a failed install, with
+ * Retry: the button never says "Restarting" for longer than that.
  */
 
 /** After start-up, so the first check never competes with the window opening. */
 export const FIRST_CHECK_MS = 10_000
 export const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 export const RETRY_AFTER_MS = 60 * 60 * 1000
+/** Installing quits the app within seconds; still running after this, it did not install. */
+export const RESTART_TIMEOUT_MS = 30_000
+
+const NOT_RESTARTED =
+  "Loadpath did not restart to install it. Try again, or quit and reopen Loadpath."
 
 /** What the updater reports. */
 export type UpdaterEvent =
@@ -180,12 +187,14 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
               log(`update failed: ${event.message}`)
               // A wrongly signed update would fail the same way again soon: wait the long interval.
               const wait = SIGNATURE.test(event.message) ? CHECK_EVERY_MS : RETRY_AFTER_MS
+              const installing = phase.state === "restarting"
               dispatch({
                 type: "failed",
                 error: plainError(event.message),
                 retryAt: iso(clock.now() + wait),
               })
-              return schedule(wait)
+              // A failed install keeps its download for Retry; checking again would drop it.
+              return installing ? undefined : schedule(wait)
             }
           }
         })
@@ -193,30 +202,34 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
   function check() {
     cancelTimer = null
     if (port === null) return
-    if (phase.state !== "idle" && phase.state !== "failed") return
     dispatch({ type: "check" })
-    port.check()
+    if (phase.state === "checking") port.check()
   }
 
+  /** Ready to install: downloaded, or an install that did not happen and can be tried again. */
+  const installable = () =>
+    phase.state === "ready" || (phase.state === "failed" && phase.stage === "install")
+
   const restartNow = async (): Promise<RestartAnswer> => {
-    if (port === null || phase.state !== "ready")
-      return refused("No update is ready to install yet.")
+    if (port === null || !installable()) return refused("No update is ready to install yet.")
     const held = await options.holdRestart()
     if (held !== null) return refused(held)
     await options.beforeRestart()
     dispatch({ type: "restart" })
     log("update: installing and restarting")
+    const failed = (error: string) => dispatch({ type: "failed", error, retryAt: iso(clock.now()) })
     try {
       port.install()
     } catch (error) {
-      dispatch({
-        type: "failed",
-        error: plainError(error instanceof Error ? error.message : String(error)),
-        retryAt: iso(clock.now() + RETRY_AFTER_MS),
-      })
-      schedule(RETRY_AFTER_MS)
-      return refused("The update could not be installed. Loadpath tries again later.")
+      failed(plainError(error instanceof Error ? error.message : String(error)))
+      return refused("The update could not be installed.")
     }
+    // Installing quits the app. Still here after the timeout, it did not happen: say so.
+    clock.after(RESTART_TIMEOUT_MS, () => {
+      if (phase.state !== "restarting") return
+      log(`update: no restart after ${RESTART_TIMEOUT_MS / 1000} s`)
+      failed(NOT_RESTARTED)
+    })
     return { state: "restarting" }
   }
 
@@ -238,9 +251,9 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
   const restartToUpdate = async (
     author: Author,
   ): Promise<Result.Result<UpdateView, LoadpathError>> => {
-    if (phase.state !== "ready") return Result.fail(nothingReady())
+    if (!installable()) return Result.fail(nothingReady())
     if (author.kind === "agent") {
-      // An agent only asks: the person sees who asked on the update line and chooses when.
+      // An agent only asks: the person sees who asked on the update button and chooses when.
       dispatch({ type: "asked", by: author.name, at: iso(clock.now()) })
       return Result.succeed(view())
     }
@@ -274,7 +287,10 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
       if (phase !== before) port.download()
     },
     skip: () => {
-      const version = phase.state === "available" || phase.state === "failed" ? phase.version : null
+      const version =
+        phase.state === "available" || (phase.state === "failed" && phase.stage === "download")
+          ? phase.version
+          : null
       if (version === null) return
       options.skip(version)
       dispatch({ type: "skip", at: iso(clock.now()) })
