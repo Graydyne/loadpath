@@ -41,7 +41,7 @@ export const HistoryEntrySchema = Schema.Struct({
   at: IsoTimestamp,
   /**
    * What the change did, in words and without its author, written when it was applied (it can
-   * name values the change replaced): "Updated Force-1: 500 N → 750 N". Never a face id.
+   * name values the change replaced): "Updated the force on the top of the base: 500 N → 750 N". Never a face id.
    * Absent only in study files written before sentences were recorded.
    */
   sentence: Schema.optionalKey(Schema.String),

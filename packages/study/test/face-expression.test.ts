@@ -240,10 +240,10 @@ describe("history sentences for selector strings", () => {
     const sentences = study.history.map((h) => h.sentence)
     expect(sentences).toEqual([
       "Imported geometry bracket.step",
-      'Named ">Z[-2]" (the top of the base) as "base.top"',
-      'Named "%CYLINDER and |Z" (the left hole in the base and the right hole in the base) as "holes.mount"',
-      "Added Fixed-1: fixed support on the left hole in the base and the right hole in the base",
-      "Added Force-1: force 200 N on the top of the base, −Z",
+      "Named a set of faces: the top of the base",
+      "Named a set of faces: the left hole in the base and the right hole in the base",
+      "Added fixed support on the left hole in the base and the right hole in the base",
+      "Added force 200 N on the top of the base, −Z",
     ])
     for (const s of sentences) expect(s).not.toMatch(FACE_ID)
   })

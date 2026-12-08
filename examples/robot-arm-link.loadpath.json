@@ -439,7 +439,7 @@
         "name": "Loadpath"
       },
       "at": "2026-12-07T20:38:09.112Z",
-      "sentence": "Added Root joint bolts: fixed support on holes ⌀5.5 mm near (0, 0, 0) first 8 (hole1, hole2, hole3, hole4, ...)"
+      "sentence": "Added Root joint bolts: fixed support on the 8 bolt holes around the large bore"
     },
     {
       "id": "h-4",
@@ -472,7 +472,7 @@
         "name": "Loadpath"
       },
       "at": "2026-12-07T20:38:09.113Z",
-      "sentence": "Added Payload: remote force 100 N on holes ⌀5.5 mm near (200, 0, 0) first 6 (hole10, hole11, hole15, hole16, ...), −Y, at (800, 0, 0) mm"
+      "sentence": "Added Payload: remote force 100 N on the 6 bolt holes around the small bore, −Y, at (800, 0, 0) mm"
     },
     {
       "id": "h-5",

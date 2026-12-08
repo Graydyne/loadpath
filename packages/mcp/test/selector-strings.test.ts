@@ -34,9 +34,7 @@ describe("selector strings through the MCP tools", () => {
     expect(reply.isError).toBe(false)
     expect(reply.text).toContain("set holes.mount = hole1, hole3")
     const sentences = h.session.snapshot().history.map((e) => e.sentence)
-    expect(sentences).toContain(
-      'test-client (agent): Named ">Z[-2]" (the top of the base) as "base.top"',
-    )
+    expect(sentences).toContain("test-client (agent): Named a set of faces: the top of the base")
     for (const s of sentences) expect(s).not.toMatch(/\bf\d+\b/)
   })
 

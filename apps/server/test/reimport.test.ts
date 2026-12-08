@@ -101,7 +101,7 @@ describe("a target that may have moved to a look-alike", () => {
     expect(after.problems.filter((p) => p.code === "SelectorUnresolved")).toEqual([])
     expect(statuses(session.snapshot()).every((s) => s === "ok")).toBe(true)
     const last = session.snapshot().history.at(-1)
-    expect(last?.change).toMatch(/^Confirmed named set "mounting_holes" on /)
+    expect(last?.change).toMatch(/^Confirmed the named set on /)
     expect(last?.change).not.toMatch(FACE_ID)
   })
 

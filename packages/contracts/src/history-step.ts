@@ -10,7 +10,7 @@ import type { Author } from "./results"
 /** One change of a history step, as the label names it. */
 export interface StepChange {
   readonly author: Author
-  /** What the change did, without its author: "Added Force-1: force 500 N on the top of the base, −Z". */
+  /** What the change did, without its author: "Added force 500 N on the top of the base, −Z". */
   readonly change: string
 }
 
@@ -18,15 +18,15 @@ export type HistoryDirection = "undo" | "redo"
 
 const sameAuthor = (a: Author, b: Author) => a.kind === b.kind && a.name === b.name
 
-/** "Added …" → "added …", but an acronym or a name ("STEP", "Fixed-1") keeps its case. */
+/** "Added …" → "added …", but an acronym ("STEP") keeps its case. */
 const lowerFirst = (s: string): string =>
   /^[A-Z][a-z]/.test(s) ? s[0]?.toLowerCase() + s.slice(1) : s
 
 const CHANGES = (n: number) => (n === 1 ? "1 more change" : `${n} more changes`)
 
 /**
- * A step's changes in words: the newest change, and how many came with it ("removed Force-3 and
- * 2 more changes"), then the authors other than `me` in brackets ("(Claude)"). Null for none.
+ * A step's changes in words: the newest change, and how many came with it ("removed the force on the
+ * top of the base and 2 more changes"), then the authors other than `me` in brackets ("(Claude)"). Null for none.
  */
 export const stepWords = (changes: readonly StepChange[], me: Author): string | null => {
   const newest = changes.at(-1)
@@ -40,8 +40,8 @@ export const stepWords = (changes: readonly StepChange[], me: Author): string | 
 }
 
 /**
- * What Undo or Redo will do, as its menu item, palette row and tooltip say it: "Undo added Force-1:
- * force 500 N on the top of the base, −Z (Claude)". Plain "Undo" or "Redo" when there is nothing to move.
+ * What Undo or Redo will do, as its menu item, palette row and tooltip say it: "Undo added force
+ * 500 N on the top of the base, −Z (Claude)". Plain "Undo" or "Redo" when there is nothing to move.
  * `changes` is the snapshot's `undoNext` or `redoNext`, oldest first.
  */
 export const historyLabel = (
@@ -55,7 +55,7 @@ export const historyLabel = (
 }
 
 /**
- * The same, after the fact, for the activity feed: "You undid added Force-1: … (Claude)". The
+ * The same, after the fact, for the activity feed: "You undid added force 500 N on … (Claude)". The
  * bracket names authors other than whoever moved it.
  */
 export const historyMoveSentence = (

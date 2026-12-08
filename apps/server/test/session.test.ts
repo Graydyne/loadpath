@@ -59,7 +59,7 @@ describe("session: commands without a solve", () => {
     expect(snap.selections[0]?.members.map((m) => m.label)).toEqual(["hole1", "hole3"])
     expect(snap.history.map((h) => h.sentence)).toEqual([
       `Maya (human): Imported geometry ${example("l-bracket")}`,
-      'Claude (agent): Named holes ⌀6.5 mm ± 0.1 mm as "holes.mount"',
+      "Claude (agent): Named a set of faces: the left hole in the base and the right hole in the base",
     ])
     const blob = session.blob(snap.geometry.tessellation?.faceIds ?? "")
     expect(blob?.meta.dtype).toBe("uint32")

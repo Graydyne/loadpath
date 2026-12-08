@@ -4,6 +4,7 @@ import { type LoadStudy, onAt } from "../types"
 export const BEARING_STUDY: LoadStudy<"bearing"> = {
   title: "Bearing Load",
   label: "Bearing",
+  noun: "bearing load",
   short: (c, w) => `Bearing load ${w.force(c.value)} on ${w.at}, ${w.direction(c.direction)}`,
   sentence: (c, w) =>
     `Loaded by a ${w.force(c.value)} bearing load ${w.way}${onAt(w)}, as a pin or bolt presses it.`,

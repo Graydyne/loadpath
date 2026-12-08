@@ -333,10 +333,10 @@ was opened cannot be undone.
 What the next undo and redo would move is in the snapshot (`undoNext`, `redoNext`: that step's
 history entries, oldest first, several for a `study.apply`; null exactly when `canUndo` or
 `canRedo` is false) and in the `HistoryMove` value. `historyLabel` in contracts words them,
-naming another author's change: "Undo added Force-1: force 500 N on the top of the base, −Z (Claude)". The
+naming another author's change: "Undo added force 500 N on the top of the base, −Z (Claude)". The
 app's Undo and Redo menu items, palette rows and tooltips and the MCP `history_undo` reply print
 the same label. A move emits `study.changed {reason, by, entries}`, so every client can say who
-moved which changes ("You undid added Force-1 … (Claude)") and select what changed.
+moved which changes ("You undid added force 500 N … (Claude)") and select what changed.
 
 `agents.pause { paused }` is a session control command (not in history, answers during a job):
 only a human author may send it. While paused, every command from an author of kind `"agent"`
@@ -351,13 +351,16 @@ set, so reports and the study tree can show who set up what (M17, guardrail). In
 the material's and sets' authors are not stored separately: they come from the history.
 
 `sentence` is written when the change is applied (`describeChange` in `@loadpath/study`), so it
-can name what was replaced: "Updated Force-1: 500 N → 750 N" (old → new for every patched
-field), "Cleared max displacement (was 0.5 mm)", "Added Fixed-1: fixed support on hole1, hole2".
-Items are called by their label (`itemLabel`: the author's name, else "Fixed-1", "Force-2",
-"Mesh Control-1", also `items[].label` in the snapshot). Sentences never contain face ids: a
-face picked without a name is described by `@loadpath/study` place words ("the top of the
-base"); a test asserts no history sentence matches `/\bf\d+\b/`. Entries in older files get a
-sentence from the command alone on load.
+can name what was replaced: "Updated the force on the top of the base: 500 N → 750 N" (old → new
+for every patched field), "Cleared max displacement (was 0.5 mm)", "Added fixed support on the 8
+bolt holes around the large bore". People read these in Undo, Redo and the activity feed, so
+they never contain an id a command uses: no named set ("holes.root"), geometry handle ("hole1",
+"face.top"), face id, item id ("load-1") or numbered label ("Fixed-2"). An item is called by the
+name someone gave it, else by what and where it is ("the force on the top of the base"); a
+target is said by the place it covers on the part (`@loadpath/study` place words). Every word in
+a change fact is `PlainText` (`@loadpath/text`), which only `describe.ts` in `@loadpath/study`
+may make (`test/plain-text-makers.test.ts`), and `plain-history.test.ts` checks every command against
+`rawIdsIn`. Entries in older files get a sentence from the command alone on load.
 
 Result of executing any command: `{ ok: true, value, events } | { ok: false, error: LoadpathError }`,
 where `LoadpathError = { code: LoadpathErrorCode, message, fix, details? }`.

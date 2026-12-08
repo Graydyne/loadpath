@@ -4,6 +4,7 @@ import type { SupportStudy } from "../types"
 export const ELASTIC_STUDY: SupportStudy = {
   title: "Elastic Support",
   label: "Elastic",
+  noun: "elastic support",
   short: (at) => `Elastic support on ${at}`,
   sentence: (at) => `Resting on something springy at ${at}.`,
   fits: () => true,

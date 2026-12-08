@@ -91,7 +91,7 @@ export interface CommandSpec {
   readonly id: string
   /** Its name, as the palette searches it. Shown as `says` when it has one (ask `labelOf`). */
   readonly label: string
-  /** The label with the data it acts on ("Undo added Force-1 … (Claude)"). */
+  /** The label with the data it acts on ("Undo added force 500 N … (Claude)"). */
   readonly says?: (c: Ctx) => string
   /** Ribbon placement; null = palette and shortcuts only. */
   readonly tab: CommandMenu | null

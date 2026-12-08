@@ -4,6 +4,7 @@ import type { SupportStudy } from "../types"
 export const SYMMETRY_STUDY: SupportStudy = {
   title: "Symmetry",
   label: "Symmetry",
+  noun: "symmetry plane",
   short: (at) => `Symmetry plane on ${at}`,
   sentence: (at) => `Cut in half at ${at}, held as a plane of symmetry.`,
   fits: () => true,

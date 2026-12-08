@@ -9,7 +9,7 @@ import {
 } from "@loadpath/contracts"
 import type { ChangeFact } from "@loadpath/text"
 import { Result } from "effect"
-import { itemLabel } from "./describe"
+import { NAMED_SET, directionCalled, itemCalled } from "./describe"
 import { loadDirection } from "./direction"
 import { type LoadedGeometry, faceRefOf } from "./features"
 import {
@@ -156,7 +156,7 @@ const confirmReference = (
       study: { ...study, items: study.items.map((i) => (i.id === item.id ? moved : i)) },
       fact: {
         kind: "confirmed",
-        what: `the direction of ${itemLabel(item)}`,
+        what: directionCalled(item),
         place: facesPlace(geometry.places, faces),
       } as const,
     }))
@@ -220,7 +220,7 @@ const confirmItem = (
       },
       fact: {
         kind: "confirmed",
-        what: itemLabel(item),
+        what: itemCalled(item),
         place: facesPlace(geometry.places, faces),
       } as const,
     }))
@@ -280,7 +280,7 @@ const confirmSetOn = (
     study: { ...study, selections, items },
     fact: {
       kind: "confirmed",
-      what: `named set "${name}"`,
+      what: NAMED_SET,
       place: facesPlace(geometry.places, faces),
     },
   }

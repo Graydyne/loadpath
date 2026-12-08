@@ -4,6 +4,7 @@ import type { SupportStudy } from "../types"
 export const COMPONENTS_STUDY: SupportStudy = {
   title: "Fixture by Direction",
   label: "Directional",
+  noun: "directional support",
   short: (at) => `Directional support on ${at}`,
   sentence: (at) => `Held in chosen directions at ${at}.`,
   fits: () => true,

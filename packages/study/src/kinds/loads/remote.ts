@@ -4,6 +4,7 @@ import type { LoadStudy } from "../types"
 export const REMOTE_STUDY: LoadStudy<"remote"> = {
   title: "Remote Load",
   label: "Remote",
+  noun: "remote force",
   short: (c, w) =>
     `Remote force ${w.force(c.value)} on ${w.at}, ${w.direction(c.direction)}, at ${formatPoint(c.point)}`,
   sentence: (c, w) =>

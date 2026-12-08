@@ -32,8 +32,10 @@ export {
   type CriterionEdit,
   type FieldEdit,
   type ItemWords,
+  type TypeEdit,
   changeText,
 } from "./change.ts"
+export { type KnownIds, type PlainText, plainText, rawIdsIn } from "./plain.ts"
 export { axisName, direction, magnitude, plural } from "./numbers.ts"
 export { listWords } from "./list-words.ts"
 export { criteriaPhrases } from "./analysis-text.ts"

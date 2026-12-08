@@ -3,6 +3,7 @@ import type { LoadStudy } from "../types"
 export const PRESSURE_STUDY: LoadStudy<"pressure"> = {
   title: "Pressure",
   label: "Pressure",
+  noun: "pressure",
   short: (c, w) => `Pressure ${w.quantity(c.value)} on ${w.at}`,
   sentence: (c, w) =>
     c.value.value > 0

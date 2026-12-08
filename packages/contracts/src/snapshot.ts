@@ -128,7 +128,7 @@ const HistorySnapshotStruct = Schema.Struct({
   id: Schema.String,
   at: Schema.String,
   author: AuthorSchema,
-  /** What the change did, without its author: "Added fixed support on holes.mount[*]". */
+  /** What the change did, without its author: "Added fixed support on the 8 bolt holes around the large bore". */
   change: Schema.String,
   /** `change` with its author, for display: "Claude (agent): Added fixed support on …". */
   sentence: Schema.String,
@@ -432,7 +432,7 @@ const StudySnapshotStruct = Schema.Struct({
   canRedo: Schema.Boolean,
   /**
    * The changes one history.undo would take back, oldest first (several for a study.apply), so a
-   * client can say "Undo added Force-1 (Claude)" before it is pressed. Null exactly when `canUndo`
+   * client can say "Undo added force 500 N on the top of the base (Claude)" before it is pressed. Null exactly when `canUndo`
    * is false.
    */
   undoNext: HistoryStepSchema,

@@ -6,6 +6,7 @@ import type { SupportStudy } from "../types"
 export const PINNED_STUDY: SupportStudy = {
   title: "Fixed Hinge",
   label: "Fixed",
+  noun: "pinned support",
   short: (at) => `Pinned support on ${at}`,
   sentence: (at) => `Pinned at ${at}: held in place, free to turn about the hole's axis.`,
   fits: (face) => asCylinder(face) !== null,

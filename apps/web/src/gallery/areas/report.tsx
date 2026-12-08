@@ -46,17 +46,17 @@ const SENTENCES: readonly Sentence[] = [
   [MAYA, "Assigned Aluminium 6061-T6", { cmd: "material.assign", material: "al-6061-t6" }],
   [
     CLAUDE,
-    "Named holes.mount: hole1, hole2",
+    "Named a set of faces: the front hole in the base and the back hole in the base",
     { cmd: "selection.name", name: "holes.mount", target: "hole1" },
   ],
   [
     CLAUDE,
-    "Added Fixed-1 on holes.mount[*]",
+    "Added fixed support on the front hole in the base and the back hole in the base",
     { cmd: "support.add", kind: "fixed", target: "holes.mount[*]" },
   ],
   [
     MAYA,
-    "Added Force-1: 500 N on face.top, −Z",
+    "Added force 500 N on the top of the base, −Z",
     { cmd: "load.add", kind: "force", target: "face.top", value: "500 N", direction: "-Z" },
   ],
   [
@@ -81,7 +81,7 @@ const LONG_HISTORY: readonly Sentence[] = Array.from({ length: 26 }, (_, i) => {
   return [
     author,
     // Worded as the study words it (tidyNumbers groups "1000 N" to "1,000 N").
-    `Updated Force-1: ${formatNumber(value - 25)} N → ${formatNumber(value)} N`,
+    `Updated the force on the top of the base: ${formatNumber(value - 25)} N → ${formatNumber(value)} N`,
     { cmd: "load.add", kind: "force", target: "face.top", value: `${value} N`, direction: "-Z" },
   ]
 })
