@@ -4,7 +4,7 @@ import {
   type CitedProperty,
   type LibraryMaterial,
   MATERIAL_IDS,
-  type MaterialFamily,
+  FAMILY_RANGES,
   type Megapascals,
   cyclesToFailure,
   inUnits,
@@ -13,91 +13,10 @@ import {
   materialLibrary,
   parseQuantity,
   searchMaterials,
+  within,
 } from "../src/index"
 
 const LIBRARY: readonly LibraryMaterial[] = MATERIAL_IDS.map((id) => materialLibrary[id])
-
-interface Range {
-  readonly min: number
-  readonly max: number
-}
-
-/**
- * What each family's room-temperature values can physically be, in display units (GPa, g/cm³,
- * 1e-6/K, W/(m·K)). Wide enough for every grade and temper, narrow enough to catch a unit slip
- * (psi for ksi, kg/m³ for g/cm³, /°F for /K) or a value pasted into the wrong row.
- */
-const RANGES: Readonly<
-  Record<
-    MaterialFamily,
-    {
-      readonly E: Range
-      readonly density: Range
-      readonly expansion: Range
-      readonly conductivity: Range
-    }
-  >
-> = {
-  Aluminium: {
-    E: { min: 66, max: 75 },
-    density: { min: 2.6, max: 2.9 },
-    expansion: { min: 20, max: 25 },
-    conductivity: { min: 100, max: 240 },
-  },
-  Magnesium: {
-    E: { min: 40, max: 48 },
-    density: { min: 1.7, max: 1.9 },
-    expansion: { min: 24, max: 29 },
-    conductivity: { min: 60, max: 140 },
-  },
-  // Maraging steel is the outlier: E 183 GPa, α 8.8e-6/K, k 25 W/(m·K).
-  Steel: {
-    E: { min: 180, max: 215 },
-    density: { min: 7.75, max: 7.95 },
-    expansion: { min: 8.5, max: 14 },
-    conductivity: { min: 20, max: 65 },
-  },
-  "Stainless steel": {
-    E: { min: 185, max: 205 },
-    density: { min: 7.7, max: 8.1 },
-    expansion: { min: 9.5, max: 18 },
-    conductivity: { min: 12, max: 25 },
-  },
-  // Unalloyed titanium conducts heat about three times as well as Ti-6Al-4V.
-  Titanium: {
-    E: { min: 100, max: 120 },
-    density: { min: 4.4, max: 4.55 },
-    expansion: { min: 8, max: 10 },
-    conductivity: { min: 5, max: 25 },
-  },
-  "Nickel alloy": {
-    E: { min: 195, max: 215 },
-    density: { min: 8.1, max: 8.6 },
-    expansion: { min: 11, max: 14.5 },
-    conductivity: { min: 8, max: 16 },
-  },
-  "Cast iron": {
-    E: { min: 60, max: 180 },
-    density: { min: 6.8, max: 7.4 },
-    expansion: { min: 9, max: 13 },
-    conductivity: { min: 25, max: 60 },
-  },
-  // Aluminium bronzes are light (7.5 g/cm³) and bronzes conduct far less than copper.
-  "Copper alloy": {
-    E: { min: 90, max: 135 },
-    density: { min: 7.4, max: 9.0 },
-    expansion: { min: 16, max: 21 },
-    conductivity: { min: 30, max: 400 },
-  },
-  "Printed plastic": {
-    E: { min: 0.8, max: 4.5 },
-    density: { min: 0.9, max: 1.5 },
-    expansion: { min: 40, max: 150 },
-    conductivity: { min: 0.1, max: 0.5 },
-  },
-}
-
-const within = (value: number, r: Range): boolean => value >= r.min && value <= r.max
 
 const CITED: readonly CitedProperty[] = [
   "E",
@@ -221,9 +140,10 @@ describe("material library", () => {
 
   it("keeps values within physical ranges for each family", () => {
     for (const m of LIBRARY) {
-      const r = RANGES[m.family]
+      const r = FAMILY_RANGES[m.family]
       expect(within(m.E / 1e3, r.E), `${m.id} E ${m.E / 1e3} GPa`).toBe(true)
       expect(within(m.density * 1e9, r.density), `${m.id} density`).toBe(true)
+      expect(within(m.nu, r.nu), `${m.id} nu ${m.nu}`).toBe(true)
       if (m.thermalExpansion !== null)
         expect(within(m.thermalExpansion * 1e6, r.expansion), `${m.id} expansion`).toBe(true)
       if (m.thermalConductivity !== null)

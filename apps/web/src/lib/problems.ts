@@ -56,6 +56,10 @@ export function problemText(p: Problem, snap: Labelled): string {
         : `${first} may have moved when the part changed. Confirm where it is.`
     case "SuspiciousMagnitude":
       return `${first ?? "A load"} looks far too large. Check its unit.`
+    // Plain sentences that name the value, the unit slip and the fix (spec 51).
+    case "SuspiciousMaterial":
+    case "SuspiciousPartSize":
+      return p.message
     case "SlidingNeedsPlane":
       return `${first ?? "A Roller/Slider"} holds curved faces; it needs flat ones.`
     case "TargetNotCylindrical":
@@ -149,6 +153,8 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   NoLoads: "loads",
   SelectorUnresolved: null,
   SuspiciousMagnitude: null,
+  SuspiciousMaterial: "part",
+  SuspiciousPartSize: "part",
   LoadOnSupportedFace: null,
   LoadIntoSupport: "loads",
   SlidingNeedsPlane: null,
