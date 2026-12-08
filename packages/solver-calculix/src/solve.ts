@@ -86,7 +86,7 @@ export const chooseSolver = (
  * was the linear solver's (a crash, an error, no convergence) and the binary has SPOOLES; null
  * when the failure is the model's or SPOOLES itself failed.
  */
-const fallbackSolver = (
+export const fallbackSolver = (
   solver: LinearSolver,
   error: SolverError,
   available: ReadonlySet<LinearSolver>,
@@ -96,14 +96,14 @@ const fallbackSolver = (
     : null
 
 /** What a person reads when the result came from SPOOLES after `fallback.from` failed. */
-const fallbackWarning = (
+export const fallbackWarning = (
   fallback: { readonly from: LinearSolver; readonly reason: string },
   ran: LinearSolver,
 ): string =>
   `${fallback.from === "pastix" ? "PaStiX, the fast solver," : `The ${SOLVER_NAMES[fallback.from]} solver`} failed on this model, so it was solved again with ${SOLVER_NAMES[ran]}: the same answer, only slower. (${fallback.reason})`
 
 /** Check the request once at the boundary; everything after this trusts its indices and numbers. */
-const validate = (req: SolveRequest): SolverError | undefined => {
+export const validate = (req: SolveRequest): SolverError | undefined => {
   const { mesh, material } = req
   const nodeCount = mesh.nodes.length / 3
   const elementCount = mesh.elements.length / 10
@@ -157,6 +157,18 @@ const describeFreeMotion = (motions: readonly FreeMotion[]): string =>
     )
     .join("; ")
 
+/** A model the supports leave free to move (`free` non-empty), refused before ccx runs. */
+export const notHeldError = (free: readonly FreeMotion[], supports: number): SolverError => {
+  const bodies = new Set(free.map((m) => m.body)).size
+  return solverError(
+    "RigidBodyMotion",
+    `The supports do not hold the part${bodies > 1 ? ` (${bodies} bodies)` : ""}: it can still ${describeFreeMotion(free)}.`,
+    supports === 0
+      ? "Add a support: fix a face, or pin a hole and support a second face."
+      : "Add or change supports so these motions are blocked: for example fix a face, or add a sliding support whose normal points along the free direction.",
+  )
+}
+
 /** Each node reports its reaction under the first support that holds it. */
 const exclusiveSets = (req: SolveRequest): number[][] => {
   const claimed = new Set<number>()
@@ -193,18 +205,7 @@ export const solveLinearStatic = (
     const supports = supportParts(req.mesh, req.supports)
     const constraints = compileConstraints(supports)
     const free = freeRigidMotions(req.mesh, constraints)
-    if (free.length > 0) {
-      const bodies = new Set(free.map((m) => m.body)).size
-      return yield* Effect.fail(
-        solverError(
-          "RigidBodyMotion",
-          `The supports do not hold the part${bodies > 1 ? ` (${bodies} bodies)` : ""}: it can still ${describeFreeMotion(free)}.`,
-          req.supports.length === 0
-            ? "Add a support: fix a face, or pin a hole and support a second face."
-            : "Add or change supports so these motions are blocked: for example fix a face, or add a sliding support whose normal points along the free direction.",
-        ),
-      )
-    }
+    if (free.length > 0) return yield* Effect.fail(notHeldError(free, req.supports.length))
 
     const loadPartsOrError = loadParts(req.mesh, req.loads)
     if (Result.isFailure(loadPartsOrError)) return yield* Effect.fail(loadPartsOrError.failure)

@@ -15,6 +15,7 @@ export {
   STEPS,
   type BuckleRequest,
   type BuckleResult,
+  type FrequencyMode,
   type FrequencyRequest,
   type FrequencyResult,
   type HeatRequest,
