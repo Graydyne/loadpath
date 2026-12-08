@@ -40,6 +40,20 @@ export type PerKelvin = number & Brand.Brand<"PerKelvin">
  * CalculiX takes, so the number needs no scale factor. Aluminium is about 150.
  */
 export type WattsPerMetreKelvin = number & Brand.Brand<"WattsPerMetreKelvin">
+/** Moment (torque) in N·mm; 1 N·m is 1000. */
+export type NewtonMillimetres = number & Brand.Brand<"NewtonMillimetres">
+/** Angle in radians. */
+export type Radians = number & Brand.Brand<"Radians">
+/** Foundation (Winkler) modulus in N/mm³: pressure per unit of settlement. */
+export type NewtonsPerCubicMillimetre = number & Brand.Brand<"NewtonsPerCubicMillimetre">
+/** Spring stiffness in N/mm. */
+export type NewtonsPerMillimetre = number & Brand.Brand<"NewtonsPerMillimetre">
+/** Rotational stiffness in N·mm/rad. */
+export type NewtonMillimetresPerRadian = number & Brand.Brand<"NewtonMillimetresPerRadian">
+/** Time in seconds. */
+export type Seconds = number & Brand.Brand<"Seconds">
+/** Speed in mm/s. */
+export type MillimetresPerSecond = number & Brand.Brand<"MillimetresPerSecond">
 
 export interface InternalUnits {
   readonly length: Millimetres
@@ -58,6 +72,13 @@ export interface InternalUnits {
   readonly power: Milliwatts
   readonly specificHeat: SpecificHeat
   readonly angularVelocity: RadiansPerSecond
+  readonly moment: NewtonMillimetres
+  readonly angle: Radians
+  readonly foundationModulus: NewtonsPerCubicMillimetre
+  readonly stiffness: NewtonsPerMillimetre
+  readonly rotationalStiffness: NewtonMillimetresPerRadian
+  readonly time: Seconds
+  readonly velocity: MillimetresPerSecond
 }
 
 export type Dimension = keyof InternalUnits
@@ -85,6 +106,12 @@ export interface QuantityRange<D extends Dimension> {
   readonly exclusive: boolean
   readonly text: string
 }
+
+/** One pound-force in N, one inch and one foot in mm: the imperial units below derive from them. */
+const LBF = 4.4482216152605
+const INCH = 25.4
+const FOOT = 304.8
+const DEGREE = Math.PI / 180
 
 /** Standard gravity, mm/s². */
 export const STANDARD_GRAVITY = 9806.65 as MillimetresPerSecondSquared
@@ -257,6 +284,81 @@ const DIMENSIONS: Readonly<Record<Dimension, DimensionInfo>> = {
     internal: "rad/s",
     units: { "rad/s": 1, rpm: (2 * Math.PI) / 60, "deg/s": Math.PI / 180 },
   },
+  moment: {
+    noun: "a moment",
+    example: "35 N*m",
+    internal: "N*mm",
+    units: {
+      "N*mm": 1,
+      Nmm: 1,
+      "N.mm": 1,
+      "N*m": 1e3,
+      Nm: 1e3,
+      "N.m": 1e3,
+      "kN*m": 1e6,
+      kNm: 1e6,
+      "kN.m": 1e6,
+      "lbf*in": LBF * INCH,
+      "lbf.in": LBF * INCH,
+      "in*lbf": LBF * INCH,
+      "in.lbf": LBF * INCH,
+      inlbf: LBF * INCH,
+      lbfin: LBF * INCH,
+      "lbf*ft": LBF * FOOT,
+      "lbf.ft": LBF * FOOT,
+      "ft*lbf": LBF * FOOT,
+      "ft.lbf": LBF * FOOT,
+      ftlbf: LBF * FOOT,
+      lbfft: LBF * FOOT,
+    },
+  },
+  angle: {
+    noun: "an angle",
+    example: "0.5 deg",
+    internal: "rad",
+    units: { rad: 1, deg: DEGREE, "°": DEGREE },
+  },
+  foundationModulus: {
+    noun: "a foundation modulus",
+    example: "1.6 N/mm^3",
+    internal: "N/mm^3",
+    units: {
+      "N/mm^3": 1,
+      "MPa/mm": 1,
+      "N/cm^3": 1e-3,
+      "lbf/in^3": LBF / INCH ** 3,
+      pci: LBF / INCH ** 3,
+    },
+  },
+  stiffness: {
+    noun: "a stiffness",
+    example: "2000 N/mm",
+    internal: "N/mm",
+    units: { "N/mm": 1, "kN/mm": 1e3, "N/m": 1e-3, "kN/m": 1, "lbf/in": LBF / INCH },
+  },
+  rotationalStiffness: {
+    noun: "a rotational stiffness",
+    example: "500 N*m/rad",
+    internal: "N*mm/rad",
+    units: {
+      "N*mm/rad": 1,
+      "N*m/rad": 1e3,
+      "N*m/deg": 1e3 / DEGREE,
+      "lbf*in/rad": LBF * INCH,
+    },
+  },
+  time: {
+    noun: "a duration",
+    example: "600 s",
+    internal: "s",
+    units: { s: 1, min: 60, h: 3600 },
+  },
+  velocity: {
+    noun: "a speed",
+    example: "2 m/s",
+    internal: "mm/s",
+    units: { "mm/s": 1, "m/s": 1e3, "km/h": 1e6 / 3600, "ft/min": FOOT / 60 },
+  },
 }
 
 const DIMENSION_ORDER: readonly Dimension[] = [
@@ -276,6 +378,13 @@ const DIMENSION_ORDER: readonly Dimension[] = [
   "power",
   "specificHeat",
   "angularVelocity",
+  "moment",
+  "angle",
+  "foundationModulus",
+  "stiffness",
+  "rotationalStiffness",
+  "time",
+  "velocity",
 ]
 
 export const dimensionNoun = (dimension: Dimension): string => DIMENSIONS[dimension].noun
@@ -337,16 +446,7 @@ interface Parsed {
 
 /** Units of quantities Loadpath does not take anywhere, named so a slip can be called by name. */
 const OTHER_QUANTITIES: Readonly<Record<string, string>> = Object.fromEntries(
-  [
-    ...["Nm", "N.m", "N*m", "N·m", "kNm", "kN.m", "kN·m", "Nmm", "N.mm", "N·mm"].map((u) => [
-      u,
-      "a moment",
-    ]),
-    ...["lbf.ft", "lbf·ft", "lbfft", "ftlbf", "ft.lbf", "lbf.in", "lbf·in", "inlbf", "in.lbf"].map(
-      (u) => [u, "a moment"],
-    ),
-    ...["J", "kJ", "mJ"].map((u) => [u, "an energy"]),
-  ].map(([u, noun]) => [(u ?? "").toLowerCase(), noun ?? ""]),
+  ["J", "kJ", "mJ"].map((u) => [u.toLowerCase(), "an energy"]),
 )
 
 /**
@@ -466,7 +566,7 @@ const quantityError = (
     case "not-positive": {
       const d = problem.expected
       const hint =
-        d === "force" || d === "acceleration"
+        d === "force" || d === "acceleration" || d === "moment"
           ? ' Give the magnitude here and set the sense with `direction` (e.g. "-Z").'
           : ""
       return loadpathError(
