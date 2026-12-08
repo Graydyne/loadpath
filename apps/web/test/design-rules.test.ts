@@ -10,6 +10,7 @@ import {
   commandIdIn,
   edgeAccentIn,
   insetAccentIn,
+  isActionName,
   isPropertySheet,
   isRunLabel,
 } from "../src/gallery/design-rules"
@@ -23,6 +24,13 @@ describe("design-rule helpers", () => {
     expect(isRunLabel("Running")).toBe(false)
     expect(isRunLabel("Rerun")).toBe(false)
     expect(isRunLabel("Show weakest spot")).toBe(false)
+  })
+  it("tell an icon button's action from a sentence about its state", () => {
+    expect(isActionName("Undo")).toBe(true)
+    expect(isActionName("Close SUP-4471-02_Mounting-Bracket_RevC.step")).toBe(true)
+    expect(isActionName("Compare with previous run")).toBe(true)
+    expect(isActionName("Undo Claude Code (Maya's MacBook Pro)'s changes")).toBe(true)
+    expect(isActionName("Undo added force 500 N on the top of the base, −Z (Claude)")).toBe(false)
   })
   it("find command ids in visible text, but not file names or numbers", () => {
     expect(commandIdIn("support.add")).toBe("support.add")
