@@ -112,6 +112,26 @@ describe("projects", () => {
     expect(study(made.path).material).not.toBeNull()
   })
 
+  it("open a project in place of the blank tab the lobby is on, never beside it", async () => {
+    const lib = library()
+    const made = (await run(lib, {
+      cmd: "project.create",
+      step: downloaded("Bracket"),
+    })) as ProjectMade
+    expect(tabsInOrder(lib.workspace.tabs()).map((t) => t.file)).toEqual([made.path])
+    // A new blank tab (⌘T), then a project opened from its lobby: that tab becomes the project.
+    await run(lib, { cmd: "tab.open" })
+    await run(lib, { cmd: "tab.close", tab: tabsInOrder(lib.workspace.tabs())[0]?.id })
+    expect(tabsInOrder(lib.workspace.tabs()).map((t) => t.file)).toEqual([null])
+    await run(lib, { cmd: "project.open", path: made.path })
+    expect(tabsInOrder(lib.workspace.tabs()).map((t) => t.file)).toEqual([made.path])
+    // A tab with something in it stays.
+    await run(lib, { cmd: "tab.open" })
+    await run(lib, { cmd: "material.assign", material: "al-6061-t6" })
+    await run(lib, { cmd: "project.create", sample: "robot-arm-link" })
+    expect(tabsInOrder(lib.workspace.tabs())).toHaveLength(3)
+  })
+
   it("start from a sample, named as asked", async () => {
     const lib = library()
     const made = (await run(lib, {

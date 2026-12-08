@@ -270,8 +270,33 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
         return Result.fail(errorFromReply(reply.error))
       }
     }
+    const before = list.shown
     setList(Tabs.open(list, tab.id))
+    // Opened with a study (not a blank tab of its own, which ⌘T asks for).
+    if (first !== null) dropIfBlank(before)
     return Result.succeed(tab)
+  }
+
+  /**
+   * The tab a study was opened from goes when it holds nothing (never saved, no part, nothing to
+   * lose, idle): the lobby's blank tab becomes the project instead of staying behind it.
+   */
+  const dropIfBlank = (id: TabId) => {
+    const tab = tabs.get(id)
+    if (tab === undefined) return
+    const snap = tab.session.snapshot()
+    const blank =
+      snap.file === null &&
+      snap.geometry.status === "none" &&
+      snap.run.state === "idle" &&
+      !hasUnsavedChanges(snap)
+    if (!blank) return
+    const result = Tabs.close(list, id)
+    if (result.kind !== "closed") return
+    tab.stop()
+    tabs.delete(id)
+    for (const a of attachments) if (a.pinned === id) a.pinned = null
+    setList(result.list)
   }
 
   /** Answer one tab command; `pin` is the connection that sent it, which then stays on its tab. */
