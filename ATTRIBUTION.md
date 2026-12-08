@@ -175,7 +175,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   conda-forge's metadata says GPL-2.0-or-later, see `docs/exemplars/freecad-bundle.md`), SPOOLES
   public domain, PaStiX LGPL-3.0-or-later, SPM CeCILL-2.0, and the shared libraries ccx loads:
   Scotch CeCILL-C, hwloc, OpenBLAS and ARPACK BSD-3-Clause, LLVM OpenMP Apache-2.0 with LLVM
-  exception, libgfortran GPL-3.0 with the GCC runtime exception, zlib. Every native
+  exception, libgfortran and GCC's other runtime libraries GPL-3.0 with the GCC runtime
+  exception, except libquadmath, which GCC licenses under LGPL-2.1-or-later (conda-forge's
+  `libgcc` package installs it under the package's GPL-3.0 metadata; `FILE_LICENSES` in
+  `packaging/src/licenses.ts` credits it separately, with the LGPL-2.1 text), zlib. Every native
   file in an installer, with its licence texts and source, is listed in the installer's
   `THIRD-PARTY-LICENSES.txt` and `tools/licenses/`, written by `packaging/src/licenses.ts`.
 

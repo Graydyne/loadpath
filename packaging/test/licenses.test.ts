@@ -6,6 +6,7 @@ import {
   type Component,
   LICENSE_INDEX,
   type LicenseIndex,
+  FILE_LICENSES,
   attribute,
   isCopyleft,
   licenseProblems,
@@ -60,9 +61,13 @@ const condaPrefix = () => {
       extra: { remote_url: "https://github.com/conda-forge/calculix-feedstock", sha: "abc123" },
     }),
   })
-  pkg("libgcc", "GPL-3.0-only WITH GCC-exception-3.1", ["Library/bin/libgcc_s_seh-1.dll"], {
-    "info/about.json": "{}",
-  })
+  // conda-forge's libgcc also installs libquadmath, under the same licence metadata.
+  pkg(
+    "libgcc",
+    "GPL-3.0-only WITH GCC-exception-3.1",
+    ["Library/bin/libgcc_s_seh-1.dll", "Library/bin/libquadmath-0.dll"],
+    { "info/about.json": "{}" },
+  )
   write(prefix, {
     "Library/share/licenses/gcc-libs/RUNTIME.LIBRARY.EXCEPTION": "exception",
   })
@@ -164,6 +169,44 @@ describe("the licence bundle", () => {
     const staged = new Map([["Library/bin/ccx.exe", join(prefix, "Library/bin/ccx.exe")]])
     expect(() => attribute(origins(staged, [prefix]), new Map([[prefix, records]]))).toThrow(
       /package cache moved or was cleaned/,
+    )
+  })
+
+  it("credits libquadmath under GCC's LGPL-2.1-or-later, not its conda package's GPL-3.0", () => {
+    expect(FILE_LICENSES.get("libgcc")?.map((f) => [f.name, f.license])).toEqual([
+      ["libquadmath", "LGPL-2.1-or-later"],
+    ])
+    const prefix = condaPrefix()
+    const staged = new Map(
+      ["Library/bin/libgcc_s_seh-1.dll", "Library/bin/libquadmath-0.dll"].map(
+        (rel) => [rel, join(prefix, rel)] as const,
+      ),
+    )
+    const attribution = attribute(
+      origins(staged, [prefix]),
+      new Map([[prefix, readCondaRecords(prefix)]]),
+    )
+    const bundle = tempDir("loadpath-bundle-")
+    const index = writeLicenses(bundle, attribution)
+    expect(index.components.map((c) => [c.id, c.license, c.files, c.texts])).toEqual([
+      [
+        "libgcc-1.0",
+        "GPL-3.0-only WITH GCC-exception-3.1",
+        ["Library/bin/libgcc_s_seh-1.dll"],
+        ["licenses/libgcc-1.0/RUNTIME.LIBRARY.EXCEPTION", "licenses/libgcc-1.0/GPL-3.0-only.txt"],
+      ],
+      [
+        "libquadmath-1.0",
+        "LGPL-2.1-or-later",
+        ["Library/bin/libquadmath-0.dll"],
+        ["licenses/libquadmath-1.0/LGPL-2.1-only.txt"],
+      ],
+    ])
+    const read = (path: string) =>
+      existsSync(join(bundle, path)) ? readFileSync(join(bundle, path), "utf8") : null
+    expect(licenseTextProblems(index, read)).toEqual([])
+    expect(readFileSync(join(bundle, "licenses/SOURCE-OFFER.txt"), "utf8")).toContain(
+      "libquadmath 1.0 (LGPL-2.1-or-later)",
     )
   })
 

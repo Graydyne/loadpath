@@ -76,7 +76,7 @@ platform, and gives every static library its own licence entry (CalculiX GPL-2.0
 LGPL-3.0-or-later with the GPL-3.0 text it supplements, SPM CeCILL-2.0, SPOOLES public domain); a
 static library with no entry fails the build. The shared libraries (Scotch CeCILL-C, hwloc,
 OpenBLAS, ARPACK BSD-3-Clause, LLVM OpenMP Apache-2.0 with LLVM exception, libgfortran GPL-3.0
-with the GCC runtime exception, zlib) are traced through the closure to their conda packages like
+with the GCC runtime exception, libquadmath LGPL-2.1-or-later, zlib) are traced through the closure to their conda packages like
 every other file. The build, bundling and verification of it were proven on macOS arm64 and Linux
 x64 (below). Each installer carries the build's recipe (the script, both patches, both lock files)
 with the CalculiX component in `tools/licenses/`, and `SOURCE-OFFER.txt` says how to rebuild ccx
