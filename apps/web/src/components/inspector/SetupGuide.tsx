@@ -180,8 +180,8 @@ export function SetupGuide({ snap }: { snap: StudySnapshot }) {
             />
             <Step
               done={targets !== null}
-              title="Targets"
-              hint="Optional. Needed for a pass or a fail."
+              title={targets === null ? "Targets, optional" : "Targets"}
+              hint="Needed for a pass or a fail."
               value={targets ?? undefined}
               action={
                 <Button
