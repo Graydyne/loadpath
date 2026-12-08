@@ -15,6 +15,12 @@
     "resolveJsonModule": true,
     "declaration": true,
     "sourceMap": true,
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": { "unstableApiUsage": "off", "schemaClassMissingBrand": "off" }
+      }
+    ]
   }
 }

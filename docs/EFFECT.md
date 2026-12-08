@@ -40,6 +40,10 @@ Loadpath runs on `effect@4.1.7`. In this version the core library holds Schema, 
 - Decode at every edge with Schema: WebSocket and JSON-RPC, IPC, the CLI's argv and JSON input, files, Python helper output, and benchmark case files. Encode on the way out. Inside, values are already typed.
 - Hosts that aren't Effect (React, Electron main, the CLI entry) run effects through a single `ManagedRuntime` built from the app's layers, not scattered `Effect.runPromise` calls.
 
+## The language service checks these
+
+The Effect language service (`@effect/tsgo`, the `@effect/language-service` plugin in `tsconfig.base.json`) runs inside every package's `typecheck`: the scripts call `effect-tsgo tsc`, the Effect-patched TypeScript 7, so an Effect nobody runs, a missing service or error, or a `catch` that leaves the error `unknown` fails `bun run check` like a type error. Suggestions print but don't fail. Two rules are off: `unstableApiUsage` (FileSystem, Path and `effect/process` are marked unstable in 4.1.7 and used on purpose, pinned) and `schemaClassMissingBrand` (106 Schema classes; branding them is its own change). Editors show the same diagnostics once they run `effect-tsgo tsc --lsp --stdio` as their TypeScript server, or after `effect-tsgo patch`.
+
 ## Not doing
 
 - No Effect inside React components or Zustand reducers. The web client gets typed results from the `CommandClient` and stays plain React.

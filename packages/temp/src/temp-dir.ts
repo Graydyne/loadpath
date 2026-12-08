@@ -52,7 +52,7 @@ export const withTempDirSync = <A>(prefix: TempPrefix, use: (dir: string) => A):
       Effect.acquireRelease(
         Effect.sync(() => makeTempDir(prefix)),
         (dir) => Effect.sync(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })),
-      ).pipe(Effect.flatMap((dir) => Effect.try({ try: () => use(dir), catch: (e) => e }))),
+      ).pipe(Effect.flatMap((dir) => Effect.sync(() => use(dir)))),
     ),
   )
 
@@ -60,8 +60,6 @@ export const withTempDirSync = <A>(prefix: TempPrefix, use: (dir: string) => A):
 export const withTempDir = <A>(prefix: TempPrefix, use: (dir: string) => Promise<A>): Promise<A> =>
   Effect.runPromise(
     Effect.scoped(
-      tempDirScoped(prefix).pipe(
-        Effect.flatMap((dir) => Effect.tryPromise({ try: () => use(dir), catch: (e) => e })),
-      ),
+      tempDirScoped(prefix).pipe(Effect.flatMap((dir) => Effect.promise(() => use(dir)))),
     ),
   )

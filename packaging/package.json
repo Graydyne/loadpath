@@ -15,7 +15,7 @@
     "./update-feed": "./src/update-feed.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p . --noEmit",
+    "typecheck": "effect-tsgo tsc -p . --noEmit",
     "test": "vitest run",
     "lock": "node src/lock.ts",
     "tools": "node src/build.ts",

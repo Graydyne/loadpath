@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "tsc -p . --noEmit",
-    "typecheck": "tsc -p . --noEmit",
+    "typecheck": "effect-tsgo tsc -p . --noEmit",
     "test": "vitest run",
     "gen:font": "${LOADPATH_PYTHON:-../../.tools/env/bin/python} scripts/gen-font.py"
   },

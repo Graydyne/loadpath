@@ -55,6 +55,7 @@
     "audit": "bun audit"
   },
   "devDependencies": {
+    "@effect/tsgo": "^0.76.0",
     "@effect/vitest": "^4.1.7",
     "@loadpath/temp": "workspace:*",
     "@types/node": "^26.6.11",

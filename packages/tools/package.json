@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "tsc -p . --noEmit",
-    "typecheck": "tsc -p . --noEmit",
+    "typecheck": "effect-tsgo tsc -p . --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
