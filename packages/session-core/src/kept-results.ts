@@ -163,6 +163,31 @@ export const writeKeptResults = async (
   return writeAtomically(core, paths.join(dir, DOCUMENT), `${JSON.stringify(document)}\n`)
 }
 
+/** The kept run's document, where its verdict is: `results.json` in a study's results folder. */
+export const keptDocumentOf = (studyPath: string): string =>
+  `${resultsDirOf(studyPath)}/${DOCUMENT}`
+
+/**
+ * What the projects list shows of a kept run, from its document alone (the fields are not read
+ * or checked: opening the study does that). Null when the document is not one.
+ */
+export const keptRunBrief = (
+  text: string,
+): {
+  readonly summary: ResultSummary
+  readonly study: Study
+  readonly finishedAt: string
+} | null => {
+  const json = Result.try(() => JSON.parse(text) as unknown)
+  if (Result.isFailure(json)) return null
+  const doc = Schema.decodeUnknownOption(ResultsFileSchema)(json.success)
+  if (doc._tag === "None") return null
+  const summary = Schema.decodeUnknownOption(ResultSummarySchema)(doc.value.summary)
+  const study = parseStudy(doc.value.study)
+  if (summary._tag === "None" || Result.isFailure(study)) return null
+  return { summary: summary.value, study: study.success, finishedAt: doc.value.finishedAt }
+}
+
 /** A kept run read back and checked, its study attached to the part opened now. */
 export interface StoredRun {
   /** The study it solved, on the part as it is loaded now. */

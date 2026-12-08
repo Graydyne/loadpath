@@ -8,16 +8,19 @@ import {
   type RecoveryClock,
   type Session,
   type Workspace,
+  makeLibrary,
   makeSession,
   makeWorkspace,
 } from "@loadpath/session-core"
+import { NodeFileSystem, NodePath } from "@effect/platform-node"
 import { ownedTempDirScoped } from "@loadpath/temp"
 import { type ToolPaths as ResolvedTools, resolveTools, toolsLayer } from "@loadpath/tools"
-import { Effect, Exit, Scope } from "effect"
+import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
 import { type Paper, type PrintPdf, paperFor } from "@loadpath/report"
 import { nodeLayer } from "./node-layers.ts"
 import { chromiumPrinter } from "./pdf.ts"
 import { machinePrivacy } from "./privacy.ts"
+import { type Trash, systemTrash } from "./trash.ts"
 
 /*
  * The session on this machine: the shared session core (@loadpath/session-core) on Node layers.
@@ -89,11 +92,22 @@ export interface SessionOptions {
   readonly printPdf?: PrintPdf
   /** The paper printed reports are laid out on. Default: by this process's locale (paperFor). */
   readonly paper?: Paper
+  /**
+   * Keep the studies as projects in `workDir` (the projects folder): saved after every change,
+   * listed by project.list, deleted to the Trash. Default: off (studies save on study.save only).
+   */
+  readonly projects?: {
+    /** Where project.delete moves files. Default: this machine's Trash (trash.ts). */
+    readonly trash?: Trash
+  }
   /** What a draft issue must not contain. Default: this machine's home, user and token files. */
   readonly privacy?: () => Privacy
 }
 
 export const RECOVERY_DEBOUNCE_MS = 1000
+
+/** How soon a change made outside a command (a run ending) is saved; commands save at once. */
+export const AUTOSAVE_DEBOUNCE_MS = 200
 
 /** The repo's examples/, where the samples live when the server runs from source. */
 export const REPO_SAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
@@ -158,10 +172,24 @@ export const workspaceScoped = (
       opened += 1
       return sessionWith({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings)
     }
+    const projects =
+      options.projects === undefined
+        ? undefined
+        : Effect.runSync(
+            Effect.gen(function* () {
+              return makeLibrary({
+                files: yield* FileSystem.FileSystem,
+                path: yield* Path.Path,
+                folder: resolve(options.workDir),
+                trash: options.projects?.trash ?? systemTrash(),
+              })
+            }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))),
+          )
     return makeWorkspace({
       first: tab(),
       tabs: { open: tab, closedDir: folder("closed-tabs") },
       ...(app === undefined ? {} : { app }),
+      ...(projects === undefined ? {} : { projects }),
     })
   })
 
@@ -189,6 +217,15 @@ const sessionWith = (
               ...(siblings === undefined ? {} : { siblings }),
             },
       privacy: options.privacy ?? machinePrivacy,
+      ...(options.projects === undefined
+        ? {}
+        : {
+            autosave: {
+              folder: () => resolve(options.workDir),
+              debounceMs: AUTOSAVE_DEBOUNCE_MS,
+              clock: options.recoveryClock ?? systemClock,
+            },
+          }),
     }).pipe(
       Effect.provide(
         nodeLayer(toolsLayer(toolsOf(options.tools)), {

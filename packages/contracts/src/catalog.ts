@@ -78,6 +78,12 @@ import {
   TabCloseSchema,
   TabListSchema,
   TabMoveSchema,
+  ProjectListSchema,
+  ProjectOpenSchema,
+  ProjectCreateSchema,
+  ProjectRenameSchema,
+  ProjectDuplicateSchema,
+  ProjectDeleteSchema,
   AppUpdateSchema,
   TabOpenSchema,
   TabReopenSchema,
@@ -943,6 +949,58 @@ const SESSION_SOURCES = {
     schema: TabMoveSchema,
     examples: [{ cmd: "tab.move", tab: "tab-2", to: 0 }],
   },
+  "project.list": {
+    summary:
+      "List the saved projects, newest first: each one's name, file, when it changed and its last verdict in words, read from its kept results without solving.",
+    doing: "looking at the projects",
+    access: "control",
+    schema: ProjectListSchema,
+    examples: [{ cmd: "project.list" }, { cmd: "project.list", query: "bracket" }],
+  },
+  "project.open": {
+    summary:
+      "Open a project in a tab and show it (a project already open is shown). A study from outside the projects folder stays where it is and joins the list. Your later commands go to it.",
+    doing: "opening a project",
+    access: "control",
+    schema: ProjectOpenSchema,
+    examples: [
+      { cmd: "project.open", path: "/Users/maya/Documents/Loadpath/Bracket.loadpath.json" },
+    ],
+  },
+  "project.create": {
+    summary:
+      "Start a project from a STEP part or a sample in a new tab. It is saved in the projects folder at once and after every change; no save is needed.",
+    doing: "starting a project",
+    access: "control",
+    schema: ProjectCreateSchema,
+    examples: [
+      { cmd: "project.create", step: "/Users/maya/Downloads/bracket.step" },
+      { cmd: "project.create", sample: "l-bracket", name: "L-bracket trial" },
+    ],
+  },
+  "project.rename": {
+    summary:
+      "Rename a project: its study file and the results and notes beside it move together, history kept. Works while it is open.",
+    doing: "renaming a project",
+    access: "control",
+    schema: ProjectRenameSchema,
+    examples: [{ cmd: "project.rename", path: "Bracket.loadpath.json", name: "Bracket v2" }],
+  },
+  "project.duplicate": {
+    summary: "Copy a project, with its kept results, beside it under a new name.",
+    doing: "copying a project",
+    access: "control",
+    schema: ProjectDuplicateSchema,
+    examples: [{ cmd: "project.duplicate", path: "Bracket.loadpath.json" }],
+  },
+  "project.delete": {
+    summary:
+      "Move a project's files to the Trash (never deleted outright); an open project's tab closes first. Only a person can send it.",
+    doing: "moving a project to the trash",
+    access: "control",
+    schema: ProjectDeleteSchema,
+    examples: [{ cmd: "project.delete", path: "Bracket.loadpath.json" }],
+  },
   "app.update": {
     summary:
       "The app's own update: the version running and whether a newer one is downloading or ready. With restart, ask the user to restart to install it; they choose when, and it never closes unsaved or running tabs unasked.",
@@ -1006,6 +1064,7 @@ export const HUMAN_ONLY_COMMANDS = [
   "agents.pause",
   "proposal.accept",
   "proposal.reject",
+  "project.delete",
 ] as const satisfies readonly SessionCommandName[]
 export type HumanOnlyCommandName = (typeof HUMAN_ONLY_COMMANDS)[number]
 

@@ -30,6 +30,7 @@ import type { Session } from "./session.ts"
  *                    {method: "event", params} after subscribe
  *   GET /blob/:id       raw bytes (application/octet-stream)
  *   GET /blob/:id/meta  {id, dtype, length, itemSize, bytes, contentType}
+ *   GET /thumb/:file.png a project's picture (image/png), named in project.list
  *   GET /health         {ok: true}, with the app's update when the desktop app serves it
  *   OPTIONS *           CORS preflight for loopback (and allowed) origins; needs no token, since
  *                       browsers never send Authorization on a preflight
@@ -348,7 +349,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
   if (options.token === "") throw new Error("A Loadpath server needs a non-empty token.")
   const workspace = "workspace" in options ? options.workspace : workspaceOf(options.session)
 
-  const http = createServer((req, res) => {
+  const http = createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
       preflight(req, res, options)
       return
@@ -372,6 +373,23 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     if (path === "/health") {
       const update = workspace.update()
       sendJson(res, 200, update === null ? { ok: true } : { ok: true, update }, cors)
+      return
+    }
+    const thumb = /^\/thumb\/([0-9a-f]+-[0-9a-f]+-(?:dark|light)\.png)$/.exec(path)
+    if (thumb?.[1] !== undefined) {
+      // A project's picture: named by what it shows, so a name never changes its bytes.
+      const bytes = await workspace.picture(thumb[1])
+      if (bytes === null) {
+        sendJson(res, 404, { error: "No such picture; list the projects again." }, cors)
+        return
+      }
+      res.writeHead(200, {
+        ...cors,
+        "Content-Type": "image/png",
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "private, max-age=31536000, immutable",
+      })
+      res.end(bytes)
       return
     }
     const match = /^\/blob\/([A-Za-z0-9_.-]+)(\/meta)?$/.exec(path)

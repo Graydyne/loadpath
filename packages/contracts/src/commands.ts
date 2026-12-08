@@ -17,6 +17,7 @@ import { MARKUP_COMMANDS } from "./commands/markup"
 import { DiagnosticsReportSchema } from "./commands/diagnostics"
 import { MATERIAL_SETUP } from "./commands/material"
 import { MESH_SETUP, MeshGenerateSchema } from "./commands/mesh"
+import { PROJECT_COMMANDS } from "./commands/project"
 import { PROPOSAL_COMMANDS } from "./commands/proposal"
 import { ReportExportSchema } from "./commands/report"
 import { StudySampleSchema } from "./commands/sample"
@@ -66,6 +67,7 @@ export { type RemotePoint, RemotePointSchema, isPlacedPoint } from "./commands/s
 export * from "./commands/markup"
 export * from "./commands/material"
 export * from "./commands/mesh"
+export * from "./commands/project"
 export * from "./commands/proposal"
 export * from "./commands/report"
 export * from "./commands/results"
@@ -177,6 +179,7 @@ const SessionCommandUnion = Schema.Union([
   ...PROPOSAL_COMMANDS,
   DiagnosticsReportSchema,
   ...TAB_COMMANDS,
+  ...PROJECT_COMMANDS,
   ...APP_COMMANDS,
 ]).annotate({ identifier: "SessionCommand" })
 export interface SessionCommandCodec extends Schema.Union<typeof SessionCommandUnion.members> {}

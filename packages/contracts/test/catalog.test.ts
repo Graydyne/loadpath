@@ -67,6 +67,12 @@ describe("commandCatalog", () => {
         "tab.reopen",
         "tab.move",
         "app.update",
+        "project.list",
+        "project.open",
+        "project.create",
+        "project.rename",
+        "project.duplicate",
+        "project.delete",
       ].toSorted(),
     )
     expect(MUTATING_COMMAND_NAMES).toHaveLength(20)

@@ -3,6 +3,7 @@ import {
   AuthorSchema,
   type CommandResult,
   type LoadpathError,
+  type ProjectCommand,
   type StudySnapshot,
   type TabCommand,
   type TabId,
@@ -25,6 +26,9 @@ import { agentsPaused } from "./agents.ts"
 import { type AppHost, noUpdates } from "./app-host.ts"
 import type { Blob } from "./blobs.ts"
 import type { Parked } from "./park.ts"
+import { type ProjectTabs, projectCommand } from "./projects/commands.ts"
+import type { Library } from "./projects/library.ts"
+import { type Thumbnails, createThumbnails } from "./projects/thumbnails.ts"
 import type { Listener, Session, SessionClient } from "./session.ts"
 import * as Tabs from "./tab-list.ts"
 
@@ -47,6 +51,11 @@ export interface WorkspaceOptions {
   readonly tabs: { readonly open: () => Session; readonly closedDir: string } | null
   /** The desktop app, which answers app.update; absent for every other host. */
   readonly app?: AppHost
+  /**
+   * The projects library (projects/library.ts), which answers the project.* commands; absent for
+   * a host without one, where they fail with NoTabs. Needs `tabs`.
+   */
+  readonly projects?: Library
 }
 
 /** One live connection (a WebSocket): its commands go to its tab. */
@@ -77,6 +86,10 @@ export interface Workspace {
   readonly connect: () => WorkspaceClient
   /** The app's update, when an app holds this workspace (GET /health reports it). */
   readonly update: () => UpdateView | null
+  /** A picture from the projects list by file name ("<key>-dark.png"); null when there is none. */
+  readonly picture: (file: string) => Promise<Uint8Array | null>
+  /** The projects list's background pictures (tests wait for them); null without a library. */
+  readonly thumbnails: Thumbnails | null
 }
 
 interface Tab {
@@ -146,6 +159,16 @@ const nothingToReopen = (): LoadpathError =>
   )
 
 const STEP = /\.(step|stp)$/i
+
+/** Who opens a study out of sight to draw its picture. */
+const LIBRARY: Author = { kind: "human", name: "Loadpath" }
+
+/** How long after a study's last change its picture is drawn again. */
+const PICTURE_DELAY_MS = 1500
+
+/** A project path as given: absolute as is, relative in the projects folder. */
+const resolvePath = (folder: string, path: string): string =>
+  path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) ? path : `${folder}/${path}`
 
 /** A command already known to be a tab.* one, decoded with its own field errors. */
 const decodeTab = (input: unknown): Result.Result<TabCommand, LoadpathError> =>
@@ -231,6 +254,26 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     return session
   }
 
+  /** A new tab right of the shown one, shown, its study opened by `first`; gone again if that fails. */
+  const openWith = async (
+    host: NonNullable<WorkspaceOptions["tabs"]>,
+    first: unknown,
+    author: Author,
+  ): Promise<Result.Result<Tab, LoadpathError>> => {
+    const tab = add(await newSession(host.open))
+    if (first !== null) {
+      const reply = await tab.session.execute(first, author)
+      if (!reply.ok) {
+        // As if nothing had happened: the tab goes, and the one shown before stays.
+        tab.stop()
+        tabs.delete(tab.id)
+        return Result.fail(errorFromReply(reply.error))
+      }
+    }
+    setList(Tabs.open(list, tab.id))
+    return Result.succeed(tab)
+  }
+
   /** Answer one tab command; `pin` is the connection that sent it, which then stays on its tab. */
   const tabCommand = async (
     command: TabCommand,
@@ -272,21 +315,15 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
           setList(Tabs.show(list, open))
           return Result.succeed(view())
         }
-        const tab = add(await newSession(host.open))
-        if (path !== undefined) {
-          const opening = STEP.test(path)
-            ? { cmd: "geometry.import", path }
-            : { cmd: "study.open", path }
-          const reply = await tab.session.execute(opening, author)
-          if (!reply.ok) {
-            // As if nothing had happened: the tab goes, and the one shown before stays.
-            tab.stop()
-            tabs.delete(tab.id)
-            return Result.fail(errorFromReply(reply.error))
-          }
-        }
-        pin(tab.id)
-        setList(Tabs.open(list, tab.id))
+        const opening =
+          path === undefined
+            ? null
+            : STEP.test(path)
+              ? { cmd: "geometry.import", path }
+              : { cmd: "study.open", path }
+        const opened = await openWith(host, opening, author)
+        if (Result.isFailure(opened)) return Result.fail(opened.failure)
+        pin(opened.success.id)
         return Result.succeed(view())
       }
       case "tab.close": {
@@ -387,6 +424,23 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
         ? { ok: true, value: answer.success, events: [] }
         : refused(answer.failure)
     }
+    if (typeof cmd === "string" && cmd.startsWith("project.")) {
+      const author = decodeOrError(AuthorSchema, authorInput, {
+        what: "author",
+        code: "InvalidAuthor",
+        example: { kind: "human", name: "Maya" },
+      })
+      if (Result.isFailure(author)) return refused(author.failure)
+      if (paused !== null && author.success.kind === "agent") return refused(agentsPaused())
+      const command = decodeCommand(input)
+      if (Result.isFailure(command)) return refused(command.failure)
+      const host = projectTabs(pin)
+      if (host === null) return refused(Tabs.noTabs(String(cmd)))
+      const answer = await projectCommand(host, command.success as ProjectCommand, author.success)
+      return Result.isSuccess(answer)
+        ? { ok: true, value: answer.success, events: [] }
+        : refused(answer.failure)
+    }
     if (cmd === "agents.pause") {
       // Pausing is the person's word on every agent, so it holds on every tab.
       const reply = await target().execute(input, authorInput)
@@ -409,9 +463,93 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
 
   const sessions = () => Tabs.order(list).map((id) => tabOf(id).session)
 
+  // ---- The projects library: project.* commands, pictures, and studies opened from elsewhere.
+
+  const library = options.projects ?? null
+  const tabWithFile = (study: string): Tab | null => {
+    for (const id of Tabs.order(list)) {
+      const tab = tabOf(id)
+      if (tab.session.snapshot().file === study) return tab
+    }
+    return null
+  }
+
+  const thumbnails =
+    library === null || options.tabs === null
+      ? null
+      : createThumbnails(library, {
+          open: (study) => {
+            const tab = tabWithFile(study)
+            return tab === null ? null : () => tab.session.picture()
+          },
+          unopened: async (study) => {
+            const host = options.tabs
+            if (host === null) return null
+            // Out of sight: never a tab, so nobody sees it open, and opening it changes nothing.
+            const session = host.open()
+            const reply = await session.execute({ cmd: "study.open", path: study }, LIBRARY)
+            if (!reply.ok) return null
+            const drawn = session.picture()
+            return drawn !== null && Result.isSuccess(drawn) ? drawn.success : null
+          },
+        })
+
+  /** A study changed: remember it if it is from elsewhere, and redraw its picture soon. */
+  const pictureTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const noteStudies = () => {
+    if (library === null || thumbnails === null) return
+    for (const session of sessions()) {
+      const file = session.snapshot().file
+      if (file === null) continue
+      void library.remember(file)
+      clearTimeout(pictureTimers.get(file))
+      pictureTimers.set(
+        file,
+        setTimeout(() => {
+          pictureTimers.delete(file)
+          thumbnails.request(file)
+        }, PICTURE_DELAY_MS),
+      )
+    }
+  }
+
+  const projectTabs = (pin: (id: TabId | null) => void): ProjectTabs | null => {
+    const host = options.tabs
+    if (library === null || host === null) return null
+    return {
+      library,
+      withFile: tabWithFile,
+      open: async (first, author) => {
+        const opened = await openWith(host, first, author)
+        if (Result.isSuccess(opened)) pin(opened.success.id)
+        return opened
+      },
+      openPath: (path, author) => tabCommand({ cmd: "tab.open", path }, author, pin).then((r) => r),
+      closeForGood: async (id, study, author) => {
+        await tabCommand({ cmd: "tab.close", tab: id, discard: true }, author, pin)
+        // Its files are in the Trash: reopening it would write them back.
+        closed = closed.filter((c) => c.parked.file !== study)
+        changed()
+      },
+      resolve: (path) => resolvePath(library.folder(), path),
+      listed: () => {
+        void library.wanted().then((studies) => {
+          for (const study of studies) thumbnails?.request(study)
+        })
+      },
+    }
+  }
+
+  if (library !== null)
+    listeners.add((event) => {
+      if (event.type === "study.changed" || event.type === "job.ended") noteStudies()
+    })
+
   return {
     tabs: view,
     update: () => options.app?.update() ?? null,
+    picture: (file) => options.projects?.picture(file) ?? Promise.resolve(null),
+    thumbnails,
     shown: () => tabOf(list.shown).session,
     sessions,
     execute: (command, author) =>

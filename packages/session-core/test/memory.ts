@@ -44,6 +44,14 @@ export const memoryDisk = (opts: { readonly slowWrites?: boolean } = {}): Memory
           return opts.slowWrites === true ? later.pipe(Effect.andThen(write)) : write
         },
         writeFileString: (path, text) => land(path, text),
+        // A study is written beside its file, then renamed over it (writeAtomically).
+        rename: (from, to) =>
+          Effect.sync(() => {
+            const text = files.get(from)
+            if (text === undefined) return
+            files.delete(from)
+            files.set(to, text)
+          }),
         readFileString: (path) => {
           const text = files.get(path)
           return text === undefined

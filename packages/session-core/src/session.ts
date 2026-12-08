@@ -28,6 +28,8 @@ import { createAssets } from "./assets.ts"
 import { previousSnapshot } from "./compare.ts"
 import { dispatch, handlers } from "./handlers.ts"
 import { type DiscardWhich, type Recovery, createRecovery } from "./recovery.ts"
+import { type Autosave, createAutosave } from "./autosave.ts"
+import { type Pictures, drawPictures } from "./projects/picture.ts"
 import { type Parked, park, unpark } from "./park.ts"
 import { dropMovedProposal, proposalSnapshot } from "./proposals.ts"
 import { createRevisions } from "./revisions.ts"
@@ -75,6 +77,13 @@ export interface Session {
   readonly selection: () => SelectionView
   /** Recovery copies of unsaved changes (recovery.ts); inert when the host gave no folder. */
   readonly recovery: SessionRecovery
+  /**
+   * The projects list's pictures of this study (projects/picture.ts); fails while it has no part.
+   * Null while a job runs, so a picture never shows a study halfway through an open.
+   */
+  readonly picture: () => Result.Result<Pictures, LoadpathError> | null
+  /** Saving to the study's file after each change; null when the host saves only on study.save. */
+  readonly autosave: SessionAutosave | null
   /** Write the study as it is now to `copy`, as a closed tab keeps it (park.ts). */
   readonly park: (copy: string) => Promise<Result.Result<Parked, LoadpathError>>
   /** Open a parked study in place of this one: its file as before, unsaved changes unsaved. */
@@ -91,6 +100,9 @@ export interface SessionRecovery {
   /** Write or delete this session's copy now instead of after the debounce; call before exiting. */
   readonly flush: () => Promise<void>
 }
+
+/** What the workspace asks of autosave: a home with a chosen name, and moving the file. */
+export type SessionAutosave = Pick<Autosave, "flush" | "relocate">
 
 export interface SessionClient {
   /** Same as Session.execute, and the author is remembered as on this connection. */
@@ -148,6 +160,7 @@ const sessionOn = (
   let version = 0
   let cached: StudySnapshot | null = null
   let recovery: Recovery | null = null
+  let autosave: Autosave | null = null
   const revisionOf = createRevisions()
   const savedRevisionOf = (file: FileState): number | null => {
     const saved = savedOf(file)
@@ -158,6 +171,7 @@ const sessionOn = (
       version += 1
       cached = null
       recovery?.schedule()
+      autosave?.schedule()
       // Any change to the setup drops a pending proposal made on the study before it.
       dropMovedProposal(core)
     },
@@ -175,6 +189,7 @@ const sessionOn = (
     },
   })
   recovery = config.recovery === null ? null : createRecovery(core, config.recovery)
+  autosave = config.autosave === undefined ? null : createAutosave(core, config.autosave)
   const connections = createConnections(core)
   const selected = createSelection()
   const selection = (): SelectionView =>
@@ -200,6 +215,8 @@ const sessionOn = (
     if (Result.isFailure(command)) return refused(command.failure)
     const events: SessionEvent[] = []
     const outcome = await dispatch(table, core, command.success, { author: author.success, events })
+    // The change is on disk before the reply: a crash after it loses nothing.
+    await autosave?.flush()
     if (Result.isSuccess(outcome)) return { ok: true, value: outcome.success, events }
     // A draft issue reports the last failure; drafting one is not a failure worth reporting.
     if (command.success.cmd !== "diagnostics.report")
@@ -248,6 +265,11 @@ const sessionOn = (
     snapshot,
     blob: (id) => blobs.get(id),
     selection,
+    picture: () =>
+      core.job.state === "busy" || core.timeline.present.geometry.status !== "loaded"
+        ? null
+        : drawPictures(core),
+    autosave: autosave === null ? null : { flush: autosave.flush, relocate: autosave.relocate },
     park: (copy) => park(core, copy),
     unpark: async (parked, author) => {
       const events: SessionEvent[] = []

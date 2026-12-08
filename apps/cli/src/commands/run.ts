@@ -31,6 +31,8 @@ import {
   formatViewFocused,
   formatViewSet,
   formatIssueDraft,
+  formatProjectMade,
+  formatProjects,
   formatTabs,
   formatUpdate,
 } from "@loadpath/text"
@@ -196,6 +198,12 @@ const STEP_LINES: {
   "tab.close": formatTabs,
   "tab.reopen": formatTabs,
   "tab.move": formatTabs,
+  "project.list": (v) => formatProjects(v),
+  "project.open": formatTabs,
+  "project.create": formatProjectMade,
+  "project.rename": formatProjectMade,
+  "project.duplicate": formatProjectMade,
+  "project.delete": (v) => formatProjects(v),
   "app.update": formatUpdate,
 }
 

@@ -173,6 +173,12 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
     "tab.close": (c) => Result.fail(noTabs(c.cmd)),
     "tab.reopen": (c) => Result.fail(noTabs(c.cmd)),
     "tab.move": (c) => Result.fail(noTabs(c.cmd)),
+    "project.list": (c) => Result.fail(noTabs(c.cmd)),
+    "project.open": (c) => Result.fail(noTabs(c.cmd)),
+    "project.create": (c) => Result.fail(noTabs(c.cmd)),
+    "project.rename": (c) => Result.fail(noTabs(c.cmd)),
+    "project.duplicate": (c) => Result.fail(noTabs(c.cmd)),
+    "project.delete": (c) => Result.fail(noTabs(c.cmd)),
     // So does the app's update, when an app holds the workspace.
     "app.update": () => Result.fail(noUpdates()),
   }
