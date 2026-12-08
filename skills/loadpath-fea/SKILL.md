@@ -1,7 +1,7 @@
 ---
 name: loadpath-fea
 description: Set up, run and report structural analyses (linear static FEA) with Loadpath's MCP tools. Use it whenever someone asks whether a part holds, how much it deflects, what its safety factor is, where it is weakest, how to make it lighter at a given safety factor, or to set up supports and loads on a STEP file, including 3D-printed parts and bolted brackets. It also covers connecting Loadpath to the agent.
-compatibility: Needs the Loadpath CLI on PATH (`loadpath mcp` starts the server) and its native tools (CalculiX, Gmsh) installed with scripts/setup-tools.sh.
+compatibility: macOS on Apple silicon with the Loadpath app (it bundles CalculiX and Gmsh). The MCP server is the `loadpath` command, which the app does not install yet; from a source checkout, `node apps/cli/bin/loadpath.js mcp setup <client>` registers it, and the plugin needs that script on PATH as `loadpath`.
 ---
 
 # Loadpath FEA
@@ -15,8 +15,9 @@ invent a load, support or material the user did not give. Ask, or state the assu
 1. If tools such as `geometry_import` and `study_run` are available, Loadpath is connected: read
    its server instructions and go on.
 2. If not, the server is not registered. The user runs, once, in a terminal:
-   `loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>` (add `--dry-run` to see the
-   change first), then restarts the agent. With the running Loadpath app the agent drives the
+   `loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>` (from a source checkout,
+   `node apps/cli/bin/loadpath.js mcp setup ...`; add `--dry-run` to see the change first), then
+   restarts the agent. With the running Loadpath app the agent drives the
    app the user watches; without it, a headless session in the current folder.
 3. Read `skill_reference` (or [references/playbook.md](references/playbook.md), the same text)
    once at the start of a task: selectors, units, supports and worked examples.

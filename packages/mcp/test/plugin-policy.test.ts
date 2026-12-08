@@ -105,6 +105,15 @@ describe("plugin and annotation policy", () => {
       /names "study_delete", which is not a Loadpath MCP tool/,
     ],
     [
+      "a frontmatter value YAML would cut at a colon",
+      (r) => {
+        const path = join(r, "skills/loadpath-fea/SKILL.md")
+        const text = readFileSync(path, "utf8")
+        writeFileSync(path, text.replace(/^compatibility: /m, "compatibility: Needs this: "))
+      },
+      /has ": " or " #" in its value/,
+    ],
+    [
       "a broken link",
       (r) => {
         const path = join(r, "skills/loadpath-fea/SKILL.md")

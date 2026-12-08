@@ -27,6 +27,7 @@ export const PATHS = {
 const SEMVER = /^\d+\.\d+\.\d+$/
 const MAX_SKILL_LINES = 500
 const MAX_JUSTIFICATION = 200
+const MAX_COMPATIBILITY = 500
 
 type Json = Readonly<Record<string, unknown>>
 const isRecord = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -129,6 +130,16 @@ export const validateSkills = (
       fail(
         `${dir}/SKILL.md: "description" must say when to use the skill in 80 to 1024 characters.`,
       )
+    if ((field("compatibility") ?? "").length > MAX_COMPATIBILITY)
+      fail(`${dir}/SKILL.md: "compatibility" must be at most ${MAX_COMPATIBILITY} characters.`)
+    // Plain YAML scalars end at ": " and start a comment at " #": a client would cut the value.
+    for (const line of front.split("\n")) {
+      const value = /^[a-z-]+: (.+)$/.exec(line)?.[1] ?? ""
+      if (/: | #/.test(value))
+        fail(
+          `${dir}/SKILL.md: the frontmatter line "${line.slice(0, 40)}…" has ": " or " #" in its value, which YAML reads as a new key or a comment; reword it.`,
+        )
+    }
     if (text.split("\n").length > MAX_SKILL_LINES)
       fail(`${dir}/SKILL.md is over ${MAX_SKILL_LINES} lines; move detail into references/.`)
     for (const tool of text.matchAll(/`([a-z]+_[a-z_]+)\b/g)) {
