@@ -7,7 +7,8 @@ import type { ToolDef } from "./tool.ts"
  * tool takes is rewritten; setup commands stay commands, because study_apply takes them.
  */
 
-const COMMAND_START = '{"cmd":"'
+/** How commandText starts every command: the "cmd" key first, then its name as a string. */
+const COMMAND_START = `{${JSON.stringify("cmd")}:"`
 
 /** The end of the JSON object starting at `start`, or -1: braces counted outside strings. */
 const objectEnd = (text: string, start: number): number => {
