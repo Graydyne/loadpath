@@ -1,6 +1,6 @@
-import type { Author, Opened, SessionEvent } from "@loadpath/contracts"
+import { type Author, type Opened, type SessionEvent, OpenedSchema } from "@loadpath/contracts"
 import { serializeStudy } from "@loadpath/study"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { installStudy, loadStudy } from "./files.ts"
 import { forFile, writeText } from "./write.ts"
 import { startJob } from "./jobs.ts"
@@ -44,6 +44,7 @@ export const unpark = (
 ): Promise<Outcome<Opened>> =>
   startJob(core, {
     kind: "open",
+    answers: Schema.is(OpenedSchema),
     key: parked.copy,
     call: { author, events },
     work: async (): Promise<Outcome<Opened>> => {

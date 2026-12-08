@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { checkoutOf } from "@loadpath/packaging/checkout"
-import { builderTarget, hostPlatform } from "@loadpath/packaging/platform"
+import { PLATFORMS, builderTarget, hostPlatform } from "@loadpath/packaging/platform"
 import { type BundledSolver, bundledSolvers } from "@loadpath/packaging/solvers"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { ccxSolvers, chooseSolver } from "../src/index.ts"
 import { runLive } from "./fixtures.ts"
@@ -24,10 +25,12 @@ const tools =
       )
 const manifest =
   tools !== null && existsSync(join(tools, "manifest.json"))
-    ? (JSON.parse(readFileSync(join(tools, "manifest.json"), "utf8")) as {
-        platform: Parameters<typeof bundledSolvers>[0]
-        tools: { ccx: string }
-      })
+    ? Schema.decodeUnknownSync(
+        Schema.Struct({
+          platform: Schema.Literals(PLATFORMS),
+          tools: Schema.Struct({ ccx: Schema.String }),
+        }),
+      )(JSON.parse(readFileSync(join(tools, "manifest.json"), "utf8")))
     : null
 
 const GB = 1024 ** 3

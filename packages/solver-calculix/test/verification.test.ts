@@ -225,11 +225,8 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const hoopAt = (n: number) => {
         const [x, y] = nodes(n)
         const r2 = x * x + y * y
-        const [sxx, syy, sxy] = [0, 1, 3].map((k) => component(result.stress, 6, n, k)) as [
-          number,
-          number,
-          number,
-        ]
+        const [sxx, syy, sxy] = [0, 1, 3].map((k) => component(result.stress, 6, n, k))
+        if (sxx === undefined || syy === undefined || sxy === undefined) return NaN
         // σθθ = (y² σxx + x² σyy − 2xy σxy) / r²
         return (y * y * sxx + x * x * syy - 2 * x * y * sxy) / r2
       }
@@ -365,11 +362,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const momentAboutOrigin = (forces: ReadonlyMap<number, Vec3>): Vec3 =>
         [...forces].reduce<Vec3>(
           (s, [n, f]) => {
-            const [x, y, z] = [0, 1, 2].map((k) => part.mesh.nodes[3 * n + k] ?? NaN) as [
-              number,
-              number,
-              number,
-            ]
+            const [x = NaN, y = NaN, z = NaN] = [0, 1, 2].map((k) => part.mesh.nodes[3 * n + k])
             return [
               s[0] + y * f[2] - z * f[1],
               s[1] + z * f[0] - x * f[2],

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "@effect/vitest"
 import {
-  type IssueDraft,
   ISSUE_TRACKER_NEW,
   VersionSchema,
   loadpathError,
+  IssueDraftSchema,
 } from "@loadpath/contracts"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { type Privacy, ISSUE_FILE, MAX_URL_LENGTH, Mesher, makeSession } from "../src/index.ts"
 import { memoryDisk, stubSolver } from "./memory.ts"
 
@@ -80,7 +80,7 @@ const draft = (
   Effect.promise(async () => {
     const reply = await s.execute(command, author)
     if (!reply.ok) throw new Error(`${reply.error.code}: ${reply.error.message}`)
-    return reply.value as IssueDraft
+    return Schema.decodeUnknownSync(IssueDraftSchema)(reply.value)
   })
 
 describe("diagnostics.report", () => {

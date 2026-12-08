@@ -84,9 +84,11 @@ const ballCells = (
 }
 
 /** The box around every body. */
+const along = (f: (i: 0 | 1 | 2) => number): Vec3 => [f(0), f(1), f(2)]
+
 const boxOf = (bodies: MeasuredPart["bodies"]): Box => ({
-  min: [0, 1, 2].map((i) => Math.min(...bodies.map((b) => b.bbox.min[i] ?? 0))) as unknown as Vec3,
-  max: [0, 1, 2].map((i) => Math.max(...bodies.map((b) => b.bbox.max[i] ?? 0))) as unknown as Vec3,
+  min: along((i) => Math.min(...bodies.map((b) => b.bbox.min[i]))),
+  max: along((i) => Math.max(...bodies.map((b) => b.bbox.max[i]))),
 })
 
 /** Elements, nodes and peak mesher memory of meshing `part` at `sizing`. */

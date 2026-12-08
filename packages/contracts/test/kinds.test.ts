@@ -21,6 +21,7 @@ import {
   SUPPORT_KINDS,
   THERMAL_KIND,
   THERMAL_KINDS,
+  type CommandName,
   commandSpec,
   decodeCommand,
 } from "../src"
@@ -32,7 +33,7 @@ import { Schema } from "effect"
  * this build can apply it (docs/specs/loads-elements-results/00-prep-kind-registries.md).
  */
 
-const FAMILIES: ReadonlyArray<readonly [string, readonly string[], KindTable<string>]> = [
+const FAMILIES: ReadonlyArray<readonly [CommandName, readonly string[], KindTable<string>]> = [
   ["load.add", LOAD_KINDS, LOAD_KIND],
   ["support.add", SUPPORT_KINDS, SUPPORT_KIND],
   ["contact.set", CONTACT_KINDS, CONTACT_KIND],
@@ -92,7 +93,7 @@ describe("kind registries", () => {
   it("show catalog examples only for kinds this build can apply", () => {
     for (const [cmd, kinds, table] of FAMILIES) {
       const available = kinds.filter((k) => entryOf(table, k).available)
-      const shown = commandSpec(cmd as "load.add").examples.map((e) => (e as { kind: string }).kind)
+      const shown = commandSpec(cmd).examples.map((e) => ("kind" in e ? e.kind : undefined))
       if (available.length === 0) expect(shown, cmd).toEqual([kinds[0]])
       else for (const kind of shown) expect(available, cmd).toContain(kind)
     }

@@ -44,10 +44,10 @@ export const SUPPORT_KIND = {
 
 /** The fixture kinds this build applies: what menus and panels offer. */
 export type AvailableSupportKind = AvailableKind<typeof SUPPORT_KIND>
-export const AVAILABLE_SUPPORT_KINDS = availableKinds(
+export const AVAILABLE_SUPPORT_KINDS: readonly AvailableSupportKind[] = availableKinds(
   SUPPORT_KINDS,
   SUPPORT_KIND,
-) as readonly AvailableSupportKind[]
+)
 
 /** This family's setup commands, in the order the command unions list them. */
 export const SUPPORT_SETUP = [

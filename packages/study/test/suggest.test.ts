@@ -1,11 +1,11 @@
-import type { CylindricalFeature, FaceId, Feature, Vec3 } from "@loadpath/contracts"
+import { type CylindricalFeature, type Feature, type Vec3, FaceIdSchema } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { suggestTargets, type TargetContext } from "../src"
 
 const hole = (name: string, diameter: number, centroid: Vec3): CylindricalFeature => ({
   kind: "hole",
   name,
-  faces: [`${name}-a` as FaceId, `${name}-b` as FaceId],
+  faces: [FaceIdSchema.make(`${name}-a`), FaceIdSchema.make(`${name}-b`)],
   radius: diameter / 2,
   diameter,
   axis: { origin: centroid, direction: [0, 0, 1] },

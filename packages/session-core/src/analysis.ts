@@ -15,6 +15,8 @@ import {
   loadpathError,
   progressOf,
   sweepRow,
+  ResultSummarySchema,
+  SweepResultSchema,
 } from "@loadpath/contracts"
 import {
   type Study,
@@ -24,7 +26,7 @@ import {
   hasErrors,
   loadedGeometry,
 } from "@loadpath/study"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { type JobScope, startJob } from "./jobs.ts"
 import { keepWithStudy } from "./kept-results.ts"
 import { keptRunOf, previousFor } from "./last-run.ts"
@@ -110,6 +112,7 @@ export const runStudy = async (core: Core, call: Call): Promise<Outcome<RunAnswe
 const solve = (core: Core, study: Study, call: Call): Promise<Outcome<ResultSummary>> =>
   startJob(core, {
     kind: "run",
+    answers: Schema.is(ResultSummarySchema),
     key: "",
     call,
     work: async (scope) => {
@@ -200,6 +203,7 @@ export const sweepStudy = (
   const base = core.timeline.present
   return startJob(core, {
     kind: "sweep",
+    answers: Schema.is(SweepResultSchema),
     key: JSON.stringify({ parameter, values: command.values }),
     call,
     work: async (scope) => {

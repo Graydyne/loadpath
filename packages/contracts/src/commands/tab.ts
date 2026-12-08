@@ -61,3 +61,6 @@ export type TabClose = typeof TabCloseSchema.Type
 export type TabReopen = typeof TabReopenSchema.Type
 export type TabMove = typeof TabMoveSchema.Type
 export type TabCommand = (typeof TAB_COMMANDS)[number]["Type"]
+
+/** A command that is one of the tab.* commands. */
+export const isTabCommand = Schema.is(Schema.Union(TAB_COMMANDS))

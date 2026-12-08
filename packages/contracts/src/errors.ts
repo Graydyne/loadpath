@@ -1,4 +1,4 @@
-import { Schema, SchemaGetter } from "effect"
+import { Schema, SchemaGetter, Struct } from "effect"
 
 /*
  * Every error in Loadpath is a value with three parts: `message` says what went wrong in plain
@@ -490,10 +490,7 @@ LOADPATH_ERRORS satisfies {
   readonly [C in LoadpathErrorCode]: new (...args: never) => { readonly _tag: C }
 }
 
-export const LOADPATH_ERROR_CODES = Object.keys(LOADPATH_ERRORS) as unknown as readonly [
-  LoadpathErrorCode,
-  ...LoadpathErrorCode[],
-]
+export const LOADPATH_ERROR_CODES: readonly LoadpathErrorCode[] = Struct.keys(LOADPATH_ERRORS)
 
 /**
  * Whether sending the same request again can succeed. "safe": yes, unchanged (the session was
@@ -613,6 +610,15 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   ClientConfigUnreadable: "after-fix",
 }
 
+/** Each class, read as the maker of its own code's errors: what `loadpathError` indexes by code. */
+const ERROR_MAKERS: {
+  readonly [C in LoadpathErrorCode]: new (fields: {
+    readonly message: string
+    readonly fix: string
+    readonly details?: unknown
+  }) => LoadpathErrorOf<C>
+} = LOADPATH_ERRORS
+
 /** The error with `code`: a thin factory over the classes, for call sites that pick the code. */
 export const loadpathError = <C extends LoadpathErrorCode>(
   code: C,
@@ -620,12 +626,7 @@ export const loadpathError = <C extends LoadpathErrorCode>(
   fix: string,
   details?: unknown,
 ): LoadpathErrorOf<C> => {
-  // Sound by the `satisfies` above: the class filed under `code` makes errors tagged `code`.
-  const ErrorClass = LOADPATH_ERRORS[code] as unknown as new (fields: {
-    readonly message: string
-    readonly fix: string
-    readonly details?: unknown
-  }) => LoadpathErrorOf<C>
+  const ErrorClass = ERROR_MAKERS[code]
   return new ErrorClass(details === undefined ? { message, fix } : { message, fix, details })
 }
 
@@ -636,8 +637,10 @@ export const isLoadpathError = (u: unknown): u is LoadpathError =>
   ERROR_CLASSES.some((ErrorClass) => u instanceof ErrorClass)
 
 /** The same error with `message` replaced (e.g. prefixed with where it happened). */
-export const withMessage = <E extends LoadpathError>(error: E, message: string): E =>
-  loadpathError(error._tag, message, error.fix, error.details) as E
+export const withMessage = <C extends LoadpathErrorCode>(
+  error: LoadpathErrorOf<C> & { readonly _tag: C },
+  message: string,
+): LoadpathErrorOf<C> => loadpathError(error._tag, message, error.fix, error.details)
 
 export const LoadpathErrorCodeSchema = Schema.Literals(LOADPATH_ERROR_CODES).annotate({
   identifier: "LoadpathErrorCode",

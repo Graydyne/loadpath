@@ -5,6 +5,9 @@ import type { SolverMesh, Vec3 } from "./types.ts"
 
 /** One homogeneous constraint on a node: c · u = 0. */
 type Row = [number, number, number]
+
+/** Rounding noise below the rank tolerance is a zero. */
+const tidy = (x: number): number => (Math.abs(x) < RANK_EPS ? 0 : x)
 type Dof = 0 | 1 | 2
 
 /** ccx: `*BOUNDARY` for single-dof rows, `*EQUATION` (first term dependent) for the rest. */
@@ -59,9 +62,7 @@ const reduce = (rows: readonly Row[]): Row[] => {
     used.push(best.col)
     r++
   }
-  return m
-    .slice(0, r)
-    .map(([a, b, c]) => [a, b, c].map((x) => (Math.abs(x) < RANK_EPS ? 0 : x)) as Row)
+  return m.slice(0, r).map(([a, b, c]): Row => [tidy(a), tidy(b), tidy(c)])
 }
 
 /** Every part's rows, reduced per node: rows of two supports on one node are reduced together. */
@@ -80,9 +81,12 @@ export const compileConstraints = (parts: readonly DeckPart[]): CompiledConstrai
   for (const [node, raw] of [...byNode.entries()].toSorted((a, b) => a[0] - b[0])) {
     for (const row of raw) rows.push({ node, row })
     for (const row of reduce(raw)) {
-      const terms = row
-        .map((coef, k) => ({ dof: (k + 1) as 1 | 2 | 3, coef }))
-        .filter((t) => t.coef !== 0)
+      const [x, y, z] = row
+      const terms = [
+        { dof: 1 as const, coef: x },
+        { dof: 2 as const, coef: y },
+        { dof: 3 as const, coef: z },
+      ].filter((t) => t.coef !== 0)
       const [first] = terms
       if (terms.length === 1 && first !== undefined) spc.push({ node, dof: first.dof })
       else equations.push({ node, terms })

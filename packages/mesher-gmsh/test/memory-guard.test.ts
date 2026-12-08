@@ -6,7 +6,7 @@ import { Effect, Schema } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
 import { type MeasuredPart, type MeshRequest, type MesherError, mesh } from "../src/index.ts"
 import { MESH_JOB, runHelper } from "../src/helper.ts"
-import type { FaceId } from "../src/types.ts"
+import { FaceIdSchema } from "@loadpath/contracts"
 
 /*
  * A mesh that cannot fit in memory never reaches the machine's limit: it is refused before Gmsh
@@ -28,7 +28,7 @@ afterAll(() => {
 const BRACKET = join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step")
 const bracket: MeasuredPart = {
   bodies: [{ volume: 18_917, bbox: { min: [0, 0, 0], max: [60, 40, 30] } }],
-  faces: [{ id: "f1" as FaceId, area: 9147 }],
+  faces: [{ id: FaceIdSchema.make("f1"), area: 9147 }],
 }
 
 const request = (globalSize: number, extra: Partial<MeshRequest> = {}): MeshRequest => ({

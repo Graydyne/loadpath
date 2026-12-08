@@ -2,8 +2,8 @@ import {
   ANALYSIS_TITLE,
   type DirectionSpec,
   type FaceId,
+  FaceIdSchema,
   type ItemId,
-  type ItemKind,
   type LoadKind,
   type MeshRefineBall,
   type MeshSize,
@@ -20,7 +20,7 @@ import {
   formatQuantity,
   formatSelector,
   isDirectionRef,
-  isMaterialId,
+  itemIdKind,
   isPlacedPoint,
   materialLibrary,
   plural,
@@ -43,7 +43,7 @@ import { ITEM_STUDY } from "./kinds/items"
 import { LOAD_STUDY, loadEntry } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
 import type { LoadWords } from "./kinds/types"
-import type { LoadedGeometry } from "./features"
+import { type LoadedGeometry, faceNamed } from "./features"
 import type { StoredAnchor } from "./markup-anchor"
 import {
   type Item,
@@ -148,8 +148,13 @@ const facesWords = (ids: readonly FaceId[], geometry: LoadedGeometry | null): st
   ])
 }
 
-const isFaceId = (name: string, geometry: LoadedGeometry | null): boolean =>
-  geometry === null ? /^f\d+$/.test(name) : geometry.faces.has(name as FaceId)
+/** The face a name is, when it is a raw face id (any "f<n>" when the geometry is unknown). */
+const faceIdOf = (name: string, geometry: LoadedGeometry | null): FaceId | null =>
+  geometry === null
+    ? /^f\d+$/.test(name)
+      ? FaceIdSchema.make(name)
+      : null
+    : (faceNamed(geometry, name)?.id ?? null)
 
 /**
  * The faces a geometry handle stands for ("face.top", "hole1", "bolts1"), or null for anything
@@ -165,8 +170,8 @@ const handleFaces = (name: string, geometry: LoadedGeometry): readonly FaceId[] 
  * as the verdict does (facesPlace); a set someone named keeps its name.
  */
 const nameWords = (s: NameSelector, geometry: LoadedGeometry | null): string => {
-  if (isFaceId(s.name, geometry))
-    return geometry === null ? "1 face" : faceName(geometry.places, s.name as FaceId)
+  const face = faceIdOf(s.name, geometry)
+  if (face !== null) return geometry === null ? "1 face" : faceName(geometry.places, face)
   const faces = geometry === null || s.member !== null ? null : handleFaces(s.name, geometry)
   return faces === null || geometry === null
     ? formatNameSelector(s)
@@ -199,12 +204,11 @@ export const patchWordsOn = (patch: Patch, place: string): string =>
     : `a ${patch.size[0].text} by ${patch.size[1].text} patch on ${place}`
 
 /** A member's label in words: labels of single picked faces are face ids. */
-const labelWords = (label: string, geometry: LoadedGeometry | null): string =>
-  isFaceId(label, geometry)
-    ? geometry === null
-      ? "a face"
-      : faceName(geometry.places, label as FaceId)
-    : label
+const labelWords = (label: string, geometry: LoadedGeometry | null): string => {
+  const face = faceIdOf(label, geometry)
+  if (face === null) return label
+  return geometry === null ? "a face" : faceName(geometry.places, face)
+}
 
 const targetText = (item: Item, geometry: LoadedGeometry | null): string => {
   const target = item.target
@@ -224,7 +228,8 @@ const targetText = (item: Item, geometry: LoadedGeometry | null): string => {
       target.members.flatMap((m) => m.faces.map((f) => f.id)),
     )
     const base = selectorWords(selector, geometry)
-    const named = selector.by === "name" && base !== where && !isFaceId(selector.name, geometry)
+    const named =
+      selector.by === "name" && base !== where && faceIdOf(selector.name, geometry) === null
     return `${selector.by === "query" ? where : base}${named ? ` (${where})` : ""}${status}`
   }
   const base = selectorWords(selector, geometry)
@@ -429,8 +434,8 @@ export const itemWords = (item: Item, ctx: WordsContext): ItemWords => ({
 /** A field's value in words: a quantity as typed, a point or vector, the parts of a record. */
 const valueWords = (raw: unknown): string => {
   if (Array.isArray(raw))
-    return raw.every((n) => typeof n === "number")
-      ? formatVector(raw as unknown as Parameters<typeof formatVector>[0])
+    return raw.every((n): n is number => typeof n === "number")
+      ? formatVector(raw)
       : raw.map(valueWords).join(", ")
   if (typeof raw === "object" && raw !== null)
     return "text" in raw
@@ -443,7 +448,7 @@ const valueWords = (raw: unknown): string => {
 
 /** The text of one field of an item's command, in place words. */
 const fieldText = (item: Item, field: string, ctx: WordsContext): string => {
-  const raw = (item.command as unknown as Readonly<Record<string, unknown>>)[field]
+  const raw: unknown = Reflect.get(item.command, field)
   if (field === "target") return itemPlace(item, ctx)
   if (field === "name") return item.command.name === undefined ? "none" : `“${item.command.name}”`
   if (raw === undefined) return "none"
@@ -492,10 +497,6 @@ export const typeEdit = (to: string, dropped: readonly string[]): TypeEdit => ({
 
 const plainOrNull = (s: string | null): PlainText | null => (s === null ? null : plainText(s))
 
-/** A library material's name ("Aluminium 6061-T6"); an id the library lacks stays as written, quoted. */
-const libraryMaterialName = (id: string): string =>
-  isMaterialId(id) ? materialLibrary[id].name : JSON.stringify(id)
-
 /** The name and criteria a study.set names, `from` the study's values before it (null when unknown). */
 export const criterionEdits = (
   command: StudySet,
@@ -532,8 +533,7 @@ export const criterionEdits = (
 
 /** An item named only by its id, as a sentence for a command alone says it: "a load". */
 const anItem = (id: ItemId): string => {
-  const kind = id.slice(0, id.indexOf("-")) as ItemKind
-  return `a ${ITEM_STUDY[kind].label.toLowerCase()}`
+  return `a ${ITEM_STUDY[itemIdKind(id)].label.toLowerCase()}`
 }
 
 /**
@@ -568,7 +568,7 @@ export const describeCommand = (command: MutatingCommand): string => {
         ? changeText({
             kind: "material-set",
             from: null,
-            to: plainText(libraryMaterialName(command.material)),
+            to: plainText(materialLibrary[command.material].name),
           })
         : `Set custom material ${command.custom.name}`
     case "support.add":

@@ -19,6 +19,7 @@ import {
   type MeshPreviewSnapshot,
 } from "@loadpath/contracts"
 import { Result } from "effect"
+import { byKind } from "./by-kind"
 import { checkStudy } from "./checks"
 import { meshKey } from "./mesh-key"
 import { loadDirection } from "./direction"
@@ -62,10 +63,6 @@ export const historySnapshot = (entry: Recorded): HistorySnapshot => ({
   cmd: encodeCommand(entry.cmd),
   ...(entry.approvedBy === undefined ? {} : { approvedBy: entry.approvedBy }),
 })
-
-/** One value per kind of a list, keyed by the kind. */
-const byKind = <K extends string>(kinds: readonly K[], f: (k: K) => string): Record<K, string> =>
-  Object.fromEntries(kinds.map((k) => [k, f(k)])) as Record<K, string>
 
 export const itemSnapshot = (study: Study, item: Item): ItemSnapshot => ({
   id: item.id,

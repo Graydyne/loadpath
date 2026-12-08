@@ -709,8 +709,11 @@ export type SummaryTable<R> = { readonly [K in AnalysisType]: (summary: SummaryO
  * Run the table entry for the summary's type. The one place a summary's type is looked at: every
  * per-type behaviour is a table passed here, never a comparison of `analysis`.
  */
-export const matchSummary = <R>(summary: ResultSummary, table: SummaryTable<R>): R =>
-  (table[summary.analysis] as (s: ResultSummary) => R)(summary)
+export const matchSummary = <R>(summary: ResultSummary, table: SummaryTable<R>): R => {
+  const run = <K extends AnalysisType>(s: SummaryOf<K> & { readonly analysis: K }): R =>
+    table[s.analysis](s)
+  return run(summary)
+}
 
 /** The numbers of a static solve: its peaks, reactions, applied total and singularities. */
 export type StaticResults = Pick<

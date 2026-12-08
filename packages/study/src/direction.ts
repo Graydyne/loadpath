@@ -13,8 +13,8 @@ import {
   formatSelector,
   isDirectionRef,
   loadpathError,
+  negateUnit,
   normalise,
-  scale,
 } from "@loadpath/contracts"
 import { Result } from "effect"
 import type { LoadedGeometry } from "./features"
@@ -42,7 +42,7 @@ export interface ResolvedDirection {
   readonly words: string
 }
 
-const negate = (v: UnitVec3): UnitVec3 => scale(v, -1) as unknown as UnitVec3
+const negate = negateUnit
 
 /** The sign an axis has no reason to prefer, fixed: its largest component is positive. */
 const canonical = (v: UnitVec3): UnitVec3 => {

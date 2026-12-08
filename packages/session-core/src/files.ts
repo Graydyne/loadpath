@@ -10,6 +10,7 @@ import {
   type StudyOpen,
   type StudySave,
   loadpathError,
+  OpenedSchema,
 } from "@loadpath/contracts"
 import {
   type MarkupBook,
@@ -23,7 +24,7 @@ import {
   serializeStudy,
   startTimeline,
 } from "@loadpath/study"
-import { Effect, Result } from "effect"
+import { Effect, Result, Schema } from "effect"
 import { dropRuns } from "./compare.ts"
 import { startJob } from "./jobs.ts"
 import {
@@ -238,6 +239,7 @@ export const openStudy = (core: Core, command: StudyOpen, { author, events }: Ca
   const path = resolveRead(core, command.path)
   return startJob(core, {
     kind: "open",
+    answers: Schema.is(OpenedSchema),
     key: path,
     call: { author, events },
     work: async (): Promise<Outcome<Opened>> => {

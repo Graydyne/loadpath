@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { estimatePastixBytes } from "../src/solve.ts"
 
@@ -14,15 +15,16 @@ import { estimatePastixBytes } from "../src/solve.ts"
  * bracket 17 kB), so a node-count estimate is set by the solid parts.
  */
 
-interface Measurement {
-  readonly label: string
-  readonly nodes: number
-  readonly peakFootprintBytes: number
-}
+const MeasurementSchema = Schema.Struct({
+  label: Schema.String,
+  nodes: Schema.Finite,
+  peakFootprintBytes: Schema.Finite,
+})
+type Measurement = typeof MeasurementSchema.Type
 
-const { measurements } = JSON.parse(
-  readFileSync(join(import.meta.dirname, "pastix-memory.json"), "utf8"),
-) as { readonly measurements: readonly Measurement[] }
+const { measurements } = Schema.decodeUnknownSync(
+  Schema.Struct({ measurements: Schema.Array(MeasurementSchema) }),
+)(JSON.parse(readFileSync(join(import.meta.dirname, "pastix-memory.json"), "utf8")))
 
 const margin = (m: Measurement) => estimatePastixBytes(m.nodes) / m.peakFootprintBytes
 

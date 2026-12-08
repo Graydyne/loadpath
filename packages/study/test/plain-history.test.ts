@@ -1,10 +1,8 @@
-import { type MutatingCommand, decodeCommand } from "@loadpath/contracts"
 import { type KnownIds, rawIdsIn } from "@loadpath/text"
-import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type Study, attachGeometry, describeCommand, loadedGeometry } from "../src"
 import { agent, bracket } from "./fixtures"
-import { apply, withGeometry } from "./helpers"
+import { apply, mutatingCommand, withGeometry } from "./helpers"
 
 /*
  * Undo, redo and the activity feed read each change's recorded sentence. A person reads it, so it
@@ -148,7 +146,7 @@ describe("change sentences in plain words", () => {
   it("names no id in a sentence for a command alone, from files saved without sentences", () => {
     const study = withGeometry()
     const legacy = [{ cmd: "geometry.import", path: "bracket.step" }, ...COMMANDS].map((c) => {
-      const sentence = describeCommand(Result.getOrThrow(decodeCommand(c)) as MutatingCommand)
+      const sentence = describeCommand(mutatingCommand(c))
       return { sentence, ids: rawIdsIn(sentence, knownIds(study, SETS)) }
     })
     expect(plain(legacy)).toEqual([])

@@ -1,3 +1,4 @@
+import { Brand } from "effect"
 import type { SolveResult, Vec3 } from "./types.ts"
 
 /*
@@ -7,9 +8,10 @@ import type { SolveResult, Vec3 } from "./types.ts"
  * rounding noise, so dividing by it would turn a correct result into a huge "error".
  */
 
-declare const scaleBrand: unique symbol
 /** A non-negative size that is zero only when nothing is loaded; the only accepted denominator. */
-export type Scale = number & { readonly [scaleBrand]: true }
+export type Scale = number & Brand.Brand<"Scale">
+/** Only forceScale and momentScale make one. */
+const asScale = Brand.nominal<Scale>()
 
 /** One force and the point it acts at. */
 export interface PointForce {
@@ -42,12 +44,12 @@ export const forceScale = (
   reactions: readonly PointForce[],
 ): Scale => {
   const total = (forces: readonly PointForce[]) => forces.reduce((s, f) => s + norm(f.force), 0)
-  return Math.max(total(applied), total(reactions)) as Scale
+  return asScale(Math.max(total(applied), total(reactions)))
 }
 
 /** The moment scale: a force scale times a lever arm (the model's size). */
 export const momentScale = (force: Scale, length: number): Scale =>
-  (force * Math.abs(length)) as Scale
+  asScale(force * Math.abs(length))
 
 /** |residual| / scale; 0 when the scale is 0 (no load and no reaction: nothing to balance). */
 export const relativeResidual = (residual: Vec3, scale: Scale): number =>

@@ -3,9 +3,16 @@ import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { type GeometryIndex, SelectorSchema, decodeOrError } from "@loadpath/contracts"
 import { importGeometry } from "@loadpath/mesher-gmsh"
-import { Effect, Result } from "effect"
+import { Effect, Result, Struct } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { type LoadedGeometry, type Study, faceName, loadGeometry, resolveSelector } from "../src"
+import {
+  type LoadedGeometry,
+  type Study,
+  faceName,
+  faceNamed,
+  loadGeometry,
+  resolveSelector,
+} from "../src"
 import { applyAll, withGeometry } from "./helpers"
 import { ToolsLive } from "@loadpath/tools"
 
@@ -31,7 +38,8 @@ const geometries = new Map<Part, LoadedGeometry>()
 const scratch = tempDir("loadpath-cq-")
 
 beforeAll(async () => {
-  for (const [part, path] of Object.entries(PARTS) as [Part, string][]) {
+  for (const part of Struct.keys(PARTS)) {
+    const path = PARTS[part]
     const raw = await Effect.runPromise(
       Effect.provide(importGeometry(join(ROOT, path), join(scratch, part)), ToolsLive),
     )
@@ -69,7 +77,7 @@ const picked = (part: Part, query: unknown): readonly string[] => {
   if (Result.isFailure(r)) throw new Error(`${part} ${JSON.stringify(query)}: ${r.failure.message}`)
   const g = geometryOf(part)
   return r.success
-    .map((m) => (g.faces.has(m.label as never) ? faceName(g.places, m.faces[0].id) : m.label))
+    .map((m) => (faceNamed(g, m.label) === undefined ? m.label : faceName(g.places, m.faces[0].id)))
     .toSorted()
 }
 

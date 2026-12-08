@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
-import { type FaceId, SelectorSchema, decodeOrError } from "@loadpath/contracts"
+import { SelectorSchema, decodeOrError, FaceIdSchema } from "@loadpath/contracts"
 import { importGeometry } from "@loadpath/mesher-gmsh"
 import { Effect, Result } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -55,7 +55,7 @@ const resolve = (geometry: LoadedGeometry, query: unknown) => {
 const faces = (geometry: LoadedGeometry, query: unknown) => {
   const r = resolve(geometry, query)
   if (Result.isFailure(r)) throw new Error(r.failure.message)
-  return r.success.flatMap((m) => m.faces.map((f) => geometry.faces.get(f.id as FaceId)))
+  return r.success.flatMap((m) => m.faces.map((f) => geometry.faces.get(FaceIdSchema.make(f.id))))
 }
 
 describe("near queries", () => {
@@ -64,8 +64,10 @@ describe("near queries", () => {
     expect(error._tag).toBe("SelectorUnresolved")
     const tied = faces(membrane(), { kind: "face", near: ON_EDGE, count: 2 })
     expect(tied.map((f) => f?.kind ?? "none").toSorted()).toEqual(["other", "plane"])
-    for (const face of tied)
-      expect(error.message).toContain(faceName(membrane().places, face?.id as FaceId))
+    for (const face of tied) {
+      if (face === undefined) throw new Error("a tied face is missing")
+      expect(error.message).toContain(faceName(membrane().places, face.id))
+    }
     expect(error.message).not.toMatch(/\bf\d+\b/)
     expect(error.fix).toContain('"count": 2')
     expect(error.fix).toMatch(/point/)

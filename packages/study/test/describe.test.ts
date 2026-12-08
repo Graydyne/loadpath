@@ -170,11 +170,4 @@ describe("describeCommand for a material", () => {
       "Set material Aluminium 6061-T6",
     )
   })
-
-  it("keeps an id it does not know, quoted", () => {
-    const unknown = { cmd: "material.assign", material: "unobtainium" } as unknown as Parameters<
-      typeof describeCommand
-    >[0]
-    expect(describeCommand(unknown)).toBe('Set material "unobtainium"')
-  })
 })

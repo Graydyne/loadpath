@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { FaceId } from "@loadpath/contracts"
+import { FaceIdSchema } from "@loadpath/contracts"
 import { checkStudy, emptyStudy, importGeometry, itemsOf, targetFaces } from "../src"
 import type { Study } from "../src"
 import { bracket, human } from "./fixtures"
@@ -20,7 +20,7 @@ const drawnBottom = (holes: readonly Hole[]) => {
       if (holes.some(([hx, hy]) => Math.hypot(x + 0.5 - hx, y + 0.5 - hy) < 3.3)) continue
       corners.push(x, y, 0, x + 1, y, 0, x + 1, y + 1, 0, x, y, 0, x + 1, y + 1, 0, x, y + 1, 0)
     }
-  return new Map([["f1" as FaceId, new Float32Array(corners)]])
+  return new Map([[FaceIdSchema.make("f1"), new Float32Array(corners)]])
 }
 
 const AT = new Date("2026-12-07T12:00:00.000Z")

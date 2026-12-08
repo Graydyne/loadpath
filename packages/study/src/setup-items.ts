@@ -8,6 +8,7 @@ import {
   isMaterialId,
   materialLibrary,
 } from "@loadpath/contracts"
+import { byKind } from "./by-kind"
 import { ITEM_STUDY } from "./kinds/items"
 import { LOAD_STUDY } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
@@ -19,14 +20,16 @@ import { SUPPORT_STUDY } from "./kinds/supports"
  */
 
 /** Each fixture kind's report title (kinds/supports/<kind>.ts). */
-export const SUPPORT_TITLE = Object.fromEntries(
-  SUPPORT_KINDS.map((k) => [k, SUPPORT_STUDY[k].title]),
-) as { readonly [K in SupportKind]: string }
+export const SUPPORT_TITLE: { readonly [K in SupportKind]: string } = byKind(
+  SUPPORT_KINDS,
+  (k) => SUPPORT_STUDY[k].title,
+)
 
 /** Each load kind's report title (kinds/loads/<kind>.ts). */
-export const LOAD_TITLE = Object.fromEntries(LOAD_KINDS.map((k) => [k, LOAD_STUDY[k].title])) as {
-  readonly [K in LoadKind]: string
-}
+export const LOAD_TITLE: { readonly [K in LoadKind]: string } = byKind(
+  LOAD_KINDS,
+  (k) => LOAD_STUDY[k].title,
+)
 
 export const REFINE_TITLE = "Mesh Control"
 

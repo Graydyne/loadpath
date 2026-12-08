@@ -1,4 +1,11 @@
-import type { Author, BodyId, FaceId, FaceInfo, GeometryIndex, Vec3 } from "@loadpath/contracts"
+import {
+  type Author,
+  type FaceInfo,
+  type GeometryIndex,
+  type Vec3,
+  FaceIdSchema,
+  BodyIdSchema,
+} from "@loadpath/contracts"
 
 /*
  * Hand-written geometry indexes. The L-bracket: a base plate x 0..60, y 0..40, z 0..T and a
@@ -9,7 +16,7 @@ import type { Author, BodyId, FaceId, FaceInfo, GeometryIndex, Vec3 } from "@loa
 export const human: Author = { kind: "human", name: "Maya" }
 export const agent: Author = { kind: "agent", name: "Claude" }
 
-const id = (s: string) => s as FaceId
+const id = (s: string) => FaceIdSchema.make(s)
 
 const round = (n: number) => Math.round(n * 100) / 100
 const fingerprint = (kind: string, area: number, c: Vec3) =>
@@ -177,7 +184,7 @@ export const bracket = (options: BracketOptions = {}): GeometryIndex => {
     },
     bodies: [
       {
-        id: "b1" as BodyId,
+        id: BodyIdSchema.make("b1"),
         volume: 60 * 40 * t + 5 * 40 * (wallH - t) - holes.length * holeArea * t,
         bbox: { min: [0, 0, 0], max: [60, 40, wallH] },
         faces: faces.map((x) => x.id),
@@ -220,7 +227,7 @@ export const bracketWithLooseBlock = (): GeometryIndex => {
     bodies: [
       ...base.bodies,
       {
-        id: "b2" as BodyId,
+        id: BodyIdSchema.make("b2"),
         volume: 1000,
         bbox: { min: [100, 0, 0], max: [110, 10, 10] },
         faces: cube.map((c) => c.id),
@@ -251,7 +258,7 @@ export const twoWallFrame = (): GeometryIndex => {
     source: { kind: "step", path: "/work/frame.step", sha256: "sha-frame", units: "mm" },
     bodies: [
       {
-        id: "b1" as BodyId,
+        id: BodyIdSchema.make("b1"),
         volume: 100 * 40 * 5 + 2 * 5 * 40 * 45,
         bbox: { min: [0, 0, 0], max: [100, 40, 50] },
         faces: faces.map((x) => x.id),

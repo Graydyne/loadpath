@@ -1,4 +1,4 @@
-import type { FaceId, Vec3 } from "@loadpath/contracts"
+import { type FaceId, FaceIdSchema, type Vec3 } from "@loadpath/contracts"
 
 /**
  * The triangles each face is drawn with: per face, 9 numbers per triangle (its three corners).
@@ -27,7 +27,7 @@ export const drawnFaces = (faces: readonly DrawnFace[]): DrawnFaces =>
         const v = face.indices[i] ?? 0
         for (let k = 0; k < 3; k++) corners[i * 3 + k] = face.positions[v * 3 + k] ?? 0
       }
-      return [face.faceId as FaceId, corners] as const
+      return [FaceIdSchema.make(face.faceId), corners] as const
     }),
   )
 

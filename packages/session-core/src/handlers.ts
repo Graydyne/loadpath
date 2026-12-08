@@ -207,6 +207,7 @@ export const dispatch = (
   if (job.state === "busy" && !allowedDuringJob(command.cmd) && !attaches)
     return Result.fail(busyError(job))
   // The table is keyed by command name, so this handler takes this command.
-  const handler = table[command.cmd] as (command: Command, call: Call) => Answer<CommandName>
-  return handler(command, call)
+  const run = <K extends CommandName>(c: CommandOf<K> & { readonly cmd: K }): Answer<K> =>
+    table[c.cmd](c, call)
+  return run(command)
 }

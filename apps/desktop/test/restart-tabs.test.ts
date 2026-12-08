@@ -134,7 +134,7 @@ describe("tabs across a restart to update", () => {
     const again = await after.workspace.execute({ cmd: "results.summary" }, maya)
     expect(again.ok && again.value).toEqual(summary)
     const run = await after.workspace.execute({ cmd: "study.run" }, maya)
-    expect(run.ok && (run.value as { outcome: string }).outcome).toBe("alreadyFresh")
+    expect(run.ok && run.value).toMatchObject({ outcome: "alreadyFresh" })
   }, 300_000)
 
   it("ignores a file it cannot read", async () => {

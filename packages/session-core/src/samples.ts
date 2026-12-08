@@ -5,9 +5,10 @@ import {
   type SampleOpened,
   type StudySample,
   loadpathError,
+  SampleOpenedSchema,
 } from "@loadpath/contracts"
 import { checkStudy, parseStudy, serializeStudy } from "@loadpath/study"
-import { Effect, Result } from "effect"
+import { Effect, Result, Schema } from "effect"
 import { installStudy, loadStudy } from "./files.ts"
 import { writeBytes } from "./write.ts"
 import { startJob } from "./jobs.ts"
@@ -105,6 +106,7 @@ export const openSample = (
   const paths = core.platform.path
   return startJob(core, {
     kind: files.study === null ? "import" : "open",
+    answers: Schema.is(SampleOpenedSchema),
     key: `sample:${command.name}`,
     call,
     work: async (): Promise<Outcome<SampleOpened>> => {

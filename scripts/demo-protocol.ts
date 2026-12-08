@@ -62,3 +62,107 @@ export interface AgentSteps {
   readonly prelude?: readonly Step[]
   readonly steps: readonly Step[]
 }
+
+// ── Reading the files back ────────────────────────────────────────────────────────────────────
+// The scripts have no dependencies, so these are plain guards: each throws naming the field it
+// could not read, instead of a cast letting a mistyped steps file fail somewhere later.
+
+/** A field of a parsed JSON value; undefined when the value is not an object. */
+export const field = (json: unknown, key: string): unknown =>
+  typeof json === "object" && json !== null ? Reflect.get(json, key) : undefined
+
+const isObject = (json: unknown): json is Readonly<Record<string, unknown>> =>
+  typeof json === "object" && json !== null && !Array.isArray(json)
+
+export const refuse = (what: string): never => {
+  throw new Error(`${what} is missing or of the wrong type`)
+}
+export const stringField = (json: unknown, key: string, what: string): string => {
+  const value = field(json, key)
+  return typeof value === "string" ? value : refuse(`${what}.${key}`)
+}
+export const numberField = (json: unknown, key: string, what: string): number => {
+  const value = field(json, key)
+  return typeof value === "number" && Number.isFinite(value) ? value : refuse(`${what}.${key}`)
+}
+/** `{ [key]: value }` when the field is there, `{}` when it is not; refuses any other type. */
+export const optionalField = <K extends string, A>(
+  json: unknown,
+  key: K,
+  what: string,
+  is: (value: unknown) => value is A,
+): Partial<Record<K, A>> => {
+  const value = field(json, key)
+  const out: Partial<Record<K, A>> = {}
+  if (value === undefined) return out
+  out[key] = is(value) ? value : refuse(`${what}.${key}`)
+  return out
+}
+export const listField = <A>(
+  json: unknown,
+  key: string,
+  what: string,
+  read: (item: unknown, what: string) => A,
+): A[] => {
+  const value: unknown = field(json, key)
+  if (!Array.isArray(value)) return refuse(`${what}.${key}`)
+  return value.map((item: unknown, i) => read(item, `${what}.${key}[${i}]`))
+}
+export const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value)
+export const isBoolean = (value: unknown): value is boolean => typeof value === "boolean"
+export const isString = (value: unknown): value is string => typeof value === "string"
+
+export const parseConnection = (json: unknown): Connection => ({
+  port: numberField(json, "port", CONNECTION_FILE),
+  loadpathHome: stringField(json, "loadpathHome", CONNECTION_FILE),
+  tokenFile: stringField(json, "tokenFile", CONNECTION_FILE),
+})
+
+const parseStep = (json: unknown, what: string): Step => {
+  const note = stringField(json, "note", what)
+  const hold = optionalField(json, "holdMs", what, isNumber)
+  const person = field(json, "person")
+  if (person !== undefined)
+    return { note, person: { click: stringField(person, "click", `${what}.person`) }, ...hold }
+  const args = field(json, "args")
+  return {
+    note,
+    tool: stringField(json, "tool", what),
+    args: isObject(args) ? args : refuse(`${what}.args`),
+    ...optionalField(json, "optional", what, isBoolean),
+    ...hold,
+  }
+}
+
+/** A steps file (scripts/demo-agent-steps.json, a tour clip). */
+export const parseAgentSteps = (json: unknown, what: string): AgentSteps => {
+  const prelude = field(json, "prelude")
+  return {
+    request: stringField(json, "request", what),
+    ...optionalField(json, "seconds", what, isNumber),
+    pauseMs: numberField(json, "pauseMs", what),
+    ...(prelude === undefined ? {} : { prelude: listField(json, "prelude", what, parseStep) }),
+    steps: listField(json, "steps", what, parseStep),
+  }
+}
+
+/** One line of agent-events.jsonl. */
+export const parseAgentEvent = (json: unknown): AgentEvent => {
+  const what = EVENTS_FILE
+  const at = numberField(json, "at", what)
+  const kind = field(json, "kind")
+  if (kind === "clip-start") return { at, kind }
+  const id = stringField(json, "id", what)
+  if (kind === "person") return { at, kind, id, click: stringField(json, "click", what) }
+  if (kind !== "tool-use" && kind !== "tool-result") return refuse(`${what}.kind`)
+  const input = field(json, "input")
+  return {
+    at,
+    kind,
+    id,
+    tool: stringField(json, "tool", what),
+    ...(input === undefined ? {} : { input }),
+    ...optionalField(json, "isError", what, isBoolean),
+  }
+}

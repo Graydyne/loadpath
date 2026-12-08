@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import {
   type MeasuredPart,
@@ -9,7 +10,7 @@ import {
   meshLimits,
   meshTooLarge,
 } from "../src/index.ts"
-import type { Box, FaceId } from "../src/types.ts"
+import { FaceIdSchema } from "@loadpath/contracts"
 
 /*
  * The mesh estimate decides whether a mesh is refused before Gmsh starts, so it must stay close to
@@ -19,30 +20,34 @@ import type { Box, FaceId } from "../src/types.ts"
  * as its method says; re-measure and update it when the mesher changes how it sizes.
  */
 
-interface Measurement {
-  readonly label: string
-  readonly volume: number
-  readonly area: number
-  readonly bbox: Box
-  readonly globalSize: number
-  readonly refinements: readonly (
-    | { readonly by: "faces"; readonly size: number; readonly area: number }
-    | {
-        readonly by: "around"
-        readonly size: number
-        readonly around: { readonly center: [number, number, number]; readonly radius: number }
-      }
-  )[]
-  readonly elements: number
-  readonly peakFootprintBytes: number
-}
+const Point = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite])
+const MeasurementSchema = Schema.Struct({
+  label: Schema.String,
+  volume: Schema.Finite,
+  area: Schema.Finite,
+  bbox: Schema.Struct({ min: Point, max: Point }),
+  globalSize: Schema.Finite,
+  refinements: Schema.Array(
+    Schema.Union([
+      Schema.Struct({ by: Schema.Literal("faces"), size: Schema.Finite, area: Schema.Finite }),
+      Schema.Struct({
+        by: Schema.Literal("around"),
+        size: Schema.Finite,
+        around: Schema.Struct({ center: Point, radius: Schema.Finite }),
+      }),
+    ]),
+  ),
+  elements: Schema.Finite,
+  peakFootprintBytes: Schema.Finite,
+})
+type Measurement = typeof MeasurementSchema.Type
 
-const { measurements } = JSON.parse(
-  readFileSync(join(import.meta.dirname, "mesh-memory.json"), "utf8"),
-) as { readonly measurements: readonly Measurement[] }
+const { measurements } = Schema.decodeUnknownSync(
+  Schema.Struct({ measurements: Schema.Array(MeasurementSchema) }),
+)(JSON.parse(readFileSync(join(import.meta.dirname, "mesh-memory.json"), "utf8")))
 
-const REFINED = "f1" as FaceId
-const REST = "f2" as FaceId
+const REFINED = FaceIdSchema.make("f1")
+const REST = FaceIdSchema.make("f2")
 
 /** The part as the estimate sees it: refined faces as one face, the rest as another. */
 const asPart = (m: Measurement): { part: MeasuredPart; sizing: MeshSizing } => {
@@ -87,7 +92,7 @@ describe("estimateMesh against measured meshes", () => {
 /** The l-bracket example (78 mm across) as the import measures it. */
 const bracket: MeasuredPart = {
   bodies: [{ volume: 18_917, bbox: { min: [0, 0, 0], max: [60, 40, 30] } }],
-  faces: [{ id: "f1" as FaceId, area: 9147 }],
+  faces: [{ id: FaceIdSchema.make("f1"), area: 9147 }],
 }
 
 describe("meshTooLarge", () => {
