@@ -24,11 +24,11 @@
  *    where solvers.ts ships it), as its own probe found it.
  */
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
+import { withTempDirSync } from "@loadpath/temp"
 import { bundleDir } from "./build.ts"
 import { TOOLS, TOOL_NAMES } from "./layout.ts"
 import {
@@ -136,9 +136,8 @@ export const verifyTools = (
 ): Check[] => {
   const manifest = JSON.parse(readFileSync(join(root, MANIFEST), "utf8")) as Manifest
   const tool = (rel: string) => join(root, rel)
-  const scratch = mkdtempSync(join(tmpdir(), "loadpath-verify-"))
   const checks: Check[] = []
-  try {
+  withTempDirSync("loadpath-verify-", (scratch) => {
     if (options.hashes) {
       const problems = checkFiles(root, manifest)
       checks.push({
@@ -191,17 +190,14 @@ export const verifyTools = (
       ),
       detail: helpers,
     })
-  } finally {
-    rmSync(scratch, { recursive: true, force: true })
-  }
+  })
   return checks
 }
 
 /** One shipped sample, opened, set up and solved by the repo CLI with only the bundle's tools. */
 export const solveSample = (root: string, pin: SamplePin, tolerance: number): Check => {
   const manifest = JSON.parse(readFileSync(join(root, MANIFEST), "utf8")) as Manifest
-  const scratch = mkdtempSync(join(tmpdir(), "loadpath-solve-"))
-  try {
+  return withTempDirSync("loadpath-solve-", (scratch) => {
     const script = [{ cmd: "study.sample", name: pin.sample }, ...pin.setup, { cmd: "study.run" }]
     writeFileSync(join(scratch, "sample.json"), JSON.stringify(script))
     const env = {
@@ -249,9 +245,7 @@ export const solveSample = (root: string, pin: SamplePin, tolerance: number): Ch
         `von Mises ${vm?.toFixed(2) ?? "missing"} MPa (pinned ${pin.vonMises}), ` +
         `solved with ${solver} (expected ${fastest})`,
     }
-  } finally {
-    rmSync(scratch, { recursive: true, force: true })
-  }
+  })
 }
 
 /** Every shipped sample against its pinned verdict. */

@@ -1,0 +1,32 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "hard@1#0": 0.526
+    },
+    "measured": {
+      "finished": true,
+      "hardWarning": true,
+      "slopeWarning": true
+    },
+    "notes": []
+  },
+  "spooles": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "hard@1#0": 0.756
+    },
+    "measured": {
+      "finished": true,
+      "hardWarning": true,
+      "slopeWarning": true
+    },
+    "notes": []
+  }
+}

@@ -2,6 +2,17 @@
 
 PARITY row: **CN-8**. PRD: M9 ext, H9. Wave 2, W2-contact.
 
+**Status: revised after spike `pretension-beam` (failed as specced).** The preload itself works:
+`*CLOAD` on the pretension node clamps the joint with exactly the preload, and
+`*BOUNDARY, FIXED` holds it. But (1) the pretension equation joins the cut axially only: a side
+load and a torque do not cross it, and ccx says nothing (the spike's tip moved 7e9 mm); (2)
+without knots at the cut, the preload and the bolt's own forces land on one expanded node each,
+and the joint's load factor came out 0.20 instead of 0.27 (bolt force after a 5 kN load 11,020 N
+against 11,374). With knot stubs at both cut nodes (as spec 08 puts at the ends) and Loadpath's
+own equations across the cut, both pass: bolt 11,369 N, joint 6,369 N (0.04% and 0.07%), and the
+side load, rotation and twist through the cut within 2.1%
+(`benchmarks/spikes/assemblies/pretension-beam/`). Section 6 uses that route.
+
 ## 1. Goal and user story
 
 - **Maya** sets the four bracket bolts to a preload of 75% of their proof load (the default
@@ -43,25 +54,64 @@ Spec 08's annuli. Nothing else.
 
 Preload uses `*PRE-TENSION SECTION` (manual §7.106) with `ELEMENT=` on a beam element, which
 CalculiX deletes and replaces with an equation through a pretension node, so that element
-carries no stiffness. The bolt's shank is therefore split at mid-grip into two real B31 halves
-with a short pretension B31 between them (same nodes positions; the normal is given on the data
-line so it does not depend on the element's length). Spike `pretension-beam` must show that a
-lateral (shear) load passes the cut; if it does not, Loadpath writes the tangential and
-rotational equations across the cut itself.
+carries no stiffness. The bolt's shank (spec 08: B32, `SECTION=CIRC`) is therefore split at
+mid-grip into two real B32 halves with a 0.1 mm B31 between them, the pretension element (the
+manual asks for a B31 here; ccx deletes it before expanding the beams, so its section does not
+matter, and even `CIRC`, refused on a real B31, is accepted on it). The normal is given on the
+data line, from the first to the second node of the B31.
+
+What the spike showed the deck needs besides that:
+
+- **A knot stub at both cut nodes**, as spec 08 writes at the shank's ends (one free 1 mm B32 of
+  half the diameter, across the axis). Without them the pretension force and the bolt's forces
+  act on a single expanded node, a local load in a stubby shank that left the bolt's stiffness 32%
+  low in the spike.
+- **Loadpath's own equations across the cut.** ccx's pretension equation relates only the
+  displacement along the axis a. For the cut's nodes lo (first) and hi (second), Loadpath writes
+  two transverse equations and three rotational ones:
+  - transverse: for each translation dof j other than m, the dof where |a| is largest,
+    (1 − a_j²) Δu_j − Σ_(i≠j) a_j a_i Δu_i = 0 with Δu = u_hi − u_lo (that is, Δu has no part
+    across the axis), hi's dof j the dependent term;
+  - rotations: hi's dofs 4, 5, 6 equal lo's.
+    ccx makes hi's dof m the dependent term of its own pretension equation (`pretensionsections.f`:
+    the second node, the largest component of the normal), so the two never claim the same dof.
+    The spike's shank lies along a global axis (the equations reduce to Δu_1 = Δu_2 = 0); a skew
+    bolt's equations are derived, and a solver test on a skew shank checks them before the build
+    ships.
+    Rotation terms on dofs 4 to 6 count only because both cut nodes are knots (spec 08).
 
 ```text
-*ELEMENT, TYPE=B31, ELSET=EB3A
-60011, 50015, 50017
+*ELEMENT, TYPE=B32, ELSET=EB3A
+60011, 50015, 50022, 50017
 *ELEMENT, TYPE=B31, ELSET=EB3P
 60012, 50017, 50018
-*ELEMENT, TYPE=B31, ELSET=EB3B
-60013, 50018, 50016
+*ELEMENT, TYPE=B32, ELSET=EB3B
+60013, 50018, 50023, 50016
+** knot stubs at the two cut nodes (and at the ends, spec 08), free, half the diameter
+*ELEMENT, TYPE=B32, ELSET=EB3K
+60014, 50017, 50024, 50025
+60015, 50018, 50026, 50027
 *BEAM SECTION, ELSET=EB3A, MATERIAL=BOLT88, SECTION=CIRC
-4.
+8., 8.
 1., 0., 0.
-** (EB3P and EB3B likewise)
+** (EB3B likewise; EB3K with 4., 4.)
+*BEAM SECTION, ELSET=EB3P, MATERIAL=BOLT88, SECTION=RECT
+8., 8.
+1., 0., 0.
 *PRE-TENSION SECTION, ELEMENT=60012, NODE=50019
 0., 0., -1.
+** across the cut (axis along -z here, so m = 3): no transverse slip, no relative rotation
+*EQUATION
+2
+50018, 1, 1., 50017, 1, -1.
+2
+50018, 2, 1., 50017, 2, -1.
+2
+50018, 4, 1., 50017, 4, -1.
+2
+50018, 5, 1., 50017, 5, -1.
+2
+50018, 6, 1., 50017, 6, -1.
 *STEP
 *STATIC
 0.1, 1., 1.e-5, 0.25
@@ -131,8 +181,14 @@ still has two linear steps.
 ## 10. Tests and the guard
 
 - Contracts: "75%" decodes to 0.75 × A_s × proof; above proof is refused.
-- Solver: the shank is split into three beams; `*PRE-TENSION SECTION` names the middle one;
-  step 2 has `*BOUNDARY, FIXED` on every pretension node.
+- Solver: the shank is split into two B32 halves and a B31 pretension element;
+  `*PRE-TENSION SECTION` names the B31; both cut nodes carry knot stubs; five equations cross
+  the cut, none of them on the dof ccx's pretension equation takes; step 2 has
+  `*BOUNDARY, FIXED` on every pretension node.
+- **Guard (the bug class: a cut that silently passes no shear).** The cut is written by one
+  function that returns the two knotted cut nodes together with their five equations, so a
+  pretension element cannot be written without them; the spike stays in
+  `benchmarks/test/spikes-assemblies.test.ts`.
 - Server: preload held check; separation from contact forces; bonded-plates note.
 - Evals: `evals/tasks/preloaded-bracket.json` (the agent reports preload, force after load and
   whether the joint separates).
@@ -149,7 +205,8 @@ spec 06's fit step, same function), preload rows and separation in
 
 ## 12. Dependencies and effort
 
-Depends on 05 (separation needs contact), 08, spike `pretension-beam`. Parallel with 06 when the
+Depends on 05 (separation needs contact), 08, spike `pretension-beam` (ran: failed as first
+specced, passed with knots and cross-cut equations, section 6). Parallel with 06 when the
 step-list changes are merged in order. Effort **M**.
 
 ## 13. Open questions

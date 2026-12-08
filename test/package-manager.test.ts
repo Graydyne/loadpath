@@ -28,7 +28,7 @@ const SKIP = new Set([
   "simjeb-data",
 ])
 /** The installers' staging folder, and docs/hero, a standalone npm project outside the workspaces. */
-const SKIP_PATHS = new Set(["packaging/build", "docs/hero"])
+const SKIP_PATHS = new Set(["packaging/build", "docs/hero", ".claude/worktrees"])
 
 /** The repo's text files, relative to the root; skipped folders are pruned, not filtered. */
 const textFiles = (dir = ""): string[] => {

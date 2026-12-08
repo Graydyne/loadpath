@@ -20,6 +20,7 @@
     "three": "catalog:"
   },
   "devDependencies": {
+    "@loadpath/temp": "workspace:*",
     "@types/three": "catalog:"
   },
   "author": "Graydyne LLC (https://graydyne.com)",

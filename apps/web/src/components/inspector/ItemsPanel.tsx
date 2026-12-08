@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
-import { type FaceId, type LoadKind, plural } from "@loadpath/contracts"
+import { type FaceId, plural } from "@loadpath/contracts"
 import { facesPlace } from "@loadpath/study"
-import { LOAD_UI, SUPPORT_KIND_UI } from "../../lib/item-kinds"
+import { SUPPORT_KIND_UI, loadUi } from "../../lib/item-kinds"
 import { parseField, type QuantityKind } from "../../lib/quantity"
 import {
   bulkEdit,
@@ -24,21 +24,13 @@ const LENGTH: QuantityKind = { dimension: "length", sign: "positive" }
 
 type Noun = { readonly one: string; readonly other: string }
 
-const LOADS: { readonly [K in LoadKind]: Noun } = {
-  force: { one: "force", other: "forces" },
-  pressure: { one: "pressure", other: "pressures" },
-  gravity: { one: "gravity load", other: "gravity loads" },
-  bearing: { one: "bearing load", other: "bearing loads" },
-  remote: { one: "remote force", other: "remote forces" },
-}
-
 /** What the items are called: fixtures, forces, mesh controls. */
 function nounOf(fields: SharedFields): Noun {
   switch (fields.kind) {
     case "support":
       return { one: "fixture", other: "fixtures" }
     case "load":
-      return LOADS[fields.load]
+      return loadUi(fields.load).noun
     case "refine":
       return { one: "mesh control", other: "mesh controls" }
     case "different":
@@ -50,7 +42,7 @@ const iconOf = (fields: SharedFields): IconName =>
   fields.kind === "support"
     ? "fixed"
     : fields.kind === "load"
-      ? LOAD_UI[fields.load].icon
+      ? loadUi(fields.load).icon
       : fields.kind === "refine"
         ? "mesh-control"
         : "square-dashed-mouse-pointer"
@@ -156,9 +148,9 @@ export function ItemsPanel({ snap, ids }: { snap: StudySnapshot; ids: readonly s
       ) : null}
       {fields.kind === "load" ? (
         <SharedQuantity
-          label={LOAD_UI[fields.load].valueLabel}
-          kind={LOAD_UI[fields.load].quantity}
-          help={LOAD_UI[fields.load].help}
+          label={loadUi(fields.load).valueLabel}
+          kind={loadUi(fields.load).quantity}
+          help={loadUi(fields.load).help}
           opened={fields.value}
           onChange={setQuantity}
         />

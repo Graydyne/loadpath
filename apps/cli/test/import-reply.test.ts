@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 
 /*
@@ -26,7 +26,7 @@ const stepsIn = (dir: string): string[] =>
 
 /** The reply to importing each file in turn, as `loadpath run --json` gives it. */
 const importReplies = (paths: readonly string[]): string[] => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-import-reply-"))
+  const dir = tempDir("loadpath-import-reply-")
   const script = join(dir, "imports.json")
   writeFileSync(script, JSON.stringify(paths.map((path) => ({ cmd: "geometry.import", path }))))
   const r = spawnSync(process.execPath, [BIN, "run", script, "--json"], {

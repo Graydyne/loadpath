@@ -6,6 +6,29 @@ irons, copper alloys and printed plastics, each value citing a source in `materi
 `Missing` where no public source gives a value, and fatigue fits for some. Effort **M**. Lane:
 materials (independent of every code lane; data and one guard test).
 
+## As built (metals round)
+
+DECISIONS.md holds plastics back until their sources are chosen, so this round added 41 metal
+rows and no plastics; the moulded and printed plastic rows below are still to do. Where the build
+differs from the text below, the build is:
+
+- Rows live in `material-rows.ts` (the first table) and `material-rows-light.ts`,
+  `material-rows-steel.ts`, `material-rows-nickel-copper.ts`; types and cite helpers in
+  `material-row-kit.ts`. `MATERIAL_FAMILIES` there is the picker's group order.
+- The existing `aliases` field is already search-only (never displayed), so it carries trade
+  names; there is no separate `aka`.
+- Source kinds add `trade-association` (Copper Development Association, Ductile Iron Society) to
+  the five listed in §10. Rolled Alloys' datasheets stand in for producers' datasheets for 410 and
+  2205, which MIL-HDBK-5J does not cover.
+- Dropped for licence or source reasons: ASTM B265 and B505/B148 are not quoted directly (no
+  public copy); grade 2 titanium cites MIL-HDBK-5J's CP-3 column and the bronzes cite the CDA's
+  "minimum for the standard" values. No row cites MMPDS, MatWeb or ASM.
+- Search in the picker is the library's own `searchMaterials`, so a person and an agent get the
+  same matches, trade names included.
+- Guards: `contracts/test/material-provenance.test.ts` (source kinds, forbidden hosts, trade-name
+  deny list in `contracts/test/fixtures/trade-names.txt`) and the family ranges in
+  `materials.test.ts`.
+
 ## 1. Goal and user story
 
 - **Lena** designs an injection-moulded polycarbonate housing and a magnesium die-cast bracket;

@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { type Opened, type SampleOpened, sampleFiles } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { createSession } from "../src/index.ts"
-import { EXAMPLES, claude, example, fail, ok, tempDir } from "./helpers.ts"
+import { EXAMPLES, claude, example, fail, ok, tempDir, testSession } from "./helpers.ts"
 
 /*
  * study.sample opens a sample Loadpath ships from its samples folder, whatever the study folder
@@ -13,7 +13,7 @@ import { EXAMPLES, claude, example, fail, ok, tempDir } from "./helpers.ts"
 
 const inEmptyFolder = (samplesDir?: string) => {
   const workDir = tempDir()
-  const session = createSession({ workDir, ...(samplesDir === undefined ? {} : { samplesDir }) })
+  const session = testSession({ workDir, ...(samplesDir === undefined ? {} : { samplesDir }) })
   return { session, workDir }
 }
 
@@ -27,7 +27,7 @@ const sampleOf = async (
 const presetSamples = async (): Promise<string> => {
   const dir = tempDir()
   copyFileSync(example("l-bracket"), join(dir, "robot-arm-link.step"))
-  const maker = createSession({ workDir: dir })
+  const maker = testSession({ workDir: dir })
   await ok(maker, { cmd: "geometry.import", path: "robot-arm-link.step" })
   await ok(maker, { cmd: "material.assign", material: "al-6061-t6" })
   await ok(maker, { cmd: "study.save", path: "robot-arm-link.loadpath.json" })

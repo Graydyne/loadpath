@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { type Harness, connect } from "./harness.ts"
+import { type Harness, connect, folderIn } from "./harness.ts"
 
 /*
  * The robot arm link sample in agent replies: its bolt holes, bores, pockets and fillets are said
@@ -73,7 +73,7 @@ describe("the robot arm link in agent replies", () => {
     }
     expect(summary.peaks.governing?.region).toBe(WEAKEST)
     expect(JSON.stringify(summary.verdict)).not.toMatch(OBJECT)
-    const path = join(mkdtempSync(join(h.workDir, "report-")), "report.html")
+    const path = join(folderIn(h.workDir, "report"), "report.html")
     expect((await h.call("report_export", { path })).isError).toBe(false)
     const visible = readFileSync(path, "utf8")
       .replace(/<[^>]*>/g, "")

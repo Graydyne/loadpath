@@ -1,101 +1,74 @@
-import { LOAD_KINDS, SUPPORT_KINDS, type LoadKind, type SupportKind } from "@loadpath/contracts"
+import {
+  AVAILABLE_LOAD_KINDS,
+  AVAILABLE_SUPPORT_KINDS,
+  type AvailableLoadKind,
+  type AvailableSupportKind,
+  LOAD_KIND,
+  type LoadKind,
+  SUPPORT_KIND,
+  type SupportKind,
+  isAvailable,
+} from "@loadpath/contracts"
 import { LOAD_TITLE, SUPPORT_TITLE } from "@loadpath/study"
-import type { IconName } from "../components/icon"
-import type { QuantityKind } from "./quantity"
+import { BEARING_UI } from "./kinds/loads/bearing"
+import { FORCE_UI } from "./kinds/loads/force"
+import { GRAVITY_UI } from "./kinds/loads/gravity"
+import { PRESSURE_UI } from "./kinds/loads/pressure"
+import { REMOTE_UI } from "./kinds/loads/remote"
+import { FIXED_UI } from "./kinds/supports/fixed"
+import { PINNED_UI } from "./kinds/supports/pinned"
+import { SLIDING_UI } from "./kinds/supports/sliding"
+import { FORCE_QUANTITY, type LoadUi, type SupportUi } from "./kinds/types"
+
+export type { LoadUi, SupportUi } from "./kinds/types"
 
 /*
- * How each fixture and load kind looks and starts in the UI: one entry per kind, keyed by the
- * contract's kind lists, so adding a kind to contracts fails to compile until it has a title, an
- * icon and a tooltip here. Titles are study's (the report uses the same words); the command bar,
- * the tree's menus and the Properties panels all read this table.
+ * How each fixture and load kind this build applies looks and starts in the UI, one file per kind
+ * in kinds/. Keyed by the contract's available kinds, so flipping a kind to available fails to
+ * compile until it has a title, an icon and a tooltip here. Titles are study's (the report uses
+ * the same words); the command bar, the tree's menus and the Properties panels all read this.
  */
 
-export interface SupportUi {
-  /** "Fixed Geometry", as the report and the tree name the kind. */
-  readonly title: string
-  readonly icon: IconName
-  /** One sentence on what the fixture does, for the command bar and the panel. */
-  readonly tooltip: string
+export const SUPPORT_UI: { readonly [K in AvailableSupportKind]: SupportUi } = {
+  fixed: FIXED_UI,
+  sliding: SLIDING_UI,
+  pinned: PINNED_UI,
 }
 
-export interface LoadUi extends SupportUi {
-  /** What a new load of this kind starts at. */
-  readonly defaultValue: string
-  /** What its value field accepts: the same rules as load.add. */
-  readonly quantity: QuantityKind
-  /** The value field's label and its help text. */
-  readonly valueLabel: string
-  readonly help: string
+export const LOAD_UI: { readonly [K in AvailableLoadKind]: LoadUi } = {
+  force: FORCE_UI,
+  pressure: PRESSURE_UI,
+  gravity: GRAVITY_UI,
+  bearing: BEARING_UI,
+  remote: REMOTE_UI,
 }
 
-export const SUPPORT_UI: { readonly [K in SupportKind]: SupportUi } = {
-  fixed: {
-    title: SUPPORT_TITLE.fixed,
-    icon: "fixed",
-    tooltip: "Hold the faces still: no movement in any direction.",
-  },
-  sliding: {
-    title: SUPPORT_TITLE.sliding,
-    icon: "roller",
-    tooltip: "Let the faces slide in their plane; no movement through them.",
-  },
-  pinned: {
-    title: SUPPORT_TITLE.pinned,
-    icon: "hinge",
-    tooltip: "Pin a cylindrical face: it can turn about its axis only.",
-  },
-}
+/**
+ * An item's UI by its stored kind. A study a newer build wrote can hold a kind this build cannot
+ * apply; the tree still names it (study.check refuses to run it).
+ */
+export const supportUi = (kind: SupportKind): SupportUi =>
+  isAvailable(kind, SUPPORT_KIND)
+    ? SUPPORT_UI[kind]
+    : { title: SUPPORT_TITLE[kind], icon: "fixed", tooltip: SUPPORT_KIND[kind].when }
 
-const FORCE: QuantityKind = { dimension: "force-or-mass", sign: "positive" }
+export const loadUi = (kind: LoadKind): LoadUi =>
+  isAvailable(kind, LOAD_KIND)
+    ? LOAD_UI[kind]
+    : {
+        title: LOAD_TITLE[kind],
+        icon: "force",
+        tooltip: LOAD_KIND[kind].when,
+        defaultValue: "",
+        quantity: FORCE_QUANTITY,
+        valueLabel: "Value",
+        help: LOAD_KIND[kind].when,
+        noun: { one: "load", other: "loads" },
+      }
 
-export const LOAD_UI: { readonly [K in LoadKind]: LoadUi } = {
-  force: {
-    title: LOAD_TITLE.force,
-    icon: "force",
-    tooltip: "A force spread over the faces.",
-    defaultValue: "500 N",
-    quantity: FORCE,
-    valueLabel: "Force",
-    help: "Total force, spread over the faces. Units like N, kN or lbf; a mass such as 5 kg is taken as its weight.",
-  },
-  pressure: {
-    title: LOAD_TITLE.pressure,
-    icon: "pressure",
-    tooltip: "A pressure normal to the faces.",
-    defaultValue: "1 MPa",
-    quantity: { dimension: "pressure", sign: "positive" },
-    valueLabel: "Pressure",
-    help: "Pressure on the faces, in MPa, kPa, psi, bar…",
-  },
-  gravity: {
-    title: LOAD_TITLE.gravity,
-    icon: "gravity",
-    tooltip: "The part's own weight.",
-    defaultValue: "9.81 m/s^2",
-    quantity: { dimension: "acceleration", sign: "positive" },
-    valueLabel: "Acceleration",
-    help: "Acceleration due to gravity.",
-  },
-  bearing: {
-    title: LOAD_TITLE.bearing,
-    icon: "bearing",
-    tooltip: "A pin or bolt pushing on a hole.",
-    defaultValue: "1 kN",
-    quantity: FORCE,
-    valueLabel: "Force",
-    help: "Total bearing force.",
-  },
-  remote: {
-    title: LOAD_TITLE.remote,
-    icon: "remote",
-    tooltip: "A force acting at a point off the part.",
-    defaultValue: "200 N",
-    quantity: FORCE,
-    valueLabel: "Force",
-    help: "Force at the point.",
-  },
-}
-
-/** The kinds in the contract's order, with their UI: what menus and pickers iterate. */
-export const SUPPORT_KIND_UI = SUPPORT_KINDS.map((kind) => ({ kind, ...SUPPORT_UI[kind] }))
-export const LOAD_KIND_UI = LOAD_KINDS.map((kind) => ({ kind, ...LOAD_UI[kind] }))
+/** The kinds this build applies, in the contract's order, with their UI: what menus iterate. */
+export const SUPPORT_KIND_UI = AVAILABLE_SUPPORT_KINDS.map((kind) => ({
+  kind,
+  ...SUPPORT_UI[kind],
+}))
+export const LOAD_KIND_UI = AVAILABLE_LOAD_KINDS.map((kind) => ({ kind, ...LOAD_UI[kind] }))

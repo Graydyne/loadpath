@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import {
   type CylinderFace,
   type FaceInfo,
@@ -22,7 +22,7 @@ import { medianEdgeOn, spanningShare } from "./measure.ts"
 
 const created: string[] = []
 const workDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-auto-mesh-"))
+  const dir = tempDir("loadpath-auto-mesh-")
   created.push(dir)
   return dir
 }

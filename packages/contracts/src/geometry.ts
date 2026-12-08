@@ -115,11 +115,26 @@ export { BodyIdSchema, EdgeIdSchema, FaceIdSchema } from "./ids"
 /** A study item (support, load, refinement): "support-1", "load-2", "refine-1". */
 export type ItemId = string & Brand.Brand<"ItemId">
 
-export const ITEM_KINDS = ["support", "load", "refine"] as const
+/**
+ * Every kind of study item, in the study tree's order (items are stored grouped by kind; insertItem
+ * ranks by this list). Declared once for all three spec folders: thermal boundaries
+ * (study-types/04), connections and connectors (assemblies), shells and beams
+ * (loads-elements-results/11, 14). A kind this build cannot apply is refused when it is added.
+ */
+export const ITEM_KINDS = [
+  "support",
+  "load",
+  "thermal",
+  "contact",
+  "connector",
+  "refine",
+  "shell",
+  "beam",
+] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 
 export const ItemIdSchema = Schema.String.check(
-  Schema.isPattern(/^(support|load|refine)-[1-9][0-9]*$/, {
+  Schema.isPattern(new RegExp(`^(${ITEM_KINDS.join("|")})-[1-9][0-9]*$`), {
     message: 'Item ids look like "support-1", "load-2" or "refine-1"; see the study tree.',
   }),
 )

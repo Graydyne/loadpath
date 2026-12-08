@@ -11,14 +11,29 @@ import {
   type Session,
   type SessionOptions,
   type Workspace,
-  createSession,
-  createWorkspace,
   resolveTools,
+  sessionScoped,
   sessionSend,
+  workspaceScoped,
 } from "@loadpath/server"
+import { sweepAbandoned } from "@loadpath/temp"
 import type { Host } from "@loadpath/tools"
-import { Result } from "effect"
+import { Effect, Result, Scope } from "effect"
 import type { Output } from "./cli.ts"
+
+let swept = false
+
+/**
+ * Held for as long as the host lives: its scratch folder goes when the host ends. The first one
+ * also clears, in the background, the scratch folders of sessions whose process has died.
+ */
+const heldByHost = <A>(host: Host, acquire: Effect.Effect<A, never, Scope.Scope>): A => {
+  if (!swept) {
+    swept = true
+    Effect.runFork(sweepAbandoned())
+  }
+  return Effect.runSync(acquire.pipe(Scope.provide(host.scope)))
+}
 
 /**
  * A session owned by this process. When the host is told to stop, its run or sweep is cancelled
@@ -29,7 +44,7 @@ export const hostedSession = (
   author: Author,
   options: Omit<SessionOptions, "tools">,
 ): Session => {
-  const session = createSession({ ...options, tools: resolveTools() })
+  const session = heldByHost(host, sessionScoped({ ...options, tools: resolveTools() }))
   host.onStop(() => session.execute({ cmd: "study.cancel" }, author))
   return session
 }
@@ -43,7 +58,7 @@ export const hostedWorkspace = (
   author: Author,
   options: Omit<SessionOptions, "tools">,
 ): Workspace => {
-  const workspace = createWorkspace({ ...options, tools: resolveTools() })
+  const workspace = heldByHost(host, workspaceScoped({ ...options, tools: resolveTools() }))
   host.onStop(() =>
     Promise.all(workspace.sessions().map((s) => s.execute({ cmd: "study.cancel" }, author))),
   )

@@ -1,4 +1,5 @@
 export {
+  type Closable,
   DEFAULT_SWEEP_LIMIT,
   type Listener,
   type Session,
@@ -7,7 +8,9 @@ export {
   type ToolPaths,
   createSession,
   createWorkspace,
+  sessionScoped,
   sessionSend,
+  workspaceScoped,
 } from "./session.ts"
 export {
   type AppHost,

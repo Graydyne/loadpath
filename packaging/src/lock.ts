@@ -16,11 +16,11 @@
  * order; `micromamba create --file <lock>` installs exactly that set.
  */
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
+import { withTempDirSync } from "@loadpath/temp"
 import { MACOS_MINIMUM, PLATFORMS, type Platform, parsePlatform } from "./platform.ts"
 import { PASTIX_SOURCE_PLATFORMS } from "./solvers.ts"
 
@@ -120,8 +120,7 @@ export const parseDryRun = (json: string): SolvedPackage[] => {
 }
 
 const solve = (env: EnvName, p: Platform, pins: readonly string[] = []): SolvedPackage[] => {
-  const scratch = mkdtempSync(join(tmpdir(), "loadpath-lock-"))
-  try {
+  return withTempDirSync("loadpath-lock-", (scratch) => {
     const out = execFileSync(
       "micromamba",
       [
@@ -148,9 +147,7 @@ const solve = (env: EnvName, p: Platform, pins: readonly string[] = []): SolvedP
       },
     )
     return parseDryRun(out)
-  } finally {
-    rmSync(scratch, { recursive: true, force: true })
-  }
+  })
 }
 
 /** Solve `env`; if it must agree with another lock, re-solve with the shared packages pinned. */

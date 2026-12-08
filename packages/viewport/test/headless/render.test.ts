@@ -215,8 +215,9 @@ describe("renderPng", () => {
     // CPU time on this thread, best of three: what the renderer costs, not how long the OS left it
     // waiting. Wall-clock time read 3 to 4.6 s with many suites running at once, while the render
     // itself costs about 0.35 s.
+    // Stops at the first render inside the budget: the others only help a render that was not.
     let best = Infinity
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3 && best >= 1000; i++) {
       const t0 = process.threadCpuUsage()
       renderPng({
         ...results,
@@ -230,7 +231,9 @@ describe("renderPng", () => {
       best = Math.min(best, (used.user + used.system) / 1000)
     }
     expect(best).toBeLessThan(1000)
-  })
+    // The budget is the CPU time above; the wall clock only guards against a hang, since a loaded
+    // machine stretches it several times over (Vitest's 5 s default failed at load 47).
+  }, 60_000)
 
   it("rejects inconsistent buffers with an actionable fix", () => {
     expect(renderWithBadScalars).toThrow(RenderInputError)

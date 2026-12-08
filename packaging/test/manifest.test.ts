@@ -1,12 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { type Manifest, checkFiles, describeFiles } from "../src/manifest.ts"
 
 describe("checkFiles", () => {
   it("names missing, changed and unlisted files", () => {
-    const root = mkdtempSync(join(tmpdir(), "loadpath-manifest-"))
+    const root = tempDir("loadpath-manifest-")
     mkdirSync(join(root, "bin"))
     writeFileSync(join(root, "bin", "ccx"), "solver")
     writeFileSync(join(root, "bin", "gmsh"), "mesher")

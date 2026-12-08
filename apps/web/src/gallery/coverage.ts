@@ -1,11 +1,11 @@
 import {
   type AnchorStatus,
   type MarkupStatus,
-  LOAD_KINDS,
+  AVAILABLE_LOAD_KINDS,
   PROPOSAL_STATES,
   QUALITY_CHECK_IDS,
   RUN_STAGES,
-  SUPPORT_KINDS,
+  AVAILABLE_SUPPORT_KINDS,
   TAB_STATES,
   VERDICT_OUTCOMES,
 } from "@loadpath/contracts"
@@ -53,6 +53,7 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   // Hooks and helpers, not components.
   useQueryPreview: "hook, seen in the SelectionBox query entries",
   useShortcuts: "hook",
+  useExiting: "hook: holds the activity pill's sentence while it fades",
   useTreeKeyboard: "hook",
   "tree-keys": "helper",
   "command-context": "helper: binds the command registry to the stores",
@@ -121,8 +122,8 @@ export const UNIONS: readonly UnionCoverage[] = [
     component: "TreeRow",
     members: all<RowStatus>({ idle: true, busy: true, "done-unseen": true }),
   },
-  { union: "SupportKind", component: "FixturePanel", members: SUPPORT_KINDS },
-  { union: "LoadKind", component: "LoadPanel", members: LOAD_KINDS },
+  { union: "SupportKind", component: "FixturePanel", members: AVAILABLE_SUPPORT_KINDS },
+  { union: "LoadKind", component: "LoadPanel", members: AVAILABLE_LOAD_KINDS },
   {
     union: "SectionVolume",
     component: "SectionPanel",

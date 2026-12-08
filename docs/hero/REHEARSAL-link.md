@@ -1,19 +1,24 @@
 # Rehearsal: robot arm link hero (link.html)
 
-Gold: `hero-demo`. Kept its stage, its beats (the pointer acts, the result arrives, the verdict
-holds) and the kit's parts. Changed: no terminal satellite. The agent shows itself in the app, the
-way Loadpath draws it: its pointer, its name chip, the bubble saying what it is doing, the dot on
-each tree row it made and "Claude Code working" in the title bar. The part and the plot are
-Loadpath's headless renderer drawing the bundled sample.
+Gold: `hero-demo`. Kept its stage, its terminal satellite over the app's lower left, its beats (a
+request, the work, the result, the verdict held) and the kit's parts. The terminal is Claude Code
+in the style of the person's own terminal: a warm grey frame with a sidebar toggle and an inset
+session pane. It shows no product name and no logo. Every line in it comes from the real tool
+surface: `scripts/real/transcript.mjs` drives `loadpath mcp` against a real `loadpath serve` and
+writes `src/link/render/mcp.json`. The part and the plot are Loadpath's headless renderer drawing
+the bundled sample.
 
-Beats: the agent picks the 8 root bolt holes, which turn fixture green, and "Root joint bolts"
-drops into the tree … it picks the 6 payload bolt holes ("Payload") … "running the study":
-Meshing, Solving, Finishing with the percent … the von Mises plot sweeps on, and "Holds" a beat
-later (the payoff and the poster, held 4.2 s) … what the agent added leaves, and the loop starts
-again. The loop is about 15 s.
+Beats: the request is typed and sent, and the plan line follows. Then `study_apply (material.assign,
+support.add)` goes up a beat before the pointer picks the 8 root bolt holes: they turn fixture
+green, "Root joint bolts" drops into the tree, and the call's reply line lands. The same happens
+for `study_apply (load.add, study.set)` and the 6 payload bolt holes. Then `study_run` brings
+Meshing, Solving and Finishing with the percent. The von Mises plot sweeps on, "Holds" arrives a
+beat later, the call's "PASS, quality green" lands, and the answer streams in, quoting the
+verdict. That frame is the poster, held 3.6 s. "/clear" is typed, everything the agent added
+leaves, and the loop starts again. The loop is 16.6 s.
 
-Captured: 960 dark and light (the loop, every 400 ms), the 390 compact design (dark), `--states`
-(dark), the posters (reduced motion) and the exported GIFs (a frame sheet of each).
+Captured: 960 dark and light (the loop, every 500 ms), the 390 compact design (dark, every 800
+ms), the posters (reduced motion) and the exported GIFs (a frame sheet of the light one).
 
 Gate: `rehearsal passed` at 960 dark, 960 light and 390.
 
@@ -23,25 +28,27 @@ Film lines that stand:
   the trust line has a chevron, and the buttons have their padding.
 - **settle snap (1 px) on the run stage word.** It is the kit's Roll settling as the label width
   changes. It can't be seen at the exported 15 fps.
-- **the ground and part images clipped by the window body.** The images are wider than the
-  viewport on purpose: the grid and the part are cropped by the window.
+- **the ground image clipped by the window body.** The image is wider than the viewport on
+  purpose: the grid is cropped by the window.
+- **the caret jumps one character per key.** That is how a terminal caret moves.
 
 Review (a fresh reviewer had only the frames):
 
-- Empty band under the 390 window → the verdict now straddles the window's foot. The band is
-  only empty before the payoff.
-- Grey bars on the tree's top rows → those rows now carry real words: the study, the part,
-  Fixtures, External Loads, Mesh, Results.
-- The reset ran the status backwards ("Ready", then "1 problem", then "2 problems") → the load
-  and the fixture now leave together, so the status goes straight to "2 problems".
-- Dead seam with no pointer → the seam is shorter (250 ms, then 300 ms).
-- Short payoff → the hold went from 3.0 s to 4.2 s.
-- Small pointer → it now uses the kit's large style (1.5×).
-- Stands: a window with even margins on three sides. It runs off the bottom, as the gold's does,
-  and the verdict card sits in its top-right corner as it does in the app. Bleeding the window
-  off the right would cut the card.
-- Stands: "Run study" is the heaviest mark. That is the app's own primary button. The verdict
-  card is where the eye lands once the plot arrives.
+- The app window floated with even margins and left an empty top-left corner → it now keeps one
+  gutter from the top and left and runs off the right and bottom. The terminal shares its left
+  edge.
+- At 390 the verdict covered and ghosted over the terminal lines → it has its own slot under the
+  window. When it arrives, the terminal's top slides down to make room. The terminal runs off the
+  bottom and keeps its newest lines in view.
+- At 390 the pointer's name chip was cut at the right edge → at the payload the chip flips to the
+  pointer's left, as the app flips it.
+- Both windows had grey lights → the app, the focused window, has coloured lights. The terminal
+  keeps grey ones.
+- The tree's agent dots didn't line up → they share one trailing column.
+- Stands: "Run study" is the heaviest mark once the result is up to date. That is the app's own
+  primary button. The verdict card and the answer line are where the eye lands.
+- Stands: the terminal takes the lower left, so the plot has less of the frame than in the gold.
+  The part still runs across the full width of the viewport.
 
 Not checked:
 

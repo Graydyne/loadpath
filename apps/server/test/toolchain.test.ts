@@ -4,7 +4,7 @@ import { type RunAnswered, type StaticSummary, summaryRunChange } from "@loadpat
 import { describe, expect, it } from "vitest"
 import { LOADPATH_VERSION } from "../src/report.ts"
 import { createSession } from "../src/index.ts"
-import { example, maya, ok, tempDir } from "./helpers.ts"
+import { example, maya, ok, tempDir, testSession } from "./helpers.ts"
 
 /*
  * WB-toolchain: every run carries the tools behind its numbers, and a rerun on another toolchain
@@ -45,7 +45,7 @@ describe.skipIf(!existsSync(PASTIX_CCX) || !existsSync(SPOOLES_CCX))("the toolch
     const dir = tempDir()
     const study = join(dir, "bracket.loadpath.json")
 
-    const first = createSession({ workDir: dir, tools: { ccx: PASTIX_CCX } })
+    const first = testSession({ workDir: dir, tools: { ccx: PASTIX_CCX } })
     await setUp(first)
     const before = await run(first)
     expect(before.run.toolchain).toEqual({
@@ -61,7 +61,7 @@ describe.skipIf(!existsSync(PASTIX_CCX) || !existsSync(SPOOLES_CCX))("the toolch
     await ok(first, { cmd: "study.save", path: study }, maya)
     expect(existsSync(join(dir, "bracket.loadpath.toolchain.json"))).toBe(true)
 
-    const second = createSession({ workDir: dir, tools: { ccx: SPOOLES_CCX } })
+    const second = testSession({ workDir: dir, tools: { ccx: SPOOLES_CCX } })
     await ok(second, { cmd: "study.open", path: study })
     const after = await run(second)
     expect(after.run.toolchain.linearSolver).toBe("spooles")
@@ -82,7 +82,7 @@ describe.skipIf(!existsSync(PASTIX_CCX))("a ccx that does not say its version", 
     writeFileSync(silent, `#!/bin/sh\n[ "$1" = "-v" ] && exit 0\nexec "${PASTIX_CCX}" "$@"\n`, {
       mode: 0o755,
     })
-    const session = createSession({ workDir: tempDir(), tools: { ccx: silent } })
+    const session = testSession({ workDir: tempDir(), tools: { ccx: silent } })
     await setUp(session)
     const summary = await run(session)
     expect(summary.run.toolchain.ccx).toBeNull()

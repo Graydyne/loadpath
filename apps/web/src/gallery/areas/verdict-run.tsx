@@ -11,6 +11,7 @@ import {
   type StudySnapshot,
 } from "@loadpath/contracts"
 import { RunControlView, runActivity } from "@/components/shell/RunControl"
+import { ResultsNote } from "@/components/verdict/ResultsNote"
 import { VerdictPanel } from "@/components/verdict/VerdictCard"
 import { IDLE } from "@/state/run"
 import {
@@ -100,7 +101,7 @@ const slug = (s: string) =>
 
 /** Entries keep `component` and `state` as literals: test/gallery-coverage.test.ts reads them. */
 function entry(e: {
-  component: "VerdictCard" | "RunControl"
+  component: "VerdictCard" | "RunControl" | "ResultsNote"
   state: string
   width?: number
   render: () => ReactNode
@@ -547,4 +548,31 @@ runEntries.push(
   }),
 )
 
-export const entries: GalleryEntry[] = [...verdictEntries, ...runEntries]
+/** Saved results that could not be opened with the study, in the session's words. */
+const DAMAGED_NOTE =
+  "The saved results of this study could not be read (the file is damaged or incomplete), so they were not used. Run the study again to see results."
+
+const noteEntries: GalleryEntry[] = [
+  entry({
+    component: "ResultsNote",
+    state: "saved results unreadable",
+    width: 336,
+    render: () => (
+      <div className="dock corner-smooth w-[336px] overflow-hidden rounded-xl">
+        <ResultsNote note={DAMAGED_NOTE} running={false} />
+      </div>
+    ),
+  }),
+  entry({
+    component: "ResultsNote",
+    state: "while the run goes",
+    width: 336,
+    render: () => (
+      <div className="dock corner-smooth w-[336px] overflow-hidden rounded-xl">
+        <ResultsNote note={DAMAGED_NOTE} running />
+      </div>
+    ),
+  }),
+]
+
+export const entries: GalleryEntry[] = [...verdictEntries, ...runEntries, ...noteEntries]

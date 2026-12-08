@@ -1,0 +1,40 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "spring@1#0": 0.067
+    },
+    "measured": {
+      "finished": true,
+      "refX": 0.3,
+      "refY": -0.2,
+      "rotX": 0.00075,
+      "rotY": -0.00025,
+      "groundForce": -100,
+      "groundMoment": -1000
+    },
+    "notes": []
+  },
+  "spooles": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "spring@1#0": 0.053
+    },
+    "measured": {
+      "finished": true,
+      "refX": 0.3,
+      "refY": -0.2,
+      "rotX": 0.00075,
+      "rotY": -0.00025,
+      "groundForce": -100,
+      "groundMoment": -1000
+    },
+    "notes": []
+  }
+}

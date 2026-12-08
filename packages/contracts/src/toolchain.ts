@@ -166,6 +166,18 @@ export interface ToolVersions {
   readonly occ: Version | null
 }
 
+/**
+ * True when the tools installed here would solve on the toolchain `stamp` records: the same
+ * releases, with the linear solver it used linked. Results kept from another machine's tools are
+ * that machine's answer: running again here solves, so the run says what the toolchain changed.
+ */
+export const toolsMatch = (stamp: ToolchainStamp, installed: ToolVersions): boolean =>
+  stamp.loadpath === installed.loadpath &&
+  stamp.ccx === installed.ccx &&
+  stamp.gmsh === installed.gmsh &&
+  stamp.occ === installed.occ &&
+  (stamp.linearSolver === null || installed.linearSolvers.includes(stamp.linearSolver))
+
 const found = (name: string, version: Version | null): string =>
   version === null ? `${name} not found` : `${name} ${version}`
 

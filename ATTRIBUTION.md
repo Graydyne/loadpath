@@ -235,3 +235,17 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   background's text (`packaging/brand/dmg-background.ts`).
 - Licence: SIL Open Font License 1.1. Inter: Copyright 2016 The Inter Project Authors. Geist Mono:
   Copyright 2024 The Geist Project Authors. The installers' licence notices carry the full text.
+
+## Material data sources
+
+- Used in: `packages/contracts/src/material-rows*.ts`. Every library value names its source and the
+  table, figure or panel it comes from (`packages/contracts/src/material-sources.ts`). Values are
+  facts restated with their citation; no table, figure or document is redistributed.
+- Sources: MIL-HDBK-5J (U.S. Department of Defense, 2003, Distribution Statement A: public
+  release), Federal Specification QQ-A-200/9D, the NIST cryogenic material properties database,
+  ASTM specified minimums (A36, A48, A500, A572, A992), Shigley's Mechanical Engineering Design
+  (10th ed., Appendix A), the Copper Development Association's alloy data, Ductile Iron Data for
+  Design Engineers, Alcoa's 6063 datasheet, Rolled Alloys' 410 and 2205 datasheets, and Song et
+  al. 2017 (open access).
+- Not used: MMPDS, MatWeb, ASM handbooks, Wikipedia or any commercial analysis tool's library
+  (spec `docs/specs/loads-elements-results/50-material-library-breadth.md`).

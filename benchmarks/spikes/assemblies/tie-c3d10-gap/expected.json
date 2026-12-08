@@ -1,0 +1,78 @@
+{
+  "question": "Does *TIE, POSITION TOLERANCE= tie C3D10 faces 0.1 mm apart and transfer load; does ADJUST=NO keep the gap; are unconnected nodes listed in a .nam file?",
+  "verdict": {
+    "question": "pass",
+    "standIn": null
+  },
+  "checks": [
+    {
+      "id": "finished",
+      "role": "question",
+      "label": "the tied deck runs",
+      "expected": true,
+      "source": "ccx exit 0, no *ERROR"
+    },
+    {
+      "id": "tipDisplacement",
+      "role": "question",
+      "label": "free-end displacement of the two tied bars, mm",
+      "expected": 0.0019047619047619048,
+      "relTol": 0.01,
+      "source": "uniform bar: sigma (L_A + L_B) / E, sigma = 10 MPa, L = 20 + 20 mm (the 0.1 mm gap is bridged rigidly)"
+    },
+    {
+      "id": "reaction",
+      "role": "question",
+      "label": "reaction at the held end, N",
+      "expected": -1000.0,
+      "relTol": 0.001,
+      "source": "equilibrium: 10 MPa x 100 mm2"
+    },
+    {
+      "id": "gapKept",
+      "role": "question",
+      "label": "slave face x after the run with ADJUST=NO, mm",
+      "expected": 20.1,
+      "absTol": 1e-6,
+      "source": "the slave bar starts at x = 20.1"
+    },
+    {
+      "id": "adjustCloses",
+      "role": "question",
+      "label": "slave face x without ADJUST=NO, mm",
+      "expected": 20.0,
+      "absTol": 1e-6,
+      "source": "ccx moves slave nodes onto the master face at x = 20 (gentiedmpc.f)"
+    },
+    {
+      "id": "missedNodes",
+      "role": "question",
+      "label": "slave nodes ccx reports as not tied (log)",
+      "expected": 7,
+      "absTol": 0,
+      "source": "the slave face is 2 mm wider than the master: the 7 nodes at y = 12 have no master face within the tolerance"
+    },
+    {
+      "id": "missesAreBeyondMaster",
+      "role": "question",
+      "label": "the reported nodes are exactly those beyond the master face",
+      "expected": true,
+      "source": "deck geometry"
+    },
+    {
+      "id": "missesInNam",
+      "role": "question",
+      "label": "every missed node is in <job>_WarnNodeMissTiedContact.nam",
+      "expected": true,
+      "source": "gentiedmpc.f writes the file"
+    },
+    {
+      "id": "namWithoutMisses",
+      "role": "finding",
+      "label": "nodes in the .nam file of the fully tied deck",
+      "expected": 0,
+      "absTol": 0,
+      "source": "wanted: the file lists missed nodes only. ccx also lists slave nodes whose dof a support already holds ('DOF \u2026 is not active')"
+    }
+  ]
+}

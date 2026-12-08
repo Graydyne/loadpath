@@ -201,3 +201,11 @@ three item kinds, or they land one after the other. **Effort: S.**
    type keeps the summary shape and verdict per type clean; a setting keeps the menu shorter.
 2. Agree interface I3 (README): the thermal item joins the assemblies' v4 when that has not
    shipped. Is shipping v4 with bodies, idealisation and thermal items in one release acceptable?
+
+## Reconciled
+
+This spec landed with the loads and assemblies foundations as one refactor. See "Reconciled when
+the three foundation specs landed together" in
+[loads-elements-results/00](../loads-elements-results/00-prep-kind-registries.md). T1 is built for
+`results_render` only; `view_set` and `results_list` keep their enums until their specs change
+them.

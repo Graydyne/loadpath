@@ -7,6 +7,7 @@ import {
   type MaterialFamily,
   type Megapascals,
   cyclesToFailure,
+  MATERIAL_FAMILIES,
   isMaterialId,
   materialLibrary,
   parseQuantity,
@@ -38,15 +39,22 @@ const RANGES: Readonly<
 > = {
   Aluminium: {
     E: { min: 66, max: 75 },
-    density: { min: 2.6, max: 2.85 },
-    expansion: { min: 21, max: 25 },
-    conductivity: { min: 110, max: 240 },
+    density: { min: 2.6, max: 2.9 },
+    expansion: { min: 20, max: 25 },
+    conductivity: { min: 100, max: 240 },
   },
+  Magnesium: {
+    E: { min: 40, max: 48 },
+    density: { min: 1.7, max: 1.9 },
+    expansion: { min: 24, max: 29 },
+    conductivity: { min: 60, max: 140 },
+  },
+  // Maraging steel is the outlier: E 183 GPa, α 8.8e-6/K, k 25 W/(m·K).
   Steel: {
-    E: { min: 190, max: 215 },
+    E: { min: 180, max: 215 },
     density: { min: 7.75, max: 7.95 },
-    expansion: { min: 10, max: 14 },
-    conductivity: { min: 30, max: 65 },
+    expansion: { min: 8.5, max: 14 },
+    conductivity: { min: 20, max: 65 },
   },
   "Stainless steel": {
     E: { min: 185, max: 205 },
@@ -54,11 +62,18 @@ const RANGES: Readonly<
     expansion: { min: 9.5, max: 18 },
     conductivity: { min: 12, max: 25 },
   },
+  // Unalloyed titanium conducts heat about three times as well as Ti-6Al-4V.
   Titanium: {
     E: { min: 100, max: 120 },
-    density: { min: 4.4, max: 4.5 },
+    density: { min: 4.4, max: 4.55 },
     expansion: { min: 8, max: 10 },
-    conductivity: { min: 5, max: 9 },
+    conductivity: { min: 5, max: 25 },
+  },
+  "Nickel alloy": {
+    E: { min: 195, max: 215 },
+    density: { min: 8.1, max: 8.6 },
+    expansion: { min: 11, max: 14.5 },
+    conductivity: { min: 8, max: 16 },
   },
   "Cast iron": {
     E: { min: 60, max: 180 },
@@ -66,11 +81,12 @@ const RANGES: Readonly<
     expansion: { min: 9, max: 13 },
     conductivity: { min: 25, max: 60 },
   },
+  // Aluminium bronzes are light (7.5 g/cm³) and bronzes conduct far less than copper.
   "Copper alloy": {
     E: { min: 90, max: 135 },
-    density: { min: 8.2, max: 9.0 },
+    density: { min: 7.4, max: 9.0 },
     expansion: { min: 16, max: 21 },
-    conductivity: { min: 80, max: 400 },
+    conductivity: { min: 30, max: 400 },
   },
   "Printed plastic": {
     E: { min: 0.8, max: 4.5 },
@@ -97,6 +113,9 @@ const CITED: readonly CitedProperty[] = [
  * the reason in its citation) rather than guessed; adding to this list should be a deliberate act.
  */
 const THERMAL_GAPS: readonly string[] = [
+  "al-5456-h321",
+  "al-6061-t4",
+  "stainless-15-5-h1025",
   "cast-iron-gray-30",
   "cast-iron-gray-40",
   "pla",
@@ -116,16 +135,7 @@ const ksi = (n: number): Megapascals => {
 describe("material library", () => {
   it("covers the materials design engineers use", () => {
     const families = new Set(LIBRARY.map((m) => m.family))
-    for (const f of [
-      "Aluminium",
-      "Steel",
-      "Stainless steel",
-      "Titanium",
-      "Cast iron",
-      "Copper alloy",
-      "Printed plastic",
-    ] as const)
-      expect(families, f).toContain(f)
+    for (const f of MATERIAL_FAMILIES) expect(families, f).toContain(f)
     for (const q of [
       "2024",
       "5052",
@@ -143,6 +153,24 @@ describe("material library", () => {
       "PA12",
       "PLA",
       "PETG",
+      "2219",
+      "5083",
+      "A356",
+      "AZ31B",
+      "ZK60A",
+      "A572",
+      "A500",
+      "4340",
+      "maraging",
+      "2205",
+      "410",
+      "15-5",
+      "grade 2",
+      "718",
+      "625",
+      "C93200",
+      "aluminium bronze",
+      "phosphor bronze",
     ])
       expect(searchMaterials(q).length, q).toBeGreaterThan(0)
   })
@@ -193,7 +221,7 @@ describe("material library", () => {
   it("keeps values within physical ranges for each family", () => {
     for (const m of LIBRARY) {
       const r = RANGES[m.family]
-      expect(within(m.E / 1000, r.E), `${m.id} E ${m.E / 1000} GPa`).toBe(true)
+      expect(within(m.E / 1e3, r.E), `${m.id} E ${m.E / 1e3} GPa`).toBe(true)
       expect(within(m.density * 1e9, r.density), `${m.id} density`).toBe(true)
       if (m.thermalExpansion !== null)
         expect(within(m.thermalExpansion * 1e6, r.expansion), `${m.id} expansion`).toBe(true)
@@ -235,10 +263,10 @@ describe("material library", () => {
 
 describe("searchMaterials", () => {
   it("finds alloys by designation, with or without punctuation", () => {
-    expect(ids("6061")).toEqual(["al-6061-t6"])
+    expect(ids("6061")).toEqual(["al-6061-t6", "al-6061-t4"])
     expect(ids("7075")).toEqual(expect.arrayContaining(["al-7075-t6", "al-7075-t651"]))
-    expect(ids("ti64")).toEqual(["ti-6al-4v"])
-    expect(ids("Ti-6Al-4V")).toEqual(["ti-6al-4v"])
+    expect(ids("ti64")).toEqual(["ti-6al-4v", "ti-6al-4v-sta"])
+    expect(ids("Ti-6Al-4V annealed")).toEqual(["ti-6al-4v"])
     expect(ids("6061-T6")).toEqual(["al-6061-t6"])
   })
 
@@ -252,6 +280,17 @@ describe("searchMaterials", () => {
   it("matches word starts, not fragments inside words", () => {
     expect(ids("tee")).toEqual([])
     expect(ids("60")).toEqual(expect.arrayContaining(["al-6061-t6", "al-6063-t6"]))
+  })
+
+  it("finds a material by the trade name it is known by, though the name never shows it", () => {
+    expect(ids("inconel 718")).toEqual(["nickel-718"])
+    expect(materialLibrary["nickel-718"].name).not.toMatch(/inconel/i)
+    expect(ids("15-5PH")).toEqual(["stainless-15-5-h1025"])
+  })
+
+  it("separates bronzes from brasses", () => {
+    expect(ids("bronze").every((id) => id.startsWith("bronze-"))).toBe(true)
+    expect(ids("brass")).not.toContain("bronze-c93200")
   })
 
   it("returns the whole library for an empty query", () => {

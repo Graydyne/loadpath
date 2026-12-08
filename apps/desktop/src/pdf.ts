@@ -1,7 +1,7 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { PdfJob, PrintPdf } from "@loadpath/server"
+import { withTempDir } from "@loadpath/temp"
 import { BrowserWindow, session } from "electron"
 
 /*
@@ -26,44 +26,43 @@ const printSession = () => {
   return s
 }
 
-export const electronPrinter: PrintPdf = async (job: PdfJob) => {
+export const electronPrinter: PrintPdf = (job: PdfJob) =>
   // A file, not a data: URL: the report inlines its pictures and is larger than a URL may be.
-  const dir = await mkdtemp(join(tmpdir(), "loadpath-print-"))
-  const file = join(dir, "report.html")
-  const window = new BrowserWindow({
-    show: false,
-    webPreferences: {
-      session: printSession(),
-      javascript: false,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      spellcheck: false,
-    },
-  })
-  try {
-    await writeFile(file, job.html, "utf8")
-    await window.loadFile(file)
-    const m = job.marginMm
-    const pdf = await window.webContents.printToPDF({
-      pageSize: job.paper,
-      margins: {
-        top: m.top / INCH_MM,
-        right: m.right / INCH_MM,
-        bottom: m.bottom / INCH_MM,
-        left: m.left / INCH_MM,
+  withTempDir("loadpath-print-", async (dir) => {
+    const file = join(dir, "report.html")
+    const window = new BrowserWindow({
+      show: false,
+      webPreferences: {
+        session: printSession(),
+        javascript: false,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        spellcheck: false,
       },
-      printBackground: true,
-      displayHeaderFooter: true,
-      headerTemplate: "<span></span>",
-      footerTemplate: job.footerTemplate,
-      generateTaggedPDF: true,
-      generateDocumentOutline: true,
     })
-    return new Uint8Array(pdf)
-  } finally {
-    window.destroy()
-    await rm(dir, { recursive: true, force: true })
-  }
-}
+    try {
+      await writeFile(file, job.html, "utf8")
+      await window.loadFile(file)
+      const m = job.marginMm
+      const pdf = await window.webContents.printToPDF({
+        pageSize: job.paper,
+        margins: {
+          top: m.top / INCH_MM,
+          right: m.right / INCH_MM,
+          bottom: m.bottom / INCH_MM,
+          left: m.left / INCH_MM,
+        },
+        printBackground: true,
+        displayHeaderFooter: true,
+        headerTemplate: "<span></span>",
+        footerTemplate: job.footerTemplate,
+        generateTaggedPDF: true,
+        generateDocumentOutline: true,
+      })
+      return new Uint8Array(pdf)
+    } finally {
+      window.destroy()
+    }
+  })

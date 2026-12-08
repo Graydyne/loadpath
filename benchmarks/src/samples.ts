@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import {
   SAMPLE_NAMES,
@@ -9,6 +8,7 @@ import {
   decodeCommand,
 } from "@loadpath/contracts"
 import { createSession, resolveTools } from "@loadpath/server"
+import { withTempDir } from "@loadpath/temp"
 import { Result, Schema } from "effect"
 import { BENCH_AUTHOR } from "./run.ts"
 import { staticSummaryOf } from "./study-answer.ts"
@@ -154,9 +154,8 @@ const TOOLS = resolveTools()
 const solveSample = async (
   pin: SamplePin,
   mesh?: string,
-): Promise<Result.Result<StaticSummary, string>> => {
-  const workDir = mkdtempSync(join(tmpdir(), `loadpath-sample-${pin.sample}-`))
-  try {
+): Promise<Result.Result<StaticSummary, string>> =>
+  withTempDir(`loadpath-sample-${pin.sample}-`, async (workDir) => {
     const session = createSession({ workDir, scratchDir: join(workDir, ".scratch"), tools: TOOLS })
     const commands = [
       { cmd: "study.sample", name: pin.sample },
@@ -172,10 +171,7 @@ const solveSample = async (
     }
     const answered = staticSummaryOf(last)
     return answered.ok ? Result.succeed(answered.summary) : Result.fail(answered.failure)
-  } finally {
-    rmSync(workDir, { recursive: true, force: true })
-  }
-}
+  })
 
 /** Solve one sample on the default mesh and judge it against its pin. */
 export const runSample = async (pin: SamplePin, tolerance: number): Promise<SampleResult> => {

@@ -21,6 +21,7 @@ const run = (bytes: number) => {
     meshKey: "m",
     bytes,
     release: () => void (released.count += 1),
+    keep: () => null,
     probe: unused,
     render: unused,
     list: unused,

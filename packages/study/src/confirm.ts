@@ -27,7 +27,9 @@ import {
 import { facesPlace } from "./places"
 import { renamedTarget } from "./rematch"
 import { resolveSelector } from "./resolve"
-import { type ShapeError, bearingGeometry, supportGeometry } from "./support-geometry"
+import { loadFits } from "./kinds/loads"
+import { supportFits } from "./kinds/supports"
+import type { ShapeError } from "./support-geometry"
 
 /*
  * selection.confirm: a person or agent settles a target a re-import left waiting or lost, by
@@ -109,14 +111,12 @@ const fits = (
   geometry: LoadedGeometry,
 ): Result.Result<void, ShapeError> => {
   if (item.kind === "support")
-    return Result.map(supportGeometry(item.command.kind, target, geometry), () => undefined)
+    return Result.map(supportFits(item.command.kind, target, geometry), () => undefined)
   if (item.kind !== "load") return Result.succeed(undefined)
   const direction = loadDirection(item, geometry)
   if (direction === null) return Result.succeed(undefined)
   return Result.flatMap(direction, ({ direction: d }) =>
-    item.command.kind === "bearing"
-      ? Result.map(bearingGeometry(target, d, geometry), () => undefined)
-      : Result.succeed(undefined),
+    Result.map(loadFits(item.command.kind, target, d, geometry), () => undefined),
   )
 }
 

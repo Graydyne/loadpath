@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import {
   RECORD_DIR,
@@ -28,7 +28,7 @@ const SCRIPT = [
 
 /** A repo with the build's inputs, and a prefix the script built from them for osx-arm64. */
 const builtPrefix = (staticLibs: readonly string[]) => {
-  const root = mkdtempSync(join(tmpdir(), "loadpath-ccx-build-"))
+  const root = tempDir("loadpath-ccx-build-")
   const repo = join(root, "repo")
   const prefix = join(root, "ccx-pastix")
   write(repo, {

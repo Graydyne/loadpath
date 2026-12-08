@@ -8,11 +8,22 @@
 Know whether a part will hold before you make it. Loadpath is free, open-source structural analysis that you or your coding agent can set up and run, and it tells you plainly whether the part holds and how far to trust the answer.
 
 <p align="center">
+  <a href="https://github.com/Graydyne/loadpath/releases/latest/download/Loadpath-arm64.dmg">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-macos-dark.svg">
+      <img alt="Download Loadpath for macOS" src="docs/images/download-macos-light.svg" width="212" height="44">
+    </picture>
+  </a>
+  <br>
+  For Macs with Apple silicon. <a href="https://github.com/Graydyne/loadpath/releases">All releases</a>
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero-poster-dark.png">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-poster-light.png">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.gif">
-    <img alt="In Loadpath, Claude Code fixes the robot arm link's root bolt holes, loads its payload bolt holes and runs the study; the von Mises plot covers the part and the verdict reads: Holds, safety factor 3.72, target 2, Trusted" src="docs/images/hero-light.gif" width="860">
+    <img alt="Claude Code, in a terminal beside Loadpath, is asked whether the robot arm link holds 100 N at 800 mm reach with a safety factor of 2; its Loadpath tool calls fix the root bolt holes, load the payload bolt holes and run the study as the app follows along, and the von Mises plot arrives with the verdict, which Claude Code repeats: Holds, safety factor 3.72, target 2, Trusted" src="docs/images/hero-light.gif" width="860">
   </picture>
 </p>
 
@@ -25,14 +36,12 @@ Know whether a part will hold before you make it. Loadpath is free, open-source 
 
 ## How it works
 
-```mermaid
-flowchart LR
-  A[STEP file] --> B[Set up the study:<br/>material, fixtures, loads]
-  B --> C[Mesh with Gmsh]
-  C --> D[Solve with CalculiX]
-  D --> E[Check the result:<br/>equilibrium, convergence,<br/>singularities]
-  E --> F[Verdict and report]
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+    <img alt="How Loadpath works, in six steps: a STEP file; set up the study (material, fixtures, loads); mesh with Gmsh; solve with CalculiX; check the result (equilibrium, convergence, singularities); verdict and report" src="docs/images/how-it-works-light.svg" width="860">
+  </picture>
+</p>
 
 You set up a study the way you would in SolidWorks Simulation: pick a material, hold faces with fixtures, and apply forces or pressures. Loadpath meshes the part, solves it, then checks its own answer before showing it. A result that fails those checks is withheld rather than shown wrong. People and agents use the same command layer, so anything you can click, an agent can do, and you watch it happen. More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

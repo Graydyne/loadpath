@@ -1,6 +1,6 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir, whenDone } from "@loadpath/temp/testing"
 import { type Session, createSession } from "@loadpath/server"
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client"
 import { Result } from "effect"
@@ -8,6 +8,13 @@ import { type Backend, createMcpServer, sessionBackend } from "../src/index.ts"
 
 export const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 export const example = (name: string) => join(EXAMPLES, `${name}.step`)
+
+/** A new folder in the study folder, where agents may write. */
+export const folderIn = (workDir: string, name: string): string => {
+  const dir = join(workDir, name)
+  mkdirSync(dir)
+  return dir
+}
 
 export interface Reply {
   readonly text: string
@@ -48,19 +55,27 @@ const appBackend = (session: Session, workDir: string): Backend => ({
   describe: () => "bridged to the Loadpath app (an in-process session in these tests)",
 })
 
+/** How long a test's tool call may take before the client gives up on it. */
+const CALL_TIMEOUT_MS = 600_000
+
 /**
  * An MCP server over a fresh session, with an SDK client connected in memory: headless, or with
  * `app`, bridged to the app.
+ *
+ * A long call (study_run, study_sweep) waits for its job as long as the client waits for the call,
+ * so a reply is the job's answer however loaded the machine is. A test of the "still running:"
+ * answer passes a `waitMs` shorter than its job.
  */
 export const connect = async (
   options: { waitMs?: number; agentName?: string; app?: boolean } = {},
 ): Promise<Harness> => {
-  const workDir = mkdtempSync(join(tmpdir(), "loadpath-mcp-test-"))
+  const workDir = tempDir("loadpath-mcp-test-")
   // The examples are imported by absolute path: allow their folder, as a host allows the user's.
   const session = createSession({ workDir })
+  whenDone(session.close)
   const server = createMcpServer({
     backend: options.app === true ? appBackend(session, workDir) : sessionBackend(session, workDir),
-    ...(options.waitMs === undefined ? {} : { waitMs: options.waitMs }),
+    waitMs: options.waitMs ?? CALL_TIMEOUT_MS,
     ...(options.agentName === undefined ? {} : { agentName: options.agentName }),
   })
   const client = new Client({ name: "test-client", version: "1.0.0" })
@@ -83,7 +98,7 @@ export const connect = async (
       const result = await client.callTool(
         { name, arguments: args },
         {
-          timeout: 600_000,
+          timeout: CALL_TIMEOUT_MS,
           ...(signal === undefined ? {} : { signal }),
           ...(onProgress === undefined
             ? {}
@@ -91,8 +106,11 @@ export const connect = async (
         },
       )
       const content = result.content
+      const text = content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n")
+      if (options.waitMs === undefined && text.startsWith("still running:"))
+        throw new Error(`${name} was still running after ${CALL_TIMEOUT_MS / 1000} s: ${text}`)
       return {
-        text: content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n"),
+        text,
         isError: result.isError === true,
         images: content.flatMap((c) =>
           c.type === "image" ? [{ data: c.data, mimeType: c.mimeType }] : [],

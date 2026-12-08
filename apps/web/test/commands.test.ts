@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
 import {
   DEFAULT_SAMPLE,
-  LOAD_KINDS,
+  AVAILABLE_LOAD_KINDS,
   SAMPLES,
   SAMPLE_NAMES,
-  SUPPORT_KINDS,
+  AVAILABLE_SUPPORT_KINDS,
   type Author,
   staticResultsOf,
 } from "@loadpath/contracts"
@@ -38,9 +38,10 @@ describe("command ids", () => {
   })
 
   it("offer every fixture and load kind, titled from the kind table", () => {
-    for (const k of SUPPORT_KINDS)
+    for (const k of AVAILABLE_SUPPORT_KINDS)
       expect(commandById(`fixture.${k}`).label).toBe(SUPPORT_UI[k].title)
-    for (const k of LOAD_KINDS) expect(commandById(`load.${k}`).label).toBe(LOAD_UI[k].title)
+    for (const k of AVAILABLE_LOAD_KINDS)
+      expect(commandById(`load.${k}`).label).toBe(LOAD_UI[k].title)
   })
 })
 
