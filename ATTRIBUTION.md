@@ -167,9 +167,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   ships conda-forge's unmodified ccx, which links SPOOLES statically. We have put the question of
   which GPL version CalculiX is under to its author; `PASTIX_LICENCE` in
   `packaging/src/solvers.ts` switches every installer back to conda-forge's ccx if the answer
-  requires it. Each installer carries the build's recipe (the script, both patches and both lock
-  files) and a written offer of the complete corresponding source in `SOURCE-OFFER.txt`, which
-  also says how to rebuild ccx with your own PaStiX and run Loadpath with it (`LOADPATH_CCX`).
+  requires it. Each installer carries the complete corresponding source of that ccx in
+  `tools/licenses/calculix-2.24-pastix/recipe/`: the CalculiX and PaStiX (with SPM) tarballs, the
+  build script, both patches and both lock files. `SOURCE-OFFER.txt` says where they are and how
+  to rebuild ccx with your own PaStiX and run Loadpath with it (`LOADPATH_CCX`).
 - Licences: CalculiX GPL-2.0-only, as its source headers state it ("version 2", no "or later";
   conda-forge's metadata says GPL-2.0-or-later, see `docs/exemplars/freecad-bundle.md`), SPOOLES
   public domain, PaStiX LGPL-3.0-or-later, SPM CeCILL-2.0, and the shared libraries ccx loads:

@@ -15,5 +15,6 @@ version 3) and its SPM library (CeCILL 2.0) linked in, with two small Loadpath p
 SPOOLES solver (public domain) as a fallback; the Windows installer ships conda-forge's
 unmodified CalculiX with SPOOLES. CalculiX's source headers license it under the GNU GPL version
 2 only; conda-forge's metadata says "or later", and the installers follow the headers. We have
-asked CalculiX's author which version applies. SOURCE-OFFER.txt says how to get the complete
-source of that build and how to rebuild it with your own PaStiX.
+asked CalculiX's author which version applies. The installers carry the complete source of that
+build with its build script; SOURCE-OFFER.txt says where, and how to rebuild it with your own
+PaStiX.
