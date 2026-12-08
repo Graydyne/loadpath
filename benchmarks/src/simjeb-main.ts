@@ -8,17 +8,19 @@ import { exitOnSignals } from "@loadpath/tools"
 import { Result } from "effect"
 import { acquireRunLock } from "./lock.ts"
 import { type BracketRun, type LoadCaseResult, type SimjebPart, runBracket } from "./simjeb.ts"
-import { SIMJEB, bracketIds, fetchBracket, sample } from "./simjeb-data.ts"
+import { SIMJEB, acceptSimjebLicence, bracketIds, fetchBracket, sample } from "./simjeb-data.ts"
 import { decodePublished, encodePublished, mergePublished } from "./simjeb-results.ts"
 
 /*
- * `pnpm bench:simjeb`: the SimJEB cross-check on a sample of brackets (not part of `pnpm bench`:
- * a bracket takes minutes). Writes benchmarks/runs/simjeb/report-<part>.json; `--publish` also
- * merges the brackets it ran into the committed results, benchmarks/simjeb.json, and renders the
+ * `pnpm bench:simjeb --accept-simjeb-licence`: the SimJEB cross-check on a sample of brackets.
+ * Not part of `pnpm bench`: a bracket takes minutes, and SimJEB's CAD files are licensed by GrabCAD
+ * for non-commercial use only, so without the flag it stops before it downloads anything. Writes
+ * benchmarks/runs/simjeb/report-<part>.json; `--publish` also merges the brackets it ran into the committed results, benchmarks/simjeb.json, and renders the
  * SimJEB section of benchmarks/REPORT.md from them, so a run of a few brackets keeps the others
  * (simjeb-results.ts). It locks only its own folders, so `pnpm bench` can run alongside; it takes
  * the suite's lock just for the moment it rewrites REPORT.md.
  *
+ *   --accept-simjeb-licence  required: you accept SimJEB's non-commercial CAD licence
  *   --sample N        evenly spaced brackets from the 381 (default 20)
  *   --ids a,b         these bracket ids instead (other brackets stay published as they are)
  *   --mesh "3 mm"     mesh size (repeat for a convergence pair)
@@ -42,12 +44,16 @@ const { values } = parseArgs({
     part: { type: "string", default: "both" },
     "mesh-limit": { type: "string" },
     publish: { type: "boolean", default: false },
+    "accept-simjeb-licence": { type: "boolean", default: false },
   },
 })
 const fail = (message: string): never => {
   console.error(message)
   process.exit(2)
 }
+// Before any lock, download or log line: nothing of SimJEB is touched until its licence is accepted.
+const accepted = acceptSimjebLicence(values["accept-simjeb-licence"])
+const licence = Result.isSuccess(accepted) ? accepted.success : fail(accepted.failure)
 const concurrency = Number(values.concurrency)
 if (!Number.isInteger(concurrency) || concurrency < 1) fail("--concurrency must be a whole number")
 const meshLimit = values["mesh-limit"] === undefined ? null : Number(values["mesh-limit"])
@@ -80,7 +86,7 @@ exitOnSignals()
 const cacheDir = join(runsDir, "simjeb-data")
 const ids =
   values.ids === undefined
-    ? sample(await bracketIds(cacheDir), Number.parseInt(values.sample, 10))
+    ? sample(await bracketIds(licence, cacheDir), Number.parseInt(values.sample, 10))
     : values.ids.split(",").map(Number)
 const log = (line: string) => process.stderr.write(`${line}\n`)
 log(`SimJEB: ${ids.length} brackets (${ids.join(", ")}), mesh ${values.mesh.join(" then ")}`)
@@ -110,7 +116,7 @@ const worker = async () => {
     const id = ids[next++] ?? 0
     let files
     try {
-      files = await fetchBracket(cacheDir, id)
+      files = await fetchBracket(licence, cacheDir, id)
     } catch (error) {
       log(`  ${id}: could not fetch: ${String(error)}`)
       runs.push({

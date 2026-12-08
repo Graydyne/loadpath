@@ -98,7 +98,7 @@ function SharedQuantity({
 export function ItemsPanel({ snap, ids }: { snap: StudySnapshot; ids: readonly string[] }) {
   const close = useUi((s) => s.closeEditor)
   // The items as the panel opened: OK compares with these, so a field left alone keeps whatever
-  // an agent set meanwhile (plans/007).
+  // an agent set meanwhile.
   const [opened] = useState(() =>
     snap.items.flatMap((i) => (ids.includes(i.id) ? (itemView(i) ?? []) : [])),
   )

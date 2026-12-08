@@ -18,6 +18,9 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
 jobs:
   installer:
     name: ${{ matrix.conda }}

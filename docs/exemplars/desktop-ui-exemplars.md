@@ -23,9 +23,8 @@ harness pages with a Tauri fixture, captured with headless Chrome or Playwright.
 web UI runs, but every screen sits behind a Supabase sign-in, so only the login page was captured
 and its product screenshot was copied. opencode's renderer needs the whole bun monorepo and a
 running server, which would have taken well over 5 minutes, so its repo screenshots were used
-instead. All files are in
-`/private/tmp/claude-501/-Users-tylergibbs-loadpath/0528af5f-19e6-49b5-af19-d131e7dcd9b4/scratchpad/shots/`.
-The scratchpad is temporary, so copy any you want to keep.
+instead. The screenshots were kept outside the repository, as `docs/CLEAN-ROOM.md` requires for
+design-research images; the names below identify them.
 
 - `monocode-workspace-performance.png`, `monocode-workspace-dark-classic.png` (2x),
   `monocode-workspace-dark-inset.png` (2x): the shell with sidebar, session list, title-bar tabs and

@@ -17,6 +17,7 @@
     "fmt:check": "prettier --check .",
     "bench": "pnpm --filter @loadpath/benchmarks bench",
     "bench:import": "pnpm --filter @loadpath/benchmarks bench:import",
+    "bench:simjeb": "pnpm --filter @loadpath/benchmarks bench:simjeb",
     "bench:rematch": "pnpm --filter @loadpath/benchmarks bench:rematch",
     "bench:sweep": "pnpm --filter @loadpath/benchmarks bench:sweep",
     "dev:web": "pnpm --filter @loadpath/web dev",

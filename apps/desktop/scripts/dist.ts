@@ -1,17 +1,24 @@
-import { execFileSync, spawn } from "node:child_process"
-import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { execFileSync, spawn, spawnSync } from "node:child_process"
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { currentOsName } from "@loadpath/packaging/os"
 import { builderArgs, builderTarget, hostPlatform } from "@loadpath/packaging/platform"
-import { builderEnv, builderSigningArgs, chooseSigning, redact } from "@loadpath/packaging/signing"
+import {
+  builderEnv,
+  builderSigningArgs,
+  chooseSigning,
+  notarytoolSubmitArgs,
+  redact,
+} from "@loadpath/packaging/signing"
 import { builderFeedArgs, builderPassThrough, chooseFeed } from "@loadpath/packaging/update-feed"
 import { createInterface } from "node:readline"
 
 /*
  * pnpm dist [-- electron-builder flags]: this machine's installer, built from scratch, unsigned.
- * pnpm dist:release: the same, signed with the named Developer ID (packaging/MACOS.md), with the
- * update feed (packaging/src/update-feed.ts): GitHub releases of Graydyne/loadpath, or with
+ * pnpm dist:release: the same, signed with the named Developer ID (packaging/MACOS.md) and, when
+ * an App Store Connect API key is named too, notarised (the app by electron-builder, then the DMG
+ * here, both stapled), with the update feed (packaging/src/update-feed.ts): GitHub releases of Graydyne/loadpath, or with
  * --update-server=http://127.0.0.1:<port>/ a local test server. Nothing is ever published.
  *
  * electron-builder never searches the keychain (src/signing.ts): an unsigned build prompts for
@@ -83,6 +90,16 @@ const builder = (args: readonly string[]) =>
     )
   })
 
+/** A check whose output names the identity: run it, print what it says with that taken out. */
+const check = (command: string, args: readonly string[]) => {
+  const result = spawnSync(command, args, { encoding: "utf8" })
+  for (const l of `${result.stdout}${result.stderr}`.split("\n").filter((x) => x !== ""))
+    process.stdout.write(`${redact(l, signing)}\n`)
+  if (result.status !== 0)
+    throw new Error(`${command} ${args[0] ?? ""} failed (exit ${String(result.status)}).`)
+}
+
+const started = Date.now()
 await builder([
   ...builderArgs(platform),
   ...builderSigningArgs(signing),
@@ -98,4 +115,28 @@ if (signing.kind === "developer-id") {
   const app = join(folder, bundle)
   run("codesign", ["--verify", "--deep", "--strict", app])
   run("node", [join(repo, "packaging", "src", "signatures.ts"), app])
+
+  // electron-builder notarised and stapled the app; the DMG around it needs its own ticket.
+  const dmgs = readdirSync(output)
+    .filter((name) => name.endsWith(".dmg"))
+    .map((name) => join(output, name))
+    .filter((path) => statSync(path).mtimeMs >= started)
+  for (const dmg of dmgs) {
+    const submit = notarytoolSubmitArgs(dmg, signing)
+    if (submit === null) break
+    process.stdout.write(`Notarising ${dmg} (this waits for Apple, often a few minutes)\n`)
+    const result = spawnSync("xcrun", submit, { encoding: "utf8" })
+    const reply = JSON.parse(result.stdout || "{}") as { id?: string; status?: string }
+    if (reply.status !== "Accepted")
+      throw new Error(
+        `Apple did not accept ${dmg}: ${reply.status ?? redact(result.stderr, signing)}. Read why with xcrun notarytool log ${reply.id ?? "<submission id>"} and the same key.`,
+      )
+    check("xcrun", ["stapler", "staple", dmg])
+    check("xcrun", ["stapler", "validate", dmg])
+    check("spctl", ["-a", "-vv", "-t", "install", dmg])
+  }
+  if (signing.notarize !== null) {
+    check("xcrun", ["stapler", "validate", app])
+    check("spctl", ["-a", "-vv", app])
+  }
 }

@@ -15,6 +15,10 @@ pnpm check               # format, lint, typecheck, tests
 pnpm bench               # verification benchmarks
 ```
 
+`pnpm bench` never downloads SimJEB. The SimJEB bracket step is separate and opt-in:
+`pnpm bench:simjeb --accept-simjeb-licence`. SimJEB's CAD files are licensed for non-commercial
+use only, so accept that licence before you run it.
+
 ## Before you open a pull request
 
 - **Format and checks:** `pnpm check` passes, and `pnpm bench` does too if you touched meshing, solving or results.

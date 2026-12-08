@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it } from "vitest"
 import { parseCodesign, signatureProblem } from "../src/signatures.ts"
 import {
   IDENTITY_ENV,
+  NOTARY_ENV,
   builderEnv,
   builderSigningArgs,
   chooseSigning,
+  notarytoolSubmitArgs,
   redact,
 } from "../src/signing.ts"
 
@@ -24,6 +26,25 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 const noFile = join(tmpdir(), "loadpath-no-signing-file.json")
+const tempDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), "loadpath-signing-"))
+  dirs.push(dir)
+  return dir
+}
+/** A stand-in for the .p8 file: only its path matters here. */
+const keyFile = () => {
+  const key = join(tempDir(), "AuthKey_KEYID12345.p8")
+  writeFileSync(key, "not a key")
+  return key
+}
+const KEY_ID = "KEYID12345"
+const ISSUER = "c055ca8c-e5a8-4836-b61d-aa5794eeb3f4"
+const notaryEnv = (key: string) => ({
+  [IDENTITY_ENV]: NAME,
+  [NOTARY_ENV.keyPath]: key,
+  [NOTARY_ENV.keyId]: KEY_ID,
+  [NOTARY_ENV.issuer]: ISSUER,
+})
 
 describe("the desktop build config", () => {
   it("never names an identity or forces signing, so the choice stays with dist.ts", () => {
@@ -58,7 +79,7 @@ describe("the signing choice", () => {
       { [IDENTITY_ENV]: `Developer ID Application: ${NAME}` },
       noFile,
     )
-    expect(signing).toEqual({ kind: "developer-id", identity: NAME })
+    expect(signing).toEqual({ kind: "developer-id", identity: NAME, notarize: null })
     const env = builderEnv({}, signing)
     expect(env["CSC_NAME"]).toBe(NAME)
     expect(env["CSC_IDENTITY_AUTO_DISCOVERY"]).toBe("false")
@@ -70,7 +91,11 @@ describe("the signing choice", () => {
     dirs.push(dir)
     const file = join(dir, "signing.local.json")
     writeFileSync(file, JSON.stringify({ identity: NAME }))
-    expect(chooseSigning(true, {}, file)).toEqual({ kind: "developer-id", identity: NAME })
+    expect(chooseSigning(true, {}, file)).toEqual({
+      kind: "developer-id",
+      identity: NAME,
+      notarize: null,
+    })
   })
 
   it("refuses a release with no identity, or one that is not a Developer ID name", () => {
@@ -85,6 +110,135 @@ describe("the signing choice", () => {
     const line = `signing identityName=Developer ID Application: ${NAME} identityHash=${"AB12".repeat(10)} team ABCDE12345`
     expect(redact(line, signing)).toBe(
       "signing identityName=Developer ID Application: <identity> identityHash=<hash> team <team>",
+    )
+  })
+})
+
+describe("notarisation", () => {
+  it("reads the API key's path, ID and issuer from the untracked file", () => {
+    const key = keyFile()
+    const file = join(tempDir(), "signing.local.json")
+    writeFileSync(
+      file,
+      JSON.stringify({
+        identity: NAME,
+        notarize: { apiKeyPath: key, apiKeyId: KEY_ID, apiIssuer: ISSUER },
+      }),
+    )
+    expect(chooseSigning(true, {}, file)).toEqual({
+      kind: "developer-id",
+      identity: NAME,
+      notarize: { keyPath: key, keyId: KEY_ID, issuer: ISSUER },
+    })
+  })
+
+  it("takes the environment over the file", () => {
+    const fromFile = keyFile()
+    const fromEnv = keyFile()
+    const file = join(tempDir(), "signing.local.json")
+    writeFileSync(
+      file,
+      JSON.stringify({
+        identity: "Someone Else (ZZZZZ99999)",
+        notarize: { apiKeyPath: fromFile, apiKeyId: "OTHERKEY99", apiIssuer: ISSUER },
+      }),
+    )
+    expect(chooseSigning(true, notaryEnv(fromEnv), file)).toEqual({
+      kind: "developer-id",
+      identity: NAME,
+      notarize: { keyPath: fromEnv, keyId: KEY_ID, issuer: ISSUER },
+    })
+  })
+
+  it("is never part of pnpm dist, even when the shell holds the settings", () => {
+    expect(chooseSigning(false, notaryEnv(keyFile()), noFile)).toEqual({ kind: "unsigned" })
+  })
+
+  it("refuses a key file that is not there, before anything is built", () => {
+    const missing = join(tempDir(), "AuthKey_GONE.p8")
+    expect(() =>
+      chooseSigning(true, { ...notaryEnv(missing), [NOTARY_ENV.keyPath]: missing }, noFile),
+    ).toThrow(`The App Store Connect API key file ${missing} does not exist.`)
+  })
+
+  it("refuses settings that are incomplete or malformed", () => {
+    const key = keyFile()
+    expect(() =>
+      chooseSigning(true, { ...notaryEnv(key), [NOTARY_ENV.issuer]: undefined }, noFile),
+    ).toThrow(NOTARY_ENV.issuer)
+    expect(() =>
+      chooseSigning(true, { ...notaryEnv(key), [NOTARY_ENV.keyId]: "short" }, noFile),
+    ).toThrow("Key ID")
+    expect(() =>
+      chooseSigning(true, { ...notaryEnv(key), [NOTARY_ENV.issuer]: "not-a-uuid" }, noFile),
+    ).toThrow("Issuer ID")
+    expect(() =>
+      chooseSigning(true, { ...notaryEnv(key), [NOTARY_ENV.keyPath]: "AuthKey.p8" }, noFile),
+    ).toThrow("absolute path")
+  })
+
+  it("hands electron-builder the APPLE_* key only for a notarised release", () => {
+    const key = keyFile()
+    const env = builderEnv({}, chooseSigning(true, notaryEnv(key), noFile))
+    expect(env["APPLE_API_KEY"]).toBe(key)
+    expect(env["APPLE_API_KEY_ID"]).toBe(KEY_ID)
+    expect(env["APPLE_API_ISSUER"]).toBe(ISSUER)
+    for (const name of Object.values(NOTARY_ENV)) expect(env[name]).toBeUndefined()
+  })
+
+  it("strips every APPLE_* variable from a build that does not notarise", () => {
+    const shell = {
+      APPLE_API_KEY: "/k.p8",
+      APPLE_API_KEY_ID: KEY_ID,
+      APPLE_API_ISSUER: ISSUER,
+      APPLE_ID: "a@b.c",
+      APPLE_APP_SPECIFIC_PASSWORD: "x",
+      APPLE_TEAM_ID: "ABCDE12345",
+      APPLE_KEYCHAIN_PROFILE: "p",
+      PATH: "/bin",
+    }
+    for (const signing of [
+      chooseSigning(false, shell, noFile),
+      chooseSigning(true, { ...shell, [IDENTITY_ENV]: NAME }, noFile),
+    ]) {
+      const env = builderEnv(shell, signing)
+      expect(Object.keys(env).filter((k) => k.startsWith("APPLE_"))).toEqual([])
+      expect(env["PATH"]).toBe("/bin")
+    }
+  })
+
+  it("notarises the DMG itself only in a notarised release, with the same key", () => {
+    const key = keyFile()
+    const signing = chooseSigning(true, notaryEnv(key), noFile)
+    expect(builderSigningArgs(signing)).toEqual([
+      "-c.dmg.sign=true",
+      "-c.dmg.writeUpdateInfo=false",
+    ])
+    expect(notarytoolSubmitArgs("/out/L.dmg", signing)).toEqual([
+      "notarytool",
+      "submit",
+      "/out/L.dmg",
+      "--key",
+      key,
+      "--key-id",
+      KEY_ID,
+      "--issuer",
+      ISSUER,
+      "--wait",
+      "--output-format",
+      "json",
+    ])
+    expect(
+      notarytoolSubmitArgs("/out/L.dmg", chooseSigning(true, { [IDENTITY_ENV]: NAME }, noFile)),
+    ).toBeNull()
+  })
+
+  it("keeps the key's path, ID and issuer out of the build log", () => {
+    const key = keyFile()
+    const signing = chooseSigning(true, notaryEnv(key), noFile)
+    const line = `notarize appleApiKey=${key} appleApiKeyId=${KEY_ID} appleApiIssuer=${ISSUER} as ${NAME}`
+    expect(redact(line, signing)).toBe(
+      "notarize appleApiKey=<api-key> appleApiKeyId=<key-id> appleApiIssuer=<issuer> as <identity>",
     )
   })
 })

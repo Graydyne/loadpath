@@ -106,7 +106,7 @@ const asOne = (commands: readonly CommandJson[]): CommandJson | null =>
 /**
  * What OK sends for several items: each field the person set, to every item it changes, as one
  * study.apply. Compared with the items as they were when the panel opened (`opened`), so a field
- * left alone never overwrites what someone changed meanwhile (plans/007's rule, for several).
+ * left alone never overwrites what someone changed meanwhile, as in the single-item editors.
  * Null when nothing changed.
  */
 export const bulkEdit = (opened: readonly ItemView[], draft: BulkDraft): CommandJson | null =>

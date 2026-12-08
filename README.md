@@ -144,6 +144,11 @@ It edits only that client's user config, and running it again changes nothing. W
 
 <!-- verification:end -->
 
+The SimJEB bracket results in [benchmarks/REPORT.md](benchmarks/REPORT.md) come from a separate,
+opt-in step that `pnpm bench` never runs. SimJEB's CAD files are licensed by GrabCAD for
+non-commercial use only: read the [dataset's licence](https://doi.org/10.7910/DVN/XFUWJG) and
+accept it before you run `pnpm bench:simjeb --accept-simjeb-licence`, which downloads them.
+
 How the solver, mesh, stress averaging, load distribution, singularity check and safety factor
 work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](docs/RESULTS-METHOD.md).
 

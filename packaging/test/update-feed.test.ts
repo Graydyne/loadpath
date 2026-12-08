@@ -11,6 +11,7 @@ const unsigned: MacSigning = { kind: "unsigned" }
 const signed: MacSigning = {
   kind: "developer-id",
   identity: "Jane Doe (ABCDE12345)" as DeveloperIdName,
+  notarize: null,
 }
 const desktop = join(import.meta.dirname, "..", "..", "apps", "desktop")
 

@@ -9,17 +9,17 @@ How t3code does the same: [docs/exemplars/t3code-release.md](../docs/exemplars/t
 ```sh
 node packaging/src/build.ts                      # stage and verify the tools (minutes; once per lock change)
 cd apps/desktop && pnpm dist --arm64             # unsigned: dev, promote and review builds
-cd apps/desktop && pnpm dist:release --arm64     # signed with your Developer ID (see "Signing")
+cd apps/desktop && pnpm dist:release --arm64     # signed with your Developer ID, notarised (see "Signing")
 ```
 
 Both run apps/desktop/scripts/dist.ts: the web build, main, the notices, then electron-builder
 for `--mac dmg zip` on this machine's arch. Output in `apps/desktop/dist/`:
 
-| File                           | What                                                                          |
-| ------------------------------ | ----------------------------------------------------------------------------- |
-| `Loadpath-<version>-arm64.dmg` | The installer people download                                                 |
-| `Loadpath-<version>-arm64.zip` | The same app zipped: what electron-updater installs from, if Loadpath updates |
-| `*.blockmap`                   | Differential-download maps for the updater                                    |
+| File                           | What                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------- |
+| `Loadpath-<version>-arm64.dmg` | The installer people download                                                             |
+| `Loadpath-<version>-arm64.zip` | The same app zipped: what electron-updater installs from, if Loadpath updates             |
+| `*.blockmap`                   | Differential-download maps for the updater (the zip's; the DMG's only when not notarised) |
 
 `pnpm dist:release` also writes `latest-mac.yml` (the version, the zip's name, size and sha512),
 which the installed app reads to find an update, and puts the feed into the app as
@@ -37,8 +37,8 @@ refuses an update not signed by the running app's Developer ID.
 Nothing publishes: dist.ts always passes `--publish never` and refuses any other `--publish`. To
 ship a release, build with `pnpm dist:release`, then create a GitHub release whose tag is
 `v<version>` (the `version` in apps/desktop/package.json) and attach, from `apps/desktop/dist/`:
-`latest-mac.yml`, `Loadpath-<version>-arm64.zip`, its `.blockmap`, and the DMG with its
-`.blockmap`. Publish it as a full release (a draft or prerelease is not offered to stable
+`latest-mac.yml`, `Loadpath-<version>-arm64.zip`, its `.blockmap`, and the DMG (with its
+`.blockmap` when the release was not notarised). Publish it as a full release (a draft or prerelease is not offered to stable
 installs). Uploading by hand is enough; `electron-builder --publish always` with a `GH_TOKEN` would
 do the same.
 
@@ -123,36 +123,70 @@ Signing is a choice made per build, never something electron-builder finds on it
 The first signed build (0.1.0, 2026-12-07) passed all of this: 197 Mach-O files signed by the
 app's team with the hardened runtime, no keychain prompt, the DMG signed too. From the mounted
 DMG, `verify.ts --solve` ran ccx, gmsh and Python with numpy and gmsh, and the app opened its
-window in its `LOADPATH_SCREENSHOT` smoke mode. `spctl` then says `rejected,
-source=Unnotarized Developer ID` for both the DMG and the app: that is notarisation missing,
-nothing else.
+window in its `LOADPATH_SCREENSHOT` smoke mode. The first notarised build (0.1.0, the same day)
+was accepted by Apple for both the app and the DMG with nothing flagged; `spctl` says `accepted,
+source=Notarized Developer ID` for both, and the app in the update zip is stapled too.
 
-## Notarisation (not set up)
+## Notarisation
 
-A signed but un-notarised app still meets Gatekeeper's block on other Macs ("Apple could not
-verify…"), only now it names a known developer. Notarising needs credentials the release owner
-creates; nothing here makes or looks for them. Set **one** of these before `pnpm dist:release`,
-and electron-builder notarises the app and staples the ticket (it does so whenever they are
-present, unless `mac.notarize` is `false`):
+`pnpm dist:release` notarises when the release names an App Store Connect API key next to the
+identity, in the environment or in the same untracked file:
 
-| What                                                                                  | Environment                                                                                                                              |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| An App Store Connect API key (recommended): the `.p8` file, its Key ID, the Issuer ID | `APPLE_API_KEY` (path to the `.p8`, as electron-builder 26.18 passes it to `@electron/notarize`), `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` |
-| Or an Apple ID with an app-specific password (made at appleid.apple.com)              | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`                                                                               |
-| Or a `xcrun notarytool store-credentials` profile on the build Mac                    | `APPLE_KEYCHAIN_PROFILE` (and `APPLE_KEYCHAIN` if not the default keychain)                                                              |
+```json
+{
+  "identity": "Your Name (TEAMID)",
+  "notarize": {
+    "apiKeyPath": "/Users/you/.private_keys/AuthKey_<KEYID>.p8",
+    "apiKeyId": "<KEYID>",
+    "apiIssuer": "<issuer UUID>"
+  }
+}
+```
 
-After a notarised build, `spctl -a -vv -t install Loadpath-<version>-arm64.dmg` should say
-`accepted` with `source=Notarized Developer ID`. Then run
+or `LOADPATH_NOTARY_KEY` (the `.p8` path), `LOADPATH_NOTARY_KEY_ID` and `LOADPATH_NOTARY_ISSUER`,
+which take the place of the file's block when any of them is set. Keep the file at mode 600. The
+key is made in App Store Connect → Users and Access → Integrations → Team Keys (Developer role)
+and downloads once. A release without a `notarize` block is signed but not notarised.
+
+Run a release:
+
+```sh
+node packaging/src/build.ts                    # if the tools lock changed
+pnpm --filter @loadpath/desktop dist:release   # Apple's queue makes this take several minutes
+```
+
+What happens (`packaging/src/signing.ts`, `apps/desktop/scripts/dist.ts`):
+
+- The key is checked before anything builds: all three values, an absolute path to a file that
+  exists, a 10-character Key ID, a UUID issuer.
+- dist.ts hands electron-builder `APPLE_API_KEY` (the `.p8` path: electron-builder 26.18 passes
+  it to `@electron/notarize`, which hands it to `notarytool --key`; its docs' "base64 contents"
+  is wrong for this version), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. electron-builder
+  notarises and staples the app before it makes the DMG and zip, so the update zip carries the
+  stapled app.
+- electron-builder does not notarise the DMG, so dist.ts submits it with `xcrun notarytool submit
+--wait` and the same key, staples it, and fails unless Apple says `Accepted` (the error names
+  the submission, for `xcrun notarytool log <id>`). Stapling changes the DMG's bytes, so a
+  notarised release writes no DMG blockmap and leaves the DMG out of `latest-mac.yml`; the
+  updater only downloads the zip.
+- It then checks `xcrun stapler validate` and `spctl -a -vv` on the app, and `spctl -a -vv -t
+install` on the DMG: both must say `source=Notarized Developer ID`.
+- The key's path, ID and issuer are taken out of the build log, like the identity.
+- **`pnpm dist` never notarises**: dist.ts drops every `APPLE_*` variable from the shell before
+  electron-builder runs, since electron-builder notarises whenever it finds them.
+
+The entitlements need nothing more for notarisation: Electron's hardened runtime wants `allow-jit`
+(and on some versions `allow-unsigned-executable-memory`), which the file already has.
+
+Afterwards, run
 `node packaging/src/verify.ts --skip-hashes --solve --tools <mount>/Loadpath.app/Contents/Resources/tools`
 against the mounted DMG.
 
 Updates need no notarisation of their own: Squirrel.Mac checks only the code signature, and an
 update it downloads carries no quarantine flag, so Gatekeeper never looks at it. Notarisation
-matters for the first install from the DMG. Once it is set up, electron-builder notarises and
-staples the app before it zips it, so the update zip carries the stapled app; nothing in the
-updater changes.
+matters for the first install from the DMG.
 
-## What people see before notarisation
+## What people see without notarisation
 
 The DMG opens and the drag works. Opening the app the first time is blocked, because the download
 is quarantined and the app is not notarised (signed or not):

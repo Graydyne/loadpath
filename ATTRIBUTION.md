@@ -71,6 +71,20 @@ copyright notices are reproduced here as the licences require.
   modifiers, single-row inspector controls and hide-instead-of-quit during long work. Licence
   MPL-2.0; because no file was copied, none of Loadpath's files carry MPL terms.
 
+## Excalidraw
+
+- Source: https://github.com/excalidraw/excalidraw (commit `c22fb79`).
+- Interaction patterns only, no code: how history, context menus, the help dialog and the empty
+  canvas behave, read for `docs/exemplars/excalidraw-penpot-ui.md`. Licence MIT, copyright the
+  Excalidraw authors.
+
+## Penpot
+
+- Source: https://github.com/penpot/penpot (commit `d31e951`).
+- Interaction patterns only, no code: the history panel and one undo step per drag, read for
+  `docs/exemplars/excalidraw-penpot-ui.md`. Licence MPL-2.0; because no file was copied, none of
+  Loadpath's files carry MPL terms.
+
 ## Geist and Geist Mono
 
 - Source: the `geist` npm package, pinned at `1.9.2` in `packages/viewport/package.json`, the
@@ -157,6 +171,17 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   file in an installer, with its licence texts and source, is listed in the installer's
   `THIRD-PARTY-LICENSES.txt` and `tools/licenses/`, written by `packaging/src/licenses.ts`.
 
+## Gmsh
+
+- Source: Gmsh 4.15.2 (https://gmsh.info), conda-forge's unmodified `gmsh` and `python-gmsh`
+  packages, installed into `.tools/` by `scripts/setup-tools.sh` and shipped in every installer.
+- Used as: the mesher. Loadpath starts a separate Python process whose scripts in
+  `packages/mesher-gmsh/python/` call the Gmsh Python API; Loadpath's own code does not link Gmsh.
+- Licence: GNU GPL version 2 or later, with an exception from Gmsh's copyright holders that lets
+  Gmsh be combined with Netgen, METIS, OpenCASCADE and ParaView under their own licences. The
+  installers carry the full text and the source offer (`THIRD-PARTY-LICENSES.txt`,
+  `SOURCE-OFFER.txt`); see also `NOTICE`.
+
 ## Visual Studio Code
 
 - Source: https://github.com/microsoft/vscode (commit `9a28ebe`),
@@ -168,3 +193,38 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   `packages/session-core/src/tab-list.ts`, `packages/session-core/src/workspace.ts` and
   `apps/web/src/components/shell/StudyTabs.tsx`. No code copied.
 - Licence: MIT, Copyright (c) 2015 - present Microsoft Corporation.
+
+## SolidCraft
+
+- Source: https://github.com/tangency-labs/solidcraft (commit `63cb5ee`), `crates/viewport/src/grid.rs`
+  and the engine's `view.rs`, the view navigator, `agent_cursor`, `CommandSpec` and the mouse
+  navigation presets. See `docs/exemplars/solidcraft.md`.
+- Adapted: the ground grid's spacing, cross-fade, fade-out and line widths
+  (`packages/viewport/src/grid.ts`), the view cube's face shading
+  (`apps/web/src/components/viewport/view-cube-look.ts`), the agent cursor's look and offsets
+  (`apps/web/src/components/viewport/AgentCursor.tsx`), the command registry's shape
+  (`apps/web/src/lib/commands.tsx`), the navigation preset list (`apps/web/src/lib/navigation.ts`)
+  and the document tab behaviour (`apps/web/src/components/shell/StudyTabs.tsx`). Behaviour and
+  values, rewritten in TypeScript; no code copied.
+- No SolidCraft name, logo, app icon or icon artwork is shipped. Those are under SolidCraft's
+  separate brand licence (`LICENSE-BRAND`) and need its maintainers' written permission. The app
+  names SolidCraft only to describe the live link to it.
+- Licence: MIT OR Apache-2.0, copyright the SolidCraft contributors.
+
+## t3code
+
+- Source: https://github.com/pingdotgg/t3code (commit `7c6d783`), its desktop build and release
+  scripts. See `docs/exemplars/t3code-release.md`.
+- Adapted: the DMG plus zip targets, artifact naming, the DMG window size and icon layout, and
+  mounting the built DMG to test it (`packaging/src/dmg.ts`, `apps/desktop/package.json`,
+  `.github/workflows/installers.yml`). Values and patterns, written from electron-builder's docs;
+  no code copied.
+- Licence: MIT, Copyright (c) 2026 T3 Tools Inc.
+
+## Inter and Geist Mono
+
+- Source: the `@fontsource-variable/inter` and `@fontsource-variable/geist-mono` npm packages
+  (5.3.0), shipped unmodified in the web and desktop app's bundle, and used to set the DMG
+  background's text (`packaging/brand/dmg-background.ts`).
+- Licence: SIL Open Font License 1.1. Inter: Copyright 2016 The Inter Project Authors. Geist Mono:
+  Copyright 2024 The Geist Project Authors. The installers' licence notices carry the full text.

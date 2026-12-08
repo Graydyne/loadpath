@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { Result } from "effect"
 import { type RemoteZip, openRemoteZip, readMember } from "./remote-zip.ts"
 
 /*
@@ -20,7 +21,7 @@ export const SIMJEB = {
   citation:
     "E. Whalen, A. Beyene and C. Mueller, SimJEB: Simulated Jet Engine Bracket Dataset, Computer Graphics Forum 40(5), 2021; data: Harvard Dataverse, doi:10.7910/DVN/XFUWJG",
   licence:
-    "Open Data Commons Attribution License; the CAD files are licensed for non-commercial use by GrabCAD, so they are downloaded at bench time and never committed",
+    "Open Data Commons Attribution License; the CAD files are licensed for non-commercial use by GrabCAD, so they are never committed. `pnpm bench` leaves SimJEB out; `pnpm bench:simjeb --accept-simjeb-licence` downloads the brackets, and the flag says you accept that licence",
   files: {
     metadata: { id: 4639239 },
     stp: [{ id: 4639266, size: 207_566_478 }],
@@ -203,6 +204,26 @@ export const parseField = (text: string): ReferenceField => {
 // ---------------------------------------------------------------------------------------------
 // Fetching
 
+/** The flag by which the person running `bench:simjeb` accepts SimJEB's licence. */
+export const SIMJEB_LICENCE_FLAG = "--accept-simjeb-licence"
+
+declare const licenceAccepted: unique symbol
+/** Proof that the licence was accepted: every function here that fetches SimJEB takes one. */
+export interface SimjebLicenceAccepted {
+  readonly [licenceAccepted]: true
+}
+
+export const acceptSimjebLicence = (
+  flagGiven: boolean,
+): Result.Result<SimjebLicenceAccepted, string> =>
+  flagGiven
+    ? Result.succeed({} as SimjebLicenceAccepted)
+    : Result.fail(
+        `SimJEB's CAD files are licensed by GrabCAD for non-commercial use only (${SIMJEB.doi}). ` +
+          `Read the dataset's licence, then run again with ${SIMJEB_LICENCE_FLAG} to accept it ` +
+          "and download the brackets.",
+      )
+
 const zips = new Map<number, Promise<RemoteZip>>()
 const zip = (file: { id: number; size: number }) => {
   let z = zips.get(file.id)
@@ -240,7 +261,11 @@ export interface BracketFiles {
 }
 
 /** Fetch (once) and parse one bracket's STEP file, OptiStruct deck and result field. */
-export const fetchBracket = async (cacheDir: string, id: number): Promise<BracketFiles> => {
+export const fetchBracket = async (
+  _licence: SimjebLicenceAccepted,
+  cacheDir: string,
+  id: number,
+): Promise<BracketFiles> => {
   const dir = join(cacheDir, String(id))
   await mkdir(dir, { recursive: true })
   const step = await member(SIMJEB.files.stp, `${id}.stp`, join(dir, "part.step"))
@@ -255,7 +280,10 @@ export const fetchBracket = async (cacheDir: string, id: number): Promise<Bracke
 }
 
 /** Every bracket id in the dataset, from its metadata table. */
-export const bracketIds = async (cacheDir: string): Promise<number[]> => {
+export const bracketIds = async (
+  _licence: SimjebLicenceAccepted,
+  cacheDir: string,
+): Promise<number[]> => {
   const path = join(cacheDir, "metadata.csv")
   if (!existsSync(path)) {
     await mkdir(cacheDir, { recursive: true })
