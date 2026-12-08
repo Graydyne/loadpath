@@ -60,8 +60,11 @@ marked **founder** are still open.
   remote support, angular acceleration, load combinations.
 - Beam sections are parametric plus cited tube sizes; no copied standard tables. Plastic materials
   wait until their sources are chosen.
-- Solver: threads and the iterative route (spec 32). PaStiX stays out of the installers until the
-  CalculiX licence question is answered.
+- Solver: installers ship the PaStiX build of CalculiX (founder decision, 2026-12-07, accepting
+  the open question of whether CalculiX is GPL-2.0-only; the email to its author still goes out).
+  Every installer carries the complete corresponding source and build scripts, and SPOOLES stays
+  one line away (`PASTIX_LICENCE` in `packaging/src/solvers.ts`) if the answer requires it.
+  Threads and the iterative route (spec 32) still apply.
 - The 60 s budget is measured on Apple silicon; an 8-core, 16 GB laptop's numbers are reported, not
   gated.
 - Linux installers are not in the first round. The Intel Mac minimum is Electron 45's minimum
