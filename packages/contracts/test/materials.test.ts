@@ -282,6 +282,14 @@ describe("searchMaterials", () => {
     expect(ids("60")).toEqual(expect.arrayContaining(["al-6061-t6", "al-6063-t6"]))
   })
 
+  it("keeps to whole-word matches when there are any, so PLA is not an aluminium plate", () => {
+    // "pla" starts "plate" and "plastic"; material_search's first id is what an agent assigns.
+    expect(ids("PLA")).toEqual(["pla"])
+    expect(ids("al")[0]).toMatch(/^al-/)
+    expect(ids("al").every((id) => id.startsWith("al-"))).toBe(true)
+    expect(ids("alum")).toEqual(ids("aluminium"))
+  })
+
   it("finds a material by the trade name it is known by, though the name never shows it", () => {
     expect(ids("inconel 718")).toEqual(["nickel-718"])
     expect(materialLibrary["nickel-718"].name).not.toMatch(/inconel/i)
