@@ -163,14 +163,7 @@ Grouped; the spec number says where the detail is.
 - 42: ship Linux in the first public release? Use hosted runners (hand-triggered) once the
   repository is public?
 
-**Trust**
-
-- 33: run the three-mesh study on every run or on demand (G1); judge criteria on the band's
-  worst end (G2); save the study's result (G3); least-squares with four meshes (G4).
-
 **Materials**
 
-- 51: refuse impossible materials in old study files (S1); should any warning block Run (S2);
-  part size upper band 20 m or 100 m (S3).
 - 50: which producers' datasheets to cite for moulded plastics; temperature-dependent data here
   or in study-types?

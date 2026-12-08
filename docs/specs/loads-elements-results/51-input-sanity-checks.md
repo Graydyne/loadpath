@@ -159,8 +159,9 @@ this class can have". Ranges from a commercial tool's library are not used (CLEA
 - `PROBLEM_CODES` gains `"SuspiciousMaterial"` and `"SuspiciousPartSize"` (spec 00's rule:
   declared once).
 - `CustomMaterialSchema`: M1, M2 field checks and the M3 struct filter, each with a message that
-  includes the slip and corrected value. Study files decode through the same schema (open
-  question S1).
+  includes the slip and corrected value. These checks apply to commands only: study files decode
+  without them, and `study.check` reports an impossible saved value as an error problem that
+  blocks Run and names the fix (decision S1).
 - `GeometryImportSchema` gains `units`. `GeometryImported` gains `declaredUnit: "mm" | "cm" |
 "m" | "in" | "ft" | "other" | null`.
 - New `contracts/src/material-ranges.ts`: the family ranges (E, density, expansion, conductivity,
@@ -247,19 +248,16 @@ and problems list, `mcp/src/tools/setup.ts` (`units`), ARCHITECTURE problem tabl
 
 After 50 (the family list and rows it reads). Independent of the code lanes otherwise. **S/M**.
 
-## 13. Open questions
+## 13. Decisions
 
-- S1: A study file saved before this, with an impossible material, will no longer decode. Is
-  that acceptable (proposed: yes, the file's results would be meaningless, and the error names
-  the value and the fix), or should old files load with the value flagged as an error problem?
-- S2: Should any implausible warning block Run until acknowledged? Today no warning blocks, and
-  there is no acknowledge mechanism. Proposed: keep it that way. The report lists warnings
-  present at run time (§7).
-- S3: G1's upper band of 20 m: Loadpath targets parts, not buildings. Is a crane boom or a
-  bridge girder in scope (raise to 100 m)?
-- S4: Plastics: when spec 50's moulded plastic rows land, M4/M5 cover them automatically. Until
-  then a custom "PA12" is checked only by M1 to M3 and M6 to M10. Is that enough for the first
-  release?
+Decided by the founder on 2026-12-08:
+
+- S1: A study file saved before this with an impossible material still opens. The value is
+  flagged as an error problem that blocks Run and names the fix; the decoder does not refuse it.
+- S2: No warning blocks Run; there is no acknowledge step. The report lists warnings present at
+  run time (§7).
+- S3: The part size upper band stays at 20 m.
+- S4: Until spec 50's plastic rows land, custom plastics get the general checks only.
 
 ## References
 

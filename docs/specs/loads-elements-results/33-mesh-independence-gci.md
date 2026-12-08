@@ -299,16 +299,16 @@ benchmark cases.
 After 30 (stage timing). Uses 31 when present for the region variant. **M**: the computation is
 small; the work is the size-factor plumbing, the reused trusted mask, and the verification runs.
 
-## 13. Open questions
+## 13. Decisions
 
-- G1: Run the coarser triplet on every run ("trusted" mode, about +40 % run time), or keep it on
-  demand (proposed)? A middle way is a study setting `meshStudy: "always"` that is off by default.
-- G2: Judge the criteria on the band's worst end (conservative) instead of the fine value, when
-  a band exists? Proposed: no, warn when the target is inside the band (§5).
-- G3: Save the last mesh study in the study file so a report can be regenerated without
-  re-solving?
-- G4: With four or more meshes, Eça and Hoekstra's least-squares procedure is more robust to
-  scatter than three-mesh GCI. Add it as a follow-up `meshes: 4`?
+Decided by the founder on 2026-12-08:
+
+- G1: On demand only (`study.converge`, or `study_run` with `converge: true`); no always-on mode.
+- G2: The criteria are judged on the fine value, not the band's worst end; a target inside the
+  band is a warning (§5).
+- G3: The last mesh study is saved in the study file, so a report can be regenerated without
+  re-solving.
+- G4: Eça and Hoekstra's least-squares procedure for four or more meshes is a later follow-up.
 
 ## References
 
