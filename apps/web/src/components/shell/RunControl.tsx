@@ -27,7 +27,7 @@ import { currentJob, runProgress, type Run } from "@/state/run"
 import { dismissRunError, exec, useSession } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
 import { editorOf } from "@/state/editor"
-import { rightPanel } from "@/lib/panels"
+import { COMPACT_BAR, rightPanel } from "@/lib/panels"
 import { Icon } from "../icon"
 import { MeshFailure } from "./MeshFailure"
 
@@ -113,7 +113,10 @@ function ProblemList({ problems, onFix }: { problems: readonly Problem[]; onFix:
  * One fixed width for every state (readiness, progress, a refusal), so swapping them never
  * re-centres the bar or shifts its other verbs.
  */
-const SLOT = "relative flex w-[236px] shrink-0 items-center justify-end gap-1"
+const SLOT = cn(
+  "relative flex w-[236px] shrink-0 items-center justify-end gap-1",
+  COMPACT_BAR.runSlot,
+)
 const slot = { "data-stable-slot": "run-control" } as const
 
 /** A job in progress as the Run area shows it: the running word, percent and time left. */
@@ -292,9 +295,10 @@ export function RunControlView({
   const stale = results?.stale ?? false
   const fresh = results !== null && !stale
   const blocked = errors.length > 0
+  const warned = warnings.length > 0 && !stale
   const readiness = blocked
     ? plural(errors.length, { one: "problem", other: "problems" })
-    : warnings.length > 0 && !stale
+    : warned
       ? plural(warnings.length, { one: "warning", other: "warnings" })
       : stale
         ? "Out of date"
@@ -333,8 +337,13 @@ export function RunControlView({
             render={
               <Button
                 variant="ghost"
+                // Named by its word even where the compact bar shows only the icon.
+                aria-label={readiness}
                 className={cn(
                   "h-8 min-w-0 rounded-full px-2.5",
+                  // The compact bar keeps only the icon, for problems and warnings, and none beside
+                  // a refused run's own icon.
+                  (runError !== null || !(blocked || warned)) && COMPACT_BAR.hidden,
                   blocked
                     ? "text-fail"
                     : warnings.length > 0 || stale
@@ -344,14 +353,14 @@ export function RunControlView({
               />
             }
           >
-            {blocked || (warnings.length > 0 && !stale) ? (
+            {blocked || warned ? (
               <Icon
                 name={blocked ? "circle-alert" : "triangle-alert"}
                 size="md"
                 data-icon="inline-start"
               />
             ) : null}
-            <span className="tnum truncate">{readiness}</span>
+            <span className={cn("tnum truncate", COMPACT_BAR.hidden)}>{readiness}</span>
           </PopoverTrigger>
         </Tip>
         <PopoverContent align="center" sideOffset={10} className="w-[340px] gap-1 p-1.5">

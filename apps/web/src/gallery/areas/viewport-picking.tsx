@@ -94,7 +94,7 @@ const frame = <C extends string>(
       }}
     >
       <OpenMenu ask={ask} height={height}>
-        <Viewport sidebar={tree ? <StudyTree /> : null} />
+        <Viewport layout="beside" sidebar={tree ? <StudyTree /> : null} />
       </OpenMenu>
     </Seeded>
   ),

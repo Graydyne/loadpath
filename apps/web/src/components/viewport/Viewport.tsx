@@ -3,7 +3,8 @@ import { Canvas } from "@react-three/fiber"
 import { useMemo, useRef, type ReactNode } from "react"
 import { staticResultsOf } from "@loadpath/contracts"
 import { clipPlane, deformationOf, floorBelow, plotColormap, removedBy } from "@loadpath/viewport"
-import { type RightPanel, VIEW_CUBE_MARGIN } from "../../lib/panels"
+import { type OverlayLayout, type RightPanel, viewCubeMargin } from "../../lib/panels"
+import { OverlayColumn } from "./OverlayColumn"
 import { drawnPlot, meshQualityField, plotField } from "../../lib/plot"
 import { agentPhrase } from "../../lib/agent-phrase"
 import { pendingProposal } from "../../lib/proposal"
@@ -54,13 +55,17 @@ import { resultHidden } from "../../lib/result-shown"
 
 /**
  * The 3D view: part, edges, fixture and load glyphs, result contours, probes and the agent cursor.
- * `sidebar` (the study tree) heads the left overlay column, above the legend. The view cube stays
- * put, clear of where the right dock opens, so opening or closing a panel never moves it.
+ * `sidebar` (the study tree, and the right dock when stacked) heads the left overlay column, above
+ * the legend. The view cube stays put, clear of where the right dock opens, so opening or closing
+ * a panel never moves it.
  */
 export function Viewport({
+  layout,
   sidebar = null,
   right = null,
 }: {
+  /** How the docks share this canvas (lib/panels `overlayLayout` of its width). */
+  layout: OverlayLayout
   sidebar?: ReactNode
   /** Which dock covers the right edge; the view cube keeps clear of it whether open or not. */
   right?: RightPanel
@@ -414,7 +419,7 @@ export function Viewport({
           <TriadDriver svg={triad} up={up} />
           <FacePicker apiRef={picker} />
           <FrameDemand active={looping || agentWorking} />
-          <ViewCube colors={colors.cube} margin={VIEW_CUBE_MARGIN} />
+          <ViewCube colors={colors.cube} margin={viewCubeMargin(layout)} />
         </Canvas>
       ) : null}
       {surface && geo ? <CalloutLayer callouts={callouts} registry={calloutEls} /> : null}
@@ -446,13 +451,8 @@ export function Viewport({
 
       {surface ? (
         <>
-          {/* One column above the triad (64px + margin): the tree, the legend, then the */}
-          {/* selection line at its foot, in the column's flow so the legend never covers it. */}
-          {/* data-overlay-panels: the callout layout keeps labels off each of its panels. */}
-          <div
-            data-overlay-panels
-            className="pointer-events-none absolute top-3 bottom-[84px] left-3 z-10 flex flex-col items-start gap-2 *:pointer-events-auto"
-          >
+          {/* The tree, the legend, then the selection line at the column's foot. */}
+          <OverlayColumn layout={layout}>
             {sidebar}
             {meshField !== null && generated !== null ? (
               <Legend
@@ -473,7 +473,7 @@ export function Viewport({
               />
             ) : null}
             <SelectionLine />
-          </div>
+          </OverlayColumn>
           <Triad svg={triad} colors={colors.axes} />
           <ViewToolbar />
           {clip && showResult && result ? (

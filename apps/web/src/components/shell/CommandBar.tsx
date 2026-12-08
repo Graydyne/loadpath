@@ -1,4 +1,5 @@
-import { COMMAND_BAR_HEIGHT } from "@/lib/panels"
+import { COMMAND_BAR_HEIGHT, COMPACT_BAR } from "@/lib/panels"
+import { cn } from "@/lib/utils"
 import { ActionMenu, type MenuEntry } from "@/components/common/menus"
 import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
@@ -65,7 +66,7 @@ function MenuVerb({
         <Button variant="ghost" className={VERB} data-on={on} aria-label={label}>
           <Icon name={icon} size="md" />
           <span className={LABEL}>{label}</span>
-          <Icon name="chevron-down" size="xs" className="opacity-60" />
+          <Icon name="chevron-down" size="xs" className={cn("opacity-60", COMPACT_BAR.hidden)} />
         </Button>
       }
       items={entries(menu, ctx)}

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
-import type { RightPanel } from "../../lib/panels"
+import { RIGHT_PANEL_WIDTH, type RightPanel } from "../../lib/panels"
 import { exec, jobOf, useSession } from "../../state/session-store"
 import { editorOf } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
@@ -70,11 +70,14 @@ export function Dock({
     <aside
       aria-label={DOCK_LABEL[panel]}
       data-side="right"
-      // It shrinks to make room for the activity feed. A properties panel takes the column's full
+      // It shrinks to make room for the activity feed, and scrolls what no longer fits rather than
+      // cut it off. A properties panel takes the column's full
       // height whatever it holds, so its OK and Cancel never move when a tab, a type or an error
-      // line changes what is above them (layout audit A2-A5).
+      // line changes what is above them (layout audit A2-A5). Stacked under the tree, it is as wide
+      // as the column allows, up to the right column's width.
+      style={{ maxWidth: RIGHT_PANEL_WIDTH }}
       className={cn(
-        "dock corner-smooth panel-enter flex min-h-0 w-full shrink flex-col overflow-hidden rounded-xl",
+        "dock corner-smooth panel-enter flex min-h-0 w-full shrink flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl",
         (panel === "editor" || panel === "notes") && "grow",
       )}
     >
