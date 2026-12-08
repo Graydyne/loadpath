@@ -23,6 +23,15 @@ export const coreBudget = (cores: number, setting: string | undefined): number =
   return Number.isInteger(n) && n >= 1 ? n : Math.max(1, cores)
 }
 
+/**
+ * The size of the fastest core cluster in `sysctl -a` output (Apple silicon's
+ * `hw.perflevel0.physicalcpu`), or null on a machine without core clusters.
+ */
+export const topClusterCores = (sysctl: string): number | null => {
+  const n = Number(/^hw\.perflevel0\.physicalcpu:\s*(\d+)\s*$/m.exec(sysctl)?.[1] ?? NaN)
+  return Number.isInteger(n) && n >= 1 ? n : null
+}
+
 export interface CorePool {
   /** Cores all solves of this process share. */
   readonly total: number

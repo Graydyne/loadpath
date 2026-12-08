@@ -7,6 +7,7 @@ export {
   coreBudget,
   makeCorePool,
   solverCores,
+  topClusterCores,
 } from "./cores.ts"
 export { TIMINGS_FILE, chooseSolver, solveLinearStatic } from "./solve.ts"
 export {

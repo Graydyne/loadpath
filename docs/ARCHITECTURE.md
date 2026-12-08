@@ -695,7 +695,7 @@ of failing.
   derived `vonMises`, `principal (3/node)`, `reactions: { support index → Vec3 total }`,
   `appliedTotal: Vec3`, `nodalReactions` and `nodalLoads` (node index → Vec3, for moment
   balance), `warnings` (ccx warnings of a good run), solver log tail, wall time and stage
-  timings (also written to `job.timings.json` in the work directory; `bun run bench --timings`
+  timings (also written to `job.timings.json` in the work directory; `bun run bench:timings`
   reads them).
 - Threads: every ccx a process starts holds its threads from one pool of cores (`src/cores.ts`,
   `solverCores`): 8 per solve by default, never more than the pool, and a solve waits for its
