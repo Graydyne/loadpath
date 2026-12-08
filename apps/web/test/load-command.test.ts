@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Author, ItemId, LoadKind } from "@loadpath/contracts"
+import type { Author, ItemId, AvailableLoadKind } from "@loadpath/contracts"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import { loadCommand, type LoadDraft } from "../src/lib/load-command"
 import { loadsOf, type LoadView } from "../src/lib/study-view"
@@ -36,7 +36,7 @@ const existing: LoadView = {
   },
 }
 
-const draftFor = (kind: LoadKind): LoadDraft => {
+const draftFor = (kind: AvailableLoadKind): LoadDraft => {
   switch (kind) {
     case "remote":
       return {

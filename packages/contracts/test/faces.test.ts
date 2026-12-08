@@ -162,11 +162,14 @@ describe("selector by-tag", () => {
       const command = decoded(example)
       if (!("target" in command) || command.target === null) throw new Error("no target")
       // view.focus and selection.set also take spot names and item ids: checked below.
-      // selection.confirm's target names a set or an item, not faces.
+      // selection.confirm's target names a set or an item, not faces; shell.set and beam.set
+      // also take "all".
       if (
         command.cmd === "view.focus" ||
         command.cmd === "selection.set" ||
-        command.cmd === "selection.confirm"
+        command.cmd === "selection.confirm" ||
+        command.cmd === "shell.set" ||
+        command.cmd === "beam.set"
       )
         continue
       expect(JSON.stringify(Schema.encodeSync(TargetSelectorSchema)(command.target))).toBe(

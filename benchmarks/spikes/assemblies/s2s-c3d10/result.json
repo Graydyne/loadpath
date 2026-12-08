@@ -1,0 +1,38 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "s2s@1#0": 0.496
+    },
+    "measured": {
+      "finished": true,
+      "cfPrinted": true,
+      "normalForce": 1000,
+      "contactArea": 100.0024,
+      "meanPressure": 9.999764000000118,
+      "topDisplacement": -0.000968253600000001
+    },
+    "notes": ["s2s: 6 increments, 12 iterations, 0.50 s"]
+  },
+  "spooles": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "s2s@1#0": 0.525
+    },
+    "measured": {
+      "finished": true,
+      "cfPrinted": true,
+      "normalForce": 1000,
+      "contactArea": 100.0024,
+      "meanPressure": 9.999764000000118,
+      "topDisplacement": -0.000968253600000001
+    },
+    "notes": ["s2s: 6 increments, 12 iterations, 0.53 s"]
+  }
+}

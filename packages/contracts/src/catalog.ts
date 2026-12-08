@@ -3,21 +3,17 @@ import {
   AgentsPauseSchema,
   StudyCancelSchema,
   StudyApplySchema,
-  BearingLoadSchema,
   type Command,
   type CommandJson,
   type CommandName,
-  ForceLoadSchema,
   GeometryHealSchema,
   GeometryImportSchema,
   GeometryQuerySchema,
-  GravityLoadSchema,
   HistoryRedoSchema,
   HistoryUndoSchema,
   ItemRemoveSchema,
   ItemSuppressSchema,
   ItemUpdateSchema,
-  LOAD_KINDS,
   MaterialAssignSchema,
   MaterialCustomSchema,
   MaterialLibrarySchema,
@@ -27,8 +23,6 @@ import {
   type MutatingCommand,
   type MutatingCommandName,
   type SessionCommandName,
-  PressureLoadSchema,
-  RemoteLoadSchema,
   ReportExportSchema,
   ResultsProbeSchema,
   ResultsCompareSchema,
@@ -50,6 +44,25 @@ import {
   StudySweepSchema,
   SupportAddSchema,
   LoadAddSchema,
+  LOAD_KIND,
+  LOAD_KINDS,
+  SUPPORT_KIND,
+  SUPPORT_KINDS,
+  CONTACT_KIND,
+  CONTACT_KINDS,
+  ContactSetSchema,
+  CONNECTOR_KIND,
+  CONNECTOR_KINDS,
+  ConnectorAddSchema,
+  THERMAL_KIND,
+  THERMAL_KINDS,
+  ThermalAddSchema,
+  SHELL_KIND,
+  ShellSetSchema,
+  BEAM_KIND,
+  BeamSetSchema,
+  IDEALISE_KIND,
+  BodyIdealiseSchema,
   ViewFocusSchema,
   ViewSetSchema,
   SelectionSetSchema,
@@ -69,9 +82,15 @@ import {
   TabOpenSchema,
   TabReopenSchema,
   TabSwitchSchema,
+  CONNECTOR_KIND_LINES,
+  CONTACT_KIND_LINES,
+  LOAD_KIND_LINES,
+  SUPPORT_KIND_LINES,
+  THERMAL_KIND_LINES,
 } from "./commands"
 import { decodeOrError } from "./decode"
 import { type LoadpathError, type LoadpathErrorOf, loadpathError } from "./errors"
+import { type KindLine, type KindTable, availableKinds } from "./kinds"
 import { isRecord } from "./schema-util"
 import { closestMatches, quoteList } from "./text"
 
@@ -126,25 +145,69 @@ interface SpecSource<K extends CommandName, A extends Access> {
   readonly examples: readonly [CommandJson, ...CommandJson[]]
 }
 
-const LOAD_VARIANTS: Readonly<Record<(typeof LOAD_KINDS)[number], Variant<"load.add">>> = {
-  force: ForceLoadSchema,
-  pressure: PressureLoadSchema,
-  gravity: GravityLoadSchema,
-  bearing: BearingLoadSchema,
-  remote: RemoteLoadSchema,
+type KindCommand = "support.add" | "load.add" | "contact.set" | "connector.add" | "thermal.add"
+
+/** Each kind of each family command, whether this build applies it, and when to use it. */
+export const COMMAND_KINDS: { readonly [C in KindCommand]: readonly KindLine[] } = {
+  "support.add": SUPPORT_KIND_LINES,
+  "load.add": LOAD_KIND_LINES,
+  "contact.set": CONTACT_KIND_LINES,
+  "connector.add": CONNECTOR_KIND_LINES,
+  "thermal.add": THERMAL_KIND_LINES,
+}
+
+/** The kind lines of a command, or none when it has no kinds. */
+export const kindLinesOf = (name: CommandName): readonly KindLine[] =>
+  name in COMMAND_KINDS ? COMMAND_KINDS[name as KindCommand] : []
+
+/**
+ * Decode a family command with its own kind's schema, so an error names the right fields; an
+ * unknown kind is refused with the closest kind and an example.
+ */
+const kindPick =
+  <C extends KindCommand, K extends string>(
+    cmd: C,
+    noun: string,
+    kinds: readonly K[],
+    table: KindTable<K>,
+  ) =>
+  (input: Readonly<Record<string, unknown>>): Result.Result<Variant<C>, LoadpathError> => {
+    const kind = input["kind"]
+    if (typeof kind === "string" && (kinds as readonly string[]).includes(kind)) {
+      // Each table entry's schema is its own kind's variant of `cmd` (see commands/<family>.ts).
+      return Result.succeed(table[kind as K].schema as unknown as Variant<C>)
+    }
+    const suggestion = typeof kind === "string" ? closestMatches(kind, kinds, 1)[0] : undefined
+    const example = JSON.stringify(table[kinds[0] as K].examples[0])
+    return Result.fail(
+      loadpathError(
+        "InvalidCommand",
+        kind === undefined
+          ? `Invalid ${cmd} command: field "kind" is required.`
+          : `Invalid ${cmd} command: field "kind" is ${JSON.stringify(kind)}, which is not a ${noun} kind${suggestion === undefined ? "" : `; did you mean "${suggestion}"?`}`,
+        `Set "kind" to one of ${quoteList(kinds)}. Example of a valid ${cmd} command: ${example}`,
+        { path: ["kind"] },
+      ),
+    )
+  }
+
+/** The examples of a family's available kinds, in list order. */
+const availableExamples = <K extends string>(
+  kinds: readonly K[],
+  table: KindTable<K>,
+): readonly [CommandJson, ...CommandJson[]] => {
+  const examples = availableKinds(kinds, table).flatMap(
+    (k) => table[k].examples as readonly CommandJson[],
+  )
+  const [first, ...rest] = examples
+  // A family with no kind in this build shows its first kind's example, so decode errors have one.
+  return first === undefined ? [table[kinds[0] as K].examples[0] as CommandJson] : [first, ...rest]
 }
 
 /** The first load.add example, also shown in decode errors. */
-const LOAD_EXAMPLE: CommandJson = {
-  cmd: "load.add",
-  kind: "force",
-  target: "face.top",
-  value: "500 N",
-  direction: "-Z",
-}
+const LOAD_EXAMPLE: CommandJson = LOAD_KIND.force.examples[0]
 
-const isLoadKind = (k: unknown): k is (typeof LOAD_KINDS)[number] =>
-  typeof k === "string" && (LOAD_KINDS as readonly string[]).includes(k)
+const NOT_YET = "Not in this build yet; commands_describe lists its kinds."
 
 const SETUP_SOURCES = {
   "geometry.import": {
@@ -235,22 +298,8 @@ const SETUP_SOURCES = {
     doing: "adding a fixture",
     access: "setup",
     schema: SupportAddSchema,
-    examples: [
-      { cmd: "support.add", kind: "fixed", target: "holes.mount[*]", name: "Bolt holes" },
-      {
-        cmd: "support.add",
-        kind: "fixed",
-        target: { query: { kind: "hole", smallest: 2 } },
-        name: "Bolt holes",
-      },
-      { cmd: "support.add", kind: "pinned", target: "hole2" },
-      { cmd: "support.add", kind: "sliding", target: "face.bottom" },
-      {
-        cmd: "support.add",
-        kind: "fixed",
-        target: { patch: { on: "face.bottom", center: [30, 20, 0], radius: "5 mm" } },
-      },
-    ],
+    pick: kindPick("support.add", "support", SUPPORT_KINDS, SUPPORT_KIND),
+    examples: availableExamples(SUPPORT_KINDS, SUPPORT_KIND),
   },
   "load.add": {
     summary:
@@ -258,43 +307,8 @@ const SETUP_SOURCES = {
     doing: "adding a load",
     access: "setup",
     schema: LoadAddSchema,
-    pick: (input) => {
-      const kind = input["kind"]
-      if (isLoadKind(kind)) return Result.succeed(LOAD_VARIANTS[kind])
-      const suggestion =
-        typeof kind === "string" ? closestMatches(kind, LOAD_KINDS, 1)[0] : undefined
-      return Result.fail(
-        loadpathError(
-          "InvalidCommand",
-          kind === undefined
-            ? 'Invalid load.add command: field "kind" is required.'
-            : `Invalid load.add command: field "kind" is ${JSON.stringify(kind)}, which is not a load kind${suggestion === undefined ? "" : `; did you mean "${suggestion}"?`}`,
-          `Set "kind" to one of ${quoteList(LOAD_KINDS)}. Example of a valid load.add command: ${JSON.stringify(LOAD_EXAMPLE)}`,
-          { path: ["kind"] },
-        ),
-      )
-    },
-    examples: [
-      LOAD_EXAMPLE,
-      { cmd: "load.add", kind: "pressure", target: "face.top", value: "2 MPa" },
-      { cmd: "load.add", kind: "bearing", target: "hole2", value: "1 kN", direction: "-Z" },
-      {
-        cmd: "load.add",
-        kind: "force",
-        target: "face.top",
-        value: "5 kg",
-        direction: { normal: "face.top" },
-      },
-      { cmd: "load.add", kind: "gravity", value: "9.81 m/s^2", direction: "-Z" },
-      {
-        cmd: "load.add",
-        kind: "remote",
-        target: "face.+X",
-        value: "200 N",
-        direction: "-Z",
-        point: [80, 20, 5],
-      },
-    ],
+    pick: kindPick("load.add", "load", LOAD_KINDS, LOAD_KIND),
+    examples: availableExamples(LOAD_KINDS, LOAD_KIND),
   },
   "mesh.set": {
     summary:
@@ -362,6 +376,54 @@ const SETUP_SOURCES = {
     access: "setup",
     schema: ItemSuppressSchema,
     examples: [{ cmd: "item.suppress", id: "load-2", suppressed: true }],
+  },
+  "contact.set": {
+    summary: `Say how two bodies or faces meet: bonded, free, contact or shrinkFit. ${NOT_YET}`,
+    doing: "setting a connection",
+    access: "setup",
+    schema: ContactSetSchema,
+    pick: kindPick("contact.set", "connection", CONTACT_KINDS, CONTACT_KIND),
+    examples: availableExamples(CONTACT_KINDS, CONTACT_KIND),
+  },
+  "connector.add": {
+    summary: `Join faces with a spring, rigid link, bolt or pin. ${NOT_YET}`,
+    doing: "adding a connector",
+    access: "setup",
+    schema: ConnectorAddSchema,
+    pick: kindPick("connector.add", "connector", CONNECTOR_KINDS, CONNECTOR_KIND),
+    examples: availableExamples(CONNECTOR_KINDS, CONNECTOR_KIND),
+  },
+  "thermal.add": {
+    summary: `Say how heat enters and leaves faces: temperature, convection, heatFlux, heatPower or radiation. ${NOT_YET}`,
+    doing: "adding a heat boundary",
+    access: "setup",
+    schema: ThermalAddSchema,
+    pick: kindPick("thermal.add", "heat boundary", THERMAL_KINDS, THERMAL_KIND),
+    examples: availableExamples(THERMAL_KINDS, THERMAL_KIND),
+  },
+  "shell.set": {
+    summary:
+      `Give thin-walled faces a shell thickness. ${SHELL_KIND.available ? "" : "Not in this build yet."}`.trim(),
+    doing: "setting a shell thickness",
+    access: "setup",
+    schema: ShellSetSchema,
+    examples: SHELL_KIND.examples,
+  },
+  "beam.set": {
+    summary:
+      `Give straight members a beam or truss section. ${BEAM_KIND.available ? "" : "Not in this build yet."}`.trim(),
+    doing: "setting a beam section",
+    access: "setup",
+    schema: BeamSetSchema,
+    examples: BEAM_KIND.examples,
+  },
+  "body.idealise": {
+    summary:
+      `Model the part as a solid, shells or beams. ${IDEALISE_KIND.available ? "" : "Not in this build yet."}`.trim(),
+    doing: "idealising the part",
+    access: "setup",
+    schema: BodyIdealiseSchema,
+    examples: IDEALISE_KIND.examples,
   },
 } satisfies { readonly [K in MutatingCommandName]: SpecSource<K, SetupAccess> }
 
@@ -891,8 +953,11 @@ const SESSION_SOURCES = {
   },
 } satisfies { readonly [K in SessionCommandName]: SpecSource<K, Access> }
 
-const SOURCES = { ...SETUP_SOURCES, ...SESSION_SOURCES }
-type Sources = typeof SOURCES
+/** Every command's source, read as one table (its literal types live in the two tables above). */
+const SOURCES: Readonly<Record<CommandName, SpecSource<CommandName, Access>>> = {
+  ...SETUP_SOURCES,
+  ...SESSION_SOURCES,
+}
 
 const COMMAND_NAMES = Object.keys(SOURCES) as readonly CommandName[]
 
@@ -966,8 +1031,10 @@ export const isMutating = (command: Command): command is MutatingCommand =>
 
 /** Commands that only look at the study; each answer is announced as a command.read event. */
 export type LookCommandName = {
-  readonly [K in CommandName]: Sources[K]["access"] extends "look" ? K : never
-}[CommandName]
+  readonly [K in SessionCommandName]: (typeof SESSION_SOURCES)[K]["access"] extends "look"
+    ? K
+    : never
+}[SessionCommandName]
 
 export const LOOK_COMMANDS = COMMAND_NAMES.filter(
   (n) => SOURCES[n].access === "look",

@@ -3,6 +3,7 @@ import {
   type Author,
   type LoadpathError,
   type MutatingCommand,
+  ITEM_KINDS,
   MaterialAssignSchema,
   MeshSizeSchema,
   RETIRED_MEDIUM_PRESET,
@@ -23,7 +24,9 @@ import {
   type Study,
   type StudyGeometrySource,
   TargetSchema,
+  countersOfStored,
   insertItem,
+  storedCounters,
 } from "./model"
 
 /*
@@ -77,7 +80,7 @@ const toFile = (study: Study): StudyFile => ({
   items: study.items,
   mesh: study.mesh,
   analysis: study.analysis,
-  counters: study.counters,
+  counters: storedCounters(study.counters),
   history: study.history,
 })
 
@@ -106,16 +109,17 @@ const checkIds = (file: StudyFile, what: string): Result.Result<StudyFile, Loadp
       fileError(what, `item id "${duplicate}" appears twice.`, "Give each item a unique id."),
     )
   }
-  for (const kind of ["support", "load", "refine"] as const) {
+  const counters = countersOfStored(file.counters)
+  for (const kind of ITEM_KINDS) {
     const numbers = file.items
       .filter((i) => i.kind === kind)
       .map((i) => Number(i.id.slice(kind.length + 1)))
     const highest = Math.max(0, ...numbers)
-    if (highest > file.counters[kind]) {
+    if (highest > counters[kind]) {
       return Result.fail(
         fileError(
           what,
-          `counters.${kind} is ${file.counters[kind]} but item ${kind}-${highest} exists.`,
+          `counters.${kind} is ${counters[kind]} but item ${kind}-${highest} exists.`,
           `Set counters.${kind} to at least ${highest}.`,
         ),
       )
@@ -156,7 +160,7 @@ const fromFile = (file: StudyFile): Study => ({
   items: file.items.reduce(insertItem, []),
   mesh: file.mesh,
   analysis: file.analysis,
-  counters: file.counters,
+  counters: countersOfStored(file.counters),
   history: file.history,
 })
 

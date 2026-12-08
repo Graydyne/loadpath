@@ -1,0 +1,54 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "fail",
+      "standIn": "pass"
+    },
+    "seconds": {
+      "pretension_joint_noknots@1#0": 0.261,
+      "pretension_shear@1#0": 0.195,
+      "pretension_joint@1#0": 0.123,
+      "pretension_shear_knots@1#0": 0.118,
+      "pretension_shear_knots_eq@1#0": 0.143
+    },
+    "measured": {
+      "specPreload": 10000,
+      "specBoltAfterLoad": 11020.11,
+      "specShearThroughCut": -7279665000,
+      "knotsPreload": 10000,
+      "knotsBoltAfterLoad": 11369.14,
+      "knotsJointAfterLoad": 6369.139,
+      "knotsOnlyShearThroughCut": -4117638000,
+      "equationsShearThroughCut": 0.08330606,
+      "equationsRotationThroughCut": 0.001277639,
+      "equationsTwistThroughCut": 0.003144636
+    },
+    "notes": []
+  },
+  "spooles": {
+    "verdict": {
+      "question": "fail",
+      "standIn": "pass"
+    },
+    "seconds": {
+      "pretension_joint_noknots@1#0": 0.3,
+      "pretension_shear@1#0": 0.552,
+      "pretension_joint@1#0": 0.302,
+      "pretension_shear_knots@1#0": 0.346,
+      "pretension_shear_knots_eq@1#0": 0.252
+    },
+    "measured": {
+      "specPreload": 10000,
+      "specBoltAfterLoad": 11020.11,
+      "specShearThroughCut": -168120800000,
+      "knotsPreload": 10000,
+      "knotsBoltAfterLoad": 11369.14,
+      "knotsJointAfterLoad": 6369.139,
+      "knotsOnlyShearThroughCut": -5943342,
+      "equationsShearThroughCut": 0.08330606,
+      "equationsRotationThroughCut": 0.001277639,
+      "equationsTwistThroughCut": 0.003144636
+    },
+    "notes": []
+  }
+}

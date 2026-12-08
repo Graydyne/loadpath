@@ -1,6 +1,6 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { HINTS, PATHS, validateSkills } from "../scripts/validate-skills.ts"
 import { type Harness, connect } from "./harness.ts"
@@ -15,7 +15,7 @@ const ROOT = join(import.meta.dirname, "..", "..", "..")
 
 /** A copy of just the files the policy reads, to break one rule at a time. */
 const copy = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-plugin-"))
+  const dir = tempDir("loadpath-plugin-")
   for (const path of [PATHS.skills, PATHS.marketplace, PATHS.playbook, PATHS.annotations]) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     cpSync(join(ROOT, path), join(dir, path), { recursive: true })

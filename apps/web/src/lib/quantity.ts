@@ -61,6 +61,13 @@ const SHOWN_UNIT: Record<Dimension, string> = {
   power: "W",
   specificHeat: "J/(kg*K)",
   angularVelocity: "rpm",
+  moment: "N*m",
+  angle: "deg",
+  foundationModulus: "N/mm^3",
+  stiffness: "N/mm",
+  rotationalStiffness: "N*m/rad",
+  time: "s",
+  velocity: "m/s",
 }
 
 /** How many internal units one shown unit is: 1 g/cm³ is 1e-9 t/mm³. */

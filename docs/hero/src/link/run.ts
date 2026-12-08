@@ -1,8 +1,8 @@
 import raw from "./render/run.json"
 
 // Every word and number the hero shows about the study, from the real run of the bundled sample
-// that scripts/real/render-link.ts records (src/link/render/run.json): the item names, what the
-// agent's pointer says, and the verdict card. Parsed once here, so a re-run that changes a number
+// that scripts/real/render-link.ts records (src/link/render/run.json): the item names and the
+// verdict card. Parsed once here, so a re-run that changes a number
 // changes the hero, and a run whose shape changed fails at load.
 
 const fail = (what: string): never => {
@@ -30,6 +30,8 @@ const vm = summary.peaks.vonMises
 
 export const RUN = {
   holds: outcome === "holds",
+  sf,
+  target,
   /** The card's headline word. */
   outcome: outcome === "holds" ? "Holds" : "Fails",
   /** The card's first sentence, as the app writes it. */
@@ -38,8 +40,6 @@ export const RUN = {
   study: named("study.set"),
   fixture: named("support.add"),
   load: named("load.add"),
-  /** What the agent's pointer says while it works (apps/web lib/agent-phrase.ts). */
-  doing: raw.agent,
   /** The legend's heading and its two ends. */
   legend: {
     heading: `von Mises (${vm.unit})`,

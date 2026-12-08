@@ -20,5 +20,8 @@
     "verify": "node src/verify.ts",
     "notices": "node src/notices.ts"
   },
+  "dependencies": {
+    "@loadpath/temp": "workspace:*"
+  },
   "license": "MIT OR Apache-2.0"
 }

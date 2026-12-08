@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@loadpath/contracts": "workspace:*",
+    "@loadpath/temp": "workspace:*",
     "effect": "catalog:",
     "tsx": "catalog:"
   },

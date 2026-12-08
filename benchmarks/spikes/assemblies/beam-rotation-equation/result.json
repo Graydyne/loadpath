@@ -1,0 +1,52 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "fail",
+      "standIn": "pass"
+    },
+    "seconds": {
+      "beam_b31_circ@1#0": 0.017,
+      "beam_b31_pipe@1#0": 0.026,
+      "beam_b32_circ@1#0": 0.176,
+      "beam_b32_circ_knot@1#0": 0.173
+    },
+    "measured": {
+      "b31CircAccepted": false,
+      "b32Twist": 34524630000,
+      "b31PipeAccepted": false,
+      "b32TipDisplacement": 0.9400635,
+      "knotTipDisplacement": 0.08429401,
+      "knotTipRotation": 0.001294952,
+      "knotTwist": 0.003147784
+    },
+    "notes": [
+      "beam_b31_circ: *ERROR in gen3dfrom1d: element 60001 is a linear beam element with circular cross section Please use quadratic elements for beams with circular cross section.",
+      "beam_b31_pipe: *ERROR reading *BEAM SECTION: *BEAM SECTION of type PIPE can only be used for B32R elements."
+    ]
+  },
+  "spooles": {
+    "verdict": {
+      "question": "fail",
+      "standIn": "pass"
+    },
+    "seconds": {
+      "beam_b31_circ@1#0": 0.012,
+      "beam_b31_pipe@1#0": 0.013,
+      "beam_b32_circ@1#0": 0.145,
+      "beam_b32_circ_knot@1#0": 0.143
+    },
+    "measured": {
+      "b31CircAccepted": false,
+      "b32Twist": -35589610000,
+      "b31PipeAccepted": false,
+      "b32TipDisplacement": -1.073179,
+      "knotTipDisplacement": 0.08429401,
+      "knotTipRotation": 0.001294952,
+      "knotTwist": 0.003147784
+    },
+    "notes": [
+      "beam_b31_circ: *ERROR in gen3dfrom1d: element 60001 is a linear beam element with circular cross section Please use quadratic elements for beams with circular cross section.",
+      "beam_b31_pipe: *ERROR reading *BEAM SECTION: *BEAM SECTION of type PIPE can only be used for B32R elements."
+    ]
+  }
+}

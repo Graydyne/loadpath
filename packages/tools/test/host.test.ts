@@ -1,8 +1,10 @@
 import { execFileSync, spawn } from "node:child_process"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 const FIXTURE = join(import.meta.dirname, "fixtures", "host-main.ts")
+const SCOPE_FIXTURE = join(import.meta.dirname, "fixtures", "host-scope.ts")
 
 /** Live processes whose command line carries `marker`. */
 const alive = (marker: string): string[] =>
@@ -32,6 +34,25 @@ describe("runHost", () => {
     const marker = `29.${process.pid}4`
     expect(await stopHost("cooperative", marker, "SIGHUP")).toBe(0)
     expect(alive(marker)).toEqual([])
+  }, 30_000)
+
+  it("closes its scope when main finishes: a temp folder held there is gone", () => {
+    const out = execFileSync(process.execPath, [SCOPE_FIXTURE, "finish"], { encoding: "utf8" })
+    const dir = out.trim()
+    expect(dir).toContain("loadpath-host-test-")
+    expect(existsSync(dir)).toBe(false)
+  }, 30_000)
+
+  it("closes its scope when it is stopped: a temp folder held there is gone", async () => {
+    const host = spawn(process.execPath, [SCOPE_FIXTURE, "wait"], { stdio: "pipe" })
+    const exited = new Promise<number | null>((done) => host.on("exit", (code) => done(code)))
+    const dir = await new Promise<string>((done) =>
+      host.stdout.once("data", (chunk: Buffer) => done(chunk.toString().trim())),
+    )
+    expect(existsSync(dir)).toBe(true)
+    host.kill("SIGTERM")
+    expect(await exited).toBe(0)
+    expect(existsSync(dir)).toBe(false)
   }, 30_000)
 
   it("kills a tool its host never stopped once the grace runs out, exiting 128 + signal", async () => {

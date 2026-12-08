@@ -11,6 +11,9 @@
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run"
   },
+  "devDependencies": {
+    "@loadpath/temp": "workspace:*"
+  },
   "dependencies": {
     "@effect/platform-node": "catalog:",
     "@loadpath/packaging": "workspace:*",

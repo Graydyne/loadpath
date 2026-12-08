@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import {
   importGeometry,
   mesh as meshStep,
@@ -23,7 +23,7 @@ const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 const created: string[] = []
 /** A fresh work directory, removed when the test file finishes. */
 export const workDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-ccx-"))
+  const dir = tempDir("loadpath-ccx-")
   created.push(dir)
   return dir
 }

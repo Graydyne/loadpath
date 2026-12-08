@@ -1,0 +1,62 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "fail",
+      "standIn": "pass"
+    },
+    "seconds": {
+      "fit@1#0": 1.05,
+      "fit_fine@1#0": 2.634,
+      "fit_shifted@1#0": 0.644,
+      "fit_shifted_fine@1#0": 3.217,
+      "flat_clearance@1#0": 1.298
+    },
+    "measured": {
+      "clearanceBore": 0.009870745228423903,
+      "clearanceFineBore": 0.011410628791149367,
+      "clearanceFinePressure": 332.6653445026817,
+      "clearanceFineArea": 11.36642,
+      "shiftedBore": 0.011699244132049865,
+      "shiftedFineBore": 0.011780300028440304,
+      "shiftedFinePressure": 125.70450690866502,
+      "shiftedFineArea": 31.44613,
+      "flatClearancePressure": 103.26099999999879
+    },
+    "notes": [
+      "fit_fine *CLEARANCE pressures: 1.8 to 781.7 MPa",
+      "fit_shifted_fine pressures: 122.4 to 131.5 MPa",
+      "fit_fine: 6 increments, 34 iterations, 2.63 s",
+      "fit_shifted_fine: 6 increments, 12 iterations, 3.22 s"
+    ]
+  },
+  "spooles": {
+    "verdict": {
+      "question": "fail",
+      "standIn": "pass"
+    },
+    "seconds": {
+      "fit@1#0": 2.648,
+      "fit_fine@1#0": 2.841,
+      "fit_shifted@1#0": 0.477,
+      "fit_shifted_fine@1#0": 1.569,
+      "flat_clearance@1#0": 0.62
+    },
+    "measured": {
+      "clearanceBore": 0.009870745228423903,
+      "clearanceFineBore": 0.011410628791149367,
+      "clearanceFinePressure": 332.66534440153225,
+      "clearanceFineArea": 11.36642,
+      "shiftedBore": 0.011699244132049865,
+      "shiftedFineBore": 0.011780300028440304,
+      "shiftedFinePressure": 125.70450688914903,
+      "shiftedFineArea": 31.44613,
+      "flatClearancePressure": 103.26099999999879
+    },
+    "notes": [
+      "fit_fine *CLEARANCE pressures: 1.8 to 781.7 MPa",
+      "fit_shifted_fine pressures: 122.4 to 131.5 MPa",
+      "fit_fine: 6 increments, 34 iterations, 2.84 s",
+      "fit_shifted_fine: 6 increments, 12 iterations, 1.57 s"
+    ]
+  }
+}

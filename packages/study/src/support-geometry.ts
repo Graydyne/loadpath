@@ -6,7 +6,6 @@ import {
   type FaceId,
   type FaceInfo,
   type LoadpathErrorOf,
-  type SupportKind,
   type UnitVec3,
   type Vec3,
   add,
@@ -61,11 +60,6 @@ export interface PlaneGroup {
   readonly faces: NonEmpty<PlaneFace>
 }
 
-export type SupportGeometry =
-  | { readonly kind: "fixed"; readonly faces: readonly FaceInfo[] }
-  | { readonly kind: "pinned"; readonly members: NonEmpty<AxisMember> }
-  | { readonly kind: "sliding"; readonly planes: NonEmpty<PlaneGroup> }
-
 export interface BearingGeometry {
   readonly members: NonEmpty<AxisMember>
 }
@@ -81,22 +75,18 @@ export type ShapeError = LoadpathErrorOf<
   | "DirectionNoAxis"
 >
 
-const asPlane = (face: FaceInfo): PlaneFace | null => {
+export const asPlane = (face: FaceInfo): PlaneFace | null => {
   const normal = face.kind === "plane" ? normalise(face.normal) : null
   return normal === null ? null : { face, normal }
 }
 
-const asCylinder = (face: FaceInfo): CylinderFace | null => {
+export const asCylinder = (face: FaceInfo): CylinderFace | null => {
   if (face.kind !== "cylinder") return null
   const direction = normalise(face.axis.direction)
   return direction === null || !(face.radius > 0)
     ? null
     : { face, axis: { origin: face.axis.origin, direction }, radius: face.radius }
 }
-
-/** The fit rule for one face, for a UI that checks a pick before it becomes a target. */
-export const faceFits = (kind: SupportKind | "bearing", face: FaceInfo): boolean =>
-  kind === "fixed" ? true : kind === "sliding" ? asPlane(face) !== null : asCylinder(face) !== null
 
 /** Faces in words, never ids: "the bore of the left hole in the base and the top of the base". */
 const placeWords = (ids: readonly FaceId[], geometry: LoadedGeometry): string => {
@@ -143,7 +133,7 @@ const facesAs = <S>(
 const holeExample = (geometry: LoadedGeometry): string =>
   geometry.features.find((f) => f.kind === "hole")?.name ?? "hole1"
 
-const axisMembers = (
+export const axisMembers = (
   target: Target,
   geometry: LoadedGeometry,
   what: string,
@@ -165,7 +155,7 @@ const axisMembers = (
   })
 
 /** Flat faces grouped by normal (parallel within 0.8°, either sign). */
-const planeGroups = (
+export const planeGroups = (
   target: Target,
   geometry: LoadedGeometry,
 ): Result.Result<NonEmpty<PlaneGroup>, ShapeError> =>
@@ -192,30 +182,6 @@ const planeGroups = (
 interface PlaneGroupDraft {
   readonly normal: UnitVec3
   readonly faces: [PlaneFace, ...PlaneFace[]]
-}
-
-/** What a support of `kind` holds on `target`, or why the target's faces don't fit it. */
-export const supportGeometry = (
-  kind: SupportKind,
-  target: Target,
-  geometry: LoadedGeometry,
-): Result.Result<SupportGeometry, ShapeError> => {
-  switch (kind) {
-    case "fixed":
-      return Result.succeed({
-        kind,
-        faces: target.members.flatMap((m) =>
-          m.faces.flatMap((ref) => geometry.faces.get(ref.id) ?? []),
-        ),
-      })
-    case "pinned":
-      return Result.map(
-        axisMembers(target, geometry, "pinned support", 'a "fixed" or "sliding" support'),
-        (members) => ({ kind, members }),
-      )
-    case "sliding":
-      return Result.map(planeGroups(target, geometry), (planes) => ({ kind, planes }))
-  }
 }
 
 const directionWords = (d: Direction): string => d.label ?? formatVector(d.vector)

@@ -1,7 +1,7 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs"
 import { connect } from "node:net"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { currentOs } from "@loadpath/tools"
 import { afterEach, describe, expect, it } from "vitest"
 import { askAgentToken, serveAgentToken } from "../src/index.ts"
@@ -12,7 +12,7 @@ import { askAgentToken, serveAgentToken } from "../src/index.ts"
  */
 
 // Short folders: a Unix socket path must fit in 103 bytes on macOS.
-const dir = () => mkdtempSync(join(tmpdir(), "lp-ep-"))
+const dir = () => tempDir("loadpath-ep-")
 const os = currentOs()
 const entry = (port: number) => ({ port, token: `token-${port}`, pid: process.pid })
 

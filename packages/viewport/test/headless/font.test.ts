@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { tempDir } from "@loadpath/temp/testing"
 import { formatNumber } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { legendFormat, legendRange, legendTicks } from "../../src/colormap"
@@ -140,7 +140,7 @@ describe("src/headless/generated", () => {
       return ctx.skip(
         "No Python with Pillow and fontTools: run scripts/setup-tools.sh or set LOADPATH_PYTHON.",
       )
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-font-"))
+    const dir = tempDir("loadpath-font-")
     try {
       execFileSync(python, [join(pkg, "scripts/gen-font.py"), "--out-dir", dir], { stdio: "pipe" })
       const files = readdirSync(dir).toSorted()

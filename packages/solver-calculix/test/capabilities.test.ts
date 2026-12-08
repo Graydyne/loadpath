@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, symlinkSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { symlinkSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Effect, Fiber } from "effect"
 import { describe, expect, it } from "vitest"
 import { ccxSolvers } from "../src/index.ts"
@@ -20,7 +20,7 @@ const ccx = resolveTools().ccx
 
 /** A path no earlier probe has cached, for the same binary. */
 const freshPath = (): string => {
-  const link = join(mkdtempSync(join(tmpdir(), "loadpath-ccx-link-")), "ccx")
+  const link = join(tempDir("loadpath-ccx-link-"), "ccx")
   symlinkSync(ccx ?? "", link)
   return link
 }

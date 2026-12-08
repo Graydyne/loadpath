@@ -29,6 +29,12 @@ const LABEL: { readonly [K in SuggestedFix["cmd"]]: (fix: Fix<K>) => string } = 
   "item.update": () => "Edit the item",
   "item.remove": () => "Remove the item",
   "item.suppress": () => "Suppress the item",
+  "contact.set": () => "Set how the parts touch",
+  "connector.add": () => "Add a connector",
+  "thermal.add": () => "Add a thermal condition",
+  "shell.set": () => "Model it as a shell",
+  "beam.set": () => "Model it as a beam",
+  "body.idealise": () => "Idealise the body",
 }
 
 /** "Use a finer mesh", "Refine here", "Set a target". */

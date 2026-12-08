@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
@@ -14,7 +14,7 @@ import { medianEdgeOn } from "./measure.ts"
 const fixture = (name: string) => join(import.meta.dirname, "fixtures", `${name}.step`)
 const created: string[] = []
 const workDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-real-cad-"))
+  const dir = tempDir("loadpath-real-cad-")
   created.push(dir)
   return dir
 }

@@ -55,11 +55,6 @@
       "targetSafetyFactor": 2
     }
   ],
-  "agent": {
-    "fixture": "adding a fixture on the 8 bolt holes around the large bore",
-    "load": "adding a load on the 6 bolt holes around the small bore",
-    "run": "running the study"
-  },
   "summary": {
     "analysis": "static",
     "status": "ok",
@@ -82,7 +77,7 @@
           "id": "equilibrium",
           "status": "pass",
           "message": "Reactions balance the applied loads within < 0.01% (limit 0.1%).",
-          "value": 5.418673496608703e-7
+          "value": 5.418544282011082e-7
         },
         {
           "id": "mesh",
@@ -176,7 +171,7 @@
         "region": "the upper chamfer along the front R20 mm fillet where the beam meets the small boss"
       },
       "error": {
-        "value": 0.45124554169710335,
+        "value": 0.4512455416968748,
         "at": [
           137.5765700891479,
           8.734836763375275,
@@ -190,9 +185,9 @@
         "itemId": "support-1",
         "name": "Root joint bolts",
         "force": [
-          2.345896e-9,
+          1.806571e-9,
           100,
-          1.525378e-9
+          3.437161e-10
         ],
         "magnitude": 100
       }

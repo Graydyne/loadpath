@@ -1,0 +1,81 @@
+{
+  "question": "Does *CLEARANCE, VALUE=-0.02 on a coaxial face-to-face pair give the interference fit's Lame pressure?",
+  "verdict": {
+    "question": "fail",
+    "standIn": "pass"
+  },
+  "checks": [
+    {
+      "id": "clearanceBore",
+      "role": "question",
+      "label": "hub bore radial displacement with *CLEARANCE, 6 and 8 elements per quarter, mm",
+      "expected": 0.0118,
+      "relTol": 0.03,
+      "source": "Lame, plane stress, same steel: p = E delta / (b [(c2+b2)/(c2-b2) + (b2+a2)/(b2-a2)]) = 126 MPa, u = b p / E [(c2+b2)/(c2-b2) + nu]; a = 5, b = 10, c = 20, delta = 0.02 mm"
+    },
+    {
+      "id": "clearanceFineBore",
+      "role": "question",
+      "label": "the same, 18 and 24 elements per quarter, mm",
+      "expected": 0.0118,
+      "relTol": 0.03,
+      "source": "Lame, as above"
+    },
+    {
+      "id": "clearanceFinePressure",
+      "role": "question",
+      "label": "mean contact pressure with *CLEARANCE, fine mesh, MPa",
+      "expected": 126.0,
+      "relTol": 0.03,
+      "source": "Lame, as above"
+    },
+    {
+      "id": "clearanceFineArea",
+      "role": "finding",
+      "label": "contact area ccx reports with *CLEARANCE, fine mesh, mm2",
+      "expected": 31.41592653589793,
+      "relTol": 0.01,
+      "source": "quarter of the bore: (pi/2) b t, t = 2 mm"
+    },
+    {
+      "id": "shiftedBore",
+      "role": "stand-in",
+      "label": "hub bore radial displacement, interference written into the shaft face nodes, coarse mesh, mm",
+      "expected": 0.0118,
+      "relTol": 0.02,
+      "source": "Lame, as above"
+    },
+    {
+      "id": "shiftedFineBore",
+      "role": "stand-in",
+      "label": "the same, fine mesh, mm",
+      "expected": 0.0118,
+      "relTol": 0.01,
+      "source": "Lame, as above"
+    },
+    {
+      "id": "shiftedFinePressure",
+      "role": "stand-in",
+      "label": "mean contact pressure, interference in the nodes, fine mesh, MPa",
+      "expected": 126.0,
+      "relTol": 0.01,
+      "source": "Lame, as above"
+    },
+    {
+      "id": "shiftedFineArea",
+      "role": "stand-in",
+      "label": "contact area, interference in the nodes, fine mesh, mm2",
+      "expected": 31.41592653589793,
+      "relTol": 0.01,
+      "source": "(pi/2) b t"
+    },
+    {
+      "id": "flatClearancePressure",
+      "role": "finding",
+      "label": "*CLEARANCE = -0.01 between two flat C3D10 faces, both outer faces held, MPa",
+      "expected": 103.27868852459017,
+      "relTol": 0.005,
+      "source": "uniaxial: delta / (H / E + 1 / K)"
+    }
+  ]
+}

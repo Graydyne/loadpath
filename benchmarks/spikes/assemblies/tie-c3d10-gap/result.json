@@ -1,0 +1,48 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "tie_gap@1#0": 0.072,
+      "tie_gap_adjust@1#0": 0.063,
+      "tie_gap_miss@1#0": 0.069
+    },
+    "measured": {
+      "finished": true,
+      "tipDisplacement": 0.0019072395306122451,
+      "reaction": -1000,
+      "gapKept": 20.1,
+      "adjustCloses": 20,
+      "missedNodes": 7,
+      "missesAreBeyondMaster": true,
+      "missesInNam": true,
+      "namWithoutMisses": 13
+    },
+    "notes": ["tie_gap: 14 warnings (\"DOF … is not active\": slave nodes on the symmetry planes)"]
+  },
+  "spooles": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "tie_gap@1#0": 0.084,
+      "tie_gap_adjust@1#0": 0.055,
+      "tie_gap_miss@1#0": 0.06
+    },
+    "measured": {
+      "finished": true,
+      "tipDisplacement": 0.0019072395306122451,
+      "reaction": -1000,
+      "gapKept": 20.1,
+      "adjustCloses": 20,
+      "missedNodes": 7,
+      "missesAreBeyondMaster": true,
+      "missesInNam": true,
+      "namWithoutMisses": 13
+    },
+    "notes": ["tie_gap: 14 warnings (\"DOF … is not active\": slave nodes on the symmetry planes)"]
+  }
+}

@@ -1,6 +1,4 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { beforeAll, describe, expect, it } from "vitest"
 import { loadCases } from "../src/cases.ts"
@@ -25,7 +23,7 @@ beforeAll(async () => {
       concurrency: 3,
       crossChecks: true,
       calculixTests: null,
-      runsDir: mkdtempSync(join(tmpdir(), "loadpath-bench-test-")),
+      runsDir: tempDir("loadpath-bench-test-"),
     },
   )
 })

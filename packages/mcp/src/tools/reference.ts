@@ -4,6 +4,7 @@ import {
   type CommandName,
   commandCatalog,
   isMutatingCommandName,
+  kindLinesOf,
   unknownCommandError,
 } from "@loadpath/contracts"
 import { compactSchema, hoistRepeats, objectSchema } from "../schemas.ts"
@@ -29,6 +30,16 @@ const describeAll = (appCommands: readonly CommandName[]): string => {
   ].join("\n")
 }
 
+/** "Kinds:" then one line per kind: when to use it, and whether this build applies it. */
+const kindsText = (name: CommandName): string[] => {
+  const lines = kindLinesOf(name)
+  if (lines.length === 0) return []
+  return [
+    "Kinds:",
+    ...lines.map((k) => `  ${k.kind}: ${k.when}${k.available ? "" : " (not in this build yet)"}`),
+  ]
+}
+
 const commandsDescribe: ToolDef = {
   name: "commands_describe",
   sends: [],
@@ -52,6 +63,7 @@ const commandsDescribe: ToolDef = {
     return text(
       [
         `${spec.name}${isMutatingCommandName(spec.name) ? " (setup command: send it in study_apply)" : ""}: ${spec.summary}`,
+        ...kindsText(spec.name),
         `Examples:\n${spec.examples.map((e) => `  ${JSON.stringify(e)}`).join("\n")}`,
         `JSON Schema: ${JSON.stringify(compactSchema(hoistRepeats(spec.jsonSchema as Parameters<typeof hoistRepeats>[0])))}`,
       ].join("\n"),

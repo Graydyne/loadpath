@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { tempDirScoped } from "@loadpath/temp"
 import { runProcess } from "@loadpath/tools"
 import { Effect } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
@@ -57,24 +57,22 @@ const apexUz = (dat: string): number => {
 
 /** Whether `ccx` solves the probe deck with `solver`: exit 0, no *ERROR, a finite result. */
 const solves = (ccx: string, solver: LinearSolver) =>
-  Effect.acquireUseRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "loadpath-ccx-probe-"))),
-    (dir) =>
-      Effect.gen(function* () {
-        yield* Effect.promise(() => writeFile(join(dir, "probe.inp"), probeDeck(solver)))
-        const out = yield* runProcess(
-          { command: ccx, args: ["-i", "probe"], cwd: dir, env: { OMP_NUM_THREADS: "1" } },
-          { after: "30 seconds", onTimeout: () => "timeout" as const },
-        )
-        const log = out.stdout + out.stderr
-        if (out.exitCode !== 0 || log.includes("*ERROR")) return false
-        const dat = yield* Effect.promise(() =>
-          readFile(join(dir, "probe.dat"), "utf8").catch(() => ""),
-        )
-        const uz = apexUz(dat)
-        return Number.isFinite(uz) && uz < 0
-      }).pipe(Effect.orElseSucceed(() => false)),
-    (dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
+  Effect.scoped(
+    Effect.gen(function* () {
+      const dir = yield* tempDirScoped("loadpath-ccx-probe-")
+      yield* Effect.promise(() => writeFile(join(dir, "probe.inp"), probeDeck(solver)))
+      const out = yield* runProcess(
+        { command: ccx, args: ["-i", "probe"], cwd: dir, env: { OMP_NUM_THREADS: "1" } },
+        { after: "30 seconds", onTimeout: () => "timeout" as const },
+      )
+      const log = out.stdout + out.stderr
+      if (out.exitCode !== 0 || log.includes("*ERROR")) return false
+      const dat = yield* Effect.promise(() =>
+        readFile(join(dir, "probe.dat"), "utf8").catch(() => ""),
+      )
+      const uz = apexUz(dat)
+      return Number.isFinite(uz) && uz < 0
+    }).pipe(Effect.orElseSucceed(() => false)),
   )
 
 type Probe = Effect.Effect<

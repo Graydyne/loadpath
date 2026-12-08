@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, statSync } from "node:fs"
+import { existsSync, statSync } from "node:fs"
 import { readFile, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { osFor } from "@loadpath/tools"
 import { describe, expect, it } from "vitest"
 import {
@@ -12,7 +12,7 @@ import {
   writeAgentToken,
 } from "../src/index.ts"
 
-const dir = () => mkdtempSync(join(tmpdir(), "loadpath-token-"))
+const dir = () => tempDir("loadpath-token-")
 
 describe("the agent token file", () => {
   it("is readable and writable by the user only", async () => {

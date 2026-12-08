@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { cliTokenDir, desktopTokenDir } from "../apps/server/src/agent-token.ts"
 import { auditUserFolders, readUserFolders, realUserFolders } from "./user-folders.ts"
@@ -25,7 +26,7 @@ describe("the folders tests use", () => {
 })
 
 const alive = (pid: number) => pid === 100
-const folder = () => mkdtempSync(join(tmpdir(), "lp-audit-"))
+const folder = () => tempDir("loadpath-audit-")
 const token = (dir: string, port: number, pid: number, value = "t") =>
   writeFileSync(join(dir, `agent-token-${port}`), JSON.stringify({ port, token: value, pid }))
 

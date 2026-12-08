@@ -1,4 +1,12 @@
-import { AXIS_LABELS, type AxisLabel, type LoadKind, type Vec3 } from "@loadpath/contracts"
+import {
+  AXIS_LABELS,
+  type AvailableLoadKind,
+  type AxisLabel,
+  LOAD_KIND,
+  type LoadKind,
+  type Vec3,
+  isAvailable,
+} from "@loadpath/contracts"
 import { useState } from "react"
 import { loadCommand, type DirectionJson, type LoadDraft } from "../../lib/load-command"
 import { LOAD_KIND_UI, LOAD_UI } from "../../lib/item-kinds"
@@ -49,8 +57,10 @@ export function LoadPanel({
 }) {
   const item = loadsOf(snap).find((l) => l.id === opened.edit)
   const c = item?.command
-  const initialKind = c?.kind ?? opened.new ?? "force"
-  const [kind, setKind] = useState<LoadKind>(initialKind)
+  // A kind this build cannot apply (a study a newer build wrote) opens as a force.
+  const stored = c?.kind ?? opened.new ?? "force"
+  const initialKind: AvailableLoadKind = isAvailable(stored, LOAD_KIND) ? stored : "force"
+  const [kind, setKind] = useState<AvailableLoadKind>(initialKind)
   // A pressure written negative is suction: show its size, with Pull out chosen.
   const initialValue = c?.value ?? LOAD_UI[initialKind].defaultValue
   const suction = c?.kind === "pressure" && initialValue.trim().startsWith("-")

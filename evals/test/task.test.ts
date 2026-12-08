@@ -1,6 +1,6 @@
-import { mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type Check, type Task, TASK_AREAS, decodeTask, loadTasks } from "../src/task.ts"
@@ -165,7 +165,7 @@ describe("eval tasks", () => {
   })
 
   it("rejects a malformed task naming the file and the problem", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-evals-"))
+    const dir = tempDir("loadpath-evals-")
     writeFileSync(
       join(dir, "bad.json"),
       JSON.stringify({ ...base, checks: [{ kind: "material" }] }),
@@ -175,7 +175,7 @@ describe("eval tasks", () => {
   })
 
   it("requires the id to match the file name", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-evals-"))
+    const dir = tempDir("loadpath-evals-")
     writeFileSync(join(dir, "one.json"), JSON.stringify({ ...base, id: "two" }))
     const loaded = await loadTasks(dir)
     expect(Result.isFailure(loaded) && loaded.failure).toContain(

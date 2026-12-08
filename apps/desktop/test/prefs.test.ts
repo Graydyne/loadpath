@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { DEFAULT_PREFS, decodePrefs, readPrefs, writePrefs } from "../src/prefs.ts"
 
-const tempFile = async () => join(await mkdtemp(join(tmpdir(), "loadpath-prefs-")), "prefs.json")
+const tempFile = async () => join(tempDir("loadpath-prefs-"), "prefs.json")
 
 describe("preferences", () => {
   it("defaults to the dark theme", () => {

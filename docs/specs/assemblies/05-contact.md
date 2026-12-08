@@ -3,6 +3,13 @@
 PARITY row: **CN-4** (and the contact engine CN-5, CN-6 and CN-8 reuse). PRD: **H9**. Wave 2,
 W2-contact.
 
+**Status: spikes ran (`benchmarks/spikes/assemblies/`); one formulation confirmed, mortar not
+adopted, determinism revised.** `s2s-c3d10` passed exactly (normal force 1000 N, pressure 10.0
+MPa at every point, displacement to the penalty formula). `mortar-c3d10`: ccx accepts C3D10 on
+both sides but mortar does worse on every count this spec relies on (section 2). `hard-is-linear`
+passed, with a second warning. `contact-determinism` passed for converging runs, but the random
+removal after a divergence cannot be reproduced, so the deck always turns it off (section 6).
+
 ## 1. Goal and user story
 
 - **Maya** checks a clamp: a jaw presses a block against an anvil. She confirms the proposed
@@ -30,13 +37,22 @@ or mortar per pair is not possible: "it is not allowed to mix NODE TO SURFACE, S
 SURFACE, MORTAR and MASSLESS contact within one and the same input deck" (manual §7.22), and
 "node-to-face contact is not recommended for quadratic elements" (§6.7.6) such as Loadpath's
 C3D10. So the choice is per study, and today it is always face-to-face penalty
-(`TYPE=SURFACE TO SURFACE`). Mortar (`TYPE=MORTAR`, §6.7.8: fewer iterations, costlier ones) is
-adopted only if spike `mortar-c3d10` shows 2.24 accepts C3D10 on both sides and it passes this
-spec's benchmarks at least as well; then it becomes the study-wide choice for frictionless
-studies, recorded in the toolchain stamp. Augmented Lagrangian contact (Simo and Laursen,
+(`TYPE=SURFACE TO SURFACE`). Mortar (`TYPE=MORTAR`, §6.7.8: fewer iterations, costlier ones) was
+to be adopted only if spike `mortar-c3d10` showed 2.24 accepts C3D10 on both sides and it passes this
+spec's benchmarks at least as well, and would then have become the study-wide choice for
+frictionless studies; it did not (below). Augmented Lagrangian contact (Simo and Laursen,
 _Computers and Structures_ 42 (1992) 97–116, doi:10.1016/0045-7949(92)90540-G), which would
 remove the penalty error, is not in CalculiX 2.24; the overlap check and the stiffening
 re-solve stand in for it.
+
+**Mortar is not adopted** (spike `mortar-c3d10`, both builds). ccx 2.24 runs it on C3D10 on both
+sides and carries the load, but on two blocks pressed at 10 MPa it does worse than face-to-face
+penalty on every count this spec relies on: interior nodal pressures from 7.81 to 10.11 MPa (face
+to face: 10.0 at every point), no pressure at the 8 slave nodes on the face edges, a 0.62 N
+sideways reaction in a frictionless press, 8 increments and 69 iterations against 6 and 12, and
+`*CONTACT PRINT` CF refused ("can only be requested for contact of type SURFACE TO SURFACE"), so
+the per-pair forces and the force-balance check below would have no source. Face-to-face penalty
+is the one formulation.
 
 ## 3. Contracts
 
@@ -100,7 +116,7 @@ export interface ContactPair {
   readonly master: readonly ElementFace[]
   readonly slope: number // K, MPa/mm
   readonly friction: { readonly mu: number; readonly stickSlope: number } | null
-  readonly clearance: number | null // spec 06
+  // no clearance: spec 06 writes a fit's interference into the node coordinates, never *CLEARANCE
 }
 export interface ContactControls {
   readonly initialIncrement: number // 0.1
@@ -116,10 +132,15 @@ export interface ContactControls {
   times smaller than the spring constant").
 - `PRESSURE-OVERCLOSURE=LINEAR`, never HARD (CalculiX reduces HARD to LINEAR with a warning,
   `surfacebehaviors.f`; Loadpath's log reader would rightly treat that warning as a changed
-  model).
+  model). Spike `hard-is-linear` confirmed the warning, "*WARNING reading *SURFACE BEHAVIOR:
+  hard behavior is by default reduced to linear behavior", and a second one the reader must also
+  treat as a changed model: "*WARNING reading *SURFACE BEHAVIOR: K must be strictly positive"
+  (HARD has no slope; ccx falls back to its default).
 - One `*SURFACE INTERACTION` per pair, so each pair's K and μ are its own.
 - `*STATIC` with the increment controls; `*CONTACT PRINT, SLAVE=…, MASTER=…` with `CF` per pair
-  (§7.23: CF, CFN, CFS, the contact area and the centre of the force, for face-to-face pairs);
+  (§7.23: CF, CFN, CFS, the contact area and the centre of the force, for face-to-face pairs;
+  spike `s2s-c3d10`: the block is titled "statistics for slave set C1S, master set C1M" and its
+  last line is the area, the normal force, negative in compression, and the shear force);
   `*CONTACT FILE` with `CSTR, CDIS` for the pressure and overlap fields.
 - Geometry stays linear (no `NLGEOM`, PRD non-goal; also the manual's first convergence rule).
 - **Two steps** when the study has friction or a shrink fit or a preload: step 1 brings the
@@ -147,6 +168,8 @@ C1S, C1M
 *STEP
 *STATIC
 0.1, 1., 1.e-5, 0.25
+*CONTROLS, PARAMETERS=CONTACT
+, 0.
 *CLOAD
 …
 *NODE PRINT, NSET=NR1, TOTALS=ONLY
@@ -171,10 +194,24 @@ which contact was established anew, §6.7.6). Progress reaches clients as
 of the load".
 
 **Determinism.** After divergence, face-to-face penalty contact removes "a percentage of the
-contacts … in an aleatoric way" (§6.10.2). Spike `contact-determinism` checks whether two runs
-give the same bytes. If they do not, the adapter sets `*CONTROLS, PARAMETERS=CONTACT` so that no
-random removal happens (its percentage to 0), and the benchmarks hold the answers to their
-tolerance either way. Loadpath's promise that the same setup gives the same number must hold.
+contacts … in an aleatoric way" (§6.10.2): `gencontelem_f2f.f` calls `random_number` and drops a
+contact element when the draw exceeds 1 − alea (default 0.1). ccx never calls `random_seed`, and
+gfortran 7 and later then seed from the operating system, so after a divergence two runs of the
+same deck can differ (checked with the same compiler family: an unseeded `random_number` printed
+different values on two runs). Spike `contact-determinism` found two runs byte-identical, apart
+from the `.frd`'s date and time lines, but none of its runs diverged, so it could not reach that
+branch. **The deck therefore always writes**
+
+```text
+*CONTROLS, PARAMETERS=CONTACT
+, 0.
+```
+
+(delcon left at its default, alea = 0: no random removal; ccx echoes "alea = 0.0" in the log, and
+the spike's runs with it are identical too). The spike also found that 1 and 4 threads differ in
+round-off digits (about 1e-11 on values near 1, both builds), so "the same setup gives the same
+number" holds to round-off across machines with different core counts, not byte for byte; the
+benchmarks hold the answers to their tolerance either way.
 
 ## 7. Results and verdict
 
@@ -236,7 +273,9 @@ tier 2 row, subject to the PRD's open licensing question.
 - Server (`apps/server/test/contact.test.ts`): overlap > 1% triggers exactly one stiffened
   re-solve; > 1% after it refuses; stabilisation carrying load refuses; chatter warns; body
   balance uses CF.
-- Determinism: the same contact study run twice gives identical summary numbers.
+- Determinism: the same contact study run twice gives identical summary numbers; every contact
+  deck carries `*CONTROLS, PARAMETERS=CONTACT` with alea = 0 (a deck test); the spikes stay in
+  `benchmarks/test/spikes-assemblies.test.ts`.
 - Evals: `evals/tasks/clamp-contact.json` (the agent confirms contact with friction and reports
   the jaw force), `evals/tasks/contact-refused.json` (a jaw 0.4 mm away: the agent reports the
   refusal and the fix, not numbers).
@@ -258,7 +297,8 @@ name check); contracts `results.ts` (fields above); the Contact card and pressur
 
 ## 12. Dependencies and effort
 
-Depends on 00 (spikes `s2s-c3d10`, `contact-determinism`, `hard-is-linear`), 02, 04. Parallel
+Depends on 00 (spikes `s2s-c3d10`, `contact-determinism`, `hard-is-linear`, `mortar-c3d10`: all
+ran, results above), 02, 04. Parallel
 with 08 and 10. Blocks 06 and 09. Effort **L**.
 
 ## 13. Open questions

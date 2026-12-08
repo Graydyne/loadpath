@@ -1,8 +1,8 @@
 import { request } from "node:http"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { WebSocket } from "ws"
-import { type RunningServer, type StudySnapshot, createSession, startServer } from "../src/index.ts"
-import { example, maya, newSession, tempDir } from "./helpers.ts"
+import { type RunningServer, type StudySnapshot, startServer } from "../src/index.ts"
+import { example, maya, newSession, tempDir, testSession } from "./helpers.ts"
 
 const TOKEN = "s3cret"
 let server: RunningServer
@@ -266,7 +266,7 @@ describe("process mode: recovery copies for the restore prompt", () => {
   it("offers, restores and discards an earlier launch's unsaved changes", async () => {
     const workDir = tempDir()
     const recoveryDir = tempDir()
-    const launch = () => createSession({ workDir, recoveryDir, recoveryDebounceMs: 10 })
+    const launch = () => testSession({ workDir, recoveryDir, recoveryDebounceMs: 10 })
     const earlier = launch()
     await earlier.execute({ cmd: "mesh.set", size: "fine" }, maya)
     await earlier.recovery.flush()

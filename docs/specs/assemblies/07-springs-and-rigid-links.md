@@ -110,7 +110,9 @@ face does not make the whole face rigid.
   dofs 1, 2, 3 with `*SPRING, ELSET=…, ORIENTATION=…` so the local axes are the spring's axial
   and two shear directions; between their rotation nodes, SPRING2 elements on dofs 1, 2, 3 for
   bending and torsion (the rotation nodes' translations are rotations). Spike
-  `spring-plain-nodes` confirms this in a linear `*STATIC`. Real numbers carry a decimal point
+  `spring-plain-nodes` **passed** exactly on both ccx builds (a block held only by such springs on
+  axes turned 45°: 0.3 and −0.2 mm, 7.5e-4 and −2.5e-4 rad, all to the printed digit;
+  `benchmarks/spikes/assemblies/spring-plain-nodes/`). Real numbers carry a decimal point
   (the `*SPRING` reader tells dofs from stiffness by it, §7.121); `num()` already writes
   exponent form.
 - **Rigid link**: one spider over every face of `faces` (one reference and one rotation node).
@@ -207,7 +209,7 @@ folder and panel in `apps/web`; the three benchmark cases.
 
 ## 12. Dependencies and effort
 
-Depends on 00 (spike `spring-plain-nodes`), 01. Parallel with 02 to 05. Blocks 08, 09, 10.
+Depends on 00 (spike `spring-plain-nodes`, passed), 01. Parallel with 02 to 05. Blocks 08, 09, 10.
 Effort **M**.
 
 ## 13. Open questions

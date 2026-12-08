@@ -73,11 +73,16 @@ export {
   type PlaneFace,
   type PlaneGroup,
   type ShapeError,
-  type SupportGeometry,
+  axisMembers,
   bearingGeometry,
-  faceFits,
-  supportGeometry,
+  planeGroups,
 } from "./support-geometry"
+export { type HeldFace } from "./kinematics"
+export { kindRefusal, itemRefusal } from "./kinds/available"
+export { ITEM_STUDY } from "./kinds/items"
+export { LOAD_STUDY } from "./kinds/loads"
+export { SUPPORT_STUDY, faceFits } from "./kinds/supports"
+export type { LoadStudy, LoadWords, SupportStudy } from "./kinds/types"
 export {
   type HistoryMove,
   type Moved,

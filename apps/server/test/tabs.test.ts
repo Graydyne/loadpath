@@ -2,8 +2,8 @@ import { request } from "node:http"
 import { type TabsView, tabsInOrder } from "@loadpath/contracts"
 import { afterEach, describe, expect, it } from "vitest"
 import { WebSocket } from "ws"
-import { type RunningServer, createWorkspace, startServer } from "../src/index.ts"
-import { example, manualClock, maya, tempDir } from "./helpers.ts"
+import { type RunningServer, startServer } from "../src/index.ts"
+import { example, manualClock, maya, tempDir, testWorkspace } from "./helpers.ts"
 
 /*
  * Study tabs over the server: one workspace of sessions behind one port. Each connection talks to
@@ -84,7 +84,7 @@ const settle = () => new Promise((r) => setTimeout(r, 50))
 
 describe("study tabs over the server", () => {
   it("open in their own sessions, push the tabs, and move the app's connection to the shown tab", async () => {
-    const workspace = createWorkspace({ workDir: tempDir() })
+    const workspace = testWorkspace({ workDir: tempDir() })
     server = await startServer({ workspace, port: 0, token: TOKEN })
     const app = await connect(server.port)
     await app.call("viewer", { cameraTouched: false })
@@ -117,7 +117,7 @@ describe("study tabs over the server", () => {
 
   it("never offer an open tab's recovery copy as one an earlier launch left", async () => {
     const time = manualClock(Date.now())
-    const workspace = createWorkspace({
+    const workspace = testWorkspace({
       workDir: tempDir(),
       recoveryDir: tempDir("loadpath-recovery-"),
       recoveryDebounceMs: 10,

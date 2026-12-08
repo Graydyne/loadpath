@@ -2,12 +2,14 @@ import { Result } from "effect"
 import type { CurrentJob } from "../state/run"
 import {
   DEFAULT_SAMPLE,
-  LOAD_KINDS,
+  AVAILABLE_LOAD_KINDS,
   SAMPLES,
   SAMPLE_NAMES,
   type SampleName,
   plural,
-  SUPPORT_KINDS,
+  AVAILABLE_SUPPORT_KINDS,
+  type AvailableLoadKind,
+  type AvailableSupportKind,
   type CommandClient,
   type CommandJson,
   type PlacedClip,
@@ -192,7 +194,7 @@ function openLoad(c: Ctx, kind: LoadKind) {
   )
 }
 
-const supportCmd = <K extends SupportKind>(kind: K) =>
+const supportCmd = <K extends AvailableSupportKind>(kind: K) =>
   ({
     id: `fixture.${kind}`,
     label: SUPPORT_UI[kind].title,
@@ -205,7 +207,7 @@ const supportCmd = <K extends SupportKind>(kind: K) =>
     run: (c) => openFixture(c, kind),
   }) as const satisfies CommandSpec
 
-const loadCmd = <K extends LoadKind>(kind: K) =>
+const loadCmd = <K extends AvailableLoadKind>(kind: K) =>
   ({
     id: `load.${kind}`,
     label: LOAD_UI[kind].title,
@@ -366,7 +368,7 @@ export const COMMANDS = [
   },
 
   // Fixtures
-  ...SUPPORT_KINDS.map(supportCmd),
+  ...AVAILABLE_SUPPORT_KINDS.map(supportCmd),
   {
     id: "fixture.advisor",
     label: "Fixtures Advisor",
@@ -380,7 +382,7 @@ export const COMMANDS = [
   },
 
   // External loads
-  ...LOAD_KINDS.map(loadCmd),
+  ...AVAILABLE_LOAD_KINDS.map(loadCmd),
   {
     id: "load.advisor",
     label: "External Loads Advisor",

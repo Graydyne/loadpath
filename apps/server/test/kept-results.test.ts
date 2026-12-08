@@ -3,8 +3,8 @@ import { join } from "node:path"
 import type { RenderResult, ResultsListed, ProbeResult, StudySnapshot } from "@loadpath/contracts"
 import { STALE_CHANGED } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
-import { type Session, createSession } from "../src/index.ts"
-import { claude, example, fail, maya, ok, solve, tempDir } from "./helpers.ts"
+import type { Session } from "../src/index.ts"
+import { claude, example, fail, maya, ok, solve, tempDir, testSession } from "./helpers.ts"
 
 /*
  * Results kept with the study (issue #4): a solved run is written beside the study file, so a
@@ -31,7 +31,7 @@ const setUp = async (session: Session) => {
 const solvedAndSaved = async () => {
   const dir = tempDir("loadpath-kept-")
   const file = join(dir, "bracket.loadpath.json")
-  const first = createSession({ workDir: dir })
+  const first = testSession({ workDir: dir })
   await setUp(first)
   await ok(first, { cmd: "study.save", path: file })
   const summary = await solve(first)
@@ -75,8 +75,11 @@ describe("results kept with the study", () => {
   it("open again in a new session exactly as they were, with no new solve", async () => {
     const { dir, file, first } = await solvedAndSaved()
     const before = await readsOf(first)
+    // The first session ends, and its scratch folder with it: the kept results are beside the
+    // study, not in scratch.
+    await first.close()
 
-    const second = createSession({ workDir: dir })
+    const second = testSession({ workDir: dir })
     const opened = await ok(second, { cmd: "study.open", path: file })
     expect((opened.value as { note?: string }).note).toBeUndefined()
     const snap: StudySnapshot = second.snapshot()
@@ -95,12 +98,12 @@ describe("results kept with the study", () => {
     const { dir, file } = await solvedAndSaved()
 
     // A later launch changes a load and saves, without running.
-    const second = createSession({ workDir: dir })
+    const second = testSession({ workDir: dir })
     await ok(second, { cmd: "study.open", path: file })
     await ok(second, { cmd: "item.update", id: "load-1", patch: { value: "800 N" } })
     await ok(second, { cmd: "study.save" })
 
-    const third = createSession({ workDir: dir })
+    const third = testSession({ workDir: dir })
     await ok(third, { cmd: "study.open", path: file })
     const results = third.snapshot().results
     expect(results?.stale).toBe(true)
@@ -120,7 +123,7 @@ describe("results kept with the study", () => {
     bytes[Math.floor(bytes.length / 2)] = (bytes[Math.floor(bytes.length / 2)] ?? 0) ^ 0xff
     writeFileSync(join(folder, data), bytes)
 
-    const second = createSession({ workDir: dir })
+    const second = testSession({ workDir: dir })
     const opened = await ok(second, { cmd: "study.open", path: file })
     const note = (opened.value as { note?: string }).note
     expect(note).toMatch(/saved results .* could not be read/i)
@@ -138,7 +141,7 @@ describe("results kept with the study", () => {
     const text = readFileSync(manifest, "utf8")
     writeFileSync(manifest, text.slice(0, Math.floor(text.length / 2)))
 
-    const second = createSession({ workDir: dir })
+    const second = testSession({ workDir: dir })
     await ok(second, { cmd: "study.open", path: file })
     expect(second.snapshot().results).toBeNull()
     expect(second.snapshot().resultsNote).toMatch(/could not be read/)
@@ -147,13 +150,13 @@ describe("results kept with the study", () => {
   it("are written by the first save of a study run before it had a file", async () => {
     const dir = tempDir("loadpath-kept-")
     const file = join(dir, "bracket.loadpath.json")
-    const first = createSession({ workDir: dir })
+    const first = testSession({ workDir: dir })
     await setUp(first)
     await solve(first)
     await ok(first, { cmd: "study.save", path: file })
     const before = await readsOf(first)
 
-    const second = createSession({ workDir: dir })
+    const second = testSession({ workDir: dir })
     await ok(second, { cmd: "study.open", path: file })
     expect(second.snapshot().results?.stale).toBe(false)
     expect(await readsOf(second)).toEqual(before)
@@ -168,12 +171,12 @@ describe("results kept with the study", () => {
   it("are not written beside a study an agent may not write next to", async () => {
     const outside = tempDir("loadpath-kept-outside-")
     const file = join(outside, "bracket.loadpath.json")
-    const person = createSession({ workDir: outside })
+    const person = testSession({ workDir: outside })
     await setUp(person)
     await ok(person, { cmd: "study.save", path: file }, maya)
 
     // An agent opens it from another study folder and runs it.
-    const agent = createSession({ workDir: tempDir("loadpath-kept-agent-") })
+    const agent = testSession({ workDir: tempDir("loadpath-kept-agent-") })
     await ok(agent, { cmd: "study.open", path: file }, claude)
     await solve(agent, claude)
     expect(readdirSync(outside)).not.toContain("bracket.loadpath.results")

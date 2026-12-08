@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import {
   type Component,
@@ -25,7 +25,7 @@ const write = (root: string, files: Record<string, string>) => {
 
 /** A conda prefix with two installed packages and their extracted copies in a package cache. */
 const condaPrefix = () => {
-  const root = mkdtempSync(join(tmpdir(), "loadpath-lic-"))
+  const root = tempDir("loadpath-lic-")
   const prefix = join(root, "env")
   const cache = join(root, "pkgs")
   const pkg = (name: string, license: string, files: string[], extra: Record<string, string>) => {
@@ -95,7 +95,7 @@ describe("the licence bundle", () => {
     const records = new Map([[prefix, readCondaRecords(prefix)]])
     const attribution = attribute(origins(staged, [prefix]), records)
     expect(attribution.uncovered).toEqual([])
-    const bundle = mkdtempSync(join(tmpdir(), "loadpath-bundle-"))
+    const bundle = tempDir("loadpath-bundle-")
     const index = writeLicenses(bundle, attribution)
     expect(index.components.map((c) => [c.id, c.files, c.texts, c.recipe])).toEqual([
       [
@@ -175,13 +175,11 @@ describe("the licence bundle", () => {
       new Map([[prefix, readCondaRecords(prefix)]]),
     )
     expect(attribution.uncovered).toEqual(["Library/bin/mystery.dll"])
-    expect(() => writeLicenses(mkdtempSync(join(tmpdir(), "x-")), attribution)).toThrow(
-      /mystery\.dll/,
-    )
+    expect(() => writeLicenses(tempDir("loadpath-x-"), attribution)).toThrow(/mystery\.dll/)
   })
 
   it("covers a tool built from source with every component linked into it", () => {
-    const prefix = mkdtempSync(join(tmpdir(), "loadpath-pastix-"))
+    const prefix = tempDir("loadpath-pastix-")
     write(prefix, { "bin/ccx": "ccx", GPL: "GPL", LGPL: "LGPL" })
     const component = (id: string, license: string, text: string): Component => ({
       id,

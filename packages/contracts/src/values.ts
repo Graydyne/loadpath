@@ -486,6 +486,12 @@ interface CommandValueSchemas {
   readonly "item.update": typeof AppliedSchema
   readonly "item.remove": typeof AppliedSchema
   readonly "item.suppress": typeof AppliedSchema
+  readonly "contact.set": typeof AppliedSchema
+  readonly "connector.add": typeof AppliedSchema
+  readonly "thermal.add": typeof AppliedSchema
+  readonly "shell.set": typeof AppliedSchema
+  readonly "beam.set": typeof AppliedSchema
+  readonly "body.idealise": typeof AppliedSchema
   readonly "geometry.query": typeof GeometryQueryResultSchema
   readonly "study.check": typeof StudyCheckedSchema
   readonly "study.run": typeof RunAnsweredSchema
@@ -544,6 +550,12 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "item.update": AppliedSchema,
   "item.remove": AppliedSchema,
   "item.suppress": AppliedSchema,
+  "contact.set": AppliedSchema,
+  "connector.add": AppliedSchema,
+  "thermal.add": AppliedSchema,
+  "shell.set": AppliedSchema,
+  "beam.set": AppliedSchema,
+  "body.idealise": AppliedSchema,
   "geometry.query": GeometryQueryResultSchema,
   "study.check": StudyCheckedSchema,
   "study.run": RunAnsweredSchema,

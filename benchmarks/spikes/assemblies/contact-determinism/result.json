@@ -1,0 +1,56 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "pass",
+      "standIn": "pass"
+    },
+    "seconds": {
+      "press@1#0": 0.496,
+      "press@1#1": 0.46,
+      "press@4#0": 0.333,
+      "press_friction@1#0": 0.194,
+      "press_friction@1#1": 0.154,
+      "press_friction_alea0@1#0": 0.161,
+      "press_friction_alea0@1#1": 0.141
+    },
+    "measured": {
+      "pressRepeats": true,
+      "frictionRepeats": true,
+      "alea0Accepted": true,
+      "alea0Repeats": true,
+      "threadsRepeat": false,
+      "randomRemovalReached": false
+    },
+    "notes": [
+      "press: 6 increments, 12 iterations, 0.50 s",
+      "press_friction: 1 increments, 2 iterations, 0.19 s"
+    ]
+  },
+  "spooles": {
+    "verdict": {
+      "question": "pass",
+      "standIn": "pass"
+    },
+    "seconds": {
+      "press@1#0": 0.626,
+      "press@1#1": 0.484,
+      "press@4#0": 0.488,
+      "press_friction@1#0": 0.143,
+      "press_friction@1#1": 0.155,
+      "press_friction_alea0@1#0": 0.146,
+      "press_friction_alea0@1#1": 0.15
+    },
+    "measured": {
+      "pressRepeats": true,
+      "frictionRepeats": true,
+      "alea0Accepted": true,
+      "alea0Repeats": true,
+      "threadsRepeat": false,
+      "randomRemovalReached": false
+    },
+    "notes": [
+      "press: 6 increments, 12 iterations, 0.63 s",
+      "press_friction: 1 increments, 2 iterations, 0.14 s"
+    ]
+  }
+}

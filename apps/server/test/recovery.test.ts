@@ -4,8 +4,8 @@ import { hasUnsavedChanges } from "@loadpath/contracts"
 import { emptyStudy } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
 import { decideRecoveryWrite } from "@loadpath/session-core"
-import { createSession } from "../src/index.ts"
-import { example, manualClock, ok, tempDir } from "./helpers.ts"
+
+import { example, manualClock, ok, tempDir, testSession } from "./helpers.ts"
 
 /*
  * Recovery copies of unsaved changes: written after a change, offered on the next launch on the
@@ -28,7 +28,7 @@ const launches = () => {
     recoveryDir,
     time,
     launch: () =>
-      createSession({
+      testSession({
         workDir,
         recoveryDir,
         recoveryDebounceMs: DEBOUNCE_MS,

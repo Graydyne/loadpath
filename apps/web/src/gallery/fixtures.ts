@@ -18,9 +18,13 @@ import {
   type FaceId,
   type RunInfo,
   VersionSchema,
+  LOAD_KINDS,
+  SUPPORT_KINDS,
 } from "@loadpath/contracts"
 import {
   QUALITY_REFUSAL,
+  LOAD_STUDY,
+  SUPPORT_STUDY,
   VERDICT_PASS,
   badgeOf,
   verdictDetail,
@@ -38,6 +42,13 @@ import {
  * wire JSON and decoded with the contract schema, so a fixture the server could not send does not
  * load.
  */
+
+/** "Force-1" for every kind: what the next item of each kind is called in an empty study. */
+const labelsOf = <K extends string>(
+  kinds: readonly K[],
+  table: { readonly [P in K]: { readonly label: string } },
+): Record<K, string> =>
+  Object.fromEntries(kinds.map((k) => [k, `${table[k].label}-1`])) as Record<K, string>
 
 export type Check = ResultSummary["quality"]["checks"][number]
 export type Spot = StaticSummary["singularities"][number]
@@ -452,14 +463,8 @@ export function snapshotFixture(o: SnapshotFixtureInput = {}): StudySnapshot {
           },
     sweepLimit: 12,
     nextLabels: {
-      support: { fixed: "Fixed-1", sliding: "Roller/Slider-1", pinned: "Fixed-1" },
-      load: {
-        force: "Force-1",
-        pressure: "Pressure-1",
-        gravity: "Gravity-1",
-        bearing: "Bearing-1",
-        remote: "Remote-1",
-      },
+      support: labelsOf(SUPPORT_KINDS, SUPPORT_STUDY),
+      load: labelsOf(LOAD_KINDS, LOAD_STUDY),
       refine: "Mesh Control-1",
     },
     agents: { paused: false, connected: [] },

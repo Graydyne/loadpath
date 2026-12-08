@@ -205,7 +205,7 @@ export const loadDirection = (
   geometry: LoadedGeometry | null,
 ): Result.Result<ResolvedDirection, DirectionError> | null => {
   const c = item.command
-  if (c.kind === "pressure") return null
+  if (!("direction" in c)) return null
   const spec: DirectionSpec = c.direction
   if (!isDirectionRef(spec)) return Result.succeed({ direction: spec, words: "" })
   const reference = "reference" in item ? item.reference : undefined

@@ -9,7 +9,7 @@ import {
   sub,
   vecLength,
 } from "@loadpath/contracts"
-import type { CylinderFace, PlaneFace, SupportGeometry } from "./support-geometry"
+import type { CylinderFace } from "./support-geometry"
 
 /*
  * Rigid-body analysis of supports. A rigid motion is u(x) = t + ω × (x − c). A support stops
@@ -18,35 +18,25 @@ import type { CylinderFace, PlaneFace, SupportGeometry } from "./support-geometr
  * space is the set of motions nothing resists.
  */
 
-type Row = readonly [number, number, number, number, number, number]
+export type Row = readonly [number, number, number, number, number, number]
 
-/** One face a support holds, shaped by {@link SupportGeometry}. */
-export type HeldFace =
-  | { readonly kind: "fixed"; readonly face: FaceInfo }
-  | { readonly kind: "pinned"; readonly face: FaceInfo; readonly cylinder: CylinderFace }
-  | { readonly kind: "sliding"; readonly face: FaceInfo; readonly plane: PlaneFace }
+/** The row stopping motion along unit direction `n` at point `p`. */
+export type RowAt = (p: Vec3, n: Vec3) => Row
 
-/** The faces a support holds, one entry per face. */
-export const heldFaces = (g: SupportGeometry): readonly HeldFace[] => {
-  switch (g.kind) {
-    case "fixed":
-      return g.faces.map((face) => ({ kind: "fixed", face }))
-    case "pinned":
-      return g.members.flatMap((m) =>
-        m.faces.map((cylinder) => ({ kind: "pinned" as const, face: cylinder.face, cylinder })),
-      )
-    case "sliding":
-      return g.planes.flatMap((p) =>
-        p.faces.map((plane) => ({ kind: "sliding" as const, face: plane.face, plane })),
-      )
-  }
+/**
+ * One face a support holds, with the motions it stops there as rows. Each fixture kind says how
+ * its faces hold (kinds/supports/<kind>.ts).
+ */
+export interface HeldFace {
+  readonly face: FaceInfo
+  readonly rows: (row: RowAt) => readonly Row[]
 }
 
 export type FreeMotion =
   | { readonly kind: "translation"; readonly direction: Vec3 }
   | { readonly kind: "rotation"; readonly axis: Vec3; readonly through: Vec3 }
 
-const AXES: readonly Vec3[] = [
+export const AXES: readonly Vec3[] = [
   [1, 0, 0],
   [0, 1, 0],
   [0, 0, 1],
@@ -67,8 +57,15 @@ const boxCorners = (face: FaceInfo): readonly Vec3[] => {
   ])
 }
 
+/** A face's bounding-box corners and its centroid: where a flat or any-shaped face is sampled. */
+export const faceCorners = (face: FaceInfo): readonly Vec3[] => [...boxCorners(face), face.centroid]
+
 /** Sample points on a cylindrical face, keeping those inside its bbox (partial cylinders). */
-const cylinderPoints = ({ face, axis: { origin, direction: axis }, radius }: CylinderFace) => {
+export const cylinderPoints = ({
+  face,
+  axis: { origin, direction: axis },
+  radius,
+}: CylinderFace) => {
   const [e1, e2] = perpendicularBasis(axis)
   const along = dot(sub(face.centroid, origin), axis)
   const centre = add(origin, scale(axis, along))
@@ -90,24 +87,11 @@ const cylinderPoints = ({ face, axis: { origin, direction: axis }, radius }: Cyl
   )
 }
 
-const rowsFor = (held: HeldFace, centre: Vec3, length: number): readonly Row[] => {
-  const row = (p: Vec3, n: Vec3): Row => {
+const rowsFor = (held: HeldFace, centre: Vec3, length: number): readonly Row[] =>
+  held.rows((p, n) => {
     const m = cross(scale(sub(p, centre), 1 / length), n)
     return [n[0], n[1], n[2], m[0], m[1], m[2]]
-  }
-  const corners = [...boxCorners(held.face), held.face.centroid]
-  switch (held.kind) {
-    case "fixed":
-      return corners.flatMap((p) => AXES.map((n) => row(p, n)))
-    case "pinned":
-      return cylinderPoints(held.cylinder).flatMap(({ p, radial }) => [
-        row(p, radial),
-        row(p, held.cylinder.axis.direction),
-      ])
-    case "sliding":
-      return corners.map((p) => row(p, held.plane.normal))
-  }
-}
+  })
 
 const EPS = 1e-8
 
