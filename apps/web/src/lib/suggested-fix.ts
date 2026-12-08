@@ -1,4 +1,4 @@
-import { type SuggestedFix, materialLibrary, unitWords } from "@loadpath/contracts"
+import { type SuggestedFix, unitWords } from "@loadpath/contracts"
 
 /*
  * A SuggestedFix is a setup command the server attaches to a check, a singular spot or the
@@ -16,7 +16,7 @@ const LABEL: { readonly [K in SuggestedFix["cmd"]]: (fix: Fix<K>) => string } = 
   "selection.remove": () => "Remove the named set",
   "selection.confirm": () => "Confirm the best match",
   "material.assign": (f) =>
-    "custom" in f ? "Use the corrected value" : `Use ${materialLibrary[f.material].name}`,
+    "custom" in f ? "Use the corrected value" : "Use the library material",
   "support.add": () => "Add a fixture",
   "load.add": () => "Add a load",
   "mesh.set": (f) =>

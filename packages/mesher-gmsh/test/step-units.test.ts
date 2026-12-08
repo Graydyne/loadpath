@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { LengthUnit } from "@loadpath/contracts"
 import { tempDir } from "@loadpath/temp/testing"
 import { ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
-import { afterAll, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { importGeometry, mesh } from "../src/index.ts"
 
 /*
@@ -15,7 +15,6 @@ import { importGeometry, mesh } from "../src/index.ts"
 
 const DEADLINE = "120 seconds"
 const dir = tempDir("loadpath-step-units-")
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const MM_UNIT = "SI_UNIT(.MILLI.,.METRE.)"
 const cube = readFileSync(join(import.meta.dirname, "fixtures", "cube.step"), "latin1")
@@ -51,7 +50,7 @@ const files = {
 
 const load = (path: string, units?: LengthUnit) =>
   Effect.runPromise(
-    importGeometry(path, mkdtempSync(join(dir, "import-")), units).pipe(
+    importGeometry(path, tempDir("loadpath-step-units-"), units).pipe(
       Effect.timeout(DEADLINE),
       Effect.provide(ToolsLive),
     ),
@@ -104,7 +103,7 @@ describe("geometry.import units", () => {
       mesh({
         stepPath: files.m,
         units: "mm",
-        workDir: mkdtempSync(join(dir, "mesh-")),
+        workDir: tempDir("loadpath-step-units-"),
         globalSize: 5,
         refinements: [],
         order: 2,

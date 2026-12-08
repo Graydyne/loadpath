@@ -199,7 +199,7 @@ describe("unit and value sanity checks (spec 51)", () => {
         E: "68.9 MPa",
         nu: 0.33,
         density: "2.7 g/cm^3",
-        yield: "276 MPa",
+        yield: `${materialLibrary["al-6061-t6"].yield} MPa`,
       }),
     )
     expect(problems.map((p) => p.severity)).toEqual(["warning", "warning"])
@@ -207,7 +207,7 @@ describe("unit and value sanity checks (spec 51)", () => {
     expect(row?.message).toContain("E is 68.9 MPa. The library's Aluminium 6061-T6 has 68.26 GPa")
     expect(row?.message).toContain("1,000 times more. Use the library material, or enter 68.9 GPa.")
     expect(row?.command).toEqual({ cmd: "material.assign", material: "al-6061-t6" })
-    expect(ratio?.message).toContain("the part would stretch 401 % before yielding, as rubber does")
+    expect(ratio?.message).toContain("the part would stretch 350 % before yielding, as rubber does")
     expect(ratio?.command).toMatchObject({ cmd: "material.assign", custom: { E: "68.9 GPa" } })
     expect(hasErrors(checkStudy(withCustom({ ...steel, E: "68.9 MPa" })))).toBe(false)
   })

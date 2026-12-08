@@ -413,7 +413,7 @@ describe("an agent and the app's update", () => {
 /*
  * Spec 51: a unit slip's fix is one click for a person and one command for an agent. "Read as
  * millimetres" is the geometry.import with `units` study.check offers; "Use the corrected value"
- * and "Use Aluminium 6061-T6" are the material.assign it offers.
+ * and "Use the library material" are the material.assign it offers.
  */
 describe("a person's unit-slip fix is the command study.check gives an agent", () => {
   const you = { kind: "human", name: "You" } as const
@@ -450,7 +450,7 @@ describe("a person's unit-slip fix is the command study.check gives an agent", (
       },
       { items: [] },
     )
-    expect(material?.label).toBe("Use Aluminium 6061-T6")
+    expect(material?.label).toBe("Use the library material")
   })
 
   it("offers a Read as button for every unit that fits, each a geometry.import with units", async () => {
