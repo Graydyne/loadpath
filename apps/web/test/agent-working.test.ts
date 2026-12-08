@@ -18,6 +18,7 @@ function eventClient() {
   const client: SessionClient = {
     capabilities: inner.capabilities,
     tabs: null,
+    projects: null,
     recovery: inner.recovery,
     execute: (cmd, author) => inner.execute(cmd, author),
     snapshot: () => inner.snapshot(),

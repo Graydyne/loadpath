@@ -37,7 +37,7 @@ import { facesToTokens, selectorToTokens, tokenFaces, type Token } from "./selec
 import { facesLook } from "./normal-to"
 import { faceInfoMap, partPlaces } from "./study-view"
 import { upOf } from "./up-frame"
-import { tabBeside } from "./study-tabs"
+import { lobbyTab, tabBeside } from "./study-tabs"
 
 /** Which command-bar menu a command lives in (SolidWorks CommandManager tabs). */
 export type CommandMenu = "study" | "fixtures" | "loads" | "mesh" | "run" | "results" | "report"
@@ -966,6 +966,23 @@ export const COMMANDS = [
     offered: hasTabs,
     disabledReason: (c) => (c.tabs?.canReopen === true ? null : "No tab has been closed."),
     run: (c) => void c.exec({ cmd: "tab.reopen" }),
+  },
+  {
+    id: "app.projects",
+    label: "Projects",
+    tab: null,
+    group: "Tabs",
+    icon: "folder",
+    shortcut: { desktop: ["mod+shift+o"] },
+    keywords: "lobby start recent open project library home",
+    tooltip: "Your projects, to open again or start a new one",
+    offered: hasTabs,
+    // The lobby is the page of a tab with nothing in it: show one, or open one.
+    run: (c) => {
+      if (c.tabs === null) return
+      const blank = lobbyTab(c.tabs)
+      void c.exec(blank === null ? { cmd: "tab.open" } : { cmd: "tab.switch", tab: blank.id })
+    },
   },
   tabStep(1, "Next tab", "arrowright"),
   tabStep(-1, "Previous tab", "arrowleft"),

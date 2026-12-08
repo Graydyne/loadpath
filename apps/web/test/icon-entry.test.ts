@@ -31,6 +31,7 @@ const DRAWINGS: Readonly<Record<string, string>> = {
   "components/viewport/AgentCursor.tsx":
     "The agent's mouse pointer, outlined to read over the part.",
   "components/viewport/Legend.tsx": "The yield arrow pointing at its value on the colour scale.",
+  "gallery/areas/lobby.tsx": "Stand-in project pictures, drawn in place of the renderer's.",
 }
 
 const offenders = (re: RegExp) =>

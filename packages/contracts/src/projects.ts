@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { formatFactor } from "./format"
 import { VERDICT_OUTCOMES, type VerdictOutcome } from "./results"
 
 /*
@@ -44,7 +45,7 @@ export const projectVerdictText = (verdict: ProjectVerdict): string => {
     return verdict.outcome === "refused" ? "No trusted result" : "Solved, no target"
   return verdict.safetyFactor === null
     ? word
-    : `${word}, safety factor ${verdict.safetyFactor.toFixed(2)}`
+    : `${word}, safety factor ${formatFactor(verdict.safetyFactor)}`
 }
 
 const ProjectBase = {
@@ -99,39 +100,3 @@ export const STUDY_SUFFIX = ".loadpath.json"
 /** "Bracket" for ".../Bracket.loadpath.json". */
 export const projectNameOf = (path: string): string =>
   (path.split(/[\\/]/).at(-1) ?? path).replace(/\.loadpath\.json$/i, "").replace(/\.json$/i, "")
-
-const MINUTE = 60_000
-const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-/** The local calendar day of `t`, counted in whole days. */
-const localDay = (t: number): number => {
-  const d = new Date(t)
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY
-}
-
-/**
- * When a project last changed, in plain words: "just now", "5 minutes ago", "3 hours ago",
- * "yesterday", "4 days ago", "on 3 Dec", "on 3 Dec 2025". Local calendar days decide "yesterday".
- */
-export const changedWords = (changedAt: string, now: number): string => {
-  const then = Date.parse(changedAt)
-  if (Number.isNaN(then)) return "at an unknown time"
-  const ago = Math.max(0, now - then)
-  if (ago < MINUTE) return "just now"
-  if (ago < HOUR) {
-    const m = Math.floor(ago / MINUTE)
-    return m === 1 ? "a minute ago" : `${m} minutes ago`
-  }
-  const days = localDay(now) - localDay(then)
-  if (days === 0) {
-    const h = Math.floor(ago / HOUR)
-    return h === 1 ? "an hour ago" : `${h} hours ago`
-  }
-  if (days === 1) return "yesterday"
-  if (days < 7) return `${days} days ago`
-  const d = new Date(then)
-  const sameYear = d.getFullYear() === new Date(now).getFullYear()
-  return `on ${d.getDate()} ${MONTHS[d.getMonth()]}${sameYear ? "" : ` ${d.getFullYear()}`}`
-}

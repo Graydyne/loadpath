@@ -255,3 +255,39 @@ export const formatTime = (
   const day = formatter(zone, { month: "short", day: "numeric" }).format(date)
   return `${day} at ${clock(date, zone)}`
 }
+
+/**
+ * How long ago something changed, as a list of files says it: "just now", "5 minutes ago",
+ * "3 hours ago", "yesterday", "4 days ago", then the date ("on Dec 3", "on Dec 3, 2025"). Calendar
+ * days in the zone decide "yesterday"; a time a little ahead of `now` is "just now".
+ */
+export const formatAgo = (
+  at: Date | string,
+  now: Date = new Date(),
+  zone: TimeZoneOptions = {},
+): string => {
+  const date = readTime(at)
+  if (date === null) return "at an unknown time"
+  const ago = Math.max(0, now.getTime() - date.getTime())
+  const minutes = Math.floor(ago / 60_000)
+  if (minutes < 1) return "just now"
+  if (minutes < 60) return minutes === 1 ? "a minute ago" : `${minutes} minutes ago`
+  const days = dayNumber(now, zone) - dayNumber(date, zone)
+  if (days <= 0) {
+    const hours = Math.floor(minutes / 60)
+    return hours === 1 ? "an hour ago" : `${hours} hours ago`
+  }
+  if (days === 1) return "yesterday"
+  if (days < 7) return `${days} days ago`
+  const sameYear = yearOf(date, zone) === yearOf(now, zone)
+  const options: Intl.DateTimeFormatOptions = sameYear
+    ? { month: "short", day: "numeric" }
+    : { year: "numeric", month: "short", day: "numeric" }
+  return `on ${formatter(zone, options).format(date)}`
+}
+
+/** "2026-12-07T15:04:05" in local time, no zone: a machine stamp some files want (a Trash's info). */
+export const localStamp = (date: Date): string => {
+  const two = (n: number) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`
+}

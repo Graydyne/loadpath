@@ -48,6 +48,8 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   "bvh-raycast": "helper: the part's raycast through a bounds tree, no visuals",
   // Thin wrappers whose content has its own entries.
   ReportRoute: "route wrapper around ReportPage",
+  Lobby: "container around LobbyView (lists the projects), seen in the lobby-* entries",
+  ProjectPicture: "a card's picture, seen in the ProjectCard and LobbyView entries",
   Inspector: "panel switch around the *PM entries",
   PropertiesPanel: "frame of the *PM entries",
   // Hooks and helpers, not components.

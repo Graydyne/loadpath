@@ -270,6 +270,7 @@ describe("session store", () => {
     const fake: SessionClient = {
       capabilities: SERVER_CAPABILITIES,
       tabs: null,
+      projects: null,
       recovery: {
         offer: async () => null,
         restore: async () => ({ ok: true, value: null, events: [] }),
@@ -331,6 +332,7 @@ describe("session store", () => {
     const fake: SessionClient = {
       capabilities: SERVER_CAPABILITIES,
       tabs: null,
+      projects: null,
       recovery: {
         offer: async () => null,
         restore: async () => ({ ok: true, value: null, events: [] }),

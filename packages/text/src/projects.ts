@@ -2,7 +2,7 @@ import {
   type ProjectMade,
   type ProjectView,
   type ProjectsView,
-  changedWords,
+  formatAgo,
   projectVerdictText,
 } from "@loadpath/contracts"
 
@@ -14,7 +14,7 @@ import {
 const projectLine = (p: ProjectView, now: number): string => {
   switch (p.state) {
     case "ok":
-      return `${p.name}: ${projectVerdictText(p.verdict)}, changed ${changedWords(p.changedAt, now)}. ${p.path}`
+      return `${p.name}: ${projectVerdictText(p.verdict)}, changed ${formatAgo(p.changedAt, new Date(now))}. ${p.path}`
     case "missing":
       return `${p.name}: the file is no longer there. ${p.path}`
     case "damaged":

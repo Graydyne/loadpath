@@ -1,7 +1,7 @@
 import { mkdir, rename, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, extname, join } from "node:path"
-import { type LoadpathError, loadpathError } from "@loadpath/contracts"
+import { type LoadpathError, localStamp, loadpathError } from "@loadpath/contracts"
 import { type Os, currentOs } from "@loadpath/tools"
 import { Result } from "effect"
 
@@ -64,7 +64,7 @@ const xdgTrash =
       await mkdir(files, { recursive: true })
       await mkdir(info, { recursive: true })
       const name = await free(files, basename(target))
-      const when = new Date().toISOString().slice(0, 19)
+      const when = localStamp(new Date())
       await writeFile(
         join(info, `${name}.trashinfo`),
         `[Trash Info]\nPath=${encodeURI(target)}\nDeletionDate=${when}\n`,
