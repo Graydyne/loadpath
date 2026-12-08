@@ -38,6 +38,7 @@ import { patchTargetError, patchesOverlap, placedPatchOf } from "./patch"
 import { suggestTargets } from "./suggest"
 import { loadIntoSupportChecks } from "./load-into-support"
 import { materialChecks } from "./material-checks"
+import { partSizeChecks } from "./part-size-checks"
 
 /** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
 const advised = (study: Study, kind: "support" | "load"): readonly string[] =>
@@ -489,6 +490,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       fix: `Assign one, e.g. ${commandText({ cmd: "material.assign", material: "al-6061-t6" })} (library: ${MATERIAL_IDS.join(", ")}) or custom values.`,
     })
   }
+  for (const x of partSizeChecks(study)) problems.push(x)
   for (const x of materialChecks(study)) problems.push(x)
   if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {
     const targets = advised(study, "support")

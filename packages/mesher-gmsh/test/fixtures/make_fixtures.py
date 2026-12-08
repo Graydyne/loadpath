@@ -26,6 +26,10 @@ thin-plate.step
     Plate 80 x 60 x 2.5. Sized from its bounding box alone (diagonal / 40 = 2.5 mm) it gets one
     element through its thickness; its two large faces should be refined to half the thickness.
 
+cube.step
+    A 10 mm cube, written in mm. The step-units test rewrites its length unit entity as metres
+    and inches to check the unit a file declares and the lengths read in another unit.
+
 open-shell.step
     Block 40 x 30 x 20 with a 10 mm through hole, written as its 7 faces with no solid, and the top
     face lifted 0.2 um off the rest, as SimJEB bracket 124 is a shell with micron gaps and no
@@ -65,6 +69,10 @@ def tiny_hole() -> None:
     plate = occ.addBox(0, 0, 0, 120, 80, 10)
     hole = occ.addCylinder(60, 40, -1, 0, 0, 12, 0.5)
     occ.cut([(3, plate)], [(3, hole)])
+
+
+def cube() -> None:
+    occ.addBox(0, 0, 0, 10, 10, 10)
 
 
 def thin_plate() -> None:
@@ -142,6 +150,7 @@ PARTS = {
     "mixed-fillets": mixed_fillets,
     "tiny-hole": tiny_hole,
     "thin-plate": thin_plate,
+    "cube": cube,
     "crossing": crossing,
     "sliver-corner": sliver_corner,
     "bspline-hole": bspline_hole,

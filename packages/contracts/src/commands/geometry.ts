@@ -2,6 +2,7 @@ import { Effect, Schema, SchemaGetter } from "effect"
 import { loadpathError } from "../errors"
 import { commandText } from "../fix"
 import { FaceIdSchema, ItemIdSchema } from "../geometry"
+import { LengthUnitSchema } from "../length-units"
 import { LengthSchema } from "../quantities"
 import { issueFromError } from "../schema-util"
 import { AnyQuerySchema, SelectorSchema } from "../selector"
@@ -14,6 +15,12 @@ export const GeometryImportSchema = Schema.Struct({
   path: Schema.NonEmptyString.annotate({
     description: "Path to a STEP file (.step/.stp), relative to the study folder or absolute.",
   }),
+  units: Schema.optionalKey(
+    LengthUnitSchema.annotate({
+      description:
+        "Read the file's lengths in this unit, whatever it declares: for a part whose size is off by a unit slip.",
+    }),
+  ),
 })
 
 /**

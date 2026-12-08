@@ -1,5 +1,6 @@
 import {
   BodySchema,
+  DeclaredUnitSchema,
   EdgeInfoSchema,
   FaceDraftSchema,
   FaceIdSchema,
@@ -17,6 +18,7 @@ export const ImportResponse = Schema.Struct({
     faces: Schema.Array(FaceDraftSchema),
     edges: Schema.Array(EdgeInfoSchema),
     report: ImportReportSchema,
+    declaredUnit: DeclaredUnitSchema,
   }),
   tessellation: Schema.Struct({
     path: Schema.String,

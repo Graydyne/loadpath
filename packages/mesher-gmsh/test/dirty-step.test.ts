@@ -1,7 +1,12 @@
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
-import { type ImportReport, type Vec3, importReportLines } from "@loadpath/contracts"
+import {
+  type DeclaredUnit,
+  type ImportReport,
+  type Vec3,
+  importReportLines,
+} from "@loadpath/contracts"
 import { ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
@@ -27,10 +32,15 @@ afterAll(() => {
 const reportLines = (index: {
   readonly bodies: readonly { readonly bbox: { readonly min: Vec3; readonly max: Vec3 } }[]
   readonly report: ImportReport
+  readonly declaredUnit: DeclaredUnit
 }): string[] => {
   const lo = [0, 1, 2].map((i) => Math.min(...index.bodies.map((b) => b.bbox.min[i] ?? 0)))
   const hi = [0, 1, 2].map((i) => Math.max(...index.bodies.map((b) => b.bbox.max[i] ?? 0)))
-  return importReportLines(index.report, Math.hypot(...hi.map((h, i) => h - (lo[i] ?? 0))))
+  return importReportLines(
+    index.report,
+    Math.hypot(...hi.map((h, i) => h - (lo[i] ?? 0))),
+    index.declaredUnit,
+  )
 }
 
 const DEADLINE = "120 seconds"

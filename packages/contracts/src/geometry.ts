@@ -4,6 +4,7 @@ import { type LoadpathError, loadpathError } from "./errors"
 import { formatKey, formatVector } from "./format"
 import { BodyIdSchema, EdgeIdSchema, FaceIdSchema } from "./ids"
 import { ImportReportSchema } from "./import-report"
+import { DeclaredUnitSchema, LengthUnitSchema } from "./length-units"
 import { hasKey, parsedCodec } from "./schema-util"
 
 export type Vec3 = readonly [number, number, number]
@@ -344,6 +345,10 @@ export const GeometrySourceSchema = Schema.Struct({
   units: Schema.Literal("mm"),
   /** The program that wrote the file, as its header names it (STEP FILE_NAME), when it does. */
   producer: Schema.optionalKey(Schema.String),
+  /** The length unit the file declares; absent where the mesher did not read one (not STEP). */
+  declaredUnit: Schema.optionalKey(DeclaredUnitSchema),
+  /** The unit the file's lengths were read in instead of the declared one (geometry.import units). */
+  readAs: Schema.optionalKey(LengthUnitSchema),
 })
 export type GeometrySource = typeof GeometrySourceSchema.Type
 

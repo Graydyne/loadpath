@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import {
   type FaceId,
+  type LengthUnit,
   type LoadpathError,
   type MeshSummary,
   POOR_ELEMENT_QUALITY,
@@ -50,8 +51,11 @@ export const meshCache = (): MeshCache => {
 }
 
 /** Everything the mesher is given, so two equal keys mesh the same. */
-export const meshCacheKey = (stepPath: string, plan: MeshPlan): string =>
-  JSON.stringify({ stepPath, plan })
+export const meshCacheKey = (
+  stepPath: string,
+  units: LengthUnit | undefined,
+  plan: MeshPlan,
+): string => JSON.stringify({ stepPath, units, plan })
 
 /**
  * A mesher error for people: a meshing failure says the faces it happened on in place words (or
@@ -88,7 +92,8 @@ export const meshOnly = async (
   input: MeshOnlyInput,
 ): Promise<Result.Result<{ meshed: MeshedPart; plan: MeshPlan }, LoadpathError>> => {
   const plan = meshPlan(input)
-  const key = meshCacheKey(input.stepPath, plan)
+  const units = input.geometry.index.source.readAs
+  const key = meshCacheKey(input.stepPath, units, plan)
   const kept = input.cache.get(key)
   if (kept !== undefined) return Result.succeed({ meshed: kept, plan })
   await mkdir(input.workDir, { recursive: true })
@@ -97,6 +102,7 @@ export const meshOnly = async (
     Effect.result(
       meshStep({
         stepPath: input.stepPath,
+        units,
         workDir: input.workDir,
         globalSize: plan.globalSize,
         refinements: plan.refinements,

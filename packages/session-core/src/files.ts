@@ -21,6 +21,7 @@ import {
   copyStudy as copySetup,
   fileRefusal,
   parseStudy,
+  partUnits,
   serializeStudy,
   startTimeline,
 } from "@loadpath/study"
@@ -172,7 +173,7 @@ export const loadStudy = async (
     const paths = core.platform.path
     const stepPath = paths.resolve(paths.dirname(path), study.geometry.source.path)
     const imported = await attempt(
-      core.platform.mesher.importPart(stepPath, await core.scratch("import")),
+      core.platform.mesher.importPart(stepPath, await core.scratch("import"), partUnits(study)),
     )
     if (Result.isSuccess(imported)) {
       const { index, tessellation } = imported.success

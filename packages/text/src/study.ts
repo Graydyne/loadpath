@@ -234,7 +234,8 @@ export const geometryText = (snap: StudySnapshot): string => {
   }
   if (g.importReport !== undefined) {
     const diagonal = Math.hypot(...g.bbox.max.map((hi, i) => hi - (g.bbox.min[i] ?? 0)))
-    for (const x of importReportLines(g.importReport, diagonal)) lines.push(x)
+    for (const x of importReportLines(g.importReport, diagonal, g.readAs ?? g.declaredUnit))
+      lines.push(x)
   }
   return lines.join("\n")
 }

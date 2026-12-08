@@ -70,6 +70,7 @@ import { resolveSelector } from "./resolve"
 import { kindEntryOf, kindRefusal } from "./kinds/available"
 import { loadFits } from "./kinds/loads"
 import { supportFits } from "./kinds/supports"
+import { readAgain } from "./read-again"
 
 /** Mutating commands `applyCommand` handles. geometry.import needs the index: see {@link importGeometry}. */
 export type StudyCommand = Exclude<MutatingCommand, GeometryImport>
@@ -578,12 +579,13 @@ const upOfImport = (index: GeometryIndex) =>
  * SolidCraft rebuilds. Not recorded in history.
  */
 export const attachGeometry = (
-  study: Study,
+  given: Study,
   index: GeometryIndex,
   source?: StudyGeometrySource,
   drawn: DrawnFaces = NO_DRAWN_FACES,
 ): Attached => {
   const geometry = loadGeometry(index, drawn)
+  const study = readAgain(given, geometry)
   const geometrySource =
     source ??
     (study.geometry.status === "none"

@@ -18,6 +18,7 @@ import {
   Vec3Schema,
 } from "./geometry"
 import { ImportReportSchema } from "./import-report"
+import { DeclaredUnitSchema, LengthUnitSchema } from "./length-units"
 import { IntentLineSchema } from "./intent-lines"
 import { MarkupSnapshotSchema } from "./markups"
 import { MeshSummarySchema } from "./mesh-preview"
@@ -76,6 +77,10 @@ export const GeometrySnapshotSchema = Schema.Union([
     up: UpAxisSchema,
     /** What import found wrong with the file and what it repaired (geometry.heal can fix some). */
     importReport: Schema.optionalKey(ImportReportSchema),
+    /** The length unit the file declares (null: it names none); absent when it was not read. */
+    declaredUnit: Schema.optionalKey(DeclaredUnitSchema),
+    /** The unit its lengths were read in instead, when geometry.import asked for one. */
+    readAs: Schema.optionalKey(LengthUnitSchema),
     /** Null only if the tessellation is not cached (e.g. geometry restored by undo after eviction). */
     tessellation: Schema.NullOr(TessellationRefSchema),
   }),

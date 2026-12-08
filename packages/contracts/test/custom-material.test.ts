@@ -41,7 +41,7 @@ describe("custom materials no solid can have", () => {
     expect(e.message).toContain(
       "No solid is denser than about 23 g/cm³. 2,700 g/cm³ looks like 2,700 kg/m³ (2.7 g/cm³).",
     )
-    expect(e.details?.path).toEqual(["custom", "density"])
+    expect(e.details).toMatchObject({ path: ["custom", "density"] })
     expect(e.fix).toContain('"2700 kg/m^3"')
   })
 
@@ -53,7 +53,7 @@ describe("custom materials no solid can have", () => {
     const e = refusal({ density: "7.85 kg/m^3" })
     expect(e.message).toContain("stiffer for its weight than any solid")
     expect(e.message).toContain("7.85 kg/m³ looks like 7.85 g/cm³")
-    expect(e.details?.path).toEqual(["custom", "density"])
+    expect(e.details).toMatchObject({ path: ["custom", "density"] })
   })
 
   it("names lb/in³ for 0.284 g/cm³: of the density slips only 27.68 fits (M3)", () => {
@@ -67,7 +67,7 @@ describe("custom materials no solid can have", () => {
     expect(e.message).toContain("No solid is stiffer than diamond")
     expect(e.message).toContain("Pa (200 GPa)")
     expect(e.fix).toContain('"200e9 Pa"')
-    expect(e.details?.path).toEqual(["custom", "E"])
+    expect(e.details).toMatchObject({ path: ["custom", "E"] })
   })
 
   it("puts the corrected material in the fix, and it decodes", () => {
