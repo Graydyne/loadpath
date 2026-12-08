@@ -5,7 +5,7 @@
  * platform's binaries.
  */
 
-export interface MachO {
+interface MachO {
   readonly format: "macho"
   /** LC_ID_DYLIB, for a dylib. */
   readonly id: string | null
@@ -20,7 +20,7 @@ export interface MachO {
   readonly minOs: string | null
 }
 
-export interface Elf {
+interface Elf {
   readonly format: "elf"
   readonly soname: string | null
   /** DT_NEEDED. */
@@ -29,7 +29,7 @@ export interface Elf {
   readonly rpaths: readonly string[]
 }
 
-export interface Pe {
+interface Pe {
   readonly format: "pe"
   /** Imported and delay-loaded DLL names, as written. */
   readonly deps: readonly string[]

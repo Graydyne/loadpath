@@ -35,7 +35,7 @@ export type SpikeName = (typeof SPIKE_NAMES)[number]
 
 export type Measured = number | boolean
 
-export interface DeckSpec {
+interface DeckSpec {
   readonly job: string
   /** How many times to run it (determinism); default 1. */
   readonly repeat?: number
@@ -43,7 +43,7 @@ export interface DeckSpec {
   readonly threads?: number
 }
 
-export interface Runs {
+interface Runs {
   /** A finished or failed run of a deck this spike lists. */
   readonly run: (
     job: string,

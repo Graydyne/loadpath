@@ -12,7 +12,7 @@ import { Result } from "effect"
 import { EXIT, defaultAuthor, report as fail, start, toolFailure, usage } from "../cli.ts"
 import { openStudy, runStudy } from "../study.ts"
 
-export const EXPORT_HELP = `Usage: loadpath export <study.loadpath.json> --format viewer|vtu|gif [--out <file>] [--field <plot>]
+const EXPORT_HELP = `Usage: loadpath export <study.loadpath.json> --format viewer|vtu|gif [--out <file>] [--field <plot>]
 
 Open a study, run it, and write its results for people without Loadpath:
   viewer  one HTML page with the part, its plots, the legend and the verdict; opens offline in

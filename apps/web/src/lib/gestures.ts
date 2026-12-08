@@ -17,7 +17,7 @@ import { keyLabel, type Platform, PLATFORM } from "./shortcuts"
  */
 
 /** What the pointer does, in the words the sheet shows. */
-export type PointerAct =
+type PointerAct =
   | "click"
   | "click again"
   | "right click"

@@ -104,13 +104,13 @@ export interface SessionOptions {
   readonly privacy?: () => Privacy
 }
 
-export const RECOVERY_DEBOUNCE_MS = 1000
+const RECOVERY_DEBOUNCE_MS = 1000
 
 /** How soon a change made outside a command (a run ending) is saved; commands save at once. */
-export const AUTOSAVE_DEBOUNCE_MS = 200
+const AUTOSAVE_DEBOUNCE_MS = 200
 
 /** The repo's examples/, where the samples live when the server runs from source. */
-export const REPO_SAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
+const REPO_SAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 
 /** This machine's clock and timers, for recovery copies. */
 const systemClock: RecoveryClock = {

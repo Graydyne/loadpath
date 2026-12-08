@@ -57,7 +57,7 @@ type CommandOf<K extends CommandName> = Extract<Command, { readonly cmd: K }>
 
 type Answer<K extends CommandName> = Outcome<CommandValue<K>> | Promise<Outcome<CommandValue<K>>>
 
-export type Handler<K extends CommandName> = (command: CommandOf<K>, call: Call) => Answer<K>
+type Handler<K extends CommandName> = (command: CommandOf<K>, call: Call) => Answer<K>
 
 export type Handlers = { readonly [K in CommandName]: Handler<K> }
 

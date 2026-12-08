@@ -32,7 +32,7 @@ export interface SuiteOptions {
   readonly onProgress?: (line: string) => void
 }
 
-export interface ConvergenceRow {
+interface ConvergenceRow {
   readonly id: string
   readonly coarse: number | null
   readonly fine: number | null
@@ -56,7 +56,7 @@ export interface SupportedResult {
   readonly crossCheck: CrossCheckResult | null
 }
 
-export interface PendingResult {
+interface PendingResult {
   readonly id: string
   readonly tier: Tier
   readonly title: string
@@ -66,7 +66,7 @@ export interface PendingResult {
   readonly references: readonly (Reference & { readonly quantity: string })[]
 }
 
-export interface SkippedResult {
+interface SkippedResult {
   readonly id: string
   readonly tier: Tier
   readonly title: string
@@ -78,8 +78,7 @@ export interface SkippedResult {
 
 export type CaseResult = SupportedResult | PendingResult | SkippedResult
 
-export type DeckChecks =
-  { readonly rows: readonly DeckCheckResult[] } | { readonly unavailable: string }
+type DeckChecks = { readonly rows: readonly DeckCheckResult[] } | { readonly unavailable: string }
 
 export interface SuiteResult {
   readonly mode: MeshMode

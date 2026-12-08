@@ -50,7 +50,7 @@ import {
 } from "../cli.ts"
 import { newStudy, runStudy } from "../study.ts"
 
-export const RUN_HELP = `Usage: loadpath run <script.json> [options]
+const RUN_HELP = `Usage: loadpath run <script.json> [options]
 
 Run a script: a JSON list of Loadpath commands (the same objects the app and the MCP tools send),
 in order, stopping at the first failure. Relative paths in the script resolve next to it. If the

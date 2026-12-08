@@ -91,7 +91,7 @@ let published = 0
  * A key of a mesh: its node coordinates and element connectivity, hashed exactly (FNV-1a over
  * the bytes), with the counts in front so a collision would also need the same sizes.
  */
-export const meshKeyOf = (nodes: Float64Array, elements: Uint32Array): string => {
+const meshKeyOf = (nodes: Float64Array, elements: Uint32Array): string => {
   let h = 0x811c9dc5
   const mix = (words: Uint32Array) => {
     for (let i = 0; i < words.length; i++) h = Math.imul(h ^ (words[i] ?? 0), 0x01000193)
@@ -101,7 +101,7 @@ export const meshKeyOf = (nodes: Float64Array, elements: Uint32Array): string =>
   return `${nodes.length / 3}:${elements.length}:${(h >>> 0).toString(16)}`
 }
 
-export interface SkinFields {
+interface SkinFields {
   readonly skin: Skin
   readonly vonMises: Float32Array
   readonly displacement: Float32Array

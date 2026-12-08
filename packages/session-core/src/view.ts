@@ -41,7 +41,7 @@ import type { Call, Core, Outcome } from "./state.ts"
 /** How long after the user moves a camera an agent leaves it alone. */
 export const CAMERA_GRACE_MS = 3000
 
-export type CameraState =
+type CameraState =
   | { readonly kind: "no-app" }
   | { readonly kind: "free" }
   | { readonly kind: "held"; readonly userMovedMsAgo: number }
@@ -145,7 +145,7 @@ export const spotWords = (target: unknown): string | undefined =>
 const isPoint = (t: NonNullable<Clip["through"]>): t is Vec3 => Array.isArray(t)
 
 /** A section's plane, worked out: a spot or faces become the point it passes through. */
-export const placeClip = (core: Core, clip: Clip): Outcome<PlacedClip> => {
+const placeClip = (core: Core, clip: Clip): Outcome<PlacedClip> => {
   const { through, normal, at } = clip
   if (through === undefined) {
     // The schema refuses a section with neither a normal nor faces to take one from.

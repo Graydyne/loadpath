@@ -6,7 +6,7 @@ import { AgentMark } from "./AgentMark"
 import { Tip } from "./Tip"
 
 /** "Set up by Claude (agent)": the badge's accessible name and its tooltip. */
-export const authorLabel = (author: Author) =>
+const authorLabel = (author: Author) =>
   author.kind === "agent" ? `Set up by ${author.name} (agent)` : `Set up by ${author.name}`
 
 /**
@@ -31,19 +31,5 @@ export function AuthorBadge({ author, focusable = true }: { author: Author; focu
         </AvatarFallback>
       </Avatar>
     </Tip>
-  )
-}
-
-export function AuthorName({ author }: { author: Author }) {
-  const agent = author.kind === "agent"
-  return (
-    <span className="inline-flex items-center gap-1 font-medium">
-      {agent ? (
-        <AgentMark className="size-3" />
-      ) : (
-        <Icon name="person" size="xs" className="text-faint" />
-      )}
-      {author.name}
-    </span>
   )
 }

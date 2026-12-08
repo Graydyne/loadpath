@@ -11,7 +11,7 @@ import { TORQUE_REQUEST } from "./loads/torque.ts"
 import type { LoadRequest } from "./types.ts"
 
 /** How each load kind becomes solver loads, keyed by the contract's LOAD_KINDS. */
-export const LOAD_REQUEST: { readonly [K in LoadKind]: LoadRequest<K> } = {
+const LOAD_REQUEST: { readonly [K in LoadKind]: LoadRequest<K> } = {
   force: FORCE_REQUEST,
   pressure: PRESSURE_REQUEST,
   gravity: GRAVITY_REQUEST,

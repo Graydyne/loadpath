@@ -49,10 +49,10 @@ type Status = ResultSummary["status"]
 const UNITS = { length: "mm", force: "N", stress: "MPa" } as const
 const ORIGIN: Vec3 = [0, 0, 0]
 
-export const EQUILIBRIUM_PASS = 1e-3
+const EQUILIBRIUM_PASS = 1e-3
 const EQUILIBRIUM_WARN = 1e-2
 /** Mesh check: amber when more than this fraction of elements has SICN below 0.2. */
-export const POOR_ELEMENT_LIMIT = 0.01
+const POOR_ELEMENT_LIMIT = 0.01
 
 const vecAdd = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const norm = (v: Vec3): number => Math.hypot(v[0], v[1], v[2])
@@ -128,7 +128,7 @@ export const solverCheck = (warnings: readonly string[]): Check => {
       }
 }
 
-export const rigidBodyPass: Check = {
+const rigidBodyPass: Check = {
   id: "rigidBody",
   status: "pass",
   message: "The supports hold the part: no free rigid-body motion.",

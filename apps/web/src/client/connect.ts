@@ -1,4 +1,4 @@
-import { readDesktopBridge, type DesktopBridge } from "./desktop-bridge"
+import type { DesktopBridge } from "./desktop-bridge"
 import { MockSessionClient } from "./mock/mock-session"
 import type { SelectingClient } from "./session-client"
 import { WsSessionClient } from "./ws-client"
@@ -51,5 +51,3 @@ export async function connectSession(target: SessionTarget): Promise<SelectingCl
     }
   }
 }
-
-export { readDesktopBridge }

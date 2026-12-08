@@ -16,7 +16,7 @@ const edgeId = (s: string) => s as EdgeId
 const bodyId = (s: string) => s as BodyId
 
 /** Display triangles of the part, faces referenced by index into `faceIds`. */
-export interface BracketTessellation {
+interface BracketTessellation {
   readonly faceIds: readonly FaceId[]
   readonly positions: Float32Array
   readonly normals: Float32Array
@@ -26,12 +26,12 @@ export interface BracketTessellation {
 }
 
 /** A hole's axis position on its wall and its diameter, mm. */
-export interface UprightHole {
+interface UprightHole {
   readonly x: number
   readonly z: number
   readonly d: number
 }
-export interface BaseHole {
+interface BaseHole {
   readonly x: number
   readonly y: number
   readonly d: number
@@ -105,7 +105,7 @@ export const DEFAULT_BRACKET: BracketParams = paramsOf(STEP_INDEX)
 const isStepPart = (p: BracketParams) => JSON.stringify(p) === JSON.stringify(DEFAULT_BRACKET)
 
 /** Face ids as the example file numbers them. f12 exists only when the corner is filleted. */
-export const FACE = {
+const FACE = {
   sideMinusX: faceId("f1"),
   uprightBack: faceId("f2"),
   baseBottom: faceId("f3"),

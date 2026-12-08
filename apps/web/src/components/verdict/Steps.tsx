@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils"
 const STEP =
   "relative grid grid-cols-[14px_minmax(0,1fr)] items-start gap-x-2 pb-1.5 last:pb-0 before:absolute before:top-5 before:bottom-0.5 before:left-[6.5px] before:w-px before:bg-line-strong last:before:hidden"
 
-export function Steps({
+function Steps({
   label,
   className,
   children,
@@ -36,7 +36,7 @@ export function Steps({
 }
 
 /** One step: its marker on the rail, then what it says. */
-export function Step({ marker, children }: { marker: ReactNode; children: ReactNode }) {
+function Step({ marker, children }: { marker: ReactNode; children: ReactNode }) {
   return (
     <li className={STEP}>
       <span className="flex h-5 items-center justify-center">{marker}</span>

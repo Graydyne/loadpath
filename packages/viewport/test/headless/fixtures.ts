@@ -1,6 +1,6 @@
 /** Procedural test parts tessellated the way CAD tessellations are: vertices duplicated per face. */
 
-export interface TestSurface {
+interface TestSurface {
   positions: Float32Array
   indices: Uint32Array
   faceIds: Uint32Array

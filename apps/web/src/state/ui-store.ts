@@ -55,7 +55,7 @@ export type ViewAsk =
   | { readonly kind: "previous" }
 
 /** Who is previewing faces: a hovered tree row, a hovered chip or suggestion, a typed query. */
-export type PreviewSource = "tree" | "combo" | "query" | "failure"
+type PreviewSource = "tree" | "combo" | "query" | "failure"
 
 /** One source's previewed faces. The newest source present is the one drawn. */
 export interface FacePreview {
@@ -69,7 +69,7 @@ export const previewFacesOf = (s: {
 }): readonly FaceId[] => s.preview[s.preview.length - 1]?.faces ?? []
 
 /** A probe is a place on the result mesh; its value is read from the active plot (lib/probe). */
-export type Probe = ProbeAnchor
+type Probe = ProbeAnchor
 
 /** Popovers, dialogs and docks that open and close on their own, by their state field. */
 const OVERLAY = {
@@ -92,10 +92,10 @@ const OVERLAY = {
   /** The keyboard shortcuts sheet (`?`). */
   shortcuts: "shortcutsOpen",
 } as const
-export type Overlay = keyof typeof OVERLAY
+type Overlay = keyof typeof OVERLAY
 
 /** Display switches that only flip. */
-export type DisplayFlag =
+type DisplayFlag =
   "banded" | "meshView" | "edges" | "treeCollapsed" | "zoomAboutCentre" | "undeformed" | "isolate"
 
 /** How a result's shape is drawn. Animating loops the deformation, so it is deformed too. */
@@ -106,7 +106,7 @@ const deformedNow = (s: { readonly deformation: Deformation }): Deformation =>
   s.deformation === "undeformed" ? "deformed" : s.deformation
 
 /** An agent's view.set names the deformation with two fields; read them as one of the three. */
-export function deformationAfter(
+function deformationAfter(
   current: Deformation,
   v: { readonly deformed?: boolean | DeformScale; readonly animate?: boolean },
 ): Deformation {

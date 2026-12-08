@@ -47,7 +47,7 @@ const TEXT_ACTION =
 export { StatusIcon }
 
 /** The quality as a word with a small dot (DESIGN.md: never a pill). Red only when not trusted. */
-export function QualityWord({ badge }: { badge: QualityBadge }) {
+function QualityWord({ badge }: { badge: QualityBadge }) {
   return (
     <span className={cn("whitespace-nowrap", badge === "red" && "text-fail")}>
       {BADGE[badge].label}
@@ -215,34 +215,6 @@ export function VerdictHeadline({ h, muted = false }: { h: Headline; muted?: boo
       ) : null}
       {h.rest}
     </>
-  )
-}
-
-/**
- * The key numbers as one row. Each fact keeps its words together, and the row wraps only between
- * facts: the "·" before the first fact on each line falls into the clipped margin.
- */
-export function FiguresRow({
-  figures,
-  className,
-}: {
-  figures: readonly string[]
-  className?: string
-}) {
-  if (figures.length === 0) return null
-  return (
-    <div className={cn("overflow-hidden", className)}>
-      <ul className="num -ml-4 flex flex-wrap">
-        {figures.map((f) => (
-          <li
-            key={f}
-            className="whitespace-nowrap before:inline-block before:w-4 before:text-center before:text-faint before:content-['·']"
-          >
-            {f}
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }
 

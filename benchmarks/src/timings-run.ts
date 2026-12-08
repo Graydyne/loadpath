@@ -85,7 +85,7 @@ const swappedOutMb = (): number | null => {
 }
 
 /** The 1-minute load now and what was swapped out over the next 10 s. */
-export const readQuiet = async (): Promise<QuietReading> => {
+const readQuiet = async (): Promise<QuietReading> => {
   const before = swappedOutMb()
   await sleep(10_000)
   const after = swappedOutMb()

@@ -86,7 +86,7 @@ export interface DatResults {
 }
 
 /** C3D10 is integrated at 4 points; `*EL PRINT` prints one line per point. */
-export const INTEGRATION_POINTS = 4
+const INTEGRATION_POINTS = 4
 
 const TOTAL_RE = /^\s*total force \(fx,fy,fz\) for set (\S+) and time/
 const NODE_FORCES_RE = /^\s*forces \(fx,fy,fz\) for set \S+ and time/

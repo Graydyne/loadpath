@@ -3,7 +3,7 @@ import type { Author, CommandJson, HistoryEntry, SessionEvent } from "@loadpath/
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import type { StudySnapshot } from "../src/protocol"
 import { affectedRow, historyLabelOf, movedSentence } from "../src/lib/history-step"
-import { COMMANDS, labelOf } from "../src/lib/commands"
+import { COMMAND_SPECS, labelOf } from "../src/lib/commands"
 
 /*
  * Undo names its change and whose it was, before and after: the menu says "Undo added force …
@@ -59,7 +59,7 @@ describe("Undo and Redo say what they will move", () => {
   it("is the label the command registry shows", async () => {
     const s = await session([[force, claude]])
     const snap = await s.snap()
-    const undo = COMMANDS.find((c) => c.id === "edit.undo")
+    const undo = COMMAND_SPECS.find((c) => c.id === "edit.undo")
     if (undo === undefined) throw new Error("no undo command")
     expect(labelOf(undo, { snap } as never)).toBe(historyLabelOf("undo", snap))
   })

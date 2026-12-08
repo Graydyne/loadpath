@@ -44,7 +44,7 @@ import {
 export const STUDY_FORMAT = "loadpath.study"
 export const STUDY_FORMAT_VERSION = 3
 
-export const StudyFileSchema = Schema.Struct({
+const StudyFileSchema = Schema.Struct({
   format: Schema.Literal(STUDY_FORMAT),
   version: Schema.Literal(STUDY_FORMAT_VERSION),
   name: Schema.NullOr(Schema.String),

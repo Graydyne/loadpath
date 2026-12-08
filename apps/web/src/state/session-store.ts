@@ -749,4 +749,4 @@ export async function undoFrom(entryId: string) {
 }
 
 export const dismissRunError = () => runEvent({ type: "dismissed" })
-export const clearAgentFocus = () => useSession.setState({ agentFocus: null })
+const clearAgentFocus = () => useSession.setState({ agentFocus: null })

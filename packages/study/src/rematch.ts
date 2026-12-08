@@ -155,7 +155,7 @@ export const renamedTarget = (
     : renamedSelector(selector, members, geometry)
 
 /** Rename a selector after its faces moved: to the feature with exactly these faces, else explicit ids. */
-export const renamedSelector = (
+const renamedSelector = (
   selector: Selector,
   members: NonEmpty<Member>,
   geometry: LoadedGeometry,

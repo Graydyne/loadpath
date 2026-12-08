@@ -38,12 +38,12 @@ export interface Cited {
   readonly ref: Ref
 }
 
-export interface CitedRatio {
+interface CitedRatio {
   readonly value: number
   readonly ref: Ref
 }
 
-export interface CitedStrength extends Cited {
+interface CitedStrength extends Cited {
   readonly basis: StrengthBasis
 }
 
@@ -67,7 +67,7 @@ interface FatigueRowBase {
   readonly ref: Ref
 }
 
-export type FatigueRow =
+type FatigueRow =
   | (FatigueRowBase & { readonly kind: "equivalent-stress"; readonly m: number })
   | (FatigueRowBase & { readonly kind: "fully-reversed" })
 

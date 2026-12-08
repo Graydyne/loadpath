@@ -13,7 +13,7 @@ import type { PickerApi } from "./FacePicker"
 import type { DrawnSurface } from "./scene-data"
 
 /** A right press that moves less than this (px) before it lifts is a click: it opens the menu. */
-export const MENU_CLICK_SLOP_PX = 4
+const MENU_CLICK_SLOP_PX = 4
 
 /** Select `faces`, or put them in the open panel's selection box, as a click on them would. */
 function select(faces: readonly FaceId[]) {

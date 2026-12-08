@@ -94,6 +94,7 @@ function ConnectionStatus() {
     return (
       <Tip label={c.text} detail={c.tip}>
         <span
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- plain text whose tooltip keyboard users reach by focus (WCAG 1.4.13)
           tabIndex={0}
           className="flex h-6 items-center gap-1.5 rounded-md px-2 text-xs text-dim"
         >

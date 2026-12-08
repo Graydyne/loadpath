@@ -13,7 +13,7 @@ import {
 } from "@loadpath/contracts"
 import { Result } from "effect"
 import { MockSessionClient } from "../src/client/mock/mock-session"
-import { COMMANDS, type CommandId } from "../src/lib/commands"
+import { COMMAND_SPECS, type CommandId } from "../src/lib/commands"
 import { draftScene } from "../src/lib/draft-preview"
 import { motionPreviewProps } from "../src/lib/motion-preview"
 import { useUi } from "../src/state/ui-store"
@@ -159,7 +159,7 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
 
 describe("agent parity", () => {
   it("places every UI command, and nothing that is not one", () => {
-    expect(Object.keys(PARITY).toSorted()).toEqual(COMMANDS.map((c) => c.id).toSorted())
+    expect(Object.keys(PARITY).toSorted()).toEqual(COMMAND_SPECS.map((c) => c.id).toSorted())
   })
 
   it("maps each to a command in the catalog, and display settings to a view.set field", () => {

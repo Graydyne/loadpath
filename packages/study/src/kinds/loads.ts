@@ -27,9 +27,6 @@ export const LOAD_STUDY: { readonly [K in LoadKind]: LoadStudy<K> } = {
   temperature: TEMPERATURE_STUDY,
 }
 
-/** A load command's own entry, typed for its kind. */
-export const loadStudyOf = <K extends LoadKind>(kind: K): LoadStudy<K> => LOAD_STUDY[kind]
-
 /**
  * A load command's entry, taking that command. Each entry takes its own kind's command, and
  * `c.kind` picks the entry for `c`, so the widening is safe.

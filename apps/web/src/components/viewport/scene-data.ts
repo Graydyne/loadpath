@@ -163,7 +163,6 @@ export function facesCentroid(
 
 /** Model is Z-up; three.js and the view cube are Y-up. The model group is rotated −90° about X. */
 export const MODEL_ROTATION: [number, number, number] = [-Math.PI / 2, 0, 0]
-export const modelToWorld = (p: Vec3): Vec3 => [p[0], p[2], -p[1]]
 
 /** The face sets highlighting reads: the agent's focus, the pick or selection, preview, hover. */
 export interface FaceSets {

@@ -82,12 +82,12 @@ export const ensureCalculixTests = async (
 // ---------------------------------------------------------------------------------------------
 // Decks and .dat files
 
-export interface DeckNodes {
+interface DeckNodes {
   readonly nodes: ReadonlyMap<number, readonly [number, number, number]>
 }
 
 /** Node coordinates of a deck (every *NODE block; continuation keywords end a block). */
-export const deckNodes = (text: string): DeckNodes => {
+const deckNodes = (text: string): DeckNodes => {
   const nodes = new Map<number, readonly [number, number, number]>()
   let inNodes = false
   for (const line of text.split("\n")) {
@@ -184,7 +184,7 @@ export const compareDat = (ours: readonly DatBlock[], ref: readonly DatBlock[]):
 }
 
 /** Run one reference deck with our ccx and compare its .dat with the shipped .dat.ref. */
-export const checkDeck = async (
+const checkDeck = async (
   testDir: string,
   deck: string,
   workDir: string,
@@ -245,7 +245,7 @@ export const referenceDisplacement = (
  * (nonlinear geometry or material, equations, rigid bodies, prescribed displacements, centrifugal
  * loads) or print nothing to compare.
  */
-export const DECKS = [
+const DECKS = [
   { deck: "beam8p", what: "C3D8 cantilever, tip shear" },
   { deck: "beam10p", what: "C3D10 cantilever, tip shear" },
   { deck: "beam20p", what: "C3D20 cantilever, tip shear" },

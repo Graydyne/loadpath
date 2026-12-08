@@ -41,7 +41,7 @@ export interface ReferencePeaks {
  * Von Mises where the C3D10 reference is highest on the surface, away from the supports and the
  * pin, at the points where our probe is trusted (outside every excluded singular region).
  */
-export interface StressAgreement {
+interface StressAgreement {
   /** Candidate points left out because the reference spikes there (see `smoothNodes`). */
   readonly rough: number
   readonly probed: number
@@ -62,7 +62,7 @@ export interface StressAgreement {
  * this harness (it could not read an answer, or threw), which says nothing about Loadpath and is
  * never published (simjeb-results.ts).
  */
-export type StoppedBy = "loadpath" | "harness"
+type StoppedBy = "loadpath" | "harness"
 
 export type LoadpathCase =
   | {
@@ -94,7 +94,7 @@ export interface LoadCaseResult {
   readonly loadpath: LoadpathCase
 }
 
-export interface ReferenceStatus {
+interface ReferenceStatus {
   readonly failure: string | null
   readonly seconds: number
 }
@@ -154,7 +154,7 @@ const direction = (v: Vec3): Vec3 => scale(v, 1 / norm(v))
 type Exec = (command: object) => Promise<unknown>
 
 /** A Loadpath command that answered with an error: the product's outcome, not the harness's. */
-export class CommandFailed extends Error {}
+class CommandFailed extends Error {}
 
 const stoppedBy = (error: unknown): StoppedBy =>
   error instanceof CommandFailed ? "loadpath" : "harness"

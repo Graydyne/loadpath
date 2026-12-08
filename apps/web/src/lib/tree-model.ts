@@ -24,7 +24,7 @@ import { rowStatus, type RowStatus, type RunRow } from "./tree-status"
  * its kind (`abilitiesOf`, `menuOf`).
  */
 
-export type FolderId = "fixtures" | "loads" | "mesh" | "results"
+type FolderId = "fixtures" | "loads" | "mesh" | "results"
 
 export type TreeNode =
   | { readonly kind: "study"; readonly id: "study"; readonly parentId: null; readonly name: string }

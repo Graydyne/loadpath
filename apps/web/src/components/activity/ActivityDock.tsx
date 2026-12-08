@@ -35,7 +35,7 @@ export function itemText(item: ActivityItem): string {
 }
 
 /** The pill's short form, so it is never cut mid-word: "Run finished: fails". */
-export function pillText(item: ActivityItem): string {
+function pillText(item: ActivityItem): string {
   if (item.kind === "run") {
     const word = VERDICT_WORD[item.summary.verdict.outcome]
     return word === null ? "Run finished" : `Run finished: ${word.toLowerCase()}`

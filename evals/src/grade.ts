@@ -13,7 +13,7 @@ import type { Task } from "./task.ts"
  * tool calls and solver time). The same for every runner.
  */
 
-export const RESULT_FILE = "result.json"
+const RESULT_FILE = "result.json"
 
 export interface TaskResult extends Tally {
   readonly task: string

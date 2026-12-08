@@ -4,8 +4,8 @@ export type Platform = "mac" | "other"
 export const PLATFORM: Platform = MAC ? "mac" : "other"
 
 /** Where the app runs: a browser tab, or the desktop app (which owns every key). */
-export type Host = "browser" | "desktop"
-export const HOST: Host =
+type Host = "browser" | "desktop"
+const HOST: Host =
   typeof window !== "undefined" && window.loadpathDesktop !== undefined ? "desktop" : "browser"
 
 export interface Where {
@@ -82,7 +82,7 @@ const KEY_NAME: Record<string, string> = {
 }
 
 /** True for a modifier ("mod", "shift", "alt", "ctrl"). */
-export const isModifier = (part: string): boolean => ORDER.mac.includes(part)
+const isModifier = (part: string): boolean => ORDER.mac.includes(part)
 
 /** One part of a chord as a key cap reads: "mod" is "⌘" on macOS and "Ctrl" elsewhere. */
 export function keyLabel(part: string, platform: Platform = PLATFORM): string {

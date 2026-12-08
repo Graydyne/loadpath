@@ -41,7 +41,7 @@ const BAR_FLOOR_PX = 96
  * min-content would count the bar's full 220px in a column flexbox, and a hand-written sum
  * drifts from the markup (it once counted one line per note and no stale line).
  */
-export function legendFloorPx(figure: HTMLElement, bar: Element): number {
+function legendFloorPx(figure: HTMLElement, bar: Element): number {
   const s = getComputedStyle(figure)
   const kids = [...figure.children].filter((k): k is HTMLElement => k instanceof HTMLElement)
   const heights = kids.map((k) => (k === bar ? BAR_FLOOR_PX : k.offsetHeight))

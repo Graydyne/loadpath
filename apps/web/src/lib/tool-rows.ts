@@ -22,12 +22,10 @@ import { BADGE } from "./verdict"
  */
 
 /** How a row's action went. A failure always carries the session's reason. */
-export type ToolStatus =
+type ToolStatus =
   | { readonly kind: "running" }
   | { readonly kind: "done" }
   | { readonly kind: "failed"; readonly reason: string }
-
-export type ToolStatusKind = ToolStatus["kind"]
 
 /** The call as the session received it, for the row's disclosure. */
 export interface ToolCall {
@@ -232,13 +230,4 @@ export function runningRow(i: {
     },
     steps: staged ? runSteps(i.progress) : null,
   }
-}
-
-/** The rows the dock lists: the newest TOOL_ROWS_SHOWN, oldest first, and how many are older. */
-export function shownRows(rows: readonly ToolRow[]): {
-  readonly rows: readonly ToolRow[]
-  readonly older: number
-} {
-  const older = Math.max(0, rows.length - TOOL_ROWS_SHOWN)
-  return { rows: rows.slice(older), older }
 }

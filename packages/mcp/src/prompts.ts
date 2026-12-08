@@ -3,7 +3,7 @@
  * that sends the agent through the playbook.
  */
 
-export interface PromptArgument {
+interface PromptArgument {
   readonly name: string
   readonly description: string
   readonly required: boolean

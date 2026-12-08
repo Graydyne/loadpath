@@ -25,7 +25,7 @@ import type { Core, KeptPrevious, Outcome, RunResults } from "./state.ts"
 type Kept = Pick<Core, "previous">
 
 /** Largest previous run (its published fields) the session keeps whole: 256 MiB. */
-export const PREVIOUS_FIELDS_BUDGET_BYTES = 256 * 1024 * 1024
+const PREVIOUS_FIELDS_BUDGET_BYTES = 256 * 1024 * 1024
 
 /**
  * A new good run replaces `replaced` (the last good one, or null): that one becomes the previous

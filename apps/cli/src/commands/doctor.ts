@@ -16,7 +16,7 @@ import {
   runDoctor,
 } from "../doctor-checks.ts"
 
-export const DOCTOR_HELP = `Usage: loadpath doctor [--workdir .] [--port ${AGENT_PORT}] [--json | --human]
+const DOCTOR_HELP = `Usage: loadpath doctor [--workdir .] [--port ${AGENT_PORT}] [--json | --human]
 
 Check what Loadpath needs on this computer, one line per check with how to fix it: Node, CalculiX
 (and whether it has the PaStiX solver), gmsh and the mesher's Python, the study folder, the agent

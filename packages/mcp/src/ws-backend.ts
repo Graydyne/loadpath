@@ -23,7 +23,7 @@ import type { BridgedBackend } from "./backend.ts"
  * with how to start it.
  */
 
-export interface FoundToken {
+interface FoundToken {
   readonly token: string
   /** Where it came from ("--token", a file, a socket), for the error when the server refuses it. */
   readonly source: string

@@ -47,7 +47,7 @@ const SPOOLES_MARGIN = 1.15
 /** Leave the rest of RAM to the OS, the app and Gmsh. */
 const SOLVER_MEMORY_SHARE = 0.6
 
-export const estimateSpoolesBytes = (nodeCount: number): number =>
+const estimateSpoolesBytes = (nodeCount: number): number =>
   SPOOLES_MARGIN * SPOOLES_BYTES_AT_99K_NODES * (nodeCount / 98_930) ** SPOOLES_MEMORY_EXPONENT
 
 /**
@@ -89,7 +89,7 @@ export const chooseSolver = (
  * was the linear solver's (a crash, an error, no convergence) and the binary has SPOOLES; null
  * when the failure is the model's or SPOOLES itself failed.
  */
-export const fallbackSolver = (
+const fallbackSolver = (
   solver: LinearSolver,
   error: SolverError,
   available: ReadonlySet<LinearSolver>,
@@ -99,7 +99,7 @@ export const fallbackSolver = (
     : null
 
 /** What a person reads when the result came from SPOOLES after `fallback.from` failed. */
-export const fallbackWarning = (
+const fallbackWarning = (
   fallback: { readonly from: LinearSolver; readonly reason: string },
   ran: LinearSolver,
 ): string =>

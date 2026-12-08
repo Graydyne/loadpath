@@ -25,7 +25,7 @@ export const LICENSE_INDEX = `${LICENSES_DIR}/index.json`
 export const SOURCE_OFFER = "SOURCE-OFFER.txt"
 
 /** Where people ask for source code: the project's public issue tracker. */
-export const SOURCE_REQUESTS = "https://github.com/Graydyne/loadpath/issues"
+const SOURCE_REQUESTS = "https://github.com/Graydyne/loadpath/issues"
 
 /** One installed conda package, from `<prefix>/conda-meta/<name>-<version>-<build>.json`. */
 export interface CondaRecord {
@@ -134,7 +134,7 @@ const listTree = (dir: string, sub = ""): string[] =>
  * Standard texts for licences that packages name but do not ship (GCC's runtime libraries ship
  * only the exception; FreeType's packages ship nothing): packaging/licenses/<SPDX id>.txt.
  */
-export const STANDARD_TEXTS = join(import.meta.dirname, "..", "licenses")
+const STANDARD_TEXTS = join(import.meta.dirname, "..", "licenses")
 
 /**
  * Licences that are additions to another one, whose text must ship too: the LGPL-3.0 is "the GNU
@@ -336,7 +336,7 @@ export const condaComponent = (r: CondaRecord, prefix: string): Component => {
  * STATICALLY_LINKED, version and build from its rendered recipe). Throws when the recipe does not
  * name the build of a library it should link.
  */
-export const condaComponents = (r: CondaRecord, prefix: string): Component[] => {
+const condaComponents = (r: CondaRecord, prefix: string): Component[] => {
   const linked = STATICALLY_LINKED.get(r.name) ?? []
   if (linked.length === 0) return [condaComponent(r, prefix)]
   const rendered = join(r.packageDir, "info", "recipe", "rendered_recipe.yaml")

@@ -32,6 +32,3 @@ export const worldToModelUp = (up: UpAxis, p: Vec3): Vec3 => frameToModel(up, wo
 /** The way up the study shows its part: Z until a part says otherwise. */
 export const upOf = (snap: StudySnapshot | null): UpAxis =>
   snap?.geometry.status === "loaded" ? snap.geometry.up : "+Z"
-
-/** The other way up, for the Views menu's switch. */
-export const otherUp = (up: UpAxis): UpAxis => (up === "+Z" ? "+Y" : "+Z")

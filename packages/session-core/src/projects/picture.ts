@@ -16,7 +16,7 @@ export interface Pictures {
 }
 
 /** Twice the lobby card's size, for sharp pictures on a Retina screen. */
-export const PICTURE_SIZE = { width: 480, height: 320 } as const
+const PICTURE_SIZE = { width: 480, height: 320 } as const
 
 const bytesOf = (image: RenderResult): Uint8Array =>
   Uint8Array.from(atob(image.base64), (c) => c.charCodeAt(0))

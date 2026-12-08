@@ -22,11 +22,11 @@ import type { Backend } from "./backend.ts"
 import { jobEnd } from "./jobs.ts"
 import { formatError } from "@loadpath/text"
 
-export interface TextBlock {
+interface TextBlock {
   readonly type: "text"
   readonly text: string
 }
-export interface ImageBlock {
+interface ImageBlock {
   readonly type: "image"
   readonly data: string
   readonly mimeType: string

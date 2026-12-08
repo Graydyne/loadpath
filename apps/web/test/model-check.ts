@@ -23,7 +23,7 @@ import { useUi } from "../src/state/ui-store"
  * between two owners, so the invariants compare the store with the session, never a reducer alone.
  */
 
-export const STEPS = [
+const STEPS = [
   "personEdit",
   "agentEdit",
   "personRun",
@@ -101,7 +101,7 @@ const newServer = (files: Map<string, string>): { session: Session; client: Mock
 }
 
 /** A violated invariant, with the steps that led to it. */
-export class Disagreement extends Error {}
+class Disagreement extends Error {}
 
 /** The ids of the history the study file holds. */
 const fileHistory = (text: string): string =>

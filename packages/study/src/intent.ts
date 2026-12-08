@@ -61,7 +61,7 @@ export const directionWords = (v: Vec3): string =>
   AXES.find(([, axis]) => dot(v, axis) > 0.9995)?.[0] ?? formatVector(v)
 
 /** Where a target is, in place words ("the left hole in the base"); never a face id. */
-export const targetWords = (target: Target, geometry: LoadedGeometry | null): string => {
+const targetWords = (target: Target, geometry: LoadedGeometry | null): string => {
   if (geometry === null) return selectorWords(target.selector, null)
   const place = facesPlace(geometry.places, targetFaces(target))
   const words = target.selector.by === "patch" ? patchWordsOn(target.selector.patch, place) : place

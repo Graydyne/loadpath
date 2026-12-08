@@ -112,7 +112,7 @@ export const launchFor = (client: Client, onPath: boolean, node: string, script:
     ? { command: "loadpath", args: ["mcp"] }
     : { command: node, args: [script, "mcp"] }
 
-export type Action = "create" | "add" | "update" | "unchanged"
+type Action = "create" | "add" | "update" | "unchanged"
 
 export interface Plan {
   readonly client: Client
@@ -129,7 +129,7 @@ export interface Plan {
 
 type Read = (path: string) => string | null
 
-export const readIfExists: Read = (path) => {
+const readIfExists: Read = (path) => {
   try {
     return readFileSync(path, "utf8")
   } catch (error) {

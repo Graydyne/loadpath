@@ -22,7 +22,7 @@ interface FormulaSpec<A> {
   readonly value: (args: A) => number
 }
 
-export interface Formula {
+interface Formula {
   readonly text: string
   readonly source: string
   /** Decode the arguments and compute the reference value. */
@@ -76,7 +76,7 @@ const navierSquare = (term: (m: number, n: number) => number): number => {
   return sum
 }
 
-export const FORMULAS: Readonly<Record<string, Formula>> = {
+const FORMULAS: Readonly<Record<string, Formula>> = {
   cantileverEndLoadDeflection: define({
     text: "δ = F L³ / (3 E I) + F L / (κ G A), I = b h³/12",
     source: TIMOSHENKO_GERE,

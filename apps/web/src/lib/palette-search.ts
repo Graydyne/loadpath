@@ -7,7 +7,7 @@ import type { CommandSpec } from "./commands"
  */
 
 /** The command bar menu a command sits in, as the palette heads its group. */
-export const MENU_LABEL: Record<string, string> = {
+const MENU_LABEL: Record<string, string> = {
   study: "Study",
   fixtures: "Fixtures",
   loads: "External Loads",
@@ -25,7 +25,7 @@ export interface PaletteFields {
   readonly keywords?: string
 }
 
-export const paletteFields = (c: CommandSpec): PaletteFields => ({
+const paletteFields = (c: CommandSpec): PaletteFields => ({
   label: c.label,
   words: [c.group, c.tab ? (MENU_LABEL[c.tab] ?? "") : ""],
   keywords: c.keywords ?? "",

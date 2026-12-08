@@ -104,7 +104,7 @@ export interface SessionRecovery {
 }
 
 /** What the workspace asks of autosave: a home with a chosen name, and moving the file. */
-export type SessionAutosave = Pick<Autosave, "flush" | "relocate">
+type SessionAutosave = Pick<Autosave, "flush" | "relocate">
 
 export interface SessionClient {
   /** Same as Session.execute, and the author is remembered as on this connection. */

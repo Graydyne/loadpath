@@ -126,7 +126,7 @@ export function shortByline(entry: HistorySnapshot): string {
 export const PILL_SETTLE_MS = 5000
 
 /** Who the pill's sentence is about: an agent's spark, a person, or the history clock for runs. */
-export type PillGlyph = "agent" | "person" | "history"
+type PillGlyph = "agent" | "person" | "history"
 
 export interface ActivityPill {
   readonly glyph: PillGlyph

@@ -14,7 +14,7 @@ import { BENCH_AUTHOR, type RunContext, finalDeck, relativeError } from "./run.t
  * integration, constraint compilation, result reading and probe interpolation.
  */
 
-export interface CrossCheckQuantity {
+interface CrossCheckQuantity {
   readonly quantity: string
   readonly loadpath: number
   readonly calculix: number
@@ -35,7 +35,7 @@ interface DeckMesh {
 }
 
 /** The *NODE and *ELEMENT blocks of a deck; nothing else of Loadpath's deck is reused. */
-export const parseDeckMesh = (text: string): DeckMesh => {
+const parseDeckMesh = (text: string): DeckMesh => {
   const nodes = new Map<number, Vec3>()
   const elements = new Map<number, readonly number[]>()
   let block: "node" | "element" | null = null
@@ -90,7 +90,7 @@ const onSurface = (surface: Surface, p: Vec3, tol: number): boolean => {
 const num = (x: number) => x.toExponential(11)
 
 /** The independent deck: same mesh, CalculiX-native supports and loads. */
-export const independentDeck = (mesh: DeckMesh, spec: CrossCheckSpec): string => {
+const independentDeck = (mesh: DeckMesh, spec: CrossCheckSpec): string => {
   const TOL = 1e-4
   const out = ["*HEADING", "Loadpath benchmark tier 3 cross-check", "*NODE, NSET=NALL"]
   for (const [id, p] of mesh.nodes) out.push(`${id}, ${num(p[0])}, ${num(p[1])}, ${num(p[2])}`)
@@ -129,7 +129,7 @@ export const independentDeck = (mesh: DeckMesh, spec: CrossCheckSpec): string =>
 }
 
 /** Nodal displacements from a .frd file (fixed-width records of the DISP block). */
-export const parseFrdDisplacements = (text: string): Map<number, Vec3> => {
+const parseFrdDisplacements = (text: string): Map<number, Vec3> => {
   const out = new Map<number, Vec3>()
   let inDisp = false
   for (const line of text.split("\n")) {

@@ -25,8 +25,8 @@ import type { Box, FaceId, MesherError, Refinement, Vec3 } from "./types.ts"
 export const ELEMENTS_PER_CELL = 4.65
 const ELEMENTS_PER_FACE_CELL = 2.5
 const NODES_PER_ELEMENT = 1.6
-export const MESHER_BASE_BYTES = 60e6
-export const BYTES_PER_ELEMENT = 1400
+const MESHER_BASE_BYTES = 60e6
+const BYTES_PER_ELEMENT = 1400
 
 /** What the estimate reads of a part: its bodies and its faces' areas (a GeometryIndex). */
 export interface MeasuredPart {
@@ -118,7 +118,7 @@ export const estimateMesh = (part: MeasuredPart, sizing: MeshSizing): MeshEstima
 }
 
 /** The most elements a mesher held to `bytes` of memory can make. */
-export const elementsWithin = (bytes: number): number =>
+const elementsWithin = (bytes: number): number =>
   Math.max(0, Math.floor((bytes - MESHER_BASE_BYTES) / BYTES_PER_ELEMENT))
 
 /**

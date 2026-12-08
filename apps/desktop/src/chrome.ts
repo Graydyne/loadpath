@@ -2,7 +2,7 @@ import type { BrowserWindowConstructorOptions } from "electron"
 import type { Theme } from "./prefs.ts"
 
 /** The 44px title bar of apps/web (`h-11`); the native controls sit inside it. */
-export const TITLE_BAR_HEIGHT = 44
+const TITLE_BAR_HEIGHT = 44
 
 /** `--app` of each theme in apps/web/src/styles.css: the window's paint before the page loads. */
 export const THEME_BACKGROUND: Record<Theme, string> = { dark: "#0b0b0d", light: "#f6f6f7" }

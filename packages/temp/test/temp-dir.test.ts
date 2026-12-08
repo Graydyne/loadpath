@@ -58,12 +58,14 @@ describe("a scoped temp folder", () => {
     )
     expect(existsSync(first)).toBe(false)
     let second = ""
+    const boom = new Error("boom")
+    // The caller gets the very error its work threw, not a wrapper.
     await expect(
       withTempDir("loadpath-temp-test-", async (dir) => {
         second = dir
-        throw new Error("boom")
+        throw boom
       }),
-    ).rejects.toThrow("boom")
+    ).rejects.toBe(boom)
     expect(existsSync(second)).toBe(false)
   })
 
@@ -73,12 +75,16 @@ describe("a scoped temp folder", () => {
     expect(existsSync(first)).toBe(false)
     let second = ""
     const boom = new Error("boom")
-    expect(() =>
+    let thrown: unknown
+    try {
       withTempDirSync("loadpath-temp-test-", (dir) => {
         second = dir
         throw boom
-      }),
-    ).toThrow(boom)
+      })
+    } catch (e) {
+      thrown = e
+    }
+    expect(thrown).toBe(boom)
     expect(existsSync(second)).toBe(false)
   })
 })

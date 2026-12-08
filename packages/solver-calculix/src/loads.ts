@@ -3,7 +3,7 @@ import { add, cross, dot, norm, scale, solve3, sub, unit } from "./math.ts"
 import type { ElementFace, Load, SolverMesh, Vec3 } from "./types.ts"
 
 /** CalculiX C3D10 faces as node slots: corners a b c (normal a→b × a→c points into the element), then midsides ab bc ca. */
-export const CCX_TET10_FACES = [
+const CCX_TET10_FACES = [
   [0, 1, 2, 4, 5, 6],
   [0, 3, 1, 7, 8, 4],
   [1, 3, 2, 8, 9, 5],
@@ -49,7 +49,7 @@ export const nodeAt = (mesh: SolverMesh, i: number): Vec3 => [
 ]
 
 /** Node indices of an element face in CalculiX order (corners, then midsides). */
-export const faceNodes = (mesh: SolverMesh, [element, face]: ElementFace): number[] =>
+const faceNodes = (mesh: SolverMesh, [element, face]: ElementFace): number[] =>
   (CCX_TET10_FACES[face - 1] ?? []).map((slot) => mesh.elements[10 * element + slot] ?? 0)
 
 interface FacePoint {
@@ -120,7 +120,7 @@ const sumForces = (forces: NodalForces): Vec3 => {
 }
 
 /** Uniform traction total / area: corner nodes of a flat face get 0, midside nodes area/3 each. */
-export const faceForceLoads = (
+const faceForceLoads = (
   mesh: SolverMesh,
   faces: readonly ElementFace[],
   total: Vec3,
@@ -149,7 +149,7 @@ const radialFrom = (axis: { origin: Vec3; direction: Vec3 }, x: Vec3): Vec3 => {
  * `total` must be perpendicular to the axis (checked at the boundary). Undefined when the faces
  * do not face the load closely enough (see bearingPressure).
  */
-export const bearingLoads = (
+const bearingLoads = (
   mesh: SolverMesh,
   faces: readonly ElementFace[],
   total: Vec3,
@@ -178,7 +178,7 @@ export const bearingLoads = (
  * w_i = ∫ N_i dA: f_i = w_i (F / W + α × r_i), with α chosen so Σ r_i × f_i is the moment about
  * the weighted centroid. Σ f_i = F exactly.
  */
-export const remoteLoads = (
+const remoteLoads = (
   mesh: SolverMesh,
   faces: readonly ElementFace[],
   total: Vec3,
