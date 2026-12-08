@@ -1,0 +1,98 @@
+{
+  "id": "cantilever-frequency",
+  "area": "frequency",
+  "title": "First natural frequency of a steel cantilever beside a 3000 rpm motor",
+  "prompt": "cantilever.step is a 100 mm steel (A36) bar, clamped at its x = 0 end. A motor bolted next to it runs at 3000 rpm. What is the bar's first natural frequency, and is it well clear of the motor speed?",
+  "fixture": "cantilever.step",
+  "values": [
+    {
+      "key": "firstFrequency",
+      "dimension": "frequency",
+      "means": "the bar's first (lowest) elastic natural frequency"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "cantilever.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "study.set",
+              "analysis": {
+                "type": "modal",
+                "modes": 6
+              }
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "results_summary",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "firstFrequency",
+          "path": "modes.0.frequency"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["face.-X"]
+    },
+    {
+      "kind": "analysis",
+      "type": "modal"
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "value",
+      "key": "firstFrequency",
+      "tolerance": 0.05
+    },
+    {
+      "kind": "agentAuthored"
+    }
+  ],
+  "reference": {
+    "values": {
+      "firstFrequency": 812.8
+    }
+  }
+}

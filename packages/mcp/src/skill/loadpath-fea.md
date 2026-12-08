@@ -1,8 +1,15 @@
-# Loadpath FEA: how to set up, run and report a linear static study
+# Loadpath FEA: how to set up, run and report a study
 
 Loadpath answers "does this part hold, by how much, and how sure are we". You describe the part
 (STEP), how it is held (supports), what it carries (loads) and what it must survive (criteria);
-Loadpath meshes, solves with CalculiX and returns a verdict with a quality block.
+Loadpath meshes, solves with CalculiX and returns a verdict with a quality block. A study is static
+(stress, safety factor, deflection; the default), frequency (natural frequencies) or buckling (load
+factors): see "Frequency and buckling studies" below.
+
+- Never report a number without its quality status.
+- Never invent a load, support or material the user did not give: ask, or state the assumption.
+- When a request needs something Loadpath cannot model, say it is not supported; never
+  approximate it with something else.
 
 ## The loop
 
@@ -11,13 +18,16 @@ Loadpath meshes, solves with CalculiX and returns a verdict with a quality block
    highest Z, `face.+X` the one furthest along +X, and so on) with their area and centroid.
 2. `geometry_query` to find anything else: `{"target": {"query": {"kind": "plane", "normal":
 "+Z"}}}` lists every upward face with its centroid, so you can pick the one the user means.
-   `{"target": {"query": ">Z[-2]"}}` does the same in CadQuery's selector syntax.
+   `{"target": {"query": ">Z[-2]"}}` does the same in CadQuery's selector syntax. Its results
+   name faces by id (`f12`), even a face that also has a name such as `face.top`.
    When the user names a material loosely ("a stainless with a yield over 500 MPa", "something
    lighter than steel"), `material_search {"family": "Stainless steel", "yield": ">= 500 MPa"}`
    gives the library ids that fit; pick one and say which.
 3. `study_apply` with the whole setup in one call. Name the faces you will reuse first
-   (`selection.name`), then target the name. The reply shows what every target resolved to: check
-   that the faces are the ones the user described before running.
+   (`selection.name`), then target the name. The reply says in place words where every target
+   landed ("the top of the -Y wall"): before running, check those words against where the user
+   said the load and supports go. A load on the wrong face still runs and can pass by a wide
+   margin.
 4. `study_check` with `expect`: the user's facts, typed from their words before you read the
    setup back (each load's kind, value with unit, direction and faces; the held faces; material;
    target). Leave out what they did not say. Every mismatch is an error naming what was asked
@@ -156,10 +166,21 @@ study_check {"expect": {
 study_run {}
 ```
 
+The 500 N presses on the tab's top face, so it is a `force` there. Had it come through the bolt in
+the upright's hole, it would be `{"cmd": "load.add", "kind": "bearing", "target": "hole2", "value": "500 N", "direction": "-Z"}`.
+
 Answer shape: "It holds: minimum safety factor 5.7 against your target of 2 (quality amber).
 Peak trusted stress 49 MPa where the upright meets the base; deflection 0.09 mm. The stress at the
 edges of the bolt holes was left out as a singularity of the rigid support; with real bolts it
 is lower." Use the numbers and regions of your own run. Then offer `report_export`.
+
+Follow-up: "What if it's printed in PLA?" Change only the material and run again; the old results
+are stale until then. The new verdict carries the printed-plastic note: pass it on.
+
+```json
+study_apply {"commands": [{"cmd": "material.assign", "material": "pla"}]}
+study_run {}
+```
 
 ## Worked example 2: make it lighter with SolidCraft (scenario 2)
 
@@ -177,7 +198,8 @@ under 0.5 mm." Loadpath does not change geometry; SolidCraft does (its own MCP s
    variants and recommend one, with its quality status.
 
 For a pure load or criteria sweep without geometry changes, `study_sweep` does the loop in one
-call: `{"parameter": {"item": "load-1", "field": "value"}, "values": ["250 N", "500 N", "750 N"]}`.
+call. It and `item.update` take the item's id (`load-1`), not the name you gave it;
+`study_snapshot` shows each id beside its name: `{"parameter": {"item": "load-1", "field": "value"}, "values": ["250 N", "500 N", "750 N"]}`.
 
 ## Worked example 3: a printed hook described in words (scenario 3)
 
@@ -212,4 +234,5 @@ shows a valid example. `study_apply` is all-or-nothing: after a failure the stud
 so correct the failing command and send the whole list again.
 
 A reply that starts with `still running:` is not a failure: the job keeps going. Call
-`results_summary` (for a run) or the same `study_sweep` again to wait for it; never start it twice.
+`results_summary` (for a run) or the same `study_sweep` with the same arguments again to wait for
+it; a long sweep can answer `still running:` several times. Never start it twice.

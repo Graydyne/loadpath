@@ -344,7 +344,7 @@ const SETUP_SOURCES = {
   },
   "study.set": {
     summary:
-      "Set the study name, analysis type (this build solves static only) and that type's pass/fail criteria; static's are targetSafetyFactor and maxDisplacement.",
+      "Set the study name, analysis type (static, modal for natural frequencies, or buckling) and that type's pass/fail criteria: static's targetSafetyFactor and maxDisplacement, modal's minFrequency and avoid, buckling's minLoadFactor.",
     doing: "changing study settings",
     access: "setup",
     schema: StudySetSchema,
@@ -356,7 +356,7 @@ const SETUP_SOURCES = {
         name: "Bracket static",
       },
       { cmd: "study.set", maxDisplacement: null },
-      { cmd: "study.set", analysis: { type: "static" } },
+      { cmd: "study.set", analysis: { type: "modal", modes: 6 }, minFrequency: "100 Hz" },
     ],
   },
   "item.update": {

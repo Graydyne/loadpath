@@ -31,6 +31,8 @@ const FEATURES: Readonly<Record<string, readonly string[]>> = {
     "f5",
   ],
   "cantilever.step": ["face.top", "face.bottom", "face.-X", "face.+X", "face.-Y", "face.+Y"],
+  // The root joint and gripper bolt holes are among hole1 to hole16.
+  "robot-arm-link.step": Array.from({ length: 16 }, (_, i) => `hole${i + 1}`),
   "plate-with-hole.step": [
     "hole1",
     "face.top",
@@ -61,6 +63,7 @@ const named = (check: Check): readonly string[] => {
     case "material":
     case "gravity":
     case "meshSize":
+    case "analysis":
     case "criteria":
     case "displacementLimit":
     case "ran":

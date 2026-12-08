@@ -47,6 +47,7 @@ const EvalSnapshotSchema = Schema.Struct({
   mesh: Schema.Struct({ size: Schema.String }),
   // Only a stress study's criteria have a safety-factor target or a displacement limit.
   analysis: Schema.Struct({
+    type: Schema.String,
     criteria: Schema.Struct({
       targetSafetyFactor: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
       maxDisplacement: Schema.optionalKey(

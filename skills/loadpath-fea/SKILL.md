@@ -1,41 +1,70 @@
 ---
 name: loadpath-fea
-description: Set up, run and report structural analyses (linear static FEA) with Loadpath's MCP tools. Use it whenever someone asks whether a part holds, how much it deflects, what its safety factor is, where it is weakest, how to make it lighter at a given safety factor, or to set up supports and loads on a STEP file, including 3D-printed parts and bolted brackets. It also covers connecting Loadpath to the agent.
-compatibility: Needs the `loadpath` command on PATH (`loadpath mcp` starts the server). The Loadpath app ships it with its solver and mesher; Install Command Line Tool in the app's menu puts it on PATH.
+description: Sets up, runs and reports structural analyses of STEP parts with Loadpath's MCP tools, as static stress (safety factor, deflection), frequency (natural frequencies, mode shapes) or linear buckling studies. Use it whenever someone asks whether a part holds or breaks, how much it bends, its safety factor or weakest spot, how to make it lighter at a target safety factor, its natural or resonant frequencies or whether it will vibrate at a motor speed, whether a column, strut or thin wall buckles, which material meets a strength or weight need, or how to hold and load a STEP file, including 3D-printed parts and bolted brackets. It also covers connecting Loadpath to the agent.
+compatibility: macOS on Apple silicon with the Loadpath app, which bundles CalculiX, Gmsh and the `loadpath` command; Loadpath › Install Command Line Tool puts that command on PATH, and `loadpath mcp` is the MCP server.
 ---
 
 # Loadpath FEA
 
 Loadpath answers "does this part hold, by how much, and how sure are we". Treat its verdict and
-quality block as the authority: never quote a number without its quality status, and never
-invent a load, support or material the user did not give. Ask, or state the assumption.
+quality block as the authority.
+
+- Never report a number without its quality status.
+- Never invent a load, support or material the user did not give: ask, or state the assumption.
+- When a request needs something Loadpath cannot model, say it is not supported; never
+  approximate it with something else.
 
 ## Connect
 
-1. If tools such as `geometry_import` and `study_run` are available, Loadpath is connected: read
-   its server instructions and go on.
+1. If tools such as `geometry_import` and `study_run` are available (the client may prefix them
+   with the server's name), Loadpath is connected: read its server instructions and go on.
 2. If not, the server is not registered. If `loadpath` is not a command yet, the user chooses
-   Loadpath › Install Command Line Tool in the app (File menu on Linux). Then they run, once, in
-   a terminal: `loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>` (add `--dry-run`
-   to see the change first), and restart the agent. With the running Loadpath app the agent drives the
+   Loadpath › Install Command Line Tool in the app. Then they run, once, in a terminal:
+   `loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>` (from a source checkout,
+   `node apps/cli/bin/loadpath.js mcp setup ...`; add `--dry-run` to see the change first), then
+   restart the agent. With the running Loadpath app the agent drives the
    app the user watches; without it, a headless session in the current folder.
 3. Read `skill_reference` (or [references/playbook.md](references/playbook.md), the same text)
    once at the start of a task: selectors, units, supports and worked examples.
+
+## What Loadpath can't do yet
+
+Each of these is "not supported": never stand something else in for it (contact modelled as
+bonded, a bolt preload as a pressure, a heat load as a force).
+
+- Studies: static, frequency and buckling only. No thermal, thermal stress, fatigue, transient or
+  dynamic response (harmonic, random vibration, drop), and nothing nonlinear: no plasticity, no
+  large deflection.
+- Parts: solids with one linear isotropic material. No contact, bolts, springs or welds between
+  bodies (`contact.set` and `connector.add` are refused), no shells or beams, no orthotropic
+  material (printed parts are treated as isotropic).
+- Loads and supports: no torque, prescribed displacement, spin (centrifugal) or temperature load,
+  and no support that holds only some directions.
+- Frequency has no excitation criterion: compare the modes with the speed yourself or set `avoid`
+  bands. Neither frequency nor buckling draws mode shapes, and buckling applies no knockdown.
+- In the app a person makes a frequency or buckling study only with Copy study…, and sets its
+  criteria through you. The app runs on macOS with Apple silicon only.
 
 ## Set up a study
 
 1. `geometry_import {"path": "part.step"}`. Read the reply: holes and bosses with diameter, axis
    and position, and the outermost planar faces (`face.top`, `face.+X`, ...).
 2. Find the faces the user means. `face.top` is the highest planar face of the whole part, not
-   always "the top" a person means. Names first (`hole1`, `face.top`); otherwise a query:
-   - `{"query": {"kind": "plane", "normal": "+Z", "near": [x, y, z], "count": 1}}`, or
-   - the CadQuery-style string `{"query": ">Z[-2]"}` (the second-highest level of flat faces
-     normal to Z) or `{"query": "%CYLINDER and |Z"}` (every round face along Z; whole holes come
-     back by name). `geometry_query` shows what a selector picks before you use it.
+   always "the top" a person means. Names first (`hole1`, `face.top`); otherwise a query such as
+   `{"query": {"kind": "plane", "normal": "+Z", "near": [x, y, z], "count": 1}}` (the playbook's
+   Targets section has the rest). `geometry_query` shows what a selector picks before you use it.
 3. One `study_apply` with the whole setup: `selection.name` for faces you reuse, then
    `material.assign`, `support.add`, `load.add` and `study.set` with the user's criteria
-   (`targetSafetyFactor`, `maxDisplacement`). Read what every target resolved to. A load that
-   comes through a bolt or pin is a `bearing` load on its hole, not a `force`.
+   (`targetSafetyFactor`, `maxDisplacement`). Check the place words every target resolved to
+   ("the top of the -Y wall") against the request: a load on the wrong face still runs and can
+   pass. A load that
+   comes through a bolt or pin is a `bearing` load on its hole, not a `force`. A material named
+   loosely ("a stainless with a yield over 500 MPa") comes from `material_search`: say which id
+   you picked.
+   For natural frequencies or buckling, `study.set` takes the analysis type:
+   `{"analysis": {"type": "modal", "modes": 6}}` (supports only; loads are ignored) or
+   `{"analysis": {"type": "buckling"}}` (needs the loads). Set `minFrequency`, `avoid` or
+   `minLoadFactor` only from what the user said; a motor speed is a band to `avoid` around it.
    When you built the setup from a person's request and they watch in the app, send it with
    `"propose": true`: they see it on the model and accept or reject it, and the call waits for
    the answer. A rejection carries their reason: fix that and propose again. Don't propose every
@@ -52,13 +81,17 @@ invent a load, support or material the user did not give. Ask, or state the assu
 ## Report
 
 Lead with the verdict and the quality badge, then the numbers with units and where they are
-(place words such as "the top of the base", never face ids). Explain any warning: a singular
+(place words such as "the top of the base", never face ids). A frequency study has no safety
+factor: give the first elastic frequency and the mass it captured. A buckling factor is for a
+perfect part with no knockdown: say real parts buckle earlier. Explain any warning: a singular
 stress at a rigid support or sharp corner is left out of the peak on purpose; printed plastics are
 weaker across layers than the result assumes. Offer `report_export` for a shareable report.
 
 ## Change and compare
 
 - Fix one wrong value with `item.update` in `study_apply`; `history_undo` reverts whole changes.
+  `item.update` and `study_sweep` take item ids (`load-1`), which `study_snapshot` lists beside
+  the names.
 - For a load or criterion sweep, `study_sweep` runs every value in one call.
 - Without the MCP tools, the `loadpath` CLI runs the same commands from a JSON script
   (`loadpath run study.json --assert "sf>=2"`). Captured output is one JSON document; add

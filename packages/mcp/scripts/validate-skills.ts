@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
+import { CORE_RULES } from "../src/rules.ts"
 import { TOOLS } from "../src/server.ts"
 import type { ToolDef } from "../src/tool.ts"
 
@@ -20,13 +21,16 @@ export const PATHS = {
   cursorManifest: "skills/.cursor-plugin/plugin.json",
   cursorMcp: "skills/.cursor-plugin/mcp.json",
   marketplace: ".claude-plugin/marketplace.json",
+  cursorMarketplace: ".cursor-plugin/marketplace.json",
   playbook: "packages/mcp/src/skill/loadpath-fea.md",
+  skill: "skills/loadpath-fea/SKILL.md",
   annotations: "packages/mcp/tool-annotations.json",
 } as const
 
 const SEMVER = /^\d+\.\d+\.\d+$/
 const MAX_SKILL_LINES = 500
 const MAX_JUSTIFICATION = 200
+const MAX_COMPATIBILITY = 500
 
 type Json = Readonly<Record<string, unknown>>
 const isRecord = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -111,6 +115,19 @@ export const validateSkills = (
     if ("mcpServers" in entry)
       fail(`${PATHS.marketplace} must not override the plugin's MCP servers.`)
   }
+  const cursorMarket = json(PATHS.cursorMarketplace)
+  const cursorPlugins = Array.isArray(cursorMarket["plugins"]) ? cursorMarket["plugins"] : []
+  const cursorEntry: unknown = cursorPlugins.find(
+    (p: unknown) => isRecord(p) && p["name"] === cursor["name"],
+  )
+  if (
+    !isRecord(cursorEntry) ||
+    cursorEntry["source"] !== "./skills" ||
+    !same(cursorEntry["description"], cursor["description"])
+  )
+    fail(
+      `${PATHS.cursorMarketplace} must list the "${String(cursor["name"])}" plugin with "source": "./skills" and the description of ${PATHS.cursorManifest}.`,
+    )
 
   // Skills: standalone folders, frontmatter that routes, links that resolve inside the bundle.
   const toolNames = new Set(tools.map((t) => t.name))
@@ -129,6 +146,16 @@ export const validateSkills = (
       fail(
         `${dir}/SKILL.md: "description" must say when to use the skill in 80 to 1024 characters.`,
       )
+    if ((field("compatibility") ?? "").length > MAX_COMPATIBILITY)
+      fail(`${dir}/SKILL.md: "compatibility" must be at most ${MAX_COMPATIBILITY} characters.`)
+    // Plain YAML scalars end at ": " and start a comment at " #": a client would cut the value.
+    for (const line of front.split("\n")) {
+      const value = /^[a-z-]+: (.+)$/.exec(line)?.[1] ?? ""
+      if (/: | #/.test(value))
+        fail(
+          `${dir}/SKILL.md: the frontmatter line "${line.slice(0, 40)}…" has ": " or " #" in its value, which YAML reads as a new key or a comment; reword it.`,
+        )
+    }
     if (text.split("\n").length > MAX_SKILL_LINES)
       fail(`${dir}/SKILL.md is over ${MAX_SKILL_LINES} lines; move detail into references/.`)
     for (const tool of text.matchAll(/`([a-z]+_[a-z_]+)\b/g)) {
@@ -161,6 +188,14 @@ export const validateSkills = (
   // The playbook shipped in the plugin is the one skill_reference serves.
   const playbook = read(PATHS.playbook)
   const copy = read("skills/loadpath-fea/references/playbook.md")
+
+  // The rules the server instructions state (src/rules.ts), word for word in the skill too.
+  for (const path of [PATHS.skill, PATHS.playbook]) {
+    const text = (read(path) ?? "").replace(/\s+/g, " ")
+    for (const rule of CORE_RULES) {
+      if (!text.includes(rule)) fail(`${path} must state, word for word: "${rule}"`)
+    }
+  }
   if (playbook !== null && copy !== null && playbook !== copy)
     fail(
       `skills/loadpath-fea/references/playbook.md differs from ${PATHS.playbook}; copy it over (cp ${PATHS.playbook} skills/loadpath-fea/references/playbook.md).`,
