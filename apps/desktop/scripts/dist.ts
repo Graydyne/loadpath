@@ -2,7 +2,14 @@ import { execFileSync, spawn, spawnSync } from "node:child_process"
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { builderArgs, builderTarget, hostPlatform } from "@loadpath/packaging/platform"
+import {
+  builderAppDir,
+  builderArgs,
+  builderTarget,
+  hostPlatform,
+  installerTarget,
+  isMac,
+} from "@loadpath/packaging/platform"
 import {
   builderEnv,
   builderSigningArgs,
@@ -11,10 +18,12 @@ import {
   redact,
 } from "@loadpath/packaging/signing"
 import { builderFeedArgs, builderPassThrough, chooseFeed } from "@loadpath/packaging/update-feed"
+import { MAC_FEED, collectMacFeed } from "@loadpath/packaging/merge-update-yml"
 import { createInterface } from "node:readline"
 
 /*
- * bun run dist [-- electron-builder flags]: this machine's installer, built from scratch, unsigned.
+ * bun run dist [--x64|--arm64] [-- electron-builder flags]: this machine's installer (on a Mac, the
+ * arch the flag names), built from scratch, unsigned.
  * bun run dist:release: the same, signed with the named Developer ID (packaging/MACOS.md) and, when
  * an App Store Connect API key is named too, notarised (the app by electron-builder, then the DMG
  * here, both stapled), with the update feed (packaging/src/update-feed.ts): GitHub releases of Graydyne/loadpath, or with
@@ -33,26 +42,28 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const repo = join(root, "..", "..")
 
 const release = process.argv.includes("--release")
-const passThrough = builderPassThrough(process.argv.slice(2))
+const host = hostPlatform()
+if (host === null)
+  throw new Error("Loadpath builds installers on macOS, Linux x64 and Windows x64.")
+const { platform, rest: passThrough } = installerTarget(
+  host,
+  builderPassThrough(process.argv.slice(2)),
+)
 /** Where electron-builder writes: dist/, unless the flags say otherwise (a test's own folder). */
 const output =
   passThrough
     .find((a) => a.startsWith("-c.directories.output="))
     ?.slice("-c.directories.output=".length) ?? join(root, "dist")
 
-const platform = hostPlatform()
-if (platform === null)
-  throw new Error("Loadpath builds installers on macOS, Linux x64 and Windows x64.")
-
 const manifest = join(repo, "packaging", "build", builderTarget(platform), "tools", "manifest.json")
 if (!existsSync(manifest)) {
   throw new Error(
-    `No ${platform} tools are staged (${manifest} is missing): run node packaging/src/build.ts first.`,
+    `No ${platform} tools are staged (${manifest} is missing): run node packaging/src/build.ts --platform ${platform} first.`,
   )
 }
 const staged: unknown = JSON.parse(readFileSync(manifest, "utf8")).platform
 if (staged !== platform)
-  throw new Error(`${manifest} holds ${String(staged)} tools, but this machine builds ${platform}.`)
+  throw new Error(`${manifest} holds ${String(staged)} tools, but this build is ${platform}.`)
 
 if (release && platform !== "osx-arm64" && platform !== "osx-64")
   throw new Error("bun run dist:release signs macOS builds only.")
@@ -107,9 +118,15 @@ await builder([
   ...passThrough,
 ])
 
+// Each arch's build writes latest-mac.yml for itself: keep it per arch, and merge both arches'
+// feeds when they share this folder (packaging/src/merge-update-yml.ts).
+const feedFile = join(output, MAC_FEED)
+if (isMac(platform) && existsSync(feedFile) && statSync(feedFile).mtimeMs >= started)
+  process.stdout.write(`${collectMacFeed(output, platform)}\n`)
+
 if (signing.kind === "developer-id") {
   // Loadpath.app, or the test build's own product name (a test keeps its app apart).
-  const folder = join(output, builderTarget(platform))
+  const folder = join(output, builderAppDir(platform))
   const bundle = readdirSync(folder).find((name) => name.endsWith(".app"))
   if (bundle === undefined) throw new Error(`No app was built in ${folder}.`)
   const app = join(folder, bundle)

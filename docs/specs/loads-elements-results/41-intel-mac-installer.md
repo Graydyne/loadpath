@@ -33,8 +33,9 @@ On the Apple-silicon development Mac, per `MACOS.md`:
 2. `bun run dist --x64` (unsigned) or `bun run dist:release --x64` (Developer ID signing and
    notarisation with the existing App Store Connect API key).
 3. Merge the two `latest-mac.yml` update files (arm64 and x64) into one, as `MACOS.md` describes,
-   so auto-update serves each architecture its own build. A small script,
-   `packaging/src/merge-update-yml.ts`, does this and is tested.
+   so auto-update serves each architecture its own build. `packaging/src/merge-update-yml.ts`
+   does this; dist.ts calls it when both arches are built into one folder, and its command line
+   merges builds made apart.
 
 Or on a hand-triggered `macos-15-intel` runner (42).
 
@@ -56,8 +57,9 @@ None.
 - Under Rosetta on the Apple-silicon Mac: `arch -x86_64` launch of the x64 app with a scratch
   `LOADPATH_USER_DATA`; driven with agent-desktop (AGENTS.md: own instance, never `--headed`):
   import, run the L-bracket, compare verdict and peak with the arm64 reference (±1 %).
-- `file` on every bundled Mach-O reports x86_64 only (no arm64 slices left by mistake, no
-  missing x86_64 dylibs): `packaging/src/verify-arch.ts`.
+- Every Mach-O in the app, Electron's and the tools', is x86_64 only (no arm64 slices left by
+  mistake, no missing x86_64 dylibs): `packaging/src/verify-arch.ts`, run by the afterPack hook
+  on every macOS build (either arch).
 - `spctl --assess` and `codesign --verify --deep --strict` pass for the signed build;
   `xcrun stapler validate` for the notarisation ticket.
 - Once per release, on a real Intel Mac if one is available (Rosetta hides some faults such as
@@ -80,6 +82,6 @@ None. **S**.
 
 ## 13. Open questions
 
-1. Oldest macOS to support on Intel (Electron 45 requires macOS 12 or later, per its release
-   notes; confirm before publishing the requirement).
+1. Oldest macOS to support on Intel: answered, macOS 13.0 (Electron 45's `LSMinimumSystemVersion`
+   in the built app, both arches; DECISIONS takes Electron's minimum).
 2. Is there an Intel Mac available for the once-per-release check?

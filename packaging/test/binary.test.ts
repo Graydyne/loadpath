@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { dllNamesIn, readBinary } from "../src/binary.ts"
+import { dllNamesIn, machArches, readBinary } from "../src/binary.ts"
 import { elf, fatMachO, machO, pe } from "./fixtures.ts"
 
 describe("readBinary", () => {
@@ -93,5 +93,24 @@ describe("readBinary", () => {
   it("returns null for anything else", () => {
     expect(readBinary(Buffer.from("#!/usr/bin/env python\nprint('hi')\n".repeat(4)))).toBeNull()
     expect(readBinary(Buffer.alloc(10))).toBeNull()
+  })
+})
+
+describe("machArches", () => {
+  it("names a thin Mach-O's CPU and every slice of a universal one, from the header alone", () => {
+    expect(machArches(machO({ cpu: "x86_64" }))).toEqual(["x86_64"])
+    expect(machArches(machO({}))).toEqual(["arm64"])
+    const fat = fatMachO(machO({ cpu: "x86_64" }), machO({ cpu: "arm64" }))
+    expect(machArches(fat.subarray(0, 64))).toEqual(["x86_64", "arm64"])
+  })
+
+  it("is null for anything that is not a Mach-O, a Java class file included", () => {
+    expect(machArches(elf({}))).toBeNull()
+    expect(machArches(Buffer.from("#!/bin/sh\n"))).toBeNull()
+    expect(machArches(Buffer.alloc(2))).toBeNull()
+    const javaClass = Buffer.alloc(16)
+    javaClass.writeUInt32BE(0xcafebabe, 0)
+    javaClass.writeUInt32BE(0x00000034, 4)
+    expect(machArches(javaClass)).toBeNull()
   })
 })

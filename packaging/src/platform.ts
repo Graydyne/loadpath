@@ -47,3 +47,56 @@ export const builderArgs = (p: Platform): readonly string[] =>
     "linux-64": ["--linux", "AppImage", "deb", "--x64"],
     "win-64": ["--win", "nsis", "--x64"],
   })[p]
+
+/** electron-builder's unpacked app folder for a platform: x64, its default arch, has no suffix. */
+export const builderAppDir = (p: Platform): string =>
+  ({
+    "osx-arm64": "mac-arm64",
+    "osx-64": "mac",
+    "linux-64": "linux-unpacked",
+    "win-64": "win-unpacked",
+  })[p]
+
+const ARCH_FLAGS = ["--x64", "--arm64", "--ia32", "--armv7l", "--universal"] as const
+type ArchFlag = (typeof ARCH_FLAGS)[number]
+const isArchFlag = (arg: string): arg is ArchFlag => (ARCH_FLAGS as readonly string[]).includes(arg)
+
+/** The platform each arch flag builds on a host of the same OS. */
+const ARCH_TARGETS: Readonly<Record<Platform, Partial<Record<ArchFlag, Platform>>>> = {
+  "osx-arm64": { "--arm64": "osx-arm64", "--x64": "osx-64" },
+  "osx-64": { "--arm64": "osx-arm64", "--x64": "osx-64" },
+  "linux-64": { "--x64": "linux-64" },
+  "win-64": { "--x64": "win-64" },
+}
+
+/**
+ * The installer one dist run makes: this machine's platform, or on a Mac the arch its flag
+ * names (`--x64` on Apple silicon builds the Intel installer), and the other builder arguments.
+ * builderArgs adds the arch back, so the flag never reaches electron-builder twice.
+ */
+export const installerTarget = (
+  host: Platform,
+  argv: readonly string[],
+): { readonly platform: Platform; readonly rest: readonly string[] } => {
+  const flags = [...new Set(argv.filter(isArchFlag))]
+  const rest = argv.filter((a) => !isArchFlag(a))
+  const [flag, ...others] = flags
+  if (flag === undefined) return { platform: host, rest }
+  if (others.length > 0)
+    throw new Error(`Build one arch at a time (got ${flags.join(" ")}): one installer per arch.`)
+  if (flag === "--universal")
+    throw new Error(
+      "Loadpath ships no universal app: build --arm64 and --x64 (packaging/MACOS.md).",
+    )
+  const platform = ARCH_TARGETS[host][flag]
+  if (platform === undefined) throw new Error(`A ${host} machine cannot build ${flag} installers.`)
+  return { platform, rest }
+}
+
+export type MacPlatform = Extract<Platform, "osx-arm64" | "osx-64">
+
+export const isMac = (p: Platform): p is MacPlatform => p === "osx-arm64" || p === "osx-64"
+
+/** The dist.ts flag that builds a platform's installer (on a Mac, either arch). */
+export const archFlag = (p: Platform): "--arm64" | "--x64" =>
+  p === "osx-arm64" ? "--arm64" : "--x64"

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest"
 // @ts-expect-error: electron-builder loads the hook as plain JavaScript; it has no types.
 import afterPack from "../electron/after-pack.mjs"
 import { BUNDLED_SAMPLES } from "../src/app-resources.ts"
+import { machO } from "./fixtures.ts"
 
 // The hook is the one gate between electron-builder's output and an installer:
 // extraResources copies nothing, silently, when a source folder is missing.
@@ -60,5 +61,19 @@ describe("afterPack", () => {
     )
     for (const path of ["web/index.html", "tools/manifest.json", ...NOTICES])
       expect(error.message).toContain(path)
+  })
+
+  it("refuses an Intel app holding Apple-silicon code, before it is signed", async () => {
+    const samples = BUNDLED_SAMPLES.map((f) => `samples/${f}`)
+    const context = {
+      ...packedMac(["web/index.html", "tools/manifest.json", ...NOTICES, ...samples]),
+      arch: 1,
+    }
+    const frameworks = join(context.appOutDir, "Loadpath.app", "Contents", "Frameworks")
+    mkdirSync(frameworks, { recursive: true })
+    writeFileSync(join(frameworks, "Helper"), machO({ cpu: "arm64", executable: true }))
+    await expect(afterPack(context)).rejects.toThrow(
+      /Contents\/Frameworks\/Helper: arm64 \(osx-64 needs x86_64 only\)/,
+    )
   })
 })

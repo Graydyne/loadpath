@@ -35,9 +35,11 @@ config plus a small layout module, written from electron-builder's docs. Files r
   (`packaging/src/dmg.ts`), the PNGs are committed (`packaging/brand/dmg-background.ts`), and the
   text is set in the app's Inter through a private fontconfig, so a rebuild does not depend on the
   machine's fonts.
-- **Mount the built DMG and run from it** (already in `.github/workflows/installers.yml`, which
-  runs `verify.ts --solve` against the mounted app).
-- **Arch per build, not universal** (see "x64 and universal" in `packaging/MACOS.md`).
+- **Mount the built DMG and run from it** (`packaging/src/release.ts --verify`, which runs
+  `verify.ts --solve` against the mounted app and opens its window in smoke mode).
+- **Arch per build, not universal** (see "Intel Macs" and "Universal" in `packaging/MACOS.md`).
+- **One `latest-mac.yml` for both arches**, merged from the two builds' feeds
+  (`packaging/src/merge-update-yml.ts`, written from electron-builder's own two-arch output).
 
 ## What Loadpath does not take
 
@@ -55,7 +57,6 @@ config plus a small layout module, written from electron-builder's docs. Files r
   below), with one line of text and no subtext.
 - **A custom `mac.sign` hook.** electron-builder's own signing walks `Contents/Resources/tools`
   already (freecad-bundle.md); batching is an optimisation to revisit only if signing is slow.
-- **Merged `latest-mac.yml`.** Only needed once there is an updater and both arches ship.
 
 ## Found while building Loadpath's window
 

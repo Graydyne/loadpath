@@ -26,7 +26,11 @@ interface MachOSpec {
   readonly executable?: boolean
   /** LC_BUILD_VERSION's minos, e.g. 0x000b0000 for macOS 11.0. */
   readonly minOs?: number
+  /** The CPU it is built for; arm64 unless given. */
+  readonly cpu?: "arm64" | "x86_64"
 }
+
+const CPU_TYPES = { arm64: 0x0100000c, x86_64: 0x01000007 } as const
 
 const buildVersion = (minOs: number) => {
   const b = Buffer.alloc(24)
@@ -62,7 +66,7 @@ export const machO = (spec: MachOSpec): Buffer => {
   ]
   const header = Buffer.alloc(32)
   header.writeUInt32LE(0xfeedfacf, 0)
-  header.writeUInt32LE(0x0100000c, 4) // arm64
+  header.writeUInt32LE(CPU_TYPES[spec.cpu ?? "arm64"], 4)
   header.writeUInt32LE(spec.executable === true ? 2 : 6, 12) // MH_EXECUTE or MH_DYLIB
   header.writeUInt32LE(cmds.length, 16)
   header.writeUInt32LE(
@@ -83,6 +87,7 @@ export const fatMachO = (a: Buffer, b: Buffer): Buffer => {
     [first, a.length],
     [second, b.length],
   ].entries()) {
+    head.writeUInt32BE((i === 0 ? a : b).readUInt32LE(4), 8 + i * 20) // the slice's cputype
     head.writeUInt32BE(offset ?? 0, 8 + i * 20 + 8)
     head.writeUInt32BE(size ?? 0, 8 + i * 20 + 12)
   }

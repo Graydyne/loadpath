@@ -123,6 +123,31 @@ const readMachO = (buf: Buffer): MachO => {
   }
 }
 
+/** Mach-O CPU types (mach/machine.h). */
+const CPU_NAMES: ReadonlyMap<number, string> = new Map([
+  [0x01000007, "x86_64"],
+  [0x0100000c, "arm64"],
+  [0x00000007, "i386"],
+  [0x0000000c, "arm"],
+])
+const cpuName = (cpu: number) => CPU_NAMES.get(cpu) ?? `cpu 0x${cpu.toString(16)}`
+
+/**
+ * The CPU of a thin Mach-O, or of each slice of a universal one, from the file's first bytes
+ * (the header is enough: a few kB covers any universal binary's slice table); null when the bytes
+ * are not a Mach-O.
+ */
+export const machArches = (head: Buffer): readonly string[] | null => {
+  if (head.length < 8) return null
+  const le = head.readUInt32LE(0)
+  if (le === 0xfeedfacf || le === 0xfeedface) return [cpuName(head.readUInt32LE(4))]
+  // 0xcafebabe is also a Java class file; those have a large version where nfat_arch would be.
+  const count = head.readUInt32BE(4)
+  if (head.readUInt32BE(0) !== 0xcafebabe || count >= 32 || head.length < 8 + count * 20)
+    return null
+  return Array.from({ length: count }, (_, i) => cpuName(head.readUInt32BE(8 + i * 20)))
+}
+
 const PT_LOAD = 1
 const PT_DYNAMIC = 2
 const DT_NEEDED = 1n

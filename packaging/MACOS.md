@@ -7,23 +7,27 @@ How t3code does the same: [docs/exemplars/t3code-release.md](../docs/exemplars/t
 ## Build it
 
 ```sh
-node packaging/src/build.ts                      # stage and verify the tools (minutes; once per lock change)
+node packaging/src/build.ts --platform osx-arm64 # stage and verify the tools (minutes; once per lock change)
 cd apps/desktop && bun run dist --arm64          # unsigned: dev, promote and review builds
 cd apps/desktop && bun run dist:release --arm64  # signed with your Developer ID, notarised (see "Signing")
 ```
 
 Both run apps/desktop/scripts/dist.ts: the web build, main, the notices, then electron-builder
-for `--mac dmg zip` on this machine's arch. Output in `apps/desktop/dist/`:
+for `--mac dmg zip` on the arch named (`--arm64` or `--x64`; this machine's when neither). Use
+`--platform osx-64` and `--x64` for the Intel build ("Intel Macs" below). Output in `apps/desktop/dist/`:
 
 | File                           | What                                                                                      |
 | ------------------------------ | ----------------------------------------------------------------------------------------- |
-| `Loadpath-<version>-arm64.dmg` | The installer people download                                                             |
+| `Loadpath-<version>-arm64.dmg` | The installer people download (`-x64` for Intel Macs)                                     |
 | `Loadpath-<version>-arm64.zip` | The same app zipped: what electron-updater installs from, if Loadpath updates             |
 | `*.blockmap`                   | Differential-download maps for the updater (the zip's; the DMG's only when not notarised) |
 
 `bun run dist:release` also writes `latest-mac.yml` (the version, the zip's name, size and sha512),
 which the installed app reads to find an update, and puts the feed into the app as
 `Contents/Resources/app-update.yml`. `bun run dist` writes neither: an unsigned build never updates.
+Each arch's build keeps its feed as `latest-mac-arm64.yml` or `latest-mac-x64.yml`; once both
+arches of one version are built into the same folder, `latest-mac.yml` names both
+(`packaging/src/merge-update-yml.ts`), else it is the one arch's.
 
 ## Updates
 
@@ -37,8 +41,11 @@ refuses an update not signed by the running app's Developer ID.
 Nothing publishes: dist.ts always passes `--publish never` and refuses any other `--publish`. To
 ship a release, build with `bun run dist:release`, then create a GitHub release whose tag is
 `v<version>` (the `version` in apps/desktop/package.json) and attach, from `apps/desktop/dist/`:
-`latest-mac.yml`, `Loadpath-<version>-arm64.zip`, its `.blockmap`, and the DMG (with its
-`.blockmap` when the release was not notarised). Publish it as a full release (a draft or prerelease is not offered to stable
+`latest-mac.yml`, and for each arch `Loadpath-<version>-<arch>.zip`, its `.blockmap`, and the DMG
+(with its `.blockmap` when the release was not notarised). With both arches, check that
+`latest-mac.yml` names both zips before uploading: an Intel Mac finds no update in an arm64-only
+feed. Arches built apart (two machines, two workflow jobs) merge with
+`node packaging/src/merge-update-yml.ts <one latest-mac.yml> <the other> -o latest-mac.yml`. Publish it as a full release (a draft or prerelease is not offered to stable
 installs). Uploading by hand is enough; `electron-builder --publish always` with a `GH_TOKEN` would
 do the same.
 
@@ -117,8 +124,9 @@ Signing is a choice made per build, never something electron-builder finds on it
   `allow-unsigned-executable-memory` for libffi under Python's ctypes, and
   `disable-library-validation` so Python can load numpy and libgmsh, which carry no Apple
   signature of their own.
-- CI is different on purpose: `.github/workflows/installers.yml` passes a certificate file as
-  `CSC_LINK` and `CSC_KEY_PASSWORD`, which dist.ts leaves alone.
+- The hand-started workflow (`.github/workflows/installers.yml`, `sign: true`) runs the same
+  `dist:release`: it passes the certificate file as `CSC_LINK` and `CSC_KEY_PASSWORD`, which
+  dist.ts leaves alone, and the identity's name as `LOADPATH_MAC_IDENTITY`.
 
 The first signed build (0.1.0, 2026-12-07) passed all of this: 197 Mach-O files signed by the
 app's team with the hardened runtime, no keychain prompt, the DMG signed too. From the mounted
@@ -201,15 +209,41 @@ is quarantined and the app is not notarised (signed or not):
 - Either way, for people comfortable in Terminal:
   `xattr -dr com.apple.quarantine /Applications/Loadpath.app`.
 
-## x64 and universal
+## Intel Macs
 
-The tools are conda builds per arch (`osx-arm64`, `osx-64`), about 195 MB each.
+The Intel (x64) build is one more build of the same kind, made on the Apple-silicon Mac:
 
-- **x64**: one more build of the same kind. Stage the Intel tools
-  (`node packaging/src/build.ts --platform osx-64`), build with `--x64`, and verify on an Intel
-  Mac or under Rosetta. Cost: another ~200 MB DMG and zip, one more verify run per release, and
-  `latest-mac.yml` from the two arches merged (t3code does this).
-- **Universal**: not worth it. electron-builder's universal merge (`@electron/universal`) needs
-  every Mach-O pair `lipo`-able and every other file identical between the two apps; two conda
-  environments differ in file sets and contents, so it would mean shipping both tool trees
-  side by side and picking one at run time: a ~400 MB download that everyone pays for.
+```sh
+node packaging/src/build.ts --platform osx-64    # micromamba fetches the x86-64 conda packages
+cd apps/desktop && bun run dist --x64            # or dist:release --x64
+node packaging/src/verify-arch.ts --platform osx-64 dist/mac/Loadpath.app
+```
+
+or `node packaging/src/release.ts --platform osx-64 --verify` (apps/desktop/README.md), which
+does all three and runs the app's tools and window from the DMG. electron-builder puts the x64
+app in `dist/mac/` (x64 is its default arch, so no suffix), the arm64 one in `dist/mac-arm64/`.
+
+- **Arch check.** The afterPack hook fails any macOS build holding a Mach-O that is not its arch
+  alone (`packaging/src/verify-arch.ts`): an arm64 slice in the Intel app, or a binary with no
+  x86_64 slice, would not show under Rosetta. 0.1.0: 183 Mach-O files, all x86_64.
+- **Minimum macOS 13.0** on both arches: Electron 45's own `LSMinimumSystemVersion` in the built
+  app (the tools need only 11.0, `MACOS_MINIMUM` in `packaging/src/platform.ts`). Intel Macs from
+  about 2017 on run macOS 13.
+- **Size.** 0.1.0 unsigned: DMG 219.6 MB, zip 213.0 MB (the arm64 DMG is 201.1 MB; the x64
+  tools are 273 MB unpacked against arm64's 201 MB).
+- **Rosetta.** The x64 tools and app run on Apple silicon only with Rosetta 2
+  (`softwareupdate --install-rosetta`); release.ts says "not verified" without it. Rosetta hides
+  faults a real Intel Mac shows (an instruction the CPU lacks in a conda package), so each
+  release still wants one run on a real Intel Mac: open the DMG, run the L-bracket, compare the
+  verdict and peak with the arm64 build.
+- **Updates.** electron-updater picks the zip by name: on an Apple-silicon Mac (an x64 app under
+  Rosetta included) the files with `arm64` in their names, else the others. An Intel app under
+  Rosetta therefore updates to the arm64 build. `apps/desktop/test/update-feed-arch.test.ts`
+  holds the merged feed to that with the shipped electron-updater.
+
+## Universal
+
+Not worth it. electron-builder's universal merge (`@electron/universal`) needs every Mach-O pair
+`lipo`-able and every other file identical between the two apps; two conda environments differ in
+file sets and contents, so it would mean shipping both tool trees side by side and picking one at
+run time: a ~400 MB download that everyone pays for.
