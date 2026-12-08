@@ -121,7 +121,11 @@ export interface HeldKeys {
  * Whether a click adds to the selection instead of replacing it: Shift, Ctrl (SolidWorks, Windows)
  * or Cmd (Mac). The one check every click site uses.
  */
-export const additive = (e: HeldKeys): boolean => e.shiftKey || e.ctrlKey || e.metaKey
+export const additive = (e: HeldKeys): boolean =>
+  ADDITIVE_KEYS.some((k) => (k === "shift" ? e.shiftKey : e.ctrlKey || e.metaKey))
+
+/** The keys that make a click add to the selection, in chord spelling (the shortcut sheet's). */
+export const ADDITIVE_KEYS = ["shift", "mod"] as const
 
 const held = (keys: NavKeys, e: HeldKeys) =>
   (!keys.shift || e.shiftKey) && (!keys.mod || e.ctrlKey || e.metaKey)
@@ -197,16 +201,47 @@ export function viewKeyAction(
   return { kind: "orbit", azimuthDeg: dx * step, polarDeg: dy * step }
 }
 
-/** The chords the view keys and Space take, in the command table's spelling (lib/shortcuts.ts). */
-export const VIEW_KEY_CHORDS: readonly string[] = [
-  "z",
-  "shift+z",
-  "space",
-  ...Object.keys(ARROWS).flatMap((k) => {
-    const key = k.toLowerCase()
-    return [key, `shift+${key}`, `mod+${key}`, `alt+${key}`]
-  }),
+/**
+ * The view keys and Space, as the shortcut sheet lists them: modifiers held and a key, where
+ * `arrows` stands for the four arrow keys and `leftright` for ← and →. `test/navigation.test.ts`
+ * checks each against `viewKeyAction`, so the sheet says what the keys do.
+ */
+export interface ViewKey {
+  readonly label: string
+  readonly mods: readonly ("shift" | "mod" | "alt")[]
+  readonly key: "arrows" | "leftright" | "z" | "space"
+  /** What `viewKeyAction` answers for it; Space opens the views menu instead. */
+  readonly does: ViewKeyAction["kind"] | "views"
+}
+
+export const VIEW_KEYS: readonly ViewKey[] = [
+  { label: `Turn the view ${ARROW_STEP_DEG}°`, mods: [], key: "arrows", does: "orbit" },
+  {
+    label: `Turn the view ${ARROW_SHIFT_STEP_DEG}°`,
+    mods: ["shift"],
+    key: "arrows",
+    does: "orbit",
+  },
+  { label: "Pan the view", mods: ["mod"], key: "arrows", does: "pan" },
+  { label: "Roll the view", mods: ["alt"], key: "leftright", does: "roll" },
+  { label: "Zoom out", mods: [], key: "z", does: "zoom" },
+  { label: "Zoom in", mods: ["shift"], key: "z", does: "zoom" },
+  { label: "Standard views", mods: [], key: "space", does: "views" },
 ]
+
+const KEY_SET: Record<ViewKey["key"], readonly string[]> = {
+  arrows: Object.keys(ARROWS).map((k) => k.toLowerCase()),
+  leftright: ["arrowleft", "arrowright"],
+  z: ["z"],
+  space: ["space"],
+}
+
+/** A view key's chords in the command table's spelling (lib/shortcuts.ts): one per key it stands for. */
+export const viewKeyChords = (v: ViewKey): readonly string[] =>
+  KEY_SET[v.key].map((k) => [...v.mods, k].join("+"))
+
+/** The chords the view keys and Space take, in the command table's spelling (lib/shortcuts.ts). */
+export const VIEW_KEY_CHORDS: readonly string[] = VIEW_KEYS.flatMap(viewKeyChords)
 
 /** Two middle clicks this close together (ms) are a double-click: zoom to fit. */
 export const MIDDLE_DOUBLE_CLICK_MS = 400

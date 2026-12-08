@@ -6,6 +6,7 @@ import { editorOf } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
 import { VerdictCard } from "../verdict/VerdictCard"
 import { FixturePanel } from "./FixturePanel"
+import { ItemsPanel } from "./ItemsPanel"
 import { LoadPanel } from "./LoadPanel"
 import { MaterialPanel } from "./MaterialPanel"
 import { MeshPanel } from "./MeshPanel"
@@ -36,6 +37,7 @@ export function Inspector({ panel }: { panel: Exclude<RightPanel, null> }) {
     else if (editor?.kind === "refine")
       body = <RefinePanel key={key} snap={snap} target={editor.target} />
     else if (editor?.kind === "study") body = <StudyPanel key={key} snap={snap} />
+    else if (editor?.kind === "items") body = <ItemsPanel key={key} snap={snap} ids={editor.ids} />
   } else if (panel === "proposal") body = <ProposalPanel snap={snap} answer={exec} />
   else if (panel === "notes") body = <NotesPanel snap={snap} send={exec} />
   else if (panel === "verdict") body = <VerdictCard snap={snap} />

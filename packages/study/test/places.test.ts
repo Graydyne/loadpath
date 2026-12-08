@@ -64,9 +64,9 @@ describe("place names", () => {
     }
     const index = bracket()
     const g = loadGeometry({ ...index, faces: [...index.faces, fillet] })
-    expect(faceName(g.places, fillet.id)).toBe("the R5 mm fillet between the base and the wall")
+    expect(faceName(g.places, fillet.id)).toBe("the R5 mm fillet where the base meets the wall")
     expect(edgeName(g.places, edge("f20", "f7"))).toBe(
-      "the R5 mm fillet between the base and the wall",
+      "the R5 mm fillet where the base meets the wall",
     )
   })
 

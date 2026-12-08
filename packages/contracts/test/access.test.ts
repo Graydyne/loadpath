@@ -87,6 +87,15 @@ describe("command access", () => {
         "markup.reopen",
         // Rejecting a proposal changes nothing, so it can be answered while a run goes on.
         "proposal.reject",
+        // Study tabs: a run in one tab never holds up opening, showing or closing another.
+        "tab.list",
+        "tab.open",
+        "tab.switch",
+        "tab.close",
+        "tab.reopen",
+        "tab.move",
+        // The app's update is beside every study: reading it or asking for a restart never waits.
+        "app.update",
         // A draft issue only reads the session and writes beside the study.
         "diagnostics.report",
       ].toSorted(),

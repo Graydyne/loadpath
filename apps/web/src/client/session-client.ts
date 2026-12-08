@@ -3,6 +3,7 @@ import type {
   CommandJson,
   RecoveryOffer,
   SessionEvent,
+  TabsView,
   UserSelection,
   ViewerReport,
 } from "@loadpath/contracts"
@@ -58,6 +59,17 @@ export interface RecoveryClient {
 }
 
 /**
+ * The session's study tabs, where it has them (the desktop app, `loadpath serve`). Tabs are opened,
+ * switched and closed with the tab.* commands through `execute`, as agents do; this only reads.
+ */
+export interface TabsClient {
+  /** The tabs now, or null when the server cannot be asked. */
+  view(): Promise<TabsView | null>
+  /** Every change to the tabs, by anyone. Returns an unsubscribe function. Survives reconnects. */
+  subscribe(listener: (tabs: TabsView) => void): () => void
+}
+
+/**
  * The UI's only door to study state (docs/ARCHITECTURE.md "Core service"). Every action is a
  * command; the UI holds no study state the session does not have. Everything a client returns
  * has been decoded at its boundary.
@@ -65,6 +77,8 @@ export interface RecoveryClient {
 export interface SessionClient {
   readonly capabilities: ClientCapabilities
   readonly recovery: RecoveryClient
+  /** Study tabs; null for a session of one study (the in-browser demo). */
+  readonly tabs: TabsClient | null
   execute(command: CommandJson, author: Author): Promise<ExecResult>
   snapshot(): Promise<SnapshotResult>
   /** Session events. Returns an unsubscribe function. Survives reconnects. */

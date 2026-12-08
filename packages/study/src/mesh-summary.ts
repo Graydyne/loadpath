@@ -7,13 +7,11 @@ import {
   formatPercent,
   plural,
 } from "@loadpath/contracts"
+import { listWords } from "@loadpath/text"
 
 const ELEMENTS = { one: "element", other: "elements" } as const
 
-const listed = (names: readonly string[]): string =>
-  names.length <= 1
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+const listed = (names: readonly string[]): string => listWords(names)
 
 /**
  * A mesh's summary with its verdict line: how many elements of what size, how many are poor, and

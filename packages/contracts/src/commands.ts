@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { APP_COMMANDS } from "./commands/app"
 import {
   GEOMETRY_SETUP,
   GeometryHealSchema,
@@ -36,6 +37,7 @@ import {
   StudySweepSchema,
 } from "./commands/study"
 import { SUPPORT_SETUP } from "./commands/support"
+import { TAB_COMMANDS } from "./commands/tab"
 import { SelectionSetSchema, ViewFocusSchema, ViewSetSchema } from "./commands/view"
 
 /*
@@ -44,6 +46,7 @@ import { SelectionSetSchema, ViewFocusSchema, ViewSetSchema } from "./commands/v
  * working on different families never edit one file together.
  */
 
+export * from "./commands/app"
 export * from "./commands/diagnostics"
 export * from "./commands/geometry"
 export * from "./commands/load"
@@ -56,6 +59,7 @@ export * from "./commands/results"
 export * from "./commands/sample"
 export * from "./commands/study"
 export * from "./commands/support"
+export * from "./commands/tab"
 export * from "./commands/view"
 
 // ---------------------------------------------------------------------------------------------
@@ -140,6 +144,8 @@ export const SessionCommandSchema = Schema.Union([
   ...MARKUP_COMMANDS,
   ...PROPOSAL_COMMANDS,
   DiagnosticsReportSchema,
+  ...TAB_COMMANDS,
+  ...APP_COMMANDS,
 ]).annotate({ identifier: "SessionCommand" })
 
 export const CommandSchema = Schema.Union([MutatingCommandSchema, SessionCommandSchema]).annotate({

@@ -6,8 +6,17 @@ export {
   type SessionOptions,
   type ToolPaths,
   createSession,
+  createWorkspace,
   sessionSend,
 } from "./session.ts"
+export {
+  type AppHost,
+  type Workspace,
+  type WorkspaceClient,
+  makeWorkspace,
+  tabTitle,
+  workspaceOf,
+} from "@loadpath/session-core"
 /** Hosts resolve the native tools once, at their edge, and pass them to createSession. */
 export { resolveTools } from "@loadpath/tools"
 export { type RunningServer, type ServerOptions, encodeEvent, startServer } from "./server.ts"

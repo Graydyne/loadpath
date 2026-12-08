@@ -259,8 +259,8 @@ describe("cancelled requests", () => {
 })
 
 describe("tool list", () => {
-  it("is the documented 23 tools bridged to the app, 20 headless", () => {
-    expect(toolsFor("bridged").length).toBe(23)
+  it("is the documented 24 tools bridged to the app, 20 headless", () => {
+    expect(toolsFor("bridged").length).toBe(24)
     expect(toolsFor("headless").length).toBe(20)
   })
 })

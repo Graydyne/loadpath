@@ -4,6 +4,8 @@ import type { SessionClient } from "@/client/session-client"
 import { Button } from "@/components/ui/button"
 import { useDesktop } from "@/state/desktop-store"
 import { getClient, pushToast, useSession } from "@/state/session-store"
+import { useTabs } from "@/state/tabs-store"
+import { tabsInOrder } from "@loadpath/contracts"
 import { blocksUnload, restoreQuestion } from "./unsaved-model"
 
 /*
@@ -66,7 +68,12 @@ const offerRestore = async (client: SessionClient) => {
 
 export function UnsavedChanges() {
   const desktop = useDesktop((s) => s.bridge !== null)
-  const blocks = useSession((s) => blocksUnload(s.snapshot, desktop))
+  const shownBlocks = useSession((s) => blocksUnload(s.snapshot, desktop))
+  // Another tab's unsaved changes are lost with the page too.
+  const otherBlocks = useTabs(
+    (t) => !desktop && t.view !== null && tabsInOrder(t.view).some((tab) => tab.unsaved),
+  )
+  const blocks = shownBlocks || otherBlocks
   const connected = useSession((s) => s.status.state === "connected" || s.status.state === "mock")
 
   useEffect(() => {

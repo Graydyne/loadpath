@@ -23,6 +23,17 @@ describe("plot names", () => {
     }
   })
 
+  // The sample's Results listed Stress1 twice: von Mises and the error estimate shared a name.
+  // Fields may share a name only as two ways of drawing one quantity (averaged or element stress).
+  it("gives each quantity its own plot name", () => {
+    const quantityOf = new Map<string, string>()
+    for (const field of FIELDS) {
+      const { plot, quantity } = RESULT_FIELD_PRESENTATION[field]
+      expect([field, quantityOf.get(plot.name) ?? quantity]).toEqual([field, quantity])
+      quantityOf.set(plot.name, quantity)
+    }
+  })
+
   it("titles von Mises stress as people write it", () => {
     expect(plotTitle("Robot arm link", "vonMises")).toBe("Robot arm link · Stress1 (von Mises)")
   })

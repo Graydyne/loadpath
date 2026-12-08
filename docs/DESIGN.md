@@ -30,6 +30,8 @@ Keep these conventions exactly:
   headless renderer. The legend and the model readouts share one overlay column that ends above the
   triad, so the legend never covers them. Max/Min callouts are drawn where the result summary
   locates them (stress and displacement maxima, the factor-of-safety minimum).
+  In a small window the legend keeps its height and the study tree scrolls, because the legend
+  explains what is on screen.
 - Units in SolidWorks notation where engineers expect it (N/mm^2 (MPa)), SI by default, unit
   switcher for imperial.
 
@@ -57,9 +59,10 @@ References: cosmos.so search "engineering software interface" and "scientific da
 ui": near-black instrument panels, hairline rules, monospaced readouts, one signal colour, a lot of
 quiet space; the colour comes from the result contour, not the chrome.
 
-- Dark graphite by default (`#0c0d0f` canvas, `#121316` panels, `#17181c` raised), with a light theme
-  that echoes SolidWorks' light grey for users who want it. Design tokens as CSS variables; never hard-
-  code colours in components.
+- Dark graphite chrome by default (`#0c0d0f` canvas, `#121316` panels, `#17181c` raised), with a
+  light theme that echoes SolidWorks' light grey for users who want it. The 3D viewport is not
+  graphite: it is SolidCraft's flat slate (`--vp-top` = `--vp-bottom` = `#2e3440`). Design tokens
+  as CSS variables; never hard-code colours in components.
 - Hairline borders `rgba(255,255,255,0.07)`; no heavy shadows; 6px radius on controls, 10px on panels.
 - Type: Inter (UI, 13px base, 12px dense rows) and a mono (Geist Mono or JetBrains Mono) with
   `font-variant-numeric: tabular-nums` for every number, unit and coordinate.
@@ -70,7 +73,16 @@ quiet space; the colour comes from the result contour, not the chrome.
   `apps/web/test/contrast.test.ts`. Semantic:
   fixtures green `#3ecf8e`, loads magenta `#d65bf0`, pass green, warn amber `#f5b14c`, fail red
   `#ff5d5d`. Agent identity: a soft violet `#a78bfa` used for agent glyphs, cursor and activity rows.
-- Viewport background: subtle vertical gradient with a faint ground grid, not flat black.
+- **The viewport grid is as strong as SolidCraft's, never faint, and every mark on the viewport
+  stands off its background, in both themes.** Against both ends of the background (`top` and
+  `bottom` in `packages/viewport/src/tokens.ts`): minor grid lines at least 1.2:1, major lines at
+  least 1.5:1, and fixtures, loads, selection, agent, fail and the triad axes at least 3:1.
+  `packages/viewport/test/contrast-floors.test.ts` holds these floors; when one fails, darken or
+  lighten the mark in its own hue, never weaken the floor.
+  Why: the grid gives scale and orientation, so a faint one reads as missing; and when the dark
+  background moved to slate, the view cube, picked against the old background, nearly vanished.
+  A background change must re-check every colour drawn on it.
+  <!-- 2026-12-07: "why cant we see the grid here in ours?"; "still cant see the grid as much as u can in solidpath"; "u cant see this ?" (the view cube) -->
 - Motion: 120–180 ms ease-out for panels and hovers; respect `prefers-reduced-motion`. Deformed-shape
   animation loops smoothly.
 - Density: engineers want information. Compact rows (28px), but never cramped; align numbers right.
@@ -78,7 +90,12 @@ quiet space; the colour comes from the result contour, not the chrome.
 ## Design identity: Pascal's Graphite system (decided 2026-12-03)
 
 The user chose Pascal Editor (github.com/pascalorg/editor, MIT) as the reference for Loadpath's
-components, design identity, 3D viewport, overlays and controls. Adopt its Graphite design system
+components, design identity, panels, overlays and controls. The 3D viewport (background, grid,
+view cube, glyphs, navigation) and the window chrome (title bar, document tabs) take SolidCraft
+(github.com/tangency-labs/solidcraft, MIT/Apache code; its brand-licensed icons and logo are not
+used) as their reference instead (decided 2026-12-07).
+
+Adopt Pascal's Graphite design system
 (`packages/viewer/src/ui/theme.css`, `packages/editor/src/components/ui`, `viewer-overlay.tsx`):
 neutral graphite surfaces (canvas / raised / control / selected tokens), neutral primary, layered
 elevation shadows, floating overlay docks over a full-bleed canvas, squircle corners, Inter + Geist

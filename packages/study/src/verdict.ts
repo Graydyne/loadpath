@@ -8,6 +8,7 @@ import {
   formatNumber,
 } from "@loadpath/contracts"
 import type { StaticCriteria } from "./model"
+import { listWords } from "@loadpath/text"
 
 /*
  * The verdict: which outcome the numbers give against the user's criteria, and the headline
@@ -157,10 +158,6 @@ export const verdictCriteria = (input: CriteriaInput): readonly CriterionState[]
   }))
 }
 
-/** "a", "a and b", "a, b and c". */
-const join = (xs: readonly string[]): string =>
-  xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`
-
 const CRITERION_NAME: { readonly [K in CriterionId]: string } = {
   safetyFactor: "safety factor",
   displacement: "displacement",
@@ -179,7 +176,7 @@ export const verdictTitle = (
     criteria.filter((c) => c.state === state).map((c) => CRITERION_NAME[c.id])
   switch (outcome) {
     case "fails":
-      return `Fails on ${join(names("fail"))}`
+      return `Fails on ${listWords(names("fail"))}`
     case "yields":
       return "Yields under this load"
     case "buckles":

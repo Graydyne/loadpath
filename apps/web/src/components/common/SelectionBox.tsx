@@ -18,6 +18,7 @@ import { useId, useState, type ReactNode } from "react"
 import { looksLikeFaceExpression } from "@loadpath/contracts"
 import { queryCompletions } from "@/lib/selector-query"
 import { useQueryPreview } from "./useQueryPreview"
+import { MiddleName } from "./MiddleName"
 
 export interface SelectionBoxProps {
   label: string
@@ -138,7 +139,8 @@ export function SelectionBox({
               onPointerEnter={() => setPreview("combo", tokenFaces(s.tokens))}
               onPointerLeave={() => setPreview("combo", null)}
             >
-              {s.label}
+              {/* A long set name gives way in the middle; the whole name is on hover. */}
+              <MiddleName name={s.label} />
             </ComboboxChip>
           ))}
           <ComboboxChipsInput
@@ -152,7 +154,7 @@ export function SelectionBox({
           <ComboboxList>
             {(s: Suggestion) => (
               <ComboboxItem key={s.label} value={s}>
-                <span className="num truncate">{s.label}</span>
+                <MiddleName name={s.label} className="num" />
                 {/* Said inline, in the row's own colour: what the face string matches. */}
                 <span className="ml-auto truncate text-xs">{s.detail}</span>
               </ComboboxItem>

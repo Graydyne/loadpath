@@ -25,6 +25,7 @@ import { Result } from "effect"
 import type { LoadedGeometry } from "./features"
 import type { NonEmpty, Target } from "./model"
 import { countPlaces, faceName } from "./places"
+import { listWords } from "@loadpath/text"
 
 /*
  * Which faces each support and bearing load fits, following SolidWorks: a Roller/Slider (sliding)
@@ -104,9 +105,7 @@ const placeWords = (ids: readonly FaceId[], geometry: LoadedGeometry): string =>
   )
   return moreFaces > 0
     ? `${places.join(", ")} and ${moreFaces} more ${moreFaces === 1 ? "face" : "faces"}`
-    : places.length <= 1
-      ? (places[0] ?? "")
-      : `${places.slice(0, -1).join(", ")} and ${places.at(-1)}`
+    : listWords(places)
 }
 
 const shapeError = (code: ShapeError["_tag"], message: string, fix: string): ShapeError =>

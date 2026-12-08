@@ -1,5 +1,9 @@
 import { plural } from "@loadpath/contracts"
 
+/** What the agents are doing: one of a fixed set of words, so the title bar reserves the widest. */
+export const AGENT_STATES = ["working", "paused", "idle"] as const
+export type AgentState = (typeof AGENT_STATES)[number]
+
 /** What the title bar says about the external agents (Loadpath has none of its own). */
 export type AgentStatus =
   | {
@@ -10,7 +14,13 @@ export type AgentStatus =
        */
       readonly offer: "connect" | "unavailable" | "demo"
     }
-  | { readonly kind: "agents"; readonly text: string; readonly working: boolean }
+  | {
+      readonly kind: "agents"
+      /** The agent's name, "2 agents" or "Agents". */
+      readonly who: string
+      readonly state: AgentState
+      readonly working: boolean
+    }
 
 export function agentStatus(i: {
   /** Names of the agents on live connections. */
@@ -31,7 +41,8 @@ export function agentStatus(i: {
   const working = i.working && !i.paused
   return {
     kind: "agents",
-    text: `${who} ${i.paused ? "paused" : working ? "working" : "idle"}`,
+    who,
+    state: i.paused ? "paused" : working ? "working" : "idle",
     working,
   }
 }

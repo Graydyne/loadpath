@@ -15,6 +15,7 @@ import {
   type Selector,
   type TargetSelector,
   type Vec3,
+  add,
   closestMatches,
   cross,
   distance,
@@ -26,6 +27,7 @@ import {
   normalise,
   quoteList,
   rangeContains,
+  scale,
   sub,
   vecLength,
 } from "@loadpath/contracts"
@@ -34,6 +36,7 @@ import { type DrawnFaces, drawnDistance } from "./drawn"
 import { resolveFaceExpression } from "./face-expression"
 import { FEATURE_ALIASES, type LoadedGeometry, faceRefOf, featureByName } from "./features"
 import type { Member, NamedSet, NonEmpty } from "./model"
+import type { PlaceGroup } from "./group-words"
 import { faceName } from "./places"
 import { patchFit, patchNeedsFlatFace, placePatch } from "./patch"
 
@@ -66,6 +69,7 @@ const memberOf = (
 const allNames = (ctx: ResolveContext): readonly string[] => [
   ...ctx.selections.map((s) => s.name),
   ...ctx.geometry.features.map((f) => f.name),
+  ...ctx.geometry.places.groups.map((g) => g.handle),
 ]
 
 const pickMembers = (
@@ -108,6 +112,13 @@ const resolveName = (
     const member = memberOf(ctx.geometry, feature.name, feature.faces)
     if (member !== null) return pickMembers(feature.name, [member], selector)
   }
+  const group = ctx.geometry.places.groups.find((g) => g.handle === selector.name)
+  if (group !== undefined) {
+    const members = toNonEmpty(
+      group.members.flatMap((m) => memberOf(ctx.geometry, m.label, m.faces) ?? []),
+    )
+    if (members !== null) return pickMembers(group.handle, members, selector)
+  }
   const face = ctx.geometry.faces.get(selector.name as FaceId)
   if (face !== undefined)
     return pickMembers(face.id, [{ label: face.id, faces: [faceRefOf(face)] }], selector)
@@ -119,7 +130,7 @@ const resolveName = (
     loadpathError(
       "SelectorUnresolved",
       `Nothing is named "${selector.name}"${suggestions.length > 0 ? `; closest matches: ${quoteList(suggestions)}` : ""}.`,
-      `Use an existing name${suggestions.length > 0 ? ` such as "${suggestions[0]}"` : ""}, a face id, or a query. ${QUERY_HINT}`,
+      `Use an existing name${suggestions[0] === undefined ? "" : ` such as "${suggestions[0]}"`}, a face id, or a query. ${QUERY_HINT}`,
       { suggestions },
     ),
   )
@@ -410,7 +421,7 @@ const applyFilters = (
         loadpathError(
           "SelectorUnresolved",
           `${remaining.length} ${describeKind(query.kind)} matched so far, but none has ${filter.description}${nearMisses.length > 0 ? `. Closest candidates: ${nearMisses.join(", ")}` : ""}.`,
-          `Widen the ${filter.description.split(" ")[0]} band (e.g. "± 0.5 mm") or pick one of the candidates by name. ${QUERY_HINT}`,
+          `Widen the ${filter.description.split(" ")[0] ?? filter.description} band (e.g. "± 0.5 mm") or pick one of the candidates by name. ${QUERY_HINT}`,
           { candidates: nearMisses },
         ),
       )
@@ -595,6 +606,31 @@ const featureMatch = (
   ...(near === undefined ? {} : { distance: distanceTo(entity, near, drawn) }),
 })
 
+const wordsOf = (words: string | undefined) => (words === undefined ? {} : { words })
+
+/** A hole pattern or pocket as one entity: "bolts1", a pattern of 8 holes. */
+const groupEntity = (group: PlaceGroup, geometry: LoadedGeometry): Entity | null => {
+  const infos = group.members.flatMap((m) => m.faces.flatMap((id) => geometry.faces.get(id) ?? []))
+  const [first, ...rest] = infos
+  if (first === undefined) return null
+  const area = infos.reduce((sum, f) => sum + f.area, 0)
+  return {
+    label: group.handle,
+    kind: group.members.length > 1 ? "pattern" : "pocket",
+    faces: [first.id, ...rest.map((f) => f.id)],
+    area,
+    centroid: scale(
+      infos.reduce<Vec3>((acc, f) => add(acc, scale(f.centroid, f.area)), [0, 0, 0]),
+      area > 0 ? 1 / area : 0,
+    ),
+    bbox: mergeBoxes(
+      infos.map((f) => f.bbox),
+      first.centroid,
+    ),
+    surface: NO_SURFACE,
+  }
+}
+
 const sameFaces = (a: readonly FaceId[], b: readonly FaceId[]): boolean =>
   a.length === b.length && a.every((id) => b.includes(id))
 
@@ -646,9 +682,19 @@ export const queryGeometry = (
 ): Result.Result<GeometryQueryResult, LoadpathError> => {
   const namedSets = ctx.selections.map((s) => ({ name: s.name, members: s.target.members.length }))
   if (target === undefined) {
-    const matches = ctx.geometry.features.map((f) =>
-      featureMatch(featureEntity(f, ctx.geometry), undefined, ctx.geometry.drawn),
-    )
+    const { places } = ctx.geometry
+    const matches = [
+      ...ctx.geometry.features.map((f) => ({
+        ...featureMatch(featureEntity(f, ctx.geometry), undefined, ctx.geometry.drawn),
+        ...wordsOf(places.features.get(f.name)?.full),
+      })),
+      ...places.groups.flatMap((g) => {
+        const entity = groupEntity(g, ctx.geometry)
+        return entity === null
+          ? []
+          : [{ ...featureMatch(entity, undefined, ctx.geometry.drawn), words: g.words }]
+      }),
+    ]
     return Result.succeed({ matches, namedSets })
   }
   const near = target.by === "query" && !("op" in target.query) ? target.query.near : undefined

@@ -24,7 +24,8 @@ import { quoteList } from "./text"
 
 /*
  * A selector is how commands refer to geometry (supports, loads, refinements, probes):
- *   1. a name: "hole3", "face.top", "f12", a named set "holes.mount", "holes.mount[*]", "holes.mount[0]"
+ *   1. a name: "hole3", "face.top", "f12", a hole pattern or pocket "bolts1", "pocket2", a named
+ *      set "holes.mount", "holes.mount[*]", "holes.mount[0]"
  *   2. explicit face ids: { "faces": ["f12", "f13"] }
  *   3. several names: { "names": ["hole1", "hole3"] } (what the UI sends when the user picks
  *      several features, so sentences keep the names)
@@ -47,7 +48,7 @@ export const formatNameSelector = (s: NameSelector): string =>
 export const NameSelectorSchema = stringCodec<NameSelector>({
   identifier: "NameSelector",
   description:
-    'A geometry name: a derived feature ("hole1", "boss1", "face.top", "face.bottom", "face.+X", "faces.+Z"), a face id ("f12"), or a named set ("holes.mount"). Append [*] for every member of a set or [n] for one member (zero-based).',
+    'A geometry name: a derived feature ("hole1", "boss1", "face.top", "face.+X", "faces.+Z"), a pattern or pocket ("bolts1", "pocket1"), a face id ("f12"), or a named set ("holes.mount"). Append [*] for every member or [n] for one (zero-based).',
   examples: ["face.top", "holes.mount[*]", "hole1"],
   is: (u): u is NameSelector => isRecord(u) && u["by"] === "name",
   parse: (s) => {

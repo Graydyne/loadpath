@@ -127,8 +127,8 @@ describe("CadQuery selector strings on real parts", () => {
       "hook",
       "%CYLINDER and |X",
       [
-        "the R3 mm fillet between the +Y wall and the base",
-        "the R3 mm fillet between the base and the −Y wall",
+        "the R3 mm fillet where the +Y wall meets the base",
+        "the R3 mm fillet where the base meets the −Y wall",
       ],
     ],
     // Benchmarks.
@@ -241,9 +241,9 @@ describe("history sentences for selector strings", () => {
     expect(sentences).toEqual([
       "Imported geometry bracket.step",
       'Named ">Z[-2]" (the top of the base) as "base.top"',
-      'Named "%CYLINDER and |Z" (hole1, hole3) as "holes.mount"',
-      'Added Fixed-1: fixed support on "%CYLINDER and |Z" (hole1, hole3)',
-      'Added Force-1: force 200 N on ">Z[-2]" (the top of the base), −Z',
+      'Named "%CYLINDER and |Z" (the left hole in the base and the right hole in the base) as "holes.mount"',
+      "Added Fixed-1: fixed support on the left hole in the base and the right hole in the base",
+      "Added Force-1: force 200 N on the top of the base, −Z",
     ])
     for (const s of sentences) expect(s).not.toMatch(FACE_ID)
   })

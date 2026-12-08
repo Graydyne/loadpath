@@ -13,6 +13,10 @@ export const DESKTOP_CHANNELS = {
   fullScreenChanged: { channel: "loadpath:full-screen:changed", kind: "push" },
   agentServerChanged: { channel: "loadpath:agent-server:changed", kind: "push" },
   reconnectAgents: { channel: "loadpath:agent-server:reconnect", kind: "invoke" },
+  updateGet: { channel: "loadpath:update:get", kind: "invoke" },
+  updateChanged: { channel: "loadpath:update:changed", kind: "push" },
+  updateRestart: { channel: "loadpath:update:restart", kind: "invoke" },
+  updateDismiss: { channel: "loadpath:update:dismiss", kind: "send" },
 } as const satisfies Record<
   string,
   { readonly channel: string; readonly kind: "sync" | "invoke" | "send" | "push" }

@@ -56,7 +56,7 @@ export function loadCommand(item: LoadView | undefined, d: LoadDraft): CommandJs
     return {
       cmd: "item.update",
       id: item.id,
-      patch: { ...fields(d), ...(d.name && d.name !== item.name ? { name: d.name } : {}) },
+      patch: { ...fields(d), ...(d.name ? { name: d.name } : {}) },
     }
   // Name each command through one generic, so the spread keeps its exact command type: spreading
   // `{} | { name }` into a literal whose kind is "force" | "bearing" defeats the union's match.

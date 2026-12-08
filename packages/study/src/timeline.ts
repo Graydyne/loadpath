@@ -154,6 +154,21 @@ export const redoMove = (
     }
   })
 
+/**
+ * The changes the next undo would take back, oldest first: those the present has and the state
+ * before it lacks (several for a study.apply). Null when there is nothing to undo.
+ */
+export const nextUndo = (timeline: Timeline): readonly Recorded[] | null => {
+  const before = timeline.past.at(-1)
+  return before === undefined ? null : timeline.present.history.slice(before.history.length)
+}
+
+/** The changes the next redo would replay, oldest first; null when there is nothing to redo. */
+export const nextRedo = (timeline: Timeline): readonly Recorded[] | null => {
+  const after = timeline.future[0]
+  return after === undefined ? null : after.history.slice(timeline.present.history.length)
+}
+
 /** Undo the newest change. */
 export const undo = (timeline: Timeline): Result.Result<Timeline, LoadpathError> =>
   Result.map(undoMove(timeline, { steps: 1 }), (m) => m.timeline)

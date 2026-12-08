@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest"
+import { type Author, type StepChange, historyLabel, historyMoveSentence } from "../src"
+
+const you: Author = { kind: "human", name: "You" }
+const maya: Author = { kind: "human", name: "Maya" }
+const claude: Author = { kind: "agent", name: "Claude" }
+const added = (author: Author): StepChange => ({
+  author,
+  change: "Added Force-1: force 500 N on the top face, −Z",
+})
+
+describe("historyLabel says what undo and redo will move, and whose it was", () => {
+  it("names your own change without an author", () => {
+    expect(historyLabel("undo", [added(you)], you)).toBe(
+      "Undo added Force-1: force 500 N on the top face, −Z",
+    )
+  })
+
+  it("names an agent's change and the agent", () => {
+    expect(historyLabel("undo", [added(claude)], you)).toBe(
+      "Undo added Force-1: force 500 N on the top face, −Z (Claude)",
+    )
+  })
+
+  it("names another person's change and the person", () => {
+    expect(historyLabel("redo", [added(maya)], you)).toBe(
+      "Redo added Force-1: force 500 N on the top face, −Z (Maya)",
+    )
+  })
+
+  it("names the user's change to the agent that would undo it", () => {
+    expect(historyLabel("undo", [added(you)], claude)).toMatch(/\(You\)$/)
+  })
+
+  it("counts the changes one step moves (a study.apply)", () => {
+    const removed = (n: number): StepChange => ({ author: you, change: `Removed Force-${n}` })
+    expect(historyLabel("undo", [removed(1), removed(2), removed(3)], you)).toBe(
+      "Undo removed Force-3 and 2 more changes",
+    )
+  })
+
+  it("is plain Undo or Redo when nothing can move", () => {
+    expect(historyLabel("undo", null, you)).toBe("Undo")
+    expect(historyLabel("redo", [], you)).toBe("Redo")
+  })
+
+  it("keeps the case of an acronym", () => {
+    expect(historyLabel("undo", [{ author: you, change: "STEP file imported" }], you)).toBe(
+      "Undo STEP file imported",
+    )
+  })
+})
+
+describe("historyMoveSentence says it again in the activity feed", () => {
+  it("names who moved it, the change, and whose change it was", () => {
+    expect(historyMoveSentence("undo", [added(claude)], you)).toBe(
+      "You undid added Force-1: force 500 N on the top face, −Z (Claude)",
+    )
+    expect(historyMoveSentence("redo", [added(claude)], claude)).toBe(
+      "Claude redid added Force-1: force 500 N on the top face, −Z",
+    )
+  })
+})

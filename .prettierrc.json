@@ -1,1 +1,12 @@
-{ "semi": false, "singleQuote": false, "printWidth": 100, "trailingComma": "all" }
+{
+  "semi": false,
+  "singleQuote": false,
+  "printWidth": 100,
+  "trailingComma": "all",
+  "overrides": [
+    {
+      "files": ["*.loadpath.json", "apps/web/src/client/mock/l-bracket.index.json"],
+      "options": { "parser": "json-stringify" }
+    }
+  ]
+}

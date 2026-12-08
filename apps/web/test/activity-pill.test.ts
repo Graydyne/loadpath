@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { Author } from "@loadpath/contracts"
-import { activityPill, PILL_SETTLE_MS, type ActivityItem } from "../src/lib/activity"
+import {
+  activityPill,
+  PILL_QUIET_MS,
+  PILL_SETTLE_MS,
+  pillFloor,
+  type ActivityItem,
+} from "../src/lib/activity"
 import type { HistorySnapshot } from "../src/protocol/snapshot"
 
 // The pill at the bottom right says who did the latest thing while it is news, then fades out of
@@ -64,5 +70,28 @@ describe("activityPill", () => {
       shown: false,
       glyph: "history",
     })
+  })
+})
+
+// The pill's sentence changes with every step an agent takes, so its width jumped in and out under
+// the pointer. While the agent is active it only grows; once activity is quiet a moment it settles
+// back to its own width.
+describe("pillFloor", () => {
+  it("only grows while the agent works", () => {
+    expect(pillFloor({ floor: 240, natural: 180, working: true, quietFor: 10_000 })).toEqual({
+      floor: 240,
+      settlesIn: null,
+    })
+    expect(pillFloor({ floor: 240, natural: 300, working: true, quietFor: 0 }).floor).toBe(300)
+  })
+
+  it("holds through a burst of changes, then settles once it is quiet", () => {
+    expect(pillFloor({ floor: 240, natural: 180, working: false, quietFor: 200 })).toEqual({
+      floor: 240,
+      settlesIn: PILL_QUIET_MS - 200,
+    })
+    expect(
+      pillFloor({ floor: 240, natural: 180, working: false, quietFor: PILL_QUIET_MS }),
+    ).toEqual({ floor: 180, settlesIn: null })
   })
 })

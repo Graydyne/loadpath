@@ -318,6 +318,21 @@
       }
     },
     {
+      "name": "tabs",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Opens, shows, moves and closes the app's study tabs.",
+        "destructiveHint": "Closing a tab with unsaved changes is refused unless discard is given, and tab.reopen brings a closed tab back with its changes.",
+        "idempotentHint": "Each tab.open makes a new tab and each tab.close closes one, so sending it twice does twice.",
+        "openWorldHint": "Acts only on the app's own tabs; no network or outside system."
+      }
+    },
+    {
       "name": "view_focus",
       "annotations": {
         "readOnlyHint": true,

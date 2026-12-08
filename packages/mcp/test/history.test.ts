@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@loadpath/contracts"
+import { type SessionEvent, historyLabel } from "@loadpath/contracts"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type Harness, connect, example } from "./harness.ts"
 
@@ -33,6 +33,17 @@ describe("history_undo", () => {
     const reply = await h.call("history_undo", { redo: true, to: "h-4" })
     expect(reply.text).toMatch(/Redid:\n {2}h-3 .*\n {2}h-4 /)
     expect(h.session.snapshot().canRedo).toBe(false)
+  })
+
+  // The app's Undo menu says "Undo changed mesh size … (Claude)"; the agent reads the same words.
+  it("names the next undo and redo as the app's menu does", async () => {
+    const reply = await h.call("history_undo", {})
+    const snap = h.session.snapshot()
+    // Every change here is this agent's own, so the label names no other author.
+    const me = snap.history[0]?.author ?? { kind: "agent", name: "test-client" }
+    expect(reply.text).toContain(`Next: ${historyLabel("undo", snap.undoNext, me)}`)
+    expect(reply.text).toContain(`; ${historyLabel("redo", snap.redoNext, me)}.`)
+    await h.call("history_undo", { redo: true })
   })
 
   it("refuses steps and to together", async () => {

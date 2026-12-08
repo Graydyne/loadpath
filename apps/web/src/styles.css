@@ -140,7 +140,7 @@
   --brand-hover: #1d63b6;
   --brand-soft: #e3eefc;
   --brand-ink: #1a507f;
-  --fixture-soft: rgb(19 162 106 / 0.12);
+  --fixture-soft: rgb(14 137 89 / 0.12);
   --load-soft: rgb(178 63 208 / 0.12);
   --pass: #176e3c;
   --warn: #a05d00;
@@ -484,7 +484,7 @@
 }
 
 /*
- * One motion for every floating surface (popover, menu, submenu, tooltip): 170 ms ease-out from
+ * One motion for every floating surface (popover, menus, select, combobox, tooltip): 170 ms ease-out from
  * scale .96 and 4px towards the trigger, on Base UI's starting/ending styles. Reduced motion keeps
  * the fade only.
  */
@@ -514,6 +514,11 @@
       [data-ending-style]
     ) {
     translate: -4px 0;
+  }
+  /* A Select opened over its trigger (alignItemWithTrigger) stays in place: fade only. */
+  &[data-align-trigger="true"]:is([data-starting-style], [data-ending-style]) {
+    scale: 1;
+    translate: none;
   }
   @media (prefers-reduced-motion: reduce) {
     transition-property: opacity;
@@ -564,25 +569,81 @@
   }
 }
 
-/* Only the running word shimmers ("Meshing", "Solving"); numbers stay still and tabular. */
-@utility shimmer {
-  background: linear-gradient(90deg, var(--text-dim) 25%, var(--text) 50%, var(--text-dim) 75%);
-  background-size: 200% 100%;
-  background-clip: text;
-  color: transparent;
-  animation: shimmer 1.4s linear infinite;
+/*
+ * Only the running word shimmers ("Meshing", "Solving"); numbers stay still and tabular. The word
+ * is dim; a bright copy (ui/shimmer.tsx) shows through a band one word wide whose peak crosses from the
+ * word's left edge to one word past its right every 1.4 s. The band and the copy move by the same
+ * amount in opposite directions, so only `translate` animates: composited, no repaint per frame
+ * (test/composited-loops.test.ts). Not `shimmer`: tw-animate-css has a utility by that name. Animating the gradient itself repainted the run row 120 times
+ * a second for the whole run.
+ */
+@layer components {
+  .stage-shimmer {
+    position: relative;
+    color: var(--text-dim);
+  }
+  .stage-shimmer-window {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .stage-shimmer-band,
+  .stage-shimmer-ink {
+    position: absolute;
+    inset: 0;
+    animation: stage-shimmer-band 1.4s linear infinite;
+  }
+  .stage-shimmer-band {
+    mask-image: linear-gradient(90deg, transparent, black 50%, transparent);
+  }
+  .stage-shimmer-ink {
+    color: var(--text);
+    animation-name: stage-shimmer-ink;
+  }
   @media (prefers-reduced-motion: reduce) {
-    animation: none;
-    background: none;
-    color: inherit;
+    .stage-shimmer {
+      color: inherit;
+    }
+    .stage-shimmer-window {
+      display: none;
+    }
   }
 }
-@keyframes shimmer {
+@keyframes stage-shimmer-band {
   from {
-    background-position: 100% 0;
+    translate: -50% 0;
   }
   to {
-    background-position: -100% 0;
+    translate: 150% 0;
+  }
+}
+@keyframes stage-shimmer-ink {
+  from {
+    translate: 50% 0;
+  }
+  to {
+    translate: -150% 0;
+  }
+}
+
+/*
+ * The spinner turns its HTML box, not loading-dev's SVG circle (Spinner): a transform on an SVG
+ * child is laid out and painted every frame, the box's is composited. Same 800 ms linear turn.
+ */
+/* Unlayered: loading-dev's own <style> is unlayered and would beat any layer. */
+[data-slot="spinner"] .ld-arc-spin {
+  animation: none;
+}
+.spinner-turn {
+  animation: spinner-turn 800ms linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes spinner-turn {
+  to {
+    rotate: 1turn;
   }
 }
 

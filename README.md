@@ -51,7 +51,7 @@ An unedited run, with Claude Code driving the app through the MCP server (the so
 
 <img src="docs/images/features/setup.svg" width="18" height="18" align="top" alt=""> **Familiar terms.** The study tree, fixtures (Fixed Geometry, Roller/Slider, Fixed Hinge), loads (Force, Pressure, Gravity, Bearing, Remote) and plots use the terms engineers already know. Coming from SolidWorks Simulation? The study tree, fixtures, loads and plots work the way you expect.
 
-<img src="docs/images/features/agents.svg" width="18" height="18" align="top" alt=""> **Built for agents.** Loadpath has an MCP server with 23 tools (20 without the app) and a CLI with JSON output. Agents pick faces by name, or by a CadQuery-style selector such as `>Z` or `%CYLINDER and |Z`. Their edits appear live in the app, with an agent cursor, and can be undone like yours.
+<img src="docs/images/features/agents.svg" width="18" height="18" align="top" alt=""> **Built for agents.** Loadpath has an MCP server with 24 tools (20 without the app) and a CLI with JSON output. Agents pick faces by name, or by a CadQuery-style selector such as `>Z` or `%CYLINDER and |Z`. Their edits appear live in the app, with an agent cursor, and can be undone like yours.
 
 <img src="docs/images/features/reports.svg" width="18" height="18" align="top" alt=""> **Reports.** It exports a report as HTML, PDF or Word, with the verdict, the checks, the plots, the reactions and the full setup history.
 

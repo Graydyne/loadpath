@@ -12,12 +12,16 @@ export interface TreeKeyboard {
   onKeyDown(id: string): (e: KeyboardEvent<HTMLElement>) => void
   onFocus(id: string): () => void
   focus(id: string): void
+  /** The row's element while it is shown. */
+  elementOf(id: string): HTMLElement | undefined
 }
 
 /** Roving focus over the visible rows (WAI-ARIA tree pattern): one tab stop, arrows move it. */
 export function useTreeKeyboard(
   rows: readonly TreeKeyRow[],
   onAction: (id: string, action: TreeKeyAction) => void,
+  /** Shift+arrow reached `to`: select the range from the anchor to it. */
+  onExtend?: (to: string) => void,
 ): TreeKeyboard {
   const [active, setActive] = useState<string | null>(null)
   const els = useRef(new Map<string, HTMLElement>())
@@ -31,6 +35,7 @@ export function useTreeKeyboard(
   return {
     activeId,
     focus,
+    elementOf: (id) => els.current.get(id),
     register: (id) => (el) => {
       if (el) els.current.set(id, el)
       else els.current.delete(id)
@@ -39,11 +44,12 @@ export function useTreeKeyboard(
     onKeyDown: (id) => (e) => {
       // Keys typed into the row's own controls (rename input, menu button) are theirs.
       if (e.target !== e.currentTarget) return
-      const result = treeKey(rows, id, e.key)
+      const result = treeKey(rows, id, e.key, e.shiftKey)
       if (!result) return
       e.preventDefault()
       if (!("action" in result)) {
         focus(result.focus)
+        if ("extend" in result) onExtend?.(result.focus)
         return
       }
       // Deleting moves focus to the neighbour first, so it isn't lost with the row.

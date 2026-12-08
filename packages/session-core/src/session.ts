@@ -1,4 +1,5 @@
 import {
+  type Author,
   AuthorSchema,
   type CommandResult,
   type LoadpathError,
@@ -18,7 +19,7 @@ import {
   loadpathError,
   outcomeOf,
 } from "@loadpath/contracts"
-import { buildSnapshot } from "@loadpath/study"
+import { buildSnapshot, nextRedo, nextUndo } from "@loadpath/study"
 import { Clock, Effect, FileSystem, Path, Random, Result } from "effect"
 import { type Blob, type BlobStore, Blobs } from "./blobs.ts"
 import { Mesher, Renderer, type SessionServices, Solver } from "./services.ts"
@@ -27,6 +28,7 @@ import { createAssets } from "./assets.ts"
 import { previousSnapshot } from "./compare.ts"
 import { dispatch, handlers } from "./handlers.ts"
 import { type DiscardWhich, type Recovery, createRecovery } from "./recovery.ts"
+import { type Parked, park, unpark } from "./park.ts"
 import { dropMovedProposal, proposalSnapshot } from "./proposals.ts"
 import { createRevisions } from "./revisions.ts"
 import { createSelection, selectionView } from "./selection.ts"
@@ -72,6 +74,10 @@ export interface Session {
   readonly selection: () => SelectionView
   /** Recovery copies of unsaved changes (recovery.ts); inert when the host gave no folder. */
   readonly recovery: SessionRecovery
+  /** Write the study as it is now to `copy`, as a closed tab keeps it (park.ts). */
+  readonly park: (copy: string) => Promise<Result.Result<Parked, LoadpathError>>
+  /** Open a parked study in place of this one: its file as before, unsaved changes unsaved. */
+  readonly unpark: (parked: Parked, author: Author) => Promise<CommandResult>
 }
 
 /** What a host and the app's restore prompt do with recovery copies. */
@@ -212,8 +218,8 @@ const sessionOn = (
       study,
       file: fileOf(core.file)?.path ?? null,
       tessellation: core.assets.of(study)?.ref ?? null,
-      canUndo: core.timeline.past.length > 0,
-      canRedo: core.timeline.future.length > 0,
+      undoNext: nextUndo(core.timeline),
+      redoNext: nextRedo(core.timeline),
       run: runSnapshot(core.job),
       results: resultsSnapshot(core.results, study),
       lastGlobalSize: keptResults(core.results)?.solved.summary.mesh.size ?? null,
@@ -236,6 +242,14 @@ const sessionOn = (
     snapshot,
     blob: (id) => blobs.get(id),
     selection,
+    park: (copy) => park(core, copy),
+    unpark: async (parked, author) => {
+      const events: SessionEvent[] = []
+      const outcome = await unpark(core, parked, author, events)
+      return Result.isSuccess(outcome)
+        ? { ok: true, value: outcome.success, events }
+        : refused(outcome.failure)
+    },
     recovery: {
       offer: async () => (recovery === null ? null : recovery.offer()),
       restore: async () => {

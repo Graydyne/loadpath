@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/popover"
 import { Progress } from "@/components/ui/progress"
 import { RunStages } from "@/components/ui/run-stages"
+import { Shimmer } from "@/components/ui/shimmer"
 import { Spinner } from "@/components/ui/spinner"
 import { problemFix, problemText } from "@/lib/problems"
 import { motionPreviewProps } from "@/lib/motion-preview"
@@ -210,9 +211,9 @@ export function RunControlView({
             <Spinner className="text-dim" label={label} />
           ) : null}
           {/* The stage word is the news: it never truncates (design rule "never-truncated"). */}
-          <span data-never-truncate className="shimmer shrink-0 font-medium whitespace-nowrap">
+          <Shimmer data-never-truncate className="shrink-0 font-medium whitespace-nowrap">
             {label}
-          </span>
+          </Shimmer>
           {/* Time left gives way first. */}
           {left ? <span className="tnum min-w-0 flex-1 truncate">· {left}</span> : null}
           <span

@@ -1,5 +1,6 @@
 export { healGeometry, importGeometry, mesh, mesherVersions } from "./api.ts"
 export { surfaceFixSentence } from "./surface-fix.ts"
+export { type MemoryPool, makeMemoryPool, meshMemory } from "./memory.ts"
 export {
   type MeasuredPart,
   type MeshEstimate,
@@ -18,6 +19,7 @@ export {
   refinementCells,
   refinementEdgeCells,
 } from "./auto-mesh.ts"
+export { type WallFace, wallFaces } from "./thin-walls.ts"
 export type {
   BodyId,
   BallRefinement,

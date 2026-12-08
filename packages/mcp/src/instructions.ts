@@ -5,7 +5,7 @@
  */
 export const INSTRUCTIONS = `Loadpath is a structural analysis app (linear static FEA). These tools drive one study: a part (STEP), its material, supports, loads and pass/fail criteria, and the verdict. Internal units are mm, N and MPa.
 
-Start: for anything beyond a quick question, read skill_reference once (selectors, units, worked examples, traps). In a session bridged to the app, call study_snapshot first: the user may already have set things up.
+Start: for anything beyond a quick question, read skill_reference once (selectors, units, worked examples, traps). In a session bridged to the app, call study_snapshot first: the user may already have set things up. Each app tab is its own study; the tabs tool lists, opens and switches them.
 
 1. geometry_import the STEP file, then find the faces the user means with geometry_query: holes by diameter and axis {"target": {"query": {"kind": "hole", "normal": "+Z"}}}, faces by normal and position {"target": {"query": {"kind": "plane", "normal": "+Z", "near": [x, y, z], "count": 1}}}. face.top is the topmost planar face of the part, not always what a person calls the top.
 2. study_apply the whole setup in one call (all-or-nothing). Name faces you reuse with selection.name and target the name ("holes.mount[*]" means every member). Every value needs a unit: "500 N", "5 kg" (its weight), "2 MPa", "0.5 mm". Set criteria with study.set so the verdict answers the user's question. Read what each target resolved to; the reply ends with the pre-solve check, which must show no errors.

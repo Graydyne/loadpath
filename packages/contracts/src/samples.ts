@@ -17,20 +17,21 @@ export interface SampleFiles {
   readonly study: `${string}.loadpath.json` | null
 }
 
+/** In the order the app offers them (File › Open sample): the default first. */
 export const SAMPLES = {
-  "l-bracket": { title: "bracket", step: "l-bracket.step", study: null },
   "robot-arm-link": {
     title: "robot arm link",
     step: "robot-arm-link.step",
     study: "robot-arm-link.loadpath.json",
   },
+  "l-bracket": { title: "L-bracket", step: "l-bracket.step", study: null },
 } as const satisfies Readonly<Record<string, SampleFiles>>
 
 export type SampleName = keyof typeof SAMPLES
 
 export const SAMPLE_NAMES = Object.keys(SAMPLES) as readonly SampleName[]
 
-/** The sample the app offers first ("or open the sample ..."). */
+/** The sample the app offers first ("or open the sample ..."), first in SAMPLES. */
 export const DEFAULT_SAMPLE: SampleName = "robot-arm-link"
 
 export const SampleNameSchema = Schema.Literals(SAMPLE_NAMES as [SampleName, ...SampleName[]])

@@ -1,7 +1,14 @@
 import { useShallow } from "zustand/react/shallow"
 import { commandsOf } from "../../client/commands"
 import { playAgentSession, type DemoHandle } from "../../client/mock/agent-demo"
-import { canRun, commandById, type AppActions, type CommandId, type Ctx } from "../../lib/commands"
+import {
+  canRun,
+  commandById,
+  type AppActions,
+  type CommandId,
+  type CommandUi,
+  type Ctx,
+} from "../../lib/commands"
 import type { ProblemFix } from "../../lib/problems"
 import {
   LOCAL_AUTHOR,
@@ -12,7 +19,9 @@ import {
   jobOf,
   useSession,
 } from "../../state/session-store"
-import { useUi } from "../../state/ui-store"
+import { closeTab } from "../../state/tab-close"
+import { useTabs } from "../../state/tabs-store"
+import { useUi, type UiState } from "../../state/ui-store"
 import { openViewMenu } from "../../state/view-menu"
 
 /*
@@ -52,6 +61,7 @@ const actions: AppActions = {
   navigate: (to) => app.navigate(to),
   playAgentDemo: () => void startAgentDemo(),
   openViewMenu: () => openViewMenu(),
+  closeTab: (tab) => void closeTab(tab),
 }
 const toast = (message: string) => pushToast({ tone: "info", message })
 const run: Ctx["exec"] = (command) => exec(command)
@@ -64,6 +74,7 @@ export function commandContext(): Ctx {
     job: jobOf(s),
     ui: useUi.getState(),
     capabilities: useSession.getState().capabilities,
+    tabs: useTabs.getState().view,
     exec: run,
     run: typed,
     toast,
@@ -77,21 +88,28 @@ export function runCommand(id: CommandId) {
   if (canRun(cmd, ctx)) cmd.run(ctx)
 }
 
-/**
- * Subscribe a component to everything a command's disabled reason and active state can read, except
- * pointer hover state, which changes on every mouse move.
- */
+/** What command surfaces watch of the UI store (`CommandUi`). */
+export function commandUi(s: UiState): CommandUi {
+  const {
+    hoverFace: _h,
+    preview: _p,
+    viewRequest: _v,
+    focusRequest: _f,
+    viewAsk: _a,
+    cameraTouchedAt: _c,
+    ...rest
+  } = s
+  return rest
+}
+
+/** Subscribe a component to everything a command's disabled reason and active state can read. */
 export function useCommandContext(): Ctx {
   const snap = useSession((s) => s.snapshot)
   const job = useSession(useShallow(jobOf))
   const capabilities = useSession((s) => s.capabilities)
-  const ui = useUi(
-    useShallow((s) => {
-      const { hoverFace: _h, preview: _p, ...rest } = s
-      return rest
-    }),
-  ) as Ctx["ui"]
-  return { snap, job, ui, capabilities, exec: run, run: typed, toast, app: actions }
+  const tabs = useTabs((s) => s.view)
+  const ui = useUi(useShallow(commandUi))
+  return { snap, job, ui, capabilities, tabs, exec: run, run: typed, toast, app: actions }
 }
 
 /** Do what a problem's fix button says: run its command or open the item's editor. */

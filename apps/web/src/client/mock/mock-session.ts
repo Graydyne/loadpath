@@ -69,6 +69,8 @@ const decodeMeta = Schema.decodeUnknownSync(BlobMetaSchema)
 
 export class MockSessionClient implements SelectingClient {
   readonly capabilities = MOCK_CAPABILITIES
+  /** The demo is one study: no tabs. */
+  readonly tabs = null
   private readonly session: Session
   /** The app's own connection: it reports the user's selection, as the app's socket does. */
   private readonly connection: ReturnType<Session["connect"]>

@@ -9,6 +9,7 @@ import {
   type IpcReply,
   type RendererCall,
 } from "@loadpath/contracts/desktop"
+import type { RestartAnswer, UpdateView } from "@loadpath/contracts"
 import { Option, Schema } from "effect"
 
 /**
@@ -22,6 +23,7 @@ import { Option, Schema } from "effect"
  */
 
 export { AGENT_PORT, type AgentServer } from "@loadpath/contracts/desktop"
+export type { RestartAnswer, UpdateView } from "@loadpath/contracts"
 
 /** The plain data part of the bridge: the preload passes main's bootstrap through undecoded. */
 const BridgeDataSchema = Schema.Struct({ version: Schema.Literal(1), bootstrap: BootstrapSchema })
@@ -45,6 +47,16 @@ export interface DesktopBridge extends Bootstrap {
     readonly onChange: Listen<AgentServer>
     /** Reconnect Agents: the new status, or null when main refused. */
     readonly reconnect: () => Promise<AgentServer | null>
+  }
+  /** The app's own update: downloaded in the background, installed on Restart or quit. */
+  readonly updates: {
+    /** The update now; null when main refused. */
+    readonly get: () => Promise<UpdateView | null>
+    readonly onChange: Listen<UpdateView>
+    /** Restart to install it: main asks about unsaved tabs and refuses during a run. */
+    readonly restart: () => Promise<RestartAnswer | null>
+    /** The person dismissed the update line. */
+    readonly dismiss: () => void
   }
 }
 
@@ -87,6 +99,7 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
   const data = Schema.decodeUnknownOption(BridgeDataSchema)(raw)
   const fullScreen = rec(r?.["fullScreen"])
   const agents = rec(r?.["agents"])
+  const updates = rec(r?.["updates"])
   const f = {
     openStepDialog: r?.["openStepDialog"],
     pathForFile: r?.["pathForFile"],
@@ -95,6 +108,10 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     fullScreenOn: fullScreen?.["onChange"],
     agentsOn: agents?.["onChange"],
     agentsReconnect: agents?.["reconnect"],
+    updatesGet: updates?.["get"],
+    updatesOn: updates?.["onChange"],
+    updatesRestart: updates?.["restart"],
+    updatesDismiss: updates?.["dismiss"],
   }
   if (
     Option.isNone(data) ||
@@ -104,13 +121,18 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     !isFn(f.fullScreenGet) ||
     !isFn(f.fullScreenOn) ||
     !isFn(f.agentsOn) ||
-    !isFn(f.agentsReconnect)
+    !isFn(f.agentsReconnect) ||
+    !isFn(f.updatesGet) ||
+    !isFn(f.updatesOn) ||
+    !isFn(f.updatesRestart) ||
+    !isFn(f.updatesDismiss)
   ) {
     if (r !== null) console.error("window.loadpathDesktop does not match the bridge contract.")
     return null
   }
   const pathForFile = f.pathForFile
   const setTheme = f.setTheme
+  const dismiss = f.updatesDismiss
   return {
     version: data.value.version,
     ...data.value.bootstrap,
@@ -124,6 +146,12 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     agents: {
       onChange: listener("agentServerChanged", f.agentsOn),
       reconnect: invoker("reconnectAgents", f.agentsReconnect),
+    },
+    updates: {
+      get: invoker("updateGet", f.updatesGet),
+      onChange: listener("updateChanged", f.updatesOn),
+      restart: invoker("updateRestart", f.updatesRestart),
+      dismiss: () => void dismiss(),
     },
   }
 }

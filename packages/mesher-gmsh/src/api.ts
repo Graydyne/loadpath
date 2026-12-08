@@ -4,6 +4,7 @@ import { type HealedRepair, withFingerprint } from "@loadpath/contracts"
 import { ToolMemory, type ToolServices } from "@loadpath/tools"
 import { Effect } from "effect"
 import { ELEMENTS_PER_CELL, estimateMesh, meshLimits, meshTooLarge } from "./estimate.ts"
+import { meshMemory } from "./memory.ts"
 import { HEAL_JOB, MESH_JOB, VERSIONS_JOB, importJob, mesherError, runHelper } from "./helper.ts"
 import {
   HealResponse,
@@ -202,20 +203,24 @@ export const mesh = (
       const refused = meshTooLarge(req.part, req, machine)
       if (refused !== null) return yield* Effect.fail(refused)
     }
-    const limits = meshLimits(req.part === undefined ? null : estimateMesh(req.part, req), machine)
-    const response = yield* runHelper(
-      MESH_JOB,
-      {
-        stepPath: resolve(req.stepPath),
-        workDir: resolve(req.workDir),
-        globalSize: req.globalSize,
-        refinements: req.refinements,
-        patches: req.patches ?? [],
-        maxElements: limits.maxElements,
-        elementsPerCell: ELEMENTS_PER_CELL,
-      },
-      MeshResponse,
-      limits.memoryLimitBytes,
+    const estimate = req.part === undefined ? null : estimateMesh(req.part, req)
+    const limits = meshLimits(estimate, machine)
+    // Meshes in other tabs hold their share of memory: wait for room for this one's estimate.
+    const response = yield* meshMemory.withBytes(estimate?.bytes ?? limits.memoryLimitBytes)(
+      runHelper(
+        MESH_JOB,
+        {
+          stepPath: resolve(req.stepPath),
+          workDir: resolve(req.workDir),
+          globalSize: req.globalSize,
+          refinements: req.refinements,
+          patches: req.patches ?? [],
+          maxElements: limits.maxElements,
+          elementsPerCell: ELEMENTS_PER_CELL,
+        },
+        MeshResponse,
+        limits.memoryLimitBytes,
+      ),
     )
     const file = yield* readBinary(response.path)
     const { layout } = response

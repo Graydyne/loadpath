@@ -6,6 +6,9 @@ export interface ScrubMods {
   readonly alt: boolean
 }
 
+/** What each held key multiplies the step by; the shortcut sheet and hints read it from here. */
+export const SCRUB_FACTOR: { readonly [K in keyof ScrubMods]: number } = { shift: 10, alt: 0.1 }
+
 const SPLIT = /^\s*(-?\d+(?:\.\d+)?(?:e-?\d+)?)\s*(.*)$/i
 
 /**
@@ -16,7 +19,7 @@ const SPLIT = /^\s*(-?\d+(?:\.\d+)?(?:e-?\d+)?)\s*(.*)$/i
 export function scrubStep(value: number, mods: ScrubMods): number {
   const mag = value === 0 ? 0 : Math.floor(Math.log10(Math.abs(value)))
   const base = 10 ** (Math.max(mag, -3) - 2)
-  return base * (mods.shift ? 10 : 1) * (mods.alt ? 0.1 : 1)
+  return base * (mods.shift ? SCRUB_FACTOR.shift : 1) * (mods.alt ? SCRUB_FACTOR.alt : 1)
 }
 
 /**

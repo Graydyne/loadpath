@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { MUTATING_COMMAND_NAMES } from "@loadpath/contracts"
+import type { HistoryEntry } from "@loadpath/contracts"
 import { bylineOf, shortByline } from "../src/lib/activity"
+import { itemText } from "../src/components/activity/ActivityDock"
 import type { HistorySnapshot } from "../src/protocol/snapshot"
 
 const entry = (change: string, name = "Claude Code") =>
@@ -52,5 +54,30 @@ describe("shortByline", () => {
       expect(text, name).toMatch(/^Claude [a-z]+(?: [a-z]+)*\.$/)
       expect(text, name).not.toMatch(/ing\b/)
     }
+  })
+})
+
+// The feed used to say only "Undid a change": with an agent at work, ⌘Z could take back its step
+// and leave no trace of what it was.
+describe("an undo or redo row", () => {
+  const claude = { kind: "agent", name: "Claude" } as const
+  const you = { kind: "human", name: "You" } as const
+  const added = {
+    id: "h-3",
+    cmd: { cmd: "load.add", kind: "force", target: "face.top", value: "500 N", direction: "-Z" },
+    author: claude,
+    at: "2026-12-07T00:00:00Z",
+    sentence: "Added Force-1: force 500 N on the top face, −Z",
+  } as unknown as HistoryEntry
+  const moved = (direction: "undo" | "redo", by: typeof you | typeof claude) =>
+    ({ kind: "moved", id: "m1", at: added.at, direction, by, entries: [added] }) as const
+
+  it("names the change, whose it was, and who undid it", () => {
+    expect(itemText(moved("undo", you))).toBe(
+      "You undid added Force-1: force 500 N on the top face, −Z (Claude)",
+    )
+    expect(itemText(moved("redo", claude))).toBe(
+      "Claude redid added Force-1: force 500 N on the top face, −Z",
+    )
   })
 })

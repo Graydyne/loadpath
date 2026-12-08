@@ -126,14 +126,25 @@ describe("boundary schemas", () => {
     expect(Result.isSuccess(r)).toBe(true)
   })
 
-  it("decodes study.changed events with their reason", () => {
-    for (const reason of ["undo", "redo", "open"]) {
-      const r = decodeOrError(
-        SessionEventSchema,
-        { type: "study.changed", reason },
-        { what: "event", code: "InvalidCommand" },
-      )
-      expect(Result.isSuccess(r), reason).toBe(true)
+  it("decodes study.changed events with their reason, and an undo with who moved what", () => {
+    const decode = (e: unknown) =>
+      decodeOrError(SessionEventSchema, e, { what: "event", code: "InvalidCommand" })
+    expect(Result.isSuccess(decode({ type: "study.changed", reason: "open" }))).toBe(true)
+    const by = { kind: "human", name: "Maya" }
+    const entry = {
+      id: "h-2",
+      cmd: { cmd: "item.remove", id: "load-1" },
+      author: { kind: "agent", name: "Claude" },
+      at: "2026-12-07T00:00:00Z",
+      sentence: "Removed Force-1",
+    }
+    for (const reason of ["undo", "redo"]) {
+      expect(
+        Result.isSuccess(decode({ type: "study.changed", reason, by, entries: [entry] })),
+        reason,
+      ).toBe(true)
+      // An undo that does not say who moved what cannot be phrased: it is refused.
+      expect(Result.isFailure(decode({ type: "study.changed", reason })), reason).toBe(true)
     }
     const bad = decodeOrError(
       SessionEventSchema,

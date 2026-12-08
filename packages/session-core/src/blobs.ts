@@ -43,6 +43,9 @@ export interface BlobStore {
 }
 
 export const createBlobStore = (): BlobStore => {
+  // Each store's ids start with its own random tag, so ids stay unique across the sessions of a
+  // workspace: one HTTP route serves every tab's blobs, and clients cache them by id.
+  const store = globalThis.crypto.randomUUID().slice(0, 8)
   const blobs = new Map<string, Blob>()
   const groups = new Map<BlobGroup, string[]>()
   let counter = 0
@@ -63,7 +66,7 @@ export const createBlobStore = (): BlobStore => {
       const out = {} as Record<K, string>
       for (const key of Object.keys(arrays) as K[]) {
         const { array, itemSize } = arrays[key]
-        const id = `${group}-${counter}-${key}`
+        const id = `${store}-${group}-${counter}-${key}`
         const data = new Uint8Array(array.buffer, array.byteOffset, array.byteLength)
         blobs.set(id, {
           data,

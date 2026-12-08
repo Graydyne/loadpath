@@ -43,7 +43,9 @@ describe("scenario 1 through MCP tools", () => {
     expect(applied.isError).toBe(false)
     expect(applied.text).toContain("as test-client (agent)")
     expect(applied.text).toContain("set holes.mount = hole1, hole3")
-    expect(applied.text).toContain("support-1: Fixed support on holes.mount[*] (hole1, hole3)")
+    expect(applied.text).toContain(
+      "support-1: Fixed support on holes.mount[*] (the left hole in the base (hole1) and the right hole in the base (hole3))",
+    )
     expect(applied.text).toContain("Check: no problems. Ready to run.")
   })
 

@@ -27,8 +27,10 @@ import { draftIssue } from "./diagnostics.ts"
 import { copyStudy, openStudy, saveStudy } from "./files.ts"
 import { openSample } from "./samples.ts"
 import { busyError, cancelJob } from "./jobs.ts"
+import { noUpdates } from "./app-host.ts"
 import { changeMarkups, listMarkups } from "./markups.ts"
 import { notForAgents } from "./human-only.ts"
+import { noTabs } from "./tab-list.ts"
 import { acceptProposal, rejectProposal } from "./proposals.ts"
 import { currentResults, exportReport, listResults, renderResults, summary } from "./report.ts"
 import { applyBatch, healPart, importPart, moveHistory, mutate } from "./setup.ts"
@@ -158,6 +160,15 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
     "markup.reopen": (c, call) => changeMarkups(core, c, call),
     "proposal.accept": (c, call) => acceptProposal(core, c, call),
     "proposal.reject": (c, call) => rejectProposal(core, c, call),
+    // Tabs belong to the workspace, which answers these before a session sees them.
+    "tab.list": (c) => Result.fail(noTabs(c.cmd)),
+    "tab.open": (c) => Result.fail(noTabs(c.cmd)),
+    "tab.switch": (c) => Result.fail(noTabs(c.cmd)),
+    "tab.close": (c) => Result.fail(noTabs(c.cmd)),
+    "tab.reopen": (c) => Result.fail(noTabs(c.cmd)),
+    "tab.move": (c) => Result.fail(noTabs(c.cmd)),
+    // So does the app's update, when an app holds the workspace.
+    "app.update": () => Result.fail(noUpdates()),
   }
 }
 

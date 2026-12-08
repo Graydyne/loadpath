@@ -1,4 +1,4 @@
-import type { CylindricalFeature } from "@loadpath/contracts"
+import type { CylindricalFeature, Vec3 } from "@loadpath/contracts"
 
 /*
  * Holes and bosses in plain words: "the hole in the base", "the front hole in the base", "the
@@ -19,37 +19,41 @@ const ENDS = [
   ["lower", "upper"],
 ] as const
 
-const ordinal = (n: number): string =>
+export const ordinal = (n: number): string =>
   `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`
 
-/** Which end of the group's widest spread each member sits at. */
-const positions = (group: readonly CylindricalFeature[]): readonly string[] => {
+/**
+ * Where each point sits along the points' widest spread: "left", "right", "middle", "3rd from
+ * the left".
+ */
+export const positionWords = (points: readonly Vec3[]): readonly string[] => {
   const spread = [0, 1, 2].map((axis) => {
-    const at = group.map((f) => f.axis.origin[axis] ?? 0)
+    const at = points.map((p) => p[axis] ?? 0)
     return Math.max(...at) - Math.min(...at)
   })
   const axis = spread.indexOf(Math.max(...spread)) as 0 | 1 | 2
   const [lo, hi] = ENDS[axis]
-  const order = group
-    .map((f, i) => ({ i, at: f.axis.origin[axis] ?? 0 }))
-    .toSorted((a, b) => a.at - b.at)
-  const out: string[] = Array.from({ length: group.length }, () => "")
+  const order = points.map((p, i) => ({ i, at: p[axis] ?? 0 })).toSorted((a, b) => a.at - b.at)
+  const out: string[] = Array.from({ length: points.length }, () => "")
   order.forEach(({ i }, rank) => {
     out[i] =
-      group.length === 2
+      points.length === 2
         ? rank === 0
           ? lo
           : hi
-        : group.length === 3 && rank === 1
+        : points.length === 3 && rank === 1
           ? "middle"
           : rank === 0
             ? lo
-            : rank === group.length - 1
+            : rank === points.length - 1
               ? hi
               : `${ordinal(rank + 1)} from the ${lo}`
   })
   return out
 }
+
+const positions = (group: readonly CylindricalFeature[]): readonly string[] =>
+  positionWords(group.map((f) => f.axis.origin))
 
 /**
  * Plain words for every hole and boss, by feature name. `host` names the plate a feature sits in
@@ -59,16 +63,21 @@ export const featureWords = (
   features: readonly CylindricalFeature[],
   host: (f: CylindricalFeature) => string | null,
 ): ReadonlyMap<string, FeatureWords> => {
-  const groups = new Map<string, CylindricalFeature[]>()
+  const groups = new Map<
+    string,
+    { kind: CylindricalFeature["kind"]; plate: string; group: CylindricalFeature[] }
+  >()
   for (const f of features) {
     const where = host(f)
-    const key = `${f.kind} ${where === null ? "the part" : `the ${where}`}`
-    groups.set(key, [...(groups.get(key) ?? []), f])
+    const plate = where === null ? "the part" : `the ${where}`
+    const key = `${f.kind} ${plate}`
+    const g = groups.get(key) ?? { kind: f.kind, plate, group: [] }
+    g.group.push(f)
+    groups.set(key, g)
   }
   const out = new Map<string, FeatureWords>()
-  for (const [key, group] of groups) {
-    const [kind, ...rest] = key.split(" ")
-    const where = `${kind === "boss" ? "on" : "in"} ${rest.join(" ")}`
+  for (const { kind, plate, group } of groups.values()) {
+    const where = `${kind === "boss" ? "on" : "in"} ${plate}`
     const at = group.length === 1 ? [""] : positions(group)
     group.forEach((f, i) => {
       const position = at[i] ?? ""

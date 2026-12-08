@@ -6,6 +6,8 @@ import {
   type RpcParams,
   RpcResponseSchema,
   type RpcResult,
+  RpcTabsSchema,
+  type TabsView,
   type SessionEvent,
   type UserSelection,
   type ViewerReport,
@@ -23,6 +25,7 @@ import type {
   RecoveryClient,
   SelectingClient,
   SnapshotResult,
+  TabsClient,
 } from "./session-client"
 
 /**
@@ -70,6 +73,7 @@ interface Pending {
 }
 
 const decodeEvent = Schema.decodeUnknownOption(Schema.fromJsonString(RpcEventSchema))
+const decodeTabs = Schema.decodeUnknownOption(Schema.fromJsonString(RpcTabsSchema))
 const decodeResponse = Schema.decodeUnknownResult(Schema.fromJsonString(RpcResponseSchema))
 
 /** `loadpath serve`: it reads parts from disk by path and has no SolidCraft link yet. */
@@ -88,6 +92,7 @@ export class WsSessionClient implements SelectingClient {
   private nextId = 1
   private readonly pending = new Map<number, Pending>()
   private readonly listeners = new Set<(e: SessionEvent) => void>()
+  private readonly tabListeners = new Set<(tabs: TabsView) => void>()
   private readonly statusListeners = new Set<(s: ConnectionStatus) => void>()
   private status: ConnectionStatus
   private attempt = 0
@@ -208,6 +213,11 @@ export class WsSessionClient implements SelectingClient {
       for (const l of this.listeners) l(event.value.params)
       return
     }
+    const tabs = decodeTabs(text)
+    if (Option.isSome(tabs)) {
+      for (const l of this.tabListeners) l(tabs.value.params)
+      return
+    }
     const frame = decodeResponse(text)
     if (Result.isFailure(frame)) {
       console.error(`Loadpath server: unrecognised message: ${frame.failure.message}`)
@@ -249,6 +259,14 @@ export class WsSessionClient implements SelectingClient {
     },
     discard: async () => {
       await this.call("recoveryDiscard", undefined).catch(() => undefined)
+    },
+  }
+
+  readonly tabs: TabsClient = {
+    view: () => this.call("tabs", undefined).catch(() => null),
+    subscribe: (listener) => {
+      this.tabListeners.add(listener)
+      return () => this.tabListeners.delete(listener)
     },
   }
 

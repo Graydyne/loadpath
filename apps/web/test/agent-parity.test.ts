@@ -6,6 +6,8 @@ import {
   SetupCommandSchema,
   VIEW_FOCUS_SPOTS,
   ViewSetSchema,
+  SAMPLE_NAMES,
+  type SampleName,
   commandCatalog,
   decodeCommand,
 } from "@loadpath/contracts"
@@ -17,6 +19,7 @@ import { motionPreviewProps } from "../src/lib/motion-preview"
 import { useUi } from "../src/state/ui-store"
 import { freeMotionSentence } from "@loadpath/viewport"
 import { geometryNames, type ItemView, itemView } from "../src/lib/study-view"
+import { bulkDelete, bulkEdit, sharedFields } from "../src/lib/shared-fields"
 
 /*
  * Agent parity: whatever a person can do from the app's commands, an agent can do through the
@@ -35,9 +38,14 @@ const SUPPORTS = { cmd: "support.add" } as const
 const LOADS = { cmd: "load.add" } as const
 const VIEW = { cmd: "view.focus" } as const
 
+const SAMPLE_PARITY = Object.fromEntries(
+  SAMPLE_NAMES.map((name) => [`geometry.sample.${name}`, { cmd: "study.sample" }]),
+) as Record<`geometry.sample.${SampleName}`, Parity>
+
 const PARITY: Readonly<Record<CommandId, Parity>> = {
   "geometry.open": { cmd: "geometry.import" },
-  "geometry.sample": { cmd: "study.sample" },
+  // One command per bundled sample (File › Open sample), each study.sample with its name.
+  ...SAMPLE_PARITY,
   "geometry.solidcraft": { cmd: "geometry.import" },
   "study.material": { cmd: "material.assign" },
   "study.settings": { cmd: "study.set" },
@@ -137,6 +145,12 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "proposal.reject": { cmd: "proposal.reject" },
   "demo.agent": { chrome: "Plays the scripted agent session of the in-browser demo." },
   "app.shortcuts": { chrome: "Lists the keyboard shortcuts, which only a person types." },
+  // Study tabs: an agent opens, shows, closes and reopens them with the same commands.
+  "tab.new": { cmd: "tab.open" },
+  "tab.close": { cmd: "tab.close" },
+  "tab.reopen": { cmd: "tab.reopen" },
+  "tab.next": { cmd: "tab.switch" },
+  "tab.previous": { cmd: "tab.switch" },
 }
 
 describe("agent parity", () => {
@@ -315,5 +329,38 @@ describe("a person's free-motion picture and an agent's check say the same", () 
     expect(freeMotionSentence(useUi.getState().motions ?? [])).toBe("Free to turn about Z.")
     row.onPointerLeave?.()
     expect(useUi.getState().motions).toBeNull()
+  })
+})
+
+/*
+ * Several tree items edited, suppressed or deleted at once: the app sends one study.apply, the
+ * command an agent sends through study_apply (MCP) or `loadpath apply` (CLI). Both are one change
+ * and one undo step, and the agent can read back what one undo would take (snapshot undoNext).
+ */
+describe("a person's bulk edit is the study.apply an agent sends", () => {
+  it("decodes as a setup command and makes one undo step", async () => {
+    const you = { kind: "human", name: "You" } as const
+    const client = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+    await client.execute({ cmd: "geometry.import", path: "l-bracket.step" }, you)
+    for (const target of ["hole1", "hole3"])
+      await client.execute(
+        { cmd: "load.add", kind: "force", target, value: "500 N", direction: "-Z" },
+        you,
+      )
+    const snap = await client.snapshot()
+    if (!snap.ok) throw new Error(snap.error.message)
+    const items = snap.snapshot.items.flatMap((i) => itemView(i) ?? [])
+    const fields = sharedFields(items)
+    const command = bulkEdit(items, { ...fields, suppressed: { kind: "same", value: true } })
+    if (command === null) throw new Error("a field was set")
+    expect(Result.isSuccess(decodeCommand(command))).toBe(true)
+    expect(command.cmd).toBe("study.apply")
+    // The agent's own call, word for word, as one step.
+    const r = await client.execute(command, { kind: "agent", name: "Claude" })
+    expect(r.ok).toBe(true)
+    const after = await client.snapshot()
+    if (!after.ok) throw new Error(after.error.message)
+    expect(after.snapshot.undoNext?.length).toBe(items.length)
+    expect(bulkDelete(items.map((i) => i.id))?.cmd).toBe("study.apply")
   })
 })

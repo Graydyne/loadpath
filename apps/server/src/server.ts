@@ -13,11 +13,13 @@ import {
   type SessionEvent,
   SessionEventSchema,
   encodeRpcEvent,
+  encodeRpcTabs,
   isRpcMethod,
 } from "@loadpath/contracts"
+import { type Workspace, type WorkspaceClient, workspaceOf } from "@loadpath/session-core"
 import { Result, Schema } from "effect"
 import { type WebSocket, WebSocketServer } from "ws"
-import type { Session, SessionClient } from "./session.ts"
+import type { Session } from "./session.ts"
 
 /*
  * Process mode: the session over WebSocket JSON-RPC 2.0 plus HTTP blob downloads, on loopback
@@ -28,15 +30,14 @@ import type { Session, SessionClient } from "./session.ts"
  *                    {method: "event", params} after subscribe
  *   GET /blob/:id       raw bytes (application/octet-stream)
  *   GET /blob/:id/meta  {id, dtype, length, itemSize, bytes, contentType}
- *   GET /health         {ok: true}
+ *   GET /health         {ok: true}, with the app's update when the desktop app serves it
  *   OPTIONS *           CORS preflight for loopback (and allowed) origins; needs no token, since
  *                       browsers never send Authorization on a preflight
  */
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"])
 
-export interface ServerOptions {
-  readonly session: Session
+interface ServerCommon {
   /** 0 picks a free port. */
   readonly port: number
   /** Loopback only: "127.0.0.1" (default), "::1" or "localhost". */
@@ -51,6 +52,10 @@ export interface ServerOptions {
   /** Called with the number of open WebSocket connections whenever it changes. */
   readonly onClientsChanged?: (clients: number) => void
 }
+
+/** What is served: study tabs (the app, `loadpath serve`), or one session as a single tab. */
+export type ServerOptions = ServerCommon &
+  ({ readonly workspace: Workspace } | { readonly session: Session })
 
 export interface RunningServer {
   readonly port: number
@@ -175,8 +180,9 @@ export const encodeEvent = (event: SessionEvent): unknown =>
 // JSON-RPC 2.0, one handler per entry of RPC_METHODS
 
 interface Connection {
-  readonly session: Session
-  readonly client: SessionClient
+  readonly workspace: Workspace
+  /** This socket's client: its commands, snapshot and events are its tab's. */
+  readonly client: WorkspaceClient
   readonly subscribe: () => void
   readonly unsubscribe: () => void
 }
@@ -187,7 +193,7 @@ type Handlers = {
 
 const HANDLERS: Handlers = {
   execute: async ({ command, author }, c) => c.client.execute(command, author),
-  snapshot: async (_, c) => c.session.snapshot(),
+  snapshot: async (_, c) => c.client.session().snapshot(),
   subscribe: async (_, c) => {
     c.subscribe()
     return { subscribed: true }
@@ -201,11 +207,12 @@ const HANDLERS: Handlers = {
     c.client.viewer(report)
     return { viewing: true }
   },
-  selection: async (_, c) => c.session.selection(),
-  recovery: async (_, c) => c.session.recovery.offer(),
-  recoveryRestore: async (_, c) => c.session.recovery.restore(),
+  selection: async (_, c) => c.client.session().selection(),
+  tabs: async (_, c) => c.workspace.tabs(),
+  recovery: async (_, c) => c.client.session().recovery.offer(),
+  recoveryRestore: async (_, c) => c.client.session().recovery.restore(),
   recoveryDiscard: async (_, c) => {
-    await c.session.recovery.discard("offered")
+    await c.client.session().recovery.discard("offered")
     return { discarded: true }
   },
 }
@@ -271,16 +278,23 @@ const handleRequest = async (message: unknown, c: Connection): Promise<unknown> 
   )
 }
 
-const attachRpc = (socket: WebSocket, session: Session, onClose: () => void) => {
-  const client = session.connect()
+const attachRpc = (socket: WebSocket, workspace: Workspace, onClose: () => void) => {
+  const client = workspace.connect()
   let stop: (() => void) | null = null
+  const send = (message: unknown) => {
+    if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message))
+  }
   const connection: Connection = {
-    session,
+    workspace,
     client,
     subscribe: () => {
-      stop ??= session.subscribe((event) => {
-        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(encodeRpcEvent(event)))
-      })
+      if (stop !== null) return
+      const events = client.subscribe((event) => send(encodeRpcEvent(event)))
+      const tabs = workspace.onTabs((view) => send(encodeRpcTabs(view)))
+      stop = () => {
+        events()
+        tabs()
+      }
     },
     unsubscribe: () => {
       stop?.()
@@ -332,7 +346,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     )
   }
   if (options.token === "") throw new Error("A Loadpath server needs a non-empty token.")
-  const { session } = options
+  const workspace = "workspace" in options ? options.workspace : workspaceOf(options.session)
 
   const http = createServer((req, res) => {
     if (req.method === "OPTIONS") {
@@ -356,11 +370,12 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     }
     const path = new URL(req.url ?? "/", "http://localhost").pathname
     if (path === "/health") {
-      sendJson(res, 200, { ok: true }, cors)
+      const update = workspace.update()
+      sendJson(res, 200, update === null ? { ok: true } : { ok: true, update }, cors)
       return
     }
     const match = /^\/blob\/([A-Za-z0-9_.-]+)(\/meta)?$/.exec(path)
-    const blob = match?.[1] === undefined ? undefined : session.blob(match[1])
+    const blob = match?.[1] === undefined ? undefined : workspace.blob(match[1])
     if (match === null) {
       sendJson(res, 404, { error: "Not found." }, cors)
       return
@@ -409,7 +424,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
       return
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      attachRpc(ws, session, () => clientsChanged(-1))
+      attachRpc(ws, workspace, () => clientsChanged(-1))
       clientsChanged(1)
     })
   })

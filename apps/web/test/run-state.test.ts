@@ -8,8 +8,7 @@ import { protocolViolation, type ExecError } from "../src/protocol/rpc"
 const YOU: Author = { kind: "human", name: "You" }
 const SUMMARY = summaryFixture({
   criteria: criteriaOf(2),
-  sf: 5.41,
-  vonMises: 51,
+  vonMises: 54.31,
   displacement: 0.09,
 })
 const SOLVER: ExecError = protocolViolation("reply", "the solver stopped")

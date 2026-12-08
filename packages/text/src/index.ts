@@ -15,6 +15,8 @@ export {
   problemLine,
 } from "./study.ts"
 export { formatProposal } from "./proposal.ts"
+export { formatTabs } from "./tabs.ts"
+export { formatUpdate } from "./update.ts"
 export {
   type SummaryOptions,
   comparedLine,
@@ -33,6 +35,7 @@ export {
   changeText,
 } from "./change.ts"
 export { axisName, direction, magnitude, plural } from "./numbers.ts"
+export { listWords } from "./list-words.ts"
 export { criteriaPhrases } from "./analysis-text.ts"
 export { formatSelectionShown, formatViewFocused, formatViewSet } from "./view.ts"
 export { formatListed } from "./list.ts"

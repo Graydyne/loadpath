@@ -1,6 +1,10 @@
 import { Matrix4, Vector3, type Camera, type Object3D } from "three"
 
-const reducedMotion =
+/**
+ * Whether the person asked for reduced motion, read now: everything that moves in the 3D view asks
+ * this when it moves, so the setting takes effect without a reload.
+ */
+export const reducedMotion = (): boolean =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /**
@@ -8,8 +12,21 @@ const reducedMotion =
  * fully deformed; with reduced motion it stays at full deformation.
  */
 export function deformAt(seconds: number, deform: number, animate: boolean): number {
-  if (!animate || reducedMotion) return deform
+  if (!animate || reducedMotion()) return deform
   return deform * (0.5 - 0.5 * Math.cos((seconds * 2 * Math.PI) / 1.6))
+}
+
+/** How long the agent's pointer takes to glide to a new spot. */
+const GLIDE_S = 0.45
+
+/**
+ * How far along its glide the agent's pointer is, `seconds` after it set off (0 to 1, smoothstep);
+ * under reduced motion it is already there.
+ */
+export function glideAt(seconds: number): number {
+  if (reducedMotion()) return 1
+  const t = Math.min(1, Math.max(0, seconds / GLIDE_S))
+  return t * t * (3 - 2 * t)
 }
 
 /** Where a point in an object's local space lands on the canvas, in CSS pixels from top left. */

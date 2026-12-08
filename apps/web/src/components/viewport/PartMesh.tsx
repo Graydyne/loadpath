@@ -24,6 +24,7 @@ import { useSession } from "../../state/session-store"
 import { editorOf, picksFaces } from "../../state/editor"
 import { nextProbeId, previewFacesOf, useUi } from "../../state/ui-store"
 import { deformAt } from "./frame"
+import { buildTreeWhenIdle, bvhRaycast } from "./bvh-raycast"
 import { additive } from "../../lib/navigation"
 import { faceStateOf, type DrawnSurface } from "./scene-data"
 import { facesAlong, PART_MESH, PICK_TABLES } from "./face-picks"
@@ -105,7 +106,14 @@ export function PartMesh({
   const [material] = useState<PartMaterial>(() => createPartMaterial(palette, colormap))
   const dirty = useRef(true)
 
-  useEffect(() => () => built.geometry.dispose(), [built])
+  useEffect(() => {
+    const cancel = buildTreeWhenIdle(built.geometry)
+    return () => {
+      cancel()
+      delete built.geometry.boundsTree
+      built.geometry.dispose()
+    }
+  }, [built])
   // Select Other and the right-click menu read every face under the pointer through this.
   useEffect(() => {
     const m = mesh.current
@@ -198,14 +206,22 @@ export function PartMesh({
     g.computeBoundingSphere()
     return new Mesh(g)
   }, [built, surface, displacement, deform])
-  useEffect(() => () => picker?.geometry.dispose(), [picker])
+  useEffect(() => {
+    if (picker === null) return
+    const cancel = buildTreeWhenIdle(picker.geometry)
+    return () => {
+      cancel()
+      delete picker.geometry.boundsTree
+      picker.geometry.dispose()
+    }
+  }, [picker])
   const raycast = useMemo<Mesh["raycast"] | undefined>(
     () =>
       picker
         ? function (this: Mesh, ray, hits) {
             picker.matrixWorld.copy(this.matrixWorld)
             const from = hits.length
-            Mesh.prototype.raycast.call(picker, ray, hits)
+            bvhRaycast.call(picker, ray, hits)
             for (let i = from; i < hits.length; i++) {
               const h = hits[i]
               if (h) h.object = this
@@ -215,7 +231,7 @@ export function PartMesh({
     [picker],
   )
   useEffect(() => {
-    if (mesh.current) mesh.current.raycast = raycast ?? Mesh.prototype.raycast
+    if (mesh.current) mesh.current.raycast = raycast ?? bvhRaycast
   }, [raycast])
 
   useFrame((state) => {

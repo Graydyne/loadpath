@@ -159,6 +159,16 @@ export class NothingToCancel extends Schema.TaggedError<NothingToCancel>()(
   "NothingToCancel",
   ErrorFields,
 ) {}
+// Study tabs (session-core workspace)
+export class NoTabs extends Schema.TaggedError<NoTabs>()("NoTabs", ErrorFields) {}
+export class TabNotFound extends Schema.TaggedError<TabNotFound>()("TabNotFound", ErrorFields) {}
+export class TabUnsaved extends Schema.TaggedError<TabUnsaved>()("TabUnsaved", ErrorFields) {}
+export class NothingToReopen extends Schema.TaggedError<NothingToReopen>()(
+  "NothingToReopen",
+  ErrorFields,
+) {}
+/** app.update where the app does not update itself, or restart with nothing downloaded. */
+export class NoUpdate extends Schema.TaggedError<NoUpdate>()("NoUpdate", ErrorFields) {}
 /** proposal.accept on a proposal that no longer fits the setup, or is no longer waiting. */
 export class ProposalStale extends Schema.TaggedError<ProposalStale>()(
   "ProposalStale",
@@ -313,6 +323,11 @@ export const LOADPATH_ERRORS = {
   FileNotFound,
   AgentsPaused,
   NothingToCancel,
+  NoTabs,
+  TabNotFound,
+  TabUnsaved,
+  NothingToReopen,
+  NoUpdate,
   ProposalStale,
   RunCancelled,
   PathOutsideStudy,
@@ -422,6 +437,11 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   FileNotFound: "after-fix",
   AgentsPaused: "never",
   NothingToCancel: "never",
+  NoTabs: "never",
+  TabNotFound: "after-fix",
+  TabUnsaved: "after-fix",
+  NothingToReopen: "never",
+  NoUpdate: "never",
   ProposalStale: "never",
   RunCancelled: "never",
   PathOutsideStudy: "after-fix",

@@ -22,6 +22,7 @@ import {
   parseQuantity,
 } from "@loadpath/contracts"
 import { Result } from "effect"
+import { listWords } from "@loadpath/text"
 
 /*
  * How each analysis type behaves in the study: one entry per type, keyed by the contract's
@@ -232,10 +233,6 @@ const typeFix = (type: AnalysisType): SuggestedFix => ({
   analysis: { type },
 })
 
-/** "a", "a and b", "a, b and c". */
-const joinWords = (xs: readonly string[], conjunction: "and" | "or"): string =>
-  xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} ${conjunction} ${xs.at(-1)}`
-
 /** A criterion the study's type does not judge by. */
 const notACriterion = (analysis: AnalysisSettings, key: CriterionKey): LoadpathError => {
   const keys = CRITERIA_KEYS[analysis.type]
@@ -246,10 +243,10 @@ const notACriterion = (analysis: AnalysisSettings, key: CriterionKey): LoadpathE
   const owner = owners[0]
   return loadpathError(
     "InvalidCommand",
-    `A ${title} study has no ${CRITERION_TEXT[key]}; its criteria are ${joinWords(keys, "and")}.`,
+    `A ${title} study has no ${CRITERION_TEXT[key]}; its criteria are ${listWords(keys, "and")}.`,
     owner === undefined
-      ? `Set one of ${joinWords(keys, "or")} instead.`
-      : `Set one of ${joinWords(keys, "or")} instead, or change the study type first, e.g. ${commandText(typeFix(owner))}.`,
+      ? `Set one of ${listWords(keys, "or")} instead.`
+      : `Set one of ${listWords(keys, "or")} instead, or change the study type first, e.g. ${commandText(typeFix(owner))}.`,
     { path: [key] },
   )
 }

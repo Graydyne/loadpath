@@ -13,6 +13,8 @@ import {
   type NavButton,
   type NavMode,
   viewKeyAction,
+  VIEW_KEYS,
+  viewKeyChords,
 } from "../src/lib/navigation"
 
 /*
@@ -120,6 +122,28 @@ describe("view keys (SolidWorks' Selected Keyboard Shortcuts)", () => {
 
   it("leave other keys alone", () => {
     expect(press("a")).toBeNull()
+  })
+
+  // The shortcut sheet lists VIEW_KEYS: each row's chords must do what the row says.
+  it("do what the shortcut sheet's rows say", () => {
+    const KEY: Record<string, string> = {
+      arrowleft: "ArrowLeft",
+      arrowright: "ArrowRight",
+      arrowup: "ArrowUp",
+      arrowdown: "ArrowDown",
+      z: "z",
+      space: " ",
+    }
+    for (const row of VIEW_KEYS)
+      for (const chord of viewKeyChords(row)) {
+        const parts = chord.split("+")
+        const action = press(KEY[parts.at(-1) ?? ""] ?? "", {
+          shiftKey: parts.includes("shift"),
+          ctrlKey: parts.includes("mod"),
+          altKey: parts.includes("alt"),
+        })
+        expect(action?.kind ?? "views", `${row.label}: ${chord}`).toBe(row.does)
+      }
   })
 })
 

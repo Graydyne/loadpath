@@ -8,11 +8,18 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command"
-import { canRun, chordOf, COMMAND_SPECS, isOffered, type CommandSpec } from "@/lib/commands"
+import {
+  canRun,
+  chordOf,
+  COMMAND_SPECS,
+  isOffered,
+  labelOf,
+  type CommandSpec,
+} from "@/lib/commands"
 import { commandContext, useCommandContext } from "@/components/shell/command-context"
 import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { shortcutLabel } from "@/lib/shortcuts"
-import { rankPalette } from "@/lib/palette-search"
+import { RECENT_GROUP, rankPalette } from "@/lib/palette-search"
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { useUi } from "@/state/ui-store"
@@ -25,18 +32,24 @@ export function CommandPalette() {
   // Subscribed, so disabled reasons update while the palette is open (a run finishing, an agent step).
   const ctx = useCommandContext()
   const [query, setQuery] = useState("")
+  const recent = useUi((s) => s.recentCommands)
+  const ranCommand = useUi((s) => s.ranCommand)
   const offered = COMMAND_SPECS.filter((c) => isOffered(c, ctx))
   // Ranked here, not by cmdk, so the order is `rankPalette`'s, which test/palette-search checks.
-  const groups = rankPalette(query, offered)
+  const groups = rankPalette(query, offered, { recent, canRun: (c) => canRun(c, ctx) })
   // Why the listed commands that can't run can't, each reason once at the top (as menus do),
   // never as grey text on the rows.
   const reasons = open
     ? [...new Set(groups.flatMap((g) => g.commands.flatMap((c) => c.disabledReason?.(ctx) ?? [])))]
     : []
   const run = (c: CommandSpec) => {
+    // Closed by running a command, it opens empty next time, as it does after Escape.
     setOpen("palette", false)
+    setQuery("")
     const now = commandContext()
-    if (canRun(c, now)) c.run(now)
+    if (!canRun(c, now)) return
+    ranCommand(c.id)
+    c.run(now)
   }
   return (
     <CommandDialog
@@ -68,12 +81,13 @@ export function CommandPalette() {
                     return (
                       <CommandItem
                         key={c.id}
-                        value={c.id}
+                        // A recent command is listed twice: under Recent and in its own group.
+                        value={group === RECENT_GROUP ? `recent ${c.id}` : c.id}
                         disabled={reason !== null}
                         onSelect={() => run(c)}
                       >
                         <Icon name={c.icon} size="md" />
-                        <span>{c.label}</span>
+                        <span>{labelOf(c, ctx)}</span>
                         {c.active?.(ctx) ? (
                           <span className="text-xs text-muted-foreground">on</span>
                         ) : null}

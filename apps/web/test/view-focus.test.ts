@@ -159,6 +159,20 @@ describe("the rest of the app's view, for agents", () => {
     const faces = r.ok ? (r.value as { faces: string[] }).faces : []
     expect(faces.length).toBeGreaterThan(0)
     expect(useUi.getState().selection).toEqual(faces)
+    // Faces by name select no tree row.
+    expect(useUi.getState().rowRequest).toBeNull()
+    c.close()
+  })
+
+  // Penpot reveals a layer selected from outside the list; nothing in the tree scrolled, so a row
+  // an agent picked could sit out of view in a long study.
+  it("selects an item's tree row, and asks for it to be shown, when the target is an item", async () => {
+    const c = await solvedBracket()
+    const load = useSession.getState().snapshot?.items.find((i) => i.kind === "load")
+    expect(load).toBeDefined()
+    const r = await c.execute({ cmd: "selection.set", target: load?.id ?? "" }, claude)
+    expect(r.ok).toBe(true)
+    expect(useUi.getState().rowRequest?.id).toBe(load?.id)
     c.close()
   })
 })

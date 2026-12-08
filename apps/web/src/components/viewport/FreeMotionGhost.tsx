@@ -16,9 +16,7 @@ import { createArrowGeometry, glyphMatrix, type Vec3 } from "@loadpath/viewport/
 import { useSession } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
 import type { DrawnSurface } from "./scene-data"
-
-const reducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+import { reducedMotion } from "./frame"
 
 /** One swing out and back, in seconds. */
 const PERIOD = 1.8

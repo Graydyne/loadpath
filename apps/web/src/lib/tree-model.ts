@@ -1,3 +1,5 @@
+import type { SelectGesture } from "./tree-selection"
+import type { RenameEnd } from "../components/tree/tree-keys"
 import { STALE_CHANGED } from "@loadpath/study"
 import type { Author, FaceId, LoadKind, RunStage, SupportKind } from "@loadpath/contracts"
 import { formatNumber, plural } from "@loadpath/contracts"
@@ -231,14 +233,16 @@ export function positions(rows: readonly TreeNode[]): Map<string, TreePosition> 
 
 /** What a row does when the user acts on it: one union for clicks, keys and menus. */
 export type TreeAction =
-  | { readonly type: "select" }
+  /** A click or Shift+arrow: this row only, or with Shift or ⌘ a range or a toggle of several. */
+  | { readonly type: "select"; readonly how?: SelectGesture }
   | { readonly type: "edit" }
   | { readonly type: "toggle" }
   | { readonly type: "rename" }
-  /** Commits an inline rename; an empty name cancels. */
-  | { readonly type: "renamed"; readonly name: string }
+  /** An inline rename ended: kept, cancelled, or kept and moved to the next or previous row. */
+  | { readonly type: "renamed"; readonly end: RenameEnd }
   | { readonly type: "delete" }
-  | { readonly type: "suppress"; readonly suppressed: boolean }
+  /** `several`: the menu of a selection of several items, which suppresses them all. */
+  | { readonly type: "suppress"; readonly suppressed: boolean; readonly several?: true }
   | { readonly type: "addSupport"; readonly kind: SupportKind }
   | { readonly type: "addLoad"; readonly kind: LoadKind }
   | { readonly type: "meshControl" }

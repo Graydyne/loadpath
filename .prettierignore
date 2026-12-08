@@ -5,8 +5,10 @@ out
 pnpm-lock.yaml
 benchmarks/runs
 packages/viewport/src/headless/generated
-# Study files are written by Loadpath byte for byte (golden tests compare them).
-*.loadpath.json
+# Study files (*.loadpath.json) and apps/web's l-bracket.index.json are not ignored here: they are
+# written as JSON.stringify(…, null, 2), and .prettierrc.json formats them with the json-stringify
+# parser, which prints exactly that. Config applies from any folder, an ignore file only from the
+# folder Prettier runs in (test/prettier-generated.test.ts).
 # Vendored from the stageshow skill and kept byte-identical, so updates are a plain copy.
 docs/hero/kit
 docs/hero/scripts/browser.mjs
@@ -20,5 +22,3 @@ docs/hero/scripts/layout.mjs
 docs/hero/scripts/layout-core.mjs
 # Rendered by docs/hero/scripts/real/render.ts.
 docs/hero/src/render
-# Written by apps/web/test/demo-bracket.test.ts from the example STEP import (vitest -u).
-apps/web/src/client/mock/l-bracket.index.json

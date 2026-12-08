@@ -6,19 +6,23 @@ import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { commandById, isOffered, type CommandId } from "@/lib/commands"
-import { agentStatus } from "@/lib/agent-status"
+import { AGENT_STATES, agentStatus } from "@/lib/agent-status"
 import { shortcutLabel } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 import { titleBarInset } from "@/lib/window-chrome"
 import { geometryName, studyName } from "@/lib/study-view"
+import { MiddleName } from "@/components/common/MiddleName"
+import { historyLabelOf } from "@/lib/history-step"
 import { reconnectAgents, useDesktop } from "@/state/desktop-store"
 import { exec, getClient, useSession } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
 import { Logo } from "@/components/brand/Logo"
 import { Icon } from "../icon"
 import { runCommand, startAgentDemo, useCommandContext } from "./command-context"
-import { commandEntry } from "./command-menu"
+import { commandEntry, sampleMenu } from "./command-menu"
 import { ConnectAgentDialog } from "./ConnectAgentDialog"
+import { StudyTabs } from "./StudyTabs"
+import { useTabs } from "@/state/tabs-store"
 
 function IconAction({
   label,
@@ -238,7 +242,20 @@ function AgentStatus() {
           className={cn(status.working ? "text-foreground" : "text-dim")}
         >
           <AgentMark working={status.working} className="-ml-1" />
-          {status.text}
+          {status.who}
+          {/* Every state word in one grid cell, only the current one shown: the slot is the
+              widest word's width, so the button never jitters as the agent starts and stops. */}
+          <span className="inline-grid justify-items-start">
+            {AGENT_STATES.map((w) => (
+              <span
+                key={w}
+                aria-hidden={w !== status.state}
+                className={cn("col-start-1 row-start-1", w !== status.state && "invisible")}
+              >
+                {w}
+              </span>
+            ))}
+          </span>
           {problem === null ? null : (
             <span className="size-1.5 rounded-full bg-fail" aria-label={problem.label} />
           )}
@@ -249,10 +266,10 @@ function AgentStatus() {
   )
 }
 
-/** File and app commands that are not one of the command bar's verbs. */
-const FILE_MENU: readonly CommandId[] = [
+/** File and app commands that are not one of the command bar's verbs; "samples" is Open sample ▸. */
+const FILE_MENU: readonly (CommandId | "samples")[] = [
   "geometry.open",
-  "geometry.sample",
+  "samples",
   "geometry.solidcraft",
   "study.save",
   "study.copy",
@@ -273,11 +290,19 @@ export function TitleBar() {
   const setOpen = useUi((s) => s.setOpen)
   const ctx = useCommandContext()
   const docName = geometryName(snap)
-  const fileItems = FILE_MENU.filter((id) => isOffered(commandById(id), ctx)).map(
-    (id): MenuEntry => ({
-      ...commandEntry(commandById(id), ctx),
-      ...(FILE_MENU_BREAKS.has(id) ? { separatorBefore: true } : {}),
-    }),
+  // With study tabs, each tab names its study and the breadcrumb would repeat the shown one.
+  const tabbed = useTabs((t) => t.view !== null)
+  const fileItems = FILE_MENU.flatMap((id): MenuEntry[] =>
+    id === "samples"
+      ? [sampleMenu(ctx)]
+      : isOffered(commandById(id), ctx)
+        ? [
+            {
+              ...commandEntry(commandById(id), ctx),
+              ...(FILE_MENU_BREAKS.has(id) ? { separatorBefore: true } : {}),
+            },
+          ]
+        : [],
   )
   return (
     <header
@@ -285,23 +310,15 @@ export function TitleBar() {
       className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-3 select-none"
     >
       {inset > 0 ? <span aria-hidden className="shrink-0" style={{ width: inset }} /> : null}
-      <div className="flex items-center gap-2 pr-1">
+      <div className="flex shrink-0 items-center gap-2 pr-1">
         <Logo variant="mark" decorative className="text-foreground" />
         <span className="font-semibold">Loadpath</span>
       </div>
-      {docName ? (
-        // The breadcrumb starts at the file name: no slash after the logo (audit #22).
-        <p className="flex min-w-0 items-center gap-1.5 px-2 text-dim">
-          <span className="truncate font-medium text-foreground">{docName}</span>
-          <span aria-hidden className="text-faint">
-            /
-          </span>
-          <span className="truncate">{snap ? studyName(snap) : ""}</span>
-        </p>
-      ) : null}
-      <div className="flex items-center">
+      {/* Undo and Redo sit right after the logo, before the file or the tabs, so opening a part or
+          changing tabs never moves them. */}
+      <div data-stable-part="history" className="flex shrink-0 items-center">
         <IconAction
-          label="Undo"
+          label={historyLabelOf("undo", snap)}
           shortcut="mod+z"
           disabled={snap?.canUndo !== true}
           onClick={() => runCommand("edit.undo")}
@@ -309,7 +326,7 @@ export function TitleBar() {
           <Icon name="undo" size="md" />
         </IconAction>
         <IconAction
-          label="Redo"
+          label={historyLabelOf("redo", snap)}
           shortcut="mod+shift+z"
           disabled={snap?.canRedo !== true}
           onClick={() => runCommand("edit.redo")}
@@ -317,7 +334,20 @@ export function TitleBar() {
           <Icon name="redo" size="md" />
         </IconAction>
       </div>
-      <div className="flex-1" />
+      {!tabbed && docName ? (
+        // The breadcrumb starts at the file name: no slash after the logo (audit #22).
+        <p className="flex min-w-0 items-center gap-1.5 px-2 text-dim">
+          {/* A long file name gives way first (its whole name on hover); the study's name keeps
+              up to 10rem, so a PLM-style file name never leaves "St…". */}
+          <MiddleName name={docName} className="font-medium text-foreground" />
+          <span aria-hidden className="shrink-0 text-faint">
+            /
+          </span>
+          <span className="max-w-40 shrink-0 truncate">{snap ? studyName(snap) : ""}</span>
+        </p>
+      ) : null}
+      {/* The tab strip takes the room the spacer would; its empty end still drags the window. */}
+      {tabbed ? <StudyTabs /> : <div className="flex-1" />}
       <div className="flex items-center gap-1">
         <AgentStatus />
         <ConnectionStatus />

@@ -29,6 +29,15 @@ Take versions from the nearest `package.json` when they differ from this table.
 - MCP tool descriptions stay within the budget in `packages/mcp/test/agent-interface.test.ts`: trim, never raise it.
 - Clean-room: never copy code or artwork from other FEA or CAD products.
 
+## Check the desktop app with agent-desktop
+
+Drive the built app the way an agent would, through the accessibility tree, with [`agent-desktop`](https://github.com/vercel-labs/agent-desktop) (run `agent-desktop skills get desktop` and `agent-desktop skills get platform` once first).
+
+- Run your own instance (`LOADPATH_USER_DATA=<scratch dir>`), never the person's app. An unpackaged app is listed as `Electron`: find its window with `agent-desktop list-windows` and pass `--window-id`; a packaged one is `--app Loadpath`.
+- `agent-desktop snapshot --app Loadpath -i` lists the controls with refs; `agent-desktop click <ref>` presses one. Every web button should offer Click. If one offers only RightClick, ScrollTo and SetFocus, that is a bug (`apps/desktop/src/accessibility.ts`), not a reason to change how you click.
+- `agent-desktop screenshot --app Loadpath <path>` writes into the session scratchpad. Screenshots can hold private content: look, then delete them.
+- Never use `--headed`: it moves the person's real pointer and takes focus.
+
 ## Before you say you're done
 
-Run `pnpm check` (format, lint, typecheck, tests). When many agents share the tree, run the tests for what you touched first and the full check once at the end. Kill only processes you started, by PID.
+Run `pnpm check` (format, lint, typecheck, tests). When many agents share the tree, run the tests for what you touched first and the full check once at the end. Kill only processes you started, by the PID your own command printed or saved. Keep PID files, logs and screenshots in a folder only you use (named after your task), never a shared name like `dev.pid`: another agent can overwrite it, and you would kill their process.

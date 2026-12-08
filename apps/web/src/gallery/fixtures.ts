@@ -26,6 +26,7 @@ import {
   verdictDetail,
   verdictNotes,
   verdictOf,
+  safetyFactorOf,
   type StaticCriteria,
 } from "@loadpath/study"
 
@@ -214,8 +215,6 @@ const DISPLACED = { at: [4, 20, 60] as Vec3, region: "the top of the upright" }
 
 export interface SummaryFixtureInput {
   readonly criteria: StaticCriteria
-  /** Trusted minimum safety factor; null without a yield strength or when all is singular. */
-  readonly sf: number | null
   /** The share of the trusted volume below the target, 0 to 1; 0 when omitted. */
   readonly belowTarget?: number
   /** Trusted peak von Mises, MPa; null when every hot spot is singular. */
@@ -233,9 +232,18 @@ export interface SummaryFixtureInput {
   readonly reactions?: StaticSummary["reactions"]
 }
 
+/**
+ * The trusted minimum safety factor, as the server derives it: yield / trusted peak von Mises.
+ * Null without a yield strength or when every hot spot is singular. Fixtures give only the
+ * stress, so the pair cannot drift when a library yield strength changes.
+ */
+const fixtureSafetyFactor = (material: MaterialProperties, vonMises: number | null) =>
+  material.yield === null || vonMises === null ? null : safetyFactorOf(material.yield, vonMises)
+
 /** A solved run's summary, worded by study exactly as the server words it. */
 export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
   const material = i.material ?? ALUMINIUM
+  const sf = fixtureSafetyFactor(material, i.vonMises)
   const checks = i.checks ?? PASS_CHECKS
   const badge = badgeOf(checks)
   const weakest: GoverningPoint = {
@@ -246,7 +254,7 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
   const governing = i.vonMises === null ? null : weakest
   const verdict = verdictOf({
     criteria: i.criteria,
-    minSf: i.sf,
+    minSf: sf,
     displacement: i.displacement,
     peakVonMises: i.vonMises,
     material,
@@ -283,9 +291,9 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
         min: { value: 0, at: [0, 0, 0], region: "the bolt holes" },
       },
       safetyFactor: {
-        min: i.sf,
+        min: sf,
         target: i.criteria.targetSafetyFactor,
-        belowTarget: i.sf === null ? null : (i.belowTarget ?? 0),
+        belowTarget: sf === null ? null : (i.belowTarget ?? 0),
       },
     },
     reactions: i.reactions ?? reactionsFixture(1),
@@ -427,6 +435,9 @@ export function snapshotFixture(o: SnapshotFixtureInput = {}): StudySnapshot {
     history: [...(o.history ?? [])],
     canUndo: true,
     canRedo: false,
+    // Undo names the newest change, as the session's snapshot does.
+    undoNext: (o.history ?? []).slice(-1),
+    redoNext: null,
     run: { state: "idle" },
     results:
       o.results === undefined || o.results === null
@@ -517,7 +528,10 @@ export function bucklingFixture(): BucklingSummary {
     units: UNITS,
     factors: [{ n: 1, factor: 0.82, peak: DISPLACED }],
     criticalLoads: [{ itemId: "load-1", name: "Force-1", value: "410 N" }],
-    preload: { vonMises: { value: 61.2, ...WEAKEST }, safetyFactor: 4.5 },
+    preload: {
+      vonMises: { value: 61.2, ...WEAKEST },
+      safetyFactor: fixtureSafetyFactor(ALUMINIUM, 61.2),
+    },
   }
 }
 

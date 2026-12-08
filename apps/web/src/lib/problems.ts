@@ -2,7 +2,7 @@ import type { Problem, ProblemCode } from "@loadpath/contracts"
 import { freeMotionWords } from "@loadpath/viewport"
 import type { StudySnapshot } from "../protocol"
 import type { Editor } from "../state/ui-store"
-import type { CommandId } from "./commands"
+import { DEFAULT_SAMPLE_COMMAND, type CommandId } from "./commands"
 import { findItem } from "./study-view"
 
 /*
@@ -164,7 +164,7 @@ const command = (label: string, id: CommandId): ProblemFix => ({
 export function problemFix(p: Problem, snap: Pick<StudySnapshot, "items">): ProblemFix | null {
   switch (p.code) {
     case "NoGeometry":
-      return command("Open sample", "geometry.sample")
+      return command("Open sample", DEFAULT_SAMPLE_COMMAND)
     case "NoMaterial":
       return { label: "Add material", kind: "editor", editor: { kind: "material" } }
     case "NoSupports":

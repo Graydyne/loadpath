@@ -76,3 +76,32 @@ Executed 2026-12-03. Checks: `oxlint .` clean (0 warnings), `tsc` clean, `vitest
 | 20  | Done.                                                                                                                                                                                                                                                                                                                                                                   |
 | 21  | Done.                                                                                                                                                                                                                                                                                                                                                                   |
 | 22  | Done. Regions no longer carry "the"; test asserts no "the the".                                                                                                                                                                                                                                                                                                         |
+
+## Animation plans (improve-animations, 2026-12-07, commit 9958c2e)
+
+Audit of every motion surface in `apps/web` (CSS utilities and keyframes in `styles.css`, shadcn/Base UI popups, loading-dev indicators, the R3F camera, agent pointer and deformation loops). Already right and left alone: `popover-motion`, `panel-enter`, button press scale, the theme switch with transitions suppressed, the 300 ms spinner hold, the camera cut under reduced motion, the deformation loop. The command palette's 150 ms open is documented in `CommandPalette.tsx` and the Clerk ease-out value is decided in DESIGN.md, so neither is reported.
+
+| #        | Severity | Plan                                                                                   | Status | Depends on |
+| -------- | -------- | -------------------------------------------------------------------------------------- | ------ | ---------- |
+| anim-001 | HIGH     | [Run row indicators on the compositor](anim-001-run-progress-composited.md)            | DONE   |            |
+| anim-002 | MEDIUM   | [Select, Combobox, ContextMenu on popover-motion](anim-002-menus-on-popover-motion.md) | DONE   |            |
+| anim-003 | MEDIUM   | [Camera retarget keeps its speed](anim-003-camera-retarget-keeps-speed.md)             | DONE   |            |
+| anim-004 | MEDIUM   | [Agent pointer and reduced motion](anim-004-agent-pointer-reduced-motion.md)           | DONE   |            |
+
+Also done in the same pass (found by measuring, no plan file): a view change (number keys, F, Normal To, "show me this spot") re-rendered the whole chrome on the camera move's first frame, because `useCommandContext` watched the camera's request fields. `Ctx["ui"]` is now `CommandUi` (`lib/commands.tsx`), which leaves out hover and the camera requests, and `commandUi` (`shell/command-context.ts`) selects exactly that; guard `apps/web/test/command-ui.test.ts`. At 4x CPU throttling every view change began with one 79–181 ms long task (6 of 6); now none, worst frame 16.8 ms.
+
+Order: 001, 002, 004, 003 (003 touches CameraRig, which the default-camera work also edits; do it after that lands). No plan depends on another.
+
+LOW, not planned: `ui/progress.tsx:39` transitions `width` (a 2 px absolutely positioned bar, one 200 ms transition per progress tick, not a loop); tree and verdict chevrons (`TreeRow.tsx:111`, `VerdictCard.tsx:115,376`) use Tailwind's default curve rather than `var(--ease-out)`.
+
+## Study surface plans (improve-ui, 2026-12-07, commit 9958c2e)
+
+Audit of the study tree, viewport overlays and right dock against DESIGN.md and COMPONENTS.md. Other agents were editing `apps/web` at the time; each plan names lines as of 9958c2e and says to re-check them.
+
+| #     | Plan                                                                                                  | Status                                                                                                                                             | Depends on             |
+| ----- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| ui-04 | [Verdict "Run again" is an outline; `one-filled-run` design rule](ui-04-verdict-run-again-outline.md) | Done. Run again is `variant="outline"`; `one-filled-run` rule + planted fixture; full gallery checked                                              | Button a11y fix landed |
+| ui-05 | [Tree hover text from one `title` field](ui-05-tree-tooltip-one-field.md)                             | Done. `TreeRowSpec.title` replaces `name`/`summary`; `looks()` builds it once (`withDetail`). Test: `study-tree-titles.test.ts`                    |                        |
+| ui-06 | ["Report" becomes "Open report"](ui-06-open-report-label.md)                                          | Done. `report.open` label "Open report"; the card renders `commandById("report.open").label`; layout-check updated. Test in `verdict-live.test.ts` |                        |
+
+ui-04 and ui-06 both edit the verdict card's action area in `VerdictCard.tsx`; do them one after the other.

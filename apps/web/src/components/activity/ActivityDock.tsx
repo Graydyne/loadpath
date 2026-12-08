@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   activityItems,
   activityPill,
   atOf,
+  pillFloor,
   authorOf,
   shortByline,
   bylineOf,
@@ -21,6 +22,7 @@ import { rollBackTo, undoFrom, useSession } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
 import { Icon } from "../icon"
 import { viewportPhase } from "../../lib/viewport-phase"
+import { movedSentence } from "../../lib/history-step"
 import { AgentMark } from "@/components/common/AgentMark"
 import { AuthorBadge } from "@/components/common/AuthorBadge"
 import { Tip } from "@/components/common/Tip"
@@ -37,11 +39,9 @@ export function itemText(item: ActivityItem): string {
   if (item.kind === "run-failed") return `Run failed: ${item.error.message}`
   if (item.kind === "run-cancelled") return `${item.by.name} cancelled the run`
   if (item.kind === "report-shown") return `${item.by.name} opened the report`
-  return item.direction === "undo"
-    ? "Undid a change"
-    : item.direction === "redo"
-      ? "Redid a change"
-      : "Opened a study"
+  return item.direction === "open"
+    ? "Opened a study"
+    : movedSentence(item.direction, item.entries, item.by)
 }
 
 /** The pill's short form, so it is never cut mid-word: "Run finished: fails". */
@@ -79,19 +79,21 @@ function Row({
   undo: { readonly from: string; readonly count: number; readonly who: string } | null
 }) {
   return (
-    <li className="group/row flex min-h-7 items-center gap-2 rounded-md py-1 pr-1 pl-2 hover:bg-hover">
-      <span className="flex size-4 shrink-0 items-center justify-center">
+    // A wrapped sentence keeps its glyph and actions on its first line: every part starts on one
+    // 20px line, the actions' height.
+    <li className="group/row flex min-h-7 items-start gap-2 rounded-md py-1 pr-1 pl-2 hover:bg-hover">
+      <span className="flex h-5 w-4 shrink-0 items-center justify-center">
         <Glyph item={item} />
       </span>
       <span
         className={cn(
-          "min-w-0 flex-1 text-xs text-pretty",
+          "min-w-0 flex-1 py-0.5 text-xs text-pretty",
           item.kind === "run-failed" ? "text-fail" : "text-foreground",
         )}
       >
         {itemText(item)}
       </span>
-      <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+      <span className="flex h-5 shrink-0 items-center gap-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
         <span className="tnum px-1 text-caption">{formatTime(atOf(item))}</span>
         {undo ? (
           <Tip
@@ -228,6 +230,53 @@ const GLYPH = {
  * old news the pill fades out of the at-rest layout; hovering the corner, Tab or ⌘J bring it back.
  * It opens the full feed (who did what, roll back, undo an agent's changes) above it.
  */
+/** The width of a box's children, side by side: the box's own width, whatever its min-width. */
+const contentWidth = (box: HTMLElement) => {
+  const first = box.firstElementChild
+  const last = box.lastElementChild
+  if (first === null || last === null) return 0
+  return Math.ceil(last.getBoundingClientRect().right - first.getBoundingClientRect().left)
+}
+
+/**
+ * Holds the pill's sentence box at its widest while the agent works or changes keep coming
+ * (pillFloor), then lets it settle. Re-measures whenever a child resizes, mounts or goes.
+ */
+function usePillFloor(working: boolean, latestAt: number | null) {
+  const box = useRef<HTMLSpanElement>(null)
+  const floor = useRef(0)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el === null) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const apply = () => {
+      clearTimeout(timer)
+      const quietFor = latestAt === null ? Infinity : Date.now() - latestAt
+      const next = pillFloor({ floor: floor.current, natural: contentWidth(el), working, quietFor })
+      // Growing is at once (the sentence must fit); only settling eases.
+      el.dataset.settling = String(next.floor < floor.current)
+      floor.current = next.floor
+      el.style.minWidth = `${next.floor}px`
+      if (next.settlesIn !== null) timer = setTimeout(apply, next.settlesIn)
+    }
+    const sizes = new ResizeObserver(apply)
+    const watch = () => {
+      sizes.disconnect()
+      for (const child of el.children) sizes.observe(child)
+      apply()
+    }
+    const children = new MutationObserver(watch)
+    children.observe(el, { childList: true })
+    watch()
+    return () => {
+      children.disconnect()
+      sizes.disconnect()
+      clearTimeout(timer)
+    }
+  }, [working, latestAt])
+  return box
+}
+
 export function ActivityPill() {
   const snap = useSession((s) => s.snapshot)
   const events = useSession((s) => s.activity)
@@ -246,6 +295,8 @@ export function ActivityPill() {
   const pending =
     partLoading && latest?.kind === "change" && latest.entry.cmd.cmd === "geometry.import"
   const pill = activityPill({ latest: pending ? undefined : latest, now, working, open })
+  const said = pill.shown && latest !== undefined ? pillText(latest) : ""
+  const sentence = usePillFloor(working, latest ? Date.parse(atOf(latest)) : null)
   useEffect(() => {
     if (pill.settlesIn === null) return
     const t = setTimeout(() => setNow(Date.now()), pill.settlesIn)
@@ -276,14 +327,20 @@ export function ActivityPill() {
         "data-[shown=false]:opacity-0 data-[shown=false]:hover:opacity-100 data-[shown=false]:focus-visible:opacity-100",
       )}
     >
-      <span className="flex" aria-hidden>
-        {pill.glyph === "agent" ? <AgentMark working={working} /> : GLYPH[pill.glyph]}
-      </span>
-      {pill.shown && latest !== undefined ? (
-        <span className="min-w-0 truncate text-xs" title={itemText(latest)}>
-          {pillText(latest)}
+      {/* Its least width only grows while the agent is busy, then eases back (usePillFloor). */}
+      <span
+        ref={sentence}
+        className="flex max-w-full items-center gap-2 data-[settling=true]:transition-[min-width] data-[settling=true]:duration-200 data-[settling=true]:ease-[cubic-bezier(0.33,1,0.68,1)] motion-reduce:transition-none"
+      >
+        <span className="flex shrink-0" aria-hidden>
+          {pill.glyph === "agent" ? <AgentMark working={working} /> : GLYPH[pill.glyph]}
         </span>
-      ) : null}
+        {said !== "" && latest !== undefined ? (
+          <span className="min-w-0 truncate text-xs" title={itemText(latest)}>
+            {said}
+          </span>
+        ) : null}
+      </span>
     </Button>
   )
 }

@@ -114,8 +114,9 @@ export interface SnapshotParts {
   readonly study: Study
   readonly file: string | null
   readonly tessellation: TessellationRef | null
-  readonly canUndo: boolean
-  readonly canRedo: boolean
+  /** What the next undo and redo would move (`nextUndo`, `nextRedo`); null when nothing can. */
+  readonly undoNext: readonly Recorded[] | null
+  readonly redoNext: readonly Recorded[] | null
   readonly run: RunSnapshot
   readonly results: ResultsSnapshot | null
   readonly lastGlobalSize: number | null
@@ -204,8 +205,11 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
     analysis: study.analysis,
     problems: checkStudy(study),
     history: study.history.map(historySnapshot),
-    canUndo: parts.canUndo,
-    canRedo: parts.canRedo,
+    // One source for both: Undo is offered exactly when it can name what it would undo.
+    canUndo: parts.undoNext !== null,
+    canRedo: parts.redoNext !== null,
+    undoNext: parts.undoNext?.map(historySnapshot) ?? null,
+    redoNext: parts.redoNext?.map(historySnapshot) ?? null,
     run: parts.run,
     results: parts.results,
     sweepLimit: parts.sweepLimit,

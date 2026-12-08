@@ -106,6 +106,13 @@ Strings like `"500 N"`, `"2 mm"`, `"50 psi"`, `"9.81 m/s^2"`, `"2.7 g/cm^3"`, `"
 (as a mass under gravity → force, only where the command allows mass) are parsed by
 `@loadpath/contracts` `units` into branded internal values. A bare number is rejected with a fix
 ("write 500 N"). Wrong dimension (`"5 mm"` for a force) is rejected naming the expected dimension.
+A quantity may be arithmetic over such terms, `+ - * /` and brackets (`"1200 N / 4"`,
+`"2 kN + 300 N"`, `"3 * 25.4 mm"`), parsed by a small recursive-descent grammar
+(`quantity-expression.ts`, never `eval`): terms of one dimension add, only plain numbers multiply
+or divide, and the command keeps the result in the first unit written (`"2.3 kN"`), so history and
+files read the value. Dividing by zero, a bare number in a sum and a term of the wrong dimension are
+refused in plain words (`"3 mm" in "2 kN + 3 mm" is a length, but a force is expected here.`).
+Temperatures take no arithmetic. The app's fields, the CLI and MCP all go through this parser.
 
 ## Geometry and naming (M6)
 
@@ -147,7 +154,10 @@ interface GeometryIndex {
 `hole` (one or more coaxial concave cylinder faces of equal radius), `boss` (convex cylinder),
 `planar face groups` by normal (`+Z` faces, etc). Each gets an auto name: `hole1..n` ordered by
 position (x, then y, then z), `face.top` / `face.bottom` / `face.+X` for the extreme planar
-faces, otherwise `fN`.
+faces, otherwise `fN`. On top of these, `recognise.ts` finds bosses (convex cylinders around an
+axis) and their bores, hole patterns (equal holes on a bolt circle or in a row) and pockets; each
+pattern and pocket is a group targeted by handle (`bolts1`, `bolts1[0]`, `row1`, `pocket2`) and
+listed by `geometry.query` with its words.
 
 **Selectors** (the `target` of supports, loads, refinements, probes). One of:
 
@@ -318,6 +328,14 @@ for more than can move is `NothingToUndo`/`NothingToRedo` and changes nothing). 
 every entry moved (`entries`, in the order reverted or replayed). Changes made before the study
 was opened cannot be undone.
 
+What the next undo and redo would move is in the snapshot (`undoNext`, `redoNext`: that step's
+history entries, oldest first, several for a `study.apply`; null exactly when `canUndo` or
+`canRedo` is false) and in the `HistoryMove` value. `historyLabel` in contracts words them,
+naming another author's change: "Undo added Force-1: force 500 N on the top of the base, −Z (Claude)". The
+app's Undo and Redo menu items, palette rows and tooltips and the MCP `history_undo` reply print
+the same label. A move emits `study.changed {reason, by, entries}`, so every client can say who
+moved which changes ("You undid added Force-1 … (Claude)") and select what changed.
+
 `agents.pause { paused }` is a session control command (not in history, answers during a job):
 only a human author may send it. While paused, every command from an author of kind `"agent"`
 fails with `AgentsPaused`, whose fix tells the agent to stop and ask the user; people keep
@@ -372,15 +390,15 @@ switch on `_tag` exhaustively, and Effect code recovers with `catchTag`. Adapter
 the MCP layer raises itself: `@loadpath/mcp` has no error union of its own. A contracts test
 checks that this table and the union list the same codes.
 
-| Group       | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Input       | `InvalidCommand`, `UnknownCommand`, `InvalidAuthor`, `QuantityInvalid`, `QuantityOutOfRange`, `UnitMissing`, `UnitUnknown`, `UnitWrongDimension`, `SelectorInvalid`, `SelectorUnresolved`, `DirectionInvalid`                                                                                                                                                                                                                                                                                                                                     |
-| Study state | `NoGeometry`, `ItemNotFound`, `MarkupNotFound`, `SelectionNotFound`, `SelectionInUse`, `TargetNotCylindrical`, `BearingAlongAxis`, `BearingFacesMissLoad`, `DirectionNotPlanar`, `DirectionNoAxis`, `NothingToUndo`, `NothingToRedo`, `StudyFileInvalid`, `NoStudyPath`, `RecoveryRefused`, `FileNotFound`, `Busy`, `CheckFailed`, `SweepTooLarge`, `SolidCraftUnavailable`, `MeshFaceMissing`, `SlidingNeedsPlane`, `PatchOffFace`, `PatchNeedsFlatFace`, `AgentsPaused`, `NothingToCancel`, `ProposalStale`, `RunCancelled`, `PathOutsideStudy` |
-| Results     | `NoResults`, `ResultsStale`, `NoSafetyFactor`, `AnalysisNotAvailable`, `RenderFailed`, `ReportFailed`, `UnsupportedFormat`, `WriteFailed`                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Mesher      | `ToolMissing`, `GeometryImportFailed`, `NoSolid`, `TessellationFailed`, `MeshingFailed`, `UnknownFace`, `BadRequest`, `HelperCrashed`, `ImportTimeout`, `MeshTimeout`, `MeshTooLarge`, `OutOfMemory`, `HealFailed`, `ProtocolError`, `MesherOutputInvalid`                                                                                                                                                                                                                                                                                        |
-| Solver      | `RigidBodyMotion`, `SolverFailed`, `SolverTimeout`, `ResultsUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| MCP         | `InvalidArguments`, `NotASetupCommand`, `UnknownTool`, `UnexpectedResult`, `AppNotRunning`, `AppDisconnected`, `AgentTokenMissing`, `BridgeError`, `InternalError`                                                                                                                                                                                                                                                                                                                                                                                |
-| CLI         | `Usage`, `ScriptInvalid`, `PortInUse`, `ClientConfigUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Group       | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input       | `InvalidCommand`, `UnknownCommand`, `InvalidAuthor`, `QuantityInvalid`, `QuantityOutOfRange`, `UnitMissing`, `UnitUnknown`, `UnitWrongDimension`, `SelectorInvalid`, `SelectorUnresolved`, `DirectionInvalid`                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Study state | `NoGeometry`, `ItemNotFound`, `MarkupNotFound`, `SelectionNotFound`, `SelectionInUse`, `TargetNotCylindrical`, `BearingAlongAxis`, `BearingFacesMissLoad`, `DirectionNotPlanar`, `DirectionNoAxis`, `NothingToUndo`, `NothingToRedo`, `StudyFileInvalid`, `NoStudyPath`, `RecoveryRefused`, `FileNotFound`, `Busy`, `CheckFailed`, `SweepTooLarge`, `SolidCraftUnavailable`, `MeshFaceMissing`, `SlidingNeedsPlane`, `PatchOffFace`, `PatchNeedsFlatFace`, `AgentsPaused`, `NothingToCancel`, `ProposalStale`, `RunCancelled`, `PathOutsideStudy`, `NoTabs`, `TabNotFound`, `TabUnsaved`, `NothingToReopen`, `NoUpdate` |
+| Results     | `NoResults`, `ResultsStale`, `NoSafetyFactor`, `AnalysisNotAvailable`, `RenderFailed`, `ReportFailed`, `UnsupportedFormat`, `WriteFailed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Mesher      | `ToolMissing`, `GeometryImportFailed`, `NoSolid`, `TessellationFailed`, `MeshingFailed`, `UnknownFace`, `BadRequest`, `HelperCrashed`, `ImportTimeout`, `MeshTimeout`, `MeshTooLarge`, `OutOfMemory`, `HealFailed`, `ProtocolError`, `MesherOutputInvalid`                                                                                                                                                                                                                                                                                                                                                              |
+| Solver      | `RigidBodyMotion`, `SolverFailed`, `SolverTimeout`, `ResultsUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| MCP         | `InvalidArguments`, `NotASetupCommand`, `UnknownTool`, `UnexpectedResult`, `AppNotRunning`, `AppDisconnected`, `AgentTokenMissing`, `BridgeError`, `InternalError`                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| CLI         | `Usage`, `ScriptInvalid`, `PortInUse`, `ClientConfigUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Every error that leaves Loadpath also carries `retry`, the code's disposition from the
 exhaustive `ERROR_RETRY` map (a new code without one does not compile): `"safe"` means send the
@@ -791,10 +809,14 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
   (no numbers exist); `region` is then `""`. There are no placeholder numbers.
 - **Region names** are words from derived features and geometry (`@loadpath/study` `places.ts`,
   branded `PlaceName`): plates are found as opposite parallel planar faces and called the base,
-  wall, tab or plate; holes and bosses by where they sit in their plate ("the front hole in the
-  base"; `hole1` is a handle for commands, not words). Examples: "the top of the base, next to the
+  wall, tab, plate or beam; holes and bosses by where they sit in their plate ("the front hole in
+  the base"; `hole1` is a handle for commands, not words). Recognised features are said by what
+  they are, nearest feature first: "the large bore", "the bolt hole at 2 o'clock around the large
+  bore", "the floor of the pocket next to the small boss", and a fillet by the features it joins,
+  "the front R20 mm fillet where the beam meets the small boss" (`recognise.ts`, `group-words.ts`,
+  `face-roles.ts`; see docs/exemplars/build123d-naming.md). Examples: "the top of the base, next to the
   front hole", "the inside corner between the base and the wall", "the edge of the front hole on
-  the top of the base", "the R5 mm fillet between the base and the wall", "the corner where the top of the wall,
+  the top of the base", "the R5 mm fillet where the base meets the wall", "the corner where the top of the wall,
   the outer face of the wall and the −X side of the part meet". Raw face ids (`f12`) never appear
   in verdicts, check messages or regions; tests assert no text matches `/\bf\d+\b/`. The agent
   cursor says faces through the same namer (`facesPlace`), never a selector such as `faces.-Z`.
@@ -948,8 +970,9 @@ selected (`hole1`, `face.top`; largest first), each other face by id, and the it
 (every run event names who started the run as `author`; `by` is who cancelled it), `job.ended
 { author, kind, outcome: "done" | "failed" | "cancelled" }` (the session's job ended and it is idle:
 sent after the job's own events and before its reply, for every job), `geometry.changed`, `selection.rematched`,
-`study.changed { reason: "undo" | "redo" | "open" }` (the whole study was replaced: clients
-re-read the snapshot), `command.read { cmd, author, faces, at?, place? }` (a look command answered:
+`study.changed { reason: "open" }` or `{ reason: "undo" | "redo", by, entries }` (the whole study
+was replaced: clients re-read the snapshot; an undo or redo names who moved it and the history
+entries moved), `command.read { cmd, author, faces, at?, place? }` (a look command answered:
 `geometry.query`, `study.check`, `results.summary`, `results.probe`, `results.render`; nothing
 changed and the snapshot is not rebuilt, so clients can show where an agent is looking),
 `agents.paused { paused, by }`, `agents.connected { connected }`, `view.focus { author, at,
@@ -1147,6 +1170,55 @@ fields) at `GET /blob/:id` (octet-stream) with `GET /blob/:id/meta` →
 `{ id, dtype, length, itemSize, bytes, contentType }`.
 The desktop app starts this server; the web app connects to it; `loadpath mcp --connect` connects
 to it so the user watches the agent work.
+
+### Study tabs
+
+The desktop app and `loadpath serve` hold a `Workspace` (`packages/session-core/src/workspace.ts`):
+an ordered list of study tabs, each its own `Session`, behind one server and one agent port.
+`createWorkspace` (`apps/server/src/session.ts`) makes every tab in the same process, so all tabs
+share the solver core pool (`solverCores`, `packages/solver-calculix/src/cores.ts`) and the mesh
+memory pool (`meshMemory`, `packages/mesher-gmsh/src/memory.ts`, 0.75 of physical memory, each
+mesh reserving its estimate): many tabs never oversubscribe the machine, they wait. The model
+follows VS Code's editor groups (`docs/exemplars/vscode-tabs.md`).
+
+- Commands `tab.list`, `tab.open { path? }`, `tab.switch { tab }`, `tab.close { tab, discard? }`,
+  `tab.reopen` and `tab.move { tab, to }` (access `control`, typed `TabId` `tab-N`) all answer the
+  `TabsView`: the tabs before the shown one, the shown one, those after, and `canReopen`. There is
+  always exactly one shown tab; closing the last opens a fresh one.
+- `tab.open` with a path already open shows that tab; a STEP path imports into a new tab, any
+  other opens a study file; a failed open removes the new tab again. A new tab opens right of the
+  shown one; closing the shown tab shows the most recently used one.
+- `tab.close` refuses `TabUnsaved` (unsaved changes) and `Busy` (a run going) unless `discard`;
+  a closed tab's study is parked in a temp file and `tab.reopen` brings back the last of up to 20
+  at its old place, unsaved changes included.
+- Routing: a connection that sent `viewer` (the app) follows the shown tab. Any other connection
+  (an agent) follows the shown tab until it opens, switches or reopens a tab itself, and then
+  stays on that tab, so a person switching tabs never redirects an agent's work. The `tabs` RPC
+  method reads the tabs and a `tabs` notification follows every change. Blob ids carry their
+  store, so one `/blob/:id` route serves every tab.
+- `agents.pause` pauses every tab, new ones included. A session made alone (`createSession`, the
+  CLI's one-shot commands, the in-browser demo) refuses tab commands with `NoTabs`.
+- Recovery copies of tabs open beside each other are siblings: none is offered as an earlier
+  launch's. The desktop asks about every tab with unsaved changes before quitting.
+
+### The app's update
+
+The desktop app updates itself from GitHub releases (`apps/desktop/src/updates/`, electron-updater
+and Squirrel.Mac; the feed is chosen per build in `packaging/src/update-feed.ts`). It checks 10 s
+after the page loads and every 4 hours, downloads in the background (differential, from the
+blockmaps), and installs at the next quit or when the person presses Restart on the one line the
+window shows once an update is ready. The state is one union, `UpdatePhase` in `@loadpath/contracts`,
+changed only by `stepUpdate`; main pushes it to the window (`updateChanged`).
+
+- Restart goes the way quitting goes: a run or sweep in any tab refuses it, unsaved tabs are asked
+  about one by one, then the open tabs' files are written to `<userData>/restart-tabs.json`, which
+  the new version reads once and reopens.
+- `app.update { restart? }` (access `control`) answers the `UpdateView` from the `AppHost` the
+  desktop lends its workspace; elsewhere it is `NoUpdate`. An agent's `restart: true` only asks:
+  the line names the agent and the person chooses when. `GET /health` carries the view, so
+  `loadpath doctor` reports an update that is ready.
+- Only a signed macOS release carries a feed; Squirrel.Mac installs an update only when it is
+  signed by the same Developer ID as the running app. Every other build says why it does not update.
 
 ## Clients
 

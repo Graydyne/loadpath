@@ -145,6 +145,11 @@ export interface RecoveryConfig {
   readonly debounceMs: number
   /** When copies are stamped and the debounce fires: the system's, or a test's manual clock. */
   readonly clock: RecoveryClock
+  /**
+   * The copies of the sessions open beside this one (a workspace's tabs share one set): never
+   * offered as an earlier launch's, since their session is still open.
+   */
+  readonly siblings?: Set<string>
 }
 
 export interface RecoveryClock {

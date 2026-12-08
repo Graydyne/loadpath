@@ -17,6 +17,7 @@ function eventClient() {
   const listeners = new Set<(e: SessionEvent) => void>()
   const client: SessionClient = {
     capabilities: inner.capabilities,
+    tabs: null,
     recovery: inner.recovery,
     execute: (cmd, author) => inner.execute(cmd, author),
     snapshot: () => inner.snapshot(),

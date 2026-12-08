@@ -1,4 +1,5 @@
 import { COMMAND_VALUE_SCHEMAS, formatNumber } from "@loadpath/contracts"
+import { isFileOrSetName } from "@/lib/middle-truncate"
 /**
  * Automated checks for the hard rules in docs/DESIGN.md, run over rendered DOM (the /states gallery,
  * in both themes). Each rule is small and names the DESIGN.md rule it enforces. The DOM walk is
@@ -24,9 +25,13 @@ export type RuleId =
   | "thousands-grouped"
   | "no-raw-uri"
   | "overlays-apart"
+  | "panels-fit"
+  | "text-in-its-box"
+  | "names-cut-in-the-middle"
   | "no-edge-accent"
   | "no-sparkles"
   | "stable-slot"
+  | "one-filled-run"
   | "planted-missed"
 
 export interface Violation {
@@ -57,9 +62,13 @@ const RULE_TEXT: Record<RuleId, string> = {
   "thousands-grouped": `${DESIGN} Visual language, "instrument-panel precision": a number of four or more digits without its thousands grouped`,
   "no-raw-uri": `${DESIGN} Copy, "plain, short, specific": a part named by its raw URI or query string`,
   "overlays-apart": `${DESIGN} Information density, "Panels float over it": two floating layers overlap`,
+  "panels-fit": `${DESIGN} Information density, "Panels float over it": a floating panel's content spills out of it, or the panel spills out of its overlay column`,
+  "names-cut-in-the-middle": `A file or set name differs at its end ("…_revC.step"), so it gives way in the middle (MiddleName), never at its end`,
+  "text-in-its-box": `A bordered box (a field, a chip, a button) whose content runs out of its side: a long name or value must wrap, truncate with a way to read it, or give way, never spill past the border`,
   "no-sparkles": `${DESIGN} Agents, "one quiet agent marker": a sparkle icon; an agent is marked by the agent dot (common/AgentMark), never sparkles`,
   "no-edge-accent": `${DESIGN} Hard rules, "One colour accent per card at most, and only for fail": a coloured stripe on a panel's edge; a panel is a plain surface`,
   "stable-slot": `A control keeps its place in every state of its slot (data-stable-slot): a part (data-stable-part) moved or resized between states, so it jumps under the pointer`,
+  "one-filled-run": `${DESIGN} Hard rules, "One filled primary action per view": a filled Run outside the command bar's Run study; any other Run is an outline or text button`,
   "planted-missed": `A planted fixture (data-planted) must break its rule; the rule did not fire, so the check is broken`,
 }
 
@@ -71,6 +80,9 @@ export const RULE_IDS = Object.keys(RULE_TEXT) as readonly RuleId[]
 
 /** Every command id, from the contract: file names and geometry names (face.top) are not ids. */
 const COMMAND_IDS: ReadonlySet<string> = new Set(Object.keys(COMMAND_VALUE_SCHEMAS))
+
+/** A button label that names a Run ("Run again", "Run study"), but not "Running" or "Rerun". */
+export const isRunLabel = (text: string): boolean => /^Run\b/.test(text.trim())
 
 /** The first command id in a text ("support.add"), or null. */
 export function commandIdIn(text: string): string | null {
@@ -267,6 +279,10 @@ function where(el: Element): string {
   return parts.join(" > ")
 }
 
+/** What a box holds, for a report: a middle-cut name whole, else the box's own text. */
+const nameIn = (el: Element) =>
+  el.querySelector("[data-middle-name]")?.getAttribute("title") ?? ownText(el)
+
 /** Text directly inside the element (not in child elements), collapsed. */
 const ownText = (el: Element) =>
   [...el.childNodes]
@@ -315,6 +331,16 @@ function readTokens(names: readonly string[]): Map<string, Rgba> {
   }
   probe.remove()
   return out
+}
+
+/** One colour token as the page resolves it, whatever its chroma (primary is near-black or white). */
+function readToken(name: string): Rgba | null {
+  const probe = document.createElement("span")
+  document.body.append(probe)
+  probe.style.color = `var(--${name})`
+  const c = parseColor(getComputedStyle(probe).color)
+  probe.remove()
+  return c
 }
 
 /** Muted = drawn in the dim or faint ink (or close to it). */
@@ -542,6 +568,17 @@ export function checkDesignRules(root: Element): Violation[] {
     }
   }
 
+  // One filled Run per view: the command bar's Run study (its slot) is the only filled one.
+  const primary = readToken("primary")
+  if (primary)
+    for (const el of root.querySelectorAll("[data-slot=button]")) {
+      const text = el.textContent?.trim() ?? ""
+      if (!visible(el) || el.closest('[data-stable-slot="run-control"]') || !isRunLabel(text))
+        continue
+      const bg = parseColor(getComputedStyle(el).backgroundColor)
+      if (bg && bg[3] > 0 && distance(bg, primary) < 2) add("one-filled-run", el, text)
+    }
+
   // Sparkles are the stock "AI" look; the agent is the dot (common/AgentMark).
   for (const svg of root.querySelectorAll("svg.lucide-sparkle, svg.lucide-sparkles"))
     if (visible(svg))
@@ -572,6 +609,24 @@ export function checkDesignRules(root: Element): Violation[] {
     }
   }
 
+  // A bordered box holds its content: nothing runs out past its side.
+  for (const el of all) {
+    const s = getComputedStyle(el)
+    if (s.overflowX !== "visible") continue
+    if (!(parseFloat(s.borderLeftWidth) > 0 && parseFloat(s.borderRightWidth) > 0)) continue
+    if (!el.textContent?.trim()) continue
+    const spill = el.scrollWidth - el.clientWidth
+    if (spill > 1) add("text-in-its-box", el, nameIn(el), `${spill}px past its side`)
+  }
+
+  // A file or set name ellipsized at its end hides the part that tells two files apart.
+  for (const el of all) {
+    if (el.closest("[data-middle-name]") || el.scrollWidth <= el.clientWidth + 1) continue
+    if (getComputedStyle(el).textOverflow !== "ellipsis") continue
+    const text = el.textContent?.trim() ?? ""
+    if (isFileOrSetName(text)) add("names-cut-in-the-middle", el, text)
+  }
+
   // Words that must be read whole (the running stage) are never ellipsized or clipped.
   for (const el of root.querySelectorAll("[data-never-truncate]")) {
     const r = el.getBoundingClientRect()
@@ -581,7 +636,8 @@ export function checkDesignRules(root: Element): Violation[] {
       const ra = a.getBoundingClientRect()
       clipped = r.left < ra.left - 1 || r.right > ra.right + 1
     }
-    if (clipped) add("never-truncated", el, el.textContent?.trim() ?? "")
+    const text = el instanceof HTMLInputElement ? el.value : (el.textContent?.trim() ?? "")
+    if (clipped) add("never-truncated", el, text)
   }
 
   checkLayoutRules(root, all, texts, isMuted, add)
@@ -752,6 +808,22 @@ function checkLayoutRules(
       if (w > 1 && h > 1)
         add("overlays-apart", b, where(a), `${Math.round(w)}×${Math.round(h)}px overlap`)
     }
+
+  // Floating panels hold their content, and an overlay column holds its panels.
+  for (const el of layers) {
+    const s = getComputedStyle(el)
+    if (s.overflowY === "auto" || s.overflowY === "scroll") continue
+    const spill = el.scrollHeight - el.clientHeight
+    if (spill > 1) add("panels-fit", el, ownText(el), `${spill}px of content below the panel`)
+  }
+  for (const col of root.querySelectorAll("[data-overlay-panels]")) {
+    const bottom = col.getBoundingClientRect().bottom
+    for (const panel of col.children) {
+      const spill = panel.getBoundingClientRect().bottom - bottom
+      if (visible(panel) && spill > 1)
+        add("panels-fit", panel, where(col), `${Math.round(spill)}px below the column`)
+    }
+  }
 
   // Stable slots: every state of one control lays its parts out the same way.
   const slots = new Map<string, Element[]>()

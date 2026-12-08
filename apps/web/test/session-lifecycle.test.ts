@@ -51,6 +51,7 @@ describe("a server restart", () => {
     closers.push(() => offEvents())
     const client: SessionClient = {
       capabilities: server.capabilities,
+      tabs: null,
       recovery: server.recovery,
       execute: (cmd, author) => server.execute(cmd, author),
       snapshot: () => server.snapshot(),

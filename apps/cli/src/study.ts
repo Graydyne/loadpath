@@ -10,7 +10,9 @@ import {
 import {
   type Session,
   type SessionOptions,
+  type Workspace,
   createSession,
+  createWorkspace,
   resolveTools,
   sessionSend,
 } from "@loadpath/server"
@@ -30,6 +32,22 @@ export const hostedSession = (
   const session = createSession({ ...options, tools: resolveTools() })
   host.onStop(() => session.execute({ cmd: "study.cancel" }, author))
   return session
+}
+
+/**
+ * Study tabs owned by this process (`loadpath serve`). When the host is told to stop, every tab's
+ * run or sweep is cancelled and awaited.
+ */
+export const hostedWorkspace = (
+  host: Host,
+  author: Author,
+  options: Omit<SessionOptions, "tools">,
+): Workspace => {
+  const workspace = createWorkspace({ ...options, tools: resolveTools() })
+  host.onStop(() =>
+    Promise.all(workspace.sessions().map((s) => s.execute({ cmd: "study.cancel" }, author))),
+  )
+  return workspace
 }
 
 /** A session for one CLI command, and the typed client that runs its commands as `author`. */

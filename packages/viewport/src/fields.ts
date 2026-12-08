@@ -100,12 +100,13 @@ export const RESULT_FIELD_PRESENTATION = {
     limit: "target",
   },
   // The Zienkiewicz–Zhu estimate as a ratio to the part's mean, never a percentage of a stress.
-  // Plot name as SolidWorks Simulation's help and reseller guides name the component.
+  // SolidWorks files it as a stress plot (ERR); named Stress1 too, it sat in Results as a second
+  // Stress1, so it carries its own name.
   error: {
     quantity: "Energy norm error",
     unit: null,
     shortUnit: null,
-    plot: { name: "Stress1", note: "ERR: Energy norm error" },
+    plot: { name: "Error1", note: "Energy norm error" },
     singular: true,
     callouts: ["max"],
     inverted: false,
@@ -185,6 +186,10 @@ export const legendTitle = (field: ResultFieldKey): string => {
   const p: FieldPresentation = RESULT_FIELD_PRESENTATION[field]
   return p.unit === null ? p.quantity : `${p.quantity} (${p.unit})`
 }
+
+/** "Stress1": the plot's row in the study tree, one per quantity. */
+export const plotLabel = (field: ResultFieldKey): string =>
+  RESULT_FIELD_PRESENTATION[field].plot.name
 
 /** "Stress1 (von Mises)". */
 export const plotName = (field: ResultFieldKey): string => {

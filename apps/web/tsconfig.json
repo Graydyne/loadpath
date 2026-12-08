@@ -8,5 +8,12 @@
     },
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "test", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "test",
+    "scripts/bundled-modules.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "vitest.browser.config.ts"
+  ]
 }

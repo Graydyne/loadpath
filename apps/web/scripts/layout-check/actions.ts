@@ -394,11 +394,11 @@ export const ACTIONS: readonly Action[] = [
   {
     name: "open report",
     own: [role("button", "Study")],
-    steps: [click(role("button", "Report", verdict)), waitFor(role("button", "Study"), 20000)],
+    steps: [click(role("button", "Open report", verdict)), waitFor(role("button", "Study"), 20000)],
   },
   {
     name: "back to the study",
-    own: [role("button", "Report", verdict)],
+    own: [role("button", "Open report", verdict)],
     steps: [click(role("button", "Study")), waitFor(verdict, 15000)],
   },
 ]

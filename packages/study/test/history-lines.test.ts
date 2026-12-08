@@ -105,23 +105,23 @@ describe("history lines", () => {
         "Changed material: Aluminium 6061-T6 → PETG (FDM printed)",
         "Changed material: PETG (FDM printed) → Delrin",
         "Named holes as "holes.mount"",
-        "Changed named set "holes.mount" to hole1, hole2",
+        "Changed named set "holes.mount" to the front hole in the base, the back hole in the base",
         "Named faces.+X as "faces.pick"",
         "Named ">Z[-2]" (the top of the base) as "faces.big"",
         "Removed named set "faces.big"",
-        "Added Bolt holes: fixed support on holes.mount[*] (hole1, hole2)",
+        "Added Bolt holes: fixed support on holes.mount[*] (the front hole in the base and the back hole in the base)",
         "Added Roller/Slider-2: sliding support on the outer face of the wall",
-        "Added Fixed-3: pinned support on hole2",
-        "Added Force-1: force 500 N on face.top, −Z",
+        "Added Fixed-3: pinned support on the back hole in the base",
+        "Added Force-1: force 500 N on the top of the wall, −Z",
         "Added Force-2: force 5 kg (49.03 N) on the +X end of the base, (0, 0.6, −0.8)",
-        "Added Pressure-3: pressure 2 MPa on faces.pick (the +X end of the base, the inner face of the wall)",
+        "Added Pressure-3: pressure 2 MPa on faces.pick (the +X end of the base and the inner face of the wall)",
         "Added Gravity-4: gravity 1 g, −Z",
-        "Added Bearing-5: bearing load 1 kN on hole1, +X",
-        "Added Cable: remote force 200 N on face.+X, −Z, at (80, 20, 2.5) mm",
+        "Added Bearing-5: bearing load 1 kN on the front hole in the base, +X",
+        "Added Cable: remote force 200 N on the +X end of the base, −Z, at (80, 20, 2.5) mm",
         "Changed mesh size: auto → fine",
         "Set mesh size fine",
         "Changed mesh size: fine → 2 mm",
-        "Added Mesh Control-1: mesh refinement 0.5 mm on hole1",
+        "Added Mesh Control-1: mesh refinement 0.5 mm on the front hole in the base",
         "Added Mesh Control-2: mesh refinement 0.4 mm within 4 mm of (35, 12, 2)",
         "Set name "Bracket"",
         "Changed name: "Bracket" → "Bracket v2"; set target safety factor 2; set max displacement 0.5 mm",
@@ -131,18 +131,18 @@ describe("history lines", () => {
         "Cleared max displacement",
         "Updated Force-1: 500 N → 750 N",
         "Updated Force-1: 750 N (unchanged)",
-        "Updated Force-1: direction −Z → +X, target face.top → hole2, name none → “Push”",
+        "Updated Force-1: direction −Z → +X, target the top of the wall → the back hole in the base, name none → “Push”",
         "Updated Push: name “Push” → “Pull”",
         "Updated Cable: point (80, 20, 2.5) mm → (0, 0, 50) mm",
         "Updated Bolt holes: kind fixed → pinned",
         "Updated Mesh Control-1: size 0.5 mm → 0.3 mm",
         "Updated Mesh Control-2: around {"center":[35,12,2],"radius":{"value":4,"text":"4 mm"}} → {"center":[35,28,2],"radius":{"value":3,"text":"3 mm"}}",
-        "Updated Pressure-3: target faces.pick (the +X end of the base, the inner face of the wall) → the inner face of the wall",
+        "Updated Pressure-3: target faces.pick (the +X end of the base and the inner face of the wall) → the inner face of the wall",
         "Suppressed Force-2",
         "Restored Force-2",
         "Removed Force-2 (force 5 kg (49.03 N) on the +X end of the base, (0, 0.6, −0.8))",
         "Removed Mesh Control-2 (mesh refinement 0.4 mm within 3 mm of (35, 28, 2))",
-        "Removed Bolt holes (pinned support on holes.mount[*] (hole1, hole2))",
+        "Removed Bolt holes (pinned support on holes.mount[*] (the front hole in the base and the back hole in the base))",
         "Started a new study on the same part",
       ]
     `)
@@ -154,7 +154,7 @@ describe("history lines", () => {
     const start = lines(withGeometry(), [
       { cmd: "load.add", kind: "force", target: "face.top", value: "975 N", direction: "-Z" },
     ])
-    expect(start).toEqual(["Added Force-1: force 975 N on face.top, −Z"])
+    expect(start).toEqual(["Added Force-1: force 975 N on the top of the wall, −Z"])
     const study = apply(withGeometry(), SCRIPT_FORCE, agent).study
     expect(
       lines(study, [
@@ -163,7 +163,7 @@ describe("history lines", () => {
       ]),
     ).toEqual([
       "Updated Force-1: 975 N → 1,000 N",
-      "Added Pressure-2: pressure 2,500 kPa on face.top",
+      "Added Pressure-2: pressure 2,500 kPa on the top of the wall",
     ])
   })
 

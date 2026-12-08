@@ -31,6 +31,8 @@ import {
   formatViewFocused,
   formatViewSet,
   formatIssueDraft,
+  formatTabs,
+  formatUpdate,
 } from "@loadpath/text"
 import { Result } from "effect"
 import { type AssertionOutcome, evaluate, parseAssertions } from "../assert.ts"
@@ -182,6 +184,13 @@ const STEP_LINES: {
   "markup.reject": (value) => value.change,
   "markup.reopen": (value) => value.change,
   "diagnostics.report": formatIssueDraft,
+  "tab.list": formatTabs,
+  "tab.open": formatTabs,
+  "tab.switch": formatTabs,
+  "tab.close": formatTabs,
+  "tab.reopen": formatTabs,
+  "tab.move": formatTabs,
+  "app.update": formatUpdate,
 }
 
 /** The table's line for a step. `ran` is the reply to `command`, as the client's run types it. */

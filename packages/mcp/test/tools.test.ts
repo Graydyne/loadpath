@@ -214,9 +214,10 @@ describe("study_check with expect", () => {
 })
 
 describe("the tool list follows the connection", () => {
-  const VIEW_TOOLS = ["selection_set", "view_focus", "view_set"]
+  // The tools that act on the app: its view and its study tabs.
+  const VIEW_TOOLS = ["selection_set", "tabs", "view_focus", "view_set"]
 
-  it("lists the view tools only when bridged to the app", async () => {
+  it("lists the view and tab tools only when bridged to the app", async () => {
     const headless = (await h.client.listTools()).tools.map((t) => t.name)
     expect(headless.filter((n) => VIEW_TOOLS.includes(n))).toEqual([])
     expect(headless.length).toBe(TOOLS.length - VIEW_TOOLS.length)

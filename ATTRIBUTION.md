@@ -30,6 +30,17 @@ copyright notices are reproduced here as the licences require.
   `packages/study/src/face-expression.ts`. No code copied.
 - Licence: Apache-2.0, copyright the CadQuery developers.
 
+## build123d
+
+- Source: https://github.com/gumyr/build123d, `src/build123d/topology/shape_core.py`
+  (`ShapeList.filter_by`, `group_by`, `sort_by`, `topo_distance_to`), `build_enums.py`
+  (`Convexity`) and `build_common.py` (`PolarLocations`, `GridLocations`).
+- Adapted: the ideas of grouping faces by a rounded measure, classifying by convexity, walking
+  rings of faces by topological distance and polar and grid patterns, inverted into feature
+  recognition in `packages/study/src/recognise.ts` and named in `group-words.ts` and
+  `face-roles.ts`. No code copied; see `docs/exemplars/build123d-naming.md`.
+- Licence: Apache-2.0, copyright the build123d developers.
+
 ## loading-dev
 
 - Source: https://github.com/jakubkrehel/loading (npm `loading-dev`, 0.3.8), the `Arc` and `Steps`
@@ -145,3 +156,15 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   public domain, PaStiX LGPL-3.0-or-later, SPM CeCILL-2.0. Every native
   file in an installer, with its licence texts and source, is listed in the installer's
   `THIRD-PARTY-LICENSES.txt` and `tools/licenses/`, written by `packaging/src/licenses.ts`.
+
+## Visual Studio Code
+
+- Source: https://github.com/microsoft/vscode (commit `9a28ebe`),
+  `src/vs/workbench/common/editor/editorGroupModel.ts`, `src/vs/workbench/services/history/` and
+  `src/vs/workbench/browser/parts/editor/multiEditorTabsControl.ts`.
+- Adapted: the editor tab behaviour (open right of the active tab, most-recently-used order on
+  close, a bounded stack of recently closed tabs reopened at their old index, the unsaved dot that
+  becomes a close button, middle-click close, keyboard and overflow handling), re-implemented in
+  `packages/session-core/src/tab-list.ts`, `packages/session-core/src/workspace.ts` and
+  `apps/web/src/components/shell/StudyTabs.tsx`. No code copied.
+- Licence: MIT, Copyright (c) 2015 - present Microsoft Corporation.

@@ -151,7 +151,7 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
         {
           code: "FreeBody",
           severity: "error",
-          message: `${label[0]?.toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
+          message: `${label.charAt(0).toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
           fix: `Add a support on one of its faces (e.g. ${commandText(command)}). Loadpath cannot bond separate bodies yet, so each body needs its own support.`,
           faces: faces.map((f) => f.id),
           command,

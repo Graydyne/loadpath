@@ -26,7 +26,7 @@ function summary(over: Partial<StaticSummary> = {}): StaticSummary {
     status: "warning",
     verdict: {
       outcome: "holds",
-      headline: "Holds: safety factor 5.41 against a target of 2.",
+      headline: "Holds: safety factor 4.44 against a target of 2.",
       detail: "Weakest at the inside face of hole3. More text that should not show.",
       pass: true,
       notes: ["Deflection 0.118765 mm is within the 0.5 mm limit."],
@@ -54,7 +54,7 @@ function summary(over: Partial<StaticSummary> = {}): StaticSummary {
     peaks: {
       governing: { at, region: "hole3", faces: ["f1" as FaceId] },
       vonMises: {
-        value: 51.0312,
+        value: 54.3081,
         unit: "MPa",
         trusted: true,
         min: { value: 0.01, at, region: "" },
@@ -66,7 +66,7 @@ function summary(over: Partial<StaticSummary> = {}): StaticSummary {
         region: "tab",
         min: { value: 0, at, region: "" },
       },
-      safetyFactor: { min: 5.4123, target: 2, belowTarget: 0 },
+      safetyFactor: { min: 4.4434, target: 2, belowTarget: 0 },
     },
     reactions: [],
     appliedTotal: [0, 0, -500],
@@ -116,7 +116,7 @@ describe("verdictView", () => {
   it("says the verdict in one line and the place in another, quality as a word", () => {
     expect(v.headline).toEqual({
       word: "Holds",
-      rest: ": safety factor 5.41 against a target of 2.",
+      rest: ": safety factor 4.44 against a target of 2.",
       failed: false,
     })
     expect(`${v.place} ${v.quality}.`).toBe(
@@ -126,7 +126,7 @@ describe("verdictView", () => {
 
   it("gives each judged number once, with its limit, and no stress beside a safety factor", () => {
     expect(v.facts.join(" ")).toBe(
-      "Safety factor 5.41, target 2. Displacement 0.119 mm, limit 0.5 mm.",
+      "Safety factor 4.44, target 2. Displacement 0.119 mm, limit 0.5 mm.",
     )
   })
 
@@ -212,7 +212,7 @@ describe("verdictView", () => {
     const held = view({}, null)
     expect(held.title.word).toBe("Holds")
     expect(held.title.failed).toBe(false)
-    expect(held.facts.join(" ")).toBe("Safety factor 5.41, target 2. Displacement 0.119 mm.")
+    expect(held.facts.join(" ")).toBe("Safety factor 4.44, target 2. Displacement 0.119 mm.")
     for (const t of [both.title, held.title]) expect(`${t.word ?? ""}${t.rest}`).not.toMatch(/:/)
   })
 
@@ -223,7 +223,7 @@ describe("verdictView", () => {
       withLimit(
         summary({
           verdict: {
-            ...verdict("unchecked", "No pass/fail criteria set: minimum safety factor 5.41."),
+            ...verdict("unchecked", "No pass/fail criteria set: minimum safety factor 4.44."),
             notes: ["Set a target safety factor to get a pass or fail."],
             fix: { cmd: "study.set", targetSafetyFactor: 2 },
           },
@@ -305,7 +305,7 @@ describe("verdictView", () => {
         view({ verdict: verdict("yields", "Yields: safety factor 0.80, below 1.") }).headline,
       ).toEqual({ word: "Yields", rest: ": safety factor 0.80, below 1.", failed: true })
       // An outcome without a word leaves the sentence plain, even if it starts like one.
-      const plain = "No pass/fail criteria set: minimum safety factor 5.41."
+      const plain = "No pass/fail criteria set: minimum safety factor 4.44."
       expect(view({ verdict: verdict("unchecked", plain) }).headline).toEqual({
         word: null,
         rest: plain,

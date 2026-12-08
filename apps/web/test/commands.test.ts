@@ -11,7 +11,14 @@ import {
 import { SAMPLE_LINK_TEXT } from "../scripts/layout-check/actions"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import { SERVER_CAPABILITIES } from "../src/client/ws-client"
-import { COMMAND_SPECS, canRun, commandById, type CommandId, type Ctx } from "../src/lib/commands"
+import {
+  COMMAND_SPECS,
+  canRun,
+  commandById,
+  DEFAULT_SAMPLE_COMMAND,
+  type CommandId,
+  type Ctx,
+} from "../src/lib/commands"
 import type { StudySnapshot } from "../src/protocol"
 import { LOAD_UI, SUPPORT_UI } from "../src/lib/item-kinds"
 
@@ -42,6 +49,7 @@ const stubCtx: Ctx = {
   job: null,
   ui: {} as Ctx["ui"],
   capabilities: SERVER_CAPABILITIES,
+  tabs: null,
   exec: () => Promise.reject(new Error("no session")),
   run: () => Promise.reject(new Error("no session")),
   toast: () => undefined,
@@ -50,6 +58,7 @@ const stubCtx: Ctx = {
     navigate: () => undefined,
     playAgentDemo: () => undefined,
     openViewMenu: () => undefined,
+    closeTab: () => undefined,
   },
 }
 
@@ -112,7 +121,11 @@ describe("a section with one click", () => {
     const snap = await ranBracket()
     const at = staticResultsOf(snap.results.summary)?.peaks.governing?.at
     const cuts: unknown[] = []
-    const ui = { sectionThrough: (...a: unknown[]) => cuts.push(a) } as unknown as Ctx["ui"]
+    const ui = {
+      sectionThrough: (...a: unknown[]) => cuts.push(a),
+      plot: "vonMises",
+      meshQuality: false,
+    } as unknown as Ctx["ui"]
     const ctx = { ...stubCtx, snap, ui }
     expect(canRun(commandById("results.sectionWeakest"), ctx)).toBe(true)
     commandById("results.sectionWeakest").run(ctx)
@@ -128,7 +141,12 @@ describe("a section with one click", () => {
     if (flat === undefined || hole === undefined) throw new Error("a flat face and a hole")
     const set: unknown[] = []
     const ui = (selection: string[]) =>
-      ({ selection, setClip: (c: unknown) => set.push(c) }) as unknown as Ctx["ui"]
+      ({
+        selection,
+        setClip: (c: unknown) => set.push(c),
+        plot: "vonMises",
+        meshQuality: false,
+      }) as unknown as Ctx["ui"]
     const spec = commandById("results.sectionFace")
     spec.run({ ...stubCtx, snap, ui: ui([flat.id]) })
     expect(set).toHaveLength(1)
@@ -151,7 +169,7 @@ describe("the sample command", () => {
       sent.push(command)
       return Promise.resolve({ ok: true } as Awaited<ReturnType<Ctx["exec"]>>)
     }
-    commandById("geometry.sample").run({ ...stubCtx, exec })
+    commandById(DEFAULT_SAMPLE_COMMAND).run({ ...stubCtx, exec })
     expect(sent).toEqual([{ cmd: "study.sample", name: DEFAULT_SAMPLE }])
   })
 

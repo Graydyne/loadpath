@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { DESKTOP_CHANNELS as C } from "./desktop-channels"
+import { RestartAnswerSchema, UpdateViewSchema } from "./updates"
 
 /**
  * The Electron IPC between the desktop main process and its preload: one table, built on the
@@ -65,6 +66,13 @@ export const DESKTOP_IPC = {
   agentServerChanged: { ...C.agentServerChanged, arg: AgentServerSchema, reply: None },
   /** Write the token file again and restart the agent server on the same port. */
   reconnectAgents: { ...C.reconnectAgents, arg: None, reply: AgentServerSchema },
+  /** The app's update as it is now; `updateChanged` pushes every change after. */
+  updateGet: { ...C.updateGet, arg: None, reply: UpdateViewSchema },
+  updateChanged: { ...C.updateChanged, arg: UpdateViewSchema, reply: None },
+  /** Restart to install the downloaded update: asks about unsaved tabs, refuses during a run. */
+  updateRestart: { ...C.updateRestart, arg: None, reply: RestartAnswerSchema },
+  /** The person dismissed the update line ("Later"): an agent's request to restart is answered. */
+  updateDismiss: { ...C.updateDismiss, arg: None, reply: None },
 } as const satisfies { [N in keyof typeof C]: IpcEntry }
 
 export type DesktopIpc = typeof DESKTOP_IPC

@@ -19,11 +19,11 @@ import {
   toolFailure,
   usage,
 } from "../cli.ts"
-import { hostedSession } from "../study.ts"
+import { hostedWorkspace } from "../study.ts"
 
 export const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>]
 
-Serve one Loadpath session to the web app and to \`loadpath mcp\`: WebSocket JSON-RPC at
+Serve Loadpath study tabs to the web app and to \`loadpath mcp\`: WebSocket JSON-RPC at
 ws://127.0.0.1:<port>/ and binary blobs over HTTP, on this computer only. Every client must send
 the token made for this launch; it is written to ~/.loadpath/agent-token-<port> (or under
 $LOADPATH_HOME), readable only by you, where \`loadpath mcp\` finds it. Relative paths
@@ -87,7 +87,7 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
   const workDir = resolve(values.workdir ?? process.cwd())
   const token = newToken()
   const tokenDir = cliTokenDir()
-  const session = hostedSession(host, defaultAuthor(undefined), {
+  const workspace = hostedWorkspace(host, defaultAuthor(undefined), {
     workDir,
     sweepLimit: sweepLimit.success,
     allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),
@@ -95,7 +95,7 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
   })
   let server: Awaited<ReturnType<typeof startServer>>
   try {
-    server = await startServer({ session, port, token })
+    server = await startServer({ workspace, port, token })
   } catch (error) {
     return report(
       out,
@@ -145,7 +145,7 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
   )
   await host.stopped
   // Unsaved changes stay in the recovery folder; the app offers them when it next connects.
-  await session.recovery.flush()
+  await Promise.all(workspace.sessions().map((s) => s.recovery.flush()))
   await published.close()
   await server.close()
   return EXIT.ok

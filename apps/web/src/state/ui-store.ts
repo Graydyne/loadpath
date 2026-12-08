@@ -25,6 +25,9 @@ import { facingAxis, viewLook } from "../lib/view-look"
 import { IDLE_MODE, type Editor, type Mode, type Reference } from "./editor"
 import { useSession } from "./session-store"
 import { DEFAULT_NAV_PRESET, navPresetOf, type NavPresetId } from "../lib/navigation"
+import { onlyRow, type TreeSelection } from "../lib/tree-selection"
+import type { HintGesture } from "../lib/mode-hints"
+import { rememberRecent } from "../lib/palette-search"
 
 /**
  * UI-only state: what is open, selected, hovered and how results are drawn.
@@ -86,6 +89,8 @@ const OVERLAY = {
   notes: "notesOpen",
   /** The view dock's standard views menu (Space, as SolidWorks opens view orientation). */
   views: "viewsOpen",
+  /** The keyboard shortcuts sheet (`?`). */
+  shortcuts: "shortcutsOpen",
 } as const
 export type Overlay = keyof typeof OVERLAY
 
@@ -122,6 +127,8 @@ interface UiData {
   mode: Mode
   /** Faces picked in the viewport (preselection, or the open PropertiesPanel's selection box). */
   selection: FaceId[]
+  /** The study tree's selected rows: one, a Shift range, or ⌘-picked items (lib/tree-selection). */
+  treeSelection: TreeSelection | null
   /** Contents of the open PropertiesPanel's selection box. Viewport clicks edit it. */
   pick: Token[]
   hoverFace: FaceId | null
@@ -161,6 +168,7 @@ interface UiData {
   /** The review notes are open in the right dock. */
   notesOpen: boolean
   paletteOpen: boolean
+  shortcutsOpen: boolean
   problemsOpen: boolean
   connectAgentOpen: boolean
   activityOpen: boolean
@@ -186,6 +194,12 @@ interface UiData {
   rejecting: string | null
   /** The free motions of a hovered or focused under-held problem, drawn on the part; null for none. */
   motions: readonly FreeMotion[] | null
+  /** A gesture in progress that the hint line speaks to (lib/mode-hints); null for none. */
+  gesture: HintGesture | null
+  /** Ids of the commands last run from the palette, newest first (persists; lib/palette-search). */
+  recentCommands: readonly string[]
+  /** A tree row to select and bring into view (an agent selected its item), newest last. */
+  rowRequest: { readonly id: string; readonly seq: number } | null
 }
 
 interface UiActions {
@@ -243,6 +257,8 @@ interface UiActions {
   /** A click on `face` at `at` (model mm) while a patch's centre is being picked: its face and centre. */
   pickPatchCentre: (face: FaceId, at: Vec3) => void
   setSelection: (faces: readonly FaceId[]) => void
+  /** Select study tree rows (null: none). */
+  selectRows: (rows: TreeSelection | null) => void
   toggleFace: (f: FaceId, additive: boolean) => void
   setHoverFace: (f: FaceId | null) => void
   /** Show `faces` as `source`'s preview, newest of all; null (or none) takes it back. */
@@ -266,6 +282,12 @@ interface UiActions {
   askRejectReason: (id: string | null) => void
   /** Show how an under-held part would move (a problem row hovered or focused); null stops. */
   showMotions: (motions: readonly FreeMotion[] | null) => void
+  /** A gesture started (the hint line says its keys) or ended (null). */
+  setGesture: (gesture: HintGesture | null) => void
+  /** The palette ran command `id`: it heads the recent commands. */
+  ranCommand: (id: string) => void
+  /** Select tree row `id` and scroll it into view. */
+  revealRow: (id: string) => void
 }
 
 export type UiState = UiData & UiActions
@@ -287,6 +309,7 @@ export const useUi = create<UiState>()(
       viewsOpen: false,
       mode: IDLE_MODE,
       selection: [],
+      treeSelection: null,
       pick: [],
       hoverFace: null,
       preview: [],
@@ -312,6 +335,7 @@ export const useUi = create<UiState>()(
       copyStudyOpen: false,
       notesOpen: false,
       paletteOpen: false,
+      shortcutsOpen: false,
       problemsOpen: false,
       connectAgentOpen: false,
       activityOpen: false,
@@ -327,6 +351,9 @@ export const useUi = create<UiState>()(
       dismissedProposal: null,
       rejecting: null,
       motions: null,
+      gesture: null,
+      recentCommands: [],
+      rowRequest: null,
 
       setTheme: (theme) => set({ theme }),
       setNavPreset: (navPreset) => set({ navPreset }),
@@ -426,6 +453,7 @@ export const useUi = create<UiState>()(
         })
       },
       setSelection: (faces) => set({ selection: [...faces] }),
+      selectRows: (rows) => set({ treeSelection: rows }),
       toggleFace: (f, additive) => {
         const sel = get().selection
         const has = sel.includes(f)
@@ -452,6 +480,13 @@ export const useUi = create<UiState>()(
       showMotions: (motions) =>
         set({ motions: motions === null || motions.length === 0 ? null : motions }),
       askRejectReason: (id) => set({ rejecting: id }),
+      setGesture: (gesture) => set({ gesture }),
+      ranCommand: (id) => set({ recentCommands: rememberRecent(get().recentCommands, id) }),
+      revealRow: (id) =>
+        set({
+          treeSelection: onlyRow(id),
+          rowRequest: { id, seq: (get().rowRequest?.seq ?? 0) + 1 },
+        }),
       focusAt: (at) => set({ focusRequest: { at, seq: (get().focusRequest?.seq ?? 0) + 1 } }),
       askView: (ask) => set({ viewAsk: { ask, seq: (get().viewAsk?.seq ?? 0) + 1 } }),
       showWeakestSpot: (weakest) => {
@@ -495,6 +530,9 @@ export const useUi = create<UiState>()(
           ...p,
           navPreset: navPresetOf(p.navPreset),
           zoomAboutCentre: p.zoomAboutCentre === true,
+          recentCommands: Array.isArray(p.recentCommands)
+            ? p.recentCommands.filter((id) => typeof id === "string").slice(0, 5)
+            : [],
         }
       },
       partialize: (s) => ({
@@ -505,6 +543,7 @@ export const useUi = create<UiState>()(
         banded: s.banded,
         treeCollapsed: s.treeCollapsed,
         edges: s.edges,
+        recentCommands: s.recentCommands,
       }),
     },
   ),
@@ -513,5 +552,13 @@ export const useUi = create<UiState>()(
 // The session's news the UI follows: a finished run shows its result, a new part is framed.
 useSession.subscribe((s, prev) => {
   if (s.run !== prev.run && s.run.state === "done") useUi.getState().showNewResult()
+  // An undo or redo shows what it moved: the row selected, the item's faces picked.
+  if (s.revealed !== prev.revealed && s.revealed !== null) {
+    const { row } = s.revealed
+    // The snapshot types face ids as plain strings; they are the part's face ids.
+    const faces = (s.snapshot?.items.find((i) => i.id === row)?.faces ?? []) as readonly FaceId[]
+    useUi.getState().setSelection(faces)
+    useUi.getState().revealRow(row)
+  }
   if (s.geometry !== prev.geometry && s.geometry !== null) useUi.getState().requestView("fit")
 })

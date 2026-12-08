@@ -92,6 +92,7 @@ export const createRecovery = (core: Core, config: RecoveryConfig): Recovery => 
   const copyOf = (id: string) => path.join(config.dir, `${id}${COPY}`)
   const recordOf = (id: string) => path.join(config.dir, `${id}${RECORD}`)
   const own = `${config.clock.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  config.siblings?.add(own)
   let written: Study | null = null
   let cancelTimer: (() => void) | null = null
   const stopTimer = () => {
@@ -185,7 +186,7 @@ export const createRecovery = (core: Core, config: RecoveryConfig): Recovery => 
     for (const name of names) {
       if (!name.endsWith(RECORD)) continue
       const id = name.slice(0, -RECORD.length)
-      if (id === own) continue
+      if (id === own || config.siblings?.has(id) === true) continue
       const record = await readRecord(id)
       if (record === null || record.workDir !== core.config.workDir) continue
       const fileTime = record.file === null ? null : await modified(record.file)

@@ -1,7 +1,7 @@
 import {
   dimensionNoun,
   displayUnit,
-  formatQuantity,
+  formatNumber,
   parseQuantityField,
   STANDARD_GRAVITY,
   type Dimension,
@@ -23,9 +23,11 @@ export interface QuantityKind {
 export type ParsedQuantity =
   | {
       readonly ok: true
-      /** The trimmed text, as the command will carry it. */
+      /** The text as the command will carry it: trimmed, or arithmetic's result ("300 N"). */
       readonly text: string
-      /** The value in Loadpath's internal unit ("1 kN" → "1000 N"). */
+      /** The field held arithmetic ("1200 N / 4"), worked out to `text`. */
+      readonly worked: boolean
+      /** The value in the unit the app shows its kind in ("1 kN" → "1,000 N", never "t/mm³"). */
       readonly internal: string
     }
   | {
@@ -38,7 +40,11 @@ export type ParsedQuantity =
       readonly suggestion: string | null
     }
 
-const INTERNAL_UNIT: Record<Dimension, string> = {
+/**
+ * The unit the app shows each kind of quantity in: the field's echo and its suggested fix. The
+ * solver's own unit where people read it (N, MPa, mm); never one only the solver uses (t/mm³, mW).
+ */
+const SHOWN_UNIT: Record<Dimension, string> = {
   length: "mm",
   area: "mm^2",
   force: "N",
@@ -57,6 +63,18 @@ const INTERNAL_UNIT: Record<Dimension, string> = {
   angularVelocity: "rpm",
 }
 
+/** How many internal units one shown unit is: 1 g/cm³ is 1e-9 t/mm³. */
+const SHOWN_SCALE = Object.fromEntries(
+  (Object.keys(SHOWN_UNIT) as Dimension[]).map((d) => {
+    const one = parseQuantityField(`1 ${SHOWN_UNIT[d]}`, d, "any")
+    if (Result.isFailure(one)) throw new Error(`${SHOWN_UNIT[d]} is not a unit of ${d}`)
+    return [d, one.success.value]
+  }),
+) as Record<Dimension, number>
+
+const shown = (value: number, d: Dimension) =>
+  `${formatNumber(value / SHOWN_SCALE[d])} ${displayUnit(SHOWN_UNIT[d])}`
+
 const bareNoun = (d: Dimension) => dimensionNoun(d).replace(/^an? /, "")
 
 /** One short line for a refused value; the field's "Use …" button carries the fix. */
@@ -72,12 +90,22 @@ function say(p: QuantityProblem, kind: QuantityKind): string {
       return `"${p.unit}" isn't ${kind.dimension === "force-or-mass" ? "a force" : `${/^[aeiou]/.test(bareNoun(p.expected)) ? "an" : "a"} ${bareNoun(p.expected)}`} unit.`
     case "wrong-quantity": {
       const actual = typeof p.actual === "string" ? dimensionNoun(p.actual) : p.actual.noun
-      return `${p.unit} is ${actual}; this needs ${noun}.`
+      // In arithmetic, the term: "3 mm is a length; this needs a force."
+      const term = p.within === undefined ? p.unit : `${p.number} ${p.unit}`
+      return `${term} is ${actual}; this needs ${noun}.`
     }
     case "not-positive":
       return "Must be more than zero."
     case "zero":
       return "Must not be zero."
+    case "syntax":
+      return p.detail
+    case "divide-by-zero":
+      return "It divides by zero."
+    case "bare-in-sum":
+      return "Give every number you add a unit."
+    case "unit-product":
+      return "Multiply or divide by plain numbers only."
   }
 }
 
@@ -87,8 +115,9 @@ export function parseField(input: string, kind: QuantityKind): ParsedQuantity {
   if (Result.isSuccess(res))
     return {
       ok: true,
-      text: input.trim(),
-      internal: formatQuantity(
+      text: res.success.text,
+      worked: res.success.text !== input.trim(),
+      internal: shown(
         res.success.dimension === "mass" ? res.success.value * STANDARD_GRAVITY : res.success.value,
         dim,
       ),
@@ -97,9 +126,9 @@ export function parseField(input: string, kind: QuantityKind): ParsedQuantity {
   const bare = input.trim()
   const suggestion =
     problem.kind === "no-unit"
-      ? `${bare} ${displayUnit(INTERNAL_UNIT[dim])}`
+      ? `${bare} ${displayUnit(SHOWN_UNIT[dim])}`
       : problem.kind === "unknown-unit"
-        ? `${problem.number} ${displayUnit(INTERNAL_UNIT[dim])}`
+        ? `${problem.number} ${displayUnit(SHOWN_UNIT[dim])}`
         : problem.kind === "not-positive" && bare.startsWith("-")
           ? bare.slice(1).trim()
           : null

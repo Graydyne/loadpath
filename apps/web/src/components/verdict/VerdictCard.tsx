@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react"
 import type { SuggestedFix } from "@loadpath/contracts"
 import { runCommand } from "../shell/command-context"
+import { commandById } from "../../lib/commands"
 import { fixLabel } from "../../lib/suggested-fix"
 import { formatNumber, staticResultsOf } from "@loadpath/contracts"
 import { formatTime } from "@loadpath/contracts"
@@ -325,29 +326,12 @@ export function VerdictPanel({
     <div className="flex min-h-0 flex-col">
       <section
         aria-label="Verdict"
+        data-stable-slot="verdict"
         title={`Run finished ${formatTime(results.finishedAt)}`}
         className="flex shrink-0 flex-col gap-3 px-4 pt-3.5 pb-3.5"
       >
-        {/* Out of date: one row says why and offers the run; the result below steps back. */}
-        {stale ? (
-          <div className="flex items-center justify-between gap-3">
-            <p className="min-w-0 text-sm text-pretty">
-              {running ? STALE_RUNNING : (results.staleReason ?? STALE_CHANGED)}
-            </p>
-            {running ? null : (
-              <Button
-                size="sm"
-                className="shrink-0"
-                disabled={blocked}
-                onClick={() => void exec({ cmd: "study.run" })}
-              >
-                Run again
-              </Button>
-            )}
-          </div>
-        ) : null}
         <div className={cn("flex flex-col gap-1.5", stale && "opacity-60")}>
-          <h2 className="text-base font-semibold text-pretty">
+          <h2 data-stable-part="headline" className="text-base font-semibold">
             <VerdictHeadline h={v.title} />
           </h2>
           {/* Each fact keeps its number with its label; lines break only between facts. */}
@@ -377,7 +361,7 @@ export function VerdictPanel({
             />
           </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-stable-part="actions" className="flex flex-wrap items-center gap-2">
           {weakest ? (
             <Button variant="outline" size="sm" onClick={() => showWeakestSpot(weakest)}>
               Show weakest spot
@@ -385,9 +369,30 @@ export function VerdictPanel({
           ) : null}
           {v.fix ? <FixButton fix={v.fix} /> : null}
           <Button variant="outline" size="sm" onClick={() => runCommand("report.open")}>
-            Report
+            {commandById("report.open").label}
           </Button>
         </div>
+        {/* Out of date: one row says why and offers the run; the result above steps back. It is the
+            card's last row, so going stale (often an agent's edit, with nobody touching the card)
+            grows the card downward and never moves the headline or the actions under the pointer. */}
+        {stale ? (
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm text-pretty">
+              {running ? STALE_RUNNING : (results.staleReason ?? STALE_CHANGED)}
+            </p>
+            {running ? null : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                disabled={blocked}
+                onClick={() => void exec({ cmd: "study.run" })}
+              >
+                Run again
+              </Button>
+            )}
+          </div>
+        ) : null}
       </section>
       {open ? (
         <>

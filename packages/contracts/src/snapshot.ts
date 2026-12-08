@@ -118,7 +118,7 @@ export const ItemSnapshotSchema = Schema.Struct({
 }).annotate({ identifier: "ItemSnapshot" })
 export type ItemSnapshot = typeof ItemSnapshotSchema.Type
 
-export const HistorySnapshotSchema = Schema.Struct({
+const HistorySnapshotStruct = Schema.Struct({
   id: Schema.String,
   at: Schema.String,
   author: AuthorSchema,
@@ -129,8 +129,21 @@ export const HistorySnapshotSchema = Schema.Struct({
   cmd: CommandJsonSchema,
   /** The person who accepted it, when an agent proposed it. */
   approvedBy: Schema.optionalKey(AuthorSchema),
-}).annotate({ identifier: "HistorySnapshot" })
-export type HistorySnapshot = typeof HistorySnapshotSchema.Type
+})
+// Interfaces, so the study snapshot's inferred type stays short enough to emit.
+export interface HistorySnapshot extends Readonly<typeof HistorySnapshotStruct.Type> {}
+export interface HistorySnapshotJson extends Readonly<typeof HistorySnapshotStruct.Encoded> {}
+export const HistorySnapshotSchema: Schema.Codec<HistorySnapshot, HistorySnapshotJson> =
+  HistorySnapshotStruct.annotate({ identifier: "HistorySnapshot" })
+
+/**
+ * What one history.undo or history.redo would move, oldest first (several changes for a
+ * study.apply); null when nothing can move.
+ */
+export const HistoryStepSchema: Schema.Codec<
+  readonly HistorySnapshot[] | null,
+  readonly HistorySnapshotJson[] | null
+> = Schema.NullOr(Schema.Array(HistorySnapshotSchema)).annotate({ identifier: "HistoryStep" })
 
 /** Which proposal study.apply with propose made, and the snapshot version that first shows it. */
 export const ProposalRefSchema = Schema.Struct({
@@ -411,6 +424,14 @@ const StudySnapshotStruct = Schema.Struct({
   history: Schema.Array(HistorySnapshotSchema),
   canUndo: Schema.Boolean,
   canRedo: Schema.Boolean,
+  /**
+   * The changes one history.undo would take back, oldest first (several for a study.apply), so a
+   * client can say "Undo added Force-1 (Claude)" before it is pressed. Null exactly when `canUndo`
+   * is false.
+   */
+  undoNext: HistoryStepSchema,
+  /** The changes one history.redo would replay, oldest first; null exactly when `canRedo` is false. */
+  redoNext: HistoryStepSchema,
   run: RunSnapshotSchema,
   results: Schema.NullOr(ResultsSnapshotSchema),
   /**

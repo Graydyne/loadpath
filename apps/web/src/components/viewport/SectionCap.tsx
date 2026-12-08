@@ -23,8 +23,9 @@ import {
 import type { PlotField } from "../../lib/plot"
 import { sectionAnchor, volumeValues } from "../../lib/section-probe"
 import { nextProbeId, useUi } from "../../state/ui-store"
-import { getClient } from "../../state/session-store"
-import { loadVolumeScene, type VolumeScene } from "../../state/scene-loader"
+import { useSession, wantVolume } from "../../state/session-store"
+import { loadError } from "../../state/scene-load"
+import type { VolumeScene } from "../../state/scene-loader"
 import { deformAt } from "./frame"
 
 /** A press that moved further than this (px) was an orbit, not a click. */
@@ -37,30 +38,20 @@ export type VolumeLoad =
   | { readonly state: "ready"; readonly volume: VolumeScene }
   | { readonly state: "failed"; readonly error: string }
 
-/** The volume blobs of `ref`, fetched when `wanted` turns on and dropped with the run. */
+/** The volume a drawn section needs, loaded by the session store while `wanted`. */
 export function useVolume(ref: VolumeRef | null, wanted: boolean): VolumeLoad {
-  const [loaded, setLoaded] = useState<
-    { key: string; volume: VolumeScene } | { key: string; error: string } | null
-  >(null)
-  const key = ref?.positions ?? null
   useEffect(() => {
-    const client = getClient()
-    if (!wanted || ref === null || client === null || loaded?.key === ref.positions) return
-    const abort = new AbortController()
-    loadVolumeScene(client, ref, abort.signal).then(
-      (volume) => setLoaded({ key: ref.positions, volume }),
-      (e: unknown) => {
-        if (abort.signal.aborted) return
-        setLoaded({ key: ref.positions, error: e instanceof Error ? e.message : String(e) })
-      },
-    )
-    return () => abort.abort()
-  }, [ref, wanted, loaded])
-  if (!wanted || key === null) return { state: "none" }
-  if (loaded === null || loaded.key !== key) return { state: "loading" }
-  return "volume" in loaded
-    ? { state: "ready", volume: loaded.volume }
-    : { state: "failed", error: loaded.error }
+    wantVolume(wanted)
+    return () => wantVolume(false)
+  }, [wanted])
+  const key = ref?.positions ?? null
+  const volume = useSession((s) => (s.volume !== null && s.volume.key === key ? s.volume : null))
+  const error = useSession((s) => loadError(s.volumeLoad, key))
+  return useMemo((): VolumeLoad => {
+    if (!wanted || key === null) return { state: "none" }
+    if (volume !== null) return { state: "ready", volume }
+    return error !== null ? { state: "failed", error } : { state: "loading" }
+  }, [wanted, key, volume, error])
 }
 
 /**

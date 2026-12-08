@@ -11,9 +11,11 @@ import { PanelBoundary } from "@/components/common/PanelBoundary"
 import { SelectionBox } from "@/components/common/SelectionBox"
 import { Tip } from "@/components/common/Tip"
 import { UnitInput } from "@/components/common/UnitInput"
+import { MiddleName } from "@/components/common/MiddleName"
 import { Button } from "@/components/ui/button"
 import type { QueryPreview } from "@/components/common/useQueryPreview"
 import type { Token } from "@/lib/selection"
+import type { QuantityKind } from "@/lib/quantity"
 import { useSession } from "../../state/session-store"
 import { holdReady, mockStudy, Seeded } from "../seed"
 import type { GalleryEntry } from "../types"
@@ -67,16 +69,28 @@ function TypeOnMount({
   return <div ref={ref}>{children}</div>
 }
 
-function Unit({ value, help }: { value: string; help?: string }) {
+const FORCE = { dimension: "force-or-mass", sign: "positive" } as const
+
+function Unit({
+  value,
+  help,
+  label = "Force",
+  kind = FORCE,
+}: {
+  value: string
+  help?: string
+  label?: string
+  kind?: QuantityKind
+}) {
   const [v, setV] = useState(value)
   return (
     <UnitInput
-      label="Force"
-      kind={{ dimension: "force-or-mass", sign: "positive" }}
+      label={label}
+      kind={kind}
       value={v}
       onChange={setV}
       help={help}
-      defaultValue="500 N"
+      defaultValue={kind === FORCE ? "500 N" : undefined}
     />
   )
 }
@@ -213,6 +227,42 @@ export const entries: GalleryEntry[] = [
     state: "invalid unit",
     width: 320,
     render: () => <Unit value="750 kg/m" />,
+  },
+  {
+    id: "middle-name-widths",
+    area: "chrome",
+    component: "MiddleName",
+    state: "file, set and short names at three widths",
+    width: 480,
+    render: () => (
+      <div className="flex flex-col gap-2 text-sm">
+        {[96, 180, 420].flatMap((w) =>
+          [
+            "SUP-4471-02_Mounting-Bracket_Al6061-T6_RevC_FINAL.step",
+            "holes.mount.base_flange.counterbored_M8x1.25",
+            "hole3",
+          ].map((name) => (
+            <div key={`${w}-${name}`} style={{ width: w }} className="flex">
+              <MiddleName name={name} />
+            </div>
+          )),
+        )}
+      </div>
+    ),
+  },
+  {
+    id: "unit-input-density-echo",
+    area: "chrome",
+    component: "UnitInput",
+    state: "density in kg/m³, echoed in g/cm³",
+    width: 440,
+    render: () => (
+      <Unit
+        label="Mass density"
+        kind={{ dimension: "density", sign: "positive" }}
+        value="2700 kg/m^3"
+      />
+    ),
   },
   {
     id: "unit-input-empty",

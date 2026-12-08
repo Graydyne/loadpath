@@ -160,3 +160,24 @@ export function activityPill(i: {
     ? { glyph, shown: true, settlesIn: left }
     : { glyph, shown: false, settlesIn: null }
 }
+
+/** How long activity must be quiet before a widened pill settles back to its own width. */
+export const PILL_QUIET_MS = 1200
+
+/**
+ * The pill's least width: while an agent works, or within PILL_QUIET_MS of the latest change, it
+ * only grows, so a shorter sentence never pulls it in under the pointer; then it is the content's.
+ * `settlesIn` is when to ask again.
+ */
+export function pillFloor(i: {
+  readonly floor: number
+  readonly natural: number
+  readonly working: boolean
+  readonly quietFor: number
+}): { readonly floor: number; readonly settlesIn: number | null } {
+  if (i.working) return { floor: Math.max(i.floor, i.natural), settlesIn: null }
+  const left = PILL_QUIET_MS - i.quietFor
+  return left > 0 && i.floor > i.natural
+    ? { floor: i.floor, settlesIn: left }
+    : { floor: i.natural, settlesIn: null }
+}

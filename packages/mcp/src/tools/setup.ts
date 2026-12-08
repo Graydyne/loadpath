@@ -12,6 +12,7 @@ import {
   ResultsSnapshotSchema,
   StudySnapshotSchema,
   errorReply,
+  historyLabel,
   MCP_CATEGORY,
   SAMPLE_NAMES,
   SETUP_COMMAND_NAMES,
@@ -524,12 +525,13 @@ const historyUndo: ToolDef = {
     }
     const moved = await (redo ? run(ctx, "history.redo", fields) : run(ctx, "history.undo", fields))
     if (Result.isFailure(moved)) return failure(moved.failure)
-    const { entries, canUndo, canRedo } = moved.success
+    const { entries, undoNext, redoNext } = moved.success
     return text(
       [
         `${redo ? "Redid" : "Undid"}:`,
         ...entries.map((e) => `  ${e.id} ${e.sentence}`),
-        `More undo available: ${canUndo ? "yes" : "no"}; redo available: ${canRedo ? "yes" : "no"}.`,
+        // The app's Undo and Redo menu items, word for word.
+        `Next: ${historyLabel("undo", undoNext, ctx.author)}; ${historyLabel("redo", redoNext, ctx.author)}.`,
       ].join("\n"),
     )
   },

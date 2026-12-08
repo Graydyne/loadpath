@@ -103,8 +103,7 @@ const solved = (
 ): StudySnapshot => {
   const input = {
     criteria: CRITERIA,
-    sf: 5.4123,
-    vonMises: 51.0312,
+    vonMises: 54.3081,
     displacement: 0.118765,
     ...i,
   }
@@ -167,10 +166,10 @@ export type ReportState =
 /** Annotated: the inferred snapshot type is too long for the compiler to write out (TS7056). */
 export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
   pass: solved(),
-  "fail-sf": solved({ sf: 1.3612, vonMises: 202.8 }),
+  "fail-sf": solved({ vonMises: 177.3 }),
   "fail-displacement": solved({ displacement: 0.74 }),
-  "fail-both": solved({ sf: 1.3612, vonMises: 202.8, displacement: 0.74 }),
-  yields: solved({ sf: 0.8213, vonMises: 336.1, displacement: 1.31 }),
+  "fail-both": solved({ vonMises: 177.3, displacement: 0.74 }),
+  yields: solved({ vonMises: 293.8, displacement: 1.31 }),
   "no-target": solved({ criteria: criteriaOf(null) }),
   caveats: solved({ checks: checksWith(singularityWarn(SPOTS)), singularities: SPOTS }),
   "solver-warnings": solved({ checks: checksWith(SOLVER_WARN) }),

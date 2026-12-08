@@ -15,7 +15,6 @@ const KNOWN = [
   "session-store.ts: busyTimer",
   "session-store.ts: batch",
   "session-store.ts: batchTimer",
-  "session-store.ts: playbackTimers",
   "session-store.ts: lastPersonInput",
   "ui-store.ts: probeSeq",
 ]

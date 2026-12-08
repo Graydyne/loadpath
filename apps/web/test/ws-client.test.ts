@@ -169,7 +169,7 @@ describe("WsSessionClient", () => {
     const connected = c.connect()
     last().open()
     await connected
-    last().push({ type: "study.changed", reason: "undo" })
+    last().push({ type: "study.changed", reason: "open" })
     expect(seen).toEqual(["study.changed"])
     c.close()
   })

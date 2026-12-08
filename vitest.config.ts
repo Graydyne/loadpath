@@ -17,6 +17,8 @@ export default defineConfig({
       "apps/server",
       "apps/cli",
       "apps/web",
+      // The chrome's interaction tests, in headless Chrome (apps/web/test/ui).
+      "apps/web/vitest.browser.config.ts",
       "apps/desktop",
       "benchmarks",
       "evals",

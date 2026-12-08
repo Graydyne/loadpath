@@ -62,6 +62,13 @@ import {
   ProposalAcceptSchema,
   ProposalRejectSchema,
   DiagnosticsReportSchema,
+  TabCloseSchema,
+  TabListSchema,
+  TabMoveSchema,
+  AppUpdateSchema,
+  TabOpenSchema,
+  TabReopenSchema,
+  TabSwitchSchema,
 } from "./commands"
 import { decodeOrError } from "./decode"
 import { type LoadpathError, type LoadpathErrorOf, loadpathError } from "./errors"
@@ -824,6 +831,63 @@ const SESSION_SOURCES = {
       { cmd: "diagnostics.report", what: "Meshing fails on the bracket after a fillet change" },
       { cmd: "diagnostics.report", what: "The solver crashes on this part", include: ["step"] },
     ],
+  },
+  "tab.list": {
+    summary:
+      "List the open study tabs in order: which one the app shows, which have unsaved changes, and which are running.",
+    doing: "looking at the tabs",
+    access: "control",
+    schema: TabListSchema,
+    examples: [{ cmd: "tab.list" }],
+  },
+  "tab.open": {
+    summary:
+      "Open a new study tab and show it: empty, or with a study file or STEP part. A study already open in a tab is shown instead. Your later commands go to it.",
+    doing: "opening a tab",
+    access: "control",
+    schema: TabOpenSchema,
+    examples: [{ cmd: "tab.open" }, { cmd: "tab.open", path: "bracket.loadpath.json" }],
+  },
+  "tab.switch": {
+    summary: "Show another study tab. Your later commands go to it.",
+    doing: "switching tabs",
+    access: "control",
+    schema: TabSwitchSchema,
+    examples: [{ cmd: "tab.switch", tab: "tab-2" }],
+  },
+  "tab.close": {
+    summary:
+      "Close a study tab. Refused with TabUnsaved when it has unsaved changes and Busy while it runs, unless discard is true; tab.reopen brings it back.",
+    doing: "closing a tab",
+    access: "control",
+    schema: TabCloseSchema,
+    examples: [
+      { cmd: "tab.close", tab: "tab-2" },
+      { cmd: "tab.close", tab: "tab-2", discard: true },
+    ],
+  },
+  "tab.reopen": {
+    summary:
+      "Reopen the last closed tab where it was, with its study as it was closed, unsaved changes included.",
+    doing: "reopening a tab",
+    access: "control",
+    schema: TabReopenSchema,
+    examples: [{ cmd: "tab.reopen" }],
+  },
+  "tab.move": {
+    summary: "Move a study tab to another place in the row.",
+    doing: "moving a tab",
+    access: "control",
+    schema: TabMoveSchema,
+    examples: [{ cmd: "tab.move", tab: "tab-2", to: 0 }],
+  },
+  "app.update": {
+    summary:
+      "The app's own update: the version running and whether a newer one is downloading or ready. With restart, ask the user to restart to install it; they choose when, and it never closes unsaved or running tabs unasked.",
+    doing: "looking at the app's update",
+    access: "control",
+    schema: AppUpdateSchema,
+    examples: [{ cmd: "app.update" }, { cmd: "app.update", restart: true }],
   },
 } satisfies { readonly [K in SessionCommandName]: SpecSource<K, Access> }
 

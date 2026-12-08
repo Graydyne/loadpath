@@ -16,6 +16,7 @@ import { CommandBar } from "./CommandBar"
 import { OpenPartDialog } from "./OpenPartDialog"
 import { ListDialog } from "../results/ListDialog"
 import { CopyStudyDialog } from "./CopyStudyDialog"
+import { ShortcutSheet } from "./ShortcutSheet"
 import { TitleBar } from "./TitleBar"
 import { useShortcuts } from "./useShortcuts"
 
@@ -93,6 +94,7 @@ export function Workspace() {
       <OpenPartDialog />
       <ListDialog />
       <CopyStudyDialog />
+      <ShortcutSheet />
     </div>
   )
 }
@@ -116,7 +118,9 @@ function Overlays({ right }: { right: ReactNode }) {
       <div className="@container col-[2/3] row-[1/2] flex min-w-0 justify-center self-start *:pointer-events-auto @max-[72rem]/ov:col-[2/4]">
         <CommandBar />
       </div>
-      <div className="col-[3/4] row-[1/3] flex min-h-0 w-[336px] flex-col items-stretch gap-3 *:pointer-events-auto @max-[72rem]/ov:row-[2/3]">
+      {/* Below 72rem the centred view bar reaches under this column: it then ends above the
+          bar's row (40px bar + 8px gap), so the activity feed never covers the view buttons. */}
+      <div className="col-[3/4] row-[1/3] flex min-h-0 w-[336px] flex-col items-stretch gap-3 *:pointer-events-auto @max-[72rem]/ov:row-[2/3] @max-[72rem]/ov:mb-12">
         {right}
         <ActivityPill />
       </div>

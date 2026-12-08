@@ -3,11 +3,14 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { systemLocale } from "@loadpath/contracts"
 import {
+  type AppHost,
   DEFAULT_SWEEP_LIMIT,
   type Privacy,
   type RecoveryClock,
   type Session,
+  type Workspace,
   makeSession,
+  makeWorkspace,
 } from "@loadpath/session-core"
 import { type ToolPaths as ResolvedTools, resolveTools, toolsLayer } from "@loadpath/tools"
 import { Effect } from "effect"
@@ -101,7 +104,29 @@ const systemClock: RecoveryClock = {
   },
 }
 
-export const createSession = (options: SessionOptions): Session =>
+export const createSession = (options: SessionOptions): Session => sessionWith(options, undefined)
+
+/**
+ * Study tabs on this machine: every tab a session made with `options`, in this process, so they
+ * share its solver core pool and mesh memory pool. A closed tab keeps its study in a fresh temp
+ * folder until it is reopened.
+ */
+export const createWorkspace = (options: SessionOptions, app?: AppHost): Workspace => {
+  // The tabs' recovery copies are siblings: none is offered as an earlier launch's.
+  const siblings = new Set<string>()
+  // Each later tab meshes and solves in a scratch folder of its own.
+  const { scratchDir: _shared, ...later } = options
+  return makeWorkspace({
+    first: sessionWith(options, siblings),
+    tabs: {
+      open: () => sessionWith(later, siblings),
+      closedDir: mkdtempSync(join(tmpdir(), "loadpath-closed-tabs-")),
+    },
+    ...(app === undefined ? {} : { app }),
+  })
+}
+
+const sessionWith = (options: SessionOptions, siblings: Set<string> | undefined): Session =>
   Effect.runSync(
     makeSession({
       workDir: resolve(options.workDir),
@@ -116,6 +141,7 @@ export const createSession = (options: SessionOptions): Session =>
               dir: resolve(options.recoveryDir),
               debounceMs: options.recoveryDebounceMs ?? RECOVERY_DEBOUNCE_MS,
               clock: options.recoveryClock ?? systemClock,
+              ...(siblings === undefined ? {} : { siblings }),
             },
       privacy: options.privacy ?? machinePrivacy,
     }).pipe(

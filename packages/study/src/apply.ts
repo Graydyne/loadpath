@@ -280,7 +280,7 @@ const itemNotFound = (study: Study, id: string): LoadpathError => {
   return loadpathError(
     "ItemNotFound",
     `There is no item "${id}"${ids.length === 0 ? "; the study has no supports, loads or refinements yet" : `; existing items: ${ids.join(", ")}`}.`,
-    suggestions.length > 0
+    suggestions[0] !== undefined
       ? `Did you mean "${suggestions[0]}"?`
       : "Use an id from the study tree or from the result of support.add, load.add or mesh.refine.",
     { suggestions },
@@ -374,7 +374,7 @@ const removeSelection = (study: Study, name: string): Result.Result<Study, Loadp
       loadpathError(
         "SelectionNotFound",
         `There is no named set "${name}"${names.length === 0 ? "; the study has no named sets" : `; named sets: ${quoteList(names)}`}.`,
-        suggestions.length > 0
+        suggestions[0] !== undefined
           ? `Did you mean "${suggestions[0]}"?`
           : `Run ${commandText({ cmd: "geometry.query" })} to list the named sets.`,
         { suggestions },

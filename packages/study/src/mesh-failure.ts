@@ -6,6 +6,7 @@ import {
 } from "@loadpath/contracts"
 import type { LoadedGeometry } from "./features"
 import { faceName } from "./places"
+import { listWords } from "@loadpath/text"
 
 /*
  * Where meshing failed, in words: each face by its place, with the import report's word for what
@@ -53,10 +54,7 @@ export const meshFailureDetails = (
   return { faces: [first, ...rest], places, likely, ...(log === undefined ? {} : { log }) }
 }
 
-const list = (words: readonly string[]): string =>
-  words.length <= 1
-    ? (words[0] ?? "")
-    : `${words.slice(0, -1).join("; ")} and ${words[words.length - 1]}`
+const list = (words: readonly string[]): string => listWords(words, "and", "; ")
 
 /** The failure said in place words: where it failed, or where it most likely did. */
 export const meshFailureSentence = (details: MeshFailureDetails): string =>

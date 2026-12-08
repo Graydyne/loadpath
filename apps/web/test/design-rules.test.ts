@@ -11,10 +11,19 @@ import {
   edgeAccentIn,
   insetAccentIn,
   isPropertySheet,
+  isRunLabel,
 } from "../src/gallery/design-rules"
 
 // The DOM walk runs in the browser (scripts/states.mjs); the arithmetic it relies on is here.
 describe("design-rule helpers", () => {
+  it("tell a Run label from words that only start with the letters", () => {
+    expect(isRunLabel("Run again")).toBe(true)
+    expect(isRunLabel(" Run study ")).toBe(true)
+    expect(isRunLabel("Run")).toBe(true)
+    expect(isRunLabel("Running")).toBe(false)
+    expect(isRunLabel("Rerun")).toBe(false)
+    expect(isRunLabel("Show weakest spot")).toBe(false)
+  })
   it("find command ids in visible text, but not file names or numbers", () => {
     expect(commandIdIn("support.add")).toBe("support.add")
     expect(commandIdIn("Claude ran results.probe")).toBe("results.probe")

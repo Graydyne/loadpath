@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import { chordsOf, COMMAND_SPECS, matchShortcut } from "../src/lib/commands"
 import { VIEW_KEY_CHORDS } from "../src/lib/navigation"
 import { EVERYWHERE, type Where } from "../src/lib/shortcuts"
+import { filterSheet, shortcutSheet } from "../src/lib/shortcut-sheet"
+import { NAV_PRESET_IDS } from "../src/lib/navigation"
 
 /*
  * Every command's key chords, by platform and host: written on the command (`shortcut`) and read
@@ -75,5 +77,65 @@ describe("the shortcut table", () => {
       expect(matchShortcut(press("f"), where)?.id).toBe("view.fit")
       expect(matchShortcut(press("mod+s"), where)?.id).toBe("study.save")
     }
+  })
+})
+
+// Excalidraw's help dialog is written by hand and drifts from its actions; Penpot's is built from
+// its shortcut registry and searches by name and by keys. The sheet is built from COMMAND_SPECS.
+describe("the shortcut sheet", () => {
+  for (const where of EVERYWHERE)
+    it(`lists every command with a chord exactly once (${label(where)})`, () => {
+      const rows = shortcutSheet(where, "middleRotate").flatMap((s) => s.rows)
+      const withChords = COMMAND_SPECS.filter((c) => chordsOf(c, where).length > 0)
+      for (const c of withChords)
+        expect(
+          rows.filter((r) => r.command === c.id),
+          c.id,
+        ).toHaveLength(1)
+      // ...with every chord it has, and no command without one.
+      for (const r of rows.filter((r) => r.command !== undefined)) {
+        const cmd = COMMAND_SPECS.find((c) => c.id === r.command)
+        if (cmd === undefined) throw new Error(`no command ${r.command}`)
+        expect(
+          r.ways.map((w) => w.keys.toSorted().join("+")),
+          r.label,
+        ).toEqual(chordsOf(cmd, where).map((c) => c.split("+").toSorted().join("+")))
+      }
+    })
+
+  it("finds Undo by its keys and by its name", () => {
+    const labels = (q: string) =>
+      filterSheet(shortcutSheet(MAC_BROWSER, "middleRotate"), q, "mac").flatMap((s) =>
+        s.rows.map((r) => r.label),
+      )
+    expect(labels("mod z")).toContain("Undo")
+    expect(labels("cmd z")).toContain("Undo")
+    expect(labels("⌘ z")).toContain("Undo")
+    expect(labels("undo")).toContain("Undo")
+    expect(labels("mod z")).not.toContain("Fit view")
+    const windows = filterSheet(shortcutSheet(WIN_BROWSER, "middleRotate"), "ctrl z", "other")
+    expect(windows.flatMap((s) => s.rows.map((r) => r.label))).toContain("Undo")
+  })
+
+  it("finds gestures by their keys: Shift+click adds to the selection", () => {
+    const hits = filterSheet(shortcutSheet(WIN_BROWSER, "middleRotate"), "shift click", "other")
+    expect(hits.flatMap((s) => s.rows.map((r) => r.label))).toContain("Add to the selection")
+  })
+
+  it("lists the chosen mouse preset's drags, and drops sections with no match", () => {
+    for (const preset of NAV_PRESET_IDS) {
+      const mouse = shortcutSheet(WIN_BROWSER, preset).find((s) => s.title.startsWith("Mouse"))
+      expect(
+        mouse?.rows.map((r) => r.label),
+        preset,
+      ).toContain("Rotate the view")
+    }
+    const none = filterSheet(shortcutSheet(WIN_BROWSER, "middleRotate"), "qqq", "other")
+    expect(none).toEqual([])
+  })
+
+  it("opens with ?, whichever key makes it", () => {
+    const q = { ...press("?"), shiftKey: true } as KeyboardEvent
+    for (const where of EVERYWHERE) expect(matchShortcut(q, where)?.id).toBe("app.shortcuts")
   })
 })

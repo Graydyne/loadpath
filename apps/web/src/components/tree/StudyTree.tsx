@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react"
-import { RESULT_FIELD_PRESENTATION, plotName } from "@loadpath/viewport"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { plotLabel, plotName } from "@loadpath/viewport"
 import type { Author, FaceId } from "@loadpath/contracts"
 import { LOAD_UI, SUPPORT_UI } from "../../lib/item-kinds"
 import {
@@ -21,7 +21,17 @@ import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { TREE_WIDTH } from "@/lib/panels"
 import { Button } from "@/components/ui/button"
 import { TreeRow, type TreeRowSpec } from "./TreeRow"
+import { renameStep, type TreeKeyRow } from "./tree-keys"
+import { centredScrollTop, revealBehavior } from "@/lib/reveal"
 import { useTreeKeyboard } from "./useTreeKeyboard"
+import {
+  bulkMenu,
+  onlyRow,
+  selectedInOrder,
+  selectRow,
+  type TreeSelection,
+} from "@/lib/tree-selection"
+import { bulkDelete, bulkSuppress, sharedFields } from "@/lib/shared-fields"
 
 const PLOT_ICON: { readonly [P in Plot]: IconName } = {
   vonMises: "stress",
@@ -46,20 +56,24 @@ const itemEditor = (v: ItemView): Editor =>
       ? { kind: "load", target: { edit: v.id } }
       : { kind: "refine", target: { edit: v.id } }
 
-/** How a node looks: its icon, label, full name and secondary text. */
-function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "name" | "summary" | "warn"> & {
+/** A row's hover text: its name and, when there is one, its detail in parentheses. */
+const withDetail = (name: string, detail: string | null | undefined) =>
+  detail ? `${name} (${detail})` : name
+
+/** How a node looks: its icon, label and hover text. */
+function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title" | "warn"> & {
   readonly author?: Author | null
 } {
   switch (n.kind) {
     case "study":
-      return { icon: "study", label: n.name, name: `${n.name} (-Default-)` }
+      return { icon: "study", label: n.name, title: `${n.name} (-Default-)` }
     case "part": {
       const material = n.material ?? "No material"
       return {
         icon: "part",
         label: n.file,
-        name: `${n.file} (${material}${n.params ? `; ${n.params}` : ""})`,
-        summary: material,
+        cut: "middle",
+        title: `${n.file} (${material}${n.params ? `; ${n.params}` : ""})`,
         author: n.author,
         warn: n.warn,
       }
@@ -68,8 +82,8 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "name" | "summ
       return {
         icon: "named-set",
         label: n.name,
-        name: n.name,
-        summary: n.summary,
+        cut: "middle",
+        title: withDetail(n.name, n.summary),
         author: n.author,
         warn: n.warn,
       }
@@ -77,29 +91,24 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "name" | "summ
       return {
         icon: n.id === "mesh" ? "mesh" : "folder",
         label: FOLDER_TITLE[n.id],
-        name: FOLDER_TITLE[n.id],
-        summary: n.summary,
+        title: withDetail(FOLDER_TITLE[n.id], n.summary),
         warn: n.warn,
       }
     case "item":
       return {
         icon: itemIcon(n.item),
         label: n.item.label,
-        name: n.item.label,
-        summary: n.summary,
+        title: withDetail(n.item.label, n.summary),
         author: n.item.createdBy,
         warn: n.warn,
       }
-    case "result": {
-      const { name, note } = RESULT_FIELD_PRESENTATION[n.plot].plot
+    case "result":
       return {
         icon: PLOT_ICON[n.plot],
-        label: name,
-        name: plotName(n.plot),
-        summary: note,
+        label: plotLabel(n.plot),
+        title: plotName(n.plot),
         warn: n.warn,
       }
-    }
   }
 }
 
@@ -131,34 +140,87 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
   const showMesh = useUi((s) => s.showMesh)
   const showMeshQuality = useUi((s) => s.showMeshQuality)
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
-  const [selected, setSelected] = useState<string | null>(null)
+  // Which rows are selected lives in the UI store: the Properties panel edits several items
+  // together, and an undo selects the row it changed (lib/tree-selection).
+  const treeSelection = useUi((s) => s.treeSelection)
+  const selectRows = useUi((s) => s.selectRows)
+  const setSelected = (id: string | null) => selectRows(id === null ? null : onlyRow(id))
+  const isRowSelected = (id: string) => treeSelection?.ids.has(id) ?? false
   const [renaming, setRenaming] = useState<string | null>(null)
 
   // Visible rows in render order: the keyboard model and the ARIA positions both read this list.
   // Rows of an agent's batch arrive with their playback step (lib/agent-playback).
   const hiddenRows = useSession((s) => s.hiddenRows)
-  const rows = visibleNodes(treeModel(snap, { run, unseen }), closed).filter(
-    (n) => !hiddenRows.has(n.id),
-  )
+  const all = treeModel(snap, { run, unseen })
+
+  // An agent selected an item (selection.set on its id; the store selected its row): open the
+  // folders above it, and bring it into view once drawn.
+  const rowRequest = useUi((s) => s.rowRequest)
+  const [handled, setHandled] = useState(0)
+  if (rowRequest !== null && rowRequest.seq !== handled) {
+    setHandled(rowRequest.seq)
+    const parentOf = (id: string) => all.find((n) => n.id === id)?.parentId ?? null
+    const above: string[] = []
+    for (let p = parentOf(rowRequest.id); p !== null; p = parentOf(p)) above.push(p)
+    if (above.some((id) => closed.has(id)))
+      setClosed((c) => new Set([...c].filter((id) => !above.includes(id))))
+  }
+
+  const rows = visibleNodes(all, closed).filter((n) => !hiddenRows.has(n.id))
+  // Several items selected together: what bulk Edit, Suppress and Delete act on, in tree order.
+  const itemRows = new Map(all.flatMap((n) => (n.kind === "item" ? [[n.id, n] as const] : [])))
+  const several = (id: string) => itemRows.has(id)
+  const picked = selectedInOrder(
+    treeSelection,
+    all.map((n) => n.id),
+  ).flatMap((id) => itemRows.get(id)?.item ?? [])
+  const bulk = picked.length > 1 ? picked : null
+  const inBulk = (n: TreeNode) => bulk !== null && isRowSelected(n.id)
+  /** Faces of the selected items and sets, previewed on the part. */
+  const facesOf = (sel: TreeSelection | null): FaceId[] =>
+    all.flatMap((n) =>
+      sel?.ids.has(n.id) === true && (n.kind === "item" || n.kind === "namedSet") ? n.faces : [],
+    )
   const pos = positions(rows)
+  const keyRows: TreeKeyRow[] = rows.map((n) => {
+    const can = abilitiesOf(n)
+    return {
+      id: n.id,
+      parentId: n.parentId,
+      open: !closed.has(n.id),
+      toggles: can.toggle,
+      edits: can.edit,
+      renames: can.rename,
+      deletes: can.delete,
+    }
+  })
   const keys = useTreeKeyboard(
-    rows.map((n) => {
-      const can = abilitiesOf(n)
-      return {
-        id: n.id,
-        parentId: n.parentId,
-        open: !closed.has(n.id),
-        toggles: can.toggle,
-        edits: can.edit,
-        renames: can.rename,
-        deletes: can.delete,
-      }
-    }),
+    keyRows,
     (id, action) => {
       const node = rows.find((n) => n.id === id)
       if (node) onAction(node, { type: action })
     },
+    // Shift+arrows select the range from the anchor, as Shift+click does.
+    (to) => {
+      const node = rows.find((n) => n.id === to)
+      if (node) onAction(node, { type: "select", how: "range" })
+    },
   )
+
+  // Scrolling the list is the DOM's, outside React: once per request, after its row is drawn.
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (rowRequest === null) return
+    const row = list.current?.querySelector<HTMLElement>(
+      `[data-row-id="${CSS.escape(rowRequest.id)}"]`,
+    )
+    const view = row?.closest<HTMLElement>("[data-tree-scroll]")
+    if (!row || !view) return
+    const v = view.getBoundingClientRect()
+    const r = row.getBoundingClientRect()
+    const behavior = revealBehavior(v, r)
+    if (behavior !== null) view.scrollTo({ top: centredScrollTop(v, r, view.scrollTop), behavior })
+  }, [rowRequest])
 
   const seen = markSeen
   const select = (id: string, faces: readonly FaceId[] = []) => {
@@ -168,15 +230,21 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
   const isSelected = (n: TreeNode): boolean => {
     switch (n.kind) {
       case "part":
-        return selected === n.id || editor?.kind === "material"
+        return isRowSelected(n.id) || editor?.kind === "material"
       case "folder":
-        return n.id === "mesh" ? selected === n.id || editor?.kind === "mesh" : selected === n.id
+        return n.id === "mesh"
+          ? isRowSelected(n.id) || editor?.kind === "mesh"
+          : isRowSelected(n.id)
       case "item":
-        return selected === n.id || editedItem(editor) === n.id
+        return (
+          isRowSelected(n.id) ||
+          editedItem(editor) === n.id ||
+          (editor?.kind === "items" && editor.ids.includes(n.id))
+        )
       case "result":
         return plot === n.plot && !editor
       default:
-        return selected === n.id
+        return isRowSelected(n.id)
     }
   }
 
@@ -191,6 +259,19 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         })
         return
       case "select":
+        // Shift or ⌘ on an item: a range or a toggle of several (Penpot's layers).
+        if (a.how !== undefined && a.how !== "only" && n.kind === "item") {
+          const next = selectRow(
+            treeSelection,
+            rows.map((r) => r.id),
+            n.id,
+            a.how,
+            several,
+          )
+          selectRows(next)
+          setSelection(facesOf(next))
+          return
+        }
         if (n.kind === "result") {
           showPlot(n.plot)
           seen("results")
@@ -207,25 +288,49 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         if (n.kind === "study") openEditor({ kind: "study" })
         else if (n.kind === "part") openEditor({ kind: "material" })
         else if (n.kind === "folder") openEditor({ kind: "mesh" })
-        else if (n.kind === "item") openEditor(itemEditor(n.item))
+        else if (n.kind === "item" && bulk !== null && inBulk(n)) {
+          const [first, second, ...rest] = bulk.map((i) => i.id)
+          if (
+            first !== undefined &&
+            second !== undefined &&
+            sharedFields(bulk).kind !== "different"
+          )
+            openEditor({ kind: "items", ids: [first, second, ...rest] })
+        } else if (n.kind === "item") openEditor(itemEditor(n.item))
         else if (n.kind === "result") showPlot(n.plot)
         return
       case "rename":
         setRenaming(n.id)
         return
       case "renamed": {
-        setRenaming(null)
-        keys.focus(n.id)
-        const name = a.name.trim()
-        if (n.kind === "item" && name && name !== n.item.label)
-          void exec({ cmd: "item.update", id: n.id, patch: { name } })
+        const end = a.end
+        if (end.kind !== "cancel") {
+          const name = end.name.trim()
+          if (n.kind === "item" && name && name !== n.item.label)
+            void exec({ cmd: "item.update", id: n.id, patch: { name } })
+        }
+        // Tab and Shift+Tab rename the next or previous row that can be, as a list editor does.
+        const next =
+          end.kind === "next" || end.kind === "prev" ? renameStep(keyRows, n.id, end.kind) : null
+        setRenaming(next)
+        if (next === null) keys.focus(n.id)
+        else setSelected(next)
         return
       }
-      case "delete":
-        void exec({ cmd: "item.remove", id: n.id })
+      case "delete": {
+        // A row of a selection of several deletes them all, as one change (one undo step).
+        const command = bulk !== null && inBulk(n) ? bulkDelete(bulk.map((i) => i.id)) : null
+        void exec(command ?? { cmd: "item.remove", id: n.id })
+        if (command !== null) selectRows(null)
         return
+      }
       case "suppress":
-        void exec({ cmd: "item.suppress", id: n.id, suppressed: a.suppressed })
+        // From the menu of a selection of several: all of them, as one change. The row's own
+        // toggle suppresses that row only.
+        if (a.several === true && bulk !== null) {
+          const command = bulkSuppress(bulk, a.suppressed)
+          if (command !== null) void exec(command)
+        } else void exec({ cmd: "item.suppress", id: n.id, suppressed: a.suppressed })
         return
       case "addSupport":
         openEditor({ kind: "fixture", target: { new: a.kind } })
@@ -262,25 +367,34 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       agent: author?.kind === "agent" && turn.has(n.id) ? author : null,
       // An item's warning is a lost target, which blocks the run; the rest are notes.
       broken: n.kind === "item" && n.warn !== null,
-      dim: n.kind === "item" && n.item.suppressed,
+      ...(n.kind === "item" ? { suppressed: n.item.suppressed } : {}),
       selected: isSelected(n),
       open: !closed.has(n.id),
       ...(n.kind === "folder" ? { status: n.status } : {}),
       ...(n.kind === "item" || n.kind === "namedSet" ? { faces: n.faces } : {}),
       renaming: renaming === n.id,
       can: abilitiesOf(n),
-      menu: menuOf(n, {
-        hasResults: snap.results !== null,
-        hasMesh: snap.mesh.generated !== null,
-        plot,
-      }),
+      menu:
+        bulk !== null && inBulk(n)
+          ? bulkMenu(bulk, sharedFields(bulk).kind !== "different")
+          : menuOf(n, {
+              hasResults: snap.results !== null,
+              hasMesh: snap.mesh.generated !== null,
+              plot,
+            }),
     }
   }
 
   return (
     <TreeFrame title="Study tree">
       {rows.length > 0 ? (
-        <ul role="tree" aria-label="Study tree" className="grid grid-cols-[minmax(0,1fr)] gap-px">
+        <ul
+          ref={list}
+          role="tree"
+          aria-label="Study tree"
+          aria-multiselectable
+          className="grid grid-cols-[minmax(0,1fr)] gap-px"
+        >
           {rows.map((n) => (
             <TreeRow
               key={n.id}
@@ -301,8 +415,9 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
   )
 }
 
-/* The left column's first panel: it keeps its rows while the legend below gives way (shrink-[8]),
- * and scrolls only once the legend is at its smallest. */
+/* The left column's first panel: it keeps its rows while the legend below gives way (shrink-[400]),
+ * and scrolls only once the legend is at its smallest. Its factor is 1, never a fraction: flexbox
+ * gives the last item still shrinking only its factor's share of the overflow. */
 function TreeFrame({ title, children }: { title: string; children?: ReactNode }) {
   const collapsed = useUi((s) => s.treeCollapsed)
   const toggle = useUi((s) => s.toggle)
@@ -312,7 +427,7 @@ function TreeFrame({ title, children }: { title: string; children?: ReactNode })
       data-side="left"
       // A fixed width (TREE_WIDTH): rows truncate to it, and the command bar centres beside it.
       style={{ width: TREE_WIDTH }}
-      className="dock corner-smooth panel-enter flex min-h-0 shrink-[0.02] flex-col overflow-hidden rounded-xl"
+      className="dock corner-smooth panel-enter flex min-h-0 shrink flex-col overflow-hidden rounded-xl"
     >
       <header className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-3">
         <h2 className="min-w-0 flex-1 truncate font-medium">{title}</h2>
@@ -333,6 +448,7 @@ function TreeFrame({ title, children }: { title: string; children?: ReactNode })
         // Fades at whichever end hides rows, so a long tree never ends in a half-cut row.
         <div
           ref={fadeEdges}
+          data-tree-scroll
           className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5 ${FADE_EDGES}`}
         >
           {children}

@@ -9,8 +9,10 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
+import { displayUnit } from "@loadpath/contracts"
 import { parseField, type QuantityKind } from "@/lib/quantity"
 import { scrubText, type ScrubMods } from "@/lib/scrub"
+import { useUi } from "@/state/ui-store"
 
 export interface UnitInputProps {
   /** Short name, left of the field ("Force", "Element size"). */
@@ -36,6 +38,9 @@ const mods = (e: { shiftKey: boolean; altKey: boolean }): ScrubMods => ({
  * internal-unit value while valid and, after the first blur or Enter, an error on the line the row
  * keeps for it, with a one-click fix in the field.
  *
+ * Arithmetic ("1200 N / 4", "2 kN + 300 N") is worked out by the same contracts parser the
+ * commands use; Enter puts the result in the field.
+ *
  * Scrubbing: drag the handle (pointer lock, so the screen edge never stops it) or press ↑/↓;
  * Shift ×10, Alt ×0.1; Esc returns to the value at focus. It only edits the properties panel's
  * draft, so a whole drag becomes one command (and one undo step) when the user presses OK.
@@ -53,15 +58,19 @@ export function UnitInput({
   const [touched, setTouched] = useState(false)
   const atFocus = useRef(value)
   const drag = useRef<{ start: string; px: number } | null>(null)
+  const setGesture = useUi((s) => s.setGesture)
   const parsed = parseField(value, kind)
   const showError = touched && !parsed.ok
-  const internal = parsed.ok ? parsed.internal : null
-  const differs = parsed.ok && internal !== parsed.text
+  // Arithmetic ("1200 N / 4") echoes its result, which is what OK sends; a plain value its value
+  // in the unit the app shows ("2700 kg/m³" → "2.7 g/cm³"), unless it was typed in that unit.
+  const internal = parsed.ok ? (parsed.worked ? parsed.text : parsed.internal) : null
+  const differs = parsed.ok && (parsed.worked || internal !== displayUnit(parsed.text))
 
   const onScrubDown = (e: PointerEvent<HTMLSpanElement>) => {
     if (e.button !== 0 || !parsed.ok) return
     e.preventDefault()
     drag.current = { start: value, px: 0 }
+    setGesture("scrubbing")
     e.currentTarget.setPointerCapture(e.pointerId)
     void e.currentTarget.requestPointerLock?.()
   }
@@ -74,6 +83,7 @@ export function UnitInput({
   }
   const onScrubUp = () => {
     drag.current = null
+    setGesture(null)
     if (document.pointerLockElement) document.exitPointerLock()
   }
 
@@ -94,13 +104,17 @@ export function UnitInput({
       <InputGroupInput
         id={id}
         value={value}
+        // A quantity is read whole: the echo beside it gives way, never the typed value.
+        data-never-truncate
         placeholder={placeholder}
         spellCheck={false}
         autoComplete="off"
         aria-invalid={showError}
         onChange={(e) => onChange(e.target.value)}
-        onFocus={() => {
+        onFocus={(e) => {
           atFocus.current = value
+          // Typing replaces the value; arrows and Home still edit it.
+          e.currentTarget.select()
         }}
         onBlur={() => setTouched(true)}
         onKeyDown={(e) => {
@@ -122,11 +136,20 @@ export function UnitInput({
           setTouched(true)
           if (parsed.ok) onChange(parsed.text)
         }}
-        className="num"
+        // Never narrower than its own text, so a long value pushes the echo out, not itself.
+        className="num field-sizing-content min-w-min"
       />
       {differs ? (
-        <InputGroupAddon align="inline-end">
-          <InputGroupText className="num text-xs">= {internal}</InputGroupText>
+        // The echo is a number too: shown whole or not at all. When the field is too narrow it
+        // wraps onto a second line the addon's one-line height hides, never cut mid-number.
+        <InputGroupAddon
+          align="inline-end"
+          className="h-full min-w-0 flex-wrap content-start justify-end gap-0 overflow-hidden py-0"
+        >
+          <span aria-hidden className="h-full" />
+          <InputGroupText className="num h-full text-xs whitespace-nowrap">
+            = {internal}
+          </InputGroupText>
         </InputGroupAddon>
       ) : showError && !parsed.ok && parsed.suggestion !== null ? (
         // The one-click fix sits in the field, so the error line stays one short line.

@@ -16,13 +16,16 @@ import { isAbort } from "../client/blob-cache"
 import type { ClientCapabilities, ConnectionStatus, SessionClient } from "../client/session-client"
 import { SERVER_CAPABILITIES } from "../client/ws-client"
 import { findItem } from "../lib/study-view"
+import { LOCAL_AUTHOR, affectedRow } from "../lib/history-step"
 import type { ExecError, ExecResult } from "../protocol/rpc"
 import type { StudySnapshot } from "../protocol/snapshot"
 import {
   loadGeometryScene,
   loadMeshScene,
   loadResultScene,
+  loadVolumeScene,
   type MeshScene,
+  type VolumeScene,
   type GeometryScene,
   type ResultScene,
 } from "./scene-loader"
@@ -42,8 +45,7 @@ import {
 } from "./scene-load"
 import { currentJob, IDLE, reduceRun, type CurrentJob, type Run, type RunEvent } from "./run"
 
-/** The person at this keyboard. Agents identify themselves through their MCP client name. */
-export const LOCAL_AUTHOR: Author = { kind: "human", name: "You" }
+export { LOCAL_AUTHOR }
 
 /**
  * Activity rows that are not history entries (those come from the snapshot, so undo removes
@@ -79,7 +81,16 @@ export type ActivityEvent =
       readonly kind: "moved"
       readonly id: string
       readonly at: string
-      readonly direction: "undo" | "redo" | "open"
+      readonly direction: "open"
+    }
+  | {
+      /** An undo or redo: who moved it, and the changes it moved (newest first for undo). */
+      readonly kind: "moved"
+      readonly id: string
+      readonly at: string
+      readonly direction: "undo" | "redo"
+      readonly by: Author
+      readonly entries: readonly HistoryEntry[]
     }
 
 export interface AgentFocus {
@@ -93,6 +104,11 @@ export interface AgentFocus {
   readonly place?: string
   /** Bumps on every new focus so the cursor can ripple. */
   readonly seq: number
+}
+
+/** An agent batch playing back now (lib/agent-playback): its step timers. */
+interface PlaybackRun {
+  readonly timers: readonly ReturnType<typeof setTimeout>[]
 }
 
 interface SessionState {
@@ -116,15 +132,25 @@ interface SessionState {
   meshLoad: SceneLoad
   /** The previous run's scene load. */
   previousLoad: SceneLoad
+  /** The solved volume a drawn section's cut face is filled from (wantVolume). */
+  volume: VolumeScene | null
+  /** Whether a section is drawn, so the volume is worth loading. */
+  volumeWanted: boolean
+  /** The volume's scene load. */
+  volumeLoad: SceneLoad
   /** The Run area's run: going, or how the last one ended (state/run.ts). */
   run: Run
   activity: ActivityEvent[]
+  /** The tree row an undo or redo changed, for the tree to select (a new `seq` each time). */
+  revealed: { readonly row: string; readonly seq: number } | null
   agentFocus: AgentFocus | null
   lastAgentAt: number
   /** True while an agent has acted in the last few seconds. */
   agentWorking: boolean
   /** Rows of an agent's batch not yet played back (lib/agent-playback): the tree hides them. */
   hiddenRows: ReadonlySet<string>
+  /** The agent batch playing back now, step by step; null when none is. */
+  playback: PlaybackRun | null
   /** Tree rows the agent changed in its current turn: the only rows with the agent marker. */
   agentTurn: AgentTurn
   /** A part import this client asked for is on its way (the empty state shows it is working). */
@@ -143,7 +169,7 @@ function settleWorking() {
   const s = useSession.getState()
   const agentWorking = agentWorkingNow({
     sinceLastMs: Date.now() - s.lastAgentAt,
-    playing: playbackTimers.length > 0,
+    playing: s.playback !== null,
     agentJob: isAgentJob(s.run),
   })
   if (agentWorking !== s.agentWorking) useSession.setState({ agentWorking })
@@ -167,13 +193,18 @@ export const useSession = create<SessionState>(() => ({
   resultLoad: NO_LOAD,
   meshLoad: NO_LOAD,
   previousLoad: NO_LOAD,
+  volume: null,
+  volumeWanted: false,
+  volumeLoad: NO_LOAD,
   run: IDLE,
   activity: [],
+  revealed: null,
   agentFocus: null,
   lastAgentAt: 0,
   agentWorking: false,
   agentTurn: new Set(),
   hiddenRows: new Set(),
+  playback: null,
   importing: false,
 }))
 
@@ -215,7 +246,7 @@ const nextId = (prefix: string) => `${prefix}${++eventSeq}`
 
 const runEvent = (e: RunEvent) => useSession.setState((s) => ({ run: reduceRun(s.run, e) }))
 
-type LoadSlot = "geometryLoad" | "resultLoad" | "meshLoad" | "previousLoad"
+type LoadSlot = "geometryLoad" | "resultLoad" | "meshLoad" | "previousLoad" | "volumeLoad"
 
 /** Step one scene load; returns the load before and after, so the caller can start or abort. */
 function stepLoad(slot: LoadSlot, e: SceneLoadEvent): { before: SceneLoad; after: SceneLoad } {
@@ -305,11 +336,26 @@ function loadScenes(c: SessionClient, snap: StudySnapshot) {
     useSession.getState().previous,
     (previous) => useSession.setState({ previous }),
   )
+  const vol = useSession.getState().volumeWanted ? (snap.results?.volume ?? null) : null
+  wantScene(
+    "volumeLoad",
+    vol === null ? null : { key: vol.positions, fetch: (s) => loadVolumeScene(c, vol, s) },
+    useSession.getState().volume,
+    (volume) => useSession.setState({ volume }),
+  )
 }
 
 /** Load the previous run's fields while a compare view shows them; drop them after. */
 export function wantPrevious(on: boolean) {
   useSession.setState({ previousWanted: on })
+  const snap = useSession.getState().snapshot
+  if (client !== null && snap !== null) loadScenes(client, snap)
+}
+
+/** Load the run's volume while a section is drawn; drop it after. */
+export function wantVolume(on: boolean) {
+  if (useSession.getState().volumeWanted === on) return
+  useSession.setState({ volumeWanted: on })
   const snap = useSession.getState().snapshot
   if (client !== null && snap !== null) loadScenes(client, snap)
 }
@@ -389,7 +435,6 @@ function touchedFaces(
 const BATCH_GATHER_MS = 30
 let batch: { before: StudySnapshot | null; entries: HistoryEntry[] } | null = null
 let batchTimer: ReturnType<typeof setTimeout> | undefined
-let playbackTimers: ReturnType<typeof setTimeout>[] = []
 
 /** Show a batch at once: reduced motion, or a person is using the app right now. */
 const instantPlayback = (): boolean =>
@@ -400,10 +445,15 @@ let lastPersonInput = 0
 /** A person's input ends any playback: what they act on must be the real study. */
 export function personActed() {
   lastPersonInput = Date.now()
-  if (playbackTimers.length === 0) return
-  for (const t of playbackTimers) clearTimeout(t)
-  playbackTimers = []
-  useSession.setState({ hiddenRows: new Set() })
+  stopPlayback()
+}
+
+/** End the playback now: its remaining steps never run and every row it hid shows. */
+function stopPlayback() {
+  const p = useSession.getState().playback
+  if (p === null) return
+  for (const t of p.timers) clearTimeout(t)
+  useSession.setState({ playback: null, hiddenRows: new Set() })
 }
 
 async function flushBatch() {
@@ -426,38 +476,54 @@ async function flushBatch() {
       seq: ++focusSeq,
     })
   const last = plan.steps.at(-1)
+  // One playback at a time: a new batch ends the one before it (its rows show at once).
+  stopPlayback()
   if (plan.steps.length < 2 || instantPlayback()) {
     if (last) act(last)
     return
   }
-  useSession.setState({ hiddenRows: plan.hidden })
-  playbackTimers = plan.steps.map((step, i) =>
-    setTimeout(() => {
-      act(step)
-      if (step.reveal !== null)
-        useSession.setState((st) => {
-          const hiddenRows = new Set(st.hiddenRows)
-          hiddenRows.delete(step.reveal ?? "")
-          return { hiddenRows }
-        })
-      if (i === plan.steps.length - 1) {
-        playbackTimers = []
-        settleWorking()
-      }
-    }, i * PLAYBACK_STEP_MS),
+  const timers: ReturnType<typeof setTimeout>[] = []
+  const run: PlaybackRun = { timers }
+  plan.steps.forEach((step, i) =>
+    timers.push(
+      setTimeout(() => {
+        // A batch that was stopped or replaced does nothing more.
+        if (useSession.getState().playback !== run) return
+        act(step)
+        if (step.reveal !== null)
+          useSession.setState((st) => {
+            const hiddenRows = new Set(st.hiddenRows)
+            hiddenRows.delete(step.reveal ?? "")
+            return { hiddenRows }
+          })
+        if (i === plan.steps.length - 1) {
+          useSession.setState({ playback: null })
+          settleWorking()
+        }
+      }, i * PLAYBACK_STEP_MS),
+    ),
   )
+  useSession.setState({ hiddenRows: plan.hidden, playback: run })
 }
 
 export function attachClient(c: SessionClient) {
+  stopPlayback()
   client?.close()
   client = c
-  for (const slot of ["geometryLoad", "resultLoad", "meshLoad", "previousLoad"] as const) {
+  for (const slot of [
+    "geometryLoad",
+    "resultLoad",
+    "meshLoad",
+    "previousLoad",
+    "volumeLoad",
+  ] as const) {
     const load = useSession.getState()[slot]
     if (load.state === "loading") load.abort.abort()
   }
   useSession.setState({
     capabilities: c.capabilities,
     activity: [],
+    revealed: null,
     snapshot: null,
     geometry: null,
     results: null,
@@ -467,6 +533,8 @@ export function attachClient(c: SessionClient) {
     resultLoad: NO_LOAD,
     meshLoad: NO_LOAD,
     previousLoad: NO_LOAD,
+    volume: null,
+    volumeLoad: NO_LOAD,
     run: IDLE,
     agentTurn: new Set(),
   })
@@ -492,15 +560,24 @@ export function attachClient(c: SessionClient) {
         batchTimer = setTimeout(() => void flushBatch(), BATCH_GATHER_MS)
         break
       }
-      case "study.changed":
-        pushActivity({
-          kind: "moved",
-          id: nextId("m"),
-          at: new Date().toISOString(),
-          direction: e.reason,
+      case "study.changed": {
+        const at = new Date().toISOString()
+        if (e.reason === "open") {
+          pushActivity({ kind: "moved", id: nextId("m"), at, direction: "open" })
+          void refresh()
+          break
+        }
+        const { reason, by, entries } = e
+        pushActivity({ kind: "moved", id: nextId("m"), at, direction: reason, by, entries })
+        // Then show what moved: its tree row selected and its faces previewed.
+        void refresh().then(() => {
+          const snap = useSession.getState().snapshot
+          const row = snap === null ? null : affectedRow(reason, entries, snap)
+          if (row !== null)
+            useSession.setState((s) => ({ revealed: { row, seq: (s.revealed?.seq ?? 0) + 1 } }))
         })
-        void refresh()
         break
+      }
       case "run.progress": {
         // The cursor's words follow what is happening: a run replaces "changing study settings".
         const focus = useSession.getState().agentFocus

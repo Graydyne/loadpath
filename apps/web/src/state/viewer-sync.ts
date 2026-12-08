@@ -52,6 +52,7 @@ export function applyViewEvent(event: SessionEvent, now = Date.now()): void {
     }
     case "selection.set":
       ui.setSelection(event.faces)
+      if (event.item !== null) ui.revealRow(event.item)
       return
     case "report.show":
       navigateTo("/report")

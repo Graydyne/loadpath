@@ -28,8 +28,11 @@ import { MeshGeneratedSchema } from "./mesh-preview"
 import { SampleNameSchema } from "./samples"
 import { ResultMetricsSchema, metricsOf } from "./metrics"
 import { IntentLineSchema } from "./intent-lines"
+import { TabsViewSchema } from "./tabs"
+import { UpdateViewSchema } from "./updates"
 import {
   HistorySnapshotSchema,
+  HistoryStepSchema,
   ItemSnapshotSchema,
   ProposalRefSchema,
   ProposalSnapshotSchema,
@@ -84,6 +87,9 @@ export const HistoryMoveSchema = Schema.Struct({
   sentence: Schema.NullOr(Schema.String),
   canUndo: Schema.Boolean,
   canRedo: Schema.Boolean,
+  /** What the next undo and redo would move now, as in the snapshot (null when nothing can). */
+  undoNext: HistoryStepSchema,
+  redoNext: HistoryStepSchema,
 }).annotate({ identifier: "HistoryMove" })
 export type HistoryMove = typeof HistoryMoveSchema.Type
 
@@ -513,6 +519,13 @@ interface CommandValueSchemas {
   readonly "markup.reject": typeof MarkupChangedSchema
   readonly "markup.reopen": typeof MarkupChangedSchema
   readonly "diagnostics.report": typeof IssueDraftSchema
+  readonly "tab.list": typeof TabsViewSchema
+  readonly "tab.open": typeof TabsViewSchema
+  readonly "tab.switch": typeof TabsViewSchema
+  readonly "tab.close": typeof TabsViewSchema
+  readonly "tab.reopen": typeof TabsViewSchema
+  readonly "tab.move": typeof TabsViewSchema
+  readonly "app.update": typeof UpdateViewSchema
 }
 
 export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
@@ -564,6 +577,13 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "markup.reject": MarkupChangedSchema,
   "markup.reopen": MarkupChangedSchema,
   "diagnostics.report": IssueDraftSchema,
+  "tab.list": TabsViewSchema,
+  "tab.open": TabsViewSchema,
+  "tab.switch": TabsViewSchema,
+  "tab.close": TabsViewSchema,
+  "tab.reopen": TabsViewSchema,
+  "tab.move": TabsViewSchema,
+  "app.update": UpdateViewSchema,
 } satisfies { readonly [K in CommandName]: Schema.Top }
 
 /** What a successful command `K` returns as its `value`. */

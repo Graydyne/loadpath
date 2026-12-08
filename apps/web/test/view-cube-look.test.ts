@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { VIEWPORT_TOKENS } from "@loadpath/viewport"
-import { contrast, CUBE_FACES, CUBE_SHADE, shaded } from "../src/components/viewport/view-cube-look"
+import { contrast, VIEWPORT_TOKENS } from "@loadpath/viewport"
+import { CUBE_FACES, CUBE_SHADE, shaded } from "../src/components/viewport/view-cube-look"
 
 // The view cube was nearly invisible: flat slate faces on a slate viewport, the grid through it.
 // It now sits in a well of its own with opaque, shaded faces; these numbers keep it readable.

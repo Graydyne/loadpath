@@ -103,7 +103,7 @@ function Note({ markup: m, send }: { markup: MarkupSnapshot; send: SendMarkup })
       data-state={m.state.status}
       className="flex flex-col gap-1.5 px-4 py-3 text-sm"
     >
-      <h3 className="font-medium text-pretty">
+      <h3 className="font-medium">
         {noteLabel(m)}: {anchorWords(m.anchor)}
       </h3>
       <p className="text-pretty">

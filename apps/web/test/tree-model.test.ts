@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { plotLabel } from "@loadpath/viewport"
 import type { Author, CommandJson } from "@loadpath/contracts"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import { problemText } from "../src/lib/problems"
@@ -42,6 +43,13 @@ const warnOf = (nodes: readonly TreeNode[], id: string) => {
 describe("treeModel", () => {
   it("is empty until a part is open", async () => {
     expect(treeModel(await studyAfter([]), IDLE)).toEqual([])
+  })
+
+  it("names every result row differently", async () => {
+    const rows = treeModel(await studyAfter(SETUP, true), IDLE)
+    const names = rows.flatMap((n) => (n.kind === "result" ? [plotLabel(n.plot)] : []))
+    expect(names.length).toBeGreaterThan(1)
+    expect(new Set(names).size).toBe(names.length)
   })
 
   it("lists rows in SolidWorks order, and Results only once there are results", async () => {

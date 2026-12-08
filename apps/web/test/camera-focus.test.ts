@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { hiddenFrom } from "@loadpath/viewport"
-import { FOCUS_MS, focusOrbit, orbitAt, type Orbit } from "../src/lib/camera-focus"
+import {
+  FOCUS_MS,
+  focusOrbit,
+  orbitAt,
+  poseAt,
+  RETARGET_MS,
+  startMove,
+  type Orbit,
+} from "../src/lib/camera-focus"
 
 /*
  * Where the camera goes to show a spot. "Show weakest spot" once kept the view direction, so a
@@ -73,5 +81,42 @@ describe("orbitAt", () => {
 
   it("takes under a second", () => {
     expect(FOCUS_MS).toBeLessThan(1000)
+  })
+})
+
+// Pressing a view key while the camera was still turning started the new move from rest (an
+// ease-in-out), so the camera stopped mid-turn and crept off again: from 1.2 to 0.01 degrees a
+// frame. A move that replaces one under way leaves at the speed the camera has; a move from rest
+// still starts and lands gently.
+/** Degrees the camera turns in the 60 Hz frame that ends at `at`. */
+const turn = (m: ReturnType<typeof startMove>, at: number) => {
+  const [a, b] = [poseAt(m, at - 1000 / 60).pose.dir, poseAt(m, at).pose.dir]
+  const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (unit(a) * unit(b))
+  return (Math.acos(Math.min(1, cos)) * 180) / Math.PI
+}
+
+describe("camera moves", () => {
+  const isoView: Orbit = { target: [0, 0, 0], dir: [0.6, -0.6, 0.6], zoom: 1 }
+  const front: Orbit = { target: [0, 0, 0], dir: [0, -1, 0], zoom: 1 }
+  const left: Orbit = { target: [0, 0, 0], dir: [-1, 0, 0], zoom: 1 }
+  it("start gently from rest and land on the view", () => {
+    const m = startMove(isoView, front, 0, null)
+    expect(m.ms).toBe(FOCUS_MS)
+    expect(turn(m, 1000 / 60)).toBeLessThan(0.1)
+    expect(poseAt(m, FOCUS_MS / 2).done).toBe(false)
+    expect(poseAt(m, FOCUS_MS)).toEqual({ pose: front, done: true })
+  })
+
+  it("keep the camera's speed when they replace a move under way", () => {
+    for (const pressedAt of [100, 200, 350, 500]) {
+      const first = startMove(isoView, front, 0, null)
+      const before = turn(first, pressedAt)
+      const second = startMove(poseAt(first, pressedAt).pose, left, pressedAt, first)
+      const after = turn(second, pressedAt + 1000 / 60)
+      expect(second.ms).toBe(RETARGET_MS)
+      expect(after).toBeGreaterThan(before * 0.6)
+      expect(after).toBeLessThan(Math.max(before * 1.6, 3))
+      expect(poseAt(second, pressedAt + RETARGET_MS)).toEqual({ pose: left, done: true })
+    }
   })
 })

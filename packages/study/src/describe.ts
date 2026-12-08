@@ -35,7 +35,7 @@ import {
   type Study,
   nextItemNumber,
 } from "./model"
-import { countPlaces, faceName, type PlaceCount } from "./places"
+import { countPlaces, faceName, facesPlace, type PlaceCount } from "./places"
 
 /**
  * A value as it was typed ("1000 N"), with its numbers read like every other number in Loadpath
@@ -45,8 +45,9 @@ const quantityWords = (q: { readonly text: string }): string => tidyNumbers(q.te
 
 /*
  * Sentences for the study tree, the history and reports. They are read by people, so they use
- * names ("hole1", "face.top") and place words ("the top of the base"), never face ids: a face
- * picked without a name is described by where it is.
+ * place words ("the top of the base", "the 8 bolt holes around the large bore"), the words the
+ * verdict uses (facesPlace), and the names people gave sets, never face ids or geometry handles
+ * ("f12", "face.top", "hole1"): with no part loaded, a handle is all there is to say.
  */
 
 /** The study's name for titles and reports; an unnamed study is called by its type ("Static study"). */
@@ -138,13 +139,27 @@ const facesWords = (ids: readonly FaceId[], geometry: LoadedGeometry | null): st
 const isFaceId = (name: string, geometry: LoadedGeometry | null): boolean =>
   geometry === null ? /^f\d+$/.test(name) : geometry.faces.has(name as FaceId)
 
-/** A name as written, unless it is a raw face id: then where that face is. */
-const nameWords = (s: NameSelector, geometry: LoadedGeometry | null): string =>
-  isFaceId(s.name, geometry)
-    ? geometry === null
-      ? "1 face"
-      : faceName(geometry.places, s.name as FaceId)
-    : formatNameSelector(s)
+/**
+ * The faces a geometry handle stands for ("face.top", "hole1", "bolts1"), or null for anything
+ * else (a set someone named, a face id). Handles are for commands; sentences say the place.
+ */
+const handleFaces = (name: string, geometry: LoadedGeometry): readonly FaceId[] | null =>
+  geometry.features.find((f) => f.name === name)?.faces ??
+  geometry.places.groups.find((g) => g.handle === name)?.members.flatMap((m) => m.faces) ??
+  null
+
+/**
+ * A name in words: a raw face id or a geometry handle says where it is ("the top of the base"),
+ * as the verdict does (facesPlace); a set someone named keeps its name.
+ */
+const nameWords = (s: NameSelector, geometry: LoadedGeometry | null): string => {
+  if (isFaceId(s.name, geometry))
+    return geometry === null ? "1 face" : faceName(geometry.places, s.name as FaceId)
+  const faces = geometry === null || s.member !== null ? null : handleFaces(s.name, geometry)
+  return faces === null || geometry === null
+    ? formatNameSelector(s)
+    : facesPlace(geometry.places, faces)
+}
 
 /** Words for a selector, never a face id. */
 export const selectorWords = (
@@ -182,11 +197,28 @@ const labelWords = (label: string, geometry: LoadedGeometry | null): string =>
 const targetText = (item: Item, geometry: LoadedGeometry | null): string => {
   const target = item.target
   if (target === null) return ""
-  const base = selectorWords(target.selector, geometry)
+  const { selector } = target
+  const status =
+    target.status === "lost"
+      ? " [target lost]"
+      : target.status === "needs-confirmation"
+        ? " [target needs confirmation]"
+        : ""
+  // With the part loaded, a query or a handle says the place it matched, as the verdict says
+  // places; a set someone named keeps its name, then where it is.
+  if (geometry !== null && selector.by !== "patch") {
+    const where = facesPlace(
+      geometry.places,
+      target.members.flatMap((m) => m.faces.map((f) => f.id)),
+    )
+    const base = selectorWords(selector, geometry)
+    const named = selector.by === "name" && base !== where && !isFaceId(selector.name, geometry)
+    return `${selector.by === "query" ? where : base}${named ? ` (${where})` : ""}${status}`
+  }
+  const base = selectorWords(selector, geometry)
   const labels = target.members.map((m) => labelWords(m.label, geometry))
   // Explicit faces and name lists are their own labels; for names and queries, show what they
   // matched. A selector string (">Z[-2]") always shows it: the string alone names no place.
-  const { selector } = target
   const isExpression = selector.by === "query" && "op" in selector.query
   const expanded =
     (target.members.length > 1 || isExpression) &&
@@ -194,12 +226,6 @@ const targetText = (item: Item, geometry: LoadedGeometry | null): string => {
     selector.by !== "names"
       ? ` (${labels.slice(0, 4).join(", ")}${labels.length > 4 ? ", ..." : ""})`
       : ""
-  const status =
-    target.status === "lost"
-      ? " [target lost]"
-      : target.status === "needs-confirmation"
-        ? " [target needs confirmation]"
-        : ""
   return `${base}${expanded}${status}`
 }
 
@@ -225,7 +251,7 @@ export const directionText = (d: DirectionSpec, geometry: LoadedGeometry | null)
     : `along ${on}${reverse ? ", reversed" : ""}`
 }
 
-/** The item's sentence without its name or suppression: "Force 500 N on face.top, −Z". */
+/** The item's sentence without its name or suppression: "Force 500 N on the top of the base, −Z". */
 const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
   const on = targetText(item, geometry)
   switch (item.kind) {
@@ -257,7 +283,7 @@ const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
 
 /**
  * One human sentence for a study item, for the activity feed, study tree and reports:
- * "Force 500 N on face.top, −Z", "Fixed support on holes.mount[*] (hole1, hole2) “Bolt holes”".
+ * "Force 500 N on the top of the base, −Z", "Fixed support on holes.mount[*] (the 2 bolt holes in the base) “Bolt holes”".
  */
 export const describeItem = (item: Item, geometry: LoadedGeometry | null): string => {
   const name = item.command.name === undefined ? "" : ` “${item.command.name}”`
@@ -308,7 +334,14 @@ export const fieldEdit = (
 export const namedSetWords = (set: NamedSet, geometry: LoadedGeometry | null): string => {
   const { selector } = set.target
   return selector.by === "query" && "op" in selector.query
-    ? `${selectorWords(selector, geometry)} (${listWords(set.target.members.map((m) => labelWords(m.label, geometry)))})`
+    ? `${selectorWords(selector, geometry)} (${
+        geometry === null
+          ? listWords(set.target.members.map((m) => labelWords(m.label, geometry)))
+          : facesPlace(
+              geometry.places,
+              set.target.members.flatMap((m) => m.faces.map((f) => f.id)),
+            )
+      })`
     : selectorWords(selector, geometry)
 }
 

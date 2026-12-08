@@ -54,6 +54,13 @@ describe("commandCatalog", () => {
         "proposal.accept",
         "proposal.reject",
         "diagnostics.report",
+        "tab.list",
+        "tab.open",
+        "tab.switch",
+        "tab.close",
+        "tab.reopen",
+        "tab.move",
+        "app.update",
       ].toSorted(),
     )
     expect(MUTATING_COMMAND_NAMES).toHaveLength(14)

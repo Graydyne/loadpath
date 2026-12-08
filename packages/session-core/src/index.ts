@@ -51,3 +51,13 @@ export {
   Solver,
   readyStudy,
 } from "./services.ts"
+export {
+  type Workspace,
+  type WorkspaceClient,
+  type WorkspaceOptions,
+  makeWorkspace,
+  tabTitle,
+  workspaceOf,
+} from "./workspace.ts"
+export type { Parked } from "./park.ts"
+export type { AppHost } from "./app-host.ts"

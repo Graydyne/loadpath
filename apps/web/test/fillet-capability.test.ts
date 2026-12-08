@@ -18,8 +18,7 @@ const FILLET_BUTTON = />Add a fillet<\/button>/
 /** A solved study with a singular sharp corner, whose advice is a fillet. */
 const snap = snapshotFixture({
   results: summaryFixture({
-    sf: 5.41,
-    vonMises: 50.98,
+    vonMises: 54.31,
     displacement: 0.0886,
     criteria: { targetSafetyFactor: 2, maxDisplacement: null },
     singularities: SPOTS.slice(0, 1),

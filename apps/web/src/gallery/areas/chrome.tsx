@@ -5,7 +5,11 @@ import {
   type Author,
   type CommandJson,
   type StudySnapshot,
+  type TabView,
+  type TabsView,
+  TabIdSchema,
 } from "@loadpath/contracts"
+import { Schema } from "effect"
 import { ActivityPill } from "@/components/activity/ActivityDock"
 import { Logo } from "@/components/brand/Logo"
 import { EmptyState } from "@/components/empty/EmptyState"
@@ -13,15 +17,22 @@ import { CommandPalette } from "@/components/palette/CommandPalette"
 import { CommandBar } from "@/components/shell/CommandBar"
 import { ConnectAgentDialog } from "@/components/shell/ConnectAgentDialog"
 import { OpenPartDialog } from "@/components/shell/OpenPartDialog"
+import { ShortcutSheet } from "@/components/shell/ShortcutSheet"
 import { TitleBar } from "@/components/shell/TitleBar"
+import { UpdateLine } from "@/components/update/UpdateLine"
+import { updateLine } from "@/lib/update-line"
+import { HintLine } from "@/components/viewport/HintLine"
 import { Workspace } from "@/components/shell/Workspace"
 import type { ConnectionStatus } from "@/client/session-client"
 import { SERVER_CAPABILITIES } from "@/client/ws-client"
 import type { DesktopBridge } from "@/client/desktop-bridge"
 import { useDesktop } from "@/state/desktop-store"
+import { useTabClose } from "@/state/tab-close"
+import { useTabs } from "@/state/tabs-store"
+import { closeQuestion } from "@/lib/study-tabs"
 import { useUi, type UiSeed } from "@/state/ui-store"
-import { refresh, useSession } from "@/state/session-store"
-import { BRACKET_SETUP, mockStudy, Seeded } from "../seed"
+import { getClient, refresh, useSession } from "@/state/session-store"
+import { BRACKET_SETUP, holdReady, mockStudy, Seeded } from "../seed"
 import type { GalleryEntry } from "../types"
 
 /*
@@ -62,6 +73,10 @@ interface Seed {
   readonly ui?: UiPatch
   /** The server refuses every part import, as it would a path that is not there. */
   readonly refuseImport?: boolean
+  /** The session's study tabs; none unless given. */
+  readonly tabs?: TabsView
+  /** The question closing the shown tab asks (it has unsaved changes). */
+  readonly askClose?: boolean
 }
 
 type UiPatch = UiSeed
@@ -80,6 +95,12 @@ const fakeBridge = (
   setTheme: noop,
   fullScreen: { get: () => Promise.resolve(false), onChange: () => noop },
   agents: { onChange: () => noop, reconnect: () => Promise.resolve(agentServer) },
+  updates: {
+    get: () => Promise.resolve(null),
+    onChange: () => noop,
+    restart: () => Promise.resolve(null),
+    dismiss: noop,
+  },
 })
 
 async function seed(o: Seed) {
@@ -137,6 +158,15 @@ async function seed(o: Seed) {
         : execute(cmd, by)
   }
   if (o.ui) useUi.setState(o.ui)
+  useTabs.setState({ view: o.tabs ?? null })
+  const shown = o.tabs?.shown
+  const question = shown === undefined ? null : closeQuestion("TabUnsaved", shown)
+  useTabClose.setState({
+    asking:
+      o.askClose === true && shown !== undefined && question !== null
+        ? { tab: shown, question }
+        : null,
+  })
 }
 
 function Scene({ seed: s, children }: { seed: Seed; children: ReactNode }) {
@@ -152,6 +182,15 @@ function TrafficLights() {
       <span className="size-3 rounded-full bg-line-strong" />
     </div>
   )
+}
+
+/** Once mounted, the agent makes one more change (a shorter sentence for the activity pill). */
+function ThenAgent({ cmd }: { cmd: CommandJson }) {
+  useEffect(() => {
+    const c = getClient()
+    if (c !== null) holdReady(c.execute(cmd, CLAUDE).then(refresh))
+  }, [cmd])
+  return null
 }
 
 function TitleBarFrame({ lights = false }: { lights?: boolean }) {
@@ -209,6 +248,20 @@ function Stage({ h, children }: { h: number; children: ReactNode }) {
     </div>
   )
 }
+
+/** The update line as it stands in the window's corner, at sonner's toast width. */
+function UpdateCorner({ line }: { line: ReturnType<typeof updateLine> }) {
+  return line === null ? null : (
+    <div className="p-3" style={{ "--width": "356px" } as React.CSSProperties}>
+      <UpdateLine line={line} onRestart={noop} onLater={noop} />
+    </div>
+  )
+}
+
+const READY = {
+  running: "0.1.0",
+  update: { state: "ready", version: "0.2.0", asked: null },
+} as const
 
 /** Fixed-position dialogs centre in the 1280×900 viewport; this keeps them in the screenshot. */
 function DialogRoom({ children }: { children: ReactNode }) {
@@ -287,7 +340,38 @@ const palette = (e: Named<"CommandPalette">, query: string): GalleryEntry => ({
   ),
 })
 
+const sheet = (e: Named<"ShortcutSheet">, query: string): GalleryEntry => ({
+  ...e,
+  id: `sheet-${e.id}`,
+  area: "chrome",
+  width: 1248,
+  render: () => (
+    <Scene seed={{ ui: { shortcutsOpen: true } }}>
+      <After selector='input[aria-label="Search shortcuts"]' act={typeQuery(query)}>
+        <DialogRoom>
+          <ShortcutSheet />
+        </DialogRoom>
+      </After>
+    </Scene>
+  ),
+})
+
+const hint = (e: Named<"HintLine">, ui: UiPatch): GalleryEntry => ({
+  ...e,
+  id: `hint-${e.id}`,
+  area: "chrome",
+  width: 960,
+  render: () => (
+    <Scene seed={{ run: true, ui }}>
+      <Stage h={160}>
+        <HintLine right={null} hasResult />
+      </Stage>
+    </Scene>
+  ),
+})
+
 const AGENT_SET_TARGET = { cmd: SET_TARGET, by: CLAUDE } as const
+const NAME_FACES: CommandJson = { cmd: "selection.name", name: "mount", target: "face.top" }
 
 function LogoRow({ tone }: { tone: "color" | "mono" }) {
   return (
@@ -298,6 +382,50 @@ function LogoRow({ tone }: { tone: "color" | "mono" }) {
     </div>
   )
 }
+
+const tabId = (n: number) => Schema.decodeSync(TabIdSchema)(`tab-${n}`)
+const studyTab = (n: number, title: string, over: Partial<TabView> = {}): TabView => ({
+  id: tabId(n),
+  title,
+  file: `/Users/maya/studies/${title}.loadpath.json`,
+  unsaved: false,
+  state: "idle",
+  ...over,
+})
+/** Tabs with the `shown`th (1-based) shown. */
+const tabsOf = (shown: number, all: readonly TabView[], canReopen = false): TabsView => {
+  const at = all[shown - 1]
+  if (at === undefined) throw new Error(`No tab ${shown}`)
+  return { before: all.slice(0, shown - 1), shown: at, after: all.slice(shown), canReopen }
+}
+const THREE_TABS = [
+  studyTab(1, "L-bracket"),
+  studyTab(2, "Robot arm link"),
+  studyTab(3, "Printed hook"),
+]
+/** Twelve studies, more than the bar holds: the strip scrolls and » lists every tab. */
+const MANY_TABS = Array.from({ length: 12 }, (_, i) =>
+  studyTab(i + 1, `Bracket revision ${String.fromCharCode(65 + i)}`),
+)
+
+/** `dialog`: room below the bar for the close question, which centres in the page. */
+const tabBar = (e: Named<"StudyTabs">, s: Seed, dialog = false): GalleryEntry => ({
+  ...e,
+  id: `studytabs-${e.id}`,
+  area: "chrome",
+  width: 1200,
+  render: () => (
+    <Scene seed={{ platform: "darwin", ...s }}>
+      {!dialog ? (
+        <TitleBarFrame lights />
+      ) : (
+        <DialogRoom>
+          <TitleBarFrame lights />
+        </DialogRoom>
+      )}
+    </Scene>
+  ),
+})
 
 export const entries: readonly GalleryEntry[] = [
   // Brand mark, as the title bar and other pages use it
@@ -374,6 +502,67 @@ export const entries: readonly GalleryEntry[] = [
     },
   ),
 
+  // Study tabs in the title bar
+  tabBar(
+    { id: "one", component: "StudyTabs", state: "one tab" },
+    { tabs: tabsOf(1, [studyTab(1, "L-bracket")]) },
+  ),
+  tabBar(
+    { id: "many", component: "StudyTabs", state: "idle: three tabs, the second shown" },
+    { tabs: tabsOf(2, THREE_TABS, true) },
+  ),
+  tabBar(
+    { id: "overflow", component: "StudyTabs", state: "overflow: twelve tabs, the last shown" },
+    { tabs: tabsOf(12, MANY_TABS) },
+  ),
+  tabBar(
+    { id: "long-names", component: "StudyTabs", state: "long file names: cut in the middle" },
+    {
+      tabs: tabsOf(2, [
+        studyTab(1, "SUP-4471-02_Mounting-Bracket_Al6061-T6_RevB.loadpath"),
+        studyTab(2, "SUP-4471-02_Mounting-Bracket_Al6061-T6_RevC.loadpath"),
+        studyTab(3, "SUP-4471-02_Mounting-Bracket_Al6061-T6_RevC_FINAL.loadpath"),
+      ]),
+    },
+  ),
+  tabBar(
+    { id: "unsaved", component: "StudyTabs", state: "unsaved changes in two tabs" },
+    {
+      tabs: tabsOf(1, [
+        studyTab(1, "L-bracket", { unsaved: true }),
+        studyTab(2, "Untitled study", { file: null, unsaved: true }),
+        studyTab(3, "Printed hook"),
+      ]),
+    },
+  ),
+  tabBar(
+    { id: "running", component: "StudyTabs", state: "running: a background tab solving" },
+    {
+      tabs: tabsOf(1, [
+        studyTab(1, "L-bracket"),
+        studyTab(2, "Robot arm link", { state: "running" }),
+        studyTab(3, "Printed hook", { state: "running", unsaved: true }),
+      ]),
+    },
+  ),
+  tabBar(
+    { id: "failed", component: "StudyTabs", state: "failed: a tab whose run failed" },
+    {
+      tabs: tabsOf(1, [
+        studyTab(1, "L-bracket"),
+        studyTab(2, "Robot arm link", { state: "failed" }),
+      ]),
+    },
+  ),
+  tabBar(
+    { id: "close-question", component: "StudyTabs", state: "closing a tab with unsaved changes" },
+    {
+      tabs: tabsOf(1, [studyTab(1, "L-bracket", { unsaved: true }), studyTab(2, "Printed hook")]),
+      askClose: true,
+    },
+    true,
+  ),
+
   // Command bar
   {
     id: "commandbar-at-rest",
@@ -402,6 +591,25 @@ export const entries: readonly GalleryEntry[] = [
   menu({ id: "mesh-menu-open", component: "CommandBar", state: "Mesh menu open" }, "Mesh"),
   menu({ id: "results-menu-open", component: "CommandBar", state: "Results menu open" }, "Results"),
 
+  // Keyboard shortcuts sheet (`?`)
+  sheet({ id: "all", component: "ShortcutSheet", state: "every shortcut" }, ""),
+  sheet({ id: "search", component: "ShortcutSheet", state: "searched by keys: mod z" }, "mod z"),
+  sheet({ id: "none", component: "ShortcutSheet", state: "no match" }, "zzzz"),
+
+  // Hint line at the canvas's foot
+  hint({ id: "probing", component: "HintLine", state: "probing" }, { mode: { kind: "probing" } }),
+  hint(
+    { id: "editing", component: "HintLine", state: "editing a load: click faces" },
+    { mode: { kind: "editing", editor: { kind: "load", target: { new: "force" } } } },
+  ),
+  hint(
+    { id: "scrubbing", component: "HintLine", state: "scrubbing a value" },
+    {
+      mode: { kind: "editing", editor: { kind: "load", target: { new: "force" } } },
+      gesture: "scrubbing",
+    },
+  ),
+
   // ⌘K palette
   palette({ id: "empty", component: "CommandPalette", state: "empty" }, ""),
   palette({ id: "filtered", component: "CommandPalette", state: "filtered" }, "fix"),
@@ -425,6 +633,23 @@ export const entries: readonly GalleryEntry[] = [
       working: true,
     },
   ),
+  {
+    id: "activity-working-holds-width",
+    area: "chrome",
+    component: "ActivityDock",
+    state: "agent works: a shorter sentence keeps the wider pill",
+    width: 560,
+    render: () => (
+      <Scene seed={{ agents: ["Claude Code"], latest: AGENT_SET_TARGET, working: true }}>
+        <Stage h={120}>
+          <div className="absolute top-3 right-3 bottom-3 flex w-[336px] flex-col">
+            <ActivityPill />
+          </div>
+        </Stage>
+        <ThenAgent cmd={NAME_FACES} />
+      </Scene>
+    ),
+  },
   pill(
     { id: "paused", component: "ActivityDock", state: "agents paused" },
     {
@@ -550,6 +775,64 @@ export const entries: readonly GalleryEntry[] = [
     ),
   },
 
+  // The app's own update: one line, only once it is ready
+  {
+    id: "update-ready",
+    area: "chrome",
+    component: "UpdateLine",
+    state: "ready: Restart or Later",
+    width: 400,
+    render: () => <UpdateCorner line={updateLine(READY, null)} />,
+  },
+  {
+    id: "update-asked",
+    area: "chrome",
+    component: "UpdateLine",
+    state: "asked by an agent: Restart or Not now",
+    width: 400,
+    render: () => (
+      <UpdateCorner
+        line={updateLine(
+          {
+            ...READY,
+            update: { ...READY.update, asked: { by: "Claude Code", at: ago(0) } },
+          },
+          null,
+        )}
+      />
+    ),
+  },
+  {
+    id: "update-refused",
+    area: "chrome",
+    component: "UpdateLine",
+    state: "restart refused: a run is going",
+    width: 400,
+    render: () => (
+      <UpdateCorner
+        line={updateLine(
+          READY,
+          "Bracket is running. Restart when it finishes; the update also installs when you quit.",
+        )}
+      />
+    ),
+  },
+  {
+    id: "update-restarting",
+    area: "chrome",
+    component: "UpdateLine",
+    state: "restarting",
+    width: 400,
+    render: () => (
+      <UpdateCorner
+        line={updateLine(
+          { running: "0.1.0", update: { state: "restarting", version: "0.2.0" } },
+          null,
+        )}
+      />
+    ),
+  },
+
   // Workspace
   {
     id: "workspace-at-rest",
@@ -560,6 +843,22 @@ export const entries: readonly GalleryEntry[] = [
     render: () => (
       <Scene seed={{ run: true }}>
         <div className="h-[820px] overflow-hidden rounded-lg ring-1 ring-line [&>div]:h-full">
+          <Workspace />
+        </div>
+      </Scene>
+    ),
+  },
+  {
+    // The desktop window's smallest height (apps/desktop window.ts minHeight): the tree scrolls
+    // so the legend keeps its notes and controls above the triad.
+    id: "workspace-short-window",
+    area: "chrome",
+    component: "Workspace",
+    state: "after a run, in the shortest window",
+    width: 1248,
+    render: () => (
+      <Scene seed={{ run: true }}>
+        <div className="h-[600px] overflow-hidden rounded-lg ring-1 ring-line [&>div]:h-full">
           <Workspace />
         </div>
       </Scene>

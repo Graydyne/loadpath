@@ -45,10 +45,12 @@ import { Spinner } from "@/components/ui/spinner"
 import { ViewCube } from "./ViewCube"
 import { ViewNavigation } from "./ViewNavigation"
 import { ViewToolbar } from "./ViewToolbar"
+import { HintLine } from "./HintLine"
 import { UP_TURN, upComponent, upOf } from "../../lib/up-frame"
 import { FacePicker, FaceXray, type PickerApi } from "./FacePicker"
 import { SelectionLine } from "./SelectionLine"
 import { ViewportMenus } from "./ViewportMenus"
+import { resultHidden } from "../../lib/result-shown"
 
 /**
  * The 3D view: part, edges, fixture and load glyphs, result contours, probes and the agent cursor.
@@ -118,7 +120,14 @@ export function Viewport({
     !editing &&
     proposal === null
   const showResult =
-    !!(plot && results && result && !editing && proposal === null) && !(meshReady && meshQuality)
+    !editing &&
+    result !== null &&
+    resultHidden({
+      results: results !== null,
+      plot,
+      proposal: proposal !== null,
+      meshQuality: meshReady && meshQuality,
+    }) === null
   const meshShown = meshReady && (meshQuality || (meshView && !showResult)) ? meshScene : null
   const surface: DrawnSurface | null = meshShown
     ? meshShown.surface
@@ -477,11 +486,7 @@ export function Viewport({
           {byFace ? (
             <ViewportMenus root={root} picker={picker} surface={surface} byFace={byFace} />
           ) : null}
-          {probing && showResult ? (
-            <p className="float pointer-events-none absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-md px-2 py-1 text-xs">
-              Click the part to probe. Esc to stop.
-            </p>
-          ) : null}
+          <HintLine right={right} hasResult={showResult} />
         </>
       ) : null}
     </div>

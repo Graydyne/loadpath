@@ -52,7 +52,7 @@ function solved(
   i: Partial<SummaryFixtureInput> = {},
   snap: Omit<SnapshotFixtureInput, "results" | "criteria" | "material"> = {},
 ): StudySnapshot {
-  const input = { criteria: TARGET, sf: 5.41, vonMises: 50.98, displacement: 0.0886, ...i }
+  const input = { criteria: TARGET, vonMises: 54.31, displacement: 0.0886, ...i }
   return snapshotFixture({
     ...snap,
     criteria: input.criteria,
@@ -133,8 +133,7 @@ function verdict(e: {
 
 const FAIL_SF: Partial<SummaryFixtureInput> = {
   criteria: WITH_LIMIT,
-  sf: 1.44,
-  vonMises: 191.7,
+  vonMises: 167.6,
   displacement: 0.412,
 }
 
@@ -149,22 +148,22 @@ const verdictEntries: GalleryEntry[] = [
   verdict({
     component: "VerdictCard",
     state: "fails: displacement only",
-    snap: solved({ criteria: WITH_LIMIT, displacement: 4.94, sf: 3.2, vonMises: 86.25 }),
+    snap: solved({ criteria: WITH_LIMIT, displacement: 4.94, vonMises: 75.4 }),
   }),
   verdict({
     component: "VerdictCard",
     state: "fails: both, worst first",
-    snap: solved({ criteria: WITH_LIMIT, displacement: 4.94, sf: 1.36, vonMises: 203 }),
+    snap: solved({ criteria: WITH_LIMIT, displacement: 4.94, vonMises: 177.4 }),
   }),
   verdict({
     component: "VerdictCard",
     state: "yields: safety factor below 1",
-    snap: solved({ sf: 0.8, vonMises: 345, displacement: 1.27 }),
+    snap: solved({ vonMises: 301.6, displacement: 1.27 }),
   }),
   verdict({
     component: "VerdictCard",
     state: "yields: no target set",
-    snap: solved({ criteria: criteriaOf(null), sf: 0.8, vonMises: 345, displacement: 1.27 }),
+    snap: solved({ criteria: criteriaOf(null), vonMises: 301.6, displacement: 1.27 }),
   }),
   verdict({
     component: "VerdictCard",
@@ -175,7 +174,7 @@ const verdictEntries: GalleryEntry[] = [
   verdict({
     component: "VerdictCard",
     state: "unchecked: no yield strength",
-    snap: solved({ material: NO_YIELD, sf: null }),
+    snap: solved({ material: NO_YIELD }),
   }),
   verdict({
     component: "VerdictCard",
@@ -203,8 +202,7 @@ const verdictEntries: GalleryEntry[] = [
     state: "amber: caveats, details open",
     open: true,
     snap: solved({
-      sf: 2.31,
-      vonMises: 119.4,
+      vonMises: 104.5,
       trusted: false,
       checks: checksWith(...CAVEATS),
       singularities: SPOTS.slice(0, 1),
@@ -214,7 +212,7 @@ const verdictEntries: GalleryEntry[] = [
     component: "VerdictCard",
     state: "red: not trusted, details open",
     open: true,
-    snap: solved({ sf: 3.1, vonMises: 89, checks: checksWith(EQUILIBRIUM_FAIL) }),
+    snap: solved({ vonMises: 77.8, checks: checksWith(EQUILIBRIUM_FAIL) }),
   }),
   verdict({
     component: "VerdictCard",
@@ -227,8 +225,7 @@ const verdictEntries: GalleryEntry[] = [
     state: "warn: convergence and a singular edge",
     open: true,
     snap: solved({
-      sf: 1.62,
-      vonMises: 170.4,
+      vonMises: 149,
       trusted: false,
       checks: checksWith(...CAVEATS),
       singularities: SPOTS.slice(0, 1),
@@ -245,8 +242,7 @@ const verdictEntries: GalleryEntry[] = [
     state: "fix: use a finer mesh, on the convergence check",
     open: true,
     snap: solved({
-      sf: 2.31,
-      vonMises: 119.4,
+      vonMises: 104.5,
       trusted: false,
       checks: checksWith(convergenceWarn(6.2)),
     }),
@@ -257,8 +253,7 @@ const verdictEntries: GalleryEntry[] = [
     open: true,
     spotsOpen: true,
     snap: solved({
-      sf: 2.6,
-      vonMises: 106.2,
+      vonMises: 92.8,
       checks: checksWith(singularityWarn([UNKNOWN_SPOT])),
       singularities: [UNKNOWN_SPOT],
     }),
@@ -279,7 +274,7 @@ const verdictEntries: GalleryEntry[] = [
     component: "VerdictCard",
     state: "stale-changed: fails on both",
     snap: solved(
-      { criteria: WITH_LIMIT, displacement: 4.94, sf: 1.36, vonMises: 203 },
+      { criteria: WITH_LIMIT, displacement: 4.94, vonMises: 177.4 },
       { stale: STALE_CHANGED },
     ),
   }),
@@ -288,7 +283,7 @@ const verdictEntries: GalleryEntry[] = [
     state: "stale-running: rerun going, fails on both",
     running: true,
     snap: solved(
-      { criteria: WITH_LIMIT, displacement: 4.94, sf: 1.36, vonMises: 203 },
+      { criteria: WITH_LIMIT, displacement: 4.94, vonMises: 177.4 },
       { stale: STALE_CHANGED },
     ),
   }),
@@ -319,8 +314,7 @@ const verdictEntries: GalleryEntry[] = [
       criteria: criteriaOf(2.5, "0.25 mm"),
       weakestRegion:
         "the inside fillet where the left mounting flange meets the stiffening rib behind hole_mount_rear_left_upper",
-      sf: 1.92,
-      vonMises: 143.7,
+      vonMises: 125.7,
       displacement: 0.3125,
     }),
   }),
@@ -330,7 +324,6 @@ const verdictEntries: GalleryEntry[] = [
     snap: solved({
       criteria: criteriaOf(1.5, "1500 mm"),
       material: customMaterial(ALUMINIUM, "Maraging steel", "1250 GPa"),
-      sf: 1204.4,
       vonMises: 1038.6,
       displacement: 1234.5678,
       elements: 4_812_377,
@@ -341,7 +334,6 @@ const verdictEntries: GalleryEntry[] = [
     state: "tiny numbers",
     snap: solved({
       criteria: criteriaOf(null),
-      sf: 1000,
       vonMises: 0.000_031_2,
       displacement: 0.000_000_874,
       elements: 12,

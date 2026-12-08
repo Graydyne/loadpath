@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react"
+import { Button } from "@/components/ui/button"
 import type { RuleId } from "../design-rules"
 import type { GalleryEntry } from "../types"
 
@@ -80,6 +81,9 @@ const PLANTED: Record<Exclude<RuleId, "planted-missed">, () => ReactNode> = {
       Singularities
     </span>
   ),
+  "names-cut-in-the-middle": () => (
+    <span className="block w-32 truncate">SUP-4471-02_Mounting-Bracket_revC.step</span>
+  ),
   "no-command-ids": () => <p>Claude ran support.add</p>,
   "page-scrolls": () => <LockedPage />,
   "tree-row-one-line": () => (
@@ -108,6 +112,16 @@ const PLANTED: Record<Exclude<RuleId, "planted-missed">, () => ReactNode> = {
       <div className="float absolute top-4 left-12 size-20 rounded-xl" />
     </div>
   ),
+  "panels-fit": () => (
+    <div className="float h-12 w-48 rounded-xl">
+      <div className="h-20" />
+    </div>
+  ),
+  "text-in-its-box": () => (
+    <div className="flex w-32 rounded-lg border border-input px-1 py-1">
+      <span className="text-xs whitespace-nowrap">holes.mount.base_flange.counterbored</span>
+    </div>
+  ),
   "no-edge-accent": () => (
     <div data-gallery-card className="h-12 w-48 rounded-xl border-l-4 border-l-warn bg-panel" />
   ),
@@ -123,6 +137,7 @@ const PLANTED: Record<Exclude<RuleId, "planted-missed">, () => ReactNode> = {
       ))}
     </>
   ),
+  "one-filled-run": () => <Button size="sm">Run again</Button>,
 }
 
 export const entries: GalleryEntry[] = Object.entries(PLANTED).map(([rule, render]) => ({

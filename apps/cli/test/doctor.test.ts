@@ -62,7 +62,7 @@ const healthy = (overrides: Partial<DoctorEnv> = {}): DoctorEnv => {
         ? { ran: true, exitCode: 0, stdout: " Job finished\n", stderr: "" }
         : { ran: true, exitCode: 0, stdout: "4.15.0\n", stderr: "" },
     isAlive: (pid) => pid === process.pid,
-    reachable: async () => true,
+    health: async () => ({ update: null }),
     agentPort: 7878,
     lookUpToken: async () =>
       Result.succeed({ token: "t", from: join(tokenDir, "agent-token-7878"), via: "file" }),
@@ -243,8 +243,33 @@ describe("loadpath doctor", () => {
       status: "warn",
       fix: expect.stringContaining("loadpath serve"),
     })
-    const deaf = await runDoctor({ ...env, reachable: async () => false })
+    const deaf = await runDoctor({ ...env, health: async () => null })
     expect(byId(deaf, "server")).toMatchObject({ status: "fail" })
+  })
+
+  it("says when the desktop app has an update ready, so an agent can tell the user", async () => {
+    const ready = await runDoctor(
+      healthy({
+        health: async () => ({
+          update: {
+            running: "0.1.0",
+            update: { state: "ready", version: "0.2.0", asked: null },
+          },
+        }),
+      }),
+    )
+    expect(byId(ready, "server")).toMatchObject({ status: "pass" })
+    expect(byId(ready, "server").message).toContain(
+      "Update ready: Loadpath 0.2.0 (running 0.1.0). It installs when the user restarts or quits Loadpath",
+    )
+    const current = await runDoctor(
+      healthy({
+        health: async () => ({
+          update: { running: "0.1.0", update: { state: "idle", checkedAt: null } },
+        }),
+      }),
+    )
+    expect(byId(current, "server").message).not.toContain("Update")
   })
 
   it("fails an agent port where a Loadpath listens without a token, with the fix", async () => {

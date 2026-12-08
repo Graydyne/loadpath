@@ -1,12 +1,20 @@
 import { homedir } from "node:os"
 import { resolve } from "node:path"
+import { UpdateViewSchema } from "@loadpath/contracts"
 import { AGENT_PORT } from "@loadpath/contracts/desktop"
 import { cliTokenDir, desktopTokenDir } from "@loadpath/server"
 import { ProcessLayer, currentOs, resolveTools, runProcess } from "@loadpath/tools"
-import { Effect, Result } from "effect"
+import { Effect, Option, Result, Schema } from "effect"
 import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
 import { EXIT, positiveInt, report, start } from "../cli.ts"
-import { type Check, type DoctorEnv, type Probe, doctorExit, runDoctor } from "../doctor-checks.ts"
+import {
+  type Check,
+  type DoctorEnv,
+  type Health,
+  type Probe,
+  doctorExit,
+  runDoctor,
+} from "../doctor-checks.ts"
 
 export const DOCTOR_HELP = `Usage: loadpath doctor [--workdir .] [--port ${AGENT_PORT}] [--json | --human]
 
@@ -46,15 +54,20 @@ const isAlive = (pid: number): boolean => {
   }
 }
 
-const reachable = async (port: number, token: string): Promise<boolean> => {
+const HealthSchema = Schema.Struct({ update: Schema.optional(UpdateViewSchema) })
+
+const health = async (port: number, token: string): Promise<Health | null> => {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/health`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(5000),
     })
-    return response.ok
+    if (!response.ok) return null
+    // An answer this version cannot read still answers: it just says nothing of an update.
+    const body = Option.getOrNull(Schema.decodeUnknownOption(HealthSchema)(await response.json()))
+    return { update: body?.update ?? null }
   } catch {
-    return false
+    return null
   }
 }
 
@@ -84,7 +97,7 @@ export const doctor = async (argv: readonly string[]): Promise<number> => {
     tokenDirs,
     run: probe,
     isAlive,
-    reachable,
+    health,
     agentPort: port.success,
     lookUpToken: (p) => lookUpToken(p, realAgentPortEnv(tokenDirs)),
   }

@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Type-aware rules for the packages that build words people and agents read: an object or
+  // undefined spelt into a name reads "[object Object]" (pnpm lint:types).
+  "plugins": ["typescript"],
+  "categories": {},
+  "options": { "typeAware": true },
+  "rules": {
+    "typescript/restrict-template-expressions": [
+      "error",
+      { "allowNumber": true, "allowBoolean": false, "allowNullish": false, "allowAny": false }
+    ],
+    "typescript/no-base-to-string": "error"
+  }
+}

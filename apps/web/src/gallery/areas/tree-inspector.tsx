@@ -235,6 +235,13 @@ function guide({ id, component, state }: Meta, seed: () => Promise<unknown>): Ga
 
 const SETUP = [IMPORT, MATERIAL, FIXED, FORCE, TARGETS]
 
+/** Two more forces after SETUP's (load-2 on hole1 at 2 kN, load-3 on hole3 at 500 N). */
+const SEVERAL: readonly CommandJson[] = [
+  { ...FORCE, target: "hole1", value: "2 kN" } as CommandJson,
+  FORCE,
+  { cmd: "support.add", kind: "sliding", target: "face.-X" },
+]
+
 /** Everything the tree can show: mixed authors, a suppressed item, named sets, a mesh control. */
 const FULL_BY: readonly (readonly [Author, CommandJson])[] = [
   [CLAUDE, MATERIAL],
@@ -324,6 +331,29 @@ const withProblem =
 // Entries
 
 const treeEntries: GalleryEntry[] = [
+  // Suppress is a row toggle that stays while on; the rename field selects the whole name.
+  tree(
+    {
+      id: "suppressed",
+      component: "TreeRow",
+      state: "suppressed: toggle stays visible and pressed",
+    },
+    async () => {
+      const client = await study({ commands: [...SETUP, ...SEVERAL] })
+      const load = snap().items.find((i) => i.kind === "load")
+      if (load) await client.execute({ cmd: "item.suppress", id: load.id, suppressed: true }, YOU)
+      await refresh()
+    },
+  ),
+  tree(
+    { id: "renaming", component: "TreeRow", state: "renaming: the whole name selected" },
+    () => study({ commands: [...SETUP, ...SEVERAL] }),
+    () => {
+      const row = treeItem("Force-1")
+      row.focus()
+      key(row, "F2")
+    },
+  ),
   tree({ id: "empty", component: "StudyTree", state: "empty study: a part and nothing else" }, () =>
     study({}),
   ),
@@ -468,6 +498,43 @@ const treeEntries: GalleryEntry[] = [
       )
     },
   ),
+  tree(
+    {
+      id: "multi-select",
+      component: "StudyTree",
+      state: "several rows selected: two loads picked with ⌘-click, a range with Shift",
+    },
+    async () => {
+      await study({ commands: [...SETUP, ...SEVERAL] })
+      useUi.getState().selectRows({ ids: new Set(["load-1", "load-3"]), anchor: "load-1" })
+    },
+  ),
+  tree(
+    {
+      id: "multi-menu",
+      component: "StudyTree",
+      state: "menu of a selection of several: edit together, suppress and delete all as one change",
+    },
+    async () => {
+      await study({ commands: [...SETUP, ...SEVERAL] })
+      useUi
+        .getState()
+        .selectRows({ ids: new Set(["load-1", "load-2", "load-3"]), anchor: "load-1" })
+    },
+    () => {
+      const row = treeItem("Force-2")
+      const r = row.getBoundingClientRect()
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: r.left + 60,
+          clientY: r.top + r.height / 2,
+          button: 2,
+        }),
+      )
+    },
+  ),
 ]
 
 const setup = () => study({ commands: SETUP })
@@ -541,6 +608,37 @@ function FooterStages() {
 }
 
 const pmEntries: GalleryEntry[] = [
+  pm(
+    {
+      id: "items-mixed",
+      component: "ItemsPanel",
+      state: "three forces: magnitude Mixed, faces differ, one suppressed (a dash)",
+    },
+    async () => {
+      const client = await study({ commands: [...SETUP, ...SEVERAL] })
+      await client.execute({ cmd: "item.suppress", id: "load-2", suppressed: true }, YOU)
+      await refresh()
+    },
+    { kind: "items", ids: ["load-1", "load-2", "load-3"] },
+  ),
+  pm(
+    {
+      id: "items-same",
+      component: "ItemsPanel",
+      state: "two forces on the same faces at the same magnitude: values shown, faces named",
+    },
+    () => study({ commands: [...SETUP, ...SEVERAL] }),
+    { kind: "items", ids: ["load-1", "load-3"] },
+  ),
+  pm(
+    {
+      id: "items-fixtures",
+      component: "ItemsPanel",
+      state: "two fixtures of different types: no type chosen until one is picked",
+    },
+    () => study({ commands: [...SETUP, ...SEVERAL] }),
+    { kind: "items", ids: ["support-1", "support-2"] },
+  ),
   {
     id: "pm-footer-every-panel",
     area: "tree-inspector",

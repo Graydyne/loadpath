@@ -3,15 +3,13 @@ import { useEffect, useMemo, useRef, useState, type Ref } from "react"
 import { Vector3 } from "three"
 import type { Vec3 } from "@loadpath/viewport/three"
 import type { AgentFocus } from "../../state/session-store"
-
-const GLIDE_S = 0.45
-const smoothstep = (t: number) => t * t * (3 - 2 * t)
+import { glideAt } from "./frame"
 
 /** Where the agent's pointer is this frame (model space), and whether its glide is still going. */
 export type AgentGlide = (seconds: number) => { readonly at: Vector3; readonly moving: boolean }
 
 /**
- * The agent's pointer gliding to `at` (a 0.45 s smoothstep from wherever it was) each time the
+ * The agent's pointer gliding to `at` (`glideAt`: 0.45 s smoothstep from wherever it was, at once under reduced motion) each time the
  * focus changes. Inside the Canvas; {@link CalloutProjector} advances it in the same frame as the
  * callouts, so the agent's words and the callouts are laid out together and never overlap.
  */
@@ -44,8 +42,8 @@ export function useAgentGlide(focus: AgentFocus | null, at: Vec3 | null): AgentG
         ? null
         : (seconds: number) => {
             const g = glide.current
-            const t = g ? Math.min(1, (seconds - g.start) / GLIDE_S) : 1
-            current.lerpVectors(origin, target, smoothstep(t))
+            const t = g ? glideAt(seconds - g.start) : 1
+            current.lerpVectors(origin, target, t)
             return { at: current, moving: t < 1 }
           },
     [seq, at, origin, current, target],

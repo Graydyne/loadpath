@@ -9,6 +9,7 @@ import { exec } from "../../state/session-store"
 import type { Target } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
 import { useDraft } from "../../state/use-draft"
+import { changedOnly } from "../../lib/edit-command"
 import { SelectionBox } from "@/components/common/SelectionBox"
 import { PatchFields, usePanelTarget } from "./PatchFields"
 import { KindList, PropertiesPanel, TextField } from "./PropertiesPanel"
@@ -51,12 +52,23 @@ export function FixturePanel({
       ? {
           cmd: "item.update",
           id: item.id,
-          patch: { kind, target, ...(name && name !== item.name ? { name } : {}) },
+          patch: { kind, target, ...(name ? { name } : {}) },
         }
       : { cmd: "support.add", kind, target, ...(name ? { name } : {}) }
   useDraft(command, tokenFaces(pick))
 
-  const ok = async () => (command ? exec(command, { quiet: true }) : null)
+  // The command as the editor opened; OK sends only what differs from it (changedOnly).
+  const sentAtOpen = useState(command)[0]
+  const ok = async () => {
+    if (command === null) return null
+    const send = changedOnly(command, sentAtOpen)
+    // Nothing changed here: close without a history entry (the session refuses an empty patch).
+    if (send === null) {
+      close()
+      return null
+    }
+    return exec(send, { quiet: true })
+  }
 
   return (
     <PropertiesPanel

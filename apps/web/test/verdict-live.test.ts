@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import type { Author } from "@loadpath/contracts"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { MockSessionClient } from "../src/client/mock/mock-session"
+import { commandById } from "../src/lib/commands"
 import { VerdictCard } from "../src/components/verdict/VerdictCard"
 import { attachClient, exec, refresh, useSession } from "../src/state/session-store"
 import { useUi } from "../src/state/ui-store"
@@ -57,6 +58,30 @@ describe("the verdict card during a rerun", () => {
     expect(html).not.toContain("Run again")
     expect(html).toContain("Running the changed study")
     await rerun
+    c.close()
+  })
+})
+
+describe("the verdict card's report action", () => {
+  // DESIGN.md Copy: every action names a verb and its object. The card shows the command's label.
+  it("reads Open report, the same words as the command", async () => {
+    const c = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+    attachClient(c)
+    await refresh()
+    for (const cmd of [
+      { cmd: "geometry.import", path: "l-bracket.step" },
+      { cmd: "material.assign", material: "al-6061-t6" },
+      { cmd: "support.add", kind: "fixed", target: "hole1" },
+      { cmd: "load.add", kind: "force", target: "hole3", value: "500 N", direction: "-Z" },
+      { cmd: "study.run" },
+    ] as const)
+      expect((await exec(cmd)).ok).toBe(true)
+    for (let i = 0; i < 40 && !useSession.getState().snapshot?.results; i++) {
+      await settle()
+      await refresh()
+    }
+    expect(commandById("report.open").label).toBe("Open report")
+    expect(card()).toMatch(/<button[^>]*>Open report<\/button>/)
     c.close()
   })
 })

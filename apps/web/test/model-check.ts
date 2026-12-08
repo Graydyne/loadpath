@@ -116,6 +116,7 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
   let offEvents = server.client.subscribe((e) => listeners.forEach((l) => l(e)))
   const client: SessionClient = {
     capabilities: server.client.capabilities,
+    tabs: null,
     recovery: server.client.recovery,
     execute: (cmd, author) => server.client.execute(cmd, author),
     snapshot: () => server.client.snapshot(),

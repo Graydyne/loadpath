@@ -189,7 +189,7 @@ describe("renderPng", () => {
     expect(sha(renderPng({ ...results, view: "+X" }))).not.toBe(a)
   })
 
-  it("renders 200k triangles at 1200×800 in under a second", () => {
+  it("renders 200k triangles at 1200×800 in under a second of CPU time", () => {
     const big = bracket(0.38)
     expect(big.surface.indices.length / 3).toBeGreaterThan(200_000)
     const bigTrusted = new Uint8Array(big.vonMises.length).fill(1)
@@ -212,10 +212,12 @@ describe("renderPng", () => {
       width: 320,
       height: 200,
     }) // warm up
-    // Best of three, so a busy CI machine running other suites does not make this flaky.
+    // CPU time on this thread, best of three: what the renderer costs, not how long the OS left it
+    // waiting. Wall-clock time read 3 to 4.6 s with many suites running at once, while the render
+    // itself costs about 0.35 s.
     let best = Infinity
     for (let i = 0; i < 3; i++) {
-      const t0 = performance.now()
+      const t0 = process.threadCpuUsage()
       renderPng({
         ...results,
         surface: big.surface,
@@ -224,7 +226,8 @@ describe("renderPng", () => {
         width: 1200,
         height: 800,
       })
-      best = Math.min(best, performance.now() - t0)
+      const used = process.threadCpuUsage(t0)
+      best = Math.min(best, (used.user + used.system) / 1000)
     }
     expect(best).toBeLessThan(1000)
   })

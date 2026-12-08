@@ -18,6 +18,8 @@ export type Editor =
   | { readonly kind: "mesh" }
   | { readonly kind: "refine"; readonly target: Target<"refine"> }
   | { readonly kind: "study" }
+  /** Several items edited together (lib/shared-fields): at least two, of one kind. */
+  | { readonly kind: "items"; readonly ids: readonly [string, string, ...string[]] }
 
 /** What the pointer does on the part: preselect faces, fill the open editor, or probe results. */
 export type Mode =

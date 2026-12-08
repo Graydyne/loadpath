@@ -54,7 +54,7 @@ export const authorText = (a: Author): string => `${a.name} (${a.kind})`
 const MAX_MATCHES = 30
 
 const matchLine = (m: GeometryMatch, nameWidth: number): string => {
-  const parts: string[] = []
+  const parts: string[] = m.words === undefined ? [] : [m.words]
   if (m.diameter !== undefined) parts.push(`diameter ${formatNumber(m.diameter)} mm`)
   if (m.axis !== undefined)
     parts.push(`axis ${axisName(m.axis.direction)} through ${formatVector(m.axis.origin)}`)

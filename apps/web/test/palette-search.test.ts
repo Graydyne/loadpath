@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { COMMAND_SPECS } from "../src/lib/commands"
-import { paletteScore, rankPalette } from "../src/lib/palette-search"
+import { paletteScore, RECENT_GROUP, rankPalette, rememberRecent } from "../src/lib/palette-search"
 
 // Audit #23: "res" ranked Material, Targets and Open STEP above anything about results, and
 // "setting" returned Targets, Roller/Slider, Mesh and Turbo: cmdk's fuzzy subsequence match over
@@ -37,5 +37,41 @@ describe("palette search", () => {
 
   it("keeps every command when nothing is typed", () => {
     expect(ranked("")).toHaveLength(COMMAND_SPECS.length)
+  })
+})
+
+// Excalidraw remembers the last commands and lists those that can run now above the rest, so the
+// verb you used a minute ago (add force, rerun, show stress) is a keypress away.
+describe("recent commands", () => {
+  const recent = ["study.run", "load.force", "plot.stress", "view.fit", "edit.undo"]
+
+  it("lead an empty query with up to three that can run now, newest first", () => {
+    const groups = rankPalette("", COMMAND_SPECS, { recent, canRun: () => true })
+    expect(groups[0]?.group).toBe(RECENT_GROUP)
+    expect(groups[0]?.commands.map((c) => c.id)).toEqual(["study.run", "load.force", "plot.stress"])
+  })
+
+  it("drop the ones that cannot run now, or are not offered", () => {
+    const offered = COMMAND_SPECS.filter((c) => c.id !== "load.force")
+    const groups = rankPalette("", offered, {
+      recent,
+      canRun: (c) => c.id !== "plot.stress",
+    })
+    expect(groups[0]?.commands.map((c) => c.id)).toEqual(["study.run", "view.fit", "edit.undo"])
+  })
+
+  it("are left out of a typed query, and absent when there are none", () => {
+    expect(rankPalette("run", COMMAND_SPECS, { recent, canRun: () => true })[0]?.group).not.toBe(
+      RECENT_GROUP,
+    )
+    expect(rankPalette("", COMMAND_SPECS, { recent: [], canRun: () => true })[0]?.group).not.toBe(
+      RECENT_GROUP,
+    )
+  })
+
+  it("remember five, newest first, each once", () => {
+    let r: readonly string[] = []
+    for (const id of ["a", "b", "c", "d", "e", "f", "b"]) r = rememberRecent(r, id)
+    expect(r).toEqual(["b", "f", "e", "d", "c"])
   })
 })

@@ -1,7 +1,7 @@
 import { useFrame, useThree } from "@react-three/fiber"
 import { useEffect, useRef } from "react"
 import { spotFrame, type Triangles } from "@loadpath/viewport"
-import { FOCUS_MS, focusOrbit, orbitAt, type Orbit } from "../../lib/camera-focus"
+import { focusOrbit, poseAt, startMove, type Move, type Orbit } from "../../lib/camera-focus"
 import { Vector3, type OrthographicCamera } from "three"
 import type { Vec3 } from "@loadpath/viewport/three"
 
@@ -11,6 +11,7 @@ import type { UpAxis } from "@loadpath/contracts"
 import { nearestStandardDir, normalToDir } from "../../lib/normal-to"
 import { useViewHistory } from "../../lib/view-history"
 import { modelToWorldUp, worldToModelUp } from "../../lib/up-frame"
+import { reducedMotion } from "./frame"
 
 /** The fit view shows the part's bounding sphere at 1 / FIT_MARGIN of the screen's half. */
 const FIT_MARGIN = 1.18
@@ -34,6 +35,29 @@ const VIEW_DIR: Record<StandardView, Vec3> = {
   iso: [1, 0.8, 1],
 }
 
+/** The view a part opens in: SolidWorks' and the headless renders' isometric. */
+export const OPENING_VIEW: StandardView = "iso"
+
+/** Where the camera is and what it looks at, once the rig has placed it. */
+export interface HeldPose {
+  readonly position: Vector3
+  readonly target: Vector3
+}
+
+/**
+ * The direction (target to camera, world axes, unit length) a view request places the camera
+ * along. Fit keeps the direction the camera holds; before the rig has placed it for this part it
+ * holds none worth keeping (the canvas's starting camera looks at the origin, not at the part), so
+ * the part opens in OPENING_VIEW.
+ */
+export function placementDir(view: StandardView | "fit", held: HeldPose | null): Vector3 {
+  if (view !== "fit") return new Vector3(...VIEW_DIR[view]).normalize()
+  const dir = held === null ? null : held.position.clone().sub(held.target)
+  return dir === null || dir.lengthSq() === 0
+    ? new Vector3(...VIEW_DIR[OPENING_VIEW]).normalize()
+    : dir.normalize()
+}
+
 /**
  * The camera's up vector for a view direction of any length: world Y, except straight down or up
  * (top and bottom views), where it is the model's Y so the part does not spin about the axis.
@@ -42,9 +66,6 @@ export function viewUp(dir: Vector3): Vector3 {
   const y = dir.clone().normalize().y
   return Math.abs(y) > 0.99 ? new Vector3(0, 0, y > 0 ? -1 : 1) : new Vector3(0, 1, 0)
 }
-
-const reducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /** World (three.js, Y up) to the model's own axes, with the part's up axis (`up-frame.ts`). */
 const toModelUp = (up: UpAxis, w: Vector3): ModelV3 => worldToModelUp(up, [w.x, w.y, w.z])
@@ -87,7 +108,8 @@ function setOrbit(
 /**
  * Standard views, fit (F) and "show me this spot" requests from the UI store ("Show weakest
  * spot", an agent's view.focus). A spot is shown from a direction that sees it (`focusOrbit`),
- * easing there over FOCUS_MS, or cutting under reduced motion. Any camera gesture stops the move
+ * easing there (`startMove`: gently from rest, at speed when it replaces a move under way), or
+ * cutting under reduced motion. Any camera gesture stops the move
  * and is reported (`touchCamera`), so agents leave the camera to the user for a while.
  */
 export function CameraRig({
@@ -107,7 +129,9 @@ export function CameraRig({
   const controls = useThree((s) => s.controls) as unknown as Controls | null
   const get = useThree((s) => s.get)
   const invalidate = useThree((s) => s.invalidate)
-  const move = useRef<{ from: Orbit; to: Orbit; start: number } | null>(null)
+  const move = useRef<Move | null>(null)
+  /** False until the rig has placed the camera: the canvas's own pose is no view to keep. */
+  const placed = useRef(false)
   const partRef = useRef(part)
   useEffect(() => {
     partRef.current = part
@@ -116,14 +140,9 @@ export function CameraRig({
   useFrame((state) => {
     const m = move.current
     if (m === null) return
-    const t = (performance.now() - m.start) / FOCUS_MS
-    setOrbit(
-      { camera: state.camera as OrthographicCamera, controls },
-      radius * 6,
-      orbitAt(m.from, m.to, t),
-      up,
-    )
-    if (t >= 1) move.current = null
+    const { pose, done } = poseAt(m, performance.now())
+    setOrbit({ camera: state.camera as OrthographicCamera, controls }, radius * 6, pose, up)
+    if (done) move.current = null
     // Rendering is on demand: keep asking for frames until the camera lands.
     state.invalidate()
   })
@@ -142,6 +161,9 @@ export function CameraRig({
   }, [controls, camera, up])
 
   useEffect(() => {
+    // OrbitControls registers itself after the first render. Place the camera once it has, so the
+    // target the camera turns about is the part's centre, never the origin it starts with.
+    if (controls === null) return
     const c = new Vector3(...modelToWorldUp(up, center))
     const toModel = (w: Vector3) => toModelUp(up, w)
     const fitZoom = () => {
@@ -161,7 +183,7 @@ export function CameraRig({
       if (remember) useViewHistory.getState().push(from)
       if (reducedMotion()) cut(to)
       else {
-        move.current = { from, to, start: performance.now() }
+        move.current = startMove(from, to, performance.now(), move.current)
         invalidate()
       }
     }
@@ -169,14 +191,10 @@ export function CameraRig({
     // views" option, on here because a study shows one part, which should never be left off screen.
     // Standard views and fit animate (SolidWorks' "View transition"); a new part cuts.
     let placeBy = cut
-    const place = (dir: Vector3, target: Vector3) =>
-      placeBy({ target: toModel(target), dir: toModel(dir.normalize()), zoom: fitZoom() })
     const apply = (view: StandardView | "fit") => {
-      if (view === "fit") {
-        const target = controls?.target ?? c
-        const dir = camera.position.clone().sub(target)
-        place(dir.lengthSq() > 0 ? dir : new Vector3(...VIEW_DIR.iso), c)
-      } else place(new Vector3(...VIEW_DIR[view]), c)
+      const held = placed.current ? { position: camera.position, target: controls.target } : null
+      placeBy({ target: toModel(c), dir: toModel(placementDir(view, held)), zoom: fitZoom() })
+      placed.current = true
     }
     const ask = (a: ViewAsk) => {
       if (a.kind === "previous") {
@@ -205,7 +223,7 @@ export function CameraRig({
       })
     }
     const focus = (at: Vec3) => {
-      const target = controls?.target ?? c
+      const target = controls.target
       const from: Orbit = {
         target: toModel(target),
         dir: toModel(camera.position.clone().sub(target).normalize()),
@@ -220,7 +238,7 @@ export function CameraRig({
           : focusOrbit(shown, at, { ...from, zoom: fitZoom() }, whole)
       glide(to)
     }
-    apply(useUi.getState().viewRequest.view === "fit" ? "fit" : useUi.getState().viewRequest.view)
+    apply(useUi.getState().viewRequest.view)
     // Views taken on another part, or the other way up, do not lead back anywhere.
     useViewHistory.getState().clear()
     placeBy = (o) => glide(o)

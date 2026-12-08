@@ -8,6 +8,7 @@ import { markupTools } from "./tools/markups.ts"
 import { referenceTools, SKILL_NAME, SKILL_URI, skillText } from "./tools/reference.ts"
 import { resultTools } from "./tools/results.ts"
 import { setupTools } from "./tools/setup.ts"
+import { tabTools } from "./tools/tabs.ts"
 import { viewTools } from "./tools/view.ts"
 import { handleNamer } from "./handles.ts"
 import { withSelection } from "./selection.ts"
@@ -19,15 +20,19 @@ export const TOOLS: readonly ToolDef[] = [
   ...resultTools,
   ...viewTools,
   ...markupTools,
+  ...tabTools,
   ...referenceTools,
 ]
 
+/** Tools that act on the app: its view, and its study tabs. */
+const APP_TOOLS: readonly ToolDef[] = [...viewTools, ...tabTools]
+
 /**
- * The tools a session lists. The view tools act only on the user's screen: headless, no app
- * shows the session, so they would change nothing and only crowd the agent's list.
+ * The tools a session lists. The view and tab tools act only on the app: headless, no app shows
+ * the session and it has one study, so they would change nothing and only crowd the agent's list.
  */
 export const toolsFor = (mode: Backend["mode"]): readonly ToolDef[] =>
-  mode === "bridged" ? TOOLS : TOOLS.filter((t) => !viewTools.includes(t))
+  mode === "bridged" ? TOOLS : TOOLS.filter((t) => !APP_TOOLS.includes(t))
 
 export interface McpServerOptions {
   readonly backend: Backend

@@ -1,0 +1,57 @@
+import { type TabView, type TabsView, tabsInOrder } from "@loadpath/contracts"
+import type { ExecError } from "../protocol/rpc"
+
+/*
+ * The study tabs as the title bar shows them (components/shell/StudyTabs.tsx). Opening, showing
+ * and closing are the tab.* commands, as an agent sends them; this only words and orders them.
+ * The model follows VS Code's editor tabs (docs/exemplars/vscode-tabs.md).
+ */
+
+/** The tab `step` places from the shown one, wrapping at the ends; null with one tab. */
+export const tabBeside = (view: TabsView, step: 1 | -1): TabView | null => {
+  const all = tabsInOrder(view)
+  if (all.length < 2) return null
+  return all[(view.before.length + step + all.length) % all.length] ?? null
+}
+
+/** What a tab says beside its name: a run going or failed, never an idle tab. */
+export const tabNote = (tab: TabView): string | null =>
+  tab.state === "running" ? "Running" : tab.state === "failed" ? "Run failed" : null
+
+/** The hover text: where the study is saved, then anything else worth knowing. */
+export const tabHover = (tab: TabView): string => {
+  const where =
+    tab.file === null
+      ? "Not saved yet"
+      : `Saved in ${tab.file}${tab.unsaved ? ", with unsaved changes" : ""}`
+  const note = tabNote(tab)
+  return note === null ? where : `${where}. ${note}`
+}
+
+export interface CloseQuestion {
+  /** Unsaved: Save, Don't save or Cancel. Running: Stop and close or Cancel. */
+  readonly kind: "unsaved" | "running"
+  readonly title: string
+  readonly detail: string
+}
+
+/** What to ask when tab.close is refused, or null for a refusal no answer changes. */
+export const closeQuestion = (code: ExecError["code"], tab: TabView): CloseQuestion | null => {
+  switch (code) {
+    case "TabUnsaved":
+      return {
+        kind: "unsaved",
+        title: `Save changes to ${tab.title} before closing it?`,
+        detail:
+          "If you don't save, Reopen closed tab brings the changes back until Loadpath quits.",
+      }
+    case "Busy":
+      return {
+        kind: "running",
+        title: `Stop the run in ${tab.title} and close it?`,
+        detail: "The run is cancelled before the tab closes.",
+      }
+    default:
+      return null
+  }
+}

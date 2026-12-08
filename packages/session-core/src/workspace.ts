@@ -1,0 +1,509 @@
+import {
+  type Author,
+  AuthorSchema,
+  type CommandResult,
+  type LoadpathError,
+  type StudySnapshot,
+  type TabCommand,
+  type TabId,
+  type TabView,
+  type TabsView,
+  type UpdateView,
+  type UserSelection,
+  type ViewerReport,
+  commandText,
+  decodeCommand,
+  decodeOrError,
+  errorFromReply,
+  errorReply,
+  hasUnsavedChanges,
+  isRecord,
+  loadpathError,
+} from "@loadpath/contracts"
+import { Result } from "effect"
+import { agentsPaused } from "./agents.ts"
+import { type AppHost, noUpdates } from "./app-host.ts"
+import type { Blob } from "./blobs.ts"
+import type { Parked } from "./park.ts"
+import type { Listener, Session, SessionClient } from "./session.ts"
+import * as Tabs from "./tab-list.ts"
+
+/*
+ * Study tabs: a workspace holds one session per tab and answers the tab.* commands. Every other
+ * command goes to a connection's tab: an app's connection (one that reported a viewport) follows
+ * the shown tab; any other connection follows it too until it opens or switches tabs itself, and
+ * then stays on that tab, so a person clicking another tab never redirects an agent mid-task.
+ * Tabs share the machine because their sessions run in one process: one solver core pool and one
+ * mesh memory pool (packages/solver-calculix cores.ts, packages/mesher-gmsh memory.ts).
+ */
+
+export interface WorkspaceOptions {
+  /** The first tab's session. */
+  readonly first: Session
+  /**
+   * How new tabs are made, and where a closed tab keeps its study until it is reopened. Null for
+   * a host that serves one study: the tab commands then fail with NoTabs.
+   */
+  readonly tabs: { readonly open: () => Session; readonly closedDir: string } | null
+  /** The desktop app, which answers app.update; absent for every other host. */
+  readonly app?: AppHost
+}
+
+/** One live connection (a WebSocket): its commands go to its tab. */
+export interface WorkspaceClient extends SessionClient {
+  /** The session of the tab this connection's commands go to now. */
+  readonly session: () => Session
+  /** Events of this connection's tab, following it from tab to tab. */
+  readonly subscribe: (listener: Listener) => () => void
+}
+
+export interface Workspace {
+  readonly tabs: () => TabsView
+  /** The shown tab's session. */
+  readonly shown: () => Session
+  /** Every tab's session, left to right. */
+  readonly sessions: () => readonly Session[]
+  /**
+   * One command from outside any connection (the desktop's menus): tab commands here,
+   * agents.pause on every tab, the rest on the shown tab.
+   */
+  readonly execute: (command: unknown, author: unknown) => Promise<CommandResult>
+  /** Events of every tab. */
+  readonly subscribe: (listener: Listener) => () => void
+  /** Called with the tabs whenever they change. */
+  readonly onTabs: (listener: (tabs: TabsView) => void) => () => void
+  /** A blob of any tab (blob ids are unique across sessions). */
+  readonly blob: (id: string) => Blob | undefined
+  readonly connect: () => WorkspaceClient
+  /** The app's update, when an app holds this workspace (GET /health reports it). */
+  readonly update: () => UpdateView | null
+}
+
+interface Tab {
+  readonly id: TabId
+  readonly session: Session
+  /** Its last run or sweep failed, and nothing has happened since. */
+  failed: boolean
+  readonly stop: () => void
+}
+
+interface ClosedTab {
+  readonly index: number
+  readonly parked: Parked
+}
+
+/** What one connection is attached to. */
+interface Attachment {
+  /** It reported a viewport: it always follows the shown tab. */
+  viewer: ViewerReport | null
+  /** The tab it opened or switched to last; null to follow the shown tab. */
+  pinned: TabId | null
+  /** Its connection to the session of its tab now. */
+  current: { readonly tab: TabId; readonly client: SessionClient }
+  readonly listeners: Set<Listener>
+  /** Re-attach when its tab is no longer the one it should be on. */
+  readonly sync: () => void
+}
+
+const refused = (error: LoadpathError): CommandResult => ({ ok: false, error: errorReply(error) })
+
+const baseName = (path: string): string => path.split(/[\\/]/).at(-1) ?? path
+
+/** "bracket.loadpath.json" → "bracket", else the study's name, else the part's file name. */
+export const tabTitle = (snapshot: StudySnapshot): string => {
+  if (snapshot.file !== null) return baseName(snapshot.file).replace(/\.loadpath\.json$/i, "")
+  if (snapshot.name !== null) return snapshot.name
+  if (snapshot.geometry.status !== "none") return baseName(snapshot.geometry.path)
+  return "Untitled study"
+}
+
+const notOpen = (id: TabId, open: readonly TabId[]): LoadpathError =>
+  loadpathError(
+    "TabNotFound",
+    `There is no open tab ${id}. Open tabs: ${open.join(", ")}.`,
+    `Use one of those, or list them with ${commandText({ cmd: "tab.list" })}.`,
+  )
+
+const unsavedTab = (tab: TabView): LoadpathError =>
+  loadpathError(
+    "TabUnsaved",
+    `${tab.title} (${tab.id}) has unsaved changes.`,
+    `Ask the user. To keep them, show the tab and save it with ${commandText({ cmd: "study.save", path: `${tab.title}.loadpath.json` })}; to drop them, send ${commandText({ cmd: "tab.close", tab: tab.id, discard: true })}.`,
+  )
+
+const runningTab = (tab: TabView): LoadpathError =>
+  loadpathError(
+    "Busy",
+    `${tab.title} (${tab.id}) is running.`,
+    `Wait for it to finish (the job.ended event), or ask the user, then send ${commandText({ cmd: "tab.close", tab: tab.id, discard: true })} to cancel the run and close it.`,
+  )
+
+const nothingToReopen = (): LoadpathError =>
+  loadpathError(
+    "NothingToReopen",
+    "No tab has been closed, so there is none to reopen.",
+    `Open one with ${commandText({ cmd: "tab.open" })}.`,
+  )
+
+const STEP = /\.(step|stp)$/i
+
+/** A command already known to be a tab.* one, decoded with its own field errors. */
+const decodeTab = (input: unknown): Result.Result<TabCommand, LoadpathError> =>
+  Result.map(decodeCommand(input), (c) => c as TabCommand)
+
+export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
+  const nextId = Tabs.tabIds()
+  const tabs = new Map<TabId, Tab>()
+  const listeners = new Set<Listener>()
+  const tabListeners = new Set<(tabs: TabsView) => void>()
+  const attachments = new Set<Attachment>()
+  let closed: readonly ClosedTab[] = []
+  let paused: { readonly by: Author } | null = null
+  let lastSent = ""
+
+  const add = (session: Session): Tab => {
+    const id = nextId()
+    const tab: Tab = {
+      id,
+      session,
+      failed: false,
+      stop: session.subscribe((event) => {
+        if (event.type === "job.ended" && (event.kind === "run" || event.kind === "sweep"))
+          tab.failed = event.outcome === "failed"
+        else if (event.type === "study.changed" || event.type === "command.applied")
+          tab.failed = false
+        for (const listener of listeners) listener(event)
+        changed()
+      }),
+    }
+    tabs.set(id, tab)
+    return tab
+  }
+
+  let list = Tabs.singleTab(add(options.first).id)
+
+  const tabOf = (id: TabId): Tab => {
+    const tab = tabs.get(id)
+    // The list and the map change together; an id in one is in the other.
+    if (tab === undefined) throw new Error(`Tab ${id} is in the list but has no session`)
+    return tab
+  }
+
+  const viewOf = (id: TabId): TabView => {
+    const { session, failed } = tabOf(id)
+    const snapshot = session.snapshot()
+    return {
+      id,
+      title: tabTitle(snapshot),
+      file: snapshot.file,
+      unsaved: hasUnsavedChanges(snapshot),
+      state: snapshot.run.state === "busy" ? "running" : failed ? "failed" : "idle",
+    }
+  }
+
+  const view = (): TabsView => ({
+    before: list.before.map(viewOf),
+    shown: viewOf(list.shown),
+    after: list.after.map(viewOf),
+    canReopen: closed.length > 0,
+  })
+
+  /** Tell tab subscribers, once per change they can see, and move connections that follow. */
+  function changed() {
+    for (const a of attachments) a.sync()
+    if (tabListeners.size === 0) return
+    const next = view()
+    const text = JSON.stringify(next)
+    if (text === lastSent) return
+    lastSent = text
+    for (const listener of tabListeners) listener(next)
+  }
+
+  const setList = (next: Tabs.TabList) => {
+    list = next
+    changed()
+  }
+
+  /** A new tab's session, paused like the others when agents are paused. */
+  const newSession = async (open: () => Session): Promise<Session> => {
+    const session = open()
+    if (paused !== null) await session.execute({ cmd: "agents.pause", paused: true }, paused.by)
+    return session
+  }
+
+  /** Answer one tab command; `pin` is the connection that sent it, which then stays on its tab. */
+  const tabCommand = async (
+    command: TabCommand,
+    author: Author,
+    pin: (id: TabId | null) => void,
+  ): Promise<Result.Result<TabsView, LoadpathError>> => {
+    const host = options.tabs
+    const ids = Tabs.order(list)
+    const known = (id: TabId) => (Tabs.has(list, id) ? null : notOpen(id, ids))
+    switch (command.cmd) {
+      case "tab.list":
+        return Result.succeed(view())
+      case "tab.switch": {
+        const missing = known(command.tab)
+        if (missing !== null) return Result.fail(missing)
+        pin(command.tab)
+        setList(Tabs.show(list, command.tab))
+        return Result.succeed(view())
+      }
+      case "tab.move": {
+        const missing = known(command.tab)
+        if (missing !== null) return Result.fail(missing)
+        setList(Tabs.move(list, command.tab, command.to))
+        return Result.succeed(view())
+      }
+      case "tab.open": {
+        if (host === null) return Result.fail(Tabs.noTabs(command.cmd))
+        const path = command.path
+        // A study already open in a tab is shown: a second copy could lose the first's edits.
+        const open =
+          path === undefined
+            ? undefined
+            : ids.find((id) => {
+                const file = tabOf(id).session.snapshot().file
+                return file !== null && (file === path || file.endsWith(`/${path}`))
+              })
+        if (open !== undefined) {
+          pin(open)
+          setList(Tabs.show(list, open))
+          return Result.succeed(view())
+        }
+        const tab = add(await newSession(host.open))
+        if (path !== undefined) {
+          const opening = STEP.test(path)
+            ? { cmd: "geometry.import", path }
+            : { cmd: "study.open", path }
+          const reply = await tab.session.execute(opening, author)
+          if (!reply.ok) {
+            // As if nothing had happened: the tab goes, and the one shown before stays.
+            tab.stop()
+            tabs.delete(tab.id)
+            return Result.fail(errorFromReply(reply.error))
+          }
+        }
+        pin(tab.id)
+        setList(Tabs.open(list, tab.id))
+        return Result.succeed(view())
+      }
+      case "tab.close": {
+        const missing = known(command.tab)
+        if (missing !== null) return Result.fail(missing)
+        const tab = tabOf(command.tab)
+        const closing = viewOf(command.tab)
+        const discard = command.discard === true
+        if (closing.unsaved && !discard) return Result.fail(unsavedTab(closing))
+        if (closing.state === "running") {
+          if (!discard) return Result.fail(runningTab(closing))
+          await tab.session.execute({ cmd: "study.cancel" }, author)
+        }
+        const result = Tabs.close(list, command.tab)
+        if (result.kind === "last" && host === null) return Result.fail(Tabs.noTabs(command.cmd))
+        if (host !== null) {
+          const parked = await tab.session.park(`${host.closedDir}/${tab.id}.loadpath.json`)
+          if (Result.isSuccess(parked))
+            closed = [...closed, { index: result.index, parked: parked.success }].slice(
+              -Tabs.MAX_CLOSED_TABS,
+            )
+        }
+        await tab.session.recovery.discard("own")
+        tab.stop()
+        tabs.delete(tab.id)
+        for (const a of attachments) if (a.pinned === tab.id) a.pinned = null
+        if (result.kind === "last" && host !== null) {
+          const fresh = add(await newSession(host.open))
+          setList(Tabs.singleTab(fresh.id))
+        } else if (result.kind === "closed") setList(result.list)
+        return Result.succeed(view())
+      }
+      case "tab.reopen": {
+        if (host === null) return Result.fail(Tabs.noTabs(command.cmd))
+        const last = closed.at(-1)
+        if (last === undefined) return Result.fail(nothingToReopen())
+        closed = closed.slice(0, -1)
+        const tab = add(await newSession(host.open))
+        const { parked } = last
+        // A tab never saved and never changed has nothing to bring back but itself.
+        if (parked.file !== null || parked.unsaved) {
+          const reply = await tab.session.unpark(parked, author)
+          if (!reply.ok) {
+            tab.stop()
+            tabs.delete(tab.id)
+            return Result.fail(errorFromReply(reply.error))
+          }
+        }
+        pin(tab.id)
+        setList(Tabs.open(list, tab.id, last.index))
+        return Result.succeed(view())
+      }
+    }
+  }
+
+  /** The app's update, from the app that lends it (AppHost); every other host has none. */
+  const appUpdate = async (input: unknown, authorInput: unknown): Promise<CommandResult> => {
+    const author = decodeOrError(AuthorSchema, authorInput, {
+      what: "author",
+      code: "InvalidAuthor",
+    })
+    if (Result.isFailure(author)) return refused(author.failure)
+    if (paused !== null && author.success.kind === "agent") return refused(agentsPaused())
+    const command = decodeCommand(input)
+    if (Result.isFailure(command)) return refused(command.failure)
+    const app = options.app
+    if (app === undefined) return refused(noUpdates())
+    const answer =
+      command.success.cmd === "app.update" && command.success.restart === true
+        ? await app.restartToUpdate(author.success)
+        : Result.succeed(app.update())
+    return Result.isSuccess(answer)
+      ? { ok: true, value: answer.success, events: [] }
+      : refused(answer.failure)
+  }
+
+  /** Run one command for a connection (or none): tab commands, pausing, or the tab's session. */
+  const run = async (
+    input: unknown,
+    authorInput: unknown,
+    target: () => SessionClient | Session,
+    pin: (id: TabId | null) => void,
+  ): Promise<CommandResult> => {
+    const cmd = isRecord(input) ? input["cmd"] : undefined
+    if (cmd === "app.update") return appUpdate(input, authorInput)
+    if (typeof cmd === "string" && cmd.startsWith("tab.")) {
+      const author = decodeOrError(AuthorSchema, authorInput, {
+        what: "author",
+        code: "InvalidAuthor",
+        example: { kind: "human", name: "Maya" },
+      })
+      if (Result.isFailure(author)) return refused(author.failure)
+      if (paused !== null && author.success.kind === "agent") return refused(agentsPaused())
+      const command = decodeTab(input)
+      if (Result.isFailure(command)) return refused(command.failure)
+      const answer = await tabCommand(command.success, author.success, pin)
+      return Result.isSuccess(answer)
+        ? { ok: true, value: answer.success, events: [] }
+        : refused(answer.failure)
+    }
+    if (cmd === "agents.pause") {
+      // Pausing is the person's word on every agent, so it holds on every tab.
+      const reply = await target().execute(input, authorInput)
+      if (!reply.ok) return reply
+      const decoded = decodeCommand(input)
+      const author = decodeOrError(AuthorSchema, authorInput, {
+        what: "author",
+        code: "InvalidAuthor",
+      })
+      if (Result.isSuccess(decoded) && decoded.success.cmd === "agents.pause") {
+        paused = decoded.success.paused && Result.isSuccess(author) ? { by: author.success } : null
+        for (const session of sessions())
+          if (session.snapshot().agents.paused !== decoded.success.paused)
+            await session.execute(input, authorInput)
+      }
+      return reply
+    }
+    return target().execute(input, authorInput)
+  }
+
+  const sessions = () => Tabs.order(list).map((id) => tabOf(id).session)
+
+  return {
+    tabs: view,
+    update: () => options.app?.update() ?? null,
+    shown: () => tabOf(list.shown).session,
+    sessions,
+    execute: (command, author) =>
+      run(
+        command,
+        author,
+        () => tabOf(list.shown).session,
+        () => undefined,
+      ),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    onTabs: (listener) => {
+      tabListeners.add(listener)
+      return () => tabListeners.delete(listener)
+    },
+    blob: (id) => {
+      for (const tab of tabs.values()) {
+        const found = tab.session.blob(id)
+        if (found !== undefined) return found
+      }
+      return undefined
+    },
+    connect: () => {
+      const wanted = (a: Pick<Attachment, "viewer" | "pinned">): TabId =>
+        a.viewer === null && a.pinned !== null && Tabs.has(list, a.pinned) ? a.pinned : list.shown
+      const stops = new Map<Listener, () => void>()
+      const listen = (a: Attachment) => {
+        for (const stop of stops.values()) stop()
+        stops.clear()
+        const session = tabOf(a.current.tab).session
+        for (const listener of a.listeners) stops.set(listener, session.subscribe(listener))
+      }
+      const first = list.shown
+      const attachment: Attachment = {
+        viewer: null,
+        pinned: null,
+        current: { tab: first, client: tabOf(first).session.connect() },
+        listeners: new Set(),
+        sync: () => {
+          const tab = wanted(attachment)
+          if (tab === attachment.current.tab) return
+          attachment.current.client.close()
+          const client = tabOf(tab).session.connect()
+          if (attachment.viewer !== null) client.viewer(attachment.viewer)
+          attachment.current = { tab, client }
+          listen(attachment)
+        },
+      }
+      attachments.add(attachment)
+      const pin = (id: TabId | null) => {
+        attachment.pinned = id
+      }
+      return {
+        execute: (command, author) => {
+          attachment.sync()
+          return run(command, author, () => attachment.current.client, pin)
+        },
+        select: (selection: UserSelection) => {
+          attachment.sync()
+          return attachment.current.client.select(selection)
+        },
+        viewer: (report) => {
+          attachment.viewer = report
+          attachment.sync()
+          attachment.current.client.viewer(report)
+        },
+        session: () => {
+          attachment.sync()
+          return tabOf(attachment.current.tab).session
+        },
+        subscribe: (listener) => {
+          attachment.listeners.add(listener)
+          stops.set(listener, tabOf(attachment.current.tab).session.subscribe(listener))
+          return () => {
+            attachment.listeners.delete(listener)
+            stops.get(listener)?.()
+            stops.delete(listener)
+          }
+        },
+        close: () => {
+          for (const stop of stops.values()) stop()
+          stops.clear()
+          attachment.current.client.close()
+          attachments.delete(attachment)
+        },
+      }
+    },
+  }
+}
+
+/** A workspace of one tab for a host that serves one study (tab commands fail with NoTabs). */
+export const workspaceOf = (session: Session): Workspace =>
+  makeWorkspace({ first: session, tabs: null })

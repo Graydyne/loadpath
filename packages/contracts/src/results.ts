@@ -204,6 +204,8 @@ export const GeometryMatchSchema = Schema.Struct({
   axis: Schema.optionalKey(AxisSchema),
   /** Distance from the query's `near` point, when given. */
   distance: Schema.optionalKey(Schema.Finite),
+  /** What people call it: "the bolt hole at 2 o'clock around the large bore". */
+  words: Schema.optionalKey(Schema.String),
 })
 export type GeometryMatch = typeof GeometryMatchSchema.Type
 
@@ -648,7 +650,6 @@ export type JobKind = (typeof JOB_KINDS)[number]
 /** How a job ended: its work finished (whatever its answer), failed, or was cancelled. */
 export const JOB_OUTCOMES = ["done", "failed", "cancelled"] as const
 export type JobOutcome = (typeof JOB_OUTCOMES)[number]
-export const STUDY_CHANGE_REASONS = ["undo", "redo", "open"] as const
 
 /** An agent author seen on a live connection to the session, and since when. */
 export const ConnectedAgentSchema = Schema.Struct({
@@ -703,9 +704,13 @@ export const SessionEventSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("geometry.changed") }),
   Schema.Struct({ type: Schema.Literal("selection.rematched"), report: RematchReportSchema }),
   /** The whole study was replaced without a new history entry: refetch the snapshot. */
+  Schema.Struct({ type: Schema.Literal("study.changed"), reason: Schema.Literal("open") }),
+  /** history.undo or history.redo moved: who moved it, and every change it moved, in that order. */
   Schema.Struct({
     type: Schema.Literal("study.changed"),
-    reason: Schema.Literals(STUDY_CHANGE_REASONS),
+    reason: Schema.Literals(["undo", "redo"]),
+    by: AuthorSchema,
+    entries: Schema.Array(HistoryEntrySchema),
   }),
   /**
    * Someone only looked: a read command answered (geometry.query, study.check, results.*).
@@ -746,11 +751,15 @@ export const SessionEventSchema = Schema.Union([
   }),
   /** results.probe with pin: the app places a probe marker at `at` on the current result. */
   Schema.Struct({ type: Schema.Literal("probe.pinned"), author: AuthorSchema, at: Vec3Schema }),
-  /** selection.set: the app selects these faces, as if the user had picked them. */
+  /**
+   * selection.set: the app selects these faces, as if the user had picked them; `item` when the
+   * target was a study item, whose tree row the app then selects and brings into view.
+   */
   Schema.Struct({
     type: Schema.Literal("selection.set"),
     author: AuthorSchema,
     faces: Schema.Array(FaceIdSchema),
+    item: Schema.NullOr(ItemIdSchema),
   }),
   /** report.export with `show: true`: the app opens its report view on the report just written. */
   Schema.Struct({

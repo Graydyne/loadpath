@@ -24,7 +24,7 @@ Our pipeline is `packaging/` (TypeScript, run with Node 24; `pnpm --filter @load
 | Python              | Launcher sets `PYTHONHOME`, `PYTHONPATH`, `SSL_CERT_FILE`, ...; Windows patches `ssl.py`                | No env vars: conda's relocatable layout lets `bin/python` find its stdlib; our mesher already passes `PYTHONDONTWRITEBYTECODE`             | Keep ours                     |
 | macOS signing       | Sign every dylib, .so and executable, then the app; hardened runtime; `disable-library-validation`      | electron-builder signs all Mach-O in the app with the same entitlements file (`packaging/macos/entitlements.plist`)                        | Adopt the entitlements        |
 | Notarisation        | `notarytool submit --wait` with a keychain profile, then `stapler staple`                               | electron-builder's notarize integration, credentials from env vars (API key preferred)                                                     | Same steps, tool does it      |
-| DMG                 | `dmgbuild` with an Applications symlink, then `shasum -a 256`                                           | electron-builder `dmg` target on CI; locally `hdiutil` (ULFO) because electron-builder downloads `dmgbuild`; sha256 next to it             | Same shape                    |
+| DMG                 | `dmgbuild` with an Applications symlink, then `shasum -a 256`                                           | electron-builder `dmg` target (its `dmgbuild`, downloaded once and cached) with a custom window, see `packaging/MACOS.md`; sha256 on CI    | Same shape                    |
 | Linux               | `appimagetool` (zstd -22), `AppRun` sets `PYTHONHOME` and fonts; GPG signature; zsync updates           | electron-builder AppImage + deb, tools under `resources/tools` with `$ORIGIN` rpaths                                                       | Untested                      |
 | Windows             | robocopy Python, DLLs and every `Library\bin\*.dll` into a flat `bin\`; 7z archive                      | Keep the conda layout, but move MinGW runtime DLLs next to `ccx.exe`/`gmsh.exe` (their trick, scoped); NSIS installer                      | Untested                      |
 | CI                  | One matrix job per OS (win, mac arm64, mac x64, linux x64, linux arm64), Miniforge, upload to a release | `.github/workflows/installers.yml`: same matrix minus linux arm64, micromamba, lock cache, verify before and after packaging               | Sketch, untested              |
@@ -190,7 +190,8 @@ Mach-O bytes, so the manifest's hashes are checked in electron-builder's `afterP
 runs before signing (`packaging/electron/after-pack.mjs`, loaded through
 `apps/desktop/build/after-pack.mjs` because electron-builder only loads hooks from the app folder).
 
-Not done here: we have no Developer ID, so nothing was signed or notarised. To sign, provide:
+Not done here: we have no Developer ID, so nothing was signed or notarised. To sign, provide
+(the full list, and what unsigned users see, is in `packaging/MACOS.md`):
 
 | Env var                                                    | What                                                                    |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------- |

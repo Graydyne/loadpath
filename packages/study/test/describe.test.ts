@@ -31,14 +31,14 @@ describe("describeItem", () => {
 
   it("writes one plain sentence per item", () => {
     expect(sentences).toEqual([
-      "Fixed support on holes.mount[*] (hole1, hole2) “Bolt holes”",
-      "Force 500 N on face.top, −Z",
+      "Fixed support on holes.mount[*] (the front hole in the base and the back hole in the base) “Bolt holes”",
+      "Force 500 N on the top of the wall, −Z",
       "Pressure 2 MPa on the +X end of the base",
       "Gravity 9.81 m/s^2, −Z (suppressed)",
-      "Bearing load 1 kN on hole1, +X",
-      "Remote force 200 N on face.+X, −Z, at (0, 0, 50) mm",
+      "Bearing load 1 kN on the front hole in the base, +X",
+      "Remote force 200 N on the +X end of the base, −Z, at (0, 0, 50) mm",
       "Force 5 kg (49.03 N) on hole1, (0, 0.6, −0.8)",
-      "Mesh refinement 0.5 mm on hole1",
+      "Mesh refinement 0.5 mm on the front hole in the base",
     ])
   })
 
@@ -64,7 +64,9 @@ describe("history sentences", () => {
         id: "load-1",
         patch: { direction: "+X", target: "hole2", name: "Push" },
       }),
-    ).toBe("Updated Force-1: direction −Z → +X, target face.top → hole2, name none → “Push”")
+    ).toBe(
+      "Updated Force-1: direction −Z → +X, target the top of the wall → the back hole in the base, name none → “Push”",
+    )
     expect(
       sentence(study, { cmd: "item.update", id: "support-1", patch: { kind: "pinned" } }),
     ).toBe("Updated Bolt holes: kind fixed → pinned")
@@ -88,9 +90,9 @@ describe("history sentences", () => {
     const study = bracketStudy()
     expect(
       sentence(study, { cmd: "load.add", kind: "pressure", target: "face.top", value: "1 MPa" }),
-    ).toBe("Added Pressure-2: pressure 1 MPa on face.top")
+    ).toBe("Added Pressure-2: pressure 1 MPa on the top of the wall")
     expect(sentence(study, { cmd: "item.remove", id: "load-1" })).toBe(
-      "Removed Force-1 (force 500 N on face.top, −Z)",
+      "Removed Force-1 (force 500 N on the top of the wall, −Z)",
     )
     expect(sentence(study, { cmd: "item.suppress", id: "load-1", suppressed: true })).toBe(
       "Suppressed Force-1",
@@ -104,7 +106,7 @@ describe("history sentences", () => {
         kind: "fixed",
         target: { names: ["hole1", "hole2"] },
       }),
-    ).toBe("Added Fixed-1: fixed support on hole1, hole2")
+    ).toBe("Added Fixed-1: fixed support on the front hole in the base, the back hole in the base")
   })
 
   it("never spells a face id, however the faces were picked", () => {

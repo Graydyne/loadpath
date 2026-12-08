@@ -131,34 +131,9 @@ export function ActionMenu({
           return (
             <DropdownMenuGroup key={gi}>
               {sep}
-              {g.map((it) =>
-                it.checked !== undefined ? (
-                  <DropdownMenuCheckboxItem
-                    key={it.label}
-                    checked={it.checked}
-                    disabled={it.disabled ?? false}
-                    onClick={it.onSelect}
-                    className="whitespace-nowrap"
-                  >
-                    <Icon name={it.icon} size="md" />
-                    {it.label}
-                  </DropdownMenuCheckboxItem>
-                ) : (
-                  <DropdownMenuItem
-                    key={it.label}
-                    variant={it.danger ? "destructive" : "default"}
-                    disabled={it.disabled ?? false}
-                    onClick={it.onSelect}
-                    className="whitespace-nowrap"
-                  >
-                    <Icon name={it.icon} size="md" />
-                    {it.label}
-                    {it.shortcut ? (
-                      <DropdownMenuShortcut>{shortcutLabel(it.shortcut)}</DropdownMenuShortcut>
-                    ) : null}
-                  </DropdownMenuItem>
-                ),
-              )}
+              {g.map((it) => (
+                <PointRow key={it.label} it={it} />
+              ))}
             </DropdownMenuGroup>
           )
         })}
@@ -202,7 +177,7 @@ export function RowContextMenu({
   )
 }
 
-/** One row of a `PointMenu`: an item, a check, or a submenu of rows. */
+/** One row of an `ActionMenu` or a `PointMenu`: an item, a check, or a submenu of rows. */
 function PointRow({ it }: { it: MenuEntry }) {
   const preview = it.onPreview
   const live =

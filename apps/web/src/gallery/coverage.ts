@@ -6,6 +6,7 @@ import {
   QUALITY_CHECK_IDS,
   RUN_STAGES,
   SUPPORT_KINDS,
+  TAB_STATES,
   VERDICT_OUTCOMES,
 } from "@loadpath/contracts"
 import { RESULT_FIELD_PRESENTATION } from "@loadpath/viewport"
@@ -44,6 +45,7 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   Triad: "drawn inside Viewport",
   FacePicker: "scene helper inside Viewport: Select Other's raycast and its see-through face",
   "face-picks": "helper: raycast hits to faces, nearest first",
+  "bvh-raycast": "helper: the part's raycast through a bounds tree, no visuals",
   // Thin wrappers whose content has its own entries.
   ReportRoute: "route wrapper around ReportPage",
   Inspector: "panel switch around the *PM entries",
@@ -89,6 +91,7 @@ export const UNIONS: readonly UnionCoverage[] = [
     members: all<MarkupStatus>({ open: true, resolved: true, rejected: true }),
   },
   { union: "VerdictOutcome", component: "VerdictCard", members: VERDICT_OUTCOMES },
+  { union: "TabState", component: "StudyTabs", members: TAB_STATES },
   {
     union: "QualityBadge",
     component: "VerdictCard",

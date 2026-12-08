@@ -83,6 +83,8 @@ export {
   type Moved,
   type Timeline,
   commit,
+  nextRedo,
+  nextUndo,
   redo,
   redoMove,
   replacePresent,
@@ -120,6 +122,7 @@ export {
   verdictNotes,
   verdictOf,
 } from "./verdict"
+export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
 export { meshFailureDetails, meshFailureSentence } from "./mesh-failure"
 export { meshKey } from "./mesh-key"
 export { meshSummary } from "./mesh-summary"

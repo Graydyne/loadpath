@@ -2,6 +2,7 @@ import { Result, Schema } from "effect"
 import { FaceIdSchema, ItemIdSchema } from "./geometry"
 import { CommandResultSchema, SessionEventSchema } from "./results"
 import { StudySnapshotSchema } from "./snapshot"
+import { type TabsView, TabsViewSchema } from "./tabs"
 
 /*
  * The JSON-RPC 2.0 protocol of `loadpath serve` (and the desktop app's server): one table of
@@ -77,6 +78,12 @@ export const RPC_METHODS = {
   recovery: { params: NoParams, result: Schema.NullOr(RecoveryOfferSchema) },
   /** Replace the study with the offered recovery copy; it opens with unsaved changes. */
   recoveryRestore: { params: NoParams, result: CommandResultSchema },
+  /**
+   * The study tabs; after subscribe, every change follows as a `tabs` notification
+   * (RpcTabsSchema). The other methods act on this connection's tab: the shown one for an app
+   * (a connection that sent `viewer`), else the one it last opened or switched to.
+   */
+  tabs: { params: NoParams, result: TabsViewSchema },
   /** Delete the offered recovery copies. */
   recoveryDiscard: {
     params: NoParams,
@@ -131,6 +138,20 @@ export const RpcEventSchema = Schema.Struct({
   jsonrpc: JsonRpc,
   method: Schema.Literal("event"),
   params: SessionEventSchema,
+})
+
+/** The server's push: the tabs changed (one was opened, closed, shown, saved or ran). */
+export const RpcTabsSchema = Schema.Struct({
+  jsonrpc: JsonRpc,
+  method: Schema.Literal("tabs"),
+  params: TabsViewSchema,
+})
+
+/** A tabs notification for the wire. */
+export const encodeRpcTabs = (tabs: TabsView): unknown => ({
+  jsonrpc: "2.0",
+  method: "tabs",
+  params: Schema.encodeSync(TabsViewSchema)(tabs),
 })
 
 /** A request for `method`, its params encoded for the wire. */

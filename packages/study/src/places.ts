@@ -3,13 +3,32 @@ import type {
   CylindricalFeature,
   EdgeInfo,
   FaceId,
-  FaceInfo,
   Feature,
   GeometryIndex,
   Vec3,
 } from "@loadpath/contracts"
 import { formatCoordinate as mm, formatPoint as point } from "@loadpath/contracts"
-import { type FeatureWords, featureWords } from "./feature-words"
+import {
+  type FaceRole,
+  type Joins,
+  blendWords,
+  endWords,
+  pocketRole,
+  tellTwinsApart,
+  unique,
+} from "./face-roles"
+import { type FeatureWords, positionWords } from "./feature-words"
+import { type PlaceGroup, groupWords } from "./group-words"
+import {
+  AXIS_LETTER,
+  type AxisPlane,
+  axisOf,
+  findPlates,
+  namePlates,
+  plateRole,
+  signed,
+} from "./plates"
+import { recognise } from "./recognise"
 
 /*
  * Place names in engineers' words: "the top of the base", "the inside corner between the base and
@@ -26,28 +45,6 @@ export type PlaceName = string & { readonly [placeNameBrand]: true }
 
 const place = (words: string): PlaceName => words as PlaceName
 
-type Axis = 0 | 1 | 2
-const AXES: readonly Axis[] = [0, 1, 2]
-const AXIS_LETTER = ["x", "y", "z"] as const
-
-/** A thin slab of the part between two opposite planar faces: a base, wall, tab or plate. */
-interface Plate {
-  readonly axis: Axis
-  /** Slab extent along the axis. */
-  readonly lo: number
-  readonly hi: number
-  /** Union of the slab faces' boxes. */
-  readonly box: Box
-  readonly name: string
-}
-
-interface FaceRole {
-  readonly words: string
-  readonly plate: Plate | null
-  /** True for fillets and rounds: an edge along one is named after the blend itself. */
-  readonly blend?: true
-}
-
 /** Words for every face of one geometry, derived once. */
 export interface PartPlaces {
   readonly faces: ReadonlyMap<FaceId, FaceRole>
@@ -55,181 +52,8 @@ export interface PartPlaces {
   readonly cylinders: ReadonlyMap<FaceId, CylindricalFeature>
   /** Holes and bosses in plain words, by feature name: "the front hole in the base". */
   readonly features: ReadonlyMap<string, FeatureWords>
-}
-
-const axisOf = (n: Vec3): { axis: Axis; sign: 1 | -1 } | null => {
-  for (const axis of AXES)
-    if (Math.abs(n[axis]) > 0.999) return { axis, sign: n[axis] > 0 ? 1 : -1 }
-  return null
-}
-
-const signed = (axis: Axis, sign: 1 | -1) =>
-  `${sign > 0 ? "+" : "−"}${AXIS_LETTER[axis].toUpperCase()}`
-
-const overlap = (a: Box, b: Box, axis: Axis, tol: number): boolean =>
-  AXES.filter((i) => i !== axis).every(
-    (i) => Math.min(a.max[i], b.max[i]) - Math.max(a.min[i], b.min[i]) > tol,
-  )
-
-const vec3 = (f: (i: Axis) => number): Vec3 => [f(0), f(1), f(2)]
-
-const union = (boxes: readonly Box[]): Box => ({
-  min: vec3((i) => Math.min(...boxes.map((b) => b.min[i]))),
-  max: vec3((i) => Math.max(...boxes.map((b) => b.max[i]))),
-})
-
-interface AxisPlane {
-  readonly face: FaceInfo
-  readonly axis: Axis
-  readonly sign: 1 | -1
-  readonly level: number
-}
-
-const inPlaneExtent = (box: Box, axis: Axis): number =>
-  Math.min(...AXES.filter((i) => i !== axis).map((i) => box.max[i] - box.min[i]))
-
-/**
- * Find thin slabs: a planar face and the nearest opposite face behind it, overlapping in plan,
- * closer together than half the smaller in-plane size. Faces linked this way form one plate.
- */
-const findPlates = (planes: readonly AxisPlane[], tol: number) => {
-  const parent = new Map<FaceId, FaceId>()
-  const find = (id: FaceId): FaceId => {
-    let root = id
-    while (parent.get(root) !== undefined && parent.get(root) !== root)
-      root = parent.get(root) ?? root
-    return root
-  }
-  const pairs: [AxisPlane, AxisPlane][] = []
-  for (const a of planes) {
-    const behind = planes
-      .filter((b) => b.axis === a.axis && b.sign === -a.sign)
-      .map((b) => ({ b, t: (a.level - b.level) * a.sign }))
-      .filter(({ b, t }) => t > tol && overlap(a.face.bbox, b.face.bbox, a.axis, tol))
-      .toSorted((x, y) => x.t - y.t)[0]
-    if (behind === undefined) continue
-    const size = Math.min(
-      inPlaneExtent(a.face.bbox, a.axis),
-      inPlaneExtent(behind.b.face.bbox, a.axis),
-    )
-    if (behind.t > 0.5 * size) continue
-    pairs.push([a, behind.b])
-  }
-  for (const [a, b] of pairs) {
-    parent.set(a.face.id, find(a.face.id))
-    parent.set(b.face.id, find(b.face.id))
-    parent.set(find(a.face.id), find(b.face.id))
-  }
-  const groups = new Map<FaceId, AxisPlane[]>()
-  for (const [a, b] of pairs) {
-    for (const p of [a, b]) {
-      const root = find(p.face.id)
-      const list = groups.get(root) ?? []
-      if (!list.includes(p)) list.push(p)
-      groups.set(root, list)
-    }
-  }
-  return [...groups.values()].map((members) => {
-    const axis = members[0]?.axis ?? 2
-    const levels = members.map((m) => m.level)
-    return {
-      axis,
-      lo: Math.min(...levels),
-      hi: Math.max(...levels),
-      box: union(members.map((m) => m.face.bbox)),
-      members,
-    }
-  })
-}
-
-const centre = (p: { box: Box }, i: Axis) => (p.box.min[i] + p.box.max[i]) / 2
-
-/** Base, wall(s), tab(s), or "plate" when the part is one plate. */
-const namePlates = (
-  plates: readonly ReturnType<typeof findPlates>[number][],
-  part: Box,
-  tol: number,
-): Plate[] => {
-  if (plates.length === 1) return plates.map((p) => ({ ...p, name: "plate" }))
-  const partCentre = (i: Axis) => (part.min[i] + part.max[i]) / 2
-  const side = (p: { box: Box; axis: Axis }) =>
-    signed(p.axis, centre(p, p.axis) >= partCentre(p.axis) ? 1 : -1)
-  const horizontal = plates.filter((p) => p.axis === 2).toSorted((a, b) => a.lo - b.lo)
-  const vertical = plates.filter((p) => p.axis !== 2)
-  const named: Plate[] = []
-  const [lowest, ...higher] = horizontal
-  const hasBase = lowest !== undefined && lowest.lo <= part.min[2] + tol
-  if (lowest !== undefined && hasBase) named.push({ ...lowest, name: "base" })
-  const tabs = hasBase ? higher : horizontal
-  tabs.forEach((p) =>
-    named.push({ ...p, name: tabs.length === 1 ? "tab" : `tab at ${mm(p.hi)} mm height` }),
-  )
-  vertical.forEach((p) =>
-    named.push({ ...p, name: vertical.length === 1 ? "wall" : `${side(p)} wall` }),
-  )
-  return distinctNames(named)
-}
-
-/**
- * Plates that would share a name ("+X wall" twice, on a frame with two rails on one side) are
- * told apart by where they are: "+X wall at x = 62.5 mm", along the first axis on which their
- * centres differ; failing that, numbered.
- */
-const distinctNames = (plates: readonly Plate[]): Plate[] =>
-  plates.map((plate) => {
-    const twins = plates.filter((p) => p.name === plate.name)
-    if (twins.length === 1) return plate
-    const order: Axis[] = [plate.axis, ...AXES.filter((a) => a !== plate.axis)]
-    const along = order.find(
-      (i) => new Set(twins.map((p) => mm(centre(p, i)))).size === twins.length,
-    )
-    return {
-      ...plate,
-      name:
-        along === undefined
-          ? `${plate.name} ${twins.indexOf(plate) + 1}`
-          : `${plate.name} at ${AXIS_LETTER[along]} = ${mm(centre(plate, along))} mm`,
-    }
-  })
-
-const within = (v: number, lo: number, hi: number, tol: number) => v >= lo - tol && v <= hi + tol
-
-/** The role of a planar face relative to the plates: a main face or an end face of one. */
-const plateRole = (
-  p: AxisPlane,
-  plates: readonly Plate[],
-  part: Box,
-  tol: number,
-): FaceRole | null => {
-  const box = p.face.bbox
-  for (const plate of plates) {
-    const inside = AXES.every(
-      (i) =>
-        within(box.min[i], plate.box.min[i], plate.box.max[i], tol) &&
-        within(box.max[i], plate.box.min[i], plate.box.max[i], tol),
-    )
-    if (!inside) continue
-    const the = `the ${plate.name}`
-    if (p.axis === plate.axis) {
-      const onSurface = Math.abs(p.level - plate.lo) <= tol || Math.abs(p.level - plate.hi) <= tol
-      if (!onSurface) continue
-      if (plate.axis === 2)
-        return { words: `the ${p.sign > 0 ? "top" : "underside"} of ${the}`, plate }
-      if (plate.name === "plate")
-        return { words: `the ${signed(p.axis, p.sign)} face of ${the}`, plate }
-      const towardCentre = ((part.min[p.axis] + part.max[p.axis]) / 2 - p.level) * p.sign > 0
-      return { words: `the ${towardCentre ? "inner" : "outer"} face of ${the}`, plate }
-    }
-    // An end face: perpendicular to the plate, spanning just its thickness.
-    if (
-      !within(box.min[plate.axis], plate.lo, plate.hi, tol) ||
-      !within(box.max[plate.axis], plate.lo, plate.hi, tol)
-    )
-      continue
-    if (p.axis === 2) return { words: `the ${p.sign > 0 ? "top" : "bottom"} of ${the}`, plate }
-    return { words: `the ${signed(p.axis, p.sign)} end of ${the}`, plate }
-  }
-  return null
+  /** Hole patterns and pockets, each targetable by its handle ("bolts1", "pocket1"). */
+  readonly groups: readonly PlaceGroup[]
 }
 
 const EXTREME_WORDS: Readonly<Record<string, string>> = {
@@ -249,8 +73,18 @@ export const derivePlaces = (
   diagonal: number,
 ): PartPlaces => {
   const tol = Math.max(1e-3 * diagonal, 1e-6)
+  const recognised = recognise(index.faces, features, diagonal)
+  const bossOf = new Map<FaceId, number>()
+  recognised.bosses.forEach((b, i) => {
+    for (const id of b.faces) bossOf.set(id, i)
+  })
+  const pocketOf = new Map<FaceId, number>()
+  recognised.pockets.forEach((p, i) => {
+    for (const id of p.faces) pocketOf.set(id, i)
+  })
+  // Plates are what is left once bosses and pockets are taken out: the beam between two bosses.
   const planes: AxisPlane[] = index.faces.flatMap((face) => {
-    if (face.kind !== "plane") return []
+    if (face.kind !== "plane" || bossOf.has(face.id) || pocketOf.has(face.id)) return []
     const a = axisOf(face.normal)
     return a === null ? [] : [{ face, ...a, level: face.centroid[a.axis] }]
   })
@@ -264,7 +98,7 @@ export const derivePlaces = (
       extreme.set(f.faces[0], words)
   }
   const roles = new Map<FaceId, FaceRole>()
-  // Planar faces first: fillets are named after the plates of their neighbours.
+  // Planar faces first: holes and fillets are named after the plates of their neighbours.
   for (const p of planes) {
     const role = plateRole(p, plates, part, tol)
     const words =
@@ -274,58 +108,145 @@ export const derivePlaces = (
     roles.set(p.face.id, { words, plate: role?.plate ?? null })
   }
   // A hole's plate is the one most of the faces around it belong to.
-  const adjacent = new Map(index.faces.map((f) => [f.id, f.adjacent]))
+  const byId = new Map(index.faces.map((f) => [f.id, f]))
   const host = (f: CylindricalFeature): string | null => {
     const counts = new Map<string, number>()
     for (const id of f.faces)
-      for (const n of adjacent.get(id) ?? []) {
+      for (const n of byId.get(id)?.adjacent ?? []) {
         const plate = roles.get(n)?.plate?.name
         if (plate !== undefined) counts.set(plate, (counts.get(plate) ?? 0) + 1)
       }
     return [...counts].toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? null
   }
   const round = features.filter((f): f is CylindricalFeature => f.kind !== "planar")
-  const named = featureWords(round, host)
-  const full = (f: CylindricalFeature) => named.get(f.name)?.full ?? `the ${f.kind}`
+  const named = groupWords(recognised, round, host)
+  const full = (f: CylindricalFeature) => named.features.get(f.name)?.full ?? `the ${f.kind}`
+  const bores = new Set(recognised.bosses.flatMap((b) => b.bores.map((h) => h.name)))
+
   for (const face of index.faces) {
-    if (roles.has(face.id)) continue
+    if (roles.has(face.id) || recognised.chamfers.has(face.id)) continue
     const feature = cylinders.get(face.id)
+    if (feature?.kind === "hole") {
+      const words = full(feature)
+      roles.set(face.id, {
+        words: bores.has(feature.name) ? words : `the bore of ${words}`,
+        plate: null,
+        owner: words,
+      })
+      continue
+    }
+    const boss = bossOf.get(face.id)
+    if (boss !== undefined) {
+      const w = named.bosses[boss] ?? "the boss"
+      const ends = recognised.bosses[boss]?.ends
+      roles.set(face.id, {
+        words:
+          face.kind === "plane" && ends?.has(face.id) === true
+            ? endWords(face.normal, w)
+            : face.kind === "cone"
+              ? `the tapered side of ${w}`
+              : `the side of ${w}`,
+        plate: null,
+        owner: w,
+      })
+      continue
+    }
     if (feature !== undefined) {
-      roles.set(face.id, {
-        words:
-          feature.kind === "hole" ? `the bore of ${full(feature)}` : `the side of ${full(feature)}`,
-        plate: null,
-      })
+      roles.set(face.id, { words: `the side of ${full(feature)}`, plate: null })
       continue
     }
-    if (face.kind === "plane") {
-      roles.set(face.id, { words: `the sloped face at ${point(face.centroid)}`, plate: null })
-      continue
-    }
-    if (face.kind === "cylinder") {
-      const r = mm(face.radius)
-      const neighbours = [
-        ...new Set(face.adjacent.flatMap((id) => roles.get(id)?.plate?.name ?? [])),
-      ]
-      const between =
-        neighbours.length === 2 ? ` between the ${neighbours[0]} and the ${neighbours[1]}` : ""
-      roles.set(face.id, {
-        words:
-          face.concave === true
-            ? `the R${r} mm fillet${between || ` at ${point(face.centroid)}`}`
-            : `the R${r} mm rounded edge${between || ` at ${point(face.centroid)}`}`,
-        plate: null,
-        blend: true,
-      })
-      continue
-    }
-    roles.set(face.id, { words: `the curved face at ${point(face.centroid)}`, plate: null })
+    const pocket = pocketOf.get(face.id)
+    if (pocket !== undefined)
+      roles.set(
+        face.id,
+        pocketRole(
+          face,
+          recognised.pockets[pocket]?.floor ?? [],
+          named.pockets[pocket] ?? "the pocket",
+        ),
+      )
   }
+
+  const ownerOf = (id: FaceId): string | null => {
+    const r = roles.get(id)
+    if (r === undefined || r.blend === true || recognised.chamfers.has(id)) return null
+    return r.owner ?? (r.plate === null ? r.words : `the ${r.plate.name}`)
+  }
+
+  // Fillets and other faces between features: named after the features they join.
+  const blends: FaceId[] = []
+  for (const face of index.faces) {
+    if (roles.has(face.id) || recognised.chamfers.has(face.id)) continue
+    // Features and plates first: a fillet runs between those, and only ends on the part's sides.
+    const near = face.adjacent.flatMap((n) => {
+      const r = roles.get(n)
+      return r === undefined || ownerOf(n) === null ? [] : [r]
+    })
+    const owning = unique(near.flatMap((r) => r.owner ?? []))
+    const strong = unique([
+      ...owning,
+      ...near.flatMap((r) => (r.plate ? `the ${r.plate.name}` : [])),
+    ])
+    const weak = unique(near.flatMap((r) => (r.owner === undefined && !r.plate ? r.words : [])))
+    const owners = strong.length >= 2 ? strong : strong.length === 1 ? [...strong, ...weak] : []
+    const [a, b] = owners
+    // One neighbour names a face only when it is a feature: "the rounded edge of the large boss".
+    const joins: Joins =
+      a !== undefined && b !== undefined
+        ? { kind: "two", a, b }
+        : a !== undefined && owning.length === 1
+          ? { kind: "one", of: a }
+          : { kind: "none", at: point(face.centroid) }
+    const blend = blendWords(face, joins)
+    roles.set(face.id, { words: blend.words, plate: null, ...(blend.blend ? { blend: true } : {}) })
+    if (blend.blend) blends.push(face.id)
+  }
+  tellTwinsApart(blends, roles, byId)
+
+  // Chamfers last, said once by the most specific face they break: a hole, else a fillet, else
+  // the largest ("the chamfer along the front R20 mm fillet where the beam meets the small boss").
+  const rank = (id: FaceId) =>
+    cylinders.get(id)?.kind === "hole" ? 2 : roles.get(id)?.blend === true ? 1 : 0
+  const chamfers = [...recognised.chamfers].flatMap((id) => {
+    const [on, by] = (byId.get(id)?.adjacent ?? [])
+      .flatMap((n) => {
+        const f = byId.get(n)
+        const r = roles.get(n)
+        return f === undefined || r === undefined || recognised.chamfers.has(n) ? [] : [{ f, r }]
+      })
+      .toSorted((a, b) => rank(b.f.id) - rank(a.f.id) || b.f.area - a.f.area)
+    if (on === undefined) return []
+    const words =
+      rank(on.f.id) === 2
+        ? `the chamfer around ${on.r.owner ?? on.r.words}`
+        : rank(on.f.id) === 1
+          ? `the chamfer along ${on.r.words}`
+          : `the chamfer around ${on.r.words}`
+    return [{ id, words, by: by?.r.owner ?? by?.r.words }]
+  })
+  // Where one name would say two or three chamfers, a position word tells them apart ("the
+  // upper chamfer along …"); more than that, the second face they break.
+  for (const c of chamfers) {
+    const twins = chamfers.filter((o) => o.words === c.words)
+    const where =
+      twins.length >= 2 && twins.length <= 3
+        ? positionWords(twins.map((t) => byId.get(t.id)?.centroid ?? [0, 0, 0]))[twins.indexOf(c)]
+        : undefined
+    const words =
+      where !== undefined
+        ? c.words.replace(/^the /, `the ${where} `)
+        : twins.length > 1 && c.by !== undefined
+          ? `${c.words}, next to ${c.by}`
+          : c.words
+    roles.set(c.id, { words, plate: null, blend: true })
+  }
+
   return {
     faces: roles,
     holes: round.filter((f) => f.kind === "hole"),
     cylinders,
-    features: named,
+    features: named.features,
+    groups: named.groups,
   }
 }
 
@@ -335,7 +256,18 @@ export const derivePlaces = (
  */
 export const facesPlace = (places: PartPlaces, faces: readonly FaceId[]): PlaceName => {
   if (faces.length === 0) return place("the part")
+  // A whole pattern or pocket by its name: "the 8 bolt holes around the large bore".
+  const picked = new Set(faces)
+  const groups = places.groups
+    .map((g) => ({ g, ids: g.members.flatMap((m) => m.faces) }))
+    .filter(({ ids }) => ids.length > 1 && ids.every((id) => picked.has(id)))
+    .toSorted((x, y) => y.ids.length - x.ids.length)
+  const inGroup = new Map<FaceId, string>()
+  for (const { g, ids } of groups)
+    for (const id of ids) if (!inGroup.has(id)) inGroup.set(id, g.words)
   const say = (id: FaceId) => {
+    const group = inGroup.get(id)
+    if (group !== undefined) return group
     const round = places.cylinders.get(id)
     return (round && places.features.get(round.name)?.full) ?? words(places, id)
   }
@@ -358,13 +290,24 @@ export const faceName = (places: PartPlaces, face: FaceId): PlaceName => place(w
 /** Words for the edge between two faces. */
 export const edgeName = (places: PartPlaces, edge: EdgeInfo): PlaceName => {
   const [a, b] = edge.faces
-  if (a === undefined || b === undefined) return place("an edge of the part")
-  const plateA = places.faces.get(a)?.plate
-  const plateB = places.faces.get(b)?.plate
+  if (a === undefined) return place("an edge of the part")
+  // A seam: one face meets itself.
+  if (b === undefined) return place(words(places, a))
+  const roleA = places.faces.get(a)
+  const roleB = places.faces.get(b)
   const [wordsA, wordsB] = [words(places, a), words(places, b)]
+  // Out of a pocket, the edge is its rim.
+  if (roleA?.pocket !== roleB?.pocket) {
+    const pocket = roleA?.pocket ?? roleB?.pocket
+    if (pocket !== undefined) return place(`the rim of ${pocket}`)
+  }
   if (edge.sharpConcave) {
-    if (plateA && plateB && plateA.name !== plateB.name)
-      return place(`the inside corner between the ${plateA.name} and the ${plateB.name}`)
+    const [ownerA, ownerB] = [roleA, roleB].map((r) =>
+      r?.plate ? `the ${r.plate.name}` : r?.owner,
+    )
+    if (ownerA !== undefined && ownerB !== undefined && ownerA !== ownerB)
+      return place(`the inside corner between ${ownerA} and ${ownerB}`)
+    if (roleA?.pocket !== undefined) return place(`an inside corner of ${roleA.pocket}`)
     // Two faces of one plate, or two pieces of one face: say it once.
     return wordsA === wordsB
       ? place(`an inside corner of ${wordsA}`)
@@ -373,6 +316,7 @@ export const edgeName = (places: PartPlaces, edge: EdgeInfo): PlaceName => {
   // Along a fillet or round, the blend itself is the place.
   const blend = [a, b].find((f) => places.faces.get(f)?.blend === true)
   if (blend !== undefined) return place(words(places, blend))
+  if (roleA?.pocket !== undefined) return place(`an edge of ${roleA.pocket}`)
   const holeA = places.cylinders.get(a)
   const holeB = places.cylinders.get(b)
   const short = (f: CylindricalFeature) => places.features.get(f.name)?.short ?? `the ${f.kind}`

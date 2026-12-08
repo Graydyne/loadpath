@@ -16,6 +16,7 @@ const complete = {
   setTheme: fn,
   fullScreen: { get: fn, onChange: fn },
   agents: { onChange: fn, reconnect: fn },
+  updates: { get: fn, onChange: fn, restart: fn, dismiss: fn },
 }
 
 describe("parseDesktopBridge", () => {
@@ -45,6 +46,12 @@ describe("parseDesktopBridge", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined)
     const { agentServer: _, ...bootstrap } = complete.bootstrap
     expect(parseDesktopBridge({ ...complete, bootstrap })).toBeNull()
+  })
+
+  it("rejects a bridge without the update's four calls (a build from before updates)", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(parseDesktopBridge({ ...complete, updates: undefined })).toBeNull()
+    expect(parseDesktopBridge({ ...complete, updates: { get: fn, onChange: fn } })).toBeNull()
   })
 
   it("rejects a bridge without Reconnect Agents or the agent server's changes", () => {

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { Author } from "@loadpath/contracts"
+import type { Author, VolumeRef } from "@loadpath/contracts"
+import { abortError } from "../src/client/blob-cache"
+import type { BlobArrays, BlobDType } from "../src/protocol/blobs"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import type { SessionClient, SnapshotResult } from "../src/client/session-client"
 import { SERVER_CAPABILITIES } from "../src/client/ws-client"
@@ -14,6 +16,7 @@ import {
   rollBackTo,
   useSession,
   resultsDrawable,
+  wantVolume,
 } from "../src/state/session-store"
 
 const claude: Author = { kind: "agent", name: "Claude" }
@@ -178,6 +181,36 @@ describe("session store", () => {
     expect(useSession.getState().hiddenRows.size).toBe(0)
   })
 
+  it("ends the newer batch's playback when the person acts during an overlap", async () => {
+    // Wait out an earlier test's person input, which makes every batch show at once for 1.5 s.
+    await new Promise((r) => setTimeout(r, 1_500))
+    const c = await attachMock()
+    await exec({ cmd: "geometry.import", path: "l-bracket.step" })
+    // Batch A: two steps (0 ms and 400 ms).
+    void c.execute({ cmd: "support.add", kind: "fixed", target: "hole1" }, claude)
+    void c.execute(
+      { cmd: "load.add", kind: "force", target: "hole3", value: "500 N", direction: "-Z" },
+      claude,
+    )
+    await vi.waitFor(() => expect(useSession.getState().hiddenRows.size).toBeGreaterThan(0))
+    // Batch B arrives while A plays: four steps, 0 to 1200 ms after it lands.
+    for (const value of ["100 N", "200 N", "300 N", "400 N"])
+      void c.execute(
+        { cmd: "load.add", kind: "force", target: "hole3", value, direction: "-Z" },
+        claude,
+      )
+    await vi.waitFor(() => expect(useSession.getState().hiddenRows.size).toBeGreaterThan(2))
+    // Let A's last step (400 ms) fire; B still has rows to reveal.
+    await new Promise((r) => setTimeout(r, 500))
+    expect(useSession.getState().hiddenRows.size).toBeGreaterThan(0)
+    personActed()
+    expect(useSession.getState().hiddenRows.size).toBe(0)
+    const seq = useSession.getState().agentFocus?.seq
+    await new Promise((r) => setTimeout(r, 1000))
+    // Nothing played after the person acted.
+    expect(useSession.getState().agentFocus?.seq).toBe(seq)
+  }, 10_000)
+
   it("rolls back to a history entry with one undo per later change", async () => {
     await attachMock()
     await exec({ cmd: "geometry.import", path: "l-bracket.step" })
@@ -236,6 +269,7 @@ describe("session store", () => {
     const replies = [at(5), at(3)]
     const fake: SessionClient = {
       capabilities: SERVER_CAPABILITIES,
+      tabs: null,
       recovery: {
         offer: async () => null,
         restore: async () => ({ ok: true, value: null, events: [] }),
@@ -254,6 +288,92 @@ describe("session store", () => {
     await refresh()
     expect(useSession.getState().snapshot?.version).toBe(5)
   })
+
+  // The section's volume was loaded by a component keyed on the snapshot's object: every new
+  // snapshot aborted the download and started it again.
+  it("loads a section's volume once, however many snapshots arrive meanwhile", async () => {
+    const ran = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+    const you: Author = { kind: "human", name: "You" }
+    for (const cmd of [
+      { cmd: "geometry.import", path: "l-bracket.step" },
+      { cmd: "material.assign", material: "al-6061-t6" },
+      { cmd: "support.add", kind: "fixed", target: "hole1" },
+      { cmd: "load.add", kind: "force", target: "hole3", value: "500 N", direction: "-Z" },
+      { cmd: "study.run" },
+    ] as const)
+      expect((await ran.execute(cmd, you)).ok).toBe(true)
+    const base = await ran.snapshot()
+    ran.close()
+    if (!base.ok || base.snapshot.results === null) throw new Error("a run with results")
+    const results = base.snapshot.results
+    const volume: VolumeRef = {
+      positions: "vol-positions",
+      elements: "vol-elements",
+      nodes: 4,
+      elementCount: 1,
+      vonMises: "vol-vm",
+      vonMisesElement: "vol-vm-element",
+      error: "vol-error",
+      displacement: "vol-displacement",
+      displacementMagnitude: "vol-magnitude",
+      safetyFactor: null,
+      principal: null,
+      trusted: "vol-trusted",
+    }
+    const lengths: Readonly<Record<string, number>> = {
+      "vol-positions": 12,
+      "vol-elements": 10,
+      "vol-displacement": 12,
+    }
+    const calls = new Map<string, number>()
+    const pending: (() => void)[] = []
+    let version = base.snapshot.version
+    const fake: SessionClient = {
+      capabilities: SERVER_CAPABILITIES,
+      tabs: null,
+      recovery: {
+        offer: async () => null,
+        restore: async () => ({ ok: true, value: null, events: [] }),
+        discard: async () => undefined,
+      },
+      execute: async () => ({ ok: true, value: null, events: [] }),
+      // A new object on every read, as decoding a snapshot makes.
+      snapshot: async () => ({
+        ok: true,
+        snapshot: {
+          ...base.snapshot,
+          version: ++version,
+          results: { ...results, volume: { ...volume } },
+        },
+      }),
+      subscribe: () => () => undefined,
+      fetchBlob: <D extends BlobDType>(id: string, dtype: D, signal?: AbortSignal) => {
+        if (!id.startsWith("vol-")) return Promise.reject(new Error("not a volume blob"))
+        calls.set(id, (calls.get(id) ?? 0) + 1)
+        return new Promise<BlobArrays[D]>((resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(abortError()))
+          const n = lengths[id] ?? 4
+          const zeros: BlobArrays = {
+            float32: new Float32Array(n),
+            uint32: new Uint32Array(n),
+            uint8: new Uint8Array(n),
+          }
+          pending.push(() => resolve(zeros[dtype]))
+        })
+      },
+      onStatus: () => () => undefined,
+      reconnect: () => undefined,
+      close: () => undefined,
+    }
+    attachClient(fake)
+    await refresh()
+    wantVolume(true)
+    for (let i = 0; i < 3; i++) await refresh()
+    for (const release of pending) release()
+    await vi.waitFor(() => expect(useSession.getState().volume).not.toBeNull())
+    expect(calls.get("vol-positions")).toBe(1)
+    wantVolume(false)
+  })
 })
 
 describe("activityItems", () => {
@@ -269,7 +389,16 @@ describe("activityItems", () => {
     })
     const items = activityItems(
       [entry("h1", "2026-01-01T10:00:00Z"), entry("h2", "2026-01-01T10:02:00Z")],
-      [{ kind: "moved", id: "m1", at: "2026-01-01T10:01:00Z", direction: "undo" }],
+      [
+        {
+          kind: "moved",
+          id: "m1",
+          at: "2026-01-01T10:01:00Z",
+          direction: "undo",
+          by: you,
+          entries: [],
+        },
+      ],
     )
     expect(items.map((i) => (i.kind === "change" ? i.entry.id : i.id))).toEqual(["h1", "m1", "h2"])
   })

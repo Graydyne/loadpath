@@ -52,7 +52,11 @@ export function chordKey(e: { readonly key: string; readonly code: string }): st
   return e.key === " " ? "space" : e.key.toLowerCase()
 }
 
-const ORDER = ["ctrl", "alt", "shift", "mod"]
+/** Modifiers in the order each platform writes them: ⌃⌥⇧⌘ on a Mac, Ctrl+Alt+Shift elsewhere. */
+const ORDER: Record<Platform, readonly string[]> = {
+  mac: ["ctrl", "alt", "shift", "mod"],
+  other: ["mod", "ctrl", "alt", "shift"],
+}
 const MAC_GLYPH: Record<string, string> = {
   mod: "⌘",
   shift: "⇧",
@@ -60,20 +64,44 @@ const MAC_GLYPH: Record<string, string> = {
   ctrl: "⌃",
   escape: "Esc",
   delete: "⌫",
+  backspace: "⌫",
+  enter: "↩",
+  tab: "⇥",
+}
+const OTHER_NAME: Record<string, string> = { mod: "Ctrl", escape: "Esc" }
+/** Keys spelled the same on every platform; `arrows`, `leftright` and `updown` stand for sets. */
+const KEY_NAME: Record<string, string> = {
   space: "Space",
+  arrowleft: "←",
+  arrowright: "→",
+  arrowup: "↑",
+  arrowdown: "↓",
+  arrows: "← ↑ → ↓",
+  leftright: "← →",
+  updown: "↑ ↓",
+}
+
+/** True for a modifier ("mod", "shift", "alt", "ctrl"). */
+export const isModifier = (part: string): boolean => ORDER.mac.includes(part)
+
+/** One part of a chord as a key cap reads: "mod" is "⌘" on macOS and "Ctrl" elsewhere. */
+export function keyLabel(part: string, platform: Platform = PLATFORM): string {
+  const named = KEY_NAME[part] ?? (platform === "mac" ? MAC_GLYPH[part] : OTHER_NAME[part])
+  if (named !== undefined) return named
+  if (platform === "mac" || part.length === 1) return part.toUpperCase()
+  return (part[0]?.toUpperCase() ?? "") + part.slice(1)
+}
+
+/** A chord's parts, modifiers first in the platform's order: "shift+mod+z" → shift, mod, z on a Mac. */
+export function chordParts(s: string, platform: Platform = PLATFORM): string[] {
+  const parts = s.split("+")
+  const order = ORDER[platform]
+  const mods = parts.filter(isModifier).toSorted((a, b) => order.indexOf(a) - order.indexOf(b))
+  return [...mods, ...parts.filter((p) => !isModifier(p))]
 }
 
 /** "mod+shift+z" → "⇧⌘Z" on macOS, "Ctrl+Shift+Z" elsewhere. */
-export function shortcutLabel(s: string): string {
-  const parts = s.split("+")
-  if (MAC) {
-    const mods = parts
-      .filter((p) => ORDER.includes(p))
-      .toSorted((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
-    const key = parts.find((p) => !ORDER.includes(p)) ?? ""
-    return mods.map((m) => MAC_GLYPH[m]).join("") + (MAC_GLYPH[key] ?? key.toUpperCase())
-  }
-  return parts
-    .map((p) => (p === "mod" ? "Ctrl" : (p[0]?.toUpperCase() ?? "") + p.slice(1)))
-    .join("+")
+export function shortcutLabel(s: string, platform: Platform = PLATFORM): string {
+  const parts = chordParts(s, platform).map((p) => keyLabel(p, platform))
+  return platform === "mac" ? parts.join("") : parts.join("+")
 }

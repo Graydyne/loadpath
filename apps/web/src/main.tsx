@@ -13,6 +13,7 @@ import { connectSession, sessionTarget } from "./client/connect"
 import { ReportPending } from "./components/report/ReportPending"
 import { Workspace } from "./components/shell/Workspace"
 import { UnsavedChanges } from "./components/unsaved/UnsavedChanges"
+import { UpdateNotice } from "./components/update/UpdateLine"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { registerAppActions, startAgentDemo } from "./components/shell/command-context"
@@ -20,7 +21,8 @@ import { chooseFile, openFile } from "./lib/open-part"
 import { initDesktop } from "./state/desktop-store"
 import { syncViewer } from "./state/viewer-sync"
 import { syncSelection } from "./state/selection-sync"
-import { attachClient } from "./state/session-store"
+import { attachClient, refresh } from "./state/session-store"
+import { attachTabs } from "./state/tabs-store"
 import { useUi } from "./state/ui-store"
 
 interface AppSearch {
@@ -61,6 +63,7 @@ const rootRoute = createRootRoute({
         <Outlet />
         <Toaster position="bottom-right" offset={{ bottom: 60, right: 12 }} />
         <UnsavedChanges />
+        <UpdateNotice />
       </>
     )
   },
@@ -143,6 +146,14 @@ const target = sessionTarget(
 if (!gallery)
   void connectSession(target).then((client) => {
     attachClient(client)
+    // Another tab shown: this connection now talks to its session. What was picked or being
+    // edited belongs to the tab left behind; read the shown tab's study.
+    attachTabs(client, () => {
+      const ui = useUi.getState()
+      if (ui.mode.kind === "editing") ui.closeEditor()
+      ui.setSelection([])
+      void refresh()
+    })
     syncSelection((selection) => client.select(selection))
     syncViewer(client)
     if (search.demo === "agent") void startAgentDemo()

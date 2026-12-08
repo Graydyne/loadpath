@@ -60,12 +60,12 @@ export function PropertiesPanel({
         <div className="min-w-0 flex-1">
           {about ? (
             <Tip label={about} side="left">
-              <h2 tabIndex={0} className="w-fit text-base font-medium text-pretty">
+              <h2 tabIndex={0} className="w-fit text-base font-medium">
                 {title}
               </h2>
             </Tip>
           ) : (
-            <h2 className="text-base font-medium text-pretty">{title}</h2>
+            <h2 className="text-base font-medium">{title}</h2>
           )}
         </div>
       </header>
@@ -154,7 +154,8 @@ export function KindList<K extends string>({
 }: {
   label: string
   kinds: readonly { readonly kind: K; readonly icon: IconName; readonly title: string }[]
-  value: K
+  /** Null when several items differ (Mixed): no row is chosen until one is picked. */
+  value: K | null
   onChange: (kind: K) => void
   tone?: keyof typeof TONE
 }) {

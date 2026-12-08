@@ -34,10 +34,10 @@ const commandsDescribe: ToolDef = {
   sends: [],
   description:
     'Look up Loadpath commands. With a name ("load.add", "selection.name", ...) it returns that command\'s summary, full JSON Schema of its fields and valid examples; without one it lists every command with a one-line summary. Use it before writing an unfamiliar command for study_apply. Read-only.',
+  // No enum of every name: the list without a name gives them, and a wrong name gets the closest.
   inputSchema: objectSchema({
     name: {
       type: "string",
-      enum: commandCatalog.map((c) => c.name),
       description: 'A command name, e.g. "load.add". Omit to list all commands.',
     },
   }),

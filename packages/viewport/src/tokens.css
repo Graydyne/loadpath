@@ -29,8 +29,8 @@
 [data-theme="light"] {
   --vp-top: #f4f4f6;
   --vp-bottom: #d6d8de;
-  --vp-grid: #c9ccd3;
-  --vp-grid-major: #b1b5be;
+  --vp-grid: #c1c3ca;
+  --vp-grid-major: #abafb8;
   --vp-part: #b9bcc3;
   --vp-edge: #18181b;
   --vp-mesh: #3a3c44;
@@ -43,10 +43,10 @@
   --vp-cube-ink: #262a32;
   --vp-cube-line: #4b5262;
   --vp-cube-well: #ffffff;
-  --vp-axis-x: #e5484d;
-  --vp-axis-y: #30a46c;
-  --vp-axis-z: #3e8cf0;
-  --fixture: #13a26a;
+  --vp-axis-x: #d64347;
+  --vp-axis-y: #268859;
+  --vp-axis-z: #3478d0;
+  --fixture: #0e8959;
   --load: #b23fd0;
   --fail: #c42b2b;
 }

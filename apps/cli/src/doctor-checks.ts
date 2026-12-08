@@ -2,6 +2,8 @@ import { accessSync, constants } from "node:fs"
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { delimiter, isAbsolute, join } from "node:path"
+import type { UpdateView } from "@loadpath/contracts"
+import { formatUpdate } from "@loadpath/text"
 import type { Os, Privacy, ToolPaths } from "@loadpath/tools"
 import { Result } from "effect"
 import type { TokenLookup } from "./agent-port.ts"
@@ -38,6 +40,11 @@ export type Probe = (spec: {
   readonly cwd: string
 }) => Promise<ProbeResult>
 
+/** A server's GET /health. */
+export interface Health {
+  readonly update: UpdateView | null
+}
+
 export interface DoctorEnv {
   readonly nodeVersion: string
   /** The tools as the session would resolve them (@loadpath/tools). */
@@ -51,8 +58,11 @@ export interface DoctorEnv {
   readonly tokenDirs: readonly string[]
   readonly run: Probe
   readonly isAlive: (pid: number) => boolean
-  /** Whether the server on `port` answers GET /health with this token. */
-  readonly reachable: (port: number, token: string) => Promise<boolean>
+  /**
+   * What the server on `port` answers to GET /health with this token: null when it does not,
+   * else the desktop app's update (null from `loadpath serve`, which has none).
+   */
+  readonly health: (port: number, token: string) => Promise<Health | null>
   /** The port agents connect to by default (7878, the desktop app's). */
   readonly agentPort: number
   /** The token for 127.0.0.1:`port` as `loadpath mcp` finds it, or what is wrong. */
@@ -300,10 +310,20 @@ const server = async (files: readonly TokenFile[], env: DoctorEnv): Promise<Chec
       "Open the desktop app, or run `loadpath serve`.",
     )
   const answering: TokenFile[] = []
-  for (const file of live) if (await env.reachable(file.port, file.token)) answering.push(file)
+  const pending: string[] = []
+  for (const file of live) {
+    const health = await env.health(file.port, file.token)
+    if (health === null) continue
+    answering.push(file)
+    // The app has downloaded an update it installs when the person restarts or quits.
+    if (health.update?.update.state === "ready") pending.push(formatUpdate(health.update))
+  }
   const ports = (list: readonly TokenFile[]) => list.map((f) => f.port).join(", ")
   return answering.length > 0
-    ? pass("server", `A Loadpath server answers on port ${ports(answering)}.`)
+    ? pass(
+        "server",
+        [`A Loadpath server answers on port ${ports(answering)}.`, ...pending].join(" "),
+      )
     : fail(
         "server",
         `The server on port ${ports(live)} is running but does not answer.`,

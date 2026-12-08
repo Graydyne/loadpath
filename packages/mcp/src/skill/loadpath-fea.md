@@ -28,6 +28,9 @@ Loadpath meshes, solves with CalculiX and returns a verdict with a quality block
 
 - A name: `"hole1"`, `"face.top"`, `"f12"`, a named set `"holes.mount"`, every member
   `"holes.mount[*]"`, one member `"holes.mount[0]"`.
+- A recognised group: a bolt circle or row of holes (`"bolts1"`, one hole `"bolts1[0]"`, `"row1"`)
+  or a pocket (`"pocket2"`). `geometry_query` with no target lists them with their words ("the 8
+  bolt holes around the large bore").
 - Face ids: `{"faces": ["f12", "f13"]}`.
 - A query: `{"query": {"kind": "hole", "diameter": "8 mm ± 0.5 mm", "normal": "+Z", "largest": 2}}`.
   `normal` on holes and bosses means the axis direction. `near: [x, y, z]` with `count: 1` gives

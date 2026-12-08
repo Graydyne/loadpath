@@ -8,6 +8,7 @@ import {
   type ResultsList,
   type ResultsRender,
   type FocusTarget,
+  type ItemId,
   type LoadpathError,
   type ProbeResult,
   type ResultsProbe,
@@ -23,6 +24,7 @@ import {
   flatFacesPlane,
   loadpathError,
   staticResultsOf,
+  VIEW_FOCUS_SPOTS,
 } from "@loadpath/contracts"
 import { facesPlace, findItem, loadedGeometry, queryGeometry, targetFaces } from "@loadpath/study"
 import { Result } from "effect"
@@ -305,6 +307,10 @@ export const setView = (
   })
 }
 
+/** The target names an item, not a spot of the result ("weakest", "max"). */
+const isItemId = (target: FocusTarget): target is ItemId =>
+  typeof target === "string" && !(VIEW_FOCUS_SPOTS as readonly string[]).includes(target)
+
 /** selection.set: select the target's faces in the app, as if the user had picked them. */
 export const selectInView = (
   core: Core,
@@ -315,7 +321,9 @@ export const selectInView = (
   Result.map(spotOf(core, command.target), (s) => {
     const faces = [...s.faces]
     if (viewers.camera(nowMs(core)).kind === "no-app") return { ...s, faces, app: "no-app" }
-    core.emit({ type: "selection.set", author: call.author, faces }, call.events)
+    // A string past the spot names is an item id (spotOf has found it): its tree row is selected.
+    const item = isItemId(command.target) ? command.target : null
+    core.emit({ type: "selection.set", author: call.author, faces, item }, call.events)
     return { ...s, faces, app: "shown" }
   })
 

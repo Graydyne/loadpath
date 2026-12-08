@@ -22,6 +22,8 @@ import {
   describeEntry,
   historySnapshot,
   importGeometry,
+  nextRedo,
+  nextUndo,
   redoMove,
   undoMove,
 } from "@loadpath/study"
@@ -212,7 +214,7 @@ const moveOf = (command: HistoryUndo | HistoryRedo): TimelineMove =>
 export const moveHistory = (
   core: Core,
   command: HistoryUndo | HistoryRedo,
-  { events }: Call,
+  { author, events }: Call,
 ): Outcome<HistoryMove> => {
   const direction = command.cmd === "history.undo" ? "undo" : "redo"
   const before = core.timeline.present
@@ -223,8 +225,9 @@ export const moveHistory = (
   return Result.map(moved, ({ timeline: next, entries }) => {
     core.timeline = next
     core.changed()
-    // One event however many changes moved: clients re-read the snapshot once.
-    core.emit({ type: "study.changed", reason: direction }, events)
+    // One event however many changes moved: clients re-read the snapshot once, and say who
+    // moved which changes ("You undid added Force-1 (Claude)").
+    core.emit({ type: "study.changed", reason: direction, by: author, entries }, events)
     if (before.geometry !== next.present.geometry) core.emit({ type: "geometry.changed" }, events)
     const last = entries.at(-1)
     return {
@@ -233,6 +236,8 @@ export const moveHistory = (
       sentence: last === undefined ? null : describeEntry(last),
       canUndo: next.past.length > 0,
       canRedo: next.future.length > 0,
+      undoNext: nextUndo(next)?.map(historySnapshot) ?? null,
+      redoNext: nextRedo(next)?.map(historySnapshot) ?? null,
     }
   })
 }

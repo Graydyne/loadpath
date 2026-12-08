@@ -39,6 +39,7 @@ const ctxWith = (snap: StudySnapshot, ui: Partial<Ctx["ui"]>): Ctx => ({
   job: null,
   ui: { mode: { kind: "idle" }, selection: [], pick: [], ...ui } as Ctx["ui"],
   capabilities: SERVER_CAPABILITIES,
+  tabs: null,
   exec: () => Promise.reject(new Error("no session")),
   run: () => Promise.reject(new Error("no session")),
   toast: () => undefined,
@@ -47,6 +48,7 @@ const ctxWith = (snap: StudySnapshot, ui: Partial<Ctx["ui"]>): Ctx => ({
     navigate: () => undefined,
     playAgentDemo: () => undefined,
     openViewMenu: () => undefined,
+    closeTab: () => undefined,
   },
 })
 

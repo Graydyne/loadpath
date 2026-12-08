@@ -4,12 +4,16 @@ import {
   DEFAULT_SAMPLE,
   LOAD_KINDS,
   SAMPLES,
+  SAMPLE_NAMES,
+  type SampleName,
   plural,
   SUPPORT_KINDS,
   type CommandClient,
   type CommandJson,
   type PlacedClip,
   RESULT_EXPORT_FILE,
+  type TabId,
+  type TabsView,
   type UpAxis,
   type Vec3,
   flatFacesPlane,
@@ -20,15 +24,18 @@ import type { IconName } from "../components/icon"
 import type { ClientCapabilities } from "../client/session-client"
 import type { ExecResult } from "../protocol/rpc"
 import type { LoadKind, StudySnapshot, SupportKind } from "../protocol"
-import type { StandardView, useUi } from "../state/ui-store"
+import type { StandardView, UiState } from "../state/ui-store"
 import { LOAD_UI, SUPPORT_UI } from "./item-kinds"
 import { NAV_PRESETS, type NavPresetId } from "./navigation"
 import { chordKey, chordsOn, HERE, type Chords, type Where } from "./shortcuts"
 import { pendingProposal } from "./proposal"
+import { historyLabelOf } from "./history-step"
+import { RESULT_HIDDEN_REASON, resultHidden } from "./result-shown"
 import { facesToTokens, selectorToTokens, tokenFaces, type Token } from "./selection"
 import { facesLook } from "./normal-to"
 import { faceInfoMap, partPlaces } from "./study-view"
 import { upOf } from "./up-frame"
+import { tabBeside } from "./study-tabs"
 
 /** Which command-bar menu a command lives in (SolidWorks CommandManager tabs). */
 export type CommandMenu = "study" | "fixtures" | "loads" | "mesh" | "run" | "results" | "report"
@@ -43,6 +50,8 @@ export interface AppActions {
   readonly playAgentDemo: () => void
   /** The viewport's right-click menu, opened from the keyboard at the hovered or selected faces. */
   readonly openViewMenu: () => void
+  /** Close a study tab, asking first when it has unsaved changes or a run going. */
+  readonly closeTab: (tab: TabId) => void
 }
 
 /**
@@ -52,12 +61,23 @@ export interface AppActions {
  * reach the session and the shell only through `Ctx` (components/shell/command-context.ts builds
  * it), so this registry imports no store.
  */
+/**
+ * What commands may read of the UI store. Not the pointer's hover or the camera's requests: those
+ * change on every mouse move and view change, and every command surface re-renders with this.
+ */
+export type CommandUi = Omit<
+  UiState,
+  "hoverFace" | "preview" | "viewRequest" | "focusRequest" | "viewAsk" | "cameraTouchedAt"
+>
+
 export interface Ctx {
   readonly snap: StudySnapshot | null
   /** What is running (`currentJob`), never `snap.run`, which can trail a run that ended. */
   readonly job: CurrentJob | null
-  readonly ui: ReturnType<typeof useUi.getState>
+  readonly ui: CommandUi
   readonly capabilities: ClientCapabilities
+  /** The session's study tabs; null when it has none (the in-browser demo). */
+  readonly tabs: TabsView | null
   readonly exec: (command: CommandJson) => Promise<ExecResult>
   /** Like `exec`, answering the command's own value type. */
   readonly run: CommandClient["run"]
@@ -67,7 +87,10 @@ export interface Ctx {
 
 export interface CommandSpec {
   readonly id: string
+  /** Its name, as the palette searches it. Shown as `says` when it has one (ask `labelOf`). */
   readonly label: string
+  /** The label with the data it acts on ("Undo added Force-1 … (Claude)"). */
+  readonly says?: (c: Ctx) => string
   /** Ribbon placement; null = palette and shortcuts only. */
   readonly tab: CommandMenu | null
   readonly group: string
@@ -90,13 +113,26 @@ export interface CommandSpec {
   readonly run: (c: Ctx) => void
 }
 
+/** What a command's menu row, palette row and tooltip say now. */
+export const labelOf = (spec: CommandSpec, c: Ctx): string => spec.says?.(c) ?? spec.label
+
 const needGeometry = (c: Ctx) =>
   c.snap?.geometry.status === "loaded" ? null : "Open a part first."
 const noProposal = (c: Ctx) =>
   pendingProposal(c.snap) === null ? "No agent proposal is waiting." : null
 const needResults = (c: Ctx) => (c.snap?.results ? null : "Run the study to see results.")
+/** A tool that reads the drawn contour (probe, section) needs it on screen. */
+const needShown = (c: Ctx) => {
+  const hidden = resultHidden({
+    results: (c.snap?.results ?? null) !== null,
+    plot: c.ui.plot,
+    proposal: pendingProposal(c.snap) !== null,
+    meshQuality: c.ui.meshQuality && (c.snap?.mesh.generated ?? null) !== null,
+  })
+  return hidden === null ? null : RESULT_HIDDEN_REASON[hidden]
+}
 const needVolume = (c: Ctx) =>
-  needResults(c) ??
+  needShown(c) ??
   (c.snap?.results?.volume
     ? null
     : "This run has no volume field to fill a cut face. Run the study again.")
@@ -182,6 +218,21 @@ const loadCmd = <K extends LoadKind>(kind: K) =>
     run: (c) => openLoad(c, kind),
   }) as const satisfies CommandSpec
 
+/** Opening one bundled sample: one command each, in SAMPLE_NAMES order, so a new sample is listed. */
+const sampleCmd = <N extends SampleName>(name: N) =>
+  ({
+    id: `geometry.sample.${name}`,
+    label: `Sample ${SAMPLES[name].title}`,
+    tab: "study",
+    group: "Geometry",
+    icon: "sample",
+    tooltip: `Open the sample ${SAMPLES[name].title} (study.sample).`,
+    run: (c) => void c.exec({ cmd: "study.sample", name }),
+  }) as const satisfies CommandSpec
+
+/** The command that opens the default sample ("or open the sample ..."). */
+export const DEFAULT_SAMPLE_COMMAND = `geometry.sample.${DEFAULT_SAMPLE}` as const
+
 const navCmd = <P extends NavPresetId>(preset: P) =>
   ({
     id: `view.nav.${preset}`,
@@ -235,6 +286,26 @@ const viewCmd = <V extends StandardView>(view: V, label: string, key: string) =>
     run: (c) => c.ui.requestView(view),
   }) as const satisfies CommandSpec
 
+const hasTabs = (c: Ctx) => c.tabs !== null
+const onlyTab = (c: Ctx) =>
+  c.tabs !== null && c.tabs.before.length + c.tabs.after.length > 0 ? null : "There is one tab."
+/** Show the tab beside the shown one, as VS Code's next and previous editor (⌥⌘→, ⌥⌘←). */
+const tabStep = (step: 1 | -1, label: string, key: string) =>
+  ({
+    id: `tab.${step === 1 ? "next" : "previous"}`,
+    label,
+    tab: null,
+    group: "Tabs",
+    icon: step === 1 ? "chevron-right" : "chevron-left",
+    shortcut: { desktop: [`mod+alt+${key}`] },
+    offered: hasTabs,
+    disabledReason: onlyTab,
+    run: (c) => {
+      const next = c.tabs === null ? null : tabBeside(c.tabs, step)
+      if (next !== null) void c.exec({ cmd: "tab.switch", tab: next.id })
+    },
+  }) as const satisfies CommandSpec
+
 export const COMMANDS = [
   // Study
   {
@@ -248,15 +319,7 @@ export const COMMANDS = [
     keywords: "import file step stp",
     run: (c) => c.app.openFile(),
   },
-  {
-    id: "geometry.sample",
-    label: `Sample ${SAMPLE.title}`,
-    tab: "study",
-    group: "Geometry",
-    icon: "sample",
-    tooltip: `Open the sample ${SAMPLE.title} (study.sample).`,
-    run: (c) => void c.exec({ cmd: "study.sample", name: DEFAULT_SAMPLE }),
-  },
+  ...SAMPLE_NAMES.map(sampleCmd),
   {
     id: "geometry.solidcraft",
     label: "Link SolidCraft",
@@ -604,7 +667,7 @@ export const COMMANDS = [
     icon: "probe",
     shortcut: "p",
     tooltip: "Click the part to read the value there.",
-    disabledReason: needResults,
+    disabledReason: needShown,
     active: (c) => c.ui.mode.kind === "probing",
     run: (c) => c.ui.toggleProbing(),
   },
@@ -766,7 +829,7 @@ export const COMMANDS = [
   // Report
   {
     id: "report.open",
-    label: "Report",
+    label: "Open report",
     tab: "report",
     group: "Report",
     icon: "report",
@@ -867,6 +930,44 @@ export const COMMANDS = [
     run: (c) => c.ui.setOpen("copyStudy", true),
   },
 
+  // Study tabs (the title bar); a browser keeps ⌘T, ⌘W and ⇧⌘T for its own tabs.
+  {
+    id: "tab.new",
+    label: "New tab",
+    tab: null,
+    group: "Tabs",
+    icon: "plus",
+    shortcut: { desktop: ["mod+t"] },
+    keywords: "open another study tab",
+    offered: hasTabs,
+    run: (c) => void c.exec({ cmd: "tab.open" }),
+  },
+  {
+    id: "tab.close",
+    label: "Close tab",
+    tab: null,
+    group: "Tabs",
+    icon: "x",
+    shortcut: { desktop: ["mod+w"] },
+    offered: hasTabs,
+    run: (c) => {
+      if (c.tabs !== null) c.app.closeTab(c.tabs.shown.id)
+    },
+  },
+  {
+    id: "tab.reopen",
+    label: "Reopen closed tab",
+    tab: null,
+    group: "Tabs",
+    icon: "rotate-ccw",
+    shortcut: { desktop: ["mod+shift+t"] },
+    offered: hasTabs,
+    disabledReason: (c) => (c.tabs?.canReopen === true ? null : "No tab has been closed."),
+    run: (c) => void c.exec({ cmd: "tab.reopen" }),
+  },
+  tabStep(1, "Next tab", "arrowright"),
+  tabStep(-1, "Previous tab", "arrowleft"),
+
   // Palette and shortcuts only
   {
     id: "edit.undo",
@@ -875,6 +976,7 @@ export const COMMANDS = [
     group: "Edit",
     icon: "undo",
     shortcut: "mod+z",
+    says: (c) => historyLabelOf("undo", c.snap),
     disabledReason: (c) => (c.snap?.canUndo === true ? null : "Nothing to undo."),
     run: (c) => void c.exec({ cmd: "history.undo" }),
   },
@@ -886,6 +988,7 @@ export const COMMANDS = [
     icon: "redo",
     // Ctrl+Shift+Z is SolidWorks' Previous View: off a Mac it must never redo a study change.
     shortcut: { mac: ["mod+shift+z"], other: ["mod+y"] },
+    says: (c) => historyLabelOf("redo", c.snap),
     disabledReason: (c) => (c.snap?.canRedo === true ? null : "Nothing to redo."),
     run: (c) => void c.exec({ cmd: "history.redo" }),
   },
@@ -1068,7 +1171,9 @@ export const COMMANDS = [
     tab: null,
     group: "App",
     icon: "keyboard",
-    run: (c) => c.ui.setOpen("palette", true),
+    shortcut: "?",
+    keywords: "keys help mouse gestures",
+    run: (c) => c.ui.setOpen("shortcuts", !c.ui.shortcutsOpen),
   },
 ] as const satisfies readonly CommandSpec[]
 
@@ -1108,16 +1213,22 @@ export function shortcutOf(cmd: CommandSpec): { readonly shortcut?: string } {
   return chord === undefined ? {} : { shortcut: chord }
 }
 
+/** One printed character that is not a letter or digit: "?", "/", "[". */
+const SYMBOL = /^[^\p{L}\p{N}\s]$/u
+
 /** Match a keyboard event against command shortcuts. */
 export function matchShortcut(e: KeyboardEvent, where: Where = HERE): CommandSpec | undefined {
   const mod = e.metaKey || e.ctrlKey
   const key = chordKey(e)
+  // A symbol's character already says whether Shift made it ("?" is Shift+/ on one keyboard and a
+  // key of its own on another), so its chord names the character and Shift is not compared.
+  const symbol = SYMBOL.test(key)
   const matches = (chord: string) => {
     const parts = chord.split("+")
     return (
       parts.at(-1) === key &&
       parts.includes("mod") === mod &&
-      parts.includes("shift") === e.shiftKey &&
+      (symbol || parts.includes("shift") === e.shiftKey) &&
       parts.includes("alt") === e.altKey
     )
   }

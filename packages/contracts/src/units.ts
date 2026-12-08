@@ -1,6 +1,7 @@
 import { type Brand, Result } from "effect"
 import { type LoadpathError, loadpathError } from "./errors"
-import { formatNumber } from "./format"
+import { formatDataNumber, formatNumber } from "./format"
+import { type Expression, parseExpression } from "./quantity-expression"
 
 /*
  * Internal unit system: mm, N, MPa, tonne, s. It is consistent, so CalculiX needs no scale
@@ -327,6 +328,11 @@ const expectedNoun = (dimensions: readonly Dimension[]): string =>
 interface Parsed {
   readonly value: number
   readonly dimension: Dimension
+  /**
+   * The quantity as a command keeps it: the text as written, or for arithmetic ("2 kN + 300 N")
+   * the result in the first unit written ("2.3 kN"), so history and files read the value.
+   */
+  readonly text: string
 }
 
 /** Units of quantities Loadpath does not take anywhere, named so a slip can be called by name. */
@@ -356,6 +362,8 @@ export type QuantityProblem =
       readonly number: string
       readonly unit: string
       readonly expected: Dimension
+      /** The arithmetic this term sits in ("2 kN + 3 mm"); absent for a plain quantity. */
+      readonly within?: string
     }
   | {
       readonly kind: "wrong-quantity"
@@ -364,9 +372,26 @@ export type QuantityProblem =
       readonly expected: Dimension
       /** Another dimension Loadpath knows, or the noun of one it doesn't ("a moment"). */
       readonly actual: Dimension | { readonly noun: string }
+      /** The arithmetic this term sits in ("2 kN + 3 mm"); absent for a plain quantity. */
+      readonly within?: string
     }
   | { readonly kind: "not-positive"; readonly expected: Dimension }
   | { readonly kind: "zero"; readonly expected: Dimension }
+  /** Arithmetic that does not parse: `detail` says where, in one sentence. */
+  | { readonly kind: "syntax"; readonly detail: string; readonly expected: Dimension }
+  | { readonly kind: "divide-by-zero"; readonly expected: Dimension }
+  /** A bare number added to a quantity ("500 + 20 N"): which unit it has is a guess. */
+  | { readonly kind: "bare-in-sum"; readonly expected: Dimension }
+  /** Two quantities multiplied, or a number divided by one: the result is another quantity. */
+  | { readonly kind: "unit-product"; readonly expected: Dimension }
+
+const lowerFirst = (s: string): string => `${s.charAt(0).toLowerCase()}${s.slice(1)}`
+
+/** A refused term as the error names it: the whole input, or the term within the arithmetic. */
+const termWords = (
+  input: string,
+  p: { readonly number: string; readonly unit: string; readonly within?: string },
+): string => (p.within === undefined ? `"${input}"` : `"${p.number} ${p.unit}" in "${p.within}"`)
 
 /** The agent's error for a refused quantity: what is wrong, and a fix listing every accepted unit. */
 const quantityError = (
@@ -401,7 +426,7 @@ const quantityError = (
         typeof problem.actual === "string" ? DIMENSIONS[problem.actual].noun : problem.actual.noun
       return loadpathError(
         "UnitWrongDimension",
-        `"${input}" is ${actual}, but ${noun} is expected here.`,
+        `${termWords(input, problem)} is ${actual}, but ${noun} is expected here.`,
         `Use ${noun} unit, e.g. "${example}". Accepted units: ${unitList(accepted)}.`,
         typeof problem.actual === "string"
           ? { expected: accepted, actual: problem.actual }
@@ -413,6 +438,30 @@ const quantityError = (
         "UnitUnknown",
         `Unknown unit "${problem.unit}" in "${input}"; expected ${noun}.`,
         `Use one of: ${unitList(accepted)}. Example: "${example}".`,
+      )
+    case "syntax":
+      return loadpathError(
+        "QuantityInvalid",
+        `"${input}" is not a quantity or a sum of quantities: ${lowerFirst(problem.detail)}`,
+        `Write a number and a unit, or arithmetic with + - * / and brackets, e.g. "${example}" or "2 * ${example}".`,
+      )
+    case "divide-by-zero":
+      return loadpathError(
+        "QuantityInvalid",
+        `"${input}" divides by zero.`,
+        `Divide by a number other than zero, e.g. "${example} / 4".`,
+      )
+    case "bare-in-sum":
+      return loadpathError(
+        "UnitMissing",
+        `"${input}" adds a number without a unit; Loadpath never guesses units.`,
+        `Give every number that is added or subtracted its unit, e.g. "${example} + ${example}".`,
+      )
+    case "unit-product":
+      return loadpathError(
+        "QuantityInvalid",
+        `"${input}" multiplies or divides by a quantity, which gives something other than ${noun}.`,
+        `Multiply or divide only by plain numbers, e.g. "${example} / 4" or "3 * ${example}".`,
       )
     case "not-positive": {
       const d = problem.expected
@@ -439,7 +488,7 @@ const quantityError = (
  * Parse "<number> <unit>" where the unit belongs to one of `accepted`. Returns the value in
  * internal units and which dimension matched, or why not as a QuantityProblem.
  */
-const parseIn = (
+const parsePlain = (
   input: string,
   accepted: readonly [Dimension, ...Dimension[]],
 ): Result.Result<Parsed, QuantityProblem> => {
@@ -459,6 +508,7 @@ const parseIn = (
       return Result.succeed({
         value: value * factor + lookupOffset(dimension, unit),
         dimension,
+        text,
       })
   }
   const actual = dimensionOfUnit(unit)
@@ -474,6 +524,144 @@ const parseIn = (
       actual: { noun: other },
     })
   return Result.fail({ kind: "unknown-unit", number, unit: rawUnit, expected })
+}
+
+/** A unit Loadpath reads in any dimension, or names as another quantity ("Nm"). */
+const isKnownUnit = (unit: string): boolean => {
+  const u = normaliseUnit(unit)
+  return dimensionOfUnit(u) !== undefined || OTHER_QUANTITIES[u.toLowerCase()] !== undefined
+}
+
+/** A value part-way through arithmetic: no dimension for a plain number, and its first unit. */
+interface Partial {
+  readonly value: number
+  readonly dimension: Dimension | null
+  /** The first unit written for this value, as written ("kN"): the result is said in it. */
+  readonly unit: string | null
+}
+
+/** Work out an arithmetic tree whose every unit is one of `accepted`. */
+const evaluate = (
+  e: Expression,
+  accepted: readonly [Dimension, ...Dimension[]],
+  within: string,
+): Result.Result<Partial, QuantityProblem> => {
+  const expected = accepted[0]
+  switch (e.kind) {
+    case "term": {
+      if (e.unit === null)
+        return Result.succeed({ value: Number(e.number), dimension: null, unit: null })
+      return Result.mapBoth(parsePlain(`${e.number} ${e.unit}`, accepted), {
+        onSuccess: (p) => ({ value: p.value, dimension: p.dimension, unit: e.unit }),
+        onFailure: (p) =>
+          p.kind === "wrong-quantity" || p.kind === "unknown-unit" ? { ...p, within } : p,
+      })
+    }
+    case "negate":
+      return Result.map(evaluate(e.of, accepted, within), (v) => ({ ...v, value: -v.value }))
+    case "binary":
+      return Result.flatMap(evaluate(e.left, accepted, within), (a) =>
+        Result.flatMap(evaluate(e.right, accepted, within), (b) => combine(e, a, b, expected)),
+      )
+  }
+}
+
+const combine = (
+  e: Extract<Expression, { kind: "binary" }>,
+  a: Partial,
+  b: Partial,
+  expected: Dimension,
+): Result.Result<Partial, QuantityProblem> => {
+  switch (e.op) {
+    case "+":
+    case "-": {
+      if ((a.dimension === null) !== (b.dimension === null))
+        return Result.fail({ kind: "bare-in-sum", expected })
+      if (a.dimension !== null && b.dimension !== null && a.dimension !== b.dimension) {
+        const right = firstTerm(e.right)
+        return Result.fail({
+          kind: "wrong-quantity",
+          number: right.number,
+          unit: right.unit ?? "",
+          expected: a.dimension,
+          actual: b.dimension,
+        })
+      }
+      return Result.succeed({
+        value: e.op === "+" ? a.value + b.value : a.value - b.value,
+        dimension: a.dimension,
+        unit: a.unit ?? b.unit,
+      })
+    }
+    case "*":
+      if (a.dimension !== null && b.dimension !== null)
+        return Result.fail({ kind: "unit-product", expected })
+      return Result.succeed({
+        value: a.value * b.value,
+        dimension: a.dimension ?? b.dimension,
+        unit: a.unit ?? b.unit,
+      })
+    case "/":
+      if (b.dimension !== null) return Result.fail({ kind: "unit-product", expected })
+      if (b.value === 0) return Result.fail({ kind: "divide-by-zero", expected })
+      return Result.succeed({ value: a.value / b.value, dimension: a.dimension, unit: a.unit })
+  }
+}
+
+/** The leftmost number and unit of a tree, to name it when it is the wrong quantity. */
+const firstTerm = (e: Expression): Extract<Expression, { kind: "term" }> => {
+  if (e.kind === "term") return e
+  return firstTerm(e.kind === "negate" ? e.of : e.left)
+}
+
+/** A result in the unit it was written in, to 12 significant figures: "2.3 kN". */
+const resultText = (value: number, dimension: Dimension, unit: string): string => {
+  const factor = lookupUnit(dimension, normaliseUnit(unit)) ?? 1
+  return `${formatDataNumber(value / factor, 12)} ${unit}`
+}
+
+const ARITHMETIC_RE = /\+|\s[-*/]|[-*/]\s|^\(|\)$/
+
+/**
+ * Parse "<number> <unit>", or arithmetic over such terms ("1200 N / 4", "2 kN + 300 N"), where every
+ * unit belongs to one of `accepted`. Temperatures take no arithmetic: their units have different
+ * zeros, so "20 °C + 5 K" has no single meaning.
+ */
+const parseIn = (
+  input: string,
+  accepted: readonly [Dimension, ...Dimension[]],
+): Result.Result<Parsed, QuantityProblem> => {
+  const plain = parsePlain(input, accepted)
+  if (Result.isSuccess(plain) || accepted.includes("temperature")) return plain
+  const text = input.trim()
+  const tree = parseExpression(text, isKnownUnit)
+  // One number and unit: the plain parser's reason is the one to give.
+  if (Result.isSuccess(tree) && tree.success.kind === "term") return plain
+  if (Result.isFailure(tree)) {
+    // Written as arithmetic (a "+", a spaced operator, a bracket around it): say what is wrong
+    // with the sum. Otherwise ("lots N", "5 furlongs") the plain parser's reason stands.
+    return ARITHMETIC_RE.test(text.replace(/^[+-]/, ""))
+      ? Result.fail({ kind: "syntax", detail: tree.failure, expected: accepted[0] })
+      : plain
+  }
+  return Result.flatMap(
+    evaluate(tree.success, accepted, text),
+    (v): Result.Result<Parsed, QuantityProblem> => {
+      if (!Number.isFinite(v.value))
+        return Result.fail({ kind: "not-finite", expected: accepted[0] })
+      if (v.dimension === null || v.unit === null)
+        return Result.fail({
+          kind: "no-unit",
+          number: formatDataNumber(v.value, 12),
+          expected: accepted[0],
+        })
+      return Result.succeed({
+        value: v.value,
+        dimension: v.dimension,
+        text: resultText(v.value, v.dimension, v.unit),
+      })
+    },
+  )
 }
 
 /** parseIn with the agent's error, for parsers that have no field to phrase it. */
@@ -540,7 +728,7 @@ export const parseQuantity = <D extends Dimension>(
   sign: SignRule = "any",
 ): Result.Result<Quantity<D>, LoadpathError> =>
   Result.mapBoth(parseChecked(input, [dimension], sign), {
-    onSuccess: (parsed) => ({ value: parsed.value as InternalUnits[D], text: input.trim() }),
+    onSuccess: (parsed) => ({ value: parsed.value as InternalUnits[D], text: parsed.text }),
     onFailure: (r) => r.error,
   })
 
@@ -553,14 +741,10 @@ export const parseForceOrMass = (
   sign: SignRule = "positive",
 ): Result.Result<ForceQuantity, LoadpathError> =>
   Result.mapBoth(parseChecked(input, ["force", "mass"], sign), {
-    onSuccess: ({ value, dimension }): ForceQuantity =>
+    onSuccess: ({ value, dimension, text }): ForceQuantity =>
       dimension === "mass"
-        ? {
-            value: (value * STANDARD_GRAVITY) as Newtons,
-            text: input.trim(),
-            mass: value as Tonnes,
-          }
-        : { value: value as Newtons, text: input.trim(), mass: null },
+        ? { value: (value * STANDARD_GRAVITY) as Newtons, text, mass: value as Tonnes }
+        : { value: value as Newtons, text, mass: null },
     onFailure: (r) => r.error,
   })
 
