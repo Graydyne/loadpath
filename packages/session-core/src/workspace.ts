@@ -30,6 +30,7 @@ import { type ProjectTabs, projectCommand } from "./projects/commands.ts"
 import type { Library } from "./projects/library.ts"
 import { type Thumbnails, createThumbnails } from "./projects/thumbnails.ts"
 import type { Listener, Session, SessionClient } from "./session.ts"
+import type { RecoveryClock } from "./state.ts"
 import * as Tabs from "./tab-list.ts"
 
 /*
@@ -53,9 +54,10 @@ export interface WorkspaceOptions {
   readonly app?: AppHost
   /**
    * The projects library (projects/library.ts), which answers the project.* commands; absent for
-   * a host without one, where they fail with NoTabs. Needs `tabs`.
+   * a host without one, where they fail with NoTabs. Needs `tabs`. The clock times the pictures,
+   * drawn a moment after a change and with a pause between them.
    */
-  readonly projects?: Library
+  readonly projects?: { readonly library: Library; readonly clock: RecoveryClock }
 }
 
 /** One live connection (a WebSocket): its commands go to its tab. */
@@ -490,7 +492,8 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
 
   // ---- The projects library: project.* commands, pictures, and studies opened from elsewhere.
 
-  const library = options.projects ?? null
+  const library = options.projects?.library ?? null
+  const clock = options.projects?.clock ?? null
   const tabWithFile = (study: string): Tab | null => {
     for (const id of Tabs.order(list)) {
       const tab = tabOf(id)
@@ -500,9 +503,9 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   }
 
   const thumbnails =
-    library === null || options.tabs === null
+    library === null || clock === null || options.tabs === null
       ? null
-      : createThumbnails(library, {
+      : createThumbnails(library, clock, {
           open: (study) => {
             const tab = tabWithFile(study)
             return tab === null ? null : () => tab.session.picture()
@@ -520,20 +523,20 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
         })
 
   /** A study changed: remember it if it is from elsewhere, and redraw its picture soon. */
-  const pictureTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const pictureTimers = new Map<string, () => void>()
   const noteStudies = () => {
-    if (library === null || thumbnails === null) return
+    if (library === null || clock === null || thumbnails === null) return
     for (const session of sessions()) {
       const file = session.snapshot().file
       if (file === null) continue
       void library.remember(file)
-      clearTimeout(pictureTimers.get(file))
+      pictureTimers.get(file)?.()
       pictureTimers.set(
         file,
-        setTimeout(() => {
+        clock.after(PICTURE_DELAY_MS, () => {
           pictureTimers.delete(file)
           thumbnails.request(file)
-        }, PICTURE_DELAY_MS),
+        }),
       )
     }
   }
@@ -573,7 +576,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   return {
     tabs: view,
     update: () => options.app?.update() ?? null,
-    picture: (file) => options.projects?.picture(file) ?? Promise.resolve(null),
+    picture: (file) => library?.picture(file) ?? Promise.resolve(null),
     thumbnails,
     shown: () => tabOf(list.shown).session,
     sessions,

@@ -137,21 +137,23 @@ export const createAutosave = (core: Core, config: AutosaveConfig): Autosave => 
   }
 
   const relocate = (to: string, move: (from: string) => Promise<Outcome<void>>) => {
-    const next = queue.then(async (): Promise<Outcome<void>> => {
-      await settle(undefined)
-      const file = fileOf(core.file)
-      const saved = savedOf(core.file)
-      if (file === null || saved === null) return Result.succeed(undefined)
-      const moved = await move(file.path)
-      if (Result.isFailure(moved)) return moved
-      core.file = reduceFile(core.file, {
-        type: "saved",
-        file: { ...file, path: to },
-        study: saved,
+    // Settled first, then the file read once, before the move is awaited.
+    const next = queue
+      .then(() => settle(undefined))
+      .then(async (): Promise<Outcome<void>> => {
+        const file = fileOf(core.file)
+        const saved = savedOf(core.file)
+        if (file === null || saved === null) return Result.succeed(undefined)
+        const moved = await move(file.path)
+        if (Result.isFailure(moved)) return moved
+        core.file = reduceFile(core.file, {
+          type: "saved",
+          file: { ...file, path: to },
+          study: saved,
+        })
+        core.changed()
+        return Result.succeed(undefined)
       })
-      core.changed()
-      return Result.succeed(undefined)
-    })
     queue = next.then(
       () => null,
       () => null,

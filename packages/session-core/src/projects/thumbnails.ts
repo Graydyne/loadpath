@@ -1,4 +1,5 @@
 import { Result } from "effect"
+import type { RecoveryClock } from "../state.ts"
 import type { Library } from "./library.ts"
 import type { Pictures } from "./picture.ts"
 
@@ -25,7 +26,11 @@ export interface Thumbnails {
   readonly onMade: (listener: (study: string) => void) => () => void
 }
 
-export const createThumbnails = (library: Library, source: PictureSource): Thumbnails => {
+export const createThumbnails = (
+  library: Library,
+  clock: RecoveryClock,
+  source: PictureSource,
+): Thumbnails => {
   const waiting = new Set<string>()
   const listeners = new Set<(study: string) => void>()
   let working: Promise<void> | null = null
@@ -57,7 +62,9 @@ export const createThumbnails = (library: Library, source: PictureSource): Thumb
         console.warn(`Could not draw the picture of ${next}:`, error)
       }
       // Leave the machine to the person between pictures.
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      await new Promise<void>((resolve) => {
+        clock.after(50, resolve)
+      })
     }
   }
 

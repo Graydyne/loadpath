@@ -189,7 +189,9 @@ export const workspaceScoped = (
       first: tab(),
       tabs: { open: tab, closedDir: folder("closed-tabs") },
       ...(app === undefined ? {} : { app }),
-      ...(projects === undefined ? {} : { projects }),
+      ...(projects === undefined
+        ? {}
+        : { projects: { library: projects, clock: options.recoveryClock ?? systemClock } }),
     })
   })
 

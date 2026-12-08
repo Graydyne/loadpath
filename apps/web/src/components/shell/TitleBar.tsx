@@ -281,6 +281,9 @@ const FILE_MENU: readonly (CommandId | "samples")[] = [
 /** File menu entries that start a new section. */
 const FILE_MENU_BREAKS = new Set<CommandId>(["geometry.open", "study.save", "app.shortcuts"])
 
+/** The logo's box, a button or not: the same size either way, so Undo and Redo never move. */
+const LOGO_BOX = "shrink-0 gap-2 border border-transparent px-1.5 font-semibold"
+
 export function TitleBar() {
   const platform = useDesktop((d) => d.bridge?.platform ?? null)
   const fullScreen = useDesktop((d) => d.fullScreen)
@@ -314,19 +317,15 @@ export function TitleBar() {
       {isOffered(commandById("app.projects"), ctx) ? (
         // The way back to the projects, as an app's name goes home.
         <Tip label="Projects" shortcut="mod+shift+o">
-          <Button
-            variant="ghost"
-            className="shrink-0 gap-2 px-1.5 font-semibold"
-            onClick={() => runCommand("app.projects")}
-          >
+          <Button variant="ghost" className={LOGO_BOX} onClick={() => runCommand("app.projects")}>
             <Logo variant="mark" decorative className="text-foreground" />
             Loadpath
           </Button>
         </Tip>
       ) : (
-        <div className="flex shrink-0 items-center gap-2 pr-1">
+        <div className={cn("flex items-center text-sm", LOGO_BOX)}>
           <Logo variant="mark" decorative className="text-foreground" />
-          <span className="font-semibold">Loadpath</span>
+          Loadpath
         </div>
       )}
       {/* Undo and Redo sit right after the logo, before the file or the tabs, so opening a part or
