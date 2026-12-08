@@ -57,7 +57,7 @@ const viewer = (
     const r = options(results, tessellation, field, { width: 800, height: 600 })
     return Result.isSuccess(r) ? [r.success] : []
   })
-  if (renders.length === 0) return Result.fail(noSolution())
+  if (renders.length === 0) return Result.fail(noSolution(results.analysis.summary))
   const data = viewerData({
     summary: results.analysis.summary,
     study: results.study,
@@ -73,7 +73,7 @@ const viewer = (
 
 const vtu = (results: RunResults): Result.Result<ExportedFile, LoadpathError> => {
   const solution = results.analysis.solution
-  if (solution === null) return Result.fail(noSolution())
+  if (solution === null) return Result.fail(noSolution(results.analysis.summary))
   const { mesh, result } = solution.solved
   const bytes = writeVtu({
     nodes: mesh.nodes,
@@ -110,7 +110,7 @@ const gif = (
 ): Result.Result<ExportedFile, LoadpathError> =>
   Result.flatMap(options(results, tessellation, field, GIF_SIZE), (base) => {
     const full = base.displacement
-    if (full === undefined) return Result.fail(noSolution())
+    if (full === undefined) return Result.fail(noSolution(results.analysis.summary))
     try {
       // One cycle: rest, the full deformed shape, back; one camera fitted to the full shape.
       const frames = Array.from({ length: GIF_FRAMES }, (_, k) => {

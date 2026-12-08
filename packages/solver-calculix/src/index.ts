@@ -9,7 +9,8 @@ export {
   solverCores,
   topClusterCores,
 } from "./cores.ts"
-export { TIMINGS_FILE, chooseSolver, solveLinearStatic } from "./solve.ts"
+export { TIMINGS_FILE, chooseSolver, describeFreeMotion, solveLinearStatic } from "./solve.ts"
+export type { FreeMotion } from "./constraints.ts"
 export {
   STEP_KINDS,
   STEPS,
@@ -27,6 +28,7 @@ export {
   solve,
 } from "./steps.ts"
 export { runCcx, solveDeck, type CcxRun, type DeckResult, type DeckRun } from "./runner.ts"
+export { parseBuckleDat, parseFrequencyDat } from "./readers/eigen.ts"
 export type {
   Axis,
   ElementFace,

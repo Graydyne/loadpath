@@ -107,7 +107,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   modal: {
     title: ANALYSIS_TITLE.modal,
-    available: false,
+    available: true,
     // A free or partly held part is allowed: its rigid modes are counted and skipped.
     items: {
       support: "used",
@@ -126,7 +126,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   buckling: {
     title: ANALYSIS_TITLE.buckling,
-    available: false,
+    available: true,
     items: {
       support: "required",
       load: "required",

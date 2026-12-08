@@ -148,7 +148,8 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
   return undefined
 }
 
-const describeFreeMotion = (motions: readonly FreeMotion[]): string =>
+/** The free motions in words: "slide along +X; rotate about the axis +Z through (0, 0, 0)". */
+export const describeFreeMotion = (motions: readonly FreeMotion[]): string =>
   motions
     .map((m) =>
       m.kind === "translation"

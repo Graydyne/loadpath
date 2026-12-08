@@ -104,6 +104,17 @@ variant and then change the setup back, run again before you report the numbers.
 - 3D-printed materials (`pla`, `abs`, `petg`, `nylon-pa12`) use in-plane strength; across layers
   a print can be about half as strong. Say that the result is optimistic for printed parts.
 
+## Frequency and buckling studies
+
+- Frequency (`study.set {analysis: {type: "modal", modes: 6}}`): natural frequencies and mode
+  shapes, supports only (loads are ignored; a free part is fine, its rigid modes are skipped).
+  There is no safety factor: set `minFrequency` or `avoid` bands to get a pass or fail. Check
+  `massParticipation`: below 90 % along a direction the part is shaken in, ask for more modes.
+- Buckling (`study.set {analysis: {type: "buckling"}}`): load factors on the study's loads. Below 1
+  it buckles under them; set `minLoadFactor` to judge. The factor is for a perfect part with no
+  knockdown, so real parts buckle earlier: say so. Negative factors need the load reversed.
+- Both report their numbers in `results.summary` only; there are no stress fields to probe.
+
 ## Looking inside: sections
 
 A section cuts the part open and colours the cut face from inside the wall. The side the normal
