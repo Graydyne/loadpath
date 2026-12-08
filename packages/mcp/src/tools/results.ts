@@ -268,7 +268,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
 /** results_render's fields in fewer words than the command's own (commands_describe has those). */
 const RENDER_WORDS: Readonly<Record<string, string | null>> = {
   field:
-    '"setup": supports and loads; "mesh": the elements; "meshQuality": their quality (mesh.generate first); "error": where the mesh is too coarse; the rest are results.',
+    'A field results_summary lists ("vonMises", "displacement", "safetyFactor"…); "setup": supports and loads; "mesh": the elements; "meshQuality": their quality (mesh.generate first); "error": where the mesh is too coarse.',
   view: '"iso" (default) or looking along an axis.',
   deformed: '"auto" or a factor (1 = true scale); 0: undeformed.',
   fos: '"contour", or "belowTarget": red below the target, the rest grey.',
@@ -290,7 +290,12 @@ const resultsRender: ToolDef = {
   sends: ["results.render"],
   description:
     "Render a PNG of a result with its legend, the mesh, or the setup (to confirm supports and loads before running). The caption gives the verdict, its quality and every text drawn (Max/Min callouts, notes). Read-only.",
-  inputSchema: reword(commandArgsSchema("results.render", { clip: CLIP_PROPERTY }), RENDER_WORDS),
+  // field is a described string, not an enum: which fields exist depends on the study's type, and
+  // the session decodes it exactly, naming the valid ones (study-types 00, T1).
+  inputSchema: reword(
+    commandArgsSchema("results.render", { clip: CLIP_PROPERTY, field: { type: "string" } }),
+    RENDER_WORDS,
+  ),
   annotations: annotations("Render a picture", mcpCategory("results.render")),
   run: async (args, ctx) => {
     const rendered = await run(ctx, "results.render", args)

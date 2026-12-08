@@ -1,5 +1,11 @@
 import { useState } from "react"
-import type { CommandJson, SupportKind } from "@loadpath/contracts"
+import {
+  type AvailableSupportKind,
+  type CommandJson,
+  SUPPORT_KIND,
+  type SupportKind,
+  isAvailable,
+} from "@loadpath/contracts"
 import { faceFits } from "@loadpath/study"
 import { tokenFaces } from "../../lib/selection"
 import { SUPPORT_KIND_UI, SUPPORT_UI } from "../../lib/item-kinds"
@@ -15,7 +21,7 @@ import { PatchFields, usePanelTarget } from "./PatchFields"
 import { KindList, PropertiesPanel, TextField } from "./PropertiesPanel"
 
 /** What the faces must be, for a pick that fails the study's fit rule (study `faceFits`). */
-const MISFIT: Readonly<Record<Exclude<SupportKind, "fixed">, string>> = {
+const MISFIT: Readonly<Record<Exclude<AvailableSupportKind, "fixed">, string>> = {
   sliding: "Roller/Slider needs flat faces. For a hole, use Fixed Hinge.",
   pinned: "Fixed Hinge needs cylindrical faces such as holes.",
 }
@@ -29,7 +35,11 @@ export function FixturePanel({
 }) {
   const item = supportsOf(snap).find((s) => s.id === opened.edit)
   // An item deleted while its editor was open edits as a new one of the same kind.
-  const [kind, setKind] = useState<SupportKind>(item?.command.kind ?? opened.new ?? "fixed")
+  // A kind this build cannot apply (a study a newer build wrote) opens as Fixed.
+  const stored = item?.command.kind ?? opened.new ?? "fixed"
+  const [kind, setKind] = useState<AvailableSupportKind>(
+    isAvailable(stored, SUPPORT_KIND) ? stored : "fixed",
+  )
   const [name, setName] = useState(item?.name ?? "")
   const pick = useUi((s) => s.pick)
   const setPick = useUi((s) => s.setPick)

@@ -1,5 +1,6 @@
-import type { AnalysisInput, Author, ItemKind } from "@loadpath/contracts"
+import type { AnalysisInput, Author } from "@loadpath/contracts"
 import { Result } from "effect"
+import { ITEM_STUDY } from "./kinds/items"
 import { ANALYSIS_KIND, setAnalysis } from "./analysis-kinds"
 import { describeItem, itemLabel } from "./describe"
 import { loadedGeometry, type Recorded, type Study } from "./model"
@@ -9,13 +10,6 @@ import { loadedGeometry, type Recorded, type Study } from "./model"
  * type accepts comes only from ANALYSIS_KIND (its `items` uses and criteria keys), never from a
  * comparison of types here.
  */
-
-/** How a sentence names every item of a kind. */
-const KIND_WORDS: { readonly [K in ItemKind]: string } = {
-  support: "fixtures",
-  load: "loads",
-  refine: "mesh controls",
-}
 
 export interface CopyRequest {
   /** The copy's name. */
@@ -65,7 +59,7 @@ export const copyStudy = (
     .filter((item) => kind.items[item.kind] === "ignored")
     .map(
       (item) =>
-        `${itemLabel(item)}, ${describeItem(item, geometry)}: a ${title} study does not use ${KIND_WORDS[item.kind]}.`,
+        `${itemLabel(item)}, ${describeItem(item, geometry)}: a ${title} study does not use ${ITEM_STUDY[item.kind].words}.`,
     )
   const droppedCriteria = set.dropped.map(
     (words) => `${capitalise(words)}: a ${title} study does not judge by it.`,

@@ -71,6 +71,30 @@ export const TemperatureSchema = quantitySchema(
   'Temperature with its unit, e.g. "100 °C", "373 K" or "212 °F"; stored in °C.',
 )
 
+/** A force magnitude only (no mass): connector preloads and reactions. */
+export const ForceSchema = quantitySchema("force", "positive")
+/** A moment's magnitude: the sense comes from the axis or direction beside it. */
+export const MomentSchema = quantitySchema(
+  "moment",
+  "positive",
+  'Moment magnitude with its unit, e.g. "35 N*m", "300 lbf*in". The sense comes from the axis.',
+)
+/** A signed displacement ("-0.2 mm"): a prescribed movement. */
+export const DisplacementSchema = quantitySchema(
+  "length",
+  "any",
+  'Displacement with its unit and sign, e.g. "-0.2 mm".',
+)
+/** A signed rotation ("0.5 deg"): a prescribed turn. */
+export const RotationSchema = quantitySchema("angle", "any")
+export const StiffnessSchema = quantitySchema("stiffness", "positive")
+export const RotationalStiffnessSchema = quantitySchema("rotationalStiffness", "positive")
+export const FoundationModulusSchema = quantitySchema("foundationModulus", "positive")
+/** A length of time, e.g. "600 s" or "10 min". */
+export const DurationSchema = quantitySchema("time", "positive")
+export const VelocitySchema = quantitySchema("velocity", "positive")
+export const AngularVelocitySchema = quantitySchema("angularVelocity", "positive")
+
 function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }

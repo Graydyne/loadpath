@@ -97,6 +97,7 @@ const PAST: Readonly<Record<string, string>> = {
   confirming: "confirmed",
   deleting: "deleted",
   editing: "edited",
+  idealising: "idealised",
   exporting: "exported",
   naming: "named",
   opening: "opened",

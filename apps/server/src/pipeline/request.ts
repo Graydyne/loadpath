@@ -1,11 +1,4 @@
-import {
-  type FaceId,
-  type FaceInfo,
-  type ItemId,
-  type LoadpathError,
-  loadpathError,
-  scale,
-} from "@loadpath/contracts"
+import { type ItemId, type LoadpathError, loadpathError } from "@loadpath/contracts"
 import {
   type PatchImprint,
   type PatchRegion,
@@ -20,16 +13,15 @@ import {
   type Study,
   type SupportItem,
   type Target,
-  bearingGeometry,
   itemsOf,
-  loadDirection,
   loadedGeometry,
   placedPatchOf,
-  supportGeometry,
   targetFaces,
 } from "@loadpath/study"
 import type { ReadyStudy } from "@loadpath/session-core"
 import { Result } from "effect"
+import { loadRequestOf } from "./request/loads.ts"
+import { SUPPORT_REQUEST } from "./request/supports.ts"
 import type { BoundaryFaces } from "./singularity.ts"
 
 export { type ReadyStudy, readyStudy } from "@loadpath/session-core"
@@ -95,147 +87,20 @@ export interface MappedRequest {
   readonly reactionOwners: readonly ItemId[]
 }
 
-const meshFaceMissing = (face: FaceId): LoadpathError =>
-  loadpathError(
-    "MeshFaceMissing",
-    `The mesh has no elements on face ${face}, so a support or load on it cannot be applied.`,
-    "Re-import the geometry (the file may have changed since it was loaded), then run again.",
-  )
-
-const collect = <A>(
-  faces: readonly FaceId[],
-  lookup: Readonly<Record<FaceId, readonly A[]>>,
-): Result.Result<A[], LoadpathError> => {
-  const out: A[] = []
-  for (const face of faces) {
-    const entries = lookup[face]
-    if (entries === undefined) return Result.fail(meshFaceMissing(face))
-    for (const x of entries) out.push(x)
-  }
-  return Result.succeed(out)
-}
-
-const uniqueNodes = (nodes: readonly number[]): number[] => [...new Set(nodes)]
-
-const facesOf = (faces: readonly { readonly face: FaceInfo }[]): FaceId[] =>
-  faces.map((f) => f.face.id)
-
-/** The unique mesh nodes on `faces`. */
-const nodesOf = (
-  faces: readonly FaceId[],
-  mesh: VolumeMesh,
-): Result.Result<number[], LoadpathError> =>
-  Result.map(collect(faces, mesh.faceNodeSets), uniqueNodes)
-
-const allOf = <A>(
-  parts: readonly Result.Result<A, LoadpathError>[],
-): Result.Result<A[], LoadpathError> => {
-  const out: A[] = []
-  for (const part of parts) {
-    if (Result.isFailure(part)) return Result.fail(part.failure)
-    out.push(part.success)
-  }
-  return Result.succeed(out)
-}
-
 /** The support's faces as solver supports: one per hole for a pin, one per normal for sliding. */
 const supportsOf = (
   item: SupportItem,
   geometry: LoadedGeometry,
   mesh: VolumeMesh,
 ): Result.Result<Support[], LoadpathError> =>
-  Result.flatMap(supportGeometry(item.command.kind, item.target, geometry), (g) => {
-    switch (g.kind) {
-      case "fixed":
-        return Result.map(
-          nodesOf(
-            g.faces.map((f) => f.id),
-            mesh,
-          ),
-          (nodes): Support[] => [{ kind: "fixed", nodes }],
-        )
-      case "pinned":
-        return allOf(
-          g.members.map((m) =>
-            Result.map(nodesOf(facesOf(m.faces), mesh), (nodes): Support => ({
-              kind: "pinned",
-              nodes,
-              axis: m.axis,
-            })),
-          ),
-        )
-      case "sliding":
-        return allOf(
-          g.planes.map((p) =>
-            Result.map(nodesOf(facesOf(p.faces), mesh), (nodes): Support => ({
-              kind: "sliding",
-              nodes,
-              normal: p.normal,
-            })),
-          ),
-        )
-    }
-  })
+  SUPPORT_REQUEST[item.command.kind](item, { geometry, mesh })
 
 const loadsOf = (
   item: LoadItem,
   geometry: LoadedGeometry,
   mesh: VolumeMesh,
-): Result.Result<Load[], LoadpathError> => {
-  if (item.target === null) {
-    const c = item.command
-    return Result.succeed([{ kind: "gravity", accel: scale(c.direction.vector, c.value.value) }])
-  }
-  const c = item.command
-  const target = item.target
-  const faces = collect(targetFaces(target), mesh.faceElementFaces)
-  if (c.kind === "pressure")
-    return Result.map(faces, (f): Load[] => [{ kind: "pressure", faces: f, value: c.value.value }])
-  // A direction taken from the part is worked out on this geometry (refused when it gives none).
-  const resolved = loadDirection(item, geometry)
-  if (resolved === null) return Result.succeed([])
-  if (Result.isFailure(resolved)) return Result.fail(resolved.failure)
-  const direction = resolved.success.direction
-  if (c.kind === "bearing") {
-    // Several holes share the load in proportion to their bearing area.
-    return Result.flatMap(bearingGeometry(target, direction, geometry), ({ members }) => {
-      const totalArea = members.reduce((sum, m) => sum + m.area, 0)
-      return allOf(
-        members.map((m) =>
-          Result.map(collect(facesOf(m.faces), mesh.faceElementFaces), (faces): Load => ({
-            kind: "bearing",
-            faces,
-            total: scale(
-              direction.vector,
-              c.value.value * (totalArea > 0 ? m.area / totalArea : 1 / members.length),
-            ),
-            axis: m.axis,
-          })),
-        ),
-      )
-    })
-  }
-  if (Result.isFailure(faces)) return Result.fail(faces.failure)
-  switch (c.kind) {
-    case "force":
-      return Result.succeed([
-        {
-          kind: "faceForce",
-          faces: faces.success,
-          total: scale(direction.vector, c.value.value),
-        },
-      ])
-    case "remote":
-      return Result.succeed([
-        {
-          kind: "remote",
-          faces: faces.success,
-          total: scale(direction.vector, c.value.value),
-          point: c.point,
-        },
-      ])
-  }
-}
+): Result.Result<Load[], LoadpathError> =>
+  loadRequestOf(item.command)(item.command, item, { geometry, mesh })
 
 /**
  * The mesh as an item sees it: for a patch target, its host face's nodes and element faces are

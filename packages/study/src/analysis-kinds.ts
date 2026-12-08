@@ -31,8 +31,12 @@ import { listWords } from "@loadpath/text"
  * compares an analysis type (test/no-kind-switch.test.ts).
  */
 
-/** Whether a type needs items of a kind to run ("required"), solves with them, or leaves them out. */
-export type ItemUse = "required" | "used" | "ignored"
+/**
+ * Whether a type needs items of a kind to run ("required"), solves with them, or leaves them out.
+ * "asBonded": solves a no-penetration pair as bonded and says so in a note, because a linear
+ * perturbation step cannot hold a one-sided contact (docs/specs/assemblies/00-foundation.md).
+ */
+export type ItemUse = "required" | "used" | "asBonded" | "ignored"
 
 export interface AnalysisKind<K extends AnalysisType> {
   /** "Static", "Frequency": the tree, history and report name the type this way. */
@@ -78,7 +82,16 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   static: {
     title: ANALYSIS_TITLE.static,
     available: true,
-    items: { support: "required", load: "required", refine: "used" },
+    items: {
+      support: "required",
+      load: "required",
+      thermal: "ignored",
+      contact: "used",
+      connector: "used",
+      refine: "used",
+      shell: "used",
+      beam: "used",
+    },
     outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
     checks: STRESS_CHECKS,
     defaults: { type: "static", criteria: noCriteria("static") },
@@ -87,7 +100,16 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     title: ANALYSIS_TITLE.modal,
     available: false,
     // A free or partly held part is allowed: its rigid modes are counted and skipped.
-    items: { support: "used", load: "ignored", refine: "used" },
+    items: {
+      support: "used",
+      load: "ignored",
+      thermal: "ignored",
+      contact: "asBonded",
+      connector: "used",
+      refine: "used",
+      shell: "used",
+      beam: "used",
+    },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "modesFound", "rigidModes", "convergence"],
     defaults: { type: "modal", modes: 6, range: null, criteria: noCriteria("modal") },
@@ -95,7 +117,16 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   buckling: {
     title: ANALYSIS_TITLE.buckling,
     available: false,
-    items: { support: "required", load: "required", refine: "used" },
+    items: {
+      support: "required",
+      load: "required",
+      thermal: "ignored",
+      contact: "asBonded",
+      connector: "used",
+      refine: "used",
+      shell: "used",
+      beam: "used",
+    },
     outcomes: ["holds", "fails", "buckles", "unchecked", "refused"],
     checks: ["mesh", "solver", "equilibrium", "convergence"],
     defaults: { type: "buckling", modes: 4, criteria: noCriteria("buckling") },
@@ -103,8 +134,17 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   thermal: {
     title: ANALYSIS_TITLE.thermal,
     available: false,
-    // Thermal boundaries are their own item kind (wave 3); supports and loads do not apply.
-    items: { support: "ignored", load: "ignored", refine: "used" },
+    // Thermal boundaries are their own item kind; supports and loads do not apply.
+    items: {
+      support: "ignored",
+      load: "ignored",
+      thermal: "required",
+      contact: "asBonded",
+      connector: "ignored",
+      refine: "used",
+      shell: "used",
+      beam: "used",
+    },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "heatBalance", "convergence"],
     defaults: { type: "thermal", criteria: noCriteria("thermal") },
@@ -112,7 +152,16 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   thermalStress: {
     title: ANALYSIS_TITLE.thermalStress,
     available: false,
-    items: { support: "required", load: "used", refine: "used" },
+    items: {
+      support: "required",
+      load: "used",
+      thermal: "used",
+      contact: "used",
+      connector: "used",
+      refine: "used",
+      shell: "used",
+      beam: "used",
+    },
     outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
     checks: ["heatBalance", ...STRESS_CHECKS],
     defaults: {

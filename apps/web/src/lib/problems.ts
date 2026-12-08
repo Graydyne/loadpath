@@ -92,6 +92,40 @@ export function problemText(p: Problem, snap: Labelled): string {
     case "MaterialMismatch":
     case "CriterionMismatch":
       return p.message
+    // Declared ahead of their builds (docs/specs/*/00): the study's plain sentence until the
+    // lane that raises one phrases it here.
+    case "KindNotAvailable":
+    case "NoAxis":
+    case "RemoteNoRotation":
+    case "ComponentsNothingHeld":
+    case "SymmetryNotPlanar":
+    case "SymmetryMissesPart":
+    case "SymmetryNotOnBoundary":
+    case "ElasticNoNormal":
+    case "MassWithoutBodyLoad":
+    case "SymmetryAvailable":
+    case "SpeedOverspeed":
+    case "ShellThicknessMissing":
+    case "ShellNotThin":
+    case "BeamSectionInvalid":
+    case "BeamNoOrientation":
+    case "TrussMechanism":
+    case "ConnectionProposed":
+    case "ConnectionUnconfirmed":
+    case "BodiesOverlap":
+    case "NoInterface":
+    case "TieGapTooLarge":
+    case "ContactUnheldBody":
+    case "ConnectorOnSupportedFace":
+    case "HolesNotCoaxial":
+    case "NoBodyMaterial":
+    case "NoHeatPath":
+    case "ThermalConflict":
+    case "NoConductivity":
+    case "NoExpansion":
+    case "NoSpecificHeat":
+    case "NoFatigueData":
+      return p.message
   }
 }
 
@@ -133,6 +167,37 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   SupportKindMismatch: null,
   MaterialMismatch: "part",
   CriterionMismatch: null,
+  KindNotAvailable: null,
+  NoAxis: null,
+  RemoteNoRotation: null,
+  ComponentsNothingHeld: null,
+  SymmetryNotPlanar: null,
+  SymmetryMissesPart: null,
+  SymmetryNotOnBoundary: null,
+  ElasticNoNormal: null,
+  MassWithoutBodyLoad: "loads",
+  SymmetryAvailable: null,
+  SpeedOverspeed: null,
+  ShellThicknessMissing: null,
+  ShellNotThin: null,
+  BeamSectionInvalid: null,
+  BeamNoOrientation: null,
+  TrussMechanism: "fixtures",
+  ConnectionProposed: null,
+  ConnectionUnconfirmed: null,
+  BodiesOverlap: null,
+  NoInterface: null,
+  TieGapTooLarge: null,
+  ContactUnheldBody: "fixtures",
+  ConnectorOnSupportedFace: null,
+  HolesNotCoaxial: null,
+  NoBodyMaterial: "part",
+  NoHeatPath: "loads",
+  ThermalConflict: null,
+  NoConductivity: "part",
+  NoExpansion: "part",
+  NoSpecificHeat: "part",
+  NoFatigueData: "part",
 }
 
 /** The warning a tree row shows for the study's problems, in problemText's words; null if none. */

@@ -18,12 +18,15 @@ import {
 import { Result } from "effect"
 import { analysisProblems, requiresItems } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
-import { type FreeMotion, type HeldFace, freeMotions, heldFaces } from "./kinematics"
+import { type FreeMotion, type HeldFace, freeMotions } from "./kinematics"
+import { itemRefusal } from "./kinds/available"
+import { LOAD_STUDY, loadFits } from "./kinds/loads"
+import { SUPPORT_STUDY, supportFits } from "./kinds/supports"
 import { type Item, type Study, type Target, itemsOf, loadedGeometry, targetFaces } from "./model"
 import { itemLabel } from "./describe"
 import { rematchChecks } from "./rematch-checks"
 import { loadDirection, referenceFaces } from "./direction"
-import { type ShapeError, bearingGeometry, supportGeometry } from "./support-geometry"
+import type { ShapeError } from "./support-geometry"
 import { patchTargetError, patchesOverlap, placedPatchOf } from "./patch"
 import { suggestTargets } from "./suggest"
 
@@ -129,12 +132,12 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
   const misfit = new Set<FaceId>()
   const heldBy = new Map<FaceId, readonly { held: HeldFace; id: ItemId }[]>()
   for (const s of supports) {
-    const shaped = supportGeometry(s.command.kind, s.target, geometry)
+    const shaped = supportFits(s.command.kind, s.target, geometry)
     if (Result.isFailure(shaped)) {
       for (const id of targetFaces(s.target)) misfit.add(id)
       continue
     }
-    for (const held of heldFaces(shaped.success)) {
+    for (const held of shaped.success) {
       heldBy.set(held.face.id, [...(heldBy.get(held.face.id) ?? []), { held, id: s.id }])
     }
   }
@@ -195,7 +198,7 @@ const shapeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[]
   ...active(itemsOf(study, "support")).flatMap((s) =>
     s.target.status === "lost"
       ? []
-      : Result.match(supportGeometry(s.command.kind, s.target, geometry), {
+      : Result.match(supportFits(s.command.kind, s.target, geometry), {
           onSuccess: () => [],
           onFailure: (e) => [shapeProblem(s.id, s.target, e)],
         }),
@@ -213,12 +216,10 @@ const shapeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[]
           faces: [...referenceFaces(l)],
         },
       ]
-    return l.command.kind !== "bearing"
-      ? []
-      : Result.match(bearingGeometry(l.target, direction.success.direction, geometry), {
-          onSuccess: () => [],
-          onFailure: (e) => [shapeProblem(l.id, l.target, e)],
-        })
+    return Result.match(loadFits(l.command.kind, l.target, direction.success.direction, geometry), {
+      onSuccess: () => [],
+      onFailure: (e) => [shapeProblem(l.id, l.target, e)],
+    })
   }),
 ]
 
@@ -252,7 +253,8 @@ const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Probl
   const yieldStress = study.material?.properties.yield ?? null
   return active(itemsOf(study, "load")).flatMap((load): Problem[] => {
     const c = load.command
-    if (c.kind === "gravity") {
+    const magnitude = LOAD_STUDY[c.kind].magnitude
+    if (magnitude === "acceleration") {
       const command: SuggestedFix = {
         cmd: "item.update",
         id: load.id,
@@ -273,7 +275,7 @@ const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Probl
     }
     if (load.target === null) return []
     const faces = targetFaces(load.target)
-    if (c.kind === "pressure") {
+    if (magnitude === "pressure") {
       return Math.abs(c.value.value) > MAX_PLAUSIBLE_PRESSURE_MPA
         ? [
             {
@@ -287,6 +289,7 @@ const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Probl
           ]
         : []
     }
+    if (magnitude !== "force") return []
     const placed = placedPatchOf(load.target, geometry)
     const area = placed === null ? areaOf(faces, geometry) : patchArea(placed.shape)
     if (yieldStress === null || !(area > 0)) return []
@@ -316,9 +319,11 @@ const apart = (a: Target, b: Target, geometry: LoadedGeometry | null): boolean =
 
 const loadOnSupportChecks = (study: Study): readonly Problem[] => {
   const geometry = loadedGeometry(study)
-  const held = active(itemsOf(study, "support")).filter((s) => s.command.kind !== "sliding")
+  const held = active(itemsOf(study, "support")).filter(
+    (s) => SUPPORT_STUDY[s.command.kind].takesLoad,
+  )
   return active(itemsOf(study, "load")).flatMap((load): Problem[] => {
-    if (load.target === null || load.command.kind === "remote") return []
+    if (load.target === null || !LOAD_STUDY[load.command.kind].onFaces) return []
     const loadFaces = targetFaces(load.target)
     return held.flatMap((support): Problem[] => {
       const shared = targetFaces(support.target).filter((id) => loadFaces.includes(id))
@@ -342,8 +347,28 @@ const loadOnSupportChecks = (study: Study): readonly Problem[] => {
  * Pre-solve checks. `study.run` must refuse while any problem has severity "error".
  * Problems come in a fixed order: setup completeness first, then geometry-dependent checks.
  */
+/**
+ * Items of a kind this build cannot apply (from a study written by a newer build): an error, so
+ * study.run refuses them as it refuses an analysis type it cannot solve.
+ */
+const kindChecks = (study: Study): readonly Problem[] =>
+  study.items.flatMap((item): Problem[] => {
+    const refused = itemRefusal(item)
+    return refused === null
+      ? []
+      : [
+          {
+            code: "KindNotAvailable",
+            severity: "error",
+            message: `${itemLabel(item)}: ${refused.message}`,
+            fix: `${refused.fix} Or remove it with ${commandText({ cmd: "item.remove", id: item.id })}.`,
+            items: [item.id],
+          },
+        ]
+  })
+
 export const checkStudy = (study: Study): readonly Problem[] => {
-  const problems: Problem[] = [...analysisProblems(study.analysis)]
+  const problems: Problem[] = [...analysisProblems(study.analysis), ...kindChecks(study)]
   if (study.geometry.status === "detached") {
     const command: SuggestedFix = { cmd: "geometry.import", path: study.geometry.source.path }
     problems.push({

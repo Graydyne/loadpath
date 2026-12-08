@@ -65,14 +65,18 @@ describe("tool definitions", () => {
     // The full face-selector schema (names, ids, queries, CadQuery strings) is about 3.5k.
     geometry_query: 5_000,
     results_probe: 5_200,
-    // One example per setup command and every load kind: its whole input documentation.
-    study_apply: 3_600,
+    // Three fixed examples and the setup enum; kinds and every other example are in
+    // commands_describe. 3,472 → 1,973 with the kind registries (2026-12-07), so a new setup
+    // command costs only its name. Held at 3,300 to keep that room for the specs that follow.
+    study_apply: 3_300,
   }
   // Was 30,974 before docs/exemplars/agent-tool-design.md; raise it only with a reason.
   // 25,000 → 29,000: view_focus, view_set and selection_set (3.7k together, with a compact
   // target instead of the 3.5k selector schema each) let agents show the user what they mean.
   // 29,000 → 30,000: geometry_heal (0.9k), the opt-in repair the import report points to.
   // markups (0.3k) fits under it: its arguments are the command, which the session decodes.
+  // 29,625 → 28,070 with the kind registries (study_apply 3,472 → 1,973; results_render 2,452 →
+  // 2,396, its field a described string, not an enum); the cap stays.
   const TOTAL = 30_000
 
   it("stay within the token budget, per tool and in total", async () => {
@@ -82,6 +86,23 @@ describe("tool definitions", () => {
       .filter((t) => t.chars > (ALLOWANCE[t.name] ?? PER_TOOL))
     expect(over).toEqual([])
     expect(tools.reduce((n, t) => n + definitionChars(t), 0)).toBeLessThanOrEqual(TOTAL)
+  })
+
+  it("keep study_apply at most 3,300 characters, so new setup commands still fit", async () => {
+    const apply = (await allTools()).find((t) => t.name === "study_apply")
+    expect(apply).toBeDefined()
+    if (apply !== undefined) expect(definitionChars(apply)).toBeLessThanOrEqual(3_300)
+  })
+
+  it("list every kind of a family command, and say which this build applies", async () => {
+    const reply = await h.client.callTool({
+      name: "commands_describe",
+      arguments: { name: "load.add" },
+    })
+    const text = JSON.stringify(reply.content)
+    expect(text).toContain("force: ")
+    expect(text).toContain("torque: ")
+    expect(text).toContain("(not in this build yet)")
   })
 
   it("say each nested description and example once per tool", async () => {

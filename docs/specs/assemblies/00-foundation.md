@@ -276,3 +276,11 @@ Depends on wave 0 (landed). Blocks every other assembly spec. Effort **S** (cont
 ## 13. Open questions
 
 - None of its own; see the README for the founder questions the spikes feed.
+
+## Reconciled
+
+This spec landed with the loads and study-types foundations as one refactor. See "Reconciled when
+the three foundation specs landed together" in
+[loads-elements-results/00](../loads-elements-results/00-prep-kind-registries.md): in short,
+`KindNotAvailable` replaces `ConnectionNotAvailable`, and the MCP trim there replaces the "first two
+`load.add` examples" trim here.

@@ -1,4 +1,6 @@
 import {
+  LOAD_KINDS,
+  SUPPORT_KINDS,
   type AgentsState,
   type Box,
   type GeometrySnapshot,
@@ -61,10 +63,14 @@ export const historySnapshot = (entry: Recorded): HistorySnapshot => ({
   ...(entry.approvedBy === undefined ? {} : { approvedBy: entry.approvedBy }),
 })
 
+/** One value per kind of a list, keyed by the kind. */
+const byKind = <K extends string>(kinds: readonly K[], f: (k: K) => string): Record<K, string> =>
+  Object.fromEntries(kinds.map((k) => [k, f(k)])) as Record<K, string>
+
 export const itemSnapshot = (study: Study, item: Item): ItemSnapshot => ({
   id: item.id,
   kind: item.kind,
-  type: item.kind === "refine" ? "refine" : item.command.kind,
+  type: "kind" in item.command ? item.command.kind : item.kind,
   name: item.command.name ?? null,
   label: itemLabel(item),
   sentence: describeItem(item, loadedGeometry(study)),
@@ -215,18 +221,8 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
     sweepLimit: parts.sweepLimit,
     markups: markupSnapshots(parts.markups, { study, results: runOf(parts.results) }),
     nextLabels: {
-      support: {
-        fixed: nextItemLabel(study, { kind: "support", type: "fixed" }),
-        sliding: nextItemLabel(study, { kind: "support", type: "sliding" }),
-        pinned: nextItemLabel(study, { kind: "support", type: "pinned" }),
-      },
-      load: {
-        force: nextItemLabel(study, { kind: "load", type: "force" }),
-        pressure: nextItemLabel(study, { kind: "load", type: "pressure" }),
-        gravity: nextItemLabel(study, { kind: "load", type: "gravity" }),
-        bearing: nextItemLabel(study, { kind: "load", type: "bearing" }),
-        remote: nextItemLabel(study, { kind: "load", type: "remote" }),
-      },
+      support: byKind(SUPPORT_KINDS, (type) => nextItemLabel(study, { kind: "support", type })),
+      load: byKind(LOAD_KINDS, (type) => nextItemLabel(study, { kind: "load", type })),
       refine: nextItemLabel(study, { kind: "refine" }),
     },
     agents: parts.agents,
