@@ -129,29 +129,29 @@ It edits only that client's user config, and running it again changes nothing. W
 
 <!-- verification:start -->
 
-**17 of 17 cases pass; 2 more pending (they need analysis types Loadpath does not have yet).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 12 of 12 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
+**19 of 19 cases pass.** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
-| Case                                                                     | Result                             |
-| ------------------------------------------------------------------------ | ---------------------------------- |
-| Bar in axial tension                                                     | pass                               |
-| Cantilever under an end load                                             | pass                               |
-| First natural frequency of a cantilever                                  | pending (needs H3 modal analysis)  |
-| Cantilever under its own weight                                          | pass                               |
-| Deep cantilever with an end load                                         | pass                               |
-| Torsion of an elliptic shaft                                             | pass                               |
-| Euler buckling of a pinned column                                        | pending (needs H4 linear buckling) |
-| Thick-walled cylinder under internal pressure (Lamé)                     | pass                               |
-| Slender cantilever under self-weight                                     | pass                               |
-| Plate with a central hole in tension (stress concentration)              | pass                               |
-| Plate with a central hole in tension, uniform mesh (error estimate peak) | pass                               |
-| Simply supported square plate under uniform pressure                     | pass                               |
-| Thick-walled sphere under internal pressure                              | pass                               |
-| Torsion of a circular shaft                                              | pass                               |
-| code_aster SSLV04: hollow cylinder, plane stress                         | pass                               |
-| code_aster SSLV100: hollow cylinder, plane strain                        | pass                               |
-| NAFEMS LE1: elliptic membrane                                            | pass                               |
-| CalculiX test beam under tip shear                                       | pass                               |
-| CalculiX test beam under end tension                                     | pass                               |
+| Case                                                                     | Result |
+| ------------------------------------------------------------------------ | ------ |
+| Bar in axial tension                                                     | pass   |
+| Cantilever under an end load                                             | pass   |
+| First natural frequency of a cantilever                                  | pass   |
+| Cantilever under its own weight                                          | pass   |
+| Deep cantilever with an end load                                         | pass   |
+| Torsion of an elliptic shaft                                             | pass   |
+| Euler buckling of a column                                               | pass   |
+| Thick-walled cylinder under internal pressure (Lamé)                     | pass   |
+| Slender cantilever under self-weight                                     | pass   |
+| Plate with a central hole in tension (stress concentration)              | pass   |
+| Plate with a central hole in tension, uniform mesh (error estimate peak) | pass   |
+| Simply supported square plate under uniform pressure                     | pass   |
+| Thick-walled sphere under internal pressure                              | pass   |
+| Torsion of a circular shaft                                              | pass   |
+| code_aster SSLV04: hollow cylinder, plane stress                         | pass   |
+| code_aster SSLV100: hollow cylinder, plane strain                        | pass   |
+| NAFEMS LE1: elliptic membrane                                            | pass   |
+| CalculiX test beam under tip shear                                       | pass   |
+| CalculiX test beam under end tension                                     | pass   |
 
 <!-- verification:end -->
 

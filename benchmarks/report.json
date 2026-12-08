@@ -1,5 +1,5 @@
 {
-  "headline": "17 of 17 cases pass; 2 more pending (they need analysis types Loadpath does not have yet)",
+  "headline": "19 of 19 cases pass",
   "environment": {
     "generatedAt": "2026-12-08T00:56:08.612Z",
     "node": "24.22.1",
@@ -176,9 +176,10 @@
       "id": "cantilever-natural-frequency",
       "tier": 1,
       "title": "First natural frequency of a cantilever",
-      "summary": "Steel bar 100 x 10 x 10 mm clamped at one end. Needs modal analysis, which Loadpath does not have yet.",
-      "status": "not-supported",
-      "requires": "H3 modal analysis",
+      "summary": "Steel bar 100 x 10 x 10 mm, root face fixed, frequency study. The first bending frequency against Euler-Bernoulli beam theory; the square section bends the same both ways, so modes 1 and 2 are a pair.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
       "references": [
         {
           "formula": "cantileverFirstFrequency",
@@ -192,9 +193,40 @@
             "L": 100
           },
           "value": 835.5165944440803,
-          "quantity": "First bending frequency (Hz)"
+          "check": "first-frequency"
         }
-      ]
+      ],
+      "runs": [
+        {
+          "meshSize": "2 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "The first mode is 832.9 Hz. Set a minimum frequency or a band to avoid to judge it.",
+          "equilibrium": null,
+          "mesh": {
+            "nodes": 11611,
+            "elements": 6673,
+            "size": 2
+          },
+          "checks": [
+            {
+              "id": "first-frequency",
+              "quantity": "First bending frequency (Hz)",
+              "kind": "frequency",
+              "reference": 835.5165944440803,
+              "tolerance": 0.02,
+              "computed": 832.9116629323796,
+              "error": -0.003117749580346622,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "seconds": 1.9349050000000008
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
     },
     {
       "id": "cantilever-self-weight",
@@ -456,26 +488,62 @@
     {
       "id": "euler-buckling",
       "tier": 1,
-      "title": "Euler buckling of a pinned column",
-      "summary": "Steel column 10 x 10 mm, 500 mm long, pinned at both ends. Needs linear buckling analysis, which Loadpath does not have yet.",
-      "status": "not-supported",
-      "requires": "H4 linear buckling",
+      "title": "Euler buckling of a column",
+      "summary": "Steel column 10 x 10 mm, 250 mm long, base fixed, 1 kN pushing on the free top face, buckling study. A fixed-free column of length L buckles at the Euler load of a pinned one of length 2L (effective length factor K = 2), so this is also the classic pinned 500 mm column. The first load factor against Pcr / P.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
       "references": [
         {
-          "formula": "eulerBucklingLoad",
-          "text": "Pcr = π² E I / (K L)², I = b h³/12",
+          "formula": "eulerBucklingFactor",
+          "text": "λ = Pcr / P, Pcr = π² E I / (K L)², I = b h³/12",
           "source": "Euler column buckling, Timoshenko & Gere, Theory of Elastic Stability, 2nd ed., §2.1",
           "args": {
             "E": 210000,
             "b": 10,
             "h": 10,
-            "L": 500,
-            "K": 1
+            "L": 250,
+            "K": 2,
+            "P": 1000
           },
-          "value": 6908.72308076255,
-          "quantity": "Critical load (N)"
+          "value": 6.90872308076255,
+          "check": "load-factor"
         }
-      ]
+      ],
+      "runs": [
+        {
+          "meshSize": "2 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Buckles at 6.91× the load. Set a minimum load factor to judge it.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0000017159182990502498
+          },
+          "mesh": {
+            "nodes": 27830,
+            "elements": 15983,
+            "size": 2
+          },
+          "checks": [
+            {
+              "id": "load-factor",
+              "quantity": "First buckling load factor (Pcr / P)",
+              "kind": "loadFactor",
+              "reference": 6.90872308076255,
+              "tolerance": 0.02,
+              "computed": 6.912917,
+              "error": 0.0006070469446269355,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "seconds": 5.453240208
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null
     },
     {
       "id": "lame-cylinder",
@@ -685,7 +753,7 @@
           "headline": "Peak stress 229.7 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.1157700224295046e-7
+            "value": 3.2908302597272104e-7
           },
           "mesh": {
             "nodes": 79344,
@@ -765,7 +833,7 @@
           "headline": "Peak stress 31.71 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000011240957209726303
+            "value": 0.0000011240942924406047
           },
           "mesh": {
             "nodes": 33213,
@@ -1037,7 +1105,7 @@
           "headline": "Peak stress 45.51 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.6311338514761786e-7
+            "value": 1.6310816121756632e-7
           },
           "mesh": {
             "nodes": 280598,
@@ -1475,7 +1543,7 @@
           "headline": "Peak stress 138.8 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 7.407881133051965e-8
+            "value": 7.40785742776349e-8
           },
           "mesh": {
             "nodes": 38260,
@@ -1564,7 +1632,7 @@
           "headline": "Peak stress 92.67 MPa; no safety factor because Steel (NAFEMS) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.837581801733917e-7
+            "value": 3.837591897145886e-7
           },
           "mesh": {
             "nodes": 31350,
@@ -1736,9 +1804,9 @@
       "crossCheck": null
     }
   ],
-  "passed": 17,
-  "supported": 17,
-  "pending": 2,
+  "passed": 19,
+  "supported": 19,
+  "pending": 0,
   "skipped": 0,
   "decks": {
     "rows": [
@@ -1885,6 +1953,30 @@
         "tolerance": 0.03,
         "pass": true,
         "seconds": 0.047156083000008946
+      },
+      {
+        "maxError": 4.536129506371994e-25,
+        "worst": "eigenvalues and effective modal mass, row 2, column 2",
+        "blocks": 1,
+        "values": 40,
+        "failure": null,
+        "deck": "beamf",
+        "what": "C3D20R cantilever, natural frequencies",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.08995620800000324
+      },
+      {
+        "maxError": 0,
+        "worst": "",
+        "blocks": 1,
+        "values": 10,
+        "failure": null,
+        "deck": "beamb",
+        "what": "C3D20R cantilever, buckling factors",
+        "tolerance": 0.03,
+        "pass": true,
+        "seconds": 0.0932397079999937
       }
     ]
   },
