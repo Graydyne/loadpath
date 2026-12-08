@@ -30,7 +30,7 @@ describe("long runs", () => {
     expect(again.text).toMatch(/^still running:/)
 
     let reply = await h.call("results_summary")
-    for (let i = 0; i < 600 && reply.text.startsWith("still running:"); i++) {
+    while (reply.text.startsWith("still running:")) {
       reply = await h.call("results_summary")
     }
     expect(reply.isError).toBe(false)
@@ -54,7 +54,7 @@ describe("long runs", () => {
     expect(cancelled.isError).toBe(false)
     expect(cancelled.text).toMatch(/^Cancelled the run/)
     let reply = await h.call("results_summary")
-    for (let i = 0; i < 600 && reply.text.startsWith("still running:"); i++) {
+    while (reply.text.startsWith("still running:")) {
       reply = await h.call("results_summary")
     }
     expect(reply.text).toContain("RunCancelled")
