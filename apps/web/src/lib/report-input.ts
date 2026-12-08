@@ -1,6 +1,6 @@
 import { type Author, stressCriteriaOf } from "@loadpath/contracts"
 import type { ReportModelInput } from "@loadpath/report"
-import { materialSource, meshDescription, setupItem } from "@loadpath/study"
+import { implausibleInputs, materialSource, meshDescription, setupItem } from "@loadpath/study"
 import type { StudySnapshot } from "../protocol"
 import { geometryName, studyName } from "./study-view"
 
@@ -40,6 +40,7 @@ export function reportInputOf(snap: StudySnapshot): ReportModelInput {
         createdBy: lastAuthor(snap, "study.set"),
       },
       history: snap.history.map((h) => ({ at: h.at, author: h.author, text: h.change })),
+      flagged: implausibleInputs(snap.problems),
       file: null,
     },
     summary: snap.results?.summary ?? null,

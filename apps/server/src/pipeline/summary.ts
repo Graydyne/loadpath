@@ -25,6 +25,7 @@ import {
   findItem,
   verdictDetail,
   verdictNotes,
+  responseNotes,
   verdictOf,
   safetyFactorOf,
 } from "@loadpath/study"
@@ -567,7 +568,17 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     displacementRegion: region(dispAt),
     material: props,
   })
-  const { notes, fix } = verdictNotes({ criteria, material: props })
+  const verdictSaid = verdictNotes({ criteria, material: props })
+  // What the response says about the inputs (spec 51 L6, L7) comes first: a unit slip undoes
+  // every other reading of the result.
+  const responseSaid = responseNotes({
+    study: ready.study,
+    minSf,
+    displacement: dispValue,
+    diagonal: ready.geometry.diagonal,
+  })
+  const notes = [...responseSaid.notes, ...verdictSaid.notes]
+  const fix = responseSaid.fix ?? verdictSaid.fix
 
   return {
     analysis: "static",

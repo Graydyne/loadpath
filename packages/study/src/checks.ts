@@ -463,6 +463,18 @@ const kindChecks = (study: Study): readonly Problem[] =>
         ]
   })
 
+const IMPLAUSIBLE_INPUTS: ReadonlySet<Problem["code"]> = new Set([
+  "SuspiciousMagnitude",
+  "SuspiciousMaterial",
+  "SuspiciousPartSize",
+])
+
+/** The implausible-input warnings among `problems` (spec 51), in words, for the report. */
+export const implausibleInputs = (problems: readonly Problem[]): readonly string[] =>
+  problems
+    .filter((p) => p.severity === "warning" && IMPLAUSIBLE_INPUTS.has(p.code))
+    .map((p) => p.message)
+
 export const checkStudy = (study: Study): readonly Problem[] => {
   const problems: Problem[] = [...analysisProblems(study.analysis), ...kindChecks(study)]
   if (study.geometry.status === "detached") {

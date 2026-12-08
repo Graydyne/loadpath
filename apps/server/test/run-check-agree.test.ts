@@ -272,3 +272,53 @@ describe("session: run refuses a target waiting for confirmation only as check r
     expect(refused.filter((p) => p.command?.cmd === "selection.confirm")).toEqual(waiting)
   })
 })
+
+// Spec 51: a material no solid can have is refused as a command and, saved in a file before the
+// refusal, blocks Run through the check (S1); a material that is only implausible warns and runs
+// (S2).
+describe("session: material sanity agrees between check and run", () => {
+  const impossible = { name: "Steel", E: "200 GPa", nu: 0.3, density: "7850 g/cm^3" }
+
+  it("refuses an impossible material at entry, and blocks Run when a file holds one", async () => {
+    const refused = await fail(await build([]), { cmd: "material.assign", custom: impossible })
+    expect(refused.code).toBe("InvalidCommand")
+
+    const session = await build([])
+    const file = join(tempDir(), "old.loadpath.json")
+    await ok(session, { cmd: "study.save", path: file })
+    const saved = JSON.parse(await readFile(file, "utf8")) as { material: unknown }
+    saved.material = { cmd: "material.assign", custom: impossible }
+    await writeFile(file, JSON.stringify(saved))
+    const reopened = newSession()
+    await ok(reopened, { cmd: "study.open", path: file })
+
+    const checked = (await ok(reopened, { cmd: "study.check" })).value as StudyChecked
+    const problem = checked.problems.find((p) => p.code === "SuspiciousMaterial")
+    expect(problem).toMatchObject({ severity: "error" })
+    expect(problem?.message).toContain("7.85 g/cm³")
+    const error = await fail(reopened, { cmd: "study.run" })
+    expect(error.code).toBe("CheckFailed")
+    const codes = (error.details as { problems: Problem[] }).problems.map((p) => p.code)
+    expect(codes).toContain("SuspiciousMaterial")
+  })
+
+  it("runs with an implausible material, warning but not blocking", async () => {
+    const session = await build([
+      {
+        cmd: "material.assign",
+        custom: {
+          name: "Steel",
+          E: "29000 MPa",
+          nu: 0.3,
+          density: "7.85 g/cm^3",
+          yield: "250 MPa",
+        },
+      },
+      { cmd: "mesh.set", size: "4 mm" },
+    ])
+    const checked = (await ok(session, { cmd: "study.check" })).value as StudyChecked
+    const warnings = checked.problems.filter((p) => p.code === "SuspiciousMaterial")
+    expect(warnings.map((p) => p.severity)).toEqual(["warning"])
+    await ok(session, { cmd: "study.run" })
+  })
+})

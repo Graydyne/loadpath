@@ -46,7 +46,7 @@ describe("a part whose file says the wrong length unit", () => {
     expect(problem?.severity).toBe("warning")
     expect(problem?.message).toContain("the file says its lengths are in metres")
     expect(problem?.message).toContain("re-import it with lengths read as millimetres")
-    const command = { cmd: "geometry.import", path, units: "mm" }
+    const command = { cmd: "geometry.import", path, units: "mm" } as const
     expect(problem?.command).toEqual(command)
     expect(problem?.fix).toContain(commandText(command))
 

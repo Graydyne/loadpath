@@ -194,6 +194,13 @@ describe("report tables", () => {
     expect(out).not.toMatch(/e-\d/)
   })
 
+  it("lists inputs flagged as implausible when the run started in the setup (spec 51)", () => {
+    const flagged = "E is 68.9 MPa, a thousandth of any aluminium."
+    const out = text(buildReport(input({ snapshot: { ...snapshot, flagged: [flagged] } })))
+    expect(out).toContain(`Flagged as implausible ${flagged}`)
+    expect(text(buildReport(input()))).not.toContain("Flagged as implausible")
+  })
+
   it("does not repeat the author down a run of history rows", () => {
     const out = buildReport(input())
     const rows = /<table class="history"[\s\S]*?<\/table>/.exec(out)?.[0] ?? ""
