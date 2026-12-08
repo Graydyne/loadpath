@@ -42,7 +42,7 @@
     },
     "apps/desktop": {
       "name": "@loadpath/desktop",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@loadpath/contracts": "workspace:*",
         "@loadpath/packaging": "workspace:*",
