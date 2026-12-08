@@ -116,7 +116,8 @@
         "packages/study/**",
         "packages/temp/**",
         "packages/text/**",
-        "packages/tools/**"
+        "packages/tools/**",
+        "scripts/**"
       ],
       "rules": {
         "typescript/no-unsafe-type-assertion": "error"

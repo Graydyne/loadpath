@@ -17,12 +17,16 @@ import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import {
   type AgentEvent,
-  type AgentSteps,
   type Connection,
   type Step,
   CONNECTION_FILE,
   DONE_FILE,
   EVENTS_FILE,
+  field,
+  isNumber,
+  optionalField,
+  parseAgentSteps,
+  parseConnection,
   personDone,
   personRequest,
 } from "./demo-protocol.ts"
@@ -36,14 +40,14 @@ const { values: opts } = parseArgs({
 })
 if (opts.work === undefined) throw new Error("--work <dir> is required: the recorder's work folder")
 const work = resolve(opts.work)
-const plan = JSON.parse(readFileSync(resolve(opts.steps), "utf8")) as AgentSteps
+const plan = parseAgentSteps(JSON.parse(readFileSync(resolve(opts.steps), "utf8")), opts.steps)
 const log = (text: string) => process.stdout.write(`${text}\n`)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 let connection: Connection | undefined
 for (let i = 0; i < 1200 && connection === undefined; i++) {
   try {
-    connection = JSON.parse(readFileSync(join(work, CONNECTION_FILE), "utf8")) as Connection
+    connection = parseConnection(JSON.parse(readFileSync(join(work, CONNECTION_FILE), "utf8")))
   } catch {
     await sleep(100) // the recorder has not written it yet
   }
@@ -78,10 +82,19 @@ interface RpcReply {
   readonly result?: unknown
   readonly error?: { readonly message: string }
 }
+const parseReply = (json: unknown): RpcReply => {
+  const result = field(json, "result")
+  const error = field(json, "error")
+  return {
+    ...optionalField(json, "id", "a reply", isNumber),
+    ...(result === undefined ? {} : { result }),
+    ...(error === undefined ? {} : { error: { message: String(field(error, "message")) } }),
+  }
+}
 let seq = 0
 const waiting = new Map<number, (reply: RpcReply) => void>()
 createInterface({ input: mcp.stdout }).on("line", (line) => {
-  const reply = JSON.parse(line) as RpcReply
+  const reply = parseReply(JSON.parse(line))
   if (reply.id !== undefined) waiting.get(reply.id)?.(reply)
 })
 const request = (method: string, params: unknown) =>
@@ -93,12 +106,16 @@ const request = (method: string, params: unknown) =>
 const notify = (method: string) =>
   mcp.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method })}\n`)
 
-interface ToolResult {
-  readonly isError?: boolean
-  readonly content?: readonly { readonly type: string; readonly text?: string }[]
+/** A tool result's text blocks, joined. */
+const text = (result: unknown): string => {
+  const content: unknown = field(result, "content")
+  return (Array.isArray(content) ? content : [])
+    .flatMap((c: unknown) => {
+      const t = field(c, "text")
+      return field(c, "type") === "text" && typeof t === "string" && t !== "" ? [t] : []
+    })
+    .join("\n")
 }
-const text = (result: ToolResult) =>
-  (result.content ?? []).flatMap((c) => (c.type === "text" && c.text ? [c.text] : [])).join("\n")
 
 const event = (e: AgentEvent) => appendFileSync(join(work, EVENTS_FILE), `${JSON.stringify(e)}\n`)
 
@@ -131,10 +148,9 @@ const runStep = async (step: Step, id: string): Promise<boolean> => {
   log(`── ${step.note} (${step.tool})`)
   event({ at: Date.now(), kind: "tool-use", id, tool: step.tool, input: step.args })
   const reply = await request("tools/call", { name: step.tool, arguments: step.args })
-  const result = (reply.result ?? {}) as ToolResult
-  const isError = reply.error !== undefined || result.isError === true
+  const isError = reply.error !== undefined || field(reply.result, "isError") === true
   event({ at: Date.now(), kind: "tool-result", id, tool: step.tool, isError })
-  log(`${reply.error?.message ?? text(result)}\n`)
+  log(`${reply.error?.message ?? text(reply.result)}\n`)
   return !isError || ("optional" in step && step.optional === true)
 }
 
