@@ -7,12 +7,12 @@
  */
 
 /** VTK_QUADRATIC_TETRA. Its nodes are the corners, then the edges 01 12 20 03 13 23: C3D10's order. */
-export const VTK_QUADRATIC_TETRA = 24
+const VTK_QUADRATIC_TETRA = 24
 
 type VtuType = "Float64" | "Int64" | "UInt8"
 
 /** One nodal field: its name, components per node and values (node-major). */
-export interface VtuField {
+interface VtuField {
   readonly name: string
   readonly components: 1 | 3
   readonly values: ArrayLike<number>

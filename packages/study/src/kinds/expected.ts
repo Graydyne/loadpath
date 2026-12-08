@@ -5,7 +5,7 @@ import { PRESSURE_EXPECTED } from "./expected/pressure"
 import type { ExpectedLoadEntry } from "./expected/types"
 
 /** What each load a request can name means to the comparison, keyed by ExpectedLoadKind. */
-export const EXPECTED_LOAD: { readonly [K in ExpectedLoadKind]: ExpectedLoadEntry<K> } = {
+const EXPECTED_LOAD: { readonly [K in ExpectedLoadKind]: ExpectedLoadEntry<K> } = {
   force: FORCE_EXPECTED,
   pressure: PRESSURE_EXPECTED,
   gravity: GRAVITY_EXPECTED,

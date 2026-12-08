@@ -65,7 +65,7 @@ const SF_CAP = 1000
 export const faceTag = (f: FaceId): number => Number(f.slice(1))
 
 /** Global element size the way the mock reads the study's mesh setting, mm. */
-export function meshSizeFor(study: Study, t: number): number {
+function meshSizeFor(study: Study, t: number): number {
   const m = study.mesh.size
   if (m.preset === null) return Math.min(4, Math.max(0.8, m.size.value))
   if (m.preset === "coarse") return 4
@@ -139,7 +139,7 @@ function loadCase(study: Study, model: BracketModel) {
   }
 }
 
-export function regionName(p: Vec3, g: BracketParams): string {
+function regionName(p: Vec3, g: BracketParams): string {
   const { t, r } = g
   if (Math.hypot(p[1] - t - r, p[2] - t - r) < r + 5 && p[1] < t + r + 5 && p[2] < t + r + 5) {
     return r > 0

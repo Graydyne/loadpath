@@ -160,14 +160,6 @@ export function faceInfoMap(snap: StudySnapshot | null): ReadonlyMap<string, Fac
   return new Map(g?.status === "loaded" ? g.faces.map((f) => [f.id, f]) : [])
 }
 
-/** Mass of the part with its material, kg; null without geometry or material. */
-export function massKg(snap: StudySnapshot): number | null {
-  const g = snap.geometry
-  if (g.status !== "loaded" || snap.material === null) return null
-  const volume = g.bodies.reduce((a, b) => a + b.volume, 0)
-  return volume * snap.material.density * 1000
-}
-
 /** The tree's warning for an item whose faces moved or vanished after a geometry change. */
 export function targetWarning(item: ItemSnapshot): string | null {
   if (item.status === "lost")

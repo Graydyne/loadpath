@@ -31,6 +31,7 @@ import {
   authorText,
   formatChecked,
   formatImported,
+  formatMaterialsFound,
   formatProblems,
   formatProposal,
   formatQuery,
@@ -160,6 +161,17 @@ const geometryQuery: ToolDef = {
     single(ctx, args, "geometry.query", (result, rest) =>
       text(formatQuery(result, rest["target"] === undefined && rest["query"] === undefined)),
     ),
+}
+
+const materialSearch: ToolDef = {
+  name: "material_search",
+  sends: ["material.search"],
+  description:
+    'Find library materials by name, family or value ranges (a comparison or a band: "300 MPa ± 20 MPa"); all criteria must hold. Each match gives its material.assign id. Read-only.',
+  inputSchema: commandArgsSchema("material.search"),
+  annotations: annotations("Search materials", mcpCategory("material.search")),
+  run: (args, ctx) =>
+    single(ctx, args, "material.search", (found) => text(formatMaterialsFound(found))),
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -600,6 +612,7 @@ export const setupTools: readonly ToolDef[] = [
   geometryImport,
   geometryHeal,
   geometryQuery,
+  materialSearch,
   studyApply,
   studyCheck,
   studySnapshot,

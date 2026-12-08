@@ -9,7 +9,7 @@ import type { TimingsRecord } from "./timings.ts"
  */
 
 /** A noisy number is worse than none: past these the run refuses to measure (or is marked noisy). */
-export const QUIET = {
+const QUIET = {
   /** The 1-minute load average. */
   load: 2,
   /**
@@ -35,7 +35,7 @@ export const quietRefusal = (r: QuietReading): string | null => {
 }
 
 /** The element count the gate judges at. */
-export const GATE_TARGET = 200_000
+const GATE_TARGET = 200_000
 
 type Budget = Partial<Record<Stage, number>> & { readonly totalMs: number }
 
@@ -44,7 +44,7 @@ type Budget = Partial<Record<Stage, number>> & { readonly totalMs: number }
  * 60 s (import, other solve work) is the margin. A build without PaStiX has a slower ccx line
  * until a faster solver ships there.
  */
-export const BUDGETS: Record<CcxBuild, Budget> = {
+const BUDGETS: Record<CcxBuild, Budget> = {
   pastix: {
     meshMs: 9_000,
     deckWriteMs: 300,
@@ -66,17 +66,17 @@ export const BUDGETS: Record<CcxBuild, Budget> = {
 }
 
 /** A stage may run this far over its own line before the gate fails (the total may not). */
-export const STAGE_SLACK = 1.2
+const STAGE_SLACK = 1.2
 /** The median total may grow this much against the accepted record. */
-export const REGRESSION = 1.1
+const REGRESSION = 1.1
 /** The trusted peak may move this much (relative) against the accepted record. */
-export const PEAK_TOLERANCE = 0.01
+const PEAK_TOLERANCE = 0.01
 /**
  * The equilibrium residual (% of the applied load) may grow to this many times the accepted one,
  * or to the floor, whichever is larger: below the floor it is round-off.
  */
-export const RESIDUAL_GROWTH = 2
-export const RESIDUAL_FLOOR_PCT = 0.01
+const RESIDUAL_GROWTH = 2
+const RESIDUAL_FLOOR_PCT = 0.01
 
 export type GateResult =
   | { readonly kind: "refused"; readonly reason: string }

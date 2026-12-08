@@ -3,7 +3,7 @@ import {
   HistoryEntrySchema,
   materialLibrary,
   type StaticSummary,
-  type FaceId,
+  FaceIdSchema,
   type RunInfo,
   VersionSchema,
 } from "@loadpath/contracts"
@@ -166,7 +166,7 @@ export const summary: StaticSummary = {
     governing: {
       at: [8, 20, 8],
       region: "the inside corner between the base and the upright",
-      faces: ["f1" as FaceId],
+      faces: [FaceIdSchema.make("f1")],
     },
     vonMises: {
       value: 194.3,

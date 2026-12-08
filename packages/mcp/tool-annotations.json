@@ -93,6 +93,21 @@
       }
     },
     {
+      "name": "material_search",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "readOnlyHint": "Filters the built-in material library and lists the matches; the study is unchanged.",
+        "destructiveHint": "Read-only, so it cannot remove or replace anything.",
+        "idempotentHint": "The same criteria give the same matches: the library is fixed in the build.",
+        "openWorldHint": "Reads the library bundled with Loadpath only."
+      }
+    },
+    {
       "name": "report_export",
       "annotations": {
         "readOnlyHint": false,

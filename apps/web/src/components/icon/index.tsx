@@ -13,7 +13,7 @@ import { GLYPH_ICONS, LUCIDE, type LucideName } from "./lucide"
 export type IconName = LucideName | GlyphName | LogoName
 
 /** Pixel sizes. The class pins the size, so a parent's `[&_svg]:size-*` rule cannot change it. */
-export const ICON_SIZE = { xs: 12, sm: 14, md: 16, lg: 18, xl: 20 } as const
+const ICON_SIZE = { xs: 12, sm: 14, md: 16, lg: 18, xl: 20 } as const
 export type IconSize = keyof typeof ICON_SIZE
 const SIZE_CLASS: Record<IconSize, string> = {
   xs: "size-3",
@@ -28,7 +28,7 @@ const SIZE_CLASS: Record<IconSize, string> = {
  * weight as the 450-weight labels beside them. Glyphs are drawn for lucide's 2-unit stroke on the
  * 24 grid; at 16px this renders 1.5px instead of 1.33.
  */
-export const ICON_STROKE = 1.5
+const ICON_STROKE = 1.5
 
 const GLYPH: Record<LucideName | GlyphName, (typeof LUCIDE)[LucideName]> = {
   ...LUCIDE,

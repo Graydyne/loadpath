@@ -25,7 +25,7 @@ export interface ProbeCallout {
 }
 
 /** The probe's nearest mesh node: the corner with the largest weight. The spot is what it is. */
-export function nearestCorner(p: Pick<ProbeAnchor, "nodes" | "weights">): number {
+function nearestCorner(p: Pick<ProbeAnchor, "nodes" | "weights">): number {
   const [w0, w1, w2] = p.weights
   const k = w0 >= w1 && w0 >= w2 ? 0 : w1 >= w2 ? 1 : 2
   return p.nodes[k]
@@ -57,7 +57,7 @@ export function probeCallout(
 }
 
 /** The skin vertex nearest a point: where a Max/Min callout rides on the deformed shape. */
-export function nearestVertex(positions: Float32Array, at: Vec3): number {
+function nearestVertex(positions: Float32Array, at: Vec3): number {
   let best = 0
   let bestD = Infinity
   for (let i = 0; i * 3 < positions.length; i++) {

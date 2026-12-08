@@ -68,14 +68,14 @@ export interface HeatResult {
   readonly wallTimeMs: number
 }
 
-export interface StepRequests {
+interface StepRequests {
   readonly static: SolveRequest
   readonly frequency: FrequencyRequest
   readonly buckle: BuckleRequest
   readonly heat: HeatRequest
 }
 
-export interface StepResults {
+interface StepResults {
   readonly static: SolveResult
   readonly frequency: FrequencyResult
   readonly buckle: BuckleResult
@@ -85,7 +85,7 @@ export interface StepResults {
 export type SolveRequestOf<K extends StepKind> = StepRequests[K]
 export type SolveResultOf<K extends StepKind> = StepResults[K]
 
-export interface Step<K extends StepKind> {
+interface Step<K extends StepKind> {
   /** The procedure card, as CalculiX names it. */
   readonly procedure: string
   /** Writes the request's deck, runs ccx and reads its result files into this kind's result. */

@@ -6,7 +6,7 @@ import { Schema } from "effect"
  * GET /blob/:id/meta. Blobs are immutable: an id names exactly one byte sequence forever.
  */
 
-export const BLOB_DTYPES = ["float32", "uint32", "uint8"] as const satisfies readonly BlobDType[]
+const BLOB_DTYPES = ["float32", "uint32", "uint8"] as const satisfies readonly BlobDType[]
 export type { BlobDType }
 
 export const BlobMetaSchema = Schema.Struct({

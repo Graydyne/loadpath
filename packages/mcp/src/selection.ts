@@ -7,7 +7,7 @@ import type { ToolReply } from "./tool.ts"
  * {"faces": [...]}), and the study tree item being edited.
  */
 
-export const selectionLine = (view: SelectionView): string => {
+const selectionLine = (view: SelectionView): string => {
   const parts = [
     ...(view.features.length > 0 ? [view.features.join(", ")] : []),
     ...(view.faces.length > 0 ? [`faces ${view.faces.join(", ")}`] : []),

@@ -256,7 +256,7 @@ export const findHotSpots = (
 export const RESOLVE_NODE_FACTOR = 2
 
 /** The mesh plan for the check: the original plan plus half-size refinement around each spot. */
-export const refinedPlan = (plan: MeshPlan, spots: readonly HotSpot[]): MeshPlan => ({
+const refinedPlan = (plan: MeshPlan, spots: readonly HotSpot[]): MeshPlan => ({
   // The same size and patches: the re-solve must apply every support and load as the first did.
   ...plan,
   refinements: [
@@ -411,7 +411,7 @@ export const withoutWeakest = (plan: MeshPlan, check: CheckPlan): CheckPlan => {
 }
 
 /** Largest nodal value within `radius` of `p`. */
-export const peakNear = (
+const peakNear = (
   mesh: VolumeMesh,
   values: Float64Array,
   p: Vec3,
@@ -432,7 +432,7 @@ export const peakNear = (
   return { value, node }
 }
 
-export type SpotKind = "singularity" | "unconverged" | "converged"
+type SpotKind = "singularity" | "unconverged" | "converged"
 
 export interface SpotAssessment {
   readonly spot: HotSpot

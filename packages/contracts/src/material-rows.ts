@@ -11,17 +11,7 @@ import {
   unsourced,
 } from "./material-row-kit"
 
-export type {
-  Cited,
-  CitedRatio,
-  CitedStrength,
-  FatigueRow,
-  MaterialFamily,
-  MaterialRow,
-  Missing,
-  Ref,
-  StrengthBasis,
-} from "./material-row-kit"
+export type { MaterialRow } from "./material-row-kit"
 
 /*
  * The material library as cited source data: the first table. The rows added for breadth are in

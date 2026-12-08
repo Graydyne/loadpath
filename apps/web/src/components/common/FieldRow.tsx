@@ -9,7 +9,7 @@ import { Tip } from "./Tip"
  * 28px line, so a tall control (a type list, a chip box) keeps its label at the top. What a field
  * means goes in the label's tooltip, never in a grey line under it.
  */
-export const FIELD_ROW = "grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1"
+const FIELD_ROW = "grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1"
 const LABEL = "flex h-7 min-w-0 items-center text-xs font-normal text-dim"
 
 export function FieldRow({

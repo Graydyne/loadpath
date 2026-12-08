@@ -131,7 +131,7 @@ interface Undo {
  * row itself); on hover, its time and its action (roll back to here, or undo an agent's latest
  * burst in one step). The row opens to the call; a run going is open and shows its stages.
  */
-export function ToolRowView({
+function ToolRowView({
   row,
   rollBack = null,
   undo = null,

@@ -24,7 +24,7 @@ import {
  * `total` must be perpendicular to the axis (checked at the boundary). Undefined when the faces
  * do not face the load closely enough (see bearingPressure).
  */
-export const bearingLoads = (
+const bearingLoads = (
   mesh: SolverMesh,
   faces: readonly ElementFace[],
   total: Vec3,

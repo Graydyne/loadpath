@@ -458,5 +458,3 @@ function TreeFrame({ title, children }: { title: string; children?: ReactNode })
     </section>
   )
 }
-
-export type { StudySnapshot }

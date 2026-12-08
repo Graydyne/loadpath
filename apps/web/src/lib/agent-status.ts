@@ -2,7 +2,7 @@ import { plural } from "@loadpath/contracts"
 
 /** What the agents are doing: one of a fixed set of words, so the title bar reserves the widest. */
 export const AGENT_STATES = ["working", "paused", "idle"] as const
-export type AgentState = (typeof AGENT_STATES)[number]
+type AgentState = (typeof AGENT_STATES)[number]
 
 /** What the title bar says about the external agents (Loadpath has none of its own). */
 export type AgentStatus =

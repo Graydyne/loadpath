@@ -12,7 +12,7 @@ import type { Megapascals } from "./units"
  * log10(N) = a − b·log10(Seq − c), with Seq = Smax·(1 − R)^m.
  * Below Seq = c the fit predicts no failure (a run-out).
  */
-export interface EquivalentStressCurve {
+interface EquivalentStressCurve {
   readonly kind: "equivalent-stress"
   readonly a: number
   readonly b: number
@@ -25,7 +25,7 @@ export interface EquivalentStressCurve {
  * A fit for fully reversed loading only (R = −1, zero mean stress):
  * log10(N) = a − b·log10(Sa − c), with Sa the stress amplitude.
  */
-export interface FullyReversedCurve {
+interface FullyReversedCurve {
   readonly kind: "fully-reversed"
   readonly a: number
   readonly b: number

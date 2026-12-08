@@ -19,7 +19,7 @@ const TOOLS = resolveTools()
 
 export const BENCH_AUTHOR = { kind: "agent", name: "loadpath-bench" } as const
 
-export interface CheckResult {
+interface CheckResult {
   readonly id: string
   readonly quantity: string
   readonly kind: QuantityKind
@@ -32,7 +32,7 @@ export interface CheckResult {
   readonly note: string | null
 }
 
-export type CheckStatus = "pass" | "warn" | "fail" | "missing"
+type CheckStatus = "pass" | "warn" | "fail" | "missing"
 
 export interface MeshRun {
   readonly meshSize: string
@@ -62,7 +62,7 @@ const unit = (v: Vec3): Vec3 => {
   return [v[0] / n, v[1] / n, v[2] / n]
 }
 
-export const readField = (probe: PointProbe, field: Field): number => {
+const readField = (probe: PointProbe, field: Field): number => {
   if (typeof field !== "string") return dot(unit(field.displacement), probe.displacement)
   switch (field) {
     case "principalMax":

@@ -68,6 +68,7 @@ import {
   SelectionSetSchema,
   MarkupAddSchema,
   MarkupListSchema,
+  MaterialSearchSchema,
   MarkupReplySchema,
   MarkupResolveSchema,
   MarkupRejectSchema,
@@ -510,6 +511,18 @@ const SESSION_SOURCES = {
       { cmd: "geometry.query", query: "%CYLINDER and |Z" },
       { cmd: "geometry.query", target: { faces: ["f5"] } },
       { cmd: "geometry.query" },
+    ],
+  },
+  "material.search": {
+    summary:
+      "Find library materials (cited values) by name, family, or ranges of yield, ultimate, E and density; every criterion must hold. Gives each match's id for material.assign and its values; with no criteria, the whole library.",
+    doing: "searching the material library",
+    access: "look",
+    schema: MaterialSearchSchema,
+    examples: [
+      { cmd: "material.search", query: "6061" },
+      { cmd: "material.search", family: "Stainless steel", yield: ">= 500 MPa" },
+      { cmd: "material.search", yield: "> 250 MPa", density: "< 3 g/cm^3" },
     ],
   },
   "study.check": {

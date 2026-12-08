@@ -77,4 +77,5 @@ export const SUPPORT_KIND_UI = AVAILABLE_SUPPORT_KINDS.map((kind) => ({
   kind,
   ...SUPPORT_UI[kind],
 }))
-export const LOAD_KIND_UI = AVAILABLE_LOAD_KINDS.map((kind) => ({ kind, ...LOAD_UI[kind] }))
+export const LOAD_KIND_UI: readonly ({ readonly kind: AvailableLoadKind } & LoadUi)[] =
+  AVAILABLE_LOAD_KINDS.map((kind) => ({ kind, ...LOAD_UI[kind] }))

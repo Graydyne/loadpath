@@ -12,7 +12,7 @@ import type {
  * `e.kind === "…"` (test/no-setup-kind-switch.test.ts).
  */
 
-export type ExpectedOf<K extends ExpectedLoadKind> = Extract<ExpectedLoad, { readonly kind: K }>
+type ExpectedOf<K extends ExpectedLoadKind> = Extract<ExpectedLoad, { readonly kind: K }>
 
 export interface ExpectedLoadEntry<K extends ExpectedLoadKind> {
   /** "a 1 kN force along +Y", "a 2 MPa pressure", "gravity of 9.81 m/s^2 along −Z (down)". */

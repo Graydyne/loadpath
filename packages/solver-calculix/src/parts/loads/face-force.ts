@@ -5,7 +5,7 @@ import type { ElementFace, SolverMesh, Vec3 } from "../../types.ts"
 import { type LoadPart, checkFaces, checkFinite, finiteVec, loadPartId } from "../types.ts"
 
 /** Uniform traction total / area: corner nodes of a flat face get 0, midside nodes area/3 each. */
-export const faceForceLoads = (
+const faceForceLoads = (
   mesh: SolverMesh,
   faces: readonly ElementFace[],
   total: Vec3,

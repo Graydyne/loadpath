@@ -6,7 +6,7 @@ import type { CommandResult, LoadpathErrorReply, RetryDisposition } from "@loadp
  */
 
 /** Errors the client itself produces: the server never sent these. */
-export type ClientErrorCode = "Disconnected" | "ProtocolViolation"
+type ClientErrorCode = "Disconnected" | "ProtocolViolation"
 
 export interface ClientError {
   readonly code: ClientErrorCode

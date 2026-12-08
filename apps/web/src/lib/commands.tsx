@@ -321,7 +321,7 @@ const tabStep = (step: 1 | -1, label: string, key: string) =>
     },
   }) as const satisfies CommandSpec
 
-export const COMMANDS = [
+const COMMANDS = [
   // Study
   {
     id: "geometry.open",

@@ -373,16 +373,16 @@ wrong-dimension errors the existing dimensions have.
 
 ### The per-layer tables
 
-| Package / file                              | Table (keyed by `AnalysisType`)                                                                                                                                                                                                                                                               | Replaces                                                                         |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `packages/contracts/src/analysis.ts`        | `ANALYSIS_SCHEMAS`: settings and criteria schema; `ANALYSIS_FIELDS`: the result fields the type publishes (render and probe accept only these); `ANALYSIS_METRICS`: the sweep and `--assert` metric names (`sf`, `vm`, `u` for static; `f1` for modal; `bf` for buckling; `tmax` for thermal) | `RESULT_FIELDS` as one flat list; static-only `metricsOf`                        |
-| `packages/study/src/analysis-kinds.ts`      | `ANALYSIS_KIND`: title ("Static", "Frequency", "Buckling", "Thermal", "Thermal stress"), which item kinds it uses (`required`, `used`, `ignored`), its extra pre-solve checks, `verdictOf`, criteria sentences for history and reports                                                        | Static assumptions in `checks.ts`, `verdict.ts`, `describe.ts`, `setup-items.ts` |
-| `packages/solver-calculix/src/steps.ts`     | `STEPS`: per adapter step kind, the `*STEP` block writer, the output requests, and the reader that turns `.frd` and `.dat` into that kind's raw result. The model part of the deck (nodes, elements, materials, sets, constraints) stays shared in `deck.ts`                                  | The hard-coded `*STATIC` block and the single-block `parseFrd`                   |
-| `apps/server/src/pipeline/kinds.ts`         | `PIPELINES`: request mapping (study → adapter request), which quality checks run, whether the singularity re-solve applies (stress types only), how fields are published, how the summary is built                                                                                            | The static-only flow in `run.ts` and `summary.ts`                                |
-| `packages/viewport/src/fields.ts`           | `RESULT_FIELD_PRESENTATION` grows the new field keys (mode shape, temperature, heat flux, …), each with its plot name, unit, callouts and inversion                                                                                                                                           | –                                                                                |
-| `packages/report/src/sections.ts`           | `REPORT_SECTIONS`: the results section per type (modes table, load factors table, temperature summary)                                                                                                                                                                                        | The static results section                                                       |
-| `packages/text/src` (MCP and CLI formatter) | `SUMMARY_TEXT`: how `formatSummary` prints each type                                                                                                                                                                                                                                          | Static-only `formatSummary`                                                      |
-| `apps/web/src/lib/analysis-kinds.tsx`       | `ANALYSIS_UI`: icon, tooltip, criteria fields, the results folder's plot list                                                                                                                                                                                                                 | Static-only results tree                                                         |
+| Package / file                              | Table (keyed by `AnalysisType`)                                                                                                                                                                                                                                                                                                                          | Replaces                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `packages/contracts/src/analysis.ts`        | `ANALYSIS_SCHEMAS`: settings and criteria schema; `ANALYSIS_FIELDS`: the result fields the type publishes (render and probe accept only these); `ANALYSIS_METRICS`: the sweep and `--assert` metric names (`sf`, `vm`, `u` for static; `f1` for modal; `bf` for buckling; `tmax` for thermal)                                                            | `RESULT_FIELDS` as one flat list; static-only `metricsOf`                        |
+| `packages/study/src/analysis-kinds.ts`      | `ANALYSIS_KIND`: title ("Static", "Frequency", "Buckling", "Thermal", "Thermal stress"), which item kinds it uses (`required`, `used`, `ignored`), its extra pre-solve checks, `verdictOf`, criteria sentences for history and reports                                                                                                                   | Static assumptions in `checks.ts`, `verdict.ts`, `describe.ts`, `setup-items.ts` |
+| `packages/solver-calculix/src/steps.ts`     | `STEPS`: per adapter step kind, its procedure card and how it solves (writes the deck, runs ccx, reads `.frd` and `.dat` into that kind's raw result). The static `*STEP` block and its output requests are `writeStaticBlock` in `static-step.ts`; the model part of the deck (nodes, elements, materials, sets, constraints) stays shared in `deck.ts` | The hard-coded `*STATIC` block and the single-block `parseFrd`                   |
+| `apps/server/src/pipeline/kinds.ts`         | `PIPELINES`: request mapping (study → adapter request), which quality checks run, whether the singularity re-solve applies (stress types only), how fields are published, how the summary is built                                                                                                                                                       | The static-only flow in `run.ts` and `summary.ts`                                |
+| `packages/viewport/src/fields.ts`           | `RESULT_FIELD_PRESENTATION` grows the new field keys (mode shape, temperature, heat flux, …), each with its plot name, unit, callouts and inversion                                                                                                                                                                                                      | –                                                                                |
+| `packages/report/src/sections.ts`           | `REPORT_SECTIONS`: the results section per type (modes table, load factors table, temperature summary)                                                                                                                                                                                                                                                   | The static results section                                                       |
+| `packages/text/src` (MCP and CLI formatter) | `SUMMARY_TEXT`: how `formatSummary` prints each type                                                                                                                                                                                                                                                                                                     | Static-only `formatSummary`                                                      |
+| `apps/web/src/lib/analysis-kinds.ts`        | `ANALYSIS_UI`: icon, tooltip, criteria fields, the results folder's plot list                                                                                                                                                                                                                                                                            | Static-only results tree                                                         |
 
 Adapters still do not import contracts (ARCHITECTURE "Adapters"). The solver has its own closed
 list, `STEP_KINDS = ["static", "frequency", "buckle", "heat"]`, and the server maps contract types
@@ -489,8 +489,8 @@ the badge rule (any fail → red, any warn → amber) is shared.
 
 `test/no-kind-switch.test.ts` (with W4-lint's `P-no-kind-switch`) fails when `apps/` or `packages/`
 compare an analysis type outside the table files: `case "modal"`, `type === "thermal"`,
-`.analysis.type ==` and the like. Allowed files: `analysis.ts`, `analysis-kinds.ts`, `steps.ts`,
-`kinds.ts`, `fields.ts`, `sections.ts`, the formatter table and `analysis-kinds.tsx`. A type-level
+`.analysis.type ==` and the like. Allowed files: `analysis.ts`, `results.ts`, `analysis-kinds.ts` (study and web), `steps.ts`,
+`kinds.ts`, `analysis-sections.ts` and `analysis-text.ts`. A type-level
 test adds a sixth type in a `// @ts-expect-error` block and proves each table fails to compile
 without it.
 
@@ -556,7 +556,7 @@ Common to every wave:
   `describe.ts`; `packages/solver-calculix/src/deck.ts`, `steps.ts` (new), `readers.ts`,
   `types.ts`; `apps/server/src/pipeline/kinds.ts` (new), `run.ts`, `summary.ts`;
   `packages/session-core/src/analysis.ts`; `packages/viewport/src/fields.ts`; the per-type table in
-  `packages/report/src/sections.ts`; `packages/text/src`; `apps/web/src/lib/analysis-kinds.tsx`
+  `packages/report/src/sections.ts`; `packages/text/src`; `apps/web/src/lib/analysis-kinds.ts`
   (new) and the study tree's type row; `test/no-kind-switch.test.ts`. Also splits
   `packages/contracts/src/commands.ts` into `commands/<family>.ts` (support, load, mesh, study,
   results, connector, contact) with the same exports, so later agents never edit one file together.
@@ -590,9 +590,9 @@ targets stay `needs-confirmation` and `study.run` refuses until a person or agen
 
 **W1-error (RS-7, rank 6's switch).** **Done** (2026-12-07). The error is computed from the
 integration-point stresses, not read from ccx's `ERR` (a heuristic percentage, see
-docs/RESULTS-METHOD.md); `steps.ts` writes `S, NOE`. The probe has no `field` parameter: every
+docs/RESULTS-METHOD.md); `static-step.ts` writes `S, NOE`. The probe has no `field` parameter: every
 probe reply carries `error`. Benchmarks: the error at the hole edge on `plate-hole-kt` and the
-whole-part peak on `plate-hole-kt-peak` (uniform mesh) must fall from 2.5 mm to 1.25 mm. Owns `ERR` output in `steps/static.ts`, its block in
+whole-part peak on `plate-hole-kt-peak` (uniform mesh) must fall from 2.5 mm to 1.25 mm. Owns `ERR` output in `static-step.ts`, its block in
 `readers.ts`, the error field in `apps/server/src/pipeline/fields.ts` and `fields.ts`, and the
 convergence check in `summary.ts` (A-error). The error is the energy-norm estimate from recovered
 stresses (Zienkiewicz and Zhu, _IJNME_ 24 (1987) 337–357, doi:10.1002/nme.1620240206; recovery by
@@ -839,7 +839,7 @@ orientation}`), beam diagrams in the app and the report.
 
 ### Wave 6: results extras (two agents)
 
-**W6-fields (RS-2 to RS-6, MS-5).** Owns output requests in `steps/static.ts`, the E and ENER
+**W6-fields (RS-2 to RS-6, MS-5).** Owns output requests in `static-step.ts`, the E and ENER
 blocks in `readers.ts`, and the new entries in `fields.ts`. Stress components, principal,
 intensity, strain, strain energy density and mesh quality as plots, probes and render fields.
 

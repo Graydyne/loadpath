@@ -28,7 +28,7 @@ const CheckSchema = Schema.Union([
   Schema.Struct({ ...Common, expected: Schema.Finite, absTol: Schema.Finite }),
   Schema.Struct({ ...Common, expected: Schema.Boolean }),
 ])
-export type Check = typeof CheckSchema.Type
+type Check = typeof CheckSchema.Type
 const ExpectedSchema = Schema.Struct({
   question: Schema.String,
   verdict: Schema.Struct({ question: Verdict, standIn: Schema.NullOr(Verdict) }),
@@ -110,7 +110,7 @@ const judge = (check: Check, measured: Measured): Judged => {
   return { check, measured, pass: measured === check.expected }
 }
 
-export type VerdictValue = "pass" | "fail" | null
+type VerdictValue = "pass" | "fail" | null
 
 const verdictOf = (judged: readonly Judged[], role: Check["role"]): VerdictValue => {
   const mine = judged.filter((j) => j.check.role === role)

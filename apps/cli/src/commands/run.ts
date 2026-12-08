@@ -22,6 +22,7 @@ import {
   formatImported,
   formatListed,
   formatMarkups,
+  formatMaterialsFound,
   formatProbe,
   formatChecked,
   formatComparison,
@@ -50,7 +51,7 @@ import {
 } from "../cli.ts"
 import { newStudy, runStudy } from "../study.ts"
 
-export const RUN_HELP = `Usage: loadpath run <script.json> [options]
+const RUN_HELP = `Usage: loadpath run <script.json> [options]
 
 Run a script: a JSON list of Loadpath commands (the same objects the app and the MCP tools send),
 in order, stopping at the first failure. Relative paths in the script resolve next to it. If the
@@ -162,6 +163,7 @@ const STEP_LINES: {
   "study.save": wrote,
   "report.export": wrote,
   "geometry.query": (value, { command }) => formatQuery(value, command.target === undefined),
+  "material.search": formatMaterialsFound,
   "study.run": done,
   "mesh.generate": (value) => value.mesh.sentence,
   "results.summary": (value) => formatSummary(value, { forAgent: false }),

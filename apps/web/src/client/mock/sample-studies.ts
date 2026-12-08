@@ -52,7 +52,7 @@ const PRESETS: Readonly<Record<SampleWithStudy, SetupJson>> = {
 }
 
 /** The study file of a sample, as the demo's samples folder holds it. */
-export const presetStudyText = (name: SampleWithStudy): string => {
+const presetStudyText = (name: SampleWithStudy): string => {
   const step = SAMPLES[name].step
   const { index } = buildBracket(DEFAULT_BRACKET, 2)
   const part = { ...index, source: { ...index.source, kind: "step" as const, path: step } }

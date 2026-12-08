@@ -1,6 +1,14 @@
-import { useEffect, useState, type DragEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type DragEvent, type ReactNode } from "react"
 import { openFile } from "@/lib/open-part"
-import { rightPanel, TREE_WIDTH } from "@/lib/panels"
+import {
+  ACTIVITY_ABOVE_VIEW_BAR,
+  overlayLayout,
+  type OverlayLayout,
+  RIGHT_PANEL_WIDTH,
+  rightPanel,
+  STACKED_MIN,
+  TREE_WIDTH,
+} from "@/lib/panels"
 import { personActed, useSession } from "@/state/session-store"
 import { editorOf } from "@/state/editor"
 import { useUi } from "@/state/ui-store"
@@ -45,7 +53,36 @@ export function Workspace() {
   const dismissedProposal = useUi((s) => s.dismissedProposal)
   const notesOpen = useUi((s) => s.notesOpen)
   const right = rightPanel(snap, editorKind !== "none", dismissedProposal, notesOpen)
+  const [measure, layout] = useOverlayLayout()
   const [dragging, setDragging] = useState(false)
+  const dock =
+    right !== null ? (
+      <PanelBoundary key={editorKind} name="inspector">
+        <Inspector panel={right} />
+      </PanelBoundary>
+    ) : null
+  // Stacked, the dock joins the tree's column (lib/panels `overlayLayout`). After the legend, the
+  // two give way together, each down to a few rows (or all of itself, if shorter), and scroll.
+  const sidebar = !hasGeometry ? null : layout === "beside" ? (
+    <StudyTree />
+  ) : (
+    <>
+      <div
+        className="flex min-h-0 shrink flex-col"
+        style={{ minHeight: atLeast(STACKED_MIN.tree) }}
+      >
+        <StudyTree />
+      </div>
+      {dock !== null ? (
+        <div
+          className="flex max-h-[60%] min-h-0 w-full shrink flex-col"
+          style={{ minHeight: atLeast(STACKED_MIN.dock) }}
+        >
+          {dock}
+        </div>
+      ) : null}
+    </>
+  )
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault()
@@ -68,24 +105,20 @@ export function Workspace() {
       onDrop={onDrop}
     >
       <TitleBar />
-      <main aria-label="Study" className="relative min-h-0 flex-1 overflow-hidden">
+      <main ref={measure} aria-label="Study" className="relative min-h-0 flex-1 overflow-hidden">
         <PanelBoundary name="3D view">
           {comparing ? (
-            <CompareView sidebar={hasGeometry ? <StudyTree /> : null} />
+            <CompareView layout={layout} sidebar={sidebar} />
           ) : (
-            <Viewport sidebar={hasGeometry ? <StudyTree /> : null} right={right} />
+            <Viewport layout={layout} sidebar={sidebar} right={right} />
           )}
         </PanelBoundary>
         {hasGeometry ? (
-          <Overlays
-            right={
-              right !== null ? (
-                <PanelBoundary key={editorKind} name="inspector">
-                  <Inspector panel={right} />
-                </PanelBoundary>
-              ) : null
-            }
-          />
+          layout === "beside" ? (
+            <Overlays right={dock} />
+          ) : (
+            <StackedOverlays />
+          )
         ) : (
           <Lobby dragging={dragging} />
         )}
@@ -126,4 +159,49 @@ function Overlays({ right }: { right: ReactNode }) {
       </div>
     </div>
   )
+}
+
+/**
+ * The floating layers on a canvas too narrow for the right column: the command bar across the
+ * top, and the activity alone in the bottom-right corner, above the view bar's row. The right
+ * dock is in the left column, under the tree (Viewport's `sidebar`).
+ */
+function StackedOverlays() {
+  return (
+    <div className="pointer-events-none absolute inset-3 z-20 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3">
+      <div className="@container flex min-w-0 justify-center self-start *:pointer-events-auto">
+        <CommandBar />
+      </div>
+      <div
+        style={{ marginBottom: ACTIVITY_ABOVE_VIEW_BAR, width: RIGHT_PANEL_WIDTH }}
+        className="flex min-h-0 max-w-full flex-col items-stretch justify-self-end *:pointer-events-auto"
+      >
+        <ActivityPill />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A flex item's floor: `px`, or its whole content when that is shorter. Where `calc-size()` is not
+ * supported the style is dropped and the item's `min-h-0` stands.
+ */
+const atLeast = (px: number) => `calc-size(max-content, min(size, ${px}px))`
+
+/**
+ * The canvas's layout from its width, measured where it is drawn: a gallery frame or a test can be
+ * narrower than the window. Measured on attach as well as on resize, so the first paint is right.
+ */
+function useOverlayLayout() {
+  const [layout, setLayout] = useState<OverlayLayout>("beside")
+  const measure = useCallback((el: HTMLElement | null) => {
+    if (el === null) return
+    setLayout(overlayLayout(el.getBoundingClientRect().width))
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry) setLayout(overlayLayout(entry.contentRect.width))
+    })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  return [measure, layout] as const
 }

@@ -7,7 +7,7 @@ import type { Axis, ElementFace, SolverMesh, Vec3 } from "./types.ts"
  */
 
 /** CalculiX C3D10 faces as node slots: corners a b c (normal a→b × a→c points into the element), then midsides ab bc ca. */
-export const CCX_TET10_FACES = [
+const CCX_TET10_FACES = [
   [0, 1, 2, 4, 5, 6],
   [0, 3, 1, 7, 8, 4],
   [1, 3, 2, 8, 9, 5],
@@ -53,7 +53,7 @@ export const nodeAt = (mesh: SolverMesh, i: number): Vec3 => [
 ]
 
 /** Node indices of an element face in CalculiX order (corners, then midsides). */
-export const faceNodes = (mesh: SolverMesh, [element, face]: ElementFace): number[] =>
+const faceNodes = (mesh: SolverMesh, [element, face]: ElementFace): number[] =>
   (CCX_TET10_FACES[face - 1] ?? []).map((slot) => mesh.elements[10 * element + slot] ?? 0)
 
 export interface FacePoint {

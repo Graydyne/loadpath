@@ -8,7 +8,7 @@ import { type AssertionOutcome, evaluate, parseAssertions } from "../assert.ts"
 import { EXIT, defaultAuthor, positiveInt, report, start, toolFailure, usage } from "../cli.ts"
 import { openStudy } from "../study.ts"
 
-export const SWEEP_HELP = `Usage: loadpath sweep <study.loadpath.json> --item <id> --field <field> --values <v1,v2,...> [options]
+const SWEEP_HELP = `Usage: loadpath sweep <study.loadpath.json> --item <id> --field <field> --values <v1,v2,...> [options]
 
 Re-run a study once per value of one item field and print a table (verdict, quality, minimum
 safety factor, peak stress, peak displacement). The study file is not changed.

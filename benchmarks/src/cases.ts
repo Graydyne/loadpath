@@ -45,7 +45,7 @@ const FieldSchema = Schema.Union([
 ])
 export type Field = typeof FieldSchema.Type
 
-export const kindOf = (field: Field): QuantityKind =>
+const kindOf = (field: Field): QuantityKind =>
   typeof field === "string" ? "stress" : "displacement"
 
 const ReferenceSchema = Schema.Struct({ formula: Schema.NonEmptyString, args: Schema.Unknown })
@@ -207,14 +207,14 @@ export interface SupportedCase extends CaseBase {
   readonly errorProbe: { readonly quantity: string; readonly at: Vec3 | "peak" } | null
 }
 
-export interface UnsupportedCase extends CaseBase {
+interface UnsupportedCase extends CaseBase {
   readonly status: "not-supported"
   readonly requires: string
   readonly checks: readonly { readonly quantity: string; readonly reference: Reference }[]
 }
 
 /** A case whose reference data is not available in this run (e.g. offline, --no-exemplars). */
-export interface SkippedCase extends CaseBase {
+interface SkippedCase extends CaseBase {
   readonly status: "skipped"
   readonly reason: string
 }

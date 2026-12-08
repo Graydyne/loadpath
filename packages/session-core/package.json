@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc -p . --noEmit && tsc -p test --noEmit",
-    "typecheck": "tsc -p . --noEmit && tsc -p test --noEmit",
+    "typecheck": "effect-tsgo tsc -p . --noEmit && effect-tsgo tsc -p test --noEmit",
     "test": "vitest run"
   },
   "dependencies": {

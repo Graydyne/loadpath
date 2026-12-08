@@ -16,7 +16,8 @@ describe("floating surfaces", () => {
   it("are found in the ui components", () => {
     const files = readdirSync(UI).filter((f) => f.endsWith(".tsx"))
     const all = files.flatMap((f) => anchored(readFileSync(join(UI, f), "utf8")))
-    expect(all.length).toBeGreaterThanOrEqual(6)
+    // Combobox, ContextMenu, DropdownMenu, Popover and Tooltip.
+    expect(all.length).toBeGreaterThanOrEqual(5)
   })
 
   it("all move with popover-motion, never tw-animate keyframes", () => {

@@ -15,7 +15,7 @@ import { directionOnFaces, directionWords, facesPlace } from "@loadpath/study"
 import { Result, Schema } from "effect"
 import type { StudySnapshot } from "../protocol"
 import type { DirectionJson } from "./load-draft"
-import { type SelectorJson, type Token, facesToTokens, tokenFaces } from "./selection"
+import { type SelectorJson, type Token, facesToTokens } from "./selection"
 import { faceInfoMap, geometryNames, partPlaces } from "./study-view"
 
 /*
@@ -48,7 +48,7 @@ export function directionVector(d: DirectionJson): Vec3 | null {
 type Snap = Pick<StudySnapshot, "geometry" | "selections">
 
 /** The faces a selector names on the snapshot; queries are the session's to resolve (none). */
-export function selectorFaces(sel: SelectorJson, snap: Snap): FaceId[] {
+function selectorFaces(sel: SelectorJson, snap: Snap): FaceId[] {
   if (typeof sel === "string") {
     const named = geometryNames(snap as StudySnapshot).find((n) => n.name === sel)
     return named ? [...named.faces] : /^f\d+$/.test(sel) ? [sel as FaceId] : []
@@ -154,6 +154,3 @@ export function referenceTokens(
     .toSorted((x, y) => x.d - y.d)[0]
   return facesToTokens(nearest === undefined ? [face] : [face, nearest.id], snap)
 }
-
-/** The faces of a picked reference, for highlighting it. */
-export const referenceFaces = (tokens: readonly Token[]): FaceId[] => tokenFaces(tokens)

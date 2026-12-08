@@ -231,7 +231,7 @@ Order of the deck: heading, mesh nodes, extra nodes, mesh elements, part element
 sections (the mesh's solid section and parts' sections), sets, part `model` cards sorted by part
 id, homogeneous `*EQUATION` and `*BOUNDARY`, then the step from `STEPS[kind]` with each part's
 `step` and `output` cards appended in part-id order. Writes stay `out.push` into one array (the
-existing stack-overflow note in `steps.ts`).
+existing stack-overflow note in `static-step.ts`).
 
 The byte-for-byte rule holds: the existing kinds compile to parts that reproduce today's deck
 exactly, and `bun run bench` must give the same `benchmarks/report.json`.

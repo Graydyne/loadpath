@@ -11,7 +11,7 @@ import { REMATCH } from "./report.ts"
  * (the nearest face of a kind), never with the re-matcher itself.
  */
 
-export type Vec3 = readonly [number, number, number]
+type Vec3 = readonly [number, number, number]
 
 /** The face of a kind nearest a point on the edited part: one member of a target. */
 export interface Spot {
@@ -391,7 +391,7 @@ export interface RematchTotals {
 }
 
 /** O4: at least 90% of reference edits keep their supports and loads without re-picking. */
-export const O4_TARGET = 0.9
+const O4_TARGET = 0.9
 
 export const totals = (runs: readonly EditRun[]): RematchTotals => {
   const targets = runs.flatMap((r) => r.targets)

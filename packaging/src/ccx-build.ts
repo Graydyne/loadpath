@@ -76,7 +76,7 @@ export const readRecord = (prefix: string): BuildRecord | null => {
 }
 
 /** Why a record cannot be bundled for `p` with this repo's inputs, or null when it can. */
-export const recordProblem = (record: BuildRecord, p: Platform, repo: string): string | null => {
+const recordProblem = (record: BuildRecord, p: Platform, repo: string): string | null => {
   if (record.platform !== p)
     return `it was built for ${record.platform}, not ${p}: build ${p}'s on ${p}`
   if (record.inputs !== inputsDigest(repo, p))

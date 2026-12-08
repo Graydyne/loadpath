@@ -24,7 +24,7 @@ import { loadRequestOf } from "./request/loads.ts"
 import { SUPPORT_REQUEST } from "./request/supports.ts"
 import type { BoundaryFaces } from "./singularity.ts"
 
-export { type ReadyStudy, readyStudy } from "@loadpath/session-core"
+export { type ReadyStudy } from "@loadpath/session-core"
 
 export interface MeshPlan {
   /** Global element size, mm. */

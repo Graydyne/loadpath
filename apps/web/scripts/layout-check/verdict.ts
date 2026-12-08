@@ -8,7 +8,7 @@ export const LIMITS = {
   cls: 0.05,
 } as const
 
-export interface OwnResult {
+interface OwnResult {
   /** Readable locator, e.g. `button "OK"`. */
   readonly control: string
   /** Found at least once during the window. */

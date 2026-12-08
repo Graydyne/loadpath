@@ -16,7 +16,7 @@ import {
   planSetup,
 } from "../mcp-clients.ts"
 
-export const MCP_SETUP_HELP = `Usage: loadpath mcp setup <client> [--dry-run] [--json]
+const MCP_SETUP_HELP = `Usage: loadpath mcp setup <client> [--dry-run] [--json]
 
 Register the local Loadpath MCP server ("loadpath mcp") with an AI agent, in the client's
 user-level config. Other servers are left alone; running it again changes nothing.

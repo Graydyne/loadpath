@@ -28,7 +28,7 @@ const KEY: Readonly<Record<string, string>> = {
 }
 
 /** A chord in user-event's keyboard syntax: modifiers held around the key. */
-export function keyboardText(chord: string): string {
+function keyboardText(chord: string): string {
   const parts = chord.split("+")
   const key = parts.at(-1) ?? ""
   const mods = parts.slice(0, -1).map((m) => KEY[m] ?? m)

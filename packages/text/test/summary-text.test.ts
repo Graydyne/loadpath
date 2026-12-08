@@ -1,4 +1,4 @@
-import { type FaceId, type ResultSummary, type RunInfo, VersionSchema } from "@loadpath/contracts"
+import { FaceIdSchema, type ResultSummary, type RunInfo, VersionSchema } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { formatSummary } from "../src/index.ts"
 
@@ -43,7 +43,7 @@ const summary = (solver: ResultSummary["quality"]["checks"][number]): ResultSumm
     ],
   },
   peaks: {
-    governing: { at: [1, 2, 3], region: "Inside corner", faces: ["f1" as FaceId] },
+    governing: { at: [1, 2, 3], region: "Inside corner", faces: [FaceIdSchema.make("f1")] },
     vonMises: {
       value: 120,
       unit: "MPa",

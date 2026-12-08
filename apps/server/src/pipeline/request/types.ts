@@ -17,7 +17,7 @@ import { Result } from "effect"
  */
 
 /** The part and the mesh as an item sees them (a patch target's host face is the patch alone). */
-export interface ItemMesh {
+interface ItemMesh {
   readonly geometry: LoadedGeometry
   readonly mesh: VolumeMesh
 }

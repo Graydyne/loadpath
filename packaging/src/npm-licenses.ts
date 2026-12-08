@@ -19,7 +19,7 @@ export interface NpmPackage {
  * Licences the app may ship without offering source: permissive code licences, plus the font
  * (OFL-1.1) and data (CC-BY-4.0) licences, which only ask for attribution, given here.
  */
-export const PERMITTED: ReadonlySet<string> = new Set([
+const PERMITTED: ReadonlySet<string> = new Set([
   "MIT",
   "ISC",
   "BSD-2-Clause",

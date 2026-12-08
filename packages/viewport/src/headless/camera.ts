@@ -84,7 +84,7 @@ export const project = (
 }
 
 /** Fit points (xyz triples) into the pixel rectangle [x0, x0+w] × [y0, y0+h] with a margin. */
-export function fitProjection(
+function fitProjection(
   basis: ViewBasis,
   points: Float32Array,
   extra: readonly V3[],

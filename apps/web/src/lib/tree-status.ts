@@ -8,7 +8,7 @@ import type { RunStage } from "@loadpath/contracts"
 export type RowStatus = "idle" | "busy" | "done-unseen"
 
 /** Rows whose work a run does, and the stages that are that work. */
-export const RUN_ROWS = {
+const RUN_ROWS = {
   mesh: ["meshing"],
   results: ["solving", "checking-singularities", "post"],
 } as const

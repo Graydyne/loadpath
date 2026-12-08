@@ -5,7 +5,7 @@ import { SLIDING_PART } from "./supports/sliding.ts"
 import type { DeckPart, SupportKind, SupportPart } from "./types.ts"
 
 /** What each solver support kind writes, keyed by the request's Support union. */
-export const SUPPORT_PARTS: { readonly [K in SupportKind]: SupportPart<K> } = {
+const SUPPORT_PARTS: { readonly [K in SupportKind]: SupportPart<K> } = {
   fixed: FIXED_PART,
   sliding: SLIDING_PART,
   pinned: PINNED_PART,

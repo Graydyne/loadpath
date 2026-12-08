@@ -1,13 +1,15 @@
 import { execFile } from "node:child_process"
-import { writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
 import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { COMPLETION_FILE } from "../src/completion.ts"
+import { CONNECTION_FILE, type Connection } from "../src/connection.ts"
 import { runExternal } from "../src/external.ts"
 import { runScripted } from "../src/scripted.ts"
+import { CALLS_FILE } from "../src/session.ts"
 import { type Task, loadTasks } from "../src/task.ts"
 
 /*
@@ -83,6 +85,49 @@ describe("runners", () => {
         calls: 2,
         errors: 1,
       })
+    },
+  )
+
+  it(
+    "the external runner answers 500 when serving a call throws, and the run goes on",
+    { timeout: 60_000 },
+    async () => {
+      const outDir = tempDir("loadpath-evals-")
+      const replies: Promise<{ status: number; body: unknown }>[] = []
+      const results = await runExternal({
+        tasks: [await ambiguous()],
+        outDir,
+        runner: "test-agent",
+        timeoutMs: 50_000,
+        onGraded: () => {},
+        onReady: (_task, brief) => {
+          const dir = dirname(brief)
+          // The call itself succeeds, but logging it fails: calls.jsonl is a folder.
+          mkdirSync(join(dir, CALLS_FILE))
+          const { url, token, task } = JSON.parse(
+            readFileSync(join(dir, CONNECTION_FILE), "utf8"),
+          ) as Connection
+          replies.push(
+            (async () => {
+              const res = await fetch(`${url}/call`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${token}` },
+                body: JSON.stringify({ task, tool: "study_check", args: {} }),
+                signal: AbortSignal.timeout(30_000),
+              })
+              const body: unknown = await res.json()
+              writeFileSync(join(dir, COMPLETION_FILE), JSON.stringify({ status: "declined" }))
+              return { status: res.status, body }
+            })(),
+          )
+        },
+      })
+      const [reply] = await Promise.all(replies)
+      expect(reply).toMatchObject({
+        status: 500,
+        body: { error: expect.stringContaining("EISDIR") },
+      })
+      expect(results).toHaveLength(1)
     },
   )
 })

@@ -36,6 +36,7 @@
     "typecheck": "bun run --parallel --filter '*' typecheck",
     "test": "vitest run",
     "lint": "oxlint --max-warnings 0 --report-unused-disable-directives .",
+    "knip": "knip --no-progress",
     "skills:validate": "bun run --cwd packages/mcp skills:validate",
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
@@ -49,11 +50,12 @@
     "dev:web": "bun run --cwd apps/web dev",
     "dev:server": "node apps/cli/bin/loadpath.js serve --workdir examples",
     "check": "sh scripts/heavy.sh bun run check:now",
-    "check:now": "bun run --parallel fmt:check lint typecheck && bun run test",
+    "check:now": "bun run --parallel fmt:check lint knip typecheck && bun run test",
     "ci:install": "bun install --frozen-lockfile",
     "audit": "bun audit"
   },
   "devDependencies": {
+    "@effect/tsgo": "^0.76.0",
     "@effect/vitest": "^4.1.7",
     "@loadpath/temp": "workspace:*",
     "@types/node": "^26.6.11",

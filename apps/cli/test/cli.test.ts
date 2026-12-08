@@ -289,6 +289,30 @@ describe("loadpath run, for an agent with only the CLI", () => {
     expect(holes).not.toBe("done")
     expect(all).toContain("face.top")
   })
+
+  it("finds a material by family and strength, then assigns it by the id it printed", () => {
+    const dir = tempDir("loadpath-cli-")
+    const script = join(dir, "pick.json")
+    writeFileSync(
+      script,
+      JSON.stringify([
+        { cmd: "material.search", family: "Titanium", yield: ">= 800 MPa" },
+        {
+          cmd: "geometry.import",
+          path: join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step"),
+        },
+        { cmd: "material.assign", material: "ti-6al-4v" },
+      ]),
+    )
+    const r = loadpath("run", script, "--json")
+    expect(r.code, r.stderr).toBe(0)
+    const [found] = (JSON.parse(r.stdout) as { steps: { result: string }[] }).steps.map(
+      (s) => s.result,
+    )
+    expect(found).toMatch(/^\d+ of \d+ library materials match:/)
+    expect(found).toContain("- ti-6al-4v: ")
+    expect(found).not.toContain("ti-cp-grade-2")
+  })
 })
 
 describe("loadpath render", () => {

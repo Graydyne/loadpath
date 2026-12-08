@@ -17,7 +17,7 @@ import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
 import { hostedSession } from "../study.ts"
 import { mcpSetup } from "./mcp-setup.ts"
 
-export const MCP_HELP = `Usage: loadpath mcp [--connect [host:port]] [--headless] [options]
+const MCP_HELP = `Usage: loadpath mcp [--connect [host:port]] [--headless] [options]
        loadpath mcp setup <client> [--dry-run]
 
 Serve Loadpath to an AI agent over MCP (stdio). Three modes:

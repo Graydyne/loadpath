@@ -18,10 +18,10 @@ import type { CylinderFace } from "./support-geometry"
  * space is the set of motions nothing resists.
  */
 
-export type Row = readonly [number, number, number, number, number, number]
+type Row = readonly [number, number, number, number, number, number]
 
 /** The row stopping motion along unit direction `n` at point `p`. */
-export type RowAt = (p: Vec3, n: Vec3) => Row
+type RowAt = (p: Vec3, n: Vec3) => Row
 
 /**
  * One face a support holds, with the motions it stops there as rows. Each fixture kind says how

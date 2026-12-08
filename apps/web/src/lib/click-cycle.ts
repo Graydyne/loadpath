@@ -7,7 +7,7 @@ import type { FaceId } from "@loadpath/contracts"
  */
 
 /** Clicks closer than this (px) count as the same spot. */
-export const SAME_SPOT_PX = 4
+const SAME_SPOT_PX = 4
 
 /** The last plain click: where it was, the faces under it (nearest first), which it selected. */
 export interface ClickCycle {

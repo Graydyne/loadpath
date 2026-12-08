@@ -16,7 +16,7 @@ import {
  * w_i = ∫ N_i dA: f_i = w_i (F / W + α × r_i), with α chosen so Σ r_i × f_i is the moment about
  * the weighted centroid. Σ f_i = F exactly.
  */
-export const remoteLoads = (
+const remoteLoads = (
   mesh: SolverMesh,
   faces: readonly ElementFace[],
   total: Vec3,

@@ -29,7 +29,7 @@ export interface UnsavedGuard {
 const person = { kind: "human", name: "Loadpath" } as const
 
 /** How the question names the study: its file, else its name, else "Untitled study". */
-export const studyLabel = (snapshot: StudySnapshot): string =>
+const studyLabel = (snapshot: StudySnapshot): string =>
   snapshot.file !== null ? basename(snapshot.file) : (snapshot.name ?? "Untitled study")
 
 export const createUnsavedGuard = (options: {

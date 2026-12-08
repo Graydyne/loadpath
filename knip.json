@@ -1,0 +1,35 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreBinaries": ["arch", "hdiutil", "micromamba", "strip", "vm_stat"],
+  "ignoreIssues": {
+    "apps/web/src/components/ui/**": ["exports", "types"]
+  },
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"],
+      "ignoreDependencies": ["@effect/language-service"],
+      "project": ["scripts/**/*.ts", "test/**/*.ts", "*.ts"]
+    },
+    "apps/desktop": {
+      "entry": ["scripts/bundled-modules.ts", "src/main.ts", "src/preload.ts"]
+    },
+    "apps/web": {
+      "entry": ["scripts/bundled-modules.ts", "scripts/layout-check/*.js"]
+    },
+    "evals": {
+      "entry": ["src/call.ts"]
+    },
+    "packages/solver-calculix": {
+      "entry": ["bench/*.ts"]
+    },
+    "packages/tools": {
+      "entry": ["test/fixtures/*.ts"]
+    },
+    "packages/viewport": {
+      "entry": ["scripts/*.ts"]
+    },
+    "packaging": {
+      "entry": ["brand/*.ts"]
+    }
+  }
+}

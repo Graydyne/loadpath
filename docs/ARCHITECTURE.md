@@ -67,7 +67,7 @@ service layer. Nothing inside the session reads or writes `process.env`.
 Installers ship the tools as a trimmed conda prefix in `<resources>/tools` (`bin/ccx`,
 `bin/python`, `bin/gmsh`; on Windows `Library/bin/ccx.exe`, `python.exe`,
 `Library/bin/gmsh.exe`) with the helpers in `tools/mesher-gmsh/python`, outside `app.asar`. The
-desktop resolves them in `apps/desktop/src/tools.ts` (env var first, then that prefix; from the
+desktop resolves them with `resolveTools` in `packages/tools/src/resolve.ts` (env var first, then that prefix; from the
 repo the prefix is `.tools/env`). `packaging/` builds the prefix from per-platform lock files in
 `packaging/env/locks/`: it keeps only the native closure of the tools, makes every binary
 relocatable, and writes `tools/manifest.json` (versions, sizes, sha256 of every file).

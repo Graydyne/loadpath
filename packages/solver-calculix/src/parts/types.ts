@@ -20,13 +20,13 @@ import {
  */
 
 /** The constraint rows a support puts on one node: each a unit vector c with c · u = 0. */
-export interface HeldNode {
+interface HeldNode {
   readonly node: number
   readonly rows: readonly Vec3[]
 }
 
 /** Appends deck lines; parts write into the one array, never return lines (see static-step.ts). */
-export type Cards = (out: string[]) => void
+type Cards = (out: string[]) => void
 
 /**
  * One request item's share of the deck. Rows and forces of every part are merged before they
@@ -57,9 +57,9 @@ export interface CheckContext {
 }
 
 export type LoadKind = Load["kind"]
-export type LoadOf<K extends LoadKind> = Extract<Load, { readonly kind: K }>
+type LoadOf<K extends LoadKind> = Extract<Load, { readonly kind: K }>
 export type SupportKind = Support["kind"]
-export type SupportOf<K extends SupportKind> = Extract<Support, { readonly kind: K }>
+type SupportOf<K extends SupportKind> = Extract<Support, { readonly kind: K }>
 
 export interface LoadPart<K extends LoadKind> {
   /**

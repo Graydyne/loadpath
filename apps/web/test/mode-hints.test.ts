@@ -85,4 +85,8 @@ describe("hintCovered", () => {
     expect(hintCovered({ width: 2000, height: 800 }, "editor")).toBe(false)
     expect(hintCovered({ width: HINT_MAX_WIDTH + 200, height: 800 }, "editor")).toBe(true)
   })
+
+  it("hides the line on a canvas too narrow for the docks side by side", () => {
+    expect(hintCovered({ width: 440, height: 800 }, null)).toBe(true)
+  })
 })

@@ -8,7 +8,7 @@ import { REMOTE_PART } from "./loads/remote.ts"
 import type { CheckContext, DeckPart, LoadKind, LoadPart } from "./types.ts"
 
 /** What each solver load kind writes, keyed by the request's Load union. */
-export const LOAD_PARTS: { readonly [K in LoadKind]: LoadPart<K> } = {
+const LOAD_PARTS: { readonly [K in LoadKind]: LoadPart<K> } = {
   faceForce: FACE_FORCE_PART,
   pressure: PRESSURE_PART,
   gravity: GRAVITY_PART,

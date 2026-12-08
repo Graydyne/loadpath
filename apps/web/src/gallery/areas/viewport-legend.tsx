@@ -313,7 +313,7 @@ const viewport = (head: Head<"Viewport">, setup: () => Promise<void>): GalleryEn
   render: () => (
     <Seed setup={setup}>
       <div className="relative h-[600px] overflow-hidden">
-        <Viewport />
+        <Viewport layout="beside" />
         <Settle ms={300} />
       </div>
     </Seed>
@@ -333,7 +333,7 @@ const compare = (
   render: () => (
     <Seed setup={setup}>
       <div className="relative h-[600px] overflow-hidden">
-        <CompareView />
+        <CompareView layout="beside" />
         {draws ? <Settle ms={300} /> : null}
       </div>
     </Seed>

@@ -60,7 +60,7 @@ import { LOADPATH_VERSION } from "../version.ts"
  * the only entry point, and it never returns numbers without their quality block.
  */
 
-export type RunStage = (typeof RUN_STAGES)[number]
+type RunStage = (typeof RUN_STAGES)[number]
 
 export interface AnalysisInput {
   readonly ready: ReadyStudy
@@ -85,7 +85,7 @@ export interface AnalysisInput {
  * report) use, and all that is kept beside the study (kept-run.ts). The solve's other outputs
  * (integration-point stresses, nodal reactions, the log) end with the run.
  */
-export interface SolvedModel {
+interface SolvedModel {
   readonly mesh: VolumeMesh
   /** The run's global element size, mm. */
   readonly globalSize: number

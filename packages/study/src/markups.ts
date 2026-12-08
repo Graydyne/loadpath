@@ -13,7 +13,9 @@ import {
   loadpathError,
   makeMarkupId,
 } from "@loadpath/contracts"
+import type { PlainText } from "@loadpath/text"
 import { Result, Schema } from "effect"
+import { type NoteChange, noteChangeWords } from "./describe"
 import {
   type FollowContext,
   type PlaceContext,
@@ -58,7 +60,7 @@ export interface BookChange {
   readonly book: MarkupBook
   readonly markup: StoredMarkup
   /** "Added a note on the right hole in the base: “M8 fits?”", without its author or its id. */
-  readonly change: string
+  readonly change: PlainText
 }
 
 /** Who did it and when, for every change. */
@@ -93,14 +95,6 @@ const replace = (book: MarkupBook, markup: StoredMarkup): MarkupBook => ({
   markups: book.markups.map((m) => (m.id === markup.id ? markup : m)),
 })
 
-/** A note in a change label, by what it is on: people read these, and ids mean nothing to them. */
-const theNote = (markup: StoredMarkup): string => `the note on ${markup.anchor.was}`
-
-const quote = (text: string): string => {
-  const line = text.replace(/\s+/g, " ")
-  return `“${line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line}”`
-}
-
 /** Apply one markup command. Adding needs the study and results (`place`) to tie the note. */
 export const changeBook = (
   book: MarkupBook,
@@ -122,32 +116,33 @@ export const changeBook = (
       return {
         book: { last: book.last + 1, markups: [...book.markups, markup] },
         markup,
-        change: `Added a note on ${anchor.was}: ${quote(command.text)}`,
+        change: noteChangeWords(anchor, { did: "added", quote: command.text }),
       }
     })
   const markup = book.markups.find((m) => m.id === command.id)
   if (markup === undefined) return Result.fail(notFound(book, command.id))
-  const changed = (next: StoredMarkup, change: string): Result.Result<BookChange, LoadpathError> =>
-    Result.succeed({ book: replace(book, next), markup: next, change })
+  const changed = (next: StoredMarkup, did: NoteChange): Result.Result<BookChange, LoadpathError> =>
+    Result.succeed({
+      book: replace(book, next),
+      markup: next,
+      change: noteChangeWords(markup.anchor, did),
+    })
   const decided = { by: stamp.author, at: stamp.at }
   switch (command.cmd) {
     case "markup.reply":
       return changed(
         { ...markup, replies: [...markup.replies, { ...stamp, text: command.text }] },
-        `Replied to ${theNote(markup)}: ${quote(command.text)}`,
+        { did: "replied", quote: command.text },
       )
     case "markup.resolve":
       return markup.state.status === "open"
-        ? changed(
-            { ...markup, state: { status: "resolved", ...decided } },
-            `Resolved ${theNote(markup)}`,
-          )
+        ? changed({ ...markup, state: { status: "resolved", ...decided } }, { did: "resolved" })
         : Result.fail(wrongState(markup, "resolved", reopenFirst(markup.id)))
     case "markup.reject":
       return markup.state.status === "open"
         ? changed(
             { ...markup, state: { status: "rejected", ...decided, reason: command.reason } },
-            `Rejected ${theNote(markup)}: ${quote(command.reason)}`,
+            { did: "rejected", quote: command.reason },
           )
         : Result.fail(wrongState(markup, "rejected", reopenFirst(markup.id)))
     case "markup.reopen":
@@ -159,7 +154,7 @@ export const changeBook = (
               `Nothing to do: it is open. Resolve it with ${commandText({ cmd: "markup.resolve", id: markup.id })}.`,
             ),
           )
-        : changed({ ...markup, state: { status: "open" } }, `Reopened ${theNote(markup)}`)
+        : changed({ ...markup, state: { status: "open" } }, { did: "reopened" })
   }
 }
 
@@ -201,7 +196,7 @@ export const markupSnapshots = (
 // File
 
 export const MARKUPS_FORMAT = "loadpath.markups"
-export const MARKUPS_FORMAT_VERSION = 1
+const MARKUPS_FORMAT_VERSION = 1
 
 /** The notes file beside `<name>.loadpath.json`: `<name>.loadpath.markups.json`. */
 export const markupsPathOf = (studyPath: string): string =>

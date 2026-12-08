@@ -20,7 +20,7 @@ export interface Mark {
 }
 
 /** What solveLinearStatic writes to TIMINGS_FILE in its work directory. */
-export const SolveTimingsSchema = Schema.Struct({
+const SolveTimingsSchema = Schema.Struct({
   solver: Schema.String,
   nodes: Schema.Finite,
   elements: Schema.Finite,
@@ -36,7 +36,7 @@ export const decodeSolveTimings = Schema.decodeUnknownResult(
 )
 
 /** One study's time by stage, ms. The stages add up to `totalMs`. */
-export const StagesSchema = Schema.Struct({
+const StagesSchema = Schema.Struct({
   importMs: Schema.Finite,
   /** Check, mesh and map the setup onto the mesh, up to the first solve. */
   meshMs: Schema.Finite,
@@ -102,7 +102,7 @@ export const longestStallMs = (marks: readonly Mark[], runMs: number): number =>
 }
 
 /** The singularity re-solve's own split, when there was one. */
-export const ResolveSchema = Schema.Struct({
+const ResolveSchema = Schema.Struct({
   /** Hot-spot search and the check's mesh (all of its attempts). */
   meshMs: Schema.Finite,
   /** How many times the check meshed: past its node budget it drops a spot and meshes again. */
@@ -131,7 +131,7 @@ export const splitResolve = (marks: readonly Mark[], secondSolve: SolveTimings):
 }
 
 /** The 1-minute load average at the start of a measurement and the highest seen during it. */
-export const LoadSchema = Schema.Struct({
+const LoadSchema = Schema.Struct({
   start: Schema.Finite,
   peak: Schema.Finite,
   /** MB the machine swapped out during the run (macOS); null where it cannot be read. */
@@ -140,7 +140,7 @@ export const LoadSchema = Schema.Struct({
 export type Load = typeof LoadSchema.Type
 
 /** What the study answered: a speed change must leave it as it was (timings-gate.ts). */
-export const AnswerSchema = Schema.Struct({
+const AnswerSchema = Schema.Struct({
   verdict: Schema.String,
   /** The trusted peak von Mises, MPa; null when every hot spot was a singularity. */
   peakMpa: Schema.NullOr(Schema.Finite),
@@ -151,7 +151,7 @@ export const AnswerSchema = Schema.Struct({
 export type Answer = typeof AnswerSchema.Type
 
 /** One timed study. */
-export const MeasurementSchema = Schema.Struct({
+const MeasurementSchema = Schema.Struct({
   load: LoadSchema,
   nodes: Schema.Finite,
   elements: Schema.Finite,
@@ -165,7 +165,7 @@ export const MeasurementSchema = Schema.Struct({
 export type Measurement = typeof MeasurementSchema.Type
 
 /** Every measurement of one build at one mesh size, and their median per stage. */
-export const TimingRowSchema = Schema.Struct({
+const TimingRowSchema = Schema.Struct({
   build: Schema.Literals(CCX_BUILDS),
   /** The element count the size aims at (the row's label). */
   target: Schema.Finite,
@@ -179,7 +179,7 @@ export const TimingRowSchema = Schema.Struct({
 })
 export type TimingRow = typeof TimingRowSchema.Type
 
-export const MachineSchema = Schema.Struct({
+const MachineSchema = Schema.Struct({
   platform: Schema.String,
   cpu: Schema.String,
   cores: Schema.Finite,
@@ -190,7 +190,7 @@ export const MachineSchema = Schema.Struct({
 export type Machine = typeof MachineSchema.Type
 
 /** What `bun run bench:timings` writes to benchmarks/runs/timings.json. */
-export const TimingsRecordSchema = Schema.Struct({
+const TimingsRecordSchema = Schema.Struct({
   generatedAt: Schema.String,
   /** The commit measured, with "+dirty" when the tree had changes. */
   git: Schema.String,
@@ -222,7 +222,7 @@ export const medianStages = (runs: readonly Stages[]): Stages | null => {
 }
 
 /** The PRD's performance target: a 200,000-element linear static study in under 60 s. */
-export const TARGET = { elements: 200_000, seconds: 60 } as const
+const TARGET = { elements: 200_000, seconds: 60 } as const
 
 const s = (ms: number): string => (ms / 1000).toFixed(1)
 

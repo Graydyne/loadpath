@@ -15,7 +15,7 @@ import { type Analysis, type AnalysisInput, runStatic } from "./run.ts"
  * this table; nothing else in the server compares an analysis type.
  */
 
-export interface Pipeline<K extends AnalysisType> {
+interface Pipeline<K extends AnalysisType> {
   /** The adapter steps the type runs, in order, on one mesh. */
   readonly steps: readonly [StepKind, ...StepKind[]]
   /** Whether the singularity re-solve applies: stress results only. */
@@ -34,7 +34,7 @@ const notAvailable = (
 ): Promise<Result.Result<Analysis, LoadpathError>> =>
   Promise.resolve(Result.fail(notAvailableError(analysis)))
 
-export const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
+const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   static: { steps: ["static"], singularityCheck: true, run: runStatic },
   modal: { steps: ["frequency"], singularityCheck: false, run: notAvailable },
   // The static loads are the reference load the buckling factors multiply.

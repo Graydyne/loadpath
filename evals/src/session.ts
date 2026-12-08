@@ -43,7 +43,7 @@ export interface CallRecord {
   readonly ms: number
 }
 
-export interface CallReply {
+interface CallReply {
   readonly isError: boolean
   /** The text blocks of the reply, joined. */
   readonly text: string
@@ -51,7 +51,7 @@ export interface CallReply {
   readonly images: readonly { readonly data: string; readonly mimeType: string }[]
 }
 
-export interface ServerDescription {
+interface ServerDescription {
   readonly instructions: string
   readonly tools: readonly {
     readonly name: string

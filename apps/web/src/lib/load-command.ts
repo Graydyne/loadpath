@@ -3,7 +3,7 @@ import { LOAD_UI, type LoadEditor } from "./item-kinds"
 import type { LoadDraft } from "./load-draft"
 import type { LoadView } from "./study-view"
 
-export type { DirectionJson, FixedDirectionJson, LoadDraft } from "./load-draft"
+export type { DirectionJson, LoadDraft } from "./load-draft"
 
 /** A draft's own kind's editor (each takes its own kind's draft, and `d.kind` picks it). */
 const editorOf = (d: LoadDraft): LoadEditor<AvailableLoadKind> =>

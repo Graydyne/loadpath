@@ -33,7 +33,7 @@ export function noteTarget(snap: StudySnapshot, selection: readonly FaceId[]): N
 export const noteLabel = (m: Pick<MarkupSnapshot, "id">): string => `Note ${m.id.slice(5)}`
 
 /** The note's opening words, short enough for a pin. */
-export function noteGist(text: string, max = 32): string {
+function noteGist(text: string, max = 32): string {
   const line = text.split("\n")[0] ?? ""
   return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`
 }

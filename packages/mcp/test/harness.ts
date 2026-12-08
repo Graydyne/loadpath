@@ -6,7 +6,7 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client"
 import { Result } from "effect"
 import { type Backend, createMcpServer, sessionBackend } from "../src/index.ts"
 
-export const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
+const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 export const example = (name: string) => join(EXAMPLES, `${name}.step`)
 
 /** A new folder in the study folder, where agents may write. */

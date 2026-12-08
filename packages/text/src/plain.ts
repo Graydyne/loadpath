@@ -16,7 +16,9 @@ declare const plainBrand: unique symbol
 export type PlainText = string & { readonly [plainBrand]: true }
 
 /** Mark words as plain: words, never an id. Only describe.ts calls it (test/plain-text-makers.test.ts). */
-export const plainText = (words: string): PlainText => words as PlainText
+export const plainText = (words: string): PlainText =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the brand's one maker
+  words as PlainText
 
 /** The ids a study knows by name, so they can be found in text. */
 export interface KnownIds {

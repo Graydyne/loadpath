@@ -37,6 +37,7 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   UndeformedOutline: "scene object inside Viewport, seen in viewport-undeformed-outline",
   FreeMotionGhost: "scene object inside Viewport, seen in the viewport-free-* entries",
   FrameDemand: "render-loop helper, no visuals",
+  OverlayColumn: "the left column of panels, seen in every Workspace and Viewport entry",
   Glyphs: "scene object inside Viewport",
   MeshFailure: "inside RunControl's run error, seen in the RunControl mesh-failed entry",
   RefineGlyphs: "scene object inside Viewport (mesh controls; viewport-refine, viewport-draft-*)",

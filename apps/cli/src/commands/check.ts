@@ -4,7 +4,7 @@ import { Result } from "effect"
 import { EXIT, defaultAuthor, report, start, toolFailure, usage } from "../cli.ts"
 import { openStudy } from "../study.ts"
 
-export const CHECK_HELP = `Usage: loadpath check <study.loadpath.json> [--json | --human]
+const CHECK_HELP = `Usage: loadpath check <study.loadpath.json> [--json | --human]
 
 Open a study, re-match its geometry and run the pre-solve checks (missing material, supports or
 loads, under-constrained parts, unresolved targets, suspicious magnitudes). Prints each problem

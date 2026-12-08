@@ -14,9 +14,9 @@ import type { SelectorJson } from "./selection"
  */
 export type DirectionJson = typeof DirectionSchema.Encoded
 /** Gravity's direction: an axis or a vector only. */
-export type FixedDirectionJson = typeof FixedDirectionSchema.Encoded
+type FixedDirectionJson = typeof FixedDirectionSchema.Encoded
 
-export interface DraftBase {
+interface DraftBase {
   /** Parsed, normalised quantity text, e.g. "500 N" (pressure: negative pulls). */
   readonly value: string
   readonly name: string

@@ -36,7 +36,7 @@ export const ImportResponse = Schema.Struct({
 
 const ArraySpan = Schema.Struct({ offset: Schema.Int, length: Schema.Int })
 
-export const SurfaceFixSchema = Schema.Struct({
+const SurfaceFixSchema = Schema.Struct({
   face: FaceIdSchema,
   error: Schema.String,
   algorithm: Schema.Literals(["Frontal-Delaunay", "Delaunay", "MeshAdapt"]),
