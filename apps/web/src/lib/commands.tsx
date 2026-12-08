@@ -1021,7 +1021,13 @@ const COMMANDS = [
     icon: "undo",
     shortcut: "mod+z",
     says: (c) => historyLabelOf("undo", c.snap),
-    disabledReason: (c) => (c.snap?.canUndo === true ? null : "Nothing to undo."),
+    disabledReason: (c) => {
+      if (c.snap?.canUndo === true) return null
+      // A study opened from a file lists its history, but undo reaches back only to the opening.
+      return (c.snap?.history.length ?? 0) > 0
+        ? "Changes saved before the study was opened can't be undone."
+        : "Nothing to undo."
+    },
     run: (c) => void c.exec({ cmd: "history.undo" }),
   },
   {
