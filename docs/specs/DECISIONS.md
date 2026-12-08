@@ -66,4 +66,6 @@ marked **founder** are still open.
   gated.
 - Linux installers are not in the first round. The Intel Mac minimum is Electron 45's minimum
   macOS.
-- **Founder:** Windows signing route and a Windows x64 machine to test on.
+- Windows installers are signed with Microsoft Artifact Signing (decided 2026-12-07), once
+  Graydyne LLC passes its identity check. **Founder:** set up the account, and a Windows x64
+  machine to test on.
