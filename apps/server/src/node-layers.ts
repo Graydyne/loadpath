@@ -34,14 +34,9 @@ import { analysisFrom, keptFieldsOf } from "./kept-run.ts"
 import { listResults } from "./list.ts"
 import { type ReportSources, reportInput } from "./report.ts"
 import { LOADPATH_VERSION } from "./version.ts"
-import {
-  type RunResults,
-  probe,
-  publishResults,
-  render,
-  renderAnswer,
-  renderInput,
-} from "./results.ts"
+import { type RunResults, publishResults } from "./results.ts"
+import { probe } from "./results/probe.ts"
+import { render, renderAnswer, renderInput } from "./results/render.ts"
 
 /*
  * The session's services on this machine: gmsh imports parts, gmsh and CalculiX solve them, the

@@ -4,7 +4,7 @@ import { plotModel } from "@loadpath/viewport"
 import { Result } from "effect"
 import { type MeshedPart, meshPicture } from "./pipeline/mesh-preview.ts"
 import type { MeshPlan } from "./pipeline/request.ts"
-import { render, renderAnswer } from "./results.ts"
+import { render, renderAnswer } from "./results/render.ts"
 
 /*
  * A mesh made on its own, for the session: its skin and quality published as blobs (the app draws

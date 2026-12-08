@@ -13,7 +13,8 @@ import type { PackedTessellation } from "@loadpath/session-core"
 import { differencePlot, onSharedScale, sharedRange } from "@loadpath/viewport"
 import { type RenderOptions, renderPanes } from "@loadpath/viewport/headless"
 import { Result } from "effect"
-import { type RunResults, noSolution, render, renderAnswer, renderInput } from "./results.ts"
+import { type RunResults, noSolution } from "./results.ts"
+import { render, renderAnswer, renderInput } from "./results/render.ts"
 
 /*
  * results.render with compare: the last run beside the run before it (two panes, one legend
