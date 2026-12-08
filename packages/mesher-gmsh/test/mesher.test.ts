@@ -184,6 +184,29 @@ describe("importGeometry", () => {
     expect(error.code).toBe("ToolMissing")
   })
 
+  it("reports a Python that started and was stopped before printing as a crash, not as missing", async () => {
+    // A slow start on a busy machine, then a signal (another program's clean-up, the OS under
+    // memory pressure): Python ran, so it is not missing and setup-tools.sh would not help.
+    const helpers = workDir()
+    writeFileSync(
+      join(helpers, "import_step.py"),
+      "import os, signal, time\ntime.sleep(0.5)\nos.kill(os.getpid(), signal.SIGTERM)\n",
+    )
+    const error = await failure(
+      runHelper(importJob(0), { stepPath: step("l-bracket"), workDir: workDir() }, ImportResponse),
+      withHelpers(helpers),
+    )
+    expect(error.code).toBe("HelperCrashed")
+    expect(error.message).toContain("SIGTERM")
+  })
+
+  it("reports a Python that cannot be started as ToolMissing", async () => {
+    const tools = toolsLayer({ ...resolveTools(), python: "/no/such/python3" })
+    const error = await failure(importGeometry(step("l-bracket"), workDir()), tools)
+    expect(error.code).toBe("ToolMissing")
+    expect(error.message).toContain("Could not start Python at /no/such/python3")
+  })
+
   it("reports an import that runs out of time as an import problem, not a meshing one", async () => {
     const helpers = workDir()
     writeFileSync(

@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="212" height="44" viewBox="0 0 212 44" role="img" aria-label="Download Loadpath for macOS">
   <rect width="212" height="44" rx="10" fill="#f4f4f5"/>
   <g transform="translate(20 14) scale(0.6666666666666666)" fill="none" stroke="#0b0b0d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-    <path d="M7 10l5 5 5-5"/>
-    <path d="M12 15V3"/>
+    <path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/>
+    <path d="M20.054 15.987H3.946"/>
   </g>
   <text x="46" y="22" dominant-baseline="central" textLength="146" lengthAdjust="spacing" fill="#0b0b0d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600">Download for macOS</text>
 </svg>

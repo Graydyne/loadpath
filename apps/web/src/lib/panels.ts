@@ -83,21 +83,42 @@ export const viewCubeMargin = (layout: OverlayLayout): [number, number] =>
 const ACTIVITY_PILL_HEIGHT = 36
 export const ACTIVITY_ABOVE_VIEW_BAR = 48
 
+/** The view toolbar's row at the canvas's foot (ViewToolbar: `bottom-3`, `h-10`), px. */
+const VIEW_BAR_TOP = DOCK_INSET + 40
+/**
+ * The axis triad's box, px. Its axes reach about 24px from the centre, so the box keeps 8px of
+ * blank margin of its own on every side.
+ */
+export const TRIAD_SIZE = 64
+const TRIAD_INSET = 8
+
+/**
+ * The triad's distance from the canvas's foot, px. Beside, the view bar is centred clear of it, so
+ * it sits in the corner. Stacked, the bar spans the canvas, so the triad's box stands on the bar's
+ * row (its own margin is the gap), and the left column gives up the least height.
+ */
+export const triadBottom = (layout: OverlayLayout): number =>
+  layout === "beside" ? TRIAD_INSET : VIEW_BAR_TOP
+
 /**
  * The left overlay column's edges in the canvas, px. Beside, it runs from the top to above the
  * triad. Stacked, it starts under the command bar, keeps clear of the view cube on its right and
- * ends above the activity pill.
+ * ends above the triad and the activity pill.
  */
 export function leftColumnBox(layout: OverlayLayout): {
   readonly top: number
   readonly bottom: number
   readonly right?: number
 } {
-  if (layout === "beside") return { top: DOCK_INSET, bottom: 84 }
+  if (layout === "beside")
+    return { top: DOCK_INSET, bottom: triadBottom(layout) + TRIAD_SIZE + DOCK_INSET }
   return {
     top: BELOW_COMMAND_BAR,
     right: DOCK_INSET + 2 * VIEW_CUBE_HALF + DOCK_INSET,
-    bottom: DOCK_INSET + ACTIVITY_ABOVE_VIEW_BAR + ACTIVITY_PILL_HEIGHT + DOCK_INSET,
+    bottom: Math.max(
+      triadBottom(layout) + TRIAD_SIZE + 4,
+      DOCK_INSET + ACTIVITY_ABOVE_VIEW_BAR + ACTIVITY_PILL_HEIGHT + DOCK_INSET,
+    ),
   }
 }
 

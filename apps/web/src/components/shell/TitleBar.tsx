@@ -96,7 +96,7 @@ function ConnectionStatus() {
         <span
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- plain text whose tooltip keyboard users reach by focus (WCAG 1.4.13)
           tabIndex={0}
-          className="flex h-6 items-center gap-1.5 rounded-md px-2 text-xs text-dim"
+          className="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-dim"
         >
           {status.state === "connecting" ? <Spinner label={c.text} /> : null}
           {c.text}
@@ -206,10 +206,11 @@ function AgentStatus({ stopOpen = false }: { stopOpen?: boolean }) {
           <Button
             variant="ghost"
             size="sm"
-            className="text-dim hover:text-foreground"
+            className={cn("text-dim hover:text-foreground", NARROW.iconOnly)}
             onClick={() => void startAgentDemo()}
           >
-            <Icon name="play" size="sm" data-icon="inline-start" /> Watch an agent
+            <Icon name="play" size="sm" data-icon="inline-start" />
+            <span className={NARROW.label}>Watch an agent</span>
           </Button>
         </Tip>
       )
@@ -300,6 +301,21 @@ const FILE_MENU_BREAKS = new Set<CommandId>(["geometry.open", "study.save", "app
 /** The logo's box, a button or not: the same size either way, so Undo and Redo never move. */
 const LOGO_BOX = "shrink-0 gap-2 border border-transparent px-1.5 font-semibold"
 
+/**
+ * How the bar gives way in a narrow window (its `@container/title`), so its controls never run
+ * over each other: first Search and Watch an agent keep only their icons, then the logo its mark
+ * and the breadcrumb its file name, then the breadcrumb goes (the study tree names both). Literal
+ * classes, so Tailwind finds them; `test/ui/narrow-window.test.tsx` holds the bar together.
+ */
+const NARROW = {
+  label: "@max-[48rem]/title:sr-only",
+  kbd: "@max-[48rem]/title:hidden",
+  iconOnly: "@max-[48rem]/title:pr-1.5",
+  logoWord: "@max-[40rem]/title:sr-only",
+  study: "@max-[40rem]/title:hidden",
+  breadcrumb: "@max-[30rem]/title:hidden",
+} as const
+
 export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
   const platform = useDesktop((d) => d.bridge?.platform ?? null)
   const fullScreen = useDesktop((d) => d.fullScreen)
@@ -327,7 +343,7 @@ export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
   return (
     <header
       data-drag-region
-      className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-3 select-none"
+      className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-3 select-none @container/title"
     >
       {inset > 0 ? <span aria-hidden className="shrink-0" style={{ width: inset }} /> : null}
       {isOffered(commandById("app.projects"), ctx) ? (
@@ -335,13 +351,13 @@ export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
         <Tip label="Projects" shortcut="mod+shift+o">
           <Button variant="ghost" className={LOGO_BOX} onClick={() => runCommand("app.projects")}>
             <Logo variant="mark" decorative className="text-foreground" />
-            Loadpath
+            <span className={NARROW.logoWord}>Loadpath</span>
           </Button>
         </Tip>
       ) : (
         <div className={cn("flex items-center text-sm", LOGO_BOX)}>
           <Logo variant="mark" decorative className="text-foreground" />
-          Loadpath
+          <span className={NARROW.logoWord}>Loadpath</span>
         </div>
       )}
       {/* Undo and Redo sit right after the logo, before the file or the tabs, so opening a part or
@@ -366,30 +382,32 @@ export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
       </div>
       {!tabbed && docName ? (
         // The breadcrumb starts at the file name: no slash after the logo (audit #22).
-        <p className="flex min-w-0 items-center gap-1.5 px-2 text-dim">
+        <p className={cn("flex min-w-0 items-center gap-1.5 px-2 text-dim", NARROW.breadcrumb)}>
           {/* A long file name gives way first (its whole name on hover); the study's name keeps
               up to 10rem, so a PLM-style file name never leaves "St…". */}
           <MiddleName name={docName} className="font-medium text-foreground" />
-          <span aria-hidden className="shrink-0 text-faint">
+          <span aria-hidden className={cn("shrink-0 text-faint", NARROW.study)}>
             /
           </span>
-          <span className="max-w-40 shrink-0 truncate">{snap ? studyName(snap) : ""}</span>
+          <span className={cn("max-w-40 shrink-0 truncate", NARROW.study)}>
+            {snap ? studyName(snap) : ""}
+          </span>
         </p>
       ) : null}
       {/* The tab strip takes the room the spacer would; its empty end still drags the window. */}
       {tabbed ? <StudyTabs /> : <div className="flex-1" />}
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         <AgentStatus stopOpen={stopOpen} />
         <ConnectionStatus />
         <Button
           variant="ghost"
           size="sm"
-          className="text-dim"
+          className={cn("text-dim", NARROW.iconOnly)}
           onClick={() => setOpen("palette", true)}
         >
           <Icon name="search" size="sm" data-icon="inline-start" />
-          Search
-          <Kbd>{shortcutLabel("mod+k")}</Kbd>
+          <span className={NARROW.label}>Search</span>
+          <Kbd className={NARROW.kbd}>{shortcutLabel("mod+k")}</Kbd>
         </Button>
         <IconAction
           label={theme === "dark" ? "Light theme" : "Dark theme"}

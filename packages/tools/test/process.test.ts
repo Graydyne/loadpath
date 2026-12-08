@@ -39,12 +39,12 @@ describe("runProcess", () => {
     }).pipe(Effect.provide(ProcessLayer)),
   )
 
-  it.effect("fails with ProcessFailed when the tool does not exist", () =>
+  it.effect("fails with ProcessNotStarted when the tool does not exist", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(
         runProcess({ command: "/no/such/tool", args: [], cwd: tmpdir() }, slow),
       )
-      expect(error._tag).toBe("ProcessFailed")
+      expect(error._tag).toBe("ProcessNotStarted")
     }).pipe(Effect.provide(ProcessLayer)),
   )
 
