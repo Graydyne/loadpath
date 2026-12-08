@@ -143,6 +143,7 @@ const FREE_X = {
 /** Every report state the gallery shows. A Record of them, so a missing or extra state does not compile. */
 export type ReportState =
   | "pass"
+  | "declared-checks"
   | "fail-sf"
   | "fail-displacement"
   | "fail-both"
@@ -166,6 +167,41 @@ export type ReportState =
 /** Annotated: the inferred snapshot type is too long for the compiler to write out (TS7056). */
 export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
   pass: solved(),
+  // Checks declared ahead of the specs that fill them (docs/specs/*/00), each passing.
+  "declared-checks": solved({
+    checks: [
+      ...checksWith(),
+      {
+        id: "modeShape",
+        status: "pass",
+        message: "Each mode bends the whole part, not one element.",
+      },
+      {
+        id: "massParticipation",
+        status: "pass",
+        message: "The modes found move most of the part's mass.",
+      },
+      {
+        id: "timeStep",
+        status: "pass",
+        message: "The time step is short enough to follow the heating.",
+      },
+      {
+        id: "notch",
+        status: "pass",
+        message: "The peak is not in a notch, so no notch factor applies.",
+      },
+      {
+        id: "idealisation",
+        status: "pass",
+        message: "The part's proportions suit shells and beams.",
+      },
+      { id: "ties", status: "pass", message: "Every bonded face is tied." },
+      { id: "bodyBalance", status: "pass", message: "The forces on each body balance." },
+      { id: "contact", status: "pass", message: "Every contact closed and held." },
+      { id: "connectors", status: "pass", message: "Each connector carries its load." },
+    ],
+  }),
   "fail-sf": solved({ vonMises: 177.3 }),
   "fail-displacement": solved({ displacement: 0.74 }),
   "fail-both": solved({ vonMises: 177.3, displacement: 0.74 }),
@@ -384,6 +420,78 @@ export const entries: readonly GalleryEntry[] = [
     state: "rigidModes: none, frequency study",
     width: 820,
     render: doc("modal-checks"),
+  },
+  {
+    id: "report-declared-modeShape",
+    area: "report",
+    component: "ReportPage",
+    state: "modeShape: each mode a shape of the whole part",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-massParticipation",
+    area: "report",
+    component: "ReportPage",
+    state: "massParticipation: most of the mass moves",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-timeStep",
+    area: "report",
+    component: "ReportPage",
+    state: "timeStep: short enough for the heating",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-notch",
+    area: "report",
+    component: "ReportPage",
+    state: "notch: no notch at the peak",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-idealisation",
+    area: "report",
+    component: "ReportPage",
+    state: "idealisation: proportions suit the model",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-ties",
+    area: "report",
+    component: "ReportPage",
+    state: "ties: every bonded face tied",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-bodyBalance",
+    area: "report",
+    component: "ReportPage",
+    state: "bodyBalance: each body balances",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-contact",
+    area: "report",
+    component: "ReportPage",
+    state: "contact: closed and held",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-connectors",
+    area: "report",
+    component: "ReportPage",
+    state: "connectors: each carries its load",
+    width: 820,
+    render: doc("declared-checks"),
   },
   {
     id: "report-heat-balance",

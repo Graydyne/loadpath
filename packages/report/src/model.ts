@@ -196,6 +196,15 @@ const CHECK_LABEL: { readonly [K in Check["id"]]: string } = {
   heatBalance: "Heat balance",
   modesFound: "Modes found",
   rigidModes: "Rigid-body modes",
+  modeShape: "Mode shapes",
+  massParticipation: "Mass captured",
+  timeStep: "Time step",
+  notch: "Notches",
+  idealisation: "Shells and beams",
+  ties: "Bonded faces",
+  bodyBalance: "Body balance",
+  contact: "Contact",
+  connectors: "Connectors",
 }
 
 function checkLine(c: Check, s: ResultSummary): string {
@@ -234,6 +243,17 @@ function checkLine(c: Check, s: ResultSummary): string {
       return c.status === "pass" ? "Found every mode asked for" : "Found fewer modes than asked for"
     case "rigidModes":
       return c.status === "pass" ? "No rigid-body modes" : "Rigid-body modes skipped"
+    // Declared ahead of the specs that fill them (docs/specs/*/00): the check's own sentence.
+    case "modeShape":
+    case "massParticipation":
+    case "timeStep":
+    case "notch":
+    case "idealisation":
+    case "ties":
+    case "bodyBalance":
+    case "contact":
+    case "connectors":
+      return c.message
   }
 }
 

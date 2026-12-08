@@ -117,6 +117,98 @@ export class AnalysisNotAvailable extends Schema.TaggedError<AnalysisNotAvailabl
   "AnalysisNotAvailable",
   ErrorFields,
 ) {}
+// Kinds and codes declared ahead of their builds (docs/specs/*/00): each feature lane raises its
+// own code; none adds one to this file.
+/** A kind of item this build cannot apply or solve yet (one per load, fixture, connection, connector, thermal, shell and beam kind declared ahead of its build). */
+export class KindNotAvailable extends Schema.TaggedError<KindNotAvailable>()(
+  "KindNotAvailable",
+  ErrorFields,
+) {}
+/** A torque or spin with no axis given, on faces that have none of their own. */
+export class NoAxis extends Schema.TaggedError<NoAxis>()("NoAxis", ErrorFields) {}
+/** A remote point asked to carry a moment or turn through faces whose nodes lie on one line. */
+export class RemoteNoRotation extends Schema.TaggedError<RemoteNoRotation>()(
+  "RemoteNoRotation",
+  ErrorFields,
+) {}
+/** A fixture in chosen directions that leaves every direction free. */
+export class ComponentsNothingHeld extends Schema.TaggedError<ComponentsNothingHeld>()(
+  "ComponentsNothingHeld",
+  ErrorFields,
+) {}
+/** A symmetry fixture on faces that are not one flat plane. */
+export class SymmetryNotPlanar extends Schema.TaggedError<SymmetryNotPlanar>()(
+  "SymmetryNotPlanar",
+  ErrorFields,
+) {}
+/** A symmetry plane that does not cut the part. */
+export class SymmetryMissesPart extends Schema.TaggedError<SymmetryMissesPart>()(
+  "SymmetryMissesPart",
+  ErrorFields,
+) {}
+/** A symmetry fixture on faces that are not where the part was cut. */
+export class SymmetryNotOnBoundary extends Schema.TaggedError<SymmetryNotOnBoundary>()(
+  "SymmetryNotOnBoundary",
+  ErrorFields,
+) {}
+/** An elastic support on faces with no area to spread it over. */
+export class ElasticNoNormal extends Schema.TaggedError<ElasticNoNormal>()(
+  "ElasticNoNormal",
+  ErrorFields,
+) {}
+/** Shell faces with no thickness. */
+export class ShellThicknessMissing extends Schema.TaggedError<ShellThicknessMissing>()(
+  "ShellThicknessMissing",
+  ErrorFields,
+) {}
+/** A shell asked for where no wall is thin enough to be one. */
+export class ShellNotThin extends Schema.TaggedError<ShellNotThin>()("ShellNotThin", ErrorFields) {}
+/** The sheet's mid-surface could not be found. */
+export class MidSurfaceFailed extends Schema.TaggedError<MidSurfaceFailed>()(
+  "MidSurfaceFailed",
+  ErrorFields,
+) {}
+/** A beam section whose dimensions are impossible. */
+export class BeamSectionInvalid extends Schema.TaggedError<BeamSectionInvalid>()(
+  "BeamSectionInvalid",
+  ErrorFields,
+) {}
+/** A beam's up direction lies along the member. */
+export class BeamNoOrientation extends Schema.TaggedError<BeamNoOrientation>()(
+  "BeamNoOrientation",
+  ErrorFields,
+) {}
+/** A results path along edges that branch. */
+export class PathNotChain extends Schema.TaggedError<PathNotChain>()("PathNotChain", ErrorFields) {}
+/** Two bodies share volume and no fit or bond explains it. */
+export class BodiesOverlap extends Schema.TaggedError<BodiesOverlap>()(
+  "BodiesOverlap",
+  ErrorFields,
+) {}
+/** A connection between sides that neither touch nor come within reach. */
+export class NoInterface extends Schema.TaggedError<NoInterface>()("NoInterface", ErrorFields) {}
+/** A bonded pair whose tie leaves faces unconnected. */
+export class TieIncomplete extends Schema.TaggedError<TieIncomplete>()(
+  "TieIncomplete",
+  ErrorFields,
+) {}
+/** The contact solve stopped without converging. */
+export class ContactNotConverged extends Schema.TaggedError<ContactNotConverged>()(
+  "ContactNotConverged",
+  ErrorFields,
+) {}
+/** Friction cannot hold the load and nothing else does. */
+export class ContactSlips extends Schema.TaggedError<ContactSlips>()("ContactSlips", ErrorFields) {}
+/** A bolt or pin through holes that do not share an axis. */
+export class HolesNotCoaxial extends Schema.TaggedError<HolesNotCoaxial>()(
+  "HolesNotCoaxial",
+  ErrorFields,
+) {}
+/** A connector's faces are already held by a support or tie. */
+export class ConnectorOnSupportedFace extends Schema.TaggedError<ConnectorOnSupportedFace>()(
+  "ConnectorOnSupportedFace",
+  ErrorFields,
+) {}
 export class SweepTooLarge extends Schema.TaggedError<SweepTooLarge>()(
   "SweepTooLarge",
   ErrorFields,
@@ -308,6 +400,27 @@ export const LOADPATH_ERRORS = {
   ResultsStale,
   NoSafetyFactor,
   AnalysisNotAvailable,
+  KindNotAvailable,
+  NoAxis,
+  RemoteNoRotation,
+  ComponentsNothingHeld,
+  SymmetryNotPlanar,
+  SymmetryMissesPart,
+  SymmetryNotOnBoundary,
+  ElasticNoNormal,
+  ShellThicknessMissing,
+  ShellNotThin,
+  MidSurfaceFailed,
+  BeamSectionInvalid,
+  BeamNoOrientation,
+  PathNotChain,
+  BodiesOverlap,
+  NoInterface,
+  TieIncomplete,
+  ContactNotConverged,
+  ContactSlips,
+  HolesNotCoaxial,
+  ConnectorOnSupportedFace,
   SweepTooLarge,
   SolidCraftUnavailable,
   UnsupportedFormat,
@@ -422,6 +535,27 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   ResultsStale: "after-fix",
   NoSafetyFactor: "after-fix",
   AnalysisNotAvailable: "never",
+  KindNotAvailable: "never",
+  NoAxis: "after-fix",
+  RemoteNoRotation: "after-fix",
+  ComponentsNothingHeld: "after-fix",
+  SymmetryNotPlanar: "after-fix",
+  SymmetryMissesPart: "after-fix",
+  SymmetryNotOnBoundary: "after-fix",
+  ElasticNoNormal: "after-fix",
+  ShellThicknessMissing: "after-fix",
+  ShellNotThin: "after-fix",
+  MidSurfaceFailed: "after-fix",
+  BeamSectionInvalid: "after-fix",
+  BeamNoOrientation: "after-fix",
+  PathNotChain: "after-fix",
+  BodiesOverlap: "after-fix",
+  NoInterface: "after-fix",
+  TieIncomplete: "after-fix",
+  ContactNotConverged: "after-fix",
+  ContactSlips: "after-fix",
+  HolesNotCoaxial: "after-fix",
+  ConnectorOnSupportedFace: "after-fix",
   SweepTooLarge: "after-fix",
   SolidCraftUnavailable: "never",
   UnsupportedFormat: "after-fix",
