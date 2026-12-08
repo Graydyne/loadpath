@@ -8,6 +8,7 @@ import {
   type MeshStudyRegion,
   type StaticSummary,
   type Vec3,
+  commandText,
   formatCount,
   formatNumber,
   loadpathError,
@@ -89,7 +90,7 @@ interface StudyMesh {
 const unavailable = (message: string, fix: string): LoadpathError =>
   loadpathError("MeshStudyUnavailable", message, fix)
 
-const RUN_AGAIN = 'Run the study first ({"cmd": "study.run"}), then check mesh independence.'
+const RUN_AGAIN = `Run the study first (${commandText({ cmd: "study.run" })}), then check mesh independence.`
 
 /** The verdict's static run, with what a study needs. */
 interface VerdictRun {
@@ -244,7 +245,7 @@ export const runMeshStudy = async (
     return Result.fail(
       unavailable(
         "A region study is centred on the weakest spot, and these results have no trusted peak stress.",
-        'Study the whole part instead ({"cmd": "study.converge"}).',
+        `Study the whole part instead (${commandText({ cmd: "study.converge" })}).`,
       ),
     )
   const timings = { meshMs: 0, solveMs: 0 }
