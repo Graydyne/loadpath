@@ -46,9 +46,10 @@ Drive the built app the way an agent would, through the accessibility tree, with
 Several agents and the person's own work run on one laptop. A frozen machine costs more than a slow
 check.
 
-- Check `uptime` before a heavy run (the full check, `bench`, `bench:sweep`, gallery, a desktop build).
-  If the 1-minute load is above the core count (`sysctl -n hw.ncpu`), wait and check again rather than
-  piling on.
+- `bun run check` and `bun run bench` queue on one lock for the whole machine (`scripts/heavy.sh`), so
+  only one runs at a time across every checkout and agent; waiting in that queue is normal. Run any
+  other heavy job the same way: `sh scripts/heavy.sh <command>` (`bench:sweep`, gallery, a desktop
+  build).
 - Cap what you start: `OMP_NUM_THREADS=4` for CalculiX, `--maxWorkers=4` for Vitest, and prefix heavy
   commands with `nice -n 10`. Run one heavy job at a time, never two in parallel from one agent.
 - Run only the tests for what you touched while working; the full check once, at the end.
