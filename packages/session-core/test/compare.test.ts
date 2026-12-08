@@ -42,7 +42,7 @@ const summary: ResultSummary = {
   units: { length: "mm", force: "N", stress: "MPa" },
   modes: [],
   massParticipation: { x: 0, y: 0, z: 0 },
-  rigidModes: 0,
+  rigidModes: { count: 0, motions: "" },
 }
 
 /** A run whose fields cost `bytes`, counting how often they were released. */
