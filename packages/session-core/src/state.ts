@@ -66,6 +66,12 @@ export interface RunResults {
   /** Results are stale once the present study is a different one. */
   readonly study: Study
   readonly solved: Solved
+  /**
+   * The tools installed here would solve them the same: solved in this session, or kept by tools
+   * that match these (toolsMatch, asked when the study opened). Only then does study.run answer
+   * them without solving.
+   */
+  readonly onTheseTools: boolean
 }
 
 /**

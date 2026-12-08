@@ -15,7 +15,6 @@ import {
   loadpathError,
   progressOf,
   sweepRow,
-  toolsMatch,
 } from "@loadpath/contracts"
 import {
   type Study,
@@ -25,7 +24,7 @@ import {
   hasErrors,
   loadedGeometry,
 } from "@loadpath/study"
-import { Effect, Result } from "effect"
+import { Result } from "effect"
 import { type JobScope, startJob } from "./jobs.ts"
 import { keepWithStudy } from "./kept-results.ts"
 import { keptRunOf, previousFor } from "./last-run.ts"
@@ -91,16 +90,18 @@ const analyse = async (
  * (same setup and mesh settings) on the tools installed here would come out the same, so asking
  * again (as an agent does after a "still running:" reply) answers them without solving. Results
  * kept beside the study by other tools are solved again. A run in progress is attached to.
+ * Answering starts no tool, so it is immediate however loaded the machine is.
  */
 export const runStudy = async (core: Core, call: Call): Promise<Outcome<RunAnswered>> => {
   const results = core.results
   const study = core.timeline.present
-  if (core.job.state === "idle" && results.state === "fresh" && results.results.study === study) {
-    const { summary } = results.results.solved
-    const installed = await Effect.runPromise(core.platform.solver.toolVersions)
-    if (toolsMatch(summary.run.toolchain, installed))
-      return Result.succeed({ outcome: "alreadyFresh", summary })
-  }
+  if (
+    core.job.state === "idle" &&
+    results.state === "fresh" &&
+    results.results.study === study &&
+    results.results.onTheseTools
+  )
+    return Result.succeed({ outcome: "alreadyFresh", summary: results.results.solved.summary })
   const solved = await solve(core, study, call)
   return Result.map(solved, (summary) => ({ outcome: "solved", summary }))
 }
@@ -132,7 +133,11 @@ const solve = (core: Core, study: Study, call: Call): Promise<Outcome<ResultSumm
       keepPrevious(core, keptResults(core.results))
       core.results = {
         state: "fresh",
-        results: { study, solved: outcome.success.publish(core.platform.now()) },
+        results: {
+          study,
+          solved: outcome.success.publish(core.platform.now()),
+          onTheseTools: true,
+        },
       }
       core.changed()
       await keepWithStudy(core, call.author)

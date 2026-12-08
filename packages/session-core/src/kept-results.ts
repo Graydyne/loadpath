@@ -3,6 +3,7 @@ import {
   type ResultSummary,
   ResultSummarySchema,
   decodeOrError,
+  toolsMatch,
 } from "@loadpath/contracts"
 import { type Study, parseStudy, serializeStudy } from "@loadpath/study"
 import { Effect, Result, Schema } from "effect"
@@ -170,6 +171,8 @@ export interface StoredRun {
   readonly summary: ResultSummary
   readonly finishedAt: string
   readonly fields: KeptFields
+  /** The tools installed here match the ones that solved it (toolsMatch). */
+  readonly onTheseTools: boolean
 }
 
 /** What was found beside a study file. */
@@ -256,6 +259,7 @@ export const readKeptResults = async (
   if (Result.isFailure(solved)) return damaged()
   if (attach === null)
     return { kind: "unusable", note: noteFor("need its part, which did not open") }
+  const installed = await Effect.runPromise(core.platform.solver.toolVersions)
   return {
     kind: "read",
     run: {
@@ -263,6 +267,7 @@ export const readKeptResults = async (
       summary: summary.success,
       finishedAt: doc.finishedAt,
       fields: { document: doc.run, arrays },
+      onTheseTools: toolsMatch(summary.success.run.toolchain, installed),
     },
   }
 }
@@ -293,7 +298,10 @@ export const restoredResults = (core: Core, kept: KeptRead, present: Study): Res
   if (Result.isFailure(solved)) return { state: "none", note: DAMAGED }
   // The same setup: the results are this study's, current. Otherwise they stay the solved study's.
   const study = setupKey(run.study) === setupKey(present) ? present : run.study
-  return { state: "fresh", results: { study, solved: solved.success } }
+  return {
+    state: "fresh",
+    results: { study, solved: solved.success, onTheseTools: run.onTheseTools },
+  }
 }
 
 /**
