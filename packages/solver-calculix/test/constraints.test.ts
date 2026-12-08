@@ -53,7 +53,8 @@ const plateWithHole = (jitter = 0, seed = 1) => {
 /** `points` with every coordinate moved by up to `eps`. */
 const perturb = (points: readonly Vec3[], eps: number, seed: number): Vec3[] => {
   const rnd = random(seed)
-  return points.map((p) => p.map((x) => x + (rnd() - 0.5) * 2 * eps) as unknown as Vec3)
+  const move = (x: number) => x + (rnd() - 0.5) * 2 * eps
+  return points.map((p): Vec3 => [move(p[0]), move(p[1]), move(p[2])])
 }
 // Off-axis offsets of this size made the old elimination pivot on 1e-7 and write rows of 1e7.
 const SKEWS = [0, 1e-9, 2e-7, 1e-5]

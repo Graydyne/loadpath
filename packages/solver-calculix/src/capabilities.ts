@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tempDirScoped } from "@loadpath/temp"
 import { runProcess } from "@loadpath/tools"
-import { Effect, Option } from "effect"
+import { Effect, Option, Struct } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { binaryKey } from "./binary.ts"
 import type { LinearSolver } from "./types.ts"
@@ -98,7 +98,7 @@ const cache = new Map<
 >()
 
 const probeAll = (ccx: string) => {
-  const all = Object.keys(KEYWORDS) as LinearSolver[]
+  const all = Struct.keys(KEYWORDS)
   return Effect.all(
     all.map((s) => solves(ccx, s)),
     { concurrency: "unbounded" },

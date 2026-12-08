@@ -17,8 +17,8 @@ const LOAD_PARTS: { readonly [K in LoadKind]: LoadPart<K> } = {
 }
 
 /** A load's entry, taking that load (each entry takes its own kind's, and `load.kind` picks it). */
-const partOf = (load: Load): LoadPart<LoadKind> =>
-  LOAD_PARTS[load.kind] as unknown as LoadPart<LoadKind>
+const partOf = <K extends LoadKind>(load: Load & { readonly kind: K }): LoadPart<K> =>
+  LOAD_PARTS[load.kind]
 
 export const checkLoad = (
   load: Load,

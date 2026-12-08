@@ -113,7 +113,7 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
       for (; j < lines.length; j++) {
         const parts = (lines[j] ?? "").trim().split(/\s+/)
         if (parts.length !== 4) break
-        const [id, fx, fy, fz] = parts.map(fortranNumber) as [number, number, number, number]
+        const [id = NaN, fx = NaN, fy = NaN, fz = NaN] = parts.map(fortranNumber)
         nodeForces.set(id - 1, [fx, fy, fz])
       }
       i = j - 1
@@ -138,16 +138,8 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
     for (; j < lines.length; j++) {
       const parts = (lines[j] ?? "").trim().split(/\s+/)
       if (parts.length !== 8) break
-      const [e, g, xx, yy, zz, xy, xz, yz] = parts.map(fortranNumber) as [
-        number,
-        number,
-        number,
-        number,
-        number,
-        number,
-        number,
-        number,
-      ]
+      const [e = NaN, g = NaN, xx = NaN, yy = NaN, zz = NaN, xy = NaN, xz = NaN, yz = NaN] =
+        parts.map(fortranNumber)
       if (!(e >= 1 && e <= elementCount && g >= 1 && g <= INTEGRATION_POINTS)) continue
       const vm = vonMises(xx, yy, zz, xy, yz, xz)
       if (!Number.isFinite(vm)) notANumber = true

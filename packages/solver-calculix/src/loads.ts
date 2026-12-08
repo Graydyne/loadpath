@@ -36,7 +36,7 @@ const TET_SHAPES = (() => {
     [b, b, b, a],
   ] as const
   return points.map((L) => {
-    const li = (i: number): number => L[i as 0 | 1 | 2 | 3]
+    const li = (i: 0 | 1 | 2 | 3): number => L[i]
     const n = [...L.map((x) => x * (2 * x - 1)), ...TET_EDGES.map(([i, j]) => 4 * li(i) * li(j))]
     const grads: Vec3[] = [
       ...L.map((x, i) => scale(dl(i), 4 * x - 1)),

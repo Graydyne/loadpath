@@ -109,6 +109,7 @@
         "packages/contracts/**",
         "packages/report/**",
         "packages/session-core/**",
+        "packages/solver-calculix/**",
         "packages/study/**",
         "packages/temp/**",
         "packages/text/**",
