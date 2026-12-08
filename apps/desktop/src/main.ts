@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
 import { userInfo } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
+import { loadpathError } from "@loadpath/contracts"
 import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
 import { paperFor, tabTitle } from "@loadpath/server"
 import {
@@ -12,7 +13,8 @@ import {
   resolveTools,
   runHost,
 } from "@loadpath/tools"
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session } from "electron"
+import { Result } from "effect"
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session, shell } from "electron"
 import { enablePressableControls, keepCoveredWindowLive } from "./accessibility.ts"
 import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
@@ -166,6 +168,21 @@ const run = async (config: LaunchConfig, host: Host) => {
     recoveryDir: join(app.getPath("userData"), "recovery"),
     printPdf: electronPrinter,
     paper: paperFor(app.getSystemLocale()),
+    // Finder's Put Back works on what the lobby moves to the Trash.
+    trash: async (path) => {
+      try {
+        await shell.trashItem(path)
+        return Result.succeed(undefined)
+      } catch (error) {
+        return Result.fail(
+          loadpathError(
+            "WriteFailed",
+            `Could not move ${basename(path)} to the Trash: ${error instanceof Error ? error.message : String(error)}.`,
+            "Move it to the Trash in Finder; nothing was deleted.",
+          ),
+        )
+      }
+    },
     onAgentServer: (status) => {
       for (const w of BrowserWindow.getAllWindows())
         push(w.webContents, "agentServerChanged", status)
@@ -214,6 +231,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     agentServer: core.agentServer(),
   }))
   handle("reconnectAgents", () => reconnectAgents())
+  handle("showInFolder", (path) => shell.showItemInFolder(path))
   handle("openStepDialog", async (_, event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options = {
