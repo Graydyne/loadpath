@@ -1,0 +1,63 @@
+{
+  "question": "Does a B31 beam whose end node's dofs 4 to 6 appear in *EQUATION cards (tied to a spider's rotation node) carry bending and torsion into a solid?",
+  "verdict": {
+    "question": "fail",
+    "standIn": "pass"
+  },
+  "checks": [
+    {
+      "id": "b31CircAccepted",
+      "role": "question",
+      "label": "ccx accepts B31 with SECTION=CIRC",
+      "expected": true,
+      "source": "spec 08's deck"
+    },
+    {
+      "id": "b32Twist",
+      "role": "question",
+      "label": "B32 CIRC shank (no knot): twist carried to the block, rad",
+      "expected": 0.003078890268146785,
+      "relTol": 0.03,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; twist T L / (G J)"
+    },
+    {
+      "id": "b31PipeAccepted",
+      "role": "finding",
+      "label": "ccx accepts B31 with SECTION=PIPE (a solid pipe, t = r)",
+      "expected": true,
+      "source": "a round B31 section"
+    },
+    {
+      "id": "b32TipDisplacement",
+      "role": "finding",
+      "label": "B32 CIRC shank (no knot): tip displacement, mm",
+      "expected": 0.08486684713481522,
+      "relTol": 0.02,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; F L3/3EI + F e L2/2EI"
+    },
+    {
+      "id": "knotTipDisplacement",
+      "role": "stand-in",
+      "label": "B32 CIRC shank with a knot at its end: tip displacement, mm",
+      "expected": 0.08486684713481522,
+      "relTol": 0.02,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; F L3/3EI + F e L2/2EI"
+    },
+    {
+      "id": "knotTipRotation",
+      "role": "stand-in",
+      "label": "with a knot: tip rotation about y, rad",
+      "expected": 0.0013026074211390242,
+      "relTol": 0.02,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; F L2/2EI + F e L/EI"
+    },
+    {
+      "id": "knotTwist",
+      "role": "stand-in",
+      "label": "with a knot: twist, rad",
+      "expected": 0.003078890268146785,
+      "relTol": 0.03,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; T L / (G J)"
+    }
+  ]
+}

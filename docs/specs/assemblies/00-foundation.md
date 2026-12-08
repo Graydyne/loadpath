@@ -208,25 +208,41 @@ None.
 
 ## 6. Solver deck: CalculiX spikes
 
-Before specs 03 to 10 build, one agent runs these hand-written decks against the bundled
-`ccx` (both the conda-forge SPOOLES build and the PaStiX build) and checks each in as a
-fixture with an assertion test, `packages/solver-calculix/test/spikes.test.ts`. Each spike
-answers one question the plan depends on; a failing spike changes the owning spec before it is
-built, not after.
+**Status: run on 2026-12-07, both ccx 2.24 builds (the PaStiX build the product uses and the
+conda-forge SPOOLES build), same verdicts and numbers on both. Six answer their question; three
+fail as asked and their specs are revised (06, 08, 09).** The decks, the expected numbers with
+their sources and each spike's result are in `benchmarks/spikes/assemblies/` (one folder per
+spike); `bun run --cwd benchmarks spikes:assemblies` re-runs them all and exits 1 if a verdict
+changes, and `benchmarks/test/spikes-assemblies.test.ts` checks the same with the PaStiX build in
+`bun run test`. Each spike answers one question the plan depends on; a failing spike changed the
+owning spec before it is built, not after.
 
-| Spike                    | Question                                                                                                                                                                                                                                    | Owner spec |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| `tie-c3d10-gap`          | `*TIE, POSITION TOLERANCE=` ties C3D10 faces 0.1 mm apart and transfers load; does `ADJUST=NO` keep the gap; are unconnected nodes listed in `*WarnNodeMissMasterIntersect.nam`?                                                            | 03         |
-| `s2s-c3d10`              | `TYPE=SURFACE TO SURFACE` penalty contact on C3D10 faces converges for two blocks pressed together; `*CONTACT PRINT` CF, CFN, CFS with `SLAVE=`/`MASTER=` in `.dat`                                                                         | 05         |
-| `mortar-c3d10`           | Does `TYPE=MORTAR` accept C3D10 on both sides in 2.24 (the manual does not say; `.dat` labels mention quad-lin mortar)?                                                                                                                     | 05         |
-| `contact-determinism`    | The same contact deck run twice gives byte-identical `.frd` (the face-to-face path removes contacts "in an aleatoric way" after divergence, manual §6.10.2)                                                                                 | 05         |
-| `hard-is-linear`         | `PRESSURE-OVERCLOSURE=HARD` prints the warning that it becomes LINEAR (`surfacebehaviors.f`): Loadpath never writes HARD                                                                                                                    | 05         |
-| `clearance-negative`     | `*CLEARANCE, VALUE=-0.02` on a coaxial S2S pair gives an interference fit (manual §7.14 says only one value per pair, face-to-face only)                                                                                                    | 06         |
-| `spring-plain-nodes`     | SPRING2 between two plain nodes carrying rigid-spider rotations as translations, in a linear `*STATIC`, with `*SPRING, ORIENTATION=`                                                                                                        | 07         |
-| `beam-rotation-equation` | A B31 beam whose end node's dofs 4 to 6 appear in `*EQUATION` cards (tied to a plain node's translations) carries bending and torsion into a solid; ccx expands B31 to C3D20R with a "knot", so this is the riskiest assumption of the bolt | 08         |
-| `pretension-beam`        | `*PRE-TENSION SECTION, ELEMENT=` on a short B31 in series with two real B31 halves: `*CLOAD` on the pretension node in step 1, `*BOUNDARY, FIXED` in step 2 holds the cut; does shear still pass through the cut?                           | 09         |
+| Spike                    | Question                                                                                                                                                                                                                                    | Owner spec | Result                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tie-c3d10-gap`          | `*TIE, POSITION TOLERANCE=` ties C3D10 faces 0.1 mm apart and transfers load; does `ADJUST=NO` keep the gap; are unconnected nodes listed in `*WarnNodeMissMasterIntersect.nam`?                                                            | 03         | **Pass.** Stretch 1.9072e-3 mm against σL/E = 1.9048e-3; `ADJUST=NO` keeps the slave face at x = 20.1 (the default moves it to 20.0); the 7 nodes beyond the master are reported. The file is `<job>_WarnNodeMissTiedContact.nam` and also lists slave nodes a support holds, so spec 03 reads misses from the log.                                           |
+| `s2s-c3d10`              | `TYPE=SURFACE TO SURFACE` penalty contact on C3D10 faces converges for two blocks pressed together; `*CONTACT PRINT` CF, CFN, CFS with `SLAVE=`/`MASTER=` in `.dat`                                                                         | 05         | **Pass**, exact: normal force 1000 N over 100.0 mm², pressure 10.0 MPa at every point, displacement p H/E + p/K to the printed digit; 6 increments, 12 iterations.                                                                                                                                                                                            |
+| `mortar-c3d10`           | Does `TYPE=MORTAR` accept C3D10 on both sides in 2.24 (the manual does not say; `.dat` labels mention quad-lin mortar)?                                                                                                                     | 05         | **Pass as asked; not adopted.** Runs and carries 1000 N, but interior pressures 7.81 to 10.11 MPa, none at the edge nodes, 69 iterations against 12, and CF refused for mortar pairs. Spec 05 keeps face-to-face penalty.                                                                                                                                     |
+| `contact-determinism`    | The same contact deck run twice gives byte-identical `.frd` (the face-to-face path removes contacts "in an aleatoric way" after divergence, manual §6.10.2)                                                                                 | 05         | **Pass for converging runs** (identical apart from the `.frd`'s date and time lines). The removal after a divergence draws from an unseeded gfortran `random_number`, which gfortran seeds from the operating system, so spec 05 always writes `*CONTROLS, PARAMETERS=CONTACT` with alea = 0 (accepted, identical runs). 1 and 4 threads differ in round-off. |
+| `hard-is-linear`         | `PRESSURE-OVERCLOSURE=HARD` prints the warning that it becomes LINEAR (`surfacebehaviors.f`): Loadpath never writes HARD                                                                                                                    | 05         | **Pass**, plus a second warning: "K must be strictly positive".                                                                                                                                                                                                                                                                                               |
+| `clearance-negative`     | `*CLEARANCE, VALUE=-0.02` on a coaxial S2S pair gives an interference fit (manual §7.14 says only one value per pair, face-to-face only)                                                                                                    | 06         | **Fail.** Against Lamé's 126 MPa: bore displacement −16% (coarse) and −3.3% (fine), pressure 1.8 to 782 MPa, a third of the area. Exact on flat faces. Stand-in, passed: the interference written into the slave face's nodes (−0.85% coarse, −0.17% fine, pressure 125.7 MPa). Spec 06 **revised**.                                                          |
+| `spring-plain-nodes`     | SPRING2 between two plain nodes carrying rigid-spider rotations as translations, in a linear `*STATIC`, with `*SPRING, ORIENTATION=`                                                                                                        | 07         | **Pass**, exact on axes turned 45°: 0.3 and −0.2 mm, 7.5e-4 and −2.5e-4 rad.                                                                                                                                                                                                                                                                                  |
+| `beam-rotation-equation` | A B31 beam whose end node's dofs 4 to 6 appear in `*EQUATION` cards (tied to a plain node's translations) carries bending and torsion into a solid; ccx expands B31 to C3D20R with a "knot", so this is the riskiest assumption of the bolt | 08         | **Fail.** B31 `CIRC` is refused; on a B32 `CIRC` the rotation terms are dropped without a word (tip 0.94 mm against 0.085). ccx keeps them only at a knot. Stand-in, passed: B32 `CIRC` with a 1 mm free stub at each end forcing the knot (−0.67%, −0.59%, twist +2.2%). Spec 08 **revised**.                                                                |
+| `pretension-beam`        | `*PRE-TENSION SECTION, ELEMENT=` on a short B31 in series with two real B31 halves: `*CLOAD` on the pretension node in step 1, `*BOUNDARY, FIXED` in step 2 holds the cut; does shear still pass through the cut?                           | 09         | **Fail.** The preload is exact (10,000 N) and FIXED holds it, but no shear or bending crosses the cut (7e9 mm, no error) and without knots the bolt is 32% soft (11,020 N against 11,374 after load). Stand-in, passed: knots at the cut plus Loadpath's five cross-cut equations (11,369 N; shear, rotation and twist within 2.1%). Spec 09 **revised**.     |
 
-Every spike deck is a few dozen elements and runs in under a second.
+There are nine spikes. The decks have 48 to 648 C3D10
+elements, from a structured generator (`make_decks.py`, no Gmsh), and each runs in 0.05 to 3.2 s;
+a spike takes 0.05 to 9 s in all.
+
+Found on the way, beyond the nine questions:
+
+- The `*BEAM SECTION, SECTION=CIRC` data line is the two axis lengths, the diameter twice
+  ("8., 8."), not the radius spec 08's example wrote; B31 expands to C3D8I, B32 to C3D20R.
+- A force on a B32 node that is not a knot lands on one expanded node: a two-element bar pulled at
+  its end stretches 27% too far (79% with eight elements). Every node where a connector loads a
+  beam must be a knot (specs 08 and 09 put stubs there).
+- ccx refuses CF for mortar pairs, and prints no CSTR in the `.dat` for them.
+- On a curved face, CF's normal force is a resultant, not the pressure times the area (3,204 N
+  against 3,953 N in the fit spike); spec 06 reads the fit pressure from CSTR.
 
 ## 7. Results and verdict
 
@@ -241,7 +257,8 @@ group, disabled with the reason in the tooltip until their specs land.
 
 ## 9. Verification
 
-None; the spikes are tests, not benchmarks.
+None; the spikes are tests, not benchmarks (their expected values are closed forms, kept in each
+spike's `expected.json`).
 
 ## 10. Tests and the guard
 
@@ -252,6 +269,8 @@ None; the spikes are tests, not benchmarks.
   `study.check` lists it as an error problem; history, undo, suppress and remove work on the
   shells (`apps/server/test/run-check-agree.test.ts` gets a case per refusal).
 - MCP: `agent-interface.test.ts` passes at the same or a lower total.
+- Spikes: `benchmarks/test/spikes-assemblies.test.ts` runs the nine spikes with the product's
+  ccx and fails if any verdict differs from the one recorded in its `expected.json` (about 40 s).
 - **Guard:** `test/no-kind-switch.test.ts` extends its banned patterns to contact and connector
   kinds (`kind === "bolt"`, `case "shrinkFit"`), allowed only in the table files named by
   specs 02 to 10. A type test adds a fifth connector kind in `// @ts-expect-error` and proves
@@ -265,13 +284,13 @@ Owns, for this commit only: `packages/contracts/src/geometry.ts` (item kinds, id
 `packages/study/src/model.ts` (counters, item shells), `analysis-kinds.ts` (item use entries,
 agreed with study-types); `packages/mcp/src/schemas.ts` (`setupExamples`) and the budget
 comment; `apps/web/src/lib/item-kinds.tsx`; `apps/web/src/gallery/coverage.ts`;
-`test/no-kind-switch.test.ts`; `packages/solver-calculix/test/spikes.test.ts` and
-`test/fixtures/spikes/*.inp`.
+`test/no-kind-switch.test.ts`. The spikes: `benchmarks/spikes/assemblies/` (decks,
+generator, runner, expected and recorded results) and `benchmarks/test/spikes-assemblies.test.ts`.
 
 ## 12. Dependencies and effort
 
 Depends on wave 0 (landed). Blocks every other assembly spec. Effort **S** (contracts) plus
-**S** (spikes, can run in parallel with spec 01).
+**S** (spikes: done).
 
 ## 13. Open questions
 

@@ -1,0 +1,51 @@
+{
+  "question": "Does the same contact deck run twice give byte-identical .frd files (face-to-face contact removes contact elements 'in an aleatoric way' after divergence, manual 6.10.2)?",
+  "verdict": {
+    "question": "pass",
+    "standIn": "pass"
+  },
+  "checks": [
+    {
+      "id": "pressRepeats",
+      "role": "question",
+      "label": "frictionless press, two runs, .frd identical (date and time lines aside)",
+      "expected": true,
+      "source": "Loadpath's promise: the same setup gives the same number"
+    },
+    {
+      "id": "frictionRepeats",
+      "role": "question",
+      "label": "press with friction and one large increment, two runs identical",
+      "expected": true,
+      "source": "as above"
+    },
+    {
+      "id": "alea0Accepted",
+      "role": "stand-in",
+      "label": "*CONTROLS, PARAMETERS=CONTACT with alea = 0 accepted",
+      "expected": true,
+      "source": "controlss.f: delcon, alea, kscalemax, itf2f"
+    },
+    {
+      "id": "alea0Repeats",
+      "role": "stand-in",
+      "label": "with alea = 0, two runs identical",
+      "expected": true,
+      "source": "no random removal at all"
+    },
+    {
+      "id": "threadsRepeat",
+      "role": "finding",
+      "label": "1 thread and 4 threads give identical .frd",
+      "expected": true,
+      "source": "wanted for a cross-machine promise"
+    },
+    {
+      "id": "randomRemovalReached",
+      "role": "finding",
+      "label": "any run reached the random-removal branch",
+      "expected": false,
+      "source": "checkconvergence.c sets ialeatoric only after a divergence with a stable contact count"
+    }
+  ]
+}
