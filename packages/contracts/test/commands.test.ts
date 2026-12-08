@@ -140,6 +140,34 @@ describe("decodeCommand: errors name the field and show a valid example", () => 
     expect(e.fix).toContain('"2 MPa"')
   })
 
+  it("answers a direction word with the axis it means, without accepting it", () => {
+    const load = err({
+      cmd: "load.add",
+      kind: "force",
+      target: "f1",
+      value: "1 N",
+      direction: "down",
+    })
+    expect(load.message).toContain('did you mean "-Z"?')
+    expect(load.fix).toContain('"down" is "-Z" when Z is up')
+    const gravity = err({ cmd: "load.add", kind: "gravity", value: "1 g", direction: "Up" })
+    expect(gravity.message).toContain('did you mean "+Z"?')
+  })
+
+  it("answers a spelled-out unit with the value written the accepted way", () => {
+    const e = err({
+      cmd: "load.add",
+      kind: "force",
+      target: "f1",
+      value: "500 newtons",
+      direction: "-Z",
+    })
+    expect(e.fix).toContain('"500 N"')
+    expect(e.fix.startsWith('Write "500 N"')).toBe(true)
+    const p = err({ cmd: "load.add", kind: "pressure", target: "f1", value: "2 megapascals" })
+    expect(p.fix.startsWith('Write "2 MPa"')).toBe(true)
+  })
+
   it("rejects zero direction vectors", () => {
     const e = err({ cmd: "load.add", kind: "gravity", value: "1 g", direction: [0, 0, 0] })
     expect(e.message).toContain('field "direction": [0, 0, 0] is a zero vector')
@@ -169,6 +197,11 @@ describe("decodeCommand: errors name the field and show a valid example", () => 
     expect(err({ cmd: "material.assign", material: "al-6061" }).message).toContain(
       'did you mean "al-6061-t6"?',
     )
+    // A material named in words gets the library id it means, not all 72 ids to scan.
+    const named = err({ cmd: "material.assign", material: "aluminium 6061" })
+    expect(named.message).toContain('did you mean "al-6061-t6"?')
+    expect(named.message).not.toContain("bronze-c65500-h04")
+    expect(named.fix).toContain('{"cmd":"material.search","query":"aluminium 6061"}')
     const glued = err({ cmd: "support.add", kind: "glued", target: "f1" })
     expect(glued.message).toContain('"glued", which is not a support kind')
     expect(glued.fix).toContain('"fixed", "sliding", "pinned"')

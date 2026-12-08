@@ -1,13 +1,24 @@
 import { Schema } from "effect"
-import { MATERIAL_FAMILIES, MATERIAL_IDS } from "../materials"
+import type { SuggestAnnotations } from "../decode"
+import { commandText } from "../fix"
+import { MATERIAL_FAMILIES, MATERIAL_IDS, searchMaterials } from "../materials"
 import { DensitySchema, StressSchema, rangeSchema } from "../quantities"
 
 /* material.assign: a library material or a custom one. */
+
+/** A material named in words gets the id it means and the search that lists the others. */
+const MATERIAL_ID_HINTS: SuggestAnnotations = {
+  suggest: (input: string): string | undefined => searchMaterials(input)[0]?.id,
+  fixFor: (input: string): string =>
+    `Use the id ${commandText({ cmd: "material.search", query: input })} finds, or give "custom" values.`,
+}
 
 export const MaterialLibrarySchema = Schema.Struct({
   cmd: Schema.Literal("material.assign"),
   material: Schema.Literals(MATERIAL_IDS).annotate({
     description: `A library material id: ${MATERIAL_IDS.join(", ")}.`,
+    expected: 'a library material id such as "al-6061-t6"',
+    ...MATERIAL_ID_HINTS,
   }),
 })
 

@@ -1,4 +1,5 @@
 import { type Brand, Result, Schema } from "effect"
+import type { SuggestAnnotations } from "./decode"
 import { type LoadpathError, loadpathError } from "./errors"
 import { formatKey, formatVector } from "./format"
 import { BodyIdSchema, EdgeIdSchema, FaceIdSchema } from "./ids"
@@ -84,6 +85,26 @@ export const parseDirection = (input: string | Vec3): Result.Result<Direction, L
     : Result.succeed({ vector, label: null })
 }
 
+const DIRECTION_WORDS: Readonly<Record<string, AxisLabel>> = {
+  up: "+Z",
+  upward: "+Z",
+  upwards: "+Z",
+  down: "-Z",
+  downward: "-Z",
+  downwards: "-Z",
+}
+
+/** "down" is refused (Loadpath never guesses), with the axis it is in the app's Z-up view. */
+export const DIRECTION_HINTS: SuggestAnnotations = {
+  suggest: (input) => DIRECTION_WORDS[input.trim().toLowerCase()],
+  fixFor: (input) => {
+    const axis = DIRECTION_WORDS[input.trim().toLowerCase()]
+    return axis === undefined
+      ? undefined
+      : `Write the axis: "${input}" is "${axis}" when Z is up, as Loadpath draws the part.`
+  },
+}
+
 /**
  * A direction written as numbers: an axis or a vector. Gravity, queries and expectations take only
  * this; loads also take a reference to the part (`DirectionSchema` in direction.ts).
@@ -94,6 +115,7 @@ export const FixedDirectionSchema = parsedCodec(
     description:
       'Direction: an axis "+X", "-X", "+Y", "-Y", "+Z", "-Z", or a vector [x, y, z] (normalised; zero rejected).',
     examples: ["-Z", [0, -0.6, -0.8]],
+    ...DIRECTION_HINTS,
   }),
   {
     identifier: "Direction",
