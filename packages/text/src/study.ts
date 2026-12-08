@@ -206,8 +206,17 @@ export const geometryText = (snap: StudySnapshot): string => {
   const volume = g.bodies.reduce((sum, b) => sum + b.volume, 0)
   const cyl = g.features.filter((f) => f.kind === "hole" || f.kind === "boss")
   const planar = g.features.filter((f) => f.kind !== "hole" && f.kind !== "boss")
+  // The unit the file declares (spec 51 G2), so a size off by a unit slip reads as one.
+  const declared =
+    g.declaredUnit === undefined
+      ? ""
+      : g.declaredUnit === null
+        ? ", the file names no length unit"
+        : g.declaredUnit === "other"
+          ? ", the file in a length unit Loadpath does not read"
+          : `, the file in ${g.declaredUnit}${g.readAs === undefined ? "" : ` read as ${g.readAs}`}`
   const lines = [
-    `Geometry: ${g.path}, ${plural(g.bodies.length, "body", "bodies")}, ${plural(g.faces.length, "face")}, ${size} mm (box ${formatVector(g.bbox.min)} to ${formatVector(g.bbox.max)}), volume ${formatNumber(volume)} mm³.`,
+    `Geometry: ${g.path}, ${plural(g.bodies.length, "body", "bodies")}, ${plural(g.faces.length, "face")}, ${size} mm${declared} (box ${formatVector(g.bbox.min)} to ${formatVector(g.bbox.max)}), volume ${formatNumber(volume)} mm³.`,
   ]
   if (cyl.length > 0) {
     lines.push(

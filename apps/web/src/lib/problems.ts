@@ -1,9 +1,15 @@
-import type { Problem, ProblemCode } from "@loadpath/contracts"
+import {
+  type Problem,
+  type ProblemCode,
+  type SuggestedFix,
+  partSizeFinding,
+} from "@loadpath/contracts"
 import { freeMotionWords } from "@loadpath/viewport"
 import type { StudySnapshot } from "../protocol"
 import type { Editor } from "../state/ui-store"
 import { DEFAULT_SAMPLE_COMMAND, type CommandId } from "./commands"
 import { findItem } from "./study-view"
+import { fixLabel } from "./suggested-fix"
 
 /*
  * Pre-solve problems as people read them. A Problem's `message` and `fix` are written for agents
@@ -224,10 +230,22 @@ export function problemsAt(
 /** The editor that changes an item, from the item's own kind. */
 const EDITOR_KIND = { support: "fixture", load: "load", refine: "refine" } as const
 
-/** The action that fixes a problem: a command to run, or an item's editor to open. */
+/**
+ * The action that fixes a problem: an app command to run, an item's editor to open, or the
+ * setup command the check attached, applied as an agent would send it.
+ */
 export type ProblemFix =
   | { readonly label: string; readonly kind: "command"; readonly command: CommandId }
   | { readonly label: string; readonly kind: "editor"; readonly editor: Editor }
+  | { readonly label: string; readonly kind: "apply"; readonly fix: SuggestedFix }
+
+const apply = (fix: SuggestedFix): ProblemFix => ({ label: fixLabel(fix), kind: "apply", fix })
+
+/** Unit slips whose one fix is the check's own command (spec 51): applied in one click. */
+const APPLIES_ITS_COMMAND: ReadonlySet<ProblemCode> = new Set([
+  "SuspiciousMaterial",
+  "SuspiciousPartSize",
+])
 
 const command = (label: string, id: CommandId): ProblemFix => ({
   label,
@@ -251,6 +269,9 @@ const ADD_WHAT_IS_MISSING: Partial<Record<Problem["code"], ProblemFix>> = {
 export function problemFix(p: Problem, snap: Pick<StudySnapshot, "items">): ProblemFix | null {
   const add = ADD_WHAT_IS_MISSING[p.code]
   if (add !== undefined) return add
+  if (p.command !== undefined && APPLIES_ITS_COMMAND.has(p.code)) return apply(p.command)
+  if (p.code === "SuspiciousMaterial")
+    return { label: "Edit material", kind: "editor", editor: { kind: "material" } }
   const item = p.items?.[0] === undefined ? null : findItem(snap, p.items[0])
   return item === null
     ? null
@@ -259,4 +280,22 @@ export function problemFix(p: Problem, snap: Pick<StudySnapshot, "items">): Prob
         kind: "editor",
         editor: { kind: EDITOR_KIND[item.kind], target: { edit: item.id } },
       }
+}
+
+/**
+ * A part whose size several readings of its file's lengths would fix (spec 51 G1): one button
+ * each, "Read as inches", re-importing it as geometry.import with that `units`. Empty for any
+ * other problem, and for a size the check's own one fix covers.
+ */
+export function partSizeReadings(
+  p: Problem,
+  snap: Pick<StudySnapshot, "geometry">,
+): readonly ProblemFix[] {
+  const g = snap.geometry
+  if (p.code !== "SuspiciousPartSize" || p.command !== undefined || g.status !== "loaded") return []
+  const diagonal = Math.hypot(...g.bbox.max.map((hi, i) => hi - (g.bbox.min[i] ?? 0)))
+  const found = partSizeFinding(diagonal, g.readAs ?? g.declaredUnit)
+  return (found?.readAs ?? []).map((units) =>
+    apply({ cmd: "geometry.import", path: g.path, units }),
+  )
 }

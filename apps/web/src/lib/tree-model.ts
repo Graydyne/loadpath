@@ -35,6 +35,8 @@ export type TreeNode =
       readonly file: string
       /** The parameters a CAD link made the part with ("t 6, fillet 5"), for hover. */
       readonly params: string | null
+      /** "180 mm across, file in mm", for hover; null without a loaded part. */
+      readonly size: string | null
       readonly material: string | null
       readonly author: Author | null
       readonly warn: string | null
@@ -104,6 +106,26 @@ function itemSummary(v: ItemView): string {
   }
 }
 
+/**
+ * The part's size and the length unit its file declares, "180 mm across, file in mm", so a part
+ * read a thousand times too large shows at a glance (spec 51 G2).
+ */
+export function partSizeWords(g: StudySnapshot["geometry"]): string | null {
+  if (g.status !== "loaded") return null
+  const mm = Math.hypot(...g.bbox.max.map((hi, i) => hi - (g.bbox.min[i] ?? 0)))
+  const size = mm >= 1000 ? `${formatNumber(mm / 1000, 3)} m` : `${formatNumber(mm, 3)} mm`
+  const file =
+    g.declaredUnit === undefined
+      ? null
+      : g.declaredUnit === null
+        ? "file names no unit"
+        : g.declaredUnit === "other"
+          ? "file in another unit"
+          : `file in ${g.declaredUnit}`
+  const read = g.readAs === undefined ? null : `read as ${g.readAs}`
+  return [`${size} across`, file, read].filter((w) => w !== null).join(", ")
+}
+
 const itemNode = (v: ItemView): TreeNode => ({
   kind: "item",
   id: v.id,
@@ -169,6 +191,7 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
       parentId: "study",
       file: part.name,
       params: part.params,
+      size: partSizeWords(snap.geometry),
       material: snap.material?.name ?? null,
       author: snap.material?.createdBy ?? null,
       warn: problemsAt(snap, "part"),

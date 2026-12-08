@@ -25,6 +25,11 @@ export interface UnitInputProps {
   help?: string | undefined
   /** Offered as "Reset to default" on right-click when the value differs from it. */
   defaultValue?: string | undefined
+  /**
+   * A value that parses but that the command would still refuse (a density no solid has), shown
+   * at once, with its one-click fix when there is one.
+   */
+  refusal?: { readonly say: string; readonly suggestion: string | null } | null | undefined
 }
 
 const mods = (e: { shiftKey: boolean; altKey: boolean }): ScrubMods => ({
@@ -53,6 +58,7 @@ export function UnitInput({
   placeholder,
   help,
   defaultValue,
+  refusal,
 }: UnitInputProps) {
   const id = useId()
   const [touched, setTouched] = useState(false)
@@ -60,7 +66,9 @@ export function UnitInput({
   const drag = useRef<{ start: string; px: number } | null>(null)
   const setGesture = useUi((s) => s.setGesture)
   const parsed = parseField(value, kind)
-  const showError = touched && !parsed.ok
+  const refused = parsed.ok && refusal !== null && refusal !== undefined ? refusal : null
+  const showError = (touched && !parsed.ok) || refused !== null
+  const suggestion = refused !== null ? refused.suggestion : parsed.ok ? null : parsed.suggestion
   // Arithmetic ("1200 N / 4") echoes its result, which is what OK sends; a plain value its value
   // in the unit the app shows ("2700 kg/m³" → "2.7 g/cm³"), unless it was typed in that unit.
   const internal = parsed.ok ? (parsed.worked ? parsed.text : parsed.internal) : null
@@ -139,7 +147,7 @@ export function UnitInput({
         // Never narrower than its own text, so a long value pushes the echo out, not itself.
         className="num field-sizing-content min-w-min"
       />
-      {differs ? (
+      {differs && refused === null ? (
         // The echo is a number too: shown whole or not at all. When the field is too narrow it
         // wraps onto a second line the addon's one-line height hides, never cut mid-number.
         <InputGroupAddon
@@ -151,16 +159,16 @@ export function UnitInput({
             = {internal}
           </InputGroupText>
         </InputGroupAddon>
-      ) : showError && !parsed.ok && parsed.suggestion !== null ? (
+      ) : showError && suggestion !== null ? (
         // The one-click fix sits in the field, so the error line stays one short line.
         <InputGroupAddon align="inline-end">
           <Button
             variant="link"
             size="xs"
             className="num h-auto px-0"
-            onClick={() => onChange(parsed.suggestion ?? value)}
+            onClick={() => onChange(suggestion)}
           >
-            Use {parsed.suggestion}
+            Use {displayUnit(suggestion)}
           </Button>
         </InputGroupAddon>
       ) : null}
@@ -174,7 +182,7 @@ export function UnitInput({
       help={help}
       invalid={showError}
       // One line for people; the agent's error, with every unit, stays in parsed.error.
-      error={showError && !parsed.ok ? parsed.say : null}
+      error={refused !== null ? refused.say : showError && !parsed.ok ? parsed.say : null}
     >
       {defaultValue === undefined ? (
         field
