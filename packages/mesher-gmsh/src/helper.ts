@@ -209,23 +209,22 @@ export const runHelper = <A>(
         },
       },
     ).pipe(
-      Effect.catchTag("MemoryLimitExceeded", (e) =>
-        Effect.fail(
-          mesherError(
-            "OutOfMemory",
-            `${job.task} was stopped: ${e.reason}.`,
-            job.memoryFix,
-            tail(e.printed.stderr),
+      Effect.catchTags({
+        MemoryLimitExceeded: (e) =>
+          Effect.fail(
+            mesherError(
+              "OutOfMemory",
+              `${job.task} was stopped: ${e.reason}.`,
+              job.memoryFix,
+              tail(e.printed.stderr),
+            ),
           ),
-        ),
-      ),
-      Effect.catchTag("ProcessFailed", (e) =>
-        Effect.fail(
-          e.stderr === ""
-            ? pythonMissing(`Could not start Python at ${python}: ${e.reason}`)
-            : died(script, e.reason, e.stderr),
-        ),
-      ),
+        // Missing only when it never started: one stopped before printing anything (a slow
+        // start on a busy machine, then a signal) ran, and installing the tools would not help.
+        ProcessNotStarted: (e) =>
+          Effect.fail(pythonMissing(`Could not start Python at ${python}: ${e.reason}`)),
+        ProcessFailed: (e) => Effect.fail(died(script, e.reason, e.stderr)),
+      }),
     )
     if (raw.stderr.includes("No module named 'gmsh'")) {
       return yield* Effect.fail(

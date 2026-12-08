@@ -2,6 +2,7 @@ export {
   type Deadline,
   MemoryLimitExceeded,
   ProcessFailed,
+  ProcessNotStarted,
   ProcessLayer,
   type ProcessOutput,
   type ProcessSpec,
