@@ -51,6 +51,11 @@ export interface AnalysisKind<K extends AnalysisType> {
   readonly checks: readonly QualityCheckId[]
   /** A new study of this type: its default settings, with no criteria set. */
   readonly defaults: AnalysisOf<K>
+  /**
+   * The first study file version that holds the type. One newer than the version this build
+   * writes means an older Loadpath would fail on the file, so this build does not write it.
+   */
+  readonly fileFrom: number
 }
 
 /** Every criterion unset: what a type starts with. */
@@ -98,6 +103,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
     checks: STRESS_CHECKS,
     defaults: { type: "static", criteria: noCriteria("static") },
+    fileFrom: 3,
   },
   modal: {
     title: ANALYSIS_TITLE.modal,
@@ -116,6 +122,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "modesFound", "rigidModes", "convergence"],
     defaults: { type: "modal", modes: 6, range: null, criteria: noCriteria("modal") },
+    fileFrom: 3,
   },
   buckling: {
     title: ANALYSIS_TITLE.buckling,
@@ -133,6 +140,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     outcomes: ["holds", "fails", "buckles", "unchecked", "refused"],
     checks: ["mesh", "solver", "equilibrium", "convergence"],
     defaults: { type: "buckling", modes: 4, criteria: noCriteria("buckling") },
+    fileFrom: 3,
   },
   thermal: {
     title: ANALYSIS_TITLE.thermal,
@@ -151,6 +159,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "heatBalance", "convergence"],
     defaults: { type: "thermal", criteria: noCriteria("thermal") },
+    fileFrom: 3,
   },
   thermalStress: {
     title: ANALYSIS_TITLE.thermalStress,
@@ -172,6 +181,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       referenceTemperature: ROOM_TEMPERATURE,
       criteria: noCriteria("thermalStress"),
     },
+    fileFrom: 3,
   },
   transientThermal: {
     title: ANALYSIS_TITLE.transientThermal,
@@ -195,6 +205,8 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       initialTemperature: ROOM_TEMPERATURE,
       criteria: noCriteria("transientThermal"),
     },
+    // Joins the study file with v4 (assemblies spec 01 claims it).
+    fileFrom: 4,
   },
   fatigue: {
     title: ANALYSIS_TITLE.fatigue,
@@ -213,6 +225,8 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: [...STRESS_CHECKS, "notch"],
     defaults: { type: "fatigue", cycle: { kind: "reversed" }, criteria: noCriteria("fatigue") },
+    // Joins the study file with v4 (assemblies spec 01 claims it).
+    fileFrom: 4,
   },
 }
 
@@ -400,6 +414,22 @@ export const analysisProblems = (analysis: AnalysisSettings): readonly Problem[]
 export const notAvailableError = (analysis: AnalysisSettings): LoadpathError => {
   const { message, fix } = unavailableText(analysis)
   return loadpathError("AnalysisNotAvailable", message, fix, { type: analysis.type })
+}
+
+/** Why this build will not write a file of this type (`version` is the one it writes); null when it will. */
+export const unsavableError = (
+  analysis: AnalysisSettings,
+  version: number,
+): LoadpathError | null => {
+  if (ANALYSIS_KIND[analysis.type].fileFrom <= version) return null
+  const { fix } = unavailableText(analysis)
+  const title = ANALYSIS_KIND[analysis.type].title.toLowerCase()
+  return loadpathError(
+    "AnalysisNotAvailable",
+    `This build cannot save a ${title} study yet: an older Loadpath could not open the file.`,
+    fix,
+    { type: analysis.type },
+  )
 }
 
 /** What study.run answers for a type this build cannot solve; null when it can. */

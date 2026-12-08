@@ -18,6 +18,7 @@ import {
   emptyBook,
   checkStudy,
   copyStudy as copySetup,
+  fileRefusal,
   parseStudy,
   serializeStudy,
   startTimeline,
@@ -90,6 +91,8 @@ export const writeStudyAt = async (
 ): Promise<Outcome<number>> => {
   // The study written is the study marked saved: a change landing during the write stays unsaved.
   const study = core.timeline.present
+  const refused = fileRefusal(study)
+  if (refused !== null) return Result.fail(refused)
   const text = serializeStudy(forFile(core, study, target))
   // The notes go first: if they cannot be written, neither is the study, and nothing is saved.
   if (core.markups.markups.length > 0) {
@@ -290,6 +293,8 @@ export const copyStudy = async (
     author,
     new Date(core.platform.now()),
   )
+  const refused = fileRefusal(copied.study)
+  if (refused !== null) return Result.fail(refused)
   const study = forFile(core, copied.study, target.success)
   const written = await writeAtomically(core, target.success, serializeStudy(study))
   if (Result.isFailure(written)) return Result.fail(written.failure)

@@ -13,6 +13,7 @@ import {
   loadpathError,
 } from "@loadpath/contracts"
 import { Result, Schema } from "effect"
+import { unsavableError } from "./analysis-kinds"
 import { materialFrom } from "./apply"
 import { StudyFileV1Schema, migrateV1 } from "./file-v1"
 import { StudyFileV2Schema, migrateV2 } from "./file-v2"
@@ -83,6 +84,13 @@ const toFile = (study: Study): StudyFile => ({
   counters: storedCounters(study.counters),
   history: study.history,
 })
+
+/**
+ * Why the study cannot be written as a file another Loadpath will read: its type joins a later
+ * file version than this one. Save, autosave and copy ask this first.
+ */
+export const fileRefusal = (study: Pick<Study, "analysis">): LoadpathError | null =>
+  unsavableError(study.analysis, STUDY_FORMAT_VERSION)
 
 /** Serialise a study to the text of a *.loadpath.json file. Same study, same bytes. */
 export const serializeStudy = (study: Study): string =>

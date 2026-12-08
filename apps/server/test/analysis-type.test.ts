@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { example, fail, newSession, ok } from "./helpers.ts"
+import { example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
 
 /* A study type this build cannot solve: checked, refused by name, and switched back. */
 
@@ -61,5 +63,29 @@ describe("the study types declared ahead of their builds", () => {
       initialTemperature: { text: "20 °C" },
       criteria: { maxTemperature: null },
     })
+  })
+
+  // v0.1.1 reads study file v3 and fails on a type it does not know; these join the file at v4.
+  it("are not saved or copied to a file an older Loadpath could not open", async () => {
+    const session = newSession()
+    const folder = tempDir()
+    await ok(session, { cmd: "study.set", analysis: { type: "fatigue" } })
+    const target = join(folder, "fatigue.loadpath.json")
+    const saved = await fail(session, { cmd: "study.save", path: target }, maya)
+    expect(saved.code).toBe("AnalysisNotAvailable")
+    expect(saved.message).toContain("cannot save a fatigue study")
+    expect(existsSync(target)).toBe(false)
+
+    await ok(session, { cmd: "study.set", analysis: { type: "static" } })
+    const copy = join(folder, "copy.loadpath.json")
+    const copied = await fail(
+      session,
+      { cmd: "study.copy", path: copy, analysis: { type: "transientThermal" } },
+      maya,
+    )
+    expect(copied.code).toBe("AnalysisNotAvailable")
+    expect(existsSync(copy)).toBe(false)
+    await ok(session, { cmd: "study.save", path: target }, maya)
+    expect(existsSync(target)).toBe(true)
   })
 })

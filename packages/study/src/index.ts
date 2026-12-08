@@ -31,7 +31,7 @@ export {
 } from "./features"
 export { type DrawnFace, type DrawnFaces, NO_DRAWN_FACES, drawnFaces } from "./drawn"
 export { STEP_HEADER_BYTES, detectUp, restingUp, stepProducer } from "./up-axis"
-export { STUDY_FORMAT, STUDY_FORMAT_VERSION, parseStudy, serializeStudy } from "./file"
+export { STUDY_FORMAT, STUDY_FORMAT_VERSION, fileRefusal, parseStudy, serializeStudy } from "./file"
 export { type FreeMotion, freeMotions } from "./kinematics"
 export {
   type BookChange,
