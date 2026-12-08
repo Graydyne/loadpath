@@ -1,6 +1,7 @@
+import { nodeAt } from "./faces.ts"
 import { cross, dot, norm, scale, sub, symmetricEigen, unit } from "./math.ts"
-import { nodeAt } from "./loads.ts"
-import type { SolverMesh, Support, Vec3 } from "./types.ts"
+import type { DeckPart } from "./parts/types.ts"
+import type { SolverMesh, Vec3 } from "./types.ts"
 
 /** One homogeneous constraint on a node: c · u = 0. */
 type Row = [number, number, number]
@@ -22,26 +23,6 @@ export interface CompiledConstraints {
 
 /** Relative size below which a remainder counts as zero (rows enter as unit vectors). */
 const RANK_EPS = 1e-9
-
-const supportRows = (mesh: SolverMesh, support: Support, node: number): Row[] => {
-  switch (support.kind) {
-    case "fixed":
-      return [
-        [1, 0, 0],
-        [0, 1, 0],
-        [0, 0, 1],
-      ]
-    case "sliding":
-      return [[...unit(support.normal)]]
-    case "pinned": {
-      const a = unit(support.axis.direction)
-      const d = sub(nodeAt(mesh, node), support.axis.origin)
-      const radial = sub(d, scale(a, dot(d, a)))
-      // A node on the axis has no radial direction; only the axial constraint applies there.
-      return norm(radial) > 0 ? [[...a], [...unit(radial)]] : [[...a]]
-    }
-  }
-}
 
 /**
  * Reduce a node's unit constraint rows to reduced row echelon form. Each surviving row has a
@@ -83,15 +64,13 @@ const reduce = (rows: readonly Row[]): Row[] => {
     .map(([a, b, c]) => [a, b, c].map((x) => (Math.abs(x) < RANK_EPS ? 0 : x)) as Row)
 }
 
-export const compileConstraints = (
-  mesh: SolverMesh,
-  supports: readonly Support[],
-): CompiledConstraints => {
+/** Every part's rows, reduced per node: rows of two supports on one node are reduced together. */
+export const compileConstraints = (parts: readonly DeckPart[]): CompiledConstraints => {
   const byNode = new Map<number, Row[]>()
-  for (const support of supports) {
-    for (const node of support.nodes) {
+  for (const part of parts) {
+    for (const { node, rows: held } of part.held ?? []) {
       const rows = byNode.get(node) ?? []
-      for (const x of supportRows(mesh, support, node)) rows.push(x)
+      for (const [a, b, c] of held) rows.push([a, b, c])
       byNode.set(node, rows)
     }
   }

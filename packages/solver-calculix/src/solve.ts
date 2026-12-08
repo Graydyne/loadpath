@@ -1,25 +1,22 @@
 import { writeFile } from "node:fs/promises"
 import { totalmem } from "node:os"
 import { join } from "node:path"
-import {
-  BEARING_AXIAL_TOLERANCE,
-  SOLVER_NAMES,
-  formatNumber,
-  formatPoint,
-  formatVector,
-} from "@loadpath/contracts"
+import { SOLVER_NAMES, formatPoint, formatVector } from "@loadpath/contracts"
 import { type ToolServices, Tools } from "@loadpath/tools"
-import { Effect } from "effect"
+import { Effect, Result } from "effect"
 import { compileConstraints, freeRigidMotions, type FreeMotion } from "./constraints.ts"
 import { reactionSetName } from "./cards.ts"
 import { writeDeck } from "./deck.ts"
-import { compileLoads, nodeAt, type LoadProblem } from "./loads.ts"
-import { dot, norm, principal, scale, sub, unit, vonMises } from "./math.ts"
+import { nodeAt } from "./faces.ts"
+import { compileLoads } from "./loads.ts"
+import { norm, principal, scale, sub, vonMises } from "./math.ts"
+import { checkLoad, loadParts } from "./parts/loads.ts"
+import { checkSupport, supportParts } from "./parts/supports.ts"
+import { badRequest, finiteVec } from "./parts/types.ts"
 import { ccxSolvers } from "./capabilities.ts"
 import { solveDeck } from "./runner.ts"
 import {
   solverError,
-  type ElementFace,
   type LinearSolver,
   type SolveRequest,
   type SolveResult,
@@ -105,10 +102,6 @@ export const fallbackWarning = (
 ): string =>
   `${fallback.from === "pastix" ? "PaStiX, the fast solver," : `The ${SOLVER_NAMES[fallback.from]} solver`} failed on this model, so it was solved again with ${SOLVER_NAMES[ran]}: the same answer, only slower. (${fallback.reason})`
 
-const badRequest = (message: string, fix: string) => solverError("BadRequest", message, fix)
-
-const finiteVec = (v: Vec3) => v.every(Number.isFinite)
-
 /** Check the request once at the boundary; everything after this trusts its indices and numbers. */
 const validate = (req: SolveRequest): SolverError | undefined => {
   const { mesh, material } = req
@@ -145,84 +138,14 @@ const validate = (req: SolveRequest): SolverError | undefined => {
         "Resolve the support to mesh nodes of this mesh.",
       )
     }
-    const vector =
-      support.kind === "sliding"
-        ? support.normal
-        : support.kind === "pinned"
-          ? support.axis.direction
-          : undefined
-    if (vector !== undefined && (!finiteVec(vector) || norm(vector) === 0)) {
-      return badRequest(
-        `Support ${i} has a zero or non-finite direction.`,
-        "Pass the face normal or hole axis as a non-zero vector.",
-      )
-    }
+    const invalid = checkSupport(support, i)
+    if (invalid !== undefined) return invalid
   }
-  const badFaces = (faces: readonly ElementFace[]) =>
-    faces.length === 0 ||
-    faces.some(
-      ([e, f]) => !Number.isInteger(e) || e < 0 || e >= elementCount || !(f >= 1 && f <= 4),
-    )
   for (const [i, load] of req.loads.entries()) {
-    if (load.kind === "gravity") {
-      if (!finiteVec(load.accel))
-        return badRequest(
-          `Load ${i} has a non-finite acceleration.`,
-          "Pass mm/s², e.g. [0, 0, -9810].",
-        )
-      if (!(material.density > 0)) {
-        return badRequest(
-          "Gravity needs a material density above zero.",
-          "Set the material density (tonne/mm³; steel 7.85e-9).",
-        )
-      }
-      continue
-    }
-    if (badFaces(load.faces)) {
-      return badRequest(
-        `Load ${i} has no element faces or one out of range.`,
-        "Resolve the load target to element faces of this mesh.",
-      )
-    }
-    if (load.kind === "pressure" ? !Number.isFinite(load.value) : !finiteVec(load.total)) {
-      return badRequest(`Load ${i} has a non-finite value.`, "Pass finite numbers in N or MPa.")
-    }
-    if (load.kind === "bearing") {
-      if (
-        !finiteVec(load.axis.direction) ||
-        norm(load.axis.direction) === 0 ||
-        norm(load.total) === 0
-      ) {
-        return badRequest(
-          `Bearing load ${i} needs a non-zero force and hole axis.`,
-          "Pass the hole axis and a force across it.",
-        )
-      }
-      const axial = dot(load.total, unit(load.axis.direction))
-      if (Math.abs(axial) > BEARING_AXIAL_TOLERANCE * norm(load.total)) {
-        return badRequest(
-          `Bearing load ${i} has a component of ${formatNumber(axial)} N along the hole axis; a bearing load acts across the hole only.`,
-          "Give the bearing load a direction perpendicular to the hole axis, and apply the axial part as a separate force on a face.",
-        )
-      }
-    }
+    const invalid = checkLoad(load, i, { elementCount, material })
+    if (invalid !== undefined) return invalid
   }
   return undefined
-}
-
-const loadProblemError = ({ kind, load }: LoadProblem): SolverError => {
-  switch (kind) {
-    case "degenerateRemote":
-      return badRequest(
-        `Remote load ${load} sits on faces whose nodes lie on one line, so it cannot carry a moment.`,
-        "Apply the remote load to a face with area, not an edge.",
-      )
-    case "bearingFacesMissLoad":
-      return badRequest(
-        `Bearing load ${load} pushes towards a side of the hole that its faces do not cover, so contact pressure on them cannot carry it.`,
-        "Select the whole hole (every face of the bore), or reverse the force if it points the wrong way.",
-      )
-  }
 }
 
 const describeFreeMotion = (motions: readonly FreeMotion[]): string =>
@@ -267,7 +190,8 @@ export const solveLinearStatic = (
     const invalid = validate(req)
     if (invalid !== undefined) return yield* Effect.fail(invalid)
 
-    const constraints = compileConstraints(req.mesh, req.supports)
+    const supports = supportParts(req.mesh, req.supports)
+    const constraints = compileConstraints(supports)
     const free = freeRigidMotions(req.mesh, constraints)
     if (free.length > 0) {
       const bodies = new Set(free.map((m) => m.body)).size
@@ -282,8 +206,10 @@ export const solveLinearStatic = (
       )
     }
 
-    const loads = compileLoads(req.mesh, req.loads, req.material.density)
-    if ("problem" in loads) return yield* Effect.fail(loadProblemError(loads.problem))
+    const loadPartsOrError = loadParts(req.mesh, req.loads)
+    if (Result.isFailure(loadPartsOrError)) return yield* Effect.fail(loadPartsOrError.failure)
+    const parts = [...supports, ...loadPartsOrError.success]
+    const loads = compileLoads(req.mesh, loadPartsOrError.success, req.material.density)
 
     const reactionSets = exclusiveSets(req)
     const nodeCount = req.mesh.nodes.length / 3
@@ -314,6 +240,7 @@ export const solveLinearStatic = (
           loads,
           reactionSets,
           solver: with_,
+          parts,
         })
         formatMs += performance.now() - formatStart
         return solveDeck({

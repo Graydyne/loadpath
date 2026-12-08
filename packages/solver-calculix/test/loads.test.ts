@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { compileLoads, type CompiledLoads } from "../src/loads.ts"
-import type { SolverMesh, Vec3 } from "../src/index.ts"
+import type { CompiledLoads } from "../src/loads.ts"
+import type { Load, SolverMesh, Vec3 } from "../src/index.ts"
+import { compiledOrThrow } from "./compile.ts"
 
 // One straight-sided C3D10: corners at the origin and the unit points, midsides at edge midpoints
 // in CalculiX order (1-2, 2-3, 3-1, 1-4, 2-4, 3-4).
@@ -32,11 +33,8 @@ const tet: SolverMesh = {
 const MIDSIDES_OF_F1 = [4, 5, 6]
 const CORNERS_OF_F1 = [0, 1, 2]
 
-const compiled = (loads: Parameters<typeof compileLoads>[1], density = 0): CompiledLoads => {
-  const result = compileLoads(tet, loads, density)
-  if ("problem" in result) throw new Error(`unexpected load problem: ${result.problem.kind}`)
-  return result
-}
+const compiled = (loads: readonly Load[], density = 0): CompiledLoads =>
+  compiledOrThrow(tet, loads, density)
 const force = (forces: ReadonlyMap<number, Vec3>, node: number): Vec3 =>
   forces.get(node) ?? [0, 0, 0]
 

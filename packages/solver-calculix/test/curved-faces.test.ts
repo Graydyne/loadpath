@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { compileLoads } from "../src/loads.ts"
+import { Result } from "effect"
 import { solveLinearStatic, type ElementFace, type Vec3 } from "../src/index.ts"
 import { cylinderOf, failureOf, meshPart, runLive, workDir } from "./fixtures.ts"
+import { compiledLoads, compiledOrThrow } from "./compile.ts"
 import { oneTet } from "./one-tet.ts"
 
 const material = { E: 1000, nu: 0.3, density: 0 }
@@ -60,12 +61,11 @@ describe("loads on curved quadratic faces", () => {
       return x / 4 > axis.origin[0]
     })
     const applied = (faces: readonly ElementFace[], total: Vec3) => {
-      const compiled = compileLoads(
+      const compiled = compiledOrThrow(
         part.mesh,
         [{ kind: "bearing", faces, total, axis }],
         material.density,
       )
-      if ("problem" in compiled) throw new Error(`unexpected problem: ${compiled.problem.kind}`)
       return compiled.appliedTotal
     }
 
@@ -84,12 +84,14 @@ describe("loads on curved quadratic faces", () => {
       ["away from the selected half", [-1000, 0, 0]],
       ["along the edge of the selected half", [0, 0, -1000]],
     ] as const)("refuses a force pointing %s, which contact pressure cannot carry", (_, total) => {
-      const compiled = compileLoads(
+      const compiled = compiledLoads(
         part.mesh,
         [{ kind: "bearing", faces: half, total, axis }],
         material.density,
       )
-      expect(compiled).toEqual({ problem: { kind: "bearingFacesMissLoad", load: 0 } })
+      expect(Result.isFailure(compiled) && compiled.failure.message).toBe(
+        "Bearing load 0 pushes towards a side of the hole that its faces do not cover, so contact pressure on them cannot carry it.",
+      )
     })
 
     // The equilibrium check balances reactions against what was applied, so it cannot catch a
@@ -102,8 +104,7 @@ describe("loads on curved quadratic faces", () => {
         { kind: "remote", faces: half, total, point: [0, 50, 0], moment: [1e3, 0, 2e3] },
       ] as const
       for (const load of loads) {
-        const compiled = compileLoads(part.mesh, [load], material.density)
-        if ("problem" in compiled) throw new Error(`unexpected problem: ${compiled.problem.kind}`)
+        const compiled = compiledOrThrow(part.mesh, [load], material.density)
         expect(norm(add(compiled.appliedTotal, [-300, 0, 400]))).toBeLessThan(1e-6)
       }
     })

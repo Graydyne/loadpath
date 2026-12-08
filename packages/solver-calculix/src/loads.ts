@@ -1,221 +1,12 @@
-import { type RadialPoint, bearingPressure } from "@loadpath/contracts"
-import { add, cross, dot, norm, scale, solve3, sub, unit } from "./math.ts"
-import type { ElementFace, Load, SolverMesh, Vec3 } from "./types.ts"
+import { type NodalForces, accumulate, nodeAt } from "./faces.ts"
+import { add, cross, dot, scale } from "./math.ts"
+import type { DeckPart } from "./parts/types.ts"
+import type { SolverMesh, Vec3 } from "./types.ts"
 
-/** CalculiX C3D10 faces as node slots: corners a b c (normal a→b × a→c points into the element), then midsides ab bc ca. */
-export const CCX_TET10_FACES = [
-  [0, 1, 2, 4, 5, 6],
-  [0, 3, 1, 7, 8, 4],
-  [1, 3, 2, 8, 9, 5],
-  [2, 3, 0, 9, 7, 6],
-] as const
-
-/** Dunavant degree-5 rule on the unit triangle: barycentric (L1, L2, L3) and weight (sum 1/2). */
-const TRI_RULE: readonly (readonly [number, number, number, number])[] = (() => {
-  const w0 = 0.225 / 2
-  const [a1, b1, w1] = [0.05971587178977, 0.470142064105115, 0.132394152788506 / 2]
-  const [a2, b2, w2] = [0.797426985353087, 0.101286507323456, 0.125939180544827 / 2]
-  return [
-    [1 / 3, 1 / 3, 1 / 3, w0],
-    [a1, b1, b1, w1],
-    [b1, a1, b1, w1],
-    [b1, b1, a1, w1],
-    [a2, b2, b2, w2],
-    [b2, a2, b2, w2],
-    [b2, b2, a2, w2],
-  ]
-})()
-
-/** Quadratic triangle shape functions and their (r, s) derivatives at barycentric (l1, l2, l3), r = l2, s = l3. */
-const tri6 = (l1: number, l2: number, l3: number) => {
-  const n = [
-    l1 * (2 * l1 - 1),
-    l2 * (2 * l2 - 1),
-    l3 * (2 * l3 - 1),
-    4 * l1 * l2,
-    4 * l2 * l3,
-    4 * l3 * l1,
-  ]
-  const dr = [-(4 * l1 - 1), 4 * l2 - 1, 0, 4 * (l1 - l2), 4 * l3, -4 * l3]
-  const ds = [-(4 * l1 - 1), 0, 4 * l3 - 1, -4 * l2, 4 * l2, 4 * (l1 - l3)]
-  return { n, dr, ds }
-}
-const TRI_SHAPES = TRI_RULE.map(([l1, l2, l3, w]) => ({ ...tri6(l1, l2, l3), w }))
-
-export const nodeAt = (mesh: SolverMesh, i: number): Vec3 => [
-  mesh.nodes[3 * i] ?? NaN,
-  mesh.nodes[3 * i + 1] ?? NaN,
-  mesh.nodes[3 * i + 2] ?? NaN,
-]
-
-/** Node indices of an element face in CalculiX order (corners, then midsides). */
-export const faceNodes = (mesh: SolverMesh, [element, face]: ElementFace): number[] =>
-  (CCX_TET10_FACES[face - 1] ?? []).map((slot) => mesh.elements[10 * element + slot] ?? 0)
-
-interface FacePoint {
-  /** Shape function values at the point, matching `nodes`. */
-  readonly n: readonly number[]
-  readonly x: Vec3
-  /** Inward unit normal. */
-  readonly inward: Vec3
-  /** Area weight of the point (|x_r × x_s| · w). */
-  readonly dA: number
-}
-
-/** Quadrature points over curved 6-node faces (isoparametric, exact area on curved faces up to degree 5). */
-const forEachFacePoint = (
-  mesh: SolverMesh,
-  faces: readonly ElementFace[],
-  visit: (nodes: readonly number[], point: FacePoint) => void,
-): void => {
-  for (const face of faces) {
-    const nodes = faceNodes(mesh, face)
-    const xs = nodes.map((i) => nodeAt(mesh, i))
-    for (const { n, dr, ds, w } of TRI_SHAPES) {
-      let x: Vec3 = [0, 0, 0]
-      let xr: Vec3 = [0, 0, 0]
-      let xsDeriv: Vec3 = [0, 0, 0]
-      xs.forEach((p, k) => {
-        x = add(x, scale(p, n[k] ?? 0))
-        xr = add(xr, scale(p, dr[k] ?? 0))
-        xsDeriv = add(xsDeriv, scale(p, ds[k] ?? 0))
-      })
-      const area = cross(xr, xsDeriv)
-      const jac = norm(area)
-      visit(nodes, { n, x, inward: scale(area, 1 / jac), dA: jac * w })
-    }
-  }
-}
-
-type NodalForces = Map<number, Vec3>
-
-const accumulate = (forces: NodalForces, node: number, f: Vec3) => {
-  forces.set(node, add(forces.get(node) ?? [0, 0, 0], f))
-}
-
-/** Consistent nodal forces ∫ N_i t(x) dA for a traction field over the faces. */
-const integrateTraction = (
-  mesh: SolverMesh,
-  faces: readonly ElementFace[],
-  traction: (point: FacePoint) => Vec3,
-): NodalForces => {
-  const forces: NodalForces = new Map()
-  forEachFacePoint(mesh, faces, (nodes, point) => {
-    const t = scale(traction(point), point.dA)
-    nodes.forEach((node, k) => accumulate(forces, node, scale(t, point.n[k] ?? 0)))
-  })
-  return forces
-}
-
-const faceArea = (mesh: SolverMesh, faces: readonly ElementFace[]): number => {
-  let area = 0
-  forEachFacePoint(mesh, faces, (_, p) => (area += p.dA))
-  return area
-}
-
-const sumForces = (forces: NodalForces): Vec3 => {
-  let total: Vec3 = [0, 0, 0]
-  for (const f of forces.values()) total = add(total, f)
-  return total
-}
-
-/** Uniform traction total / area: corner nodes of a flat face get 0, midside nodes area/3 each. */
-export const faceForceLoads = (
-  mesh: SolverMesh,
-  faces: readonly ElementFace[],
-  total: Vec3,
-): NodalForces => {
-  const traction = scale(total, 1 / faceArea(mesh, faces))
-  return integrateTraction(mesh, faces, () => traction)
-}
-
-/** Consistent nodal forces of a pressure (positive into the material). */
-const pressureLoads = (
-  mesh: SolverMesh,
-  faces: readonly ElementFace[],
-  value: number,
-): NodalForces => integrateTraction(mesh, faces, (p) => scale(p.inward, value))
-
-const radialFrom = (axis: { origin: Vec3; direction: Vec3 }, x: Vec3): Vec3 => {
-  const a = unit(axis.direction)
-  const d = sub(x, axis.origin)
-  return sub(d, scale(a, dot(d, a)))
-}
-
-/**
- * Bearing: contact pressure p = max(0, r·a) = |a| cos θ on the part of the hole facing the load,
- * pushing the material outward along the radius. On a whole hole that is the usual cosine over
- * half the bore; `a` is solved for so the resultant is exactly `total` on any part of a hole too.
- * `total` must be perpendicular to the axis (checked at the boundary). Undefined when the faces
- * do not face the load closely enough (see bearingPressure).
+/*
+ * Every load part's forces merged into what the deck writes, plus ccx's own equivalent of the
+ * body acceleration, for the reactions and the equilibrium check.
  */
-export const bearingLoads = (
-  mesh: SolverMesh,
-  faces: readonly ElementFace[],
-  total: Vec3,
-  axis: { origin: Vec3; direction: Vec3 },
-): NodalForces | undefined => {
-  const n = unit(axis.direction)
-  const across = sub(total, scale(n, dot(total, n)))
-  const e1 = unit(across)
-  const e2 = cross(n, e1)
-  const points: RadialPoint[] = []
-  forEachFacePoint(mesh, faces, (_, p) => {
-    const r = unit(radialFrom(axis, p.x))
-    points.push({ u: dot(r, e1), v: dot(r, e2), w: p.dA })
-  })
-  const a = bearingPressure(points, [norm(across), 0])
-  if (a === undefined) return undefined
-  const along = add(scale(e1, a[0]), scale(e2, a[1]))
-  return integrateTraction(mesh, faces, (p) => {
-    const r = unit(radialFrom(axis, p.x))
-    return scale(r, Math.max(0, dot(r, along)))
-  })
-}
-
-/**
- * Remote force and moment at `point`, distributed like a distributing coupling with weights
- * w_i = ∫ N_i dA: f_i = w_i (F / W + α × r_i), with α chosen so Σ r_i × f_i is the moment about
- * the weighted centroid. Σ f_i = F exactly.
- */
-export const remoteLoads = (
-  mesh: SolverMesh,
-  faces: readonly ElementFace[],
-  total: Vec3,
-  point: Vec3,
-  moment: Vec3,
-): NodalForces | undefined => {
-  const weights = new Map<number, number>()
-  forEachFacePoint(mesh, faces, (nodes, p) =>
-    nodes.forEach((node, k) => weights.set(node, (weights.get(node) ?? 0) + (p.n[k] ?? 0) * p.dA)),
-  )
-  let w = 0
-  let centroid: Vec3 = [0, 0, 0]
-  for (const [node, wi] of weights) {
-    w += wi
-    centroid = add(centroid, scale(nodeAt(mesh, node), wi))
-  }
-  centroid = scale(centroid, 1 / w)
-  const m = add(moment, cross(sub(point, centroid), total))
-  const j = [0, 0, 0, 0, 0, 0, 0, 0, 0]
-  for (const [node, wi] of weights) {
-    const r = sub(nodeAt(mesh, node), centroid)
-    const rr = dot(r, r)
-    for (let a = 0; a < 3; a++) {
-      for (let b = 0; b < 3; b++) {
-        j[3 * a + b] = (j[3 * a + b] ?? 0) + wi * ((a === b ? rr : 0) - (r[a] ?? 0) * (r[b] ?? 0))
-      }
-    }
-  }
-  const alpha = norm(m) === 0 ? ([0, 0, 0] as Vec3) : solve3(j, m)
-  if (alpha === undefined) return undefined
-  const forces: NodalForces = new Map()
-  for (const [node, wi] of weights) {
-    const r = sub(nodeAt(mesh, node), centroid)
-    forces.set(node, scale(add(scale(total, 1 / w), cross(alpha, r)), wi))
-  }
-  return forces
-}
 
 const TET_EDGES = [
   [0, 1],
@@ -281,15 +72,20 @@ const bodyForceLoads = (mesh: SolverMesh, forcePerVolume: Vec3): NodalForces => 
   return forces
 }
 
+const sumForces = (forces: NodalForces): Vec3 => {
+  let total: Vec3 = [0, 0, 0]
+  for (const f of forces.values()) total = add(total, f)
+  return total
+}
+
 /** What the deck needs for the loads, plus their nodal equivalent. */
 export interface CompiledLoads {
   /**
-   * Written as *CLOAD: every surface load, pressure included, as exact consistent nodal forces.
-   * (A *DLOAD pressure would be integrated by ccx with a lower-order rule, which on curved faces
-   * puts different forces on the nodes than the exact ones the reactions are corrected with.)
+   * Written as *CLOAD: every surface load, pressure included, as exact consistent nodal forces,
+   * summed over the parts.
    */
   readonly nodalForces: NodalForces
-  /** Written as *DLOAD GRAV (mm/s²). */
+  /** Written as *DLOAD GRAV (mm/s²): every part's acceleration, summed. */
   readonly gravity: Vec3 | undefined
   /**
    * Every load as consistent nodal forces (the CLOADs plus ccx's own equivalent of GRAV). ccx
@@ -300,54 +96,16 @@ export interface CompiledLoads {
   readonly appliedTotal: Vec3
 }
 
-/** A load that cannot be applied as asked, by index into the request's loads. */
-export interface LoadProblem {
-  readonly kind:
-    | "degenerateRemote" // the faces' nodes lie on one line, so they cannot carry a moment
-    | "bearingFacesMissLoad" // no contact pressure on these faces has the requested resultant
-  readonly load: number
-}
-
 export const compileLoads = (
   mesh: SolverMesh,
-  loads: readonly Load[],
+  parts: readonly DeckPart[],
   density: number,
-): CompiledLoads | { readonly problem: LoadProblem } => {
+): CompiledLoads => {
   const nodalForces: NodalForces = new Map()
   let gravity: Vec3 | undefined
-  const addForces = (forces: NodalForces) => {
-    for (const [node, f] of forces) accumulate(nodalForces, node, f)
-  }
-  for (const [index, load] of loads.entries()) {
-    switch (load.kind) {
-      case "faceForce":
-        addForces(faceForceLoads(mesh, load.faces, load.total))
-        break
-      case "pressure":
-        addForces(pressureLoads(mesh, load.faces, load.value))
-        break
-      case "gravity":
-        gravity = add(gravity ?? [0, 0, 0], load.accel)
-        break
-      case "bearing": {
-        const forces = bearingLoads(mesh, load.faces, load.total, load.axis)
-        if (forces === undefined) return { problem: { kind: "bearingFacesMissLoad", load: index } }
-        addForces(forces)
-        break
-      }
-      case "remote": {
-        const forces = remoteLoads(
-          mesh,
-          load.faces,
-          load.total,
-          load.point,
-          load.moment ?? [0, 0, 0],
-        )
-        if (forces === undefined) return { problem: { kind: "degenerateRemote", load: index } }
-        addForces(forces)
-        break
-      }
-    }
+  for (const part of parts) {
+    for (const [node, f] of part.nodalForces ?? []) accumulate(nodalForces, node, f)
+    if (part.acceleration !== undefined) gravity = add(gravity ?? [0, 0, 0], part.acceleration)
   }
   const equivalentNodalForces: NodalForces = new Map(nodalForces)
   if (gravity !== undefined) {

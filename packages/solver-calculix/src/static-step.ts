@@ -1,6 +1,7 @@
 import { num, reactionSetName } from "./cards.ts"
 import type { CompiledLoads } from "./loads.ts"
 import { norm } from "./math.ts"
+import type { DeckPart } from "./parts/types.ts"
 import type { LinearSolver } from "./types.ts"
 
 /** What a static step block needs from the compiled model. */
@@ -9,6 +10,8 @@ export interface StaticBlockInput {
   /** Per support: the nodes whose reaction it reports. */
   readonly reactionSets: readonly (readonly number[])[]
   readonly solver: LinearSolver
+  /** Their step cards follow the loads; their output requests follow the readers'. */
+  readonly parts: readonly DeckPart[]
 }
 
 const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
@@ -24,7 +27,7 @@ const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
  */
 export const writeStaticBlock = (
   out: string[],
-  { loads, reactionSets, solver }: StaticBlockInput,
+  { loads, reactionSets, solver, parts }: StaticBlockInput,
 ): void => {
   out.push("*STEP", `*STATIC, SOLVER=${SOLVER_KEYWORD[solver]}`)
   if (loads.nodalForces.size > 0) {
@@ -40,6 +43,7 @@ export const writeStaticBlock = (
     const [dx, dy, dz] = loads.gravity.map((c) => c / g) as [number, number, number]
     out.push("*DLOAD", `EALL, GRAV, ${num(g)}, ${num(dx)}, ${num(dy)}, ${num(dz)}`)
   }
+  for (const part of parts) part.step?.(out)
   // NOE: since 2.14 asking for S also writes ccx's ERR field, a heuristic (30 × the spread of the
   // worst principal stress inside each element, in %), not an energy-norm estimate. Loadpath
   // computes its own error from the integration-point stresses (server recovery.ts).
@@ -48,5 +52,6 @@ export const writeStaticBlock = (
     if (nodes.length > 0) out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES`, "RF")
   })
   out.push("*EL PRINT, ELSET=EALL", "S")
+  for (const part of parts) part.output?.(out)
   out.push("*END STEP")
 }

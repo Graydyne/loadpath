@@ -21,6 +21,7 @@ describe("writeDeck", () => {
       // A reaction set as large as the mesh: its *NSET lines are unbounded too.
       reactionSets: [Array.from({ length: nodes }, (_, i) => i)],
       solver: "spooles",
+      parts: [],
     })
     const lines = deck.split("\n")
     const cload = lines.indexOf("*CLOAD")

@@ -31,8 +31,8 @@ const switchOn = (kinds: string) =>
 
 /**
  * Files that still branch on a built kind, from before the registries. Each moves into its
- * kind's files when it is next changed; the list only shrinks. The solver's own Load and Support
- * unions (solver-calculix) and expectations' ExpectedLoadKind are other unions, listed here too.
+ * kind's files when it is next changed; the list only shrinks. Expectations' ExpectedLoadKind is
+ * another union, listed here too; the solver's own Load and Support kinds live in its parts/.
  */
 const LEGACY = new Set([
   "apps/server/src/results.ts",
@@ -44,9 +44,6 @@ const LEGACY = new Set([
   "apps/web/src/client/mock/solve.ts",
   "packages/study/src/expect-loads.ts",
   "packages/study/src/expect-words.ts",
-  "packages/solver-calculix/src/constraints.ts",
-  "packages/solver-calculix/src/solve.ts",
-  "packages/solver-calculix/src/loads.ts",
   "benchmarks/src/cases.ts",
   "evals/src/check.ts",
 ])

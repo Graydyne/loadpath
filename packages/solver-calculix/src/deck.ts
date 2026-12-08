@@ -1,6 +1,7 @@
 import type { CompiledConstraints } from "./constraints.ts"
 import type { CompiledLoads } from "./loads.ts"
 import { num, reactionSetName } from "./cards.ts"
+import type { DeckPart } from "./parts/types.ts"
 import { writeStaticBlock } from "./static-step.ts"
 import type { LinearSolver, Material, SolverMesh } from "./types.ts"
 
@@ -24,11 +25,15 @@ export interface DeckInput {
   /** Per support: the nodes whose reaction it reports (each node in at most one set). */
   readonly reactionSets: readonly (readonly number[])[]
   readonly solver: LinearSolver
+  /** Every request item's part, supports then loads, in request order: their own cards. */
+  readonly parts: readonly DeckPart[]
 }
 
 /**
- * CalculiX input deck: the model (nodes, elements, material, sets, constraints) is shared by every
- * step kind; the step block comes from the step's entry in STEPS. Node and element ids are index + 1.
+ * CalculiX input deck, a fixed order of sections: heading, nodes, elements, material and section,
+ * reaction sets, each part's model cards, the merged constraints, then the step block (the step's
+ * entry in STEPS) with each part's step and output cards. The rows, forces and accelerations of
+ * the parts arrive merged (`constraints`, `loads`). Node and element ids are index + 1.
  */
 export const writeDeck = ({
   mesh,
@@ -37,6 +42,7 @@ export const writeDeck = ({
   loads,
   reactionSets,
   solver,
+  parts,
 }: DeckInput): string => {
   const out: string[] = ["*HEADING", "Loadpath linear static"]
   out.push("*NODE, NSET=NALL")
@@ -65,6 +71,8 @@ export const writeDeck = ({
     )
   })
 
+  for (const part of parts) part.model?.(out)
+
   for (const eq of constraints.equations) {
     out.push("*EQUATION", String(eq.terms.length))
     out.push(eq.terms.map((t) => `${eq.node + 1}, ${t.dof}, ${num(t.coef)}`).join(", "))
@@ -74,7 +82,7 @@ export const writeDeck = ({
     for (const { node, dof } of constraints.spc) out.push(`${node + 1}, ${dof}, ${dof}, 0`)
   }
 
-  writeStaticBlock(out, { loads, reactionSets, solver })
+  writeStaticBlock(out, { loads, reactionSets, solver, parts })
   out.push("")
   return out.join("\n")
 }

@@ -3,8 +3,9 @@
  * everything here is geometry of supports, so a solve would add nothing.
  */
 import { describe, expect, it } from "vitest"
-import { compileConstraints, freeRigidMotions } from "../src/constraints.ts"
+import { freeRigidMotions } from "../src/constraints.ts"
 import type { SolverMesh, Support, Vec3 } from "../src/index.ts"
+import { compiledConstraints } from "./compile.ts"
 
 /** One body holding `points`: every 10-node "element" starts at node 0, so all are connected. */
 const body = (points: readonly Vec3[]): SolverMesh => {
@@ -19,7 +20,7 @@ const body = (points: readonly Vec3[]): SolverMesh => {
 
 const freeOf = (points: readonly Vec3[], supports: readonly Support[]) => {
   const mesh = body(points)
-  return freeRigidMotions(mesh, compileConstraints(mesh, supports))
+  return freeRigidMotions(mesh, compiledConstraints(mesh, supports))
 }
 
 /** Deterministic pseudo-random numbers (mulberry32). */
@@ -98,7 +99,7 @@ describe("constraint rows and the rigid-body check", () => {
   it("writes equations with coefficients of order one, never a huge one", () => {
     const { points, hole } = plateWithHole(2e-7)
     points[hole[2] ?? 0] = [100.21, 99.9999998, 3]
-    const { equations, spc } = compileConstraints(body(points), [pinX(hole)])
+    const { equations, spc } = compiledConstraints(body(points), [pinX(hole)])
     const coefs = equations.flatMap((e) => e.terms.map((t) => Math.abs(t.coef)))
     expect(Math.max(...coefs, 0)).toBeLessThanOrEqual(4)
     // Each node keeps two independent rows: axial plus radial.
