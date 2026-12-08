@@ -178,7 +178,7 @@ The sliding-only cases use existing support kinds, so the closed forms hold exac
 
 Owns `commands/loads/temperature.ts` and the temperature file in each per-kind registry of the
 loads refactor (§3.7 there), the `"temperature"` line in `LOAD_KINDS`,
-the temperature cards in `deck.ts` and `steps.ts`'s `writeStaticBlock` (gated on the load),
+the temperature cards in `deck.ts` and `static-step.ts`'s `writeStaticBlock` (gated on the load),
 `apps/server/src/pipeline/thermal-share.ts` (new), the load panel card. One optional key in
 `STATIC_RESULTS`.
 
