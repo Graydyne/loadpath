@@ -22,6 +22,24 @@ invent a load, support or material the user did not give. Ask, or state the assu
 3. Read `skill_reference` (or [references/playbook.md](references/playbook.md), the same text)
    once at the start of a task: selectors, units, supports and worked examples.
 
+## What Loadpath can't do yet
+
+When a request needs one of these, say it is not supported and stop; never stand something else
+in for it (contact modelled as bonded, a bolt preload as a pressure, a heat load as a force).
+
+- Studies: static, frequency and buckling only. No thermal, thermal stress, fatigue, transient or
+  dynamic response (harmonic, random vibration, drop), and nothing nonlinear: no plasticity, no
+  large deflection.
+- Parts: solids with one linear isotropic material. No contact, bolts, springs or welds between
+  bodies (`contact.set` and `connector.add` are refused), no shells or beams, no orthotropic
+  material (printed parts are treated as isotropic).
+- Loads and supports: no torque, prescribed displacement, spin (centrifugal) or temperature load,
+  and no support that holds only some directions.
+- Frequency has no excitation criterion: compare the modes with the speed yourself or set `avoid`
+  bands. Neither frequency nor buckling draws mode shapes, and buckling applies no knockdown.
+- In the app a person makes a frequency or buckling study only with Copy study…, and sets its
+  criteria through you. The app runs on macOS with Apple silicon only.
+
 ## Set up a study
 
 1. `geometry_import {"path": "part.step"}`. Read the reply: holes and bosses with diameter, axis
