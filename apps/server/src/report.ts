@@ -5,7 +5,6 @@ import {
   type HistoryEntry,
   type MarkupSnapshot,
   type MutatingCommandName,
-  VersionSchema,
   stressCriteriaOf,
 } from "@loadpath/contracts"
 import type { ReportInput, StudyReportInput } from "@loadpath/report"
@@ -19,15 +18,13 @@ import {
   studyTitle,
 } from "@loadpath/study"
 import type { Analysis } from "./pipeline/run.ts"
+import { LOADPATH_VERSION } from "./version.ts"
 
 /*
  * Flattens a solved study into the report builder's input. The report package defines the shape
  * and @loadpath/study writes each row (the app's report page uses the same helpers); this module
  * is the only place the server meets it, so the compiler checks every field.
  */
-
-/** Version written into reports; matches the server package. */
-export const LOADPATH_VERSION = VersionSchema.make("0.0.0")
 
 /** Who last ran a command of this kind, or null if nobody did. */
 const lastAuthor = (history: readonly HistoryEntry[], cmd: MutatingCommandName): Author | null =>

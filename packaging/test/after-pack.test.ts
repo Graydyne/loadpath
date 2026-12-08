@@ -30,7 +30,10 @@ const packedMac = (files: readonly string[]) => {
     electronPlatformName: "darwin",
     arch: 3,
     appOutDir: out,
-    packager: { appInfo: { productFilename: "Loadpath" }, info: { metadata: {} } },
+    packager: {
+      appInfo: { productFilename: "Loadpath", version: "0.1.1" },
+      info: { metadata: {} },
+    },
   }
 }
 
@@ -152,6 +155,15 @@ const packedPastixApp = (change: (files: Map<string, string>) => void = () => {}
 describe("afterPack, on the licences of a PaStiX ccx", () => {
   it("passes an app whose every shipped library has its licence text and notice", async () => {
     await expect(afterPack(packedPastixApp())).resolves.toBeUndefined()
+  })
+
+  // Runs, kept results and reports stamp the desktop package's version (apps/server/src/version.ts).
+  it("refuses an app versioned 0.0.0, which would stamp every run with it", async () => {
+    const context = packedPastixApp()
+    context.packager.appInfo.version = "0.0.0"
+    await expect(afterPack(context)).rejects.toThrow(
+      /version 0\.0\.0.*apps\/desktop\/package\.json/,
+    )
   })
 
   it("refuses an app whose statically linked SPM ships without the CeCILL 2.0 text", async () => {

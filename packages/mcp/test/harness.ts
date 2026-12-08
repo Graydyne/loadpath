@@ -76,6 +76,7 @@ export const connect = async (
   const server = createMcpServer({
     backend: options.app === true ? appBackend(session, workDir) : sessionBackend(session, workDir),
     waitMs: options.waitMs ?? CALL_TIMEOUT_MS,
+    version: "0.0.0-test",
     ...(options.agentName === undefined ? {} : { agentName: options.agentName }),
   })
   const client = new Client({ name: "test-client", version: "1.0.0" })

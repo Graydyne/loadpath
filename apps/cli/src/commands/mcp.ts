@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 import { type Backend, createMcpServer, sessionBackend, wsBackend, wsUrl } from "@loadpath/mcp"
 import {
   DEFAULT_SWEEP_LIMIT,
+  LOADPATH_VERSION,
   type StudySnapshot,
   cliTokenDir,
   desktopTokenDir,
@@ -182,6 +183,7 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
   const server = createMcpServer({
     backend,
     waitMs: wait.success * 1000,
+    version: LOADPATH_VERSION,
     ...(values["agent-name"] === undefined ? {} : { agentName: values["agent-name"] }),
   })
   const transport = new StdioServerTransport()

@@ -52,7 +52,7 @@ import {
 import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
-import { LOADPATH_VERSION } from "../report.ts"
+import { LOADPATH_VERSION } from "../version.ts"
 
 /*
  * The static results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) →

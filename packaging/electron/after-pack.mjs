@@ -1,5 +1,5 @@
 // electron-builder afterPack hook: runs after the app folder is assembled and before signing.
-// Fails the build when the app lacks a required resource (src/app-resources.ts: the web build,
+// Fails the build when the app is versioned 0.0.0, when it lacks a required resource (src/app-resources.ts: the web build,
 // the tools, the notices, the samples), when the tools for this platform and arch are missing or differ from their
 // manifest, when their ccx is not the one packaging/src/solvers.ts ships on the platform (or is a
 // PaStiX build while its licence is blocked), or when their licences or the licence folder are incomplete, so an installer can
@@ -32,6 +32,10 @@ export default async function afterPack(context) {
   const key = `${context.electronPlatformName}:${context.arch}`
   const platform = CONDA[key]
   if (platform === undefined) throw new Error(`Loadpath ships no tools for ${key}.`)
+  // Every run, kept result and report stamps this version (apps/server/src/version.ts).
+  const version = context.packager.appInfo.version
+  if (version === "0.0.0")
+    throw new Error(`The app has version 0.0.0: set the release's in apps/desktop/package.json.`)
   const resources =
     context.electronPlatformName === "darwin"
       ? join(
