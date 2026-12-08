@@ -18,8 +18,9 @@ import {
   errorReply,
   loadpathError,
   outcomeOf,
+  resolveItemNames,
 } from "@loadpath/contracts"
-import { buildSnapshot, nextRedo, nextUndo } from "@loadpath/study"
+import { buildSnapshot, itemLabel, nextRedo, nextUndo } from "@loadpath/study"
 import { Clock, Effect, FileSystem, Path, Random, Result } from "effect"
 import { type Blob, type BlobStore, Blobs } from "./blobs.ts"
 import { Mesher, Renderer, type SessionServices, Solver } from "./services.ts"
@@ -219,7 +220,9 @@ const sessionOn = (
     const agent = author.success.kind === "agent" ? author.success.name : null
     if (client !== undefined && agent !== null) connections.seen(client, agent)
     if (core.paused && agent !== null) return refused(agentsPaused())
-    const command = decodeCommand(input)
+    // An item's name goes wherever its id goes; the command is decoded, and kept, with the id.
+    const items = core.timeline.present.items.map((i) => ({ id: i.id, name: itemLabel(i) }))
+    const command = Result.flatMap(resolveItemNames(input, items), decodeCommand)
     if (Result.isFailure(command)) return refused(command.failure)
     const events: SessionEvent[] = []
     const outcome = await dispatch(table, core, command.success, { author: author.success, events })

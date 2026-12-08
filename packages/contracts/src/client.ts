@@ -1,7 +1,8 @@
 import { Result } from "effect"
-import { decodeCommand, unknownCommandError } from "./catalog"
-import { type CommandJson, type CommandName, encodeCommand } from "./commands"
+import { unknownCommandError } from "./catalog"
+import type { CommandJson, CommandName } from "./commands"
 import type { LoadpathError } from "./errors"
+import { parseWithItemNames } from "./item-names"
 import type { Author } from "./results"
 import { type CommandValue, decodeCommandValue } from "./values"
 
@@ -45,10 +46,11 @@ const named = <K extends CommandName>(cmd: K, command: CommandJson): command is 
 
 /**
  * A command from outside input (agent arguments, a script line, argv), checked the way the
- * session checks it, so a bad one fails with the same error and fix before anything is sent.
+ * session checks it, so a bad one fails with the same error and fix before anything is sent. An
+ * item's name stays a name: only the session knows its items.
  */
 export const parseCommand = (input: unknown): Result.Result<CommandJson, LoadpathError> =>
-  Result.map(decodeCommand(input), encodeCommand)
+  parseWithItemNames(input)
 
 /** `fields` as command `cmd`, checked like `parseCommand`. */
 export const commandInput = <K extends CommandName>(
