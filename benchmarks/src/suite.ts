@@ -128,7 +128,7 @@ const judge = (final: MeshRun): string[] => {
   if (final.status === "refused") reasons.push(`result refused: ${final.headline ?? ""}`)
   // A refusal without fields leaves nothing to probe; the refusal itself is the reason.
   if (final.status === "refused" && final.checks.every((c) => c.computed === null)) return reasons
-  if (final.equilibrium.status !== "pass") {
+  if (final.equilibrium !== null && final.equilibrium.status !== "pass") {
     reasons.push(
       `equilibrium check ${final.equilibrium.status}${final.equilibrium.value === null ? "" : ` (${final.equilibrium.value.toPrecision(3)} %)`}`,
     )

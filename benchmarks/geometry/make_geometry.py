@@ -29,6 +29,9 @@ torsion-shaft
 thick-sphere
     One eighth of a thick-walled sphere, inner radius 50, outer radius 100, in the first octant.
     The faces x = 0, y = 0 and z = 0 are symmetry planes.
+
+euler-buckling
+    Square column 10 x 10, 250 long along X, centred on the X axis: x in [0, 250].
 """
 
 from __future__ import annotations
@@ -120,6 +123,11 @@ def deep_beam() -> None:
     occ.addBox(0, -500, -500, 8000, 1000, 1000)
 
 
+def euler_column() -> None:
+    # 10 x 10 mm section along X, centred on the X axis, 250 mm long.
+    occ.addBox(0, -5, -5, 250, 10, 10)
+
+
 def nafems_le1() -> None:
     # NAFEMS LE1: quarter of the elliptic membrane, inner (x/2000)² + (y/1000)² = 1, outer
     # (x/3250)² + (y/2750)² = 1; half of the 100 mm thickness (mid-plane at z = 0).
@@ -144,6 +152,7 @@ PARTS = {
     "long-beam-self-weight": long_beam,
     "deep-beam-end-load": deep_beam,
     "nafems-le1": nafems_le1,
+    "euler-buckling": euler_column,
 }
 
 
