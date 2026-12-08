@@ -100,7 +100,7 @@ export type MarkupSnapshot = typeof MarkupSnapshotSchema.Type
 /** Every markup command but markup.list: the note as it is now, and what changed in words. */
 export const MarkupChangedSchema = Schema.Struct({
   markup: MarkupSnapshotSchema,
-  /** "Added note-1 on the right hole in the base", without its author. */
+  /** "Added a note on the right hole in the base: “M8 fits?”", without its author or its id. */
   change: Schema.String,
   /** `change` with its author, for display. */
   sentence: Schema.String,
