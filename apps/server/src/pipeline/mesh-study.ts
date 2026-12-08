@@ -134,19 +134,19 @@ const runTool = <A, E extends MesherError | SolverError>(
 
 /** Corner volume of element `e`, mm³. */
 const elementVolume = (mesh: VolumeMesh, e: number): number => {
-  const [a, b, c, d] = [0, 1, 2, 3].map((k) => nodeAt(mesh, mesh.elements[10 * e + k] ?? 0)) as [
-    Vec3,
-    Vec3,
-    Vec3,
-    Vec3,
-  ]
-  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
-  const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
-  const w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]
+  const corner = (k: number): Vec3 => nodeAt(mesh, mesh.elements[10 * e + k] ?? 0)
+  const a = corner(0)
+  const edge = (k: number): Vec3 => {
+    const p = corner(k)
+    return [p[0] - a[0], p[1] - a[1], p[2] - a[2]]
+  }
+  const u = edge(1)
+  const v = edge(2)
+  const w = edge(3)
   const det =
-    (u[0] ?? 0) * ((v[1] ?? 0) * (w[2] ?? 0) - (v[2] ?? 0) * (w[1] ?? 0)) -
-    (u[1] ?? 0) * ((v[0] ?? 0) * (w[2] ?? 0) - (v[2] ?? 0) * (w[0] ?? 0)) +
-    (u[2] ?? 0) * ((v[0] ?? 0) * (w[1] ?? 0) - (v[1] ?? 0) * (w[0] ?? 0))
+    u[0] * (v[1] * w[2] - v[2] * w[1]) -
+    u[1] * (v[0] * w[2] - v[2] * w[0]) +
+    u[2] * (v[0] * w[1] - v[1] * w[0])
   return Math.abs(det) / 6
 }
 
@@ -154,7 +154,7 @@ const elementVolume = (mesh: VolumeMesh, e: number): number => {
  * Celik et al.'s effective size, h = (Σ ΔVᵢ / N)^(1/3), over the elements whose centroid lies in
  * `ball`, or over the whole part.
  */
-export const effectiveSize = (
+const effectiveSize = (
   mesh: VolumeMesh,
   ball: { readonly center: Vec3; readonly radius: number } | null,
 ): number => {
@@ -420,7 +420,8 @@ const studyOf = (
     ...(summary.limits.yield === null ? [] : (["safetyFactor"] as const)),
     ...(region === "part" ? (["displacement"] as const) : []),
   ]
-  if (extra.length < 2) {
+  const [first, second] = extra
+  if (first === undefined || second === undefined) {
     const reason = plan.reason ?? "No mesh study could be made."
     return {
       region,
@@ -440,11 +441,10 @@ const studyOf = (
     nodes: summary.mesh.nodes,
     elements: summary.mesh.elements,
   }
-  const meshes = [fine, ...extra].toSorted((a, b) => a.factor - b.factor) as [
-    StudyMesh,
-    StudyMesh,
-    StudyMesh,
-  ]
+  const [lo, hi] = first.factor < second.factor ? [first, second] : [second, first]
+  // Finest first: the two extra meshes are both coarser or both finer than the verdict mesh.
+  const meshes: readonly [StudyMesh, StudyMesh, StudyMesh] =
+    hi.factor < fine.factor ? [lo, hi, fine] : [fine, lo, hi]
   const coarsest = meshes[2]
   // The verdict mesh's excluded regions, as places: applied to every mesh, never found again.
   const zones = exclusionZones(
@@ -467,8 +467,8 @@ const studyOf = (
     effectiveSize(meshes[2].mesh, b),
   ]
   const three = (read: (m: StudyMesh, i: number) => number | null): Three | null => {
-    const values = meshes.map(read)
-    return values.every((v): v is number => v !== null) ? (values as unknown as Three) : null
+    const [a, b, c] = [read(meshes[0], 0), read(meshes[1], 1), read(meshes[2], 2)]
+    return a === null || b === null || c === null ? null : [a, b, c]
   }
   const peaks = three((m, i) => surfaceMax(m.mesh, m.vonMises, masks[i]))
   const vonMises: MeshStudyQuantity =
@@ -519,9 +519,10 @@ const excludedRegions = (
   return singular.flatMap((a, i) => {
     const zone = zones.find((z) => z.assessment === a)
     if (zone === undefined) return []
-    const values = meshes.map((m) => surfaceMax(m.mesh, m.vonMises, insideZone(m.mesh, zone)))
-    if (!values.every((v): v is number => v !== null && v > 0)) return []
-    const three = values as unknown as Three
+    const peak = (m: StudyMesh) => surfaceMax(m.mesh, m.vonMises, insideZone(m.mesh, zone)) ?? 0
+    const [p1, p2, p3] = [peak(meshes[0]), peak(meshes[1]), peak(meshes[2])]
+    if (!(p1 > 0 && p2 > 0 && p3 > 0)) return []
+    const three: Three = [p1, p2, p3]
     const name = summary.singularities[i]?.region ?? "an excluded region"
     const q = meshStudyOf({ quantity: "vonMises", values: three, h: h(measuringBall(a.spot.at)) })
     const settles = q.status === "band" || q.status === "independent"

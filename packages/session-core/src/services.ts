@@ -194,7 +194,7 @@ export interface Solved {
 }
 
 /** What a mesh study (study.converge) of a published run needs from the session. */
-export interface ConvergeInput {
+interface ConvergeInput {
   readonly part: Part
   readonly region: MeshStudyRegion
   readonly finer: boolean

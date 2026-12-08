@@ -1,8 +1,8 @@
 import { join } from "node:path"
-import type { SessionEvent, StaticSummary } from "@loadpath/contracts"
+import type { SessionEvent } from "@loadpath/contracts"
 import { toolChildren } from "@loadpath/tools/testing"
 import { describe, expect, it } from "vitest"
-import { claude, example, fail, maya, newSession, ok } from "./helpers.ts"
+import { claude, example, fail, maya, newSession, ok, staticOf, valueOf } from "./helpers.ts"
 
 /*
  * study.converge end to end (spec 33): the quarter plate with a hole in tension (Kt ≈ 3), solved
@@ -61,7 +61,9 @@ describe("study.converge", () => {
   it("refuses coarse meshes that would not fit through a wall, and a finer study above its cap", async () => {
     const session = await plate("2.5 mm")
     await ok(session, { cmd: "study.run" })
-    const summary = (await ok(session, { cmd: "study.converge" }, claude)).value as StaticSummary
+    const summary = staticOf(
+      valueOf("study.converge", await ok(session, { cmd: "study.converge" }, claude)),
+    )
     const study = summary.meshStudy
     expect(study?.direction).toBe("finer")
     expect(study?.meshes).toEqual([])
@@ -76,9 +78,11 @@ describe("study.converge", () => {
   it("solves two coarser meshes and puts the three-mesh study in the run's summary", async () => {
     const session = await plate("1.25 mm")
     await ok(session, { cmd: "study.run" })
-    const before = (await ok(session, { cmd: "results.summary" })).value as StaticSummary
+    const before = staticOf(
+      valueOf("results.summary", await ok(session, { cmd: "results.summary" })),
+    )
     const reply = await ok(session, { cmd: "study.converge" }, claude)
-    const summary = reply.value as StaticSummary
+    const summary = staticOf(valueOf("study.converge", reply))
     const study = summary.meshStudy
     expect(study).toBeDefined()
     if (study === undefined) return
@@ -100,7 +104,9 @@ describe("study.converge", () => {
     expect(study.timings.meshMs).toBeGreaterThan(0)
     expect(study.timings.solveMs).toBeGreaterThan(0)
     // Asking again replaces the study, never stacks a second check.
-    const again = (await ok(session, { cmd: "study.converge" }, claude)).value as StaticSummary
+    const again = staticOf(
+      valueOf("study.converge", await ok(session, { cmd: "study.converge" }, claude)),
+    )
     expect(again.quality.checks.filter((c) => c.id === "meshIndependence")).toHaveLength(1)
     expect(toolChildren()).toEqual([])
   }, 300_000)
@@ -109,7 +115,9 @@ describe("study.converge", () => {
     const events: SessionEvent[] = []
     const session = await plate("1.25 mm", events)
     await ok(session, { cmd: "study.run" })
-    const before = (await ok(session, { cmd: "results.summary" })).value as StaticSummary
+    const before = staticOf(
+      valueOf("results.summary", await ok(session, { cmd: "results.summary" })),
+    )
     const converging = session.execute({ cmd: "study.converge" }, maya)
     await new Promise<void>((done) => {
       const poll = setInterval(() => {
@@ -122,7 +130,9 @@ describe("study.converge", () => {
     const cancelled = await ok(session, { cmd: "study.cancel" }, claude)
     expect(cancelled.value).toEqual({ cancelled: "converge" })
     expect(await converging).toMatchObject({ ok: false, error: { code: "RunCancelled" } })
-    const after = (await ok(session, { cmd: "results.summary" })).value as StaticSummary
+    const after = staticOf(
+      valueOf("results.summary", await ok(session, { cmd: "results.summary" })),
+    )
     expect(after).toEqual(before)
     expect(after.meshStudy).toBeUndefined()
     expect(toolChildren()).toEqual([])
@@ -149,10 +159,14 @@ describe("study.converge", () => {
       direction: "-Z",
     })
     await ok(session, { cmd: "study.run" })
-    const before = (await ok(session, { cmd: "results.summary" })).value as StaticSummary
+    const before = staticOf(
+      valueOf("results.summary", await ok(session, { cmd: "results.summary" })),
+    )
     expect(before.singularities.length).toBeGreaterThan(0)
     const from = events.length
-    const summary = (await ok(session, { cmd: "study.converge" }, claude)).value as StaticSummary
+    const summary = staticOf(
+      valueOf("study.converge", await ok(session, { cmd: "study.converge" }, claude)),
+    )
     const stages = events
       .slice(from)
       .flatMap((e) => (e.type === "run.progress" ? [e.progress.stage] : []))

@@ -12,12 +12,12 @@ import { type MeshStudyFinding, meshQuantityMessage, meshUnavailableMessage } fr
 /** C3D10 is quadratic: stress converges as h² for a smooth solution (Strang and Fix 1973). */
 export const FORMAL_ORDER = 2
 /** Roache's factor of safety for three or more meshes with an observed order. */
-export const GCI_SAFETY_FACTOR = 1.25
+const GCI_SAFETY_FACTOR = 1.25
 /**
  * Re-meshing noise: unstructured tetrahedral meshes are not nested, so the same size field gives
  * slightly different peaks. Changes at or below this share of the value are noise.
  */
-export const NOISE_FLOOR = 0.005
+const NOISE_FLOOR = 0.005
 /** The observed order must lie in [LOW, HIGH] × the formal order to count as asymptotic. */
 const ASYMPTOTIC_LOW = 0.5
 const ASYMPTOTIC_HIGH = 1.5
@@ -109,7 +109,7 @@ const gciAt = (values: Three, r21: number, r32: number, p: number) => {
 }
 
 /** How three values are judged, before words are put to them. */
-export type Classified =
+type Classified =
   | { readonly finding: Exclude<MeshStudyFinding, { kind: "band" }>; readonly order: number | null }
   | {
       readonly finding: Extract<MeshStudyFinding, { kind: "band" }>
@@ -121,7 +121,7 @@ export type Classified =
  * Loadpath's rules on Celik's computation (spec 33 §3.3), the first that applies deciding: within
  * noise, oscillating, diverging, too slow, too fast, else a band using min(p, formal order).
  */
-export const classify = (values: Three, h: Three, formal = FORMAL_ORDER): Classified => {
+const classify = (values: Three, h: Three, formal = FORMAL_ORDER): Classified => {
   const [f1, f2, f3] = values
   const change21 = Math.abs((f2 - f1) / f1)
   const change32 = Math.abs((f3 - f2) / f2)

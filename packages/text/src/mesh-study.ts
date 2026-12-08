@@ -63,7 +63,7 @@ const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)
 const orderText = (order: number): string => formatNumber(order, 2)
 
 /** "Safety factor 2.3, within 2.2 to 2.4 from the mesh": the band on its own. */
-export const meshBandText = (
+const meshBandText = (
   quantity: MeshStudyQuantityName,
   value: number,
   interval: readonly [number, number],
