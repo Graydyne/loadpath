@@ -64,6 +64,17 @@ export interface LoadStudy<K extends LoadKind> {
   readonly magnitude: "acceleration" | "pressure" | "force" | null
   /** True when it acts on its faces, so on a held face it goes straight into the support. */
   readonly onFaces: boolean
+  /**
+   * Where it acts, as an editor asks for it and a picture draws it: on its faces; on the whole
+   * part (no faces to pick, drawn once at the part's centre); or from a point off the part,
+   * carried to its faces (drawn at the point).
+   */
+  readonly acts: "faces" | "body" | "point"
+  /**
+   * Which way it pushes: along its direction; normal to each face (into the part, out of it for
+   * a negative value); or no single way to draw (a moment, a spin, a temperature).
+   */
+  readonly way: "direction" | "normal" | "none"
   /** The shape its faces must have for its direction (a bearing's holes), if any. */
   readonly shape?: (
     target: Target,

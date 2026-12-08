@@ -12,4 +12,6 @@ export const TEMPERATURE_STUDY: LoadStudy<"temperature"> = {
   family: null,
   magnitude: null,
   onFaces: false,
+  acts: "body",
+  way: "none",
 }

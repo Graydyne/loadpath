@@ -12,4 +12,6 @@ export const MASS_STUDY: LoadStudy<"mass"> = {
   family: null,
   magnitude: null,
   onFaces: false,
+  acts: "point",
+  way: "none",
 }

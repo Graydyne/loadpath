@@ -14,4 +14,6 @@ export const PRESSURE_STUDY: LoadStudy<"pressure"> = {
   family: "pressure",
   magnitude: "pressure",
   onFaces: true,
+  acts: "faces",
+  way: "normal",
 }

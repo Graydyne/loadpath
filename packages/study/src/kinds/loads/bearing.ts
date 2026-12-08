@@ -13,6 +13,8 @@ export const BEARING_STUDY: LoadStudy<"bearing"> = {
   family: "force",
   magnitude: "force",
   onFaces: true,
+  acts: "faces",
+  way: "direction",
   // Several holes share it by bearing area; each must be a hole the load pushes across.
   shape: bearingGeometry,
 }

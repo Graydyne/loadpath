@@ -13,4 +13,6 @@ export const GRAVITY_STUDY: LoadStudy<"gravity"> = {
   family: "gravity",
   magnitude: "acceleration",
   onFaces: false,
+  acts: "body",
+  way: "direction",
 }

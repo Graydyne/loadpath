@@ -11,4 +11,6 @@ export const FORCE_STUDY: LoadStudy<"force"> = {
   family: "force",
   magnitude: "force",
   onFaces: true,
+  acts: "faces",
+  way: "direction",
 }
