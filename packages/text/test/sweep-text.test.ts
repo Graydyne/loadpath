@@ -1,4 +1,4 @@
-import type { ItemId, ResultMetrics, SweepResult } from "@loadpath/contracts"
+import { makeItemId, type ResultMetrics, type SweepResult } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { formatSweep, verdictWord } from "../src/index.ts"
 
@@ -25,7 +25,7 @@ const metrics = (over: Partial<ResultMetrics>): ResultMetrics => ({
 describe("formatSweep", () => {
   it("reads each row's metrics and shows an untrusted peak as n/a", () => {
     const sweep: SweepResult = {
-      parameter: { item: "load-1" as ItemId, field: "value" },
+      parameter: { item: makeItemId("load", 1), field: "value" },
       limit: 20,
       rows: [
         { value: "500 N", ok: true, metrics: metrics({}), headline: "Holds." },

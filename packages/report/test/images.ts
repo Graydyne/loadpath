@@ -20,8 +20,10 @@ export function fixtureImages(
 ): Record<string, Uint8Array> {
   const b = bracket(1)
   const n = b.surface.positions.length / 3
-  const at = (i: number) =>
-    [0, 1, 2].map((k) => b.surface.positions[i * 3 + k] ?? 0) as [number, number, number]
+  const at = (i: number): [number, number, number] => {
+    const p = (k: number) => b.surface.positions[i * 3 + k] ?? 0
+    return [p(0), p(1), p(2)]
+  }
   const trusted = new Uint8Array(n).fill(1)
   for (let i = 0; i < n; i++) {
     const p = at(i)

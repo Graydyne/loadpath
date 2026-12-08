@@ -19,7 +19,9 @@ import {
   importReportLines,
   matchAnalysis,
   percentOf,
+  ProblemsSchema,
 } from "@loadpath/contracts"
+import { Schema } from "effect"
 import { CRITERIA_TEXT, analysisTitle } from "./analysis-text.ts"
 import { axisName, direction, plural } from "./numbers.ts"
 import { formatProposal } from "./proposal.ts"
@@ -43,11 +45,11 @@ export const formatError = (error: LoadpathError, context?: string): string => {
   return [`${head}${reply.code}: ${reply.message}`, `Fix: ${reply.fix}`, retry].join("\n")
 }
 
-const problemsOf = (details: unknown): readonly Problem[] => {
-  if (typeof details !== "object" || details === null || !("problems" in details)) return []
-  const problems = details.problems
-  return Array.isArray(problems) ? (problems as Problem[]) : []
-}
+/** Details that list problems: anything else reads as the plain message and fix. */
+const isProblemDetails = Schema.is(Schema.Struct({ problems: ProblemsSchema }))
+
+const problemsOf = (details: unknown): readonly Problem[] =>
+  isProblemDetails(details) ? details.problems : []
 
 export const authorText = (a: Author): string => `${a.name} (${a.kind})`
 

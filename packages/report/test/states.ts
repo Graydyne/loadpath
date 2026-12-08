@@ -1,4 +1,9 @@
-import { type MarkupSnapshot, type StaticSummary, makeMarkupId } from "@loadpath/contracts"
+import {
+  type MarkupSnapshot,
+  type StaticSummary,
+  makeItemId,
+  makeMarkupId,
+} from "@loadpath/contracts"
 import type { ReportInput } from "../src"
 import { CLAUDE, CODEX, input, MAYA, snapshot, summary } from "./fixture"
 
@@ -52,7 +57,7 @@ export const REVIEW_NOTES: readonly MarkupSnapshot[] = [
     "Where does 500 N come from?",
     {
       on: "item",
-      item: "load-1" as never,
+      item: makeItemId("load", 1),
       status: "anchored",
       was: "Tab load on the load hole",
       place: "Tab load on the load hole",
