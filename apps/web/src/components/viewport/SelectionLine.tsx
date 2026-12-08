@@ -6,7 +6,9 @@ import { useUi } from "../../state/ui-store"
 
 /**
  * One quiet line at the bottom left, above the triad: what is selected and its area, in words.
- * While a panel is open it reads the panel's selection box, where the area matters most.
+ * While a panel is open it reads the panel's selection box, where the area matters most. It is the
+ * foot of the left overlay column (Viewport), so the tree and the legend make room for it; its
+ * clicks go through to the part (`!` over the column's `*:pointer-events-auto`).
  */
 export function SelectionLine() {
   const snap = useSession((s) => s.snapshot)
@@ -19,7 +21,7 @@ export function SelectionLine() {
       role="status"
       title={line ?? undefined}
       data-selection-line
-      className="pointer-events-none absolute bottom-[84px] left-4 z-10 max-w-[45cqw] truncate text-xs text-dim tabular-nums"
+      className="pointer-events-none! mt-auto max-w-[45cqw] shrink-0 truncate pl-1 text-xs text-dim tabular-nums"
     >
       {line}
     </p>
