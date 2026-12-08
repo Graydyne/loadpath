@@ -1,10 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 // @ts-expect-error: electron-builder loads the hook as plain JavaScript; it has no types.
 import afterPack from "../electron/after-pack.mjs"
 import { BUNDLED_SAMPLES } from "../src/app-resources.ts"
+import { type LicenseIndex, sourceOffer } from "../src/licenses.ts"
+import { sha256 } from "../src/manifest.ts"
+import { thirdPartyText } from "../src/notices.ts"
 
 // The hook is the one gate between electron-builder's output and an installer:
 // extraResources copies nothing, silently, when a source folder is missing.
@@ -60,5 +63,123 @@ describe("afterPack", () => {
     )
     for (const path of ["web/index.html", "tools/manifest.json", ...NOTICES])
       expect(error.message).toContain(path)
+  })
+})
+
+const LGPL3 = "GNU LESSER GENERAL PUBLIC LICENSE\n  Version 3, 29 June 2007\n"
+const GPL3 = "GNU GENERAL PUBLIC LICENSE\n  Version 3, 29 June 2007\n"
+const GPL2 = "GNU GENERAL PUBLIC LICENSE\n  Version 2, June 1991\n"
+const CECILL2 = "CeCILL FREE SOFTWARE LICENSE AGREEMENT\n...\nVersion 2.0 dated 2006-09-05.\n"
+
+/** An index entry covering `files` under `license`. */
+const component = (id: string, license: string, texts: string[], files: string[]) => ({
+  id,
+  name: id,
+  version: "1",
+  license,
+  home: null,
+  source: [`${id} source`],
+  texts,
+  recipe: null,
+  files,
+})
+
+/**
+ * A complete packed macOS arm64 app with a PaStiX ccx: the tools (ccx with its PaStiX and SPM
+ * parts, a shared library), their licences, the notices and the samples. `change` edits the
+ * tools' files and components, then the notices, before they are written.
+ */
+const packedPastixApp = (change: (files: Map<string, string>) => void = () => {}) => {
+  const tools = new Map<string, string>([
+    ["bin/ccx", "ccx"],
+    ["bin/python", "python"],
+    ["bin/gmsh", "gmsh"],
+    ["lib/libscotch.dylib", "scotch"],
+    ["licenses/calculix/gpl-2.0.txt", GPL2],
+    ["licenses/pastix/LICENSE.txt", LGPL3],
+    ["licenses/pastix/GPL-3.0-only.txt", GPL3],
+    ["licenses/spm/LICENSE.txt", CECILL2],
+    ["licenses/scotch/LICENSE", "CeCILL-C FREE SOFTWARE LICENSE AGREEMENT"],
+    ["licenses/tools/LICENSE", "BSD"],
+  ])
+  const index: LicenseIndex = {
+    schema: 1,
+    components: [
+      component("calculix", "GPL-2.0-only", ["licenses/calculix/gpl-2.0.txt"], ["bin/ccx"]),
+      component(
+        "pastix",
+        "LGPL-3.0-or-later",
+        ["licenses/pastix/LICENSE.txt", "licenses/pastix/GPL-3.0-only.txt"],
+        ["bin/ccx"],
+      ),
+      component("spm", "CECILL-2.0", ["licenses/spm/LICENSE.txt"], ["bin/ccx"]),
+      component("scotch", "CECILL-C", ["licenses/scotch/LICENSE"], ["lib/libscotch.dylib"]),
+      component("tools", "BSD-3-Clause", ["licenses/tools/LICENSE"], ["bin/python", "bin/gmsh"]),
+    ],
+  }
+  change(tools)
+  tools.set("licenses/index.json", JSON.stringify(index))
+  const notices = new Map<string, string>([
+    ["licenses/THIRD-PARTY-LICENSES.txt", thirdPartyText(index, [])],
+    ["licenses/SOURCE-OFFER.txt", sourceOffer(index)],
+    ["licenses/NOTICE", "Loadpath"],
+  ])
+  change(notices)
+  const manifest = {
+    schema: 1,
+    platform: "osx-arm64",
+    tools: { ccx: "bin/ccx", python: "bin/python", gmsh: "bin/gmsh", gmshHelpers: "mesher-gmsh" },
+    linearSolvers: ["pastix", "spooles", "iterative-scaling"],
+    files: [...tools.keys()].toSorted().map((path) => {
+      const text = tools.get(path) ?? ""
+      return { path, size: text.length, sha256: sha256(text) }
+    }),
+  }
+  const context = packedMac(["web/index.html", ...BUNDLED_SAMPLES.map((f) => `samples/${f}`)])
+  const resources = join(context.appOutDir, "Loadpath.app", "Contents", "Resources")
+  const write = (rel: string, text: string) => {
+    mkdirSync(dirname(join(resources, rel)), { recursive: true })
+    writeFileSync(join(resources, rel), text)
+  }
+  for (const [rel, text] of tools) write(`tools/${rel}`, text)
+  for (const [rel, text] of notices) write(rel, text)
+  write("tools/manifest.json", JSON.stringify(manifest))
+  for (const tool of ["bin/ccx", "bin/python", "bin/gmsh"])
+    chmodSync(join(resources, "tools", tool), 0o755)
+  return context
+}
+
+describe("afterPack, on the licences of a PaStiX ccx", () => {
+  it("passes an app whose every shipped library has its licence text and notice", async () => {
+    await expect(afterPack(packedPastixApp())).resolves.toBeUndefined()
+  })
+
+  it("refuses an app whose statically linked SPM ships without the CeCILL 2.0 text", async () => {
+    const context = packedPastixApp((files) => {
+      if (files.has("licenses/spm/LICENSE.txt")) files.set("licenses/spm/LICENSE.txt", "SPM")
+    })
+    await expect(afterPack(context)).rejects.toThrow(
+      "spm (CECILL-2.0) ships no text of the CeCILL 2.0 licence",
+    )
+  })
+
+  it("refuses an app whose notices leave out a shipped library", async () => {
+    const context = packedPastixApp((files) => {
+      const text = files.get("licenses/THIRD-PARTY-LICENSES.txt")
+      if (text !== undefined)
+        files.set("licenses/THIRD-PARTY-LICENSES.txt", text.replace("scotch 1\n", ""))
+    })
+    await expect(afterPack(context)).rejects.toThrow(
+      "THIRD-PARTY-LICENSES.txt does not name scotch 1",
+    )
+  })
+
+  it("refuses an app whose source offer leaves out a copyleft part of ccx", async () => {
+    const context = packedPastixApp((files) => {
+      const text = files.get("licenses/SOURCE-OFFER.txt")
+      if (text !== undefined)
+        files.set("licenses/SOURCE-OFFER.txt", text.replace("pastix 1 (LGPL-3.0-or-later)\n", ""))
+    })
+    await expect(afterPack(context)).rejects.toThrow("SOURCE-OFFER.txt does not offer pastix 1")
   })
 })

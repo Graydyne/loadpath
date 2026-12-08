@@ -32,36 +32,37 @@ Our pipeline is `packaging/` (TypeScript, run with Node 24; `bun run --cwd packa
 
 ## Solver per platform
 
-Each installer ships one CalculiX, and today every installer ships conda-forge's: SPOOLES, then
-iterative scaling. The PaStiX build is faster, but installers may not ship it until CalculiX's
-author confirms "or later". `ccx_2.24.c` says "Free Software Foundation(version 2);", and 1142 of
-CalculiX's 1176 source files say "version 2" with no "or any later version". Read that way,
-CalculiX is GPL-2.0-only, and statically linking LGPL-3.0 PaStiX into it and distributing the
-result is a combination the FSF lists as incompatible. conda-forge's metadata says
-GPL-2.0-or-later; the bundle credits CalculiX as GPL-2.0-only and says so.
+Each installer ships one CalculiX. Where `scripts/build-ccx-pastix.sh` builds (macOS and Linux),
+it is the PaStiX build, which also has SPOOLES and the iterative solvers as fallbacks; Windows
+ships conda-forge's, SPOOLES then iterative scaling. The founder decided to ship PaStiX on
+2026-12-07 (`docs/specs/DECISIONS.md`) while an open question is put to CalculiX's author:
+`ccx_2.24.c` says "Free Software Foundation(version 2);", and 1142 of CalculiX's 1176 source files
+say "version 2" with no "or any later version". Read that way, CalculiX is GPL-2.0-only, and
+statically linking LGPL-3.0 PaStiX into it and distributing the result is a combination the FSF
+lists as incompatible. conda-forge's metadata says GPL-2.0-or-later; the bundle credits CalculiX
+as GPL-2.0-only and says so.
 
-`packaging/src/solvers.ts` holds this table. `PASTIX_LICENCE` there is `blocked` with that
-reason. While it is, `build.ts`, `verify.ts` and electron-builder's `afterPack` refuse a PaStiX
-ccx, and setting it to `cleared` is the one-line change that puts PaStiX back on the platforms
-it builds on. `packages/solver-calculix/test/bundled-solvers.test.ts` checks the built bundle
-against the table, and a test fails when this copy disagrees.
+`packaging/src/solvers.ts` holds this table. `PASTIX_LICENCE` there is `cleared`, naming that
+decision; setting it back to `blocked` is the one-line change that makes `build.ts`, `verify.ts`
+and electron-builder's `afterPack` refuse a PaStiX ccx and puts every platform on conda-forge's.
+`packages/solver-calculix/test/bundled-solvers.test.ts` checks the built bundle against the
+table, and a test fails when this copy disagrees.
 
-| Platform  | Installer               | CalculiX build       | Linear solvers (fastest first) | Why not PaStiX                                                                                          |
-| --------- | ----------------------- | -------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| osx-arm64 | macOS arm64 DMG         | conda-forge calculix | SPOOLES, iterative scaling     | PaStiX build blocked: CalculiX GPL-2.0-only vs PaStiX LGPL-3.0, awaiting upstream clarification         |
-| osx-64    | macOS x64 DMG           | conda-forge calculix | SPOOLES, iterative scaling     | PaStiX build blocked: CalculiX GPL-2.0-only vs PaStiX LGPL-3.0, awaiting upstream clarification         |
-| linux-64  | Linux x64 AppImage, deb | conda-forge calculix | SPOOLES, iterative scaling     | PaStiX build blocked: CalculiX GPL-2.0-only vs PaStiX LGPL-3.0, awaiting upstream clarification         |
-| win-64    | Windows x64 NSIS, zip   | conda-forge calculix | SPOOLES, iterative scaling     | conda-forge has no libpastix for win-64, and scripts/build-ccx-pastix.sh builds on macOS and Linux only |
+| Platform  | Installer               | CalculiX build       | Linear solvers (fastest first)     | Why not PaStiX                                                                                          |
+| --------- | ----------------------- | -------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| osx-arm64 | macOS arm64 DMG         | PaStiX build         | PaStiX, SPOOLES, iterative scaling |                                                                                                         |
+| osx-64    | macOS x64 DMG           | PaStiX build         | PaStiX, SPOOLES, iterative scaling |                                                                                                         |
+| linux-64  | Linux x64 AppImage, deb | PaStiX build         | PaStiX, SPOOLES, iterative scaling |                                                                                                         |
+| win-64    | Windows x64 NSIS, zip   | conda-forge calculix | SPOOLES, iterative scaling         | conda-forge has no libpastix for win-64, and scripts/build-ccx-pastix.sh builds on macOS and Linux only |
 
 conda-forge's calculix links SPOOLES 2.2 statically. `packaging/src/licenses.ts` reads the exact
 SPOOLES build from the package's rendered recipe and credits it (public domain, netlib's
 statement) next to CalculiX in every bundle, Windows included; a recipe that does not name it
 fails the build.
 
-**Building from source keeps PaStiX.** Compiling on your own machine is not distribution, so
-`scripts/setup-tools.sh --with-pastix` still builds `.tools/ccx-pastix`, and the app, CLI and
-benchmarks pick PaStiX from it with no setting; its memory guard still falls back to SPOOLES,
-then iterative scaling, when the PaStiX estimate (`estimatePastixBytes`) does not fit.
+**The memory guard still falls back.** The app, CLI and benchmarks pick PaStiX from the bundled
+or `.tools/ccx-pastix` build with no setting, and fall back to SPOOLES, then iterative scaling,
+when the PaStiX estimate (`estimatePastixBytes`) does not fit.
 
 The PaStiX build is `scripts/build-ccx-pastix.sh`: CalculiX 2.24 and PaStiX 6.4.0 from their
 release tarballs (sha256-pinned), with Loadpath's patches (CalculiX LDL^T, PaStiX GMRES stall),
@@ -77,7 +78,9 @@ static library with no entry fails the build. The shared libraries (Scotch CeCIL
 OpenBLAS, ARPACK BSD-3-Clause, LLVM OpenMP Apache-2.0 with LLVM exception, libgfortran GPL-3.0
 with the GCC runtime exception, zlib) are traced through the closure to their conda packages like
 every other file. The build, bundling and verification of it were proven on macOS arm64 and Linux
-x64 (below) before it was blocked.
+x64 (below). Each installer carries the build's recipe (the script, both patches, both lock files)
+with the CalculiX component in `tools/licenses/`, and `SOURCE-OFFER.txt` says how to rebuild ccx
+with your own PaStiX and point Loadpath at it (`LOADPATH_CCX`), as the LGPL-3.0 requires.
 
 ## Environment per platform
 

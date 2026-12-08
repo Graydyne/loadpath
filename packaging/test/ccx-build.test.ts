@@ -9,7 +9,7 @@ import {
   ccxComponents,
   inputsDigest,
 } from "../src/ccx-build.ts"
-import { readCondaRecords } from "../src/licenses.ts"
+import { readCondaRecords, sourceOffer } from "../src/licenses.ts"
 
 const write = (root: string, files: Record<string, string>) => {
   for (const [rel, data] of Object.entries(files)) {
@@ -74,10 +74,38 @@ describe("the PaStiX ccx's licence components", () => {
       ["spooles-2.2.0", "Public Domain"],
     ])
     // The LGPL-3.0 ships with the GPL-3.0 it adds permissions to.
-    expect([...(components[1]?.texts.keys() ?? [])]).toEqual(["LICENSE.txt", "GPL-3.0-only.txt"])
+    expect([...(components[1]?.texts.keys() ?? [])]).toEqual([
+      "LICENSE.txt",
+      "LGPL-3.0-only.txt",
+      "GPL-3.0-only.txt",
+    ])
     expect(components[0]?.source[0]).toBe(
       "https://www.dhondt.de/ccx_2.24.src.tar.bz2 (sha256 aaaa)",
     )
+  })
+
+  it("tells the source offer how to rebuild ccx with your own PaStiX (LGPL-3.0 section 4)", () => {
+    const { repo, prefix, records } = builtPrefix(LINKED)
+    const pastix = ccxComponents(prefix, "osx-arm64", repo, records)[1]
+    const offer = sourceOffer({
+      schema: 1,
+      components: [
+        {
+          id: pastix?.id ?? "",
+          name: pastix?.name ?? "",
+          version: "6.4.0",
+          license: pastix?.license ?? "",
+          home: null,
+          source: pastix?.source ?? [],
+          texts: ["t"],
+          recipe: null,
+          files: ["bin/ccx"],
+        },
+      ],
+    })
+    expect(offer).toContain("To use your own or a modified PaStiX")
+    expect(offer).toContain("scripts/build-ccx-pastix.sh --prefix <folder>")
+    expect(offer).toContain("LOADPATH_CCX=<folder>/bin/ccx")
   })
 
   it("refuses a static library that has no licence entry", () => {

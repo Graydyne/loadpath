@@ -17,14 +17,15 @@ export type Licence =
 /**
  * May installers ship the PaStiX ccx? CalculiX's sources say GPL "version 2" with no "or later"
  * (ccx_2.24.c: "Free Software Foundation(version 2);"), and PaStiX is LGPL-3.0, which GPL-2.0-only
- * code cannot link and be distributed with. Building it on your own machine is not distribution,
- * so scripts/setup-tools.sh --with-pastix still does. Clearing this one line switches every
- * platform in PASTIX_SOURCE_PLATFORMS back to the PaStiX build (CI then needs its
- * scripts/build-ccx-pastix.sh step back in .github/workflows/installers.yml; build.ts says so).
+ * code cannot link and be distributed with unless CalculiX's author means "or later". The founder
+ * decided to ship it while that question is put to the author (docs/specs/DECISIONS.md,
+ * 2026-12-07); every installer carries the complete corresponding source (ccx-build.ts). Setting
+ * this back to blocked switches every platform in PASTIX_SOURCE_PLATFORMS to conda-forge's
+ * SPOOLES-only ccx (CI then drops its scripts/build-ccx-pastix.sh step).
  */
 export const PASTIX_LICENCE: Licence = {
-  status: "blocked",
-  reason: "CalculiX GPL-2.0-only vs PaStiX LGPL-3.0, awaiting upstream clarification",
+  status: "cleared",
+  by: "founder decision 2026-12-07 (docs/specs/DECISIONS.md), while the CalculiX licence-version question is with its author",
 }
 
 /** Platforms scripts/build-ccx-pastix.sh builds on, each with locks in packaging/env/locks. */

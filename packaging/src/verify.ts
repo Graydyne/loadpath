@@ -31,7 +31,13 @@ import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
 import { bundleDir } from "./build.ts"
 import { TOOLS, TOOL_NAMES } from "./layout.ts"
-import { LICENSE_INDEX, type LicenseIndex, licenseProblems } from "./licenses.ts"
+import {
+  LICENSE_INDEX,
+  type LicenseIndex,
+  bundleText,
+  licenseProblems,
+  licenseTextProblems,
+} from "./licenses.ts"
 import { MANIFEST, type Manifest, checkFiles } from "./manifest.ts"
 import { currentOs } from "./os.ts"
 import { hostPlatform } from "./platform.ts"
@@ -93,7 +99,10 @@ export const verifyLicenses = (root: string): Check => {
   if (!existsSync(join(root, LICENSE_INDEX)))
     return { name: "licenses", ok: false, detail: `${LICENSE_INDEX} is missing` }
   const index = JSON.parse(readFileSync(join(root, LICENSE_INDEX), "utf8")) as LicenseIndex
-  const problems = licenseProblems(manifest, index)
+  const problems = [
+    ...licenseProblems(manifest, index),
+    ...licenseTextProblems(index, bundleText(root)),
+  ]
   return {
     name: "licenses",
     ok: problems.length === 0,

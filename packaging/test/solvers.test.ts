@@ -31,6 +31,10 @@ const docRow = (platform: string): string[] => {
     .slice(1, -1)
 }
 
+/** A macOS arm64 bundle's manifest, as far as the solver check reads it. */
+const bundle = (linearSolvers: readonly string[]) =>
+  ({ platform: "osx-arm64", linearSolvers }) as unknown as Manifest
+
 describe("the solver per platform", () => {
   it.each(PLATFORMS)("%s: the docs' table says what solvers.ts ships", (p) => {
     const [, , build, solvers, why] = docRow(p)
@@ -97,12 +101,15 @@ describe("the solver per platform", () => {
     for (const p of conda) expect(existsSync(envLockPath("ccx-pastix", p))).toBe(false)
   })
 
-  // The user's decision: no installer ships the PaStiX ccx until CalculiX's author confirms
-  // "or later" (ccx_2.24.c says "Free Software Foundation(version 2);", PaStiX is LGPL-3.0).
-  it.each(PLATFORMS)("%s: the installer ships conda-forge's ccx while PaStiX is blocked", (p) => {
-    expect(PASTIX_LICENCE.status).toBe("blocked")
-    expect(CCX_BUILDS[p].kind).toBe("conda")
-    expect(bundledSolvers(p)).toEqual(["spooles", "iterative-scaling"])
+  // The founder's decision (docs/specs/DECISIONS.md, 2026-12-07): installers ship the PaStiX
+  // ccx wherever scripts/build-ccx-pastix.sh builds, with SPOOLES inside it as the fallback.
+  it.each(PLATFORMS)("%s: the installer ships the PaStiX ccx wherever it builds", (p) => {
+    expect(PASTIX_LICENCE.status).toBe("cleared")
+    const pastix = PASTIX_SOURCE_PLATFORMS.includes(p)
+    expect(CCX_BUILDS[p].kind).toBe(pastix ? "pastix" : "conda")
+    expect(bundledSolvers(p)).toEqual(
+      pastix ? ["pastix", "spooles", "iterative-scaling"] : ["spooles", "iterative-scaling"],
+    )
   })
 
   it("names the licence question as the reason, and refuses a PaStiX bundle with it", () => {
@@ -122,13 +129,10 @@ describe("the solver per platform", () => {
     expect(pastixBundleRefusal(cleared)).toBeNull()
   })
 
-  it("fails verification of a bundle whose ccx has PaStiX, giving the licence reason", () => {
-    const manifest = {
-      platform: "osx-arm64",
-      linearSolvers: ["pastix", "spooles", "iterative-scaling"],
-    } as unknown as Manifest
-    const check = verifySolvers(manifest)
-    expect(check.ok).toBe(false)
-    expect(check.detail).toContain(PASTIX_LICENCE.status === "blocked" ? PASTIX_LICENCE.reason : "")
+  it("verifies a PaStiX bundle on osx-arm64 and refuses one that left PaStiX out", () => {
+    expect(verifySolvers(bundle(["pastix", "spooles", "iterative-scaling"])).ok).toBe(true)
+    const conda = verifySolvers(bundle(["spooles", "iterative-scaling"]))
+    expect(conda.ok).toBe(false)
+    expect(conda.detail).toContain("ships pastix, spooles, iterative-scaling")
   })
 })

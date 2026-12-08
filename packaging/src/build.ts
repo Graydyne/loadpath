@@ -1,16 +1,17 @@
 /*
  * Build the tools bundle the installers ship:
  *
- *   node packaging/src/build.ts [--platform win-64] [--ccx <prefix>/bin/ccx] [--pyc]
+ *   node packaging/src/build.ts [--platform win-64] [--ccx <prefix>/bin/ccx] [--pyc] [--env-dir <dir>]
  *
  * 1. Install packaging/env/locks/<platform>.txt into .tools/<platform> (micromamba --platform,
- *    conda-forge packages only; reused while the lock is unchanged). --platform defaults to this
+ *    conda-forge packages only; reused while the lock is unchanged; --env-dir installs it under
+ *    another folder, e.g. outside a git worktree). --platform defaults to this
  *    machine's; win-64 builds anywhere, since Windows binaries need no relocation or stripping.
  * 2. Stage ccx, gmsh, Python with numpy and the gmsh module, and their native closure, into
  *    packaging/build/<os>-<arch>/tools, plus the mesher's helper scripts. Which ccx is the
  *    platform's row in solvers.ts: the PaStiX build in .tools/ccx-pastix
  *    (scripts/build-ccx-pastix.sh, which must be current: ccx-build.ts) or the lock's conda ccx.
- *    A PaStiX build is refused while PASTIX_LICENCE in solvers.ts is blocked.
+ *    (PASTIX_LICENCE in solvers.ts is cleared; set back to blocked, a PaStiX build is refused.)
  * 3. Make every binary relocatable (rpaths, install names), strip local and debug symbols, and
  *    prove the result by re-resolving the closure inside the bundle alone. A Mach-O that needs a
  *    macOS newer than MACOS_MINIMUM fails the build.
@@ -91,13 +92,13 @@ export const canBuild = (target: Platform, host: Platform | null): boolean =>
   (host !== null && formatOf(host) === formatOf(target))
 
 /** The conda prefix the lock is installed into. */
-export const envDir = (p: Platform): string => join(REPO, ".tools", p)
+export const envDir = (p: Platform, root: string = join(REPO, ".tools")): string => join(root, p)
 
 /** Where scripts/build-ccx-pastix.sh builds by default: the ccx a PaStiX platform bundles. */
 export const PASTIX_CCX_PREFIX = join(REPO, ".tools", "ccx-pastix")
 
-const ensureEnv = (p: Platform, lock: string): string => {
-  const env = envDir(p)
+const ensureEnv = (p: Platform, lock: string, root?: string): string => {
+  const env = envDir(p, root)
   const stamp = join(env, ".loadpath-lock-sha256")
   if (existsSync(stamp) && readFileSync(stamp, "utf8") === sha256(lock) && packageCacheIntact(env))
     return env
@@ -224,6 +225,7 @@ const main = () => {
       platform: { type: "string" },
       ccx: { type: "string" },
       pyc: { type: "boolean", default: false },
+      "env-dir": { type: "string" },
     },
   })
   const host = hostPlatform()
@@ -236,7 +238,11 @@ const main = () => {
     throw new Error("--pyc runs the bundled Python, so it needs a build on the target platform.")
   const layout = toolLayout(p)
   const lock = readFileSync(lockPath(p), "utf8")
-  const env = ensureEnv(p, lock)
+  const env = ensureEnv(
+    p,
+    lock,
+    values["env-dir"] === undefined ? undefined : resolve(values["env-dir"]),
+  )
 
   // The prefix ccx comes from, when it is not the lock's env.
   const ccxPrefix = (() => {

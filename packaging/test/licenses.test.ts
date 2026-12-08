@@ -9,6 +9,7 @@ import {
   attribute,
   isCopyleft,
   licenseProblems,
+  licenseTextProblems,
   origins,
   readCondaRecords,
   sourceOffer,
@@ -264,6 +265,72 @@ describe("licenseProblems (what verify and afterPack check)", () => {
   it("fails a component whose text is missing from the bundle", () => {
     expect(licenseProblems(manifestOf(["Library/bin/gmsh.exe"]), index)).toEqual([
       "licenses/gmsh-4.15.2/LICENSE.txt is missing",
+    ])
+  })
+})
+
+/** An index entry for a library `id` under `license`, with its texts. */
+const component = (id: string, license: string, texts: readonly string[]) => ({
+  id,
+  name: id,
+  version: "1",
+  license,
+  home: null,
+  source: ["x"],
+  texts: [...texts],
+  recipe: null,
+  files: [`lib/${id}.dylib`],
+})
+
+describe("licenseTextProblems (the texts say the licence each component names)", () => {
+  const TEXTS: Record<string, string> = {
+    "licenses/spm/LICENSE.txt":
+      "CeCILL FREE SOFTWARE LICENSE AGREEMENT\n...\nVersion 2.0 dated 2006-09-05.",
+    "licenses/spm/README": "SPM: a sparse matrix package.",
+    "licenses/pastix/LICENSE.txt":
+      "   GNU LESSER GENERAL PUBLIC LICENSE\n       Version 3, 29 June 2007",
+    "licenses/pastix/GPL-3.0-only.txt": "GNU GENERAL PUBLIC LICENSE\n Version 3, 29 June 2007",
+    "licenses/gmp/COPYING.LESSERv3": "GNU LESSER GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007",
+    "licenses/scotch/LICENSE": "CeCILL-C FREE SOFTWARE LICENSE AGREEMENT",
+    "licenses/zlib/LICENSE": "zlib License",
+  }
+  const read = (path: string) => TEXTS[path] ?? null
+  const problemsOf = (...components: ReturnType<typeof component>[]) =>
+    licenseTextProblems({ schema: 1, components }, read)
+
+  it("passes components whose texts are the licences they name", () => {
+    expect(
+      problemsOf(
+        component("spm", "CECILL-2.0", ["licenses/spm/LICENSE.txt"]),
+        component("pastix", "LGPL-3.0-or-later", [
+          "licenses/pastix/LICENSE.txt",
+          "licenses/pastix/GPL-3.0-only.txt",
+        ]),
+        component("scotch", "CECILL-C", ["licenses/scotch/LICENSE"]),
+        component("zlib", "Zlib", ["licenses/zlib/LICENSE"]),
+      ),
+    ).toEqual([])
+  })
+
+  it("fails a shipped library whose texts leave out the copyleft licence it names", () => {
+    expect(problemsOf(component("spm", "CECILL-2.0", ["licenses/spm/README"]))).toEqual([
+      "spm (CECILL-2.0) ships no text of the CeCILL 2.0 licence",
+    ])
+  })
+
+  it("needs the texts of one alternative of an OR, all of an AND", () => {
+    const gmp = ["licenses/gmp/COPYING.LESSERv3", "licenses/pastix/GPL-3.0-only.txt"]
+    expect(problemsOf(component("gmp", "GPL-2.0-or-later OR LGPL-3.0-or-later", gmp))).toEqual([])
+    expect(
+      problemsOf(
+        component("both", "LGPL-3.0-only AND CECILL-2.0", ["licenses/pastix/LICENSE.txt"]),
+      ),
+    ).toEqual(["both (LGPL-3.0-only AND CECILL-2.0) ships no text of the CeCILL 2.0 licence"])
+  })
+
+  it("fails a copyleft licence it has no way to recognise, so a new one gets a rule", () => {
+    expect(problemsOf(component("eclipse", "EPL-2.0", ["licenses/zlib/LICENSE"]))).toEqual([
+      "eclipse (EPL-2.0): no rule recognises the text of EPL-2.0; add one to LICENSE_TITLES in packaging/src/licenses.ts",
     ])
   })
 })
