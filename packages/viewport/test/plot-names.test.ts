@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { RESULT_FIELD_PRESENTATION, type ResultFieldKey, plotName, plotTitle } from "../src/fields"
+import { RESULT_FIELD_KEYS, RESULT_FIELD_PRESENTATION, plotName, plotTitle } from "../src/fields"
 
 /*
  * Plot names are read by people: in the legend's tooltip, the study tree and every rendered
@@ -7,7 +7,7 @@ import { RESULT_FIELD_PRESENTATION, type ResultFieldKey, plotName, plotTitle } f
  * field's id and SolidWorks' dash notation, not words.
  */
 
-const FIELDS = Object.keys(RESULT_FIELD_PRESENTATION) as ResultFieldKey[]
+const FIELDS = RESULT_FIELD_KEYS
 
 /** Words that are code, not English: a field key, or any camelCase token. */
 const codeIn = (text: string): readonly string[] => [

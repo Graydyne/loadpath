@@ -119,9 +119,13 @@ const CSS_NAMES: Record<Exclude<keyof ViewportTokens, "agent">, string> = {
   fail: "--fail",
 }
 
+const isPublished = (key: string): key is keyof typeof CSS_NAMES => Object.hasOwn(CSS_NAMES, key)
+
 const cssBlock = (theme: "dark" | "light") =>
   Object.entries(CSS_NAMES)
-    .map(([key, name]) => `  ${name}: ${VIEWPORT_TOKENS[theme][key as keyof typeof CSS_NAMES]};`)
+    .flatMap(([key, name]) =>
+      isPublished(key) ? [`  ${name}: ${VIEWPORT_TOKENS[theme][key]};`] : [],
+    )
     .join("\n")
 
 /** The contents of `tokens.css`, which apps/web/src/styles.css imports. */

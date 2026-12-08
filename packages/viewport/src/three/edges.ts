@@ -7,6 +7,7 @@ import {
   type ColorRepresentation,
 } from "three"
 import { type ClipPlane, clipUniform } from "../section"
+import { floatAttribute } from "./attribute"
 
 /** Feature edge polylines (xyz per point) and, optionally, a highlighted subset. */
 export interface EdgeInput {
@@ -57,10 +58,8 @@ export function writeEdgeDisplacement(
     if (list) list.push(i)
     else grid.set(k, [i])
   }
-  const pos = edges.getAttribute("position") as BufferAttribute
-  const disp = edges.getAttribute("displacement") as BufferAttribute
-  const pa = pos.array as Float32Array
-  const da = disp.array as Float32Array
+  const pa = floatAttribute(edges, "position").array
+  const { attribute: disp, array: da } = floatAttribute(edges, "displacement")
   for (let v = 0; v < pa.length / 3; v++) {
     const x = pa[v * 3] ?? 0
     const y = pa[v * 3 + 1] ?? 0
@@ -103,16 +102,17 @@ export type EdgeMaterial = ShaderMaterial & {
 }
 
 export function createEdgeMaterial(color: ColorRepresentation): EdgeMaterial {
-  return new ShaderMaterial({
+  const uniforms = {
+    uColor: { value: new Color(color) },
+    uOpacity: { value: 1 },
+    uDeform: { value: 0 },
+    uClip: { value: new Vector4(0, 0, 1, 0) },
+    uClipOn: { value: 0 },
+  }
+  const material = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: {
-      uColor: { value: new Color(color) },
-      uOpacity: { value: 1 },
-      uDeform: { value: 0 },
-      uClip: { value: new Vector4(0, 0, 1, 0) },
-      uClipOn: { value: 0 },
-    },
+    uniforms,
     vertexShader: /* glsl */ `
       attribute vec3 displacement;
       uniform float uDeform;
@@ -136,7 +136,9 @@ export function createEdgeMaterial(color: ColorRepresentation): EdgeMaterial {
         #include <colorspace_fragment>
       }
     `,
-  }) as EdgeMaterial
+  })
+  // The material holds these same uniforms; this says their shape.
+  return Object.assign(material, { uniforms })
 }
 
 export function setEdgeColor(m: EdgeMaterial, color: ColorRepresentation) {

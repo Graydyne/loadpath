@@ -43,11 +43,10 @@ export function drawGrid(
   if (Math.abs(t[2]) < EDGE_ON) return
   const widths = { minor: GRID_WIDTH_CSS.minor * px, major: GRID_WIDTH_CSS.major * px }
   // A pixel step along x or y moves the point on the plane by a fixed amount (orthographic).
-  const along = (d: readonly [number, number, number], sign: number) =>
-    [0, 1].map((i) => (sign * ((d[i] ?? 0) - ((t[i] ?? 0) * d[2]) / t[2])) / p.scale) as [
-      number,
-      number,
-    ]
+  const along = (d: readonly [number, number, number], sign: number): [number, number] => {
+    const step = (i: 0 | 1) => (sign * (d[i] - (t[i] * d[2]) / t[2])) / p.scale
+    return [step(0), step(1)]
+  }
   const [dxX, dxY] = along(r, 1)
   const [dyX, dyY] = along(u, -1)
   const fwX = Math.abs(dxX) + Math.abs(dyX)

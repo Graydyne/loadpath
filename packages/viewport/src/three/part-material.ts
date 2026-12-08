@@ -205,35 +205,37 @@ export function createPartMaterial(
   palette: PartPalette,
   colormap: ColormapName = "rainbow",
 ): PartMaterial {
+  const uniforms = {
+    uBase: { value: new Color(palette.base) },
+    uHover: { value: new Color(palette.hover) },
+    uSelected: { value: new Color(palette.selected) },
+    uAgent: { value: new Color(palette.agent) },
+    uPreview: { value: new Color(palette.preview) },
+    uMeshLine: { value: new Color(palette.meshLine) },
+    uAbove: { value: new Color(palette.above) },
+    uColormap: { value: createColormapTexture(colormap) },
+    uContour: { value: 0 },
+    uBands: { value: 0 },
+    uMesh: { value: 0 },
+    uTime: { value: 0 },
+    uDeform: { value: 0 },
+    uOrtho: { value: 1 },
+    uPixelRatio: { value: 1 },
+    uStale: { value: 0 },
+    uIsolate: { value: 0 },
+    uClip: { value: new Vector4(0, 0, 1, 0) },
+    uClipOn: { value: 0 },
+  }
   const m = new ShaderMaterial({
     vertexShader,
     fragmentShader,
-    uniforms: {
-      uBase: { value: new Color(palette.base) },
-      uHover: { value: new Color(palette.hover) },
-      uSelected: { value: new Color(palette.selected) },
-      uAgent: { value: new Color(palette.agent) },
-      uPreview: { value: new Color(palette.preview) },
-      uMeshLine: { value: new Color(palette.meshLine) },
-      uAbove: { value: new Color(palette.above) },
-      uColormap: { value: createColormapTexture(colormap) },
-      uContour: { value: 0 },
-      uBands: { value: 0 },
-      uMesh: { value: 0 },
-      uTime: { value: 0 },
-      uDeform: { value: 0 },
-      uOrtho: { value: 1 },
-      uPixelRatio: { value: 1 },
-      uStale: { value: 0 },
-      uIsolate: { value: 0 },
-      uClip: { value: new Vector4(0, 0, 1, 0) },
-      uClipOn: { value: 0 },
-    },
+    uniforms,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   })
-  return m as PartMaterial
+  // The material holds these same uniforms; this says their shape.
+  return Object.assign(m, { uniforms })
 }
 
 export function setPartPalette(m: PartMaterial, p: PartPalette) {

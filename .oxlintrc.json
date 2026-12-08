@@ -108,7 +108,7 @@
   "overrides": [
     {
       // An `as` that narrows is a cast the compiler can't check. Adopted package by package; the
-      // rest still have hundreds (apps/web 220, apps/server 174, packages/viewport 30).
+      // rest still have hundreds (apps/web 220, apps/server 174).
       "files": [
         "apps/cli/**",
         "apps/desktop/**",
@@ -124,6 +124,7 @@
         "packages/temp/**",
         "packages/text/**",
         "packages/tools/**",
+        "packages/viewport/**",
         "scripts/**",
         "test/**"
       ],

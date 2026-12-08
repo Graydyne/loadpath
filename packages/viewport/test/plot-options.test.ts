@@ -16,23 +16,25 @@ const decode = (png: Uint8Array) => decodePng(png, (b) => new Uint8Array(inflate
 /** Five vertices along x: a smooth 10–100 MPa field and one singular corner at 400 MPa. */
 const positions = Float32Array.from({ length: 15 }, (_, i) => (i % 3 === 0 ? i : 0))
 const trusted = Uint8Array.of(1, 1, 1, 1, 0)
-const stressInput = (over: Partial<PlotInput> = {}): PlotInput =>
-  ({
-    field: "vonMises",
-    values: Float32Array.of(10, 40, 70, 100, 400),
-    positions,
-    trusted,
-    singularities: [{ at: [12, 0, 0], stress: { first: 118, refined: 152 } }],
-    yieldStrength: 276,
-    targetSafetyFactor: 2,
-    extremes: [],
-    deformation: null,
-    ...over,
-  }) as PlotInput
+/** A plot of a field with singular regions: it says which vertices are trusted. */
+type StressPlot = Extract<PlotInput, { readonly trusted: Uint8Array }>
+
+const stressInput = (over: Partial<StressPlot> = {}): StressPlot => ({
+  field: "vonMises",
+  values: Float32Array.of(10, 40, 70, 100, 400),
+  positions,
+  trusted,
+  singularities: [{ at: [12, 0, 0], stress: { first: 118, refined: 152 } }],
+  yieldStrength: 276,
+  targetSafetyFactor: 2,
+  extremes: [],
+  deformation: null,
+  ...over,
+})
 
 const sf = Float32Array.of(27.6, 6.9, 3.94, 1.5, 0.69)
-const safetyInput = (field: "safetyFactor" | "belowTarget", over: Partial<PlotInput> = {}) =>
-  stressInput({ field, values: sf, ...over } as Partial<PlotInput>)
+const safetyInput = (field: "safetyFactor" | "belowTarget", over: Partial<StressPlot> = {}) =>
+  stressInput({ field, values: sf, ...over })
 
 const note = (d: PlotInput["deformation"]) =>
   plotModel(stressInput({ deformation: d })).notes.map((n) => n.text)
@@ -99,7 +101,11 @@ describe("legend range", () => {
   })
 
   it("falls back to automatic, and says nothing, where the field has no limit", () => {
-    const m = plotModel(stressInput({ field: "displacement", trusted: null, range: "limit" }))
+    const m = plotModel({
+      ...stressInput({ range: "limit" }),
+      field: "displacement",
+      trusted: null,
+    })
     expect(m.rangeSource).toBe("auto")
   })
 })
@@ -164,7 +170,7 @@ describe("the PNG renderer", () => {
     const p = part.surface.positions
     return Math.hypot((p[i * 3] ?? 0) - 8, (p[i * 3 + 2] ?? 0) - 8) < 6 ? 0 : 1
   })
-  const plot = (over: Partial<PlotInput>) =>
+  const plot = (over: Partial<StressPlot>) =>
     plotModel({
       field: "vonMises",
       values: part.vonMises,
@@ -176,8 +182,8 @@ describe("the PNG renderer", () => {
       extremes: [],
       deformation: null,
       ...over,
-    } as PlotInput)
-  const render = (over: Partial<PlotInput>, displacement?: Float32Array) =>
+    })
+  const render = (over: Partial<StressPlot>, displacement?: Float32Array) =>
     renderImage({
       surface: part.surface,
       plot: plot(over),
