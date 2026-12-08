@@ -1,3 +1,4 @@
+import type { CustomMaterialJson } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { example, newSession, ok, solve } from "./helpers.ts"
 
@@ -6,7 +7,9 @@ import { example, newSession, ok, solve } from "./helpers.ts"
  * analysis can follow, says so in its verdict notes, with the fix on its largest load.
  */
 
-const bracket = async (material: object, load: string) => {
+type Assigned = { readonly material: "al-6061-t6" } | { readonly custom: CustomMaterialJson }
+
+const bracket = async (material: Assigned, load: string) => {
   const session = newSession()
   await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
   await ok(session, { cmd: "material.assign", ...material })

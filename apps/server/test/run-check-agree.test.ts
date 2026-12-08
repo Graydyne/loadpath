@@ -3,7 +3,7 @@ import { join } from "node:path"
 import type { Problem } from "@loadpath/contracts"
 import type { ShapeError } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
-import { answer, example, fail, newSession, ok, tempDir, problemsIn, valueOf } from "./helpers.ts"
+import { answer, example, fail, newSession, ok, tempDir, problemsIn } from "./helpers.ts"
 import { Predicate } from "effect"
 
 /*
@@ -315,14 +315,15 @@ describe("session: material sanity agrees between check and run", () => {
     const session = await build([])
     const file = join(tempDir(), "old.loadpath.json")
     await ok(session, { cmd: "study.save", path: file })
-    const saved: unknown = JSON.parse(await readFile(file, "utf8"))
-    if (!Predicate.isObject(saved)) throw new Error("the saved study is not an object")
-    const material = { cmd: "material.assign", custom: impossible }
-    await writeFile(file, JSON.stringify({ ...saved, material }))
+    const saved = objectAt(JSON.parse(await readFile(file, "utf8")), "the saved study")
+    await writeFile(
+      file,
+      JSON.stringify({ ...saved, material: { cmd: "material.assign", custom: impossible } }),
+    )
     const reopened = newSession()
     await ok(reopened, { cmd: "study.open", path: file })
 
-    const checked = valueOf("study.check", await ok(reopened, { cmd: "study.check" }))
+    const checked = await answer(reopened, { cmd: "study.check" })
     const problem = checked.problems.find((p) => p.code === "SuspiciousMaterial")
     expect(problem).toMatchObject({ severity: "error" })
     expect(problem?.message).toContain("7.85 g/cm³")
@@ -346,7 +347,7 @@ describe("session: material sanity agrees between check and run", () => {
       },
       { cmd: "mesh.set", size: "4 mm" },
     ])
-    const checked = valueOf("study.check", await ok(session, { cmd: "study.check" }))
+    const checked = await answer(session, { cmd: "study.check" })
     const warnings = checked.problems.filter((p) => p.code === "SuspiciousMaterial")
     expect(warnings.map((p) => p.severity)).toEqual(["warning"])
     await ok(session, { cmd: "study.run" })
