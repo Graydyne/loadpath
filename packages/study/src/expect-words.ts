@@ -1,10 +1,8 @@
 import {
-  type ExpectedLoad,
   type FaceId,
   type Problem,
   type ProblemCode,
   type Selector,
-  type SuggestedFix,
   FixedDirectionSchema,
   SelectorSchema,
   formatNumber,
@@ -12,7 +10,6 @@ import {
 import { Schema } from "effect"
 import { selectorWords } from "./describe"
 import type { LoadedGeometry } from "./features"
-import { directionWords, forceWords, quantityWords } from "./intent"
 import { facesPlace } from "./places"
 
 /*
@@ -48,20 +45,6 @@ export const mismatch = (
   severity: Problem["severity"] = "error",
 ): Problem => ({ code, severity, message, fix, ...extra })
 
-/** "a 1 kN force along +Y", "a 2 MPa pressure", "gravity of 9.81 m/s^2 along −Z (down)". */
-export const expectedLoadWords = (e: ExpectedLoad): string => {
-  const along = "direction" in e && e.direction !== undefined
-  const dir = along ? ` along ${directionWords(e.direction.vector)}` : ""
-  switch (e.kind) {
-    case "force":
-      return `a ${forceWords(e.value)} force${dir}`
-    case "pressure":
-      return `a ${quantityWords(e.value)} pressure`
-    case "gravity":
-      return `gravity of ${quantityWords(e.value)}${dir}`
-  }
-}
-
 /** A factor between two magnitudes, as a person says it: "1,000× too small". */
 export const factorWords = (actual: number, expected: number): string => {
   if (actual === 0) return "zero"
@@ -69,33 +52,4 @@ export const factorWords = (actual: number, expected: number): string => {
   const factor = ratio >= 1 ? ratio : 1 / ratio
   const slip = [1e3, 1e6].some((k) => Math.abs(factor / k - 1) < 0.02)
   return `${formatNumber(factor)}× too ${ratio >= 1 ? "large" : "small"}${slip ? `. A factor of ${formatNumber(Math.round(factor))} is usually a unit slip` : ""}`
-}
-
-/** The load.add that would add the request's load, when the request says enough to build one. */
-export const addLoadCommand = (e: ExpectedLoad): SuggestedFix | null => {
-  switch (e.kind) {
-    case "force":
-      return e.on === undefined || e.direction === undefined
-        ? null
-        : {
-            cmd: "load.add",
-            kind: "force",
-            target: selectorJson(e.on),
-            value: e.value.text,
-            direction: directionJson(e.direction),
-          }
-    case "pressure":
-      return e.on === undefined
-        ? null
-        : { cmd: "load.add", kind: "pressure", target: selectorJson(e.on), value: e.value.text }
-    case "gravity":
-      return e.direction === undefined
-        ? null
-        : {
-            cmd: "load.add",
-            kind: "gravity",
-            value: e.value.text,
-            direction: directionJson(e.direction),
-          }
-  }
 }

@@ -16,11 +16,10 @@ import { magnitude } from "@loadpath/text"
 import { Result } from "effect"
 import { loadDirection } from "./direction"
 import { itemLabel } from "./describe"
+import { expectedEntry } from "./kinds/expected"
 import {
   type Region,
-  addLoadCommand,
   directionJson,
-  expectedLoadWords,
   factorWords,
   mismatch,
   placeWords,
@@ -107,7 +106,7 @@ const compare = (e: ExpectedLoad, group: readonly Actual[], words: string): read
   const [only] = group.length === 1 ? group : []
   const labels = group.map((a) => itemLabel(a.item)).join(" and ")
   const items = group.map((a) => a.item.id)
-  if (e.kind === "pressure") {
+  if (expectedEntry(e).compared === "signed") {
     return group.flatMap((a): Problem[] => {
       const actual = valueOf(a)
       if (Math.sign(actual) !== Math.sign(e.value.value)) {
@@ -152,10 +151,11 @@ const compare = (e: ExpectedLoad, group: readonly Actual[], words: string): read
       ),
     )
   }
-  if (e.direction !== undefined && size > 0) {
-    const cos = dot(scale(total, 1 / size), e.direction.vector)
+  const way = expectedEntry(e).direction(e)
+  if (way !== undefined && size > 0) {
+    const cos = dot(scale(total, 1 / size), way.vector)
     if (cos < SAME_WAY) {
-      const direction = directionJson(e.direction)
+      const direction = directionJson(way)
       const command = only === undefined ? undefined : update(only, { direction })
       const opposite = cos < -SAME_WAY
       problems.push(
@@ -163,7 +163,7 @@ const compare = (e: ExpectedLoad, group: readonly Actual[], words: string): read
           "LoadDirectionMismatch",
           `The request puts ${words}, but ${labels} ${group.length === 1 ? "points" : "point"} along ${directionWords(scale(total, 1 / size))}${opposite ? ", the opposite way: the sign is flipped" : ""}.`,
           command === undefined
-            ? `Change their directions with item.update to ${directionWords(e.direction.vector)}.`
+            ? `Change their directions with item.update to ${directionWords(way.vector)}.`
             : `Set its direction to the request's: ${commandText(command)}.`,
           { items, ...(command === undefined ? {} : { command }) },
         ),
@@ -174,13 +174,15 @@ const compare = (e: ExpectedLoad, group: readonly Actual[], words: string): read
 }
 
 /** How well a candidate matches on value and direction: 0 is both. */
-const misfit = (e: ExpectedLoad, a: Actual): number =>
-  (within(Math.abs(valueOf(a)), Math.abs(e.value.value)) ? 0 : 1) +
-  ("direction" in e && e.direction !== undefined && a.direction !== null
-    ? dot(a.direction, e.direction.vector) >= SAME_WAY
-      ? 0
-      : 1
-    : 0)
+const misfit = (e: ExpectedLoad, a: Actual): number => {
+  const way = expectedEntry(e).direction(e)
+  return (
+    (within(Math.abs(valueOf(a)), Math.abs(e.value.value)) ? 0 : 1) +
+    (way !== undefined && a.direction !== null && !(dot(a.direction, way.vector) >= SAME_WAY)
+      ? 1
+      : 0)
+  )
+}
 
 const best = (e: ExpectedLoad, candidates: readonly Actual[]): Actual | undefined =>
   candidates.toSorted((a, b) => misfit(e, a) - misfit(e, b))[0]
@@ -207,7 +209,7 @@ export const loadProblems = (study: Study, expected: readonly ExpectedAt[]): rea
   const claimed = new Set<Actual>()
   const free = () => actual.filter((a) => !claimed.has(a))
   const words = ({ load, region }: ExpectedAt) =>
-    `${expectedLoadWords(load)}${region === null || geometry === null ? "" : ` on ${regionWords(geometry, region)}`}`
+    `${expectedEntry(load).words(load)}${region === null || geometry === null ? "" : ` on ${regionWords(geometry, region)}`}`
   const out = new Map<ExpectedAt, readonly Problem[]>()
 
   // Its own kind on its own faces (or anywhere, when the request names no place).
@@ -226,17 +228,15 @@ export const loadProblems = (study: Study, expected: readonly ExpectedAt[]): rea
   for (const e of expected) {
     if (out.has(e)) continue
     const said = words(e)
-    const requested = addLoadCommand(e.load)
+    const requested = expectedEntry(e.load).add(e.load)
     const moved = best(
       e.load,
       free().filter((a) => a.family === e.load.kind),
     )
     if (moved !== undefined && e.region !== null && geometry !== null) {
       claimed.add(moved)
-      const command =
-        e.load.kind === "gravity" || e.load.on === undefined
-          ? undefined
-          : update(moved, { target: selectorJson(e.load.on) })
+      const on = expectedEntry(e.load).on(e.load)
+      const command = on === undefined ? undefined : update(moved, { target: selectorJson(on) })
       out.set(e, [
         mismatch(
           "LoadPlaceMismatch",

@@ -42,8 +42,6 @@ const LEGACY = new Set([
   "apps/web/src/lib/commands.tsx",
   "apps/web/src/lib/load-command.ts",
   "apps/web/src/client/mock/solve.ts",
-  "packages/study/src/expect-loads.ts",
-  "packages/study/src/expect-words.ts",
   "benchmarks/src/cases.ts",
   "evals/src/check.ts",
 ])
