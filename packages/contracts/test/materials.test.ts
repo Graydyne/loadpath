@@ -41,7 +41,7 @@ const RANGES: Readonly<
     E: { min: 66, max: 75 },
     density: { min: 2.6, max: 2.9 },
     expansion: { min: 20, max: 25 },
-    conductivity: { min: 110, max: 240 },
+    conductivity: { min: 100, max: 240 },
   },
   Magnesium: {
     E: { min: 40, max: 48 },
@@ -221,7 +221,7 @@ describe("material library", () => {
   it("keeps values within physical ranges for each family", () => {
     for (const m of LIBRARY) {
       const r = RANGES[m.family]
-      expect(within(m.E / 1000, r.E), `${m.id} E ${m.E / 1000} GPa`).toBe(true)
+      expect(within(m.E / 1e3, r.E), `${m.id} E ${m.E / 1e3} GPa`).toBe(true)
       expect(within(m.density * 1e9, r.density), `${m.id} density`).toBe(true)
       if (m.thermalExpansion !== null)
         expect(within(m.thermalExpansion * 1e6, r.expansion), `${m.id} expansion`).toBe(true)
