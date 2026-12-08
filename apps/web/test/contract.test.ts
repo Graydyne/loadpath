@@ -1,6 +1,6 @@
-import { copyFileSync, mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { copyFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import {
@@ -264,9 +264,9 @@ describe("the demo and the server say the same things", () => {
     const demo = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
     const fromDemo = await transcript((c, a) => demo.execute(c, a))
 
-    const workDir = mkdtempSync(join(tmpdir(), "loadpath-contract-"))
+    const workDir = tempDir("loadpath-contract-")
     copyFileSync(STEP, join(workDir, "l-bracket.step"))
-    const session = createSession({ workDir })
+    const session = createSession({ workDir, scratchDir: join(workDir, ".scratch") })
     const fromServer = await transcript(async (c, a) => overTheWire(await session.execute(c, a)))
 
     expect(fromDemo).toEqual(fromServer)

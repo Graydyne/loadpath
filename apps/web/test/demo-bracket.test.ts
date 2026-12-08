@@ -1,6 +1,6 @@
-import { copyFileSync, mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { copyFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { Schema } from "effect"
 import {
@@ -23,9 +23,9 @@ const FIXTURE = "../src/client/mock/l-bracket.index.json"
 
 /** The real import of examples/l-bracket.step, as the server's mesher indexes it. */
 async function importStep(): Promise<GeometryIndex> {
-  const workDir = mkdtempSync(join(tmpdir(), "loadpath-bracket-"))
+  const workDir = tempDir("loadpath-bracket-")
   copyFileSync(STEP, join(workDir, "l-bracket.step"))
-  const session = createSession({ workDir })
+  const session = createSession({ workDir, scratchDir: join(workDir, ".scratch") })
   const r = await session.execute(
     { cmd: "geometry.import", path: "l-bracket.step" },
     { kind: "human", name: "fixture" },

@@ -8,20 +8,22 @@ import {
   type MaterialProperties,
   type MeshSize,
   AuthorSchema,
-  BearingLoadSchema,
+  BeamSetSchema,
+  BodyLoadSchema,
+  ConnectorAddSchema,
+  ContactSetSchema,
   FACE_KINDS,
   FaceIdSchema,
-  ForceLoadSchema,
-  GravityLoadSchema,
   HistoryEntrySchema,
   ITEM_KINDS,
   ItemIdSchema,
   MeshRefineBallSchema,
   MeshRefineFacesSchema,
-  PressureLoadSchema,
-  RemoteLoadSchema,
+  ShellSetSchema,
   TargetSelectorSchema,
+  TargetedLoadSchema,
   SupportAddSchema,
+  ThermalAddSchema,
   TARGET_STATUSES,
   Vec3Schema,
   type FaceId,
@@ -171,11 +173,7 @@ const itemSchema = <K extends ItemKind, C extends Schema.Top, T extends Schema.T
 
 const SupportItemSchema = itemSchema("support", SupportAddSchema, TargetSchema)
 const TargetedLoadItemSchema = Schema.Struct({
-  ...itemSchema(
-    "load",
-    Schema.Union([ForceLoadSchema, PressureLoadSchema, BearingLoadSchema, RemoteLoadSchema]),
-    TargetSchema,
-  ).fields,
+  ...itemSchema("load", TargetedLoadSchema, TargetSchema).fields,
   /**
    * The faces a direction taken from the part ({"normal": …}, {"along": …}) is on, re-matched
    * like `target`. Present exactly when the command's direction is such a reference
@@ -183,18 +181,41 @@ const TargetedLoadItemSchema = Schema.Struct({
    */
   reference: Schema.optionalKey(TargetSchema),
 })
-/** Gravity has no target; nor has refinement inside a ball. */
-const GravityItemSchema = itemSchema("load", GravityLoadSchema, Schema.Null)
+/** A load on the whole part (gravity, spin, a temperature) has no target; nor has refinement inside a ball. */
+const BodyLoadItemSchema = itemSchema("load", BodyLoadSchema, Schema.Null)
 const FacesRefineItemSchema = itemSchema("refine", MeshRefineFacesSchema, TargetSchema)
 const BallRefineItemSchema = itemSchema("refine", MeshRefineBallSchema, Schema.Null)
 
-/** A support, load or mesh control: the command that made it plus the faces it resolved to. */
+/*
+ * Items of the kinds declared ahead of their builds (each spec folder's 00): the tree, history, undo,
+ * item.update, item.remove and item.suppress handle them already, and every command that would
+ * make one is refused with KindNotAvailable until its spec lands. A connection or connector joins
+ * two or more targets, each re-matched like any other; its `target` is null.
+ */
+const ThermalItemSchema = itemSchema("thermal", ThermalAddSchema, Schema.NullOr(TargetSchema))
+const ContactItemSchema = Schema.Struct({
+  ...itemSchema("contact", ContactSetSchema, Schema.Null).fields,
+  targets: Schema.Array(TargetSchema),
+})
+const ConnectorItemSchema = Schema.Struct({
+  ...itemSchema("connector", ConnectorAddSchema, Schema.Null).fields,
+  targets: Schema.Array(TargetSchema),
+})
+const ShellItemSchema = itemSchema("shell", ShellSetSchema, Schema.NullOr(TargetSchema))
+const BeamItemSchema = itemSchema("beam", BeamSetSchema, Schema.NullOr(TargetSchema))
+
+/** A study item: the command that made it plus the faces it resolved to. */
 export const ItemSchema = Schema.Union([
   SupportItemSchema,
   TargetedLoadItemSchema,
-  GravityItemSchema,
+  BodyLoadItemSchema,
+  ThermalItemSchema,
+  ContactItemSchema,
+  ConnectorItemSchema,
   FacesRefineItemSchema,
   BallRefineItemSchema,
+  ShellItemSchema,
+  BeamItemSchema,
 ])
 export type Item = typeof ItemSchema.Type
 export type ItemOf<K extends ItemKind> = Extract<Item, { readonly kind: K }>
@@ -248,8 +269,53 @@ export type StaticCriteria = CriteriaOf<"static">
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 /** Last number used per item kind, so ids are never reused within a study. */
-export const CountersSchema = Schema.Struct({ support: Count, load: Count, refine: Count })
-export type Counters = typeof CountersSchema.Type
+export type Counters = { readonly [K in ItemKind]: number }
+
+const LATER = Schema.optionalKey(Count)
+/**
+ * The counters as a study file stores them: the first three always, a later kind's only once it
+ * is used, so a study without such items writes the bytes it always wrote (format v3).
+ */
+export const CountersSchema = Schema.Struct({
+  support: Count,
+  load: Count,
+  refine: Count,
+  thermal: LATER,
+  contact: LATER,
+  connector: LATER,
+  shell: LATER,
+  beam: LATER,
+})
+export type StoredCounters = typeof CountersSchema.Type
+
+const NO_COUNTERS: Counters = {
+  support: 0,
+  load: 0,
+  thermal: 0,
+  contact: 0,
+  connector: 0,
+  refine: 0,
+  shell: 0,
+  beam: 0,
+}
+
+/** Counters as a file stored them, with a kind it does not mention at 0. */
+export const countersOfStored = (stored: StoredCounters): Counters => ({
+  ...NO_COUNTERS,
+  ...stored,
+})
+
+/** Counters as a file stores them: a later kind left out while it is 0. */
+export const storedCounters = (c: Counters): StoredCounters => ({
+  support: c.support,
+  load: c.load,
+  refine: c.refine,
+  ...(c.thermal === 0 ? {} : { thermal: c.thermal }),
+  ...(c.contact === 0 ? {} : { contact: c.contact }),
+  ...(c.connector === 0 ? {} : { connector: c.connector }),
+  ...(c.shell === 0 ? {} : { shell: c.shell }),
+  ...(c.beam === 0 ? {} : { beam: c.beam }),
+})
 
 /** The whole study. Immutable: every change returns a new value. */
 export interface Study {
@@ -276,7 +342,7 @@ export const emptyStudy: Study = {
   items: [],
   mesh: { size: { preset: "auto" } },
   analysis: ANALYSIS_KIND.static.defaults,
-  counters: { support: 0, load: 0, refine: 0 },
+  counters: NO_COUNTERS,
   history: [],
 }
 

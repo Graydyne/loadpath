@@ -1,0 +1,89 @@
+{
+  "question": "Does *PRE-TENSION SECTION, ELEMENT= on a short beam between two real beam halves take a preload (*CLOAD, step 1), hold it with *BOUNDARY, FIXED (step 2), and still pass shear through the cut?",
+  "verdict": {
+    "question": "fail",
+    "standIn": "pass"
+  },
+  "checks": [
+    {
+      "id": "specPreload",
+      "role": "question",
+      "label": "step 1: joint compression under a 10 kN preload, N",
+      "expected": 10000.0,
+      "relTol": 0.001,
+      "source": "equilibrium: bolt tension = joint compression"
+    },
+    {
+      "id": "specBoltAfterLoad",
+      "role": "question",
+      "label": "step 2: bolt force after a 5 kN separating load, N",
+      "expected": 11373.883232064802,
+      "relTol": 0.01,
+      "source": "joint diagram: F0 + Phi P, Phi = kb/(kb+kj) = 0.2748; kb = E A / 19.9 mm (bolt d = 8, steel), kj = E A / H (block 20 x 20 x 20, E = 70 GPa, nu = 0)"
+    },
+    {
+      "id": "specShearThroughCut",
+      "role": "question",
+      "label": "shank with a pretension cut: tip displacement under a side load, mm",
+      "expected": 0.08486684713481522,
+      "relTol": 0.03,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; F L3/3EI + F e L2/2EI"
+    },
+    {
+      "id": "knotsPreload",
+      "role": "stand-in",
+      "label": "knots at both cut nodes and the head: step 1 joint compression, N",
+      "expected": 10000.0,
+      "relTol": 0.001,
+      "source": "equilibrium"
+    },
+    {
+      "id": "knotsBoltAfterLoad",
+      "role": "stand-in",
+      "label": "knots: step 2 bolt force, N",
+      "expected": 11373.883232064802,
+      "relTol": 0.01,
+      "source": "joint diagram, as above"
+    },
+    {
+      "id": "knotsJointAfterLoad",
+      "role": "stand-in",
+      "label": "knots: step 2 joint compression, N",
+      "expected": 6373.883232064802,
+      "relTol": 0.01,
+      "source": "joint diagram: F0 - (1 - Phi) P"
+    },
+    {
+      "id": "knotsOnlyShearThroughCut",
+      "role": "finding",
+      "label": "knots but no equations across the cut: tip displacement, mm",
+      "expected": 0.08486684713481522,
+      "relTol": 0.03,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm"
+    },
+    {
+      "id": "equationsShearThroughCut",
+      "role": "stand-in",
+      "label": "knots plus Loadpath's equations across the cut (dofs 1, 2, 4, 5, 6): tip displacement, mm",
+      "expected": 0.08486684713481522,
+      "relTol": 0.03,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; F L3/3EI + F e L2/2EI"
+    },
+    {
+      "id": "equationsRotationThroughCut",
+      "role": "stand-in",
+      "label": "the same: tip rotation about y, rad",
+      "expected": 0.0013026074211390242,
+      "relTol": 0.03,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; F L2/2EI + F e L/EI"
+    },
+    {
+      "id": "equationsTwistThroughCut",
+      "role": "stand-in",
+      "label": "the same: twist, rad",
+      "expected": 0.003078890268146785,
+      "relTol": 0.03,
+      "source": "Euler-Bernoulli cantilever, L = 100, d = 8 (I = pi r^4/4, J = pi r^4/2), E = 210 GPa, nu = 0.3; tip force F = 10 N at e = 5 mm above the tip, torque T = 1000 N mm; T L / (G J)"
+    }
+  ]
+}

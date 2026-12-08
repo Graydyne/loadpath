@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs"
-import { copyFile, mkdtemp, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { copyFile, writeFile } from "node:fs/promises"
 import { basename, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { tabsInOrder } from "@loadpath/contracts"
 import { afterEach, describe, expect, it } from "vitest"
 import { type Core, startCore } from "../src/server.ts"
@@ -41,9 +41,9 @@ const files = (core: Core) =>
   tabsInOrder(core.workspace.tabs()).map((t) => (t.file === null ? null : basename(t.file)))
 
 const scratch = async () => {
-  const workDir = await mkdtemp(join(tmpdir(), "loadpath-restart-"))
+  const workDir = tempDir("loadpath-restart-")
   // Short: the agent socket lives under it, and a socket path must fit in 103 bytes on macOS.
-  const userData = await mkdtemp(join(tmpdir(), "lp-ud-"))
+  const userData = tempDir("loadpath-ud-")
   return { workDir, userData, file: join(userData, "restart-tabs.json") }
 }
 

@@ -1,0 +1,30 @@
+{
+  "question": "Does PRESSURE-OVERCLOSURE=HARD print the warning that it becomes LINEAR?",
+  "verdict": {
+    "question": "pass",
+    "standIn": null
+  },
+  "checks": [
+    {
+      "id": "finished",
+      "role": "question",
+      "label": "the deck runs",
+      "expected": true,
+      "source": "ccx exit 0"
+    },
+    {
+      "id": "hardWarning",
+      "role": "question",
+      "label": "'*WARNING reading *SURFACE BEHAVIOR: hard' in the log",
+      "expected": true,
+      "source": "surfacebehaviors.f line 78"
+    },
+    {
+      "id": "slopeWarning",
+      "role": "finding",
+      "label": "a second warning that K must be strictly positive",
+      "expected": true,
+      "source": "HARD carries no slope; ccx falls back to its default"
+    }
+  ]
+}

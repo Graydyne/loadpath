@@ -19,6 +19,7 @@ import {
   formatSelector,
   isDirectionRef,
   isMaterialId,
+  isPlacedPoint,
   materialLibrary,
   plural,
   formatVector,
@@ -26,6 +27,11 @@ import {
 } from "@loadpath/contracts"
 import { type CriterionEdit, type FieldEdit, type ItemWords, changeText } from "@loadpath/text"
 import { criterionChanges } from "./analysis-kinds"
+import { kindEntryOf } from "./kinds/available"
+import { ITEM_STUDY } from "./kinds/items"
+import { LOAD_STUDY, loadEntry } from "./kinds/loads"
+import { SUPPORT_STUDY } from "./kinds/supports"
+import type { LoadWords } from "./kinds/types"
 import type { LoadedGeometry } from "./features"
 import {
   type Item,
@@ -56,43 +62,39 @@ export const studyTitle = (study: Study): string =>
 
 const capitalise = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
 
-const SUPPORT_LABEL = { fixed: "Fixed", sliding: "Roller/Slider", pinned: "Fixed" } as const
-const LOAD_LABEL = {
-  force: "Force",
-  pressure: "Pressure",
-  gravity: "Gravity",
-  bearing: "Bearing",
-  remote: "Remote",
-} as const
-
 /** An item's kind and sub-kind, as labels distinguish them. */
 export type LabelKind =
   | { readonly kind: "support"; readonly type: SupportKind }
   | { readonly kind: "load"; readonly type: LoadKind }
-  | { readonly kind: "refine" }
+  | { readonly kind: Exclude<Item["kind"], "support" | "load"> }
 
-/** SolidWorks style "Fixed-1", "Force-2", "Mesh Control-3" for item number `n`. */
+/** "Fixed-1", "Force-2", "Mesh Control-3" for item number `n`. */
 const defaultLabel = (k: LabelKind, n: number | string): string => {
   switch (k.kind) {
     case "support":
-      return `${SUPPORT_LABEL[k.type]}-${n}`
+      return `${SUPPORT_STUDY[k.type].label}-${n}`
     case "load":
-      return `${LOAD_LABEL[k.type]}-${n}`
-    case "refine":
-      return `Mesh Control-${n}`
+      return `${LOAD_STUDY[k.type].label}-${n}`
+    default:
+      return `${ITEM_STUDY[k.kind].label}-${n}`
   }
 }
 
-/** What the tree and history call an item: its name, else SolidWorks style "Fixed-1", "Force-2". */
+const labelKindOf = (item: Item): LabelKind => {
+  switch (item.kind) {
+    case "support":
+      return { kind: "support", type: item.command.kind }
+    case "load":
+      return { kind: "load", type: item.command.kind }
+    default:
+      return { kind: item.kind }
+  }
+}
+
+/** What the tree and history call an item: its name, else "Fixed-1", "Force-2". */
 export const itemLabel = (item: Item): string => {
   if (item.command.name !== undefined) return item.command.name
-  const n = item.id.slice(item.id.indexOf("-") + 1)
-  return defaultLabel(
-    item.kind === "refine"
-      ? { kind: "refine" }
-      : ({ kind: item.kind, type: item.command.kind } as LabelKind),
-    n,
-  )
+  return defaultLabel(labelKindOf(item), item.id.slice(item.id.indexOf("-") + 1))
 }
 
 /**
@@ -251,33 +253,32 @@ export const directionText = (d: DirectionSpec, geometry: LoadedGeometry | null)
     : `along ${on}${reverse ? ", reversed" : ""}`
 }
 
+/** The words a load's short sentence is made of, with the part (or none) it reads against. */
+const shortWords = (at: string, geometry: LoadedGeometry | null): LoadWords => ({
+  at,
+  way: "",
+  direction: (d) => directionText(d, geometry),
+  vector: formatVector,
+  quantity: quantityWords,
+  force: forceText,
+})
+
 /** The item's sentence without its name or suppression: "Force 500 N on the top of the base, −Z". */
 const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
   const on = targetText(item, geometry)
   switch (item.kind) {
     case "support":
-      return `${capitalise(item.command.kind)} support on ${on}`
+      return SUPPORT_STUDY[item.command.kind].short(on)
     case "refine": {
       const c = item.command
       return c.by === "around"
         ? `Mesh refinement ${quantityWords(c.size)} within ${ballWords(c.around)}`
         : `Mesh refinement ${quantityWords(c.size)} on ${on}`
     }
-    case "load": {
-      const c = item.command
-      switch (c.kind) {
-        case "gravity":
-          return `Gravity ${quantityWords(c.value)}, ${formatDirection(c.direction)}`
-        case "pressure":
-          return `Pressure ${quantityWords(c.value)} on ${on}`
-        case "force":
-          return `Force ${forceText(c.value)} on ${on}, ${directionText(c.direction, geometry)}`
-        case "bearing":
-          return `Bearing load ${forceText(c.value)} on ${on}, ${directionText(c.direction, geometry)}`
-        case "remote":
-          return `Remote force ${forceText(c.value)} on ${on}, ${directionText(c.direction, geometry)}, at ${point(c.point)}`
-      }
-    }
+    case "load":
+      return loadEntry(item.command).short(item.command, shortWords(on, geometry))
+    default:
+      return `${capitalise(kindEntryOf(item.command).noun)}${on === "" ? "" : ` on ${on}`}`
   }
 }
 
@@ -309,8 +310,10 @@ const fieldText = (item: Item, field: string, geometry: LoadedGeometry | null): 
   if (raw === undefined) return "none"
   if (field === "direction" && item.kind === "load" && "direction" in item.command)
     return directionText(item.command.direction, geometry)
-  if (field === "point" && item.kind === "load" && item.command.kind === "remote")
-    return point(item.command.point)
+  if (field === "point" && item.kind === "load" && "point" in item.command) {
+    const at = item.command.point
+    return isPlacedPoint(at) ? selectorWords(at.at, geometry) : point(at)
+  }
   if (typeof raw === "object" && raw !== null && "text" in raw)
     return quantityWords({ text: String(raw.text) })
   return typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean"
@@ -416,9 +419,13 @@ export const describeCommand = (command: MutatingCommand): string => {
     case "support.add":
       return `Added ${command.kind} support on ${selectorWords(command.target, null)}`
     case "load.add":
-      return command.kind === "gravity"
-        ? `Added gravity ${quantityWords(command.value)}, ${formatDirection(command.direction)}`
-        : `Added ${command.kind} ${quantityWords(command.value)} on ${selectorWords(command.target, null)}`
+      return loadEntry(command).added(
+        command,
+        shortWords(
+          "target" in command ? selectorWords(command.target, null) : "the whole part",
+          null,
+        ),
+      )
     case "mesh.set":
       return changeText({ kind: "mesh-sized", from: null, to: meshSizeWords(command.size) })
     case "mesh.refine":
@@ -440,6 +447,13 @@ export const describeCommand = (command: MutatingCommand): string => {
       return `Removed ${command.id}`
     case "item.suppress":
       return `${command.suppressed ? "Suppressed" : "Restored"} ${command.id}`
+    case "contact.set":
+    case "connector.add":
+    case "thermal.add":
+    case "shell.set":
+    case "beam.set":
+    case "body.idealise":
+      return `Added ${kindEntryOf(command).noun}`
   }
 }
 

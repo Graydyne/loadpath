@@ -1,7 +1,6 @@
-import { mkdtempSync } from "node:fs"
 import { type Server, createServer } from "node:http"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { createSession, publishAgentToken, startServer } from "@loadpath/server"
 import { currentOs, osFor } from "@loadpath/tools"
 import { Result } from "effect"
@@ -18,7 +17,7 @@ const failure = (lookup: TokenLookup) => {
  * case against a real listener: the answer names what listens and the one step that fixes it.
  */
 
-const dir = () => mkdtempSync(join(tmpdir(), "lp-port-"))
+const dir = () => tempDir("loadpath-port-")
 const cleanups: (() => Promise<unknown>)[] = []
 afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((f) => f()))
@@ -45,6 +44,7 @@ const loadpathServer = async () => {
     paper: "A4",
   })
   const server = await startServer({ session, port: 0, token: "secret" })
+  cleanups.push(() => session.close())
   cleanups.push(() => server.close())
   return server.port
 }

@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { ToolMemory, type ToolServices, ToolsLive, resolveTools, toolsLayer } from "@loadpath/tools"
 import { Effect, Schema } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
@@ -17,7 +17,7 @@ import type { FaceId } from "../src/types.ts"
 
 const created: string[] = []
 const workDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-memory-guard-"))
+  const dir = tempDir("loadpath-memory-guard-")
   created.push(dir)
   return dir
 }

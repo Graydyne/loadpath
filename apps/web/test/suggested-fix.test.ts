@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest"
-import type { SuggestedFix } from "@loadpath/contracts"
+import {
+  BEAM_KIND,
+  CONNECTOR_KIND,
+  CONTACT_KIND,
+  IDEALISE_KIND,
+  SHELL_KIND,
+  THERMAL_KIND,
+  type SuggestedFix,
+} from "@loadpath/contracts"
 import { fixLabel } from "../src/lib/suggested-fix"
 
 // The server attaches a SuggestedFix (a setup command) to checks, singular spots and the verdict.
@@ -27,6 +35,12 @@ const ONE_OF_EACH = {
   "item.remove": { cmd: "item.remove", id: "load-1" },
   "selection.confirm": { cmd: "selection.confirm", target: { item: "load-1" }, faces: ["f12"] },
   "item.suppress": { cmd: "item.suppress", id: "load-1", suppressed: true },
+  "contact.set": CONTACT_KIND.bonded.examples[0],
+  "connector.add": CONNECTOR_KIND.bolt.examples[0],
+  "thermal.add": THERMAL_KIND.convection.examples[0],
+  "shell.set": SHELL_KIND.examples[0],
+  "beam.set": BEAM_KIND.examples[0],
+  "body.idealise": IDEALISE_KIND.examples[0],
 } as const satisfies { readonly [K in SuggestedFix["cmd"]]: SuggestedFix & { cmd: K } }
 
 describe("fixLabel", () => {

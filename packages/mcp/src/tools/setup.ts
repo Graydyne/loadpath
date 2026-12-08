@@ -263,10 +263,9 @@ const studyApply: ToolDef = {
   name: "study_apply",
   sends: ["study.apply", ...SETUP_COMMAND_NAMES],
   description: `Apply setup commands (material, named sets, supports, loads, mesh, criteria, edits) in one all-or-nothing step: if any command fails, the ones already applied are undone and the reply names the failing commands[i], its error and the fix. History records each as yours. The reply says what each command did (the faces a target resolved to, new item ids) and the study_check result; call study_check only to pass expect. Values need units ("500 N", "5 kg", "2 MPa", "0.5 mm").
-Supports: fixed (bolted, clamped or welded faces), pinned (a hole on a pin or bolt that lets it turn), sliding (a face resting on a flat surface). Loads: force (a total force spread over faces), pressure (normal to faces), bearing (a bolt or pin pulling or pushing on a hole: the side of the hole facing the load carries it), remote (a force applied at a point off the part), gravity (the part's own weight).
+Kinds of support.add and load.add, and when to use each: commands_describe {"name": "load.add"}.
 Examples:
-${setupExamples()}
-commands_describe gives any command's full fields and more examples.`,
+${setupExamples()}`,
   inputSchema: studyApplySchema(),
   annotations: annotations("Apply setup commands", MCP_CATEGORY.setup),
   run: async (args, ctx) => {

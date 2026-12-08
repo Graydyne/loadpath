@@ -1,9 +1,16 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { CommandResult, RunAnswered, StaticSummary } from "@loadpath/contracts"
 import type { RecoveryClock } from "@loadpath/session-core"
-import { type Session, createSession } from "../src/index.ts"
+import { type TempPrefix } from "@loadpath/temp"
+import { tempDir as testTempDir, whenDone } from "@loadpath/temp/testing"
+import {
+  type Closable,
+  type Session,
+  type SessionOptions,
+  type Workspace,
+  createSession,
+  createWorkspace,
+} from "../src/index.ts"
 
 export const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 export const example = (name: string) => join(EXAMPLES, `${name}.step`)
@@ -11,14 +18,29 @@ export const example = (name: string) => join(EXAMPLES, `${name}.step`)
 export const maya = { kind: "human", name: "Maya" } as const
 export const claude = { kind: "agent", name: "Claude" } as const
 
-export const tempDir = (prefix = "loadpath-server-test-") => mkdtempSync(join(tmpdir(), prefix))
+/** A temp folder removed when the test (or file) is done. */
+export const tempDir = (prefix: TempPrefix = "loadpath-server-test-") => testTempDir(prefix)
+
+/** A session closed (its scratch folder removed) when the test (or file) is done. */
+export const testSession = (options: SessionOptions): Closable<Session> => {
+  const session = createSession(options)
+  whenDone(session.close)
+  return session
+}
+
+/** Study tabs closed (their scratch folder removed) when the test (or file) is done. */
+export const testWorkspace = (options: SessionOptions): Closable<Workspace> => {
+  const workspace = createWorkspace(options)
+  whenDone(workspace.close)
+  return workspace
+}
 
 /**
  * A session whose study folder is a fresh temp dir. Examples are referenced by absolute path, so
  * their folder is allowed, as a host allows the user's folders.
  */
 export const newSession = (options: { sweepLimit?: number; workDir?: string } = {}): Session =>
-  createSession({ workDir: tempDir(), ...options })
+  testSession({ workDir: tempDir(), ...options })
 
 /** Execute and require success; the failure message is the test failure. */
 export const ok = async (session: Session, command: unknown, author: unknown = maya) => {

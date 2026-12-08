@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { type ToolServices, ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
@@ -24,7 +24,7 @@ import {
 const STEP = join(import.meta.dirname, "..", "..", "..", "examples", "plate-with-hole.step")
 const dirs: string[] = []
 const workDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-imprint-"))
+  const dir = tempDir("loadpath-imprint-")
   dirs.push(dir)
   return dir
 }

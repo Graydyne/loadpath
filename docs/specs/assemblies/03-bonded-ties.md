@@ -77,8 +77,14 @@ Rules, each from the CalculiX 2.24 manual §7.132 (*TIE) and `ties.f`:
   slave; when both sides carry one, the finer side is the slave and its constrained nodes are
   left out of the slave surface (they stay connected through the support). Otherwise the finer
   mesh is the slave.
-- Unconnected slave nodes are written by ccx to `<job>WarnNodeMissMasterIntersect.nam`; the
-  adapter reads that file into `SolveResult.tieMisses: { tie: string; nodes: number[] }[]`.
+- **Unconnected slave nodes** come from the log, not from the `.nam` file. ccx prints
+  "no tied MPC generated for node N" for each slave node with no master face within the
+  tolerance; the adapter reads those node numbers and groups them by the tie whose slave surface
+  holds them into `SolveResult.tieMisses: { tie: string; nodes: number[] }[]`. ccx also writes
+  `<job>_WarnNodeMissTiedContact.nam` (`gentiedmpc.f`; not `WarnNodeMissMasterIntersect.nam`), on
+  every run, and it lists both the missed nodes and slave nodes whose dof a support already holds
+  ("DOF 2 of node 10001 is not active; no tied constraint is generated"): reading the file would
+  report every support on a tied face as a miss (13 such nodes in the spike's fully tied deck).
 
 ```text
 *SURFACE, NAME=T1S, TYPE=ELEMENT
@@ -92,8 +98,12 @@ Rules, each from the CalculiX 2.24 manual §7.132 (*TIE) and `ties.f`:
 T1S, T1M
 ```
 
-Spike `tie-c3d10-gap` (spec 00) confirms C3D10 support, `ADJUST=NO` and the `.nam` file before
-this is built. Bonded coaxial pairs (a bonded press fit) use the same writer.
+Spike `tie-c3d10-gap` (spec 00) **passed** on both ccx builds
+(`benchmarks/spikes/assemblies/tie-c3d10-gap/`): two C3D10 bars with non-matching meshes 0.1 mm
+apart, tied with tolerance gap + 0.25 h and `ADJUST=NO`, stretch 1.9072e-3 mm against
+σL/E = 1.9048e-3 (0.13%); `ADJUST=NO` keeps the slave face at x = 20.1 while ccx's default moves
+it onto the master at x = 20.0; and the seven slave nodes beyond a narrower master are exactly
+the ones the log reports. Bonded coaxial pairs (a bonded press fit) use the same writer.
 
 ## 7. Results and verdict
 
@@ -135,7 +145,8 @@ The gap adds no compliance in the formula; a 0.05 mm gap on a 100 mm beam is ins
 ## 10. Tests and the guard
 
 - Solver (`packages/solver-calculix/test/ties.test.ts`): deck text for a tie; tolerance and
-  ADJUST rules; `.nam` parsing; slave side excludes SPC nodes.
+  ADJUST rules; misses read from the log's "no tied MPC" warnings, never from the `.nam` file
+  (a recorded log and `.nam` from the spike as the fixture); slave side excludes SPC nodes.
 - Server (`apps/server/test/ties.test.ts`): `bodyBalance` passes across a tie; an incomplete tie
   is refused with words; the singularity classifier treats a tie edge as a boundary.
 - **Guard (the bug class: a joint softer than it looks).** The adapter's `SolveResult` type makes
@@ -145,7 +156,7 @@ The gap adds no compliance in the formula; a 0.05 mm gap on a 100 mm beam is ins
 
 ## 11. Files touched and owned
 
-Owns: `packages/solver-calculix/src/ties.ts` (new), the tie lines of `deck.ts`, `.nam` reading
+Owns: `packages/solver-calculix/src/ties.ts` (new), the tie lines of `deck.ts`, tie-miss reading from the log
 in `readers.ts`, `types.ts` (`Tie`, `tieMisses`); `apps/server/src/pipeline/request.ts` (tie
 mapping; coordinate with spec 01 by landing after it), `summary.ts` (ties check),
 `singularity.ts` (tie edges); the gap description in the Contact panel; the three benchmark

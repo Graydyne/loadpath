@@ -1,0 +1,70 @@
+{
+  "question": "Does TYPE=MORTAR accept C3D10 on both sides in 2.24, converge and carry the load?",
+  "verdict": {
+    "question": "pass",
+    "standIn": null
+  },
+  "checks": [
+    {
+      "id": "finished",
+      "role": "question",
+      "label": "the mortar deck with C3D10 on both sides runs",
+      "expected": true,
+      "source": "ccx exit 0, no *ERROR"
+    },
+    {
+      "id": "baseReaction",
+      "role": "question",
+      "label": "reaction under the lower block, N",
+      "expected": 1000.0,
+      "relTol": 0.005,
+      "source": "equilibrium: p A"
+    },
+    {
+      "id": "meanPressure",
+      "role": "question",
+      "label": "mean nodal contact pressure (frd CPRESS) at the slave nodes off the face edges, MPa",
+      "expected": 10.0,
+      "relTol": 0.05,
+      "source": "applied pressure, uniform"
+    },
+    {
+      "id": "topDisplacement",
+      "role": "question",
+      "label": "top face displacement, mm",
+      "expected": -0.0009523809523809524,
+      "relTol": 0.03,
+      "source": "elastic part p H / E only (mortar's own penalty overlap is not predicted)"
+    },
+    {
+      "id": "edgeNodesWithoutPressure",
+      "role": "finding",
+      "label": "slave nodes on the face edges with no contact pressure",
+      "expected": 0,
+      "absTol": 0,
+      "source": "wanted: every slave node carries pressure; ccx 2.24 mortar leaves edge nodes without a multiplier"
+    },
+    {
+      "id": "lateralReaction",
+      "role": "finding",
+      "label": "sideways reaction of a frictionless press, N",
+      "expected": 0.0,
+      "absTol": 0.01,
+      "source": "symmetry: nothing pushes sideways"
+    },
+    {
+      "id": "cstrPrinted",
+      "role": "finding",
+      "label": "*CONTACT PRINT CSTR prints a block in the .dat",
+      "expected": true,
+      "source": "manual *CONTACT PRINT lists CSTR"
+    },
+    {
+      "id": "cfPrinted",
+      "role": "finding",
+      "label": "*CONTACT PRINT CF prints the pair's force",
+      "expected": true,
+      "source": "spec 05 reads each pair's force from CF; ccx warns 'contact forces (CF, CFN or CFS) can only be requested for contact of type SURFACE TO SURFACE'"
+    }
+  ]
+}

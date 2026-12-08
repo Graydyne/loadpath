@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { SUPPORT_KINDS } from "./commands/support"
+import type { SupportKind } from "./commands/support"
 import { FixedDirectionSchema } from "./geometry"
 import { MATERIAL_IDS } from "./materials"
 import { AccelerationSchema, ForceOrMassSchema, LengthSchema, PressureSchema } from "./quantities"
@@ -44,10 +44,17 @@ export const ExpectedLoadSchema = Schema.Union([
 export type ExpectedLoad = typeof ExpectedLoadSchema.Type
 export type ExpectedLoadKind = ExpectedLoad["kind"]
 
+/**
+ * How a request says a region is held: the plain fixtures. A request that needs more (a
+ * component held, a symmetry plane) names the support itself, so it stays out of this list.
+ */
+export const HOLD_KINDS = ["fixed", "sliding", "pinned"] as const satisfies readonly SupportKind[]
+export type HoldKind = (typeof HOLD_KINDS)[number]
+
 /** One region the request says is held; `kind` only when the request says how. */
 export const ExpectedHoldSchema = Schema.Struct({
   on: on("The faces held, matched by the faces they resolve to."),
-  kind: Schema.optionalKey(Schema.Literals(SUPPORT_KINDS)),
+  kind: Schema.optionalKey(Schema.Literals(HOLD_KINDS)),
 }).annotate({ identifier: "ExpectedHold" })
 export type ExpectedHold = typeof ExpectedHoldSchema.Type
 

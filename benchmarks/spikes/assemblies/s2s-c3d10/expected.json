@@ -1,0 +1,55 @@
+{
+  "question": "Does TYPE=SURFACE TO SURFACE penalty contact on C3D10 faces converge for two blocks pressed together, and does *CONTACT PRINT CF with SLAVE=/MASTER= print the pair's force in the .dat?",
+  "verdict": {
+    "question": "pass",
+    "standIn": null
+  },
+  "checks": [
+    {
+      "id": "finished",
+      "role": "question",
+      "label": "converges",
+      "expected": true,
+      "source": "ccx exit 0, no *ERROR"
+    },
+    {
+      "id": "cfPrinted",
+      "role": "question",
+      "label": "CF statistics printed for the pair",
+      "expected": true,
+      "source": "manual *CONTACT PRINT"
+    },
+    {
+      "id": "normalForce",
+      "role": "question",
+      "label": "pair normal force, N",
+      "expected": 1000.0,
+      "relTol": 0.005,
+      "source": "equilibrium: p A = 10 MPa x 100 mm2"
+    },
+    {
+      "id": "contactArea",
+      "role": "question",
+      "label": "pair contact area, mm2",
+      "expected": 100.0,
+      "relTol": 0.005,
+      "source": "the 10 x 10 mm interface"
+    },
+    {
+      "id": "meanPressure",
+      "role": "question",
+      "label": "mean contact pressure at the slave integration points, MPa",
+      "expected": 10.0,
+      "relTol": 0.02,
+      "source": "applied pressure, uniform"
+    },
+    {
+      "id": "topDisplacement",
+      "role": "question",
+      "label": "top face displacement, mm",
+      "expected": -0.0009682539682539683,
+      "relTol": 0.01,
+      "source": "uniaxial: p H / E + p / K, H = 20 mm, K = 10 E / h = 6.3e5 N/mm3 (spec 05)"
+    }
+  ]
+}

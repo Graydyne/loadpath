@@ -36,6 +36,14 @@
   --lh-dock-shadow: 0 -0.5px 0 rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(255 255 255 / 0.12);
   --lh-pop-shadow: 0 -0.5px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px rgb(255 255 255 / 0.16);
   --ss-shadow-hero: 0 0 0 1px rgb(255 255 255 / 0.1), 0 24px 60px -20px rgb(0 0 0 / 0.7);
+  /* The terminal: a warm grey frame around a near-black session pane */
+  --lh-term-frame: #292828;
+  --lh-term-pane: #211e1e;
+  --lh-term-text: #e4e1df;
+  --lh-term-dim: #8f8a88;
+  --lh-term-row: #332f30;
+  --lh-term-ok: #4eba65;
+  --lh-term-edge: rgb(255 255 255 / 0.1);
 
   overflow: hidden;
   background: var(--lh-ground);
@@ -75,15 +83,23 @@
     0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 24px -12px rgb(0 0 0 / 0.2);
   --lh-pop-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 18px 40px -12px rgb(0 0 0 / 0.22);
   --ss-shadow-hero: 0 0 0 1px rgb(0 0 0 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.28);
+  --lh-term-frame: #e8e6e4;
+  --lh-term-pane: #fcfbfa;
+  --lh-term-text: #262323;
+  --lh-term-dim: #827c79;
+  --lh-term-row: #efecea;
+  --lh-term-ok: #2c9b46;
+  --lh-term-edge: rgb(0 0 0 / 0.1);
 }
 
 .lh {
-  /* ---- The window: a gutter from the top and both sides, off the bottom ---- */
+  /* ---- The window: one gutter from the top and left, off the right and the bottom; the
+     terminal shares its left edge, over its lower left ---- */
   .lh-window {
     position: absolute;
-    top: 32px;
-    left: 32px;
-    width: 896px;
+    top: 28px;
+    left: 28px;
+    width: 964px;
     height: 640px;
     box-shadow: var(--ss-shadow-hero);
   }
@@ -225,7 +241,7 @@
   .lh-tree {
     top: 12px;
     left: 12px;
-    width: 208px;
+    width: 220px;
     padding: 6px;
     font-size: 13px;
     color: var(--ss-text-strong);
@@ -279,8 +295,8 @@
 
   /* ---- The legend: under the tree, as the app docks it ---- */
   .lh-legend {
-    top: 278px;
-    left: 12px;
+    top: 376px;
+    right: 44px;
     width: 148px;
     padding: 12px;
     font-size: 12px;
@@ -306,7 +322,7 @@
     grid-template-columns: 8px auto;
     grid-template-rows: auto 1fr auto;
     column-gap: 10px;
-    height: 132px;
+    height: 100px;
   }
 
   .lh-legend__bar {
@@ -339,7 +355,7 @@
   /* ---- Command bar with the run control ---- */
   .lh-command {
     top: 12px;
-    left: 232px;
+    left: 244px;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -442,7 +458,7 @@
   .lh-verdict {
     will-change: transform, opacity;
     top: 12px;
-    right: 12px;
+    right: 44px;
     width: 264px;
     box-sizing: border-box;
     padding: 16px;
@@ -512,47 +528,21 @@
     fill: var(--lh-agent);
   }
 
-  .ss-cursor::before,
-  .ss-cursor::after {
+  /* The agent's name rides its pointer, as the app's AgentCursorMark draws it */
+  .ss-cursor::before {
+    content: "Claude Code";
     position: absolute;
+    top: 18px;
     left: 15px;
+    padding: 3px 5px;
     border-radius: 4px;
+    background: var(--lh-agent);
+    color: var(--lh-on-agent);
     font: 500 11px/1 var(--ss-font);
     white-space: nowrap;
   }
 
-  .ss-cursor::before {
-    content: "Claude Code";
-    top: 18px;
-    padding: 3px 5px;
-    background: var(--lh-agent);
-    color: var(--lh-on-agent);
-  }
-
-  /* Two lines at most, not one long line across the part. */
-  .ss-cursor::after {
-    content: attr(data-doing);
-    top: 42px;
-    width: max-content;
-    max-width: 200px;
-    white-space: normal;
-    text-wrap: pretty;
-    padding: 4px 6px;
-    background: var(--ss-raised);
-    color: var(--ss-text-strong);
-    font-weight: 400;
-    line-height: 1.3;
-    box-shadow: var(--lh-pop-shadow);
-    opacity: 0;
-    transition: opacity 0.2s ease;
-  }
-
-  .ss-cursor[data-say]::after {
-    opacity: 1;
-  }
-
-  .ss-cursor[data-west]::before,
-  .ss-cursor[data-west]::after {
+  .ss-cursor[data-west]::before {
     left: auto;
     right: 6px;
   }
@@ -563,14 +553,176 @@
   }
 }
 
+/* ---- The coding agent's terminal: a warm grey frame with its lights and sidebar toggle, the
+   session in an inset pane with its title, Claude Code's transcript in the pane ---- */
+.lh {
+  .lh-term {
+    position: absolute;
+    left: 28px;
+    top: 318px;
+    width: 472px;
+    height: 340px;
+    --ss-term-bg: var(--lh-term-frame);
+    box-shadow:
+      0 0 0 1px var(--lh-term-edge),
+      0 24px 50px -18px rgb(0 0 0 / 0.55);
+  }
+
+  .lh-term > .ss-window__bar {
+    height: 30px;
+  }
+
+  /* The sidebar toggle beside the lights (the sidebar itself is folded away) */
+  .lh-term > .ss-window__bar::after {
+    content: "";
+    width: 14px;
+    height: 14px;
+    margin-left: 14px;
+    background: var(--lh-term-dim);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M9 3v18'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  .lh-term .ss-window__dot {
+    background: color-mix(in srgb, var(--lh-term-dim) 45%, transparent);
+  }
+
+  .lh-term__pane.ss-term {
+    gap: 0;
+    margin: 0 6px 6px;
+    padding: 0;
+    border-radius: 9px;
+    background: var(--lh-term-pane);
+    box-shadow: 0 0 0 1px var(--lh-term-edge);
+    color: var(--lh-term-text);
+    font: 10.5px/15px var(--ss-mono);
+  }
+
+  .lh-term__title {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    font: 600 11px/1 var(--ss-font);
+    white-space: nowrap;
+  }
+
+  .lh-term__spark {
+    color: var(--lh-term-text);
+    font-size: 12px;
+  }
+
+  .lh-term__log {
+    display: flex;
+    flex-direction: column;
+    padding: 2px 12px 12px;
+  }
+
+  .lh-term__log > div,
+  .lh-term__line,
+  .lh-term__prompt {
+    white-space: normal;
+  }
+
+  .lh-term__line,
+  .lh-term__prompt {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+  }
+
+  .lh-term__line {
+    margin-top: 6px;
+  }
+
+  .lh-term__reply {
+    margin-top: 0;
+    padding-left: 14px;
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+
+  .lh-term__prompt {
+    min-height: 30px;
+    padding: 0 6px;
+    margin: 0 -6px;
+    border-radius: 3px;
+    align-content: start;
+  }
+
+  .lh-term__prompt[data-sent] {
+    background: var(--lh-term-row);
+  }
+
+  .lh-term__next {
+    min-height: 0;
+    margin-top: 8px;
+  }
+
+  .lh-term__next {
+    background: none;
+  }
+
+  .lh-term__strong {
+    color: var(--lh-term-text);
+  }
+
+  .lh-term__dim {
+    color: var(--lh-term-dim);
+  }
+
+  .lh-term__dot {
+    color: var(--lh-term-dim);
+    transition: color 0.3s ease;
+    animation: lh-dot-in 0.3s ease both;
+  }
+
+  .lh-term__dot[data-state="run"] {
+    animation:
+      lh-dot-in 0.3s ease both,
+      lh-blink 0.6s ease-in-out 0.3s infinite alternate;
+  }
+
+  .lh-term__dot[data-state="ok"] {
+    color: var(--lh-term-ok);
+  }
+
+  .lh-term__dot[data-state="say"] {
+    color: var(--lh-term-text);
+  }
+
+  .lh-term__caret {
+    display: inline-block;
+    width: 6px;
+    height: 12px;
+    margin-left: 1px;
+    vertical-align: -2px;
+    background: var(--lh-term-text);
+    opacity: 0.6;
+  }
+}
+
+@keyframes lh-dot-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lh-blink {
+  to {
+    opacity: 0.25;
+  }
+}
+
 /* ---- Compact (a phone column, 358 wide): the window holds the run control and the part and
-   runs off the right edge; the verdict straddles its foot. No tree, legend or tools. ---- */
+   runs off the right edge; the terminal fills the column below it, and the verdict, arriving,
+   takes a slot between them. No tree, legend or tools. ---- */
 .lh .ss-stage[data-layout="compact"] {
   .lh-window {
     top: 14px;
     left: 14px;
     width: 420px;
-    height: 330px;
+    height: 340px;
   }
 
   .lh-command {
@@ -582,10 +734,45 @@
     width: 200px;
   }
 
+  /* The verdict gets its own slot under the window: arriving, it pushes the terminal's top down */
   .lh-verdict {
-    top: 312px;
+    top: 366px;
     left: 14px;
     right: auto;
     width: 330px;
+  }
+
+  /* The terminal fills the column under the window, runs off the bottom, and keeps its newest
+     lines in view */
+  .lh-term {
+    left: 14px;
+    top: 366px;
+    bottom: -60px;
+    width: 330px;
+    height: auto;
+    transition: top 0.5s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+
+  .lh-term[data-verdict] {
+    top: 512px;
+  }
+
+  .lh-term__log {
+    flex: 1;
+    min-height: 0;
+    justify-content: flex-end;
+    padding-bottom: 82px;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, transparent, #000 40px);
+  }
+
+  /* A call's commands take their own line, as they would wrap there anyway */
+  .lh-term__args {
+    display: block;
+  }
+
+  /* Lines rise as new ones arrive below: each on its own layer, so the text glides whole */
+  .lh-term__log > * {
+    will-change: transform;
   }
 }

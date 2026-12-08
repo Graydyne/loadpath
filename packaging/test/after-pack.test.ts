@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { afterEach, describe, expect, it } from "vitest"
 // @ts-expect-error: electron-builder loads the hook as plain JavaScript; it has no types.
 import afterPack from "../electron/after-pack.mjs"
@@ -15,7 +15,7 @@ afterEach(() => {
 
 /** A packed macOS arm64 app folder holding `files` under Contents/Resources. */
 const packedMac = (files: readonly string[]) => {
-  const out = mkdtempSync(join(tmpdir(), "loadpath-after-pack-"))
+  const out = tempDir("loadpath-after-pack-")
   dirs.push(out)
   const resources = join(out, "Loadpath.app", "Contents", "Resources")
   mkdirSync(resources, { recursive: true })

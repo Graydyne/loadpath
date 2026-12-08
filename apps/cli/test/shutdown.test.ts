@@ -1,7 +1,7 @@
 import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:child_process"
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 
 // A host told to stop (a signal, or an MCP client closing stdin) cancels its run and waits for
@@ -68,7 +68,7 @@ const expectAllDead = async (pids: Set<number>) => {
 
 describe("stopping a host mid-run leaves no tool process behind", () => {
   it("loadpath run: SIGTERM while solving cancels the run and kills ccx", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-shutdown-"))
+    const dir = tempDir("loadpath-shutdown-")
     const script = join(dir, "slow.json")
     writeFileSync(
       script,
@@ -94,7 +94,7 @@ describe("stopping a host mid-run leaves no tool process behind", () => {
   }, 300_000)
 
   it("loadpath mcp: the client closing stdin mid-mesh cancels the run and kills the mesher", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-shutdown-mcp-"))
+    const dir = tempDir("loadpath-shutdown-mcp-")
     const cli = spawn(
       process.execPath,
       [BIN, "mcp", "--headless", "--workdir", dir, "--wait", "1"],

@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process"
-import { mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { COMPLETION_FILE } from "../src/completion.ts"
@@ -29,7 +29,7 @@ const ambiguous = async (): Promise<Task> => {
 
 describe("runners", () => {
   it("the scripted runner replays the script and passes", { timeout: 60_000 }, async () => {
-    const { result } = await runScripted(await ambiguous(), mkdtempSync(join(tmpdir(), "evals-")))
+    const { result } = await runScripted(await ambiguous(), tempDir("loadpath-evals-"))
     expect(result).toMatchObject({ ok: true, error: null, calls: 1, errors: 0 })
   })
 
@@ -38,7 +38,7 @@ describe("runners", () => {
     { timeout: 60_000 },
     async () => {
       const task = await ambiguous()
-      const outDir = mkdtempSync(join(tmpdir(), "evals-"))
+      const outDir = tempDir("loadpath-evals-")
       const agent: Promise<void>[] = []
       const results = await runExternal({
         tasks: [task],
