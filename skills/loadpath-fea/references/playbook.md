@@ -167,7 +167,7 @@ study_run {}
 ```
 
 The 500 N presses on the tab's top face, so it is a `force` there. Had it come through the bolt in
-the upright's hole, it would be `{"cmd": "load.add", "kind": "bearing", "target": "hole2", ...}`.
+the upright's hole, it would be `{"cmd": "load.add", "kind": "bearing", "target": "hole2", "value": "500 N", "direction": "-Z"}`.
 
 Answer shape: "It holds: minimum safety factor 5.7 against your target of 2 (quality amber).
 Peak trusted stress 49 MPa where the upright meets the base; deflection 0.09 mm. The stress at the
