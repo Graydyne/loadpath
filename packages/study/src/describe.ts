@@ -44,6 +44,7 @@ import { LOAD_STUDY, loadEntry } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
 import type { LoadWords } from "./kinds/types"
 import type { LoadedGeometry } from "./features"
+import type { StoredAnchor } from "./markup-anchor"
 import {
   type Item,
   type Material,
@@ -619,3 +620,32 @@ export const describeEntry = (entry: Recorded): string =>
   `${entry.author.name} (${entry.author.kind}${
     entry.approvedBy === undefined ? "" : `, approved by ${entry.approvedBy.name}`
   }): ${entry.sentence}`
+
+// ---------------------------------------------------------------------------------------------
+// Review note words: what a markup command did, for the change line and the activity feed. A
+// note is named by where it was put, never by its id, and quotes what was written.
+
+/** What a markup command did to a note, with the words it quotes. */
+export type NoteChange =
+  | { readonly did: "added" | "replied" | "rejected"; readonly quote: string }
+  | { readonly did: "resolved" | "reopened" }
+
+const NOTE_DID: { readonly [K in NoteChange["did"]]: string } = {
+  added: "Added a note on",
+  replied: "Replied to the note on",
+  resolved: "Resolved the note on",
+  rejected: "Rejected the note on",
+  reopened: "Reopened the note on",
+}
+
+/** One line in curly quotes, cut at 60 characters. */
+const quoteLine = (text: string): string => {
+  const line = text.replace(/\s+/g, " ")
+  return `“${line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line}”`
+}
+
+/** "Added a note on the right hole in the base: “M8 fits?”", "Resolved the note on Push". */
+export const noteChangeWords = (anchor: StoredAnchor, change: NoteChange): PlainText =>
+  plainText(
+    `${NOTE_DID[change.did]} ${anchor.was}${"quote" in change ? `: ${quoteLine(change.quote)}` : ""}`,
+  )

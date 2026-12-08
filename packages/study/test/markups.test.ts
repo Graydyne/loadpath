@@ -4,8 +4,9 @@ import {
   type ResultSpot,
   decodeCommand,
 } from "@loadpath/contracts"
+import type { PlainText } from "@loadpath/text"
 import { Result } from "effect"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 import {
   type MarkupBook,
   type PlaceContext,
@@ -76,6 +77,8 @@ describe("adding a note", () => {
     const result = change(emptyBook, study, { cmd: "markup.add", text: "M8 fits?", on: "hole1" })
     if (Result.isFailure(result)) throw new Error(result.failure.message)
     expect(result.success.markup.id).toBe("note-1")
+    // Plain words for people, made only in describe.ts: never a string built beside the ids.
+    expectTypeOf(result.success.change).toEqualTypeOf<PlainText>()
     expect(result.success.change).toMatch(/^Added a note on .*hole.*: “M8 fits\?”$/)
     expect(result.success.change).not.toMatch(NOTE_ID)
     expect(result.success.change).not.toMatch(FACE_ID)
