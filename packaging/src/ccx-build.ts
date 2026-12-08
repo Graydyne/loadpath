@@ -103,6 +103,19 @@ const pin = (name: string, script: string): string => {
 }
 
 /**
+ * How a person rebuilds ccx with their own PaStiX, which the LGPL-3.0 (section 4) lets them do:
+ * the source offer prints it under PaStiX. Only ccx links PaStiX, and Loadpath runs whichever
+ * ccx LOADPATH_CCX names, so a rebuilt ccx needs no change to the app.
+ */
+const RELINK: readonly string[] = [
+  "To use your own or a modified PaStiX: put the recipe's files at their paths in a copy of the",
+  `  Loadpath source (${SCRIPT}, ${PATCHES}/*.patch, packaging/env/locks/ccx-pastix*-<platform>.txt),`,
+  "  point PASTIX_URL and PASTIX_SHA256 in the script at your PaStiX (or drop its patch), run",
+  `  ${SCRIPT} --prefix <folder>, and start Loadpath with LOADPATH_CCX=<folder>/bin/ccx.`,
+  "  It needs micromamba, and builds on macOS and Linux; nothing else in Loadpath links PaStiX.",
+]
+
+/**
  * The parts of ccx built from source, by the static library they are linked from. CalculiX
  * itself is the ccx binary; a static library from a conda package (SPOOLES) gets that package's
  * component instead.
@@ -132,8 +145,18 @@ export const ccxComponents = (
 
   const script = readFileSync(join(repo, SCRIPT), "utf8")
   const texts = join(prefix, RECORD_DIR, "licenses")
-  const recipe = buildInputs(repo, p).map((rel) => join(repo, rel))
   const pastixVersion = pin("PASTIX_VERSION", script)
+  const ccxVersion = pin("CCX_VERSION", script)
+  // The complete corresponding source (GPL-2.0 section 3a, LGPL-3.0 section 4) ships with the
+  // binary: the two tarballs the script built from, checked against its pins when downloaded.
+  const tarballs = [`ccx_${ccxVersion}.src.tar.bz2`, `pastix-${pastixVersion}.tar.gz`].map(
+    (name) => {
+      const path = join(prefix, RECORD_DIR, "source", name)
+      if (!existsSync(path)) throw new Error(`${path} is missing: rerun ${SCRIPT}.`)
+      return path
+    },
+  )
+  const recipe = [...buildInputs(repo, p).map((rel) => join(repo, rel)), ...tarballs]
   const pastixTarball = `https://files.inria.fr/pastix/releases/v6/pastix-${pastixVersion}.tar.gz (sha256 ${pin("PASTIX_SHA256", script)})`
   const built = {
     pastix: {
@@ -145,6 +168,7 @@ export const ccxComponents = (
       source: [
         pastixTarball,
         "statically linked into ccx; built by the recipe of the CalculiX component",
+        ...RELINK,
       ],
       texts: withStandardTexts(
         "LGPL-3.0-or-later",
@@ -167,7 +191,6 @@ export const ccxComponents = (
     },
   } satisfies Record<string, Component>
 
-  const ccxVersion = pin("CCX_VERSION", script)
   const calculix: Component = {
     id: `calculix-${ccxVersion}-pastix`,
     name: `CalculiX ${ccxVersion} (built with PaStiX; Loadpath's LDL^T patch)`,
@@ -178,6 +201,7 @@ export const ccxComponents = (
     source: [
       `https://www.dhondt.de/ccx_${ccxVersion}.src.tar.bz2 (sha256 ${pin("CCX_SHA256", script)})`,
       "built by build-ccx-pastix.sh with the patches and the conda lock files in recipe/",
+      "the source tarballs of CalculiX and of PaStiX (with SPM) ship in recipe/ too",
     ],
     texts: new Map([["gpl-2.0.txt", join(texts, "CalculiX-gpl-2.0.txt")]]),
     recipe,

@@ -8,7 +8,14 @@
 import { accessSync, constants, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { missingResources } from "../src/app-resources.ts"
-import { LICENSE_INDEX, licenseProblems } from "../src/licenses.ts"
+import {
+  LICENSE_INDEX,
+  SOURCE_OFFER,
+  bundleText,
+  licenseProblems,
+  licenseTextProblems,
+  noticeProblems,
+} from "../src/licenses.ts"
 import { checkFiles } from "../src/manifest.ts"
 import { osFor } from "../src/os.ts"
 import { bundledSolvers, pastixBundleRefusal } from "../src/solvers.ts"
@@ -76,6 +83,18 @@ export default async function afterPack(context) {
   const unlicensed = licenseProblems(manifest, index)
   if (unlicensed.length > 0)
     throw new Error(`Bundled tools without licences: ${unlicensed.slice(0, 10).join("; ")}`)
+  // ...and the texts are the copyleft licences they name, and the notices name every component.
+  const notices = join(resources, "licenses")
+  const wrong = [
+    ...licenseTextProblems(index, bundleText(tools)),
+    ...noticeProblems(
+      index,
+      readFileSync(join(notices, "THIRD-PARTY-LICENSES.txt"), "utf8"),
+      readFileSync(join(notices, SOURCE_OFFER), "utf8"),
+    ),
+  ]
+  if (wrong.length > 0)
+    throw new Error(`The installer's licences are incomplete: ${wrong.slice(0, 10).join("; ")}`)
   console.warn(
     `after-pack: ${manifest.files.length} tool files and ${index.components.length} licences verified for ${platform}; linear solvers ${solvers}`,
   )

@@ -286,7 +286,7 @@ export const SIMJEB_START = "<!-- simjeb:start -->"
 export const SIMJEB_END = "<!-- simjeb:end -->"
 
 /**
- * Sections of REPORT.md that other commands write (`bun run bench:simjeb`, `bun run bench --timings`),
+ * Sections of REPORT.md that other commands write (`bun run bench:simjeb`, `bun run bench:timings`),
  * each between its own markers, so a rewrite of the rest keeps them.
  */
 export interface Markers {

@@ -45,6 +45,7 @@
     "bench:simjeb": "bun run --cwd benchmarks bench:simjeb",
     "bench:rematch": "bun run --cwd benchmarks bench:rematch",
     "bench:sweep": "bun run --cwd benchmarks bench:sweep",
+    "bench:timings": "bun run --cwd benchmarks bench:timings",
     "diagrams": "node scripts/diagrams.ts",
     "dev:web": "bun run --cwd apps/web dev",
     "dev:server": "node apps/cli/bin/loadpath.js serve --workdir examples",

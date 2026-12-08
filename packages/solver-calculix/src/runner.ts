@@ -6,7 +6,7 @@ import { Effect, Result, Semaphore } from "effect"
 import { parseDat, parseFrd, type DatResults, type FrdFields } from "./readers.ts"
 import { solverCores } from "./cores.ts"
 import { diagnoseLog } from "./log.ts"
-import { solverError, type SolverError, type Vec3 } from "./types.ts"
+import { linearSolverFault, solverError, type SolverError, type Vec3 } from "./types.ts"
 
 const DEFAULT_TIMEOUT_MS = 30 * 60_000
 const LOG_TAIL_LINES = 40
@@ -66,11 +66,13 @@ const classifyLog = (
       )
     }
     case "notConverged":
-      return solverError(
-        "SolverFailed",
-        "The iterative solver did not converge: the model is badly conditioned or not fully held.",
-        "Check that every body is supported; then solve with the direct solver (solver: spooles) if memory allows.",
-        tail(log),
+      return linearSolverFault(
+        solverError(
+          "SolverFailed",
+          "The iterative solver did not converge: the model is badly conditioned or not fully held.",
+          "Check that every body is supported; then solve with the direct solver (solver: spooles) if memory allows.",
+          tail(log),
+        ),
       )
     case "inputIgnored":
       return solverError(
@@ -80,11 +82,13 @@ const classifyLog = (
         tail(log),
       )
     case "error":
-      return solverError(
-        "SolverFailed",
-        `CalculiX stopped with an error: ${diagnosis.line}`,
-        "Check the solver log in `details`; if the model looks valid, report it with the deck.",
-        tail(log),
+      return linearSolverFault(
+        solverError(
+          "SolverFailed",
+          `CalculiX stopped with an error: ${diagnosis.line}`,
+          "Check the solver log in `details`; if the model looks valid, report it with the deck.",
+          tail(log),
+        ),
       )
   }
 }
@@ -132,7 +136,18 @@ const exec = (ccx: string, job: string, cwd: string, threads: number, timeoutMs:
   ).pipe(
     Effect.map((out) => ({ log: out.stdout + out.stderr, exitCode: out.exitCode })),
     Effect.catchTag("ProcessFailed", (e) =>
-      Effect.fail(ccxMissing(`Could not start CalculiX at ${ccx}: ${e.reason}`)),
+      Effect.fail(
+        e.ran
+          ? linearSolverFault(
+              solverError(
+                "SolverFailed",
+                `CalculiX stopped abruptly (it crashed): ${e.reason}.`,
+                "Run the study again; if it repeats, report it with the deck in the work directory.",
+                tail(e.stderr),
+              ),
+            )
+          : ccxMissing(`Could not start CalculiX at ${ccx}: ${e.reason}`),
+      ),
     ),
     Effect.catchTag("MemoryLimitExceeded", (e) =>
       Effect.fail(
@@ -232,21 +247,25 @@ const runDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServi
     if ("_tag" in classified) return yield* Effect.fail(classified)
     if (result.exitCode !== 0) {
       return yield* Effect.fail(
-        solverError(
-          "SolverFailed",
-          `CalculiX exited with code ${String(result.exitCode)}.`,
-          "Check the solver log in `details`.",
-          tail(result.log),
+        linearSolverFault(
+          solverError(
+            "SolverFailed",
+            `CalculiX exited with code ${String(result.exitCode)}.`,
+            "Check the solver log in `details`.",
+            tail(result.log),
+          ),
         ),
       )
     }
 
     const unreadable = (why: string) =>
-      solverError(
-        "ResultsUnreadable",
-        `CalculiX finished but its results could not be read: ${why}.`,
-        "Run the study again; if it repeats, report it with the deck in the work directory.",
-        tail(result.log),
+      linearSolverFault(
+        solverError(
+          "ResultsUnreadable",
+          `CalculiX finished but its results could not be read: ${why}.`,
+          "Run the study again; if it repeats, report it with the deck in the work directory.",
+          tail(result.log),
+        ),
       )
     const readStart = performance.now()
     const frdText = yield* Effect.mapError(

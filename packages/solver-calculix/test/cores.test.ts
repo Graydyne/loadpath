@@ -1,7 +1,21 @@
 import { availableParallelism } from "node:os"
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
-import { coreBudget, makeCorePool, solveLinearStatic, solverCores } from "../src/index.ts"
+import {
+  coreBudget,
+  makeCorePool,
+  solveLinearStatic,
+  solverCores,
+  topClusterCores,
+} from "../src/index.ts"
+
+describe("the fastest core cluster", () => {
+  it("is Apple silicon's perflevel0 and null where the machine has no clusters", () => {
+    const m5Pro = "hw.nperflevels: 2\nhw.perflevel0.physicalcpu: 6\nhw.perflevel1.physicalcpu: 12\n"
+    expect(topClusterCores(m5Pro)).toBe(6)
+    expect(topClusterCores("hw.ncpu: 16\n")).toBeNull()
+  })
+})
 import { runLive, workDir } from "./fixtures.ts"
 import { oneTet } from "./one-tet.ts"
 

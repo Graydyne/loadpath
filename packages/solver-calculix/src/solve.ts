@@ -3,6 +3,7 @@ import { totalmem } from "node:os"
 import { join } from "node:path"
 import {
   BEARING_AXIAL_TOLERANCE,
+  SOLVER_NAMES,
   formatNumber,
   formatPoint,
   formatVector,
@@ -81,6 +82,27 @@ export const chooseSolver = (
   if (available.has("spooles") && fits(estimateSpoolesBytes(nodeCount))) return "spooles"
   return "iterative-scaling"
 }
+
+/**
+ * The solver to run again with after `solver` failed with `error`: SPOOLES, once, when the failure
+ * was the linear solver's (a crash, an error, no convergence) and the binary has SPOOLES; null
+ * when the failure is the model's or SPOOLES itself failed.
+ */
+export const fallbackSolver = (
+  solver: LinearSolver,
+  error: SolverError,
+  available: ReadonlySet<LinearSolver>,
+): LinearSolver | null =>
+  error.linearSolverFault === true && solver !== "spooles" && available.has("spooles")
+    ? "spooles"
+    : null
+
+/** What a person reads when the result came from SPOOLES after `fallback.from` failed. */
+export const fallbackWarning = (
+  fallback: { readonly from: LinearSolver; readonly reason: string },
+  ran: LinearSolver,
+): string =>
+  `${fallback.from === "pastix" ? "PaStiX, the fast solver," : `The ${SOLVER_NAMES[fallback.from]} solver`} failed on this model, so it was solved again with ${SOLVER_NAMES[ran]}: the same answer, only slower. (${fallback.reason})`
 
 const badRequest = (message: string, fix: string) => solverError("BadRequest", message, fix)
 
@@ -280,31 +302,52 @@ export const solveLinearStatic = (
       )
     }
     const prepared = performance.now()
-    const deck = writeDeck({
-      mesh: req.mesh,
-      material: req.material,
-      constraints,
-      loads,
-      reactionSets,
-      solver,
-    })
-    const formatMs = performance.now() - prepared
-    const run = yield* solveDeck({
-      deck,
-      workDir: req.workDir,
-      nodeCount,
-      elementCount,
-      ...(req.threads === undefined ? {} : { threads: req.threads }),
-      ...(req.timeoutMs === undefined ? {} : { timeoutMs: req.timeoutMs }),
-      locateElement: (e) => {
-        let c: Vec3 = [0, 0, 0]
-        for (let k = 0; k < 4; k++) {
-          const x = nodeAt(req.mesh, req.mesh.elements[10 * e + k] ?? 0)
-          c = [c[0] + x[0], c[1] + x[1], c[2] + x[2]]
-        }
-        return scale(c, 1 / 4)
-      },
-    })
+    let formatMs = 0
+    const attempt = (with_: LinearSolver) =>
+      Effect.suspend(() => {
+        const formatStart = performance.now()
+        const deck = writeDeck({
+          mesh: req.mesh,
+          material: req.material,
+          constraints,
+          loads,
+          reactionSets,
+          solver: with_,
+        })
+        formatMs += performance.now() - formatStart
+        return solveDeck({
+          deck,
+          workDir: req.workDir,
+          nodeCount,
+          elementCount,
+          ...(req.threads === undefined ? {} : { threads: req.threads }),
+          ...(req.timeoutMs === undefined ? {} : { timeoutMs: req.timeoutMs }),
+          locateElement: (e) => {
+            let c: Vec3 = [0, 0, 0]
+            for (let k = 0; k < 4; k++) {
+              const x = nodeAt(req.mesh, req.mesh.elements[10 * e + k] ?? 0)
+              c = [c[0] + x[0], c[1] + x[1], c[2] + x[2]]
+            }
+            return scale(c, 1 / 4)
+          },
+        })
+      })
+    const first = yield* Effect.result(attempt(solver))
+    let ran = solver
+    let fallback: SolveResult["fallback"] = null
+    let ccxMsBefore = 0
+    let run
+    if (first._tag === "Success") run = first.success
+    else {
+      const retryWith = fallbackSolver(solver, first.failure, available)
+      if (retryWith === null) return yield* Effect.fail(first.failure)
+      ccxMsBefore = performance.now() - prepared - formatMs
+      run = yield* attempt(retryWith)
+      fallback = { from: solver, reason: first.failure.message }
+      ran = retryWith
+    }
+    const warnings =
+      fallback === null ? run.warnings : [fallbackWarning(fallback, ran), ...run.warnings]
 
     const postStart = performance.now()
     let maxDisplacement = 0
@@ -370,7 +413,7 @@ export const solveLinearStatic = (
     const timings: StageTimings = {
       prepareMs: prepared - started,
       deckWriteMs: formatMs + run.timings.writeMs,
-      ccxMs: run.timings.ccxMs,
+      ccxMs: ccxMsBefore + run.timings.ccxMs,
       readMs: run.timings.readMs,
       postMs: performance.now() - postStart,
     }
@@ -378,7 +421,13 @@ export const solveLinearStatic = (
     yield* Effect.promise(() =>
       writeFile(
         join(req.workDir, TIMINGS_FILE),
-        JSON.stringify({ solver, nodes: nodeCount, elements: elementCount, ...timings }),
+        JSON.stringify({
+          solver: ran,
+          ...(fallback === null ? {} : { fallbackFrom: fallback.from }),
+          nodes: nodeCount,
+          elements: elementCount,
+          ...timings,
+        }),
       ).catch(() => undefined),
     )
     return {
@@ -392,10 +441,11 @@ export const solveLinearStatic = (
       appliedTotal: loads.appliedTotal,
       nodalReactions,
       nodalLoads: loads.equivalentNodalForces,
-      warnings: run.warnings,
+      warnings,
       logTail: run.logTail,
       wallTimeMs: performance.now() - started,
-      solver,
+      solver: ran,
+      fallback,
       timings,
     }
   })

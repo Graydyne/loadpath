@@ -65,6 +65,46 @@ the sweep, when the model has only solid elements and no rigid or tie parts; SPO
 If ccx reports non-convergence, the run retries with SPOOLES once (the attempt is in `timings`).
 The equilibrium check already guards the answer.
 
+### 6.2a Findings so far (2026-12-07, speed lane)
+
+What CalculiX 2.24 itself does, read from its bundled source (`ccx_2.24/src`, the tarball
+`scripts/build-ccx-pastix.sh` builds from):
+
+- `*STATIC, SOLVER=` takes `SPOOLES`, `ITERATIVE SCALING`, `ITERATIVE CHOLESKY`, `SGI`, `TAUCS`,
+  `PARDISO` and `PASTIX`; anything else is a warning and the default solver (`statics.f`, the
+  `isolver` table).
+- Threads: each parallel stage reads its own variable first, then `OMP_NUM_THREADS`, capped at
+  `NUMBER_OF_CPUS` or the machine's processor count: `CCX_NPROC_STIFFNESS` (assembly,
+  `mafillsmmain.c`), `CCX_NPROC_EQUATION_SOLVER` (SPOOLES, `spooles.c`, which prints "Using up to
+  N cpu(s) for spooles"), `CCX_NPROC_RESULTS` (stress recovery, `opmain.c`). The 2.24 source has
+  no cap of 4 on SPOOLES: the earlier "up to 4" came from the thread count we passed. PaStiX takes
+  min(`MKL_NUM_THREADS` or `OMP_NUM_THREADS`, `CCX_NPROC_EQUATION_SOLVER`) (`pastix.c`).
+- Both iterative solvers stop when the largest residual is below 0.005 times the mean nonzero
+  load entry (`pcgsolver.c`, `c1=0.005`), with no setting, and run on one thread (`preiter.c`,
+  `pcgsolver.c` have no threading).
+
+Measured on the L-bracket at 0.75 mm (198,397 C3D10, 304,538 nodes; M5 Pro, 18 cores, 24 GB) on a
+machine shared with other agents (1-minute load 16 to 50, swapping), so absolute times are
+pessimistic:
+
+| Solver (ccx alone, 8 threads) | Time  | Iterations | Reaction vs 2 kN applied   |
+| ----------------------------- | ----- | ---------- | -------------------------- |
+| PaStiX, inside the full study | 29 s  | –          | exact (6.6e-10 N off-axis) |
+| ITERATIVE CHOLESKY            | 736 s | 1,214      | 1999.96 N, 0.26 N off-axis |
+
+`ITERATIVE CHOLESKY` is single-threaded and about 25 times slower than PaStiX here, so §6.2's
+route is not built: `LinearSolver` does not gain it, and `chooseSolver` is unchanged (PaStiX
+while its memory estimate fits, then SPOOLES, then iterative scaling to avoid swapping). With
+the installers now shipping PaStiX (DECISIONS), the route mattered only for Windows, which is on
+hold. What was built instead: any linear solver that fails at run time (a crash, an error, no
+convergence, unreadable results) is solved again once with SPOOLES, and the verdict says so in
+plain words (`solveLinearStatic`, `test/runner-retry.test.ts`).
+
+The thread sweep of §6.1 is still to be measured on a quiet machine (`bun run bench:timings`
+refuses above a load of 2); until then the default stays 8 threads per solve. On the M5 Pro the
+first core cluster (`hw.perflevel0`) is 6 "Super" cores and the second 12 "Performance" cores, not
+efficiency cores, so "performance cores only" must be measured, not assumed.
+
 ### 6.3 Factorisation reuse across load cases
 
 Honest limit: ccx 2.24 assembles and factorises in every `*STEP`; there is no keyword to reuse a

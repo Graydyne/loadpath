@@ -1,30 +1,35 @@
 import { execFileSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs"
-import { availableParallelism, loadavg } from "node:os"
+import { availableParallelism, cpus, loadavg, totalmem } from "node:os"
 import { join, resolve } from "node:path"
 import type { RunStage } from "@loadpath/contracts"
 import { type ToolPaths, createSession, resolveTools } from "@loadpath/server"
 import { checkoutOf, currentOs } from "@loadpath/tools"
-import { TIMINGS_FILE } from "@loadpath/solver-calculix"
+import { TIMINGS_FILE, topClusterCores } from "@loadpath/solver-calculix"
 import { Result } from "effect"
 import { BENCH_AUTHOR } from "./run.ts"
 import { staticSummaryOf } from "./study-answer.ts"
+import { type QuietReading, quietRefusal } from "./timings-gate.ts"
 import {
   type CcxBuild,
   type Load,
+  type Machine,
   type Mark,
+  type Measurement,
   type SolveTimings,
-  type TimingRun,
+  type TimingRow,
   decodeSolveTimings,
+  longestStallMs,
+  medianStages,
   splitResolve,
   splitStages,
 } from "./timings.ts"
 
 /*
- * Drives `bun run bench --timings`: one study per ccx build and mesh size, through a fresh session
- * each (geometry.import, the setup commands, mesh.set, study.run). Stage boundaries come from the
- * run's progress events; the first solve's deck, ccx and read times from the TIMINGS_FILE it
- * writes. Measurements run one at a time, each after the machine's load has settled.
+ * Drives `bun run bench:timings`: studies per ccx build and mesh size, each through a fresh session
+ * (geometry.import, the setup commands, mesh.set, study.run). Stage boundaries come from the run's
+ * progress events; the first solve's deck, ccx and read times from the TIMINGS_FILE it writes.
+ * Measurements run one at a time, and only on a quiet machine unless forced (timings-gate.ts).
  */
 
 const REPO = resolve(import.meta.dirname, "..", "..")
@@ -64,14 +69,6 @@ const toolsFor = (build: CcxBuild): ToolPaths | string => {
   return { ...resolveTools(), ccx }
 }
 
-/**
- * A measurement starts once the 1-minute load leaves room for ccx's 8 threads (at most 60 % of the
- * cores) and nothing is being swapped out, or after waiting `maxWaitMs`. One that started loaded
- * or swapped during the run is taken again: on a shared machine both turn a 20 s solve into minutes.
- */
-const QUIET_LOAD = Math.round(0.6 * availableParallelism())
-/** More swapped out than this during a run makes it a measurement of the swap, not of Loadpath. */
-const SWAP_LIMIT_MB = 200
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** MB swapped out since boot (macOS `vm_stat`), or null where that is not available. */
@@ -87,27 +84,34 @@ const swappedOutMb = (): number | null => {
   }
 }
 
-const quiet = async (): Promise<boolean> => {
-  if ((loadavg()[0] ?? 0) > QUIET_LOAD) return false
+/** The 1-minute load now and what was swapped out over the next 10 s. */
+export const readQuiet = async (): Promise<QuietReading> => {
   const before = swappedOutMb()
   await sleep(10_000)
   const after = swappedOutMb()
-  return before === null || after === null || after - before < 10
+  return {
+    load: loadavg()[0] ?? 0,
+    swappingMb: before === null || after === null ? null : Math.round(after - before),
+  }
 }
 
-const waitForQuiet = async (maxWaitMs: number, log: (line: string) => void): Promise<boolean> => {
-  const started = performance.now()
-  let said = false
-  while (!(await quiet())) {
-    if (performance.now() - started > maxWaitMs) return false
-    if (!said)
-      log(
-        `  waiting for the load (${(loadavg()[0] ?? 0).toFixed(1)}) to fall below ${QUIET_LOAD} and swapping to stop…`,
-      )
-    said = true
-    await sleep(15_000)
+/** This machine, as the record states it. */
+export const thisMachine = (): Machine => {
+  let topCores: number | null = null
+  if (currentOs().name === "darwin") {
+    try {
+      topCores = topClusterCores(execFileSync("sysctl", ["-a"], { encoding: "utf8" }))
+    } catch {
+      topCores = null
+    }
   }
-  return true
+  return {
+    platform: `${currentOs().name}-${process.arch}`,
+    cpu: cpus()[0]?.model ?? "unknown",
+    cores: availableParallelism(),
+    topCores,
+    memoryGb: Math.round(totalmem() / 2 ** 30),
+  }
 }
 
 /** Run `work` while sampling the 1-minute load every 2 s and counting what was swapped out. */
@@ -127,9 +131,6 @@ const withLoad = async <A>(work: () => Promise<A>): Promise<{ value: A; load: Lo
   }
 }
 
-const clean = (load: Load): boolean =>
-  load.start <= QUIET_LOAD && (load.swappedMb ?? 0) <= SWAP_LIMIT_MB
-
 const readSolveTimings = (dir: string): SolveTimings | null => {
   const path = join(dir, TIMINGS_FILE)
   if (!existsSync(path)) return null
@@ -143,15 +144,16 @@ const runFolder = (scratch: string): string | null => {
   return runs.length === 1 && runs[0] !== undefined ? join(scratch, runs[0]) : null
 }
 
+type Measured = Omit<Measurement, "load"> | { readonly failure: string }
+
+const fail = (failure: string): Measured => ({ failure })
+
 const measureOnce = async (
   build: CcxBuild,
-  target: number,
   meshSize: string,
   dir: string,
-): Promise<TimingRun["outcome"]> => {
-  const started = performance.now()
-  const seconds = () => (performance.now() - started) / 1000
-  const fail = (failure: string) => ({ ok: false as const, failure, seconds: seconds() })
+  keepIn: string | null,
+): Promise<Measured> => {
   const tools = toolsFor(build)
   if (typeof tools === "string") return fail(tools)
   rmSync(dir, { recursive: true, force: true })
@@ -187,13 +189,29 @@ const measureOnce = async (
     const stages = splitStages(importMs, runMs, marks, first)
     if (typeof stages === "string") return fail(stages)
     const second = readSolveTimings(join(folder, "pass2"))
+    if (keepIn !== null) {
+      // The decks, for timing ccx alone (thread and solver sweeps) without meshing again.
+      mkdirSync(keepIn, { recursive: true })
+      for (const pass of ["pass1", "pass2"]) {
+        const deck = join(folder, pass, "job.inp")
+        if (existsSync(deck)) copyFileSync(deck, join(keepIn, `${build}-${pass}.inp`))
+      }
+    }
+    const { summary } = answered
+    const equilibrium = summary.quality.checks.find((c) => c.id === "equilibrium")
     return {
-      ok: true,
       nodes: first.nodes,
       elements: first.elements,
       solver: first.solver,
       stages,
       resolve: second === null ? null : splitResolve(marks, second),
+      answer: {
+        verdict: summary.verdict.outcome,
+        peakMpa: summary.peaks.vonMises.value,
+        trusted: summary.peaks.vonMises.trusted,
+        equilibriumPct: equilibrium?.value ?? null,
+      },
+      longestStallMs: longestStallMs(marks, runMs),
     }
   } finally {
     unsubscribe()
@@ -202,42 +220,76 @@ const measureOnce = async (
   }
 }
 
-/** Measure every build at every size, one at a time; re-measure once a run that was not clean. */
+export interface TimingOptions {
+  readonly builds: readonly CcxBuild[]
+  readonly targets: readonly number[]
+  /** Measurements per build and size; the row records each stage's median. */
+  readonly runs: number
+  /** Measure even on a busy or swapping machine; the record is then marked noisy. */
+  readonly force: boolean
+  /** Keep each build's first decks here. */
+  readonly keepDecksIn: string | null
+}
+
+export type TimingOutcome =
+  { readonly refused: string } | { readonly rows: readonly TimingRow[]; readonly noisy: boolean }
+
+/**
+ * Measure every build at every size `runs` times, one at a time. Before each measurement the
+ * machine must be quiet (`quietRefusal`); otherwise this refuses, or with `force` measures and
+ * marks the record noisy. A measurement that swapped also makes it noisy.
+ */
 export const runTimings = async (
   runsDir: string,
   log: (line: string) => void,
-  options: { readonly builds: readonly CcxBuild[]; readonly targets: readonly number[] },
-): Promise<TimingRun[]> => {
-  const runs: TimingRun[] = []
+  options: TimingOptions,
+): Promise<TimingOutcome> => {
+  const rows: TimingRow[] = []
+  let noisy = false
   for (const build of options.builds) {
     for (const { target, meshSize } of TIMING_SIZES.filter((t) =>
       options.targets.includes(t.target),
     )) {
       const dir = join(runsDir, "timings", `${build}-${target}`)
-      let attempts = 0
-      let measured: { value: TimingRun["outcome"]; load: Load } | null = null
-      while (attempts < 2) {
-        attempts += 1
-        await waitForQuiet(15 * 60_000, log)
-        log(`  ${build}, ≈ ${target} elements (${meshSize}), attempt ${attempts}…`)
-        measured = await withLoad(() => measureOnce(build, target, meshSize, dir))
-        if (clean(measured.load) || !measured.value.ok) break
+      const measurements: Measurement[] = []
+      const failures: string[] = []
+      for (let n = 1; n <= options.runs; n++) {
+        const refusal = quietRefusal(await readQuiet())
+        if (refusal !== null) {
+          if (!options.force) return { refused: refusal }
+          noisy = true
+          log(`  measuring anyway (--force): ${refusal}`)
+        }
+        log(`  ${build}, ≈ ${target} elements (${meshSize}), run ${n} of ${options.runs}…`)
+        const { value, load } = await withLoad(() =>
+          measureOnce(build, meshSize, dir, n === 1 ? options.keepDecksIn : null),
+        )
+        if ((load.swappedMb ?? 0) > 0) noisy = true
+        if ("failure" in value) {
+          log(`    failed: ${value.failure}`)
+          failures.push(value.failure)
+          continue
+        }
+        measurements.push({ ...value, load })
+        log(
+          `    ${value.elements} elements, ${value.solver}: ${(value.stages.totalMs / 1000).toFixed(1)} s; ${Object.entries(
+            value.stages,
+          )
+            .map(([k, ms]) => `${k.replace(/Ms$/, "")} ${(ms / 1000).toFixed(1)}`)
+            .join(
+              ", ",
+            )} (load ${load.start.toFixed(1)} → ${load.peak.toFixed(1)}, ${load.swappedMb ?? "?"} MB swapped out)`,
+        )
       }
-      if (measured === null) continue
-      const { value, load } = measured
-      log(
-        value.ok
-          ? `    ${value.elements} elements, ${value.solver}: ${(value.stages.totalMs / 1000).toFixed(1)} s; ${Object.entries(
-              value.stages,
-            )
-              .map(([k, ms]) => `${k.replace(/Ms$/, "")} ${(ms / 1000).toFixed(1)}`)
-              .join(
-                ", ",
-              )} (load ${load.start.toFixed(1)} → ${load.peak.toFixed(1)}, ${load.swappedMb ?? "?"} MB swapped out)`
-          : `    failed: ${value.failure}`,
-      )
-      runs.push({ build, meshSize, target, load, attempts, outcome: value })
+      rows.push({
+        build,
+        target,
+        meshSize,
+        measurements,
+        failures,
+        median: medianStages(measurements.map((m) => m.stages)),
+      })
     }
   }
-  return runs
+  return { rows, noisy }
 }

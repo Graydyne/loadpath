@@ -3,8 +3,10 @@ import { SIMJEB, TIMINGS, keepingBlocks, markedBlock, withMarkedBlock } from "..
 import {
   type Mark,
   type SolveTimings,
-  type TimingsReport,
+  type TimingsRecord,
   gapOf,
+  longestStallMs,
+  medianStages,
   splitResolve,
   splitStages,
   timingsMarkdown,
@@ -86,33 +88,60 @@ describe("the 200k-element target", () => {
   })
 
   it("is stated in the report", () => {
-    const report: TimingsReport = {
+    const record: TimingsRecord = {
       generatedAt: "2026-12-07T00:00:00Z",
-      platform: "darwin-arm64",
-      cores: 18,
-      memoryGb: 24,
+      git: "abc1234",
+      machine: {
+        platform: "darwin-arm64",
+        cpu: "Apple M5 Pro",
+        cores: 18,
+        topCores: 6,
+        memoryGb: 24,
+      },
       part: "examples/l-bracket.step",
-      runs: [
+      noisy: false,
+      rows: [
         {
           build: "pastix",
-          meshSize: "0.95 mm",
+          meshSize: "0.75 mm",
           target: 200_000,
-          load: { start: 3, peak: 9, swappedMb: 0 },
-          attempts: 1,
-          outcome: {
-            ok: true,
-            nodes: 300_000,
-            elements: 200_000,
-            solver: "pastix",
-            stages,
-            resolve: null,
-          },
+          measurements: [
+            {
+              load: { start: 1, peak: 2, swappedMb: 0 },
+              nodes: 300_000,
+              elements: 200_000,
+              solver: "pastix",
+              stages,
+              resolve: null,
+              answer: { verdict: "pass", peakMpa: 100, trusted: true, equilibriumPct: 0.001 },
+              longestStallMs: 4_000,
+            },
+          ],
+          failures: [],
+          median: stages,
         },
       ],
     }
-    expect(timingsMarkdown(report)).toContain(
+    expect(timingsMarkdown(record)).toContain(
       "not met, 25.0 s over; the largest stage is singularity re-solve (46.0 s)",
     )
+  })
+})
+
+describe("three runs", () => {
+  const stages = splitStages(3_000, 82_000, marks, first)
+  if (typeof stages === "string") throw new Error(stages)
+
+  it("record the median of each stage on its own", () => {
+    const slow = { ...stages, ccxMs: 90_000, totalMs: 155_000 }
+    const fast = { ...stages, meshMs: 1_000, totalMs: 76_000 }
+    expect(medianStages([slow, stages, fast])).toEqual({ ...stages, meshMs: 10_000 })
+    expect(medianStages([])).toBeNull()
+  })
+
+  it("find the longest time the progress bar stood still", () => {
+    expect(longestStallMs(marks, 82_000)).toBe(25_000)
+    expect(longestStallMs([], 3_000)).toBe(3_000)
   })
 })
 

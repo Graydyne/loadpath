@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
@@ -9,7 +9,7 @@ import {
   ccxComponents,
   inputsDigest,
 } from "../src/ccx-build.ts"
-import { readCondaRecords } from "../src/licenses.ts"
+import { readCondaRecords, sourceOffer } from "../src/licenses.ts"
 
 const write = (root: string, files: Record<string, string>) => {
   for (const [rel, data] of Object.entries(files)) {
@@ -57,6 +57,8 @@ const builtPrefix = (staticLibs: readonly string[]) => {
     [`${RECORD_DIR}/licenses/CalculiX-gpl-2.0.txt`]: "GPL-2.0",
     [`${RECORD_DIR}/licenses/PaStiX-LICENSE.txt`]: "LGPL-3.0",
     [`${RECORD_DIR}/licenses/SPM-LICENSE.txt`]: "CeCILL 2.0",
+    [`${RECORD_DIR}/source/ccx_2.24.src.tar.bz2`]: "calculix source",
+    [`${RECORD_DIR}/source/pastix-6.4.0.tar.gz`]: "pastix and spm source",
   })
   return { repo, prefix, records: readCondaRecords(prefix) }
 }
@@ -74,10 +76,62 @@ describe("the PaStiX ccx's licence components", () => {
       ["spooles-2.2.0", "Public Domain"],
     ])
     // The LGPL-3.0 ships with the GPL-3.0 it adds permissions to.
-    expect([...(components[1]?.texts.keys() ?? [])]).toEqual(["LICENSE.txt", "GPL-3.0-only.txt"])
+    expect([...(components[1]?.texts.keys() ?? [])]).toEqual([
+      "LICENSE.txt",
+      "LGPL-3.0-only.txt",
+      "GPL-3.0-only.txt",
+    ])
     expect(components[0]?.source[0]).toBe(
       "https://www.dhondt.de/ccx_2.24.src.tar.bz2 (sha256 aaaa)",
     )
+  })
+
+  it("ships the complete source of ccx with its recipe: CalculiX, and PaStiX with SPM inside", () => {
+    const { repo, prefix, records } = builtPrefix(LINKED)
+    const [calculix] = ccxComponents(prefix, "osx-arm64", repo, records)
+    expect(calculix?.recipe.map((f) => f.split("/").slice(-2).join("/"))).toEqual([
+      "locks/ccx-pastix-osx-arm64.txt",
+      "locks/ccx-pastix-build-osx-arm64.txt",
+      "scripts/build-ccx-pastix.sh",
+      "patches/ccx-2.24-pastix-ldlt.patch",
+      "source/ccx_2.24.src.tar.bz2",
+      "source/pastix-6.4.0.tar.gz",
+    ])
+    expect(calculix?.source).toContain(
+      "the source tarballs of CalculiX and of PaStiX (with SPM) ship in recipe/ too",
+    )
+  })
+
+  it("refuses a build whose record lacks the source tarballs", () => {
+    const { repo, prefix, records } = builtPrefix(LINKED)
+    rmSync(join(prefix, RECORD_DIR, "source", "pastix-6.4.0.tar.gz"))
+    expect(() => ccxComponents(prefix, "osx-arm64", repo, records)).toThrow(
+      /pastix-6\.4\.0\.tar\.gz is missing: rerun scripts\/build-ccx-pastix\.sh/,
+    )
+  })
+
+  it("tells the source offer how to rebuild ccx with your own PaStiX (LGPL-3.0 section 4)", () => {
+    const { repo, prefix, records } = builtPrefix(LINKED)
+    const pastix = ccxComponents(prefix, "osx-arm64", repo, records)[1]
+    const offer = sourceOffer({
+      schema: 1,
+      components: [
+        {
+          id: pastix?.id ?? "",
+          name: pastix?.name ?? "",
+          version: "6.4.0",
+          license: pastix?.license ?? "",
+          home: null,
+          source: pastix?.source ?? [],
+          texts: ["t"],
+          recipe: null,
+          files: ["bin/ccx"],
+        },
+      ],
+    })
+    expect(offer).toContain("To use your own or a modified PaStiX")
+    expect(offer).toContain("scripts/build-ccx-pastix.sh --prefix <folder>")
+    expect(offer).toContain("LOADPATH_CCX=<folder>/bin/ccx")
   })
 
   it("refuses a static library that has no licence entry", () => {
@@ -101,7 +155,8 @@ describe("the PaStiX ccx's licence components", () => {
     write(repo, { "scripts/patches/pastix-6.4.0-new.patch": "--- b\n" })
     write(prefix, { [`${RECORD_DIR}/inputs.sha256`]: inputsDigest(repo, "osx-arm64") })
     const recipe = ccxComponents(prefix, "osx-arm64", repo, records)[0]?.recipe ?? []
-    expect(recipe.map((f) => f.slice(repo.length + 1))).toEqual(buildInputs(repo, "osx-arm64"))
+    const fromRepo = recipe.filter((f) => f.startsWith(repo))
+    expect(fromRepo.map((f) => f.slice(repo.length + 1))).toEqual(buildInputs(repo, "osx-arm64"))
     expect(recipe.some((f) => f.endsWith("pastix-6.4.0-new.patch"))).toBe(true)
   })
 

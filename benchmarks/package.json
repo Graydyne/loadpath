@@ -13,6 +13,7 @@
     "bench:import": "node --import tsx src/import-main.ts",
     "bench:rematch": "node --import tsx src/rematch-main.ts",
     "bench:sweep": "node --import tsx src/sweep-main.ts",
+    "bench:timings": "node --import tsx src/timings-main.ts",
     "spikes:assemblies": "node --import tsx spikes/assemblies/run.ts",
     "spikes:assemblies:decks": "../.tools/env/bin/python spikes/assemblies/make_decks.py"
   },

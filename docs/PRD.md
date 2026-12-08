@@ -271,6 +271,10 @@ The first public release ships only when all of these hold. There are no dates i
     `scripts/build-ccx-pastix.sh` builds and records the PaStiX ccx from locked sources on macOS
     and Linux, ready for when it is cleared (`PASTIX_LICENCE` in `packaging/src/solvers.ts`;
     `docs/exemplars/freecad-bundle.md`, "Solver per platform").
+  - Note (2026-12-07): the founder decided to ship the PaStiX ccx in the macOS and Linux
+    installers while the question is with CalculiX's author (`docs/specs/DECISIONS.md`).
+    `PASTIX_LICENCE` is cleared; each installer carries the build's recipe, every licence text
+    and a written offer of the complete source, including how to rebuild with your own PaStiX.
 - [ ] Can NAFEMS benchmark values be published in an open repo?
 - [ ] Partner with the SolidCraft team on a shared command schema and geometry naming?
 - [ ] Should modal analysis (H3) move up to Must?
