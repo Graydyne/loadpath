@@ -1,6 +1,12 @@
 import { Effect, Schema } from "effect"
 import { AnalysisSettingsSchema } from "./analysis"
-import { CommandSchema, PROPOSAL_STATES, ProposalIdSchema } from "./commands"
+import {
+  CommandSchema,
+  LOAD_KINDS,
+  PROPOSAL_STATES,
+  ProposalIdSchema,
+  SUPPORT_KINDS,
+} from "./commands"
 import {
   BoxSchema,
   EdgeInfoSchema,
@@ -122,7 +128,7 @@ const HistorySnapshotStruct = Schema.Struct({
   id: Schema.String,
   at: Schema.String,
   author: AuthorSchema,
-  /** What the change did, without its author: "Added fixed support on holes.mount[*]". */
+  /** What the change did, without its author: "Added fixed support on the 8 bolt holes around the large bore". */
   change: Schema.String,
   /** `change` with its author, for display: "Claude (agent): Added fixed support on …". */
   sentence: Schema.String,
@@ -426,7 +432,7 @@ const StudySnapshotStruct = Schema.Struct({
   canRedo: Schema.Boolean,
   /**
    * The changes one history.undo would take back, oldest first (several for a study.apply), so a
-   * client can say "Undo added Force-1 (Claude)" before it is pressed. Null exactly when `canUndo`
+   * client can say "Undo added force 500 N on the top of the base (Claude)" before it is pressed. Null exactly when `canUndo`
    * is false.
    */
   undoNext: HistoryStepSchema,
@@ -440,6 +446,11 @@ const StudySnapshotStruct = Schema.Struct({
    * memory, which `comparison` then still describes when only the fields were dropped).
    */
   previousResults: Schema.optionalKey(Schema.NullOr(PreviousResultsSnapshotSchema)),
+  /**
+   * Why the results saved with the study were not opened with it (a damaged file, another
+   * version of the part), in plain words with what to do; absent when there is nothing to say.
+   */
+  resultsNote: Schema.optionalKey(Schema.String),
   /** Largest study.sweep the session accepts. */
   sweepLimit: Schema.Finite,
   /**
@@ -447,14 +458,8 @@ const StudySnapshotStruct = Schema.Struct({
    * add commands use, so a UI can show it before the item exists.
    */
   nextLabels: Schema.Struct({
-    support: Schema.Struct({ fixed: Schema.String, sliding: Schema.String, pinned: Schema.String }),
-    load: Schema.Struct({
-      force: Schema.String,
-      pressure: Schema.String,
-      gravity: Schema.String,
-      bearing: Schema.String,
-      remote: Schema.String,
-    }),
+    support: Schema.Record(Schema.Literals(SUPPORT_KINDS), Schema.String),
+    load: Schema.Record(Schema.Literals(LOAD_KINDS), Schema.String),
     refine: Schema.String,
   }),
   /** Whether agents are paused, and the agents on live connections. */

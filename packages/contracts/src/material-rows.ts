@@ -1,108 +1,33 @@
-import type { MaterialSourceId } from "./material-sources"
+import {
+  A_BASIS,
+  G2_BASIS,
+  type MaterialRow,
+  READ_OFF,
+  cda,
+  dis,
+  h5j,
+  legacy,
+  shigley,
+  unsourced,
+} from "./material-row-kit"
+
+export type {
+  Cited,
+  CitedRatio,
+  CitedStrength,
+  FatigueRow,
+  MaterialFamily,
+  MaterialRow,
+  Missing,
+  Ref,
+  StrengthBasis,
+} from "./material-row-kit"
 
 /*
- * The material library as cited source data. Each value is written in the units its source
- * uses ("35 ksi", "0.098 lb/in^3") and parsed into internal units by materials.ts, so a value
- * can be checked against its source by eye. A value cannot be written without its citation:
- * the row types require one for every property.
+ * The material library as cited source data: the first table. The rows added for breadth are in
+ * material-rows-more.ts. Each value is written in the units its source uses and parsed into
+ * internal units by materials.ts.
  */
-
-/** "minimum": a specified or statistical design minimum. "typical": an average. */
-export type StrengthBasis = "minimum" | "typical"
-
-export type MaterialFamily =
-  | "Aluminium"
-  | "Steel"
-  | "Stainless steel"
-  | "Titanium"
-  | "Cast iron"
-  | "Copper alloy"
-  | "Printed plastic"
-
-/** Where in a source a value sits: table or figure, page, and the column the value was taken from. */
-export interface Ref {
-  readonly source: MaterialSourceId
-  readonly at: string
-}
-
-export interface Cited {
-  /** A quantity with its unit, as the source states it. */
-  readonly value: string
-  readonly ref: Ref
-}
-
-export interface CitedRatio {
-  readonly value: number
-  readonly ref: Ref
-}
-
-export interface CitedStrength extends Cited {
-  readonly basis: StrengthBasis
-}
-
-/**
- * A value the library does not have: no yield point (gray cast iron), or no public source found
- * yet. The reference says which.
- */
-export interface Missing {
-  readonly value: null
-  readonly why: string
-}
-
-interface FatigueRowBase {
-  readonly a: number
-  readonly b: number
-  /** The fit's threshold stress, in `unit`. */
-  readonly c: number
-  /** The stress unit the source fitted the curve in. */
-  readonly unit: "ksi" | "MPa"
-  readonly conditions: string
-  readonly ref: Ref
-}
-
-export type FatigueRow =
-  | (FatigueRowBase & { readonly kind: "equivalent-stress"; readonly m: number })
-  | (FatigueRowBase & { readonly kind: "fully-reversed" })
-
-export interface MaterialRow {
-  readonly name: string
-  readonly family: MaterialFamily
-  /** Other names people search by: designations, tempers, common names. */
-  readonly aliases: readonly string[]
-  readonly printed: boolean
-  readonly E: Cited
-  readonly nu: CitedRatio
-  readonly density: Cited
-  readonly yield: CitedStrength | Missing
-  readonly ultimate: CitedStrength
-  readonly thermalExpansion: Cited | Missing
-  readonly thermalConductivity: Cited | Missing
-  readonly fatigue?: FatigueRow
-  /** Caveats an engineer should read before trusting the values: direction, basis, conflicts. */
-  readonly notes: readonly string[]
-}
-
-const h5j = (at: string): Ref => ({ source: "mil-hdbk-5j", at })
-const shigley = (at: string): Ref => ({ source: "shigley-10", at: `${at} (page not checked)` })
-const dis = (at: string): Ref => ({ source: "ductile-iron-data", at })
-const cda = (alloy: string, at: string): Ref => ({
-  source: "copper-org",
-  at: `${alloy}, ${at}`,
-})
-const legacy = (at: string): Ref => ({ source: "filament-datasheets", at })
-
-/** No public primary source found yet for this value. */
-const unsourced = (what: string): Missing => ({
-  value: null,
-  why: `No public primary source found for ${what}; left out rather than guessed.`,
-})
-
-const A_BASIS =
-  "Strengths are MIL-HDBK-5J design allowables: A-basis (99% of material exceeds them, 95% confidence) or S-basis (the specification minimum)."
-
-// MIL-HDBK-5J thermal figures plot α as the mean from 70 °F; values here are read off the
-// curve at 70 °F (room temperature), so they carry the reading precision of a printed graph.
-const READ_OFF = "read from the curve at 70 °F"
 
 const al2024 = {
   density: { value: "0.100 lb/in^3", ref: h5j("Table 3.2.3.0(b1), p. 3-71") },
@@ -117,7 +42,7 @@ const al2024 = {
   },
 } as const
 
-const al6061 = {
+export const al6061 = {
   E: { value: "9.9 Msi", ref: h5j("Table 3.6.2.0(b1), p. 3-264") },
   nu: { value: 0.33, ref: h5j("Table 3.6.2.0(b1), p. 3-264") },
   density: { value: "0.098 lb/in^3", ref: h5j("Table 3.6.2.0(b1), p. 3-264") },
@@ -139,7 +64,7 @@ const al5052 = {
   },
 } as const
 
-const al7075 = {
+export const al7075 = {
   E: { value: "10.3 Msi", ref: h5j("Table 3.7.6.0(b1), p. 3-371") },
   nu: { value: 0.33, ref: h5j("Table 3.7.6.0(b1), p. 3-371") },
   density: { value: "0.101 lb/in^3", ref: h5j("Table 3.7.6.0(b1), p. 3-371") },
@@ -161,7 +86,18 @@ const al7075 = {
   },
 } as const
 
-const lowAlloySteel = {
+export const ti64 = {
+  E: { value: "16.0 Msi", ref: h5j("Table 5.4.1.0(b), p. 5-53") },
+  nu: { value: 0.31, ref: h5j("Table 5.4.1.0(b), p. 5-53") },
+  density: { value: "0.160 lb/in^3", ref: h5j("Table 5.4.1.0(b), p. 5-53") },
+  thermalExpansion: { value: "4.8e-6 /F", ref: h5j(`Figure 5.4.1.0, p. 5-60, ${READ_OFF}`) },
+  thermalConductivity: {
+    value: "4.1 Btu/hr/ft/F",
+    ref: h5j(`Figure 5.4.1.0, p. 5-60, ${READ_OFF}`),
+  },
+} as const
+
+export const lowAlloySteel = {
   E: { value: "29.0 Msi", ref: h5j("Table 2.3.1.0(c1), p. 2-17") },
   nu: { value: 0.32, ref: h5j("Table 2.3.1.0(c1), p. 2-17") },
   density: { value: "0.283 lb/in^3", ref: h5j("Table 2.3.1.0(c1), p. 2-17") },
@@ -198,7 +134,7 @@ const ph174 = {
   },
 } as const
 
-const carbonSteel = {
+export const carbonSteel = {
   E: { value: "29.0 Msi", ref: h5j("Table 2.2.1.0(b), p. 2-8 (AISI 1025)") },
   nu: { value: 0.32, ref: h5j("Table 2.2.1.0(b), p. 2-8 (AISI 1025)") },
   density: { value: "0.284 lb/in^3", ref: h5j("Table 2.2.1.0(b), p. 2-8 (AISI 1025)") },
@@ -214,7 +150,7 @@ const carbonSteel = {
   },
 } as const
 
-const CARBON_STEEL_NOTE =
+export const CARBON_STEEL_NOTE =
   "Elastic and thermal values are MIL-HDBK-5J's AISI 1025 values; plain carbon steels share them to within a few percent."
 
 const grayIron = {
@@ -250,7 +186,7 @@ const ductileIron = {
 const DUCTILE_NOTE =
   "Strengths are the ASTM A536 grade minimums the grade name encodes (tensile-yield-elongation, ksi-ksi-%)."
 
-const copperNu = (alloy: string, e: number, g: number) => ({
+export const copperNu = (alloy: string, e: number, g: number) => ({
   value: Math.round((e / (2 * g) - 1) * 1000) / 1000,
   ref: cda(alloy, `Physical Properties: derived as E / 2G - 1 from E = ${e} ksi, G = ${g} ksi`),
 })
@@ -258,7 +194,7 @@ const copperNu = (alloy: string, e: number, g: number) => ({
 const printedNote =
   "3D-printed parts are weaker across layers (Z) than these in-plane (XY) values: often half as strong. Treat the result as optimistic."
 
-export const MATERIAL_ROWS = {
+export const FIRST_ROWS = {
   "al-2024-t3": {
     name: "Aluminium 2024-T3 (sheet)",
     family: "Aluminium",
@@ -472,9 +408,7 @@ export const MATERIAL_ROWS = {
     family: "Titanium",
     aliases: ["Ti64", "Ti-6-4", "grade 5", "titanium"],
     printed: false,
-    E: { value: "16.0 Msi", ref: h5j("Table 5.4.1.0(b), p. 5-53") },
-    nu: { value: 0.31, ref: h5j("Table 5.4.1.0(b), p. 5-53") },
-    density: { value: "0.160 lb/in^3", ref: h5j("Table 5.4.1.0(b), p. 5-53") },
+    ...ti64,
     yield: {
       value: "126 ksi",
       basis: "minimum",
@@ -484,11 +418,6 @@ export const MATERIAL_ROWS = {
       value: "134 ksi",
       basis: "minimum",
       ref: h5j("Table 5.4.1.0(b), p. 5-53, annealed sheet up to 0.1875 in., A-basis"),
-    },
-    thermalExpansion: { value: "4.8e-6 /F", ref: h5j(`Figure 5.4.1.0, p. 5-60, ${READ_OFF}`) },
-    thermalConductivity: {
-      value: "4.1 Btu/hr/ft/F",
-      ref: h5j(`Figure 5.4.1.0, p. 5-60, ${READ_OFF}`),
     },
     fatigue: {
       kind: "fully-reversed",
@@ -575,12 +504,16 @@ export const MATERIAL_ROWS = {
     yield: {
       value: "100 ksi",
       basis: "minimum",
-      ref: h5j("Table 2.3.1.0(g2), p. 2-25, quenched and tempered to Ftu = 125 ksi, S-basis"),
+      ref: h5j(
+        "Table 2.3.1.0(g2), p. 2-25, quenched and tempered to Ftu = 125 ksi (footnote d: no statistical or specification basis)",
+      ),
     },
     ultimate: {
       value: "125 ksi",
       basis: "minimum",
-      ref: h5j("Table 2.3.1.0(g2), p. 2-25, quenched and tempered to Ftu = 125 ksi, S-basis"),
+      ref: h5j(
+        "Table 2.3.1.0(g2), p. 2-25, quenched and tempered to Ftu = 125 ksi (footnote d: no statistical or specification basis)",
+      ),
     },
     thermalConductivity: {
       value: "22 Btu/hr/ft/F",
@@ -589,7 +522,7 @@ export const MATERIAL_ROWS = {
       ),
     },
     notes: [
-      A_BASIS,
+      G2_BASIS,
       "Values apply only where the part is through-hardened to the stated strength (Table 2.3.0.2: up to 1.0 in. diameter at 180 ksi).",
     ],
   },
@@ -602,12 +535,16 @@ export const MATERIAL_ROWS = {
     yield: {
       value: "132 ksi",
       basis: "minimum",
-      ref: h5j("Table 2.3.1.0(g2), p. 2-25, quenched and tempered to Ftu = 150 ksi, S-basis"),
+      ref: h5j(
+        "Table 2.3.1.0(g2), p. 2-25, quenched and tempered to Ftu = 150 ksi (footnote d: no statistical or specification basis)",
+      ),
     },
     ultimate: {
       value: "150 ksi",
       basis: "minimum",
-      ref: h5j("Table 2.3.1.0(g2), p. 2-25, quenched and tempered to Ftu = 150 ksi, S-basis"),
+      ref: h5j(
+        "Table 2.3.1.0(g2), p. 2-25, quenched and tempered to Ftu = 150 ksi (footnote d: no statistical or specification basis)",
+      ),
     },
     thermalConductivity: {
       value: "20 Btu/hr/ft/F",
@@ -625,7 +562,7 @@ export const MATERIAL_ROWS = {
       ref: h5j("Figure 2.3.1.3.8(c), p. 2-47"),
     },
     notes: [
-      A_BASIS,
+      G2_BASIS,
       "Values apply only where the part is through-hardened to the stated strength (Table 2.3.0.2).",
     ],
   },

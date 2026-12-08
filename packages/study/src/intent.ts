@@ -4,7 +4,6 @@ import {
   type SetBy,
   type Vec3,
   dot,
-  formatPoint,
   formatQuantity,
   formatVector,
   tidyNumbers,
@@ -13,6 +12,9 @@ import { criteriaPhrases } from "@loadpath/text"
 import { Result } from "effect"
 import { directionText, patchWordsOn, selectorWords } from "./describe"
 import { loadDirection } from "./direction"
+import { ITEM_STUDY } from "./kinds/items"
+import { loadEntry } from "./kinds/loads"
+import { SUPPORT_STUDY } from "./kinds/supports"
 import type { LoadedGeometry } from "./features"
 import {
   type Item,
@@ -73,8 +75,6 @@ const setByOf = (entry: Recorded | undefined): SetBy | null =>
 const sinceCleared = (history: readonly Recorded[]): readonly Recorded[] =>
   history.slice(history.findLastIndex((h) => h.cmd.cmd === "study.new") + 1)
 
-const ADDED_BY = { support: "support.add", load: "load.add", refine: "mesh.refine" } as const
-
 /**
  * The entry that last set an item: its latest edit, else the command that made it. Item numbers
  * come from counters that only grow, one per successful add, so item n is the n-th add, as long
@@ -85,7 +85,7 @@ const itemEntry = (study: Study, item: Item): Recorded | undefined => {
     (h) => (h.cmd.cmd === "item.update" || h.cmd.cmd === "item.suppress") && h.cmd.id === item.id,
   )
   if (edited !== undefined) return edited
-  const adds = study.history.filter((h) => h.cmd.cmd === ADDED_BY[item.kind])
+  const adds = study.history.filter((h) => h.cmd.cmd === ITEM_STUDY[item.kind].addedBy)
   if (adds.length !== study.counters[item.kind]) return undefined
   return adds[Number(item.id.slice(item.id.indexOf("-") + 1)) - 1]
 }
@@ -93,15 +93,8 @@ const itemEntry = (study: Study, item: Item): Recorded | undefined => {
 const suppressedWords = (item: Item): string =>
   item.suppressed ? " It is suppressed, so the solve leaves it out." : ""
 
-const SUPPORT_WORDS: { readonly [K in SupportItem["command"]["kind"]]: (at: string) => string } = {
-  fixed: (at) => `Held fixed at ${at}.`,
-  pinned: (at) => `Pinned at ${at}: held in place, free to turn about the hole's axis.`,
-  sliding: (at) =>
-    `Held on a sliding support at ${at}: no motion through it, free to slide along it.`,
-}
-
 const supportSentence = (item: SupportItem, geometry: LoadedGeometry | null): string =>
-  `${SUPPORT_WORDS[item.command.kind](targetWords(item.target, geometry))}${suppressedWords(item)}`
+  `${SUPPORT_STUDY[item.command.kind].sentence(targetWords(item.target, geometry))}${suppressedWords(item)}`
 
 /**
  * Which way a load acts, in words: "along −Z (down)", or for a direction taken from the part
@@ -109,7 +102,7 @@ const supportSentence = (item: SupportItem, geometry: LoadedGeometry | null): st
  */
 export const loadDirectionWords = (item: LoadItem, geometry: LoadedGeometry | null): string => {
   const c = item.command
-  if (c.kind === "pressure") return ""
+  if (!("direction" in c)) return ""
   const resolved = loadDirection(item, geometry)
   if (resolved === null || Result.isFailure(resolved))
     return `${directionText(c.direction, geometry)}, which gives no direction on the part now`
@@ -120,26 +113,14 @@ export const loadDirectionWords = (item: LoadItem, geometry: LoadedGeometry | nu
 
 const loadSentence = (item: LoadItem, geometry: LoadedGeometry | null): string => {
   const c = item.command
-  const at = item.target === null ? "the whole part" : targetWords(item.target, geometry)
-  const way = loadDirectionWords(item, geometry)
-  // "normal to the top of the base, into the part, which is −Z (down), on …" needs its comma.
-  const onAt = way.includes(",") ? `, on ${at}` : ` on ${at}`
-  const said = (() => {
-    switch (c.kind) {
-      case "force":
-        return `Loaded by a ${forceWords(c.value)} force ${way}${onAt}.`
-      case "bearing":
-        return `Loaded by a ${forceWords(c.value)} bearing load ${way}${onAt}, as a pin or bolt presses it.`
-      case "remote":
-        return `Loaded by a ${forceWords(c.value)} force ${way}, applied at ${formatPoint(c.point)} and carried through ${at}.`
-      case "pressure":
-        return c.value.value > 0
-          ? `Loaded by a ${quantityWords(c.value)} pressure pushing into ${at}.`
-          : `Loaded by a ${quantityWords(c.value)} suction pulling away from ${at}.`
-      case "gravity":
-        return `Gravity of ${quantityWords(c.value)} along ${directionWords(c.direction.vector)} on ${at}.`
-    }
-  })()
+  const said = loadEntry(c).sentence(c, {
+    at: item.target === null ? "the whole part" : targetWords(item.target, geometry),
+    way: loadDirectionWords(item, geometry),
+    direction: (d) => directionText(d, geometry),
+    vector: directionWords,
+    quantity: quantityWords,
+    force: forceWords,
+  })
   return `${said}${suppressedWords(item)}`
 }
 

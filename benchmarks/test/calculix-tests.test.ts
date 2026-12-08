@@ -1,6 +1,6 @@
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { cpSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { compareDat, parseDat, referenceDisplacement } from "../src/calculix-tests.ts"
@@ -70,12 +70,12 @@ describe("CalculiX test-suite files", () => {
   })
 
   it("loads a case referencing a deck with the cross-check tolerance, or skips it", () => {
-    const testDir = mkdtempSync(join(tmpdir(), "loadpath-ccx-tests-"))
+    const testDir = tempDir("loadpath-ccx-tests-")
     for (const deck of ["beam20p", "beampset"]) {
       writeFileSync(join(testDir, `${deck}.inp`), DECK)
       writeFileSync(join(testDir, `${deck}.dat.ref`), DAT)
     }
-    const root = mkdtempSync(join(tmpdir(), "loadpath-ccx-case-"))
+    const root = tempDir("loadpath-ccx-case-")
     const dir = join(root, "ccx-beam-shear")
     cpSync(join(CASES_DIR, "ccx-beam-shear"), dir, { recursive: true })
 

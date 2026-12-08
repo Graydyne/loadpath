@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react"
+import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import type { RuleId } from "../design-rules"
 import type { GalleryEntry } from "../types"
@@ -112,6 +113,12 @@ const PLANTED: Record<Exclude<RuleId, "planted-missed">, () => ReactNode> = {
       <div className="float absolute top-4 left-12 size-20 rounded-xl" />
     </div>
   ),
+  "text-off-panels": () => (
+    <div className="relative h-24 w-56">
+      <div className="float absolute top-0 left-0 h-16 w-48 rounded-xl" />
+      <p className="absolute top-14 left-3 text-xs">Selected: the top of the wall</p>
+    </div>
+  ),
   "panels-fit": () => (
     <div className="float h-12 w-48 rounded-xl">
       <div className="h-20" />
@@ -120,6 +127,21 @@ const PLANTED: Record<Exclude<RuleId, "planted-missed">, () => ReactNode> = {
   "text-in-its-box": () => (
     <div className="flex w-32 rounded-lg border border-input px-1 py-1">
       <span className="text-xs whitespace-nowrap">holes.mount.base_flange.counterbored</span>
+    </div>
+  ),
+  // The founder's crop: the check mark laid over the row's padding, the label running under it.
+  "menu-row-clear": () => (
+    <div role="menu" aria-label="Planted" className="w-44 overflow-hidden rounded-lg p-1 ring-1">
+      <div
+        role="menuitemradio"
+        aria-checked
+        className="relative flex items-center gap-1.5 py-1 pr-8 pl-1.5 whitespace-nowrap"
+      >
+        <span data-slot="dropdown-menu-radio-item-indicator" className="absolute right-2 flex">
+          <Icon name="check" size="md" />
+        </span>
+        Mouse: middle drag rotates
+      </div>
     </div>
   ),
   "no-edge-accent": () => (

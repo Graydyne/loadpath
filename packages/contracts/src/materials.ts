@@ -2,13 +2,16 @@ import { Result } from "effect"
 import { type FatigueData, type SNCurve } from "./material-fatigue"
 import {
   type Cited,
-  MATERIAL_ROWS,
   type MaterialFamily,
   type MaterialRow,
   type Missing,
   type Ref,
   type StrengthBasis,
-} from "./material-rows"
+} from "./material-row-kit"
+import { FIRST_ROWS } from "./material-rows"
+import { LIGHT_ROWS } from "./material-rows-light"
+import { NICKEL_COPPER_ROWS } from "./material-rows-nickel-copper"
+import { STEEL_ROWS } from "./material-rows-steel"
 import { MATERIAL_SOURCES, type MaterialSource } from "./material-sources"
 import type {
   Dimension,
@@ -22,7 +25,8 @@ import { parseQuantity } from "./units"
 
 export type { FatigueData, SNCurve, StressCycle } from "./material-fatigue"
 export { cyclesToFailure } from "./material-fatigue"
-export type { MaterialFamily, StrengthBasis } from "./material-rows"
+export { MATERIAL_FAMILIES } from "./material-row-kit"
+export type { MaterialFamily, StrengthBasis } from "./material-row-kit"
 export { MATERIAL_SOURCES, type MaterialSource, type MaterialSourceId } from "./material-sources"
 
 /** Linear elastic, isotropic material in internal units. */
@@ -80,6 +84,9 @@ export interface LibraryMaterial extends MaterialProperties {
   /** One line naming the sources, for reports: "MIL-HDBK-5J (2003); NIST cryogenic material properties". */
   readonly source: string
 }
+
+/** Every library row: the first table, then the rows added for breadth. Ids never change. */
+const MATERIAL_ROWS = { ...FIRST_ROWS, ...LIGHT_ROWS, ...STEEL_ROWS, ...NICKEL_COPPER_ROWS }
 
 export type MaterialId = keyof typeof MATERIAL_ROWS
 export const MATERIAL_IDS = Object.keys(MATERIAL_ROWS) as readonly MaterialId[] as readonly [
@@ -197,11 +204,13 @@ const words = (s: string): string =>
 /** Words a family is searched by, beyond its name: spellings and common shorthand. */
 const FAMILY_WORDS: Readonly<Record<MaterialFamily, string>> = {
   Aluminium: "aluminum al alloy metal",
+  Magnesium: "mg alloy metal",
   Steel: "carbon alloy metal",
   "Stainless steel": "inox ss metal",
   Titanium: "ti alloy metal",
   "Cast iron": "casting metal",
   "Copper alloy": "copper cu metal",
+  "Nickel alloy": "nickel ni superalloy metal heat resistant",
   "Printed plastic": "plastic polymer 3d print additive",
 }
 

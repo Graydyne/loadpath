@@ -1,0 +1,48 @@
+{
+  "pastix": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "mortar@1#0": 2.582
+    },
+    "measured": {
+      "finished": true,
+      "baseReaction": 1000,
+      "meanPressure": 9.5395936,
+      "topDisplacement": -0.000969607110204082,
+      "edgeNodesWithoutPressure": 8,
+      "lateralReaction": 0.6234433210501176,
+      "cstrPrinted": false,
+      "cfPrinted": false
+    },
+    "notes": [
+      "mortar: 8 increments, 69 iterations, 2.58 s",
+      "interior nodal pressures 7.81 to 10.11 MPa"
+    ]
+  },
+  "spooles": {
+    "verdict": {
+      "question": "pass",
+      "standIn": null
+    },
+    "seconds": {
+      "mortar@1#0": 3.441
+    },
+    "measured": {
+      "finished": true,
+      "baseReaction": 1000,
+      "meanPressure": 9.5395936,
+      "topDisplacement": -0.000969607110204082,
+      "edgeNodesWithoutPressure": 8,
+      "lateralReaction": 0.6234433210501176,
+      "cstrPrinted": false,
+      "cfPrinted": false
+    },
+    "notes": [
+      "mortar: 8 increments, 69 iterations, 3.44 s",
+      "interior nodal pressures 7.81 to 10.11 MPa"
+    ]
+  }
+}

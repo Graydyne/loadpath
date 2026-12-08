@@ -1,9 +1,10 @@
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { RightPanel } from "../../lib/panels"
-import { exec, useSession } from "../../state/session-store"
+import { exec, jobOf, useSession } from "../../state/session-store"
 import { editorOf } from "../../state/editor"
 import { useUi } from "../../state/ui-store"
+import { ResultsNote } from "../verdict/ResultsNote"
 import { VerdictCard } from "../verdict/VerdictCard"
 import { FixturePanel } from "./FixturePanel"
 import { ItemsPanel } from "./ItemsPanel"
@@ -22,6 +23,7 @@ import { StudyPanel } from "./StudyPanel"
  */
 export function Inspector({ panel }: { panel: Exclude<RightPanel, null> }) {
   const snap = useSession((s) => s.snapshot)
+  const running = useSession((s) => jobOf(s)?.kind === "run")
   const editor = useUi((s) => editorOf(s.mode))
   if (snap?.geometry.status !== "loaded") return null
   // Keyed by the editor so each open starts from fresh draft state (no syncing effects).
@@ -41,6 +43,8 @@ export function Inspector({ panel }: { panel: Exclude<RightPanel, null> }) {
   } else if (panel === "proposal") body = <ProposalPanel snap={snap} answer={exec} />
   else if (panel === "notes") body = <NotesPanel snap={snap} send={exec} />
   else if (panel === "verdict") body = <VerdictCard snap={snap} />
+  else if (panel === "resultsNote")
+    body = <ResultsNote note={snap.resultsNote ?? ""} running={running} />
   else body = <SetupGuide snap={snap} />
   return <Dock panel={panel}>{body}</Dock>
 }
@@ -51,6 +55,7 @@ const DOCK_LABEL: Readonly<Record<Exclude<RightPanel, null>, string>> = {
   notes: "Review notes",
   verdict: "Verdict",
   guide: "Setup",
+  resultsNote: "Results",
 }
 
 /** The right dock's frame, sized by the right overlay column (Workspace). */

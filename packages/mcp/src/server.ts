@@ -43,7 +43,8 @@ export interface McpServerOptions {
   readonly waitMs?: number
   /** Name recorded as the author of agent commands; default: the MCP client's name. */
   readonly agentName?: string
-  readonly version?: string
+  /** The app version the server reports to clients (LOADPATH_VERSION in @loadpath/server). */
+  readonly version: string
 }
 
 /** Friendly names for well-known clients, as reports and the study tree show them. */
@@ -74,7 +75,7 @@ const result = (reply: ToolReply) => ({
 export const createMcpServer = (options: McpServerOptions): Server => {
   const { backend } = options
   const server = new Server(
-    { name: "loadpath", version: options.version ?? "0.0.0" },
+    { name: "loadpath", version: options.version },
     {
       capabilities: { tools: {}, resources: {}, prompts: {} },
       instructions: `${INSTRUCTIONS}\n\nBackend: ${backend.describe()}.`,

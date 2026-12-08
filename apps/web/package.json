@@ -44,6 +44,7 @@
   },
   "devDependencies": {
     "@loadpath/server": "workspace:*",
+    "@loadpath/temp": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

@@ -169,9 +169,9 @@ describe("decodeCommand: errors name the field and show a valid example", () => 
     expect(err({ cmd: "material.assign", material: "al-6061" }).message).toContain(
       'did you mean "al-6061-t6"?',
     )
-    expect(err({ cmd: "support.add", kind: "glued", target: "f1" }).message).toContain(
-      'must be one of "fixed", "sliding", "pinned", got "glued"',
-    )
+    const glued = err({ cmd: "support.add", kind: "glued", target: "f1" })
+    expect(glued.message).toContain('"glued", which is not a support kind')
+    expect(glued.fix).toContain('"fixed", "sliding", "pinned"')
   })
 
   it("explains nested selector errors with their full path", () => {

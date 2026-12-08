@@ -30,6 +30,7 @@ import {
   type RunResults,
   attempt,
   keptResults,
+  resultsNote,
 } from "./state.ts"
 import type { Viewers } from "./view.ts"
 
@@ -37,10 +38,11 @@ import type { Viewers } from "./view.ts"
  * The result reads (summary, probe, render) and report.export.
  */
 
-const noResults = (): LoadpathError =>
+/** No results to read: the study was never run, or (`note`) its saved results were not used. */
+const noResults = (note: string | null): LoadpathError =>
   loadpathError(
     "NoResults",
-    "The study has not been run yet.",
+    note ?? "The study has not been run yet.",
     `Run it first: ${commandText({ cmd: "study.run" })}.`,
   )
 
@@ -54,7 +56,7 @@ export const staleError = (): LoadpathError =>
 /** The kept results, refused when there are none or the study changed since they were made. */
 export const currentResults = (core: Core): Outcome<RunResults> => {
   const kept = keptResults(core.results)
-  if (kept === null) return Result.fail(noResults())
+  if (kept === null) return Result.fail(noResults(resultsNote(core.results)))
   return kept.study === core.timeline.present ? Result.succeed(kept) : Result.fail(staleError())
 }
 

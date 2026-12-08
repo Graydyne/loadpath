@@ -39,6 +39,8 @@ export {
   type MeshPreview,
   Mesher,
   type ExportedFile,
+  type KeptArray,
+  type KeptFields,
   type PackedTessellation,
   type Part,
   type PublishedResults,
@@ -60,4 +62,8 @@ export {
   workspaceOf,
 } from "./workspace.ts"
 export type { Parked } from "./park.ts"
+export type { AutosaveConfig } from "./autosave.ts"
+export { type Library, type LibraryConfig, makeLibrary, matchesQuery } from "./projects/library.ts"
+export { cleanName } from "./projects/names.ts"
+export type { Thumbnails } from "./projects/thumbnails.ts"
 export type { AppHost } from "./app-host.ts"

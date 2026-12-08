@@ -24,6 +24,12 @@ describe("commandCatalog", () => {
         "item.update",
         "item.remove",
         "item.suppress",
+        "contact.set",
+        "connector.add",
+        "thermal.add",
+        "shell.set",
+        "beam.set",
+        "body.idealise",
         "geometry.query",
         "study.check",
         "study.run",
@@ -61,9 +67,15 @@ describe("commandCatalog", () => {
         "tab.reopen",
         "tab.move",
         "app.update",
+        "project.list",
+        "project.open",
+        "project.create",
+        "project.rename",
+        "project.duplicate",
+        "project.delete",
       ].toSorted(),
     )
-    expect(MUTATING_COMMAND_NAMES).toHaveLength(14)
+    expect(MUTATING_COMMAND_NAMES).toHaveLength(20)
   })
 
   it("gives each command a one-line summary and at least one example", () => {

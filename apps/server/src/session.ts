@@ -1,5 +1,4 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { systemLocale } from "@loadpath/contracts"
 import {
@@ -9,15 +8,19 @@ import {
   type RecoveryClock,
   type Session,
   type Workspace,
+  makeLibrary,
   makeSession,
   makeWorkspace,
 } from "@loadpath/session-core"
+import { NodeFileSystem, NodePath } from "@effect/platform-node"
+import { ownedTempDirScoped } from "@loadpath/temp"
 import { type ToolPaths as ResolvedTools, resolveTools, toolsLayer } from "@loadpath/tools"
-import { Effect } from "effect"
+import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
 import { type Paper, type PrintPdf, paperFor } from "@loadpath/report"
 import { nodeLayer } from "./node-layers.ts"
 import { chromiumPrinter } from "./pdf.ts"
 import { machinePrivacy } from "./privacy.ts"
+import { type Trash, systemTrash } from "./trash.ts"
 
 /*
  * The session on this machine: the shared session core (@loadpath/session-core) on Node layers.
@@ -56,7 +59,10 @@ export interface SessionOptions {
    * resolved from this process's environment when the session is created.
    */
   readonly tools?: ToolPaths
-  /** Where meshes and solver decks go; default: a fresh folder in the OS temp dir. */
+  /**
+   * Where meshes and solver decks go, kept by the host. Default: a fresh folder in the OS temp
+   * folder, owned by this process and removed when the session (or workspace) ends.
+   */
   readonly scratchDir?: string
   /** Largest study.sweep accepted (guardrail against runaway agent sweeps). Default 25. */
   readonly sweepLimit?: number
@@ -86,11 +92,22 @@ export interface SessionOptions {
   readonly printPdf?: PrintPdf
   /** The paper printed reports are laid out on. Default: by this process's locale (paperFor). */
   readonly paper?: Paper
+  /**
+   * Keep the studies as projects in `workDir` (the projects folder): saved after every change,
+   * listed by project.list, deleted to the Trash. Default: off (studies save on study.save only).
+   */
+  readonly projects?: {
+    /** Where project.delete moves files. Default: this machine's Trash (trash.ts). */
+    readonly trash?: Trash
+  }
   /** What a draft issue must not contain. Default: this machine's home, user and token files. */
   readonly privacy?: () => Privacy
 }
 
 export const RECOVERY_DEBOUNCE_MS = 1000
+
+/** How soon a change made outside a command (a run ending) is saved; commands save at once. */
+export const AUTOSAVE_DEBOUNCE_MS = 200
 
 /** The repo's examples/, where the samples live when the server runs from source. */
 export const REPO_SAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
@@ -104,33 +121,99 @@ const systemClock: RecoveryClock = {
   },
 }
 
-export const createSession = (options: SessionOptions): Session => sessionWith(options, undefined)
+/** A session or workspace that holds its scratch folder until it is closed. */
+export type Closable<A> = A & {
+  /** End it: its scratch folder goes (unless the host gave its own). Cancel any run first. */
+  readonly close: () => Promise<void>
+}
+
+/** Run `acquire` in a scope of its own, which `close` closes. */
+const closable = <A extends object>(acquire: Effect.Effect<A, never, Scope.Scope>): Closable<A> => {
+  const scope = Scope.makeUnsafe()
+  const value = Effect.runSync(acquire.pipe(Scope.provide(scope)))
+  return { ...value, close: () => Effect.runPromise(Scope.close(scope, Exit.void)) }
+}
+
+/** The host's scratch folder, or a fresh one of this process's for as long as the scope lasts. */
+const scratchRoot = (given: string | undefined): Effect.Effect<string, never, Scope.Scope> =>
+  given === undefined ? ownedTempDirScoped("loadpath-session-") : Effect.succeed(resolve(given))
+
+/** A session whose scratch folder lasts as long as the scope. */
+export const sessionScoped = (
+  options: SessionOptions,
+): Effect.Effect<Session, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    const scratchDir = yield* scratchRoot(options.scratchDir)
+    return sessionWith({ ...options, scratchDir }, undefined, yield* Effect.scope)
+  })
+
+export const createSession = (options: SessionOptions): Closable<Session> =>
+  closable(sessionScoped(options))
 
 /**
  * Study tabs on this machine: every tab a session made with `options`, in this process, so they
- * share its solver core pool and mesh memory pool. A closed tab keeps its study in a fresh temp
- * folder until it is reopened.
+ * share its solver core pool and mesh memory pool. All of them mesh and solve in one scratch
+ * folder, each tab in a folder of its own inside it, and a closed tab keeps its study there until
+ * it is reopened; the folder lasts as long as the scope.
  */
-export const createWorkspace = (options: SessionOptions, app?: AppHost): Workspace => {
-  // The tabs' recovery copies are siblings: none is offered as an earlier launch's.
-  const siblings = new Set<string>()
-  // Each later tab meshes and solves in a scratch folder of its own.
-  const { scratchDir: _shared, ...later } = options
-  return makeWorkspace({
-    first: sessionWith(options, siblings),
-    tabs: {
-      open: () => sessionWith(later, siblings),
-      closedDir: mkdtempSync(join(tmpdir(), "loadpath-closed-tabs-")),
-    },
-    ...(app === undefined ? {} : { app }),
+export const workspaceScoped = (
+  options: SessionOptions,
+  app?: AppHost,
+): Effect.Effect<Workspace, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    const root = yield* scratchRoot(options.scratchDir)
+    const scope = yield* Effect.scope
+    // The tabs' recovery copies are siblings: none is offered as an earlier launch's.
+    const siblings = new Set<string>()
+    let opened = 0
+    const folder = (name: string): string => {
+      const dir = join(root, name)
+      mkdirSync(dir, { recursive: true })
+      return dir
+    }
+    const tab = () => {
+      opened += 1
+      return sessionWith({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings, scope)
+    }
+    const projects =
+      options.projects === undefined
+        ? undefined
+        : Effect.runSync(
+            Effect.gen(function* () {
+              return makeLibrary({
+                files: yield* FileSystem.FileSystem,
+                path: yield* Path.Path,
+                folder: resolve(options.workDir),
+                trash: options.projects?.trash ?? systemTrash(),
+              })
+            }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))),
+          )
+    return makeWorkspace({
+      first: tab(),
+      tabs: { open: tab, closedDir: folder("closed-tabs") },
+      ...(app === undefined ? {} : { app }),
+      ...(projects === undefined
+        ? {}
+        : { projects: { library: projects, clock: options.recoveryClock ?? systemClock } }),
+    })
   })
-}
 
-const sessionWith = (options: SessionOptions, siblings: Set<string> | undefined): Session =>
-  Effect.runSync(
+export const createWorkspace = (options: SessionOptions, app?: AppHost): Closable<Workspace> =>
+  closable(workspaceScoped(options, app))
+
+/**
+ * A session that ends with `scope`: before its scratch folder goes, its recovery copies stop, so
+ * no late write makes a folder again after it was removed.
+ */
+const sessionWith = (
+  options: SessionOptions & { readonly scratchDir: string },
+  siblings: Set<string> | undefined,
+  scope: Scope.Scope,
+): Session => {
+  const session = Effect.runSync(
     makeSession({
       workDir: resolve(options.workDir),
-      scratchDir: options.scratchDir ?? mkdtempSync(join(tmpdir(), "loadpath-session-")),
+      scratchDir: options.scratchDir,
       sweepLimit: options.sweepLimit ?? DEFAULT_SWEEP_LIMIT,
       allowedRoots: (options.allowedRoots ?? []).map((root) => resolve(root)),
       samplesDir: resolve(options.samplesDir ?? REPO_SAMPLES),
@@ -144,6 +227,15 @@ const sessionWith = (options: SessionOptions, siblings: Set<string> | undefined)
               ...(siblings === undefined ? {} : { siblings }),
             },
       privacy: options.privacy ?? machinePrivacy,
+      ...(options.projects === undefined
+        ? {}
+        : {
+            autosave: {
+              folder: () => resolve(options.workDir),
+              debounceMs: AUTOSAVE_DEBOUNCE_MS,
+              clock: options.recoveryClock ?? systemClock,
+            },
+          }),
     }).pipe(
       Effect.provide(
         nodeLayer(toolsLayer(toolsOf(options.tools)), {
@@ -153,3 +245,11 @@ const sessionWith = (options: SessionOptions, siblings: Set<string> | undefined)
       ),
     ),
   )
+  Effect.runSync(
+    Scope.addFinalizer(
+      scope,
+      Effect.promise(() => session.recovery.stop()),
+    ),
+  )
+  return session
+}

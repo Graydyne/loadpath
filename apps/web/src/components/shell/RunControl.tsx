@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/popover"
 import { Progress } from "@/components/ui/progress"
 import { RunStages } from "@/components/ui/run-stages"
+import { RunSteps } from "@/components/verdict/Steps"
+import { runSteps, type RunStep } from "@/lib/tool-rows"
 import { Shimmer } from "@/components/ui/shimmer"
 import { Spinner } from "@/components/ui/spinner"
 import { problemFix, problemText } from "@/lib/problems"
@@ -126,6 +128,8 @@ export interface RunActivity {
   readonly left: string | null
   /** True for a job with no stages that has not reported progress: a spinner, not a bar. */
   readonly waiting: boolean
+  /** The run's stages as steps, for the progress's popover; null for jobs without stages. */
+  readonly steps: readonly RunStep[] | null
 }
 
 /**
@@ -147,6 +151,12 @@ export function runActivity(snapshotJob: RunSnapshot, run: Run): RunActivity | n
     total,
     left: stage === null ? null : timeLeft(startedAt, progress?.at ?? 0, total),
     waiting: stage === null && total === 0,
+    steps:
+      stage === null
+        ? null
+        : runSteps(
+            progress?.progress ?? (snapshotJob.state === "busy" ? snapshotJob.progress : null),
+          ),
   }
 }
 
@@ -185,6 +195,7 @@ export function RunControlView({
   onProblemsOpenChange,
   onShowProblems = null,
   cancelOpen = false,
+  stepsOpen = false,
 }: {
   problems: StudySnapshot["problems"]
   results: StudySnapshot["results"]
@@ -196,34 +207,69 @@ export function RunControlView({
   onShowProblems?: (() => void) | null
   /** Whether the cancel question starts open (the gallery shows it). */
   cancelOpen?: boolean
+  /** Whether the run's stages start open (the gallery shows them). */
+  stepsOpen?: boolean
 }) {
   if (activity) {
-    const { kind, stage, label, total, left, waiting } = activity
+    const { kind, stage, label, total, left, waiting, steps } = activity
+    // Inline progress, never a modal: "Solving · 1:20 left   41%" on one line, a 2px track under
+    // it. The percent has its own fixed column at the end, so neither the stage word nor the digit
+    // count moves it. A run's line opens its stages as steps.
+    const line = (
+      <>
+        {stage !== null ? (
+          <RunStages stage={stage} />
+        ) : waiting ? (
+          <Spinner className="text-dim" label={label} />
+        ) : null}
+        {/* The stage word is the news: it never truncates (design rule "never-truncated"). */}
+        <Shimmer data-never-truncate className="shrink-0 font-medium whitespace-nowrap">
+          {label}
+        </Shimmer>
+        {/* Time left gives way first. */}
+        {left ? <span className="tnum min-w-0 flex-1 truncate">· {left}</span> : null}
+        <span
+          data-stable-part="percent"
+          className="tnum ml-auto w-[4ch] shrink-0 text-right"
+          aria-hidden={waiting}
+        >
+          {waiting ? "" : `${total}%`}
+        </span>
+      </>
+    )
     return (
       <div {...slot} className={SLOT}>
-        {/* Inline progress, never a modal: "Solving · 1:20 left   41%" on one line, a 2px track under
-            it. The percent has its own fixed column at the end, so neither the stage word nor the
-            digit count moves it. */}
-        <div role="status" className="flex h-8 min-w-0 flex-1 items-center gap-1.5 pl-2.5 text-xs">
-          {stage !== null ? (
-            <RunStages stage={stage} />
-          ) : waiting ? (
-            <Spinner className="text-dim" label={label} />
-          ) : null}
-          {/* The stage word is the news: it never truncates (design rule "never-truncated"). */}
-          <Shimmer data-never-truncate className="shrink-0 font-medium whitespace-nowrap">
-            {label}
-          </Shimmer>
-          {/* Time left gives way first. */}
-          {left ? <span className="tnum min-w-0 flex-1 truncate">· {left}</span> : null}
-          <span
-            data-stable-part="percent"
-            className="tnum ml-auto w-[4ch] shrink-0 text-right"
-            aria-hidden={waiting}
+        {steps !== null ? (
+          <Popover defaultOpen={stepsOpen}>
+            <Tip label="Run stages">
+              <PopoverTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    className="h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-full pr-0 pl-2.5 text-xs font-normal"
+                  />
+                }
+              >
+                <span role="status" className="flex min-w-0 flex-1 items-center gap-1.5">
+                  {line}
+                </span>
+              </PopoverTrigger>
+            </Tip>
+            <PopoverContent align="center" sideOffset={10} className="w-56 gap-2.5">
+              <PopoverHeader>
+                <PopoverTitle>Run stages</PopoverTitle>
+              </PopoverHeader>
+              <RunSteps steps={steps} />
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <div
+            role="status"
+            className="flex h-8 min-w-0 flex-1 items-center gap-1.5 pl-2.5 text-xs"
           >
-            {waiting ? "" : `${total}%`}
-          </span>
-        </div>
+            {line}
+          </div>
+        )}
         {/* The cancel square's place is kept for jobs that cannot be cancelled. */}
         {kind === "run" || kind === "sweep" ? (
           <CancelRun kind={kind} defaultOpen={cancelOpen} />
@@ -341,24 +387,40 @@ export function RunControlView({
 
 /**
  * Stop the running solve. A run can take minutes and stopping loses that work, so it asks once;
- * the answer says what survives (the study and the last results).
+ * the answer says what survives (the study and the last results). The title bar's Stop beside a
+ * working agent (`stopping`: whose run it is) asks the same question and sends the same cancel.
  */
-function CancelRun({ kind, defaultOpen }: { kind: "run" | "sweep"; defaultOpen: boolean }) {
+export function CancelRun({
+  kind,
+  defaultOpen,
+  stopping = null,
+}: {
+  kind: "run" | "sweep"
+  defaultOpen: boolean
+  /** The agent whose run Stop cancels: a text button "Stop" instead of the square. */
+  stopping?: string | null
+}) {
   const [open, setOpen] = useState(defaultOpen)
+  const label = kind === "run" ? "Cancel run" : "Cancel sweep"
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tip label={kind === "run" ? "Cancel run" : "Cancel sweep"}>
+      <Tip label={stopping === null ? label : `Stop ${stopping}'s ${kind}`}>
         <PopoverTrigger
           render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="shrink-0 rounded-full text-dim"
-              aria-label={kind === "run" ? "Cancel run" : "Cancel sweep"}
-            />
+            stopping === null ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0 rounded-full text-dim"
+                aria-label={label}
+              />
+            ) : (
+              <Button variant="ghost" size="sm" className="shrink-0" />
+            )
           }
         >
-          <Icon name="square" size="xs" className="fill-current" />
+          <Icon name="square" size="xs" className="fill-current" data-icon="inline-start" />
+          {stopping === null ? null : "Stop"}
         </PopoverTrigger>
       </Tip>
       <PopoverContent align="end" className="w-64 gap-3">

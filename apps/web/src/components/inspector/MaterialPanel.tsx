@@ -12,10 +12,11 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   formatNumber,
-  MATERIAL_IDS,
   isMaterialId,
+  MATERIAL_FAMILIES,
   materialLibrary,
   type MaterialProperties,
+  searchMaterials,
   type StrengthBasis,
 } from "@loadpath/contracts"
 import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
@@ -26,7 +27,6 @@ import { exec } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
 import { PropertiesPanel, TextField } from "./PropertiesPanel"
 
-const LIBRARY = MATERIAL_IDS.map((id) => materialLibrary[id])
 const STRESS = { dimension: "pressure", sign: "positive" } as const
 const DENSITY = { dimension: "density", sign: "positive" } as const
 
@@ -68,6 +68,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
   const isCustom = current !== null && current.id === null
   const [mode, setMode] = useState<"library" | "custom">(isCustom ? "custom" : "library")
   const [chosen, setChosen] = useState<string>(current?.id ?? "al-6061-t6")
+  const [query, setQuery] = useState("")
   const [custom, setCustom] = useState({
     name: isCustom ? current.name : "My material",
     E: "69 GPa",
@@ -85,7 +86,9 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
     parseField(custom.density, DENSITY).ok &&
     parseField(custom.yield, STRESS).ok &&
     nuOk
-  const families = [...new Set(LIBRARY.map((m) => m.family))]
+  // The library's own search, the one agents use: it also knows the trade names a material is
+  // searched by, without ever showing them.
+  const found = searchMaterials(query)
 
   const ok = async () =>
     mode === "library"
@@ -129,30 +132,39 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
           <TabsTrigger value="custom">Custom</TabsTrigger>
         </TabsList>
         <TabsContent value="library" className="flex flex-col gap-5">
-          {/* No box around the list: a search field, then rows sized so the list ends on a whole
-              row (8 × 28px) and fades where it scrolls. */}
-          <Command className="rounded-none bg-transparent p-0 **:[[cmdk-group-heading]]:flex **:[[cmdk-group-heading]]:h-7 **:[[cmdk-group-heading]]:items-center **:[[cmdk-group-heading]]:py-0 **:[[cmdk-group]]:p-0 **:[[cmdk-item]]:h-7 **:[[cmdk-item]]:py-0">
-            <CommandInput placeholder="Search aluminium, 304, PLA…" />
+          {/* No box around the list: a search field, then rows grouped by family and sized so the
+              list ends on a whole row (8 × 28px) and fades where it scrolls. */}
+          <Command
+            shouldFilter={false}
+            className="rounded-none bg-transparent p-0 **:[[cmdk-group-heading]]:flex **:[[cmdk-group-heading]]:h-7 **:[[cmdk-group-heading]]:items-center **:[[cmdk-group-heading]]:py-0 **:[[cmdk-group]]:p-0 **:[[cmdk-item]]:h-7 **:[[cmdk-item]]:py-0"
+          >
+            <CommandInput
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Search 6061, 316, magnesium, 718…"
+            />
             <CommandList ref={fadeEdges} className={`max-h-56 ${FADE_EDGES}`}>
               <CommandEmpty>No match. Try “steel” or use Custom.</CommandEmpty>
-              {families.map((f) => (
-                <CommandGroup key={f} heading={f}>
-                  {LIBRARY.filter((m) => m.family === f).map((m) => (
-                    <CommandItem
-                      key={m.id}
-                      value={m.name}
-                      keywords={[m.id, f]}
-                      data-checked={m.id === chosen}
-                      onSelect={() => setChosen(m.id)}
-                    >
-                      <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                      <span className="num text-right text-xs">
-                        {m.yield === null ? "" : `${formatNumber(m.yield)} MPa`}
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              ))}
+              {MATERIAL_FAMILIES.map((f) => {
+                const rows = found.filter((m) => m.family === f)
+                return rows.length === 0 ? null : (
+                  <CommandGroup key={f} heading={f}>
+                    {rows.map((m) => (
+                      <CommandItem
+                        key={m.id}
+                        value={m.id}
+                        data-checked={m.id === chosen}
+                        onSelect={() => setChosen(m.id)}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                        <span className="num text-right text-xs">
+                          {m.yield === null ? "" : `${formatNumber(m.yield)} MPa`}
+                        </span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                )
+              })}
             </CommandList>
           </Command>
           {/* The chosen row is ticked in the list above, so the table needs no heading. */}

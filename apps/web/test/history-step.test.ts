@@ -6,8 +6,8 @@ import { affectedRow, historyLabelOf, movedSentence } from "../src/lib/history-s
 import { COMMANDS, labelOf } from "../src/lib/commands"
 
 /*
- * Undo names its change and whose it was, before and after: the menu says "Undo added Force-1 …
- * (Claude)", the activity feed "You undid added Force-1 … (Claude)", and the changed row is
+ * Undo names its change and whose it was, before and after: the menu says "Undo added force …
+ * (Claude)", the activity feed "You undid added force … (Claude)", and the changed row is
  * selected afterwards. The words come from the snapshot, so an agent's reply says the same.
  */
 

@@ -4,12 +4,16 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "build": "tsc -p . --noEmit",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run"
+  },
+  "devDependencies": {
+    "@loadpath/temp": "workspace:*"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

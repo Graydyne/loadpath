@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { type GeometryIndex, SelectorSchema, decodeOrError } from "@loadpath/contracts"
 import { importGeometry } from "@loadpath/mesher-gmsh"
 import { Effect, Result } from "effect"
@@ -28,7 +28,7 @@ type Part = keyof typeof PARTS
 
 const indexes = new Map<Part, GeometryIndex>()
 const geometries = new Map<Part, LoadedGeometry>()
-const scratch = mkdtempSync(join(tmpdir(), "loadpath-cq-"))
+const scratch = tempDir("loadpath-cq-")
 
 beforeAll(async () => {
   for (const [part, path] of Object.entries(PARTS) as [Part, string][]) {
@@ -240,10 +240,10 @@ describe("history sentences for selector strings", () => {
     const sentences = study.history.map((h) => h.sentence)
     expect(sentences).toEqual([
       "Imported geometry bracket.step",
-      'Named ">Z[-2]" (the top of the base) as "base.top"',
-      'Named "%CYLINDER and |Z" (the left hole in the base and the right hole in the base) as "holes.mount"',
-      "Added Fixed-1: fixed support on the left hole in the base and the right hole in the base",
-      "Added Force-1: force 200 N on the top of the base, −Z",
+      "Named a set of faces: the top of the base",
+      "Named a set of faces: the left hole in the base and the right hole in the base",
+      "Added fixed support on the left hole in the base and the right hole in the base",
+      "Added force 200 N on the top of the base, −Z",
     ])
     for (const s of sentences) expect(s).not.toMatch(FACE_ID)
   })

@@ -12,8 +12,6 @@ import { fileURLToPath } from "node:url"
 import { createSession, resolveTools } from "../../../../apps/server/src/index.ts"
 import type { RenderOptions } from "../../../../packages/viewport/src/headless/render.ts"
 import type { V3 } from "../../../../packages/viewport/src/headless/camera.ts"
-import { commandSpec, type StudySnapshot } from "../../../../packages/contracts/src/index.ts"
-import { facesPlace, placesOf } from "../../../../packages/study/src/index.ts"
 import { fitFrame, renderClean, renderGround, type Frame, type Pick } from "./clean.ts"
 import { basisOf, pngRgba } from "./png.ts"
 
@@ -37,8 +35,8 @@ const SETUP = [
 /** Stage pixels the part image covers, and the render's scale over them. */
 const SIZE = { width: 640, height: 400 }
 /** The viewport the ground (background and grid) fills, and where the part's box sits in it. */
-const VIEWPORT = { width: 896, height: 602 }
-const PART_AT = { x: 236, y: 70 }
+const VIEWPORT = { width: 1100, height: 760 }
+const PART_AT = { x: 330, y: 110 }
 const SCALE = 2
 /** The app's isometric (from +X, −Y, +Z), turned a little towards the front so the link lies flatter. */
 const TOWARD: V3 = [0.62, -1, 0.92]
@@ -69,26 +67,10 @@ try {
   for (const c of SETUP) await run(c)
   await run({ cmd: "study.run" })
   const summary = (await run({ cmd: "results.summary" })) as { value?: unknown }
-  // What the agent's pointer says over each pick, built as the app builds it (apps/web
-  // lib/agent-phrase.ts): the command's "doing" and the session's words for the picked faces.
-  const snap = (await session.snapshot()) as StudySnapshot
-  const geometry = snap.geometry
-  if (geometry.status !== "loaded") throw new Error("the part did not load")
-  const places = placesOf(geometry.faces, geometry.features, geometry.bbox)
-  const doing = (cmd: "support.add" | "load.add", kind: "support" | "load") => {
-    const item = snap.items.find((i) => i.kind === kind)
-    if (item === undefined) throw new Error(`the study has no ${kind}`)
-    return `${commandSpec(cmd).doing} on ${facesPlace(places, item.faces)}`
-  }
-  const agent = {
-    fixture: doing("support.add", "support"),
-    load: doing("load.add", "load"),
-    run: commandSpec("study.run").doing,
-  }
   mkdirSync(OUT, { recursive: true })
   writeFileSync(
     join(OUT, "run.json"),
-    `${JSON.stringify({ setup: SETUP, agent, summary: summary.value }, null, 2)}\n`,
+    `${JSON.stringify({ setup: SETUP, summary: summary.value }, null, 2)}\n`,
   )
   await run({ cmd: "results.render", field: "setup", width: 800, height: 600 })
   await run({ cmd: "results.render", field: "vonMises", width: 800, height: 600 })

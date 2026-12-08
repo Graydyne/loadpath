@@ -1,7 +1,9 @@
-import { readdirSync } from "node:fs"
+import { readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import type { RunAnswered, SessionEvent } from "@loadpath/contracts"
+import { resolveTools } from "@loadpath/tools"
 import { describe, expect, it } from "vitest"
-import { createSession } from "../src/index.ts"
+import { type ToolPaths, createSession } from "../src/session.ts"
 import { claude, example, fail, maya, ok, tempDir } from "./helpers.ts"
 
 /*
@@ -9,8 +11,8 @@ import { claude, example, fail, maya, ok, tempDir } from "./helpers.ts"
  * waits for the job in progress and answers with how it ended.
  */
 
-const ready = async (scratchDir = tempDir("loadpath-jobs-scratch-")) => {
-  const session = createSession({ workDir: tempDir(), scratchDir })
+const ready = async (scratchDir = tempDir("loadpath-jobs-scratch-"), tools: ToolPaths = {}) => {
+  const session = createSession({ workDir: tempDir(), scratchDir, tools })
   const events: SessionEvent[] = []
   session.subscribe((e) => events.push(e))
   await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
@@ -60,7 +62,46 @@ describe("attaching to a job", () => {
   }, 300_000)
 })
 
+/** This machine's Python and ccx behind wrappers that log every start. */
+const loggedTools = () => {
+  const bin = tempDir("loadpath-jobs-tools-")
+  const log = join(bin, "starts.log")
+  writeFileSync(log, "")
+  const found = resolveTools()
+  const wrap = (name: string, real: string | null) => {
+    const path = join(bin, name)
+    writeFileSync(path, `#!/bin/sh\necho "${name} $*" >> "${log}"\nexec "${real}" "$@"\n`, {
+      mode: 0o755,
+    })
+    return path
+  }
+  return {
+    tools: { python: wrap("python", found.python), ccx: wrap("ccx", found.ccx) },
+    starts: () =>
+      readFileSync(log, "utf8")
+        .split("\n")
+        .filter((line) => line !== ""),
+    clear: () => writeFileSync(log, ""),
+  }
+}
+
+/** The run folders among a scratch folder's entries. */
+const runs = (names: string[]) => names.filter((name) => name.startsWith("run-"))
+
 describe("running a study that is up to date", () => {
+  it("answers from this session's own run without starting a tool", async () => {
+    // Asking the tools their versions starts Python, which on a loaded machine outlasts an agent's
+    // wait: the reply said "still running" with nothing running.
+    const logged = loggedTools()
+    const { session } = await ready(undefined, logged.tools)
+    const first = await ok(session, { cmd: "study.run" }, claude)
+    expect((first.value as RunAnswered).outcome).toBe("solved")
+    logged.clear()
+    const again = await ok(session, { cmd: "study.run" }, claude)
+    expect((again.value as RunAnswered).outcome).toBe("alreadyFresh")
+    expect(logged.starts()).toEqual([])
+  }, 300_000)
+
   it("answers study.run again with the same summary, solving nothing", async () => {
     const scratch = tempDir("loadpath-jobs-scratch-")
     const { session, events } = await ready(scratch)
@@ -76,10 +117,14 @@ describe("running a study that is up to date", () => {
     expect(events).toHaveLength(seen)
     expect(readdirSync(scratch).toSorted()).toEqual(folders)
 
-    // A changed study solves again.
+    // A changed study solves again, in a new folder; the older run's folder goes, so a long
+    // session keeps one run's files, not every run's.
     await ok(session, { cmd: "mesh.set", size: "6 mm" }, claude)
     const changed = await ok(session, { cmd: "study.run" }, claude)
     expect(changed.events.some((e) => e.type === "run.finished")).toBe(true)
-    expect(readdirSync(scratch).length).toBeGreaterThan(folders.length)
+    const now = runs(readdirSync(scratch))
+    expect(now).toHaveLength(1)
+    expect(runs(folders)).toHaveLength(1)
+    expect(now).not.toEqual(runs(folders))
   }, 300_000)
 })

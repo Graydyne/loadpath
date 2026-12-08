@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { type FaceId, SelectorSchema, decodeOrError } from "@loadpath/contracts"
 import { importGeometry } from "@loadpath/mesher-gmsh"
 import { Effect, Result } from "effect"
@@ -17,7 +17,7 @@ import { ToolsLive } from "@loadpath/tools"
 
 const ROOT = join(import.meta.dirname, "..", "..", "..")
 const ON_EDGE = [3250, 0, 25] as const
-const scratch = mkdtempSync(join(tmpdir(), "loadpath-near-"))
+const scratch = tempDir("loadpath-near-")
 const parts = new Map<string, LoadedGeometry>()
 
 const load = async (path: string): Promise<void> => {

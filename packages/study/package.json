@@ -18,6 +18,7 @@
   },
   "devDependencies": {
     "@loadpath/mesher-gmsh": "workspace:*",
+    "@loadpath/temp": "workspace:*",
     "@loadpath/tools": "workspace:*"
   },
   "author": "Graydyne LLC (https://graydyne.com)",

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./app-resources": "./src/app-resources.ts",
+    "./checkout": "./src/checkout.ts",
     "./layout": "./src/layout.ts",
     "./merge-update-yml": "./src/merge-update-yml.ts",
     "./os": "./src/os.ts",
@@ -20,6 +21,9 @@
     "tools": "node src/build.ts",
     "verify": "node src/verify.ts",
     "notices": "node src/notices.ts"
+  },
+  "dependencies": {
+    "@loadpath/temp": "workspace:*"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",

@@ -130,7 +130,9 @@ Depends on 07. Parallel with 05 and 08. Effort **M**.
 
 ## 13. Open questions
 
-- Should the pin have its own flexibility (a B31 beam per segment between bores, as for bolts)
+- Should the pin have its own flexibility (a beam per segment between bores, as for bolts: B32
+  with knot stubs at its ends, since ccx refuses a round B31 and drops rotation equations at a
+  beam end without a knot, spike `beam-rotation-equation`)
   or stay rigid? Rigid overstates stiffness for long pins with wide gaps.
 - Should the pin proposal also offer "Add a pin part in contact", generating a cylinder body
   from the bore? That is geometry creation, which Loadpath does not do today.

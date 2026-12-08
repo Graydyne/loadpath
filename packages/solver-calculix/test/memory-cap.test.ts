@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { ToolMemory, resolveTools, toolsLayer } from "@loadpath/tools"
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
@@ -21,7 +21,7 @@ const alive = (marker: string): string[] =>
 describe("a ccx that grows past the memory cap", () => {
   it("is stopped with OutOfMemory, and leaves no process behind", async () => {
     const marker = `ccx-memcap-${process.pid}`
-    const bin = mkdtempSync(join(tmpdir(), "loadpath-hungry-ccx-"))
+    const bin = tempDir("loadpath-hungry-ccx-")
     const ccx = join(bin, "ccx")
     // A stand-in for a solve whose factor outgrows memory: 40 MB more every 50 ms.
     writeFileSync(

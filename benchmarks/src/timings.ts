@@ -2,12 +2,13 @@ import type { RunStage } from "@loadpath/contracts"
 import { Schema } from "effect"
 
 /*
- * `bun run bench --timings`: where the time of a study goes, stage by stage, at three mesh sizes and
- * with each ccx build. This file is the pure part: splitting a run's progress marks and the
- * solver's own timings into stages, and the report table. timings-run.ts drives the product.
+ * `bun run bench:timings`: where the time of a study goes, stage by stage, with each ccx build.
+ * This file is the pure part: splitting a run's progress marks and the solver's own timings into
+ * stages, the record the run writes, and the report table. timings-run.ts drives the product;
+ * timings-gate.ts judges a record against the budget and the last accepted one.
  */
 
-/** The ccx builds measured: scripts/build-ccx-pastix.sh's and the conda-forge one (SPOOLES only). */
+/** The ccx builds measured: scripts/build-ccx-pastix.sh's and the conda-forge one (no PaStiX). */
 export const CCX_BUILDS = ["pastix", "spooles"] as const
 export type CcxBuild = (typeof CCX_BUILDS)[number]
 
@@ -35,23 +36,27 @@ export const decodeSolveTimings = Schema.decodeUnknownResult(
 )
 
 /** One study's time by stage, ms. The stages add up to `totalMs`. */
-export interface Stages {
-  readonly importMs: number
+export const StagesSchema = Schema.Struct({
+  importMs: Schema.Finite,
   /** Check, mesh and map the setup onto the mesh, up to the first solve. */
-  readonly meshMs: number
-  readonly deckWriteMs: number
+  meshMs: Schema.Finite,
+  deckWriteMs: Schema.Finite,
   /** The ccx process: assembly, factorisation, stress recovery. */
-  readonly ccxMs: number
+  ccxMs: Schema.Finite,
   /** Reading and parsing the .frd and .dat files. */
-  readonly readMs: number
+  readMs: Schema.Finite,
   /** The rest of the first solve: constraint and load compilation, von Mises and principals. */
-  readonly otherSolveMs: number
+  otherSolveMs: Schema.Finite,
   /** The singularity check: finding hot spots, the refined mesh and its solve. 0 without spots. */
-  readonly resolveMs: number
+  resolveMs: Schema.Finite,
   /** Skin, extremes, quality checks and the summary. */
-  readonly summaryMs: number
-  readonly totalMs: number
-}
+  summaryMs: Schema.Finite,
+  totalMs: Schema.Finite,
+})
+export type Stages = typeof StagesSchema.Type
+export type Stage = keyof Stages
+
+const STAGE_KEYS = Object.keys(StagesSchema.fields) as readonly Stage[]
 
 const firstAt = (marks: readonly Mark[], stage: RunStage, within: number): number | undefined =>
   marks.find((m) => m.stage === stage && m.within === within)?.atMs
@@ -87,17 +92,27 @@ export const splitStages = (
   }
 }
 
-/** The singularity re-solve's own split, when there was one. */
-export interface Resolve {
-  /** Hot-spot search and the check's mesh (all of its attempts). */
-  readonly meshMs: number
-  /** How many times the check meshed: past its node budget it drops a spot and meshes again. */
-  readonly meshAttempts: number
-  readonly solveMs: number
-  readonly nodes: number
-  readonly elements: number
-  readonly solver: string
+/**
+ * The longest time study.run (which took `runMs`) went without a progress event: what a person
+ * watching the progress bar sees as a stall.
+ */
+export const longestStallMs = (marks: readonly Mark[], runMs: number): number => {
+  const times = [0, ...marks.map((m) => m.atMs).toSorted((a, b) => a - b), runMs]
+  return times.slice(1).reduce((worst, t, i) => Math.max(worst, t - (times[i] ?? t)), 0)
 }
+
+/** The singularity re-solve's own split, when there was one. */
+export const ResolveSchema = Schema.Struct({
+  /** Hot-spot search and the check's mesh (all of its attempts). */
+  meshMs: Schema.Finite,
+  /** How many times the check meshed: past its node budget it drops a spot and meshes again. */
+  meshAttempts: Schema.Finite,
+  solveMs: Schema.Finite,
+  nodes: Schema.Finite,
+  elements: Schema.Finite,
+  solver: Schema.String,
+})
+export type Resolve = typeof ResolveSchema.Type
 
 export const splitResolve = (marks: readonly Mark[], secondSolve: SolveTimings): Resolve | null => {
   const checking = firstAt(marks, "checking-singularities", 0)
@@ -116,41 +131,94 @@ export const splitResolve = (marks: readonly Mark[], secondSolve: SolveTimings):
 }
 
 /** The 1-minute load average at the start of a measurement and the highest seen during it. */
-export interface Load {
-  readonly start: number
-  readonly peak: number
+export const LoadSchema = Schema.Struct({
+  start: Schema.Finite,
+  peak: Schema.Finite,
   /** MB the machine swapped out during the run (macOS); null where it cannot be read. */
-  readonly swappedMb: number | null
-}
+  swappedMb: Schema.NullOr(Schema.Finite),
+})
+export type Load = typeof LoadSchema.Type
 
-export interface TimingRun {
-  readonly build: CcxBuild
-  /** The mesh size asked for (mesh.set). */
-  readonly meshSize: string
+/** What the study answered: a speed change must leave it as it was (timings-gate.ts). */
+export const AnswerSchema = Schema.Struct({
+  verdict: Schema.String,
+  /** The trusted peak von Mises, MPa; null when every hot spot was a singularity. */
+  peakMpa: Schema.NullOr(Schema.Finite),
+  trusted: Schema.Boolean,
+  /** The equilibrium check's residual, % of the applied load; null when the check did not run. */
+  equilibriumPct: Schema.NullOr(Schema.Finite),
+})
+export type Answer = typeof AnswerSchema.Type
+
+/** One timed study. */
+export const MeasurementSchema = Schema.Struct({
+  load: LoadSchema,
+  nodes: Schema.Finite,
+  elements: Schema.Finite,
+  /** The linear solver the product chose for the first solve. */
+  solver: Schema.String,
+  stages: StagesSchema,
+  resolve: Schema.NullOr(ResolveSchema),
+  answer: AnswerSchema,
+  longestStallMs: Schema.Finite,
+})
+export type Measurement = typeof MeasurementSchema.Type
+
+/** Every measurement of one build at one mesh size, and their median per stage. */
+export const TimingRowSchema = Schema.Struct({
+  build: Schema.Literals(CCX_BUILDS),
   /** The element count the size aims at (the row's label). */
-  readonly target: number
-  readonly load: Load
-  /** How many times this measurement was taken; the last one is reported. */
-  readonly attempts: number
-  readonly outcome:
-    | {
-        readonly ok: true
-        readonly nodes: number
-        readonly elements: number
-        readonly solver: string
-        readonly stages: Stages
-        readonly resolve: Resolve | null
-      }
-    | { readonly ok: false; readonly failure: string; readonly seconds: number }
+  target: Schema.Finite,
+  /** The mesh size asked for (mesh.set). */
+  meshSize: Schema.String,
+  measurements: Schema.Array(MeasurementSchema),
+  /** Why a measurement failed, one line each. */
+  failures: Schema.Array(Schema.String),
+  /** Per stage, the median over `measurements`; null when none succeeded. */
+  median: Schema.NullOr(StagesSchema),
+})
+export type TimingRow = typeof TimingRowSchema.Type
+
+export const MachineSchema = Schema.Struct({
+  platform: Schema.String,
+  cpu: Schema.String,
+  cores: Schema.Finite,
+  /** The fastest core cluster's size (Apple silicon's `hw.perflevel0.physicalcpu`), else null. */
+  topCores: Schema.NullOr(Schema.Finite),
+  memoryGb: Schema.Finite,
+})
+export type Machine = typeof MachineSchema.Type
+
+/** What `bun run bench:timings` writes to benchmarks/runs/timings.json. */
+export const TimingsRecordSchema = Schema.Struct({
+  generatedAt: Schema.String,
+  /** The commit measured, with "+dirty" when the tree had changes. */
+  git: Schema.String,
+  machine: MachineSchema,
+  part: Schema.String,
+  /** Measured on a busy or swapping machine (`--force`): never judged and never accepted. */
+  noisy: Schema.Boolean,
+  rows: Schema.Array(TimingRowSchema),
+})
+export type TimingsRecord = typeof TimingsRecordSchema.Type
+export const decodeTimingsRecord = Schema.decodeUnknownResult(
+  Schema.fromJsonString(TimingsRecordSchema),
+)
+
+const median = (values: readonly number[]): number => {
+  const sorted = values.toSorted((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1
+    ? (sorted[mid] ?? NaN)
+    : ((sorted[mid - 1] ?? NaN) + (sorted[mid] ?? NaN)) / 2
 }
 
-export interface TimingsReport {
-  readonly generatedAt: string
-  readonly platform: string
-  readonly cores: number
-  readonly memoryGb: number
-  readonly part: string
-  readonly runs: readonly TimingRun[]
+/** Per stage, the median over `runs` (each stage on its own, so the stages need not add up). */
+export const medianStages = (runs: readonly Stages[]): Stages | null => {
+  if (runs.length === 0) return null
+  const out = {} as Record<Stage, number>
+  for (const key of STAGE_KEYS) out[key] = median(runs.map((r) => r[key]))
+  return out
 }
 
 /** The PRD's performance target: a 200,000-element linear static study in under 60 s. */
@@ -167,15 +235,15 @@ const row = (cells: readonly string[]) => `| ${cells.join(" | ")} |`
  * The stage that holds a run over the target and by how much it would have to shrink for the run
  * to meet it, or null when the run meets it.
  */
-export const gapOf = (stages: Stages): { stage: keyof Stages; overMs: number } | null => {
+export const gapOf = (stages: Stages): { stage: Stage; overMs: number } | null => {
   const overMs = stages.totalMs - TARGET.seconds * 1000
   if (overMs <= 0) return null
-  const parts = (Object.keys(stages) as (keyof Stages)[]).filter((k) => k !== "totalMs")
+  const parts = STAGE_KEYS.filter((k) => k !== "totalMs")
   const stage = parts.reduce((a, b) => (stages[b] > stages[a] ? b : a))
   return { stage, overMs }
 }
 
-const STAGE_NAMES: Record<keyof Stages, string> = {
+export const STAGE_NAMES: Record<Stage, string> = {
   importMs: "import",
   meshMs: "mesh",
   deckWriteMs: "deck write",
@@ -187,20 +255,30 @@ const STAGE_NAMES: Record<keyof Stages, string> = {
   totalMs: "total",
 }
 
+const loadText = (loads: readonly Load[]): string =>
+  loads
+    .map(
+      (l) =>
+        `${l.start.toFixed(1)}→${l.peak.toFixed(1)}${l.swappedMb === null || l.swappedMb === 0 ? "" : ` (${l.swappedMb} MB swapped)`}`,
+    )
+    .join(", ")
+
 /** The timings section of REPORT.md, between its markers. */
-export const timingsMarkdown = (report: TimingsReport): string => {
+export const timingsMarkdown = (record: TimingsRecord): string => {
+  const { machine } = record
   const lines = [
     TIMINGS_START,
     "",
     "## Timings by stage",
     "",
-    `Generated by \`bun run bench --timings\` on ${report.generatedAt.slice(0, 10)} (${report.platform}, ${report.cores} cores, ${report.memoryGb} GB). One study, ${report.part}: steel, fixed by its two base holes, 2 kN down on the top face, solved through the product (\`geometry.import\`, \`mesh.set\`, \`study.run\`) with each ccx build: the conda-forge one, which has SPOOLES only, and the PaStiX one from \`scripts/build-ccx-pastix.sh\`. The solver column is what the product chose for that build and size (\`chooseSolver\`: the fastest one whose memory estimate fits in 60 % of RAM). Seconds of wall time; the stages add up to the total. Deck write, ccx and read are the first solve's (from \`job.timings.json\`, which every solve writes); the re-solve column is the whole singularity check, split in brackets into its mesh (hot-spot search included) and its solve. Load is the 1-minute load average at the start and its peak during the run, and what the machine swapped out meanwhile (other programs share it); a run that started above 60 % of the core count or swapped more than 200 MB was measured again.`,
+    `Generated by \`bun run bench:timings\` on ${record.generatedAt.slice(0, 10)} at ${record.git} (${machine.platform}, ${machine.cpu}, ${machine.cores} cores, ${machine.memoryGb} GB). One study, ${record.part}: steel, fixed by its two base holes, 2 kN down on the top face, solved through the product (\`geometry.import\`, \`mesh.set\`, \`study.run\`) with each ccx build: the conda-forge one, which has no PaStiX, and the PaStiX one from \`scripts/build-ccx-pastix.sh\`. The solver column is what the product chose (\`chooseSolver\`). Each row is the median per stage of its measurements, in seconds of wall time. Deck write, ccx and read are the first solve's (from \`job.timings.json\`, which every solve writes); the re-solve column is the whole singularity check. Load is each measurement's 1-minute load average at its start and its peak.${record.noisy ? " **Noisy**: measured on a busy or swapping machine (`--force`), so the numbers are pessimistic and the gate does not judge them." : ""}`,
     "",
     row([
       "Build",
       "Elements",
       "Nodes",
       "Solver",
+      "Runs",
       "Import",
       "Mesh",
       "Deck write",
@@ -210,66 +288,66 @@ export const timingsMarkdown = (report: TimingsReport): string => {
       "Re-solve",
       "Summary and checks",
       "Total",
+      "Longest stall",
       "Load",
     ]),
-    row([
-      "---",
-      ...Array.from({ length: 2 }, () => "---:"),
-      "---",
-      ...Array.from({ length: 10 }, () => "---:"),
-    ]),
+    row(["---", "---:", "---:", "---", ...Array.from({ length: 11 }, () => "---:"), "---"]),
   ]
-  for (const r of report.runs) {
-    const swapped = r.load.swappedMb === null ? "" : `, ${r.load.swappedMb} MB swapped`
-    const load = `${r.load.start.toFixed(1)} / ${r.load.peak.toFixed(1)}${swapped}`
-    if (!r.outcome.ok) {
+  for (const r of record.rows) {
+    const first = r.measurements[0]
+    const loads = loadText(r.measurements.map((m) => m.load))
+    if (first === undefined || r.median === null) {
       lines.push(
         row([
           r.build,
           `≈ ${r.target}`,
           "–",
-          `**failed** after ${r.outcome.seconds.toFixed(0)} s: ${r.outcome.failure.replaceAll("|", "\\|")}`,
-          ...Array.from({ length: 9 }, () => "–"),
-          load,
+          `**failed**: ${r.failures.join("; ").replaceAll("|", "\\|")}`,
+          ...Array.from({ length: 11 }, () => "–"),
+          loads,
         ]),
       )
       continue
     }
-    const { stages, resolve } = r.outcome
+    const m = r.median
+    const stall = Math.max(...r.measurements.map((x) => x.longestStallMs))
     lines.push(
       row([
         r.build,
-        String(r.outcome.elements),
-        String(r.outcome.nodes),
-        r.outcome.solver,
-        s(stages.importMs),
-        s(stages.meshMs),
-        s(stages.deckWriteMs),
-        s(stages.ccxMs),
-        s(stages.readMs),
-        s(stages.otherSolveMs),
-        resolve === null
-          ? s(stages.resolveMs)
-          : `${s(stages.resolveMs)} (${resolve.elements} el.: mesh ${s(resolve.meshMs)}${resolve.meshAttempts > 1 ? ` in ${resolve.meshAttempts} tries` : ""}, solve ${s(resolve.solveMs)})`,
-        s(stages.summaryMs),
-        `**${s(stages.totalMs)}**`,
-        load,
+        String(first.elements),
+        String(first.nodes),
+        first.solver,
+        String(r.measurements.length),
+        s(m.importMs),
+        s(m.meshMs),
+        s(m.deckWriteMs),
+        s(m.ccxMs),
+        s(m.readMs),
+        s(m.otherSolveMs),
+        first.resolve === null
+          ? s(m.resolveMs)
+          : `${s(m.resolveMs)} (${first.resolve.elements} el., ${first.resolve.solver})`,
+        s(m.summaryMs),
+        `**${s(m.totalMs)}**`,
+        s(stall),
+        loads,
       ]),
     )
   }
-  return [...lines, "", ...targetLines(report), "", TIMINGS_END].join("\n")
+  return [...lines, "", ...targetLines(record), "", TIMINGS_END].join("\n")
 }
 
 /** Whether the PRD target is met, per build, at the size nearest 200k elements. */
-const targetLines = (report: TimingsReport): string[] =>
+const targetLines = (record: TimingsRecord): string[] =>
   CCX_BUILDS.flatMap((build) => {
-    const runs = report.runs.filter((r) => r.build === build && r.outcome.ok)
-    const nearest = runs.toSorted(
-      (a, b) =>
-        Math.abs(elementsOf(a) - TARGET.elements) - Math.abs(elementsOf(b) - TARGET.elements),
-    )[0]
-    if (nearest === undefined || !nearest.outcome.ok) return []
-    const { stages, elements } = nearest.outcome
+    const nearest = record.rows
+      .filter((r) => r.build === build && r.median !== null)
+      .toSorted(
+        (a, b) => Math.abs(a.target - TARGET.elements) - Math.abs(b.target - TARGET.elements),
+      )[0]
+    const stages = nearest?.median
+    const elements = nearest?.measurements[0]?.elements
+    if (stages === undefined || stages === null || elements === undefined) return []
     const gap = gapOf(stages)
     const head = `- **${build}**, ${elements} elements: ${s(stages.totalMs)} s against the PRD's ${TARGET.seconds} s`
     return [
@@ -278,5 +356,3 @@ const targetLines = (report: TimingsReport): string[] =>
         : `${head}: not met, ${s(gap.overMs)} s over; the largest stage is ${STAGE_NAMES[gap.stage]} (${s(stages[gap.stage])} s).`,
     ]
   })
-
-const elementsOf = (r: TimingRun): number => (r.outcome.ok ? r.outcome.elements : Infinity)

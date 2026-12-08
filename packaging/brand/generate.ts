@@ -12,10 +12,10 @@
  */
 
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withTempDirSync } from "@loadpath/temp"
 // Relative path: this script runs under plain Node, outside any workspace package.
 import {
   AGENT_PATH,
@@ -25,6 +25,7 @@ import {
   markSvg,
 } from "../../packages/brand/src/index.ts"
 import { themeTokens } from "../src/brand-tokens.ts"
+import { checkoutOf } from "../src/checkout.ts"
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const web = join(repo, "apps", "web")
@@ -133,7 +134,7 @@ const tileSvg =
 // ---------------------------------------------------------------- raster
 
 function tool(name: string): string {
-  const local = join(repo, ".tools", "env", "bin", name)
+  const local = join(checkoutOf(repo).tools, "env", "bin", name)
   if (existsSync(local)) return local
   try {
     return execFileSync("which", [name], { encoding: "utf8" }).trim()
@@ -143,14 +144,6 @@ function tool(name: string): string {
 }
 
 const rsvg = tool("rsvg-convert")
-const tmp = mkdtempSync(join(tmpdir(), "loadpath-brand-"))
-
-function png(svg: string, size: number): Buffer {
-  const src = join(tmp, "in.svg")
-  writeFileSync(src, svg)
-  return execFileSync(rsvg, ["-w", String(size), "-h", String(size), src])
-}
-
 /** ICO with PNG-compressed entries (Windows Vista and later read these). */
 function ico(images: readonly { size: number; data: Buffer }[]): Buffer {
   const header = Buffer.alloc(6)
@@ -174,42 +167,48 @@ function ico(images: readonly { size: number; data: Buffer }[]): Buffer {
 
 // ---------------------------------------------------------------- write
 
-mkdirSync(brandDir, { recursive: true })
-mkdirSync(desktopDir, { recursive: true })
-
 const out = (dir: string, name: string, data: string | Buffer) => {
   writeFileSync(join(dir, name), data)
   console.warn(`wrote ${join(dir, name).slice(repo.length + 1)}`)
 }
 
-// "-dark" files are for dark backgrounds, "-light" for light ones.
-out(brandDir, "mark-color-dark.svg", markFile(dark, "color"))
-out(brandDir, "mark-color-light.svg", markFile(light, "color"))
-out(brandDir, "mark-mono-dark.svg", markFile(dark, "mono"))
-out(brandDir, "mark-mono-light.svg", markFile(light, "mono"))
-out(brandDir, "wordmark-color-dark.svg", wordmarkFile(dark, "color"))
-out(brandDir, "wordmark-color-light.svg", wordmarkFile(light, "color"))
-out(brandDir, "wordmark-mono-dark.svg", wordmarkFile(dark, "mono"))
-out(brandDir, "wordmark-mono-light.svg", wordmarkFile(light, "mono"))
-out(brandDir, "favicon.svg", faviconSvg)
-out(brandDir, "favicon-32.png", png(tileSvg, 32))
-out(brandDir, "apple-touch-icon.png", png(iconSvg("square"), 180))
+withTempDirSync("loadpath-brand-", (tmp) => {
+  const png = (svg: string, size: number): Buffer => {
+    const src = join(tmp, "in.svg")
+    writeFileSync(src, svg)
+    return execFileSync(rsvg, ["-w", String(size), "-h", String(size), src])
+  }
 
-const appIcon = iconSvg("squircle")
-out(desktopDir, "icon.png", png(appIcon, 1024))
-out(
-  desktopDir,
-  "icon.ico",
-  ico([16, 24, 32, 48, 64, 128, 256].map((size) => ({ size, data: png(appIcon, size) }))),
-)
+  mkdirSync(brandDir, { recursive: true })
+  mkdirSync(desktopDir, { recursive: true })
 
-const iconset = join(tmp, "icon.iconset")
-mkdirSync(iconset)
-for (const s of [16, 32, 128, 256, 512]) {
-  writeFileSync(join(iconset, `icon_${s}x${s}.png`), png(appIcon, s))
-  writeFileSync(join(iconset, `icon_${s}x${s}@2x.png`), png(appIcon, s * 2))
-}
-execFileSync(tool("iconutil"), ["-c", "icns", iconset, "-o", join(desktopDir, "icon.icns")])
-console.warn("wrote apps/desktop/build/icon.icns")
+  // "-dark" files are for dark backgrounds, "-light" for light ones.
+  out(brandDir, "mark-color-dark.svg", markFile(dark, "color"))
+  out(brandDir, "mark-color-light.svg", markFile(light, "color"))
+  out(brandDir, "mark-mono-dark.svg", markFile(dark, "mono"))
+  out(brandDir, "mark-mono-light.svg", markFile(light, "mono"))
+  out(brandDir, "wordmark-color-dark.svg", wordmarkFile(dark, "color"))
+  out(brandDir, "wordmark-color-light.svg", wordmarkFile(light, "color"))
+  out(brandDir, "wordmark-mono-dark.svg", wordmarkFile(dark, "mono"))
+  out(brandDir, "wordmark-mono-light.svg", wordmarkFile(light, "mono"))
+  out(brandDir, "favicon.svg", faviconSvg)
+  out(brandDir, "favicon-32.png", png(tileSvg, 32))
+  out(brandDir, "apple-touch-icon.png", png(iconSvg("square"), 180))
 
-rmSync(tmp, { recursive: true, force: true })
+  const appIcon = iconSvg("squircle")
+  out(desktopDir, "icon.png", png(appIcon, 1024))
+  out(
+    desktopDir,
+    "icon.ico",
+    ico([16, 24, 32, 48, 64, 128, 256].map((size) => ({ size, data: png(appIcon, size) }))),
+  )
+
+  const iconset = join(tmp, "icon.iconset")
+  mkdirSync(iconset)
+  for (const s of [16, 32, 128, 256, 512]) {
+    writeFileSync(join(iconset, `icon_${s}x${s}.png`), png(appIcon, s))
+    writeFileSync(join(iconset, `icon_${s}x${s}@2x.png`), png(appIcon, s * 2))
+  }
+  execFileSync(tool("iconutil"), ["-c", "icns", iconset, "-o", join(desktopDir, "icon.icns")])
+  console.warn("wrote apps/desktop/build/icon.icns")
+})

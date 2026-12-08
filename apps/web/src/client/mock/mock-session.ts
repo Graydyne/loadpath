@@ -71,6 +71,8 @@ export class MockSessionClient implements SelectingClient {
   readonly capabilities = MOCK_CAPABILITIES
   /** The demo is one study: no tabs. */
   readonly tabs = null
+  /** Nor projects: the demo keeps nothing between page loads. */
+  readonly projects = null
   private readonly session: Session
   /** The app's own connection: it reports the user's selection, as the app's socket does. */
   private readonly connection: ReturnType<Session["connect"]>

@@ -22,8 +22,17 @@ export interface ToolSpec {
   readonly windows: string
   /** A folder (the mesher helpers), so it is never looked up on PATH. */
   readonly folder: boolean
-  /** Repo-relative prefixes holding it in development, most preferred first. */
-  readonly devPrefixes: readonly string[]
+  /** Prefixes holding it in a source checkout, most preferred first. */
+  readonly devPrefixes: readonly DevPrefix[]
+}
+
+/**
+ * A prefix in a source checkout: inside its `.tools` bundle (one per clone, shared by every git
+ * worktree; see checkout.ts), or among the checkout's own tracked files.
+ */
+export interface DevPrefix {
+  readonly in: "tools" | "repo"
+  readonly dir: string
 }
 
 /**
@@ -37,28 +46,31 @@ export const TOOLS: { readonly [K in ToolName]: ToolSpec } = {
     windows: "Library/bin/ccx.exe",
     folder: false,
     // The PaStiX build (scripts/build-ccx-pastix.sh) before conda-forge's SPOOLES-only ccx.
-    devPrefixes: [".tools/ccx-pastix", ".tools/env"],
+    devPrefixes: [
+      { in: "tools", dir: "ccx-pastix" },
+      { in: "tools", dir: "env" },
+    ],
   },
   python: {
     envVar: "LOADPATH_PYTHON",
     unix: "bin/python",
     windows: "python.exe",
     folder: false,
-    devPrefixes: [".tools/env"],
+    devPrefixes: [{ in: "tools", dir: "env" }],
   },
   gmsh: {
     envVar: "LOADPATH_GMSH",
     unix: "bin/gmsh",
     windows: "Library/bin/gmsh.exe",
     folder: false,
-    devPrefixes: [".tools/env"],
+    devPrefixes: [{ in: "tools", dir: "env" }],
   },
   gmshHelpers: {
     envVar: "LOADPATH_GMSH_HELPERS",
     unix: HELPERS_DIR,
     windows: HELPERS_DIR,
     folder: true,
-    devPrefixes: ["packages"],
+    devPrefixes: [{ in: "repo", dir: "packages" }],
   },
 }
 

@@ -84,13 +84,17 @@ None new. The progress bar's stage labels gain "Checking the peak (local)".
 `benchmarks/src/timings-run.ts` (exists, `TIMING_SIZES` 1.25 / 0.75 / 0.55 mm on the
 L-bracket) becomes `bun run bench:timings`:
 
-- Refuses to start when the 1-minute load average exceeds 2 or swap is in use, and says so (a
-  noisy number is worse than none). `--force` records it with a `noisy: true` flag.
+- Refuses to start when the 1-minute load average exceeds 2 or the machine is swapping (more
+  than 10 MB swapped out in a 10 s look: on macOS allocated swap stays "in use" long after the
+  pressure has gone, so its size says nothing), and says so (a noisy number is worse than none).
+  `--force` records it with a `noisy: true` flag; the gate refuses to judge a noisy record.
 - Three runs at 0.75 mm; the median is recorded per stage.
 - Writes `benchmarks/runs/timings.json` with machine, build, solver and git hash.
 - **Gate**: `bun run bench:timings --gate` fails when the median total exceeds the budget, or
   any stage exceeds its budget line by 20 %, or the total grew by more than 10 % against
-  `benchmarks/runs/timings-accepted.json`. Run on demand before a release and on any PR in the
+  `benchmarks/timings-accepted.json` (committed: `benchmarks/runs/` is not), or the verdict,
+  the trusted peak (±1 %) or the equilibrium residual (more than 2× the accepted one, floor
+  0.01 %) changed. `--accept` makes a passing record the accepted one. Run on demand before a release and on any PR in the
   speed lane (no CI: the founder runs it, or an agent does on a quiet machine).
 - Second part: a ribbed housing of about 200k elements from `fixtures/steps/` (made for the
   suite), so the budget is not tuned to one geometry.
@@ -105,7 +109,7 @@ L-bracket) becomes `bun run bench:timings`:
 ## 11. Files touched and owned
 
 `benchmarks/src/timings-run.ts`, `benchmarks/src/timings-gate.ts`,
-`benchmarks/runs/timings-accepted.json`, `StageTimings` in `contracts/src/results.ts` (one
+`benchmarks/timings-accepted.json`, `StageTimings` in `contracts/src/results.ts` (one
 field), `apps/server/src/pipeline/summary.ts` (profiling fixes only).
 
 ## 12. Dependencies and effort

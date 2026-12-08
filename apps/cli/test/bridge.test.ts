@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Client } from "@modelcontextprotocol/client"
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -61,7 +61,7 @@ let port: number
 let tokenFile: string
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), "loadpath-bridge-"))
+  home = tempDir("loadpath-bridge-")
   served = await startServe(home)
   ;({ port, tokenFile } = served)
 }, 60_000)
@@ -187,7 +187,7 @@ describe("loadpath mcp, bridged with the token file", () => {
   }, 120_000)
 
   it("says a Loadpath listens but its token is nowhere, and how to fix that", async () => {
-    const elsewhere = mkdtempSync(join(tmpdir(), "loadpath-bridge-none-"))
+    const elsewhere = tempDir("loadpath-bridge-none-")
     const agent = await mcp(["--connect", `127.0.0.1:${port}`], isolatedEnv(elsewhere))
     try {
       const reply = await agent.call("study_snapshot")

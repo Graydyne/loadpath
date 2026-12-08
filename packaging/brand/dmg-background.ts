@@ -14,10 +14,10 @@
  * fontconfig that knows no other font, so the result does not depend on this machine's fonts.
  */
 import { execFileSync } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withTempDirSync } from "@loadpath/temp"
 import {
   DMG_BACKGROUND,
   DMG_SOURCE,
@@ -26,6 +26,7 @@ import {
   dmgPalette,
   pngSize,
 } from "../src/dmg.ts"
+import { checkoutOf } from "../src/checkout.ts"
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const buildResources = join(repo, "apps", "desktop", "build")
@@ -43,13 +44,12 @@ const inter = join(
 const svg = dmgBackgroundSvg(dmgPalette())
 
 const rsvg = (() => {
-  const local = join(repo, ".tools", "env", "bin", "rsvg-convert")
+  const local = join(checkoutOf(repo).tools, "env", "bin", "rsvg-convert")
   if (existsSync(local)) return local
   return execFileSync("which", ["rsvg-convert"], { encoding: "utf8" }).trim()
 })()
 
-const tmp = mkdtempSync(join(tmpdir(), "loadpath-dmg-"))
-try {
+withTempDirSync("loadpath-dmg-", (tmp) => {
   mkdirSync(join(tmp, "fonts"))
   copyFileSync(inter, join(tmp, "fonts", "inter.woff2"))
   const conf = join(tmp, "fonts.conf")
@@ -77,6 +77,4 @@ try {
     writeFileSync(out, png)
     console.warn(`wrote apps/desktop/build/${name}`)
   }
-} finally {
-  rmSync(tmp, { recursive: true, force: true })
-}
+})

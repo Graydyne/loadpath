@@ -1,16 +1,18 @@
 /*
  * Build the tools bundle the installers ship:
  *
- *   node packaging/src/build.ts [--platform win-64] [--ccx <prefix>/bin/ccx] [--pyc]
+ *   node packaging/src/build.ts [--platform win-64] [--ccx <prefix>/bin/ccx] [--pyc] [--env-dir <dir>]
  *
  * 1. Install packaging/env/locks/<platform>.txt into .tools/<platform> (micromamba --platform,
- *    conda-forge packages only; reused while the lock is unchanged). --platform defaults to this
+ *    conda-forge packages only; reused while the lock is unchanged; --env-dir installs it under
+ *    another folder, e.g. outside a git worktree). --platform defaults to this
  *    machine's; win-64 builds anywhere, since Windows binaries need no relocation or stripping.
  * 2. Stage ccx, gmsh, Python with numpy and the gmsh module, and their native closure, into
  *    packaging/build/<os>-<arch>/tools, plus the mesher's helper scripts. Which ccx is the
  *    platform's row in solvers.ts: the PaStiX build in .tools/ccx-pastix
- *    (scripts/build-ccx-pastix.sh, which must be current: ccx-build.ts) or the lock's conda ccx.
- *    A PaStiX build is refused while PASTIX_LICENCE in solvers.ts is blocked.
+ *    (scripts/build-ccx-pastix.sh; a missing, unrecorded, stale or too-new one stops the build at
+ *    once: chooseCcx in ccx-build.ts) or the lock's conda ccx.
+ *    (PASTIX_LICENCE in solvers.ts is cleared; set back to blocked, a PaStiX build is refused.)
  * 3. Make every binary relocatable (rpaths, install names), strip local and debug symbols, and
  *    prove the result by re-resolving the closure inside the bundle alone. A Mach-O that needs a
  *    macOS newer than MACOS_MINIMUM fails the build.
@@ -32,7 +34,8 @@ import { dirname, join, posix, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
 import { compareVersions, dllNamesIn, readBinary } from "./binary.ts"
-import { bundledCcxKind, ccxComponents, readRecord } from "./ccx-build.ts"
+import { ccxComponents, chooseCcx, readRecord } from "./ccx-build.ts"
+import { checkoutOf } from "./checkout.ts"
 import { closure } from "./closure.ts"
 import { HELPERS_DIR, isNativeModule, toolLayout, toolPaths } from "./layout.ts"
 import {
@@ -67,6 +70,7 @@ import {
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
 const REPO = join(PACKAGING, "..")
+const TOOLS_DIR = checkoutOf(REPO).tools
 export const BUILD_DIR = join(PACKAGING, "build")
 export const bundleDir = (p: Platform): string => join(BUILD_DIR, builderTarget(p), "tools")
 
@@ -91,13 +95,13 @@ export const canBuild = (target: Platform, host: Platform | null): boolean =>
   (host !== null && formatOf(host) === formatOf(target))
 
 /** The conda prefix the lock is installed into. */
-export const envDir = (p: Platform): string => join(REPO, ".tools", p)
+export const envDir = (p: Platform, root: string = TOOLS_DIR): string => join(root, p)
 
 /** Where scripts/build-ccx-pastix.sh builds by default: the ccx a PaStiX platform bundles. */
-export const PASTIX_CCX_PREFIX = join(REPO, ".tools", "ccx-pastix")
+export const PASTIX_CCX_PREFIX = join(TOOLS_DIR, "ccx-pastix")
 
-const ensureEnv = (p: Platform, lock: string): string => {
-  const env = envDir(p)
+const ensureEnv = (p: Platform, lock: string, root?: string): string => {
+  const env = envDir(p, root)
   const stamp = join(env, ".loadpath-lock-sha256")
   if (existsSync(stamp) && readFileSync(stamp, "utf8") === sha256(lock) && packageCacheIntact(env))
     return env
@@ -224,6 +228,7 @@ const main = () => {
       platform: { type: "string" },
       ccx: { type: "string" },
       pyc: { type: "boolean", default: false },
+      "env-dir": { type: "string" },
     },
   })
   const host = hostPlatform()
@@ -236,21 +241,30 @@ const main = () => {
     throw new Error("--pyc runs the bundled Python, so it needs a build on the target platform.")
   const layout = toolLayout(p)
   const lock = readFileSync(lockPath(p), "utf8")
-  const env = ensureEnv(p, lock)
+  const env = ensureEnv(
+    p,
+    lock,
+    values["env-dir"] === undefined ? undefined : resolve(values["env-dir"]),
+  )
 
-  // The prefix ccx comes from, when it is not the lock's env.
-  const ccxPrefix = (() => {
-    if (values.ccx === undefined) return CCX_BUILDS[p].kind === "pastix" ? PASTIX_CCX_PREFIX : null
+  // The prefix an explicit --ccx comes from.
+  const explicit = (() => {
+    if (values.ccx === undefined) return null
     const ccx = resolve(values.ccx)
     const suffix = `/${layout.ccx}`
     if (!ccx.endsWith(suffix))
       throw new Error(`--ccx must be a conda-layout <prefix>${suffix}, got ${ccx}`)
+    if (!existsSync(ccx)) throw new Error(`${ccx} is missing.`)
     return ccx.slice(0, -suffix.length)
   })()
-  if (ccxPrefix !== null && !existsSync(join(ccxPrefix, layout.ccx)))
-    throw new Error(`${join(ccxPrefix, layout.ccx)} is missing: run scripts/build-ccx-pastix.sh.`)
-  const ccxBuild = bundledCcxKind(ccxPrefix)
   const planned = CCX_BUILDS[p]
+  const { kind: ccxBuild, prefix: ccxPrefix } = chooseCcx({
+    p,
+    planned,
+    explicit,
+    pastixPrefix: PASTIX_CCX_PREFIX,
+    repo: REPO,
+  })
   if (ccxBuild !== planned.kind) {
     log(
       `WARNING: bundling the ${ccxBuild} ccx, but solvers.ts ships the ${planned.kind} ccx on ${p}; ` +

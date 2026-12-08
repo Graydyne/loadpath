@@ -1,11 +1,16 @@
 import {
   type Author,
   type ItemSnapshot,
+  LOAD_KINDS,
   type LoadKind,
+  SUPPORT_KINDS,
   type SupportKind,
   isMaterialId,
   materialLibrary,
 } from "@loadpath/contracts"
+import { ITEM_STUDY } from "./kinds/items"
+import { LOAD_STUDY } from "./kinds/loads"
+import { SUPPORT_STUDY } from "./kinds/supports"
 
 /*
  * How a study's setup reads in a report: each item's kind in SolidWorks Simulation's words, its
@@ -13,20 +18,14 @@ import {
  * rows here, from the item snapshot both of them hold, so the two cannot disagree.
  */
 
-/** Fixture types as SolidWorks Simulation titles them. */
-export const SUPPORT_TITLE: { readonly [K in SupportKind]: string } = {
-  fixed: "Fixed Geometry",
-  sliding: "Roller/Slider",
-  pinned: "Fixed Hinge",
-}
+/** Each fixture kind's report title (kinds/supports/<kind>.ts). */
+export const SUPPORT_TITLE = Object.fromEntries(
+  SUPPORT_KINDS.map((k) => [k, SUPPORT_STUDY[k].title]),
+) as { readonly [K in SupportKind]: string }
 
-/** External load types as SolidWorks Simulation titles them. */
-export const LOAD_TITLE: { readonly [K in LoadKind]: string } = {
-  force: "Force",
-  pressure: "Pressure",
-  gravity: "Gravity",
-  bearing: "Bearing Load",
-  remote: "Remote Load",
+/** Each load kind's report title (kinds/loads/<kind>.ts). */
+export const LOAD_TITLE = Object.fromEntries(LOAD_KINDS.map((k) => [k, LOAD_STUDY[k].title])) as {
+  readonly [K in LoadKind]: string
 }
 
 export const REFINE_TITLE = "Mesh Control"
@@ -51,8 +50,10 @@ const titleOf = (item: ItemSnapshot): string => {
       return SUPPORT_TITLE[c.kind]
     case "load.add":
       return LOAD_TITLE[c.kind]
-    default:
+    case "mesh.refine":
       return REFINE_TITLE
+    default:
+      return ITEM_STUDY[item.kind].label
   }
 }
 

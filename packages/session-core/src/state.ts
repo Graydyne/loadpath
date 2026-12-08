@@ -27,6 +27,7 @@ import {
   type Result,
 } from "effect"
 import type { Assets } from "./assets.ts"
+import type { AutosaveConfig } from "./autosave.ts"
 import type { Failure } from "./diagnostics.ts"
 import type { KeptRun } from "./last-run.ts"
 import type { Privacy } from "./redact.ts"
@@ -66,6 +67,12 @@ export interface RunResults {
   /** Results are stale once the present study is a different one. */
   readonly study: Study
   readonly solved: Solved
+  /**
+   * The tools installed here would solve them the same: solved in this session, or kept by tools
+   * that match these (toolsMatch, asked when the study opened). Only then does study.run answer
+   * them without solving.
+   */
+  readonly onTheseTools: boolean
 }
 
 /**
@@ -82,7 +89,8 @@ export interface KeptPrevious {
  * is kept (stale) under "failed", next to the error that ended the run.
  */
 export type ResultsState =
-  | { readonly state: "none" }
+  /** `note`: why the results kept with the study were not used, in plain words; null: none. */
+  | { readonly state: "none"; readonly note: string | null }
   | { readonly state: "fresh"; readonly results: RunResults }
   | {
       readonly state: "failed"
@@ -90,7 +98,11 @@ export type ResultsState =
       readonly kept: RunResults | null
     }
 
-export const NO_RESULTS: ResultsState = { state: "none" }
+export const NO_RESULTS: ResultsState = { state: "none", note: null }
+
+/** Why there are no results to read, when the study's kept results could not be used. */
+export const resultsNote = (results: ResultsState): string | null =>
+  results.state === "none" ? results.note : null
 
 /** The results a read may use: the last good ones, whatever happened after them. */
 export const keptResults = (results: ResultsState): RunResults | null =>
@@ -134,6 +146,11 @@ export interface SessionConfig {
   readonly samplesDir: string
   /** Where unsaved changes are copied, debounced, so a crash or quit cannot lose them; null: off. */
   readonly recovery: RecoveryConfig | null
+  /**
+   * Save the study to its file after every change, giving it a home in the projects folder once it
+   * has a part (autosave.ts); absent: only study.save writes it (the CLI, tests, the demo).
+   */
+  readonly autosave?: AutosaveConfig
   /** What a draft issue must not contain (redact.ts), asked when a draft is made. */
   readonly privacy: () => Privacy
 }

@@ -1,4 +1,5 @@
 import {
+  type Author,
   commandText,
   type LoadpathError,
   type SessionEvent,
@@ -24,6 +25,12 @@ import {
 import { Effect, type PlatformError, Result } from "effect"
 import { dropRuns } from "./compare.ts"
 import { startJob } from "./jobs.ts"
+import {
+  type KeptRead,
+  readKeptResults,
+  restoredResults,
+  writeKeptResults,
+} from "./kept-results.ts"
 import { type KeptRun, readLastRun, writeLastRun } from "./last-run.ts"
 import { readBook, writeBook } from "./markups.ts"
 import { drawnOf } from "./services.ts"
@@ -32,7 +39,6 @@ import {
   type Call,
   type Core,
   type FileEvent,
-  NO_RESULTS,
   type Outcome,
   type StudyFile,
   attempt,
@@ -40,6 +46,7 @@ import {
   fileOf,
   keptResults,
   reduceFile,
+  resultsNote,
 } from "./state.ts"
 
 /*
@@ -68,14 +75,18 @@ export const writeText = (core: Core, target: string, text: string): Promise<Out
  * Write `text` to `target` whole or not at all: to a temporary file beside it, then renamed over
  * it, so a reader never sees half a file and a failed write leaves the old one.
  */
-export const writeAtomically = (
+export const writeAtomically = (core: Core, target: string, text: string): Promise<Outcome<void>> =>
+  writeBytesAtomically(core, target, new TextEncoder().encode(text))
+
+/** Write `bytes` to `target` whole or not at all, as `writeAtomically` writes a text. */
+export const writeBytesAtomically = (
   core: Core,
   target: string,
-  text: string,
+  bytes: Uint8Array,
 ): Promise<Outcome<void>> => {
   const { files } = core.platform
   const temporary = `${target}.${Math.random().toString(36).slice(2)}.tmp`
-  return writeText(core, temporary, text).then((written) =>
+  return writeBytes(core, temporary, bytes, target).then((written) =>
     Result.isFailure(written)
       ? written
       : attempt(
@@ -99,6 +110,8 @@ export const writeBytes = (
   core: Core,
   target: string,
   bytes: Uint8Array,
+  // The file the person asked for, when `target` is a temporary file beside it.
+  named: string = target,
 ): Promise<Outcome<void>> => {
   const { files, path } = core.platform
   return attempt(
@@ -107,7 +120,7 @@ export const writeBytes = (
       Effect.mapError((error) =>
         loadpathError(
           "WriteFailed",
-          `Could not write ${target}: ${reasonOf(error)}.`,
+          `Could not write ${named}: ${reasonOf(error)}.`,
           "Choose a folder you can write to.",
         ),
       ),
@@ -132,24 +145,44 @@ export const saveStudy = async (
   // Saving over the open file is a write too: an agent may not overwrite a file it only opened.
   const target = resolveWrite(core, path, author)
   if (Result.isFailure(target)) return Result.fail(target.failure)
+  const written = await writeStudyAt(core, target.success, { author, results: true })
+  if (Result.isFailure(written)) return Result.fail(written.failure)
+  return Result.succeed({ path: target.success, bytes: written.success })
+}
+
+/**
+ * Write the study as it is now to `target` with what lives beside it (notes, last run, and the
+ * kept results when `results`), and mark it saved there. The study file is written whole or not
+ * at all, so a crash mid-write leaves the last good one. Answers the study file's size in bytes.
+ * study.save, autosave and a rename write through here.
+ */
+export const writeStudyAt = async (
+  core: Core,
+  target: string,
+  options: { readonly author: Author; readonly results: boolean },
+): Promise<Outcome<number>> => {
   // The study written is the study marked saved: a change landing during the write stays unsaved.
   const study = core.timeline.present
-  const text = serializeStudy(forFile(core, study, target.success))
+  const text = serializeStudy(forFile(core, study, target))
   // The notes go first: if they cannot be written, neither is the study, and nothing is saved.
   if (core.markups.markups.length > 0) {
-    const notes = await writeBook(core, target.success, core.markups, { author })
+    const notes = await writeBook(core, target, core.markups, { author: options.author })
     if (Result.isFailure(notes)) return Result.fail(notes.failure)
   }
-  const written = await writeText(core, target.success, text)
+  const written = await writeAtomically(core, target, text)
   if (Result.isFailure(written)) return Result.fail(written.failure)
   if (core.lastRun !== null) {
-    const kept = await writeLastRun(core, target.success, core.lastRun)
+    const kept = await writeLastRun(core, target, core.lastRun)
     if (Result.isFailure(kept)) return Result.fail(kept.failure)
   }
-  const file = { path: target.success, chosenBy: author.kind }
+  // The results go with the study, so it opens with them again. They are a copy of what the
+  // session holds: if they cannot be written, the study is still saved and they stay open here.
+  const results = keptResults(core.results)
+  if (options.results && results !== null) await writeKeptResults(core, target, results)
+  const file = { path: target, chosenBy: options.author.kind }
   core.file = reduceFile(core.file, { type: "saved", file, study })
   core.changed()
-  return Result.succeed({ path: target.success, bytes: byteLength(text) })
+  return Result.succeed(byteLength(text))
 }
 
 const readStudyFile = (core: Core, file: string): Promise<Outcome<string>> =>
@@ -179,6 +212,8 @@ export interface Loaded {
   readonly markups: MarkupBook
   /** The last run kept beside the study's file, if any. */
   readonly lastRun: KeptRun | null
+  /** The results kept beside the study's file, read and checked; published when installed. */
+  readonly results: KeptRead
 }
 
 /**
@@ -199,6 +234,8 @@ export const loadStudy = async (
   let study = parsed.success
   let rematch = null
   let geometryNote: string | null = null
+  // Puts a study read from a file on the part as loaded now; null while the part is not loaded.
+  let attach: ((s: Study) => Study) | null = null
   if (study.geometry.status === "detached") {
     // The study file names its part; that path is the file's, not the agent's request.
     const paths = core.platform.path
@@ -209,15 +246,27 @@ export const loadStudy = async (
     if (Result.isSuccess(imported)) {
       const { index, tessellation } = imported.success
       core.assets.store(index.source.sha256, stepPath, tessellation)
-      const attached = attachGeometry(study, index, undefined, drawnOf(tessellation))
+      const drawn = drawnOf(tessellation)
+      const attached = attachGeometry(study, index, undefined, drawn)
       study = attached.study
       rematch = attached.report
+      attach = (s) => attachGeometry(s, index, undefined, drawn).study
     } else {
       geometryNote = `${imported.failure.message} The study is open without geometry; ${imported.failure.fix}`
     }
   }
   const lastRun = notesOf === null ? null : await readLastRun(core, notesOf)
-  return Result.succeed({ path, study, rematch, geometryNote, markups: markups.success, lastRun })
+  const results: KeptRead =
+    notesOf === null ? { kind: "none" } : await readKeptResults(core, notesOf, attach)
+  return Result.succeed({
+    path,
+    study,
+    rematch,
+    geometryNote,
+    markups: markups.success,
+    lastRun,
+    results,
+  })
 }
 
 /** Where an installed study came from: its file (which holds it), or restored unsaved changes. */
@@ -225,7 +274,7 @@ export type Origin =
   | { readonly type: "opened"; readonly file: StudyFile }
   | Extract<FileEvent, { readonly type: "restored" }>
 
-/** Make a loaded study the session's: a fresh history, no results. */
+/** Make a loaded study the session's: a fresh history, and the results kept with its file. */
 export const installStudy = (
   core: Core,
   loaded: Loaded,
@@ -237,19 +286,20 @@ export const installStudy = (
   core.file = reduceFile(core.file, origin.type === "opened" ? { ...origin, study } : origin)
   // Neither the last run nor the one before it describes the study being opened.
   dropRuns(core, keptResults(core.results))
-  core.results = NO_RESULTS
+  core.blobs.clear("results")
+  core.results = restoredResults(core, loaded.results, study)
   core.markups = loaded.markups
   core.lastRun = loaded.lastRun
-  core.blobs.clear("results")
   core.changed()
   core.emit({ type: "study.changed", reason: "open" }, events)
   if (study.geometry.status === "loaded") core.emit({ type: "geometry.changed" }, events)
   if (rematch !== null) core.emit({ type: "selection.rematched", report: rematch }, events)
+  const notes = [geometryNote, resultsNote(core.results)].filter((n) => n !== null)
   return {
     path: loaded.path,
     geometry: study.geometry.status,
     rematch,
-    ...(geometryNote === null ? {} : { note: geometryNote }),
+    ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
     problems: checkStudy(study),
   }
 }
@@ -330,6 +380,7 @@ export const copyStudy = async (
       geometryNote: null,
       markups: emptyBook,
       lastRun: null,
+      results: { kind: "none" },
     },
     { type: "opened", file: { path: target.success, chosenBy } },
     events,

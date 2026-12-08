@@ -1,16 +1,23 @@
 // electron-builder afterPack hook: runs after the app folder is assembled and before signing.
-// Fails the build when the app lacks a required resource (src/app-resources.ts: the web build,
-// the tools, the notices, the samples), when a macOS app holds code for another arch
-// (src/verify-arch.ts), when the tools for this platform and arch are missing or differ from
-// their manifest, when their ccx is not the one packaging/src/solvers.ts ships on the platform
-// (or is a PaStiX build while its licence is blocked), or when their licences or the licence
-// folder are incomplete, so an installer can never ship without its solver and mesher or their
-// licences (extraResources silently copies nothing when packaging/build/<os>-<arch>/tools does
-// not exist).
+// Fails the build when the app is versioned 0.0.0, when it lacks a required resource
+// (src/app-resources.ts: the web build, the tools, the notices, the samples), when a macOS app
+// holds code for another arch (src/verify-arch.ts), when the tools for this platform and arch are
+// missing or differ from their manifest, when their ccx is not the one packaging/src/solvers.ts
+// ships on the platform (or is a PaStiX build while its licence is blocked), or when their
+// licences or the licence folder are incomplete, so an installer can never ship without its
+// solver and mesher or their licences (extraResources silently copies nothing when
+// packaging/build/<os>-<arch>/tools does not exist).
 import { accessSync, constants, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { missingResources } from "../src/app-resources.ts"
-import { LICENSE_INDEX, licenseProblems } from "../src/licenses.ts"
+import {
+  LICENSE_INDEX,
+  SOURCE_OFFER,
+  bundleText,
+  licenseProblems,
+  licenseTextProblems,
+  noticeProblems,
+} from "../src/licenses.ts"
 import { checkFiles } from "../src/manifest.ts"
 import { osFor } from "../src/os.ts"
 import { bundledSolvers, pastixBundleRefusal } from "../src/solvers.ts"
@@ -28,6 +35,10 @@ export default async function afterPack(context) {
   const key = `${context.electronPlatformName}:${context.arch}`
   const platform = CONDA[key]
   if (platform === undefined) throw new Error(`Loadpath ships no tools for ${key}.`)
+  // Every run, kept result and report stamps this version (apps/server/src/version.ts).
+  const version = context.packager.appInfo.version
+  if (version === "0.0.0")
+    throw new Error(`The app has version 0.0.0: set the release's in apps/desktop/package.json.`)
   const resources =
     context.electronPlatformName === "darwin"
       ? join(
@@ -90,6 +101,18 @@ export default async function afterPack(context) {
   const unlicensed = licenseProblems(manifest, index)
   if (unlicensed.length > 0)
     throw new Error(`Bundled tools without licences: ${unlicensed.slice(0, 10).join("; ")}`)
+  // ...and the texts are the copyleft licences they name, and the notices name every component.
+  const notices = join(resources, "licenses")
+  const wrong = [
+    ...licenseTextProblems(index, bundleText(tools)),
+    ...noticeProblems(
+      index,
+      readFileSync(join(notices, "THIRD-PARTY-LICENSES.txt"), "utf8"),
+      readFileSync(join(notices, SOURCE_OFFER), "utf8"),
+    ),
+  ]
+  if (wrong.length > 0)
+    throw new Error(`The installer's licences are incomplete: ${wrong.slice(0, 10).join("; ")}`)
   console.warn(
     `after-pack: ${manifest.files.length} tool files and ${index.components.length} licences verified for ${platform}; linear solvers ${solvers}`,
   )

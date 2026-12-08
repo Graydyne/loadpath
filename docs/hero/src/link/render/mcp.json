@@ -1,0 +1,82 @@
+{
+  "calls": [
+    {
+      "name": "geometry_import",
+      "args": {
+        "path": "robot-arm-link.step"
+      },
+      "reply": "Imported 120 faces, 22 derived features.\nGeometry: robot-arm-link.step, 1 body, 120 faces, 254.3 x 60.61 x 17 mm (box (−30.31, −30.31, −8.5) to (224, 30.31, 8.5)), volume 87,480 mm³.\nHoles and bosses: hole1 (hole diameter 5.5 mm, axis Z at (−18.02, −7.462, 0)); hole2 (hole diameter 5.5 mm, axis Z at (−18.02, 7.462, 0)); hole3 (hole diameter 5.5 mm, axis Z at (−7.462, −18.02, 0)); hole4 (hole diameter 5.5 mm, axis Z at (−7.462, 18.02, 0)); hole5 (hole diameter 26 mm, axis Z at (0, 0, 0)); hole6 (hole diameter 5.5 mm, axis Z at (7.462, −18.02, 0)); hole7 (hole diameter 5.5 mm, axis Z at (7.462, 18.02, 0)); hole8 (hole diameter 5.5 mm, axis Z at (18.02, −7.462, 0)); hole9 (hole diameter 5.5 mm, axis Z at (18.02, 7.462, 0)); hole10 (hole diameter 5.5 mm, axis Z at (187.9, −7, 0)); hole11 (hole diameter 5.5 mm, axis Z at (187.9, 7, 0)); hole12 (hole diameter 5.5 mm, axis Z at (200, −14, 0)); hole13 (hole diameter 16 mm, axis Z at (200, 0, 0)); hole14 (hole diameter 5.5 mm, axis Z at (200, 14, 0)); hole15 (hole diameter 5.5 mm, axis Z at (212.1, −7, 0)); hole16 (hole diameter 5.5 mm, axis Z at (212.1, 7, 0)); boss1 (boss diameter 60 mm, axis Z at (0, 0, 0)); boss2 (boss diameter 48 mm, axis Z at (200, 0, 0)).\nOutermost planar faces: face.top (1,978 mm² at (77.53, 0, 8.5)); face.bottom (1,978 mm² at (77.53, 0, −8.5)).\nAll planar faces by normal: faces.+Z (7 faces), faces.-Z (3 faces). Other faces: query them with geometry_query.\nThe part is a closed solid.\nSelected in the app: nothing."
+    },
+    {
+      "name": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "material.assign",
+            "material": "al-6061-t6"
+          },
+          {
+            "cmd": "support.add",
+            "kind": "fixed",
+            "target": {
+              "query": {
+                "kind": "hole",
+                "diameter": "5.5 mm",
+                "near": [
+                  0,
+                  0,
+                  0
+                ],
+                "count": 8
+              }
+            },
+            "name": "Root joint bolts"
+          }
+        ]
+      },
+      "reply": "Applied 2 commands as Claude Code (agent):\n  [0] Set material Aluminium 6061-T6\n  [1] support-1: Fixed support on the 8 bolt holes around the large bore (bolts1) “Root joint bolts”\nCheck: 1 error, 0 warnings. The run is refused until the errors are fixed.\n  error NoLoads: No loads are applied, so there is nothing to analyse. Fix: Add a load, e.g. {\"cmd\":\"load.add\",\"kind\":\"force\",\"target\":\"hole15\",\"value\":\"500 N\",\"direction\":\"-Z\"} (a load usually goes on the hole farthest from the supports; suggested: hole15).\nSelected in the app: nothing."
+    },
+    {
+      "name": "study_apply",
+      "args": {
+        "commands": [
+          {
+            "cmd": "load.add",
+            "kind": "remote",
+            "target": {
+              "query": {
+                "kind": "hole",
+                "diameter": "5.5 mm",
+                "near": [
+                  200,
+                  0,
+                  0
+                ],
+                "count": 6
+              }
+            },
+            "value": "100 N",
+            "direction": "-Y",
+            "point": [
+              800,
+              0,
+              0
+            ],
+            "name": "Payload"
+          },
+          {
+            "cmd": "study.set",
+            "name": "Robot arm link",
+            "targetSafetyFactor": 2
+          }
+        ]
+      },
+      "reply": "Applied 2 commands as Claude Code (agent):\n  [0] load-1: Remote force 100 N on the 6 bolt holes around the small bore (bolts2), −Y, at (800, 0, 0) mm “Payload”\n  [1] Set name \"Robot arm link\"; set target safety factor 2\nCheck: no problems. Ready to run.\nSelected in the app: nothing."
+    },
+    {
+      "name": "study_run",
+      "args": {},
+      "reply": "PASS, quality green. Holds: safety factor 3.72 against a target of 2.\nQuality checks:\n  pass  rigidBody    The supports hold the part: no free rigid-body motion.\n  pass  equilibrium  Reactions balance the applied loads within < 0.01% (limit 0.1%).\n  pass  mesh         57,926 elements, 0.09% poorly shaped (limit 1%), minimum quality 0.13.\n  pass  singularity  No singularities: no hot spot on a sharp corner or support edge kept growing with a finer mesh.\n  pass  convergence  Converged: the safety factor went from 3.74 to 3.72 (−0.6%) when the mesh at the hot spots and at the upper chamfer along the front R20 mm fillet where the beam meets the small boss (boss2) was halved (limit 10%). The estimated error is largest at the rim of the pocket next to the small boss (pocket4) (indicator 0.45, relative to the part's mean stress). Element values, not averaged, reach 65.1 MPa, 0.3% above the averaged peak.\n  pass  solver       CalculiX finished without warnings.\nDetail: Weakest at the upper chamfer along the front R20 mm fillet where the beam meets the small boss (boss2): von Mises 64.89 MPa against a yield strength of 241.3 MPa.\nPeaks:\n  von Mises      64.89 MPa at the upper chamfer along the front R20 mm fillet where the beam meets the small boss (boss2) (173.3, −14.03, 3.289)\n  displacement   0.9652 mm at the chamfer around the top of the beam, next to the small boss (boss2) (224, 0.383, 3.8)\n  safety factor  3.72 minimum (target 2) at the upper chamfer along the front R20 mm fillet where the beam meets the small boss (boss2) (173.3, −14.03, 3.289)\n  below target   0% of the volume below 2\nReactions: Root joint bolts [support-1] 100 N (0, 100, 0). Applied total 100 N.\nMesh: 57,926 elements, 101,419 nodes, global size 6.55 mm.\nToolchain: Loadpath 0.0.0, CalculiX 2.24, linear solver PaStiX, Gmsh 4.15.2, OpenCASCADE 8.0.2, element type C3D10, mesh size 6.55 mm.\nSelected in the app: nothing."
+    }
+  ]
+}

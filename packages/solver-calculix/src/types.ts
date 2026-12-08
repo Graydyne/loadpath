@@ -1,3 +1,5 @@
+import type { LinearSolverName } from "@loadpath/contracts"
+
 /**
  * Input and output types of the CalculiX adapter. Units: mm, N, MPa, tonne/mm³, s.
  * Node and element indices are 0-based (the deck writer adds 1).
@@ -68,12 +70,11 @@ export type Load =
     }
 
 /**
- * CalculiX linear equation solvers that meet the 0.1% equilibrium check. PaStiX is linked only in
- * the ccx built by scripts/build-ccx-pastix.sh; `ccxSolvers` finds out which ones a binary has.
- * (ITERATIVE CHOLESKY stops at a fixed loose tolerance and leaves up to 1% force imbalance, so it
- * is not offered; PARDISO needs Intel MKL.)
+ * CalculiX linear equation solvers (contracts `LINEAR_SOLVERS`, one list for every package).
+ * PaStiX is linked only in the ccx built by scripts/build-ccx-pastix.sh; `ccxSolvers` finds out
+ * which ones a binary has. PARDISO needs Intel MKL and is not offered.
  */
-export type LinearSolver = "pastix" | "spooles" | "iterative-scaling"
+export type LinearSolver = LinearSolverName
 
 export interface SolveRequest {
   readonly mesh: SolverMesh
@@ -133,7 +134,10 @@ export interface SolveResult {
   /** Whole call, ms. */
   readonly wallTimeMs: number
   readonly timings: StageTimings
+  /** The solver that produced the result. */
   readonly solver: LinearSolver
+  /** The solver that failed first when the result came from SPOOLES after it; else null. */
+  readonly fallback: { readonly from: LinearSolver; readonly reason: string } | null
 }
 
 export type SolverErrorCode =
@@ -152,7 +156,18 @@ export interface SolverError {
   readonly fix: string
   /** Solver log tail or other diagnostics. */
   readonly details?: string
+  /**
+   * The linear solver broke (a crash, an error it printed, no convergence, unreadable results), not
+   * the model: another linear solver may well solve it (`solveLinearStatic` retries with SPOOLES).
+   */
+  readonly linearSolverFault?: true
 }
+
+/** `error`, marked as the linear solver's fault rather than the model's. */
+export const linearSolverFault = (error: SolverError): SolverError => ({
+  ...error,
+  linearSolverFault: true,
+})
 
 export const solverError = (
   code: SolverErrorCode,

@@ -36,10 +36,13 @@ import { confirmTarget } from "./confirm"
 import {
   criterionEdits,
   fieldEdit,
+  fileWords,
   itemWords,
   materialWords,
   meshSizeWords,
-  namedSetWords,
+  setPlace,
+  typeEdit,
+  wordsContext,
 } from "./describe"
 import { referenceDirection } from "./direction"
 import { type DrawnFaces, NO_DRAWN_FACES } from "./drawn"
@@ -64,7 +67,9 @@ import {
 import { detectUp } from "./up-axis"
 import { addToReport, emptyReport, matcherFor, rematchTarget } from "./rematch"
 import { resolveSelector } from "./resolve"
-import { bearingGeometry, supportGeometry } from "./support-geometry"
+import { kindEntryOf, kindRefusal } from "./kinds/available"
+import { loadFits } from "./kinds/loads"
+import { supportFits } from "./kinds/supports"
 
 /** Mutating commands `applyCommand` handles. geometry.import needs the index: see {@link importGeometry}. */
 export type StudyCommand = Exclude<MutatingCommand, GeometryImport>
@@ -149,15 +154,18 @@ const buildSupport = (
   study: Study,
   command: SupportAdd,
   base: ItemBase,
-): Result.Result<SupportItem, LoadpathError> =>
-  Result.flatMap(resolveOn(study, command.target, "add a support"), ({ target, geometry }) =>
-    Result.map(supportGeometry(command.kind, target, geometry), (): SupportItem => ({
+): Result.Result<SupportItem, LoadpathError> => {
+  const refused = kindRefusal(command)
+  if (refused !== null) return Result.fail(refused)
+  return Result.flatMap(resolveOn(study, command.target, "add a support"), ({ target, geometry }) =>
+    Result.map(supportFits(command.kind, target, geometry), (): SupportItem => ({
       ...base,
       kind: "support",
       command,
       target,
     })),
   )
+}
 
 /**
  * A load's direction on the part: a fixed one as written, a reference resolved to its faces (or
@@ -192,8 +200,11 @@ const buildLoad = (
   base: ItemBase,
   kept?: Target,
 ): Result.Result<LoadItem, LoadpathError> => {
-  if (command.kind === "gravity") {
-    return Result.map(requireGeometry(study, "add gravity"), (): LoadItem => ({
+  const refused = kindRefusal(command)
+  if (refused !== null) return Result.fail(refused)
+  // A load on the whole part (gravity) has no target.
+  if (!("target" in command)) {
+    return Result.map(requireGeometry(study, `add ${kindEntryOf(command).noun}`), (): LoadItem => ({
       ...base,
       kind: "load",
       command,
@@ -201,7 +212,8 @@ const buildLoad = (
     }))
   }
   return Result.flatMap(resolveOn(study, command.target, "add a load"), ({ target, geometry }) => {
-    if (command.kind === "pressure")
+    // A load with no direction of its own (a pressure acts along each face's normal).
+    if (!("direction" in command))
       return Result.succeed<LoadItem>({ ...base, kind: "load", command, target })
     return Result.flatMap(
       directionOn(study, command.direction, geometry, kept),
@@ -213,9 +225,7 @@ const buildLoad = (
           target,
           ...(reference === undefined ? {} : { reference }),
         }
-        return command.kind === "bearing"
-          ? Result.map(bearingGeometry(target, direction, geometry), () => item)
-          : Result.succeed(item)
+        return Result.map(loadFits(command.kind, target, direction, geometry), () => item)
       },
     )
   })
@@ -270,7 +280,7 @@ const addItem = (
   return Result.map(build({ id: next.id, suppressed: false, createdBy: author }), (item) => ({
     study: { ...next.study, items: insertItem(next.study.items, item) },
     created: [item.id],
-    fact: { kind: "added", item: itemWords(item, loadedGeometry(study)) },
+    fact: { kind: "added", item: itemWords(item, wordsContext(next.study)) },
   }))
 }
 
@@ -326,11 +336,11 @@ const updateItem = (study: Study, command: ItemUpdate): Result.Result<Change, Lo
                 ),
               )
     return Result.map(Result.mapError(rebuilt, wrap), (next): Change => {
-      const geometry = loadedGeometry(study)
+      const words = wordsContext(study)
       return quiet(replaceItem(study, next), {
         kind: "edited",
-        item: itemWords(item, geometry),
-        fields: Object.keys(command.patch).map((field) => fieldEdit(item, next, field, geometry)),
+        item: itemWords(item, words),
+        fields: Object.keys(command.patch).map((field) => fieldEdit(item, next, field, words)),
       })
     })
   })
@@ -366,8 +376,13 @@ const quiet = (study: Study, fact: ChangeFact): Change => ({ study, created: [],
 const namesSet = (target: Target | null, name: string): boolean =>
   target !== null && target.selector.by === "name" && target.selector.name === name
 
-const removeSelection = (study: Study, name: string): Result.Result<Study, LoadpathError> => {
-  if (!study.selections.some((s) => s.name === name)) {
+/** The study without the set `name`, and the set it removed. */
+const removeSelection = (
+  study: Study,
+  name: string,
+): Result.Result<{ readonly study: Study; readonly removed: NamedSet }, LoadpathError> => {
+  const removed = study.selections.find((s) => s.name === name)
+  if (removed === undefined) {
     const names = study.selections.map((s) => s.name)
     const suggestions = closestMatches(name, names)
     return Result.fail(
@@ -394,7 +409,10 @@ const removeSelection = (study: Study, name: string): Result.Result<Study, Loadp
       ),
     )
   }
-  return Result.succeed({ ...study, selections: study.selections.filter((s) => s.name !== name) })
+  return Result.succeed({
+    study: { ...study, selections: study.selections.filter((s) => s.name !== name) },
+    removed,
+  })
 }
 
 /** The setup cleared on the same part; geometry, history and id counters stay. */
@@ -410,26 +428,26 @@ const change = (
   command: StudyCommand,
   author: Author,
 ): Result.Result<Change, LoadpathError> => {
-  const geometry = loadedGeometry(study)
+  const words = wordsContext(study)
   switch (command.cmd) {
     case "study.new":
       return Result.succeed(quiet(newStudy(study), { kind: "study-cleared" }))
     case "selection.remove":
-      return Result.map(removeSelection(study, command.name), (next) =>
-        quiet(next, { kind: "set-removed", name: command.name }),
+      return Result.map(removeSelection(study, command.name), ({ study: next, removed }) =>
+        quiet(next, { kind: "set-removed", place: setPlace(removed, words) }),
       )
     case "selection.confirm":
       return Result.map(confirmTarget(study, command), ({ study: next, fact }) => quiet(next, fact))
     case "selection.name":
       return Result.map(resolveTarget(study, command.target, "name a selection"), (target) => {
         const set: NamedSet = { name: command.name, target, createdBy: author }
+        const was = study.selections.find((s) => s.name === command.name)
         return quiet(
           { ...study, selections: upsertSelection(study.selections, set) },
           {
             kind: "set-named",
-            name: command.name,
-            target: namedSetWords(set, geometry),
-            replaced: study.selections.some((s) => s.name === command.name),
+            place: setPlace(set, words),
+            was: was === undefined ? null : setPlace(was, words),
           },
         )
       })
@@ -471,7 +489,7 @@ const change = (
           { ...study, name: command.name ?? study.name, analysis: set.analysis, geometry: turned },
           {
             kind: "criteria-set",
-            type: set.changedTo === null ? null : { to: set.changedTo, dropped: set.dropped },
+            type: set.changedTo === null ? null : typeEdit(set.changedTo, set.dropped),
             edits: criterionEdits(command, study),
           },
         ),
@@ -483,16 +501,31 @@ const change = (
       return withItem(study, command.id, (item) =>
         quiet(
           { ...study, items: study.items.filter((i) => i.id !== command.id) },
-          { kind: "removed", item: itemWords(item, geometry) },
+          { kind: "removed", item: itemWords(item, words) },
         ),
       )
     case "item.suppress":
       return withItem(study, command.id, (item) =>
         quiet(replaceItem(study, { ...item, suppressed: command.suppressed }), {
           kind: "suppressed",
-          item: itemWords(item, geometry),
+          item: itemWords(item, words),
           suppressed: command.suppressed,
         }),
+      )
+    // Declared ahead of their builds: each spec that builds one replaces its refusal here.
+    case "contact.set":
+    case "connector.add":
+    case "thermal.add":
+    case "shell.set":
+    case "beam.set":
+    case "body.idealise":
+      return Result.fail(
+        kindRefusal(command) ??
+          loadpathError(
+            "KindNotAvailable",
+            `This build cannot apply ${kindEntryOf(command).noun} yet.`,
+            "Update Loadpath.",
+          ),
       )
   }
 }
@@ -625,8 +658,8 @@ export const importGeometry = (
   )
   const fact: ChangeFact = {
     kind: "geometry-imported",
-    path: command.path,
-    replaced: before === command.path ? null : before,
+    path: fileWords(command.path),
+    replaced: before === null || before === command.path ? null : fileWords(before),
   }
   return { ...record(attached.study, command, fact, author, at), report: attached.report }
 }

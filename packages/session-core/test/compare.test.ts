@@ -21,13 +21,14 @@ const run = (bytes: number) => {
     meshKey: "m",
     bytes,
     release: () => void (released.count += 1),
+    keep: () => null,
     probe: unused,
     render: unused,
     list: unused,
     export: () => Effect.die("unused"),
     report: () => Effect.die("unused"),
   } satisfies Solved
-  const results: RunResults = { study: emptyStudy, solved }
+  const results: RunResults = { study: emptyStudy, solved, onTheseTools: true }
   return { results, released }
 }
 

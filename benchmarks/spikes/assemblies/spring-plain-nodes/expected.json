@@ -1,0 +1,64 @@
+{
+  "question": "Do SPRING2 elements between plain nodes, with *SPRING, ORIENTATION=, carry a rigid spider's translations and its rotations (stored as the rotation node's translations) in a linear *STATIC?",
+  "verdict": {
+    "question": "pass",
+    "standIn": null
+  },
+  "checks": [
+    {
+      "id": "finished",
+      "role": "question",
+      "label": "the deck runs",
+      "expected": true,
+      "source": "ccx exit 0"
+    },
+    {
+      "id": "refX",
+      "role": "question",
+      "label": "reference node x displacement, mm",
+      "expected": 0.3,
+      "relTol": 0.001,
+      "source": "F = 100 N along x, springs along (1,1,0)/sqrt2 (ka = 1000 N/mm) and (-1,1,0)/sqrt2 (ks = 200 N/mm): u_x = F/2 (1/ka + 1/ks)"
+    },
+    {
+      "id": "refY",
+      "role": "question",
+      "label": "reference node y displacement, mm",
+      "expected": -0.2,
+      "relTol": 0.001,
+      "source": "u_y = F/2 (1/ka - 1/ks)"
+    },
+    {
+      "id": "rotX",
+      "role": "question",
+      "label": "rotation about x (rotation node's x translation), rad",
+      "expected": 0.00075,
+      "relTol": 0.001,
+      "source": "T = 1000 N mm about x, kt = 2e6 and kb = 1e6 N mm/rad on the same axes: T/2 (1/kt + 1/kb)"
+    },
+    {
+      "id": "rotY",
+      "role": "question",
+      "label": "rotation about y, rad",
+      "expected": -0.00025,
+      "relTol": 0.001,
+      "source": "T/2 (1/kt - 1/kb)"
+    },
+    {
+      "id": "groundForce",
+      "role": "question",
+      "label": "ground reaction, N",
+      "expected": -100.0,
+      "relTol": 0.001,
+      "source": "equilibrium"
+    },
+    {
+      "id": "groundMoment",
+      "role": "question",
+      "label": "ground rotation-node reaction (a moment), N mm",
+      "expected": -1000.0,
+      "relTol": 0.001,
+      "source": "equilibrium"
+    }
+  ]
+}

@@ -2,12 +2,14 @@ import { Result } from "effect"
 import type { CurrentJob } from "../state/run"
 import {
   DEFAULT_SAMPLE,
-  LOAD_KINDS,
+  AVAILABLE_LOAD_KINDS,
   SAMPLES,
   SAMPLE_NAMES,
   type SampleName,
   plural,
-  SUPPORT_KINDS,
+  AVAILABLE_SUPPORT_KINDS,
+  type AvailableLoadKind,
+  type AvailableSupportKind,
   type CommandClient,
   type CommandJson,
   type PlacedClip,
@@ -35,7 +37,7 @@ import { facesToTokens, selectorToTokens, tokenFaces, type Token } from "./selec
 import { facesLook } from "./normal-to"
 import { faceInfoMap, partPlaces } from "./study-view"
 import { upOf } from "./up-frame"
-import { tabBeside } from "./study-tabs"
+import { lobbyTab, tabBeside } from "./study-tabs"
 
 /** Which command-bar menu a command lives in (SolidWorks CommandManager tabs). */
 export type CommandMenu = "study" | "fixtures" | "loads" | "mesh" | "run" | "results" | "report"
@@ -89,7 +91,7 @@ export interface CommandSpec {
   readonly id: string
   /** Its name, as the palette searches it. Shown as `says` when it has one (ask `labelOf`). */
   readonly label: string
-  /** The label with the data it acts on ("Undo added Force-1 … (Claude)"). */
+  /** The label with the data it acts on ("Undo added force 500 N … (Claude)"). */
   readonly says?: (c: Ctx) => string
   /** Ribbon placement; null = palette and shortcuts only. */
   readonly tab: CommandMenu | null
@@ -192,7 +194,7 @@ function openLoad(c: Ctx, kind: LoadKind) {
   )
 }
 
-const supportCmd = <K extends SupportKind>(kind: K) =>
+const supportCmd = <K extends AvailableSupportKind>(kind: K) =>
   ({
     id: `fixture.${kind}`,
     label: SUPPORT_UI[kind].title,
@@ -205,7 +207,7 @@ const supportCmd = <K extends SupportKind>(kind: K) =>
     run: (c) => openFixture(c, kind),
   }) as const satisfies CommandSpec
 
-const loadCmd = <K extends LoadKind>(kind: K) =>
+const loadCmd = <K extends AvailableLoadKind>(kind: K) =>
   ({
     id: `load.${kind}`,
     label: LOAD_UI[kind].title,
@@ -366,7 +368,7 @@ export const COMMANDS = [
   },
 
   // Fixtures
-  ...SUPPORT_KINDS.map(supportCmd),
+  ...AVAILABLE_SUPPORT_KINDS.map(supportCmd),
   {
     id: "fixture.advisor",
     label: "Fixtures Advisor",
@@ -380,7 +382,7 @@ export const COMMANDS = [
   },
 
   // External loads
-  ...LOAD_KINDS.map(loadCmd),
+  ...AVAILABLE_LOAD_KINDS.map(loadCmd),
   {
     id: "load.advisor",
     label: "External Loads Advisor",
@@ -468,6 +470,18 @@ export const COMMANDS = [
       return n > 0 ? `${plural(n, { one: "problem", other: "problems" })} to fix first.` : null
     }),
     run: (c) => void c.exec({ cmd: "study.run" }),
+  },
+  {
+    // The Run control's square and the title bar's Stop ask first; the palette is asked already.
+    id: "run.cancel",
+    label: "Cancel run",
+    tab: null,
+    group: "Solve",
+    icon: "square",
+    keywords: "stop abort solve claude agent",
+    disabledReason: (c) =>
+      c.job?.kind === "run" || c.job?.kind === "sweep" ? null : "Nothing is running.",
+    run: (c) => void c.exec({ cmd: "study.cancel" }),
   },
   {
     id: "run.problems",
@@ -964,6 +978,23 @@ export const COMMANDS = [
     offered: hasTabs,
     disabledReason: (c) => (c.tabs?.canReopen === true ? null : "No tab has been closed."),
     run: (c) => void c.exec({ cmd: "tab.reopen" }),
+  },
+  {
+    id: "app.projects",
+    label: "Projects",
+    tab: null,
+    group: "Tabs",
+    icon: "folder",
+    shortcut: { desktop: ["mod+shift+o"] },
+    keywords: "lobby start recent open project library home",
+    tooltip: "Your projects, to open again or start a new one",
+    offered: hasTabs,
+    // The lobby is the page of a tab with nothing in it: show one, or open one.
+    run: (c) => {
+      if (c.tabs === null) return
+      const blank = lobbyTab(c.tabs)
+      void c.exec(blank === null ? { cmd: "tab.open" } : { cmd: "tab.switch", tab: blank.id })
+    },
   },
   tabStep(1, "Next tab", "arrowright"),
   tabStep(-1, "Previous tab", "arrowleft"),

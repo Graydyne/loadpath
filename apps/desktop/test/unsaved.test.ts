@@ -1,7 +1,6 @@
-import { existsSync, readdirSync } from "node:fs"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { afterEach, describe, expect, it } from "vitest"
 import { startCore } from "../src/server.ts"
 import { type CloseChoice, type UnsavedPrompt, createUnsavedGuard } from "../src/unsaved.ts"
@@ -19,9 +18,9 @@ afterEach(async () => {
 })
 
 const setup = async (answers: { choice: CloseChoice; file?: string | null }) => {
-  const workDir = await mkdtemp(join(tmpdir(), "loadpath-unsaved-"))
+  const workDir = tempDir("loadpath-unsaved-")
   // Short: the agent socket lives under it, and a socket path must fit in 103 bytes on macOS.
-  const userData = await mkdtemp(join(tmpdir(), "lp-ud-"))
+  const userData = tempDir("loadpath-ud-")
   const recoveryDir = join(userData, "recovery")
   const core = await startCore({
     workDir,
@@ -89,16 +88,17 @@ describe("closing or quitting with unsaved changes", () => {
     expect(copies()).toEqual([])
   })
 
-  it("Save on a saved study saves over its file, named in the question", async () => {
+  // Every study with a file is a project, saved after every change: nothing is left to ask about.
+  it("quits without asking once a study has its file, which already holds every change", async () => {
     const { core, guard, asked, chose, edit, workDir } = await setup({ choice: "save" })
     const file = join(workDir, "bracket.loadpath.json")
     await core.workspace.execute({ cmd: "study.save", path: file }, maya)
     await edit("fine")
-    expect(await guard.confirm()).toBe(true)
-    expect(asked).toEqual(["bracket.loadpath.json"])
-    expect(chose).toEqual([])
-    expect(core.workspace.shown().snapshot().file).toBe(file)
     expect(guard.needsPrompt()).toBe(false)
+    expect(await guard.confirm()).toBe(true)
+    expect(asked).toEqual([])
+    expect(chose).toEqual([])
+    expect(readFileSync(file, "utf8")).toContain('"fine"')
   })
 
   it("cancelling the file dialog keeps the app open", async () => {

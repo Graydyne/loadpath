@@ -21,7 +21,7 @@ import {
 } from "../cli.ts"
 import { hostedWorkspace } from "../study.ts"
 
-export const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>]
+export const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>] [--projects]
 
 Serve Loadpath study tabs to the web app and to \`loadpath mcp\`: WebSocket JSON-RPC at
 ws://127.0.0.1:<port>/ and binary blobs over HTTP, on this computer only. Every client must send
@@ -30,6 +30,8 @@ $LOADPATH_HOME), readable only by you, where \`loadpath mcp\` finds it. Relative
 in commands resolve against --workdir. --sweep-limit caps how many runs one study.sweep may
 start. Agents may write files only in --workdir and each --allow folder (they may read any file).
 Unsaved changes are copied to ~/.loadpath/recovery; the app offers to restore them next time.
+--projects keeps every study as a project in --workdir, as the desktop app does: saved after every
+change, listed by project.list, deleted to the Trash.
 --web <url> prints a link that opens the web app at <url> already connected, token included
 (e.g. --web http://127.0.0.1:5173 for \`bun run dev:web\`). Stop with Ctrl-C.`
 
@@ -53,6 +55,7 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
       allow: { type: "string", multiple: true },
       "sweep-limit": { type: "string" },
       web: { type: "string" },
+      projects: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
     "serve",
@@ -92,6 +95,7 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
     sweepLimit: sweepLimit.success,
     allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),
     recoveryDir: join(tokenDir, "recovery"),
+    ...(values.projects === true ? { projects: {} } : {}),
   })
   let server: Awaited<ReturnType<typeof startServer>>
   try {

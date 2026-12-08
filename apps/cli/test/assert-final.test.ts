@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 
 /*
@@ -16,7 +16,7 @@ const STEP = join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.
 
 describe("loadpath run --assert after a change that follows study.run", () => {
   it("asserts on the final study, the one --out saves", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const script = join(dir, "changed.json")
     const steps = (JSON.parse(readFileSync(SCRIPT, "utf8")) as { cmd: string }[]).map((s) =>
       s.cmd === "geometry.import" ? { ...s, path: STEP } : s,

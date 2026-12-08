@@ -8,6 +8,7 @@ import type {
   Vec3,
 } from "@loadpath/contracts"
 import { formatCoordinate as mm, formatPoint as point } from "@loadpath/contracts"
+import type { PlainText } from "@loadpath/text"
 import {
   type FaceRole,
   type Joins,
@@ -40,8 +41,8 @@ import { recognise } from "./recognise"
  */
 
 declare const placeNameBrand: unique symbol
-/** Words for a place on the part. Never contains a face id. */
-export type PlaceName = string & { readonly [placeNameBrand]: true }
+/** Words for a place on the part. Never contains a face id, so it is plain text for history. */
+export type PlaceName = PlainText & { readonly [placeNameBrand]: true }
 
 const place = (words: string): PlaceName => words as PlaceName
 

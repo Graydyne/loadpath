@@ -17,7 +17,7 @@ describe("mesh.refine around a ball", () => {
     expect(item?.target).toBeNull()
     expect(item?.command.by).toBe("around")
     expect(study.history.at(-1)?.sentence).toBe(
-      "Added Mesh Control-1: mesh refinement 0.5 mm within 5 mm of (60, 0, 0)",
+      "Added mesh refinement 0.5 mm within 5 mm of (60, 0, 0)",
     )
   })
 

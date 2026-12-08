@@ -11,6 +11,7 @@ import {
   machineToolMemoryLimit,
   runProcess,
 } from "../src/index.ts"
+import { toolChildren } from "../src/testing.ts"
 
 /*
  * Every tool child (the Gmsh helper, ccx) runs under a memory cap: runProcess samples the
@@ -80,7 +81,9 @@ describe("runProcess under a memory cap", () => {
     Effect.gen(function* () {
       const marker = `memcap-${process.pid}-2`
       const fiber = yield* Effect.forkChild(runProcess(allocator(marker, 100), slow))
-      yield* Effect.sleep("400 millis")
+      // Running and sampled: started, then at least a few sample periods later.
+      while (alive(marker).length === 0) yield* Effect.sleep("20 millis")
+      yield* Effect.sleep("300 millis")
       expect(alive(marker)).toHaveLength(1)
       yield* Fiber.interrupt(fiber)
       expect(alive(marker)).toEqual([])
@@ -110,4 +113,24 @@ describe("the machine's cap on a tool", () => {
   it("is three quarters of physical memory when the OS will not say what is available", () => {
     expect(machineToolMemoryLimit(machine(16 * GB, null))).toBe(12 * GB)
   })
+})
+
+describe("interrupting a tool while its footprint is being sampled", () => {
+  // Samples back to back, so one is in flight when the run is interrupted, as on a loaded machine
+  // where each takes long. Interrupting must leave no process of this one behind: not the tool,
+  // not the sampler.
+  const busy = { limitBytes: () => 300 * MB, sampleEvery: "1 millis" } as const
+
+  it.live("leaves no child process, running or unreaped, once the interrupt returns", () =>
+    Effect.gen(function* () {
+      for (let i = 0; i < 10; i++) {
+        const fiber = yield* Effect.forkChild(
+          runProcess({ command: "sleep", args: ["60"], cwd: tmpdir() }, slow),
+        )
+        yield* Effect.sleep("150 millis")
+        yield* Fiber.interrupt(fiber)
+        expect(toolChildren()).toEqual([])
+      }
+    }).pipe(Effect.provideService(ToolMemory, busy), Effect.provide(ProcessLayer)),
+  )
 })

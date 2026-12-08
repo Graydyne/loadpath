@@ -117,6 +117,7 @@ export async function modelCheck(steps: readonly Step[]): Promise<void> {
   const client: SessionClient = {
     capabilities: server.client.capabilities,
     tabs: null,
+    projects: null,
     recovery: server.client.recovery,
     execute: (cmd, author) => server.client.execute(cmd, author),
     snapshot: () => server.client.snapshot(),

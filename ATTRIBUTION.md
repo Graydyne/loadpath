@@ -160,15 +160,25 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   sha256 in `scripts/build-ccx-pastix.sh`.
 - Modified: `scripts/patches/ccx-2.24-pastix-ldlt.patch` changes CalculiX's PaStiX binding to
   factor symmetric matrices as LDL^T, and `scripts/patches/pastix-6.4.0-gmres-stall.patch` stops
-  PaStiX's GMRES refinement once a restart no longer halves the residual. These are used only
-  when you build CalculiX with PaStiX on your own machine (`scripts/setup-tools.sh
---with-pastix`), linked against conda-forge libraries pinned in
-  `packaging/env/locks/ccx-pastix-<platform>.txt`. No installer ships that build until CalculiX's
-  licence question is settled (`PASTIX_LICENCE` in `packaging/src/solvers.ts`); every installer
-  ships conda-forge's unmodified ccx, which links SPOOLES 2.2 statically.
+  PaStiX's GMRES refinement once a restart no longer halves the residual. The build links them
+  against conda-forge libraries pinned in `packaging/env/locks/ccx-pastix-<platform>.txt`.
+- Shipped: the macOS and Linux installers ship this build (founder decision, 2026-12-07,
+  `docs/specs/DECISIONS.md`), with SPOOLES 2.2 linked in as the fallback; the Windows installer
+  ships conda-forge's unmodified ccx, which links SPOOLES statically. We have put the question of
+  which GPL version CalculiX is under to its author; `PASTIX_LICENCE` in
+  `packaging/src/solvers.ts` switches every installer back to conda-forge's ccx if the answer
+  requires it. Each installer carries the complete corresponding source of that ccx in
+  `tools/licenses/calculix-2.24-pastix/recipe/`: the CalculiX and PaStiX (with SPM) tarballs, the
+  build script, both patches and both lock files. `SOURCE-OFFER.txt` says where they are and how
+  to rebuild ccx with your own PaStiX and run Loadpath with it (`LOADPATH_CCX`).
 - Licences: CalculiX GPL-2.0-only, as its source headers state it ("version 2", no "or later";
   conda-forge's metadata says GPL-2.0-or-later, see `docs/exemplars/freecad-bundle.md`), SPOOLES
-  public domain, PaStiX LGPL-3.0-or-later, SPM CeCILL-2.0. Every native
+  public domain, PaStiX LGPL-3.0-or-later, SPM CeCILL-2.0, and the shared libraries ccx loads:
+  Scotch CeCILL-C, hwloc, OpenBLAS and ARPACK BSD-3-Clause, LLVM OpenMP Apache-2.0 with LLVM
+  exception, libgfortran and GCC's other runtime libraries GPL-3.0 with the GCC runtime
+  exception, except libquadmath, which GCC licenses under LGPL-2.1-or-later (conda-forge's
+  `libgcc` package installs it under the package's GPL-3.0 metadata; `FILE_LICENSES` in
+  `packaging/src/licenses.ts` credits it separately, with the LGPL-2.1 text), zlib. Every native
   file in an installer, with its licence texts and source, is listed in the installer's
   `THIRD-PARTY-LICENSES.txt` and `tools/licenses/`, written by `packaging/src/licenses.ts`.
 
@@ -229,3 +239,17 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   background's text (`packaging/brand/dmg-background.ts`).
 - Licence: SIL Open Font License 1.1. Inter: Copyright 2016 The Inter Project Authors. Geist Mono:
   Copyright 2024 The Geist Project Authors. The installers' licence notices carry the full text.
+
+## Material data sources
+
+- Used in: `packages/contracts/src/material-rows*.ts`. Every library value names its source and the
+  table, figure or panel it comes from (`packages/contracts/src/material-sources.ts`). Values are
+  facts restated with their citation; no table, figure or document is redistributed.
+- Sources: MIL-HDBK-5J (U.S. Department of Defense, 2003, Distribution Statement A: public
+  release), Federal Specification QQ-A-200/9D, the NIST cryogenic material properties database,
+  ASTM specified minimums (A36, A48, A500, A572, A992), Shigley's Mechanical Engineering Design
+  (10th ed., Appendix A), the Copper Development Association's alloy data, Ductile Iron Data for
+  Design Engineers, Alcoa's 6063 datasheet, Rolled Alloys' 410 and 2205 datasheets, and Song et
+  al. 2017 (open access).
+- Not used: MMPDS, MatWeb, ASM handbooks, Wikipedia or any commercial analysis tool's library
+  (spec `docs/specs/loads-elements-results/50-material-library-breadth.md`).

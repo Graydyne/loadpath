@@ -6,12 +6,15 @@ import {
   type PrintPdf,
   type RunningServer,
   type ToolPaths,
+  type Trash,
   type Workspace,
   createWorkspace,
   newToken,
   publishAgentToken,
   startServer,
 } from "@loadpath/server"
+import { sweepAbandoned } from "@loadpath/temp"
+import { Effect } from "effect"
 
 export interface CoreOptions {
   readonly workDir: string
@@ -30,6 +33,11 @@ export interface CoreOptions {
   readonly printPdf: PrintPdf
   /** The paper printed reports are laid out on, from the system's locale. */
   readonly paper: Paper
+  /**
+   * Moves a deleted project's files to the Trash (Electron's shell.trashItem). Every study is a
+   * project in `workDir`, the projects folder, saved after every change.
+   */
+  readonly trash?: Trash
   /** Every change of the agent server's status after launch (title bar, log). */
   readonly onAgentServer: (status: AgentServer) => void
   /** One line for the app's log. */
@@ -129,6 +137,8 @@ const openAgentServer = async (
  */
 export const startCore = async (options: CoreOptions): Promise<Core> => {
   await mkdir(options.workDir, { recursive: true })
+  // What sessions of an earlier launch that crashed or was killed left in the temp folder.
+  Effect.runFork(sweepAbandoned())
   const workspace = createWorkspace(
     {
       workDir: options.workDir,
@@ -137,6 +147,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
       recoveryDir: options.recoveryDir,
       printPdf: options.printPdf,
       paper: options.paper,
+      projects: options.trash === undefined ? {} : { trash: options.trash },
     },
     options.app,
   )
@@ -197,6 +208,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
       )
       await queue
       await Promise.allSettled([agents.close(), server.close()])
+      await workspace.close()
     },
   }
 }

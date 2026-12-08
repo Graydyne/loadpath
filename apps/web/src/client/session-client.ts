@@ -70,6 +70,15 @@ export interface TabsClient {
 }
 
 /**
+ * The projects library's pictures, where the session keeps projects (the desktop app, `loadpath
+ * serve --projects`). Listing, opening and renaming are the project.* commands through `execute`.
+ */
+export interface ProjectsClient {
+  /** A picture project.list named (`<key>-dark.png`); rejects when it is gone or `signal` aborts. */
+  picture(file: string, signal?: AbortSignal): Promise<Blob>
+}
+
+/**
  * The UI's only door to study state (docs/ARCHITECTURE.md "Core service"). Every action is a
  * command; the UI holds no study state the session does not have. Everything a client returns
  * has been decoded at its boundary.
@@ -79,6 +88,8 @@ export interface SessionClient {
   readonly recovery: RecoveryClient
   /** Study tabs; null for a session of one study (the in-browser demo). */
   readonly tabs: TabsClient | null
+  /** Project pictures; null for a session without projects (the in-browser demo). */
+  readonly projects: ProjectsClient | null
   execute(command: CommandJson, author: Author): Promise<ExecResult>
   snapshot(): Promise<SnapshotResult>
   /** Session events. Returns an unsubscribe function. Survives reconnects. */

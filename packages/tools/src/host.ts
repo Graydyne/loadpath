@@ -1,5 +1,5 @@
 import { type StopSignal, currentOs } from "@loadpath/packaging/os"
-import { Duration, Effect, Runtime } from "effect"
+import { Duration, Effect, Exit, Runtime, Scope } from "effect"
 import { killLiveChildren } from "./children.ts"
 
 /** Why a host was told to stop. */
@@ -25,6 +25,11 @@ export interface Host {
   readonly onStop: (action: () => unknown) => () => void
   /** Also stop when stdin closes: an MCP client that went away. */
   readonly stopWhenStdinCloses: () => void
+  /**
+   * What lives as long as the host (a session's scratch folder): closed once main and the stop
+   * actions have finished, whether main returned or the host was stopped.
+   */
+  readonly scope: Scope.Scope
 }
 
 export interface HostOptions {
@@ -51,6 +56,7 @@ export const runHost = (main: (host: Host) => Promise<number>, options: HostOpti
     markStopped = resolve
   })
   let interruptRoot: (() => void) | null = null
+  const scope = Scope.makeUnsafe()
   const request = (r: StopReason): void => {
     if (reason !== null) {
       // Told twice: stop waiting.
@@ -63,6 +69,7 @@ export const runHost = (main: (host: Host) => Promise<number>, options: HostOpti
     interruptRoot?.()
   }
   const host: Host = {
+    scope,
     stopped,
     onStop: (action) => {
       actions.add(action)
@@ -93,7 +100,10 @@ export const runHost = (main: (host: Host) => Promise<number>, options: HostOpti
       await Promise.allSettled([...actions].map((action) => Promise.resolve().then(action)))
       await done.catch(() => undefined)
     }).pipe(Effect.timeoutOption(grace), Effect.asVoid)
-    return Effect.promise(() => done).pipe(Effect.onInterrupt(() => finishing))
+    return Effect.promise(() => done).pipe(
+      Effect.onInterrupt(() => finishing),
+      Effect.ensuring(Scope.close(scope, Exit.void)),
+    )
   })
 
   Runtime.makeRunMain(({ fiber }) => {

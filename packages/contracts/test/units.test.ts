@@ -169,3 +169,40 @@ describe("units on screen", () => {
     }
   })
 })
+
+describe("the dimensions the loads, assemblies and study-types specs declared", () => {
+  it.each([
+    ["35 N*m", "moment", 35_000],
+    ["35 N·m", "moment", 35_000],
+    ["35 Nm", "moment", 35_000],
+    ["400 N*mm", "moment", 400],
+    ["2 kN*m", "moment", 2e6],
+    ["10 lbf*in", "moment", 1129.8482903],
+    ["10 lbf*ft", "moment", 13_558.179483],
+    ["180 deg", "angle", Math.PI],
+    ["90 °", "angle", Math.PI / 2],
+    ["0.1 rad", "angle", 0.1],
+    ["1.6 N/mm^3", "foundationModulus", 1.6],
+    ["1.6 MPa/mm", "foundationModulus", 1.6],
+    ["100 pci", "foundationModulus", 0.0271447108],
+    ["2000 N/mm", "stiffness", 2000],
+    ["2 kN/mm", "stiffness", 2000],
+    ["1000 N/m", "stiffness", 1],
+    ["10 lbf/in", "stiffness", 1.7512683525],
+    ["500 N*m/rad", "rotationalStiffness", 5e5],
+    ["1 N*m/deg", "rotationalStiffness", 57_295.7795131],
+    ["600 s", "time", 600],
+    ["10 min", "time", 600],
+    ["1.5 h", "time", 5400],
+    ["2 m/s", "velocity", 2000],
+    ["36 km/h", "velocity", 10_000],
+  ] as const)("%s as %s", (text, dimension, expected) => {
+    expect(value(text, dimension)).toBeCloseTo(expected, 6)
+  })
+
+  it("names a moment where a force is expected, as before moments were a dimension", () => {
+    expect(failure(parseQuantity("500 Nm", "force")).message).toBe(
+      '"500 Nm" is a moment, but a force is expected here.',
+    )
+  })
+})

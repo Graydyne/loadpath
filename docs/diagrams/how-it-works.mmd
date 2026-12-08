@@ -1,0 +1,6 @@
+flowchart LR
+  step[STEP file] --> setup[Set up the study<br/>material, fixtures,<br/>loads]
+  setup --> mesh[Mesh<br/>with Gmsh]
+  mesh --> solve[Solve<br/>with CalculiX]
+  solve --> check[Check the result<br/>equilibrium,<br/>convergence,<br/>singularities]
+  check --> verdict[Verdict<br/>and report]

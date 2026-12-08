@@ -1,14 +1,16 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import {
   type Component,
   LICENSE_INDEX,
   type LicenseIndex,
+  FILE_LICENSES,
   attribute,
   isCopyleft,
   licenseProblems,
+  licenseTextProblems,
   origins,
   readCondaRecords,
   sourceOffer,
@@ -25,7 +27,7 @@ const write = (root: string, files: Record<string, string>) => {
 
 /** A conda prefix with two installed packages and their extracted copies in a package cache. */
 const condaPrefix = () => {
-  const root = mkdtempSync(join(tmpdir(), "loadpath-lic-"))
+  const root = tempDir("loadpath-lic-")
   const prefix = join(root, "env")
   const cache = join(root, "pkgs")
   const pkg = (name: string, license: string, files: string[], extra: Record<string, string>) => {
@@ -59,9 +61,13 @@ const condaPrefix = () => {
       extra: { remote_url: "https://github.com/conda-forge/calculix-feedstock", sha: "abc123" },
     }),
   })
-  pkg("libgcc", "GPL-3.0-only WITH GCC-exception-3.1", ["Library/bin/libgcc_s_seh-1.dll"], {
-    "info/about.json": "{}",
-  })
+  // conda-forge's libgcc also installs libquadmath, under the same licence metadata.
+  pkg(
+    "libgcc",
+    "GPL-3.0-only WITH GCC-exception-3.1",
+    ["Library/bin/libgcc_s_seh-1.dll", "Library/bin/libquadmath-0.dll"],
+    { "info/about.json": "{}" },
+  )
   write(prefix, {
     "Library/share/licenses/gcc-libs/RUNTIME.LIBRARY.EXCEPTION": "exception",
   })
@@ -95,7 +101,7 @@ describe("the licence bundle", () => {
     const records = new Map([[prefix, readCondaRecords(prefix)]])
     const attribution = attribute(origins(staged, [prefix]), records)
     expect(attribution.uncovered).toEqual([])
-    const bundle = mkdtempSync(join(tmpdir(), "loadpath-bundle-"))
+    const bundle = tempDir("loadpath-bundle-")
     const index = writeLicenses(bundle, attribution)
     expect(index.components.map((c) => [c.id, c.files, c.texts, c.recipe])).toEqual([
       [
@@ -166,6 +172,44 @@ describe("the licence bundle", () => {
     )
   })
 
+  it("credits libquadmath under GCC's LGPL-2.1-or-later, not its conda package's GPL-3.0", () => {
+    expect(FILE_LICENSES.get("libgcc")?.map((f) => [f.name, f.license])).toEqual([
+      ["libquadmath", "LGPL-2.1-or-later"],
+    ])
+    const prefix = condaPrefix()
+    const staged = new Map(
+      ["Library/bin/libgcc_s_seh-1.dll", "Library/bin/libquadmath-0.dll"].map(
+        (rel) => [rel, join(prefix, rel)] as const,
+      ),
+    )
+    const attribution = attribute(
+      origins(staged, [prefix]),
+      new Map([[prefix, readCondaRecords(prefix)]]),
+    )
+    const bundle = tempDir("loadpath-bundle-")
+    const index = writeLicenses(bundle, attribution)
+    expect(index.components.map((c) => [c.id, c.license, c.files, c.texts])).toEqual([
+      [
+        "libgcc-1.0",
+        "GPL-3.0-only WITH GCC-exception-3.1",
+        ["Library/bin/libgcc_s_seh-1.dll"],
+        ["licenses/libgcc-1.0/RUNTIME.LIBRARY.EXCEPTION", "licenses/libgcc-1.0/GPL-3.0-only.txt"],
+      ],
+      [
+        "libquadmath-1.0",
+        "LGPL-2.1-or-later",
+        ["Library/bin/libquadmath-0.dll"],
+        ["licenses/libquadmath-1.0/LGPL-2.1-only.txt"],
+      ],
+    ])
+    const read = (path: string) =>
+      existsSync(join(bundle, path)) ? readFileSync(join(bundle, path), "utf8") : null
+    expect(licenseTextProblems(index, read)).toEqual([])
+    expect(readFileSync(join(bundle, "licenses/SOURCE-OFFER.txt"), "utf8")).toContain(
+      "libquadmath 1.0 (LGPL-2.1-or-later)",
+    )
+  })
+
   it("refuses a bundled file that no package installed", () => {
     const prefix = condaPrefix()
     write(prefix, { "Library/bin/mystery.dll": "?" })
@@ -175,13 +219,11 @@ describe("the licence bundle", () => {
       new Map([[prefix, readCondaRecords(prefix)]]),
     )
     expect(attribution.uncovered).toEqual(["Library/bin/mystery.dll"])
-    expect(() => writeLicenses(mkdtempSync(join(tmpdir(), "x-")), attribution)).toThrow(
-      /mystery\.dll/,
-    )
+    expect(() => writeLicenses(tempDir("loadpath-x-"), attribution)).toThrow(/mystery\.dll/)
   })
 
   it("covers a tool built from source with every component linked into it", () => {
-    const prefix = mkdtempSync(join(tmpdir(), "loadpath-pastix-"))
+    const prefix = tempDir("loadpath-pastix-")
     write(prefix, { "bin/ccx": "ccx", GPL: "GPL", LGPL: "LGPL" })
     const component = (id: string, license: string, text: string): Component => ({
       id,
@@ -264,6 +306,72 @@ describe("licenseProblems (what verify and afterPack check)", () => {
   it("fails a component whose text is missing from the bundle", () => {
     expect(licenseProblems(manifestOf(["Library/bin/gmsh.exe"]), index)).toEqual([
       "licenses/gmsh-4.15.2/LICENSE.txt is missing",
+    ])
+  })
+})
+
+/** An index entry for a library `id` under `license`, with its texts. */
+const component = (id: string, license: string, texts: readonly string[]) => ({
+  id,
+  name: id,
+  version: "1",
+  license,
+  home: null,
+  source: ["x"],
+  texts: [...texts],
+  recipe: null,
+  files: [`lib/${id}.dylib`],
+})
+
+describe("licenseTextProblems (the texts say the licence each component names)", () => {
+  const TEXTS: Record<string, string> = {
+    "licenses/spm/LICENSE.txt":
+      "CeCILL FREE SOFTWARE LICENSE AGREEMENT\n...\nVersion 2.0 dated 2006-09-05.",
+    "licenses/spm/README": "SPM: a sparse matrix package.",
+    "licenses/pastix/LICENSE.txt":
+      "   GNU LESSER GENERAL PUBLIC LICENSE\n       Version 3, 29 June 2007",
+    "licenses/pastix/GPL-3.0-only.txt": "GNU GENERAL PUBLIC LICENSE\n Version 3, 29 June 2007",
+    "licenses/gmp/COPYING.LESSERv3": "GNU LESSER GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007",
+    "licenses/scotch/LICENSE": "CeCILL-C FREE SOFTWARE LICENSE AGREEMENT",
+    "licenses/zlib/LICENSE": "zlib License",
+  }
+  const read = (path: string) => TEXTS[path] ?? null
+  const problemsOf = (...components: ReturnType<typeof component>[]) =>
+    licenseTextProblems({ schema: 1, components }, read)
+
+  it("passes components whose texts are the licences they name", () => {
+    expect(
+      problemsOf(
+        component("spm", "CECILL-2.0", ["licenses/spm/LICENSE.txt"]),
+        component("pastix", "LGPL-3.0-or-later", [
+          "licenses/pastix/LICENSE.txt",
+          "licenses/pastix/GPL-3.0-only.txt",
+        ]),
+        component("scotch", "CECILL-C", ["licenses/scotch/LICENSE"]),
+        component("zlib", "Zlib", ["licenses/zlib/LICENSE"]),
+      ),
+    ).toEqual([])
+  })
+
+  it("fails a shipped library whose texts leave out the copyleft licence it names", () => {
+    expect(problemsOf(component("spm", "CECILL-2.0", ["licenses/spm/README"]))).toEqual([
+      "spm (CECILL-2.0) ships no text of the CeCILL 2.0 licence",
+    ])
+  })
+
+  it("needs the texts of one alternative of an OR, all of an AND", () => {
+    const gmp = ["licenses/gmp/COPYING.LESSERv3", "licenses/pastix/GPL-3.0-only.txt"]
+    expect(problemsOf(component("gmp", "GPL-2.0-or-later OR LGPL-3.0-or-later", gmp))).toEqual([])
+    expect(
+      problemsOf(
+        component("both", "LGPL-3.0-only AND CECILL-2.0", ["licenses/pastix/LICENSE.txt"]),
+      ),
+    ).toEqual(["both (LGPL-3.0-only AND CECILL-2.0) ships no text of the CeCILL 2.0 licence"])
+  })
+
+  it("fails a copyleft licence it has no way to recognise, so a new one gets a rule", () => {
+    expect(problemsOf(component("eclipse", "EPL-2.0", ["licenses/zlib/LICENSE"]))).toEqual([
+      "eclipse (EPL-2.0): no rule recognises the text of EPL-2.0; add one to LICENSE_TITLES in packaging/src/licenses.ts",
     ])
   })
 })

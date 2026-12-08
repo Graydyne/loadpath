@@ -57,7 +57,7 @@ export const emptyBook: MarkupBook = { last: 0, markups: [] }
 export interface BookChange {
   readonly book: MarkupBook
   readonly markup: StoredMarkup
-  /** "Added note-1 on the right hole in the base", without its author. */
+  /** "Added a note on the right hole in the base: “M8 fits?”", without its author or its id. */
   readonly change: string
 }
 
@@ -93,6 +93,9 @@ const replace = (book: MarkupBook, markup: StoredMarkup): MarkupBook => ({
   markups: book.markups.map((m) => (m.id === markup.id ? markup : m)),
 })
 
+/** A note in a change label, by what it is on: people read these, and ids mean nothing to them. */
+const theNote = (markup: StoredMarkup): string => `the note on ${markup.anchor.was}`
+
 const quote = (text: string): string => {
   const line = text.replace(/\s+/g, " ")
   return `“${line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line}”`
@@ -119,7 +122,7 @@ export const changeBook = (
       return {
         book: { last: book.last + 1, markups: [...book.markups, markup] },
         markup,
-        change: `Added ${markup.id} on ${anchor.was}: ${quote(command.text)}`,
+        change: `Added a note on ${anchor.was}: ${quote(command.text)}`,
       }
     })
   const markup = book.markups.find((m) => m.id === command.id)
@@ -131,17 +134,20 @@ export const changeBook = (
     case "markup.reply":
       return changed(
         { ...markup, replies: [...markup.replies, { ...stamp, text: command.text }] },
-        `Replied to ${markup.id}: ${quote(command.text)}`,
+        `Replied to ${theNote(markup)}: ${quote(command.text)}`,
       )
     case "markup.resolve":
       return markup.state.status === "open"
-        ? changed({ ...markup, state: { status: "resolved", ...decided } }, `Resolved ${markup.id}`)
+        ? changed(
+            { ...markup, state: { status: "resolved", ...decided } },
+            `Resolved ${theNote(markup)}`,
+          )
         : Result.fail(wrongState(markup, "resolved", reopenFirst(markup.id)))
     case "markup.reject":
       return markup.state.status === "open"
         ? changed(
             { ...markup, state: { status: "rejected", ...decided, reason: command.reason } },
-            `Rejected ${markup.id}: ${quote(command.reason)}`,
+            `Rejected ${theNote(markup)}: ${quote(command.reason)}`,
           )
         : Result.fail(wrongState(markup, "rejected", reopenFirst(markup.id)))
     case "markup.reopen":
@@ -153,7 +159,7 @@ export const changeBook = (
               `Nothing to do: it is open. Resolve it with ${commandText({ cmd: "markup.resolve", id: markup.id })}.`,
             ),
           )
-        : changed({ ...markup, state: { status: "open" } }, `Reopened ${markup.id}`)
+        : changed({ ...markup, state: { status: "open" } }, `Reopened ${theNote(markup)}`)
   }
 }
 

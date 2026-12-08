@@ -51,7 +51,7 @@ export const keepPrevious = (
   // Too large to keep twice: its blobs go, and nothing holds its fields any more.
   replaced.solved.release()
   core.previous = {
-    results: { study: replaced.study, solved: numbersOnly(replaced.solved) },
+    results: { ...replaced, solved: numbersOnly(replaced.solved) },
     fields: "dropped",
   }
 }
@@ -70,6 +70,7 @@ const numbersOnly = (solved: Solved): Solved => ({
   meshKey: solved.meshKey,
   bytes: 0,
   release: () => {},
+  keep: () => null,
   probe: () => Result.fail(fieldsDropped()),
   render: () => Result.fail(fieldsDropped()),
   list: () => Result.fail(fieldsDropped()),

@@ -67,17 +67,17 @@ describe("an undo or redo row", () => {
     cmd: { cmd: "load.add", kind: "force", target: "face.top", value: "500 N", direction: "-Z" },
     author: claude,
     at: "2026-12-07T00:00:00Z",
-    sentence: "Added Force-1: force 500 N on the top face, −Z",
+    sentence: "Added force 500 N on the top face, −Z",
   } as unknown as HistoryEntry
   const moved = (direction: "undo" | "redo", by: typeof you | typeof claude) =>
     ({ kind: "moved", id: "m1", at: added.at, direction, by, entries: [added] }) as const
 
   it("names the change, whose it was, and who undid it", () => {
     expect(itemText(moved("undo", you))).toBe(
-      "You undid added Force-1: force 500 N on the top face, −Z (Claude)",
+      "You undid added force 500 N on the top face, −Z (Claude)",
     )
     expect(itemText(moved("redo", claude))).toBe(
-      "Claude redid added Force-1: force 500 N on the top face, −Z",
+      "Claude redid added force 500 N on the top face, −Z",
     )
   })
 })

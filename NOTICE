@@ -5,11 +5,17 @@ Licensed under the MIT License or the Apache License, Version 2.0, at your optio
 (LICENSE-MIT, LICENSE-APACHE).
 
 The installers also contain third-party software under its own licences: CalculiX and Gmsh
-(GNU GPL), the libraries they use (several under the GNU LGPL), Python and npm packages. They
-are listed, with their licence texts, in THIRD-PARTY-LICENSES.txt; the source of the copyleft
+(GNU GPL), the libraries they use (several under the GNU LGPL, among them GCC's libquadmath,
+LGPL 2.1 or later; GCC's other runtime libraries are GPL 3 with the GCC Runtime Library
+Exception), Python and npm packages. They are listed, with their licence texts, in THIRD-PARTY-LICENSES.txt; the source of the copyleft
 components, and a written offer for it, is in SOURCE-OFFER.txt. CalculiX, Gmsh and Python run
 as separate programs; Loadpath does not link them.
 
-The installers ship conda-forge's unmodified CalculiX, which has the SPOOLES solver (public
-domain) linked in. CalculiX's source headers license it under the GNU GPL version 2 only;
-conda-forge's metadata says "or later", and the installers follow the headers.
+The macOS and Linux installers ship CalculiX 2.24 built with the PaStiX 6.4.0 solver (GNU LGPL
+version 3) and its SPM library (CeCILL 2.0) linked in, with two small Loadpath patches, and the
+SPOOLES solver (public domain) as a fallback; the Windows installer ships conda-forge's
+unmodified CalculiX with SPOOLES. CalculiX's source headers license it under the GNU GPL version
+2 only; conda-forge's metadata says "or later", and the installers follow the headers. We have
+asked CalculiX's author which version applies. The installers carry the complete source of that
+build with its build script; SOURCE-OFFER.txt says where, and how to rebuild it with your own
+PaStiX.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { plotLabel, plotName } from "@loadpath/viewport"
 import type { Author, FaceId } from "@loadpath/contracts"
-import { LOAD_UI, SUPPORT_UI } from "../../lib/item-kinds"
+import { loadUi, supportUi } from "../../lib/item-kinds"
 import {
   abilitiesOf,
   menuOf,
@@ -44,9 +44,9 @@ const PLOT_ICON: { readonly [P in Plot]: IconName } = {
 
 const itemIcon = (v: ItemView): IconName =>
   v.kind === "support"
-    ? SUPPORT_UI[v.command.kind].icon
+    ? supportUi(v.command.kind).icon
     : v.kind === "load"
-      ? LOAD_UI[v.command.kind].icon
+      ? loadUi(v.command.kind).icon
       : "mesh-control"
 
 const itemEditor = (v: ItemView): Editor =>

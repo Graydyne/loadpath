@@ -27,6 +27,8 @@ this file disagree, fix one of them in the same change. Every package owner read
 Installed project-locally in `.tools/env` (micromamba, conda-forge). Never assume they are on PATH.
 Resolve with this order: env var, then `<repo>/.tools/env/bin/<name>`, then PATH. For `ccx`,
 `<repo>/.tools/ccx-pastix/bin/ccx` comes before `.tools/env/bin/ccx` when it exists.
+`.tools` is untracked, so a linked git worktree without its own uses the main worktree's, and keeps
+its own tracked files such as the mesher helpers (`packaging/src/checkout.ts`; no symlink needed).
 
 | Tool                                            | Env var                 | Default path                  |
 | ----------------------------------------------- | ----------------------- | ----------------------------- |
@@ -331,10 +333,10 @@ was opened cannot be undone.
 What the next undo and redo would move is in the snapshot (`undoNext`, `redoNext`: that step's
 history entries, oldest first, several for a `study.apply`; null exactly when `canUndo` or
 `canRedo` is false) and in the `HistoryMove` value. `historyLabel` in contracts words them,
-naming another author's change: "Undo added Force-1: force 500 N on the top of the base, −Z (Claude)". The
+naming another author's change: "Undo added force 500 N on the top of the base, −Z (Claude)". The
 app's Undo and Redo menu items, palette rows and tooltips and the MCP `history_undo` reply print
 the same label. A move emits `study.changed {reason, by, entries}`, so every client can say who
-moved which changes ("You undid added Force-1 … (Claude)") and select what changed.
+moved which changes ("You undid added force 500 N … (Claude)") and select what changed.
 
 `agents.pause { paused }` is a session control command (not in history, answers during a job):
 only a human author may send it. While paused, every command from an author of kind `"agent"`
@@ -349,13 +351,16 @@ set, so reports and the study tree can show who set up what (M17, guardrail). In
 the material's and sets' authors are not stored separately: they come from the history.
 
 `sentence` is written when the change is applied (`describeChange` in `@loadpath/study`), so it
-can name what was replaced: "Updated Force-1: 500 N → 750 N" (old → new for every patched
-field), "Cleared max displacement (was 0.5 mm)", "Added Fixed-1: fixed support on hole1, hole2".
-Items are called by their label (`itemLabel`: the author's name, else "Fixed-1", "Force-2",
-"Mesh Control-1", also `items[].label` in the snapshot). Sentences never contain face ids: a
-face picked without a name is described by `@loadpath/study` place words ("the top of the
-base"); a test asserts no history sentence matches `/\bf\d+\b/`. Entries in older files get a
-sentence from the command alone on load.
+can name what was replaced: "Updated the force on the top of the base: 500 N → 750 N" (old → new
+for every patched field), "Cleared max displacement (was 0.5 mm)", "Added fixed support on the 8
+bolt holes around the large bore". People read these in Undo, Redo and the activity feed, so
+they never contain an id a command uses: no named set ("holes.root"), geometry handle ("hole1",
+"face.top"), face id, item id ("load-1") or numbered label ("Fixed-2"). An item is called by the
+name someone gave it, else by what and where it is ("the force on the top of the base"); a
+target is said by the place it covers on the part (`@loadpath/study` place words). Every word in
+a change fact is `PlainText` (`@loadpath/text`), which only `describe.ts` in `@loadpath/study`
+may make (`test/plain-text-makers.test.ts`), and `plain-history.test.ts` checks every command against
+`rawIdsIn`. Entries in older files get a sentence from the command alone on load.
 
 Result of executing any command: `{ ok: true, value, events } | { ok: false, error: LoadpathError }`,
 where `LoadpathError = { code: LoadpathErrorCode, message, fix, details? }`.
@@ -390,15 +395,15 @@ switch on `_tag` exhaustively, and Effect code recovers with `catchTag`. Adapter
 the MCP layer raises itself: `@loadpath/mcp` has no error union of its own. A contracts test
 checks that this table and the union list the same codes.
 
-| Group       | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Input       | `InvalidCommand`, `UnknownCommand`, `InvalidAuthor`, `QuantityInvalid`, `QuantityOutOfRange`, `UnitMissing`, `UnitUnknown`, `UnitWrongDimension`, `SelectorInvalid`, `SelectorUnresolved`, `DirectionInvalid`                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Study state | `NoGeometry`, `ItemNotFound`, `MarkupNotFound`, `SelectionNotFound`, `SelectionInUse`, `TargetNotCylindrical`, `BearingAlongAxis`, `BearingFacesMissLoad`, `DirectionNotPlanar`, `DirectionNoAxis`, `NothingToUndo`, `NothingToRedo`, `StudyFileInvalid`, `NoStudyPath`, `RecoveryRefused`, `FileNotFound`, `Busy`, `CheckFailed`, `SweepTooLarge`, `SolidCraftUnavailable`, `MeshFaceMissing`, `SlidingNeedsPlane`, `PatchOffFace`, `PatchNeedsFlatFace`, `AgentsPaused`, `NothingToCancel`, `ProposalStale`, `RunCancelled`, `PathOutsideStudy`, `NoTabs`, `TabNotFound`, `TabUnsaved`, `NothingToReopen`, `NoUpdate` |
-| Results     | `NoResults`, `ResultsStale`, `NoSafetyFactor`, `AnalysisNotAvailable`, `RenderFailed`, `ReportFailed`, `UnsupportedFormat`, `WriteFailed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Mesher      | `ToolMissing`, `GeometryImportFailed`, `NoSolid`, `TessellationFailed`, `MeshingFailed`, `UnknownFace`, `BadRequest`, `HelperCrashed`, `ImportTimeout`, `MeshTimeout`, `MeshTooLarge`, `OutOfMemory`, `HealFailed`, `ProtocolError`, `MesherOutputInvalid`                                                                                                                                                                                                                                                                                                                                                              |
-| Solver      | `RigidBodyMotion`, `SolverFailed`, `SolverTimeout`, `ResultsUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| MCP         | `InvalidArguments`, `NotASetupCommand`, `UnknownTool`, `UnexpectedResult`, `AppNotRunning`, `AppDisconnected`, `AgentTokenMissing`, `BridgeError`, `InternalError`                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| CLI         | `Usage`, `ScriptInvalid`, `PortInUse`, `ClientConfigUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Group       | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input       | `InvalidCommand`, `UnknownCommand`, `InvalidAuthor`, `QuantityInvalid`, `QuantityOutOfRange`, `UnitMissing`, `UnitUnknown`, `UnitWrongDimension`, `SelectorInvalid`, `SelectorUnresolved`, `DirectionInvalid`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Study state | `NoGeometry`, `ItemNotFound`, `MarkupNotFound`, `SelectionNotFound`, `SelectionInUse`, `TargetNotCylindrical`, `BearingAlongAxis`, `BearingFacesMissLoad`, `DirectionNotPlanar`, `DirectionNoAxis`, `NothingToUndo`, `NothingToRedo`, `StudyFileInvalid`, `NoStudyPath`, `RecoveryRefused`, `FileNotFound`, `Busy`, `CheckFailed`, `SweepTooLarge`, `SolidCraftUnavailable`, `MeshFaceMissing`, `SlidingNeedsPlane`, `PatchOffFace`, `PatchNeedsFlatFace`, `AgentsPaused`, `NothingToCancel`, `ProposalStale`, `RunCancelled`, `PathOutsideStudy`, `NoTabs`, `TabNotFound`, `TabUnsaved`, `NothingToReopen`, `NoUpdate`, `KindNotAvailable`, `NoAxis`, `RemoteNoRotation`, `ComponentsNothingHeld`, `SymmetryNotPlanar`, `SymmetryMissesPart`, `SymmetryNotOnBoundary`, `ElasticNoNormal`, `ShellThicknessMissing`, `ShellNotThin`, `BeamSectionInvalid`, `BeamNoOrientation`, `BodiesOverlap`, `NoInterface`, `TieIncomplete`, `HolesNotCoaxial`, `ConnectorOnSupportedFace` |
+| Results     | `NoResults`, `ResultsStale`, `NoSafetyFactor`, `AnalysisNotAvailable`, `RenderFailed`, `ReportFailed`, `UnsupportedFormat`, `WriteFailed`, `PathNotChain`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Mesher      | `ToolMissing`, `GeometryImportFailed`, `NoSolid`, `TessellationFailed`, `MeshingFailed`, `UnknownFace`, `BadRequest`, `HelperCrashed`, `ImportTimeout`, `MeshTimeout`, `MeshTooLarge`, `OutOfMemory`, `HealFailed`, `ProtocolError`, `MesherOutputInvalid`, `MidSurfaceFailed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Solver      | `RigidBodyMotion`, `SolverFailed`, `SolverTimeout`, `ResultsUnreadable`, `ContactNotConverged`, `ContactSlips`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| MCP         | `InvalidArguments`, `NotASetupCommand`, `UnknownTool`, `UnexpectedResult`, `AppNotRunning`, `AppDisconnected`, `AgentTokenMissing`, `BridgeError`, `InternalError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| CLI         | `Usage`, `ScriptInvalid`, `PortInUse`, `ClientConfigUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Every error that leaves Loadpath also carries `retry`, the code's disposition from the
 exhaustive `ERROR_RETRY` map (a new code without one does not compile): `"safe"` means send the
@@ -450,6 +455,31 @@ supports, loads, mesh settings, study settings, items' `createdBy`, and the comm
 geometry (reporting any re-match). The geometry path is written relative to the study file and
 resolved against the study file's folder on open, so a study folder can be moved or shared; an
 absolute path in a hand-written file is accepted as is.
+
+### Kept results
+
+The last good run is kept beside the study, never in it (`session-core/src/kept-results.ts`):
+`bracket.loadpath.json` keeps it in `bracket.loadpath.results/`, written after each finished run
+(when the study has a file and the run's author may write there, as for `study.save`) and on every
+save, so an untitled study's run lands with its first save. The folder holds `fields.bin`, the
+solver's arrays raw and little-endian, 8-byte aligned, and `results.json`: the summary encoded with
+`ResultSummarySchema`, the study exactly as it was solved, the solver's own document (`Solved.keep`;
+the server's is `apps/server/src/kept-run.ts`), where each array lies and a checksum over all of it.
+The fields go first and the document last, each through a temporary file and a rename. What is kept
+is the server's `SolvedModel` (mesh, displacement, von Mises, principal stresses) and the fields
+worked out from it, as float64, so every read after a reopen answers exactly as before; the skin and
+extremes are worked out again by `solutionOf`, the function the run used. The robot arm sample
+(101,419 nodes) keeps 14.3 MB of fields and a 0.56 MB document, and opens with them in about
+0.6 s against a 36 s solve.
+
+`study.open` (and a reopened tab, a restored recovery copy, a sample opened again) decodes the
+folder at the boundary and publishes the run again (`Solver.restore`). It is current when the study
+it solved has the setup of the study opened now (`setupKey`, both read from files and attached to
+the same part); otherwise it comes back out of date (`STALE_CHANGED`), as after an edit, never as
+current. A damaged or partial folder, a run made on another version of the part, or a part that did
+not load opens the study without results and a plain note: in the `Opened` reply's `note`, in
+`NoResults`'s message, and as the snapshot's `resultsNote`, which the app's right dock shows with a
+Run button. The run before the last (`results.compare`) is not kept.
 
 Format version 3 stores the study type and its criteria as `analysis`:
 `{ "type": "static", "criteria": { "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm" } }`.
@@ -523,38 +553,69 @@ gap:
   the request: a sliding support on …"), since it often models a symmetry plane or contact the
   request does not spell out; it is seen but does not block the run. Without `expect` only `intent` is added.
 
-| Problem code            | Raised when                                                                     |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `AnalysisNotAvailable`  | The study's type has no solver in this build.                                   |
-| `NoGeometry`            | No part is loaded.                                                              |
-| `NoMaterial`            | No material is assigned.                                                        |
-| `NoSupports`            | Nothing holds the part.                                                         |
-| `NoLoads`               | Nothing loads it.                                                               |
-| `UnderConstrained`      | The supports leave a rigid-body motion free.                                    |
-| `FreeBody`              | A body touches no support.                                                      |
-| `SelectorUnresolved`    | A target lost its faces or was re-matched uncertainly.                          |
-| `SuspiciousMagnitude`   | A value is so large it is probably a unit slip.                                 |
-| `LoadOnSupportedFace`   | A load acts on faces a support holds.                                           |
-| `SlidingNeedsPlane`     | A sliding support is on curved faces.                                           |
-| `TargetNotCylindrical`  | A pinned support or bearing load is not on a hole.                              |
-| `BearingAlongAxis`      | A bearing load has a part along its hole's axis.                                |
-| `BearingFacesMissLoad`  | A bearing load points away from the part of the bore its faces cover.           |
-| `PatchOffFace`          | A patch runs over its face's edge or a hole, or its centre is off the face.     |
-| `PatchNeedsFlatFace`    | A patch is on something other than one flat face.                               |
-| `DirectionNotPlanar`    | A load's direction is normal to faces that are not flat or face several ways.   |
-| `DirectionNoAxis`       | A load's direction is along faces with no one axis and no straight edge.        |
-| `MeshTooLarge`          | The mesh would not fit in memory (estimated before meshing).                    |
-| `LoadMissing`           | `expect`: a load the request names has nothing like it in the setup.            |
-| `LoadUnexpected`        | `expect`: a load the request does not name.                                     |
-| `LoadKindMismatch`      | `expect`: the request's force is a pressure in the setup, or the reverse.       |
-| `LoadValueMismatch`     | `expect`: the magnitude differs (N for kN says the factor: "1,000× too small"). |
-| `LoadDirectionMismatch` | `expect`: the direction differs; "the sign is flipped" when it is opposite.     |
-| `LoadPlaceMismatch`     | `expect`: the load is on other faces than the request's (the wrong hole).       |
-| `SupportMissing`        | `expect`: a region the request holds is not held.                               |
-| `SupportUnexpected`     | `expect`: a support holds faces the request does not (a warning when sliding).  |
-| `SupportKindMismatch`   | `expect`: held, but not the way the request says (pinned for fixed).            |
-| `MaterialMismatch`      | `expect`: another material, or none.                                            |
-| `CriterionMismatch`     | `expect`: the safety-factor target or displacement limit differs or is not set. |
+| Problem code               | Raised when                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `AnalysisNotAvailable`     | The study's type has no solver in this build.                                   |
+| `NoGeometry`               | No part is loaded.                                                              |
+| `NoMaterial`               | No material is assigned.                                                        |
+| `NoSupports`               | Nothing holds the part.                                                         |
+| `NoLoads`                  | Nothing loads it.                                                               |
+| `UnderConstrained`         | The supports leave a rigid-body motion free.                                    |
+| `FreeBody`                 | A body touches no support.                                                      |
+| `SelectorUnresolved`       | A target lost its faces or was re-matched uncertainly.                          |
+| `SuspiciousMagnitude`      | A value is so large it is probably a unit slip.                                 |
+| `LoadOnSupportedFace`      | A load acts on faces a support holds.                                           |
+| `SlidingNeedsPlane`        | A sliding support is on curved faces.                                           |
+| `TargetNotCylindrical`     | A pinned support or bearing load is not on a hole.                              |
+| `BearingAlongAxis`         | A bearing load has a part along its hole's axis.                                |
+| `BearingFacesMissLoad`     | A bearing load points away from the part of the bore its faces cover.           |
+| `PatchOffFace`             | A patch runs over its face's edge or a hole, or its centre is off the face.     |
+| `PatchNeedsFlatFace`       | A patch is on something other than one flat face.                               |
+| `DirectionNotPlanar`       | A load's direction is normal to faces that are not flat or face several ways.   |
+| `DirectionNoAxis`          | A load's direction is along faces with no one axis and no straight edge.        |
+| `MeshTooLarge`             | The mesh would not fit in memory (estimated before meshing).                    |
+| `LoadMissing`              | `expect`: a load the request names has nothing like it in the setup.            |
+| `LoadUnexpected`           | `expect`: a load the request does not name.                                     |
+| `LoadKindMismatch`         | `expect`: the request's force is a pressure in the setup, or the reverse.       |
+| `LoadValueMismatch`        | `expect`: the magnitude differs (N for kN says the factor: "1,000× too small"). |
+| `LoadDirectionMismatch`    | `expect`: the direction differs; "the sign is flipped" when it is opposite.     |
+| `LoadPlaceMismatch`        | `expect`: the load is on other faces than the request's (the wrong hole).       |
+| `SupportMissing`           | `expect`: a region the request holds is not held.                               |
+| `SupportUnexpected`        | `expect`: a support holds faces the request does not (a warning when sliding).  |
+| `SupportKindMismatch`      | `expect`: held, but not the way the request says (pinned for fixed).            |
+| `MaterialMismatch`         | `expect`: another material, or none.                                            |
+| `CriterionMismatch`        | `expect`: the safety-factor target or displacement limit differs or is not set. |
+| `KindNotAvailable`         | An item of a kind this build cannot solve yet (written by a newer build).       |
+| `NoAxis`                   | A torque or spin has no axis given and its faces have none.                     |
+| `RemoteNoRotation`         | A remote point must turn through faces whose nodes lie on one line.             |
+| `ComponentsNothingHeld`    | A fixture in chosen directions leaves every direction free.                     |
+| `SymmetryNotPlanar`        | A symmetry fixture is on faces that are not one flat plane.                     |
+| `SymmetryMissesPart`       | A symmetry plane does not cut the part.                                         |
+| `SymmetryNotOnBoundary`    | A symmetry fixture is not where the part was cut.                               |
+| `ElasticNoNormal`          | An elastic support has no face area to spread over.                             |
+| `MassWithoutBodyLoad`      | A point mass with no gravity or spin: it adds nothing to a static study.        |
+| `SymmetryAvailable`        | The part and its loads are symmetric: half the model would do (a suggestion).   |
+| `SpeedOverspeed`           | A spin speed that is implausibly high for the part.                             |
+| `ShellThicknessMissing`    | Shell faces have no thickness.                                                  |
+| `ShellNotThin`             | A shell's thickness is large against its span, so a shell is a poor model.      |
+| `BeamSectionInvalid`       | A beam section's dimensions are impossible.                                     |
+| `BeamNoOrientation`        | A beam's up direction lies along its member.                                    |
+| `TrussMechanism`           | Truss members alone cannot hold the joints: the frame is a mechanism.           |
+| `ConnectionProposed`       | Bodies touch and a connection was proposed but not confirmed.                   |
+| `ConnectionUnconfirmed`    | Bodies meet where no connection is safe to assume; one must be chosen.          |
+| `BodiesOverlap`            | Two bodies share volume and no fit or bond explains it.                         |
+| `NoInterface`              | A connection's sides neither touch nor come within reach.                       |
+| `TieGapTooLarge`           | A bonded pair's gap is too wide to tie.                                         |
+| `ContactUnheldBody`        | A body held only by contact may slide or turn away.                             |
+| `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                       |
+| `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                     |
+| `NoBodyMaterial`           | A body has no material.                                                         |
+| `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                              |
+| `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                  |
+| `NoConductivity`           | The material has no thermal conductivity.                                       |
+| `NoExpansion`              | The material has no thermal expansion coefficient.                              |
+| `NoSpecificHeat`           | The material has no specific heat.                                              |
+| `NoFatigueData`            | The material has no fatigue (S-N) data.                                         |
 
 ### Proposals (WB-propose)
 
@@ -695,7 +756,7 @@ of failing.
   derived `vonMises`, `principal (3/node)`, `reactions: { support index → Vec3 total }`,
   `appliedTotal: Vec3`, `nodalReactions` and `nodalLoads` (node index → Vec3, for moment
   balance), `warnings` (ccx warnings of a good run), solver log tail, wall time and stage
-  timings (also written to `job.timings.json` in the work directory; `bun run bench --timings`
+  timings (also written to `job.timings.json` in the work directory; `bun run bench:timings`
   reads them).
 - Threads: every ccx a process starts holds its threads from one pool of cores (`src/cores.ts`,
   `solverCores`): 8 per solve by default, never more than the pool, and a solve waits for its
@@ -1200,6 +1261,47 @@ follows VS Code's editor groups (`docs/exemplars/vscode-tabs.md`).
   CLI's one-shot commands, the in-browser demo) refuses tab commands with `NoTabs`.
 - Recovery copies of tabs open beside each other are siblings: none is offered as an earlier
   launch's. The desktop asks about every tab with unsaved changes before quitting.
+- A study opened (with a path, a sample, `project.open` or `project.create`) from a tab that holds
+  nothing (no file, no part, unchanged, idle) takes that tab's place instead of opening beside it.
+
+### Projects
+
+With `projects` in `SessionOptions` (the desktop app always; `loadpath serve --projects`) every
+study is a project in the projects folder, the session's `workDir` (`~/Documents/Loadpath` when
+packaged, File › Projects Folder to change it from the next launch, `LOADPATH_STUDY_DIR` over
+both; an unpackaged app uses the git-ignored `.loadpath-dev/Projects`).
+
+- Autosave (`packages/session-core/src/autosave.ts`): after every command that changes the study,
+  before its reply, the study is written atomically (temp file, then rename) to its file. A study
+  with a part and no file gets one in the projects folder (`<Name>.loadpath.json`, the name from
+  the part's file, made free with " 2", " 3"), its part copied in beside it. So a crash loses
+  nothing that was answered (`apps/cli/test/projects-crash.test.ts` kills the server), undo is
+  saved like any change, and "unsaved" is left only to a study with no part yet or one whose file
+  the author may not write. Writes skip while an open or import runs; a run writes its own kept
+  results.
+- The library (`packages/session-core/src/projects/library.ts`) lists the study files of the
+  folder and those opened from elsewhere (kept where they are, remembered in
+  `.loadpath/elsewhere.json`). The study files are the truth: `.loadpath/index.json` caches each
+  row by file size and time and is rebuilt from the files when gone or broken. Each row has the
+  name, when it changed, the last verdict read from the kept results (`verdict.ts`: "current"
+  while the run's setup is the study's, else "stale"; never solved for), and a picture key, or it
+  is `missing` (gone) or `damaged` (unreadable, with the reason).
+- Pictures (`thumbnails.ts`, `picture.ts`): drawn in the background one at a time by the headless
+  renderer, the von Mises plot when the results are current, else the part, in both themes, and
+  named by what they show (`.loadpath/thumbs/<path hash>-<stamp>-<theme>.png`), so one is drawn
+  once per change. The server serves them at `GET /thumb/:file` behind the token.
+- Commands (access `control`, answered by the workspace, `projects/commands.ts`):
+  `project.list { query? }` → `ProjectsView`; `project.open { path }` → `TabsView`;
+  `project.create { step | sample, name? }`, `project.rename { path, name }` and
+  `project.duplicate { path, name? }` → `ProjectMade`; `project.delete { path }` → `ProjectsView`,
+  a person's only, moving the study and everything beside it (results, toolchain, review notes,
+  its own part) to the Trash (Electron's `shell.trashItem` in the app, the user's Trash folder for
+  `loadpath serve`), never deleting. Rename moves those files together and keeps the file's
+  history; an open project's tab follows. A project whose tab runs a job refuses rename and delete
+  with `Busy`. Names are checked by `ProjectNameSchema` (1–120 characters, no `/ \ :`, no leading
+  dot), in any script.
+- The web app's lobby (`apps/web/src/components/lobby/`) is the page of a tab that holds nothing:
+  it lists `project.list` and sends the same commands from its cards.
 
 ### The app's update
 
@@ -1212,7 +1314,8 @@ changed only by `stepUpdate`; main pushes it to the window (`updateChanged`).
 
 - Restart goes the way quitting goes: a run or sweep in any tab refuses it, unsaved tabs are asked
   about one by one, then the open tabs' files are written to `<userData>/restart-tabs.json`, which
-  the new version reads once and reopens.
+  the new version reads once and reopens. Each study opens with its kept results (see Study file),
+  so the verdict and plots come back with no new solve.
 - `app.update { restart? }` (access `control`) answers the `UpdateView` from the `AppHost` the
   desktop lends its workspace; elsewhere it is `NoUpdate`. An agent's `restart: true` only asks:
   the line names the agent and the person chooses when. `GET /health` carries the view, so

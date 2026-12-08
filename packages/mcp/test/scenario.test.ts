@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { BRACKET_SETUP, type Harness, type Reply, connect, example } from "./harness.ts"
+import { BRACKET_SETUP, type Harness, type Reply, connect, example, folderIn } from "./harness.ts"
 
 /*
  * PRD scenario 1 through the MCP tools, as an agent drives it: import, query, one study_apply,
@@ -91,7 +91,7 @@ describe("scenario 1 through MCP tools", () => {
     expect(headline).toMatch(/^(Holds|Fails|Yields): /)
     expect(run.text.split("\n")[0]).toContain(headline)
     // Inside the study folder: an agent may not write elsewhere (PathOutsideStudy).
-    const path = join(mkdtempSync(join(h.workDir, "report-")), "report.html")
+    const path = join(folderIn(h.workDir, "report"), "report.html")
     const exported = await h.call("report_export", { path })
     expect(exported.isError).toBe(false)
     // The report is linked, not inlined: a client opens or reads it on demand.

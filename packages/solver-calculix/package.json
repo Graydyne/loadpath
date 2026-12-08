@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@loadpath/contracts": "workspace:*",
+    "@loadpath/temp": "workspace:*",
     "@loadpath/tools": "workspace:*",
     "effect": "catalog:"
   },

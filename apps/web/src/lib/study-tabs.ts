@@ -14,12 +14,27 @@ export const tabBeside = (view: TabsView, step: 1 | -1): TabView | null => {
   return all[(view.before.length + step + all.length) % all.length] ?? null
 }
 
+/**
+ * A tab with nothing in it (never saved, unchanged, idle): where the lobby shows. ⌘⇧O goes to the
+ * first one there is rather than opening another.
+ */
+export const lobbyTab = (view: TabsView): TabView | null =>
+  [view.shown, ...tabsInOrder(view)].find(
+    (t) => t.file === null && !t.unsaved && t.state === "idle",
+  ) ?? null
+
+/** A tab as the strip names it: one with nothing in it shows the lobby, so it says Projects. */
+export const tabShown = (tab: TabView): TabView =>
+  tab.file === null && !tab.unsaved && tab.state === "idle" ? { ...tab, title: "Projects" } : tab
+
 /** What a tab says beside its name: a run going or failed, never an idle tab. */
 export const tabNote = (tab: TabView): string | null =>
   tab.state === "running" ? "Running" : tab.state === "failed" ? "Run failed" : null
 
 /** The hover text: where the study is saved, then anything else worth knowing. */
 export const tabHover = (tab: TabView): string => {
+  if (tab.file === null && !tab.unsaved && tab.state === "idle")
+    return "Your projects, and new ones to start"
   const where =
     tab.file === null
       ? "Not saved yet"

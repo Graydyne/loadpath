@@ -13,6 +13,9 @@ export const stubSolver = (over: Partial<Solver["Service"]> = {}) =>
   Layer.succeed(Solver, {
     solve: unused("solving"),
     mesh: unused("meshing"),
+    restore: () => {
+      throw new Error("restoring kept results is not part of this test")
+    },
     meshProblems: () => [],
     toolVersions: Effect.die(new Error("tool versions are not part of this test")),
     ...over,
@@ -41,6 +44,14 @@ export const memoryDisk = (opts: { readonly slowWrites?: boolean } = {}): Memory
           return opts.slowWrites === true ? later.pipe(Effect.andThen(write)) : write
         },
         writeFileString: (path, text) => land(path, text),
+        // A study is written beside its file, then renamed over it (writeAtomically).
+        rename: (from, to) =>
+          Effect.sync(() => {
+            const text = files.get(from)
+            if (text === undefined) return
+            files.delete(from)
+            files.set(to, text)
+          }),
         readFileString: (path) => {
           const text = files.get(path)
           return text === undefined

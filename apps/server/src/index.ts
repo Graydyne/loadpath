@@ -1,4 +1,5 @@
 export {
+  type Closable,
   DEFAULT_SWEEP_LIMIT,
   type Listener,
   type Session,
@@ -7,7 +8,9 @@ export {
   type ToolPaths,
   createSession,
   createWorkspace,
+  sessionScoped,
   sessionSend,
+  workspaceScoped,
 } from "./session.ts"
 export {
   type AppHost,
@@ -20,6 +23,7 @@ export {
 /** Hosts resolve the native tools once, at their edge, and pass them to createSession. */
 export { resolveTools } from "@loadpath/tools"
 export { type RunningServer, type ServerOptions, encodeEvent, startServer } from "./server.ts"
+export { type Trash, folderTrash, systemTrash } from "./trash.ts"
 export {
   agentTokenFile,
   type AgentToken,
@@ -64,3 +68,5 @@ export { type Verdict, type VerdictInput, verdictOf } from "@loadpath/study"
 export { featureHandles } from "@loadpath/study"
 /** How the desktop app plugs its own PDF printer (Electron) into createSession. */
 export { type Paper, type PdfJob, type PrintPdf, paperFor } from "@loadpath/report"
+/** The app version every run, report and the MCP server carry: the desktop package's. */
+export { LOADPATH_VERSION } from "./version.ts"

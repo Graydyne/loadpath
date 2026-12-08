@@ -67,8 +67,10 @@ describe("session core on stub services", () => {
         ok: false,
         error: {
           code: "WriteFailed",
-          message:
-            "Could not write /study/out/bracket.loadpath.json: EACCES: permission denied, open '/study/out/bracket.loadpath.json'.",
+          // The study is written beside its file first, then renamed over it: the host names that.
+          message: expect.stringMatching(
+            /^Could not write \/study\/out\/bracket\.loadpath\.json: EACCES: permission denied, open '\/study\/out\/bracket\.loadpath\.json\.\w+\.tmp'\.$/,
+          ),
           fix: "Choose a folder you can write to.",
         },
       })

@@ -18,6 +18,10 @@ const REFUSALS: { readonly [K in HumanOnlyCommandName]: readonly [string, string
     "Only a person can reject a proposal.",
     "To withdraw it, propose something else or change the setup; either drops it.",
   ],
+  "project.delete": [
+    "Only a person can move a project to the Trash.",
+    "Ask the user to delete it from the projects list in the Loadpath app.",
+  ],
 }
 
 export const notForAgents = (cmd: HumanOnlyCommandName): LoadpathError => {

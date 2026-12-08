@@ -1,5 +1,11 @@
 import { Schema } from "effect"
 import { APP_COMMANDS } from "./commands/app"
+import { BEAM_SETUP } from "./commands/beam"
+import { CONNECTOR_SETUP } from "./commands/connector"
+import { CONTACT_SETUP } from "./commands/contact"
+import { IDEALISE_SETUP } from "./commands/idealise"
+import { SHELL_SETUP } from "./commands/shell"
+import { THERMAL_SETUP } from "./commands/thermal"
 import {
   GEOMETRY_SETUP,
   GeometryHealSchema,
@@ -11,6 +17,7 @@ import { MARKUP_COMMANDS } from "./commands/markup"
 import { DiagnosticsReportSchema } from "./commands/diagnostics"
 import { MATERIAL_SETUP } from "./commands/material"
 import { MESH_SETUP, MeshGenerateSchema } from "./commands/mesh"
+import { PROJECT_COMMANDS } from "./commands/project"
 import { PROPOSAL_COMMANDS } from "./commands/proposal"
 import { ReportExportSchema } from "./commands/report"
 import { StudySampleSchema } from "./commands/sample"
@@ -47,12 +54,20 @@ import { SelectionSetSchema, ViewFocusSchema, ViewSetSchema } from "./commands/v
  */
 
 export * from "./commands/app"
+export * from "./commands/beam"
+export * from "./commands/connector"
+export * from "./commands/contact"
+export * from "./commands/idealise"
+export * from "./commands/shell"
+export * from "./commands/thermal"
 export * from "./commands/diagnostics"
 export * from "./commands/geometry"
 export * from "./commands/load"
+export { type RemotePoint, RemotePointSchema, isPlacedPoint } from "./commands/shared"
 export * from "./commands/markup"
 export * from "./commands/material"
 export * from "./commands/mesh"
+export * from "./commands/project"
 export * from "./commands/proposal"
 export * from "./commands/report"
 export * from "./commands/results"
@@ -66,7 +81,7 @@ export * from "./commands/view"
 // Unions and types
 
 /** The setup commands study.apply folds: every mutating command except geometry.import. */
-export const SetupCommandSchema = Schema.Union([
+const SetupCommandUnion = Schema.Union([
   StudyNewSchema,
   ...GEOMETRY_SETUP,
   ...MATERIAL_SETUP,
@@ -74,7 +89,17 @@ export const SetupCommandSchema = Schema.Union([
   ...LOAD_SETUP,
   ...MESH_SETUP,
   ...STUDY_SETUP,
+  // Declared ahead of their builds (docs/specs/*/00): refused with KindNotAvailable until then.
+  ...CONTACT_SETUP,
+  ...CONNECTOR_SETUP,
+  ...THERMAL_SETUP,
+  ...SHELL_SETUP,
+  ...BEAM_SETUP,
+  ...IDEALISE_SETUP,
 ]).annotate({ identifier: "SetupCommand" })
+/* The command unions are named so the types that hold a command stay small enough to write. */
+export interface SetupCommandCodec extends Schema.Union<typeof SetupCommandUnion.members> {}
+export const SetupCommandSchema: SetupCommandCodec = SetupCommandUnion
 
 /**
  * Apply setup commands as one change: they are folded over the study in memory and committed
@@ -103,7 +128,7 @@ export const StudyApplySchema = Schema.Struct({
   ),
 )
 
-export const MutatingCommandSchema = Schema.Union([
+const MutatingCommandUnion = Schema.Union([
   GeometryImportSchema,
   StudyNewSchema,
   ...GEOMETRY_SETUP,
@@ -112,10 +137,19 @@ export const MutatingCommandSchema = Schema.Union([
   ...LOAD_SETUP,
   ...MESH_SETUP,
   ...STUDY_SETUP,
+  // Declared ahead of their builds (docs/specs/*/00): refused with KindNotAvailable until then.
+  ...CONTACT_SETUP,
+  ...CONNECTOR_SETUP,
+  ...THERMAL_SETUP,
+  ...SHELL_SETUP,
+  ...BEAM_SETUP,
+  ...IDEALISE_SETUP,
 ]).annotate({ identifier: "MutatingCommand" })
+export interface MutatingCommandCodec extends Schema.Union<typeof MutatingCommandUnion.members> {}
+export const MutatingCommandSchema: MutatingCommandCodec = MutatingCommandUnion
 
 /** Every command that is not a setup change: reads, jobs, files, history moves, session control. */
-export const SessionCommandSchema = Schema.Union([
+const SessionCommandUnion = Schema.Union([
   GeometryQuerySchema,
   GeometryHealSchema,
   StudyCheckSchema,
@@ -145,12 +179,17 @@ export const SessionCommandSchema = Schema.Union([
   ...PROPOSAL_COMMANDS,
   DiagnosticsReportSchema,
   ...TAB_COMMANDS,
+  ...PROJECT_COMMANDS,
   ...APP_COMMANDS,
 ]).annotate({ identifier: "SessionCommand" })
+export interface SessionCommandCodec extends Schema.Union<typeof SessionCommandUnion.members> {}
+export const SessionCommandSchema: SessionCommandCodec = SessionCommandUnion
 
-export const CommandSchema = Schema.Union([MutatingCommandSchema, SessionCommandSchema]).annotate({
+const CommandUnion = Schema.Union([MutatingCommandSchema, SessionCommandSchema]).annotate({
   identifier: "Command",
 })
+export interface CommandCodec extends Schema.Union<typeof CommandUnion.members> {}
+export const CommandSchema: CommandCodec = CommandUnion
 
 export type SetupCommand = typeof SetupCommandSchema.Type
 export type StudyApply = typeof StudyApplySchema.Type

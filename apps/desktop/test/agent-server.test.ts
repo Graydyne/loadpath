@@ -7,10 +7,9 @@ import {
   rmSync,
   statSync,
 } from "node:fs"
-import { mkdtemp } from "node:fs/promises"
 import { type Server, createServer } from "node:net"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import type { AgentServer } from "@loadpath/contracts/desktop"
 import { findAgentToken } from "@loadpath/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -42,9 +41,9 @@ const launch = async (
   prepare?: (userData: string) => void,
   app?: CoreOptions["app"],
 ) => {
-  const workDir = await mkdtemp(join(tmpdir(), "loadpath-agent-"))
+  const workDir = tempDir("loadpath-agent-")
   // Short: the agent socket lives under it, and a socket path must fit in 103 bytes on macOS.
-  const userData = await mkdtemp(join(tmpdir(), "lp-ud-"))
+  const userData = tempDir("loadpath-ud-")
   prepare?.(userData)
   const statuses: AgentServer[] = []
   const core = await startCore({

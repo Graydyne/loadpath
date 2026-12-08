@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 
 /* loadpath export: the results file from a saved study, its format from --format or --out. */
@@ -22,7 +22,7 @@ describe("loadpath export", () => {
   })
 
   it("writes a VTU named by --out and says what opens it", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const study = join(dir, "bracket.loadpath.json")
     expect(loadpath("run", SCRIPT, "--out", study, "--json").code).toBe(0)
     const vtu = join(dir, "bracket.vtu")

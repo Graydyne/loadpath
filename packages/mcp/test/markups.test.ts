@@ -33,7 +33,9 @@ describe("the markups tool", () => {
       on: "hole3",
     })
     expect(added.isError).toBe(false)
-    expect(added.text).toMatch(/^Added note-1 on .*hole/)
+    expect(added.text).toMatch(/^Added a note on .*hole/)
+    // The agent still gets the id to act on, in the note's own line.
+    expect(added.text).toContain("note-1 (open)")
     expect(added.text).not.toMatch(FACE_ID)
     const listed = await h.call("markups", { cmd: "markup.list" })
     expect(listed.text).toMatch(/1 review note, 1 open/)
@@ -50,7 +52,7 @@ describe("the markups tool", () => {
       id: "note-1",
       reason: "Checked by hand: 2.3 diameters.",
     })
-    expect(rejected.text).toMatch(/^Rejected note-1/)
+    expect(rejected.text).toMatch(/^Rejected the note on .*hole/)
   })
 
   it("refuses a command that is not a markup command", async () => {

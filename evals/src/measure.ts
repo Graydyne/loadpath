@@ -1,7 +1,7 @@
-import { copyFile, mkdtemp, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { copyFile, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { withTempDir } from "@loadpath/temp"
 import { Client } from "@modelcontextprotocol/client"
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio"
 import { loadpathServer } from "./session.ts"
@@ -103,7 +103,10 @@ const main = async (): Promise<number> => {
     process.stdout.write(`${HELP}\n`)
     return 0
   }
-  const workDir = await mkdtemp(join(tmpdir(), "loadpath-measure-"))
+  return withTempDir("loadpath-measure-", (workDir) => measureIn(workDir, values.out))
+}
+
+const measureIn = async (workDir: string, out: string | undefined): Promise<number> => {
   await copyFile(join(EXAMPLES_DIR, "l-bracket.step"), join(workDir, "l-bracket.step"))
   const spec = loadpathServer(workDir)
   const client = new Client({ name: "loadpath-measure", version: "1.0.0" })
@@ -169,9 +172,9 @@ const main = async (): Promise<number> => {
     process.stdout.write(
       `${(r[0] ?? "").padEnd(width)}  ${(r[1] ?? "").padStart(7)}  ${(r[2] ?? "").padStart(7)}\n`,
     )
-  if (values.out !== undefined) {
+  if (out !== undefined) {
     await writeFile(
-      resolve(values.out),
+      resolve(out),
       `${JSON.stringify({ definitions, instructions, tools, replies, raw }, null, 2)}\n`,
     )
   }

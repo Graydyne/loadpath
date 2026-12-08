@@ -9,7 +9,7 @@ import {
 } from "@loadpath/contracts"
 import type { ChangeFact } from "@loadpath/text"
 import { Result } from "effect"
-import { itemLabel } from "./describe"
+import { NAMED_SET, directionCalled, itemCalled } from "./describe"
 import { loadDirection } from "./direction"
 import { type LoadedGeometry, faceRefOf } from "./features"
 import {
@@ -27,7 +27,9 @@ import {
 import { facesPlace } from "./places"
 import { renamedTarget } from "./rematch"
 import { resolveSelector } from "./resolve"
-import { type ShapeError, bearingGeometry, supportGeometry } from "./support-geometry"
+import { loadFits } from "./kinds/loads"
+import { supportFits } from "./kinds/supports"
+import type { ShapeError } from "./support-geometry"
 
 /*
  * selection.confirm: a person or agent settles a target a re-import left waiting or lost, by
@@ -109,14 +111,12 @@ const fits = (
   geometry: LoadedGeometry,
 ): Result.Result<void, ShapeError> => {
   if (item.kind === "support")
-    return Result.map(supportGeometry(item.command.kind, target, geometry), () => undefined)
+    return Result.map(supportFits(item.command.kind, target, geometry), () => undefined)
   if (item.kind !== "load") return Result.succeed(undefined)
   const direction = loadDirection(item, geometry)
   if (direction === null) return Result.succeed(undefined)
   return Result.flatMap(direction, ({ direction: d }) =>
-    item.command.kind === "bearing"
-      ? Result.map(bearingGeometry(target, d, geometry), () => undefined)
-      : Result.succeed(undefined),
+    Result.map(loadFits(item.command.kind, target, d, geometry), () => undefined),
   )
 }
 
@@ -156,7 +156,7 @@ const confirmReference = (
       study: { ...study, items: study.items.map((i) => (i.id === item.id ? moved : i)) },
       fact: {
         kind: "confirmed",
-        what: `the direction of ${itemLabel(item)}`,
+        what: directionCalled(item),
         place: facesPlace(geometry.places, faces),
       } as const,
     }))
@@ -220,7 +220,7 @@ const confirmItem = (
       },
       fact: {
         kind: "confirmed",
-        what: itemLabel(item),
+        what: itemCalled(item),
         place: facesPlace(geometry.places, faces),
       } as const,
     }))
@@ -280,7 +280,7 @@ const confirmSetOn = (
     study: { ...study, selections, items },
     fact: {
       kind: "confirmed",
-      what: `named set "${name}"`,
+      what: NAMED_SET,
       place: facesPlace(geometry.places, faces),
     },
   }

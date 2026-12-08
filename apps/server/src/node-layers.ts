@@ -30,8 +30,10 @@ import { meshCache, meshOnly } from "./pipeline/mesh-preview.ts"
 import { meshPreviewOf } from "./mesh-view.ts"
 import { comparePicture } from "./compare.ts"
 import { exportFile } from "./export/index.ts"
+import { analysisFrom, keptFieldsOf } from "./kept-run.ts"
 import { listResults } from "./list.ts"
-import { LOADPATH_VERSION, type ReportSources, reportInput } from "./report.ts"
+import { type ReportSources, reportInput } from "./report.ts"
+import { LOADPATH_VERSION } from "./version.ts"
 import {
   type RunResults,
   probe,
@@ -158,6 +160,7 @@ const solvedFields = (
   meshKey: results.meshKey,
   bytes: results.bytes,
   release: () => blobs.clear(results.group),
+  keep: () => keptFieldsOf(results.analysis),
   // Drawing a GIF takes a few seconds: it runs when the effect does, not when it is built.
   export: (input) =>
     Effect.suspend(() => Effect.fromResult(exportFile(results, tessellation, input))),
@@ -208,6 +211,8 @@ const solver = (tools: Layer.Layer<ToolServices>, host: ReportHost) =>
       const blobs = yield* Blobs
       const meshes = meshCache()
       return {
+        // Asked when a study with kept results opens, so an update between opens is seen; each
+        // ccx probe is cached by its binary's path, size and modification time.
         toolVersions: toolVersions(tools),
         meshProblems: (study, geometry) =>
           meshFitProblems(study, geometry, machineToolMemoryLimit(currentOs())),
@@ -226,6 +231,11 @@ const solver = (tools: Layer.Layer<ToolServices>, host: ReportHost) =>
           ).pipe(
             Effect.flatMap(Effect.fromResult),
             Effect.map(({ meshed, plan }) => meshPreviewOf(blobs, study, meshed, plan)),
+          ),
+        // A run kept beside its study, published again just as its solve published it.
+        restore: ({ ready, part, summary, finishedAt, fields }) =>
+          Result.map(analysisFrom(ready, summary, fields), (analysis) =>
+            solvedOf(host, blobs, publishResults(blobs, analysis, finishedAt), part.tessellation),
           ),
         // Interrupting the effect aborts the signal and waits: the mesher and solver kill their
         // processes, and study.cancel answers only once they have exited.

@@ -15,6 +15,7 @@ export {
   problemLine,
 } from "./study.ts"
 export { formatProposal } from "./proposal.ts"
+export { formatProjectMade, formatProjects } from "./projects.ts"
 export { formatTabs } from "./tabs.ts"
 export { formatUpdate } from "./update.ts"
 export {
@@ -32,8 +33,10 @@ export {
   type CriterionEdit,
   type FieldEdit,
   type ItemWords,
+  type TypeEdit,
   changeText,
 } from "./change.ts"
+export { type KnownIds, type PlainText, plainText, rawIdsIn } from "./plain.ts"
 export { axisName, direction, magnitude, plural } from "./numbers.ts"
 export { listWords } from "./list-words.ts"
 export { criteriaPhrases } from "./analysis-text.ts"

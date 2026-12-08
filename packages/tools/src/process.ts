@@ -39,10 +39,15 @@ export interface Deadline<E> {
   readonly onTimeout: (printed: ProcessText) => E
 }
 
-/** The tool could not be started (missing, not executable) or its pipes failed. */
+/**
+ * The tool could not be started (missing, not executable), its pipes failed, or it ended without
+ * an exit code (killed by a signal: a crash).
+ */
 export class ProcessFailed extends Data.TaggedError("ProcessFailed")<{
   readonly command: string
   readonly reason: string
+  /** The tool ran and ended without an exit code (a crash); false when it never started. */
+  readonly ran: boolean
   /** What the process printed to stderr before it failed: empty if it never started. */
   readonly stderr: string
 }> {}
@@ -146,8 +151,10 @@ export const runProcess = <E>(
 > => {
   let stdout = ""
   let stderr = ""
-  const failed = (error: { readonly message: string }) =>
-    new ProcessFailed({ command: spec.command, reason: error.message, stderr })
+  const failed =
+    (ran: boolean) =>
+    (error: { readonly message: string }): ProcessFailed =>
+      new ProcessFailed({ command: spec.command, reason: error.message, ran, stderr })
   const run = Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const memory = yield* ToolMemory
@@ -177,7 +184,7 @@ export const runProcess = <E>(
         handle.exitCode,
       ],
       { concurrency: "unbounded" },
-    ).pipe(Effect.mapError(failed))
+    ).pipe(Effect.mapError(failed(true)))
     // Whichever ends first wins: the tool's exit, or the watch passing the cap, which closes the
     // scope and so kills the tool and waits for it.
     const [, , exitCode] = yield* Effect.raceFirst(
@@ -190,7 +197,7 @@ export const runProcess = <E>(
     return { stdout, stderr, exitCode: Number(exitCode) }
   }).pipe(
     Effect.scoped,
-    Effect.catchTag("PlatformError", (e) => Effect.fail(failed(e))),
+    Effect.catchTag("PlatformError", (e) => Effect.fail(failed(false)(e))),
   )
   return Effect.timeoutOrElse(run, {
     duration: deadline.after,

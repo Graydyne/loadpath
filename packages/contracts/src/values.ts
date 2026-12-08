@@ -1,3 +1,4 @@
+import { ProjectMadeSchema, ProjectsViewSchema } from "./projects"
 import { Result, Schema } from "effect"
 import {
   type CommandName,
@@ -486,6 +487,12 @@ interface CommandValueSchemas {
   readonly "item.update": typeof AppliedSchema
   readonly "item.remove": typeof AppliedSchema
   readonly "item.suppress": typeof AppliedSchema
+  readonly "contact.set": typeof AppliedSchema
+  readonly "connector.add": typeof AppliedSchema
+  readonly "thermal.add": typeof AppliedSchema
+  readonly "shell.set": typeof AppliedSchema
+  readonly "beam.set": typeof AppliedSchema
+  readonly "body.idealise": typeof AppliedSchema
   readonly "geometry.query": typeof GeometryQueryResultSchema
   readonly "study.check": typeof StudyCheckedSchema
   readonly "study.run": typeof RunAnsweredSchema
@@ -525,6 +532,12 @@ interface CommandValueSchemas {
   readonly "tab.close": typeof TabsViewSchema
   readonly "tab.reopen": typeof TabsViewSchema
   readonly "tab.move": typeof TabsViewSchema
+  readonly "project.list": typeof ProjectsViewSchema
+  readonly "project.open": typeof TabsViewSchema
+  readonly "project.create": typeof ProjectMadeSchema
+  readonly "project.rename": typeof ProjectMadeSchema
+  readonly "project.duplicate": typeof ProjectMadeSchema
+  readonly "project.delete": typeof ProjectsViewSchema
   readonly "app.update": typeof UpdateViewSchema
 }
 
@@ -544,6 +557,12 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "item.update": AppliedSchema,
   "item.remove": AppliedSchema,
   "item.suppress": AppliedSchema,
+  "contact.set": AppliedSchema,
+  "connector.add": AppliedSchema,
+  "thermal.add": AppliedSchema,
+  "shell.set": AppliedSchema,
+  "beam.set": AppliedSchema,
+  "body.idealise": AppliedSchema,
   "geometry.query": GeometryQueryResultSchema,
   "study.check": StudyCheckedSchema,
   "study.run": RunAnsweredSchema,
@@ -583,6 +602,12 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "tab.close": TabsViewSchema,
   "tab.reopen": TabsViewSchema,
   "tab.move": TabsViewSchema,
+  "project.list": ProjectsViewSchema,
+  "project.open": TabsViewSchema,
+  "project.create": ProjectMadeSchema,
+  "project.rename": ProjectMadeSchema,
+  "project.duplicate": ProjectMadeSchema,
+  "project.delete": ProjectsViewSchema,
   "app.update": UpdateViewSchema,
 } satisfies { readonly [K in CommandName]: Schema.Top }
 

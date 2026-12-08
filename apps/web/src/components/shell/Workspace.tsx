@@ -6,7 +6,7 @@ import { editorOf } from "@/state/editor"
 import { useUi } from "@/state/ui-store"
 import { ActivityPill } from "../activity/ActivityDock"
 import { PanelBoundary } from "../common/PanelBoundary"
-import { EmptyState } from "../empty/EmptyState"
+import { Lobby } from "../lobby/Lobby"
 import { Inspector } from "../inspector/Inspector"
 import { CommandPalette } from "../palette/CommandPalette"
 import { StudyTree } from "../tree/StudyTree"
@@ -87,7 +87,7 @@ export function Workspace() {
             }
           />
         ) : (
-          <EmptyState dragging={dragging} />
+          <Lobby dragging={dragging} />
         )}
       </main>
       <CommandPalette />

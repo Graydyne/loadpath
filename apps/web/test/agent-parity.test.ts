@@ -67,6 +67,8 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "view.meshQuality": { cmd: "view.set", field: "meshQuality" },
   "mesh.generate": { cmd: "mesh.generate" },
   "study.run": { cmd: "study.run" },
+  // The title bar's Stop and the Run control's square send it too; study_cancel is the agent's.
+  "run.cancel": { cmd: "study.cancel" },
   "run.problems": { cmd: "study.check" },
   "plot.stress": { cmd: "view.set", field: "plot" },
   "plot.displacement": { cmd: "view.set", field: "plot" },
@@ -151,6 +153,8 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "tab.reopen": { cmd: "tab.reopen" },
   "tab.next": { cmd: "tab.switch" },
   "tab.previous": { cmd: "tab.switch" },
+  // The lobby lists project.list; its cards send project.open, rename, duplicate and delete.
+  "app.projects": { cmd: "project.list" },
 }
 
 describe("agent parity", () => {

@@ -1,11 +1,10 @@
 import { defineConfig } from "vitest/config"
-import { isolateUserFolders } from "./test/isolate-user-folders.ts"
 import { CORES_PER_WORKER } from "./test-workers.ts"
 
 // Workers inherit this process's environment; a value already set (a CI runner's) wins.
 process.env.LOADPATH_SOLVER_CORES ??= String(CORES_PER_WORKER)
-// Tests never touch the real ~/.loadpath or the desktop app's folder; the global setup checks.
-isolateUserFolders(process.env)
+// The global setup gives the run its own temp folder and Loadpath folders (never the real
+// ~/.loadpath or the desktop app's), and checks both afterwards.
 
 export default defineConfig({
   test: {

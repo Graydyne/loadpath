@@ -145,6 +145,9 @@ const SUPPLEMENTS: ReadonlyMap<string, string> = new Map([
   ["LGPL-3.0-or-later", "GPL-3.0-only"],
 ])
 
+/** An SPDX licence id without its version qualifier: GPL-2.0-only and GPL-2.0-or-later are GPL-2.0. */
+const baseId = (id: string): string => id.replace(/(-only|-or-later|\+)$/, "")
+
 const standardTexts = (spdx: string): Map<string, string> =>
   new Map(
     (spdx.match(/[A-Za-z0-9.+-]+/g) ?? [])
@@ -153,8 +156,13 @@ const standardTexts = (spdx: string): Map<string, string> =>
         const base = SUPPLEMENTS.get(id)
         return base === undefined ? [id] : [id, base]
       })
-      .map((id) => [`${id}.txt`, join(STANDARD_TEXTS, `${id}.txt`)] as const)
-      .filter(([, path]) => existsSync(path)),
+      .flatMap((id) => {
+        // "-or-later" grants the same text as "-only": one file serves both.
+        const file = [`${id}.txt`, `${baseId(id)}-only.txt`].find((f) =>
+          existsSync(join(STANDARD_TEXTS, f)),
+        )
+        return file === undefined ? [] : [[file, join(STANDARD_TEXTS, file)] as const]
+      }),
   )
 
 /**
@@ -209,6 +217,55 @@ const STATICALLY_LINKED: ReadonlyMap<string, readonly StaticPart[]> = new Map([
     ],
   ],
 ])
+
+/** Files a conda package installs under another licence than its metadata names for all of it. */
+interface FilePart {
+  readonly name: string
+  /** Matches the prefix-relative paths of the part's files. */
+  readonly file: RegExp
+  readonly license: string
+  readonly home: string
+  readonly note: string
+}
+
+/**
+ * Parts of conda packages under their own licence, by package name: each matching file is
+ * credited to the part alone, with the part's standard texts. conda-forge's libgcc says
+ * GPL-3.0-only WITH GCC-exception-3.1 for every file, but GCC licenses libquadmath under the LGPL.
+ */
+export const FILE_LICENSES: ReadonlyMap<string, readonly FilePart[]> = new Map([
+  [
+    "libgcc",
+    [
+      {
+        name: "libquadmath",
+        file: /(^|\/)libquadmath[-.][^/]*$/i,
+        license: "LGPL-2.1-or-later",
+        home: "https://gcc.gnu.org/onlinedocs/libquadmath/",
+        note:
+          "LGPL-2.1-or-later as GCC's libquadmath/COPYING.LIB states it; conda-forge's libgcc " +
+          "package, which installs it, says GPL-3.0-only WITH GCC-exception-3.1 for all its files.",
+      },
+    ],
+  ],
+])
+
+const filePart = (r: CondaRecord, rel: string): FilePart | undefined =>
+  FILE_LICENSES.get(r.name)?.find((part) => part.file.test(rel))
+
+const filePartComponent = (r: CondaRecord, prefix: string, part: FilePart): Component => {
+  const pkg = condaComponent(r, prefix)
+  return {
+    ...pkg,
+    id: `${part.name}-${r.version}`,
+    name: part.name,
+    license: part.license,
+    note: part.note,
+    home: part.home,
+    source: [`installed by conda-forge's ${r.name} ${r.version}`, ...pkg.source],
+    texts: withStandardTexts(part.license, new Map()),
+  }
+}
 
 /** `texts` plus the standard texts `spdx` names (and the ones they supplement) it lacks. */
 export const withStandardTexts = (
@@ -367,10 +424,17 @@ export const attribute = (
       .filter((e) => e.origin.prefix === o.prefix && e.origin.rel === o.rel)
       .map((e) => e.component)
     const record = owner.get(o.prefix)?.get(o.rel.toLowerCase())
-    if (built.length === 0 && record !== undefined && !fromRecord.has(record))
+    const part = record === undefined ? undefined : filePart(record, o.rel)
+    if (built.length === 0 && record !== undefined && part === undefined && !fromRecord.has(record))
       fromRecord.set(record, condaComponents(record, o.prefix))
     const covering: readonly (Component | undefined)[] =
-      built.length > 0 ? built : record === undefined ? [undefined] : (fromRecord.get(record) ?? [])
+      built.length > 0
+        ? built
+        : record === undefined
+          ? [undefined]
+          : part !== undefined
+            ? [filePartComponent(record, o.prefix, part)]
+            : (fromRecord.get(record) ?? [])
     for (const component of covering) {
       if (component === undefined) {
         uncovered.push(dest)
@@ -434,10 +498,22 @@ export const writeLicenses = (bundle: string, attribution: Attribution): License
         `packaging/licenses/<SPDX id>.txt for the licence it names.`,
     )
   }
+  const wrongTexts = licenseTextProblems(index, bundleText(bundle))
+  if (wrongTexts.length > 0) {
+    throw new Error(
+      `${wrongTexts.join("\n")}\nAdd packaging/licenses/<SPDX id>.txt (the licence's own text) for each.`,
+    )
+  }
   writeFileSync(join(bundle, LICENSE_INDEX), `${JSON.stringify(index, null, 1)}\n`)
   writeFileSync(join(bundle, LICENSES_DIR, SOURCE_OFFER), sourceOffer(index))
   return index
 }
+
+/** A reader of `bundle`'s files for licenseTextProblems: the text, or null when it is not there. */
+export const bundleText =
+  (bundle: string) =>
+  (path: string): string | null =>
+    existsSync(join(bundle, path)) ? readFileSync(join(bundle, path), "latin1") : null
 
 /** Bundle files that are Loadpath's own or the licence bundle itself: covered by Loadpath's licence. */
 const isOwn = (path: string): boolean =>
@@ -468,6 +544,91 @@ export const licenseProblems = (manifest: Manifest, index: LicenseIndex): string
   }
   return problems
 }
+
+/**
+ * How to recognise each copyleft licence's own text, by SPDX id without `-only`/`-or-later`: its
+ * title as the FSF, Mozilla and CeCILL publish it. A copyleft licence obliges us to ship its text,
+ * and a component's files (a README, a short header) do not always hold it.
+ */
+const LICENSE_TITLES: ReadonlyMap<string, { readonly name: string; readonly title: RegExp }> =
+  new Map([
+    ["GPL-2.0", { name: "GNU GPL 2", title: /GNU GENERAL PUBLIC LICENSE\s+Version 2\b/i }],
+    ["GPL-3.0", { name: "GNU GPL 3", title: /GNU GENERAL PUBLIC LICENSE\s+Version 3\b/i }],
+    [
+      "LGPL-2.0",
+      { name: "GNU LGPL 2", title: /GNU (LIBRARY|LESSER) GENERAL PUBLIC LICENSE\s+Version 2\b/i },
+    ],
+    [
+      "LGPL-2.1",
+      { name: "GNU LGPL 2.1", title: /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/i },
+    ],
+    ["LGPL-3.0", { name: "GNU LGPL 3", title: /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 3\b/i }],
+    [
+      "CECILL-2.0",
+      { name: "CeCILL 2.0", title: /CeCILL FREE SOFTWARE LICENSE AGREEMENT[\s\S]*?Version 2\.0/i },
+    ],
+    ["CECILL-C", { name: "CeCILL-C", title: /CeCILL-C FREE SOFTWARE LICENSE AGREEMENT/i }],
+    [
+      "MPL-1.1",
+      { name: "Mozilla Public License 1.1", title: /MOZILLA PUBLIC LICENSE\s+Version 1\.1/i },
+    ],
+    [
+      "MPL-2.0",
+      { name: "Mozilla Public License 2.0", title: /Mozilla Public License,?\s+Version 2\.0/i },
+    ],
+  ])
+
+/**
+ * Components whose licence texts do not include the copyleft licence they name: for an `OR`, one
+ * alternative's licences must all be there. `read` gives a bundle file's text, or null.
+ */
+export const licenseTextProblems = (
+  index: LicenseIndex,
+  read: (bundlePath: string) => string | null,
+): string[] =>
+  index.components.flatMap((c) => {
+    const texts = c.texts.map(read).filter((t): t is string => t !== null)
+    const alternatives = c.license
+      .replaceAll(/[()]/g, " ")
+      .split(/\s+OR\s+/)
+      .map((alt) =>
+        alt
+          .split(/\s+AND\s+/)
+          .map((term) => term.trim().split(/\s+WITH\s+/)[0] ?? "")
+          .filter((id) => id !== ""),
+      )
+    const verdicts = alternatives.map((ids) => {
+      const unknown = ids.filter((id) => isCopyleft(id) && !LICENSE_TITLES.has(baseId(id)))
+      const missing = ids
+        .map((id) => LICENSE_TITLES.get(baseId(id)))
+        .filter((rule) => rule !== undefined && !texts.some((t) => rule.title.test(t)))
+        .map((rule) => rule?.name ?? "")
+      return { unknown, missing }
+    })
+    if (verdicts.some((v) => v.unknown.length === 0 && v.missing.length === 0)) return []
+    const first = verdicts[0] ?? { unknown: [], missing: [] }
+    const head = `${c.id} (${c.license})`
+    return first.unknown.length > 0
+      ? first.unknown.map(
+          (id) =>
+            `${head}: no rule recognises the text of ${id}; add one to LICENSE_TITLES in packaging/src/licenses.ts`,
+        )
+      : first.missing.map((name) => `${head} ships no text of the ${name} licence`)
+  })
+
+/**
+ * Components the installer's licence folder leaves out: THIRD-PARTY-LICENSES.txt must name every
+ * one, SOURCE-OFFER.txt must offer every copyleft one (notices.ts writes both from the index).
+ */
+export const noticeProblems = (index: LicenseIndex, thirdParty: string, offer: string): string[] =>
+  index.components.flatMap((c) => [
+    ...(thirdParty.includes(`${c.name} ${c.version}\n`)
+      ? []
+      : [`THIRD-PARTY-LICENSES.txt does not name ${c.name} ${c.version}`]),
+    ...(!isCopyleft(c.license) || offer.includes(`${c.name} ${c.version} (${c.license})\n`)
+      ? []
+      : [`${SOURCE_OFFER} does not offer ${c.name} ${c.version}`]),
+  ])
 
 /** The written offer and the source of every copyleft component. */
 export const sourceOffer = (index: LicenseIndex): string => {

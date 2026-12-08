@@ -18,8 +18,9 @@
 #     in <prefix>-build (deletable after the build).
 #
 # The prefix keeps a record of the build in share/loadpath-ccx/: the platform, the sha256 of every
-# input (locks, this script, every patch in scripts/patches), the static libraries linked into ccx and their licence
-# texts. packaging/src/build.ts bundles from it and refuses a record that is stale or incomplete.
+# input (locks, this script, every patch in scripts/patches), the static libraries linked into ccx, their licence
+# texts and the two source tarballs. packaging/src/build.ts bundles from it and refuses a record that
+# is stale or incomplete.
 #
 # CalculiX 2.24 ships its own binding for upstream PaStiX 6.4.0 (src/cmake/compat/pastix/v6.4.0);
 # it is compiled in place of src/pastix.c, as CalculiX's CMake build does with -DPASTIX=ON, with
@@ -252,6 +253,10 @@ printf '%s\n' "${STATIC_LIBS[@]}" >"$RECORD/static-libs.txt"
 cp "$SRC/gpl-2.0.txt" "$RECORD/licenses/CalculiX-gpl-2.0.txt"
 cp "$WORK/pastix-$PASTIX_VERSION/LICENSE" "$RECORD/licenses/PaStiX-LICENSE.txt"
 cp "$WORK/pastix-$PASTIX_VERSION/spm/LICENSE" "$RECORD/licenses/SPM-LICENSE.txt"
+# The complete corresponding source the installers ship beside ccx (GPL-2.0, LGPL-3.0): the two
+# tarballs it was built from, already checked against their pins (PaStiX's holds SPM).
+mkdir -p "$RECORD/source"
+cp "$CCX_TARBALL" "$PASTIX_TARBALL" "$RECORD/source/"
 # Every patch in scripts/patches, sorted: ccx-build.ts hashes the same list, so a new patch cannot
 # be left out of the record (or of the recipe the installers ship).
 sha256 "$RUNTIME_LOCK" "$BUILD_LOCK" scripts/build-ccx-pastix.sh $(LC_ALL=C ls scripts/patches/*.patch) \

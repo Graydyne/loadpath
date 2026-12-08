@@ -41,7 +41,7 @@ export const HistoryEntrySchema = Schema.Struct({
   at: IsoTimestamp,
   /**
    * What the change did, in words and without its author, written when it was applied (it can
-   * name values the change replaced): "Updated Force-1: 500 N → 750 N". Never a face id.
+   * name values the change replaced): "Updated the force on the top of the base: 500 N → 750 N". Never a face id.
    * Absent only in study files written before sentences were recorded.
    */
   sentence: Schema.optionalKey(Schema.String),
@@ -94,6 +94,42 @@ export const PROBLEM_CODES = [
   "SupportKindMismatch",
   "MaterialMismatch",
   "CriterionMismatch",
+  // Declared ahead of their builds (docs/specs/*/00); each feature lane raises its own.
+  // An item of a kind this build cannot solve (from a file written by a newer build).
+  "KindNotAvailable",
+  // Loads and fixtures (docs/specs/loads-elements-results).
+  "NoAxis",
+  "RemoteNoRotation",
+  "ComponentsNothingHeld",
+  "SymmetryNotPlanar",
+  "SymmetryMissesPart",
+  "SymmetryNotOnBoundary",
+  "ElasticNoNormal",
+  "MassWithoutBodyLoad",
+  "SymmetryAvailable",
+  "SpeedOverspeed",
+  "ShellThicknessMissing",
+  "ShellNotThin",
+  "BeamSectionInvalid",
+  "BeamNoOrientation",
+  "TrussMechanism",
+  // Bodies, connections and connectors (docs/specs/assemblies).
+  "ConnectionProposed",
+  "ConnectionUnconfirmed",
+  "BodiesOverlap",
+  "NoInterface",
+  "TieGapTooLarge",
+  "ContactUnheldBody",
+  "ConnectorOnSupportedFace",
+  "HolesNotCoaxial",
+  "NoBodyMaterial",
+  // Heat and fatigue (docs/specs/study-types).
+  "NoHeatPath",
+  "ThermalConflict",
+  "NoConductivity",
+  "NoExpansion",
+  "NoSpecificHeat",
+  "NoFatigueData",
 ] as const
 export type ProblemCode = (typeof PROBLEM_CODES)[number]
 
@@ -234,6 +270,21 @@ export const QUALITY_CHECK_IDS = [
   // Frequency: as many modes found as asked for; near-zero modes of a free part counted and skipped.
   "modesFound",
   "rigidModes",
+  // Declared ahead of their builds (docs/specs/*/00); each reports pass until its spec fills it.
+  // Frequency and buckling: the mode is a global shape, not a local artefact; mass captured.
+  "modeShape",
+  "massParticipation",
+  // Transient thermal: the time step resolves the heating.
+  "timeStep",
+  // Fatigue: notch sensitivity applied where the peak sits in a notch.
+  "notch",
+  // Shells and beams: the idealised model suits this part's proportions.
+  "idealisation",
+  // Assemblies: ties connect every face; each body balances; contact closes; connectors carry.
+  "ties",
+  "bodyBalance",
+  "contact",
+  "connectors",
 ] as const
 export type QualityCheckId = (typeof QUALITY_CHECK_IDS)[number]
 

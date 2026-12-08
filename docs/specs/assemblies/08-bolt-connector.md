@@ -2,6 +2,16 @@
 
 PARITY row: **CN-7**. PRD: M9 ext. Wave 2, W2-connect.
 
+**Status: revised after spike `beam-rotation-equation` (failed as specced).** ccx 2.24 refuses a
+B31 with `SECTION=CIRC` ("linear beam element with circular cross section. Please use quadratic
+elements") and a B31 `PIPE` ("can only be used for B32R"). A B32 `CIRC` shank runs, but its end
+node's dofs 4 to 6 in `*EQUATION` are silently dropped: ccx honours rotational equation terms only
+at a "knot" (`gen3dmpc.f`), and a beam end is no knot by itself, so the spike's tip moved 0.94 mm
+instead of 0.085 and twisted 3.5e10 rad, with no error or warning. A B32 `CIRC` shank with a short
+free stub at each end node, which forces the knot, passes: tip displacement −0.67%, tip rotation
+−0.59%, twist +2.2% against Euler–Bernoulli (`benchmarks/spikes/assemblies/beam-rotation-equation/`).
+Section 6 uses that route.
+
 ## 1. Goal and user story
 
 - **Maya** imports a bracket and a base with four through-holes that line up. Loadpath proposed
@@ -77,17 +87,30 @@ whole bore.
 
 - Two spiders (spec 07 `spider.ts`): head annulus (all dofs) and nut annulus or tapped bore (all
   dofs).
-- The shank is a **B31 beam** from the head spider's centre to the nut spider's centre (the grip
-  length), `*BEAM SECTION, SECTION=CIRC` with the nominal diameter d (shank stiffness) and the
-  grade's E and ν, and a direction normal to the axis on the data line.
-- The beam's end nodes are tied to each spider's reference node (dofs 1 to 3) and rotation node
-  (beam dofs 4 to 6 equal Θ's dofs 1 to 3) by `*EQUATION`. CalculiX expands B31 into C3D20R
-  elements and rotational dofs through a "knot"; spike `beam-rotation-equation` must show that
-  these equations carry bending and torsion before this spec is built. **If it fails**, the
-  stand-in is SPRING2 elements between the spiders with the beam's axial EA/L, torsional GJ/L,
-  shear 12EI/L³ and bending EI/L stiffnesses (diagonal terms of the Euler–Bernoulli beam matrix),
-  and the verification tolerances below are rechecked; the shear–bending coupling of a real beam
-  is then lost, which overstates the shear stiffness of a long bolt by up to a factor of 4.
+- The shank is a **B32 beam** (one element, end, middle and end nodes) from the head spider's
+  centre to the nut spider's centre (the grip length), `*BEAM SECTION, SECTION=CIRC` with the
+  nominal diameter d on the data line twice (the two axis lengths of the ellipse, "8., 8." for
+  an M8, not the radius), the grade's E and ν, and a direction normal to the axis on the next
+  line. A linear B31 is refused with a circular section, and a B31 `PIPE` too (spike).
+  CalculiX expands B32 into C3D20R elements (B31 would be C3D8I).
+- **A knot at each end.** The beam's end nodes are tied to each spider's reference node (dofs 1
+  to 3) and rotation node (beam dofs 4 to 6 equal Θ's dofs 1 to 3) by `*EQUATION`. ccx honours
+  equation terms on dofs 4 to 6 only where the node is a knot (`gen3dmpc.f`: `rig(node)` set);
+  elsewhere it maps them onto an expanded node's translations and the rotation is lost without a
+  word. A knot forms where a node is expanded more than once (`gen3dnor.f`: elements of different
+  thickness, section, normal or type meet), never at a lone beam end, and in a static step a
+  rotational `*BOUNDARY` or moment makes a mean-rotation MPC instead. So each end node gets a
+  **stub**: one B32 element 1 mm long, half the shank's diameter, from the end node across the
+  axis, its far end free and unloaded. It carries nothing (the spike's tip moved the same with a stub
+  along the axis or across it) and makes the end a knot. The knot also spreads the end forces over the section rigidly:
+  without it a B32 bar pulled at its end node is 27% too soft at two elements and 79% at eight
+  (the force lands on one expanded node), with it 0.8%.
+- Spike results with the stub (shank 100 mm, d = 8, tip load 10 N at 5 mm and torque 1000 N·mm):
+  tip displacement 0.08429 against 0.08487 mm, rotation 1.2950e-3 against 1.3026e-3 rad, twist
+  3.1478e-3 against 3.0789e-3 rad. The expanded circular section is 2.2% soft in torsion; bolt
+  torsion is reported, never judged, so that stands with a note in the code.
+- The SPRING2 stand-in this section held in reserve (axial EA/L, torsional GJ/L, shear 12EI/L³,
+  bending EI/L) is not needed; it would lose the shear–bending coupling.
 - Bolts do not touch the hole walls (clearance holes): no contact is written for the shank. A
   bolt that carries shear transfers it through the bearing annuli, as a fitted bolt would not.
   The verdict says so when shear dominates (section 7).
@@ -97,14 +120,26 @@ whole bore.
 *NODE
 50015, 40., 20., 12.
 50016, 40., 20., 0.
-*ELEMENT, TYPE=B31, ELSET=EB3
-60011, 50015, 50016
+50017, 40., 20., 6.
+50018, 40.5, 20., 12.
+50019, 41., 20., 12.
+50020, 40.5, 20., 0.
+50021, 41., 20., 0.
+*ELEMENT, TYPE=B32, ELSET=EB3
+60011, 50015, 50017, 50016
+** knot stubs: 1 mm across the axis from each end node, free, half the diameter
+*ELEMENT, TYPE=B32, ELSET=EB3K
+60012, 50015, 50018, 50019
+60013, 50016, 50020, 50021
 *MATERIAL, NAME=BOLT88
 *ELASTIC
 2.10000000000e+05, 3.00000000000e-01
 *BEAM SECTION, ELSET=EB3, MATERIAL=BOLT88, SECTION=CIRC
-4.
+8., 8.
 1., 0., 0.
+*BEAM SECTION, ELSET=EB3K, MATERIAL=BOLT88, SECTION=CIRC
+4., 4.
+0., 0., 1.
 *EQUATION
 2
 50015, 1, 1., 50011, 1, -1.
@@ -116,8 +151,9 @@ S
 ```
 
 Bolt forces come from the beam end node displacements and rotations with the beam's own
-stiffness (Loadpath computes them), cross-checked against the section forces ccx prints
-(`*SECTION PRINT` on the expanded section, if the spike shows it is usable).
+stiffness (Loadpath computes them). The spike did not try `*SECTION PRINT` on the expanded
+section; until a test shows it is usable, there is no ccx cross-check, and the
+`bolt-axial-stiffness` case below holds the axial force to 1%.
 
 ## 7. Results and verdict
 
@@ -160,8 +196,13 @@ stiffness (Loadpath computes them), cross-checked against the section forces ccx
   not compile); A_s from the ISO formula matches the published value per size within 0.1%.
 - Study: holes not coaxial refused; a size larger than the hole refused; a pattern gives one item
   with N rows; re-import keeps the bolts on their holes.
-- Solver: bolt deck text; beam section; equations; forces from end displacements match a hand
-  computation for a one-element test.
+- Solver: bolt deck text; beam section (B32, CIRC, diameter twice); a knot stub at both end
+  nodes; equations; forces from end displacements match a hand computation for a one-element
+  test.
+- **Guard (the bug class: an equation term ccx drops without a word).** The deck writer refuses
+  an `*EQUATION` term on dofs 4 to 6 of a beam node that has no knot stub (a type: the end node
+  of a written shank is a `KnottedBeamNode`, made only by the function that also writes the
+  stub). The spike stays in `benchmarks/test/spikes-assemblies.test.ts`.
 - Server: the head annulus edge is excluded as singular; a bolt in compression is not judged.
 - **Guard (the bug class: a connector whose numbers depend on an unchecked table value).** The
   bolt tables live only in `bolts.ts`, each row carries a `source` string naming the standard
@@ -177,7 +218,8 @@ the Bolt card and glyph; the benchmark cases.
 
 ## 12. Dependencies and effort
 
-Depends on 07 and spike `beam-rotation-equation`; the proposals depend on 02. Parallel with 05
+Depends on 07 and spike `beam-rotation-equation` (ran: failed as first specced, passed with B32
+and knot stubs, section 6); the proposals depend on 02. Parallel with 05
 and 10. Blocks 09. Effort **M**.
 
 ## 13. Open questions

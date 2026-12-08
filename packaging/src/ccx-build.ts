@@ -16,7 +16,9 @@ import {
   condaComponent,
   withStandardTexts,
 } from "./licenses.ts"
-import type { Platform } from "./platform.ts"
+import { compareVersions, readBinary } from "./binary.ts"
+import { toolLayout } from "./layout.ts"
+import { MACOS_MINIMUM, type Platform } from "./platform.ts"
 import { type CcxBuild, type Licence, PASTIX_LICENCE, pastixBundleRefusal } from "./solvers.ts"
 
 /** The record's folder inside a PaStiX build prefix. */
@@ -96,11 +98,71 @@ export const bundledCcxKind = (
   return "pastix"
 }
 
+/** Why the PaStiX build in `prefix` cannot go into `p`'s bundle, or null when it can. */
+const pastixPrefixProblem = (prefix: string, p: Platform, repo: string): string | null => {
+  const ccx = join(prefix, toolLayout(p).ccx)
+  if (!existsSync(ccx)) return `${ccx} is missing`
+  const record = readRecord(prefix)
+  if (record === null) return `${prefix} has no build record (${RECORD_DIR})`
+  const problem = recordProblem(record, p, repo)
+  if (problem !== null) return `the build in ${prefix} is not current: ${problem}`
+  const binary = readBinary(readFileSync(ccx))
+  const minOs = binary?.format === "macho" ? binary.minOs : null
+  if (minOs !== null && compareVersions(minOs, MACOS_MINIMUM) > 0)
+    return `${ccx} needs macOS ${minOs}, but the oldest the installers support is ${MACOS_MINIMUM}`
+  return null
+}
+
+/** The ccx a bundle takes: from `prefix`, or from the lock's env when `prefix` is null. */
+export interface CcxChoice {
+  readonly kind: CcxBuild["kind"]
+  readonly prefix: string | null
+}
+
+/**
+ * The ccx `p`'s bundle takes. An explicit --ccx is bundled as it is (build.ts says when it differs
+ * from the plan). Otherwise the plan decides, and a planned PaStiX build that is missing, has no
+ * record, is stale or needs a newer macOS stops the build here, before anything is staged.
+ */
+export const chooseCcx = (args: {
+  readonly p: Platform
+  readonly planned: CcxBuild
+  readonly explicit: string | null
+  readonly pastixPrefix: string
+  readonly repo: string
+  readonly licence?: Licence
+}): CcxChoice => {
+  const { p, planned, explicit, pastixPrefix, repo, licence } = args
+  if (explicit !== null) return { kind: bundledCcxKind(explicit, licence), prefix: explicit }
+  if (planned.kind === "conda") return { kind: "conda", prefix: null }
+  const problem = pastixPrefixProblem(pastixPrefix, p, repo)
+  if (problem !== null) {
+    throw new Error(
+      `packaging/src/solvers.ts ships the PaStiX ccx on ${p}, but ${problem}. Build it with ` +
+        `${SCRIPT} --prefix ${pastixPrefix} (on ${p}), then run this again.`,
+    )
+  }
+  return { kind: "pastix", prefix: pastixPrefix }
+}
+
 const pin = (name: string, script: string): string => {
   const value = new RegExp(`^${name}=(\\S+)$`, "m").exec(script)?.[1]
   if (value === undefined) throw new Error(`${SCRIPT} does not set ${name}.`)
   return value
 }
+
+/**
+ * How a person rebuilds ccx with their own PaStiX, which the LGPL-3.0 (section 4) lets them do:
+ * the source offer prints it under PaStiX. Only ccx links PaStiX, and Loadpath runs whichever
+ * ccx LOADPATH_CCX names, so a rebuilt ccx needs no change to the app.
+ */
+const RELINK: readonly string[] = [
+  "To use your own or a modified PaStiX: put the recipe's files at their paths in a copy of the",
+  `  Loadpath source (${SCRIPT}, ${PATCHES}/*.patch, packaging/env/locks/ccx-pastix*-<platform>.txt),`,
+  "  point PASTIX_URL and PASTIX_SHA256 in the script at your PaStiX (or drop its patch), run",
+  `  ${SCRIPT} --prefix <folder>, and start Loadpath with LOADPATH_CCX=<folder>/bin/ccx.`,
+  "  It needs micromamba, and builds on macOS and Linux; nothing else in Loadpath links PaStiX.",
+]
 
 /**
  * The parts of ccx built from source, by the static library they are linked from. CalculiX
@@ -132,8 +194,18 @@ export const ccxComponents = (
 
   const script = readFileSync(join(repo, SCRIPT), "utf8")
   const texts = join(prefix, RECORD_DIR, "licenses")
-  const recipe = buildInputs(repo, p).map((rel) => join(repo, rel))
   const pastixVersion = pin("PASTIX_VERSION", script)
+  const ccxVersion = pin("CCX_VERSION", script)
+  // The complete corresponding source (GPL-2.0 section 3a, LGPL-3.0 section 4) ships with the
+  // binary: the two tarballs the script built from, checked against its pins when downloaded.
+  const tarballs = [`ccx_${ccxVersion}.src.tar.bz2`, `pastix-${pastixVersion}.tar.gz`].map(
+    (name) => {
+      const path = join(prefix, RECORD_DIR, "source", name)
+      if (!existsSync(path)) throw new Error(`${path} is missing: rerun ${SCRIPT}.`)
+      return path
+    },
+  )
+  const recipe = [...buildInputs(repo, p).map((rel) => join(repo, rel)), ...tarballs]
   const pastixTarball = `https://files.inria.fr/pastix/releases/v6/pastix-${pastixVersion}.tar.gz (sha256 ${pin("PASTIX_SHA256", script)})`
   const built = {
     pastix: {
@@ -145,6 +217,7 @@ export const ccxComponents = (
       source: [
         pastixTarball,
         "statically linked into ccx; built by the recipe of the CalculiX component",
+        ...RELINK,
       ],
       texts: withStandardTexts(
         "LGPL-3.0-or-later",
@@ -167,7 +240,6 @@ export const ccxComponents = (
     },
   } satisfies Record<string, Component>
 
-  const ccxVersion = pin("CCX_VERSION", script)
   const calculix: Component = {
     id: `calculix-${ccxVersion}-pastix`,
     name: `CalculiX ${ccxVersion} (built with PaStiX; Loadpath's LDL^T patch)`,
@@ -178,6 +250,7 @@ export const ccxComponents = (
     source: [
       `https://www.dhondt.de/ccx_${ccxVersion}.src.tar.bz2 (sha256 ${pin("CCX_SHA256", script)})`,
       "built by build-ccx-pastix.sh with the patches and the conda lock files in recipe/",
+      "the source tarballs of CalculiX and of PaStiX (with SPM) ship in recipe/ too",
     ],
     texts: new Map([["gpl-2.0.txt", join(texts, "CalculiX-gpl-2.0.txt")]]),
     recipe,

@@ -21,6 +21,7 @@ import {
 } from "@loadpath/mesher-gmsh"
 import {
   type LinearSolver,
+  type SolveResult,
   type SolverError,
   ccxVersion,
   solveLinearStatic,
@@ -51,7 +52,7 @@ import {
 import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
-import { LOADPATH_VERSION } from "../report.ts"
+import { LOADPATH_VERSION } from "../version.ts"
 
 /*
  * The static results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) →
@@ -79,9 +80,21 @@ export interface AnalysisInput {
   readonly meshes: MeshCache
 }
 
+/**
+ * What a published run keeps of its solved model: what its reads (probe, render, list, export,
+ * report) use, and all that is kept beside the study (kept-run.ts). The solve's other outputs
+ * (integration-point stresses, nodal reactions, the log) end with the run.
+ */
+export interface SolvedModel {
+  readonly mesh: VolumeMesh
+  /** The run's global element size, mm. */
+  readonly globalSize: number
+  readonly result: Pick<SolveResult, "displacement" | "vonMises" | "principal">
+}
+
 /** Everything a solved study offers besides its summary: fields for display, probes and renders. */
 export interface Solution {
-  readonly solved: Solved
+  readonly solved: SolvedModel
   readonly assessments: readonly SpotAssessment[]
   /** 1 per node outside every singular region. */
   readonly trusted: Uint8Array
@@ -105,6 +118,27 @@ export interface Analysis {
   readonly summary: StaticSummary
   /** Null when the summary is refused before any numbers exist (e.g. rigid-body motion). */
   readonly solution: Solution | null
+}
+
+/** A solution's own fields, from which its skin and extremes follow. */
+export type SolutionFields = Omit<Solution, "skin" | "extremes">
+
+/** The solution with its skin and extremes, worked out the one way a run and a reopen share. */
+export const solutionOf = (fields: SolutionFields): Solution => {
+  const { solved } = fields
+  const skin = buildSkin(solved.mesh)
+  const extremes = resultExtremes({
+    mesh: solved.mesh,
+    surface: skin.nodes,
+    trusted: fields.trusted,
+    vonMises: solved.result.vonMises,
+    displacementMagnitude: fields.displacementMagnitude,
+    safetyFactor: fields.safetyFactor,
+    principal: solved.result.principal,
+    vonMisesElement: fields.vonMisesElement,
+    error: fields.error,
+  })
+  return { ...fields, skin, extremes }
 }
 
 const fromAdapter = (e: MesherError | SolverError): LoadpathError =>
@@ -372,23 +406,26 @@ export const runStatic = async (
   const yieldStrength = input.ready.material.properties.yield
   const safetyFactor =
     yieldStrength === null ? null : safetyFactorField(final.result.vonMises, yieldStrength)
-  const skin = buildSkin(final.mesh)
-  const vonMisesElement = elementVonMises(final.mesh, final.result.integrationStress)
-  const error = errorEstimate(
-    final.mesh,
-    final.result.integrationStress,
-    input.ready.material.properties,
-  ).indicator
-  const extremes = resultExtremes({
-    mesh: final.mesh,
-    surface: skin.nodes,
+  const solution = solutionOf({
+    solved: {
+      mesh: final.mesh,
+      globalSize: final.globalSize,
+      result: {
+        displacement: final.result.displacement,
+        vonMises: final.result.vonMises,
+        principal: final.result.principal,
+      },
+    },
+    assessments,
     trusted,
-    vonMises: final.result.vonMises,
     displacementMagnitude: magnitude,
     safetyFactor,
-    principal: final.result.principal,
-    vonMisesElement,
-    error,
+    vonMisesElement: elementVonMises(final.mesh, final.result.integrationStress),
+    error: errorEstimate(
+      final.mesh,
+      final.result.integrationStress,
+      input.ready.material.properties,
+    ).indicator,
   })
   const summary = buildSummary({
     ready: input.ready,
@@ -396,23 +433,9 @@ export const runStatic = async (
     solved: final,
     assessments,
     unchecked,
-    extremes,
+    extremes: solution.extremes,
     peakBefore,
     fields: { safetyFactor, trusted },
   })
-  return Result.succeed({
-    ready: input.ready,
-    summary,
-    solution: {
-      solved: final,
-      assessments,
-      trusted,
-      displacementMagnitude: magnitude,
-      safetyFactor,
-      vonMisesElement,
-      error,
-      skin,
-      extremes,
-    },
-  })
+  return Result.succeed({ ready: input.ready, summary, solution })
 }

@@ -1,14 +1,20 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
-import { DEFAULT_PREFS, decodePrefs, readPrefs, writePrefs } from "../src/prefs.ts"
+import {
+  DEFAULT_PREFS,
+  decodePrefs,
+  projectsFolderOf,
+  readPrefs,
+  writePrefs,
+} from "../src/prefs.ts"
 
-const tempFile = async () => join(await mkdtemp(join(tmpdir(), "loadpath-prefs-")), "prefs.json")
+const tempFile = async () => join(tempDir("loadpath-prefs-"), "prefs.json")
 
 describe("preferences", () => {
   it("defaults to the dark theme", () => {
-    expect(DEFAULT_PREFS).toEqual({ theme: "dark" })
+    expect(DEFAULT_PREFS).toEqual({ theme: "dark", projectsFolder: null })
   })
 
   it.each([
@@ -16,6 +22,7 @@ describe("preferences", () => {
     ["a string", "yes"],
     ["a wrong type", { theme: 1 }],
     ["a missing key", {}],
+    ["a relative projects folder", { projectsFolder: "Documents/Loadpath" }],
   ])("decodes %s as the defaults", (_label, raw) => {
     expect(decodePrefs(raw)).toEqual(DEFAULT_PREFS)
   })
@@ -32,8 +39,20 @@ describe("preferences", () => {
 
   it("round-trips what it writes", async () => {
     const file = await tempFile()
-    await writePrefs(file, { theme: "light" })
-    expect(await readPrefs(file)).toEqual({ theme: "light" })
+    await writePrefs(file, { theme: "light", projectsFolder: "/Users/maya/Work/FEA" })
+    expect(await readPrefs(file)).toEqual({
+      theme: "light",
+      projectsFolder: "/Users/maya/Work/FEA",
+    })
+  })
+
+  it("keeps projects in the folder the person chose, unless the launch fixes one", () => {
+    const chosen = { theme: "dark", projectsFolder: "/Users/maya/Work/FEA" } as const
+    const launch = { workDir: "/Users/maya/Documents/Loadpath", projectsFixed: false }
+    expect(projectsFolderOf(launch, DEFAULT_PREFS)).toBe("/Users/maya/Documents/Loadpath")
+    expect(projectsFolderOf(launch, chosen)).toBe("/Users/maya/Work/FEA")
+    // LOADPATH_STUDY_DIR (tests, side-by-side runs) wins over the preference.
+    expect(projectsFolderOf({ workDir: "/tmp/run", projectsFixed: true }, chosen)).toBe("/tmp/run")
   })
 
   // The agent server is always open now; an old "off" must not survive in any form.
@@ -41,8 +60,11 @@ describe("preferences", () => {
     const file = await tempFile()
     await writeFile(file, JSON.stringify({ agentAccess: false, theme: "light" }))
     const prefs = await readPrefs(file)
-    expect(prefs).toEqual({ theme: "light" })
+    expect(prefs).toEqual({ theme: "light", projectsFolder: null })
     await writePrefs(file, prefs)
-    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ theme: "light" })
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+      theme: "light",
+      projectsFolder: null,
+    })
   })
 })

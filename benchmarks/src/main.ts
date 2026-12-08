@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { availableParallelism, totalmem } from "node:os"
+import { availableParallelism } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { currentOs, exitOnSignals } from "@loadpath/tools"
@@ -9,14 +9,7 @@ import { ensureCalculixTests } from "./calculix-tests.ts"
 import { loadCases } from "./cases.ts"
 import { acquireRunLock } from "./lock.ts"
 import { type SampleResult, loadSamplePins, runSample, sampleLine } from "./samples.ts"
-import {
-  TIMINGS,
-  keepingBlocks,
-  reportJson,
-  reportMarkdown,
-  updateReadme,
-  withMarkedBlock,
-} from "./report.ts"
+import { keepingBlocks, reportJson, reportMarkdown, updateReadme } from "./report.ts"
 import {
   type CalculixTests,
   type MeshMode,
@@ -25,8 +18,6 @@ import {
   runSuite,
   suiteFailed,
 } from "./suite.ts"
-import { CCX_BUILDS, type CcxBuild, type TimingsReport, timingsMarkdown } from "./timings.ts"
-import { PART, TIMING_SIZES, runTimings } from "./timings-run.ts"
 
 /*
  * `bun run bench`: run the verification suite, write benchmarks/report.json and REPORT.md, and
@@ -38,10 +29,6 @@ import { PART, TIMING_SIZES, runTimings } from "./timings-run.ts"
  *   --concurrency N   cases in flight at once (default: cores / 4, at least 1)
  *   --no-cross-check  skip tier 3: the CalculiX cross-checks, the CalculiX test-suite decks and the
  *                     cases whose references come from them
- *   --timings         instead of the suite, time one study stage by stage at about 50k, 200k and
- *                     500k elements with each ccx build (SPOOLES, PaStiX); writes timings.json and
- *                     the timings section of REPORT.md. `--builds pastix` and `--targets 50000`
- *                     narrow it (and then write only to benchmarks/runs/).
  *
  * Only one run at a time may use benchmarks/runs/ (a lock file enforces it).
  * Tier 3 downloads CalculiX's test suite once (pinned by checksum) into benchmarks/runs/.
@@ -62,18 +49,13 @@ const { values } = parseArgs({
     only: { type: "string" },
     concurrency: { type: "string" },
     "no-cross-check": { type: "boolean", default: false },
-    timings: { type: "boolean", default: false },
-    builds: { type: "string" },
-    targets: { type: "string" },
   },
 })
 
 const runsDir = join(ROOT, "runs")
 const log = (line: string) => process.stderr.write(`${line}\n`)
 
-// A timings run holds its own folder for its hours of measuring, and the suite's lock only while
-// it rewrites REPORT.md (as bench:simjeb does), so neither blocks the other's publishing for long.
-const lock = acquireRunLock(values.timings ? join(runsDir, "timings") : runsDir)
+const lock = acquireRunLock(runsDir)
 if (Result.isFailure(lock)) {
   console.error(lock.failure)
   process.exit(2)
@@ -87,46 +69,6 @@ const writeFormatted = async (path: string, text: string) =>
   writeFileSync(path, await format(text, { ...(await resolveConfig(path)), filepath: path }))
 
 const platform = () => `${currentOs().name}-${process.arch}`
-
-if (values.timings) {
-  const builds = (values.builds?.split(",") ?? [...CCX_BUILDS]).map((b) => b.trim())
-  const targets = values.targets?.split(",").map(Number) ?? TIMING_SIZES.map((t) => t.target)
-  const badBuild = builds.find((b) => !(CCX_BUILDS as readonly string[]).includes(b))
-  const badTarget = targets.find((t) => !TIMING_SIZES.some((size) => size.target === t))
-  if (badBuild !== undefined || badTarget !== undefined) {
-    console.error(
-      `--builds takes ${CCX_BUILDS.join(", ")}; --targets takes ${TIMING_SIZES.map((t) => t.target).join(", ")}`,
-    )
-    process.exit(2)
-  }
-  log(`Timing ${PART} with ${builds.join(", ")} at ≈ ${targets.join(", ")} elements…`)
-  const runs = await runTimings(runsDir, log, { builds: builds as CcxBuild[], targets })
-  const report: TimingsReport = {
-    generatedAt: new Date().toISOString(),
-    platform: platform(),
-    cores: availableParallelism(),
-    memoryGb: Math.round(totalmem() / 2 ** 30),
-    part: `examples/${PART}`,
-    runs,
-  }
-  const published = values.builds === undefined && values.targets === undefined
-  const outDir = published ? ROOT : runsDir
-  await writeFormatted(join(outDir, "timings.json"), `${JSON.stringify(report, null, 2)}\n`)
-  let reportLock = acquireRunLock(runsDir)
-  for (let waited = 0; Result.isFailure(reportLock) && waited < 3600; waited += 5) {
-    await new Promise((r) => setTimeout(r, 5000))
-    reportLock = acquireRunLock(runsDir)
-  }
-  if (Result.isFailure(reportLock)) log(`${reportLock.failure}; REPORT.md not updated`)
-  else {
-    const reportPath = join(outDir, "REPORT.md")
-    const current = existsSync(reportPath) ? readFileSync(reportPath, "utf8") : ""
-    await writeFormatted(reportPath, withMarkedBlock(current, TIMINGS, timingsMarkdown(report)))
-    reportLock.success()
-  }
-  process.stdout.write(`${timingsMarkdown(report)}\n`)
-  process.exit(runs.every((r) => r.outcome.ok) ? 0 : 1)
-}
 
 let calculixTests: CalculixTests | null = null
 if (!values["no-cross-check"]) {

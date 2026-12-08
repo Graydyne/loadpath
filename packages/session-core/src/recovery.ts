@@ -77,6 +77,8 @@ export interface Recovery {
   /** Replace the study with the offered copy, with unsaved changes. */
   readonly restore: (events: SessionEvent[]) => Promise<Outcome<Opened>>
   readonly discard: (which: DiscardWhich) => Promise<void>
+  /** The session ends: a pending copy is dropped, one being written finishes, none comes after. */
+  readonly stop: () => Promise<void>
 }
 
 interface Found {
@@ -95,6 +97,7 @@ export const createRecovery = (core: Core, config: RecoveryConfig): Recovery => 
   config.siblings?.add(own)
   let written: Study | null = null
   let cancelTimer: (() => void) | null = null
+  let stopped = false
   const stopTimer = () => {
     cancelTimer?.()
     cancelTimer = null
@@ -157,6 +160,7 @@ export const createRecovery = (core: Core, config: RecoveryConfig): Recovery => 
 
   const flush = () => {
     stopTimer()
+    if (stopped) return queue
     queue = queue.then(settle)
     return queue
   }
@@ -202,6 +206,7 @@ export const createRecovery = (core: Core, config: RecoveryConfig): Recovery => 
 
   return {
     schedule: () => {
+      if (stopped) return
       stopTimer()
       cancelTimer = config.clock.after(config.debounceMs, flush)
     },
@@ -257,6 +262,11 @@ export const createRecovery = (core: Core, config: RecoveryConfig): Recovery => 
         return queue
       }
       for (const { id } of await earlier()) await remove(id)
+    },
+    stop: () => {
+      stopped = true
+      stopTimer()
+      return queue
     },
   }
 }

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process"
-import { copyFileSync, mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { copyFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { resolveTools } from "@loadpath/tools"
 import { describe, expect, it } from "vitest"
 
@@ -16,7 +16,7 @@ const EXAMPLE = join(import.meta.dirname, "..", "..", "..", "examples", "cantile
 
 describe.skipIf(python === null)("the helper protocol on a Windows code page", () => {
   it("reads a request holding non-ASCII paths as UTF-8", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-José-"))
+    const dir = tempDir("loadpath-José-")
     const step = join(dir, "pièce.step")
     copyFileSync(EXAMPLE, step)
     const r = spawnSync(python ?? "", [join(HELPERS, "import_step.py")], {
