@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, Struct } from "effect"
 import { formatGrowth, formatNumber } from "./format"
 
 /*
@@ -64,7 +64,7 @@ export const SOLVER_NAMES: { readonly [K in LinearSolverName]: string } = {
   "iterative-scaling": "iterative scaling",
 }
 
-const KEYS = Object.keys(FIELDS) as readonly (keyof ToolchainStamp)[]
+const KEYS: readonly (keyof ToolchainStamp)[] = Struct.keys(FIELDS)
 
 const fieldText = <K extends keyof ToolchainStamp>(stamp: ToolchainStamp, key: K): string =>
   FIELDS[key].text(stamp[key])

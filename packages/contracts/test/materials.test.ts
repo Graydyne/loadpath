@@ -7,6 +7,7 @@ import {
   type MaterialFamily,
   type Megapascals,
   cyclesToFailure,
+  inUnits,
   MATERIAL_FAMILIES,
   isMaterialId,
   materialLibrary,
@@ -331,8 +332,10 @@ describe("fatigue curves", () => {
       if (curve === undefined) continue
       const r = curve.kind === "fully-reversed" ? -1 : 0
       const at = (s: number) =>
-        cyclesToFailure(curve, { maxStress: (m.ultimate * s) as Megapascals, stressRatio: r }) ??
-        Number.POSITIVE_INFINITY
+        cyclesToFailure(curve, {
+          maxStress: inUnits("pressure", m.ultimate * s),
+          stressRatio: r,
+        }) ?? Number.POSITIVE_INFINITY
       expect(at(0.9), m.id).toBeLessThan(at(0.6))
     }
   })

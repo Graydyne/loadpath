@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 import {
   ANALYSIS_TITLE,
   ANALYSIS_TYPES,
@@ -111,12 +111,15 @@ describe("per-type tables", () => {
     type Wider = AnalysisType | "acoustic"
     // @ts-expect-error: a table keyed by the types has no "acoustic" entry.
     const titles: { readonly [K in Wider]: string } = ANALYSIS_TITLE
-    const table = {} as AnalysisTable<number>
-    // @ts-expect-error: the same for an analysis table...
-    const wider: { readonly [K in Wider]: unknown } = table
-    const summaries = {} as SummaryTable<number>
-    // @ts-expect-error: ...and for a results table.
-    const widerSummaries: { readonly [K in Wider]: unknown } = summaries
-    expect([titles, wider, widerSummaries]).toHaveLength(3)
+    // Type-level only: compiled, never called.
+    const tables = (table: AnalysisTable<number>, summaries: SummaryTable<number>) => {
+      // @ts-expect-error: the same for an analysis table...
+      const wider: { readonly [K in Wider]: unknown } = table
+      // @ts-expect-error: ...and for a results table.
+      const widerSummaries: { readonly [K in Wider]: unknown } = summaries
+      return [wider, widerSummaries]
+    }
+    expect(titles).toBeDefined()
+    expectTypeOf(tables).toBeFunction()
   })
 })

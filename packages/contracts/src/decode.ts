@@ -109,7 +109,7 @@ const byTag = (
     const tags = tagsOf(members, key)
     if (tags === null) continue
     const all = [...new Set(tags.flat())]
-    const value: unknown = (input as Record<PropertyKey, unknown>)[key]
+    const value: unknown = Reflect.get(input, key)
     if (typeof value !== "string" || !all.includes(value)) {
       const got = JSON.stringify(value)
       const suggestion = typeof value === "string" ? closestMatches(value, all, 1)[0] : undefined

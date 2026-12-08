@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, Struct } from "effect"
 import { formatNumber, plural } from "./format"
 import { BodyIdSchema, EdgeIdSchema, type FaceId, FaceIdSchema } from "./ids"
 
@@ -151,7 +151,7 @@ const ISSUE_NOUNS: Readonly<
   },
 }
 
-const ISSUE_KINDS = Object.keys(ISSUE_NOUNS) as ImportIssueKind[]
+const ISSUE_KINDS: readonly ImportIssueKind[] = Struct.keys(ISSUE_NOUNS)
 
 const cm3 = (mm3: number): string => `${formatNumber(mm3 / 1000, 3)} cm³`
 

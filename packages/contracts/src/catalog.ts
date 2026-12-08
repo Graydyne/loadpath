@@ -1,4 +1,4 @@
-import { Result, Schema } from "effect"
+import { Result, Schema, Struct } from "effect"
 import {
   AgentsPauseSchema,
   StudyCancelSchema,
@@ -101,7 +101,9 @@ import { type KindLine, type KindTable, availableKinds } from "./kinds"
 import { isRecord } from "./schema-util"
 import { closestMatches, quoteList } from "./text"
 
-type Variant<K extends CommandName> = Schema.Codec<Extract<Command, { readonly cmd: K }>, unknown>
+/** A schema that decodes `K` commands: read-only in its type, so a narrower variant is one too. */
+type Variant<K extends CommandName> = Schema.Top &
+  Schema.ConstraintDecoder<Extract<Command, { readonly cmd: K }>>
 
 /** A JSON Schema (draft 2020-12) object, self-contained (`$defs` inlined into the root). */
 export type JsonSchemaObject = Readonly<Record<string, unknown>>
@@ -164,8 +166,10 @@ export const COMMAND_KINDS: { readonly [C in KindCommand]: readonly KindLine[] }
 }
 
 /** The kind lines of a command, or none when it has no kinds. */
-export const kindLinesOf = (name: CommandName): readonly KindLine[] =>
-  name in COMMAND_KINDS ? COMMAND_KINDS[name as KindCommand] : []
+export const kindLinesOf = (name: CommandName): readonly KindLine[] => {
+  const lines: { readonly [C in CommandName]?: readonly KindLine[] } = COMMAND_KINDS
+  return lines[name] ?? []
+}
 
 /**
  * Decode a family command with its own kind's schema, so an error names the right fields; an
@@ -175,17 +179,15 @@ const kindPick =
   <C extends KindCommand, K extends string>(
     cmd: C,
     noun: string,
-    kinds: readonly K[],
-    table: KindTable<K>,
+    kinds: readonly [K, ...K[]],
+    table: KindTable<K> & { readonly [P in K]: { readonly schema: Variant<C> } },
   ) =>
   (input: Readonly<Record<string, unknown>>): Result.Result<Variant<C>, LoadpathError> => {
     const kind = input["kind"]
-    if (typeof kind === "string" && (kinds as readonly string[]).includes(kind)) {
-      // Each table entry's schema is its own kind's variant of `cmd` (see commands/<family>.ts).
-      return Result.succeed(table[kind as K].schema as unknown as Variant<C>)
-    }
+    const known = kinds.find((k) => k === kind)
+    if (known !== undefined) return Result.succeed(table[known].schema)
     const suggestion = typeof kind === "string" ? closestMatches(kind, kinds, 1)[0] : undefined
-    const example = JSON.stringify(table[kinds[0] as K].examples[0])
+    const example = JSON.stringify(table[kinds[0]].examples[0])
     return Result.fail(
       loadpathError(
         "InvalidCommand",
@@ -200,15 +202,15 @@ const kindPick =
 
 /** The examples of a family's available kinds, in list order. */
 const availableExamples = <K extends string>(
-  kinds: readonly K[],
-  table: KindTable<K>,
+  kinds: readonly [K, ...K[]],
+  table: KindTable<K> & {
+    readonly [P in K]: { readonly examples: readonly [CommandJson, ...CommandJson[]] }
+  },
 ): readonly [CommandJson, ...CommandJson[]] => {
-  const examples = availableKinds(kinds, table).flatMap(
-    (k) => table[k].examples as readonly CommandJson[],
-  )
+  const examples = availableKinds(kinds, table).flatMap((k) => table[k].examples)
   const [first, ...rest] = examples
   // A family with no kind in this build shows its first kind's example, so decode errors have one.
-  return first === undefined ? [table[kinds[0] as K].examples[0] as CommandJson] : [first, ...rest]
+  return first === undefined ? [table[kinds[0]].examples[0]] : [first, ...rest]
 }
 
 /** The first load.add example, also shown in decode errors. */
@@ -1030,7 +1032,7 @@ const SOURCES: Readonly<Record<CommandName, SpecSource<CommandName, Access>>> = 
   ...SESSION_SOURCES,
 }
 
-const COMMAND_NAMES = Object.keys(SOURCES) as readonly CommandName[]
+const COMMAND_NAMES: readonly CommandName[] = Struct.keys(SOURCES)
 
 /** Fully inlined JSON Schema: MCP clients handle `$ref` unevenly. */
 const toJsonSchema = (schema: Schema.Top): JsonSchemaObject => {
@@ -1087,7 +1089,7 @@ export const isHumanOnly = (name: CommandName): name is HumanOnlyCommandName =>
 const isCommandName = (s: string): s is CommandName => s in SOURCES
 
 /** The commands recorded in history: the keys of the setup table, so the union and it agree. */
-export const MUTATING_COMMAND_NAMES = Object.keys(SETUP_SOURCES) as readonly MutatingCommandName[]
+export const MUTATING_COMMAND_NAMES: readonly MutatingCommandName[] = Struct.keys(SETUP_SOURCES)
 
 /** The commands study.apply folds: every mutating command but geometry.import, which reads a file. */
 export const SETUP_COMMAND_NAMES = MUTATING_COMMAND_NAMES.filter((n) => n !== "geometry.import")
@@ -1108,9 +1110,9 @@ export type LookCommandName = {
     : never
 }[SessionCommandName]
 
-export const LOOK_COMMANDS = COMMAND_NAMES.filter(
-  (n) => SOURCES[n].access === "look",
-) as unknown as readonly [LookCommandName, ...LookCommandName[]]
+export const LOOK_COMMANDS: readonly LookCommandName[] = Struct.keys(SESSION_SOURCES).filter(
+  (n): n is LookCommandName => SESSION_SOURCES[n].access === "look",
+)
 
 /** Which commands still answer while a long job (import, open, run, sweep) runs. */
 const DURING_JOB: { readonly [A in Access]: boolean } = {

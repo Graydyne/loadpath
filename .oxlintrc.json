@@ -103,9 +103,10 @@
   "overrides": [
     {
       // An `as` that narrows is a cast the compiler can't check. Adopted package by package; the
-      // rest still have hundreds (apps/web 219, apps/server 157, study 72, contracts 60, ...).
+      // rest still have hundreds (apps/web 219, apps/server 157, study 72, ...).
       "files": [
         "packages/brand/**",
+        "packages/contracts/**",
         "packages/report/**",
         "packages/temp/**",
         "packages/text/**",

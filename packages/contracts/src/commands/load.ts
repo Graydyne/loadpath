@@ -95,7 +95,7 @@ export const LOAD_KIND_LINES = kindLines(LOAD_KINDS, LOAD_KIND)
 
 /** The load kinds this build applies: what menus and panels offer. */
 export type AvailableLoadKind = AvailableKind<typeof LOAD_KIND>
-export const AVAILABLE_LOAD_KINDS = availableKinds(
+export const AVAILABLE_LOAD_KINDS: readonly AvailableLoadKind[] = availableKinds(
   LOAD_KINDS,
   LOAD_KIND,
-) as readonly AvailableLoadKind[]
+)

@@ -1,4 +1,4 @@
-import { Result, Schema, SchemaGetter } from "effect"
+import { Effect, Result, Schema, SchemaGetter, SchemaIssue } from "effect"
 import { loadpathError } from "./errors"
 import {
   FaceIdSchema,
@@ -133,8 +133,13 @@ type QueryKindAlias = keyof typeof QUERY_KIND_ALIASES
 
 const isAlias = (word: string): word is QueryKindAlias => Object.hasOwn(QUERY_KIND_ALIASES, word)
 
-const isKindWord = (word: string): boolean =>
-  (QUERY_KINDS as readonly string[]).includes(word) || isAlias(word)
+const isQueryKind = Schema.is(Schema.Literals(QUERY_KINDS))
+
+/** The kind a word names: a kind itself, or a plural or adjective of one. */
+const kindOfWord = (word: string): QueryKind | undefined =>
+  isAlias(word) ? QUERY_KIND_ALIASES[word] : isQueryKind(word) ? word : undefined
+
+const isKindWord = (word: string): boolean => kindOfWord(word) !== undefined
 
 const QueryKindSchema = Schema.String.check(
   Schema.makeFilter(isKindWord, {
@@ -150,10 +155,12 @@ const QueryKindSchema = Schema.String.check(
   })
   .pipe(
     Schema.decodeTo(Schema.Literals(QUERY_KINDS), {
-      // The filter above has admitted only kinds and aliases, so a non-alias is a kind.
-      decode: SchemaGetter.transform((word) =>
-        isAlias(word) ? QUERY_KIND_ALIASES[word] : (word as QueryKind),
-      ),
+      decode: SchemaGetter.transformEffect((word) => {
+        const kind = kindOfWord(word)
+        return kind === undefined
+          ? Effect.fail(new SchemaIssue.InvalidValue(undefined, word))
+          : Effect.succeed(kind)
+      }),
       encode: SchemaGetter.transform((kind) => kind),
     }),
   )
