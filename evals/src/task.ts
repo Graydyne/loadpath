@@ -18,7 +18,7 @@ const Tolerance = Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan
 const LoadType = Schema.Literals(["force", "bearing", "remote"])
 
 /** What a task's answer value is: it is parsed with its unit, never compared as text. */
-const VALUE_DIMENSIONS = ["force", "pressure", "length", "number"] as const
+const VALUE_DIMENSIONS = ["force", "pressure", "length", "frequency", "number"] as const
 export type ValueDimension = (typeof VALUE_DIMENSIONS)[number]
 
 /**
@@ -72,6 +72,11 @@ export const CheckSchema = Schema.Union([
   /** The named set holds exactly the faces of these features, whatever selector made it. */
   Schema.Struct({ kind: Schema.Literal("selection"), name: Schema.String, faces: Features }),
   Schema.Struct({ kind: Schema.Literal("criteria"), targetSafetyFactor: Schema.Finite }),
+  /** The study's analysis type: "static", "modal" (frequency) or "buckling". */
+  Schema.Struct({
+    kind: Schema.Literal("analysis"),
+    type: Schema.Literals(["static", "modal", "buckling"]),
+  }),
   /** The displacement limit, mm. */
   Schema.Struct({ kind: Schema.Literal("displacementLimit"), millimetres: Schema.Finite }),
   /** The global mesh size: a preset ("fine") or a length ("1.5 mm", compared after parsing). */
@@ -161,6 +166,7 @@ export const TASK_AREAS = [
   "sweeps",
   "undo",
   "units",
+  "frequency",
   "trap",
 ] as const
 

@@ -602,7 +602,10 @@ const studyOpen: ToolDef = {
           const lines = [`Opened ${opened.path}.`]
           if (opened.note !== undefined) lines.push(opened.note)
           if (Result.isSuccess(snap)) lines.push(formatSnapshot(snap.success))
-          const rematch = formatRematch(opened.rematch)
+          const rematch = formatRematch(
+            opened.rematch,
+            Result.isSuccess(snap) ? snap.success : { items: [], selections: [] },
+          )
           if (rematch !== null) lines.push(rematch)
           return text(lines.join("\n"))
         }),

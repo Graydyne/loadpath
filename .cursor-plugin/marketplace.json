@@ -1,0 +1,13 @@
+{
+  "name": "loadpath",
+  "owner": {
+    "name": "Loadpath"
+  },
+  "plugins": [
+    {
+      "name": "loadpath",
+      "source": "./skills",
+      "description": "Structural analysis through MCP: import a STEP part, set up supports, loads and a material, run a static, frequency or buckling study, and report whether it holds with a safety factor and a quality check."
+    }
+  ]
+}

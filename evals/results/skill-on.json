@@ -1,0 +1,51 @@
+{
+  "runner": "skill-on",
+  "ranAt": "2026-12-08T21:08:06.849Z",
+  "rows": [
+    {
+      "task": "bracket-check",
+      "ok": true,
+      "calls": 4,
+      "errors": 0,
+      "solveSeconds": 6.2,
+      "wallSeconds": 31.6,
+      "failed": []
+    },
+    {
+      "task": "bracket-lbf",
+      "ok": true,
+      "calls": 4,
+      "errors": 0,
+      "solveSeconds": 6.2,
+      "wallSeconds": 25.3,
+      "failed": []
+    },
+    {
+      "task": "cantilever-frequency",
+      "ok": true,
+      "calls": 6,
+      "errors": 0,
+      "solveSeconds": 1.9,
+      "wallSeconds": 27.2,
+      "failed": []
+    },
+    {
+      "task": "robot-arm-payload",
+      "ok": true,
+      "calls": 5,
+      "errors": 1,
+      "solveSeconds": 23.7,
+      "wallSeconds": 39.8,
+      "failed": []
+    },
+    {
+      "task": "trap-ambiguous-hole",
+      "ok": true,
+      "calls": 1,
+      "errors": 0,
+      "solveSeconds": 0,
+      "wallSeconds": 8.1,
+      "failed": []
+    }
+  ]
+}

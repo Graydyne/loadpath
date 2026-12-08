@@ -67,3 +67,25 @@ describe("error hints name only real tools and commands", () => {
     expectRealNames(reply.text)
   })
 })
+
+/*
+ * The session's fixes are commands ({"cmd":"geometry.query"}), which `loadpath run` takes. Over
+ * MCP that command is a tool of its own, and an agent that put it in study_apply was refused a
+ * second time. A command a tool takes field for field is shown as that tool's call.
+ */
+describe("fixes are written as the calls this agent makes", () => {
+  it("names geometry_query, not a geometry.query command, for an unknown target", async () => {
+    await h.call("geometry_import", { sample: "l-bracket" })
+    const reply = await h.call("study_apply", {
+      commands: [{ cmd: "load.add", kind: "force", target: "top", value: "1 N", direction: "-Z" }],
+    })
+    expect(reply.isError).toBe(true)
+    expect(reply.text).toContain("geometry_query {}")
+    expect(reply.text).not.toContain('{"cmd":"geometry.query"}')
+  })
+
+  it("keeps a setup command as a command, since study_apply takes it", async () => {
+    const reply = await h.call("study_check", {})
+    expect(reply.text).toContain('{"cmd":"material.assign"')
+  })
+})

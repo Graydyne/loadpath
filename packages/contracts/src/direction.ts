@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { type Direction, FixedDirectionSchema } from "./geometry"
+import { DIRECTION_HINTS, type Direction, FixedDirectionSchema } from "./geometry"
 import { type Selector, SelectorSchema } from "./selector"
 
 /*
@@ -61,6 +61,7 @@ const DirectionUnion = Schema.Union([
   AlongDirectionSchema,
 ]).annotate({
   identifier: "LoadDirection",
+  ...DIRECTION_HINTS,
   expected:
     'an axis "-Z", a vector [x, y, z], {"normal": <faces>} or {"along": <hole or edge faces>}',
   description:
