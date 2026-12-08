@@ -342,7 +342,8 @@ export const demoLayer = ({ runDurationMs }: DemoOptions): Layer.Layer<SessionSe
             parts.set(index.source.sha256, params)
             const kind = /solidcraft:/.test(path) ? ("solidcraft" as const) : ("step" as const)
             return {
-              index: { ...index, source: { ...index.source, kind, path } },
+              // The demo builds its parts in mm, as the files it stands in for declare.
+              index: { ...index, source: { ...index.source, kind, path, declaredUnit: "mm" } },
               tessellation: packed(params),
             }
           }),

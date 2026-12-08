@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises"
 import { resolve } from "node:path"
-import { type HealedRepair, withFingerprint } from "@loadpath/contracts"
+import { type HealedRepair, type LengthUnit, withFingerprint } from "@loadpath/contracts"
 import { ToolMemory, type ToolServices } from "@loadpath/tools"
 import { Effect } from "effect"
 import {
@@ -68,10 +68,17 @@ const truncated = (path: string) =>
     "Run the step again; if it repeats, this is a bug.",
   )
 
-/** Load a STEP file: the geometry index and a per-face display tessellation. */
+/** A request's `units`, only when one was asked: the helper reads the declared unit otherwise. */
+const readAs = (units: LengthUnit | undefined) => (units === undefined ? {} : { units })
+
+/**
+ * Load a STEP file: the geometry index (with the length unit the file declares) and a per-face
+ * display tessellation. `units` reads its lengths in that unit instead of the declared one.
+ */
 export const importGeometry = (
   stepPath: string,
   workDir: string,
+  units?: LengthUnit,
 ): Effect.Effect<
   { index: GeometryIndexRaw; tessellation: Tessellation },
   MesherError,
@@ -86,7 +93,7 @@ export const importGeometry = (
     )
     const response = yield* runHelper(
       importJob(bytes),
-      { stepPath: resolve(stepPath), workDir: resolve(workDir) },
+      { stepPath: resolve(stepPath), workDir: resolve(workDir), ...readAs(units) },
       ImportResponse,
     )
     const file = yield* readBinary(response.tessellation.path)
@@ -112,19 +119,24 @@ export const importGeometry = (
       }
       tessellation.push({ faceId: face.faceId, positions, normals, indices })
     }
-    const { bodies, faces, edges, report } = response.index
-    return { index: { bodies, faces: faces.map(withFingerprint), edges, report }, tessellation }
+    const { bodies, faces, edges, report, declaredUnit } = response.index
+    return {
+      index: { bodies, faces: faces.map(withFingerprint), edges, report, declaredUnit },
+      tessellation,
+    }
   })
 
 /**
  * Heal a STEP file within `tolerance` mm (OpenCASCADE shape healing: sewing, small edges and faces,
  * degenerate edges) and write the result to `outPath`. Refused (HealFailed) unless the result is a
- * watertight solid whose volume moved by at most 1 %. Import `outPath` to use it.
+ * watertight solid whose volume moved by at most 1 %. Import `outPath` to use it: it is written in
+ * mm, so a file read with `units` needs none once healed.
  */
 export const healGeometry = (
   stepPath: string,
   outPath: string,
   tolerance: number,
+  units?: LengthUnit,
 ): Effect.Effect<HealedRepair, MesherError, ToolServices> =>
   Effect.gen(function* () {
     if (!(tolerance > 0)) {
@@ -134,7 +146,7 @@ export const healGeometry = (
     }
     const healed = yield* runHelper(
       HEAL_JOB,
-      { stepPath: resolve(stepPath), outPath: resolve(outPath), tolerance },
+      { stepPath: resolve(stepPath), outPath: resolve(outPath), tolerance, ...readAs(units) },
       HealResponse,
     )
     return {
@@ -223,6 +235,7 @@ export const mesh = (
         MESH_JOB,
         {
           stepPath: resolve(req.stepPath),
+          ...readAs(req.units),
           workDir: resolve(req.workDir),
           globalSize: req.globalSize,
           refinements: req.refinements,

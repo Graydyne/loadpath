@@ -17,7 +17,7 @@ import { RunSteps } from "@/components/verdict/Steps"
 import { runSteps, type RunStep } from "@/lib/tool-rows"
 import { Shimmer } from "@/components/ui/shimmer"
 import { Spinner } from "@/components/ui/spinner"
-import { problemFix, problemText } from "@/lib/problems"
+import { partSizeReadings, problemFix, problemText } from "@/lib/problems"
 import { motionPreviewProps } from "@/lib/motion-preview"
 import { runFix } from "./command-context"
 import { cn } from "@/lib/utils"
@@ -49,6 +49,8 @@ const JOB_LABEL = {
   converge: "Mesh study",
 } as const
 
+const NO_GEOMETRY: StudySnapshot["geometry"] = { status: "none" }
+
 /**
  * A mesh study's step in words: its two extra meshes are made, then solved, each a quarter of
  * the job (session-core convergeStudy), so the percentage says which mesh it is on.
@@ -66,12 +68,15 @@ const convergeLabel = (stage: RunStage, percent: number): string => {
 function ProblemList({ problems, onFix }: { problems: readonly Problem[]; onFix: () => void }) {
   // Labels name the items ("Roller/Slider-1"); without a session the text says "the fixtures".
   const items = useSession((s) => s.snapshot?.items) ?? []
+  const geometry = useSession((s) => s.snapshot?.geometry) ?? NO_GEOMETRY
   if (problems.length === 0)
     return <p className="px-2 py-2">No problems. The study is ready to run.</p>
   return (
     <ItemGroup className="gap-0.5">
       {problems.map((p) => {
         const fix = problemFix(p, { items })
+        // A part whose size several unit readings would fix: a button for each.
+        const readings = partSizeReadings(p, { geometry })
         const err = p.severity === "error"
         const body = (
           <>
@@ -114,6 +119,23 @@ function ProblemList({ problems, onFix }: { problems: readonly Problem[]; onFix:
         ) : (
           <Item key={key} size="xs" {...preview}>
             {body}
+            {readings.length > 0 ? (
+              <ItemActions className="flex-col items-end gap-0.5">
+                {readings.map((r) => (
+                  <Button
+                    key={r.label}
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => {
+                      runFix(r)
+                      onFix()
+                    }}
+                  >
+                    {r.label}
+                  </Button>
+                ))}
+              </ItemActions>
+            ) : null}
           </Item>
         )
       })}

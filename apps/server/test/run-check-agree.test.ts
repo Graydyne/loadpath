@@ -3,7 +3,7 @@ import { join } from "node:path"
 import type { Problem } from "@loadpath/contracts"
 import type { ShapeError } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
-import { answer, example, fail, newSession, ok, tempDir, problemsIn } from "./helpers.ts"
+import { answer, example, fail, newSession, ok, tempDir, problemsIn, valueOf } from "./helpers.ts"
 import { Predicate } from "effect"
 
 /*
@@ -299,5 +299,56 @@ describe("study.converge before a run", () => {
     const error = await fail(session, { cmd: "study.converge", region: "peak" })
     expect(error.code).toBe("MeshStudyUnavailable")
     expect(error.fix).toContain('{"cmd":"study.run"}')
+  })
+})
+
+// Spec 51: a material no solid can have is refused as a command and, saved in a file before the
+// refusal, blocks Run through the check (S1); a material that is only implausible warns and runs
+// (S2).
+describe("session: material sanity agrees between check and run", () => {
+  const impossible = { name: "Steel", E: "200 GPa", nu: 0.3, density: "7850 g/cm^3" }
+
+  it("refuses an impossible material at entry, and blocks Run when a file holds one", async () => {
+    const refused = await fail(await build([]), { cmd: "material.assign", custom: impossible })
+    expect(refused.code).toBe("InvalidCommand")
+
+    const session = await build([])
+    const file = join(tempDir(), "old.loadpath.json")
+    await ok(session, { cmd: "study.save", path: file })
+    const saved: unknown = JSON.parse(await readFile(file, "utf8"))
+    if (!Predicate.isObject(saved)) throw new Error("the saved study is not an object")
+    const material = { cmd: "material.assign", custom: impossible }
+    await writeFile(file, JSON.stringify({ ...saved, material }))
+    const reopened = newSession()
+    await ok(reopened, { cmd: "study.open", path: file })
+
+    const checked = valueOf("study.check", await ok(reopened, { cmd: "study.check" }))
+    const problem = checked.problems.find((p) => p.code === "SuspiciousMaterial")
+    expect(problem).toMatchObject({ severity: "error" })
+    expect(problem?.message).toContain("7.85 g/cm³")
+    const error = await fail(reopened, { cmd: "study.run" })
+    expect(error.code).toBe("CheckFailed")
+    const codes = problemsIn(error).map((p) => p.code)
+    expect(codes).toContain("SuspiciousMaterial")
+  })
+
+  it("runs with an implausible material, warning but not blocking", async () => {
+    const session = await build([
+      {
+        cmd: "material.assign",
+        custom: {
+          name: "Steel",
+          E: "29000 MPa",
+          nu: 0.3,
+          density: "7.85 g/cm^3",
+          yield: "250 MPa",
+        },
+      },
+      { cmd: "mesh.set", size: "4 mm" },
+    ])
+    const checked = valueOf("study.check", await ok(session, { cmd: "study.check" }))
+    const warnings = checked.problems.filter((p) => p.code === "SuspiciousMaterial")
+    expect(warnings.map((p) => p.severity)).toEqual(["warning"])
+    await ok(session, { cmd: "study.run" })
   })
 })

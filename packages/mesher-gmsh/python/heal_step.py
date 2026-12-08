@@ -65,7 +65,7 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     if tolerance <= 0:
         raise HelperError("BadRequest", "tolerance must be positive.", "Pass a healing tolerance in mm, such as 0.01.")
 
-    load_step(step_path)
+    load_step(step_path, request.get("units"))
     limits = Limits.for_diagonal(model_diagonal())
     before = counts(limits)
     volume_before = total_volume()

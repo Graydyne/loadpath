@@ -65,6 +65,10 @@ export const PROBLEM_CODES = [
   "FreeBody",
   "SelectorUnresolved",
   "SuspiciousMagnitude",
+  // A custom material value outside what its kind of material has, or (saved before the
+  // command refused it) what any solid has; a part far outside 1 mm to 20 m (spec 51).
+  "SuspiciousMaterial",
+  "SuspiciousPartSize",
   "LoadOnSupportedFace",
   // A load whose line of action runs straight into a held hole across its axis.
   "LoadIntoSupport",

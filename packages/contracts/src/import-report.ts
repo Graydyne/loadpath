@@ -1,6 +1,8 @@
 import { Schema, Struct } from "effect"
 import { formatNumber, plural } from "./format"
 import { BodyIdSchema, EdgeIdSchema, type FaceId, FaceIdSchema } from "./ids"
+import type { DeclaredUnit } from "./length-units"
+import { partSizeFinding } from "./part-size"
 
 /*
  * What import found wrong with a STEP file, and what it changed to make a solid of it. Made by the
@@ -215,68 +217,22 @@ export const issueLines = (report: ImportReport, maxFaces = 8): string[] =>
     return [`${plural(count, ISSUE_NOUNS[kind])} (faces ${named}${more})`]
   })
 
-/**
- * The bounding-box diagonals, mm, outside which a part's size is more likely a units mistake than
- * a real part. A judgement, not from a source: a watch gear is a few mm, and the largest benchmark
- * case is a 32 m beam (long-beam-self-weight), so the top is 100 m rather than 10 m. Outside them
- * import warns and goes on; it never refuses.
- */
-export const PLAUSIBLE_PART_DIAGONAL = { min: 1, max: 100_000 } as const
-
-interface UnitMistake {
-  /** How many times too small or too large the part reads in mm. */
-  readonly factor: number
-  /** The units the file was probably written in. */
-  readonly cause: string
-}
-
-/** Units a file may have been written in without saying so, as the factor it is off by in mm. */
-const UNIT_MISTAKES: {
-  readonly small: readonly [UnitMistake, ...UnitMistake[]]
-  readonly large: readonly [UnitMistake, ...UnitMistake[]]
-} = {
-  small: [
-    { factor: 1000, cause: "metres" },
-    { factor: 25.4, cause: "inches" },
-    { factor: 10, cause: "centimetres" },
-  ],
-  large: [{ factor: 1000, cause: "µm" }],
-}
-/** The size, mm, a corrected part is assumed to be nearest to (log scale) when guessing a cause. */
-const TYPICAL_DIAGONAL = 100
-
-const lengthText = (mm: number): string =>
-  mm >= 1000 ? `${formatNumber(mm / 1000, 3)} m` : `${formatNumber(mm, 3)} mm`
-
-/**
- * One sentence when a part's diagonal is outside PLAUSIBLE_PART_DIAGONAL: its size and the units
- * mistake that best explains it. Null for a plausible size.
- */
-export const partSizeSentence = (diagonal: number): string | null => {
-  const { min, max } = PLAUSIBLE_PART_DIAGONAL
-  if (diagonal >= min && diagonal <= max) return null
-  const small = diagonal < min
-  const corrected = (factor: number) => (small ? diagonal * factor : diagonal / factor)
-  const distance = (factor: number) => Math.abs(Math.log(corrected(factor) / TYPICAL_DIAGONAL))
-  const [first, ...rest] = small ? UNIT_MISTAKES.small : UNIT_MISTAKES.large
-  const likely = rest.reduce<UnitMistake>(
-    (best, m) => (distance(m.factor) < distance(best.factor) ? m : best),
-    first,
-  )
-  return `The part is ${lengthText(diagonal)} across its bounding box, likely ${formatNumber(likely.factor)}× too ${small ? "small" : "large"}: was it exported in ${likely.cause}? If so, export it again in mm.`
-}
-
 /** One sentence per group of bodies joined into one solid. */
 const joinedSentence = (bodies: JoinedBodies): string =>
   `${formatNumber(bodies.length)} bodies touched and were joined into one solid; they act as bonded.`
 
 /**
  * The import report as text: whether the part is closed, a size that suggests a units mistake
- * (from the part's bounding-box diagonal, mm), bodies joined, repairs, then issues.
+ * (from the part's bounding-box diagonal, mm, and the unit the file declares), bodies joined,
+ * repairs, then issues.
  */
-export const importReportLines = (report: ImportReport, diagonal: number): string[] => {
+export const importReportLines = (
+  report: ImportReport,
+  diagonal: number,
+  declared: DeclaredUnit | undefined,
+): string[] => {
   const issues = issueLines(report)
-  const size = partSizeSentence(diagonal)
+  const size = partSizeFinding(diagonal, declared)?.message ?? null
   return [
     report.closed
       ? "The part is a closed solid."

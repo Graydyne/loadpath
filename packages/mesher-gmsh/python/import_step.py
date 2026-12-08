@@ -1,6 +1,6 @@
 """Import a STEP file: geometry index (faces, edges, bodies) plus a display tessellation.
 
-Request:  {"stepPath": str, "workDir": str}
+Request:  {"stepPath": str, "workDir": str, "units"?: "mm" | "cm" | "m" | "in" | "ft"}
 Response: {"index": GeometryIndexRaw, "tessellation": {"path": str, "faces": [...]}}
 
 The tessellation binary holds, per face and in this order: positions (float32 xyz), normals
@@ -372,7 +372,7 @@ def triangulate(diag: float) -> None:
 def build(request: dict[str, Any]) -> dict[str, Any]:
     step_path = require(request, "stepPath", str)
     work_dir = require(request, "workDir", str)
-    loaded = load_step(step_path)
+    loaded = load_step(step_path, request.get("units"))
     volumes = loaded.volumes
     diag = model_diagonal()
     eps = 1e-4 * diag
@@ -477,7 +477,7 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         fh.write(blob)
     log(f"imported {len(faces_out)} faces, {len(edges_out)} edges, {len(bodies_out)} bodies")
     return {
-        "index": {"bodies": bodies_out, "faces": faces_out, "edges": edges_out, "report": report},
+        "index": {"bodies": bodies_out, "faces": faces_out, "edges": edges_out, "report": report, "declaredUnit": loaded.declared_unit},
         "tessellation": {"path": tess_path, "faces": tess_faces},
     }
 

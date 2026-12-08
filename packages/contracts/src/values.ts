@@ -14,6 +14,7 @@ import { ANALYSIS_TYPES } from "./analysis"
 import { issueToError } from "./decode"
 import { type LoadpathError, LoadpathErrorReplyJsonSchema } from "./errors"
 import { FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
+import { DeclaredUnitSchema } from "./length-units"
 import { HealedRepairSchema } from "./import-report"
 import {
   AgentsStateSchema,
@@ -67,6 +68,11 @@ export const ImportedSchema = Schema.Struct({
   faces: Schema.Finite,
   features: Schema.Finite,
   rematch: RematchReportSchema,
+  /**
+   * The length unit the file says it is in (null when it names none), so a size that is off can
+   * be read against it; with `units` the file was read in that unit instead.
+   */
+  declaredUnit: DeclaredUnitSchema,
 }).annotate({ identifier: "Imported" })
 export type Imported = typeof ImportedSchema.Type
 

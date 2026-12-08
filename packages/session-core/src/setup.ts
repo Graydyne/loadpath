@@ -26,6 +26,7 @@ import {
   importGeometry,
   nextRedo,
   nextUndo,
+  partUnits,
   redoMove,
   undoMove,
 } from "@loadpath/study"
@@ -129,6 +130,7 @@ const adopt = (
     features:
       next.study.geometry.status === "loaded" ? next.study.geometry.geometry.features.length : 0,
     rematch: report,
+    declaredUnit: index.source.declaredUnit ?? null,
   }
   return { imported, study: next.study }
 }
@@ -141,7 +143,7 @@ export const importAt = async (
   call: Call,
 ): Promise<Outcome<Adopted>> => {
   const imported = await attempt(
-    core.platform.mesher.importPart(stepPath, await core.scratch("import")),
+    core.platform.mesher.importPart(stepPath, await core.scratch("import"), command.units),
   )
   if (Result.isFailure(imported)) return Result.fail(imported.failure)
   return Result.succeed(adopt(core, command, stepPath, imported.success, call))
@@ -187,7 +189,9 @@ export const healPart = (
     answers: Schema.is(HealedSchema),
     call,
     work: async (): Promise<Outcome<Healed>> => {
-      const repair = await attempt(core.platform.mesher.healPart(source, outPath, tolerance))
+      const repair = await attempt(
+        core.platform.mesher.healPart(source, outPath, tolerance, partUnits(study)),
+      )
       if (Result.isFailure(repair)) return Result.fail(repair.failure)
       const imported = await attempt(
         core.platform.mesher.importPart(outPath, await core.scratch("import")),

@@ -21,6 +21,7 @@ import { freeMotionSentence } from "@loadpath/viewport"
 import { geometryNames, type ItemView, itemView } from "../src/lib/study-view"
 import { bulkDelete, bulkEdit, sharedFields } from "../src/lib/shared-fields"
 import { type UpdateAction, updatePill } from "../src/lib/update-pill"
+import { partSizeReadings, problemFix } from "../src/lib/problems"
 
 /*
  * Agent parity: whatever a person can do from the app's commands, an agent can do through the
@@ -407,5 +408,72 @@ describe("an agent and the app's update", () => {
     }
     const people = Object.entries(UPDATE_PARITY).flatMap(([a, p]) => ("person" in p ? [a] : []))
     expect(people.toSorted()).toEqual(["install", "later", "skip"])
+  })
+})
+
+/*
+ * Spec 51: a unit slip's fix is one click for a person and one command for an agent. "Read as
+ * millimetres" is the geometry.import with `units` study.check offers; "Use the corrected value"
+ * and "Use the library material" are the material.assign it offers.
+ */
+describe("a person's unit-slip fix is the command study.check gives an agent", () => {
+  const you = { kind: "human", name: "You" } as const
+
+  const loaded = async () => {
+    const client = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+    await client.execute({ cmd: "geometry.import", path: "l-bracket.step" }, you)
+    const result = await client.snapshot()
+    if (!result.ok || result.snapshot.geometry.status !== "loaded") throw new Error("no part")
+    return result.snapshot.geometry
+  }
+
+  it("applies the check's own command, decoded as an agent's", () => {
+    const command = { cmd: "geometry.import", path: "l-bracket.step", units: "mm" } as const
+    const fix = problemFix(
+      {
+        code: "SuspiciousPartSize",
+        severity: "warning",
+        message: "The part is 180 m across…",
+        fix: "…",
+        command,
+      },
+      { items: [] },
+    )
+    expect(fix).toEqual({ label: "Read as millimetres", kind: "apply", fix: command })
+    expect(Result.isSuccess(decodeCommand(command))).toBe(true)
+    const material = problemFix(
+      {
+        code: "SuspiciousMaterial",
+        severity: "warning",
+        message: "…",
+        fix: "…",
+        command: { cmd: "material.assign", material: "al-6061-t6" },
+      },
+      { items: [] },
+    )
+    expect(material?.label).toBe("Use the library material")
+  })
+
+  it("offers a Read as button for every unit that fits, each a geometry.import with units", async () => {
+    const g = await loaded()
+    // A part 0.5 mm across, in a file that says mm: centimetres, metres and inches all fit.
+    const tiny = { ...g, bbox: { min: [0, 0, 0], max: [0.5, 0, 0] }, declaredUnit: "mm" } as const
+    const problem: Problem = {
+      code: "SuspiciousPartSize",
+      severity: "warning",
+      message: "The part is 0.5 mm across…",
+      fix: "…",
+    }
+    const readings = partSizeReadings(problem, { geometry: tiny })
+    expect(readings.map((r) => r.label)).toEqual([
+      "Read as centimetres",
+      "Read as metres",
+      "Read as inches",
+    ])
+    for (const r of readings) {
+      if (r.kind !== "apply") throw new Error(`${r.label} is not a command`)
+      expect(r.fix).toMatchObject({ cmd: "geometry.import", path: g.path })
+      expect(Result.isSuccess(decodeCommand(r.fix))).toBe(true)
+    }
   })
 })

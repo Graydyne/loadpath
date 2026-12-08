@@ -5,6 +5,7 @@ import {
   ImportReportSchema,
   PLAUSIBLE_PART_DIAGONAL,
   importReportLines,
+  partSizeFinding,
 } from "../src"
 
 /*
@@ -21,27 +22,49 @@ const clean: ImportReport = Schema.decodeUnknownSync(ImportReportSchema)({
   joined: [],
 })
 
-describe("a part of implausible size", () => {
-  it("is said when the part is under 1 mm across, with the likely cause", () => {
-    const text = importReportLines(clean, 0.12).join(" ")
-    expect(text).toMatch(/0\.12 mm/)
-    expect(text).toMatch(/1,000× too small/)
-    expect(text).toMatch(/metres/)
+describe("a part of implausible size (spec 51 G1)", () => {
+  it("offers millimetres for a part read 1000 times too large from a file that says metres", () => {
+    const found = partSizeFinding(180_000, "m")
+    expect(found?.message).toBe(
+      "The part is 180 m across, and the file says its lengths are in metres. If it is a 180 mm part, re-import it with lengths read as millimetres.",
+    )
+    expect(found?.readAs).toEqual(["mm"])
   })
 
-  it("is said when the part is over 100 m across, with the likely cause", () => {
-    const text = importReportLines(clean, 186_600).join(" ")
-    expect(text).toMatch(/187 m\b/)
-    expect(text).toMatch(/1,000× too large: was it exported in µm\?/)
+  it("offers every unit one slip away for a tiny part in mm, and no single fix", () => {
+    const found = partSizeFinding(0.5, "mm")
+    expect(found?.readAs).toEqual(["cm", "m", "in"])
+    expect(found?.message).toContain(
+      "If its lengths are really in centimetres, metres or inches, re-import it reading them so.",
+    )
   })
 
-  it("names inches when they explain the size best", () => {
-    expect(importReportLines(clean, 20 / 25.4).join(" ")).toMatch(/25\.4× too small/)
+  it("says the file names no unit when it does not", () => {
+    expect(partSizeFinding(0.12, null)?.message).toContain(
+      "the file does not name its length unit, so it was read in millimetres",
+    )
   })
 
-  it("is not said at or inside the limits", () => {
-    for (const d of [PLAUSIBLE_PART_DIAGONAL.min, 120, PLAUSIBLE_PART_DIAGONAL.max])
-      expect(importReportLines(clean, d)).toEqual(["The part is a closed solid."])
+  it("offers no reading for a file in a unit Loadpath does not read", () => {
+    expect(partSizeFinding(50_000, "other")?.readAs).toEqual([])
+  })
+
+  it("asks to check the unit when no reading fits (a 32 m beam drawn in mm)", () => {
+    const found = partSizeFinding(32_000, "mm")
+    expect(found?.readAs).toEqual([])
+    expect(found?.message).toContain("Check the unit the part was exported in.")
+  })
+
+  it("is said in the import report", () => {
+    expect(importReportLines(clean, 186_600, "mm").join(" ")).toMatch(/187 m across/)
+  })
+
+  it("is not said at or inside the band, 1 mm to 20 m", () => {
+    expect(PLAUSIBLE_PART_DIAGONAL).toEqual({ min: 1, max: 20_000 })
+    for (const d of [PLAUSIBLE_PART_DIAGONAL.min, 120, PLAUSIBLE_PART_DIAGONAL.max]) {
+      expect(partSizeFinding(d, "mm")).toBeNull()
+      expect(importReportLines(clean, d, "mm")).toEqual(["The part is a closed solid."])
+    }
   })
 })
 
@@ -51,7 +74,7 @@ describe("bodies joined on import", () => {
       ...clean,
       joined: [["b1", "b2"]],
     })
-    expect(importReportLines(report, 50)).toContain(
+    expect(importReportLines(report, 50, "mm")).toContain(
       "2 bodies touched and were joined into one solid; they act as bonded.",
     )
   })

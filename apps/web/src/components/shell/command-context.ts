@@ -115,5 +115,6 @@ export function useCommandContext(): Ctx {
 /** Do what a problem's fix button says: run its command or open the item's editor. */
 export function runFix(fix: ProblemFix) {
   if (fix.kind === "command") runCommand(fix.command)
+  else if (fix.kind === "apply") void exec(fix.fix)
   else useUi.getState().openEditor(fix.editor)
 }

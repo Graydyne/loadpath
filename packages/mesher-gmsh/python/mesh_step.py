@@ -543,7 +543,7 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     fail_below = {parse_tag(f): float(v) for f, v in request.get("failSurfaces", {}).items()}
     invalid_below = {parse_tag(f): float(v) for f, v in request.get("invalidSurfaces", {}).items()}
 
-    volumes = load_step(step_path).volumes
+    volumes = load_step(step_path, request.get("units")).volumes
     # The memory-derived element cap (element_guard.py); a request without one has none.
     GUARD.configure(request.get("maxElements"))
     ball = request.get("sizeBall")

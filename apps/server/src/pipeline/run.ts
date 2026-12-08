@@ -217,11 +217,13 @@ export const meshOn = async (
 ): Promise<Result.Result<Meshed, LoadpathError>> => {
   await mkdir(dir, { recursive: true })
   input.onProgress(...progress)
-  const kept = input.meshes.get(meshCacheKey(input.stepPath, plan))
+  const units = input.ready.geometry.index.source.readAs
+  const kept = input.meshes.get(meshCacheKey(input.stepPath, units, plan))
   if (kept !== undefined) return Result.succeed(kept)
   const meshed = await run(
     meshStep({
       stepPath: input.stepPath,
+      units,
       workDir: dir,
       globalSize: plan.globalSize,
       refinements: plan.refinements,

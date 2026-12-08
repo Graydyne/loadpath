@@ -20,6 +20,7 @@ import {
   type StrengthBasis,
 } from "@loadpath/contracts"
 import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
+import { materialRefusal } from "@/lib/material-refusal"
 import { parseField } from "@/lib/quantity"
 import { geometryName } from "@/lib/study-view"
 import type { StudySnapshot } from "@/protocol"
@@ -80,7 +81,10 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
   const def = isMaterialId(chosen) ? materialLibrary[chosen] : undefined
   const nu = Number(custom.nu)
   const nuOk = custom.nu.trim() !== "" && nu >= 0 && nu < 0.5
+  // What material.assign would refuse, said under its field as the person types (spec 51 M1-M3).
+  const refusal = materialRefusal({ ...custom, name: custom.name.trim(), nu })
   const customOk =
+    refusal === null &&
     custom.name.trim() !== "" &&
     parseField(custom.E, STRESS).ok &&
     parseField(custom.density, DENSITY).ok &&
@@ -181,6 +185,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
             kind={STRESS}
             value={custom.E}
             onChange={(v) => setCustom({ ...custom, E: v })}
+            refusal={refusal?.field === "E" ? refusal : null}
           />
           <TextField
             mono
@@ -194,6 +199,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
             kind={DENSITY}
             value={custom.density}
             onChange={(v) => setCustom({ ...custom, density: v })}
+            refusal={refusal?.field === "density" ? refusal : null}
           />
           <UnitInput
             label="Yield strength"

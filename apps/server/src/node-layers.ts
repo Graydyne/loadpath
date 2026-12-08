@@ -218,12 +218,12 @@ const withStudy = (results: RunResults, study: MeshStudy): RunResults => {
 
 const mesher = (tools: Layer.Layer<ToolServices>) =>
   Layer.succeed(Mesher, {
-    importPart: (path, scratchDir) =>
-      Effect.promise(() => importStep(path, scratchDir, tools)).pipe(
+    importPart: (path, scratchDir, units) =>
+      Effect.promise(() => importStep(path, scratchDir, tools, units)).pipe(
         Effect.flatMap(Effect.fromResult),
       ),
-    healPart: (path, outPath, tolerance) =>
-      Effect.promise(() => healStep(path, outPath, tolerance, tools)).pipe(
+    healPart: (path, outPath, tolerance, units) =>
+      Effect.promise(() => healStep(path, outPath, tolerance, tools, units)).pipe(
         Effect.flatMap(Effect.fromResult),
       ),
   })

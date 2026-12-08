@@ -44,10 +44,10 @@ const importReplies = (paths: readonly string[]): string[] => {
   return readSteps(r.stdout).steps.map((s) => s.result)
 }
 
-const SIZE_WARNING = /across its bounding box, likely/
+const SIZE_WARNING = /The part is [\d.,]+ (?:mm|m) across/
 
 describe("the geometry.import reply", () => {
-  it("never calls a sample part or benchmark case implausibly sized", () => {
+  it("calls no sample part or benchmark case implausibly sized but the 32 m beam (spec 51 S3)", () => {
     const parts = [
       ...stepsIn(EXAMPLES),
       ...readdirSync(CASES)
@@ -58,7 +58,7 @@ describe("the geometry.import reply", () => {
     const replies = importReplies(parts)
     expect(replies).toHaveLength(parts.length)
     const flagged = parts.filter((_, i) => SIZE_WARNING.test(replies[i] ?? ""))
-    expect(flagged).toEqual([])
+    expect(flagged).toEqual([join(CASES, "long-beam-self-weight", "part.step")])
   }, 600_000)
 
   it("warns, naming the size and the likely cause, for a part that read 1,000× too small", () => {
@@ -67,8 +67,9 @@ describe("the geometry.import reply", () => {
       join(import.meta.dirname, "fixtures", "cantilever-in-metres.step"),
     ])
     expect(reply).toMatch(SIZE_WARNING)
-    expect(reply).toMatch(/0\.101 mm across its bounding box, likely 1,000× too small/)
-    expect(reply).toMatch(/was it exported in metres\?/)
+    expect(reply).toContain(
+      "The part is 0.101 mm across, and the file says its lengths are in millimetres. If its lengths are really in centimetres, metres or inches, re-import it reading them so.",
+    )
   }, 120_000)
 
   it("says when touching bodies were joined into one solid, and only then", () => {
