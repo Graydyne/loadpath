@@ -6,6 +6,7 @@ export const AREAS: readonly GalleryArea[] = [
   "tree-inspector",
   "report",
   "chrome",
+  "activity",
   "rules",
 ]
 

@@ -14,7 +14,9 @@ import { geometryName, studyName } from "@/lib/study-view"
 import { MiddleName } from "@/components/common/MiddleName"
 import { historyLabelOf } from "@/lib/history-step"
 import { reconnectAgents, useDesktop } from "@/state/desktop-store"
-import { exec, getClient, useSession } from "@/state/session-store"
+import { exec, getClient, jobOf, useSession } from "@/state/session-store"
+import { isAgentJob } from "@/lib/agent-turn"
+import { CancelRun } from "./RunControl"
 import { useUi } from "@/state/ui-store"
 import { Logo } from "@/components/brand/Logo"
 import { Icon } from "../icon"
@@ -123,9 +125,13 @@ function ConnectionStatus() {
  * The external agent: who it is, whether it is working, and whether it is paused. Loadpath has no
  * agent of its own; this only watches and controls yours.
  */
-function AgentStatus() {
+function AgentStatus({ stopOpen = false }: { stopOpen?: boolean }) {
   const snap = useSession((s) => s.snapshot)
   const agentWorking = useSession((s) => s.agentWorking)
+  const agentRun = useSession((s) => {
+    const kind = jobOf(s)?.kind
+    return (kind === "run" || kind === "sweep") && isAgentJob(s.run) ? kind : null
+  })
   const focus = useSession((s) => s.agentFocus)
   const canDemo = useSession((s) => s.capabilities.agentDemo)
   const agentServer = useDesktop((s) => s.agentServer)
@@ -232,37 +238,46 @@ function AgentStatus() {
       </Button>
     )
   }
+  // The agent's own run can be stopped from here, the way the Run control cancels it. Stop sits
+  // before the name, so appearing never moves the agent button the pointer may be on.
+  const stoppable =
+    agentRun !== null ? (
+      <CancelRun kind={agentRun} defaultOpen={stopOpen} stopping={status.who} />
+    ) : null
   return (
-    <ActionMenu
-      align="end"
-      trigger={
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn(status.working ? "text-foreground" : "text-dim")}
-        >
-          <AgentMark working={status.working} className="-ml-1" />
-          {status.who}
-          {/* Every state word in one grid cell, only the current one shown: the slot is the
+    <>
+      {stoppable}
+      <ActionMenu
+        align="end"
+        trigger={
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(status.working ? "text-foreground" : "text-dim")}
+          >
+            <AgentMark working={status.working} className="-ml-1" />
+            {status.who}
+            {/* Every state word in one grid cell, only the current one shown: the slot is the
               widest word's width, so the button never jitters as the agent starts and stops. */}
-          <span className="inline-grid justify-items-start">
-            {AGENT_STATES.map((w) => (
-              <span
-                key={w}
-                aria-hidden={w !== status.state}
-                className={cn("col-start-1 row-start-1", w !== status.state && "invisible")}
-              >
-                {w}
-              </span>
-            ))}
-          </span>
-          {problem === null ? null : (
-            <span className="size-1.5 rounded-full bg-fail" aria-label={problem.label} />
-          )}
-        </Button>
-      }
-      items={items}
-    />
+            <span className="inline-grid justify-items-start">
+              {AGENT_STATES.map((w) => (
+                <span
+                  key={w}
+                  aria-hidden={w !== status.state}
+                  className={cn("col-start-1 row-start-1", w !== status.state && "invisible")}
+                >
+                  {w}
+                </span>
+              ))}
+            </span>
+            {problem === null ? null : (
+              <span className="size-1.5 rounded-full bg-fail" aria-label={problem.label} />
+            )}
+          </Button>
+        }
+        items={items}
+      />
+    </>
   )
 }
 
@@ -280,7 +295,7 @@ const FILE_MENU: readonly (CommandId | "samples")[] = [
 /** File menu entries that start a new section. */
 const FILE_MENU_BREAKS = new Set<CommandId>(["study.save", "app.shortcuts"])
 
-export function TitleBar() {
+export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
   const platform = useDesktop((d) => d.bridge?.platform ?? null)
   const fullScreen = useDesktop((d) => d.fullScreen)
   const inset = titleBarInset({ platform, fullScreen })
@@ -349,7 +364,7 @@ export function TitleBar() {
       {/* The tab strip takes the room the spacer would; its empty end still drags the window. */}
       {tabbed ? <StudyTabs /> : <div className="flex-1" />}
       <div className="flex items-center gap-1">
-        <AgentStatus />
+        <AgentStatus stopOpen={stopOpen} />
         <ConnectionStatus />
         <Button
           variant="ghost"

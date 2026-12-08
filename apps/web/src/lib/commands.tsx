@@ -470,6 +470,18 @@ export const COMMANDS = [
     run: (c) => void c.exec({ cmd: "study.run" }),
   },
   {
+    // The Run control's square and the title bar's Stop ask first; the palette is asked already.
+    id: "run.cancel",
+    label: "Cancel run",
+    tab: null,
+    group: "Solve",
+    icon: "square",
+    keywords: "stop abort solve claude agent",
+    disabledReason: (c) =>
+      c.job?.kind === "run" || c.job?.kind === "sweep" ? null : "Nothing is running.",
+    run: (c) => void c.exec({ cmd: "study.cancel" }),
+  },
+  {
     id: "run.problems",
     label: "Problems",
     tab: "run",

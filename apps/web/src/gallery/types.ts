@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 export type GalleryArea =
-  "verdict-run" | "viewport-legend" | "tree-inspector" | "report" | "chrome" | "rules"
+  "verdict-run" | "viewport-legend" | "tree-inspector" | "report" | "chrome" | "activity" | "rules"
 
 export interface GalleryEntry {
   readonly id: string

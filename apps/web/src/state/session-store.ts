@@ -56,12 +56,16 @@ export type ActivityEvent =
       readonly kind: "run"
       readonly id: string
       readonly at: string
+      /** Who started the run. */
+      readonly by: Author
       readonly summary: ResultSummary
     }
   | {
       readonly kind: "run-failed"
       readonly id: string
       readonly at: string
+      /** Who started the run. */
+      readonly by: Author
       readonly error: ExecError
     }
   | {
@@ -592,6 +596,7 @@ export function attachClient(c: SessionClient) {
           kind: "run",
           id: nextId("r"),
           at: new Date().toISOString(),
+          by: e.author,
           summary: e.summary,
         })
         // One notice per event: the activity pill says the run finished; no toast as well.
@@ -604,6 +609,7 @@ export function attachClient(c: SessionClient) {
           kind: "run-failed",
           id: nextId("f"),
           at: new Date().toISOString(),
+          by: e.author,
           error: e.error,
         })
         runEvent({ type: "failed", error: e.error })
