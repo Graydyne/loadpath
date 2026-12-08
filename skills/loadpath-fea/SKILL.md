@@ -7,8 +7,12 @@ compatibility: macOS on Apple silicon with the Loadpath app (it bundles CalculiX
 # Loadpath FEA
 
 Loadpath answers "does this part hold, by how much, and how sure are we". Treat its verdict and
-quality block as the authority: never quote a number without its quality status, and never
-invent a load, support or material the user did not give. Ask, or state the assumption.
+quality block as the authority.
+
+- Never report a number without its quality status.
+- Never invent a load, support or material the user did not give: ask, or state the assumption.
+- When a request needs something Loadpath cannot model, say it is not supported; never
+  approximate it with something else.
 
 ## Connect
 
@@ -24,8 +28,8 @@ invent a load, support or material the user did not give. Ask, or state the assu
 
 ## What Loadpath can't do yet
 
-When a request needs one of these, say it is not supported and stop; never stand something else
-in for it (contact modelled as bonded, a bolt preload as a pressure, a heat load as a force).
+Each of these is "not supported": never stand something else in for it (contact modelled as
+bonded, a bolt preload as a pressure, a heat load as a force).
 
 - Studies: static, frequency and buckling only. No thermal, thermal stress, fatigue, transient or
   dynamic response (harmonic, random vibration, drop), and nothing nonlinear: no plasticity, no

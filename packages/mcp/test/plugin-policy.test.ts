@@ -125,6 +125,24 @@ describe("plugin and annotation policy", () => {
       /has ": " or " #" in its value/,
     ],
     [
+      "a core rule dropped from the skill",
+      (r) => {
+        const path = join(r, PATHS.skill)
+        const text = readFileSync(path, "utf8").replace(/\s+/g, " ")
+        writeFileSync(path, text.replace("Never report a number", "Avoid reporting a number"))
+      },
+      /SKILL\.md must state, word for word: "Never report a number/,
+    ],
+    [
+      "a core rule dropped from the playbook",
+      (r) => {
+        const path = join(r, PATHS.playbook)
+        const text = readFileSync(path, "utf8").replace(/\s+/g, " ")
+        writeFileSync(path, text.replace("never approximate it", "approximate it"))
+      },
+      /loadpath-fea\.md must state, word for word: "When a request needs/,
+    ],
+    [
       "a broken link",
       (r) => {
         const path = join(r, "skills/loadpath-fea/SKILL.md")

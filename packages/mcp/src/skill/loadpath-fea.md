@@ -6,6 +6,11 @@ Loadpath meshes, solves with CalculiX and returns a verdict with a quality block
 (stress, safety factor, deflection; the default), frequency (natural frequencies) or buckling (load
 factors): see "Frequency and buckling studies" below.
 
+- Never report a number without its quality status.
+- Never invent a load, support or material the user did not give: ask, or state the assumption.
+- When a request needs something Loadpath cannot model, say it is not supported; never
+  approximate it with something else.
+
 ## The loop
 
 1. `geometry_import {"path": "part.step"}`: read the reply. It lists holes and bosses with

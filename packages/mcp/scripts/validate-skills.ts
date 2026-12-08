@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
+import { CORE_RULES } from "../src/rules.ts"
 import { TOOLS } from "../src/server.ts"
 import type { ToolDef } from "../src/tool.ts"
 
@@ -22,6 +23,7 @@ export const PATHS = {
   marketplace: ".claude-plugin/marketplace.json",
   cursorMarketplace: ".cursor-plugin/marketplace.json",
   playbook: "packages/mcp/src/skill/loadpath-fea.md",
+  skill: "skills/loadpath-fea/SKILL.md",
   annotations: "packages/mcp/tool-annotations.json",
 } as const
 
@@ -186,6 +188,14 @@ export const validateSkills = (
   // The playbook shipped in the plugin is the one skill_reference serves.
   const playbook = read(PATHS.playbook)
   const copy = read("skills/loadpath-fea/references/playbook.md")
+
+  // The rules the server instructions state (src/rules.ts), word for word in the skill too.
+  for (const path of [PATHS.skill, PATHS.playbook]) {
+    const text = (read(path) ?? "").replace(/\s+/g, " ")
+    for (const rule of CORE_RULES) {
+      if (!text.includes(rule)) fail(`${path} must state, word for word: "${rule}"`)
+    }
+  }
   if (playbook !== null && copy !== null && playbook !== copy)
     fail(
       `skills/loadpath-fea/references/playbook.md differs from ${PATHS.playbook}; copy it over (cp ${PATHS.playbook} skills/loadpath-fea/references/playbook.md).`,
