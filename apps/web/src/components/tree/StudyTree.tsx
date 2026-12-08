@@ -243,7 +243,8 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         )
       case "result":
         return plot === n.plot && !editor
-      default:
+      case "study":
+      case "namedSet":
         return isRowSelected(n.id)
     }
   }

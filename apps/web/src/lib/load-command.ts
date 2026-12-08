@@ -76,7 +76,8 @@ export function loadCommand(item: LoadView | undefined, d: LoadDraft): CommandJs
         direction: d.direction,
         point: d.point,
       })
-    default:
+    case "force":
+    case "bearing":
       return named({
         cmd: "load.add",
         kind: d.kind,

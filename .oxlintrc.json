@@ -36,6 +36,8 @@
     "import/no-cycle": ["error", { "ignoreTypes": true }],
     // A spread into a reduce's accumulator copies it every step: quadratic in the list.
     "oxc/no-accumulating-spread": "error",
+    // A switch on a union names every member, or ends in an exhaustive default.
+    "typescript/switch-exhaustiveness-check": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "eqeqeq": "error",

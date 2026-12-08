@@ -678,6 +678,11 @@ export function attachClient(c: SessionClient) {
       case "markups.changed":
         void refresh()
         break
+      // The camera and probe pins are the viewport's (viewer-sync), not the session's.
+      case "view.focus":
+      case "view.turn":
+      case "probe.pinned":
+        break
     }
   })
 }

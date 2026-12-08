@@ -58,7 +58,21 @@ const named = (check: Check): readonly string[] => {
     case "suppressedLoad":
     case "refine":
       return check.on
-    default:
+    case "material":
+    case "gravity":
+    case "meshSize":
+    case "criteria":
+    case "displacementLimit":
+    case "ran":
+    case "status":
+    case "verdict":
+    case "safetyFactor":
+    case "peakStress":
+    case "peakDisplacement":
+    case "value":
+    case "concern":
+    case "file":
+    case "agentAuthored":
       return []
   }
 }

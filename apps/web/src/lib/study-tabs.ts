@@ -50,23 +50,20 @@ export interface CloseQuestion {
   readonly detail: string
 }
 
-/** What to ask when tab.close is refused, or null for a refusal no answer changes. */
-export const closeQuestion = (code: ExecError["code"], tab: TabView): CloseQuestion | null => {
-  switch (code) {
-    case "TabUnsaved":
-      return {
-        kind: "unsaved",
-        title: `Save changes to ${tab.title} before closing it?`,
-        detail:
-          "If you don't save, Reopen closed tab brings the changes back until Loadpath quits.",
-      }
-    case "Busy":
-      return {
-        kind: "running",
-        title: `Stop the run in ${tab.title} and close it?`,
-        detail: "The run is cancelled before the tab closes.",
-      }
-    default:
-      return null
-  }
+/** The refusals of tab.close an answer changes, and what to ask for each. */
+const CLOSE_QUESTIONS: Partial<Record<ExecError["code"], (tab: TabView) => CloseQuestion>> = {
+  TabUnsaved: (tab) => ({
+    kind: "unsaved",
+    title: `Save changes to ${tab.title} before closing it?`,
+    detail: "If you don't save, Reopen closed tab brings the changes back until Loadpath quits.",
+  }),
+  Busy: (tab) => ({
+    kind: "running",
+    title: `Stop the run in ${tab.title} and close it?`,
+    detail: "The run is cancelled before the tab closes.",
+  }),
 }
+
+/** What to ask when tab.close is refused, or null for a refusal no answer changes. */
+export const closeQuestion = (code: ExecError["code"], tab: TabView): CloseQuestion | null =>
+  CLOSE_QUESTIONS[code]?.(tab) ?? null
