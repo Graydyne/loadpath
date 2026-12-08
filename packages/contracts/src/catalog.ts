@@ -1198,7 +1198,23 @@ export const decodeCommand = (input: unknown): Result.Result<Command, LoadpathEr
     decodeOrError(s, input, {
       what: `${cmd} command`,
       code: "InvalidCommand",
-      example: source.examples[0],
+      example: closestExample(source.examples, input),
     }),
   )
+}
+
+/**
+ * The example most like what was sent: the same kind first, then the most fields in common, so a
+ * refused bearing load shows a bearing load and a refused study.check with expect shows expect.
+ */
+const closestExample = (
+  examples: readonly [CommandJson, ...CommandJson[]],
+  input: Readonly<Record<string, unknown>>,
+): CommandJson => {
+  const score = (example: CommandJson): number => {
+    const fields: Readonly<Record<string, unknown>> = example
+    const sameKind = "kind" in input && fields["kind"] === input["kind"] ? 100 : 0
+    return sameKind + Object.keys(input).filter((k) => k in fields).length
+  }
+  return examples.reduce((best, e) => (score(e) > score(best) ? e : best), examples[0])
 }

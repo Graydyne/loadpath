@@ -462,6 +462,50 @@ const lookupOffset = (dimension: Dimension, unit: string): number => {
 const dimensionOfUnit = (unit: string): Dimension | undefined =>
   DIMENSION_ORDER.find((d) => lookupUnit(d, unit) !== undefined)
 
+/**
+ * Units written out in words, by their symbol. They stay refused (a unit has one spelling), but
+ * the error writes the value the accepted way: "500 newtons" gets "500 N".
+ */
+const SPELLED_UNITS: Readonly<Record<string, string>> = {
+  newton: "N",
+  millinewton: "mN",
+  kilonewton: "kN",
+  meganewton: "MN",
+  pascal: "Pa",
+  kilopascal: "kPa",
+  megapascal: "MPa",
+  gigapascal: "GPa",
+  millimeter: "mm",
+  millimetre: "mm",
+  centimeter: "cm",
+  centimetre: "cm",
+  meter: "m",
+  metre: "m",
+  micron: "um",
+  micrometer: "um",
+  micrometre: "um",
+  inch: "in",
+  inche: "in",
+  foot: "ft",
+  feet: "ft",
+  kilogram: "kg",
+  kilo: "kg",
+  gram: "g",
+  tonne: "t",
+  pound: "lb",
+  lb: "lb",
+  kip: "kip",
+}
+
+/** "newtons" in a force: "N"; undefined when the word is not a unit's name in `accepted`. */
+const spelledUnit = (unit: string, accepted: readonly Dimension[]): string | undefined => {
+  const word = unit.trim().toLowerCase().replace(/s$/, "")
+  const symbol = SPELLED_UNITS[word]
+  return symbol !== undefined && accepted.some((d) => lookupUnit(d, symbol) !== undefined)
+    ? symbol
+    : undefined
+}
+
 const unitList = (dimensions: readonly Dimension[]): string =>
   dimensions.flatMap((d) => unitsOf(d)).join(", ")
 
@@ -567,12 +611,14 @@ const quantityError = (
           : { expected: accepted },
       )
     }
-    case "unknown-unit":
+    case "unknown-unit": {
+      const symbol = problem.within === undefined ? spelledUnit(problem.unit, accepted) : undefined
       return loadpathError(
         "UnitUnknown",
         `Unknown unit "${problem.unit}" in "${input}"; expected ${noun}.`,
-        `Use one of: ${unitList(accepted)}. Example: "${example}".`,
+        `${symbol === undefined ? "" : `Write "${problem.number} ${symbol}". `}Use one of: ${unitList(accepted)}. Example: "${example}".`,
       )
+    }
     case "syntax":
       return loadpathError(
         "QuantityInvalid",

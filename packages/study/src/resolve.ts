@@ -31,6 +31,7 @@ import {
   sub,
   vecLength,
 } from "@loadpath/contracts"
+import { axisName, direction as axisWords } from "@loadpath/text"
 import { Result } from "effect"
 import { type DrawnFaces, drawnDistance } from "./drawn"
 import { resolveFaceExpression } from "./face-expression"
@@ -356,6 +357,25 @@ interface Filter {
   readonly keep: (e: Entity) => boolean
   /** The value shown for near misses, e.g. "⌀6.6 mm". */
   readonly show: (e: Entity) => string | null
+  /** What to change when this filter keeps nothing. */
+  readonly widen: string
+}
+
+const BAND_FIX = 'Widen the band (e.g. "± 0.5 mm") or pick one of the candidates by name.'
+
+/** A face's normal ("normal +Y") or a hole's axis ("axis Y"), for near misses. */
+const orientationOf = (e: Entity): string | null => {
+  const s = e.surface
+  switch (s.kind) {
+    case "plane":
+      return `normal ${axisWords(normalise(s.normal) ?? s.normal)}`
+    case "cylinder":
+    case "cone":
+      return `axis ${axisName(normalise(s.axis.direction) ?? s.axis.direction)}`
+    case "sphere":
+    case "none":
+      return null
+  }
 }
 
 const describeKind = (kind: QueryKind | undefined): string =>
@@ -380,6 +400,7 @@ const applyFilters = (
         const r = radiusOf(e.surface)
         return r === null ? null : `⌀${formatQuantity(2 * r, "length")}`
       },
+      widen: BAND_FIX,
     })
   if (radius !== undefined)
     filters.push({
@@ -392,18 +413,22 @@ const applyFilters = (
         const r = radiusOf(e.surface)
         return r === null ? null : `R${formatQuantity(r, "length")}`
       },
+      widen: BAND_FIX,
     })
   if (area !== undefined)
     filters.push({
       description: `area ${area.text}`,
       keep: (e) => rangeContains(area, e.area),
       show: (e) => formatQuantity(e.area, "area"),
+      widen: BAND_FIX,
     })
   if (normal !== undefined)
     filters.push({
       description: `normal ${normal.label ?? `[${normal.vector.join(", ")}]`}`,
       keep: (e) => facesNormal(e, normal.vector),
-      show: () => null,
+      show: orientationOf,
+      widen:
+        "Use the normal of one of the candidates (a hole's normal is its axis), drop normal, or pick a candidate by name.",
     })
   let remaining = candidates
   if (remaining.length === 0) {
@@ -427,7 +452,7 @@ const applyFilters = (
         loadpathError(
           "SelectorUnresolved",
           `${remaining.length} ${describeKind(query.kind)} matched so far, but none has ${filter.description}${nearMisses.length > 0 ? `. Closest candidates: ${nearMisses.join(", ")}` : ""}.`,
-          `Widen the ${filter.description.split(" ")[0] ?? filter.description} band (e.g. "± 0.5 mm") or pick one of the candidates by name. ${QUERY_HINT}`,
+          `${filter.widen} ${QUERY_HINT}`,
           { candidates: nearMisses },
         ),
       )

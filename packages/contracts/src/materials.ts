@@ -223,13 +223,17 @@ const haystacks: Readonly<Record<MaterialId, string>> = Rec.map(materialLibrary,
 /**
  * Library materials matching a free-text query, in library order. Every word of the query must
  * start a word of the material's id, name, family or aliases: "6061", "al 7075", "stainless 316",
- * "nylon", "17-4". An empty query returns the whole library.
+ * "nylon", "17-4". When some materials match every word whole, only those are returned, so
+ * "pla" is PLA and not every plate and plastic. An empty query returns the whole library.
  */
 export const searchMaterials = (query: string): readonly LibraryMaterial[] => {
   const terms = words(query)
     .split(" ")
     .filter((t) => t !== "")
-  return MATERIAL_IDS.filter((id) => terms.every((t) => haystacks[id].includes(` ${t}`))).map(
-    (id) => materialLibrary[id],
-  )
+  const matching = (whole: boolean) =>
+    MATERIAL_IDS.filter((id) =>
+      terms.every((t) => haystacks[id].includes(whole ? ` ${t} ` : ` ${t}`)),
+    )
+  const exact = matching(true)
+  return (exact.length > 0 ? exact : matching(false)).map((id) => materialLibrary[id])
 }

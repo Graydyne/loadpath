@@ -12,6 +12,7 @@ import { tabTools } from "./tools/tabs.ts"
 import { viewTools } from "./tools/view.ts"
 import { handleNamer } from "./handles.ts"
 import { withSelection } from "./selection.ts"
+import { asToolCalls } from "./tool-calls.ts"
 import { type Args, type ToolContext, type ToolDef, type ToolReply, failure } from "./tool.ts"
 
 /** Every tool, as a session bridged to the app lists them. */
@@ -105,10 +106,20 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
    * feature it names gets its handle.
    */
   const selected = async (reply: ToolReply): Promise<ToolReply> => {
-    if (backend.mode === "headless") return named(reply)
+    if (backend.mode === "headless") return named(asCalls(reply))
     const view = await backend.selection()
-    return named(Result.isSuccess(view) ? withSelection(reply, view.success) : reply)
+    return named(asCalls(Result.isSuccess(view) ? withSelection(reply, view.success) : reply))
   }
+  /** Fixes written as commands another tool takes become that tool's call. */
+  const asCalls = (reply: ToolReply): ToolReply =>
+    reply.textIsJson === true
+      ? reply
+      : {
+          ...reply,
+          content: reply.content.map((b) =>
+            b.type === "text" ? { ...b, text: asToolCalls(b.text, tools) } : b,
+          ),
+        }
 
   server.setRequestHandler("tools/list", async () => ({
     tools: tools.map((t) => ({
