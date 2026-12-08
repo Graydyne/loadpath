@@ -41,7 +41,7 @@ An unedited run, with Claude Code driving the app through the MCP server (the so
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/real-run.gif">
-    <img alt="Unedited run: Claude imports the bracket, fixes the base holes, loads the upright hole, solves, and turns to the weakest spot" src="docs/images/real-run-light.gif" width="860">
+    <img alt="Unedited run: Claude imports the bracket, fixes the base holes, loads the top of the upright, solves, and turns to the weakest spot" src="docs/images/real-run-light.gif" width="860">
   </picture>
 </p>
 

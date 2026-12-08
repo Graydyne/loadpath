@@ -37,15 +37,16 @@
           },
           {
             "cmd": "load.add",
-            "kind": "bearing",
-            "target": "hole2",
+            "kind": "force",
+            "target": "face.top",
             "value": "500 N",
             "direction": "-Z",
-            "name": "Upright hole load"
+            "name": "Tab load"
           },
           {
             "cmd": "study.set",
             "targetSafetyFactor": 2,
+            "maxDisplacement": "0.5 mm",
             "name": "L-bracket static"
           }
         ]
@@ -76,7 +77,7 @@
     {
       "note": "The person presses Undo",
       "person": {
-        "click": "button[aria-label=\"Undo\"]"
+        "click": "button[aria-label^=\"Undo\"]"
       }
     }
   ]

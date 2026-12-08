@@ -61,7 +61,8 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url))
 const TAIL_S = 4
 const THEMES: readonly Theme[] = ["dark", "light"]
 const TOUR_DIR = join(ROOT, "scripts/demo-tour")
-/** README GIFs: the real run is a video; tour clips play inline, so they stay small. */
+/** README GIFs: the real run stays under 5 MB like the hero; tour clips play inline, so they stay small. */
+const REAL_RUN_GIF = { width: 960, maxBytes: 5 * 1024 * 1024 }
 const TOUR_GIF = { width: 720, maxBytes: 2.5 * 1024 * 1024 }
 
 const { values: opts } = parseArgs({
@@ -163,11 +164,7 @@ const isTourClip = stepsFile?.startsWith(TOUR_DIR) === true
 const themes = parseThemes(opts.themes ?? (isTourClip ? "dark" : "dark,light"))
 const seconds = Number(opts.seconds ?? steps?.seconds ?? 25)
 if (!(seconds > 3)) throw new Error(`--seconds must be a number above 3`)
-const gif = opts.gif
-  ? isTourClip
-    ? TOUR_GIF
-    : { width: 960, maxBytes: 8 * 1024 * 1024 }
-  : undefined
+const gif = opts.gif ? (isTourClip ? TOUR_GIF : REAL_RUN_GIF) : undefined
 const out = resolve(opts.out ?? join(ROOT, "docs/images/real-run"))
 const cutOptions = { out, themes, seconds, ...(gif === undefined ? {} : { gif }) }
 
@@ -382,6 +379,11 @@ await devServer.close()
 stopStarted()
 const timeline: Timeline = { marks, videos }
 writeFileSync(join(work, "timeline.json"), `${JSON.stringify(timeline, null, 2)}\n`)
+// A failed take never replaces the media at --out; it stays in the work folder for --reedit.
+if (status !== "ok") {
+  log(`not cut: the agent ${status}. The take is kept in ${work}`)
+  process.exit(1)
+}
 const all = [...marks, ...agentMarks(work)].toSorted((x, y) => x.at - y.at)
 await cut({ marks: all, videos }, work, cutOptions)
 log(`take kept in ${work}`)

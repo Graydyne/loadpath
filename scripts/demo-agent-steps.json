@@ -1,5 +1,5 @@
 {
-  "request": "Open examples/l-bracket.step. Bolted down through the two base holes, 500 N down on the upright hole, aluminium 6061-T6. Will it hold with a safety factor of 2? Show me the weakest spot.",
+  "request": "Open examples/l-bracket.step. Bolted down through the two base holes, 500 N down on the top of the upright, aluminium 6061-T6. Will it hold with a safety factor of 2 and bend less than 0.5 mm? Show me the weakest spot.",
   "pauseMs": 1200,
   "steps": [
     {
@@ -10,7 +10,7 @@
       }
     },
     {
-      "note": "Set up: the base holes bolted, 500 N down on the upright hole, 6061-T6, target 2",
+      "note": "Set up: the base holes bolted, 500 N down on the top of the upright, 6061-T6, target 2",
       "tool": "study_apply",
       "args": {
         "commands": [
@@ -36,15 +36,16 @@
           },
           {
             "cmd": "load.add",
-            "kind": "bearing",
-            "target": "hole2",
+            "kind": "force",
+            "target": "face.top",
             "value": "500 N",
             "direction": "-Z",
-            "name": "Upright hole load"
+            "name": "Tab load"
           },
           {
             "cmd": "study.set",
             "targetSafetyFactor": 2,
+            "maxDisplacement": "0.5 mm",
             "name": "L-bracket static"
           }
         ]
