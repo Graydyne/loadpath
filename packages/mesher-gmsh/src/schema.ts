@@ -50,6 +50,8 @@ export type MesherVersions = typeof MesherVersionsSchema.Type
 export const MeshResponse = Schema.Struct({
   path: Schema.String,
   surfaceFixes: Schema.Array(SurfaceFixSchema),
+  /** The curvature floor the mesh was made with (a fraction of the local size). */
+  curvatureFloor: Schema.Finite,
   versions: MesherVersionsSchema,
   layout: Schema.Struct({
     nodes: ArraySpan,

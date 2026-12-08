@@ -1,6 +1,6 @@
 import type { MeshPreset } from "@loadpath/contracts"
 import { wallFaces } from "./thin-walls.ts"
-import type { Box, FaceId, FaceInfo, FaceRefinement } from "./types.ts"
+import type { Box, FaceId, FaceInfo, FaceRefinement, Refinement } from "./types.ts"
 
 /*
  * The automatic mesh: a global size from the part, and local refinement on small round features
@@ -192,4 +192,64 @@ export const autoMesh = (part: AutoMeshPart, preset: MeshPreset): AutoMesh => {
     refinements: chosen.refinements,
     estimatedElements: Math.round(bulk + chosen.elements),
   }
+}
+
+/**
+ * A rule the size field would break at a study factor (spec 33 §3.2): the mesh is then not
+ * refined systematically, and the study refuses it rather than report an order from it.
+ */
+export type SizeClamp =
+  | {
+      readonly kind: "thinWall"
+      readonly face: FaceId
+      /** mm */
+      readonly thickness: number
+      /** mm: the scaled size on the wall's face. */
+      readonly size: number
+    }
+  | { readonly kind: "budget"; readonly elements: number; readonly budget: number }
+
+/** The size a plan asks for on a face: its finest face refinement, else the global size. */
+const sizeOnFace = (
+  plan: { readonly globalSize: number; readonly refinements: readonly Refinement[] },
+  face: FaceId,
+): number =>
+  Math.min(
+    plan.globalSize,
+    ...plan.refinements.flatMap((r) =>
+      r.by === "faces" && r.faces.includes(face) ? [r.size] : [],
+    ),
+  )
+
+/**
+ * The largest size, in wall thicknesses, that still makes one quadratic element through a wall:
+ * its corners on the two faces and its mid-side nodes in the middle. Larger elements can only lie
+ * flattened across the wall. (Not 1: the thin-wall rule sizes a wall's faces at half its thickness,
+ * so any study factor above 2 would refuse every wall it refined.)
+ */
+const ONE_ELEMENT_THROUGH = 2
+
+/**
+ * The rules `plan` × `factor` would break: a wall left without a quadratic element through it (a
+ * size above that on its face that only the factor made so) and, for a finer factor, an estimate
+ * above the element budget.
+ */
+export const sizeFactorClamps = (
+  part: AutoMeshPart,
+  plan: { readonly globalSize: number; readonly refinements: readonly Refinement[] },
+  factor: number,
+  estimatedElements: number,
+): readonly SizeClamp[] => {
+  const walls = wallFaces(part.faces).flatMap((w): SizeClamp[] => {
+    const size = sizeOnFace(plan, w.id)
+    return size <= ONE_ELEMENT_THROUGH * w.thickness &&
+      size * factor > ONE_ELEMENT_THROUGH * w.thickness
+      ? [{ kind: "thinWall", face: w.id, thickness: w.thickness, size: size * factor }]
+      : []
+  })
+  const budget: SizeClamp[] =
+    factor < 1 && estimatedElements > AUTO_ELEMENT_BUDGET
+      ? [{ kind: "budget", elements: estimatedElements, budget: AUTO_ELEMENT_BUDGET }]
+      : []
+  return [...walls, ...budget]
 }

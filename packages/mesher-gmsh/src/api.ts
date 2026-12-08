@@ -3,7 +3,13 @@ import { resolve } from "node:path"
 import { type HealedRepair, withFingerprint } from "@loadpath/contracts"
 import { ToolMemory, type ToolServices } from "@loadpath/tools"
 import { Effect } from "effect"
-import { ELEMENTS_PER_CELL, estimateMesh, meshLimits, meshTooLarge } from "./estimate.ts"
+import {
+  ELEMENTS_PER_CELL,
+  estimateMesh,
+  meshLimits,
+  meshTooLarge,
+  scaledSizing,
+} from "./estimate.ts"
 import { meshMemory } from "./memory.ts"
 import { HEAL_JOB, MESH_JOB, VERSIONS_JOB, importJob, mesherError, runHelper } from "./helper.ts"
 import {
@@ -194,6 +200,8 @@ export const mesh = (
     elementQuality: Float32Array
     /** Each patch's region in the mesh, by its key (none when the request had no patches). */
     patches: Readonly<Record<string, PatchRegion>>
+    /** The curvature floor it was made with: pass it back to make a study's meshes alike. */
+    curvatureFloor: number
   },
   MesherError,
   ToolServices
@@ -202,11 +210,12 @@ export const mesh = (
     const invalid = validateRequest(req)
     if (invalid !== undefined) return yield* Effect.fail(invalid)
     const machine = (yield* ToolMemory).limitBytes()
+    const sizing = scaledSizing(req)
     if (req.part !== undefined) {
-      const refused = meshTooLarge(req.part, req, machine)
+      const refused = meshTooLarge(req.part, sizing, machine)
       if (refused !== null) return yield* Effect.fail(refused)
     }
-    const estimate = req.part === undefined ? null : estimateMesh(req.part, req)
+    const estimate = req.part === undefined ? null : estimateMesh(req.part, sizing)
     const limits = meshLimits(estimate, machine)
     // Meshes in other tabs hold their share of memory: wait for room for this one's estimate.
     const response = yield* meshMemory.withBytes(estimate?.bytes ?? limits.memoryLimitBytes)(
@@ -220,6 +229,9 @@ export const mesh = (
           patches: req.patches ?? [],
           maxElements: limits.maxElements,
           elementsPerCell: ELEMENTS_PER_CELL,
+          ...(req.sizeFactor === undefined ? {} : { sizeFactor: req.sizeFactor }),
+          ...(req.sizeBall === undefined ? {} : { sizeBall: req.sizeBall }),
+          ...(req.curvatureFloor === undefined ? {} : { curvatureFloor: req.curvatureFloor }),
         },
         MeshResponse,
         limits.memoryLimitBytes,
@@ -268,5 +280,6 @@ export const mesh = (
       versions: response.versions,
       elementQuality,
       patches,
+      curvatureFloor: response.curvatureFloor,
     }
   })

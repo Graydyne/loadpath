@@ -1,7 +1,13 @@
 """Mesh a STEP file with second-order tetrahedra (CalculiX C3D10) and report quality.
 
 Request: {"stepPath": str, "workDir": str, "globalSize": float,
-          "refinements": [{"faces": ["f3", ...], "size": float}]}
+          "refinements": [{"faces": ["f3", ...], "size": float}],
+          "sizeFactor": float (optional, 1), "sizeBall": {"center": [x, y, z], "radius": r} (optional),
+          "curvatureFloor": float (optional)}
+`sizeFactor` multiplies the final size field (every source: global size, fields, curvature) at every
+point, or only inside `sizeBall` (growing back to 1 over one radius outside it). A mesh-independence
+study (spec 33) makes its meshes this way, so their refinement is systematic. `curvatureFloor` uses
+that floor instead of choosing one, so every mesh of the study has the same.
 Response: header JSON; bulk arrays are written to <workDir>/mesh.bin (byte offsets in "layout").
 
 Conventions of the output (all indices are 0-based):
@@ -132,9 +138,10 @@ class SizeFloor:
     `surfaces`, and its boundary curves in `curves`.
     """
 
-    def __init__(self, global_size: float, boxes: list[SizedBox]) -> None:
+    def __init__(self, global_size: float, boxes: list[SizedBox], scale: SizeScale) -> None:
         self.global_size = global_size
         self.boxes = [(*b.lo, *b.hi, b.size) for b in boxes]
+        self.scale = scale
         self.fraction = FLOOR_FRACTIONS[0]
         self.surfaces: dict[int, float] = {}
         self.curves: dict[int, float] = {}
@@ -150,7 +157,40 @@ class SizeFloor:
         for x0, y0, z0, x1, y1, z1, size in self.boxes:
             if size < requested and x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1:
                 requested = size
-        return max(lc, self.at(dim, tag) * requested)
+        # Gmsh's size is capped at the scaled global size (apply_sizing): the unscaled field never
+        # exceeds the global size, so cap it there before scaling.
+        unscaled = max(min(lc, self.global_size), self.at(dim, tag) * requested)
+        return unscaled * self.scale.at(x, y, z)
+
+
+class SizeScale:
+    """The multiplier on the size field at a point: `factor` everywhere, or inside a ball only.
+
+    Outside the ball it returns to 1 linearly over one radius, so the scaled region blends into the
+    verdict's mesh. Applied last, to Gmsh's size and the floor alike, so the field is multiplied
+    exactly, which octave rounding of its inputs would not do.
+    """
+
+    def __init__(self, factor: float, ball: dict[str, Any] | None) -> None:
+        if not factor > 0:
+            raise HelperError("BadRequest", "sizeFactor must be positive.", "Pass a factor such as 1.5.")
+        self.factor = factor
+        self.center = None if ball is None else np.asarray(ball["center"], dtype=float)
+        self.radius = 0.0 if ball is None else float(ball["radius"])
+
+    def at(self, x: float, y: float, z: float) -> float:
+        if self.factor == 1 or self.center is None:
+            return self.factor
+        d = float(np.linalg.norm(np.array([x, y, z]) - self.center))
+        if d <= self.radius:
+            return self.factor
+        blend = min(1.0, (d - self.radius) / self.radius)
+        return self.factor + (1.0 - self.factor) * blend
+
+    @property
+    def largest(self) -> float:
+        """The largest multiplier anywhere: what the global size cap must allow."""
+        return max(self.factor, 1.0)
 
 
 @dataclass(frozen=True)
@@ -176,8 +216,11 @@ def ramp(size: float, global_size: float) -> float:
     return 3.0 * max(global_size - size, 0.0)
 
 
-def apply_sizing(global_size: float, refinements: list[dict[str, Any]], surfaces: set[int]) -> SizeFloor:
-    gmsh.option.setNumber("Mesh.MeshSizeMax", global_size)
+def apply_sizing(
+    global_size: float, refinements: list[dict[str, Any]], surfaces: set[int], scale: SizeScale
+) -> SizeFloor:
+    # The cap is applied with the callback's own: room for the scaled global size.
+    gmsh.option.setNumber("Mesh.MeshSizeMax", global_size * scale.largest)
     gmsh.option.setNumber("Mesh.MeshSizeMin", 0)
     gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
     thresholds = []
@@ -220,7 +263,7 @@ def apply_sizing(global_size: float, refinements: list[dict[str, Any]], surfaces
         gmsh.model.mesh.field.setNumbers(background, "FieldsList", thresholds)
         gmsh.model.mesh.field.setAsBackgroundMesh(background)
         gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
-    floor = SizeFloor(global_size, boxes)
+    floor = SizeFloor(global_size, boxes, scale)
     gmsh.model.mesh.setSizeCallback(floor)
     return floor
 
@@ -358,7 +401,7 @@ class SurfaceMesher:
         raise RuntimeError(f"{face_id(surface)} could not be meshed by any remedy: {reason}")
 
 
-def choose_floor(surfaces: SurfaceMesher) -> None:
+def choose_floor(surfaces: SurfaceMesher, given: float | None) -> None:
     """Set the floor to the lowest rung whose surface mesh fits the budget, from trial 2D meshes.
 
     The first rung is tried first (it leaves well-behaved parts exactly as they were), then the
@@ -367,6 +410,10 @@ def choose_floor(surfaces: SurfaceMesher) -> None:
     in one go, so the final mesh is made in one go, as it always was.
     """
     floor = surfaces.floor
+    if given is not None:
+        floor.fraction = given
+        gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", ELEMENTS_PER_CIRCLE)
+        return
     gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
     surfaces.generate()
     budget = SURFACE_BUDGET * surface_triangles()
@@ -398,7 +445,7 @@ def choose_floor(surfaces: SurfaceMesher) -> None:
     gmsh.model.mesh.clear()
 
 
-def generate(surfaces: SurfaceMesher) -> None:
+def generate(surfaces: SurfaceMesher, given_floor: float | None) -> None:
     # One thread for the linear mesh, which is then the same for the same input (the singularity
     # check, a re-solve with local refinement, relies on it). Delaunay, not HXT: HXT is about 2x faster
     # overall but leaves elements 10-15% larger than the refinement field asks for, so "halving"
@@ -416,7 +463,7 @@ def generate(surfaces: SurfaceMesher) -> None:
     # makes nothing), which turned every 3D failure into "no tetrahedra".
     part = {tag for _, tag in gmsh.model.getEntities(2)}
     try:
-        choose_floor(surfaces)
+        choose_floor(surfaces, given_floor)
     except Exception as error:  # noqa: BLE001
         raise HelperError(
             "MeshingFailed",
@@ -499,17 +546,20 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     volumes = load_step(step_path).volumes
     # The memory-derived element cap (element_guard.py); a request without one has none.
     GUARD.configure(request.get("maxElements"))
+    ball = request.get("sizeBall")
+    scale = SizeScale(float(request.get("sizeFactor", 1.0)), ball if isinstance(ball, dict) else None)
+    given_floor = request.get("curvatureFloor")
     GUARD.check_bulk(
         sum(gmsh.model.occ.getMass(3, v) for v in volumes),
-        global_size,
+        global_size * (scale.factor if scale.center is None else 1.0),
         float(request.get("elementsPerCell", 0)),
     )
     # Patches (part of a face a support or load acts on) are cut into their faces first.
     imprinted = imprint(request.get("patches", []), volumes)
     volumes, refinements = imprinted.volumes, imprinted.remap_refinements(refinements)
     surfaces = {tag for _, tag in gmsh.model.getEntities(2)}
-    mesher = SurfaceMesher(apply_sizing(global_size, refinements, surfaces), fail_below, invalid_below)
-    generate(mesher)
+    mesher = SurfaceMesher(apply_sizing(global_size, refinements, surfaces, scale), fail_below, invalid_below)
+    generate(mesher, None if given_floor is None else float(given_floor))
 
     node_tags, coords, _ = gmsh.model.mesh.getNodes()
     coords = np.asarray(coords, dtype=float).reshape(-1, 3)
@@ -629,6 +679,7 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     return {
         "path": mesh_path,
         "surfaceFixes": [fix.describe() for _, fix in sorted(mesher.fixes.items())],
+        "curvatureFloor": mesher.floor.fraction,
         "versions": versions(),
         "layout": layout,
         "faces": face_layout,

@@ -9,6 +9,7 @@ export {
   estimateMesh,
   meshLimits,
   meshTooLarge,
+  scaledSizing,
   sizeThatFits,
 } from "./estimate.ts"
 export {
@@ -18,6 +19,8 @@ export {
   autoMesh,
   refinementCells,
   refinementEdgeCells,
+  type SizeClamp,
+  sizeFactorClamps,
 } from "./auto-mesh.ts"
 export { type WallFace, wallFaces } from "./thin-walls.ts"
 export type {

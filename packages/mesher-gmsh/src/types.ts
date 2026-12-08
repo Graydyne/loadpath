@@ -131,6 +131,21 @@ export interface MeshRequest {
    * estimate. Without them only the machine's cap for a tool applies.
    */
   readonly part?: MeasuredPart
+  /**
+   * Multiplies the final size field (global size, every refinement, curvature sizing) at every
+   * point: a mesh-independence study's coarser (> 1) or finer (< 1) mesh. Default 1.
+   */
+  readonly sizeFactor?: number
+  /** Apply `sizeFactor` only inside this ball (mm), blending back to 1 over one radius outside. */
+  readonly sizeBall?: {
+    readonly center: readonly [number, number, number]
+    readonly radius: number
+  }
+  /**
+   * The curvature floor to use (a fraction of the local size, as the response reports it) instead
+   * of choosing one: every mesh of a study keeps the verdict mesh's.
+   */
+  readonly curvatureFloor?: number
 }
 
 export type MesherErrorCode =

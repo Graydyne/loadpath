@@ -40,6 +40,36 @@ export interface MeshSizing {
   readonly refinements: readonly Refinement[]
 }
 
+/**
+ * The sizing a request's `sizeFactor` makes: every size multiplied, or, inside a `sizeBall`, the
+ * finest size asked for multiplied there (an upper estimate of the ball's elements).
+ */
+export const scaledSizing = (
+  sizing: MeshSizing & {
+    readonly sizeFactor?: number
+    readonly sizeBall?: {
+      readonly center: readonly [number, number, number]
+      readonly radius: number
+    }
+  },
+): MeshSizing => {
+  const factor = sizing.sizeFactor ?? 1
+  if (factor === 1) return sizing
+  if (sizing.sizeBall === undefined)
+    return {
+      globalSize: sizing.globalSize * factor,
+      refinements: sizing.refinements.map((r) => ({ ...r, size: r.size * factor })),
+    }
+  const finest = Math.min(sizing.globalSize, ...sizing.refinements.map((r) => r.size))
+  return {
+    globalSize: sizing.globalSize,
+    refinements: [
+      ...sizing.refinements,
+      { by: "around", around: sizing.sizeBall, size: finest * factor },
+    ],
+  }
+}
+
 export interface MeshEstimate {
   readonly elements: number
   readonly nodes: number
