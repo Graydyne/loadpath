@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process"
-import { type AddressInfo, createServer } from "node:net"
+import { createServer } from "node:net"
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { AgentTokenMissing } from "@loadpath/contracts"
 import { osFor } from "@loadpath/tools"
 import { tempDir } from "@loadpath/temp/testing"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { type Check, type DoctorEnv, doctorExit, runDoctor } from "../src/doctor-checks.ts"
 
@@ -314,7 +314,9 @@ describe("loadpath doctor", () => {
     // A port nothing listens on, so the run never probes an app this machine may be running.
     const free = createServer()
     await new Promise<void>((resolve) => free.listen(0, "127.0.0.1", resolve))
-    const port = (free.address() as AddressInfo).port
+    const address = free.address()
+    if (address === null || typeof address === "string") throw new Error("not on a TCP port")
+    const { port } = address
     await new Promise((resolve) => free.close(resolve))
     const result = spawnSync(
       process.execPath,
@@ -329,7 +331,16 @@ describe("loadpath doctor", () => {
         timeout: 60_000,
       },
     )
-    const report = JSON.parse(result.stdout) as { ok: boolean; checks: Check[] }
+    const report = Schema.decodeSync(
+      Schema.fromJsonString(
+        Schema.Struct({
+          ok: Schema.Boolean,
+          checks: Schema.Array(
+            Schema.Struct({ id: Schema.String, status: Schema.Literals(["pass", "warn", "fail"]) }),
+          ),
+        }),
+      ),
+    )(result.stdout)
     expect(report.checks.map((c) => c.id)).toContain("node")
     expect(report.ok).toBe(!report.checks.some((c) => c.status === "fail"))
     expect(result.status).toBe(report.ok ? 0 : 1)

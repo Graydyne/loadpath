@@ -2,6 +2,7 @@ import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:c
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
 // A host told to stop (a signal, or an MCP client closing stdin) cancels its run and waits for
@@ -9,11 +10,26 @@ import { describe, expect, it } from "vitest"
 
 const BIN = join(import.meta.dirname, "..", "bin", "loadpath.js")
 const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
-const SETUP = (
-  JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "bracket.json"), "utf8")) as {
-    cmd: string
-  }[]
-).filter((s) => s.cmd !== "geometry.import" && s.cmd !== "study.run" && s.cmd !== "mesh.set")
+const SETUP = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Array(
+      Schema.StructWithRest(Schema.Struct({ cmd: Schema.String }), [
+        Schema.Record(Schema.String, Schema.Unknown),
+      ]),
+    ),
+  ),
+)(readFileSync(join(import.meta.dirname, "fixtures", "bracket.json"), "utf8")).filter(
+  (s) => s.cmd !== "geometry.import" && s.cmd !== "study.run" && s.cmd !== "mesh.set",
+)
+
+/** A JSON-RPC frame from the MCP server: a reply carries the id it answers. */
+const readFrame = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.StructWithRest(Schema.Struct({ id: Schema.optional(Schema.Finite) }), [
+      Schema.Record(Schema.String, Schema.Unknown),
+    ]),
+  ),
+)
 
 /** Direct children of `pid` with their command lines (the tools: ccx, the Gmsh helper). */
 const childrenOf = (pid: number): { pid: number; command: string }[] => {
@@ -109,7 +125,7 @@ describe("stopping a host mid-run leaves no tool process behind", () => {
       buffer += chunk.toString()
       let newline = buffer.indexOf("\n")
       while (newline >= 0) {
-        const message = JSON.parse(buffer.slice(0, newline)) as { id?: number }
+        const message = readFrame(buffer.slice(0, newline))
         buffer = buffer.slice(newline + 1)
         if (message.id !== undefined) replies.get(message.id)?.(message)
         newline = buffer.indexOf("\n")

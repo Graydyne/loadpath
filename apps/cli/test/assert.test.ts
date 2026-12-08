@@ -1,5 +1,5 @@
 import {
-  type FaceId,
+  FaceIdSchema,
   type ResultMetrics,
   type ResultSummary,
   metricsOf,
@@ -58,7 +58,7 @@ const unconverged: ResultSummary = {
     checks: [{ id: "convergence", status: "warn", message: "The peak did not converge." }],
   },
   peaks: {
-    governing: { at, region: "the corner", faces: ["f1" as FaceId] },
+    governing: { at, region: "the corner", faces: [FaceIdSchema.make("f1")] },
     vonMises: { value: 150, unit: "MPa", trusted: false, min: null },
     displacement: { value: 0.2, unit: "mm", at, region: "the tip", min: null },
     safetyFactor: { min: 1.84, target: 1.5, belowTarget: 0 },

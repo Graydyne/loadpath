@@ -11,6 +11,7 @@ import {
 import { dirname, join } from "node:path"
 import { Result } from "effect"
 import { loadpathError } from "@loadpath/contracts"
+import { errnoCode } from "@loadpath/tools"
 import { type Failure, toolFailure } from "./cli.ts"
 import type { SelfCommand } from "./install.ts"
 
@@ -136,7 +137,7 @@ const readIfExists: Read = (path) => {
   try {
     return readFileSync(path, "utf8")
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null
+    if (errnoCode(error) === "ENOENT") return null
     throw error
   }
 }

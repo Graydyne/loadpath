@@ -1,8 +1,15 @@
 import { type ChildProcess, spawn } from "node:child_process"
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import type { ProjectMade, ProjectsView, StudySnapshot } from "@loadpath/contracts"
+import {
+  type RpcMethod,
+  type RpcResult,
+  commandClient,
+  decodeRpcResult,
+  outcomeOf,
+} from "@loadpath/contracts"
 import { tempDir } from "@loadpath/temp/testing"
+import { Result, Schema } from "effect"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 /*
@@ -30,6 +37,15 @@ afterEach(() => {
   for (const proc of running.splice(0)) proc.kill("SIGKILL")
 })
 
+const readToken = Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ token: Schema.String })))
+
+/** A JSON-RPC frame from the server: a reply carries the id it answers. */
+const readFrame = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({ id: Schema.optional(Schema.Finite), result: Schema.optional(Schema.Unknown) }),
+  ),
+)
+
 /** The session scratch folders in `tmp`. */
 const scratch = (tmp: string) => readdirSync(tmp).filter((n) => n.startsWith("loadpath-session-"))
 
@@ -47,9 +63,7 @@ const serve = async (home: string, tmp: string, projects: string) => {
   const listening = /ws:\/\/127\.0\.0\.1:(\d+)\//
   await vi.waitFor(() => expect(stderr).toMatch(listening), { timeout: 90_000, interval: 50 })
   const port = Number(listening.exec(stderr)?.[1])
-  const { token } = JSON.parse(
-    readFileSync(join(home, ".loadpath", `agent-token-${port}`), "utf8"),
-  ) as { token: string }
+  const { token } = readToken(readFileSync(join(home, ".loadpath", `agent-token-${port}`), "utf8"))
   const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`)
   await new Promise((resolve, reject) => {
     socket.addEventListener("open", resolve)
@@ -57,33 +71,27 @@ const serve = async (home: string, tmp: string, projects: string) => {
   })
   const pending = new Map<number, (result: unknown) => void>()
   socket.addEventListener("message", (e) => {
-    const m = JSON.parse(String(e.data)) as { id?: number; result?: unknown }
+    const m = readFrame(String(e.data))
     if (m.id !== undefined) pending.get(m.id)?.(m.result)
   })
   let next = 1
-  const call = (method: string, params?: unknown) =>
+  const call = <M extends RpcMethod>(method: M, params?: unknown): Promise<RpcResult<M>> =>
     new Promise<unknown>((done) => {
       const id = next++
       pending.set(id, done)
       socket.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }))
-    })
-  const execute = async (command: unknown): Promise<unknown> => {
-    const author = { kind: "human", name: "Maya" }
-    const reply = (await call("execute", { command, author })) as {
-      ok: boolean
-      value?: unknown
-      error?: { message: string }
-    }
-    if (!reply.ok) throw new Error(`${JSON.stringify(command)}: ${reply.error?.message}`)
-    return reply.value
-  }
-  const snapshot = async () => (await call("snapshot")) as StudySnapshot
+    }).then((result) => Result.getOrThrow(decodeRpcResult(method, result)))
+  const client = commandClient(
+    async (command, author) => outcomeOf(await call("execute", { command, author })),
+    { kind: "human", name: "Maya" },
+  )
+  const snapshot = () => call("snapshot")
   const kill = async (signal: "SIGKILL" | "SIGTERM") => {
     const exited = new Promise((done) => proc.once("exit", done))
     proc.kill(signal)
     await exited
   }
-  return { execute, snapshot, kill }
+  return { run: client.run, snapshot, kill }
 }
 
 describe("autosave", () => {
@@ -92,17 +100,17 @@ describe("autosave", () => {
     const tmp = tempDir("loadpath-crash-tmp-")
     const projects = join(home, "Projects")
     const first = await serve(home, tmp, projects)
-    const made = (await first.execute({ cmd: "project.create", step: PART })) as ProjectMade
-    await first.execute({ cmd: "material.assign", material: "al-6061-t6" })
-    await first.execute({ cmd: "mesh.set", size: "fine" })
+    const made = Result.getOrThrow(await first.run({ cmd: "project.create", step: PART }))
+    Result.getOrThrow(await first.run({ cmd: "material.assign", material: "al-6061-t6" }))
+    Result.getOrThrow(await first.run({ cmd: "mesh.set", size: "fine" }))
     await first.kill("SIGKILL")
     const crashed = scratch(tmp)
     expect(crashed).toHaveLength(1)
 
     const second = await serve(home, tmp, projects)
-    const listed = (await second.execute({ cmd: "project.list" })) as ProjectsView
+    const listed = Result.getOrThrow(await second.run({ cmd: "project.list" }))
     expect(listed.projects.map((p) => [p.name, p.state])).toEqual([["l-bracket", "ok"]])
-    await second.execute({ cmd: "project.open", path: made.path })
+    Result.getOrThrow(await second.run({ cmd: "project.open", path: made.path }))
     const snap = await second.snapshot()
     expect(snap.file).toBe(made.path)
     expect(snap.material?.id).toBe("al-6061-t6")

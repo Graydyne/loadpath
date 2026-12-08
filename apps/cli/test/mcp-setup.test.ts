@@ -10,7 +10,7 @@ import {
 } from "node:fs"
 import { dirname, join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import {
   CLIENTS,
@@ -51,11 +51,22 @@ const write = (path: string, text: string) => {
   writeFileSync(path, text)
 }
 
-interface Doc {
-  [key: string]: unknown
-  mcpServers: Record<string, { command?: string; args?: string[]; env?: unknown; type?: string }>
-}
-const json = (path: string) => JSON.parse(readFileSync(path, "utf8")) as Doc
+const ServerEntry = Schema.Struct({
+  command: Schema.optionalKey(Schema.String),
+  args: Schema.optionalKey(Schema.Array(Schema.String)),
+  env: Schema.optionalKey(Schema.Unknown),
+  type: Schema.optionalKey(Schema.String),
+})
+/** A client's config file: its servers, and every other key kept as it is. */
+const Doc = Schema.StructWithRest(
+  Schema.Struct({ mcpServers: Schema.Record(Schema.String, ServerEntry) }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+)
+const json = (path: string) =>
+  Schema.decodeSync(Schema.fromJsonString(Doc))(readFileSync(path, "utf8"))
+const readReply = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+)
 
 describe("where each client keeps its servers", () => {
   const home = "/home/maya"
@@ -253,11 +264,11 @@ describe("loadpath mcp setup (the command)", () => {
 
   it("writes, then reports unchanged, with --json", () => {
     const home = tempDir("loadpath-setup-cli-")
-    const first = JSON.parse(runSetup(home, "cursor", "--json").stdout) as Record<string, unknown>
+    const first = readReply(runSetup(home, "cursor", "--json").stdout)
     expect(first).toMatchObject({ ok: true, client: "cursor", action: "create", written: true })
     // Cursor starts from the Dock without the shell's PATH: Node and the script by absolute path.
     expect(first["server"]).toMatchObject({ command: process.execPath })
-    const second = JSON.parse(runSetup(home, "cursor", "--json").stdout) as Record<string, unknown>
+    const second = readReply(runSetup(home, "cursor", "--json").stdout)
     expect(second).toMatchObject({ action: "unchanged", written: false })
   })
 

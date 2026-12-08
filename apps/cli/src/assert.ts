@@ -14,7 +14,9 @@ import { type Failure, usage as usageFailure } from "./cli.ts"
  * Assertions read ResultMetrics (contracts `metricsOf`), the same numbers for a run and a sweep row.
  */
 
-type Op = ">=" | "<=" | ">" | "<" | "==" | "!="
+const OPS = [">=", "<=", ">", "<", "==", "!="] as const
+type Op = (typeof OPS)[number]
+const isOp = (text: string): text is Op => OPS.some((op) => op === text)
 
 export type Assertion =
   | {
@@ -63,6 +65,7 @@ export const parseAssertion = (text: string): Result.Result<Assertion, Failure> 
   const match = EXPRESSION.exec(text)
   if (match === null) return Result.fail(usage(text, "it is not a comparison"))
   const [, rawMetric = "", op = "", rawValue = ""] = match
+  if (!isOp(op)) return Result.fail(usage(text, "it is not a comparison"))
   const metric = METRICS[rawMetric.toLowerCase()]
   if (metric === undefined) return Result.fail(usage(text, `"${rawMetric}" is not a metric`))
   if (metric === "quality") {
@@ -77,7 +80,7 @@ export const parseAssertion = (text: string): Result.Result<Assertion, Failure> 
     const value = Number(rawValue)
     if (!Number.isFinite(value))
       return Result.fail(usage(text, "a safety factor is a plain number"))
-    return Result.succeed({ text, metric, op: op as Op, value, unit: "" })
+    return Result.succeed({ text, metric, op, value, unit: "" })
   }
   const parsed = parseQuantity(rawValue, metric === "disp" ? "length" : "pressure")
   if (Result.isFailure(parsed))
@@ -85,7 +88,7 @@ export const parseAssertion = (text: string): Result.Result<Assertion, Failure> 
   return Result.succeed({
     text,
     metric,
-    op: op as Op,
+    op,
     value: parsed.success.value,
     unit: metric === "disp" ? "mm" : "MPa",
   })
