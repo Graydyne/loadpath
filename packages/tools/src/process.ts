@@ -1,6 +1,6 @@
 import { NodeChildProcessSpawner, NodeFileSystem, NodePath } from "@effect/platform-node"
 import { type Os, currentOs } from "@loadpath/packaging/os"
-import { Context, Data, Duration, Effect, Layer, Stream } from "effect"
+import { Context, Data, Duration, Effect, Layer, type PlatformError, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { trackChild } from "./children.ts"
 
@@ -39,16 +39,20 @@ export interface Deadline<E> {
   readonly onTimeout: (printed: ProcessText) => E
 }
 
+/** The tool could not be started: it is missing or not executable. */
+export class ProcessNotStarted extends Data.TaggedError("ProcessNotStarted")<{
+  readonly command: string
+  readonly reason: string
+}> {}
+
 /**
- * The tool could not be started (missing, not executable), its pipes failed, or it ended without
- * an exit code (killed by a signal: a crash).
+ * The tool started, then ended without an exit code (killed by a signal: a crash, or another
+ * program stopping it) or its pipes failed. It may have printed nothing, if it was stopped early.
  */
 export class ProcessFailed extends Data.TaggedError("ProcessFailed")<{
   readonly command: string
   readonly reason: string
-  /** The tool ran and ended without an exit code (a crash); false when it never started. */
-  readonly ran: boolean
-  /** What the process printed to stderr before it failed: empty if it never started. */
+  /** What the process printed to stderr before it failed; empty when it was stopped early. */
   readonly stderr: string
 }> {}
 
@@ -134,6 +138,12 @@ const watchMemory = (
   })
 }
 
+/** What Node said ("spawn … ENOENT", "… receipt of signal: 'SIGTERM'"), not only which call failed. */
+const whyOf = (error: PlatformError.PlatformError): string => {
+  const cause = error.reason.cause
+  return cause instanceof Error ? cause.message : error.message
+}
+
 /**
  * Run a tool to completion and collect its output. The process belongs to this effect's scope:
  * interrupting the effect (study.cancel, a closed connection) or reaching the deadline kills
@@ -146,15 +156,13 @@ export const runProcess = <E>(
   deadline: Deadline<E>,
 ): Effect.Effect<
   ProcessOutput,
-  E | ProcessFailed | MemoryLimitExceeded,
+  E | ProcessNotStarted | ProcessFailed | MemoryLimitExceeded,
   ChildProcessSpawner.ChildProcessSpawner
 > => {
   let stdout = ""
   let stderr = ""
-  const failed =
-    (ran: boolean) =>
-    (error: { readonly message: string }): ProcessFailed =>
-      new ProcessFailed({ command: spec.command, reason: error.message, ran, stderr })
+  const failed = (error: PlatformError.PlatformError): ProcessFailed =>
+    new ProcessFailed({ command: spec.command, reason: whyOf(error), stderr })
   const run = Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const memory = yield* ToolMemory
@@ -184,7 +192,7 @@ export const runProcess = <E>(
         handle.exitCode,
       ],
       { concurrency: "unbounded" },
-    ).pipe(Effect.mapError(failed(true)))
+    ).pipe(Effect.mapError(failed))
     // Whichever ends first wins: the tool's exit, or the watch passing the cap, which closes the
     // scope and so kills the tool and waits for it.
     const [, , exitCode] = yield* Effect.raceFirst(
@@ -197,7 +205,10 @@ export const runProcess = <E>(
     return { stdout, stderr, exitCode: Number(exitCode) }
   }).pipe(
     Effect.scoped,
-    Effect.catchTag("PlatformError", (e) => Effect.fail(failed(false)(e))),
+    // Only the spawn is left to fail here: the run's own errors are ProcessFailed above.
+    Effect.catchTag("PlatformError", (e) =>
+      Effect.fail(new ProcessNotStarted({ command: spec.command, reason: whyOf(e) })),
+    ),
   )
   return Effect.timeoutOrElse(run, {
     duration: deadline.after,

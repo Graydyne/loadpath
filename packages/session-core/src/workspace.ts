@@ -49,7 +49,7 @@ export interface WorkspaceOptions {
    * How new tabs are made, and where a closed tab keeps its study until it is reopened. Null for
    * a host that serves one study: the tab commands then fail with NoTabs.
    */
-  readonly tabs: { readonly open: () => Session; readonly closedDir: string } | null
+  readonly tabs: { readonly open: () => Promise<Session>; readonly closedDir: string } | null
   /** The desktop app, which answers app.update; absent for every other host. */
   readonly app?: AppHost
   /**
@@ -165,6 +165,13 @@ const nothingToReopen = (): LoadpathError =>
     `Open one with ${commandText({ cmd: "tab.open" })}.`,
   )
 
+const workspaceEnded = (): LoadpathError =>
+  loadpathError(
+    "NoTabs",
+    "Loadpath is closing, so it opens no more tabs.",
+    "Start Loadpath again to open a study.",
+  )
+
 const STEP = /\.(step|stp)$/i
 
 /** Who opens a study out of sight to draw its picture. */
@@ -254,11 +261,17 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     changed()
   }
 
+  /** Set when the workspace ends: no session is opened after it, as a tab or out of sight. */
+  let ended = false
+
   /** A new tab's session, paused like the others when agents are paused. */
-  const newSession = async (open: () => Session): Promise<Session> => {
-    const session = open()
+  const newSession = async (
+    host: NonNullable<WorkspaceOptions["tabs"]>,
+  ): Promise<Result.Result<Session, LoadpathError>> => {
+    if (ended) return Result.fail(workspaceEnded())
+    const session = await host.open()
     if (paused !== null) await session.execute({ cmd: "agents.pause", paused: true }, paused.by)
-    return session
+    return Result.succeed(session)
   }
 
   /** A new tab right of the shown one, shown, its study opened by `first`; gone again if that fails. */
@@ -267,7 +280,9 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     first: unknown,
     author: Author,
   ): Promise<Result.Result<Tab, LoadpathError>> => {
-    const tab = add(await newSession(host.open))
+    const session = await newSession(host)
+    if (Result.isFailure(session)) return Result.fail(session.failure)
+    const tab = add(session.success)
     if (first !== null) {
       const reply = await tab.session.execute(first, author)
       if (!reply.ok) {
@@ -371,6 +386,13 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
         }
         const result = Tabs.close(list, command.tab)
         if (result.kind === "last" && host === null) return Result.fail(Tabs.noTabs(command.cmd))
+        // The last tab gives way to a blank one, made first: the list is never empty.
+        let fresh: Session | null = null
+        if (result.kind === "last" && host !== null) {
+          const opened = await newSession(host)
+          if (Result.isFailure(opened)) return Result.fail(opened.failure)
+          fresh = opened.success
+        }
         if (host !== null) {
           const parked = await tab.session.park(`${host.closedDir}/${tab.id}.loadpath.json`)
           if (Result.isSuccess(parked))
@@ -383,18 +405,18 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
         tab.stop()
         tabs.delete(tab.id)
         for (const a of attachments) if (a.pinned === tab.id) a.pinned = null
-        if (result.kind === "last" && host !== null) {
-          const fresh = add(await newSession(host.open))
-          setList(Tabs.singleTab(fresh.id))
-        } else if (result.kind === "closed") setList(result.list)
+        if (fresh !== null) setList(Tabs.singleTab(add(fresh).id))
+        else if (result.kind === "closed") setList(result.list)
         return Result.succeed(view())
       }
       case "tab.reopen": {
         if (host === null) return Result.fail(Tabs.noTabs(command.cmd))
         const last = closed.at(-1)
         if (last === undefined) return Result.fail(nothingToReopen())
+        const opened = await newSession(host)
+        if (Result.isFailure(opened)) return Result.fail(opened.failure)
         closed = closed.slice(0, -1)
-        const tab = add(await newSession(host.open))
+        const tab = add(opened.success)
         const { parked } = last
         // A tab never saved and never changed has nothing to bring back but itself.
         if (parked.file !== null || parked.unsaved) {
@@ -520,11 +542,18 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
             const host = options.tabs
             if (host === null) return null
             // Out of sight: never a tab, so nobody sees it open, and opening it changes nothing.
-            const session = host.open()
-            const reply = await session.execute({ cmd: "study.open", path: study }, LIBRARY)
-            if (!reply.ok) return null
-            const drawn = session.picture()
-            return drawn !== null && Result.isSuccess(drawn) ? drawn.success : null
+            const opened = await newSession(host)
+            if (Result.isFailure(opened)) return null
+            const session = opened.success
+            try {
+              const reply = await session.execute({ cmd: "study.open", path: study }, LIBRARY)
+              if (!reply.ok) return null
+              const drawn = session.picture()
+              return drawn !== null && Result.isSuccess(drawn) ? drawn.success : null
+            } finally {
+              // Drawn and let go.
+              await session.end()
+            }
           },
         })
 
@@ -585,6 +614,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     picture: (file) => library?.picture(file) ?? Promise.resolve(null),
     thumbnails,
     end: async () => {
+      ended = true
       for (const cancel of pictureTimers.values()) cancel()
       pictureTimers.clear()
       await thumbnails?.stop()

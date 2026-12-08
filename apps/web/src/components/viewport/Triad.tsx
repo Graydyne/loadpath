@@ -2,6 +2,7 @@ import { useFrame } from "@react-three/fiber"
 import { useMemo, useRef, useState, type RefObject } from "react"
 import { Quaternion, Vector3 } from "three"
 import type { UpAxis } from "@loadpath/contracts"
+import { type OverlayLayout, TRIAD_SIZE, triadBottom } from "../../lib/panels"
 import { modelToWorldUp } from "../../lib/up-frame"
 
 const AXES = [
@@ -56,21 +57,30 @@ export function TriadDriver({
   return null
 }
 
-/** Bottom-left reference triad in the model's own axes, whichever is up. */
+/**
+ * Bottom-left reference triad in the model's own axes, whichever is up; above the view bar when
+ * that spans the canvas (lib/panels `triadBottom`). data-floating: the design rules keep it apart
+ * from every other floating layer.
+ */
 export function Triad({
   svg,
   colors,
+  layout,
 }: {
   svg: RefObject<SVGSVGElement | null>
   colors: readonly [string, string, string]
+  layout: OverlayLayout
 }) {
   return (
     <svg
       ref={svg}
-      width="64"
-      height="64"
+      width={TRIAD_SIZE}
+      height={TRIAD_SIZE}
       viewBox="0 0 64 64"
-      className="pointer-events-none absolute bottom-2 left-2"
+      data-floating
+      style={{ bottom: triadBottom(layout) }}
+      className="pointer-events-none absolute left-2"
+      role="img"
       aria-label="Axes: X red, Y green, Z blue"
     >
       {AXES.map((a, i) => (

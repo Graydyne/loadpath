@@ -135,30 +135,30 @@ const exec = (ccx: string, job: string, cwd: string, threads: number, timeoutMs:
     },
   ).pipe(
     Effect.map((out) => ({ log: out.stdout + out.stderr, exitCode: out.exitCode })),
-    Effect.catchTag("ProcessFailed", (e) =>
-      Effect.fail(
-        e.ran
-          ? linearSolverFault(
-              solverError(
-                "SolverFailed",
-                `CalculiX stopped abruptly (it crashed): ${e.reason}.`,
-                "Run the study again; if it repeats, report it with the deck in the work directory.",
-                tail(e.stderr),
-              ),
-            )
-          : ccxMissing(`Could not start CalculiX at ${ccx}: ${e.reason}`),
-      ),
-    ),
-    Effect.catchTag("MemoryLimitExceeded", (e) =>
-      Effect.fail(
-        solverError(
-          "OutOfMemory",
-          `CalculiX was stopped: ${e.reason}.`,
-          "Use a coarser mesh, or close other programs to free memory, then run again.",
-          tail(e.printed.stdout + e.printed.stderr),
+    Effect.catchTags({
+      ProcessFailed: (e) =>
+        Effect.fail(
+          linearSolverFault(
+            solverError(
+              "SolverFailed",
+              `CalculiX stopped abruptly (it crashed): ${e.reason}.`,
+              "Run the study again; if it repeats, report it with the deck in the work directory.",
+              tail(e.stderr),
+            ),
+          ),
         ),
-      ),
-    ),
+      ProcessNotStarted: (e) =>
+        Effect.fail(ccxMissing(`Could not start CalculiX at ${ccx}: ${e.reason}`)),
+      MemoryLimitExceeded: (e) =>
+        Effect.fail(
+          solverError(
+            "OutOfMemory",
+            `CalculiX was stopped: ${e.reason}.`,
+            "Use a coarser mesh, or close other programs to free memory, then run again.",
+            tail(e.printed.stdout + e.printed.stderr),
+          ),
+        ),
+    }),
     solverCores.withCores(threads),
   )
 

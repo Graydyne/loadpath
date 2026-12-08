@@ -75,6 +75,7 @@ export const ownedTempDirScoped = (prefix: TempPrefix): Effect.Effect<string, ne
 
 /** Run `use` with a fresh temp folder, removed once it returns or throws (for synchronous code). */
 export const withTempDirSync = <A>(prefix: TempPrefix, use: (dir: string) => A): A =>
+  // oxlint-disable-next-line no-restricted-properties -- every step is Effect.sync
   Effect.runSync(
     Effect.scoped(
       Effect.acquireRelease(

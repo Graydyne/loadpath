@@ -85,6 +85,7 @@ export class MockSessionClient implements SelectingClient {
     this.reason = opts.reason ?? "requested"
     this.session =
       opts.session ??
+      // oxlint-disable-next-line no-restricted-properties -- the demo's layers are in memory
       Effect.runSync(
         makeSession(DEMO_CONFIG).pipe(
           Effect.provide(demoLayer({ runDurationMs: opts.runDurationMs ?? 3600 })),
