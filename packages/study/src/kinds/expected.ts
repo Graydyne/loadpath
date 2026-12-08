@@ -12,5 +12,6 @@ const EXPECTED_LOAD: { readonly [K in ExpectedLoadKind]: ExpectedLoadEntry<K> } 
 }
 
 /** An expected load's entry, taking that load (each entry takes its own kind's). */
-export const expectedEntry = (e: ExpectedLoad): ExpectedLoadEntry<ExpectedLoadKind> =>
-  EXPECTED_LOAD[e.kind] as unknown as ExpectedLoadEntry<ExpectedLoadKind>
+export const expectedEntry = <K extends ExpectedLoadKind>(
+  e: ExpectedLoad & { readonly kind: K },
+): ExpectedLoadEntry<K> => EXPECTED_LOAD[e.kind]

@@ -10,12 +10,14 @@ import {
   BEAM_KIND,
   IDEALISE_KIND,
   decodeCommand,
+  makeItemId,
 } from "@loadpath/contracts"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { type Item, type Study, checkStudy, itemsOf, parseStudy, serializeStudy } from "../src"
 import { human } from "./fixtures"
 import { bracketStudy, expectFailure, tryApply } from "./helpers"
+import { readJson } from "./json"
 
 /*
  * Every planned kind is declared; one this build cannot apply is refused in plain words, whether
@@ -76,8 +78,8 @@ describe("kinds this build cannot apply", () => {
     if (load === undefined || Result.isFailure(torque) || torque.success.cmd !== "load.add")
       throw new Error("setup")
     if (load.target === null || !("target" in torque.success)) throw new Error("setup")
-    const item = {
-      id: "load-2",
+    const item: Item = {
+      id: makeItemId("load", 2),
       kind: "load",
       command: torque.success,
       target: load.target,
@@ -95,7 +97,10 @@ describe("kinds this build cannot apply", () => {
 describe("study files", () => {
   it("store only the counters a v3 file always had while the new kinds are unused", () => {
     const text = serializeStudy(bracketStudy())
-    const counters = (JSON.parse(text) as { counters: Record<string, number> }).counters
+    const counters = readJson(
+      Schema.Struct({ counters: Schema.Record(Schema.String, Schema.Number) }),
+      text,
+    ).counters
     expect(Object.keys(counters)).toEqual(["support", "load", "refine"])
     const read = parseStudy(text)
     if (Result.isFailure(read)) throw new Error(read.failure.message)

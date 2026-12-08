@@ -11,6 +11,7 @@ import {
 } from "../src"
 import { bracket } from "./fixtures"
 import { applyAll, expectFailure, tryApply, withGeometry } from "./helpers"
+import { editFileItems } from "./json"
 
 /*
  * Which faces each support and bearing load fits (SolidWorks convention): Roller/Slider needs
@@ -32,11 +33,10 @@ const oldFileWithSlidingOnHole = (): Study => {
     ...holdAndLoad,
     { cmd: "support.add", kind: "fixed", target: "hole1" },
   ])
-  const file = JSON.parse(serializeStudy(study)) as {
-    items: { id: string; command: { kind: string } }[]
-  }
-  for (const s of file.items) if (s.id === "support-2") s.command.kind = "sliding"
-  const parsed = parseStudy(JSON.stringify(file), "old.loadpath.json")
+  const file = editFileItems(serializeStudy(study), (s) =>
+    s.id === "support-2" ? { ...s, command: { ...s.command, kind: "sliding" } } : s,
+  )
+  const parsed = parseStudy(file, "old.loadpath.json")
   if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
   return attachGeometry(parsed.success, bracket()).study
 }
@@ -117,11 +117,10 @@ describe("support and bearing face shapes", () => {
       ...holdAndLoad,
       { cmd: "load.add", kind: "bearing", target: "hole1", value: "1 kN", direction: "+X" },
     ])
-    const file = JSON.parse(serializeStudy(study)) as {
-      items: { id: string; command: { direction?: string } }[]
-    }
-    for (const i of file.items) if (i.id === "load-2") i.command.direction = "-Z"
-    const parsed = parseStudy(JSON.stringify(file), "old.loadpath.json")
+    const file = editFileItems(serializeStudy(study), (i) =>
+      i.id === "load-2" ? { ...i, command: { ...i.command, direction: "-Z" } } : i,
+    )
+    const parsed = parseStudy(file, "old.loadpath.json")
     if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
     const problems = checkStudy(attachGeometry(parsed.success, bracket()).study)
     const problem = problems.find((p) => p.code === "BearingAlongAxis")

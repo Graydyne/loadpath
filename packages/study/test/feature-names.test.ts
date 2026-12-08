@@ -7,6 +7,7 @@ import {
   type GeometryIndex,
   SelectorSchema,
   decodeOrError,
+  FaceIdSchema,
 } from "@loadpath/contracts"
 import { importGeometry } from "@loadpath/mesher-gmsh"
 import { withHandles } from "@loadpath/text"
@@ -264,7 +265,7 @@ describe("names hold", () => {
   it("stay the same when a re-import numbers the faces differently", () => {
     const g = link()
     const offset = 500
-    const renumber = (id: FaceId) => `f${Number(id.slice(1)) + offset}` as FaceId
+    const renumber = (id: FaceId) => FaceIdSchema.make(`f${Number(id.slice(1)) + offset}`)
     const index: GeometryIndex = {
       ...g.index,
       faces: g.index.faces.toReversed().map((f) => ({

@@ -44,7 +44,9 @@ declare const placeNameBrand: unique symbol
 /** Words for a place on the part. Never contains a face id, so it is plain text for history. */
 export type PlaceName = PlainText & { readonly [placeNameBrand]: true }
 
-const place = (words: string): PlaceName => words as PlaceName
+const place = (words: string): PlaceName =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the brand's one maker
+  words as PlaceName
 
 /** Words for every face of one geometry, derived once. */
 export interface PartPlaces {

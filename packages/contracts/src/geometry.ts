@@ -36,6 +36,9 @@ export const normalise = (v: Vec3): UnitVec3 | null => {
   return unitVec3([v[0] / length, v[1] / length, v[2] / length])
 }
 
+/** The opposite direction: still of length 1. */
+export const negateUnit = (v: UnitVec3): UnitVec3 => unitVec3([-v[0], -v[1], -v[2]])
+
 export const AXIS_LABELS = ["+X", "-X", "+Y", "-Y", "+Z", "-Z"] as const
 export type AxisLabel = (typeof AXIS_LABELS)[number]
 
@@ -145,6 +148,14 @@ export const ItemIdSchema = Schema.String.check(
   })
 
 export const makeItemId = (kind: ItemKind, n: number): ItemId => ItemIdSchema.make(`${kind}-${n}`)
+
+/** The kind an item id names: "load-2" is a load. */
+export const itemIdKind = (id: ItemId): ItemKind => {
+  const kind = ITEM_KINDS.find((k) => id.startsWith(`${k}-`))
+  // ItemIdSchema admits only "<kind>-<n>", so an id without a kind is a bug.
+  if (kind === undefined) throw new Error(`"${id}" is not an item id.`)
+  return kind
+}
 
 // ---------------------------------------------------------------------------------------------
 // Geometry index (produced by the mesher adapter on import)

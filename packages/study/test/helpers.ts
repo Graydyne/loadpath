@@ -2,6 +2,7 @@ import {
   type Author,
   type GeometryIndex,
   type LoadpathError,
+  type MutatingCommand,
   decodeCommand,
   isMutating,
 } from "@loadpath/contracts"
@@ -10,6 +11,13 @@ import { type Applied, type Study, applyCommand, emptyStudy, importGeometry } fr
 import { bracket, human } from "./fixtures"
 
 const AT = new Date("2026-12-02T12:00:00.000Z")
+
+/** A JSON command decoded as the server would; a test bug when it is not a setup command. */
+export const mutatingCommand = (json: unknown): MutatingCommand => {
+  const command = Result.getOrThrow(decodeCommand(json))
+  if (!isMutating(command)) throw new Error(`${command.cmd} is not a setup command`)
+  return command
+}
 
 /** Decode a JSON command exactly as the server would, then apply it. */
 export const tryApply = (

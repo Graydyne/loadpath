@@ -1,4 +1,4 @@
-import type { FaceId, ImportReport } from "@loadpath/contracts"
+import { type FaceId, type ImportReport, FaceIdSchema } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { loadGeometry, meshFailureDetails, meshFailureSentence } from "../src"
 import { bracket } from "./fixtures"
@@ -44,6 +44,8 @@ describe("meshFailureDetails", () => {
   it("names nothing when neither the mesher nor the report does", () => {
     expect(meshFailureDetails(loadGeometry(index), [], undefined)).toBeNull()
     // A face the geometry does not have is no place at all.
-    expect(meshFailureDetails(loadGeometry(index), ["f9999" as FaceId], undefined)).toBeNull()
+    expect(
+      meshFailureDetails(loadGeometry(index), [FaceIdSchema.make("f9999")], undefined),
+    ).toBeNull()
   })
 })

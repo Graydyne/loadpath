@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
+import { Open, readJson } from "./json"
 import { type Study, describeEntry, itemLabel, parseStudy, serializeStudy } from "../src"
 
 const ROOT = join(import.meta.dirname, "../../..")
@@ -11,6 +12,10 @@ const V1 = join(FIXTURES, "bracket-v1.loadpath.json")
 const V2 = join(FIXTURES, "bracket-v2.loadpath.json")
 /** What saving the v1 or v2 fixture writes. Regenerate only for a deliberate format change. */
 const GOLDEN_V3 = join(FIXTURES, "bracket-v3.loadpath.json")
+
+const Sentences = Schema.Struct({
+  history: Schema.Array(Schema.Struct({ sentence: Schema.optionalKey(Schema.String) })),
+})
 
 const SKIP = new Set(["node_modules", "dist", "build", "coverage"])
 
@@ -48,7 +53,7 @@ describe("version 2 files", () => {
   const study = parse(v2, "bracket-v2.loadpath.json")
 
   it("open as static studies judged by their saved criteria", () => {
-    const old = JSON.parse(v2) as { criteria: unknown }
+    const old = readJson(Schema.Struct({ criteria: Schema.Unknown }), v2)
     expect(old.criteria).toEqual({ targetSafetyFactor: 2, maxDisplacement: "0.5 mm" })
     expect(study.analysis).toMatchObject({
       type: "static",
@@ -90,7 +95,7 @@ describe("version 1 files", () => {
   })
 
   it("keep every recorded sentence and give an entry saved without one a sentence", () => {
-    const old = JSON.parse(v1) as { history: { sentence?: string }[] }
+    const old = readJson(Sentences, v1)
     expect(old.history[0]?.sentence).toBeUndefined()
     expect(migrated.history.map(describeEntry)).toEqual([
       "Maya (human): Imported geometry bracket.step",
@@ -99,9 +104,13 @@ describe("version 1 files", () => {
   })
 
   it("give sentences without face ids to entries saved without them", () => {
-    const old = JSON.parse(v1) as { history: { sentence?: string }[] }
-    for (const entry of old.history) delete entry.sentence
-    const sentences = parse(JSON.stringify(old)).history.map((e) => e.sentence)
+    const old = readJson(Open({ history: Schema.Array(Open({})) }), v1)
+    const unsaid = old.history.map((entry) =>
+      Object.fromEntries(Object.entries(entry).filter(([k]) => k !== "sentence")),
+    )
+    const sentences = parse(JSON.stringify({ ...old, history: unsaid })).history.map(
+      (e) => e.sentence,
+    )
     expect(sentences).toContain("Named a set of faces: 2 faces")
     expect(sentences.filter((s) => /\bf\d+\b/.test(s))).toEqual([])
   })
@@ -109,13 +118,20 @@ describe("version 1 files", () => {
 
 /** The golden file as an older Loadpath wrote it with "medium", which was the same as "auto". */
 const withMedium = (version: 2 | 3) => {
-  const file = JSON.parse(readFileSync(version === 3 ? GOLDEN_V3 : V2, "utf8")) as {
-    mesh: { size: string }
-    history: { cmd: { cmd: string; size?: string } }[]
-  }
-  file.mesh.size = "medium"
-  for (const e of file.history) if (e.cmd.cmd === "mesh.set") e.cmd.size = "medium"
-  return JSON.stringify(file)
+  const file = readJson(
+    Open({
+      mesh: Open({}),
+      history: Schema.Array(Open({ cmd: Open({ cmd: Schema.String }) })),
+    }),
+    readFileSync(version === 3 ? GOLDEN_V3 : V2, "utf8"),
+  )
+  return JSON.stringify({
+    ...file,
+    mesh: { ...file.mesh, size: "medium" },
+    history: file.history.map((e) =>
+      e.cmd.cmd === "mesh.set" ? { ...e, cmd: { ...e.cmd, size: "medium" } } : e,
+    ),
+  })
 }
 
 describe("files that use the retired medium mesh preset", () => {
