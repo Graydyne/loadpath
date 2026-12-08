@@ -129,12 +129,34 @@ export const formatChecked = (checked: StudyChecked): string =>
 const rematchName = (t: RematchReport["lost"][number]["target"]) =>
   "selection" in t ? `selection ${t.selection}` : t.item
 
-export const formatRematch = (r: RematchReport | null): string | null => {
+/** What the study says a re-matched target is on now: an item's sentence, a set's members. */
+export type RematchSubjects = Pick<StudySnapshot, "items" | "selections">
+
+/** "Fixed support on the left hole in the base", or null when the study does not have it. */
+const nowOn = (t: RematchReport["lost"][number]["target"], now: RematchSubjects): string | null => {
+  if ("selection" in t) {
+    const set = now.selections.find((s) => s.name === t.selection)
+    return set === undefined ? null : set.members.map((m) => m.label).join(", ")
+  }
+  return now.items.find((i) => i.id === t.item)?.sentence ?? null
+}
+
+/**
+ * The re-match after a geometry change, in words: what each item is on now and whether it kept
+ * its faces (an exact match) or moved to the closest ones. Face ids appear only where the fix
+ * needs them (selection.confirm).
+ */
+export const formatRematch = (r: RematchReport | null, now: RematchSubjects): string | null => {
   if (r === null || r.matched.length + r.ambiguous.length + r.lost.length === 0) return null
   const lines = ["Re-matched to the new geometry:"]
   for (const m of r.matched) {
+    const on = nowOn(m.target, now)
+    const how =
+      m.score >= 1
+        ? "kept its faces"
+        : `moved to the closest faces (${formatNumber(Math.round(m.score * 100))}% alike); check it`
     lines.push(
-      `  ${rematchName(m.target)}: ${m.from.join(" ")} -> ${m.to.join(" ")} (score ${formatNumber(m.score)})`,
+      `  ${rematchName(m.target)} ${how}${on === null ? "" : `: ${on}`}${m.note === undefined ? "" : ` (${m.note})`}`,
     )
   }
   for (const a of r.ambiguous) {
@@ -164,7 +186,7 @@ export const formatImported = (imported: Imported, snap: StudySnapshot): string 
   [
     `Imported ${plural(imported.faces, "face")}, ${plural(imported.features, "derived feature")}.`,
     geometryText(snap),
-    formatRematch(imported.rematch),
+    formatRematch(imported.rematch, snap),
   ]
     .filter((line) => line !== null)
     .join("\n")

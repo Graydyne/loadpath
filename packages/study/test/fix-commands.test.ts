@@ -206,7 +206,7 @@ describe("commands shown in text", () => {
   it("decode, in the re-match note for a different part", () => {
     const study = applyAll(withGeometry(), [{ cmd: "support.add", kind: "fixed", target: "hole2" }])
     const { report } = attachGeometry(study, bracket({ holes: [] }))
-    const note = formatRematch(report) ?? ""
+    const note = formatRematch(report, { items: [], selections: [] }) ?? ""
     expect(fragments(note)).not.toEqual([])
     expect(undecodable("rematch", note)).toEqual([])
   })
