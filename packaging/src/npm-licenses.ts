@@ -1,8 +1,7 @@
 /*
- * The npm packages the app ships (bundled into the web app and the desktop main process), their
- * licence texts, and the check that keeps copyleft packages out.
+ * The npm packages the app ships (bundled.ts finds them in the bundles), their licence texts, and
+ * the check that keeps copyleft packages out.
  */
-import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 
@@ -42,52 +41,6 @@ export const permitted = (spdx: string): boolean =>
     .some((alternative) =>
       alternative.split(/\s+AND\s+/i).every((id) => PERMITTED.has(id.trim().replace(/\+$/, ""))),
     )
-
-/** `pnpm licenses list --json` output: packages grouped by licence. */
-export const parsePnpmLicenses = (json: string): NpmPackage[] => {
-  const grouped = JSON.parse(json) as Record<
-    string,
-    {
-      name: string
-      versions: string[]
-      paths: string[]
-      license?: string
-      homepage?: string
-    }[]
-  >
-  return Object.entries(grouped)
-    .flatMap(([license, list]) =>
-      list.flatMap((p) =>
-        p.versions.map((version, i) => ({
-          name: p.name,
-          version,
-          license: p.license ?? license,
-          homepage: p.homepage ?? null,
-          path: p.paths[i] ?? p.paths[0] ?? "",
-        })),
-      ),
-    )
-    .toSorted((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
-}
-
-/** The workspace packages whose production dependencies end up in the installer. */
-export const SHIPPED_WORKSPACES = ["@loadpath/web", "@loadpath/desktop", "@loadpath/server"]
-
-/** The shipped npm packages, from pnpm's lockfile view of the workspace. */
-export const shippedNpmPackages = (repo: string): NpmPackage[] =>
-  parsePnpmLicenses(
-    execFileSync(
-      "pnpm",
-      [
-        "licenses",
-        "list",
-        "--json",
-        "--prod",
-        ...SHIPPED_WORKSPACES.flatMap((w) => ["--filter", w]),
-      ],
-      { cwd: repo, encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "inherit"] },
-    ),
-  )
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice)([.-].*)?$/i
 

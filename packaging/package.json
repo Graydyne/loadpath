@@ -8,7 +8,9 @@
     "./layout": "./src/layout.ts",
     "./os": "./src/os.ts",
     "./platform": "./src/platform.ts",
-    "./solvers": "./src/solvers.ts"
+    "./solvers": "./src/solvers.ts",
+    "./signing": "./src/signing.ts",
+    "./update-feed": "./src/update-feed.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",

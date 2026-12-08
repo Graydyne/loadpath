@@ -24,6 +24,7 @@ import {
   WORDMARK,
   markSvg,
 } from "../../packages/brand/src/index.ts"
+import { themeTokens } from "../src/brand-tokens.ts"
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const web = join(repo, "apps", "web")
@@ -32,19 +33,6 @@ const desktopDir = join(repo, "apps", "desktop", "build")
 
 // ---------------------------------------------------------------- tokens
 
-const css = readFileSync(join(web, "src", "styles.css"), "utf8")
-
-function tokens(selector: string): (name: string) => string {
-  const start = css.indexOf(`${selector} {`)
-  if (start < 0) throw new Error(`no ${selector} block in styles.css`)
-  const body = css.slice(start, css.indexOf("\n}", start))
-  return (name) => {
-    const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6});`).exec(body)
-    if (!m?.[1]) throw new Error(`--${name} is not a hex colour in ${selector}`)
-    return m[1]
-  }
-}
-
 interface Theme {
   readonly ink: string
   readonly agent: string
@@ -52,11 +40,11 @@ interface Theme {
 }
 
 const dark: Theme = (() => {
-  const t = tokens('[data-theme="dark"]')
+  const t = themeTokens('[data-theme="dark"]')
   return { ink: t("ink-1"), agent: t("agent"), canvas: t("canvas") }
 })()
 const light: Theme = (() => {
-  const t = tokens('[data-theme="light"]')
+  const t = themeTokens('[data-theme="light"]')
   return { ink: t("ink-1"), agent: t("agent"), canvas: t("canvas") }
 })()
 

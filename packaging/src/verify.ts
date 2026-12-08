@@ -1,7 +1,7 @@
 /*
  * Prove a tools bundle works on its own:
  *
- *   node packaging/src/verify.ts [--tools <dir>] [--solve] [--expect-sf 5.41] [--static]
+ *   node packaging/src/verify.ts [--tools <dir>] [--solve] [--static]
  *
  * --tools defaults to this machine's packaging/build/<os>-<arch>/tools; point it at an
  * installed app (Loadpath.app/Contents/Resources/tools) to check what users get.
@@ -15,10 +15,13 @@
  * 3. ccx, gmsh and Python run with an empty environment (no PATH, no PYTHONHOME, no
  *    DYLD_ or LD_ variables), from a scratch folder: Python imports numpy and gmsh, reads a STEP file
  *    through OpenCASCADE and meshes it.
- * 4. --solve: the repo CLI solves examples/l-bracket.step with only the bundled tools
- *    (LOADPATH_* pointing into the bundle, PATH=/usr/bin:/bin): the safety factor must match
- *    the dev setup's (5.41 with the default mesh), and the app must have solved it with the
- *    bundle's fastest solver (PaStiX where solvers.ts ships it), as its own probe found it.
+ * 4. --solve: the repo CLI opens and solves every shipped sample with only the bundled tools
+ *    (LOADPATH_* pointing into the bundle, PATH=/usr/bin:/bin), on the default mesh. Its safety
+ *    factor and peak von Mises must match the sample's pinned verdict in
+ *    benchmarks/sample-verdicts.json within the tolerance stated there; `pnpm test` holds the dev
+ *    setup to the same pins, so a bundle is compared with what dev gives today, never with a
+ *    number typed here. The app must have solved it with the bundle's fastest solver (PaStiX
+ *    where solvers.ts ships it), as its own probe found it.
  */
 import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -36,6 +39,19 @@ import { bundledSolvers, pastixBundleRefusal } from "./solvers.ts"
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const STEP = join(REPO, "examples", "l-bracket.step")
+/** The shipped samples' verdicts, which benchmarks/src/samples.ts decodes and checks in dev. */
+const SAMPLE_VERDICTS = join(REPO, "benchmarks", "sample-verdicts.json")
+
+interface SamplePin {
+  readonly sample: string
+  readonly setup: readonly unknown[]
+  readonly safetyFactor: number
+  readonly vonMises: number
+}
+interface SamplePins {
+  readonly tolerance: { readonly relative: number; readonly why: string }
+  readonly samples: readonly SamplePin[]
+}
 
 const os = currentOs()
 /** A clean environment: only what the OS needs to start a process. */
@@ -172,18 +188,13 @@ export const verifyTools = (
   return checks
 }
 
-export const solveBracket = (root: string, expectSf: number): Check => {
+/** One shipped sample, opened, set up and solved by the repo CLI with only the bundle's tools. */
+export const solveSample = (root: string, pin: SamplePin, tolerance: number): Check => {
   const manifest = JSON.parse(readFileSync(join(root, MANIFEST), "utf8")) as Manifest
   const scratch = mkdtempSync(join(tmpdir(), "loadpath-solve-"))
   try {
-    const fixture = JSON.parse(
-      readFileSync(join(REPO, "apps", "cli", "test", "fixtures", "bracket.json"), "utf8"),
-    ) as Record<string, unknown>[]
-    // The dev reference (SF 5.41) uses the default mesh size, so drop the fixture's 4 mm.
-    const script = fixture
-      .filter((c) => c["cmd"] !== "mesh.set")
-      .map((c) => (c["cmd"] === "geometry.import" ? { ...c, path: STEP } : c))
-    writeFileSync(join(scratch, "bracket.json"), JSON.stringify(script))
+    const script = [{ cmd: "study.sample", name: pin.sample }, ...pin.setup, { cmd: "study.run" }]
+    writeFileSync(join(scratch, "sample.json"), JSON.stringify(script))
     const env = {
       ...cleanEnv(),
       HOME: scratch,
@@ -197,7 +208,7 @@ export const solveBracket = (root: string, expectSf: number): Check => {
       [
         join(REPO, "apps", "cli", "bin", "loadpath.js"),
         "run",
-        join(scratch, "bracket.json"),
+        join(scratch, "sample.json"),
         "--json",
       ],
       {
@@ -210,22 +221,34 @@ export const solveBracket = (root: string, expectSf: number): Check => {
     )
     const parsed = JSON.parse(out) as {
       summary?: {
-        peaks?: { safetyFactor?: { min?: number } }
+        peaks?: { safetyFactor?: { min?: number }; vonMises?: { value?: number } }
         run?: { toolchain?: { linearSolver?: string | null } }
       }
     }
     const sf = parsed.summary?.peaks?.safetyFactor?.min
+    const vm = parsed.summary?.peaks?.vonMises?.value
+    const within = (value: number | undefined, pinned: number) =>
+      value !== undefined && Math.abs(value - pinned) <= tolerance * Math.abs(pinned)
     // A small study: the app's solver choice is the fastest solver its probe found in this ccx.
     const solver = parsed.summary?.run?.toolchain?.linearSolver ?? "none"
     const fastest = manifest.linearSolvers[0] ?? "none"
     return {
-      name: "l-bracket",
-      ok: sf !== undefined && Math.abs(sf - expectSf) < 0.01 && solver === fastest,
-      detail: `safety factor ${sf?.toFixed(4) ?? "missing"} (dev ${expectSf}), solved with ${solver} (expected ${fastest})`,
+      name: pin.sample,
+      ok: within(sf, pin.safetyFactor) && within(vm, pin.vonMises) && solver === fastest,
+      detail:
+        `safety factor ${sf?.toFixed(4) ?? "missing"} (pinned ${pin.safetyFactor}), ` +
+        `von Mises ${vm?.toFixed(2) ?? "missing"} MPa (pinned ${pin.vonMises}), ` +
+        `solved with ${solver} (expected ${fastest})`,
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
+}
+
+/** Every shipped sample against its pinned verdict. */
+export const solveSamples = (root: string): Check[] => {
+  const pins = JSON.parse(readFileSync(SAMPLE_VERDICTS, "utf8")) as SamplePins
+  return pins.samples.map((pin) => solveSample(root, pin, pins.tolerance.relative))
 }
 
 const main = () => {
@@ -233,7 +256,6 @@ const main = () => {
     options: {
       tools: { type: "string" },
       solve: { type: "boolean", default: false },
-      "expect-sf": { type: "string", default: "5.41" },
       "skip-hashes": { type: "boolean", default: false },
       static: { type: "boolean", default: false },
     },
@@ -242,9 +264,9 @@ const main = () => {
   if (values.tools === undefined && host === null) throw new Error("Pass --tools <dir>.")
   const root = values.tools ?? bundleDir(host ?? "osx-arm64")
   const checks = verifyTools(root, { hashes: !values["skip-hashes"], run: !values.static })
-  if (values.solve) checks.push(solveBracket(root, Number(values["expect-sf"])))
+  if (values.solve) checks.push(...solveSamples(root))
   for (const c of checks)
-    console.warn(`${c.ok ? "pass" : "FAIL"}  ${c.name.padEnd(12)} ${c.detail}`)
+    console.warn(`${c.ok ? "pass" : "FAIL"}  ${c.name.padEnd(15)} ${c.detail}`)
   process.exitCode = checks.every((c) => c.ok) ? 0 : 1
 }
 

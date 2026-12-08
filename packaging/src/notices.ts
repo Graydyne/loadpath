@@ -6,8 +6,9 @@
  *
  * Run after build.ts. It writes packaging/build/<os>-<arch>/licenses/ with Loadpath's own
  * licences and NOTICE, THIRD-PARTY-LICENSES.txt (the native tools from the bundle's
- * tools/licenses/index.json, then every shipped npm package with its licence text) and the
- * source offer. It fails when a shipped npm package has a licence outside `PERMITTED`.
+ * tools/licenses/index.json, then every npm package the web and desktop bundles take code or
+ * assets from, with its licence text) and the source offer. It fails when a shipped npm package
+ * has a licence outside `PERMITTED`, or when the text leaves one out.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -15,7 +16,9 @@ import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
 import { BUILD_DIR, bundleDir } from "./build.ts"
 import { LICENSES_DIR, LICENSE_INDEX, type LicenseIndex, SOURCE_OFFER } from "./licenses.ts"
-import { type NpmPackage, licenseTexts, permitted, shippedNpmPackages } from "./npm-licenses.ts"
+import { bundledFiles } from "./bundle-inputs.ts"
+import { bundledPackages, missingFromNotices } from "./bundled.ts"
+import { type NpmPackage, licenseTexts, permitted } from "./npm-licenses.ts"
 import { type Platform, builderTarget, hostPlatform, parsePlatform } from "./platform.ts"
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
@@ -75,7 +78,7 @@ const main = () => {
     throw new Error(`${indexPath} is missing: run node packaging/src/build.ts --platform ${p}.`)
   const index = JSON.parse(readFileSync(indexPath, "utf8")) as LicenseIndex
 
-  const packages = shippedNpmPackages(REPO)
+  const packages = bundledPackages(bundledFiles(REPO))
   const refused = packages.filter((pkg) => !permitted(pkg.license))
   if (refused.length > 0) {
     throw new Error(
@@ -93,7 +96,10 @@ const main = () => {
   for (const name of OWN) copyFileSync(join(REPO, name), join(out, name))
   copyFileSync(join(tools, LICENSES_DIR, SOURCE_OFFER), join(out, SOURCE_OFFER))
   const npm = packages.map((pkg) => ({ pkg, texts: licenseTexts(pkg.path) }))
-  writeFileSync(join(out, THIRD_PARTY), thirdPartyText(index, npm))
+  const text = thirdPartyText(index, npm)
+  const missing = missingFromNotices(packages, text)
+  if (missing.length > 0) throw new Error(`${THIRD_PARTY} leaves out ${missing.join(", ")}.`)
+  writeFileSync(join(out, THIRD_PARTY), text)
   console.warn(
     `notices: ${out}: ${index.components.length} tool components, ${packages.length} npm packages`,
   )

@@ -1,9 +1,9 @@
-import { mkdirSync } from "node:fs"
+import { existsSync, mkdirSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
 import { userInfo } from "node:os"
 import { join } from "node:path"
 import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
-import { paperFor } from "@loadpath/server"
+import { paperFor, tabTitle } from "@loadpath/server"
 import {
   type Host,
   currentOs,
@@ -13,6 +13,7 @@ import {
   runHost,
 } from "@loadpath/tools"
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session } from "electron"
+import { enablePressableControls, keepCoveredWindowLive } from "./accessibility.ts"
 import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, parseLaunch } from "./launch.ts"
@@ -24,6 +25,10 @@ import { startCore } from "./server.ts"
 import { followSolves, solving } from "./solves.ts"
 import { type UnsavedPrompt, createUnsavedGuard } from "./unsaved.ts"
 import { createMainWindow, hardenSessions, registerAppScheme } from "./window.ts"
+import { electronUpdater, systemClock } from "./updates/electron.ts"
+import { holdRestart } from "./updates/restart.ts"
+import { keepTabs, reopenTabs } from "./updates/restart-tabs.ts"
+import { type Updates, createUpdates, updateSource } from "./updates/updates.ts"
 import { overlay, THEME_BACKGROUND } from "./chrome.ts"
 
 const log = (message: string) => process.stdout.write(`[loadpath] ${message}\n`)
@@ -114,12 +119,43 @@ const run = async (config: LaunchConfig, host: Host) => {
     app.quit()
   })
   const dev = config.renderer.kind === "dev"
+  enablePressableControls(app, os.name)
   // A packaged app takes its icon from build/ (electron-builder's buildResources). Run unpackaged,
   // the Dock would show Electron's own icon, so point it at the same file (out/main → build/).
   if (!app.isPackaged && os.name === "darwin")
     app.dock?.setIcon(join(import.meta.dirname, "..", "..", "build", "icon.png"))
   const platform: Bootstrap["platform"] = os.name
   const tools = resolveTools(nodeLookup(config.tools))
+  // Updates download in the background and install on Restart or the next quit (updates/).
+  // Restart asks what quitting asks, refuses during a run, and the new version reopens the tabs.
+  const restartTabs = join(app.getPath("userData"), "restart-tabs.json")
+  const updates: Updates = createUpdates({
+    running: app.getVersion(),
+    source: updateSource(
+      {
+        platform: os.name,
+        isPackaged: app.isPackaged,
+        hasFeed: existsSync(join(process.resourcesPath, "app-update.yml")),
+      },
+      electronUpdater(log),
+    ),
+    clock: systemClock,
+    log,
+    onChange: (view) => {
+      for (const w of BrowserWindow.getAllWindows()) push(w.webContents, "updateChanged", view)
+    },
+    holdRestart: () =>
+      holdRestart({
+        running: () => {
+          const busy = core.workspace.sessions().find(solving)
+          return busy === undefined ? null : tabTitle(busy.snapshot())
+        },
+        unsaved,
+      }),
+    beforeRestart: () => keepTabs(core.workspace, restartTabs),
+  })
+  // Before the core, so app.update answers from the first agent connection; it checks nothing
+  // until the page has loaded (start below), and restarts only after the window exists.
   const core = await startCore({
     workDir: config.workDir,
     samplesDir: config.samplesDir,
@@ -135,6 +171,7 @@ const run = async (config: LaunchConfig, host: Host) => {
         push(w.webContents, "agentServerChanged", status)
     },
     log,
+    app: updates.host,
   })
   log(`core server ${core.server.url} (study folder ${config.workDir})`)
   const reconnectAgents = () => {
@@ -160,11 +197,11 @@ const run = async (config: LaunchConfig, host: Host) => {
         platform: os.name,
         dev,
         agentsPaused,
-        setAgentsPaused: (paused) => void pauseAgents(core.session, paused, person),
+        setAgentsPaused: (paused) => void pauseAgents(core.workspace, paused, person),
         reconnectAgents: () => void reconnectAgents(),
       }),
     )
-  followPaused(core.session, (paused) => {
+  followPaused(core.workspace, (paused) => {
     if (paused === agentsPaused) return
     agentsPaused = paused
     log(`agents ${paused ? "paused" : "resumed"}`)
@@ -210,9 +247,9 @@ const run = async (config: LaunchConfig, host: Host) => {
   })
 
   // A solve outlives the window: closing it mid-run hides it, and the Dock reports the result.
-  // Both read the session main holds (solves.ts), never the renderer.
+  // Both read the sessions main holds (solves.ts), never the renderer: every tab's.
   let failedUnseen = 0
-  followSolves(core.session, (ok) => {
+  followSolves(core.workspace, (ok) => {
     if (!window.isDestroyed() && window.isFocused() && window.isVisible()) return
     if (!ok) failedUnseen += 1
     app.dock?.setBadge(failedUnseen > 0 ? String(failedUnseen) : "")
@@ -224,10 +261,16 @@ const run = async (config: LaunchConfig, host: Host) => {
   })
   // Closing the window or quitting with unsaved changes asks Save, Don't Save or Cancel first.
   const unsaved = createUnsavedGuard({
-    session: core.session,
+    sessions: core.workspace.sessions,
     workDir: config.workDir,
     prompt: electronPrompt(() => (window.isDestroyed() ? null : window)),
   })
+  handle("updateGet", () => updates.view())
+  handle("updateRestart", () => updates.restart())
+  handle("updateDismiss", () => updates.answered())
+  window.webContents.once("did-finish-load", () => updates.start())
+  void reopenTabs(core.workspace, restartTabs, log)
+
   // Quitting (⌘Q, the menu) still quits once answered; only closing the window mid-solve hides it.
   let quitting = false
   app.on("before-quit", (event) => {
@@ -254,7 +297,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   window.on("leave-full-screen", sendFullScreen)
   window.on("close", (event) => {
     if (quitting) return
-    if (solving(core.session)) {
+    if (core.workspace.sessions().some(solving)) {
       event.preventDefault()
       window.hide()
       return
@@ -286,8 +329,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     closing = true
     event.preventDefault()
     // Saved changes delete the recovery copy; unanswered ones (a signal) keep it for next launch.
-    void core.session.recovery
-      .flush()
+    void Promise.all(core.workspace.sessions().map((s) => s.recovery.flush()))
       .catch(() => undefined)
       .then(() => core.close())
       .catch(() => undefined)
@@ -328,6 +370,7 @@ const main = (host: Host): Promise<number> => {
     window.focus()
   })
   app.enableSandbox()
+  keepCoveredWindowLive(app)
   registerAppScheme()
   app
     .whenReady()

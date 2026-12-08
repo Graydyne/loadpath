@@ -1,12 +1,13 @@
 import { mkdir } from "node:fs/promises"
 import type { AgentServer } from "@loadpath/contracts/desktop"
 import {
+  type AppHost,
   type Paper,
   type PrintPdf,
   type RunningServer,
-  type Session,
   type ToolPaths,
-  createSession,
+  type Workspace,
+  createWorkspace,
   newToken,
   publishAgentToken,
   startServer,
@@ -33,15 +34,18 @@ export interface CoreOptions {
   readonly onAgentServer: (status: AgentServer) => void
   /** One line for the app's log. */
   readonly log: (line: string) => void
+  /** The app's update, for app.update (the desktop app's own; tests leave it out). */
+  readonly app?: AppHost
 }
 
 export interface Core {
-  readonly session: Session
+  /** The study tabs, one session each. */
+  readonly workspace: Workspace
   /** The renderer's server: random port, gated by `token`. */
   readonly server: RunningServer
   readonly token: string
   /**
-   * The second server on the same session, for agents: opened at launch, always, on loopback
+   * The second server on the same tabs, for agents: opened at launch, always, on loopback
    * behind its own token. While it listens, the token is kept in `<tokenDir>/agent-token-<port>`
    * (0600; written again if it goes missing) and handed out at `<tokenDir>/ipc/<port>.sock`, where
    * `loadpath mcp` looks. A taken port leaves the app running and says why here.
@@ -79,7 +83,7 @@ interface OpenAgentServer {
  * or say why not; never throws. A token problem after launch arrives through `onProblem`.
  */
 const openAgentServer = async (
-  session: Session,
+  workspace: Workspace,
   port: number,
   tokenDir: string,
   onProblem: (problem: string | null) => void,
@@ -88,7 +92,7 @@ const openAgentServer = async (
   const token = newToken()
   let agents: RunningServer
   try {
-    agents = await startServer({ session, port, host: "127.0.0.1", token })
+    agents = await startServer({ workspace, port, host: "127.0.0.1", token })
   } catch (error) {
     return {
       status: { state: "failed", port, error: listenError(error, port) },
@@ -120,22 +124,25 @@ const openAgentServer = async (
 }
 
 /**
- * One session for this launch, served to the renderer with a fresh per-launch token, and to agents
- * on `agentPort` with another.
+ * The study tabs of this launch, served to the renderer with a fresh per-launch token, and to
+ * agents on `agentPort` with another.
  */
 export const startCore = async (options: CoreOptions): Promise<Core> => {
   await mkdir(options.workDir, { recursive: true })
-  const session = createSession({
-    workDir: options.workDir,
-    samplesDir: options.samplesDir,
-    tools: options.tools,
-    recoveryDir: options.recoveryDir,
-    printPdf: options.printPdf,
-    paper: options.paper,
-  })
+  const workspace = createWorkspace(
+    {
+      workDir: options.workDir,
+      samplesDir: options.samplesDir,
+      tools: options.tools,
+      recoveryDir: options.recoveryDir,
+      printPdf: options.printPdf,
+      paper: options.paper,
+    },
+    options.app,
+  )
   const token = newToken()
   const server = await startServer({
-    session,
+    workspace,
     port: 0,
     host: "127.0.0.1",
     token,
@@ -153,7 +160,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
   }
   const open = () =>
     openAgentServer(
-      session,
+      workspace,
       options.agentPort,
       options.tokenDir,
       (problem) => {
@@ -168,7 +175,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
   // Reconnects run one at a time, so two clicks never interleave a close and a listen.
   let queue: Promise<unknown> = Promise.resolve()
   return {
-    session,
+    workspace,
     server,
     token,
     agentServer: () => status,
@@ -184,7 +191,10 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
       return next
     },
     close: async () => {
-      await session.execute({ cmd: "study.cancel" }, { kind: "human", name: "Loadpath" })
+      const person = { kind: "human", name: "Loadpath" } as const
+      await Promise.all(
+        workspace.sessions().map((session) => session.execute({ cmd: "study.cancel" }, person)),
+      )
       await queue
       await Promise.allSettled([agents.close(), server.close()])
     },

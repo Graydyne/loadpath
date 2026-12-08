@@ -18,9 +18,15 @@ export const solving = (session: SolveSource): boolean => {
   return run.state === "busy" && (run.kind === "run" || run.kind === "sweep")
 }
 
-/** Call `onEnded(ok)` when a run or sweep ends; a cancelled one is not reported. */
-export const followSolves = (session: SolveSource, onEnded: (ok: boolean) => void): (() => void) =>
-  session.subscribe((event) => {
+/**
+ * Call `onEnded(ok)` when a run or sweep ends; a cancelled one is not reported. Given a workspace,
+ * every tab's runs.
+ */
+export const followSolves = (
+  source: Pick<SolveSource, "subscribe">,
+  onEnded: (ok: boolean) => void,
+): (() => void) =>
+  source.subscribe((event) => {
     if (event.type !== "job.ended" || event.outcome === "cancelled") return
     if (event.kind === "run" || event.kind === "sweep") onEnded(event.outcome === "done")
   })

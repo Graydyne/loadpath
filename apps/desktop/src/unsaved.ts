@@ -33,22 +33,24 @@ export const studyLabel = (snapshot: StudySnapshot): string =>
   snapshot.file !== null ? basename(snapshot.file) : (snapshot.name ?? "Untitled study")
 
 export const createUnsavedGuard = (options: {
-  readonly session: Session
+  /** Every tab's session, left to right: each with unsaved changes is asked about in turn. */
+  readonly sessions: () => readonly Session[]
   /** The study folder: a study never saved is offered a file there. */
   readonly workDir: string
   readonly prompt: UnsavedPrompt
 }): UnsavedGuard => {
-  const { session, prompt } = options
-  /** The revision the person chose not to save; asking again about it would nag. */
-  let letGo: number | null = null
+  const { prompt } = options
+  /** Per session, the revision the person chose not to save; asking again about it would nag. */
+  const letGo = new WeakMap<Session, number>()
   let asking: Promise<boolean> | null = null
 
-  const needsPrompt = () => {
+  const unanswered = (session: Session) => {
     const snapshot = session.snapshot()
-    return hasUnsavedChanges(snapshot) && snapshot.revision !== letGo
+    return hasUnsavedChanges(snapshot) && snapshot.revision !== letGo.get(session)
   }
+  const needsPrompt = () => options.sessions().some(unanswered)
 
-  const save = async (snapshot: StudySnapshot): Promise<boolean> => {
+  const save = async (session: Session, snapshot: StudySnapshot): Promise<boolean> => {
     const path =
       snapshot.file ??
       (await prompt.chooseFile(
@@ -65,18 +67,25 @@ export const createUnsavedGuard = (options: {
     return true
   }
 
-  const ask = async (): Promise<boolean> => {
+  const askAbout = async (session: Session): Promise<boolean> => {
     const snapshot = session.snapshot()
     switch (await prompt.ask(studyLabel(snapshot))) {
       case "cancel":
         return false
       case "discard":
-        letGo = snapshot.revision
+        letGo.set(session, snapshot.revision)
         await session.recovery.discard("own")
         return true
       case "save":
-        return save(snapshot)
+        return save(session, snapshot)
     }
+  }
+
+  /** One question per tab with unsaved changes, left to right; Cancel on any stops. */
+  const ask = async (): Promise<boolean> => {
+    for (const session of options.sessions().filter(unanswered))
+      if (!(await askAbout(session))) return false
+    return true
   }
 
   return {

@@ -23,4 +23,10 @@ contextBridge.exposeInMainWorld("loadpathDesktop", {
   setTheme: expose("setTheme"),
   fullScreen: { get: expose("fullScreenGet"), onChange: expose("fullScreenChanged") },
   agents: { onChange: expose("agentServerChanged"), reconnect: expose("reconnectAgents") },
+  updates: {
+    get: expose("updateGet"),
+    onChange: expose("updateChanged"),
+    restart: expose("updateRestart"),
+    dismiss: expose("updateDismiss"),
+  },
 })

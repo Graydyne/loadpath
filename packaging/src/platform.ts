@@ -42,8 +42,8 @@ export const builderTarget = (p: Platform): string =>
 /** electron-builder's command-line platform, targets and arch for a platform's installer. */
 export const builderArgs = (p: Platform): readonly string[] =>
   ({
-    "osx-arm64": ["--mac", "dmg", "--arm64"],
-    "osx-64": ["--mac", "dmg", "--x64"],
+    "osx-arm64": ["--mac", "dmg", "zip", "--arm64"],
+    "osx-64": ["--mac", "dmg", "zip", "--x64"],
     "linux-64": ["--linux", "AppImage", "deb", "--x64"],
     "win-64": ["--win", "nsis", "--x64"],
   })[p]

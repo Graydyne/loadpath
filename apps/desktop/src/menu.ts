@@ -44,7 +44,8 @@ export const buildMenu = (options: MenuOptions): Menu => {
     {
       label: "File",
       submenu: mac
-        ? [{ role: "close" }]
+        ? // ⌘W closes the study tab (the page's command), as in VS Code; ⇧⌘W the window.
+          [{ role: "close", label: "Close Window", accelerator: "CmdOrCtrl+Shift+W" }]
         : [pauseItem, reconnectItem, { type: "separator" }, { role: "quit" }],
     },
     { role: "editMenu" },

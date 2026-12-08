@@ -52,9 +52,9 @@ const setup = async (answers: { choice: CloseChoice; file?: string | null }) => 
     },
     failed: async () => undefined,
   }
-  const guard = createUnsavedGuard({ session: core.session, workDir, prompt })
+  const guard = createUnsavedGuard({ sessions: core.workspace.sessions, workDir, prompt })
   const edit = async (size: string) => {
-    const reply = await core.session.execute({ cmd: "mesh.set", size }, maya)
+    const reply = await core.workspace.execute({ cmd: "mesh.set", size }, maya)
     expect(reply.ok).toBe(true)
   }
   const copies = () => (existsSync(recoveryDir) ? readdirSync(recoveryDir) : [])
@@ -80,7 +80,7 @@ describe("closing or quitting with unsaved changes", () => {
   it("Save on a study never saved asks for a file in the study folder, then saves it", async () => {
     const { core, guard, chose, edit, copies, workDir } = await setup({ choice: "save" })
     await edit("fine")
-    await core.session.recovery.flush()
+    await core.workspace.shown().recovery.flush()
     expect(copies()).toHaveLength(2)
     expect(await guard.confirm()).toBe(true)
     expect(chose).toEqual([join(workDir, "Untitled.loadpath.json")])
@@ -92,12 +92,12 @@ describe("closing or quitting with unsaved changes", () => {
   it("Save on a saved study saves over its file, named in the question", async () => {
     const { core, guard, asked, chose, edit, workDir } = await setup({ choice: "save" })
     const file = join(workDir, "bracket.loadpath.json")
-    await core.session.execute({ cmd: "study.save", path: file }, maya)
+    await core.workspace.execute({ cmd: "study.save", path: file }, maya)
     await edit("fine")
     expect(await guard.confirm()).toBe(true)
     expect(asked).toEqual(["bracket.loadpath.json"])
     expect(chose).toEqual([])
-    expect(core.session.snapshot().file).toBe(file)
+    expect(core.workspace.shown().snapshot().file).toBe(file)
     expect(guard.needsPrompt()).toBe(false)
   })
 
@@ -111,14 +111,26 @@ describe("closing or quitting with unsaved changes", () => {
   it("Don't Save lets go of the changes and their recovery copy, and asks once", async () => {
     const { core, guard, asked, edit, copies } = await setup({ choice: "discard" })
     await edit("fine")
-    await core.session.recovery.flush()
+    await core.workspace.shown().recovery.flush()
     expect(await guard.confirm()).toBe(true)
-    await core.session.recovery.flush()
+    await core.workspace.shown().recovery.flush()
     expect(copies()).toEqual([])
     // Closing the window and then quitting does not ask twice about the same changes.
     expect(guard.needsPrompt()).toBe(false)
     await edit("coarse")
     expect(guard.needsPrompt()).toBe(true)
     expect(asked).toHaveLength(1)
+  })
+
+  it("asks about every tab with unsaved changes, and Cancel on any keeps the app open", async () => {
+    const { core, guard, asked, edit } = await setup({ choice: "discard" })
+    await edit("fine")
+    await core.workspace.execute({ cmd: "tab.open" }, maya)
+    await core.workspace.execute({ cmd: "study.set", name: "Hook" }, maya)
+    await core.workspace.execute({ cmd: "tab.open" }, maya)
+    expect(guard.needsPrompt()).toBe(true)
+    expect(await guard.confirm()).toBe(true)
+    expect(asked).toEqual(["Untitled study", "Hook"])
+    expect(guard.needsPrompt()).toBe(false)
   })
 })

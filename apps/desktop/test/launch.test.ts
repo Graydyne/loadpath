@@ -39,6 +39,13 @@ describe("parseLaunch", () => {
     })
   })
 
+  it("keeps studies in LOADPATH_STUDY_DIR when given, packaged or not", () => {
+    for (const isPackaged of [true, false]) {
+      const launch = parseLaunch({ ...fromRepo, isPackaged, env: { LOADPATH_STUDY_DIR: "/tmp/s" } })
+      expect(launch.ok && launch.config.workDir).toBe("/tmp/s")
+    }
+  })
+
   it("loads the Vite dev server with --dev or LOADPATH_WEB_URL", () => {
     const dev = parseLaunch({ ...fromRepo, argv: ["electron", ".", "--dev"] })
     expect(dev.ok && dev.config.renderer).toEqual({

@@ -15,7 +15,8 @@ import type { AgentServer } from "@loadpath/contracts/desktop"
 import { findAgentToken } from "@loadpath/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { followPaused, pauseAgents } from "../src/agent-pause.ts"
-import { startCore } from "../src/server.ts"
+import { type CoreOptions, startCore } from "../src/server.ts"
+import { type UpdaterEvent, createUpdates } from "../src/updates/updates.ts"
 
 const freePort = async (): Promise<number> => {
   const server = createServer()
@@ -36,7 +37,11 @@ const occupy = async (port: number): Promise<Server> => {
  * A core as the desktop main process starts it at launch, in a fresh userData folder: no
  * preferences file, nothing that could turn the agent server off.
  */
-const launch = async (port: number, prepare?: (userData: string) => void) => {
+const launch = async (
+  port: number,
+  prepare?: (userData: string) => void,
+  app?: CoreOptions["app"],
+) => {
   const workDir = await mkdtemp(join(tmpdir(), "loadpath-agent-"))
   // Short: the agent socket lives under it, and a socket path must fit in 103 bytes on macOS.
   const userData = await mkdtemp(join(tmpdir(), "lp-ud-"))
@@ -55,6 +60,7 @@ const launch = async (port: number, prepare?: (userData: string) => void) => {
     paper: "A4",
     onAgentServer: (status) => statuses.push(status),
     log: () => undefined,
+    ...(app === undefined ? {} : { app }),
   })
   closeCore = core.close
   return { core, userData, statuses, tokenFile: join(userData, `agent-token-${port}`) }
@@ -147,19 +153,19 @@ describe("agent server", () => {
   it("pausing from the menu refuses the agent's next command with AgentsPaused", async () => {
     const port = await freePort()
     const { core, tokenFile } = await launch(port)
-    const session = core.session
+    const workspace = core.workspace
     const paused: boolean[] = []
-    followPaused(session, (p) => paused.push(p))
+    followPaused(workspace, (p) => paused.push(p))
     const agent = await connectAgent(port, tokenIn(tokenFile))
     expect(await agent.execute({ cmd: "study.check" })).toMatchObject({ result: { ok: true } })
 
-    expect(await pauseAgents(session, true, "maya")).toMatchObject({ ok: true })
+    expect(await pauseAgents(workspace, true, "maya")).toMatchObject({ ok: true })
     expect(await agent.execute({ cmd: "study.check" })).toMatchObject({
       result: { ok: false, error: { code: "AgentsPaused" } },
     })
-    expect(session.snapshot().agents.paused).toBe(true)
+    expect(workspace.shown().snapshot().agents.paused).toBe(true)
 
-    await pauseAgents(session, false, "maya")
+    await pauseAgents(workspace, false, "maya")
     expect(await agent.execute({ cmd: "study.check" })).toMatchObject({ result: { ok: true } })
     expect(paused).toEqual([false, true, false])
     agent.socket.close()
@@ -219,5 +225,63 @@ describe("agent server redundancy", () => {
     expect(await again.call("snapshot")).toMatchObject({ result: expect.any(Object) })
     again.socket.close()
     expect(statuses.at(-1)).toEqual({ state: "listening", port, problem: null })
+  })
+})
+
+/** An app whose update is downloaded and ready, with the updater and clock stood in. */
+const readyUpdates = () => {
+  const listeners: ((event: UpdaterEvent) => void)[] = []
+  const installs: string[] = []
+  const updates = createUpdates({
+    running: "0.1.0",
+    source: {
+      kind: "on",
+      connect: (listener) => {
+        listeners.push(listener)
+        return { check: () => undefined, install: () => installs.push("install") }
+      },
+    },
+    clock: {
+      now: () => Date.parse("2026-12-07T10:00:00.000Z"),
+      after: (_, fire) => (fire(), () => undefined),
+    },
+    log: () => undefined,
+    onChange: () => undefined,
+    holdRestart: () => Promise.resolve(null),
+    beforeRestart: () => Promise.resolve(),
+  })
+  updates.start()
+  for (const listener of listeners) {
+    listener({ type: "found", version: "0.2.0" })
+    listener({ type: "downloaded", version: "0.2.0" })
+  }
+  return { updates, installs }
+}
+
+describe("the app's update, for agents", () => {
+  it("reads it, asks the person to restart (never restarts), and doctor's /health says so", async () => {
+    const port = await freePort()
+    const { updates, installs } = readyUpdates()
+    const { tokenFile } = await launch(port, undefined, updates.host)
+    const token = tokenIn(tokenFile)
+    const agent = await connectAgent(port, token)
+    expect(await agent.execute({ cmd: "app.update" })).toMatchObject({
+      result: {
+        ok: true,
+        value: { running: "0.1.0", update: { state: "ready", version: "0.2.0", asked: null } },
+      },
+    })
+    expect(await agent.execute({ cmd: "app.update", restart: true })).toMatchObject({
+      result: { ok: true, value: { update: { state: "ready", asked: { by: "Claude" } } } },
+    })
+    expect(installs).toEqual([])
+    const health = await fetch(`http://127.0.0.1:${port}/health`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    expect(await health.json()).toMatchObject({
+      ok: true,
+      update: { update: { state: "ready", version: "0.2.0" } },
+    })
+    agent.socket.close()
   })
 })

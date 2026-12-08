@@ -13,3 +13,6 @@ packaging/build/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# A release signing identity (packaging/MACOS.md); never committed
+apps/desktop/signing.local.json

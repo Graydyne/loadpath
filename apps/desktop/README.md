@@ -33,6 +33,8 @@ port is taken, the app still opens and the title bar says agents can't connect a
 only the theme; keys from older versions are dropped on read.
 
 `LOADPATH_SCREENSHOT=<file.png>` captures the window after load and quits (smoke test).
+`LOADPATH_STUDY_DIR` gives the app another study folder (where it opens and copies samples), so a
+test instance never writes into `~/Documents/Loadpath`.
 
 ## Open question: native tools in a packaged app
 

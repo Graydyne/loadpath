@@ -46,6 +46,7 @@ const parseDevUrl = (raw: string): URL | null => {
  * Dev (`--dev` or LOADPATH_WEB_URL) loads the Vite dev server; otherwise the built apps/web.
  * From the repo, studies live in `<repo>/examples` and tools in `<repo>/.tools`; a
  * packaged app uses ~/Documents/Loadpath and its bundled resources and tools.
+ * LOADPATH_STUDY_DIR puts the studies elsewhere.
  */
 export const parseLaunch = (input: LaunchInput): LaunchResult => {
   const repo = input.isPackaged ? null : resolve(input.appPath, "..", "..")
@@ -65,11 +66,18 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
     }
   }
   const screenshot = input.env["LOADPATH_SCREENSHOT"]
+  // Tests and side-by-side runs keep their studies (and copied samples) in a folder of their own.
+  const studyDir = input.env["LOADPATH_STUDY_DIR"]
   return {
     ok: true,
     config: {
       renderer,
-      workDir: repo === null ? join(input.documentsPath, "Loadpath") : join(repo, "examples"),
+      workDir:
+        studyDir !== undefined && studyDir !== ""
+          ? resolve(studyDir)
+          : repo === null
+            ? join(input.documentsPath, "Loadpath")
+            : join(repo, "examples"),
       tools:
         repo === null
           ? { prefix: join(input.resourcesPath, "tools"), root: null }

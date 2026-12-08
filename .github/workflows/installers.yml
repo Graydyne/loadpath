@@ -75,9 +75,9 @@ jobs:
       - name: Build the tools bundle
         run: node packaging/src/build.ts
 
-      # Clean-env runs of ccx, gmsh and Python, then examples/l-bracket.step through the CLI
-      # with only the bundled tools (expects the dev result, SF 5.41, solved with the platform's
-      # fastest bundled solver, SPOOLES).
+      # Clean-env runs of ccx, gmsh and Python, then every shipped sample through the CLI with
+      # only the bundled tools: each must match its pinned verdict (benchmarks/sample-verdicts.json,
+      # which pnpm test holds dev to), solved with the platform's fastest bundled solver, SPOOLES.
       - name: Verify the tools bundle
         run: node packaging/src/verify.ts --solve
 
