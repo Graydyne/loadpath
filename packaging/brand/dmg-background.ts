@@ -26,6 +26,7 @@ import {
   dmgPalette,
   pngSize,
 } from "../src/dmg.ts"
+import { checkoutOf } from "../src/checkout.ts"
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const buildResources = join(repo, "apps", "desktop", "build")
@@ -43,7 +44,7 @@ const inter = join(
 const svg = dmgBackgroundSvg(dmgPalette())
 
 const rsvg = (() => {
-  const local = join(repo, ".tools", "env", "bin", "rsvg-convert")
+  const local = join(checkoutOf(repo).tools, "env", "bin", "rsvg-convert")
   if (existsSync(local)) return local
   return execFileSync("which", ["rsvg-convert"], { encoding: "utf8" }).trim()
 })()

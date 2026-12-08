@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import { checkoutOf } from "@loadpath/packaging/checkout"
 import { builderTarget, hostPlatform } from "@loadpath/packaging/platform"
 import { type BundledSolver, bundledSolvers } from "@loadpath/packaging/solvers"
 import { describe, expect, it } from "vitest"
@@ -51,7 +52,12 @@ describe.skipIf(manifest === null)("the bundled ccx (packaging/build)", () => {
 })
 
 // The PaStiX ccx built on this machine by scripts/setup-tools.sh --with-pastix.
-const devPastix = join(import.meta.dirname, "..", "..", "..", ".tools", "ccx-pastix", "bin", "ccx")
+const devPastix = join(
+  checkoutOf(join(import.meta.dirname, "..", "..", "..")).tools,
+  "ccx-pastix",
+  "bin",
+  "ccx",
+)
 
 describe.skipIf(!existsSync(devPastix))(
   "the PaStiX ccx built from source (.tools/ccx-pastix)",

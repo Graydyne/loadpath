@@ -111,3 +111,31 @@ describe("the machine's cap on a tool", () => {
     expect(machineToolMemoryLimit(machine(16 * GB, null))).toBe(12 * GB)
   })
 })
+
+/** This process's children still in the process table, running or unreaped; `ps` itself left out. */
+const children = (): string[] =>
+  execFileSync("ps", ["-A", "-o", "ppid=,stat=,comm="], { encoding: "utf8" })
+    .split("\n")
+    .map((l) => l.trim().split(/\s+/))
+    .filter(([ppid, , comm]) => ppid === String(process.pid) && comm !== "ps")
+    .map(([, stat, comm]) => `${stat ?? ""} ${comm ?? ""}`)
+
+describe("interrupting a tool while its footprint is being sampled", () => {
+  // Samples back to back, so one is in flight when the run is interrupted, as on a loaded machine
+  // where each takes long. Interrupting must leave no process of this one behind: not the tool,
+  // not the sampler.
+  const busy = { limitBytes: () => 300 * MB, sampleEvery: "1 millis" } as const
+
+  it.live("leaves no child process, running or unreaped, once the interrupt returns", () =>
+    Effect.gen(function* () {
+      for (let i = 0; i < 10; i++) {
+        const fiber = yield* Effect.forkChild(
+          runProcess({ command: "sleep", args: ["60"], cwd: tmpdir() }, slow),
+        )
+        yield* Effect.sleep("150 millis")
+        yield* Fiber.interrupt(fiber)
+        expect(children()).toEqual([])
+      }
+    }).pipe(Effect.provideService(ToolMemory, busy), Effect.provide(ProcessLayer)),
+  )
+})

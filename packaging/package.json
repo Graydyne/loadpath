@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./app-resources": "./src/app-resources.ts",
+    "./checkout": "./src/checkout.ts",
     "./layout": "./src/layout.ts",
     "./os": "./src/os.ts",
     "./platform": "./src/platform.ts",

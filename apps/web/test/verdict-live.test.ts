@@ -57,7 +57,9 @@ describe("the verdict card during a rerun", () => {
     const html = card()
     expect(html).not.toContain("Run again")
     expect(html).toContain("Running the changed study")
-    await rerun
+    // Seen mid-run: stop the rerun rather than wait out its 1.5 s.
+    expect((await c.execute({ cmd: "study.cancel" }, claude)).ok).toBe(true)
+    expect(await rerun).toMatchObject({ ok: false, error: { code: "RunCancelled" } })
     c.close()
   })
 })
