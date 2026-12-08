@@ -16,11 +16,17 @@ export {
   type ToolPaths,
   TOOLS_ROOT_ENV,
   Tools,
-  findToolsRoot,
   nodeLookup,
   resolveTools,
-  toolsRoot,
+  toolsCheckout,
 } from "./resolve.ts"
+export {
+  type Checkout,
+  type Disk,
+  checkoutAt,
+  checkoutOf,
+  findCheckout,
+} from "@loadpath/packaging/checkout"
 export { type ToolServices, ToolsLive, toolsLayer } from "./layers.ts"
 export { killLiveChildren, liveChildren } from "./children.ts"
 export { untilSettled } from "./settled.ts"

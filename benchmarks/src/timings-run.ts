@@ -4,7 +4,7 @@ import { availableParallelism, cpus, loadavg, totalmem } from "node:os"
 import { join, resolve } from "node:path"
 import type { RunStage } from "@loadpath/contracts"
 import { type ToolPaths, createSession, resolveTools } from "@loadpath/server"
-import { currentOs, toolsRoot } from "@loadpath/tools"
+import { checkoutOf, currentOs } from "@loadpath/tools"
 import { TIMINGS_FILE, topClusterCores } from "@loadpath/solver-calculix"
 import { Result } from "effect"
 import { BENCH_AUTHOR } from "./run.ts"
@@ -56,14 +56,14 @@ const SETUP = [
   { cmd: "load.add", kind: "force", target: "face.top", value: "2 kN", direction: "-Z" },
 ] as const
 
-/** Where each build's ccx lives under the tools root (scripts/setup-tools.sh); a worktree finds its checkout's. */
-const CCX: Record<CcxBuild, readonly string[]> = {
-  spooles: ["env", "bin", "ccx"],
-  pastix: ["ccx-pastix", "bin", "ccx"],
+/** Where each build's ccx lives in a dev checkout (scripts/setup-tools.sh). */
+const CCX: Record<CcxBuild, string> = {
+  spooles: join(checkoutOf(REPO).tools, "env", "bin", "ccx"),
+  pastix: join(checkoutOf(REPO).tools, "ccx-pastix", "bin", "ccx"),
 }
 
 const toolsFor = (build: CcxBuild): ToolPaths | string => {
-  const ccx = join(toolsRoot(process.env) ?? REPO, ".tools", ...CCX[build])
+  const ccx = CCX[build]
   if (!existsSync(ccx))
     return `no ${build} ccx at ${ccx} (scripts/setup-tools.sh${build === "pastix" ? " --with-pastix" : ""})`
   return { ...resolveTools(), ccx }

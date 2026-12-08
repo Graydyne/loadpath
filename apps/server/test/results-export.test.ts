@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import type { ResultsExported } from "@loadpath/contracts"
+import { checkoutOf } from "@loadpath/tools"
 import { beforeAll, describe, expect, it } from "vitest"
 import { GIF_FRAMES } from "../src/export/index.ts"
 import { launchChromium } from "../src/pdf.ts"
@@ -15,7 +16,8 @@ import { example, fail, newSession, ok, solve } from "./helpers.ts"
  * are walked to count its frames and find its loop. Without a Chromium or VTK those cases skip.
  */
 
-const PYTHON = join(import.meta.dirname, "..", "..", "..", ".tools", "env", "bin", "python")
+const REPO = join(import.meta.dirname, "..", "..", "..")
+const PYTHON = join(checkoutOf(REPO).tools, "env", "bin", "python")
 const hasVtk =
   existsSync(PYTHON) &&
   (() => {

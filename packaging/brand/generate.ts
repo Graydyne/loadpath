@@ -25,6 +25,7 @@ import {
   markSvg,
 } from "../../packages/brand/src/index.ts"
 import { themeTokens } from "../src/brand-tokens.ts"
+import { checkoutOf } from "../src/checkout.ts"
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const web = join(repo, "apps", "web")
@@ -133,7 +134,7 @@ const tileSvg =
 // ---------------------------------------------------------------- raster
 
 function tool(name: string): string {
-  const local = join(repo, ".tools", "env", "bin", name)
+  const local = join(checkoutOf(repo).tools, "env", "bin", name)
   if (existsSync(local)) return local
   try {
     return execFileSync("which", [name], { encoding: "utf8" }).trim()
