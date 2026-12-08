@@ -121,7 +121,7 @@ describe("--assert", () => {
       ok: false,
       actual: "no trusted peak stress",
     })
-    const row = sweepRow("500 N", unconverged)
+    const row = sweepRow("500 N", unconverged, { kind: "solved" })
     expect(row.ok && evaluate(vm, row.metrics)).toMatchObject({
       ok: false,
       actual: "no trusted peak stress",

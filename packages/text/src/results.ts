@@ -179,6 +179,36 @@ export const formatSweep = (sweep: SweepResult): string => {
     `Sweep of ${what}: ${plural(sweep.rows.length, "run")}${failed > 0 ? `, ${failed} failed` : ""} (limit ${sweep.limit} per sweep). The study itself is unchanged.`,
     line(header),
     ...rows.map(line),
+    ...notSolved(sweep),
     "Peaks exclude singularities and unconverged stresses (n/a); a non-green quality row needs the same caveat as its single run.",
   ].join("\n")
+}
+
+/** "a", "a and b", "a, b and c". */
+const andList = (words: readonly string[]): string =>
+  words.length <= 1
+    ? (words[0] ?? "")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`
+
+/** The rows made without a solve: the study's own run reused, and runs scaled, by source. */
+const notSolved = (sweep: SweepResult): string[] => {
+  const ok = sweep.rows.flatMap((r) => (r.ok ? [r] : []))
+  const reused = ok.filter((r) => r.basis.kind === "reused").map((r) => String(r.value))
+  const scaled = new Map<string, string[]>()
+  for (const r of ok)
+    if (r.basis.kind === "scaled") {
+      const from = String(r.basis.from)
+      scaled.set(from, [...(scaled.get(from) ?? []), String(r.value)])
+    }
+  return [
+    ...(reused.length === 0
+      ? []
+      : [
+          `${andList(reused)} ${reused.length === 1 ? "is" : "are"} the study's up-to-date run, not solved again.`,
+        ]),
+    ...[...scaled].map(
+      ([from, values]) =>
+        `${andList(values)} ${values.length === 1 ? "is" : "are"} the ${from} run scaled (the study is linear static with one load, so every stress and displacement is proportional to it), not solved.`,
+    ),
+  ]
 }

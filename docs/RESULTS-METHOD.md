@@ -435,6 +435,22 @@ Only one earlier run is kept. Opening another study drops it, and a run too larg
 (over 256 MiB of result fields) keeps only its numbers: the sentence and the peaks still compare,
 the pictures do not.
 
+## Sweeps of a load
+
+A sweep runs the study once per value of one item field. When the study is linear static, has
+one load, and only that load's magnitude changes (k times the value of a run already made),
+every displacement, strain and stress is k times that run's, so the sweep scales the run instead
+of solving again: stresses and displacements times k, the safety factor divided by k, the verdict
+judged again on those numbers. The mesh is the same, the hot spots are picked by stress relative
+to the peak and the median, and each spot's growth on the refined mesh is a ratio, so the
+singularity and convergence checks come out as they did. A value the study's up-to-date run
+already has is that run. Anything else is solved: a second load (it would stay as it is), an
+enforced displacement or a remote support, contact, a centrifugal or temperature load (not
+proportional to their value), a field other than a load's magnitude, or a run whose safety factor
+sat at its cap. The sweep's reply says which values were scaled and from which run
+(`packages/study/src/linear-scale.ts`, `packages/session-core/src/sweep-scale.ts`). On the
+cantilever a scaled row and a solve of the same value agree to about 1e-6 of each number.
+
 ## Results files to share
 
 Export writes the last run for people without Loadpath, in one of three files.

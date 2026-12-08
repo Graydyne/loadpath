@@ -350,7 +350,7 @@ const studySweep: ToolDef = {
   name: "study_sweep",
   sends: ["study.sweep"],
   description:
-    'Re-run the study once per value of one item field and return a table: verdict, quality, minimum safety factor, peak stress, peak displacement and singularities per value. The study itself is not changed. The user\'s sweep size limit applies (study_snapshot shows it); split bigger sweeps or ask the user. Takes one run per value: if it takes longer than this call may wait, the reply starts with "still running:" and the sweep keeps going.',
+    'Re-run the study once per value of one item field and return a table: verdict, quality, minimum safety factor, peak stress, peak displacement and singularities per value. The study itself is not changed. The user\'s sweep size limit applies (study_snapshot shows it); split bigger sweeps or ask the user. Takes one run per value (a linear static study with one load is solved once and scaled; the reply says which values were): if it takes longer than this call may wait, the reply starts with "still running:" and the sweep keeps going.',
   inputSchema: commandArgsSchema("study.sweep"),
   annotations: annotations("Sweep a parameter", mcpCategory("study.sweep")),
   run: async (args, ctx) => {

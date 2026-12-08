@@ -9,6 +9,7 @@ export {
 } from "./apply"
 export { type AppliedBatch, type StepFailure, applyCommands, approvedBatch } from "./batch"
 export { checkStudy, hasErrors } from "./checks"
+export { loadScale } from "./linear-scale"
 export { type PlacedPatch, patchesOverlap, placedPatchOf } from "./patch"
 export { checkAgainst, expectationProblems } from "./expect"
 export { directionWords, intentOf, loadDirectionWords } from "./intent"
