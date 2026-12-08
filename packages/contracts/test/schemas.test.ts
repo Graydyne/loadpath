@@ -233,7 +233,7 @@ describe("LOADPATH_ERROR_CODES", () => {
     const doc = readFileSync(join(import.meta.dirname, "../../../docs/ARCHITECTURE.md"), "utf8")
     const section = doc.slice(doc.indexOf("### Error codes"), doc.indexOf("## Study file"))
     const documented = [...section.matchAll(/^\|[^|]+\|(.+)\|$/gm)]
-      .flatMap((m) => [...(m[1] ?? "").matchAll(/`([A-Za-z]+)`/g)].map((c) => c[1]))
+      .flatMap((m) => [...(m[1] ?? "").matchAll(/`([A-Za-z]+)`/g)].map((c) => c[1] ?? ""))
       .toSorted()
     expect(documented).toEqual([...LOADPATH_ERROR_CODES].toSorted())
   })
@@ -241,7 +241,9 @@ describe("LOADPATH_ERROR_CODES", () => {
   it("lists every pre-solve problem code in docs/ARCHITECTURE.md, code for code", () => {
     const doc = readFileSync(join(import.meta.dirname, "../../../docs/ARCHITECTURE.md"), "utf8")
     const section = doc.slice(doc.indexOf("## Pre-solve checks"), doc.indexOf("## Adapters"))
-    const documented = [...section.matchAll(/^\| `([A-Za-z]+)` +\|/gm)].map((m) => m[1]).toSorted()
+    const documented = [...section.matchAll(/^\| `([A-Za-z]+)` +\|/gm)]
+      .map((m) => m[1] ?? "")
+      .toSorted()
     expect(documented).toEqual([...PROBLEM_CODES].toSorted())
   })
 })

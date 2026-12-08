@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 import {
   AVAILABLE_LOAD_KINDS,
   AVAILABLE_SUPPORT_KINDS,
@@ -141,7 +141,7 @@ describe("tables keyed by a kind list", () => {
       mass: "",
       temperature: "",
     }
-    void missing
+    expectTypeOf(missing).toBeObject()
     const built: readonly AvailableLoadKind[] = [
       "force",
       "pressure",
@@ -151,7 +151,7 @@ describe("tables keyed by a kind list", () => {
     ]
     // @ts-expect-error: a kind this build cannot apply is not an AvailableLoadKind.
     const unbuilt: AvailableLoadKind = "torque"
-    void unbuilt
+    expectTypeOf(unbuilt).toBeString()
     expect(AVAILABLE_LOAD_KINDS).toEqual(built)
     const fixtures: readonly AvailableSupportKind[] = ["fixed", "sliding", "pinned"]
     expect(AVAILABLE_SUPPORT_KINDS).toEqual(fixtures)

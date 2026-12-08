@@ -136,6 +136,16 @@ describe("loadpath run", () => {
     expect(JSON.parse(usage.stdout)).toMatchObject({ ok: false, error: { retry: "after-fix" } })
   })
 
+  it("names a step whose cmd is not text as it was written, never [object Object]", () => {
+    const dir = tempDir("loadpath-cli-")
+    const script = join(dir, "bad.json")
+    writeFileSync(script, JSON.stringify([{ cmd: { name: "load.add" } }]))
+    const r = loadpath("run", script, "--human")
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain('script step 0 ({"name":"load.add"}) failed')
+    expect(r.stderr).not.toContain("[object Object]")
+  })
+
   it("cancels the run on Ctrl-C and exits, saying the run was cancelled", async () => {
     const dir = tempDir("loadpath-cli-")
     const script = join(dir, "slow.json")

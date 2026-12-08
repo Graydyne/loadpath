@@ -73,7 +73,7 @@ export interface FontSet {
   readonly numbers: Font
 }
 
-const DIGITS = [..."0123456789"].map((d) => d.codePointAt(0) ?? 0)
+const DIGITS = Array.from("0123456789").map((d) => d.codePointAt(0) ?? 0)
 const tabularCache = new Map<Font, Font>()
 
 /**

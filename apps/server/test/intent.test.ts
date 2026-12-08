@@ -81,7 +81,7 @@ const TARGET = { cmd: "study.set", targetSafetyFactor: 2 } as const
 const CORRECT = [MATERIAL, MOUNT, HELD, PULL, TARGET] as const
 
 /** The correct setup with one command replaced (or, with null, left out). */
-const swap = (from: unknown, to: unknown | null): readonly unknown[] =>
+const swap = (from: unknown, to: unknown): readonly unknown[] =>
   CORRECT.flatMap((c) => (c === from ? (to === null ? [] : [to]) : [c]))
 
 interface Trap {

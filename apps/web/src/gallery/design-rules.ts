@@ -427,7 +427,7 @@ export function checkDesignRules(root: Element): Violation[] {
       const bg = backgroundOf(el)
       // Gradient-clipped text (the shimmer) is as legible as its dimmest stop.
       const inks =
-        s.backgroundClip === "text" || s.webkitBackgroundClip === "text"
+        s.backgroundClip === "text" || s.getPropertyValue("-webkit-background-clip") === "text"
           ? gradientStops(s.backgroundImage)
           : [color]
       const ratio = Math.min(...inks.map((ink) => contrastRatio(over(ink, bg), bg)))

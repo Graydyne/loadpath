@@ -35,6 +35,12 @@ import { StatusIcon, TrustSteps } from "./Steps"
 import { cn } from "@/lib/utils"
 
 /** A text action: no box, the verb is the affordance; body ink, underlined on hover. */
+/** Fillet the linked part in SolidCraft, then rerun the study with the same setup. */
+const addFillet = async () => {
+  const r = await exec({ cmd: "geometry.import", path: "solidcraft://active?fillet=2" })
+  if (r.ok) await exec({ cmd: "study.run" })
+}
+
 const TEXT_ACTION =
   "h-auto rounded-sm px-0 py-0 font-normal text-foreground underline-offset-4 hover:bg-transparent hover:underline aria-expanded:bg-transparent"
 
@@ -141,17 +147,7 @@ function Spot({
                 label="Add a 2 mm fillet in SolidCraft"
                 detail="Changes the linked part; the study reruns with the same setup."
               >
-                <Button
-                  variant="ghost"
-                  className={TEXT_ACTION}
-                  onClick={async () => {
-                    const r = await exec({
-                      cmd: "geometry.import",
-                      path: "solidcraft://active?fillet=2",
-                    })
-                    if (r.ok) await exec({ cmd: "study.run" })
-                  }}
-                >
+                <Button variant="ghost" className={TEXT_ACTION} onClick={() => void addFillet()}>
                   Add a fillet
                 </Button>
               </Tip>

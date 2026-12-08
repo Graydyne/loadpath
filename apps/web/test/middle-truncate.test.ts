@@ -20,7 +20,7 @@ describe("splitForMiddle", () => {
     const { head, tail } = splitForMiddle(name)
     expect(head + tail).toBe(name)
     expect(head.length).toBeGreaterThan(0)
-    expect([...tail].every((c) => name.includes(c))).toBe(true)
+    expect(Array.from(tail).every((c) => name.includes(c))).toBe(true)
   })
 
   it("does not split a short name: it truncates at its end, like any word", () => {

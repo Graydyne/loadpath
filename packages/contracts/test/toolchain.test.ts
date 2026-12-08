@@ -14,7 +14,7 @@ import {
  * The toolchain stamp: every value typed, and the sentence a rerun on another toolchain says.
  */
 
-const v = VersionSchema.make
+const v = (version: string) => VersionSchema.make(version)
 const PASTIX: ToolchainStamp = {
   loadpath: v("0.0.0"),
   ccx: v("2.24"),

@@ -30,7 +30,9 @@ const restartingApp = async () => {
     connections += 1
     const first = connections === 1
     socket.on("message", (data) => {
-      const request = JSON.parse(String(data)) as { id: number; method: string }
+      // The client sends text frames, which ws hands over as one Buffer.
+      if (!Buffer.isBuffer(data)) throw new Error("expected one text frame")
+      const request = JSON.parse(data.toString("utf8")) as { id: number; method: string }
       if (request.method === "subscribe") return
       if (first)
         socket.close(1012, "Loadpath restarted its agent server. Call the tool again to reconnect.")

@@ -27,8 +27,8 @@ const identity = {
 describe("FaceInfo", () => {
   it("narrows on kind to that kind's fields", () => {
     const f = {} as FaceInfo
-    // @ts-expect-error a face is not known to be a plane until its kind says so
-    void f.normal
+    // A face is not known to be a plane until its kind says so
+    expectTypeOf(f).not.toHaveProperty("normal")
     if (f.kind === "plane")
       expectTypeOf(f.normal).toEqualTypeOf<readonly [number, number, number]>()
     if (f.kind === "cylinder") {
@@ -38,13 +38,13 @@ describe("FaceInfo", () => {
     }
     if (f.kind === "cone") {
       expectTypeOf(f.axis).toEqualTypeOf<Axis>()
-      // @ts-expect-error a cone has no single radius
-      void f.radius
+      // A cone has no single radius.
+      expectTypeOf(f).not.toHaveProperty("radius")
     }
     if (f.kind === "sphere") expectTypeOf(f.radius).toEqualTypeOf<number>()
     if (f.kind === "bspline" || f.kind === "other") {
-      // @ts-expect-error a freeform face carries no axis
-      void f.axis
+      // A freeform face carries no axis.
+      expectTypeOf(f).not.toHaveProperty("axis")
     }
     expectTypeOf<FaceInfo["persistentName"]>().toEqualTypeOf<string | undefined>()
   })

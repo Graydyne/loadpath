@@ -22,7 +22,7 @@ import type { Run } from "../../state/run"
 import { refresh, useSession } from "../../state/session-store"
 import { useUi, type Editor } from "../../state/ui-store"
 import { DECIDED_NOTES, NOTES, snapshotFixture } from "../fixtures"
-import { mockStudy, Seeded } from "../seed"
+import { mockStudy, Seeded, typeInto } from "../seed"
 import type { GalleryEntry } from "../types"
 
 /*
@@ -114,13 +114,6 @@ const treeItem = (name: string): HTMLElement => {
 const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
   el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init }))
 
-/** Type into a React-controlled input as a person would. */
-function typeInto(input: HTMLInputElement, text: string) {
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-  input.focus()
-  set?.call(input, text)
-  input.dispatchEvent(new Event("input", { bubbles: true }))
-}
 /** The text input a label names (a choice such as the load type's "Force" is not one). */
 const inputsLabelled = (label: string): HTMLInputElement[] =>
   [...document.querySelectorAll<HTMLLabelElement>("label")]
@@ -1190,8 +1183,8 @@ const proposalEntries: readonly GalleryEntry[] = [
 // Review notes in the dock: one entry per place a note can be in and per decision, from fixtures
 // worded as the session words them, and one live session where a note is being added.
 
-type NoteJson =
-  (typeof NOTES)[keyof typeof NOTES] | (typeof DECIDED_NOTES)[keyof typeof DECIDED_NOTES]
+/** A review note as the snapshot carries it; every fixture note, open or decided, is one. */
+type NoteJson = (typeof NOTES)[keyof typeof NOTES]
 
 const sendNothing: SendMarkup = () => Promise.resolve({ ok: true, value: null, events: [] })
 

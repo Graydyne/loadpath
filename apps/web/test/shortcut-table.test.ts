@@ -135,7 +135,7 @@ describe("the shortcut sheet", () => {
   })
 
   it("opens with ?, whichever key makes it", () => {
-    const q = { ...press("?"), shiftKey: true } as KeyboardEvent
+    const q = press("shift+?")
     for (const where of EVERYWHERE) expect(matchShortcut(q, where)?.id).toBe("app.shortcuts")
   })
 })

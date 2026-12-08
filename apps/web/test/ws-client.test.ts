@@ -178,7 +178,7 @@ describe("WsSessionClient", () => {
     const { meta, bytes } = blobOf("tess-1", Float32Array.of(1, 2, 3), 3)
     const urls: string[] = []
     const fake = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
+      const url = input instanceof Request ? input.url : input.toString()
       urls.push(url)
       expect(init?.headers).toBeUndefined()
       return url.includes("/meta")

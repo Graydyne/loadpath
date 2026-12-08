@@ -252,7 +252,9 @@ export const run = async (argv: readonly string[], host: Host): Promise<number> 
   let ranAny = false
 
   for (const [index, entry] of script.success.entries()) {
-    const cmd = String(entry["cmd"] ?? "")
+    // A step's name as written: a cmd that is not text (an object, a number) is shown as JSON.
+    const written = entry["cmd"]
+    const cmd = typeof written === "string" ? written : (JSON.stringify(written) ?? "")
     const command = parseCommand(entry)
     if (Result.isSuccess(command) && command.success.cmd === "study.run") {
       const ran = await runStudy(host, study, out)

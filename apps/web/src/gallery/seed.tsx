@@ -32,6 +32,14 @@ export function holdReady(work: Promise<unknown>) {
   void work.finally(() => requestAnimationFrame(settle))
 }
 
+/** Type into a React-controlled input as a person would: its value set, then an input event. */
+export function typeInto(input: HTMLInputElement, text: string) {
+  input.focus()
+  // The prototype's setter, not the instance's: React tracks the value through the instance.
+  Reflect.set(HTMLInputElement.prototype, "value", text, input)
+  input.dispatchEvent(new Event("input", { bubbles: true }))
+}
+
 export function Seeded({
   setup,
   children,

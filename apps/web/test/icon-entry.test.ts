@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
+import type { GlyphName } from "../src/components/icon/glyphs"
+import type { LogoName } from "../src/components/icon/logos"
+import type { LucideName } from "../src/components/icon/lucide"
 
 // Every icon renders through `<Icon>` (src/components/icon), so lucide icons, Loadpath's glyphs and
 // client logos share one size scale and one stroke. An import of lucide-react, a raw <svg> or a
@@ -55,5 +58,12 @@ describe("icons", () => {
       (file) => !sources.some((f) => f.file === file && /<svg\b/.test(f.text)),
     )
     expect(stale).toEqual([])
+  })
+})
+
+describe("an icon name", () => {
+  it("means one icon: the lucide, glyph and logo tables share no key", () => {
+    expectTypeOf<Extract<LucideName, GlyphName | LogoName>>().toBeNever()
+    expectTypeOf<Extract<GlyphName, LogoName>>().toBeNever()
   })
 })

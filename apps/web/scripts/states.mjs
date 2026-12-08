@@ -110,7 +110,7 @@ const openTab = async () => {
   tab.onEvent(({ method, params }) => {
     // An entry that opens alert/confirm/beforeunload must not block the run.
     if (method === "Page.javascriptDialogOpening") {
-      errors.push(`dialog opened: ${params.message}`)
+      errors.push(`dialog opened: ${typeof params.message === "string" ? params.message : ""}`)
       tab.send("Page.handleJavaScriptDialog", { accept: false }).catch(() => {})
     }
     if (method === "Runtime.exceptionThrown")

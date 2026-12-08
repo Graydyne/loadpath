@@ -118,6 +118,18 @@ export interface CommandSpec {
 /** What a command's menu row, palette row and tooltip say now. */
 export const labelOf = (spec: CommandSpec, c: Ctx): string => spec.says?.(c) ?? spec.label
 
+/**
+ * A `run` whose work answers later. Nothing waits for a command's run, so a failure is told in a
+ * toast ("Save study failed: …") rather than dropped as an unhandled rejection.
+ */
+const later =
+  (label: string, work: (c: Ctx) => Promise<void>): CommandSpec["run"] =>
+  (c) => {
+    work(c).catch((error: unknown) =>
+      c.toast(`${label} failed: ${error instanceof Error ? error.message : String(error)}`),
+    )
+  }
+
 const needGeometry = (c: Ctx) =>
   c.snap?.geometry.status === "loaded" ? null : "Open a part first."
 const noProposal = (c: Ctx) =>
@@ -871,11 +883,11 @@ export const COMMANDS = [
     tooltip:
       "One HTML file with the part, its plots, the legend and the verdict; opens offline in any browser.",
     disabledReason: needResults,
-    run: async (c) => {
+    run: later("3D viewer", async (c) => {
       const file = await c.run({ cmd: "results.export", format: "viewer" })
       if (Result.isSuccess(file))
         c.toast(`Saved ${file.success.path}. ${RESULT_EXPORT_FILE.viewer.opens}`)
-    },
+    }),
   },
   {
     id: "share.vtu",
@@ -886,11 +898,11 @@ export const COMMANDS = [
     keywords: "export vtu paraview vtk mesh fields",
     tooltip: "The solved mesh and every field at full precision, as a VTU file for ParaView.",
     disabledReason: needResults,
-    run: async (c) => {
+    run: later("Results for ParaView", async (c) => {
       const file = await c.run({ cmd: "results.export", format: "vtu" })
       if (Result.isSuccess(file))
         c.toast(`Saved ${file.success.path}. ${RESULT_EXPORT_FILE.vtu.opens}`)
-    },
+    }),
   },
   {
     id: "share.gif",
@@ -901,11 +913,11 @@ export const COMMANDS = [
     keywords: "export gif animation deformation loop share",
     tooltip: "The deformation looping as a GIF, for chats and slides.",
     disabledReason: needResults,
-    run: async (c) => {
+    run: later("Animation", async (c) => {
       const file = await c.run({ cmd: "results.export", format: "gif" })
       if (Result.isSuccess(file))
         c.toast(`Saved ${file.success.path}. ${RESULT_EXPORT_FILE.gif.opens}`)
-    },
+    }),
   },
   {
     id: "review.notes",
@@ -927,10 +939,10 @@ export const COMMANDS = [
     icon: "save",
     shortcut: "mod+s",
     disabledReason: needGeometry,
-    run: async (c) => {
+    run: later("Save study", async (c) => {
       const saved = await c.run({ cmd: "study.save" })
       if (Result.isSuccess(saved)) c.toast(`Saved ${saved.success.path}.`)
-    },
+    }),
   },
   {
     id: "study.copy",

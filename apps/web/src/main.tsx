@@ -117,7 +117,7 @@ const setThemeAttr = (theme: "dark" | "light") => {
   const el = document.documentElement
   el.classList.add("theme-switching")
   el.dataset.theme = theme
-  void el.offsetHeight // flush styles with transitions off
+  el.getBoundingClientRect() // flush styles with transitions off
   requestAnimationFrame(() => el.classList.remove("theme-switching"))
 }
 const bridge = initDesktop()

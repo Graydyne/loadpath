@@ -20,6 +20,7 @@ import { type Workspace, type WorkspaceClient, workspaceOf } from "@loadpath/ses
 import { Result, Schema } from "effect"
 import { type WebSocket, WebSocketServer } from "ws"
 import type { Session } from "./session.ts"
+import { messageText } from "./ws-text.ts"
 
 /*
  * Process mode: the session over WebSocket JSON-RPC 2.0 plus HTTP blob downloads, on loopback
@@ -305,7 +306,7 @@ const attachRpc = (socket: WebSocket, workspace: Workspace, onClose: () => void)
   socket.on("message", (data) => {
     let parsed: unknown
     try {
-      parsed = JSON.parse(String(data))
+      parsed = JSON.parse(messageText(data))
     } catch {
       socket.send(
         JSON.stringify(rpcError(null, RPC_ERROR.parse, "Parse error: the message is not JSON.")),
@@ -349,7 +350,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
   if (options.token === "") throw new Error("A Loadpath server needs a non-empty token.")
   const workspace = "workspace" in options ? options.workspace : workspaceOf(options.session)
 
-  const http = createServer(async (req, res) => {
+  const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (req.method === "OPTIONS") {
       preflight(req, res, options)
       return
@@ -423,6 +424,15 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
       "Access-Control-Expose-Headers": "X-Loadpath-Dtype, X-Loadpath-Item-Size",
     })
     res.end(blob.data)
+  }
+  // Node does not wait for a request handler's promise: a throw in one would be an unhandled
+  // rejection and the request would hang. It is answered 500 here instead.
+  const http = createServer((req, res) => {
+    answer(req, res).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      if (res.headersSent) res.destroy()
+      else sendJson(res, 500, { error: `Internal error: ${message}` }, corsHeaders(req, options))
+    })
   })
 
   const wss = new WebSocketServer({ noServer: true })

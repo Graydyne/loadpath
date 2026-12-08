@@ -19,6 +19,7 @@ const OUT = join(HERE, "src/link/render/mcp.json")
 
 const study = JSON.parse(readFileSync(join(REPO, "examples/robot-arm-link.loadpath.json"), "utf8"))
 const commands = study.items.map((i) => i.command)
+/** @type {readonly (readonly [string, Record<string, unknown>])[]} */
 const CALLS = [
   ["geometry_import", { path: "robot-arm-link.step" }],
   [

@@ -119,7 +119,7 @@ export const runExternal = async (options: {
     return r.session
   }
 
-  const server = createServer(async (req, res) => {
+  const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const given = Buffer.from(req.headers.authorization ?? "")
     const wanted = Buffer.from(`Bearer ${token}`)
     if (given.length !== wanted.length || !timingSafeEqual(given, wanted))
@@ -153,6 +153,15 @@ export const runExternal = async (options: {
     const text =
       saved.length === 0 ? result.text : `${result.text}\nPicture saved to ${saved.join(", ")}.`
     return reply(res, 200, { isError: result.isError, text })
+  }
+  // Node does not wait for a handler's promise: a session that fails to open or a call that throws
+  // is answered 500, not left as an unhandled rejection that ends the whole eval run.
+  const server = createServer((req, res) => {
+    answer(req, res).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      if (res.headersSent) res.destroy()
+      else reply(res, 500, { error: message })
+    })
   })
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
