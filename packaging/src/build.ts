@@ -10,7 +10,8 @@
  * 2. Stage ccx, gmsh, Python with numpy and the gmsh module, and their native closure, into
  *    packaging/build/<os>-<arch>/tools, plus the mesher's helper scripts. Which ccx is the
  *    platform's row in solvers.ts: the PaStiX build in .tools/ccx-pastix
- *    (scripts/build-ccx-pastix.sh, which must be current: ccx-build.ts) or the lock's conda ccx.
+ *    (scripts/build-ccx-pastix.sh; a missing, unrecorded, stale or too-new one stops the build at
+ *    once: chooseCcx in ccx-build.ts) or the lock's conda ccx.
  *    (PASTIX_LICENCE in solvers.ts is cleared; set back to blocked, a PaStiX build is refused.)
  * 3. Make every binary relocatable (rpaths, install names), strip local and debug symbols, and
  *    prove the result by re-resolving the closure inside the bundle alone. A Mach-O that needs a
@@ -33,7 +34,7 @@ import { dirname, join, posix, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
 import { compareVersions, dllNamesIn, readBinary } from "./binary.ts"
-import { bundledCcxKind, ccxComponents, readRecord } from "./ccx-build.ts"
+import { ccxComponents, chooseCcx, readRecord } from "./ccx-build.ts"
 import { checkoutOf } from "./checkout.ts"
 import { closure } from "./closure.ts"
 import { HELPERS_DIR, isNativeModule, toolLayout, toolPaths } from "./layout.ts"
@@ -246,19 +247,24 @@ const main = () => {
     values["env-dir"] === undefined ? undefined : resolve(values["env-dir"]),
   )
 
-  // The prefix ccx comes from, when it is not the lock's env.
-  const ccxPrefix = (() => {
-    if (values.ccx === undefined) return CCX_BUILDS[p].kind === "pastix" ? PASTIX_CCX_PREFIX : null
+  // The prefix an explicit --ccx comes from.
+  const explicit = (() => {
+    if (values.ccx === undefined) return null
     const ccx = resolve(values.ccx)
     const suffix = `/${layout.ccx}`
     if (!ccx.endsWith(suffix))
       throw new Error(`--ccx must be a conda-layout <prefix>${suffix}, got ${ccx}`)
+    if (!existsSync(ccx)) throw new Error(`${ccx} is missing.`)
     return ccx.slice(0, -suffix.length)
   })()
-  if (ccxPrefix !== null && !existsSync(join(ccxPrefix, layout.ccx)))
-    throw new Error(`${join(ccxPrefix, layout.ccx)} is missing: run scripts/build-ccx-pastix.sh.`)
-  const ccxBuild = bundledCcxKind(ccxPrefix)
   const planned = CCX_BUILDS[p]
+  const { kind: ccxBuild, prefix: ccxPrefix } = chooseCcx({
+    p,
+    planned,
+    explicit,
+    pastixPrefix: PASTIX_CCX_PREFIX,
+    repo: REPO,
+  })
   if (ccxBuild !== planned.kind) {
     log(
       `WARNING: bundling the ${ccxBuild} ccx, but solvers.ts ships the ${planned.kind} ccx on ${p}; ` +

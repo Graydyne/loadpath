@@ -29,6 +29,7 @@ import { apply, bracketStudy, expectFailure } from "./helpers"
 
 const RUN = "2026-12-02T12:30:00.000Z"
 const FACE_ID = /\b[fe]\d+\b/
+const NOTE_ID = /\bnote-\d+\b/
 
 const markupCommand = (json: unknown): MarkupChange => {
   const decoded = decodeCommand(json)
@@ -75,7 +76,8 @@ describe("adding a note", () => {
     const result = change(emptyBook, study, { cmd: "markup.add", text: "M8 fits?", on: "hole1" })
     if (Result.isFailure(result)) throw new Error(result.failure.message)
     expect(result.success.markup.id).toBe("note-1")
-    expect(result.success.change).toMatch(/^Added note-1 on .*hole.*: “M8 fits\?”$/)
+    expect(result.success.change).toMatch(/^Added a note on .*hole.*: “M8 fits\?”$/)
+    expect(result.success.change).not.toMatch(NOTE_ID)
     expect(result.success.change).not.toMatch(FACE_ID)
     const [note] = read(result.success.book, study)
     expect(note).toMatchObject({ id: "note-1", state: { status: "open" } })
@@ -139,6 +141,29 @@ describe("deciding a note", () => {
     ).toBe("InvalidCommand")
     const resolved = changed(reopened, study, { cmd: "markup.resolve", id: "note-1" })
     expect(resolved.markups[0]?.state.status).toBe("resolved")
+  })
+
+  it("says each change in plain words, by what the note is on, never by its id", () => {
+    const steps: readonly (readonly [unknown, RegExp])[] = [
+      [
+        { cmd: "markup.reply", id: "note-1", text: "Spec 4.2" },
+        /^Replied to the note on .+: “Spec 4\.2”$/,
+      ],
+      [
+        { cmd: "markup.reject", id: "note-1", reason: "Per spec" },
+        /^Rejected the note on .+: “Per spec”$/,
+      ],
+      [{ cmd: "markup.reopen", id: "note-1" }, /^Reopened the note on .+$/],
+      [{ cmd: "markup.resolve", id: "note-1" }, /^Resolved the note on .+$/],
+    ]
+    let current = book
+    for (const [json, label] of steps) {
+      const result = change(current, study, json)
+      if (Result.isFailure(result)) throw new Error(result.failure.message)
+      expect(result.success.change).toMatch(label)
+      expect(result.success.change).not.toMatch(NOTE_ID)
+      current = result.success.book
+    }
   })
 
   it("names the notes there are when an id is wrong", () => {

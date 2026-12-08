@@ -7,11 +7,13 @@ import {
   buildInputs,
   bundledCcxKind,
   ccxComponents,
+  chooseCcx,
   inputsDigest,
 } from "../src/ccx-build.ts"
 import { readCondaRecords, sourceOffer } from "../src/licenses.ts"
+import { machO } from "./fixtures.ts"
 
-const write = (root: string, files: Record<string, string>) => {
+const write = (root: string, files: Record<string, string | Buffer>) => {
   for (const [rel, data] of Object.entries(files)) {
     mkdirSync(dirname(join(root, rel)), { recursive: true })
     writeFileSync(join(root, rel), data)
@@ -180,5 +182,64 @@ describe("which ccx build.ts bundles", () => {
     const { prefix } = builtPrefix(LINKED)
     expect(bundledCcxKind(prefix, { status: "cleared", by: "upstream" })).toBe("pastix")
     expect(bundledCcxKind(null, { status: "blocked", reason: "x" })).toBe("conda")
+  })
+})
+
+describe("the ccx a build takes when solvers.ts plans the PaStiX ccx", () => {
+  const PASTIX = { kind: "pastix" } as const
+  const choose = (repo: string, prefix: string) =>
+    chooseCcx({ p: "osx-arm64", planned: PASTIX, explicit: null, pastixPrefix: prefix, repo })
+
+  it("takes the recorded, current build", () => {
+    const { repo, prefix } = builtPrefix(LINKED)
+    write(prefix, {
+      "bin/ccx": machO({ executable: true, rpaths: ["@loader_path/../lib"], minOs: 0x000b0000 }),
+    })
+    expect(choose(repo, prefix)).toEqual({ kind: "pastix", prefix })
+  })
+
+  it("stops at once when the prefix has no build record, saying how to build one", () => {
+    const { repo, prefix } = builtPrefix(LINKED)
+    rmSync(join(prefix, RECORD_DIR), { recursive: true })
+    expect(() => choose(repo, prefix)).toThrow(/no build record.*scripts\/build-ccx-pastix\.sh/s)
+  })
+
+  it("stops at once when its ccx needs a newer macOS than the installers support", () => {
+    const { repo, prefix } = builtPrefix(LINKED)
+    write(prefix, {
+      "bin/ccx": machO({ executable: true, rpaths: ["@loader_path/../lib"], minOs: 0x000f0000 }),
+    })
+    expect(() => choose(repo, prefix)).toThrow(
+      /needs macOS 15\.0.*oldest.*11\.0.*scripts\/build-ccx-pastix\.sh/s,
+    )
+  })
+
+  it("stops at once when the prefix has no ccx at all", () => {
+    const { repo, prefix } = builtPrefix(LINKED)
+    rmSync(join(prefix, "bin", "ccx"))
+    expect(() => choose(repo, prefix)).toThrow(
+      /bin\/ccx is missing.*scripts\/build-ccx-pastix\.sh/s,
+    )
+  })
+
+  it("takes conda's ccx from the lock's env when solvers.ts plans it", () => {
+    const { repo, prefix } = builtPrefix(LINKED)
+    expect(
+      chooseCcx({
+        p: "win-64",
+        planned: { kind: "conda", why: "no PaStiX" },
+        explicit: null,
+        pastixPrefix: prefix,
+        repo,
+      }),
+    ).toEqual({ kind: "conda", prefix: null })
+  })
+
+  it("bundles an explicit --ccx as it is, whatever solvers.ts plans", () => {
+    const { repo, prefix } = builtPrefix(LINKED)
+    rmSync(join(prefix, RECORD_DIR), { recursive: true })
+    expect(
+      chooseCcx({ p: "osx-arm64", planned: PASTIX, explicit: prefix, pastixPrefix: prefix, repo }),
+    ).toEqual({ kind: "conda", prefix })
   })
 })

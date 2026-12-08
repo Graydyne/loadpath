@@ -218,6 +218,55 @@ const STATICALLY_LINKED: ReadonlyMap<string, readonly StaticPart[]> = new Map([
   ],
 ])
 
+/** Files a conda package installs under another licence than its metadata names for all of it. */
+interface FilePart {
+  readonly name: string
+  /** Matches the prefix-relative paths of the part's files. */
+  readonly file: RegExp
+  readonly license: string
+  readonly home: string
+  readonly note: string
+}
+
+/**
+ * Parts of conda packages under their own licence, by package name: each matching file is
+ * credited to the part alone, with the part's standard texts. conda-forge's libgcc says
+ * GPL-3.0-only WITH GCC-exception-3.1 for every file, but GCC licenses libquadmath under the LGPL.
+ */
+export const FILE_LICENSES: ReadonlyMap<string, readonly FilePart[]> = new Map([
+  [
+    "libgcc",
+    [
+      {
+        name: "libquadmath",
+        file: /(^|\/)libquadmath[-.][^/]*$/i,
+        license: "LGPL-2.1-or-later",
+        home: "https://gcc.gnu.org/onlinedocs/libquadmath/",
+        note:
+          "LGPL-2.1-or-later as GCC's libquadmath/COPYING.LIB states it; conda-forge's libgcc " +
+          "package, which installs it, says GPL-3.0-only WITH GCC-exception-3.1 for all its files.",
+      },
+    ],
+  ],
+])
+
+const filePart = (r: CondaRecord, rel: string): FilePart | undefined =>
+  FILE_LICENSES.get(r.name)?.find((part) => part.file.test(rel))
+
+const filePartComponent = (r: CondaRecord, prefix: string, part: FilePart): Component => {
+  const pkg = condaComponent(r, prefix)
+  return {
+    ...pkg,
+    id: `${part.name}-${r.version}`,
+    name: part.name,
+    license: part.license,
+    note: part.note,
+    home: part.home,
+    source: [`installed by conda-forge's ${r.name} ${r.version}`, ...pkg.source],
+    texts: withStandardTexts(part.license, new Map()),
+  }
+}
+
 /** `texts` plus the standard texts `spdx` names (and the ones they supplement) it lacks. */
 export const withStandardTexts = (
   spdx: string,
@@ -375,10 +424,17 @@ export const attribute = (
       .filter((e) => e.origin.prefix === o.prefix && e.origin.rel === o.rel)
       .map((e) => e.component)
     const record = owner.get(o.prefix)?.get(o.rel.toLowerCase())
-    if (built.length === 0 && record !== undefined && !fromRecord.has(record))
+    const part = record === undefined ? undefined : filePart(record, o.rel)
+    if (built.length === 0 && record !== undefined && part === undefined && !fromRecord.has(record))
       fromRecord.set(record, condaComponents(record, o.prefix))
     const covering: readonly (Component | undefined)[] =
-      built.length > 0 ? built : record === undefined ? [undefined] : (fromRecord.get(record) ?? [])
+      built.length > 0
+        ? built
+        : record === undefined
+          ? [undefined]
+          : part !== undefined
+            ? [filePartComponent(record, o.prefix, part)]
+            : (fromRecord.get(record) ?? [])
     for (const component of covering) {
       if (component === undefined) {
         uncovered.push(dest)

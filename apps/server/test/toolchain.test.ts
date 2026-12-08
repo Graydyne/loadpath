@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { type RunAnswered, type StaticSummary, summaryRunChange } from "@loadpath/contracts"
 import { checkoutOf } from "@loadpath/tools"
 import { describe, expect, it } from "vitest"
-import { LOADPATH_VERSION } from "../src/report.ts"
+import { LOADPATH_VERSION } from "../src/version.ts"
 import { createSession } from "../src/index.ts"
 import { example, maya, ok, tempDir, testSession } from "./helpers.ts"
 
@@ -35,9 +35,13 @@ const run = async (session: ReturnType<typeof createSession>): Promise<StaticSum
   ((await ok(session, { cmd: "study.run" })).value as RunAnswered).summary as StaticSummary
 
 describe("the loadpath version", () => {
-  it("is the server package's", () => {
-    const pkg = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"))
+  // A release bumps the desktop package only (electron-builder ships its version): the kept
+  // results and the last-run note said 0.0.0, the server package's, in 0.1.0 and 0.1.1.
+  it("is the desktop app's, never the 0.0.0 of a workspace package", () => {
+    const desktop = join(import.meta.dirname, "..", "..", "desktop", "package.json")
+    const pkg = JSON.parse(readFileSync(desktop, "utf8"))
     expect(LOADPATH_VERSION).toBe(pkg.version)
+    expect(LOADPATH_VERSION).not.toBe("0.0.0")
   })
 })
 

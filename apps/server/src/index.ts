@@ -68,3 +68,5 @@ export { type Verdict, type VerdictInput, verdictOf } from "@loadpath/study"
 export { featureHandles } from "@loadpath/study"
 /** How the desktop app plugs its own PDF printer (Electron) into createSession. */
 export { type Paper, type PdfJob, type PrintPdf, paperFor } from "@loadpath/report"
+/** The app version every run, report and the MCP server carry: the desktop package's. */
+export { LOADPATH_VERSION } from "./version.ts"

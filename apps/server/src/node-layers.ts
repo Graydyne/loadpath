@@ -32,7 +32,8 @@ import { comparePicture } from "./compare.ts"
 import { exportFile } from "./export/index.ts"
 import { analysisFrom, keptFieldsOf } from "./kept-run.ts"
 import { listResults } from "./list.ts"
-import { LOADPATH_VERSION, type ReportSources, reportInput } from "./report.ts"
+import { type ReportSources, reportInput } from "./report.ts"
+import { LOADPATH_VERSION } from "./version.ts"
 import {
   type RunResults,
   probe,
