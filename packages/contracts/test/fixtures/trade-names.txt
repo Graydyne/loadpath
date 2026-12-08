@@ -1,0 +1,33 @@
+# Trade names a library row's displayed text must not use (spec 50, §10). Search aliases may.
+# One per line, matched case-insensitively as a whole word.
+Inconel
+Incoloy
+Hastelloy
+Haynes
+Monel
+Nimonic
+Waspaloy
+Udimet
+Stellite
+AerMet
+Ferralium
+Nitronic
+Carpenter
+Delrin
+Teflon
+Lexan
+Makrolon
+Ultem
+Kevlar
+Zytel
+Lucite
+Plexiglas
+Perspex
+Celcon
+Hostaform
+Vespel
+Torlon
+Rulon
+Nylatron
+Everdur
+Ampco

@@ -18,7 +18,9 @@ const levenshtein = (a: string, b: string): number => {
 
 /**
  * The candidates most similar to `input` (case-insensitive edit distance, prefix and substring
- * matches favoured), best first. Used for "did you mean" in every not-found error.
+ * matches favoured), best first; ties keep the candidates' order, so a list that puts the common
+ * choice first suggests it ("al-6061" → "al-6061-t6"). Used for "did you mean" in every not-found
+ * error.
  */
 export const closestMatches = (
   input: string,
@@ -35,7 +37,7 @@ export const closestMatches = (
   const cutoff = Math.max(2, Math.ceil(needle.length * 0.6))
   return scored
     .filter((s) => s.score <= cutoff)
-    .toSorted((a, b) => a.score - b.score || a.candidate.localeCompare(b.candidate))
+    .toSorted((a, b) => a.score - b.score)
     .slice(0, limit)
     .map((s) => s.candidate)
 }
