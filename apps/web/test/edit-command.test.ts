@@ -77,7 +77,9 @@ describe("changedOnly", () => {
     expect(res.ok, JSON.stringify(res)).toBe(true)
     const after = loadsOf(await snapshot(c))[0]
     expect(after?.command.value).toBe("750 N")
-    expect(after?.command.kind !== "pressure" && after?.command.direction).toBe("+X")
+    expect(after !== undefined && "direction" in after.command && after.command.direction).toBe(
+      "+X",
+    )
   })
 })
 

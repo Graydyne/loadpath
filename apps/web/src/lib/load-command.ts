@@ -1,8 +1,8 @@
 import type {
+  AvailableLoadKind,
   CommandJson,
   DirectionSchema,
   FixedDirectionSchema,
-  LoadKind,
   Vec3,
 } from "@loadpath/contracts"
 
@@ -31,7 +31,7 @@ export type LoadDraft =
   | (DraftBase & { readonly kind: "gravity"; readonly direction: FixedDirectionJson })
   | (DraftBase & { readonly kind: "pressure"; readonly target: TargetJson })
   | (DraftBase & {
-      readonly kind: Exclude<LoadKind, "gravity" | "remote" | "pressure">
+      readonly kind: Exclude<AvailableLoadKind, "gravity" | "remote" | "pressure">
       readonly target: TargetJson
       readonly direction: DirectionJson
     })

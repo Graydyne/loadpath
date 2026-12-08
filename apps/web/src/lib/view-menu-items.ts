@@ -1,4 +1,4 @@
-import { LOAD_KINDS, SUPPORT_KINDS, type FaceId } from "@loadpath/contracts"
+import { AVAILABLE_LOAD_KINDS, AVAILABLE_SUPPORT_KINDS, type FaceId } from "@loadpath/contracts"
 import { faceName } from "@loadpath/study"
 import type { MenuEntry } from "../components/common/menus"
 import { canRun, commandById, shortcutOf, type CommandId, type Ctx } from "./commands"
@@ -62,9 +62,9 @@ export function contextMenuItems(c: Ctx, faces: readonly FaceId[], act: MenuActi
     row(c, "view.previous", act),
   ])
   if (pick === undefined || c.snap === null) return view
-  const fixtures = present(SUPPORT_KINDS.map((k) => row(c, `fixture.${k}`, act, pick)))
+  const fixtures = present(AVAILABLE_SUPPORT_KINDS.map((k) => row(c, `fixture.${k}`, act, pick)))
   const loads = present(
-    LOAD_KINDS.filter((k) => k !== "gravity").map((k) => row(c, `load.${k}`, act, pick)),
+    AVAILABLE_LOAD_KINDS.filter((k) => k !== "gravity").map((k) => row(c, `load.${k}`, act, pick)),
   )
   const note: MenuEntry = {
     label: "Add note here",

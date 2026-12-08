@@ -2,10 +2,10 @@ import {
   ANALYSIS_TITLE,
   ANALYSIS_TYPES,
   type AnalysisType,
-  type ItemKind,
+  ITEM_KINDS,
   type StudySnapshot,
 } from "@loadpath/contracts"
-import { ANALYSIS_KIND } from "@loadpath/study"
+import { ANALYSIS_KIND, ITEM_STUDY } from "@loadpath/study"
 
 /*
  * The "Copy study" dialog's words: the file a copy is written to, the types it can be, and what a
@@ -27,12 +27,6 @@ export const copyFileName = (name: string): string | null => {
   return slug === "" ? null : `${slug}.loadpath.json`
 }
 
-const KIND_WORDS: { readonly [K in ItemKind]: string } = {
-  support: "fixtures",
-  load: "loads",
-  refine: "mesh controls",
-}
-
 /**
  * One line per item kind the type does not use, naming the items it would leave out:
  * "A frequency study does not use loads: Force-1 and Pressure-2 stay out of the copy."
@@ -40,14 +34,14 @@ const KIND_WORDS: { readonly [K in ItemKind]: string } = {
 export const leftOut = (snap: StudySnapshot, type: AnalysisType): readonly string[] => {
   const kind = ANALYSIS_KIND[type]
   const title = kind.title.toLowerCase()
-  return (Object.keys(KIND_WORDS) as ItemKind[]).flatMap((k) => {
+  return ITEM_KINDS.flatMap((k) => {
     if (kind.items[k] !== "ignored") return []
     const labels = snap.items.filter((i) => i.kind === k).map((i) => i.label)
     if (labels.length === 0) return []
     const list =
       labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`
     return [
-      `A ${title} study does not use ${KIND_WORDS[k]}: ${list} ${labels.length === 1 ? "stays" : "stay"} out of the copy.`,
+      `A ${title} study does not use ${ITEM_STUDY[k].words}: ${list} ${labels.length === 1 ? "stays" : "stay"} out of the copy.`,
     ]
   })
 }
