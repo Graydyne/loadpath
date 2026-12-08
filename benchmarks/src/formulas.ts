@@ -228,11 +228,18 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
       return (6 * M) / h ** 2
     },
   }),
-  eulerBucklingLoad: define({
-    text: "Pcr = π² E I / (K L)², I = b h³/12",
+  eulerBucklingFactor: define({
+    text: "λ = Pcr / P, Pcr = π² E I / (K L)², I = b h³/12",
     source: "Euler column buckling, Timoshenko & Gere, Theory of Elastic Stability, 2nd ed., §2.1",
-    args: Schema.Struct({ E: Positive, b: Positive, h: Positive, L: Positive, K: Positive }),
-    value: ({ E, b, h, L, K }) => (Math.PI ** 2 * E * rectI(b, h)) / (K * L) ** 2,
+    args: Schema.Struct({
+      E: Positive,
+      b: Positive,
+      h: Positive,
+      L: Positive,
+      K: Positive,
+      P: Positive,
+    }),
+    value: ({ E, b, h, L, K, P }) => (Math.PI ** 2 * E * rectI(b, h)) / (K * L) ** 2 / P,
   }),
   cantileverFirstFrequency: define({
     text: "f1 = (1.87510² / (2π)) √(E I / (ρ A L⁴))",

@@ -273,7 +273,7 @@ const listSection = (
 ): Result.Result<ResultsListed, LoadpathError> => {
   const volume = results.volume
   const skin = results.skin
-  if (volume === null || skin === null) return Result.fail(noSolution())
+  if (volume === null || skin === null) return Result.fail(noSolution(results.analysis.summary))
   const plane = clipPlane(section, skin.skin.positions)
   const cap = sectionCap(volume.mesh, plane)
   const { a, b, w } = cap.blend
@@ -325,7 +325,7 @@ export const listResults = (
   command: PlacedList,
 ): Result.Result<ResultsListed, LoadpathError> => {
   const solution = results.analysis.solution
-  if (solution === null) return Result.fail(noSolution())
+  if (solution === null) return Result.fail(noSolution(results.analysis.summary))
   const fields = command.fields ?? DEFAULT_FIELDS
   if (fields.includes("safetyFactor") && solution.safetyFactor === null)
     return Result.fail(

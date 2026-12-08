@@ -102,7 +102,7 @@ export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => Analysis
       s.status === "refused",
       s.modes.map((m) => ({
         quantity: `Mode ${m.n}`,
-        line: `${formatNumber(m.frequency)} Hz, largest motion at ${m.peak.region}.`,
+        line: `${formatNumber(m.frequency)} Hz: ${m.motion}${m.pairedWith === null ? "" : `, a pair with mode ${m.pairedWith}`}.`,
       })),
     ),
   buckling: (s) =>
@@ -110,7 +110,7 @@ export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => Analysis
       s.status === "refused",
       s.factors.map((f) => ({
         quantity: `Buckling mode ${f.n}`,
-        line: `Load factor ${formatFactor(f.factor)}, at ${f.peak.region}.`,
+        line: `Load factor ${formatFactor(f.factor)}: ${f.motion}.`,
       })),
     ),
   thermal: (s) =>

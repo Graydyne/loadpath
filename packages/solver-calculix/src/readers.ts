@@ -6,7 +6,7 @@ import { vonMises } from "./math.ts"
  * Fortran may drop the E for 3-digit exponents ("1.234-100"). A NaN may be written "NaN", "NAN"
  * or, by some C runtimes, "NAN(IND)": all read as NaN.
  */
-const fortranNumber = (text: string): number => {
+export const fortranNumber = (text: string): number => {
   const t = text.trim().replace(/^-?nan(\(ind\))?$/i, "NaN")
   const fixed = /[0-9][+-][0-9]{3}$/.test(t) ? t.replace(/([0-9])([+-][0-9]{3})$/, "$1E$2") : t
   return Number(fixed)

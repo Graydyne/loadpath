@@ -420,7 +420,8 @@ export const checkStudy = (study: Study): readonly Problem[] => {
     for (const checks of [
       patchChecks(study, geometry),
       shapeChecks(study, geometry),
-      supportChecks(study, geometry),
+      // A study that may leave the part free (a frequency study) counts its free motions instead.
+      requiresItems(study.analysis, "support") ? supportChecks(study, geometry) : [],
       magnitudeChecks(study, geometry),
     ])
       for (const x of checks) problems.push(x)

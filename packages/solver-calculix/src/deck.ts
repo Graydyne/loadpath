@@ -35,16 +35,32 @@ export interface DeckInput {
  * entry in STEPS) with each part's step and output cards. The rows, forces and accelerations of
  * the parts arrive merged (`constraints`, `loads`). Node and element ids are index + 1.
  */
-export const writeDeck = ({
-  mesh,
-  material,
-  constraints,
-  loads,
-  reactionSets,
-  solver,
-  parts,
-}: DeckInput): string => {
-  const out: string[] = ["*HEADING", "Loadpath linear static"]
+export const writeDeck = (input: DeckInput): string =>
+  writeStepDeck(input, "Loadpath linear static", (out) =>
+    writeStaticBlock(out, {
+      loads: input.loads,
+      reactionSets: input.reactionSets,
+      solver: input.solver,
+      parts: input.parts,
+    }),
+  )
+
+/** The model part of a deck: everything before its `*STEP` block. */
+export type DeckModel = Pick<
+  DeckInput,
+  "mesh" | "material" | "constraints" | "reactionSets" | "parts"
+>
+
+/**
+ * The shared model, then one step block: `writeBlock` appends `*STEP` ... `*END STEP` into `out`
+ * (for the reason static-step.ts gives).
+ */
+export const writeStepDeck = (
+  { mesh, material, constraints, reactionSets, parts }: DeckModel,
+  heading: string,
+  writeBlock: (out: string[]) => void,
+): string => {
+  const out: string[] = ["*HEADING", heading]
   out.push("*NODE, NSET=NALL")
   const nodeCount = mesh.nodes.length / 3
   for (let i = 0; i < nodeCount; i++) {
@@ -82,7 +98,7 @@ export const writeDeck = ({
     for (const { node, dof } of constraints.spc) out.push(`${node + 1}, ${dof}, ${dof}, 0`)
   }
 
-  writeStaticBlock(out, { loads, reactionSets, solver, parts })
+  writeBlock(out)
   out.push("")
   return out.join("\n")
 }

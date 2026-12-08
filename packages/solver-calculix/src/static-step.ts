@@ -14,7 +14,7 @@ export interface StaticBlockInput {
   readonly parts: readonly DeckPart[]
 }
 
-const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
+export const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
   pastix: "PASTIX",
   spooles: "SPOOLES",
   "iterative-scaling": "ITERATIVE SCALING",
@@ -30,6 +30,25 @@ export const writeStaticBlock = (
   { loads, reactionSets, solver, parts }: StaticBlockInput,
 ): void => {
   out.push("*STEP", `*STATIC, SOLVER=${SOLVER_KEYWORD[solver]}`)
+  writeStepLoads(out, loads, parts)
+  // NOE: since 2.14 asking for S also writes ccx's ERR field, a heuristic (30 × the spread of the
+  // worst principal stress inside each element, in %), not an energy-norm estimate. Loadpath
+  // computes its own error from the integration-point stresses (server recovery.ts).
+  out.push("*NODE FILE", "U", "*EL FILE", "S, NOE")
+  reactionSets.forEach((nodes, i) => {
+    if (nodes.length > 0) out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES`, "RF")
+  })
+  out.push("*EL PRINT, ELSET=EALL", "S")
+  for (const part of parts) part.output?.(out)
+  out.push("*END STEP")
+}
+
+/** A step's loads: the merged nodal forces, the body acceleration, then each part's step cards. */
+export const writeStepLoads = (
+  out: string[],
+  loads: CompiledLoads,
+  parts: readonly DeckPart[],
+): void => {
   if (loads.nodalForces.size > 0) {
     out.push("*CLOAD")
     for (const [node, f] of [...loads.nodalForces.entries()].toSorted((a, b) => a[0] - b[0])) {
@@ -44,14 +63,4 @@ export const writeStaticBlock = (
     out.push("*DLOAD", `EALL, GRAV, ${num(g)}, ${num(dx)}, ${num(dy)}, ${num(dz)}`)
   }
   for (const part of parts) part.step?.(out)
-  // NOE: since 2.14 asking for S also writes ccx's ERR field, a heuristic (30 × the spread of the
-  // worst principal stress inside each element, in %), not an energy-norm estimate. Loadpath
-  // computes its own error from the integration-point stresses (server recovery.ts).
-  out.push("*NODE FILE", "U", "*EL FILE", "S, NOE")
-  reactionSets.forEach((nodes, i) => {
-    if (nodes.length > 0) out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES`, "RF")
-  })
-  out.push("*EL PRINT, ELSET=EALL", "S")
-  for (const part of parts) part.output?.(out)
-  out.push("*END STEP")
 }

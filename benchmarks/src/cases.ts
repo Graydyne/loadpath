@@ -20,9 +20,17 @@ export const CASES_DIR = resolve(import.meta.dirname, "..", "cases")
  * Pass tolerances from the PRD (Verification and trust): displacement within 2 %, stress within
  * 5 %, cross-checks against CalculiX within 3 %. A case cannot choose its own tolerance.
  */
-export const TOLERANCE = { displacement: 0.02, stress: 0.05, crossCheck: 0.03 } as const
+export const TOLERANCE = {
+  displacement: 0.02,
+  stress: 0.05,
+  crossCheck: 0.03,
+  // A natural frequency (√(K/M)) and a buckling factor are whole-part stiffness results, read
+  // without stress recovery, so they are held to the displacement tolerance.
+  frequency: 0.02,
+  loadFactor: 0.02,
+} as const
 
-export type QuantityKind = "displacement" | "stress"
+export type QuantityKind = "displacement" | "stress" | "frequency" | "loadFactor"
 
 /** PRD tiers: 1 textbook solutions, 2 industry benchmarks, 3 cross-checks against other solvers. */
 export type Tier = 1 | 2 | 3
@@ -47,6 +55,15 @@ export type Field = typeof FieldSchema.Type
 
 const kindOf = (field: Field): QuantityKind =>
   typeof field === "string" ? "stress" : "displacement"
+
+/**
+ * A number the summary reports for the whole part, read from results.summary, not probed at a
+ * point: `f1` the first elastic frequency (Hz), `bf` the first buckling load factor.
+ */
+const MetricSchema = Schema.Literals(["f1", "bf"])
+export type Metric = typeof MetricSchema.Type
+
+const METRIC_KIND: { readonly [M in Metric]: QuantityKind } = { f1: "frequency", bf: "loadFactor" }
 
 const ReferenceSchema = Schema.Struct({ formula: Schema.NonEmptyString, args: Schema.Unknown })
 
@@ -91,14 +108,25 @@ const AlongSchema = Schema.Struct({
 })
 export type Along = typeof AlongSchema.Type
 
-const CheckSchema = Schema.Struct({
-  id: Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/)),
+const CheckId = Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/))
+
+const PointCheckSchema = Schema.Struct({
+  id: CheckId,
   quantity: Schema.NonEmptyString,
   at: Vec3,
   along: Schema.optionalKey(AlongSchema),
   field: FieldSchema,
   reference: Schema.Union([ReferenceSchema, CalculixReferenceSchema, DocumentedReferenceSchema]),
 })
+
+const MetricCheckSchema = Schema.Struct({
+  id: CheckId,
+  quantity: Schema.NonEmptyString,
+  field: Schema.Struct({ metric: MetricSchema }),
+  reference: ReferenceSchema,
+})
+
+const CheckSchema = Schema.Union([PointCheckSchema, MetricCheckSchema])
 
 const MeshSize = Schema.String.check(Schema.isPattern(/^\d+(\.\d+)? mm$/))
 
@@ -171,17 +199,28 @@ const UnsupportedCaseSchema = Schema.Struct({
 
 const CaseFileSchema = Schema.Union([SupportedCaseSchema, UnsupportedCaseSchema])
 
-export interface Check {
+interface CheckBase {
   readonly id: string
   readonly quantity: string
-  readonly at: Vec3
-  /** Checked at every point of a path from `at`, or only at `at` (`results.probe`). */
-  readonly along?: Along
-  readonly field: Field
   readonly kind: QuantityKind
   readonly tolerance: number
   readonly reference: Reference
 }
+
+/** A value probed on the part's fields. */
+export interface PointCheck extends CheckBase {
+  readonly at: Vec3
+  /** Checked at every point of a path from `at`, or only at `at` (`results.probe`). */
+  readonly along?: Along
+  readonly field: Field
+}
+
+/** A whole-part number from results.summary. */
+interface MetricCheck extends CheckBase {
+  readonly field: { readonly metric: Metric }
+}
+
+export type Check = PointCheck | MetricCheck
 
 interface CaseBase {
   readonly id: string
@@ -372,6 +411,18 @@ const decodeCase = (
       }
       const checks = collect(
         file.checks.map((c) => {
+          if (!("at" in c)) {
+            const kind = METRIC_KIND[c.field.metric]
+            const field = c.field
+            return Result.map(evaluateReference(c.reference), (reference): Check => ({
+              id: c.id,
+              quantity: c.quantity,
+              field,
+              kind,
+              tolerance: TOLERANCE[kind],
+              reference,
+            }))
+          }
           const kind = kindOf(c.field)
           const ref = c.reference
           if ("documented" in ref) {

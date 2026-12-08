@@ -1,9 +1,13 @@
 import {
   type LoadpathError,
+  type ResultSummary,
   type ResultsSnapshot,
+  type SummaryTable,
   type Vec3,
   distance,
   loadpathError,
+  matchSummary,
+  staticResultsOf,
 } from "@loadpath/contracts"
 import { type Study, safetyFactorOf } from "@loadpath/study"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
@@ -192,12 +196,34 @@ export const publishResults = (
   }
 }
 
-export const noSolution = (): LoadpathError =>
+const REFUSED_NO_FIELDS = loadpathError(
+  "NoResults",
+  "The last run was refused, so there are no result fields to probe or draw.",
+  "Fix the problem named in results.summary and run again.",
+)
+
+/** A solved run with no stress fields: what it does offer, by type. */
+const noFields = (what: string, where: string) =>
   loadpathError(
     "NoResults",
-    "The last run was refused, so there are no result fields to probe or draw.",
-    "Fix the problem named in results.summary and run again.",
+    `A ${what} has no stress or displacement fields to probe or draw.`,
+    `Read ${where} in results.summary.`,
   )
+
+const NO_FIELDS: SummaryTable<LoadpathError> = {
+  static: () => REFUSED_NO_FIELDS,
+  modal: () => noFields("frequency study", "its modes (frequency, motion and mass moved for each)"),
+  buckling: () =>
+    noFields("buckling study", "its load factors, the critical loads and the preload stress"),
+  thermal: () => noFields("thermal study", "its temperatures"),
+  thermalStress: () => REFUSED_NO_FIELDS,
+  transientThermal: () => noFields("transient thermal study", "its temperatures"),
+  fatigue: () => REFUSED_NO_FIELDS,
+}
+
+/** Why the last run has no fields to probe, draw, list or export. */
+export const noSolution = (summary: ResultSummary): LoadpathError =>
+  summary.status === "refused" ? REFUSED_NO_FIELDS : matchSummary(summary, NO_FIELDS)
 
 /** The node of the containing element nearest the point: its trust is the point's. */
 export const nearestNodeOf = (
@@ -216,6 +242,6 @@ export const nearestNodeOf = (
 
 /** Safety factor from a stress value (not interpolated: yield / σ is not linear in σ). */
 export const safetyFactorAt = (results: RunResults, vonMises: number): number | null => {
-  const strength = results.analysis.summary.limits.yield
+  const strength = staticResultsOf(results.analysis.summary)?.limits.yield ?? null
   return strength === null ? null : safetyFactorOf(strength, vonMises)
 }

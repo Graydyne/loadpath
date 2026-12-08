@@ -103,6 +103,18 @@ describe("checkStudy", () => {
     expect(free[0]?.fix).toContain('"c1"')
   })
 
+  it("lets a frequency study leave a body free: its rigid modes are counted, not refused", () => {
+    const study = applyAll(withGeometry(bracketWithLooseBlock()), [
+      { cmd: "material.assign", material: "al-6061-t6" },
+      // Holds the bracket and leaves the loose block free, which a static study refuses.
+      { cmd: "support.add", kind: "fixed", target: { query: { kind: "hole" } } },
+      { cmd: "study.set", analysis: { type: "modal" } },
+    ])
+    expect(codes(study)).not.toContain("FreeBody")
+    expect(codes(study)).not.toContain("UnderConstrained")
+    expect(codes(study)).not.toContain("NoSupports")
+  })
+
   it("warns about pressures no material survives (unit slip)", () => {
     const study = applyAll(bracketStudy(), [
       { cmd: "load.add", kind: "pressure", target: "f3", value: "2 GPa" },

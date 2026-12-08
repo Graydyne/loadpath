@@ -1,5 +1,13 @@
 import type { ToolServices } from "@loadpath/tools"
 import { Effect } from "effect"
+import {
+  type BuckleRequest,
+  type BuckleResult,
+  type FrequencyRequest,
+  type FrequencyResult,
+  solveBuckle,
+  solveFrequency,
+} from "./eigen.ts"
 import { solveLinearStatic } from "./solve.ts"
 import {
   type SolveRequest,
@@ -8,6 +16,15 @@ import {
   type SolverMesh,
   solverError,
 } from "./types.ts"
+
+export type {
+  BuckleRequest,
+  BuckleResult,
+  FrequencyMode,
+  FrequencyRequest,
+  FrequencyResult,
+  ModeShape,
+} from "./eigen.ts"
 
 /*
  * The adapter's analysis steps: one closed list, and one table entry per step kind with the
@@ -19,19 +36,6 @@ import {
 export const STEP_KINDS = ["static", "frequency", "buckle", "heat"] as const
 export type StepKind = (typeof STEP_KINDS)[number]
 
-/** Eigenmodes of the held (or free) part: `*FREQUENCY`. */
-export interface FrequencyRequest extends Omit<SolveRequest, "loads"> {
-  /** How many modes, 1..50. */
-  readonly modes: number
-  /** Search only this band, Hz; null from 0 Hz up. */
-  readonly range: { readonly from: number; readonly to: number } | null
-}
-
-/** Linear buckling of the static loads as the reference: `*BUCKLE`. */
-export interface BuckleRequest extends SolveRequest {
-  readonly modes: number
-}
-
 /** Steady-state heat transfer on the same mesh: `*HEAT TRANSFER, STEADY STATE`. */
 export interface HeatRequest {
   readonly mesh: SolverMesh
@@ -39,24 +43,6 @@ export interface HeatRequest {
   readonly conductivity: number
   readonly workDir: string
   readonly timeoutMs?: number
-}
-
-/** A mode shape: 3 per node, normalised so the largest displacement is 1. */
-export interface ModeShape {
-  readonly n: number
-  readonly shape: Float64Array
-}
-
-export interface FrequencyResult {
-  readonly modes: readonly (ModeShape & { readonly frequency: number })[]
-  readonly logTail: string
-  readonly wallTimeMs: number
-}
-
-export interface BuckleResult {
-  readonly factors: readonly (ModeShape & { readonly factor: number })[]
-  readonly logTail: string
-  readonly wallTimeMs: number
 }
 
 export interface HeatResult {
@@ -109,8 +95,8 @@ const notYet =
 export const STEPS: { readonly [K in StepKind]: Step<K> } = {
   // Its block is `writeStaticBlock` (static-step.ts), which deck.ts writes after the shared model.
   static: { procedure: "*STATIC", solve: (req) => solveLinearStatic(req) },
-  frequency: { procedure: "*FREQUENCY", solve: notYet("frequency", "*FREQUENCY") },
-  buckle: { procedure: "*BUCKLE", solve: notYet("buckle", "*BUCKLE") },
+  frequency: { procedure: "*FREQUENCY", solve: (req) => solveFrequency(req) },
+  buckle: { procedure: "*BUCKLE", solve: (req) => solveBuckle(req) },
   heat: { procedure: "*HEAT TRANSFER", solve: notYet("heat", "*HEAT TRANSFER") },
 }
 

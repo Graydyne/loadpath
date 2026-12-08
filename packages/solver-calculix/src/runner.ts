@@ -219,9 +219,45 @@ const lockFor = (dir: string): Semaphore.Semaphore => {
 
 /** Run a CalculiX deck in `workDir` and parse displacement, stress and printed reaction totals. */
 export const solveDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServices> =>
-  Effect.suspend(() => lockFor(resolve(run.workDir)).withPermit(runDeck(run)))
+  Effect.map(
+    solveJob(run, ({ frd, dat }) => {
+      const fields = parseFrd(frd, run.nodeCount)
+      if (typeof fields === "string") return fields
+      const printed = parseDat(dat, run.elementCount)
+      return typeof printed === "string" ? printed : { ...fields, ...printed }
+    }),
+    ({ result, ...rest }) => ({ ...result, ...rest }),
+  )
 
-const runDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServices> =>
+/** A deck whose result files the caller reads itself (an eigenvalue step). */
+export type JobRun = Omit<DeckRun, "nodeCount" | "elementCount">
+
+/** What a clean run gives besides the reader's result. */
+export interface JobOutput<A> {
+  readonly result: A
+  /** ccx warnings of a run that otherwise succeeded, one line each. */
+  readonly warnings: readonly string[]
+  readonly logTail: string
+  readonly timings: { readonly writeMs: number; readonly ccxMs: number; readonly readMs: number }
+}
+
+/** Reads a run's .frd and .dat text into a result, or says why it cannot. */
+export type JobReader<A> = (files: { readonly frd: string; readonly dat: string }) => A | string
+
+/**
+ * Run a deck in `workDir`, one run at a time per directory, and read its .frd and .dat with
+ * `read`; a reason from `read` fails the run as `ResultsUnreadable`.
+ */
+export const solveJob = <A>(
+  run: JobRun,
+  read: JobReader<A>,
+): Effect.Effect<JobOutput<A>, SolverError, ToolServices> =>
+  Effect.suspend(() => lockFor(resolve(run.workDir)).withPermit(runJob(run, read)))
+
+const runJob = <A>(
+  run: JobRun,
+  read: JobReader<A>,
+): Effect.Effect<JobOutput<A>, SolverError, ToolServices> =>
   Effect.gen(function* () {
     const ccx = yield* findCcx
     const job = run.jobName ?? "job"
@@ -268,24 +304,20 @@ const runDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServi
         ),
       )
     const readStart = performance.now()
-    const frdText = yield* Effect.mapError(
+    const frd = yield* Effect.mapError(
       io("read the .frd file", () => readFile(join(dir, `${job}.frd`), "utf8")),
       () => unreadable("no .frd file was written"),
     )
-    const datText = yield* Effect.mapError(
+    const dat = yield* Effect.mapError(
       io("read the .dat file", () => readFile(join(dir, `${job}.dat`), "utf8")),
       () => unreadable("no .dat file was written"),
     )
-    const fields = parseFrd(frdText, run.nodeCount)
-    if (typeof fields === "string") return yield* Effect.fail(unreadable(fields))
-    const dat = parseDat(datText, run.elementCount)
-    if (typeof dat === "string") return yield* Effect.fail(unreadable(dat))
-    const readMs = performance.now() - readStart
+    const parsed = read({ frd, dat })
+    if (typeof parsed === "string") return yield* Effect.fail(unreadable(parsed))
     return {
-      ...fields,
-      ...dat,
+      result: parsed,
       warnings: classified.warnings,
       logTail: tail(result.log),
-      timings: { writeMs, ccxMs, readMs },
+      timings: { writeMs, ccxMs, readMs: performance.now() - readStart },
     }
   })

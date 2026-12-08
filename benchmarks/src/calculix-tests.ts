@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { existsSync } from "node:fs"
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { runCcx } from "@loadpath/solver-calculix"
+import { parseBuckleDat, parseFrequencyDat, runCcx } from "@loadpath/solver-calculix"
 import { Result } from "effect"
 
 /*
@@ -183,10 +183,44 @@ export const compareDat = (ours: readonly DatBlock[], ref: readonly DatBlock[]):
   return { maxError, worst, blocks: ref.length, values, failure: null }
 }
 
+/**
+ * How a deck's .dat is read: the result blocks of a static step, or the eigenvalue tables the
+ * product's own readers take from a *FREQUENCY step (eigenvalue and effective mass per mode) or
+ * a *BUCKLE step (the factors). Reading the eigen decks with those readers checks them too.
+ */
+type DatReader = "static" | "frequency" | "buckle"
+
+const eigenBlock = (title: string, rows: readonly (readonly number[])[]): DatBlock[] => [
+  { title, rows: new Map(rows.map((r, i) => [String(i + 1), r])) },
+]
+
+const READ_DAT: { readonly [R in DatReader]: (text: string) => DatBlock[] } = {
+  static: parseDat,
+  frequency: (text) => {
+    const tables = parseFrequencyDat(text)
+    return typeof tables === "string"
+      ? []
+      : eigenBlock(
+          "eigenvalues and effective modal mass",
+          tables.modes.map((m) => [m.eigenvalue, ...m.effectiveMass]),
+        )
+  },
+  buckle: (text) => {
+    const factors = parseBuckleDat(text)
+    return typeof factors === "string"
+      ? []
+      : eigenBlock(
+          "buckling factors",
+          factors.map((f) => [f]),
+        )
+  },
+}
+
 /** Run one reference deck with our ccx and compare its .dat with the shipped .dat.ref. */
 const checkDeck = async (
   testDir: string,
   deck: string,
+  read: DatReader,
   workDir: string,
 ): Promise<DatComparison> => {
   await mkdir(workDir, { recursive: true })
@@ -198,8 +232,8 @@ const checkDeck = async (
     return { maxError: Infinity, worst: "", blocks: 0, values: 0, failure: failure ?? "no .dat" }
   }
   return compareDat(
-    parseDat(await readFile(datPath, "utf8")),
-    parseDat(await readFile(join(testDir, `${deck}.dat.ref`), "utf8")),
+    READ_DAT[read](await readFile(datPath, "utf8")),
+    READ_DAT[read](await readFile(join(testDir, `${deck}.dat.ref`), "utf8")),
   )
 }
 
@@ -243,22 +277,30 @@ export const referenceDisplacement = (
  * has (zero-displacement supports, nodal forces, pressure, gravity) and that print results to the
  * .dat file. Chosen by reading every deck of the archive; the rest use features outside that set
  * (nonlinear geometry or material, equations, rigid bodies, prescribed displacements, centrifugal
- * loads) or print nothing to compare.
+ * loads) or print nothing to compare. Then the plain *FREQUENCY and *BUCKLE decks of a cantilever,
+ * whose eigenvalue tables the product reads.
  */
-const DECKS = [
-  { deck: "beam8p", what: "C3D8 cantilever, tip shear" },
-  { deck: "beam10p", what: "C3D10 cantilever, tip shear" },
-  { deck: "beam20p", what: "C3D20 cantilever, tip shear" },
-  { deck: "beampset", what: "C3D20R cantilever, tip shear" },
-  { deck: "beamidset", what: "C3D20R cantilever, tip shear (set names)" },
-  { deck: "beamp2stage", what: "C3D20R cantilever, tip shear (two-card set)" },
-  { deck: "beampic", what: "C3D20R cantilever, iterative Cholesky solver" },
-  { deck: "beampis", what: "C3D20R cantilever, iterative scaling solver" },
-  { deck: "beamd", what: "C3D20R cantilever, end tension (element face pressure)" },
-  { deck: "beamd3", what: "C3D20R cantilever, end tension (surface pressure)" },
-  { deck: "achtelp", what: "C3D20R cube, nodal forces" },
-  { deck: "achtelg", what: "C3D20R cube, gravity" },
-] as const
+const DECKS: readonly { deck: string; what: string; read: DatReader }[] = [
+  { deck: "beam8p", what: "C3D8 cantilever, tip shear", read: "static" },
+  { deck: "beam10p", what: "C3D10 cantilever, tip shear", read: "static" },
+  { deck: "beam20p", what: "C3D20 cantilever, tip shear", read: "static" },
+  { deck: "beampset", what: "C3D20R cantilever, tip shear", read: "static" },
+  { deck: "beamidset", what: "C3D20R cantilever, tip shear (set names)", read: "static" },
+  { deck: "beamp2stage", what: "C3D20R cantilever, tip shear (two-card set)", read: "static" },
+  { deck: "beampic", what: "C3D20R cantilever, iterative Cholesky solver", read: "static" },
+  { deck: "beampis", what: "C3D20R cantilever, iterative scaling solver", read: "static" },
+  {
+    deck: "beamd",
+    what: "C3D20R cantilever, end tension (element face pressure)",
+    read: "static",
+  },
+  { deck: "beamd3", what: "C3D20R cantilever, end tension (surface pressure)", read: "static" },
+  { deck: "achtelp", what: "C3D20R cube, nodal forces", read: "static" },
+  { deck: "achtelg", what: "C3D20R cube, gravity", read: "static" },
+  // The eigenvalue steps; the suite has no C3D10 deck for either.
+  { deck: "beamf", what: "C3D20R cantilever, natural frequencies", read: "frequency" },
+  { deck: "beamb", what: "C3D20R cantilever, buckling factors", read: "buckle" },
+]
 
 export interface DeckCheckResult extends DatComparison {
   readonly deck: string
@@ -275,9 +317,9 @@ export const runDeckChecks = async (
   tolerance: number,
 ): Promise<DeckCheckResult[]> =>
   Promise.all(
-    DECKS.map(async ({ deck, what }) => {
+    DECKS.map(async ({ deck, what, read }) => {
       const started = performance.now()
-      const comparison = await checkDeck(testDir, deck, join(workDir, deck))
+      const comparison = await checkDeck(testDir, deck, read, join(workDir, deck))
       return {
         ...comparison,
         deck,

@@ -1,13 +1,29 @@
 {
   "id": "cantilever-natural-frequency",
   "tier": 1,
-  "status": "not-supported",
+  "status": "supported",
   "title": "First natural frequency of a cantilever",
-  "summary": "Steel bar 100 x 10 x 10 mm clamped at one end. Needs modal analysis, which Loadpath does not have yet.",
-  "requires": "H3 modal analysis",
+  "summary": "Steel bar 100 x 10 x 10 mm, root face fixed, frequency study. The first bending frequency against Euler-Bernoulli beam theory; the square section bends the same both ways, so modes 1 and 2 are a pair.",
+  "meshSizes": ["4 mm", "2 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Root"
+    },
+    { "cmd": "study.set", "analysis": { "type": "modal", "modes": 4 } }
+  ],
   "checks": [
     {
+      "id": "first-frequency",
       "quantity": "First bending frequency (Hz)",
+      "field": { "metric": "f1" },
       "reference": {
         "formula": "cantileverFirstFrequency",
         "args": { "E": 210000, "rho": 7.85e-9, "b": 10, "h": 10, "L": 100 }

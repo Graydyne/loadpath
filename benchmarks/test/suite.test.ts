@@ -42,7 +42,7 @@ describe.each(SUBSET)("%s on a coarse mesh", (id) => {
   })
 
   it("passes the equilibrium check", () => {
-    expect(outcome().runs.at(-1)?.equilibrium.status).toBe("pass")
+    expect(outcome().runs.at(-1)?.equilibrium?.status).toBe("pass")
   })
 })
 

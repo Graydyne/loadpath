@@ -120,7 +120,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   modal: {
     title: ANALYSIS_TITLE.modal,
-    available: false,
+    available: true,
     // A free or partly held part is allowed: its rigid modes are counted and skipped.
     items: {
       support: "used",
@@ -133,7 +133,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       beam: "used",
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
-    checks: ["mesh", "solver", "modesFound", "rigidModes", "convergence"],
+    checks: ["mesh", "solver", "modesFound", "rigidModes", "massParticipation"],
     defaults: {
       type: "modal",
       modes: 6,
@@ -144,7 +144,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   buckling: {
     title: ANALYSIS_TITLE.buckling,
-    available: false,
+    available: true,
     items: {
       support: "required",
       load: "required",
@@ -156,7 +156,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       beam: "used",
     },
     outcomes: ["holds", "fails", "buckles", "unchecked", "refused"],
-    checks: ["mesh", "solver", "equilibrium", "convergence"],
+    checks: ["mesh", "solver", "equilibrium"],
     defaults: {
       type: "buckling",
       modes: 4,

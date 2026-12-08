@@ -1,12 +1,30 @@
 import { existsSync, readdirSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
-import type { ListField, ResultsListed, StaticSummary } from "@loadpath/contracts"
+import {
+  type ListField,
+  type ResultSummary,
+  type ResultsListed,
+  type StaticSummary,
+  type SummaryTable,
+  matchSummary,
+  staticSummaryOf,
+} from "@loadpath/contracts"
+import { ANALYSIS_KIND } from "@loadpath/study"
 import { Result } from "effect"
 import { evaluateReference } from "./formulas.ts"
 import { type PointProbe, type Session, createSession, resolveTools } from "@loadpath/server"
-import { staticSummaryOf } from "./study-answer.ts"
-import type { Along, Check, Field, QuantityKind, SupportedCase, Vec3 } from "./cases.ts"
+import { answeredSummary } from "./study-answer.ts"
+import type {
+  Along,
+  Check,
+  Field,
+  Metric,
+  PointCheck,
+  QuantityKind,
+  SupportedCase,
+  Vec3,
+} from "./cases.ts"
 
 /*
  * Runs one case at one mesh size through the product: a fresh session, the case's command script,
@@ -38,9 +56,10 @@ export interface MeshRun {
   readonly meshSize: string
   /** Null when the run produced a summary; otherwise the command that failed and why. */
   readonly failure: { readonly code: string; readonly message: string } | null
-  readonly status: StaticSummary["status"] | null
+  readonly status: ResultSummary["status"] | null
   readonly headline: string | null
-  readonly equilibrium: { readonly status: CheckStatus; readonly value: number | null }
+  /** Null for a study type without a static solve to balance (a frequency study). */
+  readonly equilibrium: { readonly status: CheckStatus; readonly value: number | null } | null
   readonly mesh: { readonly nodes: number; readonly elements: number; readonly size: number } | null
   readonly checks: readonly CheckResult[]
   /** The error estimate at the case's errorProbe point; null without one or when the probe failed. */
@@ -94,7 +113,7 @@ const radiusOf = (p: Vec3, axis: Vec3): number => {
  */
 const evaluateAlong = async (
   session: Session,
-  check: Check,
+  check: PointCheck,
   along: Along,
   base: Omit<CheckResult, "computed" | "error" | "pass" | "note">,
 ): Promise<CheckResult> => {
@@ -152,13 +171,41 @@ const evaluateAlong = async (
   }
 }
 
-const evaluateCheck = async (session: Session, check: Check): Promise<CheckResult> => {
+/** Each study type's whole-part numbers, as results.summary reports them. */
+const METRICS: SummaryTable<{ readonly [M in Metric]: number | null }> = {
+  static: () => ({ f1: null, bf: null }),
+  modal: (s) => ({ f1: s.modes[0]?.frequency ?? null, bf: null }),
+  buckling: (s) => ({ f1: null, bf: s.factors[0]?.factor ?? null }),
+  thermal: () => ({ f1: null, bf: null }),
+  thermalStress: () => ({ f1: null, bf: null }),
+  transientThermal: () => ({ f1: null, bf: null }),
+  fatigue: () => ({ f1: null, bf: null }),
+}
+
+const evaluateCheck = async (
+  session: Session,
+  check: Check,
+  summary: ResultSummary,
+): Promise<CheckResult> => {
   const base = {
     id: check.id,
     quantity: check.quantity,
     kind: check.kind,
     reference: check.reference.value,
     tolerance: check.tolerance,
+  }
+  if (!("at" in check)) {
+    const computed = matchSummary(summary, METRICS)[check.field.metric]
+    if (computed === null)
+      return {
+        ...base,
+        computed: null,
+        error: null,
+        pass: false,
+        note: `results.summary of a ${summary.analysis} study has no ${check.field.metric}`,
+      }
+    const error = relativeError(computed, check.reference.value)
+    return { ...base, computed, error, pass: Math.abs(error) <= check.tolerance, note: null }
   }
   if (check.along !== undefined) return evaluateAlong(session, check, check.along, base)
   const result = await session.execute({ cmd: "results.probe", at: check.at }, BENCH_AUTHOR)
@@ -193,9 +240,9 @@ const evaluateCheck = async (session: Session, check: Check): Promise<CheckResul
 const readErrorProbe = async (
   session: Session,
   probe: SupportedCase["errorProbe"],
-  summary: StaticSummary,
+  summary: StaticSummary | null,
 ): Promise<number | null> => {
-  if (probe === null) return null
+  if (probe === null || summary === null) return null
   if (probe.at === "peak") return summary.peaks.error?.value ?? null
   const result = await session.execute({ cmd: "results.probe", at: probe.at }, BENCH_AUTHOR)
   return result.ok ? (result.value as PointProbe).error : null
@@ -225,7 +272,7 @@ export const runCase = async <A = undefined>(
       failure: { code, message },
       status: null,
       headline: null,
-      equilibrium: { status: "missing", value: null },
+      equilibrium: null,
       mesh: null,
       checks: [],
       errorProbe: null,
@@ -246,24 +293,26 @@ export const runCase = async <A = undefined>(
   }
   const ran = await session.execute({ cmd: "study.run" }, BENCH_AUTHOR)
   if (!ran.ok) return failed(ran.error.code, `study.run: ${ran.error.message} ${ran.error.fix}`)
-  const answered = staticSummaryOf(ran.value)
+  const answered = answeredSummary(ran.value)
   if (!answered.ok) return failed("UnexpectedAnswer", answered.failure)
   const { summary } = answered
+  const statics = staticSummaryOf(summary)
+  const balances = ANALYSIS_KIND[summary.analysis].checks.includes("equilibrium")
   const equilibrium = summary.quality.checks.find((c) => c.id === "equilibrium")
   const checks: CheckResult[] = []
-  for (const check of bench.checks) checks.push(await evaluateCheck(session, check))
-  const errorProbe = await readErrorProbe(session, bench.errorProbe, summary)
-  const extra = after === undefined ? undefined : await after({ session, scratchDir, summary })
+  for (const check of bench.checks) checks.push(await evaluateCheck(session, check, summary))
+  const errorProbe = await readErrorProbe(session, bench.errorProbe, statics)
+  const extra =
+    after === undefined ? undefined : await after({ session, scratchDir, summary: statics })
   return {
     run: {
       meshSize,
       failure: null,
       status: summary.status,
       headline: summary.verdict.headline,
-      equilibrium: {
-        status: equilibrium?.status ?? "missing",
-        value: equilibrium?.value ?? null,
-      },
+      equilibrium: balances
+        ? { status: equilibrium?.status ?? "missing", value: equilibrium?.value ?? null }
+        : null,
       mesh: summary.mesh,
       checks,
       errorProbe,

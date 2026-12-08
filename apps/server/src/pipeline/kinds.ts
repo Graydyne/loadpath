@@ -7,6 +7,8 @@ import {
 import type { StepKind } from "@loadpath/solver-calculix"
 import { notAvailableError } from "@loadpath/study"
 import { Result } from "effect"
+import { runBuckling } from "./buckling.ts"
+import { runModal } from "./modal.ts"
 import { type Analysis, type AnalysisInput, runStatic } from "./run.ts"
 
 /*
@@ -36,9 +38,9 @@ const notAvailable = (
 
 const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   static: { steps: ["static"], singularityCheck: true, run: runStatic },
-  modal: { steps: ["frequency"], singularityCheck: false, run: notAvailable },
+  modal: { steps: ["frequency"], singularityCheck: false, run: runModal },
   // The static loads are the reference load the buckling factors multiply.
-  buckling: { steps: ["static", "buckle"], singularityCheck: false, run: notAvailable },
+  buckling: { steps: ["static", "buckle"], singularityCheck: false, run: runBuckling },
   thermal: { steps: ["heat"], singularityCheck: false, run: notAvailable },
   // The heat step's temperatures load the static step on the same mesh.
   thermalStress: { steps: ["heat", "static"], singularityCheck: true, run: notAvailable },
