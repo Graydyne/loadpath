@@ -16,9 +16,11 @@ ENDSEC;
 DATA;
 `
 
+/** A vector turned a quarter about X: (x, y, z) → (x, z, −y). */
+const t = (v: readonly [number, number, number]): [number, number, number] => [v[0], v[2], -v[1]]
+
 /** The bracket turned so it stands on Y: every normal and centroid (x, y, z) → (x, −z, y)… */
 const turnedToY = (index: GeometryIndex): GeometryIndex => {
-  const t = (v: readonly [number, number, number]): [number, number, number] => [v[0], v[2], -v[1]]
   return {
     ...index,
     faces: index.faces.map((f): FaceInfo =>

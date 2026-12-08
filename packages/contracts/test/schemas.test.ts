@@ -31,6 +31,9 @@ describe("Direction", () => {
   })
 })
 
+const decodeEvent = (e: unknown) =>
+  decodeOrError(SessionEventSchema, e, { what: "event", code: "InvalidCommand" })
+
 describe("boundary schemas", () => {
   it("decodes a geometry index and names a bad field", () => {
     const index = {
@@ -127,9 +130,7 @@ describe("boundary schemas", () => {
   })
 
   it("decodes study.changed events with their reason, and an undo with who moved what", () => {
-    const decode = (e: unknown) =>
-      decodeOrError(SessionEventSchema, e, { what: "event", code: "InvalidCommand" })
-    expect(Result.isSuccess(decode({ type: "study.changed", reason: "open" }))).toBe(true)
+    expect(Result.isSuccess(decodeEvent({ type: "study.changed", reason: "open" }))).toBe(true)
     const by = { kind: "human", name: "Maya" }
     const entry = {
       id: "h-2",
@@ -140,11 +141,11 @@ describe("boundary schemas", () => {
     }
     for (const reason of ["undo", "redo"]) {
       expect(
-        Result.isSuccess(decode({ type: "study.changed", reason, by, entries: [entry] })),
+        Result.isSuccess(decodeEvent({ type: "study.changed", reason, by, entries: [entry] })),
         reason,
       ).toBe(true)
       // An undo that does not say who moved what cannot be phrased: it is refused.
-      expect(Result.isFailure(decode({ type: "study.changed", reason })), reason).toBe(true)
+      expect(Result.isFailure(decodeEvent({ type: "study.changed", reason })), reason).toBe(true)
     }
     const bad = decodeOrError(
       SessionEventSchema,

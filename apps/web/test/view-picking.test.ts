@@ -122,6 +122,16 @@ describe("turning the camera", () => {
   })
 })
 
+const press = (key: string, mods: { mod?: boolean; shift?: boolean } = {}) =>
+  ({
+    key,
+    code: "",
+    metaKey: false,
+    ctrlKey: mods.mod ?? false,
+    shiftKey: mods.shift ?? false,
+    altKey: false,
+  }) as KeyboardEvent
+
 describe("Previous View", () => {
   it("steps back through the last ten views, newest first", () => {
     let past: readonly Orbit[] = []
@@ -139,15 +149,6 @@ describe("Previous View", () => {
   })
 
   it("is Ctrl+Shift+Z off a Mac, where Ctrl+Y redoes; Normal To is 8; Shift+F10 opens the menu", () => {
-    const press = (key: string, mods: { mod?: boolean; shift?: boolean } = {}) =>
-      ({
-        key,
-        code: "",
-        metaKey: false,
-        ctrlKey: mods.mod ?? false,
-        shiftKey: mods.shift ?? false,
-        altKey: false,
-      }) as KeyboardEvent
     expect(
       matchShortcut(press("z", { mod: true, shift: true }), { platform: "other", host: "browser" })
         ?.id,
@@ -196,16 +197,16 @@ describe("an agent's view.focus", () => {
   })
 })
 
-describe("the right-click menu", () => {
-  const acts = (log: string[]): MenuActions => ({
-    fresh: () => {
-      throw new Error("not run")
-    },
-    select: (faces) => log.push(`select ${faces.join(",")}`),
-    selectOther: () => log.push("select other"),
-    xray: (f) => log.push(`xray ${f ?? "none"}`),
-  })
+const acts = (log: string[]): MenuActions => ({
+  fresh: () => {
+    throw new Error("not run")
+  },
+  select: (faces) => log.push(`select ${faces.join(",")}`),
+  selectOther: () => log.push("select other"),
+  xray: (f) => log.push(`xray ${f ?? "none"}`),
+})
 
+describe("the right-click menu", () => {
   it("offers fixtures, loads, the view and a note over a face, in words", async () => {
     const snap = await bracket()
     const [a, b] = facesOf(snap)
@@ -261,15 +262,15 @@ describe("the right-click menu", () => {
   })
 })
 
-describe("Select Other's picking", () => {
-  const table = (clip: PickTable["clip"]): PickTable => ({
-    triangleFace: [0, 0, 1, 2],
-    faceIds: ["face.near", "face.mid", "face.far"],
-    sourceVertex: [0, 1, 2],
-    positions: Float32Array.of(0, 0, 10, 0, 0, 5, 0, 0, -5),
-    clip,
-  })
+const table = (clip: PickTable["clip"]): PickTable => ({
+  triangleFace: [0, 0, 1, 2],
+  faceIds: ["face.near", "face.mid", "face.far"],
+  sourceVertex: [0, 1, 2],
+  positions: Float32Array.of(0, 0, 10, 0, 0, 5, 0, 0, -5),
+  clip,
+})
 
+describe("Select Other's picking", () => {
   it("names each face the ray crosses once, nearest first", () => {
     const hits = [0, 1, 2, 3].map((t) => ({ faceIndex: t, face: { a: Math.min(t, 2) } }))
     expect(facesAlong(hits, table(null))).toEqual(["face.near", "face.mid", "face.far"])

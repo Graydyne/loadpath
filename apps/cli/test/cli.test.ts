@@ -21,17 +21,17 @@ const loadpath = (...args: string[]) => {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
-describe("the scratch folder of a CLI command's session", () => {
-  /** Run `loadpath run SCRIPT` with `tmp` as its temp folder. */
-  const runIn = (tmp: string) =>
-    spawnSync(process.execPath, [BIN, "run", SCRIPT, "--json"], {
-      encoding: "utf8",
-      timeout: 300_000,
-      env: { ...process.env, TMPDIR: tmp },
-    })
-  const sessions = (tmp: string) =>
-    readdirSync(tmp).filter((n) => n.startsWith("loadpath-session-"))
+const sessions = (tmp: string) => readdirSync(tmp).filter((n) => n.startsWith("loadpath-session-"))
 
+/** Run `loadpath run SCRIPT` with `tmp` as its temp folder. */
+const runIn = (tmp: string) =>
+  spawnSync(process.execPath, [BIN, "run", SCRIPT, "--json"], {
+    encoding: "utf8",
+    timeout: 300_000,
+    env: { ...process.env, TMPDIR: tmp },
+  })
+
+describe("the scratch folder of a CLI command's session", () => {
   it("is gone when the command ends", () => {
     const tmp = tempDir("loadpath-cli-tmp-")
     expect(runIn(tmp).status).toBe(0)

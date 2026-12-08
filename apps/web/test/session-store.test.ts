@@ -240,7 +240,7 @@ describe("session store", () => {
     await vi.waitFor(() => expect(useSession.getState().snapshot?.results).toBeTruthy())
     const snap = useSession.getState().snapshot
     const skin = snap?.results?.skin?.positions ?? ""
-    let partArrives = () => {}
+    let partArrives: (() => void) | undefined
     const part = new Promise<void>((resolve) => (partArrives = resolve))
     const failing: SessionClient = Object.assign(Object.create(c) as MockSessionClient, {
       fetchBlob: ((id, dtype, signal) =>
@@ -252,7 +252,7 @@ describe("session store", () => {
     await refresh()
     await settle()
     expect(resultsDrawable(useSession.getState())).toBe(true)
-    partArrives()
+    partArrives?.()
     await vi.waitFor(() => expect(useSession.getState().geometry).not.toBeNull())
     await settle()
     // The card says the contour could not load instead of waiting for it.
@@ -406,11 +406,12 @@ describe("activityItems", () => {
   })
 })
 
+const snapWith = (positions: string | null) =>
+  ({ results: positions === null ? null : { skin: { positions }, fields: {} } }) as never
+
 // The agent dry run: for about a second the card said "Holds" over a grey part, before the
 // contour came. The verdict waits for the result scene it describes (resultsDrawable).
 describe("resultsDrawable", () => {
-  const snapWith = (positions: string | null) =>
-    ({ results: positions === null ? null : { skin: { positions }, fields: {} } }) as never
   it("waits for the result scene of this snapshot", () => {
     expect(resultsDrawable({ snapshot: snapWith("blob-2"), results: null })).toBe(false)
     expect(

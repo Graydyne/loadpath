@@ -246,6 +246,9 @@ const concat = (a: Float32Array, b: Float32Array, c: Float32Array): Float32Array
   return out
 }
 
+/** The hatched (untrusted) vertices a plot excludes, if it has any. */
+const excludedOf = (h: Uint8Array | null | undefined) => (h ? h : undefined)
+
 /**
  * The surface as drawn. With a section, the source vertices keep their indices (callouts point
  * at them), the cut edges' vertices follow, then the cap's.
@@ -253,7 +256,6 @@ const concat = (a: Float32Array, b: Float32Array, c: Float32Array): Float32Array
 function drawn(o: RenderOptions): Drawn {
   const plot = o.plot
   const s = o.section
-  const excludedOf = (h: Uint8Array | null | undefined) => (h ? h : undefined)
   if (!s)
     return {
       positions: o.surface.positions,

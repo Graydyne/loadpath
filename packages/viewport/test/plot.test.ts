@@ -259,13 +259,14 @@ describe("renderImage with a plot model", () => {
   })
 })
 
+const linearField = (x: number) => 10 + 2 * x
+
 describe("a section view, as the headless renderer draws it", () => {
   // A 40 × 20 × 10 mm block, stress rising with x; its skin and its volume share their nodes,
   // like the server's skin and solved mesh.
   const box = tetBox([0, 0, 0], [40, 20, 10], 4)
   const skin = skinOf(box)
-  const f = (x: number) => 10 + 2 * x
-  const values = nodalField(box, f)
+  const values = nodalField(box, linearField)
   const trusted = new Uint8Array(values.length).fill(1)
   const model = plotModel({
     field: "vonMises",
@@ -307,7 +308,7 @@ describe("a section view, as the headless renderer draws it", () => {
     const { png } = render()
     const img = decodePng(png, (b) => new Uint8Array(inflateSync(b)))
     // Looking from +X at the cut: the whole face is x = 20, one colour, the plot's tOf(50).
-    const t = model.tOf(f(20))
+    const t = model.tOf(linearField(20))
     expect(t).toBeCloseTo(0.5, 6)
     const px = (x: number, y: number) => {
       const i = (y * img.width + x) * img.channels

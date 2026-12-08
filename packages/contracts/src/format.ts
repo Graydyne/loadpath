@@ -288,8 +288,10 @@ export const formatAgo = (
   return `on ${formatter(zone, options).format(date)}`
 }
 
+/** A number in two digits: 7 → "07". */
+const two = (n: number) => String(n).padStart(2, "0")
+
 /** "2026-12-07T15:04:05" in local time, no zone: a machine stamp some files want (a Trash's info). */
 export const localStamp = (date: Date): string => {
-  const two = (n: number) => String(n).padStart(2, "0")
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`
 }

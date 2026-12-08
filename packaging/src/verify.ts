@@ -197,6 +197,8 @@ export const verifyTools = (
 /** One shipped sample, opened, set up and solved by the repo CLI with only the bundle's tools. */
 export const solveSample = (root: string, pin: SamplePin, tolerance: number): Check => {
   const manifest = JSON.parse(readFileSync(join(root, MANIFEST), "utf8")) as Manifest
+  const within = (value: number | undefined, pinned: number) =>
+    value !== undefined && Math.abs(value - pinned) <= tolerance * Math.abs(pinned)
   return withTempDirSync("loadpath-solve-", (scratch) => {
     const script = [{ cmd: "study.sample", name: pin.sample }, ...pin.setup, { cmd: "study.run" }]
     writeFileSync(join(scratch, "sample.json"), JSON.stringify(script))
@@ -232,8 +234,6 @@ export const solveSample = (root: string, pin: SamplePin, tolerance: number): Ch
     }
     const sf = parsed.summary?.peaks?.safetyFactor?.min
     const vm = parsed.summary?.peaks?.vonMises?.value
-    const within = (value: number | undefined, pinned: number) =>
-      value !== undefined && Math.abs(value - pinned) <= tolerance * Math.abs(pinned)
     // A small study: the app's solver choice is the fastest solver its probe found in this ccx.
     const solver = parsed.summary?.run?.toolchain?.linearSolver ?? "none"
     const fastest = manifest.linearSolvers[0] ?? "none"

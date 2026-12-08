@@ -29,15 +29,15 @@ describe("bylineOf", () => {
   })
 })
 
+const withCmd = (cmd: Record<string, unknown>, name = "Claude") =>
+  ({
+    ...entry("Replaced geometry examples/l-bracket.step with examples/l-bracket-v2.step", name),
+    cmd,
+  }) as unknown as HistorySnapshot
+
 // The live demo's pill read "Claude replaced geometry l-bracket.step with l-…": the full change,
 // cut off. The pill says it in a few words from the command catalog; the full line is the feed's.
 describe("shortByline", () => {
-  const withCmd = (cmd: Record<string, unknown>, name = "Claude") =>
-    ({
-      ...entry("Replaced geometry examples/l-bracket.step with examples/l-bracket-v2.step", name),
-      cmd,
-    }) as unknown as HistorySnapshot
-
   it("says who did what in a short past-tense sentence", () => {
     expect(shortByline(withCmd({ cmd: "geometry.import", path: "examples/l-bracket.step" }))).toBe(
       "Claude opened a part.",

@@ -134,27 +134,27 @@ describe("the activity feed's tool rows", () => {
   })
 })
 
-describe("the verdict's trust checks as steps", () => {
-  function Card({ failing }: { failing: boolean }) {
-    const [open, setOpen] = useState(false)
-    const snap = snapshotFixture({
+function Card({ failing }: { failing: boolean }) {
+  const [open, setOpen] = useState(false)
+  const snap = snapshotFixture({
+    criteria: criteriaOf(2),
+    results: summaryFixture({
       criteria: criteriaOf(2),
-      results: summaryFixture({
-        criteria: criteriaOf(2),
-        vonMises: 54.31,
-        displacement: 0.0886,
-        checks: failing ? checksWith(EQUILIBRIUM_FAIL) : checksWith(),
-      }),
-    })
-    return (
-      <TooltipProvider>
-        <div className="w-[336px]">
-          <VerdictPanel snap={snap} open={open} onOpenChange={setOpen} canFillet={false} />
-        </div>
-      </TooltipProvider>
-    )
-  }
+      vonMises: 54.31,
+      displacement: 0.0886,
+      checks: failing ? checksWith(EQUILIBRIUM_FAIL) : checksWith(),
+    }),
+  })
+  return (
+    <TooltipProvider>
+      <div className="w-[336px]">
+        <VerdictPanel snap={snap} open={open} onOpenChange={setOpen} canFillet={false} />
+      </div>
+    </TooltipProvider>
+  )
+}
 
+describe("the verdict's trust checks as steps", () => {
   it("opens from Trusted, each check closed until asked, saying what was checked", async () => {
     await render(<Card failing={false} />)
     await page.getByRole("button", { name: /^Trusted/ }).click()

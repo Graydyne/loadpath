@@ -67,6 +67,11 @@ describe("the up axis turns only the view", () => {
   })
 })
 
+const faces = () => {
+  const g = useSession.getState().snapshot?.geometry
+  return g?.status === "loaded" ? g.faces : null
+}
+
 describe("the up axis in the study", () => {
   let client: MockSessionClient | null = null
   afterEach(() => client?.close())
@@ -78,10 +83,6 @@ describe("the up axis in the study", () => {
     expect((await exec({ cmd: "geometry.import", path: "l-bracket.step" })).ok).toBe(true)
     // The sample's header names no program; it rests on its base, so it stays Z up.
     expect(upOf(useSession.getState().snapshot)).toBe("+Z")
-    const faces = () => {
-      const g = useSession.getState().snapshot?.geometry
-      return g?.status === "loaded" ? g.faces : null
-    }
     const before = faces()
     expect((await exec({ cmd: "study.set", up: "+Y" })).ok).toBe(true)
     expect(upOf(useSession.getState().snapshot)).toBe("+Y")

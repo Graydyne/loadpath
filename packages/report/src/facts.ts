@@ -58,7 +58,7 @@ export function reportFacts(m: ReportDocument): readonly string[] {
     for (const x of LABELS.notesColumns) facts.push(x)
     for (const note of m.notes) {
       facts.push(note.where, note.text, note.by.name)
-      for (const r of note.replies) facts.push(`${r.author.name}: ${r.text}`)
+      for (const reply of note.replies) facts.push(`${reply.author.name}: ${reply.text}`)
     }
   }
   if (m.history.rows.length > 0) {

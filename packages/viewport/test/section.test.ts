@@ -108,6 +108,9 @@ describe("the section plane", () => {
   })
 })
 
+// σ(x, y) = 100 + x² / 4: the cut face's values follow it inside, where no surface vertex is.
+const quadraticField = (x: number, y: number) => 100 + (x * x) / 4 + y
+
 describe("the cut face", () => {
   const box = tetBox([0, 0, 0], [40, 20, 10], 3)
 
@@ -126,14 +129,12 @@ describe("the cut face", () => {
   })
 
   it("carries the volume field, not the surface's: a quadratic field is read through mid-edge nodes", () => {
-    // σ(x, y) = 100 + x² / 4: the cut face's values follow it inside, where no surface vertex is.
-    const f = (x: number, y: number) => 100 + (x * x) / 4 + y
     const cap = sectionCap(box, clipPlane({ normal: "-X", at: 21 }, box.positions))
-    const values = blendField(cap.blend, nodalField(box, f))
+    const values = blendField(cap.blend, nodalField(box, quadraticField))
     expect(values.length).toBe(cap.positions.length / 3)
     // The same cut through a field known only at the corners (mid-edge nodes their corners'
     // mean): what a cut through corner values alone would show.
-    const linear = nodalField(box, f)
+    const linear = nodalField(box, quadraticField)
     for (let e = 0; e < box.elements.length / 10; e++) {
       const n = (k: number) => box.elements[e * 10 + k] ?? 0
       const pairs = [
@@ -150,7 +151,9 @@ describe("the cut face", () => {
     const error = (v: Float32Array) => {
       let sum = 0
       for (let i = 0; i < v.length; i++)
-        sum += Math.abs((v[i] ?? 0) - f(cap.positions[i * 3] ?? 0, cap.positions[i * 3 + 1] ?? 0))
+        sum += Math.abs(
+          (v[i] ?? 0) - quadraticField(cap.positions[i * 3] ?? 0, cap.positions[i * 3 + 1] ?? 0),
+        )
       return sum / v.length
     }
     expect(error(values)).toBeLessThan(error(cornersOnly) / 2)
@@ -180,6 +183,8 @@ describe("the cut face", () => {
     expect(cap.indices.length).toBe(0)
   })
 })
+
+const pointKey = (a: number[]) => a.map((v) => v.toFixed(5)).join(",")
 
 describe("the clipped surface", () => {
   // Two triangles of a square in the XZ plane, wound toward -Y.
@@ -224,11 +229,10 @@ describe("the clipped surface", () => {
       plane,
     )
     const made = [...clipped.positions.subarray(clipped.sourceCount * 3)]
-    const key = (a: number[]) => a.map((v) => v.toFixed(5)).join(",")
     const capPoints = new Set<string>()
     for (let i = 0; i < cap.positions.length; i += 3)
-      capPoints.add(key([...cap.positions.subarray(i, i + 3)]))
+      capPoints.add(pointKey([...cap.positions.subarray(i, i + 3)]))
     for (let i = 0; i < made.length; i += 3)
-      expect(capPoints.has(key(made.slice(i, i + 3)))).toBe(true)
+      expect(capPoints.has(pointKey(made.slice(i, i + 3)))).toBe(true)
   })
 })

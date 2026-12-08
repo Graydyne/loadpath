@@ -35,7 +35,7 @@
     "build": "bun run --parallel --filter '*' build",
     "typecheck": "bun run --parallel --filter '*' typecheck",
     "test": "vitest run",
-    "lint": "oxlint .",
+    "lint": "oxlint --max-warnings 0 --report-unused-disable-directives .",
     "skills:validate": "bun run --cwd packages/mcp skills:validate",
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
