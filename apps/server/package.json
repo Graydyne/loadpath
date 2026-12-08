@@ -24,6 +24,7 @@
     "@loadpath/solver-calculix": "workspace:*",
     "@loadpath/study": "workspace:*",
     "@loadpath/temp": "workspace:*",
+    "@loadpath/text": "workspace:*",
     "@loadpath/tools": "workspace:*",
     "@loadpath/viewport": "workspace:*",
     "effect": "catalog:",

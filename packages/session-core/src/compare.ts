@@ -76,6 +76,7 @@ const numbersOnly = (solved: Solved): Solved => ({
   list: () => Result.fail(fieldsDropped()),
   export: () => Effect.fail(fieldsDropped()),
   report: () => Effect.fail(fieldsDropped()),
+  converge: () => Effect.fail(fieldsDropped()),
 })
 
 /** Release every kept run's fields (another study is opened, so none of them relate to it). */

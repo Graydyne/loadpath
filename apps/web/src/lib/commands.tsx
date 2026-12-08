@@ -1,5 +1,6 @@
 import { Result } from "effect"
 import type { CurrentJob } from "../state/run"
+import { studyJob } from "./study-jobs"
 import {
   DEFAULT_SAMPLE,
   AVAILABLE_LOAD_KINDS,
@@ -170,6 +171,13 @@ const selectedPlane = (c: Ctx): PlacedClip | null => {
       }
 }
 const notRunning = (c: Ctx) => (c.job !== null ? "A run is in progress." : null)
+/** A mesh study checks the static run the results show, as it is now. */
+const freshStaticResults = (c: Ctx) => {
+  const results = c.snap?.results
+  if (!results) return "Run the study first."
+  if (results.stale) return "Run the study again first: the results are out of date."
+  return staticResultsOf(results.summary) === null ? "Only a static study has a mesh study." : null
+}
 const both =
   (...fs: ((c: Ctx) => string | null)[]) =>
   (c: Ctx) => {
@@ -492,9 +500,19 @@ const COMMANDS = [
     group: "Solve",
     icon: "square",
     keywords: "stop abort solve claude agent",
-    disabledReason: (c) =>
-      c.job?.kind === "run" || c.job?.kind === "sweep" ? null : "Nothing is running.",
+    disabledReason: (c) => (studyJob(c.job?.kind) !== null ? null : "Nothing is running."),
     run: (c) => void c.exec({ cmd: "study.cancel" }),
+  },
+  {
+    id: "study.converge",
+    label: "Check mesh independence",
+    tab: "run",
+    group: "Solve",
+    icon: "mesh",
+    tooltip: "Solve two coarser meshes and say how much the mesh could move the result.",
+    keywords: "convergence gci refinement mesh study error band",
+    disabledReason: both(notRunning, freshStaticResults),
+    run: (c) => void c.exec({ cmd: "study.converge" }),
   },
   {
     id: "run.problems",

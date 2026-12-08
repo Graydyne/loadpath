@@ -198,6 +198,15 @@ describe("errors", () => {
     expect(reply.text).toContain("Use the study_run tool")
   })
 
+  it("sends study_run with converge: true as study.converge, with its region and finer", async () => {
+    const none = await h.call("study_run", { converge: true, region: "peak", finer: true })
+    expect(none.isError).toBe(true)
+    expect(none.text).toMatch(/^MeshStudyUnavailable: /)
+    const wrong = await h.call("study_run", { converge: true, region: "hole" })
+    expect(wrong.isError).toBe(true)
+    expect(wrong.text).toContain("region")
+  })
+
   it("names an unknown tool and lists the real ones", async () => {
     const reply = await h.call("study.run")
     expect(reply.isError).toBe(true)

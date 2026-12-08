@@ -242,6 +242,7 @@ const solvedOf = (
     }
   },
   export: () => Effect.fail(notInDemo("results.export")),
+  converge: () => Effect.fail(notInDemo("study.converge")),
 })
 
 /** The skin a kept run's arrays hold; null when one is missing or of another type. */

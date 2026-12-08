@@ -45,6 +45,23 @@ const AssessmentSchema = Schema.Struct({
 })
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const Size = Schema.Finite.check(Schema.isGreaterThan(0))
+
+/** The verdict mesh's size field (run.ts MeshBasis), which a later mesh study multiplies. */
+const BasisSchema = Schema.Struct({
+  globalSize: Size,
+  refinements: Schema.Array(
+    Schema.Union([
+      Schema.Struct({ by: Schema.Literal("faces"), faces: Schema.Array(FaceIdSchema), size: Size }),
+      Schema.Struct({
+        by: Schema.Literal("around"),
+        around: Schema.Struct({ center: Vec3Schema, radius: Size }),
+        size: Size,
+      }),
+    ]),
+  ),
+  curvatureFloor: Schema.Finite,
+})
 
 const DocumentSchema = Schema.Struct({
   /** Null for a run refused before any numbers existed (its summary says why). */
@@ -54,6 +71,8 @@ const DocumentSchema = Schema.Struct({
       faceNodeSets: Schema.Record(FaceIdSchema, Schema.Array(Count)),
       faceElementFaces: Schema.Record(FaceIdSchema, Schema.Array(Schema.Tuple([Count, Count]))),
       assessments: Schema.Array(AssessmentSchema),
+      /** Absent in runs kept before mesh studies: such a run is solved again for one. */
+      basis: Schema.optionalKey(BasisSchema),
     }),
   ),
 })
@@ -69,6 +88,7 @@ export const keptFieldsOf = (analysis: Analysis): KeptFields => {
       faceNodeSets: mesh.faceNodeSets,
       faceElementFaces: mesh.faceElementFaces,
       assessments: solution.assessments,
+      ...(solution.basis === null ? {} : { basis: solution.basis }),
     },
   }
   return {
@@ -162,6 +182,7 @@ export const analysisFrom = (
         globalSize: kept.globalSize,
         result: { displacement, vonMises, principal },
       },
+      basis: kept.basis ?? null,
       assessments: kept.assessments,
       trusted,
       displacementMagnitude: magnitude,

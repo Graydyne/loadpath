@@ -272,3 +272,12 @@ describe("session: run refuses a target waiting for confirmation only as check r
     expect(refused.filter((p) => p.command?.cmd === "selection.confirm")).toEqual(waiting)
   })
 })
+
+describe("study.converge before a run", () => {
+  it("refuses with MeshStudyUnavailable, pointing to study.run, for a study that is ready", async () => {
+    const session = await run(base)
+    const error = await fail(session, { cmd: "study.converge", region: "peak" })
+    expect(error.code).toBe("MeshStudyUnavailable")
+    expect(error.fix).toContain('{"cmd":"study.run"}')
+  })
+})

@@ -22,6 +22,7 @@
     "@loadpath/report": "workspace:*",
     "@loadpath/session-core": "workspace:*",
     "@loadpath/study": "workspace:*",
+    "@loadpath/text": "workspace:*",
     "@loadpath/viewport": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

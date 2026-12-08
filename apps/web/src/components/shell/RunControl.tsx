@@ -30,6 +30,7 @@ import { editorOf } from "@/state/editor"
 import { COMPACT_BAR, rightPanel } from "@/lib/panels"
 import { Icon } from "../icon"
 import { MeshFailure } from "./MeshFailure"
+import { studyJob } from "@/lib/study-jobs"
 
 export const STAGES: readonly { id: RunStage; label: string }[] = [
   { id: "meshing", label: "Meshing" },
@@ -45,7 +46,18 @@ const JOB_LABEL = {
   sweep: "Running sweep",
   report: "Writing report",
   mesh: "Meshing part",
+  converge: "Mesh study",
 } as const
+
+/**
+ * A mesh study's step in words: its two extra meshes are made, then solved, each a quarter of
+ * the job (session-core convergeStudy), so the percentage says which mesh it is on.
+ */
+const convergeLabel = (stage: RunStage, percent: number): string => {
+  const step = Math.min(3, Math.floor(percent / 25))
+  const verb = stage === "solving" ? "solving" : "making"
+  return `Mesh study: ${verb} mesh ${(step % 2) + 1} of 2`
+}
 
 /**
  * Each problem is one row and the row is the button: what is wrong, said once. Only an error takes
@@ -150,7 +162,12 @@ export function runActivity(snapshotJob: RunSnapshot, run: Run): RunActivity | n
   return {
     kind,
     stage,
-    label: stage !== null ? (STAGES.find((s) => s.id === stage)?.label ?? stage) : JOB_LABEL[kind],
+    label:
+      stage === null
+        ? JOB_LABEL[kind]
+        : kind === "converge"
+          ? convergeLabel(stage, total)
+          : (STAGES.find((s) => s.id === stage)?.label ?? stage),
     total,
     left: stage === null ? null : timeLeft(startedAt, progress?.at ?? 0, total),
     waiting: stage === null && total === 0,
@@ -215,6 +232,7 @@ export function RunControlView({
 }) {
   if (activity) {
     const { kind, stage, label, total, left, waiting, steps } = activity
+    const cancellable = studyJob(kind)
     // Inline progress, never a modal: "Solving · 1:20 left   41%" on one line, a 2px track under
     // it. The percent has its own fixed column at the end, so neither the stage word nor the digit
     // count moves it. A run's line opens its stages as steps.
@@ -274,8 +292,8 @@ export function RunControlView({
           </div>
         )}
         {/* The cancel square's place is kept for jobs that cannot be cancelled. */}
-        {kind === "run" || kind === "sweep" ? (
-          <CancelRun kind={kind} defaultOpen={cancelOpen} />
+        {cancellable !== null ? (
+          <CancelRun kind={cancellable} defaultOpen={cancelOpen} />
         ) : (
           <span aria-hidden className="size-6 shrink-0" />
         )}
@@ -404,13 +422,14 @@ export function CancelRun({
   defaultOpen,
   stopping = null,
 }: {
-  kind: "run" | "sweep"
+  /** The job's word: "run", "sweep" or "mesh study" (lib/study-jobs). */
+  kind: string
   defaultOpen: boolean
   /** The agent whose run Stop cancels: a text button "Stop" instead of the square. */
   stopping?: string | null
 }) {
   const [open, setOpen] = useState(defaultOpen)
-  const label = kind === "run" ? "Cancel run" : "Cancel sweep"
+  const label = `Cancel ${kind}`
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tip label={stopping === null ? label : `Stop ${stopping}'s ${kind}`}>

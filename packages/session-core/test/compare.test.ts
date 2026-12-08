@@ -60,6 +60,7 @@ const run = (bytes: number) => {
     list: unused,
     export: () => Effect.die("unused"),
     report: () => Effect.die("unused"),
+    converge: () => Effect.die("unused"),
   } satisfies Solved
   const results: RunResults = { study: emptyStudy, solved, onTheseTools: true }
   return { results, released }

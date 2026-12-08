@@ -10,8 +10,15 @@ import {
   type Solved,
   Solver,
 } from "@loadpath/session-core"
-import type { LoadpathError, PlacedRender, ReportFormat, ToolVersions } from "@loadpath/contracts"
+import type {
+  LoadpathError,
+  MeshStudy,
+  PlacedRender,
+  ReportFormat,
+  ToolVersions,
+} from "@loadpath/contracts"
 import { LINEAR_SOLVERS, loadpathError } from "@loadpath/contracts"
+import { withMeshStudy } from "@loadpath/study"
 import { mesherVersions } from "@loadpath/mesher-gmsh"
 import { ccxSolvers, ccxVersion } from "@loadpath/solver-calculix"
 import {
@@ -26,6 +33,7 @@ import { healStep, importStep } from "./geometry.ts"
 import { NoChromium } from "./pdf.ts"
 import { runAnalysis } from "./pipeline/kinds.ts"
 import { meshFitProblems } from "./pipeline/mesh-fit.ts"
+import { runMeshStudy } from "./pipeline/mesh-study.ts"
 import { meshCache, meshOnly } from "./pipeline/mesh-preview.ts"
 import { meshPreviewOf } from "./mesh-view.ts"
 import { comparePicture } from "./compare.ts"
@@ -123,8 +131,9 @@ const solvedOf = (
   blobs: BlobStore,
   results: RunResults,
   tessellation: PackedTessellation,
+  tools: Layer.Layer<ToolServices>,
 ): Solved => {
-  const solved = solvedFields(host, blobs, results, tessellation)
+  const solved = solvedFields(host, blobs, results, tessellation, tools)
   published.set(solved, results)
   return solved
 }
@@ -134,6 +143,7 @@ const solvedFields = (
   blobs: BlobStore,
   results: RunResults,
   tessellation: PackedTessellation,
+  tools: Layer.Layer<ToolServices>,
 ): Solved => ({
   summary: results.analysis.summary,
   snapshot: results.snapshot,
@@ -167,7 +177,37 @@ const solvedFields = (
         ),
       ),
     ),
+  // The same run with its mesh study: its fields (and their blob group) are shared, not copied.
+  converge: ({ part, region, finer, workDir, onProgress }) =>
+    untilSettled((signal) =>
+      runMeshStudy({
+        analysis: results.analysis,
+        region,
+        finer,
+        stepPath: part.stepPath,
+        workDir,
+        onProgress,
+        signal,
+        tools,
+      }),
+    ).pipe(
+      Effect.flatMap(Effect.fromResult),
+      Effect.map((study) => solvedOf(host, blobs, withStudy(results, study), tessellation, tools)),
+    ),
 })
+
+/** `results` with `study` in its summary (and the check and band that come with it). */
+const withStudy = (results: RunResults, study: MeshStudy): RunResults => {
+  const analysis = results.analysis
+  // Only a static run with numbers has a solution, and only such a run is studied.
+  if (analysis.solution === null) return results
+  const summary = withMeshStudy(analysis.summary, study, analysis.ready.material.properties.printed)
+  return {
+    ...results,
+    analysis: { ...analysis, summary },
+    snapshot: { ...results.snapshot, summary },
+  }
+}
 
 const mesher = (tools: Layer.Layer<ToolServices>) =>
   Layer.succeed(Mesher, {
@@ -230,7 +270,13 @@ const solver = (tools: Layer.Layer<ToolServices>, host: ReportHost) =>
         // A run kept beside its study, published again just as its solve published it.
         restore: ({ ready, part, summary, finishedAt, fields }) =>
           Result.map(analysisFrom(ready, summary, fields), (analysis) =>
-            solvedOf(host, blobs, publishResults(blobs, analysis, finishedAt), part.tessellation),
+            solvedOf(
+              host,
+              blobs,
+              publishResults(blobs, analysis, finishedAt),
+              part.tessellation,
+              tools,
+            ),
           ),
         // Interrupting the effect aborts the signal and waits: the mesher and solver kill their
         // processes, and study.cancel answers only once they have exited.
@@ -256,6 +302,7 @@ const solver = (tools: Layer.Layer<ToolServices>, host: ReportHost) =>
                   blobs,
                   publishResults(blobs, analysis, finishedAt),
                   part.tessellation,
+                  tools,
                 ),
             })),
           ),

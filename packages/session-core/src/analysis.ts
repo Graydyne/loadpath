@@ -7,6 +7,7 @@ import {
   type ResultSummary,
   type RunAnswered,
   type RunStage,
+  type StudyConverge,
   type StudySweep,
   type SweepResult,
   type SweepRow,
@@ -258,6 +259,69 @@ export const sweepStudy = (
         rows.push(sweepRow(value, summary, { kind: "solved" }))
       }
       return Result.succeed({ parameter, rows, limit })
+    },
+  })
+}
+
+/** A mesh study's steps, for its progress: two meshes made, then two solved. */
+const CONVERGE_STEPS = 4
+
+const noFreshResults = (): LoadpathError =>
+  loadpathError(
+    "MeshStudyUnavailable",
+    "A mesh-independence study checks the study's up-to-date results, and there are none: the study has changed since its last run, or it has not been run here.",
+    `Run it first (${commandText({ cmd: "study.run" })}), then check mesh independence.`,
+  )
+
+/**
+ * study.converge: solve the up-to-date run on two more meshes and judge whether its numbers are
+ * mesh independent. The run stays the same run: its summary gains the study and the check.
+ */
+export const convergeStudy = (
+  core: Core,
+  command: StudyConverge,
+  call: Call,
+): Promise<Outcome<ResultSummary>> => {
+  const results = core.results
+  const study = core.timeline.present
+  if (results.state !== "fresh" || results.results.study !== study || !results.results.onTheseTools)
+    return Promise.resolve(Result.fail(noFreshResults()))
+  const asset = core.assets.of(study)
+  if (asset === undefined) return Promise.resolve(Result.fail(noFreshResults()))
+  const region = command.region ?? "part"
+  const finer = command.finer ?? false
+  const fresh = results.results
+  return startJob(core, {
+    kind: "converge",
+    answers: Schema.is(ResultSummarySchema),
+    key: JSON.stringify({ region, finer }),
+    call,
+    work: async (scope) => {
+      const workDir = await scope.dir()
+      // Four steps, in order: mesh both, then solve both; so progress never goes back.
+      const onProgress = (mesh: 0 | 1, stage: RunStage, withinStage: number) =>
+        scope.progress(
+          progressOf(stage, withinStage, {
+            index: (stage === "solving" ? CONVERGE_STEPS / 2 : 0) + mesh,
+            of: CONVERGE_STEPS,
+          }),
+        )
+      const outcome = await attempt(
+        fresh.solved.converge({ part: asset, region, finer, workDir, onProgress }),
+        scope.signal,
+      )
+      if (scope.signal.aborted) return Result.fail(cancelledLate())
+      if (Result.isFailure(outcome)) return Result.fail(outcome.failure)
+      // The same run, now with its mesh study; its fields are shared with the earlier Solved.
+      core.results = { state: "fresh", results: { ...fresh, solved: outcome.success } }
+      core.lastRun = keptRunOf(study, outcome.success.summary)
+      core.changed()
+      await keepWithStudy(core, call.author)
+      core.emit(
+        { type: "run.finished", author: call.author, summary: outcome.success.summary },
+        call.events,
+      )
+      return Result.succeed(outcome.success.summary)
     },
   })
 }

@@ -15,6 +15,7 @@
     "@loadpath/brand": "workspace:*",
     "@loadpath/contracts": "workspace:*",
     "@loadpath/study": "workspace:*",
+    "@loadpath/text": "workspace:*",
     "@loadpath/viewport": "workspace:*",
     "docx": "^9.16.2"
   },

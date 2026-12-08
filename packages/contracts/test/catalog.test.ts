@@ -33,6 +33,7 @@ describe("commandCatalog", () => {
         "geometry.query",
         "material.search",
         "study.check",
+        "study.converge",
         "study.run",
         "study.sample",
         "mesh.generate",

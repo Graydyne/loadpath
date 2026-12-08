@@ -16,6 +16,7 @@ import { historyLabelOf } from "@/lib/history-step"
 import { reconnectAgents, useDesktop } from "@/state/desktop-store"
 import { exec, getClient, jobOf, useSession } from "@/state/session-store"
 import { isAgentJob } from "@/lib/agent-turn"
+import { studyJob } from "@/lib/study-jobs"
 import { CancelRun } from "./RunControl"
 import { useUi } from "@/state/ui-store"
 import { Logo } from "@/components/brand/Logo"
@@ -131,8 +132,8 @@ function AgentStatus({ stopOpen = false }: { stopOpen?: boolean }) {
   const snap = useSession((s) => s.snapshot)
   const agentWorking = useSession((s) => s.agentWorking)
   const agentRun = useSession((s) => {
-    const kind = jobOf(s)?.kind
-    return (kind === "run" || kind === "sweep") && isAgentJob(s.run) ? kind : null
+    const job = studyJob(jobOf(s)?.kind)
+    return job !== null && isAgentJob(s.run) ? job : null
   })
   const focus = useSession((s) => s.agentFocus)
   const canDemo = useSession((s) => s.capabilities.agentDemo)

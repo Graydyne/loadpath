@@ -8,6 +8,7 @@ import {
   type RunStage,
 } from "@loadpath/contracts"
 import type { ExecError } from "../protocol/rpc"
+import { studyJob } from "../lib/study-jobs"
 
 /** The latest progress a run reported, and when it arrived (ms), for the time-left estimate. */
 export interface RunProgress {
@@ -86,8 +87,9 @@ export function reduceRun(run: Run, e: RunEvent): Run {
         ? { state: "done", summary: e.summary }
         : run
     case "jobEnded":
-      // A run or sweep whose end this client missed is over; its outcome is in the snapshot.
-      return run.state === "running" && (e.kind === "run" || e.kind === "sweep") ? IDLE : run
+      // A run, sweep or mesh study whose end this client missed is over; its outcome is in the
+      // snapshot.
+      return run.state === "running" && studyJob(e.kind) !== null ? IDLE : run
     case "failed":
       return { state: "failed", error: e.error }
     case "refused":

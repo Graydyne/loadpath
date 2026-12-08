@@ -1,10 +1,20 @@
 import type { ReactNode } from "react"
+import type { MeshStudy } from "@loadpath/contracts"
+import { meshStudyTable } from "@loadpath/text"
 import type { CheckStatus, CheckLine } from "@/lib/verdict"
 import type { RunStep } from "@/lib/tool-rows"
 import { STAGE_WORDS } from "@/lib/tool-rows"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { exec } from "@/state/session-store"
 import { fixLabel } from "@/lib/suggested-fix"
 import { cn } from "@/lib/utils"
@@ -103,7 +113,7 @@ const TEXT_ACTION =
  * Reactions balance the loads"), and opened, the session's sentence with its numbers and limit,
  * and the fix when there is one. A check that did not pass starts open.
  */
-function TrustStep({ c }: { c: CheckLine }) {
+function TrustStep({ c, study }: { c: CheckLine; study: MeshStudy | null }) {
   const fix = c.fix
   return (
     <Step marker={<StatusIcon s={c.status} />}>
@@ -135,27 +145,93 @@ function TrustStep({ c }: { c: CheckLine }) {
                 </Button>
               </>
             ) : null}
+            {c.id === "meshIndependence" &&
+            c.status !== "pass" &&
+            study?.direction === "coarser" ? (
+              <>
+                {" "}
+                <Button
+                  variant="ghost"
+                  className={TEXT_ACTION}
+                  onClick={() => void exec({ cmd: "study.converge", finer: true })}
+                >
+                  Check with finer meshes
+                </Button>
+              </>
+            ) : null}
           </p>
+          {c.id === "meshIndependence" && study !== null ? <MeshStudyRows study={study} /> : null}
         </CollapsibleContent>
       </Collapsible>
     </Step>
   )
 }
 
+/** A mesh study's three meshes, finest first, with each quantity on each: no chart. */
+function MeshStudyRows({ study }: { study: MeshStudy }) {
+  const table = meshStudyTable(study)
+  if (table.rows.length === 0) return null
+  return (
+    <Table aria-label="Mesh study" className="mt-2 text-xs">
+      <TableHeader>
+        <TableRow>
+          {table.columns.map((h) => (
+            <TableHead key={h} className="h-6 px-1 text-xs font-normal text-dim">
+              {h}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {table.rows.map((row) => (
+          <TableRow key={row[0]}>
+            {row.map((cell, i) => (
+              <TableCell key={table.columns[i]} className="tnum px-1 py-1">
+                {cell}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
 /**
  * The verdict's trust checks as steps, each one opening to say what was checked, and the mesh as
- * the last step: a fact, not a check, so it has a neutral mark and nothing to open.
+ * the last step: a fact, not a check, so it has a neutral mark and nothing to open. Until a mesh
+ * study has been made, the mesh step offers one (`converge`, null when it cannot run now).
  */
-export function TrustSteps({ checks, mesh }: { checks: readonly CheckLine[]; mesh: string }) {
+export function TrustSteps({
+  checks,
+  mesh,
+  study = null,
+  converge = null,
+}: {
+  checks: readonly CheckLine[]
+  mesh: string
+  study?: MeshStudy | null
+  converge?: (() => void) | null
+}) {
   return (
     <Steps label="Quality checks">
       {checks.map((c) => (
-        <TrustStep key={c.id} c={c} />
+        <TrustStep key={c.id} c={c} study={study} />
       ))}
       <Step marker={<Icon name="mesh" size="sm" label="Mesh" className="text-dim" />}>
         <p className="flex min-h-5 items-start gap-2 py-0.5">
           <span className="w-[88px] shrink-0 text-dim">Mesh</span>
-          <span className="tnum min-w-0 flex-1">{mesh}</span>
+          <span className="tnum min-w-0 flex-1">
+            {mesh}
+            {study === null && converge !== null ? (
+              <>
+                {" "}
+                <Button variant="ghost" className={TEXT_ACTION} onClick={converge}>
+                  Check mesh independence
+                </Button>
+              </>
+            ) : null}
+          </span>
         </p>
       </Step>
     </Steps>

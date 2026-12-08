@@ -389,6 +389,28 @@ function singularities(r: ReportResults): Paragraph[] {
   ]
 }
 
+function meshStudy(r: ReportResults, w: number): (Paragraph | Table)[] {
+  const study = r.meshStudy
+  if (study === null) return []
+  const columns = study.columns.map(() => 1 / study.columns.length)
+  return [
+    heading(LABELS.meshStudy, "2"),
+    para([study.sentence], { after: 80 }),
+    ...(study.rows.length === 0
+      ? []
+      : [
+          table(
+            {
+              columns,
+              header: head(study.columns),
+              rows: study.rows.map((row) => row.map((c) => ({ runs: [c] }))),
+            },
+            w,
+          ),
+        ]),
+  ]
+}
+
 function toolchain(r: ReportResults): Paragraph[] {
   return [heading(LABELS.toolchain, "2"), para([r.toolchain.join(" · ")])]
 }
@@ -534,6 +556,7 @@ export async function toDocx(m: ReportDocument, paper: Paper): Promise<Uint8Arra
           ...(others === null ? [] : [others]),
           ...setup(m.setup, textWidth),
           ...(r === null ? [] : singularities(r)),
+          ...(r === null ? [] : meshStudy(r, textWidth)),
           ...(r === null ? [] : toolchain(r)),
           ...notes(m.notes, textWidth),
           ...history(m.history, textWidth),

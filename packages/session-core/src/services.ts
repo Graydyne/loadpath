@@ -3,6 +3,7 @@ import {
   type HealedRepair,
   type LoadpathError,
   type MeshPreviewSnapshot,
+  type MeshStudyRegion,
   type MeshSummary,
   type ProbeResult,
   type RenderResult,
@@ -166,6 +167,12 @@ export interface Solved {
   readonly release: () => void
   /** This run's fields as data to write beside the study; null once they were let go. */
   readonly keep: () => KeptFields | null
+  /**
+   * study.converge: a mesh-independence study of this run on its part. Answers the same run, its
+   * fields shared, with the study in its summary (`meshStudy`, the check, the verdict's band).
+   * Interrupting the effect stops the mesher and solver.
+   */
+  readonly converge: (input: ConvergeInput) => Effect.Effect<Solved, LoadpathError>
   /** This run's results as a file for people without Loadpath (results.export). */
   readonly export: (input: {
     readonly format: ResultExportFormat
@@ -184,6 +191,17 @@ export interface Solved {
     { readonly bytes: Uint8Array; readonly images: readonly string[] },
     LoadpathError
   >
+}
+
+/** What a mesh study (study.converge) of a published run needs from the session. */
+export interface ConvergeInput {
+  readonly part: Part
+  readonly region: MeshStudyRegion
+  readonly finer: boolean
+  /** Scratch folder for the study's meshes and solves. */
+  readonly workDir: string
+  /** Which extra mesh (0 or 1), its stage and how far into it. */
+  readonly onProgress: (mesh: 0 | 1, stage: RunStage, withinStage: number) => void
 }
 
 /** A results.export file: its bytes, the frames of an animation, and what it holds in words. */

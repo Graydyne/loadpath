@@ -3,7 +3,7 @@ import type { SuggestedFix } from "@loadpath/contracts"
 import { runCommand } from "../shell/command-context"
 import { commandById } from "../../lib/commands"
 import { fixLabel } from "../../lib/suggested-fix"
-import { formatNumber, staticResultsOf } from "@loadpath/contracts"
+import { formatNumber, staticResultsOf, staticSummaryOf } from "@loadpath/contracts"
 import { formatTime } from "@loadpath/contracts"
 import { reactionName } from "../../lib/study-view"
 import {
@@ -280,6 +280,9 @@ export function VerdictPanel({
   // Where the part is weakest: the same point the verdict names and an agent's view.focus shows.
   const peaks = staticResultsOf(results.summary)?.peaks ?? null
   const weakest = peaks === null || peaks.safetyFactor.min === null ? null : peaks.governing
+  const statics = staticSummaryOf(results.summary)
+  // A mesh study checks these very results: offered while they are up to date and nothing runs.
+  const converge = statics === null || stale || running ? null : () => runCommand("study.converge")
 
   return (
     <div className="flex min-h-0 flex-col">
@@ -363,7 +366,12 @@ export function VerdictPanel({
               data-side="bottom"
             >
               {/* How far to trust it: each check a step that opens to say what was checked. */}
-              <TrustSteps checks={v.checks} mesh={v.mesh} />
+              <TrustSteps
+                checks={v.checks}
+                mesh={v.mesh}
+                study={statics?.meshStudy ?? null}
+                converge={converge}
+              />
               {v.singular.length > 0 ? (
                 <section aria-label="Singular edges" className="pl-[22px]">
                   <h3 className="mb-1.5 text-xs font-medium">

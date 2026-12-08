@@ -587,31 +587,62 @@ export const trustedMask = (
   mesh: VolumeMesh,
   assessments: readonly SpotAssessment[],
   anchors: readonly FeatureAnchor[],
-): Uint8Array => {
-  const count = mesh.nodes.length / 3
-  const mask = new Uint8Array(count).fill(1)
-  for (const a of assessments) {
-    if (a.kind !== "singularity" || a.cause === null) continue
+): Uint8Array => maskOutside(mesh, exclusionZones(mesh, assessments, anchors))
+
+/**
+ * An excluded region as a place: every point within `radius` of one of `centres` (the singular
+ * feature's nodes on the mesh it was found on). Geometric, so it applies to any mesh of the part.
+ */
+export interface ExclusionZone {
+  readonly assessment: SpotAssessment
+  readonly centres: readonly Vec3[]
+  readonly radius: number
+}
+
+/** The excluded regions of the singular spots with a cause, located on `mesh`. */
+export const exclusionZones = (
+  mesh: VolumeMesh,
+  assessments: readonly SpotAssessment[],
+  anchors: readonly FeatureAnchor[],
+): readonly ExclusionZone[] =>
+  assessments.flatMap((a) => {
+    if (a.kind !== "singularity" || a.cause === null) return []
     const key = causeKey(a.cause)
     const anchor = anchors.find((f) => f.key === key)
     const centres = anchor === undefined ? [] : anchor.nodes.map((n) => nodeAt(mesh, n))
-    if (centres.length === 0) centres.push(a.spot.at)
-    const r2 = a.radius * a.radius
-    for (let i = 0; i < count; i++) {
-      if (mask[i] === 0) continue
-      const x = mesh.nodes[3 * i] ?? 0
-      const y = mesh.nodes[3 * i + 1] ?? 0
-      const z = mesh.nodes[3 * i + 2] ?? 0
-      for (const c of centres) {
-        const dx = x - c[0]
-        const dy = y - c[1]
-        const dz = z - c[2]
-        if (dx * dx + dy * dy + dz * dz <= r2) {
-          mask[i] = 0
-          break
-        }
+    return [
+      { assessment: a, centres: centres.length === 0 ? [a.spot.at] : centres, radius: a.radius },
+    ]
+  })
+
+/** 1 per node of `mesh` inside `zone`, else 0. */
+export const insideZone = (mesh: VolumeMesh, zone: ExclusionZone): Uint8Array => {
+  const count = mesh.nodes.length / 3
+  const inside = new Uint8Array(count)
+  const r2 = zone.radius * zone.radius
+  for (let i = 0; i < count; i++) {
+    const x = mesh.nodes[3 * i] ?? 0
+    const y = mesh.nodes[3 * i + 1] ?? 0
+    const z = mesh.nodes[3 * i + 2] ?? 0
+    for (const c of zone.centres) {
+      const dx = x - c[0]
+      const dy = y - c[1]
+      const dz = z - c[2]
+      if (dx * dx + dy * dy + dz * dz <= r2) {
+        inside[i] = 1
+        break
       }
     }
+  }
+  return inside
+}
+
+/** 1 per node of `mesh` outside every zone: the trusted nodes, on any mesh of the part. */
+export const maskOutside = (mesh: VolumeMesh, zones: readonly ExclusionZone[]): Uint8Array => {
+  const mask = new Uint8Array(mesh.nodes.length / 3).fill(1)
+  for (const zone of zones) {
+    const inside = insideZone(mesh, zone)
+    for (let i = 0; i < mask.length; i++) if (inside[i] === 1) mask[i] = 0
   }
   return mask
 }

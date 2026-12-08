@@ -18,6 +18,7 @@ import {
   type MesherError,
   type MesherVersions,
   type PatchRegion,
+  type Refinement,
   type VolumeMesh,
   mesh as meshStep,
 } from "@loadpath/mesher-gmsh"
@@ -94,9 +95,21 @@ interface SolvedModel {
   readonly result: Pick<SolveResult, "displacement" | "vonMises" | "principal">
 }
 
+/**
+ * What made the verdict's mesh: its size field (global size and refinements, the singularity
+ * check's included) and the curvature floor it was meshed with. A mesh study (mesh-study.ts)
+ * multiplies this field to make its other meshes. Null for a run kept before it was recorded.
+ */
+export interface MeshBasis {
+  readonly globalSize: number
+  readonly refinements: readonly Refinement[]
+  readonly curvatureFloor: number
+}
+
 /** Everything a solved study offers besides its summary: fields for display, probes and renders. */
 export interface Solution {
   readonly solved: SolvedModel
+  readonly basis: MeshBasis | null
   readonly assessments: readonly SpotAssessment[]
   /** 1 per node outside every singular region. */
   readonly trusted: Uint8Array
@@ -171,6 +184,8 @@ export interface Meshed {
   readonly versions: MesherVersions
   /** Each patch's region of the mesh, by its key (see request.ts). */
   readonly patches: Readonly<Record<string, PatchRegion>>
+  /** The curvature floor Gmsh meshed it with (a fraction of the local size). */
+  readonly curvatureFloor: number
 }
 
 /** The run's `run` block: the tools that made this mesh and solve, against the last run's. */
@@ -262,6 +277,7 @@ const solveMeshed = async (
     result: solved.success,
     reactionOwners: mapped.success.reactionOwners,
     run: runOf(input, ccx, meshed, solved.success.solver, plan.globalSize),
+    curvatureFloor: meshed.curvatureFloor,
   })
 }
 
@@ -301,6 +317,12 @@ const meshCheck = async (
   }
   return Result.succeed({ check, meshed: null })
 }
+
+const basisOf = (plan: MeshPlan, curvatureFloor: number): MeshBasis => ({
+  globalSize: plan.globalSize,
+  refinements: plan.refinements,
+  curvatureFloor,
+})
 
 /**
  * The refined mesh counts as finer at the first trusted peak when its elements there are at most
@@ -349,6 +371,7 @@ export const runStatic = async (
         )
   const spots = peakSpot === null ? hot : [...hot, peakSpot]
   let final = first.success
+  let finalBasis: MeshBasis = basisOf(plan, first.success.curvatureFloor)
   let assessments: readonly SpotAssessment[] = []
   let unchecked: readonly HotSpot[] = []
   let peakBefore: PeakBefore | null = null
@@ -385,6 +408,7 @@ export const runStatic = async (
         exclusionOf,
       )
       final = second.success
+      finalBasis = basisOf(check.plan, meshed.curvatureFloor)
       // Found the same way as the final peak (trusted surface nodes, the same exclusion), so the
       // two compare; and whether the refined mesh is finer where that first peak was read.
       const mesh = first.success.mesh
@@ -427,6 +451,7 @@ export const runStatic = async (
         principal: final.result.principal,
       },
     },
+    basis: finalBasis,
     assessments,
     trusted,
     displacementMagnitude: magnitude,

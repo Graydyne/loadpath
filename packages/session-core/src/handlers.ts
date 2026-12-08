@@ -20,7 +20,7 @@ import {
   problemFaces,
   queryFaces,
 } from "./agents.ts"
-import { meshProblems, runStudy, sweepStudy } from "./analysis.ts"
+import { convergeStudy, meshProblems, runStudy, sweepStudy } from "./analysis.ts"
 import { meshStudy } from "./mesh.ts"
 import { compareWith } from "./compare.ts"
 import { exportResults } from "./export.ts"
@@ -150,6 +150,7 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
       ),
     "results.export": (c, call) => exportResults(core, c, call),
     "study.sweep": (c, call) => sweepStudy(core, c, call),
+    "study.converge": (c, call) => convergeStudy(core, c, call),
     "report.export": (c, call) => exportReport(core, viewers, c, call),
     "study.save": (c, call) => saveStudy(core, c, call),
     "study.open": (c, call) => openStudy(core, c, call),
@@ -203,7 +204,8 @@ export const dispatch = (
   if (isHumanOnly(command.cmd) && call.author.kind === "agent")
     return Result.fail(notForAgents(command.cmd))
   const job = core.job
-  const attaches = command.cmd === "study.run" || command.cmd === "study.sweep"
+  const attaches =
+    command.cmd === "study.run" || command.cmd === "study.sweep" || command.cmd === "study.converge"
   if (job.state === "busy" && !allowedDuringJob(command.cmd) && !attaches)
     return Result.fail(busyError(job))
   // The table is keyed by command name, so this handler takes this command.

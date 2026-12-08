@@ -8,6 +8,7 @@ import {
   formatNumber,
   tidyNumbers,
 } from "@loadpath/contracts"
+import { formatMeshStudy, meshStudyTable } from "@loadpath/text"
 import type { ReportModelInput } from "./input"
 import type { ForceCells, ReportKeyResult, ReportReactions, ReportResults } from "./model"
 
@@ -19,7 +20,10 @@ import type { ForceCells, ReportKeyResult, ReportReactions, ReportResults } from
 
 type Vec3 = readonly [number, number, number]
 
-export type AnalysisSections = Pick<ReportResults, "keyResults" | "reactions" | "singularities">
+export type AnalysisSections = Pick<
+  ReportResults,
+  "keyResults" | "reactions" | "singularities" | "meshStudy"
+>
 
 const sentenceCase = (s: string) => (s === "" ? s : `${s[0]?.toUpperCase()}${s.slice(1)}`)
 
@@ -86,6 +90,10 @@ const staticSections =
           place: sentenceCase(x.region),
           text: `stress ${x.stress === null ? `grew ${formatGrowth(x.growthPct)} on refinement` : `went ${formatRefinement(x.stress)} (${formatGrowth(x.growthPct)})`}, so it is left out of the peak stress and safety factor. ${tidyNumbers(x.why)} ${tidyNumbers(x.advice)}`,
         })),
+    meshStudy:
+      refused || s.meshStudy === undefined
+        ? null
+        : { sentence: formatMeshStudy(s.meshStudy), ...meshStudyTable(s.meshStudy) },
   })
 
 /** No solver writes these types yet (wave 0): their sections land with their waves. */
@@ -93,6 +101,7 @@ const keyLines = (refused: boolean, lines: readonly ReportKeyResult[]) => (): An
   keyResults: refused ? "refused" : lines,
   reactions: null,
   singularities: null,
+  meshStudy: null,
 })
 
 export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => AnalysisSections> = {

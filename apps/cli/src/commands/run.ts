@@ -175,6 +175,7 @@ const STEP_LINES: {
   "results.render": (value) =>
     `rendered ${value.field}, ${value.view} view, ${value.width} x ${value.height}; write it to a file with loadpath render`,
   "study.sweep": done,
+  "study.converge": (value) => formatSummary(value, { forAgent: false }),
   "study.open": done,
   "study.sample": (value) =>
     `copied the sample ${value.sample} to ${value.study ?? value.step} and opened it`,

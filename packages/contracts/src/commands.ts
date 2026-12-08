@@ -43,6 +43,7 @@ import {
   StudySaveSchema,
   StudySweepSchema,
 } from "./commands/study"
+import { StudyConvergeSchema } from "./commands/study-converge"
 import { SUPPORT_SETUP } from "./commands/support"
 import { TAB_COMMANDS } from "./commands/tab"
 import { SelectionSetSchema, ViewFocusSchema, ViewSetSchema } from "./commands/view"
@@ -73,6 +74,7 @@ export * from "./commands/report"
 export * from "./commands/results"
 export * from "./commands/sample"
 export * from "./commands/study"
+export * from "./commands/study-converge"
 export * from "./commands/support"
 export * from "./commands/tab"
 export * from "./commands/view"
@@ -163,6 +165,7 @@ const SessionCommandUnion = Schema.Union([
   ResultsCompareSchema,
   ResultsExportSchema,
   StudySweepSchema,
+  StudyConvergeSchema,
   ReportExportSchema,
   StudySaveSchema,
   StudyOpenSchema,

@@ -787,7 +787,7 @@ export const staticSummaryOf = (summary: ResultSummary): StaticSummary | null =>
 // Session events and command results
 
 export { RUN_STAGES } from "./progress"
-export const JOB_KINDS = ["import", "open", "run", "sweep", "report", "mesh"] as const
+export const JOB_KINDS = ["import", "open", "run", "sweep", "report", "mesh", "converge"] as const
 export type JobKind = (typeof JOB_KINDS)[number]
 /** How a job ended: its work finished (whatever its answer), failed, or was cancelled. */
 export const JOB_OUTCOMES = ["done", "failed", "cancelled"] as const

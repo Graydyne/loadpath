@@ -1,5 +1,6 @@
 import {
   type Author,
+  type Cancelled,
   type JobKind,
   type JobOutcome,
   type LoadpathError,
@@ -69,10 +70,22 @@ const setJob = (core: Core, change: JobChange): void => {
 const CANCELLABLE: Readonly<Record<JobKind, boolean>> = {
   run: true,
   sweep: true,
+  converge: true,
   mesh: true,
   import: false,
   open: false,
   report: false,
+}
+
+/** What study.cancel says it stopped, for each job it can stop. */
+const CANCELS: Readonly<Record<JobKind, Cancelled["cancelled"]>> = {
+  run: "run",
+  sweep: "sweep",
+  converge: "converge",
+  mesh: "run",
+  import: "run",
+  open: "run",
+  report: "run",
 }
 
 /** How a client that did not start the job learns it has ended; one sentence per kind. */
@@ -80,6 +93,8 @@ const HOW_TO_WAIT: Readonly<Record<JobKind, string>> = {
   run: "wait for the job.ended event, or send results.summary, which waits for the run and then answers with its result",
   sweep:
     "wait for the job.ended event, or send the same study.sweep again, which waits for it and answers with its table",
+  converge:
+    "wait for the job.ended event, then send results.summary, which answers with the run and its mesh study",
   mesh: "wait for the job.ended event, then send mesh.generate again, which answers with the mesh it made",
   import: "wait for the job.ended event",
   open: "wait for the job.ended event",
@@ -319,14 +334,11 @@ export const stopJob = async (core: Core): Promise<void> => {
  * study.cancel: interrupt the running run or sweep, wait until it has stopped, and answer with
  * what really happened: cancelled only if the job ended cancelled, not if it finished first.
  */
-export const cancelJob = async (
-  core: Core,
-  author: Author,
-): Promise<Outcome<{ readonly cancelled: "run" | "sweep" }>> => {
+export const cancelJob = async (core: Core, author: Author): Promise<Outcome<Cancelled>> => {
   const job = core.job
   if (job.state === "idle" || !CANCELLABLE[job.kind])
     return Result.fail(nothingToCancel(job.state === "idle" ? null : job.kind))
-  const cancelled = job.kind === "sweep" ? "sweep" : "run"
+  const cancelled = CANCELS[job.kind]
   setJob(core, { type: "cancelling", done: job.done, by: author })
   await Effect.runPromise(Fiber.interrupt(job.fiber))
   const outcome = await awaitJob(job)

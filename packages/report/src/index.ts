@@ -12,6 +12,7 @@ import {
   history,
   notes,
   keyResults,
+  meshStudy,
   otherImages,
   setup,
   singularities,
@@ -71,7 +72,7 @@ export function toHtml(m: ReportDocument): string {
           ${heroImage(m.images)}
           <div class="break-before"></div>
           ${otherImages(m.images)} ${setup(m.setup)}
-          ${r === null ? null : [singularities(r), toolchain(r)]} ${notes(m.notes)}
+          ${r === null ? null : [singularities(r), meshStudy(r), toolchain(r)]} ${notes(m.notes)}
           ${history(m.history)} ${footer(m.footer)}
         </main>
       </body>

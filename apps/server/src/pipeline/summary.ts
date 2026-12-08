@@ -145,6 +145,8 @@ export interface Solved {
   readonly reactionOwners: readonly ItemId[]
   /** The tools that meshed and solved this model, against the last run's. */
   readonly run: RunInfo
+  /** The curvature floor the mesh was made with (mesher-gmsh). */
+  readonly curvatureFloor: number
 }
 
 /** The first mesh's trusted peak, singular features excluded the same way as the final one's. */

@@ -279,6 +279,76 @@ Every run carries a quality block (`apps/server/src/pipeline/summary.ts`):
 
 - **Singularities**: lists every excluded region and any hot spot left unchecked.
 - **Solver**: any warning CalculiX printed is shown, and the result reads as trusted with caveats.
+- **Mesh independence**: only after a mesh study (next section).
+
+## Mesh independence (three meshes)
+
+On request (`study.converge`, the app's "Check mesh independence", `loadpath converge`, MCP
+`study_run` with `converge: true`), Loadpath solves the run's study on two more meshes and judges
+the verdict's numbers by the Grid Convergence Index of Roache (1994), computed as Celik et al.
+(2008) set it out. The verdict is still judged on the run's own (fine) mesh; the study adds an
+error band beside it and never changes the outcome (`packages/study/src/gci.ts`,
+`apps/server/src/pipeline/mesh-study.ts`).
+
+**The three meshes.** The run's final size field (global size, the automatic hole, fillet,
+thin-wall and curvature sizes, the hot-spot refinement and every `mesh.refine`) is multiplied by
+r = 1.5 and r² = 2.25 inside the mesher (`sizeFactor` in `mesh_step.py`), with the fine mesh's
+curvature floor held, so all three meshes come from one field. The effective size is measured on
+each mesh, h = (ΣΔVᵢ / N)^(1/3) over the elements in a measuring ball (centred on the governing
+point, radius twice the coarse mesh's local element size there) for stress and over the whole
+part for displacement; the measured ratios, not 1.5, go into the computation. With
+`region: "peak"` only a ball round the weakest spot (4 times the radius of the hole or fillet it
+lies on, at least 6 local element sizes) is coarsened, and only the peak stress and safety
+factor are studied.
+
+The coarser triplet is refused, and two finer meshes (r⁻¹, r⁻²) are tried instead, when a sizing
+rule would have to be bent to make it: an element on a wall's face more than twice as long as the
+wall is thick (larger elements can only lie flattened across it), or fewer than 6 elements round
+the hole or fillet at the weakest spot on the coarse mesh. The finer triplet must stay within 8
+times the run's nodes and pass the memory estimate; otherwise there is no number, only the
+reason and a pointer to the region study. (At r = 1.5 the finer triplet's finest mesh has about
+11 times the elements, so a whole-part finer study never fits; the region study is the answer.)
+
+**The same region on every mesh.** The singularity check is not run on the extra meshes. Its
+excluded regions are places (every point within a distance of a singular feature on the run's
+mesh), so each extra mesh's trusted nodes are those outside the same places. The three values are
+values of one quantity: the largest trusted surface von Mises stress, the safety factor from it,
+and the largest displacement. Each excluded region's own peak is also read on the three meshes;
+one that settles is flagged as a possibly cautious exclusion, never un-excluded.
+
+**The computation** (Celik et al. 2008), with φ₁, φ₂, φ₃ on the fine, medium and coarse meshes:
+ε₂₁ = φ₂ − φ₁, ε₃₂ = φ₃ − φ₂, s = sign(ε₃₂/ε₂₁); the observed order p solves
+p = |ln|ε₃₂/ε₂₁| + q(p)| / ln r₂₁ with q(p) = ln((r₂₁ᵖ − s)/(r₃₂ᵖ − s)) by fixed-point iteration
+from q = 0 (50 steps, to 1e-6); φ_ext = (r₂₁ᵖ φ₁ − φ₂)/(r₂₁ᵖ − 1); and
+GCI = 1.25 |(φ₁ − φ₂)/φ₁| / (r₂₁^p′ − 1) with p′ = min(p, 2), the formal order of quadratic
+tetrahedra for stress. The band is φ₁ ± GCI·|φ₁|; the safety factor's is yield over the stress
+band's ends. The computation reproduces Celik et al.'s Table 1 (`packages/study/test/gci.test.ts`).
+
+**When there is no band.** Taken in order, the first that applies:
+
+| Finding                 | Test                                                                                | Status          |
+| ----------------------- | ----------------------------------------------------------------------------------- | --------------- |
+| Within re-meshing noise | both changes at most 0.5 %                                                          | `independent`   |
+| Oscillating             | s < 0                                                                               | `oscillating`   |
+| Diverging               | \|ε₃₂\| ≤ \|ε₂₁\| (the change grows as the mesh gets finer), or p does not converge | `diverging`     |
+| Too slow / too fast     | p < 1 or p > 3 (outside half to one and a half times the formal order 2)            | `notAsymptotic` |
+| Band                    | otherwise                                                                           | `band`          |
+
+The diverging test reads the changes alone, since both steps are made with the same factor 1.5;
+the measured ratios differ from it by the mesher's slack, and enter only the order and the band.
+A singular edge, whose stress rises by about the same amount at each step, reads as diverging.
+
+**The check.** `meshIndependence` passes when every quantity has a band or is independent and the
+target safety factor lies outside the band; warns when the target is inside it (the verdict could
+change on a finer mesh), or when a quantity has no band; fails when one diverges. Its value is the
+safety factor's (else the stress's) GCI in percent. The convergence check above is unchanged and
+points to this one. The study is kept with the run's results beside the study file
+(`.loadpath.results`), so it reopens with them; the study file itself is unchanged.
+
+References: P. J. Roache, "Perspective: A Method for Uniform Reporting of Grid Refinement
+Studies", _J. Fluids Eng._ 116 (1994) 405–413; I. B. Celik, U. Ghia, P. J. Roache, C. J. Freitas,
+H. Coleman and P. E. Raad, "Procedure for Estimation and Reporting of Uncertainty Due to
+Discretization in CFD Applications", _J. Fluids Eng._ 130 (2008) 078001.
 
 ## Safety factor
 

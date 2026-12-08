@@ -216,6 +216,37 @@ export function singularities(r: ReportResults): Html {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Mesh independence
+
+export function meshStudy(r: ReportResults): Html {
+  const study = r.meshStudy
+  if (study === null) return html``
+  return html`<section id="mesh-study" aria-label="Mesh independence">
+    <h2>${LABELS.meshStudy}</h2>
+    <p>${study.sentence}</p>
+    ${
+      study.rows.length === 0
+        ? null
+        : html`<table class="setup" aria-label="Mesh study">
+            <thead>
+              <tr>
+                ${study.columns.map((c) => html`<th>${c}</th>`)}
+              </tr>
+            </thead>
+            <tbody>
+              ${study.rows.map(
+                (row) =>
+                  html`<tr>
+                    ${row.map((c) => html`<td>${c}</td>`)}
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`
+    }
+  </section>`
+}
+
+// ---------------------------------------------------------------------------------------------
 // Toolchain
 
 export function toolchain(r: ReportResults): Html {

@@ -67,6 +67,13 @@ export interface ReportSingularity {
   readonly text: string
 }
 
+/** A mesh study in the report: what it found, then its meshes as a table. */
+export interface ReportMeshStudy {
+  readonly sentence: string
+  readonly columns: readonly string[]
+  readonly rows: readonly (readonly string[])[]
+}
+
 export interface ReportSetupRow {
   readonly key: string
   /** "Fixed Geometry: Bolt holes". */
@@ -119,6 +126,8 @@ export interface ReportResults {
   readonly reactions: ReportReactions | null
   /** Null when the run was refused; empty when none were found. */
   readonly singularities: readonly ReportSingularity[] | null
+  /** The three-mesh study (study.converge), when one was made of this run. */
+  readonly meshStudy: ReportMeshStudy | null
   /** The tools behind the numbers, each "label value": "CalculiX 2.24", "linear solver PaStiX". */
   readonly toolchain: readonly string[]
 }
@@ -170,6 +179,7 @@ export const LABELS = {
   /** "Set up by" for settings nobody changed. */
   defaultAuthor: "Default",
   singularities: "Stress singularities",
+  meshStudy: "Mesh independence",
   toolchain: "Toolchain",
   history: "Change history",
   historyColumns: ["Time", "By", "Change"],

@@ -8,6 +8,7 @@ import {
   stepWords,
 } from "@loadpath/contracts"
 import { VERDICT_WORD } from "@loadpath/study"
+import { studyJob } from "./study-jobs"
 import { type ActivityItem, atOf, authorOf, idOf } from "./activity"
 import { tidyPartRefs } from "./format"
 import { stepChanges } from "./history-step"
@@ -169,6 +170,7 @@ export function toolRow(item: ActivityItem): ToolRow {
 const RUNNING_WORDS: Readonly<Record<JobKind, string>> = {
   run: "Running the study",
   sweep: "Running a sweep",
+  converge: "Checking mesh independence",
   mesh: "Meshing the part",
   import: "Importing the part",
   open: "Opening a study",
@@ -179,6 +181,7 @@ const RUNNING_WORDS: Readonly<Record<JobKind, string>> = {
 const JOB_TOOL: Readonly<Record<JobKind, string>> = {
   run: "study.run",
   sweep: "study.sweep",
+  converge: "study.converge",
   mesh: "mesh.generate",
   import: "geometry.import",
   open: "study.open",
@@ -215,7 +218,7 @@ export function runningRow(i: {
   /** The run's latest progress; null before it reports, and for jobs without stages. */
   readonly progress: Progress | null
 }): ToolRow {
-  const staged = i.kind === "run" || i.kind === "sweep"
+  const staged = studyJob(i.kind) !== null
   const now = i.progress === null ? null : STAGE_WORDS[i.progress.stage].now
   return {
     id: `running-${i.kind}`,

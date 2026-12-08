@@ -105,16 +105,38 @@ const waitForJob = async <A, R extends ToolReply>(
 
 const studyRun: ToolDef = {
   name: "study_run",
-  sends: ["study.run", "mesh.generate"],
+  sends: ["study.run", "mesh.generate", "study.converge"],
   description:
-    'With mesh: true, only mesh the setup (no solve) and report element count, size and quality; the next run reuses that mesh. Otherwise mesh and solve the study, check equilibrium, mesh quality and stress singularities, and return the verdict, quality checks and peak values (the same reply as results_summary). Refuses with the list of problems while study_check reports errors. Takes seconds to minutes, with MCP progress notifications if the client asks. If it takes longer than this call may wait, the reply starts with "still running:" and the run keeps going: then call results_summary to wait for the result instead of running again. Called during a run it attaches to it; with up-to-date results it answers them without solving again.',
-  inputSchema: objectSchema({ mesh: { type: "boolean" }, format: FORMAT_PROPERTY }),
+    'With mesh: true, only mesh the setup (no solve) and report element count, size and quality; the next run reuses that mesh. With converge: true, solve two coarser meshes too and report whether the verdict\'s numbers are mesh independent (three-mesh GCI); needs up-to-date results; region: "peak" studies only round the weakest spot, finer: true uses finer meshes. Otherwise mesh and solve the study, check equilibrium, mesh quality and stress singularities, and return the verdict, quality checks and peak values (the same reply as results_summary). Refuses with the list of problems while study_check reports errors. Takes seconds to minutes, with MCP progress notifications if the client asks. If it takes longer than this call may wait, the reply starts with "still running:" and the run keeps going: then call results_summary to wait for the result instead of running again. Called during a run it attaches to it; with up-to-date results it answers them without solving again.',
+  inputSchema: objectSchema({
+    mesh: { type: "boolean" },
+    converge: { type: "boolean" },
+    region: { enum: ["part", "peak"] },
+    finer: { type: "boolean" },
+    format: FORMAT_PROPERTY,
+  }),
   annotations: annotations("Run the analysis", mcpCategory("study.run")),
   run: async (args, ctx) => {
     const split = splitFormat(args)
     if (Result.isFailure(split)) return failure(split.failure)
     const { format, rest } = split.success
-    const mesh = rest["mesh"]
+    const { mesh, converge, ...study } = rest
+    if (converge === true)
+      return waitForJob(
+        ctx,
+        run(ctx, "study.converge", study),
+        RUN_RETRY,
+        (r) => summaryReply(r, format),
+        runningReply(format),
+      )
+    if (converge !== undefined && converge !== false)
+      return failure(
+        loadpathError(
+          "InvalidArguments",
+          `"converge" must be true or false, got ${JSON.stringify(converge)}.`,
+          "Pass converge: true to check mesh independence, or leave it out to run.",
+        ),
+      )
     if (mesh !== undefined && typeof mesh !== "boolean")
       return failure(
         loadpathError(

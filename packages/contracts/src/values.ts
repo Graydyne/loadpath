@@ -413,7 +413,7 @@ export type RunAnswered = typeof RunAnsweredSchema.Type
 
 /** What study.cancel stopped. */
 export const CancelledSchema = Schema.Struct({
-  cancelled: Schema.Literals(["run", "sweep"]),
+  cancelled: Schema.Literals(["run", "sweep", "converge"]),
 }).annotate({ identifier: "Cancelled" })
 export type Cancelled = typeof CancelledSchema.Type
 
@@ -523,6 +523,7 @@ interface CommandValueSchemas {
   readonly "results.compare": typeof RunComparisonSchema
   readonly "results.export": typeof ResultsExportedSchema
   readonly "study.sweep": typeof SweepResultSchema
+  readonly "study.converge": typeof ResultSummarySchema
   readonly "report.export": typeof ReportResultSchema
   readonly "study.save": typeof SavedSchema
   readonly "study.open": typeof OpenedSchema
@@ -594,6 +595,7 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "results.compare": RunComparisonSchema,
   "results.export": ResultsExportedSchema,
   "study.sweep": SweepResultSchema,
+  "study.converge": ResultSummarySchema,
   "report.export": ReportResultSchema,
   "study.save": SavedSchema,
   "study.open": OpenedSchema,

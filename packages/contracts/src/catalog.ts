@@ -42,6 +42,7 @@ import {
   StudySaveSchema,
   StudySetSchema,
   StudySweepSchema,
+  StudyConvergeSchema,
   SupportAddSchema,
   LoadAddSchema,
   LOAD_KIND,
@@ -656,6 +657,18 @@ const SESSION_SOURCES = {
         parameter: { item: "load-1", field: "value" },
         values: ["250 N", "500 N", "750 N"],
       },
+    ],
+  },
+  "study.converge": {
+    summary:
+      'Check the up-to-date static results for mesh independence: solve two coarser meshes from the same size field (finer ones with finer: true; only a ball around the weakest spot with region: "peak") and report each verdict number\'s observed order and error band (three-mesh GCI), or why none can be given.',
+    doing: "checking mesh independence",
+    access: "job",
+    schema: StudyConvergeSchema,
+    examples: [
+      { cmd: "study.converge" },
+      { cmd: "study.converge", finer: true },
+      { cmd: "study.converge", region: "peak", finer: true },
     ],
   },
   "report.export": {

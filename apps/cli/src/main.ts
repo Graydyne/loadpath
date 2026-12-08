@@ -2,6 +2,7 @@ import type { Host } from "@loadpath/tools"
 import { LOADPATH_VERSION } from "@loadpath/server"
 import { check } from "./commands/check.ts"
 import { commands } from "./commands/catalog.ts"
+import { converge } from "./commands/converge.ts"
 import { doctor } from "./commands/doctor.ts"
 import { exportResults } from "./commands/export.ts"
 import { mcp } from "./commands/mcp.ts"
@@ -21,6 +22,8 @@ Commands:
   run <script.json>     Run a JSON list of commands; --assert "sf>=2" for CI, --out to save the study
   check <study>         Pre-solve checks of a *.loadpath.json study; exit 1 on errors
   sweep <study>         Re-run a study for several values of one field; table, CSV, --assert
+  converge <study>      Run a study on three meshes and say whether its numbers are mesh
+                        independent (--region peak, --finer)
   render <study>        Run a study and write a PNG of a result (--field vonMises --out x.png)
   report <study>        Run a study and write the HTML report (--out report.html)
   export <study>        Run a study and write its results to share: an offline HTML viewer, VTU
@@ -42,6 +45,7 @@ const COMMANDS: Readonly<Record<string, (argv: readonly string[], host: Host) =>
     run,
     check,
     sweep,
+    converge,
     render,
     report,
     export: exportResults,
