@@ -86,7 +86,7 @@ const fakeIpcMain = () => {
 // The fakes stand in for Electron's ipcMain and events; only the channel wiring is exercised.
 const serve = (fromRenderer: boolean) => {
   const fake = fakeIpcMain()
-  const side = ipcMainSide(fake.ipcMain as never, () => fromRenderer)
+  const side = ipcMainSide(fake.ipcMain, () => fromRenderer)
   return { ...fake, handle: side.handle }
 }
 

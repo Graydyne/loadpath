@@ -1,4 +1,6 @@
-import { createRequire } from "node:module"
+import type { ResolvedUpdateFileInfo } from "electron-updater"
+import { MacUpdater } from "electron-updater/out/MacUpdater"
+import { findFile, parseUpdateInfo, resolveFiles } from "electron-updater/out/providers/Provider"
 import { mergeMacFeeds } from "@loadpath/packaging/merge-update-yml"
 import { describe, expect, it } from "vitest"
 
@@ -8,30 +10,10 @@ import { describe, expect, it } from "vitest"
  * Mac's arch (filterFilesForArch), pick the zip (findFile). Each Mac must get its own build.
  */
 
-interface ResolvedFile {
-  readonly url: URL
-  readonly info: { readonly url: string }
-}
-interface UpdaterInternals {
-  readonly parseUpdateInfo: (raw: string, file: string, url: URL) => unknown
-  readonly resolveFiles: (info: unknown, base: URL) => ResolvedFile[]
-  readonly findFile: (
-    files: readonly ResolvedFile[],
-    extension: string,
-    not: readonly string[],
-  ) => ResolvedFile | null
-}
-interface MacUpdaterClass {
-  readonly filterFilesForArch: (
-    files: readonly ResolvedFile[],
-    isArm64Mac: boolean,
-  ) => ResolvedFile[]
-}
-
-const require = createRequire(import.meta.url)
-const provider = require("electron-updater/out/providers/Provider") as UpdaterInternals
-const { MacUpdater } = require("electron-updater/out/MacUpdater") as {
-  MacUpdater: MacUpdaterClass
+/** MacUpdater's own arch filter, protected in its types. */
+class ArchFilter extends MacUpdater {
+  static readonly forArch = (files: ResolvedUpdateFileInfo[], isArm64Mac: boolean) =>
+    MacUpdater.filterFilesForArch(files, isArm64Mac)
 }
 
 const feed = (arch: "arm64" | "x64") => `version: 0.2.0
@@ -51,9 +33,9 @@ const release = new URL("https://github.com/Graydyne/loadpath/releases/download/
 
 /** The zip electron-updater downloads from this feed on a Mac of this kind. */
 const zipFor = (yml: string, isArm64Mac: boolean): string | undefined => {
-  const info = provider.parseUpdateInfo(yml, "latest-mac.yml", new URL("latest-mac.yml", release))
-  const files = MacUpdater.filterFilesForArch(provider.resolveFiles(info, release), isArm64Mac)
-  return provider.findFile(files, "zip", ["pkg", "dmg"])?.info.url
+  const info = parseUpdateInfo(yml, "latest-mac.yml", new URL("latest-mac.yml", release))
+  const files = ArchFilter.forArch(resolveFiles(info, release), isArm64Mac)
+  return findFile(files, "zip", ["pkg", "dmg"])?.info.url
 }
 
 describe("a two-arch release's update feed", () => {
@@ -69,7 +51,7 @@ describe("a two-arch release's update feed", () => {
   })
 
   it("reads back as electron-builder's own feed does, the release date a string", () => {
-    const info = provider.parseUpdateInfo(merged, "latest-mac.yml", release)
+    const info = parseUpdateInfo(merged, "latest-mac.yml", release)
     expect(info).toMatchObject({ version: "0.2.0", releaseDate: "2026-12-07T20:00:00.000Z" })
   })
 

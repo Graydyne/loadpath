@@ -20,6 +20,7 @@ import {
 import { builderFeedArgs, builderPassThrough, chooseFeed } from "@loadpath/packaging/update-feed"
 import { MAC_FEED, collectMacFeed } from "@loadpath/packaging/merge-update-yml"
 import { createInterface } from "node:readline"
+import { Schema } from "effect"
 
 /*
  * bun run dist [--x64|--arm64] [-- electron-builder flags]: this machine's installer (on a Mac, the
@@ -37,6 +38,12 @@ import { createInterface } from "node:readline"
  * the web app, main and preload, writes the notices, and packages this platform and arch only.
  * The afterPack hook (packaging/electron/after-pack.mjs) checks the result.
  */
+
+/** What notarytool submit --output-format json prints. */
+const NotaryReply = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
+  status: Schema.optionalKey(Schema.String),
+})
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const repo = join(root, "..", "..")
@@ -143,7 +150,7 @@ if (signing.kind === "developer-id") {
     if (submit === null) break
     process.stdout.write(`Notarising ${dmg} (this waits for Apple, often a few minutes)\n`)
     const result = spawnSync("xcrun", submit, { encoding: "utf8" })
-    const reply = JSON.parse(result.stdout || "{}") as { id?: string; status?: string }
+    const reply = Schema.decodeUnknownSync(NotaryReply)(JSON.parse(result.stdout || "{}"))
     if (reply.status !== "Accepted")
       throw new Error(
         `Apple did not accept ${dmg}: ${reply.status ?? redact(result.stderr, signing)}. Read why with xcrun notarytool log ${reply.id ?? "<submission id>"} and the same key.`,
