@@ -18,12 +18,13 @@ const Version = ReleaseVersionSchema
  *   which, in a sentence.
  * - idle: nothing to install; `checkedAt` is the last check that found nothing (ISO time).
  * - checking: asking the feed now.
- * - available: a newer version exists; its download is starting.
- * - downloading: in the background, `percent` done.
+ * - available: a newer version exists; it downloads once the person chooses Install.
+ * - downloading: the person chose Install; `percent` done.
  * - ready: downloaded and its signature accepted; it installs on restart or the next quit.
  *   `asked` is the agent that last asked the person to restart, and when (ISO time).
  * - restarting: the person chose Restart and nothing held it back.
- * - failed: a check or download failed; it is tried again at `retryAt` (ISO time).
+ * - failed: a check failed (`version` null: nothing to show the person), or the download or
+ *   install of `version` did (the person sees it, with Retry); checked again at `retryAt`.
  */
 export const UpdatePhaseSchema = Schema.Union([
   Schema.Struct({ state: Schema.Literal("off"), reason: Schema.String }),
@@ -41,10 +42,22 @@ export const UpdatePhaseSchema = Schema.Union([
     asked: Schema.NullOr(Schema.Struct({ by: Schema.String, at: Schema.String })),
   }),
   Schema.Struct({ state: Schema.Literal("restarting"), version: Version }),
-  Schema.Struct({ state: Schema.Literal("failed"), error: Schema.String, retryAt: Schema.String }),
+  Schema.Struct({
+    state: Schema.Literal("failed"),
+    version: Schema.NullOr(Version),
+    error: Schema.String,
+    retryAt: Schema.String,
+  }),
 ]).annotate({ identifier: "UpdatePhase" })
 export type UpdatePhase = typeof UpdatePhaseSchema.Type
 export type UpdateState = UpdatePhase["state"]
+
+/** Where the releases are published (packaging's feed points at the same repository). */
+export const RELEASE_REPO = { owner: "Graydyne", repo: "loadpath" } as const
+
+/** The release notes of `version`: its GitHub release, tagged "v0.2.0". */
+export const releaseNotesUrl = (version: string): string =>
+  `https://github.com/${RELEASE_REPO.owner}/${RELEASE_REPO.repo}/releases/tag/v${version}`
 
 /** The app's update: the version running now and where the next one stands. */
 export const UpdateViewSchema = Schema.Struct({

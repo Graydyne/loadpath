@@ -1,5 +1,6 @@
 import { readFile, rename, writeFile } from "node:fs/promises"
 import { isAbsolute } from "node:path"
+import { ReleaseVersionSchema } from "@loadpath/contracts"
 import { ThemeSchema } from "@loadpath/contracts/desktop"
 import { Option, Schema } from "effect"
 
@@ -13,10 +14,12 @@ const PrefsSchema = Schema.Struct({
   projectsFolder: Schema.NullOr(
     Schema.String.check(Schema.makeFilter((p: string) => isAbsolute(p))),
   ),
+  /** The update the person chose Skip this version for; null: none. A newer one is offered. */
+  skippedUpdate: Schema.NullOr(ReleaseVersionSchema),
 })
 export type Prefs = typeof PrefsSchema.Type
 
-export const DEFAULT_PREFS: Prefs = { theme: "dark", projectsFolder: null }
+export const DEFAULT_PREFS: Prefs = { theme: "dark", projectsFolder: null, skippedUpdate: null }
 
 /**
  * Each preference decodes on its own, and anything invalid reads as that preference's default.
@@ -33,6 +36,11 @@ export const decodePrefs = (raw: unknown): Prefs => {
       PrefsSchema.fields.projectsFolder,
       "projectsFolder",
       DEFAULT_PREFS.projectsFolder,
+    ),
+    skippedUpdate: field(
+      PrefsSchema.fields.skippedUpdate,
+      "skippedUpdate",
+      DEFAULT_PREFS.skippedUpdate,
     ),
   }
 }

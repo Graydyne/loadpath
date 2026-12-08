@@ -28,6 +28,7 @@ import { followSolves, solving } from "./solves.ts"
 import { type UnsavedPrompt, createUnsavedGuard } from "./unsaved.ts"
 import { createMainWindow, hardenSessions, registerAppScheme } from "./window.ts"
 import { electronUpdater, systemClock } from "./updates/electron.ts"
+import { fakeUpdater } from "./updates/fake.ts"
 import { holdRestart } from "./updates/restart.ts"
 import { keepTabs, reopenTabs } from "./updates/restart-tabs.ts"
 import { type Updates, createUpdates, updateSource } from "./updates/updates.ts"
@@ -128,19 +129,25 @@ const run = async (config: LaunchConfig, host: Host) => {
     app.dock?.setIcon(join(import.meta.dirname, "..", "..", "build", "icon.png"))
   const platform: Bootstrap["platform"] = os.name
   const tools = resolveTools(nodeLookup(config.tools))
-  // Updates download in the background and install on Restart or the next quit (updates/).
-  // Restart asks what quitting asks, refuses during a run, and the new version reopens the tabs.
+  const prefsFile = join(app.getPath("userData"), "preferences.json")
+  let prefs = await readPrefs(prefsFile)
+  // A newer version is offered in the title bar; it downloads when the person chooses Install and
+  // installs on Restart or the next quit (updates/). Restart asks what quitting asks, refuses
+  // during a run, and the new version reopens the tabs.
   const restartTabs = join(app.getPath("userData"), "restart-tabs.json")
   const updates: Updates = createUpdates({
     running: app.getVersion(),
-    source: updateSource(
-      {
-        platform: os.name,
-        isPackaged: app.isPackaged,
-        hasFeed: existsSync(join(process.resourcesPath, "app-update.yml")),
-      },
-      electronUpdater(log),
-    ),
+    source:
+      config.fakeUpdate === null
+        ? updateSource(
+            {
+              platform: os.name,
+              isPackaged: app.isPackaged,
+              hasFeed: existsSync(join(process.resourcesPath, "app-update.yml")),
+            },
+            electronUpdater(log),
+          )
+        : { kind: "on", connect: fakeUpdater(config.fakeUpdate, systemClock, log) },
     clock: systemClock,
     log,
     onChange: (view) => {
@@ -155,9 +162,12 @@ const run = async (config: LaunchConfig, host: Host) => {
         unsaved,
       }),
     beforeRestart: () => keepTabs(core.workspace, restartTabs),
+    skipped: () => prefs.skippedUpdate,
+    skip: (version) => {
+      prefs = { ...prefs, skippedUpdate: version }
+      void writePrefs(prefsFile, prefs)
+    },
   })
-  const prefsFile = join(app.getPath("userData"), "preferences.json")
-  let prefs = await readPrefs(prefsFile)
   // Every study is a project here, saved after every change; File › Projects Folder moves them.
   const projectsFolder = projectsFolderOf(config, prefs)
   // Before the core, so app.update answers from the first agent connection; it checks nothing
@@ -321,6 +331,8 @@ const run = async (config: LaunchConfig, host: Host) => {
   handle("updateGet", () => updates.view())
   handle("updateRestart", () => updates.restart())
   handle("updateDismiss", () => updates.answered())
+  handle("updateDownload", () => updates.download())
+  handle("updateSkip", () => updates.skip())
   window.webContents.once("did-finish-load", () => updates.start())
   void reopenTabs(core.workspace, restartTabs, log)
 

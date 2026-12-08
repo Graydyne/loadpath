@@ -1,4 +1,5 @@
-import type { Author, UpdateView } from "@loadpath/contracts"
+import { type Author, type UpdateView, RELEASE_REPO, releaseNotesUrl } from "@loadpath/contracts"
+import { RELEASE_REPO as FEED_REPO } from "@loadpath/packaging/update-feed"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import {
@@ -11,6 +12,7 @@ import {
   updateSource,
 } from "../src/updates/updates.ts"
 import { holdRestart } from "../src/updates/restart.ts"
+import { fakeUpdater } from "../src/updates/fake.ts"
 
 /*
  * The app's updates as main wires them, with electron-updater, the clock and the restart checks
@@ -45,11 +47,13 @@ const setup = (
   options: {
     readonly source?: "off"
     readonly hold?: () => Promise<string | null>
+    readonly skipped?: string
   } = {},
 ) => {
   const clock = testClock()
   const updater: { emit: (event: UpdaterEvent) => void } = { emit: () => undefined }
-  const calls = { checks: 0, installs: 0, saved: 0 }
+  const calls = { checks: 0, downloads: 0, installs: 0, saved: 0 }
+  let skipped = options.skipped ?? null
   const source: UpdateSource =
     options.source === "off"
       ? { kind: "off", reason: "Loadpath runs from source here, so it does not update itself." }
@@ -60,6 +64,9 @@ const setup = (
             return {
               check: () => {
                 calls.checks += 1
+              },
+              download: () => {
+                calls.downloads += 1
               },
               install: () => {
                 calls.installs += 1
@@ -78,14 +85,26 @@ const setup = (
     beforeRestart: async () => {
       calls.saved += 1
     },
+    skipped: () => skipped,
+    skip: (version) => {
+      skipped = version
+    },
   })
-  return { clock, updates, calls, changes, emit: (e: UpdaterEvent) => updater.emit(e) }
+  return {
+    clock,
+    updates,
+    calls,
+    changes,
+    emit: (e: UpdaterEvent) => updater.emit(e),
+    skipped: () => skipped,
+  }
 }
 
 const toReady = (t: ReturnType<typeof setup>) => {
   t.updates.start()
   t.clock.advance(FIRST_CHECK_MS)
   t.emit({ type: "found", version: "0.2.0" })
+  t.updates.download()
   t.emit({ type: "downloaded", version: "0.2.0" })
 }
 
@@ -111,11 +130,16 @@ describe("checking for updates", () => {
     expect(t.calls.checks).toBe(2)
   })
 
-  it("follows a download to ready, and stops checking once one is ready", () => {
+  it("offers a newer version and downloads it only when the person chooses Install", () => {
     const t = setup()
     t.updates.start()
     t.clock.advance(FIRST_CHECK_MS)
     t.emit({ type: "found", version: "0.2.0" })
+    expect(t.updates.view().update).toEqual({ state: "available", version: "0.2.0" })
+    expect(t.calls.downloads).toBe(0)
+    t.updates.download()
+    t.updates.download()
+    expect(t.calls.downloads).toBe(1)
     t.emit({ type: "progress", percent: 30 })
     expect(t.updates.view().update).toEqual({
       state: "downloading",
@@ -135,7 +159,9 @@ describe("checking for updates", () => {
     t.emit({ type: "error", message: "net::ERR_INTERNET_DISCONNECTED" })
     expect(t.updates.view().update).toEqual({
       state: "failed",
-      error: "net::ERR_INTERNET_DISCONNECTED",
+      version: null,
+      error:
+        "Loadpath could not reach the update server. Check the internet connection, then retry.",
       retryAt: new Date(t.clock.now() + RETRY_AFTER_MS).toISOString(),
     })
     t.clock.advance(RETRY_AFTER_MS)
@@ -148,6 +174,7 @@ describe("checking for updates", () => {
     t.updates.start()
     t.clock.advance(FIRST_CHECK_MS)
     t.emit({ type: "found", version: "0.2.0" })
+    t.updates.download()
     t.emit({
       type: "error",
       message:
@@ -163,7 +190,50 @@ describe("checking for updates", () => {
   it("tells main of every change, once each", () => {
     const t = setup()
     toReady(t)
-    expect(t.changes.map((v) => v.update.state)).toEqual(["checking", "available", "ready"])
+    expect(t.changes.map((v) => v.update.state)).toEqual([
+      "checking",
+      "available",
+      "downloading",
+      "ready",
+    ])
+  })
+
+  it("shows a failed download, and Retry downloads the same version again", () => {
+    const t = setup()
+    t.updates.start()
+    t.clock.advance(FIRST_CHECK_MS)
+    t.emit({ type: "found", version: "0.2.0" })
+    t.updates.download()
+    t.emit({ type: "error", message: "net::ERR_CONNECTION_RESET" })
+    expect(t.updates.view().update).toMatchObject({ state: "failed", version: "0.2.0" })
+    t.updates.download()
+    expect(t.calls.downloads).toBe(2)
+    expect(t.updates.view().update).toEqual({ state: "downloading", version: "0.2.0", percent: 0 })
+  })
+
+  it("skips a version for good: it is not offered again, a newer one is", () => {
+    const t = setup()
+    t.updates.start()
+    t.clock.advance(FIRST_CHECK_MS)
+    t.emit({ type: "found", version: "0.2.0" })
+    t.updates.skip()
+    expect(t.skipped()).toBe("0.2.0")
+    expect(t.updates.view().update.state).toBe("idle")
+    t.clock.advance(CHECK_EVERY_MS)
+    expect(t.calls.checks).toBe(2)
+    t.emit({ type: "found", version: "0.2.0" })
+    expect(t.updates.view().update.state).toBe("idle")
+    t.clock.advance(CHECK_EVERY_MS)
+    t.emit({ type: "found", version: "0.3.0" })
+    expect(t.updates.view().update).toEqual({ state: "available", version: "0.3.0" })
+  })
+
+  it("a version skipped in an earlier launch stays skipped", () => {
+    const t = setup({ skipped: "0.2.0" })
+    t.updates.start()
+    t.clock.advance(FIRST_CHECK_MS)
+    t.emit({ type: "found", version: "0.2.0" })
+    expect(t.updates.view().update.state).toBe("idle")
   })
 
   it("does nothing at all in a build that does not update", () => {
@@ -196,7 +266,7 @@ describe("restarting to update", () => {
     const t = setup()
     toReady(t)
     expect(await t.updates.restart()).toEqual({ state: "restarting" })
-    expect(t.calls).toEqual({ checks: 1, saved: 1, installs: 1 })
+    expect(t.calls).toEqual({ checks: 1, downloads: 1, saved: 1, installs: 1 })
     expect(t.updates.view().update).toEqual({ state: "restarting", version: "0.2.0" })
   })
 
@@ -296,7 +366,11 @@ describe("what holds a restart back", () => {
   })
 })
 
-const connect = () => ({ check: () => undefined, install: () => undefined })
+const connect = () => ({
+  check: () => undefined,
+  download: () => undefined,
+  install: () => undefined,
+})
 const off = (input: Parameters<typeof updateSource>[0]) => {
   const source = updateSource(input, connect)
   return source.kind === "off" ? source.reason : null
@@ -317,5 +391,37 @@ describe("which builds update themselves", () => {
     expect(off({ platform: "win32", isPackaged: true, hasFeed: true })).toBe(
       "Loadpath updates itself on macOS only, for now.",
     )
+  })
+})
+
+describe("the release notes link", () => {
+  it("points at the repository the update feed reads", () => {
+    expect(RELEASE_REPO).toEqual(FEED_REPO)
+    expect(releaseNotesUrl("0.2.0")).toBe(
+      "https://github.com/Graydyne/loadpath/releases/tag/v0.2.0",
+    )
+  })
+})
+
+describe("the stand-in feed (LOADPATH_FAKE_UPDATE)", () => {
+  it("offers its version, fails the first download when asked, then installs nothing", () => {
+    const logged: string[] = []
+    const t = setup()
+    const clock = t.clock
+    const seen: UpdaterEvent[] = []
+    const port = fakeUpdater({ version: "0.9.0", failFirstDownload: true }, clock, (l) =>
+      logged.push(l),
+    )((e) => seen.push(e))
+    port.check()
+    clock.advance(300)
+    expect(seen).toEqual([{ type: "found", version: "0.9.0" }])
+    port.download()
+    for (let i = 0; i < 6; i++) clock.advance(300)
+    expect(seen.at(-1)?.type).toBe("error")
+    port.download()
+    for (let i = 0; i < 12; i++) clock.advance(300)
+    expect(seen.at(-1)).toEqual({ type: "downloaded", version: "0.9.0" })
+    port.install()
+    expect(logged).toEqual(["stand-in feed: would install 0.9.0 and restart"])
   })
 })

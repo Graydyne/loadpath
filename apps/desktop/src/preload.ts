@@ -29,5 +29,7 @@ contextBridge.exposeInMainWorld("loadpathDesktop", {
     onChange: expose("updateChanged"),
     restart: expose("updateRestart"),
     dismiss: expose("updateDismiss"),
+    download: expose("updateDownload"),
+    skip: expose("updateSkip"),
   },
 })

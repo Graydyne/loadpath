@@ -16,9 +16,11 @@ import { type UpdateEvent, stepUpdate } from "./machine.ts"
  * (machine.ts), and restarting to install. electron-updater, the clock and the restart checks are
  * ports, so all of it is tested without Electron (electron.ts is the real updater).
  *
- * It checks a little after the window is up and every few hours, downloads in the background, and
- * never restarts on its own: a ready update installs when the person presses Restart, or when they
- * next quit. A failure is logged and tried again later; the person is not told.
+ * It checks a little after the window is up and every few hours. A newer version is offered in the
+ * title bar; it downloads once the person chooses Install (or is never offered again once they
+ * skip it), and it never restarts on its own: a ready update installs when the person presses
+ * Restart, or when they next quit. A failed check is logged and tried again later, quietly; a
+ * failed download is shown, with Retry.
  */
 
 /** After start-up, so the first check never competes with the window opening. */
@@ -36,8 +38,10 @@ export type UpdaterEvent =
   | { readonly type: "error"; readonly message: string }
 
 export interface UpdaterPort {
-  /** Ask the feed; the answer arrives as events, and a newer version downloads by itself. */
+  /** Ask the feed; the answer arrives as events. Nothing downloads until `download`. */
   readonly check: () => void
+  /** Download the version the last check found; progress, the end or an error arrive as events. */
+  readonly download: () => void
   /** Quit and install the downloaded update, then open the new version. */
   readonly install: () => void
 }
@@ -94,6 +98,10 @@ export interface UpdatesOptions {
   readonly holdRestart: () => Promise<string | null>
   /** Just before installing: keep the tabs for the new version to reopen. */
   readonly beforeRestart: () => Promise<void>
+  /** The version the person skipped, kept between launches (prefs); null when none. */
+  readonly skipped: () => string | null
+  /** Keep `version` as skipped. */
+  readonly skip: (version: string) => void
 }
 
 export interface Updates {
@@ -102,19 +110,27 @@ export interface Updates {
   readonly start: () => void
   /** The person pressed Restart: install now, unless a run or unsaved changes hold it back. */
   readonly restart: () => Promise<RestartAnswer>
-  /** The person dismissed the update line: an agent's request to restart is answered. */
+  /** The person dismissed the update (Later): an agent's request to restart is answered. */
   readonly answered: () => void
+  /** The person chose Install, or Retry after a failed download. */
+  readonly download: () => void
+  /** The person chose Skip this version. */
+  readonly skip: () => void
   /** app.update for agents (session-core's workspace). */
   readonly host: AppHost
 }
 
 const SIGNATURE = /code signature|did not pass validation|code requirement/i
 
-/** The updater's error in a sentence; a refused signature in plain words. */
+const NETWORK = /net::ERR_|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN/
+
+/** The updater's error in a sentence the person can act on; a refused signature in plain words. */
 const plainError = (message: string): string =>
   SIGNATURE.test(message)
     ? "The downloaded update was refused: it is not signed by the same developer as this app."
-    : (message.split("\n")[0] ?? message).slice(0, 200)
+    : NETWORK.test(message)
+      ? "Loadpath could not reach the update server. Check the internet connection, then retry."
+      : (message.split("\n")[0] ?? message).slice(0, 200)
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const refused = (reason: string): RestartAnswer => ({ state: "refused", reason })
@@ -148,6 +164,12 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
       : options.source.connect((event) => {
           switch (event.type) {
             case "found":
+              if (event.version === options.skipped()) {
+                log(`update: ${event.version} was skipped`)
+                dispatch({ type: "none", at: iso(clock.now()) })
+                return schedule(CHECK_EVERY_MS)
+              }
+              return dispatch(event)
             case "progress":
             case "downloaded":
               return dispatch(event)
@@ -210,7 +232,7 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
     loadpathError(
       "NoUpdate",
       phase.state === "off" ? phase.reason : "No update is ready to install yet.",
-      `${commandText({ cmd: "app.update" })} shows where the update stands; it downloads by itself.`,
+      `${commandText({ cmd: "app.update" })} shows where the update stands; the user installs it from the title bar.`,
     )
 
   const restartToUpdate = async (
@@ -245,6 +267,19 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
     },
     restart,
     answered: () => dispatch({ type: "answered" }),
+    download: () => {
+      if (port === null) return
+      const before = phase
+      dispatch({ type: "download" })
+      if (phase !== before) port.download()
+    },
+    skip: () => {
+      const version = phase.state === "available" || phase.state === "failed" ? phase.version : null
+      if (version === null) return
+      options.skip(version)
+      dispatch({ type: "skip", at: iso(clock.now()) })
+      schedule(CHECK_EVERY_MS)
+    },
     host: { update: view, restartToUpdate },
   }
 }

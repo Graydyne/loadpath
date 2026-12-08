@@ -73,6 +73,10 @@ export const DESKTOP_IPC = {
   updateRestart: { ...C.updateRestart, arg: None, reply: RestartAnswerSchema },
   /** The person dismissed the update line ("Later"): an agent's request to restart is answered. */
   updateDismiss: { ...C.updateDismiss, arg: None, reply: None },
+  /** The person chose Install, or Retry after a failed download: download the available update. */
+  updateDownload: { ...C.updateDownload, arg: None, reply: None },
+  /** The person chose Skip this version: it is not offered again; a newer one is. */
+  updateSkip: { ...C.updateSkip, arg: None, reply: None },
   /** Show a project's study file in Finder (the lobby's Show in Finder). Only study files. */
   showInFolder: {
     ...C.showInFolder,

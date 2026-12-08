@@ -16,7 +16,7 @@ const complete = {
   setTheme: fn,
   fullScreen: { get: fn, onChange: fn },
   agents: { onChange: fn, reconnect: fn },
-  updates: { get: fn, onChange: fn, restart: fn, dismiss: fn },
+  updates: { get: fn, onChange: fn, restart: fn, dismiss: fn, download: fn, skip: fn },
 }
 
 describe("parseDesktopBridge", () => {
@@ -48,7 +48,7 @@ describe("parseDesktopBridge", () => {
     expect(parseDesktopBridge({ ...complete, bootstrap })).toBeNull()
   })
 
-  it("rejects a bridge without the update's four calls (a build from before updates)", () => {
+  it("rejects a bridge without every update call (a build from before updates)", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined)
     expect(parseDesktopBridge({ ...complete, updates: undefined })).toBeNull()
     expect(parseDesktopBridge({ ...complete, updates: { get: fn, onChange: fn } })).toBeNull()

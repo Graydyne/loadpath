@@ -50,15 +50,19 @@ export interface DesktopBridge extends Bootstrap {
     /** Reconnect Agents: the new status, or null when main refused. */
     readonly reconnect: () => Promise<AgentServer | null>
   }
-  /** The app's own update: downloaded in the background, installed on Restart or quit. */
+  /** The app's own update: offered in the title bar, downloaded on Install, installed on Restart or quit. */
   readonly updates: {
     /** The update now; null when main refused. */
     readonly get: () => Promise<UpdateView | null>
     readonly onChange: Listen<UpdateView>
     /** Restart to install it: main asks about unsaved tabs and refuses during a run. */
     readonly restart: () => Promise<RestartAnswer | null>
-    /** The person dismissed the update line. */
+    /** The person put the update off (Later): an agent's request to restart is answered. */
     readonly dismiss: () => void
+    /** The person chose Install, or Retry after a failed download. */
+    readonly download: () => void
+    /** The person chose Skip this version. */
+    readonly skip: () => void
   }
 }
 
@@ -115,6 +119,8 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     updatesOn: updates?.["onChange"],
     updatesRestart: updates?.["restart"],
     updatesDismiss: updates?.["dismiss"],
+    updatesDownload: updates?.["download"],
+    updatesSkip: updates?.["skip"],
   }
   if (
     Option.isNone(data) ||
@@ -128,7 +134,9 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     !isFn(f.updatesGet) ||
     !isFn(f.updatesOn) ||
     !isFn(f.updatesRestart) ||
-    !isFn(f.updatesDismiss)
+    !isFn(f.updatesDismiss) ||
+    !isFn(f.updatesDownload) ||
+    !isFn(f.updatesSkip)
   ) {
     if (r !== null) console.error("window.loadpathDesktop does not match the bridge contract.")
     return null
@@ -136,6 +144,8 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
   const pathForFile = f.pathForFile
   const setTheme = f.setTheme
   const dismiss = f.updatesDismiss
+  const download = f.updatesDownload
+  const skip = f.updatesSkip
   const showInFolder = f.showInFolder
   return {
     ...(isFn(showInFolder) ? { showInFolder: (path: string) => void showInFolder(path) } : {}),
@@ -157,6 +167,8 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
       onChange: listener("updateChanged", f.updatesOn),
       restart: invoker("updateRestart", f.updatesRestart),
       dismiss: () => void dismiss(),
+      download: () => void download(),
+      skip: () => void skip(),
     },
   }
 }

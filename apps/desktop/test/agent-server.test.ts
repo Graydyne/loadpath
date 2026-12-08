@@ -237,7 +237,11 @@ const readyUpdates = () => {
       kind: "on",
       connect: (listener) => {
         listeners.push(listener)
-        return { check: () => undefined, install: () => installs.push("install") }
+        return {
+          check: () => undefined,
+          download: () => undefined,
+          install: () => installs.push("install"),
+        }
       },
     },
     clock: {
@@ -248,10 +252,13 @@ const readyUpdates = () => {
     onChange: () => undefined,
     holdRestart: () => Promise.resolve(null),
     beforeRestart: () => Promise.resolve(),
+    skipped: () => null,
+    skip: () => undefined,
   })
   updates.start()
   for (const listener of listeners) {
     listener({ type: "found", version: "0.2.0" })
+    updates.download()
     listener({ type: "downloaded", version: "0.2.0" })
   }
   return { updates, installs }

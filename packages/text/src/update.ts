@@ -19,9 +19,9 @@ export const formatUpdate = ({ running, update }: UpdateView): string => {
     case "checking":
       return `Loadpath ${running}; checking for an update.`
     case "available":
-      return `Loadpath ${running}; downloading ${update.version} in the background.`
+      return `Loadpath ${update.version} is available (running ${running}). The user installs it from the title bar.`
     case "downloading":
-      return `Loadpath ${running}; downloading ${update.version} in the background (${update.percent}%).`
+      return `Loadpath ${running}; downloading ${update.version} (${update.percent}%).`
     case "ready":
       return update.asked === null
         ? `Update ready: Loadpath ${update.version} (running ${running}). It installs when the user restarts or quits Loadpath; ${ASK} asks them to restart.`
@@ -29,6 +29,8 @@ export const formatUpdate = ({ running, update }: UpdateView): string => {
     case "restarting":
       return `Loadpath is restarting to install ${update.version}.`
     case "failed":
-      return `Loadpath ${running}; the last update check failed (${update.error}). It tries again by itself.`
+      return update.version === null
+        ? `Loadpath ${running}; the last update check failed (${update.error}). It tries again by itself.`
+        : `Loadpath ${running}; downloading ${update.version} failed (${update.error}). The user can retry from the title bar.`
   }
 }

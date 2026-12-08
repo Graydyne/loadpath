@@ -1,4 +1,6 @@
 import { join, resolve } from "node:path"
+import { ReleaseVersionSchema } from "@loadpath/contracts"
+import { Schema } from "effect"
 import type { RendererSource } from "./protocol.ts"
 
 const DEFAULT_DEV_URL = "http://127.0.0.1:5178/"
@@ -23,7 +25,20 @@ export interface LaunchConfig {
   readonly samplesDir: string
   /** When set, capture the window to this PNG after load and quit (smoke test). */
   readonly screenshot: string | null
+  /** A stand-in update feed for trying the update in the title bar (updates/fake.ts). */
+  readonly fakeUpdate: FakeUpdate | null
 }
+
+/**
+ * LOADPATH_FAKE_UPDATE=0.9.0 (or "0.9.0,fail": the first download fails) offers that version from
+ * a stand-in feed. Only unpackaged: an installed app always uses its real feed, or none.
+ */
+export interface FakeUpdate {
+  readonly version: string
+  readonly failFirstDownload: boolean
+}
+
+const isReleaseVersion = Schema.is(ReleaseVersionSchema)
 
 export interface LaunchInput {
   readonly env: Readonly<Record<string, string | undefined>>
@@ -72,6 +87,17 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
     }
   }
   const screenshot = input.env["LOADPATH_SCREENSHOT"]
+  const fake = input.isPackaged ? undefined : input.env["LOADPATH_FAKE_UPDATE"]
+  let fakeUpdate: FakeUpdate | null = null
+  if (fake !== undefined && fake !== "") {
+    const [version = "", flag] = fake.split(",")
+    if (!isReleaseVersion(version) || (flag !== undefined && flag !== "fail"))
+      return {
+        ok: false,
+        error: `LOADPATH_FAKE_UPDATE takes a version, optionally ",fail" ("0.9.0,fail"), got "${fake}".`,
+      }
+    fakeUpdate = { version, failFirstDownload: flag === "fail" }
+  }
   // Tests and side-by-side runs keep their studies (and copied samples) in a folder of their own.
   const studyDir = input.env["LOADPATH_STUDY_DIR"]
   return {
@@ -92,6 +118,7 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
           : { prefix: null, root: repo },
       samplesDir: repo === null ? join(input.resourcesPath, "samples") : join(repo, "examples"),
       screenshot: screenshot === undefined || screenshot === "" ? null : resolve(screenshot),
+      fakeUpdate,
     },
   }
 }

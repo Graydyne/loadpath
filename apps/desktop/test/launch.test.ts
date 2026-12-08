@@ -24,8 +24,23 @@ describe("parseLaunch", () => {
         tools: { prefix: null, root: "/repo" },
         samplesDir: join("/repo", "examples"),
         screenshot: null,
+        fakeUpdate: null,
       },
     })
+  })
+
+  it("offers a stand-in update from source, and never in an installed app", () => {
+    const env = { LOADPATH_FAKE_UPDATE: "0.9.0,fail" }
+    const dev = parseLaunch({ ...fromRepo, env })
+    expect(dev.ok && dev.config.fakeUpdate).toEqual({ version: "0.9.0", failFirstDownload: true })
+    const plain = parseLaunch({ ...fromRepo, env: { LOADPATH_FAKE_UPDATE: "0.9.0" } })
+    expect(plain.ok && plain.config.fakeUpdate).toEqual({
+      version: "0.9.0",
+      failFirstDownload: false,
+    })
+    const installed = parseLaunch({ ...fromRepo, isPackaged: true, env })
+    expect(installed.ok && installed.config.fakeUpdate).toBeNull()
+    expect(parseLaunch({ ...fromRepo, env: { LOADPATH_FAKE_UPDATE: "latest" } }).ok).toBe(false)
   })
 
   it("uses bundled resources, tools and ~/Documents/Loadpath when packaged", () => {

@@ -14,7 +14,7 @@ const tempFile = async () => join(tempDir("loadpath-prefs-"), "prefs.json")
 
 describe("preferences", () => {
   it("defaults to the dark theme", () => {
-    expect(DEFAULT_PREFS).toEqual({ theme: "dark", projectsFolder: null })
+    expect(DEFAULT_PREFS).toEqual({ theme: "dark", projectsFolder: null, skippedUpdate: null })
   })
 
   it.each([
@@ -23,6 +23,7 @@ describe("preferences", () => {
     ["a wrong type", { theme: 1 }],
     ["a missing key", {}],
     ["a relative projects folder", { projectsFolder: "Documents/Loadpath" }],
+    ["a skipped update that is not a version", { skippedUpdate: "latest" }],
   ])("decodes %s as the defaults", (_label, raw) => {
     expect(decodePrefs(raw)).toEqual(DEFAULT_PREFS)
   })
@@ -39,15 +40,21 @@ describe("preferences", () => {
 
   it("round-trips what it writes", async () => {
     const file = await tempFile()
-    await writePrefs(file, { theme: "light", projectsFolder: "/Users/maya/Work/FEA" })
-    expect(await readPrefs(file)).toEqual({
+    const prefs = {
       theme: "light",
       projectsFolder: "/Users/maya/Work/FEA",
-    })
+      skippedUpdate: "0.3.0-beta.1",
+    } as const
+    await writePrefs(file, prefs)
+    expect(await readPrefs(file)).toEqual(prefs)
   })
 
   it("keeps projects in the folder the person chose, unless the launch fixes one", () => {
-    const chosen = { theme: "dark", projectsFolder: "/Users/maya/Work/FEA" } as const
+    const chosen = {
+      theme: "dark",
+      projectsFolder: "/Users/maya/Work/FEA",
+      skippedUpdate: null,
+    } as const
     const launch = { workDir: "/Users/maya/Documents/Loadpath", projectsFixed: false }
     expect(projectsFolderOf(launch, DEFAULT_PREFS)).toBe("/Users/maya/Documents/Loadpath")
     expect(projectsFolderOf(launch, chosen)).toBe("/Users/maya/Work/FEA")
@@ -60,11 +67,12 @@ describe("preferences", () => {
     const file = await tempFile()
     await writeFile(file, JSON.stringify({ agentAccess: false, theme: "light" }))
     const prefs = await readPrefs(file)
-    expect(prefs).toEqual({ theme: "light", projectsFolder: null })
+    expect(prefs).toEqual({ theme: "light", projectsFolder: null, skippedUpdate: null })
     await writePrefs(file, prefs)
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
       theme: "light",
       projectsFolder: null,
+      skippedUpdate: null,
     })
   })
 })
