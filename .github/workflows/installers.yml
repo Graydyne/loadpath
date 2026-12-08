@@ -5,9 +5,9 @@
 # turning CI on later is a trigger change.
 #
 # Last real run per platform (packaging/src/release.ts, not this workflow, which has never run):
-#   osx-arm64  2026-12-07, local: signed and notarised 0.1.0, verify.ts --solve from the DMG.
-#   osx-64     2026-12-07, local on Apple silicon: unsigned 0.1.0 DMG built, every Mach-O x86_64;
-#              not run (no Rosetta on that Mac, no Intel Mac).
+#   osx-arm64  2026-12-07, local: every check passed (0.1.0); 0.1.1 shipped signed with PaStiX.
+#   osx-64     2026-12-08, local on Apple silicon: unsigned DMG, every Mach-O x86_64, SPOOLES ccx
+#              (no x86_64 PaStiX build yet); tools and launch not run (no Rosetta, no Intel Mac).
 #   win-64     never (spec 40 waits for the founder: a Windows PC and signing).
 #   linux-64   never (not in the first round, docs/specs/DECISIONS.md).
 #

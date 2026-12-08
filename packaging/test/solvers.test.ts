@@ -8,6 +8,7 @@ import {
   CCX_BUILDS,
   type Licence,
   PASTIX_LICENCE,
+  PASTIX_NOT_BUILT,
   PASTIX_SOURCE_PLATFORMS,
   bundledSolvers,
   ccxBuildFor,
@@ -103,13 +104,22 @@ describe("the solver per platform", () => {
 
   // The founder's decision (docs/specs/DECISIONS.md, 2026-12-07): installers ship the PaStiX
   // ccx wherever scripts/build-ccx-pastix.sh builds, with SPOOLES inside it as the fallback.
-  it.each(PLATFORMS)("%s: the installer ships the PaStiX ccx wherever it builds", (p) => {
+  it.each(PLATFORMS)("%s: the installer ships the PaStiX ccx wherever it is built", (p) => {
     expect(PASTIX_LICENCE.status).toBe("cleared")
-    const pastix = PASTIX_SOURCE_PLATFORMS.includes(p)
+    const pastix = PASTIX_SOURCE_PLATFORMS.includes(p) && PASTIX_NOT_BUILT[p] === undefined
     expect(CCX_BUILDS[p].kind).toBe(pastix ? "pastix" : "conda")
     expect(bundledSolvers(p)).toEqual(
       pastix ? ["pastix", "spooles", "iterative-scaling"] : ["spooles", "iterative-scaling"],
     )
+  })
+
+  // The script builds on its own platform only, and the Apple-silicon Mac that makes the
+  // installers cannot run x86_64 code without Rosetta: the Intel build ships SPOOLES until an
+  // x86_64 PaStiX ccx exists, and says so.
+  it("ships conda's ccx on osx-64 until its PaStiX build is made, naming why", () => {
+    expect(CCX_BUILDS["osx-64"]).toEqual({ kind: "conda", why: PASTIX_NOT_BUILT["osx-64"] })
+    expect(PASTIX_NOT_BUILT["osx-64"]).toMatch(/Intel Mac/)
+    expect(ccxBuildFor("osx-64", PASTIX_LICENCE, {})).toEqual({ kind: "pastix" })
   })
 
   it("names the licence question as the reason, and refuses a PaStiX bundle with it", () => {
@@ -124,7 +134,7 @@ describe("the solver per platform", () => {
   it("ships PaStiX where it builds once the licence is cleared, and never on win-64", () => {
     const cleared: Licence = { status: "cleared", by: "upstream confirmation" }
     for (const p of PASTIX_SOURCE_PLATFORMS)
-      expect(ccxBuildFor(p, cleared)).toEqual({ kind: "pastix" })
+      expect(ccxBuildFor(p, cleared, {})).toEqual({ kind: "pastix" })
     expect(ccxBuildFor("win-64", cleared).kind).toBe("conda")
     expect(pastixBundleRefusal(cleared)).toBeNull()
   })

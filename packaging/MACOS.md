@@ -45,7 +45,8 @@ ship a release, build with `bun run dist:release`, then create a GitHub release 
 (with its `.blockmap` when the release was not notarised). With both arches, check that
 `latest-mac.yml` names both zips before uploading: an Intel Mac finds no update in an arm64-only
 feed. Arches built apart (two machines, two workflow jobs) merge with
-`node packaging/src/merge-update-yml.ts <one latest-mac.yml> <the other> -o latest-mac.yml`. Publish it as a full release (a draft or prerelease is not offered to stable
+`node packaging/src/merge-update-yml.ts <one latest-mac.yml> <the other> -o latest-mac.yml`.
+Publish it as a full release (a draft or prerelease is not offered to stable
 installs). Uploading by hand is enough; `electron-builder --publish always` with a `GH_TOKEN` would
 do the same.
 
@@ -223,6 +224,14 @@ or `node packaging/src/release.ts --platform osx-64 --verify` (apps/desktop/READ
 does all three and runs the app's tools and window from the DMG. electron-builder puts the x64
 app in `dist/mac/` (x64 is its default arch, so no suffix), the arm64 one in `dist/mac-arm64/`.
 
+- **Solver.** The Intel build ships conda-forge's ccx (SPOOLES and the iterative solvers), not
+  PaStiX: `scripts/build-ccx-pastix.sh` builds on its own platform, and this Mac cannot run
+  x86_64 code (no Rosetta). The licences and source offer are conda's, as on Windows. To ship
+  PaStiX on Intel, run the script on an Intel Mac, under Rosetta
+  (`arch -x86_64 bash scripts/build-ccx-pastix.sh --prefix .tools/ccx-pastix-osx-64`, then
+  `node packaging/src/build.ts --platform osx-64 --ccx .tools/ccx-pastix-osx-64/bin/ccx`; the
+  default prefix holds this Mac's arm64 build) or on the `macos-15-intel` runner, and delete the
+  osx-64 line of `PASTIX_NOT_BUILT` in `packaging/src/solvers.ts`.
 - **Arch check.** The afterPack hook fails any macOS build holding a Mach-O that is not its arch
   alone (`packaging/src/verify-arch.ts`): an arm64 slice in the Intel app, or a binary with no
   x86_64 slice, would not show under Rosetta. 0.1.0: 183 Mach-O files, all x86_64.

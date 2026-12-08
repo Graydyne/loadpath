@@ -3,6 +3,8 @@
  *
  *   node packaging/src/release.ts --platform osx-arm64|osx-64|win-64|linux-64 [--sign] [--verify]
  *
+ * 0. pastix ccx: where solvers.ts ships the PaStiX ccx and the build in .tools/ccx-pastix is
+ *    missing or stale, scripts/build-ccx-pastix.sh (on that platform only).
  * 1. tools: node packaging/src/build.ts --platform <p> (stage, relocate and hash the tools).
  * 2. installer: apps/desktop/scripts/dist.ts for that arch (--sign: dist:release, which signs with
  *    the named Developer ID and notarises, packaging/MACOS.md), into packaging/out/installers/.
@@ -14,6 +16,7 @@
  * spec 40) fails and says why: "verified" means it ran.
  *
  * Where each platform can be built: its own machine, or the Intel Mac build on Apple silicon.
+ * It is a heavy job: run it as `sh scripts/heavy.sh node packaging/src/release.ts ...`.
  */
 import { execFileSync, spawnSync } from "node:child_process"
 import {
@@ -42,6 +45,9 @@ import {
   isMac,
   parsePlatform,
 } from "./platform.ts"
+import { PASTIX_CCX_PREFIX } from "./build.ts"
+import { pastixPrefixProblem } from "./ccx-build.ts"
+import { CCX_BUILDS } from "./solvers.ts"
 import { checkArches } from "./verify-arch.ts"
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -301,7 +307,16 @@ const main = async () => {
     checks.push({ name, ...r })
     return r.ok
   }
+  const pastixMissing =
+    CCX_BUILDS[args.platform].kind === "pastix" &&
+    pastixPrefixProblem(PASTIX_CCX_PREFIX, args.platform, REPO) !== null
   const built =
+    (!pastixMissing ||
+      step("pastix ccx", "sh", [
+        join(REPO, "scripts", "build-ccx-pastix.sh"),
+        "--prefix",
+        PASTIX_CCX_PREFIX,
+      ])) &&
     step("tools", "node", [join(PACKAGING, "src", "build.ts"), "--platform", args.platform]) &&
     step("installer", "node", [
       join(DESKTOP, "scripts", "dist.ts"),

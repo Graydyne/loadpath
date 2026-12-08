@@ -31,22 +31,37 @@ export const PASTIX_LICENCE: Licence = {
 /** Platforms scripts/build-ccx-pastix.sh builds on, each with locks in packaging/env/locks. */
 export const PASTIX_SOURCE_PLATFORMS: readonly Platform[] = ["osx-arm64", "osx-64", "linux-64"]
 
+/**
+ * PaStiX platforms whose ccx has not been built yet, and why: the installer ships conda-forge's
+ * SPOOLES ccx there meanwhile, so its licences and source offer are conda's. The script builds
+ * on its own platform only; deleting an entry switches that platform to the PaStiX ccx.
+ */
+export const PASTIX_NOT_BUILT: Readonly<Partial<Record<Platform, string>>> = {
+  "osx-64":
+    "no x86_64 PaStiX ccx yet: scripts/build-ccx-pastix.sh builds it on an Intel Mac or under Rosetta, and none has run it",
+}
+
 export type CcxBuild =
   /** CalculiX 2.24 with PaStiX 6.4.0, built by scripts/build-ccx-pastix.sh from locked sources. */
   | { readonly kind: "pastix" }
   /** conda-forge's calculix from the platform's lock: SPOOLES and the iterative solvers. */
   | { readonly kind: "conda"; readonly why: string }
 
-export const ccxBuildFor = (p: Platform, licence: Licence = PASTIX_LICENCE): CcxBuild => {
+export const ccxBuildFor = (
+  p: Platform,
+  licence: Licence = PASTIX_LICENCE,
+  notBuilt: Readonly<Partial<Record<Platform, string>>> = PASTIX_NOT_BUILT,
+): CcxBuild => {
   if (!PASTIX_SOURCE_PLATFORMS.includes(p)) {
     return {
       kind: "conda",
       why: "conda-forge has no libpastix for win-64, and scripts/build-ccx-pastix.sh builds on macOS and Linux only",
     }
   }
-  return licence.status === "blocked"
-    ? { kind: "conda", why: `PaStiX build blocked: ${licence.reason}` }
-    : { kind: "pastix" }
+  if (licence.status === "blocked")
+    return { kind: "conda", why: `PaStiX build blocked: ${licence.reason}` }
+  const pending = notBuilt[p]
+  return pending === undefined ? { kind: "pastix" } : { kind: "conda", why: pending }
 }
 
 export const CCX_BUILDS: { readonly [P in Platform]: CcxBuild } = {

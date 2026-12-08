@@ -99,7 +99,7 @@ export const bundledCcxKind = (
 }
 
 /** Why the PaStiX build in `prefix` cannot go into `p`'s bundle, or null when it can. */
-const pastixPrefixProblem = (prefix: string, p: Platform, repo: string): string | null => {
+export const pastixPrefixProblem = (prefix: string, p: Platform, repo: string): string | null => {
   const ccx = join(prefix, toolLayout(p).ccx)
   if (!existsSync(ccx)) return `${ccx} is missing`
   const record = readRecord(prefix)

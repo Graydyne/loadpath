@@ -25,11 +25,12 @@ arch (`packaging/src/verify-arch.ts`).
 Installers are built and checked by hand, one command per platform; no CI runs on its own:
 
 ```sh
-node packaging/src/release.ts --platform osx-arm64 --verify          # add --sign for dist:release
-node packaging/src/release.ts --platform osx-64 --verify             # on Apple silicon too
+sh scripts/heavy.sh node packaging/src/release.ts --platform osx-arm64 --verify  # --sign: dist:release
+sh scripts/heavy.sh node packaging/src/release.ts --platform osx-64 --verify     # on Apple silicon too
 ```
 
-It stages the tools, builds the installer into `packaging/out/installers/` (both Mac arches share
+It builds the PaStiX ccx where solvers.ts ships it and the one in `.tools/ccx-pastix` is missing
+or stale, stages the tools, builds the installer into `packaging/out/installers/` (both Mac arches share
 it, so the second build merges `latest-mac.yml`), runs the platform's checks and writes
 `packaging/out/<platform>/report.json`: the version, commit, whether it is signed, each
 artefact's sha256 and size, each check and the timings. It exits non-zero when anything failed,
