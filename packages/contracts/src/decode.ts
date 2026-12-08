@@ -57,6 +57,24 @@ const inputOf = (issue: SchemaIssue.Issue): string | null => {
 const keysOf = (ast: SchemaAST.AST | null): readonly string[] =>
   ast !== null && SchemaAST.isObjects(ast) ? ast.propertySignatures.map((p) => String(p.name)) : []
 
+/**
+ * Annotations a schema adds so a refused string gets the value it most likely meant: `suggest`
+ * for the "did you mean", `fixFor` for the fix. A long literal list (72 material ids) is easier
+ * to correct from one suggestion and a search than read in full.
+ */
+export interface SuggestAnnotations {
+  readonly suggest?: (input: string) => string | undefined
+  readonly fixFor?: (input: string) => string | undefined
+}
+
+const annotationFunction = (
+  ast: SchemaAST.AST,
+  key: keyof SuggestAnnotations,
+): ((input: string) => string | undefined) | null => {
+  const value: unknown = ast.annotations?.[key]
+  return typeof value === "function" ? (input) => String(value(input) ?? "") || undefined : null
+}
+
 const invalidType = (
   ast: SchemaAST.AST,
   issue: SchemaIssue.Issue,
@@ -65,14 +83,18 @@ const invalidType = (
   const encoded = SchemaAST.toEncoded(ast)
   const got = inputOf(issue)
   const literals = literalsOf(encoded)
+  const input = SchemaIssue.hasInput(issue) && typeof issue.input === "string" ? issue.input : null
+  const suggest = annotationFunction(encoded, "suggest")
+  const fixFor = annotationFunction(encoded, "fixFor")
   const suggestion =
-    literals !== null && SchemaIssue.hasInput(issue) && typeof issue.input === "string"
-      ? closestMatches(issue.input, literals, 1)[0]
-      : undefined
+    input === null
+      ? undefined
+      : (suggest?.(input) ??
+        (literals === null ? undefined : closestMatches(input, literals, 1)[0]))
   return {
     path,
     message: `must be ${describeAst(encoded)}${got === null ? "" : `, got ${got}`}${suggestion === undefined ? "" : `; did you mean "${suggestion}"?`}`,
-    fix: null,
+    fix: input === null ? null : (fixFor?.(input) ?? null),
     code: null,
     mismatch: true,
   }

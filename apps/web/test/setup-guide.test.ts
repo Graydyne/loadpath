@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import type { Author, CommandJson } from "@loadpath/contracts"
 import { MockSessionClient } from "../src/client/mock/mock-session"
-import { setupProgress } from "../src/components/inspector/SetupGuide"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { SetupGuide, setupProgress } from "../src/components/inspector/SetupGuide"
 
 const you: Author = { kind: "human", name: "You" }
 
@@ -35,5 +37,17 @@ describe("setupProgress", () => {
     )
     expect(p.problems.map((x) => x.code)).toEqual(["UnderConstrained"])
     expect(p.left).toBe(1)
+  })
+})
+
+// "Set up the study: 3 steps left" sat over four open rings: Targets is optional, but said so
+// only in a tooltip, so a person counted four steps and could not tell which one did not count.
+describe("SetupGuide", () => {
+  it("says on the row itself that targets are optional", async () => {
+    const page = renderToStaticMarkup(
+      createElement(SetupGuide, { snap: await studyAfter([IMPORT]) }),
+    )
+    expect(page).toContain("3 steps left")
+    expect(page).toContain("Targets, optional")
   })
 })
