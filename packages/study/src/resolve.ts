@@ -31,7 +31,7 @@ import {
   sub,
   vecLength,
 } from "@loadpath/contracts"
-import { axisName, direction } from "@loadpath/text"
+import { axisName, direction as axisWords } from "@loadpath/text"
 import { Result } from "effect"
 import { type DrawnFaces, drawnDistance } from "./drawn"
 import { resolveFaceExpression } from "./face-expression"
@@ -368,7 +368,7 @@ const orientationOf = (e: Entity): string | null => {
   const s = e.surface
   switch (s.kind) {
     case "plane":
-      return `normal ${direction(normalise(s.normal) ?? s.normal)}`
+      return `normal ${axisWords(normalise(s.normal) ?? s.normal)}`
     case "cylinder":
     case "cone":
       return `axis ${axisName(normalise(s.axis.direction) ?? s.axis.direction)}`
