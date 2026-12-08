@@ -316,3 +316,33 @@ Depends on nothing. **M**. Blocks every other spec here except 30, 40–42 and 5
    frozen first.
 2. Should unavailable kinds be hidden from `commands_describe` entirely (proposed: listed with
    "not in this build"), so agents reading the docs of a newer version are not confused?
+
+## Reconciled when the three foundation specs landed together
+
+The loads `00`, assemblies `00` and study-types `00` specs landed as one refactor. Where they
+overlapped, this is what was built:
+
+- **One refusal.** `KindNotAvailable` (contracts `kinds.ts`, `kindNotAvailable`) replaces the
+  assemblies' `ConnectionNotAvailable`, for every family: "This build cannot apply a torque yet."
+  It names the kinds of the same command the build does apply, and is retried "never". It is also
+  a `study.check` error for an item of such a kind in a study a newer build wrote.
+- **`noun` on every kind.** `KindAvailability` has `noun` ("a torque", "a bolt") beside
+  `available` and `when`, so the refusal reads as a sentence without a second table.
+- **Availability is a type.** `kindEntry` keeps `available` as a literal, so `AvailableLoadKind`
+  and `AvailableSupportKind` are types. The web's UI tables are keyed by them: menus never offer a
+  kind the session refuses, and flipping a kind to available fails to compile until it has its UI
+  file (`apps/web/src/lib/kinds/`).
+- **MCP trim.** The loads spec's three fixed examples replace the assemblies' "first two
+  `load.add` examples". The spec says `material.set`; the command is `material.assign`.
+  Measured: `study_apply` 3,472 to 1,973, `results_render` 2,452 to 2,396 (study-types T1, its
+  `field` a described string), total 29,625 to 28,070. The `study_apply` allowance went down from
+  3,600 to 3,300, with its own assertion.
+- **Study file stays v3.** Counters for the new item kinds are written only once one is used, and
+  item shells exist in the model only. v4 stays with assemblies spec 01.
+- **Expected holds.** `study_check`'s expected-support kinds are pinned to `HOLD_KINDS` (fixed,
+  sliding, pinned), so the planned fixture kinds do not grow its schema before they are built.
+- **Catalog examples.** A family with no available kind shows its first kind's example, and its
+  summary says "Not in this build yet".
+- **Guard.** `test/no-setup-kind-switch.test.ts` fails on a comparison or `case` on a planned kind
+  outside the per-kind folders. Files that still branch on a built kind are listed as legacy;
+  that list may only shrink.
