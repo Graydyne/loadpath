@@ -1,4 +1,4 @@
-import { type FaceId, type FaceInfo, fingerprintOf } from "@loadpath/contracts"
+import { BodyIdSchema, FaceIdSchema, type FaceInfo, fingerprintOf } from "@loadpath/contracts"
 import { loadGeometry } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
 import { type HotSpot, planCheck } from "../src/pipeline/singularity.ts"
@@ -15,7 +15,7 @@ import { type HotSpot, planCheck } from "../src/pipeline/singularity.ts"
 const face = (id: string, area: number): FaceInfo => {
   const draft = {
     kind: "plane",
-    id: id as FaceId,
+    id: FaceIdSchema.make(id),
     area,
     centroid: [0, 0, 0],
     normal: [0, 0, 1],
@@ -29,10 +29,10 @@ const geometry = loadGeometry({
   source: { kind: "step", path: "part.step", sha256: "", units: "mm" },
   bodies: [
     {
-      id: "b1" as never,
+      id: BodyIdSchema.make("b1"),
       volume: 256_691,
       bbox: { min: [0, 0, 0], max: [200, 80, 60] },
-      faces: ["f1" as FaceId],
+      faces: [FaceIdSchema.make("f1")],
     },
   ],
   faces: [face("f1", 1000)],
@@ -43,7 +43,7 @@ const spot = (localSize: number): HotSpot => ({
   at: [0, 0, 0],
   vonMises: 100,
   localSize,
-  faces: ["f1" as FaceId],
+  faces: [FaceIdSchema.make("f1")],
   cause: null,
 })
 

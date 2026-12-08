@@ -1,8 +1,8 @@
-import type { RenderResult, ResultsListed, StudySnapshot } from "@loadpath/contracts"
+import type { StudySnapshot } from "@loadpath/contracts"
 import { blendField, blendFlags, clipPlane, sectionCap } from "@loadpath/viewport"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { Session } from "../src/index.ts"
-import { example, fail, newSession, ok, solve } from "./helpers.ts"
+import { answer, example, fail, newSession, ok, solve, valueOf, pointOf } from "./helpers.ts"
 
 /*
  * Section views and listed values on the Lamé cylinder (the benchmark lame-cylinder): a quarter
@@ -50,13 +50,11 @@ const at45 = (r: number) => [r * Math.SQRT1_2, r * Math.SQRT1_2, 10] as const
 
 describe("results.list along a path through the wall", () => {
   it("matches Lamé's hoop stress within the stress tolerance at every point", async () => {
-    const listed = (
-      await ok(session, {
-        cmd: "results.list",
-        path: { from: at45(50), to: at45(100), points: 11 },
-        fields: ["principalMax", "vonMises"],
-      })
-    ).value as ResultsListed
+    const listed = await answer(session, {
+      cmd: "results.list",
+      path: { from: at45(50), to: at45(100), points: 11 },
+      fields: ["principalMax", "vonMises"],
+    })
     if (listed.format !== "json") throw new Error("json by default")
     expect(listed.columns.map((c) => [c.key, c.unit])).toEqual([
       ["distance", "mm"],
@@ -81,14 +79,12 @@ describe("results.list along a path through the wall", () => {
   })
 
   it("writes the same table as CSV, units in the header", async () => {
-    const listed = (
-      await ok(session, {
-        cmd: "results.list",
-        path: { from: at45(50), to: at45(100), points: 3 },
-        fields: ["principalMax"],
-        format: "csv",
-      })
-    ).value as ResultsListed
+    const listed = await answer(session, {
+      cmd: "results.list",
+      path: { from: at45(50), to: at45(100), points: 3 },
+      fields: ["principalMax"],
+      format: "csv",
+    })
     if (listed.format !== "csv") throw new Error("csv asked")
     const lines = listed.csv.split("\n")
     expect(lines[0]).toBe("distance (mm),x (mm),y (mm),z (mm),principal max (MPa),trusted")
@@ -98,25 +94,21 @@ describe("results.list along a path through the wall", () => {
   })
 
   it("leaves points outside the part empty and says so", async () => {
-    const listed = (
-      await ok(session, {
-        cmd: "results.list",
-        path: { from: [0, 0, 10], to: at45(75), points: 4 },
-      })
-    ).value as ResultsListed
+    const listed = await answer(session, {
+      cmd: "results.list",
+      path: { from: [0, 0, 10], to: at45(75), points: 4 },
+    })
     if (listed.format !== "json") throw new Error("json by default")
     expect(listed.rows[0]?.slice(4)).toEqual([null, null, null])
     expect(listed.notes).toEqual(["2 of 4 points lie outside the part: their cells are empty."])
   })
 
   it("lists every node of a face", async () => {
-    const listed = (
-      await ok(session, {
-        cmd: "results.list",
-        target: { query: { kind: "cylinder", radius: "100 mm" } },
-        fields: ["vonMises"],
-      })
-    ).value as ResultsListed
+    const listed = await answer(session, {
+      cmd: "results.list",
+      target: { query: { kind: "cylinder", radius: "100 mm" } },
+      fields: ["vonMises"],
+    })
     if (listed.format !== "json") throw new Error("json by default")
     expect(listed.over).toBe("target")
     expect(listed.count).toBeGreaterThan(20)
@@ -212,30 +204,28 @@ describe("a section of the wall", () => {
     const r = Math.hypot(cap.positions[i * 3] ?? 0, cap.positions[i * 3 + 1] ?? 0)
     expect(r).toBeLessThan(60)
     for (const command of [{ field: "error" }, { field: "vonMises", stress: "element" }]) {
-      const image = (
+      const image = valueOf(
+        "results.render",
         await ok(session, {
           cmd: "results.render",
           view: "+Z",
           clip: { normal: "+Z", at: 10 },
           ...command,
-        })
-      ).value as RenderResult
+        }),
+      )
       expect(image.annotations.title).toContain("Section at z = 10 mm")
     }
   })
 
   it("renders it headless, saying where the section is", async () => {
-    const image = (
-      await ok(session, {
-        cmd: "results.render",
-        field: "vonMises",
-        view: "+Z",
-        clip: { normal: "+Z", at: 10 },
-      })
-    ).value as RenderResult
+    const image = await answer(session, {
+      cmd: "results.render",
+      field: "vonMises",
+      view: "+Z",
+      clip: { normal: "+Z", at: 10 },
+    })
     expect(image.annotations.title).toContain("Section at z = 10 mm")
-    const whole = (await ok(session, { cmd: "results.render", field: "vonMises", view: "+Z" }))
-      .value as RenderResult
+    const whole = await answer(session, { cmd: "results.render", field: "vonMises", view: "+Z" })
     // Same scale: the section reads the plot's own legend.
     expect(image.annotations.legend).toEqual(whole.annotations.legend)
     expect(image.base64).not.toBe(whole.base64)
@@ -251,13 +241,11 @@ describe("a section of the wall", () => {
 describe("a section through any plane", () => {
   it("cuts on a slant through a point: the radial plane at 45° still shows Lamé through the wall", async () => {
     // The plane x = y through the axis, removing the side x > y.
-    const listed = (
-      await ok(session, {
-        cmd: "results.list",
-        section: { normal: [1, -1, 0], through: [0, 0, 10] },
-        fields: ["vonMises"],
-      })
-    ).value as ResultsListed
+    const listed = await answer(session, {
+      cmd: "results.list",
+      section: { normal: [1, -1, 0], through: [0, 0, 10] },
+      fields: ["vonMises"],
+    })
     if (listed.format !== "json") throw new Error("json by default")
     expect(listed.over).toBe("section")
     expect(listed.count).toBeGreaterThan(50)
@@ -278,57 +266,54 @@ describe("a section through any plane", () => {
     const weakest = snapshot.results?.summary
     const at = weakest?.analysis === "static" ? weakest.peaks.governing?.at : undefined
     if (at === undefined) throw new Error("the cylinder has a weakest spot")
-    const listed = (
-      await ok(session, {
-        cmd: "results.list",
-        section: { through: "weakest", normal: "+Z" },
-        format: "csv",
-      })
-    ).value as ResultsListed
+    const listed = await answer(session, {
+      cmd: "results.list",
+      section: { through: "weakest", normal: "+Z" },
+      format: "csv",
+    })
     expect(listed.notes[0]).toMatch(/^Section through the weakest spot, across z: /)
     if (listed.format !== "csv") throw new Error("csv asked")
     for (const line of listed.csv.split("\n").slice(1, 20))
       expect(Number(line.split(",")[2])).toBeCloseTo(at[2], 3)
-    const image = (
-      await ok(session, {
-        cmd: "results.render",
-        field: "vonMises",
-        view: "+Z",
-        clip: { through: "weakest", normal: "+Z" },
-      })
-    ).value as RenderResult
+    const image = await answer(session, {
+      cmd: "results.render",
+      field: "vonMises",
+      view: "+Z",
+      clip: { through: "weakest", normal: "+Z" },
+    })
     expect(image.annotations.title).toContain("Section through the weakest spot, across z")
   })
 
   it("probes on the cut face what the list reads there", async () => {
-    const listed = (
-      await ok(session, {
-        cmd: "results.list",
-        section: { normal: "+Z", at: 10 },
-        fields: ["vonMises"],
-      })
-    ).value as ResultsListed
+    const listed = await answer(session, {
+      cmd: "results.list",
+      section: { normal: "+Z", at: 10 },
+      fields: ["vonMises"],
+    })
     if (listed.format !== "json") throw new Error("json by default")
     const row = listed.rows.find(
       (r) => r[4] === true && Math.hypot(Number(r[0]), Number(r[1])) > 70,
     )
     if (row === undefined) throw new Error("a trusted point inside the wall")
-    const probe = (
-      await ok(session, {
+    const probe = pointOf(
+      await answer(session, {
         cmd: "results.probe",
         at: [Number(row[0]), Number(row[1]), Number(row[2])],
-      })
-    ).value as { vonMises: number; method: string }
+      }),
+    )
     expect(probe.method).toBe("interpolated")
     expect(Math.abs(probe.vonMises / Number(row[3]) - 1)).toBeLessThan(0.02)
   })
 
   it("takes a flat face's own plane, and refuses a curved face without a normal", async () => {
-    const shown = (await ok(session, { cmd: "view.set", clip: { through: plane("-Z") } }))
-      .value as { settings: { clip: { normal: unknown; through: number[]; label: string } } }
-    expect(shown.settings.clip.normal).toEqual([0, 0, -1])
-    expect(shown.settings.clip.through[2]).toBeCloseTo(0, 6)
-    expect(shown.settings.clip.label).toBeTypeOf("string")
+    const shown = valueOf(
+      "view.set",
+      await ok(session, { cmd: "view.set", clip: { through: plane("-Z") } }),
+    )
+    const clip = shown.settings.clip
+    expect(clip?.normal).toEqual([0, 0, -1])
+    expect(clip?.through?.[2]).toBeCloseTo(0, 6)
+    expect(clip?.label).toBeTypeOf("string")
     const curved = await fail(session, {
       cmd: "view.set",
       clip: { through: { query: { kind: "cylinder", radius: "50 mm" } } },

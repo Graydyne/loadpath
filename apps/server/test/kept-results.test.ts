@@ -1,10 +1,21 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { RenderResult, ResultsListed, ProbeResult, StudySnapshot } from "@loadpath/contracts"
+import type { StudySnapshot } from "@loadpath/contracts"
 import { STALE_CHANGED } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
 import type { Session } from "../src/index.ts"
-import { claude, example, fail, maya, ok, solve, tempDir, testSession } from "./helpers.ts"
+import {
+  answer,
+  claude,
+  example,
+  fail,
+  maya,
+  ok,
+  solve,
+  tempDir,
+  testSession,
+  valueOf,
+} from "./helpers.ts"
 
 /*
  * Results kept with the study (issue #4): a solved run is written beside the study file, so a
@@ -48,14 +59,9 @@ const readsOf = async (session: Session) => {
   const skin = results.skin
   return {
     summary: (await ok(session, { cmd: "results.summary" }, claude)).value,
-    probe: (await ok(session, { cmd: "results.probe", at: "weakest" }, claude))
-      .value as ProbeResult,
-    list: (await ok(session, { cmd: "results.list", target: "face.top" }, claude))
-      .value as ResultsListed,
-    render: (
-      (await ok(session, { cmd: "results.render", field: "vonMises" }, claude))
-        .value as RenderResult
-    ).base64,
+    probe: await answer(session, { cmd: "results.probe", at: "weakest" }, claude),
+    list: await answer(session, { cmd: "results.list", target: "face.top" }, claude),
+    render: (await answer(session, { cmd: "results.render", field: "vonMises" }, claude)).base64,
     finishedAt: results.finishedAt,
     skin: skin === null ? null : [skin.positions, skin.indices, skin.faceIds].map(blobBytes),
     fields:
@@ -80,8 +86,8 @@ describe("results kept with the study", () => {
     await first.close()
 
     const second = testSession({ workDir: dir })
-    const opened = await ok(second, { cmd: "study.open", path: file })
-    expect((opened.value as { note?: string }).note).toBeUndefined()
+    const opened = await answer(second, { cmd: "study.open", path: file })
+    expect(opened.note).toBeUndefined()
     const snap: StudySnapshot = second.snapshot()
     expect(snap.results?.stale).toBe(false)
     expect(snap.results?.staleReason).toBeNull()
@@ -90,7 +96,7 @@ describe("results kept with the study", () => {
 
     // Already fresh: a run answers the kept results and solves nothing.
     const again = await ok(second, { cmd: "study.run" })
-    expect((again.value as { outcome: string }).outcome).toBe("alreadyFresh")
+    expect(valueOf("study.run", again).outcome).toBe("alreadyFresh")
     expect(again.events).toEqual([])
   }, 300_000)
 
@@ -124,8 +130,7 @@ describe("results kept with the study", () => {
     writeFileSync(join(folder, data), bytes)
 
     const second = testSession({ workDir: dir })
-    const opened = await ok(second, { cmd: "study.open", path: file })
-    const note = (opened.value as { note?: string }).note
+    const { note } = await answer(second, { cmd: "study.open", path: file })
     expect(note).toMatch(/saved results .* could not be read/i)
     const snap = second.snapshot()
     expect(snap.results).toBeNull()

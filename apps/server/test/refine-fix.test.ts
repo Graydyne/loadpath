@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest"
-import type { SpotAssessment } from "../src/pipeline/singularity.ts"
 import { singularityFix } from "../src/pipeline/summary.ts"
 import { example, newSession, ok } from "./helpers.ts"
 
-const spotAt = (at: readonly [number, number, number]) =>
-  ({ kind: "singularity", growthPct: 40, cause: null, spot: { at } }) as unknown as SpotAssessment
+const spotAt = (at: readonly [number, number, number]) => ({ cause: null, spot: { at } })
 
 describe("the suggested mesh.refine for a hot spot", () => {
   // Hot spots sit on the skin, often on an edge or a corner where faces tie for nearest. The

@@ -1,8 +1,20 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import type { MarkupChanged, MarkupsListed, MarkupSnapshot } from "@loadpath/contracts"
+import type { MarkupSnapshot } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { EXAMPLES, FACE_ID, claude, example, fail, newSession, ok, tempDir } from "./helpers.ts"
+import {
+  answer,
+  EXAMPLES,
+  FACE_ID,
+  claude,
+  example,
+  fail,
+  newSession,
+  ok,
+  tempDir,
+  valueOf,
+} from "./helpers.ts"
+import { Schema } from "effect"
 
 /*
  * WB-markups acceptance: review notes beside the study. A note on a hole follows it through a
@@ -32,10 +44,10 @@ const bracket = async () => {
 type Session = Awaited<ReturnType<typeof bracket>>
 
 const add = async (session: Session, text: string, on: unknown, author: unknown = claude) =>
-  ((await ok(session, { cmd: "markup.add", text, on }, author)).value as MarkupChanged).markup
+  valueOf("markup.add", await ok(session, { cmd: "markup.add", text, on }, author)).markup
 
 const list = async (session: Session): Promise<readonly MarkupSnapshot[]> =>
-  ((await ok(session, { cmd: "markup.list" })).value as MarkupsListed).markups
+  (await answer(session, { cmd: "markup.list" })).markups
 
 const note = async (session: Session, id: string) => (await list(session)).find((m) => m.id === id)
 
@@ -123,7 +135,11 @@ describe("notes and the study", () => {
     expect(existsSync(file)).toBe(true)
     await add(session, "After the save", "load-1")
     expect(readdirSync(dir).filter((f) => f.endsWith(".tmp"))).toEqual([])
-    const saved = JSON.parse(readFileSync(file, "utf8")) as { markups: { id: string }[] }
+    const saved = Schema.decodeSync(
+      Schema.fromJsonString(
+        Schema.Struct({ markups: Schema.Array(Schema.Struct({ id: Schema.String })) }),
+      ),
+    )(readFileSync(file, "utf8"))
     expect(saved.markups.map((m) => m.id)).toEqual(["note-1", "note-2"])
     expect(readFileSync(join(dir, "bracket.loadpath.json"), "utf8")).not.toContain("note-1")
 
@@ -133,7 +149,7 @@ describe("notes and the study", () => {
       ["note-1", "anchored"],
       ["note-2", "anchored"],
     ])
-    const listed = (await ok(reopened, { cmd: "markup.list" })).value as MarkupsListed
+    const listed = await answer(reopened, { cmd: "markup.list" })
     expect(listed.file).toBe(file)
   })
 })

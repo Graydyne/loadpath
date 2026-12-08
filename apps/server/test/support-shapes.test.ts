@@ -1,8 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { Problem, StudyChecked } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, fail, newSession, ok, tempDir } from "./helpers.ts"
+import { example, fail, newSession, ok, tempDir, valueOf, problemsIn } from "./helpers.ts"
+import { Predicate } from "effect"
 
 /*
  * A sliding support on a hole bore, from a study file written before Loadpath refused one at
@@ -25,22 +25,28 @@ describe("session: support face shapes", () => {
     })
     const file = join(tempDir(), "old.loadpath.json")
     await ok(session, { cmd: "study.save", path: file })
-    const saved = JSON.parse(await readFile(file, "utf8")) as {
-      items: { id: string; command: { kind: string } }[]
-    }
-    for (const s of saved.items) if (s.id === "support-2") s.command.kind = "sliding"
+    const saved: unknown = JSON.parse(await readFile(file, "utf8"))
+    const items = Predicate.isObject(saved) ? saved["items"] : undefined
+    if (!Array.isArray(items)) throw new Error("the saved study has no items")
+    for (const item of items)
+      if (
+        Predicate.isObject(item) &&
+        item["id"] === "support-2" &&
+        Predicate.isObject(item["command"])
+      )
+        item["command"]["kind"] = "sliding"
     await writeFile(file, JSON.stringify(saved))
 
     const reopened = newSession()
     await ok(reopened, { cmd: "study.open", path: file })
     const checked = await ok(reopened, { cmd: "study.check" })
-    const { problems } = checked.value as StudyChecked
+    const { problems } = valueOf("study.check", checked)
     const shape = problems.find((p) => p.items?.some((id) => id === "support-2"))
     expect(shape).toMatchObject({ code: "SlidingNeedsPlane", severity: "error" })
 
     const error = await fail(reopened, { cmd: "study.run" })
     expect(error.code).toBe("CheckFailed")
-    const refused = (error.details as { problems: Problem[] }).problems
+    const refused = problemsIn(error)
     expect(refused.map((p) => p.code)).toContain(shape?.code)
   })
 })

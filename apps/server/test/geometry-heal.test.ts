@@ -1,8 +1,7 @@
 import { copyFileSync, existsSync } from "node:fs"
 import { join } from "node:path"
-import type { Healed } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { fail, newSession, ok, tempDir } from "./helpers.ts"
+import { answer, fail, newSession, ok, tempDir } from "./helpers.ts"
 
 /*
  * Import reports what is wrong with a STEP file; geometry.heal, which the user or agent opts in
@@ -44,8 +43,7 @@ describe("geometry.heal", () => {
   it("writes the healed part next to the study, imports it and says what changed", async () => {
     const { session, workDir } = studyWith("sliver-corner")
     await ok(session, { cmd: "geometry.import", path: "sliver-corner.step" })
-    const healed = (await ok(session, { cmd: "geometry.heal", tolerance: "0.01 mm" }))
-      .value as Healed
+    const healed = await answer(session, { cmd: "geometry.heal", tolerance: "0.01 mm" })
 
     expect(healed.path).toBe(join(workDir, "sliver-corner.healed.step"))
     expect(existsSync(healed.path)).toBe(true)

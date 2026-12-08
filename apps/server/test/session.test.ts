@@ -1,9 +1,19 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { StudySnapshotSchema, decodeCommandValue } from "@loadpath/contracts"
+import { StudySnapshotSchema, decodeCommandValue, type SessionEvent } from "@loadpath/contracts"
 import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { claude, example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
+import {
+  claude,
+  example,
+  fail,
+  maya,
+  newSession,
+  ok,
+  tempDir,
+  valueOf,
+  problemsIn,
+} from "./helpers.ts"
 
 describe("session: commands without a solve", () => {
   it("rejects malformed input with an actionable error", async () => {
@@ -37,9 +47,7 @@ describe("session: commands without a solve", () => {
       cmd: "geometry.query",
       query: { kind: "hole", diameter: "6.5 mm ± 0.1 mm" },
     })
-    const matches = (
-      holes.value as { matches: { name: string; diameter: number; centroid: number[] }[] }
-    ).matches
+    const { matches } = valueOf("geometry.query", holes)
     expect(matches.map((m) => m.name)).toEqual(["hole1", "hole3"])
     expect(matches[0]?.diameter).toBeCloseTo(6.5, 6)
 
@@ -97,7 +105,7 @@ describe("session: commands without a solve", () => {
     const error = await fail(session, { cmd: "study.run" })
     expect(error.code).toBe("CheckFailed")
     expect(error.message).toMatch(/nothing holds the part/i)
-    const problems = (error.details as { problems: { code: string }[] }).problems
+    const problems = problemsIn(error)
     expect(problems.map((p) => p.code)).toContain("NoSupports")
     expect(session.snapshot().results).toBeNull()
   })
@@ -110,7 +118,7 @@ describe("session: commands without a solve", () => {
     expect(session.snapshot().items.map((i) => i.id)).toEqual(["support-1"])
 
     const undone = await ok(session, { cmd: "history.undo" })
-    expect((undone.value as { sentence: string }).sentence).toBe(
+    expect(valueOf("history.undo", undone).sentence).toBe(
       "Maya (human): Added Bolt: fixed support on the left hole in the base",
     )
     expect(session.snapshot().items).toEqual([])
@@ -142,7 +150,7 @@ describe("session: commands without a solve", () => {
       ["Claude", added.history.at(-1)?.change],
     ])
 
-    const events: unknown[] = []
+    const events: SessionEvent[] = []
     session.subscribe((e) => events.push(e))
     await ok(session, { cmd: "history.undo" })
     const undone = session.snapshot()
@@ -150,10 +158,8 @@ describe("session: commands without a solve", () => {
     expect(undone.redoNext).toEqual(added.undoNext)
     expect(undone.undoNext?.map((e) => e.cmd.cmd)).toEqual(["geometry.import"])
     const moved = events.find(
-      (
-        e,
-      ): e is { type: "study.changed"; by: unknown; entries: { id: string; sentence: string }[] } =>
-        (e as { type: string }).type === "study.changed",
+      (e): e is Extract<SessionEvent, { readonly reason: "undo" | "redo" }> =>
+        e.type === "study.changed" && e.reason !== "open",
     )
     expect(moved?.by).toEqual(maya)
     expect(moved?.entries.map((e) => [e.id, e.sentence])).toEqual(
@@ -244,7 +250,7 @@ describe("session: commands without a solve", () => {
     })
     const file = join(dir, "bracket.loadpath.json")
     const saved = await ok(session, { cmd: "study.save", path: file })
-    expect((saved.value as { path: string }).path).toBe(file)
+    expect(valueOf("study.save", saved).path).toBe(file)
     const text = await readFile(file, "utf8")
     // The geometry path is stored relative to the study file, so the folder can move.
     expect(JSON.parse(text).geometry.path).not.toMatch(/^\//)
@@ -253,13 +259,10 @@ describe("session: commands without a solve", () => {
     const events: string[] = []
     reopened.subscribe((e) => events.push(e.type))
     const opened = await ok(reopened, { cmd: "study.open", path: file })
-    const value = opened.value as {
-      geometry: string
-      rematch: { matched: unknown[]; lost: unknown[] }
-    }
+    const value = valueOf("study.open", opened)
     expect(value.geometry).toBe("loaded")
-    expect(value.rematch.lost).toEqual([])
-    expect(value.rematch.matched.length).toBeGreaterThan(0)
+    expect(value.rematch?.lost).toEqual([])
+    expect(value.rematch?.matched.length).toBeGreaterThan(0)
     expect(events).toEqual([
       "study.changed",
       "geometry.changed",

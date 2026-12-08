@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { isRecord } from "@loadpath/contracts"
 import { tempDir } from "@loadpath/temp/testing"
 import { currentOs } from "@loadpath/tools"
 import { afterEach, describe, expect, it } from "vitest"
@@ -86,7 +87,10 @@ describe("a published agent token", () => {
     const at = dir()
     const { repairs } = await publish(at, 50)
     await writeFile(fileOf(at, 7878), JSON.stringify({ port: 7878, token: "other", pid: 1 }))
-    await eventually(() => (tokenIn(fileOf(at, 7878)) as { token: string }).token === "secret")
+    await eventually(() => {
+      const entry = tokenIn(fileOf(at, 7878))
+      return isRecord(entry) && entry["token"] === "secret"
+    })
     expect(repairs).toContain(`${fileOf(at, 7878)} held another token; wrote it again.`)
   })
 

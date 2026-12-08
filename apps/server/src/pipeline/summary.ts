@@ -61,7 +61,10 @@ const vecAdd = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2
 const norm = (v: Vec3): number => Math.hypot(v[0], v[1], v[2])
 
 /** Force and moment balance of a solution on a mesh with these nodes (xyz). */
-export const equilibriumCheck = (result: SolveResult, nodes: Float64Array): Check => {
+export const equilibriumCheck = (
+  result: Pick<SolveResult, "nodalLoads" | "nodalReactions">,
+  nodes: Float64Array,
+): Check => {
   const residual = resultBalance(nodes, result)
   const error = Math.max(residual.force, residual.moment)
   const status = error <= EQUILIBRIUM_PASS ? "pass" : error <= EQUILIBRIUM_WARN ? "warn" : "fail"
@@ -193,7 +196,7 @@ const whyFor = (a: SpotAssessment): string => {
 }
 
 /** One short sentence: what to do about a singularity. */
-export const adviceFor = (a: SpotAssessment, globalSize: number): string => {
+export const adviceFor = (a: Pick<SpotAssessment, "cause">, globalSize: number): string => {
   switch (a.cause?.kind) {
     case "sharpEdge":
       return `Add a fillet of at least ${nice(globalSize)} mm radius to the corner and run again.`
@@ -340,7 +343,10 @@ export const convergenceCheck = (c: {
  * cause. A ball around the spot, not its nearest face: spots sit on edges and corners, where
  * faces tie for nearest, and the spot is on the skin, so the ball always reaches the part.
  */
-export const singularityFix = (a: SpotAssessment, globalSize: number): SuggestedFix | undefined =>
+export const singularityFix = (
+  a: { readonly cause: SpotAssessment["cause"]; readonly spot: Pick<HotSpot, "at"> },
+  globalSize: number,
+): SuggestedFix | undefined =>
   a.cause === null
     ? {
         cmd: "mesh.refine",

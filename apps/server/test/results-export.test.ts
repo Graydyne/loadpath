@@ -7,7 +7,7 @@ import { checkoutOf } from "@loadpath/tools"
 import { beforeAll, describe, expect, it } from "vitest"
 import { GIF_FRAMES } from "../src/export/index.ts"
 import { launchChromium } from "../src/pdf.ts"
-import { example, fail, newSession, ok, solve } from "./helpers.ts"
+import { example, fail, newSession, ok, solve, valueOf } from "./helpers.ts"
 
 /*
  * results.export end to end on the L-bracket: each file is read back the way its reader reads it.
@@ -64,7 +64,7 @@ beforeAll(async () => {
 })
 
 const exported = async (command: Record<string, unknown>): Promise<ResultsExported> =>
-  (await ok(session, { cmd: "results.export", ...command })).value as ResultsExported
+  valueOf("results.export", await ok(session, { cmd: "results.export", ...command }))
 
 describe("the HTML viewer", () => {
   let file: ResultsExported
@@ -186,6 +186,7 @@ describe("the VTU file", () => {
       }
     })
     const width = { Float64: 8, Int64: 8, UInt8: 1 } as const
+    const isWidthType = (type: string): type is keyof typeof width => Object.hasOwn(width, type)
     const block = (a: (typeof arrays)[number]) => {
       const size = Number(data.readBigUInt64LE(a.offset))
       return { size, at: a.offset + 8 }
@@ -200,7 +201,8 @@ describe("the VTU file", () => {
           ? cells
           : points * a.components
       const { size } = block(a)
-      expect(size).toBe(count * width[a.type as keyof typeof width])
+      if (!isWidthType(a.type)) throw new Error(`an array of ${a.type}`)
+      expect(size).toBe(count * width[a.type])
       expected = a.offset + 8 + size
     }
     expect(data.subarray(expected).toString("utf8").trim()).toBe("</AppendedData>\n</VTKFile>")

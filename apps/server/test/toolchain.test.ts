@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { type RunAnswered, type StaticSummary, summaryRunChange } from "@loadpath/contracts"
+import { type StaticSummary, summaryRunChange } from "@loadpath/contracts"
 import { checkoutOf } from "@loadpath/tools"
 import { describe, expect, it } from "vitest"
 import { LOADPATH_VERSION } from "../src/version.ts"
 import { createSession } from "../src/index.ts"
-import { example, maya, ok, tempDir, testSession } from "./helpers.ts"
+import { answer, example, maya, ok, tempDir, testSession, staticOf } from "./helpers.ts"
 
 /*
  * WB-toolchain: every run carries the tools behind its numbers, and a rerun on another toolchain
@@ -32,7 +32,7 @@ const setUp = async (session: ReturnType<typeof createSession>) => {
 }
 
 const run = async (session: ReturnType<typeof createSession>): Promise<StaticSummary> =>
-  ((await ok(session, { cmd: "study.run" })).value as RunAnswered).summary as StaticSummary
+  staticOf((await answer(session, { cmd: "study.run" })).summary)
 
 describe("the loadpath version", () => {
   // A release bumps the desktop package only (electron-builder ships its version): the kept

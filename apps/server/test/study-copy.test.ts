@@ -1,20 +1,12 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { FACE_ID, claude, example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
+import { answer, FACE_ID, claude, example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
 
 /*
  * study.copy: the setup into a new study file, opened in place of the original; another type
  * keeps what that type accepts and says, in words, what it left out.
  */
-
-interface Copied {
-  readonly path: string
-  readonly name: string
-  readonly analysis: string
-  readonly kept: readonly string[]
-  readonly dropped: readonly string[]
-}
 
 const bracketStudy = async () => {
   const workDir = tempDir("loadpath-copy-")
@@ -38,8 +30,7 @@ const bracketStudy = async () => {
 describe("study.copy", () => {
   it("keeps everything when the type stays, and opens the copy", async () => {
     const { session, workDir } = await bracketStudy()
-    const copied = (await ok(session, { cmd: "study.copy", path: "bracket-v2.loadpath.json" }))
-      .value as Copied
+    const copied = await answer(session, { cmd: "study.copy", path: "bracket-v2.loadpath.json" })
     expect(copied.path).toBe(join(workDir, "bracket-v2.loadpath.json"))
     expect(copied.name).toBe("bracket-v2")
     expect(copied.analysis).toBe("static")
@@ -58,18 +49,16 @@ describe("study.copy", () => {
 
   it("as a frequency study drops the loads and the safety-factor target, in words", async () => {
     const { session, workDir } = await bracketStudy()
-    const copied = (
-      await ok(
-        session,
-        {
-          cmd: "study.copy",
-          path: "bracket-frequency.loadpath.json",
-          name: "Bracket frequency",
-          analysis: { type: "modal" },
-        },
-        claude,
-      )
-    ).value as Copied
+    const copied = await answer(
+      session,
+      {
+        cmd: "study.copy",
+        path: "bracket-frequency.loadpath.json",
+        name: "Bracket frequency",
+        analysis: { type: "modal" },
+      },
+      claude,
+    )
     expect(copied.analysis).toBe("modal")
     expect(copied.name).toBe("Bracket frequency")
     expect(copied.kept).toEqual(["Fixed-1"])

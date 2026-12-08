@@ -1,14 +1,14 @@
 import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { RunAnswered, SessionEvent } from "@loadpath/contracts"
+import type { SessionEvent } from "@loadpath/contracts"
 import { solveDeck } from "@loadpath/solver-calculix"
 import { ToolsLive, resolveTools, toolsLayer } from "@loadpath/tools"
 import { toolChildren } from "@loadpath/tools/testing"
 import { Effect, Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type ToolPaths, createSession } from "../src/session.ts"
-import { claude, example, fail, maya, ok, tempDir } from "./helpers.ts"
+import { answer, claude, example, fail, maya, ok, tempDir } from "./helpers.ts"
 import { oneTetDeck } from "./one-tet-deck.ts"
 
 /** True once `pid` has exited (or is only a zombie awaiting its parent), within two seconds. */
@@ -94,13 +94,13 @@ describe("a failed or cancelled re-solve keeps the last good result", () => {
     copyFileSync(example("l-bracket"), part)
     const { session } = await setUp(part)
     await ok(session, { cmd: "mesh.set", size: "4 mm" })
-    const first = await ok(session, { cmd: "study.run" })
+    const first = await answer(session, { cmd: "study.run" })
     rmSync(part)
     expect(existsSync(part)).toBe(false)
     await ok(session, { cmd: "mesh.set", size: "5 mm" })
     await fail(session, { cmd: "study.run" })
     const results = session.snapshot().results
-    expect(results?.summary).toEqual((first.value as RunAnswered).summary)
+    expect(results?.summary).toEqual(first.summary)
     expect(results?.stale).toBe(true)
     expect(results?.staleReason).toMatch(/^Last run failed: /)
   }, 300_000)
@@ -108,7 +108,7 @@ describe("a failed or cancelled re-solve keeps the last good result", () => {
   it("keeps it, stale, saying the last run was cancelled", async () => {
     const { session, events } = await setUp(example("l-bracket"))
     await ok(session, { cmd: "mesh.set", size: "4 mm" })
-    const first = await ok(session, { cmd: "study.run" })
+    const first = await answer(session, { cmd: "study.run" })
     expect(session.snapshot().results).toMatchObject({ stale: false, staleReason: null })
     await ok(session, { cmd: "mesh.set", size: "1.5 mm" })
     events.length = 0
@@ -117,7 +117,7 @@ describe("a failed or cancelled re-solve keeps the last good result", () => {
     await ok(session, { cmd: "study.cancel" }, maya)
     await run
     const results = session.snapshot().results
-    expect(results?.summary).toEqual((first.value as RunAnswered).summary)
+    expect(results?.summary).toEqual(first.summary)
     expect(results?.stale).toBe(true)
     expect(results?.staleReason).toBe("Last run was cancelled.")
   }, 300_000)

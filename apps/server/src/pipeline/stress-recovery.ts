@@ -89,9 +89,8 @@ const elementNodalStress = (ip: Float64Array, offset: number, out: Float64Array)
 }
 
 const vonMisesOf = (s: Float64Array, o: number): number => {
-  const [xx, yy, zz, xy, yz, zx] = [s[o], s[o + 1], s[o + 2], s[o + 3], s[o + 4], s[o + 5]].map(
-    (x) => x ?? 0,
-  ) as [number, number, number, number, number, number]
+  const at = (k: number) => s[o + k] ?? 0
+  const [xx, yy, zz, xy, yz, zx] = [at(0), at(1), at(2), at(3), at(4), at(5)] as const
   return Math.sqrt(
     0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3 * (xy ** 2 + yz ** 2 + zx ** 2),
   )

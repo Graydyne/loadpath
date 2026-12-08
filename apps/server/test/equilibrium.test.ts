@@ -22,17 +22,13 @@ const cube = new Float64Array(
   ].flat(),
 )
 
-const sum = (forces: [number, Vec3][]): Vec3 =>
-  forces.reduce<Vec3>((s, [, f]) => [s[0] + f[0], s[1] + f[1], s[2] + f[2]], [0, 0, 0])
-
-const solved = (loads: [number, Vec3][], reactions: [number, Vec3][]): SolveResult => {
-  return {
-    nodalLoads: new Map(loads),
-    nodalReactions: new Map(reactions),
-    appliedTotal: sum(loads),
-    reactions: [sum(reactions)],
-  } as Partial<SolveResult> as SolveResult
-}
+const solved = (
+  loads: [number, Vec3][],
+  reactions: [number, Vec3][],
+): Pick<SolveResult, "nodalLoads" | "nodalReactions"> => ({
+  nodalLoads: new Map(loads),
+  nodalReactions: new Map(reactions),
+})
 
 describe("equilibriumCheck", () => {
   it("passes a pure torque whose net applied force is rounding noise", () => {

@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { RunAnswered, SessionEvent } from "@loadpath/contracts"
+import type { SessionEvent } from "@loadpath/contracts"
 import { resolveTools } from "@loadpath/tools"
 import { describe, expect, it } from "vitest"
 import { type ToolPaths, createSession } from "../src/session.ts"
-import { claude, example, fail, maya, ok, tempDir } from "./helpers.ts"
+import { answer, claude, example, fail, maya, ok, tempDir, valueOf } from "./helpers.ts"
 
 /*
  * The session owns attaching to a job: an identical request, or results.summary during a run,
@@ -94,11 +94,11 @@ describe("running a study that is up to date", () => {
     // wait: the reply said "still running" with nothing running.
     const logged = loggedTools()
     const { session } = await ready(undefined, logged.tools)
-    const first = await ok(session, { cmd: "study.run" }, claude)
-    expect((first.value as RunAnswered).outcome).toBe("solved")
+    const first = await answer(session, { cmd: "study.run" }, claude)
+    expect(first.outcome).toBe("solved")
     logged.clear()
-    const again = await ok(session, { cmd: "study.run" }, claude)
-    expect((again.value as RunAnswered).outcome).toBe("alreadyFresh")
+    const again = await answer(session, { cmd: "study.run" }, claude)
+    expect(again.outcome).toBe("alreadyFresh")
     expect(logged.starts()).toEqual([])
   }, 300_000)
 
@@ -111,8 +111,11 @@ describe("running a study that is up to date", () => {
     const seen = events.length
     const again = await ok(session, { cmd: "study.run" }, claude)
     // Answered explicitly from the kept results: no job, no events, never a silent ok.
-    expect(again.value).toEqual({ ...(first.value as RunAnswered), outcome: "alreadyFresh" })
-    expect((first.value as RunAnswered).outcome).toBe("solved")
+    expect(valueOf("study.run", again)).toEqual({
+      ...valueOf("study.run", first),
+      outcome: "alreadyFresh",
+    })
+    expect(valueOf("study.run", first).outcome).toBe("solved")
     expect(again.events).toEqual([])
     expect(events).toHaveLength(seen)
     expect(readdirSync(scratch).toSorted()).toEqual(folders)

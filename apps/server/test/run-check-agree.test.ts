@@ -1,9 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { Problem, StudyChecked } from "@loadpath/contracts"
+import type { Problem } from "@loadpath/contracts"
 import type { ShapeError } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
-import { example, fail, newSession, ok, tempDir } from "./helpers.ts"
+import { answer, example, fail, newSession, ok, tempDir, problemsIn } from "./helpers.ts"
+import { Predicate } from "effect"
 
 /*
  * Every problem study.run would refuse before solving appears in study.check first, on the same
@@ -16,14 +17,35 @@ import { example, fail, newSession, ok, tempDir } from "./helpers.ts"
 
 type Session = ReturnType<typeof newSession>
 
+type JsonObject = { [key: PropertyKey]: unknown }
+
+/** An item of a saved study, as edited in place: its objects are the parsed file's own. */
 interface SavedItem {
-  id: string
-  command: Record<string, unknown>
-  target: {
-    selector: unknown
-    members: { label: string; faces: unknown[] }[]
-  } | null
+  readonly id: unknown
+  readonly command: JsonObject
+  readonly target: JsonObject | null
 }
+
+const objectAt = (value: unknown, what: string): JsonObject => {
+  if (!Predicate.isObject(value)) throw new Error(`${what} is not an object`)
+  return value
+}
+
+const listAt = (value: unknown, what: string): unknown[] => {
+  if (!Array.isArray(value)) throw new Error(`${what} is not a list`)
+  return value
+}
+
+const itemsOf = (saved: unknown): SavedItem[] =>
+  listAt(objectAt(saved, "the saved study")["items"], "its items").map((value) => {
+    const item = objectAt(value, "an item")
+    const target = item["target"]
+    return {
+      id: item["id"],
+      command: objectAt(item["command"], "its command"),
+      target: target === null ? null : objectAt(target, "its target"),
+    }
+  })
 
 const base = [
   { cmd: "geometry.import", path: example("l-bracket") },
@@ -50,8 +72,8 @@ const fromOldFile = async (
   const session = await setup(commands)
   const file = join(tempDir(), "old.loadpath.json")
   await ok(session, { cmd: "study.save", path: file })
-  const saved = JSON.parse(await readFile(file, "utf8")) as { items: SavedItem[] }
-  edit(saved.items)
+  const saved: unknown = JSON.parse(await readFile(file, "utf8"))
+  edit(itemsOf(saved))
   await writeFile(file, JSON.stringify(saved))
   const reopened = newSession()
   await ok(reopened, { cmd: "study.open", path: file })
@@ -177,8 +199,8 @@ const CASES: { readonly [R in RunRefusal]: Case } = {
         ],
         (items) => {
           const item = itemOf(items, "support-3")
-          for (const target of [item.command["target"], item.target?.selector])
-            (target as { patch: { radius: string } }).patch.radius = "50 mm"
+          for (const target of [item.command["target"], item.target?.["selector"]])
+            objectAt(objectAt(target, "the target")["patch"], "its patch")["radius"] = "50 mm"
         },
       ),
     checkCode: "PatchOffFace",
@@ -195,10 +217,10 @@ const CASES: { readonly [R in RunRefusal]: Case } = {
         ],
         (items) => {
           // As if a re-import had matched the patch's face to a hole: the hole held by support-1.
-          const hole = itemOf(items, "support-1").target?.members[0]
+          const [hole] = listAt(itemOf(items, "support-1").target?.["members"], "its members")
           const patched = itemOf(items, "support-3").target
           if (hole === undefined || patched === null) throw new Error("no targets")
-          patched.members = [hole]
+          patched["members"] = [hole]
         },
       ),
     checkCode: "PatchNeedsFlatFace",
@@ -232,15 +254,13 @@ const reachable = Object.entries(CASES).flatMap(([reason, c]) =>
 describe("session: run refuses nothing that check does not report first", () => {
   it.each(reachable)("%s", async (_, { setup, checkCode }) => {
     const session = await setup()
-    const checked = (await ok(session, { cmd: "study.check" })).value as StudyChecked
+    const checked = await answer(session, { cmd: "study.check" })
     const problem = checked.problems.find((p) => p.code === checkCode)
     expect(problem, `check reports ${checkCode}`).toMatchObject({ severity: "error" })
 
     const error = await fail(session, { cmd: "study.run" })
     const refused =
-      error.code === "CheckFailed"
-        ? (error.details as { problems: Problem[] }).problems.map((p) => p.code)
-        : [error.code]
+      error.code === "CheckFailed" ? problemsIn(error).map((p) => p.code) : [error.code]
     expect(refused).toContain(checkCode)
   })
 })
@@ -262,13 +282,13 @@ describe("session: run refuses a target waiting for confirmation only as check r
         "l-bracket--hole-moved-far.step",
       ),
     })
-    const checked = (await ok(session, { cmd: "study.check" })).value as StudyChecked
+    const checked = await answer(session, { cmd: "study.check" })
     const waiting = checked.problems.filter((p) => p.command?.cmd === "selection.confirm")
     expect(waiting.length).toBeGreaterThan(0)
     expect(waiting.every((p) => p.severity === "error")).toBe(true)
     const error = await fail(session, { cmd: "study.run" })
     expect(error.code).toBe("CheckFailed")
-    const refused = (error.details as { problems: Problem[] }).problems
+    const refused = problemsIn(error)
     expect(refused.filter((p) => p.command?.cmd === "selection.confirm")).toEqual(waiting)
   })
 })

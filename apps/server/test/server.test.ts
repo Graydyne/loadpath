@@ -1,10 +1,11 @@
 import { request } from "node:http"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { WebSocket } from "ws"
-import { type RunningServer, type StudySnapshot, startServer } from "../src/index.ts"
+import { type RunningServer, startServer } from "../src/index.ts"
 import { workspaceOf } from "@loadpath/session-core"
 import { messageText } from "../src/ws-text.ts"
-import { example, maya, newSession, tempDir, testSession } from "./helpers.ts"
+import { example, maya, newSession, tempDir, testSession, rpcResult } from "./helpers.ts"
+import { isRecord } from "@loadpath/contracts"
 
 const TOKEN = "s3cret"
 let server: RunningServer
@@ -27,13 +28,11 @@ const connect = (url: string, headers: Record<string, string> = {}): Promise<Rpc
     const events: unknown[] = []
     let next = 1
     socket.on("message", (data) => {
-      const message = JSON.parse(messageText(data)) as {
-        id?: number
-        method?: string
-        params?: unknown
-      }
-      if (message.method === "event") events.push(message.params)
-      else if (message.id !== undefined) pending.get(message.id)?.(message)
+      const message: unknown = JSON.parse(messageText(data))
+      if (!isRecord(message)) return
+      const id = message["id"]
+      if (message["method"] === "event") events.push(message["params"])
+      else if (typeof id === "number") pending.get(id)?.(message)
     })
     socket.on("open", () =>
       resolve({
@@ -74,23 +73,27 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
   it("executes a command, pushes its events, and serves the snapshot's blobs", async () => {
     const rpc = await connect(`${server.url}?token=${TOKEN}`, { Origin: "http://localhost:5173" })
     expect(await rpc.call("subscribe")).toMatchObject({ result: { subscribed: true } })
-    const reply = (await rpc.call("execute", {
-      command: { cmd: "geometry.import", path: example("cantilever") },
-      author: maya,
-    })) as { result: { ok: boolean; events: { type: string; entry?: { cmd: { cmd: string } } }[] } }
-    expect(reply.result.ok).toBe(true)
-    expect(reply.result.events.map((e) => e.type)).toEqual([
+    const reply = rpcResult(
+      "execute",
+      await rpc.call("execute", {
+        command: { cmd: "geometry.import", path: example("cantilever") },
+        author: maya,
+      }),
+    )
+    if (!reply.ok) throw new Error(reply.error.message)
+    expect(reply.events.map((e) => e.type)).toEqual([
       "command.applied",
       "geometry.changed",
       "job.ended",
     ])
-    expect(reply.result.events[0]?.entry?.cmd).toEqual({
+    const [applied] = reply.events
+    expect(applied?.type === "command.applied" && applied.entry.cmd).toEqual({
       cmd: "geometry.import",
       path: example("cantilever"),
     })
-    expect(rpc.events).toEqual(reply.result.events)
+    expect(rpc.events).toEqual(reply.events)
 
-    const snap = ((await rpc.call("snapshot")) as { result: StudySnapshot }).result
+    const snap = rpcResult("snapshot", await rpc.call("snapshot"))
     if (snap.geometry.status !== "loaded" || snap.geometry.tessellation === null)
       throw new Error("no geometry")
     const ref = snap.geometry.tessellation
@@ -107,11 +110,10 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
     const positions = new Float32Array(bytes.body.buffer, bytes.body.byteOffset, ref.vertices * 3)
     expect(Math.max(...positions)).toBeCloseTo(100, 3)
 
-    const bad = (await rpc.call("execute", { command: { cmd: "nope" }, author: maya })) as {
-      result: { ok: boolean; error: { code: string } }
-    }
+    const bad = await rpc.call("execute", { command: { cmd: "nope" }, author: maya })
     // Every error reply carries its retry disposition.
-    expect(bad.result).toMatchObject({
+    expect(bad).toHaveProperty("result")
+    expect(isRecord(bad) && bad["result"]).toMatchObject({
       ok: false,
       error: { code: "UnknownCommand", retry: "never" },
     })
@@ -280,8 +282,8 @@ describe("process mode: recovery copies for the restore prompt", () => {
     const local = await startServer({ session: launch(), port: 0, token: TOKEN })
     try {
       const app = await connect(local.url, auth)
-      const offer = (await app.call("recovery")) as { result: { file: null; savedAt: string } }
-      expect(offer.result.file).toBeNull()
+      const offer = rpcResult("recovery", await app.call("recovery"))
+      expect(offer?.file).toBeNull()
       expect(await app.call("recoveryRestore")).toMatchObject({ result: { ok: true } })
       expect(await app.call("snapshot")).toMatchObject({ result: { mesh: { size: "fine" } } })
       expect(await app.call("recovery")).toMatchObject({ result: null })

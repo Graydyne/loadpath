@@ -164,8 +164,8 @@ export const featureAnchors = (
   boundary: BoundaryFaces,
 ): readonly FeatureAnchor[] => [
   ...geometry.index.edges.flatMap((edge) => {
-    if (!edge.sharpConcave || edge.faces.length < 2) return []
-    const [a, b] = edge.faces as readonly [FaceId, FaceId]
+    const [a, b] = edge.faces
+    if (!edge.sharpConcave || a === undefined || b === undefined) return []
     const nodes = sharedNodes(mesh, a, b)
     const cause: SpotCause = { kind: "sharpEdge", edge: edge.id }
     return nodes.length === 0 ? [] : [{ cause, key: causeKey(cause), nodes }]
@@ -347,8 +347,9 @@ const CORNER_EDGES = [
 export const nodeDensity = (mesh: VolumeMesh): number => {
   let cells = 0
   for (let e = 0; e < mesh.elements.length / 10; e++) {
-    const p = [0, 1, 2, 3].map((k) => nodeAt(mesh, mesh.elements[10 * e + k] ?? 0))
-    const [a, b, c, d] = p as [Vec3, Vec3, Vec3, Vec3]
+    const corner = (k: number) => nodeAt(mesh, mesh.elements[10 * e + k] ?? 0)
+    const p = [corner(0), corner(1), corner(2), corner(3)] as const
+    const [a, b, c, d] = p
     const volume = Math.abs(dot(cross(sub(b, a), sub(c, a)), sub(d, a))) / 6
     const edge =
       CORNER_EDGES.reduce((sum, [i, j]) => sum + norm(sub(p[i] ?? a, p[j] ?? a)), 0) /
@@ -507,9 +508,10 @@ export const singularEdge = (
   if (cause.kind === "sharpEdge") return cause.edge
   const nearest = geometry.index.edges
     .filter((e) => e.faces.length === 2 && e.faces.includes(cause.face))
-    .map((e) => {
-      const [f, g] = e.faces as readonly [FaceId, FaceId]
-      return { id: e.id, d: distanceToNodes(mesh, sharedNodes(mesh, f, g), a.spot.at) }
+    .flatMap((e) => {
+      const [f, g] = e.faces
+      if (f === undefined || g === undefined) return []
+      return [{ id: e.id, d: distanceToNodes(mesh, sharedNodes(mesh, f, g), a.spot.at) }]
     })
     .toSorted((x, y) => x.d - y.d)[0]
   return nearest !== undefined && nearest.d <= a.radius ? nearest.id : null

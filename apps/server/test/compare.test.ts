@@ -1,4 +1,5 @@
 import {
+  type RENDER_FIELDS,
   type RenderResult,
   type RunComparison,
   type StaticSummary,
@@ -6,7 +7,7 @@ import {
 } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { Session } from "../src/index.ts"
-import { example, fail, newSession, ok, solve } from "./helpers.ts"
+import { answer, example, fail, newSession, ok, solve, staticOf } from "./helpers.ts"
 
 /*
  * Two runs of the l-bracket compared (results.compare, the summary's `compared`, results.render
@@ -24,20 +25,13 @@ const setLoad = async (value: string) => {
   await ok(session, { cmd: "item.update", id: load.id, patch: { value } })
 }
 
-const compared = async (): Promise<RunComparison> =>
-  (await ok(session, { cmd: "results.compare" })).value as RunComparison
+const compared = (): Promise<RunComparison> => answer(session, { cmd: "results.compare" })
 
-const picture = async (compare: "side-by-side" | "difference", field = "vonMises") =>
-  (
-    await ok(session, {
-      cmd: "results.render",
-      field,
-      view: "iso",
-      width: 800,
-      height: 400,
-      compare,
-    })
-  ).value as RenderResult
+const picture = (
+  compare: "side-by-side" | "difference",
+  field: (typeof RENDER_FIELDS)[number] = "vonMises",
+): Promise<RenderResult> =>
+  answer(session, { cmd: "results.render", field, view: "iso", width: 800, height: 400, compare })
 
 const peakStress = (s: StaticSummary) => staticResultsOf(s)?.peaks.vonMises.value ?? Number.NaN
 
@@ -85,7 +79,7 @@ describe("comparing two runs on the same mesh", () => {
 
   it("is in the summary and the snapshot too, the same comparison", async () => {
     const c = await compared()
-    const summary = (await ok(session, { cmd: "results.summary" })).value as StaticSummary
+    const summary = staticOf(await answer(session, { cmd: "results.summary" }))
     expect(summary.compared).toEqual(c)
     const previous = session.snapshot().previousResults
     expect(previous?.comparison).toEqual(c)

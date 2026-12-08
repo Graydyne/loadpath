@@ -3,6 +3,7 @@ import { join } from "node:path"
 import type { StaticSummary } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
 import { example, newSession, ok, solve } from "./helpers.ts"
+import { Schema } from "effect"
 
 /*
  * The L-bracket listed one singularity twice, "the edge of hole1 on the top of the base"
@@ -11,19 +12,25 @@ import { example, newSession, ok, solve } from "./helpers.ts"
  * the second phrase, so the verdict seemed to point into a region the results leave out.
  */
 
-const PINS = JSON.parse(
+const PINS = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      samples: Schema.Array(
+        Schema.Struct({
+          sample: Schema.String,
+          setup: Schema.Array(Schema.Unknown),
+          safetyFactor: Schema.Finite,
+          vonMises: Schema.Finite,
+        }),
+      ),
+    }),
+  ),
+)(
   readFileSync(
     join(import.meta.dirname, "..", "..", "..", "benchmarks", "sample-verdicts.json"),
     "utf8",
   ),
-) as {
-  readonly samples: readonly {
-    readonly sample: string
-    readonly setup: readonly unknown[]
-    readonly safetyFactor: number
-    readonly vonMises: number
-  }[]
-}
+)
 const bracket = PINS.samples.find((s) => s.sample === "l-bracket")
 
 let summary: StaticSummary

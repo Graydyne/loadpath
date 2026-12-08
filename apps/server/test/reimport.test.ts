@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import type { Imported, Problem, StudyChecked, StudySnapshot } from "@loadpath/contracts"
+import type { Imported, StudySnapshot } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { EXAMPLES, FACE_ID, example, fail, newSession, ok } from "./helpers.ts"
+import { answer, EXAMPLES, FACE_ID, example, fail, newSession, ok, problemsIn } from "./helpers.ts"
+import { Schema } from "effect"
 
 /*
  * W1-rematch acceptance: geometry.import over an open study re-matches every support, load and
@@ -35,7 +36,7 @@ const setUp = async () => {
 type Session = Awaited<ReturnType<typeof setUp>>
 
 const reimport = async (session: Session, path: string): Promise<Imported> =>
-  (await ok(session, { cmd: "geometry.import", path })).value as Imported
+  await answer(session, { cmd: "geometry.import", path })
 
 const statuses = (snap: StudySnapshot) => [
   ...snap.selections.map((s) => s.status),
@@ -71,7 +72,7 @@ describe("geometry.import over an open study", () => {
     expect(reply.rematch.lost).toEqual([
       expect.objectContaining({ target: { item: "load-1" }, was: expect.stringContaining("hole") }),
     ])
-    const checked = (await ok(session, { cmd: "study.check" })).value as StudyChecked
+    const checked = await answer(session, { cmd: "study.check" })
     const problem = checked.problems.find((p) => p.items?.some((id) => id === "load-1"))
     expect(problem).toMatchObject({ severity: "error" })
     expect(problem?.message).toContain(`was on ${reply.rematch.lost[0]?.was}`)
@@ -86,18 +87,18 @@ describe("a target that may have moved to a look-alike", () => {
     const waiting = reply.rematch.ambiguous.find((a) => "selection" in a.target)
     expect(waiting?.target).toEqual({ selection: "mounting_holes" })
 
-    const checked = (await ok(session, { cmd: "study.check" })).value as StudyChecked
+    const checked = await answer(session, { cmd: "study.check" })
     const problem = checked.problems.find((p) => p.command?.cmd === "selection.confirm")
     expect(problem).toMatchObject({ code: "SelectorUnresolved", severity: "error" })
     expect(problem?.message).not.toMatch(FACE_ID)
 
     const refused = await fail(session, { cmd: "study.run" })
     expect(refused.code).toBe("CheckFailed")
-    const codes = (refused.details as { problems: Problem[] }).problems
+    const codes = problemsIn(refused)
     expect(codes.some((p) => p.command?.cmd === "selection.confirm")).toBe(true)
 
     await ok(session, problem?.command)
-    const after = (await ok(session, { cmd: "study.check" })).value as StudyChecked
+    const after = await answer(session, { cmd: "study.check" })
     expect(after.problems.filter((p) => p.code === "SelectorUnresolved")).toEqual([])
     expect(statuses(session.snapshot()).every((s) => s === "ok")).toBe(true)
     const last = session.snapshot().history.at(-1)
@@ -116,13 +117,18 @@ describe("a target that may have moved to a look-alike", () => {
 })
 
 describe("the re-import demo (scripts/demo-tour/9-reimport.json)", () => {
-  interface Step {
-    readonly tool: string
-    readonly args: { readonly path?: string; readonly commands?: readonly unknown[] }
-  }
-  const tour = JSON.parse(
-    readFileSync(join(EXAMPLES, "..", "scripts", "demo-tour", "9-reimport.json"), "utf8"),
-  ) as { prelude: Step[]; steps: Step[] }
+  const Step = Schema.Struct({
+    tool: Schema.String,
+    args: Schema.Struct({
+      path: Schema.optional(Schema.String),
+      commands: Schema.optional(Schema.Array(Schema.Unknown)),
+    }),
+  })
+  const tour = Schema.decodeSync(
+    Schema.fromJsonString(
+      Schema.Struct({ prelude: Schema.Array(Step), steps: Schema.Array(Step) }),
+    ),
+  )(readFileSync(join(EXAMPLES, "..", "scripts", "demo-tour", "9-reimport.json"), "utf8"))
 
   it("keeps the setup and confirms one load without naming a face id", async () => {
     const session = newSession()
@@ -138,7 +144,7 @@ describe("the re-import demo (scripts/demo-tour/9-reimport.json)", () => {
       }
     }
     expect(waited).toEqual([{ item: "load-1" }])
-    const checked = (await ok(session, { cmd: "study.check" })).value as StudyChecked
+    const checked = await answer(session, { cmd: "study.check" })
     expect(checked.problems.filter((p) => p.severity === "error")).toEqual([])
     expect(session.snapshot().history.at(-1)?.change).toMatch(/^Confirmed Upright hole load on /)
   })

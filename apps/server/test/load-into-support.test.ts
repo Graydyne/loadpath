@@ -1,8 +1,9 @@
 import { readFileSync, readdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 import type { Problem } from "@loadpath/contracts"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { EXAMPLES, example, newSession, ok } from "./helpers.ts"
+import { EXAMPLES, answer, example, newSession, ok } from "./helpers.ts"
 
 /*
  * An agent asked for "500 N down on the hook" set it on face.top. On the wall hook, face.top is
@@ -20,10 +21,7 @@ const problemsOf = async ([part, ...setup]: readonly unknown[]): Promise<readonl
   const session = newSession()
   await ok(session, part)
   await ok(session, { cmd: "study.apply", commands: setup })
-  const checked = (await ok(session, { cmd: "study.check" })).value as {
-    problems: readonly Problem[]
-  }
-  return checked.problems
+  return (await answer(session, { cmd: "study.check" })).problems
 }
 
 const hook = (load: unknown) => [
@@ -45,10 +43,33 @@ describe("a load that runs straight into a held hole", () => {
   })
 })
 
-type Case = { readonly id: string; readonly script?: readonly { cmd: string; path?: string }[] }
+/** A benchmark case's script: commands, with the import's path relative to the case. */
+const readCase = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      script: Schema.optional(
+        Schema.Array(
+          Schema.StructWithRest(
+            Schema.Struct({ cmd: Schema.String, path: Schema.optional(Schema.String) }),
+            [Schema.Record(Schema.String, Schema.Unknown)],
+          ),
+        ),
+      ),
+    }),
+  ),
+)
+const readSamples = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      samples: Schema.Array(
+        Schema.Struct({ sample: Schema.String, setup: Schema.Array(Schema.Unknown) }),
+      ),
+    }),
+  ),
+)
 const cases = readdirSync(join(BENCHMARKS, "cases")).flatMap((id): [string, unknown[]][] => {
   const dir = join(BENCHMARKS, "cases", id)
-  const parsed = JSON.parse(readFileSync(join(dir, "case.json"), "utf8")) as Case
+  const parsed = readCase(readFileSync(join(dir, "case.json"), "utf8"))
   const script = parsed.script ?? []
   return script.length === 0
     ? []
@@ -63,10 +84,8 @@ const cases = readdirSync(join(BENCHMARKS, "cases")).flatMap((id): [string, unkn
         ],
       ]
 })
-const samples = (
-  JSON.parse(readFileSync(join(BENCHMARKS, "sample-verdicts.json"), "utf8")) as {
-    samples: { sample: string; setup: unknown[] }[]
-  }
+const samples = readSamples(
+  readFileSync(join(BENCHMARKS, "sample-verdicts.json"), "utf8"),
 ).samples.filter((s) => s.setup.length > 0)
 
 describe("a load set up as intended", () => {
@@ -96,9 +115,7 @@ describe("a load set up as intended", () => {
   it("is quiet on the robot arm example study", async () => {
     const session = newSession()
     await ok(session, { cmd: "study.open", path: join(EXAMPLES, "robot-arm-link.loadpath.json") })
-    const checked = (await ok(session, { cmd: "study.check" })).value as {
-      problems: readonly Problem[]
-    }
+    const checked = await answer(session, { cmd: "study.check" })
     expect(checked.problems.filter((p) => p.code === CODE)).toEqual([])
   })
 })

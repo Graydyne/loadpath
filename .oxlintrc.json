@@ -107,10 +107,11 @@
   ],
   "overrides": [
     {
-      // An `as` that narrows is a cast the compiler can't check. Adopted package by package; the
-      // rest still have hundreds (apps/web 220, apps/server 174).
+      // An `as` that narrows is a cast the compiler can't check. Adopted package by package; only
+      // apps/web is left (220).
       "files": [
         "apps/cli/**",
+        "apps/server/**",
         "apps/desktop/**",
         "evals/**",
         "packages/brand/**",

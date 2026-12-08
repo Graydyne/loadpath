@@ -1,13 +1,7 @@
-import type {
-  PointProbe,
-  RegionProbe,
-  RenderResult,
-  StaticSummary,
-  StudySnapshot,
-} from "@loadpath/contracts"
+import type { RenderResult, StaticSummary, StudySnapshot } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { Session } from "../src/index.ts"
-import { example, newSession, ok, solve } from "./helpers.ts"
+import { example, newSession, ok, solve, valueOf, pointOf, regionOf } from "./helpers.ts"
 
 /*
  * Every surface that shows a result number (summary, render legend and callouts, probe, snapshot
@@ -21,17 +15,18 @@ let summary: StaticSummary
 let snapshot: StudySnapshot
 
 const render = async (field: string, stress?: string): Promise<RenderResult> =>
-  (
+  valueOf(
+    "results.render",
     await ok(session, {
       cmd: "results.render",
       field,
       view: "iso",
       ...(stress === undefined ? {} : { stress }),
-    })
-  ).value as RenderResult
+    }),
+  )
 
 const probe = async (at: unknown) =>
-  (await ok(session, { cmd: "results.probe", at })).value as PointProbe | RegionProbe
+  valueOf("results.probe", await ok(session, { cmd: "results.probe", at }))
 
 /**
  * The number a render shows for "Max" or "Min", whether as a callout ("Max 274.1 MPa") or a
@@ -92,7 +87,7 @@ describe("one source for every result number", () => {
     expectShows(shown(await render("safetyFactor"), "Min"), sf.min)
     const at = await probe(summary.peaks.governing?.at)
     expect("vonMises" in at && "method" in at).toBe(true)
-    const point = at as PointProbe
+    const point = pointOf(at)
     relClose(point.safetyFactor ?? undefined, sf.min)
     expect(point.trusted).toBe(true)
     relClose(snapshot.results?.fields?.safetyFactor?.range[0], sf.min)
@@ -127,7 +122,7 @@ describe("one source for every result number", () => {
     expectShows(shown(image, "Max"), element?.value)
     relClose(snapshot.results?.fields?.vonMisesElement.range[1], element?.value)
     expect(element?.value ?? 0).toBeGreaterThanOrEqual(summary.peaks.vonMises.value ?? Infinity)
-    const point = (await probe(element?.at)) as PointProbe
+    const point = pointOf(await probe(element?.at))
     expect(point.trusted).toBe(true)
   })
 
@@ -136,7 +131,7 @@ describe("one source for every result number", () => {
     const image = await render("error")
     expectShows(shown(image, "Max"), error?.value)
     relClose(snapshot.results?.fields?.error.range[1], error?.value)
-    const point = (await probe(error?.at)) as PointProbe
+    const point = pointOf(await probe(error?.at))
     relClose(point.error, error?.value)
     const convergence = summary.quality.checks.find((c) => c.id === "convergence")
     expect(convergence?.message).toContain(error?.region)
@@ -148,20 +143,20 @@ describe("probes inside excluded singular regions", () => {
   it("marks a point on a singularity not trusted, naming it", async () => {
     const singularity = summary.singularities[0]
     expect(singularity).toBeDefined()
-    const point = (await probe(singularity?.at)) as PointProbe
+    const point = pointOf(await probe(singularity?.at))
     expect(point.trusted).toBe(false)
     expect(!point.trusted && point.untrustedReason).toContain(singularity?.region)
   })
 
   it("leaves out a hole wall's nodes near its singular rims and keeps the middle", async () => {
-    const region = (await probe("hole3")) as RegionProbe
+    const region = regionOf(await probe("hole3"))
     expect(region.excludedNodes).toBeGreaterThan(0)
     expect(region.excludedNodes).toBeLessThan(region.nodes)
     expect(region.trusted).toBe(true)
   })
 
   it("keeps face statistics trusted when they leave the excluded nodes out", async () => {
-    const region = (await probe("face.top")) as RegionProbe
+    const region = regionOf(await probe("face.top"))
     expect(region.trusted).toBe(true)
   })
 })

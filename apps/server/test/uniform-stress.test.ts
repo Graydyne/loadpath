@@ -1,6 +1,6 @@
 import type { StaticSummary } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, newSession, ok } from "./helpers.ts"
+import { answer, example, newSession, ok, staticOf } from "./helpers.ts"
 
 /*
  * A bar pulled along its axis, held by sliding supports that leave its Poisson contraction free,
@@ -28,7 +28,7 @@ const pullBar = async (supports: readonly unknown[]): Promise<StaticSummary> => 
   })
   await ok(session, { cmd: "mesh.set", size: "5 mm" })
   await ok(session, { cmd: "study.run" })
-  return (await ok(session, { cmd: "results.summary" })).value as StaticSummary
+  return staticOf(await answer(session, { cmd: "results.summary" }))
 }
 
 const sliding = ["-X", "-Y", "-Z"].map((normal) => ({

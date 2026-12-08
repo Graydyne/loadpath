@@ -1,7 +1,7 @@
 import { readdirSync, statSync, utimesSync } from "node:fs"
 import { join } from "node:path"
 import { hasUnsavedChanges } from "@loadpath/contracts"
-import { emptyStudy } from "@loadpath/study"
+import { type Study, emptyStudy } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
 import { decideRecoveryWrite } from "@loadpath/session-core"
 
@@ -154,10 +154,13 @@ describe("recovery copies", () => {
 })
 
 describe("decideRecoveryWrite (the wipe guard)", () => {
-  const withPart = {
+  const withPart: Study = {
     ...emptyStudy,
-    geometry: { status: "detached", source: { path: "a.step", sha256: "x", units: "mm" } },
-  } as unknown as typeof emptyStudy
+    geometry: {
+      status: "detached",
+      source: { kind: "step", path: "a.step", sha256: "x", up: "+Z" },
+    },
+  }
 
   it("refuses to replace a copy that has a part with one that has none", () => {
     expect(

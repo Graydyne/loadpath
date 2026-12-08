@@ -1,6 +1,6 @@
-import type { SessionEvent, StudyApplied, StudySnapshot } from "@loadpath/contracts"
+import type { SessionEvent, StudySnapshot } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { claude, example, fail, maya, newSession, ok } from "./helpers.ts"
+import { claude, example, fail, maya, newSession, ok, valueOf } from "./helpers.ts"
 
 /*
  * WB-propose: study.apply with propose commits nothing and waits for the person, who accepts
@@ -25,7 +25,7 @@ const propose = async (
   commands: readonly unknown[] = PROPOSED,
 ) => {
   const reply = await ok(session, { cmd: "study.apply", commands, propose: true }, claude)
-  const value = reply.value as StudyApplied
+  const value = valueOf("study.apply", reply)
   if (value.proposal === undefined) throw new Error("no proposal in the reply")
   return value.proposal
 }
@@ -77,7 +77,7 @@ describe("proposals", () => {
       expect(entry.sentence).toMatch(/^Claude \(agent, approved by Maya\): /)
     }
     expect(snap.items.map((i) => i.sentence)).toEqual(shown?.items.map((i) => i.sentence))
-    expect((accepted.value as StudyApplied).dryRun).toBe(false)
+    expect(valueOf("proposal.accept", accepted).dryRun).toBe(false)
     expect(snap.proposal?.status).toEqual({ state: "accepted", by: maya })
     expect(events.filter((e) => e.type === "proposal.changed").map((e) => e.state)).toEqual([
       "pending",

@@ -1,4 +1,4 @@
-import type { EdgeInfo, FaceId, Vec3 } from "@loadpath/contracts"
+import { type EdgeInfo, type FaceId, FaceIdSchema, type Vec3 } from "@loadpath/contracts"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 import {
   type LoadedGeometry,
@@ -56,9 +56,9 @@ export const facesNear = (
   radius: number,
 ): readonly { readonly face: FaceId; readonly distance: number }[] => {
   const out: { face: FaceId; distance: number }[] = []
-  for (const [face, nodes] of Object.entries(mesh.faceNodeSets) as [FaceId, number[]][]) {
+  for (const [face, nodes] of Object.entries(mesh.faceNodeSets)) {
     const d = distanceToNodes(mesh, nodes, p)
-    if (d <= radius) out.push({ face, distance: d })
+    if (d <= radius) out.push({ face: FaceIdSchema.make(face), distance: d })
   }
   return out.toSorted((a, b) => a.distance - b.distance)
 }

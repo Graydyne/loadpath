@@ -1,6 +1,5 @@
 import {
   commandText,
-  type FaceId,
   type LoadpathError,
   RENDER_VIEWS,
   type RenderResult,
@@ -70,7 +69,8 @@ const glyphsFor = (study: Study): Glyph[] => {
       // A load normal to its faces pushes into them, and out of them when negative (suction).
       LOAD_STUDY[c.kind].way === "normal"
         ? (() => {
-            const face = geometry.faces.get(ids[0] ?? ("" as FaceId))
+            const first = ids[0]
+            const face = first === undefined ? undefined : geometry.faces.get(first)
             const n: Vec3 = face?.kind === "plane" ? face.normal : [0, 0, 1]
             return c.value.value >= 0 ? [-n[0], -n[1], -n[2]] : n
           })()

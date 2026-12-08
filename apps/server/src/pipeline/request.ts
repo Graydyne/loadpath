@@ -20,7 +20,7 @@ import {
 } from "@loadpath/study"
 import type { ReadyStudy } from "@loadpath/session-core"
 import { Result } from "effect"
-import { loadRequestOf } from "./request/loads.ts"
+import { requestLoad } from "./request/loads.ts"
 import { SUPPORT_REQUEST } from "./request/supports.ts"
 import type { BoundaryFaces } from "./singularity.ts"
 
@@ -99,8 +99,7 @@ const loadsOf = (
   item: LoadItem,
   geometry: LoadedGeometry,
   mesh: VolumeMesh,
-): Result.Result<Load[], LoadpathError> =>
-  loadRequestOf(item.command)(item.command, item, { geometry, mesh })
+): Result.Result<Load[], LoadpathError> => requestLoad(item.command, item, { geometry, mesh })
 
 /**
  * The mesh as an item sees it: for a patch target, its host face's nodes and element faces are

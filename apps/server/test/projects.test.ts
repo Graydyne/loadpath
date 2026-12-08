@@ -1,16 +1,17 @@
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type {
-  CommandResult,
-  ProjectMade,
+  Author,
+  CommandInput,
+  CommandName,
   ProjectView,
   ProjectsView,
-  TabsView,
 } from "@loadpath/contracts"
 import { tabsInOrder } from "@loadpath/contracts"
+import { Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { type Closable, type Workspace, folderTrash } from "../src/index.ts"
-import { claude, example, maya, tempDir, testWorkspace } from "./helpers.ts"
+import { answer, claude, example, maya, tempDir, testWorkspace } from "./helpers.ts"
 
 /*
  * The projects library through the workspace, as the lobby and an agent use it: every study has
@@ -31,12 +32,11 @@ const library = (): Library => {
   return { folder, trash, workspace }
 }
 
-const run = async (lib: Library, command: unknown, author: unknown = maya) => {
-  const reply: CommandResult = await lib.workspace.execute(command, author)
-  if (!reply.ok)
-    throw new Error(`${JSON.stringify(command)}: ${reply.error.code}: ${reply.error.message}`)
-  return reply.value
-}
+const run = <K extends CommandName>(
+  lib: Library,
+  command: CommandInput<K>,
+  author: Author = maya,
+) => answer(lib.workspace, command, author)
 
 const refusal = async (lib: Library, command: unknown, author: unknown = maya) => {
   const reply = await lib.workspace.execute(command, author)
@@ -44,11 +44,8 @@ const refusal = async (lib: Library, command: unknown, author: unknown = maya) =
   return reply.error
 }
 
-const list = async (lib: Library, query?: string) =>
-  (await run(lib, {
-    cmd: "project.list",
-    ...(query === undefined ? {} : { query }),
-  })) as ProjectsView
+const list = (lib: Library, query?: string): Promise<ProjectsView> =>
+  run(lib, { cmd: "project.list", ...(query === undefined ? {} : { query }) })
 
 const one = (view: ProjectsView, name: string): ProjectView => {
   const found = view.projects.find((p) => p.name === name)
@@ -78,18 +75,22 @@ const setUp = (lib: Library) =>
     ],
   })
 
-const study = (path: string) =>
-  JSON.parse(readFileSync(path, "utf8")) as {
-    material: unknown
-    history: unknown[]
-    geometry: { path: string }
-  }
+const readStudy = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      material: Schema.Unknown,
+      history: Schema.Array(Schema.Unknown),
+      geometry: Schema.Struct({ path: Schema.String }),
+    }),
+  ),
+)
+const study = (path: string) => readStudy(readFileSync(path, "utf8"))
 
 describe("projects", () => {
   it("give a part a home in the projects folder, copied in, and save every change before the reply", async () => {
     const lib = library()
     const step = downloaded("bracket_rev-B")
-    const made = (await run(lib, { cmd: "project.create", step })) as ProjectMade
+    const made = await run(lib, { cmd: "project.create", step })
     expect(made).toEqual({
       name: "bracket_rev-B",
       path: join(lib.folder, "bracket_rev-B.loadpath.json"),
@@ -114,14 +115,16 @@ describe("projects", () => {
 
   it("open a project in place of the blank tab the lobby is on, never beside it", async () => {
     const lib = library()
-    const made = (await run(lib, {
+    const made = await run(lib, {
       cmd: "project.create",
       step: downloaded("Bracket"),
-    })) as ProjectMade
+    })
     expect(tabsInOrder(lib.workspace.tabs()).map((t) => t.file)).toEqual([made.path])
     // A new blank tab (⌘T), then a project opened from its lobby: that tab becomes the project.
     await run(lib, { cmd: "tab.open" })
-    await run(lib, { cmd: "tab.close", tab: tabsInOrder(lib.workspace.tabs())[0]?.id })
+    const [first] = tabsInOrder(lib.workspace.tabs())
+    if (first === undefined) throw new Error("no tabs")
+    await run(lib, { cmd: "tab.close", tab: first.id })
     expect(tabsInOrder(lib.workspace.tabs()).map((t) => t.file)).toEqual([null])
     await run(lib, { cmd: "project.open", path: made.path })
     expect(tabsInOrder(lib.workspace.tabs()).map((t) => t.file)).toEqual([made.path])
@@ -134,11 +137,11 @@ describe("projects", () => {
 
   it("start from a sample, named as asked", async () => {
     const lib = library()
-    const made = (await run(lib, {
+    const made = await run(lib, {
       cmd: "project.create",
       sample: "l-bracket",
       name: "支架 試作",
-    })) as ProjectMade
+    })
     expect(made.name).toBe("支架 試作")
     expect(existsSync(join(lib.folder, "支架 試作.loadpath.json"))).toBe(true)
     expect(one(await list(lib, "支架"), "支架 試作").state).toBe("ok")
@@ -172,17 +175,14 @@ describe("projects", () => {
       workDir: lib.folder,
       projects: { trash: folderTrash(lib.trash) },
     })
-    const rebuilt = (await fresh.execute({ cmd: "project.list" }, maya)) as { value: ProjectsView }
-    expect(rebuilt.value).toEqual(before)
+    expect(await answer(fresh, { cmd: "project.list" })).toEqual(before)
 
     writeFileSync(index, "{ not json")
     const again = testWorkspace({
       workDir: lib.folder,
       projects: { trash: folderTrash(lib.trash) },
     })
-    expect(
-      ((await again.execute({ cmd: "project.list" }, maya)) as { value: ProjectsView }).value,
-    ).toEqual(before)
+    expect(await answer(again, { cmd: "project.list" })).toEqual(before)
   })
 
   it("rebuild a row whose index entry does not hold a whole project view", async () => {
@@ -208,20 +208,20 @@ describe("projects", () => {
 
   it("rename a project, open or closed, keeping its file's history and its results' place", async () => {
     const lib = library()
-    const made = (await run(lib, {
+    const made = await run(lib, {
       cmd: "project.create",
       step: downloaded("Bracket"),
-    })) as ProjectMade
+    })
     await run(lib, { cmd: "material.assign", material: "al-6061-t6" })
     const history = study(made.path).history
     expect(history.length).toBeGreaterThan(0)
 
     // Open: the tab follows the file, and later changes land in the new one.
-    const renamed = (await run(lib, {
+    const renamed = await run(lib, {
       cmd: "project.rename",
       path: made.path,
       name: "Bracket v2",
-    })) as ProjectMade
+    })
     expect(renamed.path).toBe(join(lib.folder, "Bracket v2.loadpath.json"))
     expect(existsSync(made.path)).toBe(false)
     expect(study(renamed.path).history).toEqual(history)
@@ -234,11 +234,11 @@ describe("projects", () => {
     const tab = lib.workspace.tabs().shown.id
     await run(lib, { cmd: "tab.close", tab })
     const closed = readFileSync(renamed.path, "utf8")
-    const third = (await run(lib, {
+    const third = await run(lib, {
       cmd: "project.rename",
       path: renamed.path,
       name: "Bracket v3",
-    })) as ProjectMade
+    })
     expect(readFileSync(third.path, "utf8")).toBe(closed)
     expect((await list(lib)).projects.map((p) => p.name)).toEqual(["Bracket v3"])
 
@@ -255,27 +255,27 @@ describe("projects", () => {
 
   it("duplicate a project beside the others under a free name", async () => {
     const lib = library()
-    const made = (await run(lib, {
+    const made = await run(lib, {
       cmd: "project.create",
       step: downloaded("Bracket"),
-    })) as ProjectMade
-    const copy = (await run(lib, { cmd: "project.duplicate", path: made.path })) as ProjectMade
+    })
+    const copy = await run(lib, { cmd: "project.duplicate", path: made.path })
     expect(copy.name).toBe("Bracket copy")
-    const second = (await run(lib, { cmd: "project.duplicate", path: made.path })) as ProjectMade
+    const second = await run(lib, { cmd: "project.duplicate", path: made.path })
     expect(second.name).toBe("Bracket copy 2")
     expect(study(second.path).geometry.path).toBe("Bracket.step")
   })
 
   it("move a deleted project's files to the Trash, never delete them, and only for a person", async () => {
     const lib = library()
-    const made = (await run(lib, {
+    const made = await run(lib, {
       cmd: "project.create",
       step: downloaded("Bracket"),
-    })) as ProjectMade
+    })
     const refused = await refusal(lib, { cmd: "project.delete", path: made.path }, claude)
     expect(refused.message).toMatch(/Only a person/)
 
-    const after = (await run(lib, { cmd: "project.delete", path: made.path })) as ProjectsView
+    const after = await run(lib, { cmd: "project.delete", path: made.path })
     expect(after.projects).toEqual([])
     expect(existsSync(made.path)).toBe(false)
     expect(readdirSync(lib.trash).toSorted()).toEqual(["Bracket.loadpath.json", "Bracket.step"])
@@ -292,7 +292,7 @@ describe("projects", () => {
     const file = join(away, "Shared bracket.loadpath.json")
     await other.execute({ cmd: "study.save", path: file }, maya)
 
-    const tabs = (await run(lib, { cmd: "project.open", path: file }, claude)) as TabsView
+    const tabs = await run(lib, { cmd: "project.open", path: file }, claude)
     expect(tabs.shown.file).toBe(file)
     const listed = one(await list(lib), "Shared bracket")
     expect(listed).toMatchObject({ state: "ok", where: "elsewhere", path: file })
@@ -336,7 +336,7 @@ describe("projects", () => {
 
   it("leave a project whose run is going where it is, so the run's results land beside it", async () => {
     const lib = library()
-    const made = (await run(lib, { cmd: "project.create", sample: "l-bracket" })) as ProjectMade
+    const made = await run(lib, { cmd: "project.create", sample: "l-bracket" })
     await setUp(lib)
     const running = lib.workspace.execute({ cmd: "study.run" }, maya)
     while (lib.workspace.shown().snapshot().run.state !== "busy")
@@ -352,10 +352,10 @@ describe("projects", () => {
 
   it("list 200 projects quickly, and faster still from the index", async () => {
     const lib = library()
-    const made = (await run(lib, {
+    const made = await run(lib, {
       cmd: "project.create",
       step: downloaded("Bracket"),
-    })) as ProjectMade
+    })
     const text = readFileSync(made.path, "utf8")
     for (let i = 1; i < 200; i++)
       writeFileSync(join(lib.folder, `Bracket ${i}.loadpath.json`), text)
@@ -372,10 +372,10 @@ describe("projects", () => {
 
   it("draw each project's picture in the background, once per change", async () => {
     const lib = library()
-    const made = (await run(lib, {
+    const made = await run(lib, {
       cmd: "project.create",
       step: downloaded("Bracket"),
-    })) as ProjectMade
+    })
     await list(lib)
     await lib.workspace.thumbnails?.idle()
     const first = one(await list(lib), "Bracket")
@@ -394,10 +394,10 @@ describe("projects", () => {
 
   it("open no tab and draw no picture once the workspace is closing, whatever tabs it has", async () => {
     const lib = library()
-    const made = (await run(lib, {
+    const made = await run(lib, {
       cmd: "project.create",
       step: downloaded("Bracket"),
-    })) as ProjectMade
+    })
     // A tab opened after the workspace was made: it must still end after the workspace stops.
     await run(lib, { cmd: "tab.open" })
     const warn = vi.spyOn(console, "warn")

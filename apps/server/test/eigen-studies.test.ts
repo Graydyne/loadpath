@@ -1,6 +1,5 @@
-import type { BucklingSummary, ModalSummary } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, fail, newSession, ok } from "./helpers.ts"
+import { answer, example, fail, newSession, ok, summaryOf } from "./helpers.ts"
 
 /*
  * Frequency and buckling studies through the product path (import, commands, study.run,
@@ -27,7 +26,7 @@ describe("a frequency study", () => {
       { cmd: "support.add", kind: "fixed", target: plane("-X") },
       { cmd: "study.set", analysis: { type: "modal", modes: 4 } },
     ])
-    const s = (await ok(session, { cmd: "results.summary" })).value as ModalSummary
+    const s = summaryOf("modal", await answer(session, { cmd: "results.summary" }))
     // Euler-Bernoulli, λ1 = 1.87510 (Blevins, Table 8-1).
     const f1 = (1.8751 ** 2 / (2 * Math.PI)) * Math.sqrt((210_000 * I) / (7.85e-9 * 100 * 100 ** 4))
     expect(s.analysis).toBe("modal")
@@ -56,7 +55,7 @@ describe("a frequency study", () => {
       { cmd: "support.add", kind: "fixed", target: plane("-X") },
       { cmd: "study.set", analysis: { type: "modal", modes: 2 }, minFrequency: "500 Hz" },
     ])
-    const s = (await ok(session, { cmd: "results.summary" })).value as ModalSummary
+    const s = summaryOf("modal", await answer(session, { cmd: "results.summary" }))
     expect(s.verdict.outcome).toBe("holds")
     expect(s.verdict.headline).toMatch(
       /^Holds: the first mode, 8\d\d(\.\d)? Hz, is above the 500 Hz minimum\.$/,
@@ -65,7 +64,7 @@ describe("a frequency study", () => {
 
   it("counts and skips the six rigid modes of a free part", async () => {
     const session = await bar([{ cmd: "study.set", analysis: { type: "modal", modes: 2 } }])
-    const s = (await ok(session, { cmd: "results.summary" })).value as ModalSummary
+    const s = summaryOf("modal", await answer(session, { cmd: "results.summary" }))
     expect(s.rigidModes.count).toBe(6)
     expect(s.modes).toHaveLength(2)
     expect(s.modes[0]?.frequency).toBeGreaterThan(1000)
@@ -80,7 +79,7 @@ describe("a buckling study", () => {
       { cmd: "load.add", kind: "force", target: plane("+X"), value: "1 kN", direction: "-X" },
       { cmd: "study.set", analysis: { type: "buckling", modes: 2 }, minLoadFactor: 3 },
     ])
-    const s = (await ok(session, { cmd: "results.summary" })).value as BucklingSummary
+    const s = summaryOf("buckling", await answer(session, { cmd: "results.summary" }))
     // Timoshenko and Gere §2.1: P = π²EI/(2L)².
     const critical = (Math.PI ** 2 * 210_000 * I) / 200 ** 2
     expect(s.analysis).toBe("buckling")
@@ -100,7 +99,7 @@ describe("a buckling study", () => {
       { cmd: "load.add", kind: "force", target: plane("+X"), value: "1 kN", direction: "+X" },
       { cmd: "study.set", analysis: { type: "buckling", modes: 2 } },
     ])
-    const s = (await ok(session, { cmd: "results.summary" })).value as BucklingSummary
+    const s = summaryOf("buckling", await answer(session, { cmd: "results.summary" }))
     expect(s.verdict.outcome).toBe("refused")
     expect(s.verdict.headline).toBe("No buckling factor: every mode found needs the load reversed.")
     expect(s.reversed.length).toBeGreaterThan(0)

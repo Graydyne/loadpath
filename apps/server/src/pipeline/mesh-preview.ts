@@ -164,11 +164,8 @@ export const meshPicture = (study: Study, meshed: MeshedPart, plan: MeshPlan): M
   quality.forEach((q, i) => {
     if (q < (quality[worstVertex] ?? 1)) worstVertex = i
   })
-  const at = [0, 1, 2].map((k) => skin.positions[3 * worstVertex + k] ?? 0) as [
-    number,
-    number,
-    number,
-  ]
+  const coordinate = (k: number) => skin.positions[3 * worstVertex + k] ?? 0
+  const at: [number, number, number] = [coordinate(0), coordinate(1), coordinate(2)]
   const lowest = quality[worstVertex] ?? 1
   return {
     summary: meshSummary({

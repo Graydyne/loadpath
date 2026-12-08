@@ -1,9 +1,16 @@
-import { metricsOf } from "@loadpath/contracts"
+import { metricsOf, type SweepRow } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, newSession, ok, solve } from "./helpers.ts"
+import { example, newSession, ok, solve, valueOf } from "./helpers.ts"
 
-const disp = (row: Record<string, unknown> | undefined): number =>
-  (row?.["metrics"] as { readonly maxDisplacement: number } | undefined)?.maxDisplacement ?? NaN
+const disp = (row: SweepRow | undefined): number =>
+  row?.ok === true ? (row.metrics.maxDisplacement ?? NaN) : NaN
+
+/** The rows of a sweep whose values all ran. */
+const ranRows = (sweep: { readonly value: unknown }) =>
+  valueOf("study.sweep", sweep).rows.map((row) => {
+    if (!row.ok) throw new Error(`${row.value} did not run: ${row.error.message}`)
+    return row
+  })
 
 describe("study.sweep", () => {
   it("runs each value through the full pipeline and returns a row with its verdict", async () => {
@@ -26,7 +33,7 @@ describe("study.sweep", () => {
       parameter: { item: "load-1", field: "value" },
       values: ["100 N", "2 kN", "-5 N"],
     })
-    const rows = (sweep.value as { rows: Record<string, unknown>[] }).rows
+    const { rows } = valueOf("study.sweep", sweep)
     expect(rows).toHaveLength(3)
     const [small, large, invalid] = rows
     expect(small).toMatchObject({ value: "100 N", ok: true, metrics: { pass: true } })
@@ -68,8 +75,7 @@ const setUp = async (loads: readonly string[]) => {
 // it had just solved. In a linear static study with one load, the response is the load times a
 // fixed field: a value already solved is reused, and the others are that run scaled.
 describe("a linear load sweep", () => {
-  type Row = { value: string; basis?: unknown; metrics: Record<string, number | null> }
-  const rowsOf = (sweep: { value: unknown }) => (sweep.value as { rows: Row[] }).rows
+  const rowsOf = ranRows
 
   it("reuses the run it has and scales it for the other values, as a solve would give", async () => {
     const session = await setUp(["100 N"])
