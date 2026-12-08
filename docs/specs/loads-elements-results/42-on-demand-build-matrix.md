@@ -27,7 +27,8 @@ node packaging/src/release.ts --platform osx-arm64|osx-64|win-64|linux-64 [--sig
 
 It runs `build.ts`, `dist` (or `dist:release` with `--sign`), and the platform's verification
 (`verify-arch.ts` and the Rosetta run for osx-64, 41; `verify-windows.ts` on Windows, 40; a Linux
-AppImage smoke run), then writes `packaging/out/<platform>/report.json`
+AppImage smoke run), with the installers in `packaging/out/installers/` (shared, so the two Mac
+arches' update feeds merge), then writes `packaging/out/<platform>/report.json`
 `{ version, gitHash, platform, signed, artefacts: [{file, sha256, bytes}], checks: [{name, ok,
 detail}], timings }`.
 
@@ -74,8 +75,8 @@ The first use of `release.ts` on each platform is the verification of this spec;
 
 ## 11. Files touched and owned
 
-`packaging/src/release.ts`, `.github/workflows/installers.yml` (triggers and inputs),
-`packaging/README` section on releasing (existing docs, not a new file).
+`packaging/src/release.ts`, `.github/workflows/installers.yml` (triggers and inputs), the
+"Release builds" section of `apps/desktop/README.md` (existing docs, not a new file).
 
 ## 12. Dependencies and effort
 

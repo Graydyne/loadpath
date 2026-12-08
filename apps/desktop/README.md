@@ -15,8 +15,35 @@ bun run --cwd apps/desktop dist        # this machine's installer in dist/ (dmg,
 ```
 
 `dist` builds the web app, main and preload and the notices, then packages this platform and arch
-only; it stops first if the tools are not staged. The afterPack hook refuses an app missing the web
-build, the tools or the notices (`packaging/src/app-resources.ts`).
+only (on a Mac, `--x64` or `--arm64` picks the arch: `packaging/MACOS.md`); it stops first if that
+platform's tools are not staged. The afterPack hook refuses an app missing the web build, the
+tools or the notices (`packaging/src/app-resources.ts`), or, on macOS, holding code for another
+arch (`packaging/src/verify-arch.ts`).
+
+## Release builds
+
+Installers are built and checked by hand, one command per platform; no CI runs on its own:
+
+```sh
+node packaging/src/release.ts --platform osx-arm64 --verify          # add --sign for dist:release
+node packaging/src/release.ts --platform osx-64 --verify             # on Apple silicon too
+```
+
+It stages the tools, builds the installer into `packaging/out/installers/` (both Mac arches share
+it, so the second build merges `latest-mac.yml`), runs the platform's checks and writes
+`packaging/out/<platform>/report.json`: the version, commit, whether it is signed, each
+artefact's sha256 and size, each check and the timings. It exits non-zero when anything failed,
+including a check that could not run here; the report says why.
+
+| Platform  | Built on                               | Checks (`--verify`)                                                                                                             |
+| --------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| osx-arm64 | an Apple-silicon Mac                   | every Mach-O arm64; from the mounted DMG, the samples solved with the bundled tools and the window opened; signature (`--sign`) |
+| osx-64    | an Apple-silicon Mac (or an Intel Mac) | the same, x86_64; on Apple silicon the run checks need Rosetta 2, and a real Intel Mac per release (`packaging/MACOS.md`)       |
+| win-64    | a Windows PC                           | not yet: spec 40 waits for a Windows PC and signing                                                                             |
+| linux-64  | Linux x64 (oldest glibc)               | the AppImage extracted and its samples solved; not in the first release                                                         |
+
+The same command runs in `.github/workflows/installers.yml`, which starts only by hand
+(Actions, Installers, Run workflow) with the platforms and whether to sign.
 
 From the repo, studies live in `examples/` and tools come from `.tools/env/bin` (`LOADPATH_CCX`,
 `LOADPATH_PYTHON`, `LOADPATH_GMSH` win). A packaged app uses `~/Documents/Loadpath`.

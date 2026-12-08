@@ -1,41 +1,65 @@
 # Offline installers (PRD O5): the Electron app with CalculiX, Gmsh and Python bundled.
 #
-# STATUS: a sketch. Only the osx-arm64 path has been run, on a developer Mac, never on CI.
-# Untested: every job below on GitHub runners; osx-64, linux-64 and win-64 bundles at all;
-# Developer ID signing and notarisation; Windows code signing; the post-install checks.
-# See docs/exemplars/freecad-bundle.md ("CI") for what to expect on the first runs.
+# Started by hand only (Actions > Installers > Run workflow): the founder decided on no CI for
+# now (spec 42). Each job runs packaging/src/release.ts, the same command as a local build, so
+# turning CI on later is a trigger change.
 #
-# Signing secrets (all optional; without them the job builds unsigned installers):
-#   MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD        Developer ID Application certificate (.p12, base64)
-#   APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER   App Store Connect API key for notarytool
-#                                             (APPLE_API_KEY: the .p8 contents, base64, one line)
-#   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD        Windows Authenticode certificate (.pfx, base64)
+# Last real run per platform (packaging/src/release.ts, not this workflow, which has never run):
+#   osx-arm64  2026-12-07, local: signed and notarised 0.1.0, verify.ts --solve from the DMG.
+#   osx-64     2026-12-07, local on Apple silicon: unsigned 0.1.0 DMG built, every Mach-O x86_64;
+#              not run (no Rosetta on that Mac, no Intel Mac).
+#   win-64     never (spec 40 waits for the founder: a Windows PC and signing).
+#   linux-64   never (not in the first round, docs/specs/DECISIONS.md).
+#
+# Signing (sign: true; macOS only, secrets all optional; without them sign fails before building):
+#   MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD   Developer ID Application certificate (.p12, base64)
+#   MAC_IDENTITY                         its name, "Name (TEAMID)" (dist:release signs with it)
+#   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER
+#                                        App Store Connect API key for notarisation (the .p8
+#                                        contents, base64, one line)
 
 name: Installers
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+    inputs:
+      platforms:
+        description: "Platforms to build, space-separated (osx-arm64 osx-64 win-64 linux-64), or all"
+        default: all
+        type: string
+      sign:
+        description: "Sign and notarise the macOS builds (needs the signing secrets)"
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - id: matrix
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          all='[{"os":"macos-latest","conda":"osx-arm64"},{"os":"macos-15-intel","conda":"osx-64"},{"os":"windows-latest","conda":"win-64"},{"os":"ubuntu-22.04","conda":"linux-64"}]'
+          if [ "$PLATFORMS" = "all" ]; then
+            picked="$all"
+          else
+            picked=$(echo "$all" | jq -c --arg p "$PLATFORMS" '[.[] | select(.conda as $c | ($p | split(" ") | index($c)))]')
+          fi
+          [ "$(echo "$picked" | jq length)" -gt 0 ] || { echo "No known platform in: $PLATFORMS"; exit 1; }
+          echo "matrix={\"include\":$picked}" >> "$GITHUB_OUTPUT"
+
   installer:
     name: ${{ matrix.conda }}
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest # arm64
-            conda: osx-arm64
-          - os: macos-15-intel # UNTESTED
-            conda: osx-64
-          - os: ubuntu-22.04 # UNTESTED; oldest supported glibc keeps the AppImage portable
-            conda: linux-64
-          - os: windows-latest # UNTESTED
-            conda: win-64
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
@@ -62,7 +86,7 @@ jobs:
       - name: Restore the locked conda env
         uses: actions/cache@v6
         with:
-          path: packaging/build/${{ matrix.conda }}-env
+          path: .tools/${{ matrix.conda }}
           key: packaging-env-${{ matrix.conda }}-${{ hashFiles(format('packaging/env/locks/{0}.txt', matrix.conda)) }}
 
       - uses: oven-sh/setup-bun@v2
@@ -73,79 +97,47 @@ jobs:
           node-version: "24"
       - run: bun run ci:install
 
-      # Stage, trim, relocate and hash the tools into packaging/build/<os>-<arch>/tools. The ccx
-      # is the platform's row in packaging/src/solvers.ts: conda-forge's on every platform while
-      # PASTIX_LICENCE is blocked (clearing it means adding scripts/build-ccx-pastix.sh back here).
-      - name: Build the tools bundle
-        run: node packaging/src/build.ts
-
-      # Clean-env runs of ccx, gmsh and Python, then every shipped sample through the CLI with
-      # only the bundled tools: each must match its pinned verdict (benchmarks/sample-verdicts.json,
-      # which bun run test holds dev to), solved with the platform's fastest bundled solver, SPOOLES.
-      - name: Verify the tools bundle
-        run: node packaging/src/verify.ts --solve
-
-      # bun run dist builds the web app, main and preload and the notices, then packages this
-      # runner's platform and arch (packaging/src/platform.ts builderArgs). electron-builder signs
-      # and notarises when the secrets are set. Its afterPack hook (packaging/electron/after-pack.mjs)
-      # fails the build if the web app, tools or notices are missing or the tools are altered.
-      - name: Build and package the app
-        working-directory: apps/desktop
+      # electron-builder imports the certificate into a keychain of its own (CSC_LINK); dist:release
+      # signs with the identity named, notarises with the key, and checks both.
+      - name: Signing secrets
+        if: inputs.sign && runner.os == 'macOS'
         env:
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || secrets.WIN_CSC_KEY_PASSWORD }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          MAC_IDENTITY: ${{ secrets.MAC_IDENTITY }}
         run: |
-          if [ -z "$CSC_LINK" ]; then
-            unset CSC_LINK CSC_KEY_PASSWORD
-            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          echo "LOADPATH_MAC_IDENTITY=$MAC_IDENTITY" >> "$GITHUB_ENV"
+          if [ -n "$APPLE_API_KEY_P8" ]; then
+            key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY_ID.p8"
+            echo "$APPLE_API_KEY_P8" | base64 --decode > "$key"
+            echo "LOADPATH_NOTARY_KEY=$key" >> "$GITHUB_ENV"
+            echo "LOADPATH_NOTARY_KEY_ID=$APPLE_API_KEY_ID" >> "$GITHUB_ENV"
+            echo "LOADPATH_NOTARY_ISSUER=$APPLE_API_ISSUER" >> "$GITHUB_ENV"
           fi
-          bun run dist --publish never
 
-      # Run the tools from the installed artifact, as a user gets them. Signing rewrites Mach-O
-      # files, so hashes are checked by afterPack before signing, not here.
-      - name: Verify the installer (macOS)
-        if: runner.os == 'macOS'
+      # Tools, installer, then the platform's checks (arch, the samples solved from the installed
+      # app, a launch); writes packaging/out/<platform>/report.json and fails if any check did.
+      - name: Build and verify
+        env:
+          CSC_LINK: ${{ inputs.sign && runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ inputs.sign && runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
         run: |
-          dmg=$(ls apps/desktop/dist/*.dmg)
-          mount=$(hdiutil attach -nobrowse -readonly "$dmg" | tail -1 | cut -f3-)
-          node packaging/src/verify.ts --skip-hashes --solve \
-            --tools "$mount/Loadpath.app/Contents/Resources/tools"
-          spctl --assess --type open --context context:primary-signature -v "$dmg" || true
-          hdiutil detach "$mount"
-
-      - name: Verify the installer (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          cd "$RUNNER_TEMP"
-          "$GITHUB_WORKSPACE"/apps/desktop/dist/*.AppImage --appimage-extract > /dev/null
-          node "$GITHUB_WORKSPACE/packaging/src/verify.ts" --solve --tools "$RUNNER_TEMP/squashfs-root/resources/tools"
-
-      - name: Verify the installer (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          installer=$(ls apps/desktop/dist/*.exe | head -1)
-          "$installer" /S "/D=$(cygpath -w "$RUNNER_TEMP/Loadpath")"
-          node packaging/src/verify.ts --skip-hashes --solve --tools "$RUNNER_TEMP/Loadpath/resources/tools"
-
-      - name: Checksums
-        run: |
-          cd apps/desktop/dist
-          for f in *.dmg *.AppImage *.deb *.exe; do
-            [ -f "$f" ] && shasum -a 256 "$f" > "$f.sha256"
-          done
-          true
+          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
+          node packaging/src/release.ts --platform ${{ matrix.conda }} --verify \
+            ${{ inputs.sign && runner.os == 'macOS' && '--sign' || '' }}
 
       - uses: actions/upload-artifact@v5
+        if: always()
         with:
           name: loadpath-${{ matrix.conda }}
           path: |
-            apps/desktop/dist/*.dmg
-            apps/desktop/dist/*.AppImage
-            apps/desktop/dist/*.deb
-            apps/desktop/dist/*.exe
-            apps/desktop/dist/*.sha256
-            packaging/build/*/tools/manifest.json
-          if-no-files-found: error
+            packaging/out/installers/*.dmg
+            packaging/out/installers/*.zip
+            packaging/out/installers/*.blockmap
+            packaging/out/installers/latest-mac-*.yml
+            packaging/out/installers/*.AppImage
+            packaging/out/installers/*.deb
+            packaging/out/installers/*.exe
+            packaging/out/${{ matrix.conda }}/report.json
+          if-no-files-found: warn
