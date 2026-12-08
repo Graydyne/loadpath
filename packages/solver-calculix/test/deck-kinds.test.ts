@@ -41,6 +41,14 @@ const loads: Load[] = [
 ]
 const material = { E: 210_000, nu: 0.3, density: 7.85e-9 }
 
+/** A part that writes only a marker line into each section it can add to. */
+const cards = (id: string) => ({
+  id,
+  model: (out: string[]) => out.push(`** model ${id}`),
+  step: (out: string[]) => out.push(`** step ${id}`),
+  output: (out: string[]) => out.push(`** output ${id}`),
+})
+
 describe("the deck of every kind", () => {
   it("is the deck the writer wrote before it was split into parts", async () => {
     const held = supportParts(mesh, supports)
@@ -62,12 +70,6 @@ describe("the deck of every kind", () => {
   })
 
   it("puts a part's own cards in their sections, in part order", () => {
-    const cards = (id: string) => ({
-      id,
-      model: (out: string[]) => out.push(`** model ${id}`),
-      step: (out: string[]) => out.push(`** step ${id}`),
-      output: (out: string[]) => out.push(`** output ${id}`),
-    })
     const lines = writeDeck({
       mesh,
       material,
