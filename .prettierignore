@@ -2,6 +2,7 @@ node_modules
 dist
 out
 .tools
+.claude/worktrees
 bun.lock
 benchmarks/runs
 packages/viewport/src/headless/generated
