@@ -14,7 +14,7 @@ import { EXAMPLES_DIR, type Task } from "./task.ts"
 const LOADPATH_BIN = join(import.meta.dirname, "..", "..", "apps", "cli", "bin", "loadpath.js")
 
 export const SNAPSHOT_FILE = "final-study.json"
-const CALLS_FILE = "calls.jsonl"
+export const CALLS_FILE = "calls.jsonl"
 
 /** Tools whose time is solver time: they mesh and solve, or wait for a solve. */
 const SOLVE_TOOLS: ReadonlySet<string> = new Set(["study_run", "study_sweep", "results_summary"])
