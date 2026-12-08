@@ -103,7 +103,7 @@
   "overrides": [
     {
       // An `as` that narrows is a cast the compiler can't check. Adopted package by package; the
-      // rest still have hundreds (apps/web 219, apps/server 157, ...).
+      // rest still have hundreds (apps/web 220, apps/server 157, apps/cli 40, packages/mcp 33, ...).
       "files": [
         "apps/desktop/**",
         "evals/**",
@@ -117,7 +117,8 @@
         "packages/temp/**",
         "packages/text/**",
         "packages/tools/**",
-        "scripts/**"
+        "scripts/**",
+        "test/**"
       ],
       "rules": {
         "typescript/no-unsafe-type-assertion": "error"

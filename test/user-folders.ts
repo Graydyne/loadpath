@@ -40,11 +40,13 @@ export const readUserFolders = (dirs: readonly string[]): FolderState => {
     for (const name of list(dir).filter((n) => /^agent-token-\d+$/.test(n))) {
       const path = join(dir, name)
       try {
-        const entry = JSON.parse(readFileSync(path, "utf8")) as { pid?: unknown; token?: unknown }
+        const entry: unknown = JSON.parse(readFileSync(path, "utf8"))
+        const pid = typeof entry === "object" && entry !== null ? Reflect.get(entry, "pid") : 0
+        const token = typeof entry === "object" && entry !== null ? Reflect.get(entry, "token") : ""
         state.set(path, {
           kind: "token",
-          pid: typeof entry.pid === "number" ? entry.pid : 0,
-          token: typeof entry.token === "string" ? entry.token : "",
+          pid: typeof pid === "number" ? pid : 0,
+          token: typeof token === "string" ? token : "",
         })
       } catch {
         state.set(path, { kind: "token", pid: 0, token: "" })
@@ -105,6 +107,6 @@ export const isAlive = (pid: number): boolean => {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM"
+    return error instanceof Error && "code" in error && error.code === "EPERM"
   }
 }
