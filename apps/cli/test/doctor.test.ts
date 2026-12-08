@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process"
 import { type AddressInfo, createServer } from "node:net"
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { AgentTokenMissing } from "@loadpath/contracts"
 import { osFor } from "@loadpath/tools"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type Check, type DoctorEnv, doctorExit, runDoctor } from "../src/doctor-checks.ts"
@@ -15,7 +15,7 @@ import { type Check, type DoctorEnv, doctorExit, runDoctor } from "../src/doctor
  */
 
 const BIN = join(import.meta.dirname, "..", "bin", "loadpath.js")
-const temp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix))
+const temp = tempDir
 
 /** An executable file standing in for a binary. */
 const binary = (dir: string, name: string): string => {

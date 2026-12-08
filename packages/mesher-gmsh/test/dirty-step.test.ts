@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { type ImportReport, type Vec3, importReportLines } from "@loadpath/contracts"
 import { ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
@@ -15,7 +15,7 @@ import { ImportResponse, MeshResponse } from "../src/schema.ts"
 const fixture = (name: string) => join(import.meta.dirname, "fixtures", `${name}.step`)
 const created: string[] = []
 const workDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-dirty-"))
+  const dir = tempDir("loadpath-dirty-")
   created.push(dir)
   return dir
 }

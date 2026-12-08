@@ -1,7 +1,6 @@
 import { existsSync, readdirSync } from "node:fs"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { afterEach, describe, expect, it } from "vitest"
 import { startCore } from "../src/server.ts"
 import { type CloseChoice, type UnsavedPrompt, createUnsavedGuard } from "../src/unsaved.ts"
@@ -19,9 +18,9 @@ afterEach(async () => {
 })
 
 const setup = async (answers: { choice: CloseChoice; file?: string | null }) => {
-  const workDir = await mkdtemp(join(tmpdir(), "loadpath-unsaved-"))
+  const workDir = tempDir("loadpath-unsaved-")
   // Short: the agent socket lives under it, and a socket path must fit in 103 bytes on macOS.
-  const userData = await mkdtemp(join(tmpdir(), "lp-ud-"))
+  const userData = tempDir("loadpath-ud-")
   const recoveryDir = join(userData, "recovery")
   const core = await startCore({
     workDir,

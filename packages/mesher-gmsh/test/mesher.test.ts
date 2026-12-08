@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { type CylinderFace, type PlaneFace, fingerprintOf } from "@loadpath/contracts"
 import { type ToolServices, ToolsLive, resolveTools, toolsLayer } from "@loadpath/tools"
 import { Cause, Effect, Exit, type Layer, Option } from "effect"
@@ -25,7 +25,7 @@ const EXAMPLES = join(ROOT, "examples")
 const step = (name: string) => join(EXAMPLES, `${name}.step`)
 const created: string[] = []
 const workDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-mesher-"))
+  const dir = tempDir("loadpath-mesher-")
   created.push(dir)
   return dir
 }

@@ -16,6 +16,9 @@
     "@loadpath/tools": "workspace:*",
     "effect": "catalog:"
   },
+  "devDependencies": {
+    "@loadpath/temp": "workspace:*"
+  },
   "author": "Graydyne LLC (https://graydyne.com)",
   "license": "MIT OR Apache-2.0"
 }

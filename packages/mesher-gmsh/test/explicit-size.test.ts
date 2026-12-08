@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
@@ -31,7 +31,7 @@ const TOLERANCE = 0.01
 describe("a mesh at an explicit size", () => {
   for (const pinned of PINNED)
     it(`${pinned.part} at ${pinned.size} mm has the pinned element and node counts`, async () => {
-      const workDir = mkdtempSync(join(tmpdir(), "loadpath-explicit-size-"))
+      const workDir = tempDir("loadpath-explicit-size-")
       created.push(workDir)
       const { quality } = await Effect.runPromise(
         mesh({

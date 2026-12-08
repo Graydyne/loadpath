@@ -1,7 +1,7 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { currentOs } from "@loadpath/tools"
 import { afterEach, describe, expect, it } from "vitest"
 import {
@@ -19,7 +19,7 @@ import {
  */
 
 const os = currentOs()
-const dir = () => mkdtempSync(join(tmpdir(), "lp-keep-"))
+const dir = () => tempDir("loadpath-keep-")
 const fileOf = (at: string, port: number) => join(at, `agent-token-${port}`)
 const tokenIn = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"))
 

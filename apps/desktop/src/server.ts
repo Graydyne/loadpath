@@ -12,6 +12,8 @@ import {
   publishAgentToken,
   startServer,
 } from "@loadpath/server"
+import { sweepAbandoned } from "@loadpath/temp"
+import { Effect } from "effect"
 
 export interface CoreOptions {
   readonly workDir: string
@@ -129,6 +131,8 @@ const openAgentServer = async (
  */
 export const startCore = async (options: CoreOptions): Promise<Core> => {
   await mkdir(options.workDir, { recursive: true })
+  // What sessions of an earlier launch that crashed or was killed left in the temp folder.
+  Effect.runFork(sweepAbandoned())
   const workspace = createWorkspace(
     {
       workDir: options.workDir,
@@ -197,6 +201,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
       )
       await queue
       await Promise.allSettled([agents.close(), server.close()])
+      await workspace.close()
     },
   }
 }

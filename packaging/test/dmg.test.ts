@@ -1,6 +1,6 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { afterEach, describe, expect, it } from "vitest"
 import {
   DMG_BACKGROUND,
@@ -25,7 +25,7 @@ afterEach(() => {
 
 /** A copy of the build resources with the real backgrounds, to break one thing at a time. */
 const resources = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-dmg-"))
+  const dir = tempDir("loadpath-dmg-")
   dirs.push(dir)
   for (const f of Object.values(DMG_BACKGROUND)) copyFileSync(join(buildResources, f), join(dir, f))
   return dir

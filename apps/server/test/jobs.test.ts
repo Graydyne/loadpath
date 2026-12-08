@@ -60,6 +60,9 @@ describe("attaching to a job", () => {
   }, 300_000)
 })
 
+/** The run folders among a scratch folder's entries. */
+const runs = (names: string[]) => names.filter((name) => name.startsWith("run-"))
+
 describe("running a study that is up to date", () => {
   it("answers study.run again with the same summary, solving nothing", async () => {
     const scratch = tempDir("loadpath-jobs-scratch-")
@@ -76,10 +79,14 @@ describe("running a study that is up to date", () => {
     expect(events).toHaveLength(seen)
     expect(readdirSync(scratch).toSorted()).toEqual(folders)
 
-    // A changed study solves again.
+    // A changed study solves again, in a new folder; the older run's folder goes, so a long
+    // session keeps one run's files, not every run's.
     await ok(session, { cmd: "mesh.set", size: "6 mm" }, claude)
     const changed = await ok(session, { cmd: "study.run" }, claude)
     expect(changed.events.some((e) => e.type === "run.finished")).toBe(true)
-    expect(readdirSync(scratch).length).toBeGreaterThan(folders.length)
+    const now = runs(readdirSync(scratch))
+    expect(now).toHaveLength(1)
+    expect(runs(folders)).toHaveLength(1)
+    expect(now).not.toEqual(runs(folders))
   }, 300_000)
 })

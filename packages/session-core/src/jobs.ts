@@ -133,6 +133,32 @@ export interface JobRequest<A> {
 export const awaitJob = (job: Running): Promise<Outcome> =>
   Effect.runPromise(Deferred.await(job.done))
 
+/** The scratch folders of each kind's newest job that ended: kept for a look, until the next. */
+const keptDirs = new WeakMap<Core, Map<JobKind, readonly string[]>>()
+
+/** Remove the folders `paths` with everything in them; one already gone is fine. */
+const removeDirs = (core: Core, paths: readonly string[]): Promise<void> =>
+  Effect.runPromise(
+    Effect.forEach(
+      paths,
+      (dir) => core.platform.files.remove(dir, { recursive: true, force: true }),
+      { concurrency: "unbounded", discard: true },
+    ).pipe(Effect.ignore),
+  )
+
+/**
+ * A job of `kind` ended (not cancelled): its folders are kept, and the previous one's go. A long
+ * session keeps one run's mesh, deck and solver output, not every run's: the results are read
+ * into memory as the job ends.
+ */
+const keepNewest = async (core: Core, kind: JobKind, dirs: readonly string[]): Promise<void> => {
+  const kept = keptDirs.get(core) ?? new Map<JobKind, readonly string[]>()
+  keptDirs.set(core, kept)
+  const older = kept.get(kind) ?? []
+  kept.set(kind, [...dirs])
+  await removeDirs(core, older)
+}
+
 /**
  * Run `work` as the session's job, or attach to the running job when the request is identical;
  * any other request while a job runs is Busy.
@@ -190,13 +216,7 @@ export const startJob = <A>(core: Core, request: JobRequest<A>): Promise<Outcome
 
   /** After a cancel: remove the job's scratch, keep the last results (stale), say who stopped it. */
   const cancelled = async (by: Author | null): Promise<Outcome<A>> => {
-    const { files } = core.platform
-    await Effect.runPromise(
-      Effect.forEach(dirs, (dir) => files.remove(dir, { recursive: true, force: true }), {
-        concurrency: "unbounded",
-        discard: true,
-      }).pipe(Effect.ignore),
-    )
+    await removeDirs(core, dirs)
     const error = runCancelled(kind, by)
     if (kind === "run") core.results = failedRun(core.results, error)
     if (by !== null && (kind === "run" || kind === "sweep"))
@@ -218,6 +238,7 @@ export const startJob = <A>(core: Core, request: JobRequest<A>): Promise<Outcome
             : interrupted
               ? Exit.succeed(await cancelled(by))
               : exit
+        if (first !== null || !interrupted) await keepNewest(core, kind, dirs)
         setJob(core, {
           type: "ended",
           done,

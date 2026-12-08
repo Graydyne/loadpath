@@ -16,6 +16,7 @@
     "@loadpath/contracts": "workspace:*",
     "@loadpath/mcp": "workspace:*",
     "@loadpath/server": "workspace:*",
+    "@loadpath/temp": "workspace:*",
     "@loadpath/text": "workspace:*",
     "@loadpath/tools": "workspace:*",
     "@modelcontextprotocol/server": "catalog:",
