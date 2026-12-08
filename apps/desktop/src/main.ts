@@ -20,7 +20,7 @@ import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, parseLaunch } from "./launch.ts"
 import { buildMenu } from "./menu.ts"
-import { readPrefs, writePrefs } from "./prefs.ts"
+import { projectsFolderOf, readPrefs, writePrefs } from "./prefs.ts"
 import { isRendererUrl, serverAllowedOrigins } from "./protocol.ts"
 import { electronPrinter } from "./pdf.ts"
 import { startCore } from "./server.ts"
@@ -156,10 +156,14 @@ const run = async (config: LaunchConfig, host: Host) => {
       }),
     beforeRestart: () => keepTabs(core.workspace, restartTabs),
   })
+  const prefsFile = join(app.getPath("userData"), "preferences.json")
+  let prefs = await readPrefs(prefsFile)
+  // Every study is a project here, saved after every change; File › Projects Folder moves them.
+  const projectsFolder = projectsFolderOf(config, prefs)
   // Before the core, so app.update answers from the first agent connection; it checks nothing
   // until the page has loaded (start below), and restarts only after the window exists.
   const core = await startCore({
-    workDir: config.workDir,
+    workDir: projectsFolder,
     samplesDir: config.samplesDir,
     tools,
     allowedOrigins: serverAllowedOrigins(config.renderer),
@@ -202,8 +206,38 @@ const run = async (config: LaunchConfig, host: Host) => {
     isRendererUrl(config.renderer, event.senderFrame?.url ?? ""),
   )
 
-  const prefsFile = join(app.getPath("userData"), "preferences.json")
-  let prefs = await readPrefs(prefsFile)
+  /** File › Projects Folder: new projects go there from the next launch, which it offers now. */
+  const chooseProjectsFolder = async () => {
+    const window = BrowserWindow.getFocusedWindow()
+    const options = {
+      title: "Choose the projects folder",
+      buttonLabel: "Use This Folder",
+      defaultPath: projectsFolder,
+      properties: ["openDirectory" as const, "createDirectory" as const],
+    }
+    const chosen =
+      window === null
+        ? await dialog.showOpenDialog(options)
+        : await dialog.showOpenDialog(window, options)
+    const folder = chosen.filePaths[0]
+    if (chosen.canceled || folder === undefined || folder === projectsFolder) return
+    prefs = { ...prefs, projectsFolder: folder }
+    await writePrefs(prefsFile, prefs)
+    const ask = {
+      type: "question" as const,
+      message: "Restart Loadpath to use the new projects folder?",
+      detail: `Projects are kept in ${folder} from the next launch. The ones in ${projectsFolder} stay there.`,
+      buttons: ["Restart Now", "Later"],
+      defaultId: 0,
+      cancelId: 1,
+    }
+    const answer =
+      window === null ? await dialog.showMessageBox(ask) : await dialog.showMessageBox(window, ask)
+    if (answer.response !== 0) return
+    // Quitting asks about anything unsaved first; the relaunch happens only if it quits.
+    app.relaunch()
+    app.quit()
+  }
 
   /** The person at this computer: the author of pauses from the menu. */
   const person = userInfo().username
@@ -216,6 +250,7 @@ const run = async (config: LaunchConfig, host: Host) => {
         agentsPaused,
         setAgentsPaused: (paused) => void pauseAgents(core.workspace, paused, person),
         reconnectAgents: () => void reconnectAgents(),
+        chooseProjectsFolder: () => void chooseProjectsFolder(),
       }),
     )
   followPaused(core.workspace, (paused) => {

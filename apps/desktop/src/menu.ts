@@ -7,6 +7,8 @@ export interface MenuOptions {
   readonly setAgentsPaused: (paused: boolean) => void
   /** Write the agent token file again and restart the agent server on its port. */
   readonly reconnectAgents: () => void
+  /** File › Projects Folder: where projects are kept from the next launch. */
+  readonly chooseProjectsFolder: () => void
 }
 
 export const buildMenu = (options: MenuOptions): Menu => {
@@ -20,6 +22,10 @@ export const buildMenu = (options: MenuOptions): Menu => {
   const reconnectItem: MenuItemConstructorOptions = {
     label: "Reconnect Agents",
     click: () => options.reconnectAgents(),
+  }
+  const projectsItem: MenuItemConstructorOptions = {
+    label: "Projects Folder…",
+    click: () => options.chooseProjectsFolder(),
   }
   const template: MenuItemConstructorOptions[] = [
     ...(mac
@@ -45,8 +51,19 @@ export const buildMenu = (options: MenuOptions): Menu => {
       label: "File",
       submenu: mac
         ? // ⌘W closes the study tab (the page's command), as in VS Code; ⇧⌘W the window.
-          [{ role: "close", label: "Close Window", accelerator: "CmdOrCtrl+Shift+W" }]
-        : [pauseItem, reconnectItem, { type: "separator" }, { role: "quit" }],
+          [
+            projectsItem,
+            { type: "separator" },
+            { role: "close", label: "Close Window", accelerator: "CmdOrCtrl+Shift+W" },
+          ]
+        : [
+            projectsItem,
+            { type: "separator" },
+            pauseItem,
+            reconnectItem,
+            { type: "separator" },
+            { role: "quit" },
+          ],
     },
     { role: "editMenu" },
     {

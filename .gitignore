@@ -21,3 +21,6 @@ apps/desktop/signing.local.json
 
 # Results kept beside a study (session-core kept-results.ts), e.g. after a dev-server run in examples/
 *.loadpath.results/
+
+# Projects of an unpackaged desktop app (apps/desktop/src/launch.ts)
+.loadpath-dev/

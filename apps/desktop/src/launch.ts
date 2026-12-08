@@ -6,8 +6,13 @@ export const DEFAULT_DEV_URL = "http://127.0.0.1:5178/"
 /** Everything main needs to know about this launch, parsed once from the environment. */
 export interface LaunchConfig {
   readonly renderer: RendererSource
-  /** Study folder: relative geometry and study paths resolve against it. */
+  /**
+   * The projects folder (and study folder: relative paths resolve against it), unless the person
+   * chose another (prefs.ts projectsFolderOf).
+   */
   readonly workDir: string
+  /** LOADPATH_STUDY_DIR set it: the person's choice does not apply (tests, side-by-side runs). */
+  readonly projectsFixed: boolean
   /**
    * Where @loadpath/tools looks for the native tools: a packaged app's bundled prefix
    * (`<resources>/tools`, staged by packaging/src/build.ts), or the repo whose `.tools` holds them.
@@ -77,7 +82,9 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
           ? resolve(studyDir)
           : repo === null
             ? join(input.documentsPath, "Loadpath")
-            : join(repo, "examples"),
+            : // Every study saves itself as a project: never into the repo's tracked examples.
+              join(repo, ".loadpath-dev", "Projects"),
+      projectsFixed: studyDir !== undefined && studyDir !== "",
       tools:
         repo === null
           ? { prefix: join(input.resourcesPath, "tools"), root: null }
