@@ -7,6 +7,7 @@ import {
   type StudySnapshot,
   type TabView,
   type TabsView,
+  type UpdateView,
   TabIdSchema,
 } from "@loadpath/contracts"
 import { Schema } from "effect"
@@ -19,8 +20,8 @@ import { ConnectAgentDialog } from "@/components/shell/ConnectAgentDialog"
 import { OpenPartDialog } from "@/components/shell/OpenPartDialog"
 import { ShortcutSheet } from "@/components/shell/ShortcutSheet"
 import { TitleBar } from "@/components/shell/TitleBar"
-import { UpdateLine } from "@/components/update/UpdateLine"
-import { updateLine } from "@/lib/update-line"
+import { UpdatePillButton } from "@/components/update/UpdatePill"
+import { updatePill } from "@/lib/update-pill"
 import { HintLine } from "@/components/viewport/HintLine"
 import { Workspace } from "@/components/shell/Workspace"
 import type { ConnectionStatus } from "@/client/session-client"
@@ -77,6 +78,8 @@ interface Seed {
   readonly tabs?: TabsView
   /** The question closing the shown tab asks (it has unsaved changes). */
   readonly askClose?: boolean
+  /** The app's own update, as main would push it. */
+  readonly update?: UpdateView
 }
 
 type UiPatch = UiSeed
@@ -100,6 +103,8 @@ const fakeBridge = (
     onChange: () => noop,
     restart: () => Promise.resolve(null),
     dismiss: noop,
+    download: noop,
+    skip: noop,
   },
 })
 
@@ -157,6 +162,7 @@ async function seed(o: Seed) {
           })
         : execute(cmd, by)
   }
+  useDesktop.setState({ update: o.update ?? null, updateDismissed: null, restartRefused: null })
   if (o.ui) useUi.setState(o.ui)
   useTabs.setState({ view: o.tabs ?? null })
   const shown = o.tabs?.shown
@@ -249,19 +255,20 @@ function Stage({ h, children }: { h: number; children: ReactNode }) {
   )
 }
 
-/** The update line as it stands in the window's corner, at sonner's toast width. */
-function UpdateCorner({ line }: { line: ReturnType<typeof updateLine> }) {
-  return line === null ? null : (
-    <div className="p-3" style={{ "--width": "356px" } as React.CSSProperties}>
-      <UpdateLine line={line} onRestart={noop} onLater={noop} />
+/** The update button with its popover open, at the title bar's right end. */
+function UpdateRoom({ update, refusal = null }: { update: UpdateView; refusal?: string | null }) {
+  const pill = updatePill(update, refusal)
+  return pill === null ? null : (
+    <div className="flex h-60 justify-end bg-background p-3 text-foreground">
+      <UpdatePillButton pill={pill} act={noop} defaultOpen />
     </div>
   )
 }
 
-const READY = {
-  running: "0.1.0",
-  update: { state: "ready", version: "0.2.0", asked: null },
-} as const
+const RUNNING = "0.1.0"
+const updateAt = (update: UpdateView["update"]): UpdateView => ({ running: RUNNING, update })
+const READY = updateAt({ state: "ready", version: "0.2.0", asked: null })
+const AVAILABLE = updateAt({ state: "available", version: "0.2.0" })
 
 /** Fixed-position dialogs centre in the 1280×900 viewport; this keeps them in the screenshot. */
 function DialogRoom({ children }: { children: ReactNode }) {
@@ -775,60 +782,106 @@ export const entries: readonly GalleryEntry[] = [
     ),
   },
 
-  // The app's own update: one line, only once it is ready
+  // The app's own update: a button in the title bar, only while there is one to act on
+  titleBar(
+    { id: "update-available", component: "TitleBar", state: "update available" },
+    { platform: "darwin", update: AVAILABLE },
+    true,
+  ),
+  {
+    id: "titlebar-update-narrow",
+    area: "chrome",
+    component: "TitleBar",
+    state: "update downloading, narrow window: the button keeps only its icon",
+    width: 600,
+    render: () => (
+      <Scene
+        seed={{
+          platform: "darwin",
+          update: updateAt({ state: "downloading", version: "0.2.0", percent: 42 }),
+        }}
+      >
+        <TitleBarFrame lights />
+      </Scene>
+    ),
+  },
+  {
+    id: "update-available",
+    area: "chrome",
+    component: "UpdatePill",
+    state: "available: Install, Skip this version or Later",
+    width: 400,
+    render: () => <UpdateRoom update={AVAILABLE} />,
+  },
+  {
+    id: "update-downloading",
+    area: "chrome",
+    component: "UpdatePill",
+    state: "downloading: progress",
+    width: 400,
+    render: () => (
+      <UpdateRoom update={updateAt({ state: "downloading", version: "0.2.0", percent: 42 })} />
+    ),
+  },
   {
     id: "update-ready",
     area: "chrome",
-    component: "UpdateLine",
+    component: "UpdatePill",
     state: "ready: Restart or Later",
     width: 400,
-    render: () => <UpdateCorner line={updateLine(READY, null)} />,
+    render: () => <UpdateRoom update={READY} />,
   },
   {
     id: "update-asked",
     area: "chrome",
-    component: "UpdateLine",
-    state: "asked by an agent: Restart or Not now",
+    component: "UpdatePill",
+    state: "ready, asked by an agent: Restart or Not now",
     width: 400,
     render: () => (
-      <UpdateCorner
-        line={updateLine(
-          {
-            ...READY,
-            update: { ...READY.update, asked: { by: "Claude Code", at: ago(0) } },
-          },
-          null,
-        )}
+      <UpdateRoom
+        update={updateAt({
+          state: "ready",
+          version: "0.2.0",
+          asked: { by: "Claude Code", at: ago(0) },
+        })}
       />
     ),
   },
   {
     id: "update-refused",
     area: "chrome",
-    component: "UpdateLine",
-    state: "restart refused: a run is going",
+    component: "UpdatePill",
+    state: "ready, restart refused: a run is going",
     width: 400,
     render: () => (
-      <UpdateCorner
-        line={updateLine(
-          READY,
-          "Bracket is running. Restart when it finishes; the update also installs when you quit.",
-        )}
+      <UpdateRoom
+        update={READY}
+        refusal="Bracket is running. Restart when it finishes; the update also installs when you quit."
       />
     ),
   },
   {
     id: "update-restarting",
     area: "chrome",
-    component: "UpdateLine",
+    component: "UpdatePill",
     state: "restarting",
     width: 400,
+    render: () => <UpdateRoom update={updateAt({ state: "restarting", version: "0.2.0" })} />,
+  },
+  {
+    id: "update-failed",
+    area: "chrome",
+    component: "UpdatePill",
+    state: "failed: the download, with Retry",
+    width: 400,
     render: () => (
-      <UpdateCorner
-        line={updateLine(
-          { running: "0.1.0", update: { state: "restarting", version: "0.2.0" } },
-          null,
-        )}
+      <UpdateRoom
+        update={updateAt({
+          state: "failed",
+          version: "0.2.0",
+          error: "net::ERR_CONNECTION_RESET",
+          retryAt: ago(-3_600_000),
+        })}
       />
     ),
   },

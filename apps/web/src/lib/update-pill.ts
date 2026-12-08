@@ -1,0 +1,139 @@
+import { type UpdateView, releaseNotesUrl } from "@loadpath/contracts"
+
+/*
+ * The app's own update as the title bar shows it: nothing while it is up to date, checking, or
+ * after a quiet failed check; otherwise one small button whose words follow the updater ("Update
+ * available", "Downloading 42%", "Restart to update") and whose popover says the rest and offers
+ * the actions. One pure mapping from the updater's state, so the button and the popover never
+ * disagree and each state is tested without rendering.
+ */
+
+/** What the person can press in the popover. The first one offered is the filled button. */
+export type UpdateAction = "install" | "retry" | "restart" | "skip" | "later"
+
+export interface UpdatePillView {
+  /** Changes when there is something new to say: Later hides the button until then. */
+  readonly key: string
+  readonly version: string
+  /** The button's words. */
+  readonly label: string
+  /** The button's mark: a spinner while it restarts. */
+  readonly mark: "update" | "restart" | "failed" | "spinner"
+  /** The agent that asked the person to restart, by name; null when none did. */
+  readonly askedBy: string | null
+  /** The popover's first line, with the version. */
+  readonly title: string
+  /** One more sentence: why, what happens next, or what went wrong; null when nothing. */
+  readonly detail: string | null
+  /** Download progress, 0–100, while downloading. */
+  readonly percent: number | null
+  readonly notes: string
+  readonly actions: readonly UpdateAction[]
+}
+
+/** The words on each action's button. */
+export const actionLabel = (action: UpdateAction, pill: UpdatePillView): string => {
+  switch (action) {
+    case "install":
+      return "Install"
+    case "retry":
+      return "Retry"
+    case "restart":
+      return "Restart"
+    case "skip":
+      return "Skip this version"
+    case "later":
+      return pill.askedBy === null ? "Later" : "Not now"
+  }
+}
+
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
+
+/** The button for `view`, or null when there is nothing to show; `refusal` is why Restart did not go ahead. */
+export const updatePill = (
+  view: UpdateView | null,
+  refusal: string | null,
+): UpdatePillView | null => {
+  if (view === null) return null
+  const { running, update } = view
+  switch (update.state) {
+    case "off":
+    case "idle":
+    case "checking":
+      return null
+    case "available":
+      return {
+        key: `available ${update.version}`,
+        version: update.version,
+        label: "Update available",
+        mark: "update",
+        askedBy: null,
+        title: `Loadpath ${update.version} is available.`,
+        detail: `You have ${running}.`,
+        percent: null,
+        notes: releaseNotesUrl(update.version),
+        actions: ["install", "skip", "later"],
+      }
+    case "downloading":
+      return {
+        key: `downloading ${update.version}`,
+        version: update.version,
+        label: `Downloading ${update.percent}%`,
+        mark: "update",
+        askedBy: null,
+        title: `Downloading Loadpath ${update.version}.`,
+        detail: null,
+        percent: update.percent,
+        notes: releaseNotesUrl(update.version),
+        actions: [],
+      }
+    case "ready": {
+      const askedBy = update.asked?.by ?? null
+      return {
+        key: `ready ${update.version} ${update.asked?.at ?? ""}`,
+        version: update.version,
+        label: "Restart to update",
+        mark: "restart",
+        askedBy,
+        title: `Loadpath ${update.version} is ready to install.`,
+        detail:
+          refusal ??
+          (askedBy === null
+            ? "Restart now, or it installs when you quit."
+            : `${askedBy} asks you to restart now. It also installs when you quit.`),
+        percent: null,
+        notes: releaseNotesUrl(update.version),
+        actions: ["restart", "later"],
+      }
+    }
+    case "restarting":
+      return {
+        key: `restarting ${update.version}`,
+        version: update.version,
+        label: "Restarting…",
+        mark: "spinner",
+        askedBy: null,
+        title: `Restarting to install Loadpath ${update.version}.`,
+        detail: null,
+        percent: null,
+        notes: releaseNotesUrl(update.version),
+        actions: [],
+      }
+    case "failed":
+      // A failed check is quiet (it tries again by itself); a failed download is the person's to retry.
+      return update.version === null
+        ? null
+        : {
+            key: `failed ${update.version} ${update.retryAt}`,
+            version: update.version,
+            label: "Update failed",
+            mark: "failed",
+            askedBy: null,
+            title: `Loadpath ${update.version} did not download.`,
+            detail: sentence(update.error),
+            percent: null,
+            notes: releaseNotesUrl(update.version),
+            actions: ["retry", "skip", "later"],
+          }
+  }
+}

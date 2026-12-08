@@ -15,9 +15,9 @@ interface DesktopState {
   fullScreen: boolean
   /** The app's own update, as main last pushed it; null outside the desktop app. */
   update: UpdateView | null
-  /** Why the last Restart did not go ahead, for the update line it was pressed on (its key). */
+  /** Why the last Restart did not go ahead, for the update it was pressed on (its pill's key). */
   restartRefused: { readonly key: string; readonly reason: string } | null
-  /** The key of the update line the person put off ("Later"). */
+  /** The key of the update the person put off ("Later"): its pill hides until there is news. */
   updateDismissed: string | null
 }
 
@@ -45,10 +45,20 @@ export function restartToUpdate(key: string): Promise<void> {
   })
 }
 
-/** Put the update line off until there is something new to say; answers an agent's request. */
+/** Put the update off until there is something new to say; answers an agent's request. */
 export function dismissUpdate(key: string): void {
   useDesktop.setState({ updateDismissed: key, restartRefused: null })
   useDesktop.getState().bridge?.updates.dismiss()
+}
+
+/** Install (or Retry): download the update on offer; main pushes the progress. */
+export function installUpdate(): void {
+  useDesktop.getState().bridge?.updates.download()
+}
+
+/** Skip this version: it is not offered again, a newer one is. */
+export function skipUpdate(): void {
+  useDesktop.getState().bridge?.updates.skip()
 }
 
 const applyFullScreen = (fullScreen: boolean | null) => {

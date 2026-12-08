@@ -6,6 +6,7 @@ import { TooltipProvider } from "../../src/components/ui/tooltip"
 import { checkDesignRules } from "../../src/gallery/design-rules"
 import { mockStudy } from "../../src/gallery/seed"
 import { BESIDE_MIN_WIDTH } from "../../src/lib/panels"
+import { useDesktop } from "../../src/state/desktop-store"
 import { useUi } from "../../src/state/ui-store"
 
 /*
@@ -94,6 +95,11 @@ const nameOf = (el: Element) => el.getAttribute("aria-label") ?? el.textContent?
 
 describe.each(WIDTHS)("the title bar in a %i px window", (width) => {
   it("keeps every control on one line, inside the bar and apart from the others", async () => {
+    // With the update button too, the widest the bar gets: "Downloading 42%".
+    useDesktop.setState({
+      update: { running: "0.1.0", update: { state: "downloading", version: "0.2.0", percent: 42 } },
+    })
+    onTestFinished(() => useDesktop.setState({ update: null }))
     await mountAt(width, { run: true })
     await expect.element(tree()).toBeVisible()
     const bar = document.querySelector("header[data-drag-region]")

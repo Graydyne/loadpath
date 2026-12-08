@@ -13,7 +13,6 @@ import { connectSession, sessionTarget } from "./client/connect"
 import { ReportPending } from "./components/report/ReportPending"
 import { Workspace } from "./components/shell/Workspace"
 import { UnsavedChanges } from "./components/unsaved/UnsavedChanges"
-import { UpdateNotice } from "./components/update/UpdateLine"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { registerAppActions, startAgentDemo } from "./components/shell/command-context"
@@ -63,7 +62,6 @@ const rootRoute = createRootRoute({
         <Outlet />
         <Toaster position="bottom-right" offset={{ bottom: 60, right: 12 }} />
         <UnsavedChanges />
-        <UpdateNotice />
       </>
     )
   },

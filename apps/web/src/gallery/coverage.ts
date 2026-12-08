@@ -1,6 +1,7 @@
 import {
   type AnchorStatus,
   type MarkupStatus,
+  type UpdateState,
   AVAILABLE_LOAD_KINDS,
   PROPOSAL_STATES,
   QUALITY_CHECK_IDS,
@@ -78,6 +79,18 @@ export interface UnionCoverage {
 }
 
 export const UNIONS: readonly UnionCoverage[] = [
+  // The update states the title bar shows; off, idle and checking show nothing.
+  {
+    union: "UpdateState",
+    component: "UpdatePill",
+    members: all<Exclude<UpdateState, "off" | "idle" | "checking">>({
+      available: true,
+      downloading: true,
+      ready: true,
+      restarting: true,
+      failed: true,
+    }),
+  },
   {
     union: "AnchorStatus",
     component: "NotesPanel",

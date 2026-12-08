@@ -9,7 +9,7 @@ import { commandById, isOffered, type CommandId } from "@/lib/commands"
 import { AGENT_STATES, agentStatus } from "@/lib/agent-status"
 import { shortcutLabel } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
-import { titleBarInset } from "@/lib/window-chrome"
+import { NARROW, titleBarInset } from "@/lib/window-chrome"
 import { geometryName, studyName } from "@/lib/study-view"
 import { MiddleName } from "@/components/common/MiddleName"
 import { historyLabelOf } from "@/lib/history-step"
@@ -25,6 +25,7 @@ import { commandEntry, sampleMenu } from "./command-menu"
 import { ConnectAgentDialog } from "./ConnectAgentDialog"
 import { StudyTabs } from "./StudyTabs"
 import { useTabs } from "@/state/tabs-store"
+import { UpdatePill } from "@/components/update/UpdatePill"
 
 function IconAction({
   label,
@@ -301,21 +302,6 @@ const FILE_MENU_BREAKS = new Set<CommandId>(["geometry.open", "study.save", "app
 /** The logo's box, a button or not: the same size either way, so Undo and Redo never move. */
 const LOGO_BOX = "shrink-0 gap-2 border border-transparent px-1.5 font-semibold"
 
-/**
- * How the bar gives way in a narrow window (its `@container/title`), so its controls never run
- * over each other: first Search and Watch an agent keep only their icons, then the logo its mark
- * and the breadcrumb its file name, then the breadcrumb goes (the study tree names both). Literal
- * classes, so Tailwind finds them; `test/ui/narrow-window.test.tsx` holds the bar together.
- */
-const NARROW = {
-  label: "@max-[48rem]/title:sr-only",
-  kbd: "@max-[48rem]/title:hidden",
-  iconOnly: "@max-[48rem]/title:pr-1.5",
-  logoWord: "@max-[40rem]/title:sr-only",
-  study: "@max-[40rem]/title:hidden",
-  breadcrumb: "@max-[30rem]/title:hidden",
-} as const
-
 export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
   const platform = useDesktop((d) => d.bridge?.platform ?? null)
   const fullScreen = useDesktop((d) => d.fullScreen)
@@ -397,6 +383,8 @@ export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
       {/* The tab strip takes the room the spacer would; its empty end still drags the window. */}
       {tabbed ? <StudyTabs /> : <div className="flex-1" />}
       <div className="flex shrink-0 items-center gap-1">
+        {/* First in the cluster, so appearing never moves Search, the theme or the menu. */}
+        <UpdatePill />
         <AgentStatus stopOpen={stopOpen} />
         <ConnectionStatus />
         <Button

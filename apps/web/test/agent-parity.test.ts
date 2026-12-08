@@ -20,6 +20,7 @@ import { useUi } from "../src/state/ui-store"
 import { freeMotionSentence } from "@loadpath/viewport"
 import { geometryNames, type ItemView, itemView } from "../src/lib/study-view"
 import { bulkDelete, bulkEdit, sharedFields } from "../src/lib/shared-fields"
+import { type UpdateAction, updatePill } from "../src/lib/update-pill"
 
 /*
  * Agent parity: whatever a person can do from the app's commands, an agent can do through the
@@ -366,5 +367,45 @@ describe("a person's bulk edit is the study.apply an agent sends", () => {
     if (!after.ok) throw new Error(after.error.message)
     expect(after.snapshot.undoNext?.length).toBe(items.length)
     expect(bulkDelete(items.map((i) => i.id))?.cmd).toBe("study.apply")
+  })
+})
+
+/*
+ * The app's own update, in the title bar. What the button shows, an agent reads with app.update
+ * (the same state). Restart: an agent's app.update {restart: true} asks the person, whose button
+ * then names the agent; only the person restarts, since a restart closes every tab they have open.
+ * Installing, retrying, skipping and putting it off are the person's choices about their own copy
+ * of the app, so an agent has no command for them. A Record over UpdateAction: a new action does
+ * not compile until it is placed here.
+ */
+type UpdateParity =
+  { readonly cmd: "app.update"; readonly restart: boolean } | { readonly person: string }
+
+const UPDATE_PARITY: Readonly<Record<UpdateAction, UpdateParity>> = {
+  restart: { cmd: "app.update", restart: true },
+  install: { person: "Downloading a new version of the app is the person's choice to make." },
+  retry: { person: "Retries the download the person chose; an agent never started one." },
+  skip: { person: "Which versions of the app to skip is the person's own preference." },
+  later: { person: "Puts the button away for the person; an agent's request is answered by it." },
+}
+
+describe("an agent and the app's update", () => {
+  it("reads what the title bar shows through app.update", () => {
+    expect(commandCatalog.some((c) => c.name === "app.update")).toBe(true)
+    // The button follows the very state app.update returns.
+    const view = { running: "0.1.0", update: { state: "available", version: "0.2.0" } } as const
+    expect(updatePill(view, null)?.title).toBe("Loadpath 0.2.0 is available.")
+  })
+
+  it("asks to restart with app.update, and leaves the rest to the person", () => {
+    for (const [action, p] of Object.entries(UPDATE_PARITY)) {
+      if ("person" in p) {
+        expect(p.person.length, action).toBeGreaterThan(20)
+        continue
+      }
+      expect(Result.isSuccess(decodeCommand({ cmd: p.cmd, restart: p.restart })), action).toBe(true)
+    }
+    const people = Object.entries(UPDATE_PARITY).flatMap(([a, p]) => ("person" in p ? [a] : []))
+    expect(people.toSorted()).toEqual(["install", "later", "retry", "skip"])
   })
 })
