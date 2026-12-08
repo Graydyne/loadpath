@@ -17,6 +17,7 @@ export const DESKTOP_CHANNELS = {
   updateChanged: { channel: "loadpath:update:changed", kind: "push" },
   updateRestart: { channel: "loadpath:update:restart", kind: "invoke" },
   updateDismiss: { channel: "loadpath:update:dismiss", kind: "send" },
+  showInFolder: { channel: "loadpath:show-in-folder", kind: "send" },
 } as const satisfies Record<
   string,
   { readonly channel: string; readonly kind: "sync" | "invoke" | "send" | "push" }

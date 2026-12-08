@@ -22,6 +22,7 @@ import { abortError, createBlobCache } from "./blob-cache"
 import type {
   ClientCapabilities,
   ConnectionStatus,
+  ProjectsClient,
   RecoveryClient,
   SelectingClient,
   SnapshotResult,
@@ -267,6 +268,18 @@ export class WsSessionClient implements SelectingClient {
     subscribe: (listener) => {
       this.tabListeners.add(listener)
       return () => this.tabListeners.delete(listener)
+    },
+  }
+
+  readonly projects: ProjectsClient = {
+    picture: async (file, signal) => {
+      // The token in the query, as for blobs: a header would force a CORS preflight.
+      const query =
+        this.options.token === undefined ? "" : `?token=${encodeURIComponent(this.options.token)}`
+      const url = `${this.httpBase}/thumb/${encodeURIComponent(file)}${query}`
+      const res = await this.fetchFn(url, signal === undefined ? {} : { signal })
+      if (!res.ok) throw new Error(`The picture ${file} could not be loaded (HTTP ${res.status}).`)
+      return res.blob()
     },
   }
 

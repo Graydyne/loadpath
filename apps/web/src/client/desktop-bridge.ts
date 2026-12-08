@@ -37,6 +37,8 @@ export interface DesktopBridge extends Bootstrap {
   /** Absolute path of a dropped File (Electron webUtils.getPathForFile); "" when unknown. */
   readonly pathForFile: (file: File) => string
   readonly setTheme: RendererCall<"setTheme">
+  /** Show a study file in Finder; absent from an older preload. */
+  readonly showInFolder?: (path: string) => void
   /** Whether the window is in full screen, where macOS hides the traffic lights. */
   readonly fullScreen: {
     readonly get: () => Promise<boolean | null>
@@ -104,6 +106,7 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     openStepDialog: r?.["openStepDialog"],
     pathForFile: r?.["pathForFile"],
     setTheme: r?.["setTheme"],
+    showInFolder: r?.["showInFolder"],
     fullScreenGet: fullScreen?.["get"],
     fullScreenOn: fullScreen?.["onChange"],
     agentsOn: agents?.["onChange"],
@@ -133,7 +136,9 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
   const pathForFile = f.pathForFile
   const setTheme = f.setTheme
   const dismiss = f.updatesDismiss
+  const showInFolder = f.showInFolder
   return {
+    ...(isFn(showInFolder) ? { showInFolder: (path: string) => void showInFolder(path) } : {}),
     version: data.value.version,
     ...data.value.bootstrap,
     openStepDialog: invoker("openStepDialog", f.openStepDialog),

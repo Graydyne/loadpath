@@ -151,6 +151,8 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "tab.reopen": { cmd: "tab.reopen" },
   "tab.next": { cmd: "tab.switch" },
   "tab.previous": { cmd: "tab.switch" },
+  // The lobby lists project.list; its cards send project.open, rename, duplicate and delete.
+  "app.projects": { cmd: "project.list" },
 }
 
 describe("agent parity", () => {

@@ -1261,6 +1261,47 @@ follows VS Code's editor groups (`docs/exemplars/vscode-tabs.md`).
   CLI's one-shot commands, the in-browser demo) refuses tab commands with `NoTabs`.
 - Recovery copies of tabs open beside each other are siblings: none is offered as an earlier
   launch's. The desktop asks about every tab with unsaved changes before quitting.
+- A study opened (with a path, a sample, `project.open` or `project.create`) from a tab that holds
+  nothing (no file, no part, unchanged, idle) takes that tab's place instead of opening beside it.
+
+### Projects
+
+With `projects` in `SessionOptions` (the desktop app always; `loadpath serve --projects`) every
+study is a project in the projects folder, the session's `workDir` (`~/Documents/Loadpath` when
+packaged, File › Projects Folder to change it from the next launch, `LOADPATH_STUDY_DIR` over
+both; an unpackaged app uses the git-ignored `.loadpath-dev/Projects`).
+
+- Autosave (`packages/session-core/src/autosave.ts`): after every command that changes the study,
+  before its reply, the study is written atomically (temp file, then rename) to its file. A study
+  with a part and no file gets one in the projects folder (`<Name>.loadpath.json`, the name from
+  the part's file, made free with " 2", " 3"), its part copied in beside it. So a crash loses
+  nothing that was answered (`apps/cli/test/projects-crash.test.ts` kills the server), undo is
+  saved like any change, and "unsaved" is left only to a study with no part yet or one whose file
+  the author may not write. Writes skip while an open or import runs; a run writes its own kept
+  results.
+- The library (`packages/session-core/src/projects/library.ts`) lists the study files of the
+  folder and those opened from elsewhere (kept where they are, remembered in
+  `.loadpath/elsewhere.json`). The study files are the truth: `.loadpath/index.json` caches each
+  row by file size and time and is rebuilt from the files when gone or broken. Each row has the
+  name, when it changed, the last verdict read from the kept results (`verdict.ts`: "current"
+  while the run's setup is the study's, else "stale"; never solved for), and a picture key, or it
+  is `missing` (gone) or `damaged` (unreadable, with the reason).
+- Pictures (`thumbnails.ts`, `picture.ts`): drawn in the background one at a time by the headless
+  renderer, the von Mises plot when the results are current, else the part, in both themes, and
+  named by what they show (`.loadpath/thumbs/<path hash>-<stamp>-<theme>.png`), so one is drawn
+  once per change. The server serves them at `GET /thumb/:file` behind the token.
+- Commands (access `control`, answered by the workspace, `projects/commands.ts`):
+  `project.list { query? }` → `ProjectsView`; `project.open { path }` → `TabsView`;
+  `project.create { step | sample, name? }`, `project.rename { path, name }` and
+  `project.duplicate { path, name? }` → `ProjectMade`; `project.delete { path }` → `ProjectsView`,
+  a person's only, moving the study and everything beside it (results, toolchain, review notes,
+  its own part) to the Trash (Electron's `shell.trashItem` in the app, the user's Trash folder for
+  `loadpath serve`), never deleting. Rename moves those files together and keeps the file's
+  history; an open project's tab follows. A project whose tab runs a job refuses rename and delete
+  with `Busy`. Names are checked by `ProjectNameSchema` (1–120 characters, no `/ \ :`, no leading
+  dot), in any script.
+- The web app's lobby (`apps/web/src/components/lobby/`) is the page of a tab that holds nothing:
+  it lists `project.list` and sends the same commands from its cards.
 
 ### The app's update
 

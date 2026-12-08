@@ -15,6 +15,7 @@ export {
   problemLine,
 } from "./study.ts"
 export { formatProposal } from "./proposal.ts"
+export { formatProjectMade, formatProjects } from "./projects.ts"
 export { formatTabs } from "./tabs.ts"
 export { formatUpdate } from "./update.ts"
 export {

@@ -23,6 +23,7 @@ export {
 /** Hosts resolve the native tools once, at their edge, and pass them to createSession. */
 export { resolveTools } from "@loadpath/tools"
 export { type RunningServer, type ServerOptions, encodeEvent, startServer } from "./server.ts"
+export { type Trash, folderTrash, systemTrash } from "./trash.ts"
 export {
   agentTokenFile,
   type AgentToken,

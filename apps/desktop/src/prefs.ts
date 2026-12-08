@@ -1,4 +1,5 @@
 import { readFile, rename, writeFile } from "node:fs/promises"
+import { isAbsolute } from "node:path"
 import { ThemeSchema } from "@loadpath/contracts/desktop"
 import { Option, Schema } from "effect"
 
@@ -8,10 +9,14 @@ export type Theme = typeof ThemeSchema.Type
 const PrefsSchema = Schema.Struct({
   /** The UI theme, so the window's first paint matches it (no white flash). */
   theme: ThemeSchema,
+  /** Where projects are kept, chosen in File › Projects Folder; null: the launch's default. */
+  projectsFolder: Schema.NullOr(
+    Schema.String.check(Schema.makeFilter((p: string) => isAbsolute(p))),
+  ),
 })
 export type Prefs = typeof PrefsSchema.Type
 
-export const DEFAULT_PREFS: Prefs = { theme: "dark" }
+export const DEFAULT_PREFS: Prefs = { theme: "dark", projectsFolder: null }
 
 /**
  * Each preference decodes on its own, and anything invalid reads as that preference's default.
@@ -24,8 +29,19 @@ export const decodePrefs = (raw: unknown): Prefs => {
     Option.getOrElse(Schema.decodeUnknownOption(schema)(r[key]), () => fallback)
   return {
     theme: field(ThemeSchema, "theme", DEFAULT_PREFS.theme),
+    projectsFolder: field(
+      PrefsSchema.fields.projectsFolder,
+      "projectsFolder",
+      DEFAULT_PREFS.projectsFolder,
+    ),
   }
 }
+
+/** The projects folder of this launch: the person's choice, unless the launch fixes one. */
+export const projectsFolderOf = (
+  launch: { readonly workDir: string; readonly projectsFixed: boolean },
+  prefs: Prefs,
+): string => (launch.projectsFixed ? launch.workDir : (prefs.projectsFolder ?? launch.workDir))
 
 export const readPrefs = async (file: string): Promise<Prefs> => {
   let text: string

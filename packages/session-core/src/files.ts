@@ -1,4 +1,5 @@
 import {
+  type Author,
   commandText,
   type LoadpathError,
   type SessionEvent,
@@ -85,7 +86,7 @@ export const writeBytesAtomically = (
 ): Promise<Outcome<void>> => {
   const { files } = core.platform
   const temporary = `${target}.${Math.random().toString(36).slice(2)}.tmp`
-  return writeBytes(core, temporary, bytes).then((written) =>
+  return writeBytes(core, temporary, bytes, target).then((written) =>
     Result.isFailure(written)
       ? written
       : attempt(
@@ -109,6 +110,8 @@ export const writeBytes = (
   core: Core,
   target: string,
   bytes: Uint8Array,
+  // The file the person asked for, when `target` is a temporary file beside it.
+  named: string = target,
 ): Promise<Outcome<void>> => {
   const { files, path } = core.platform
   return attempt(
@@ -117,7 +120,7 @@ export const writeBytes = (
       Effect.mapError((error) =>
         loadpathError(
           "WriteFailed",
-          `Could not write ${target}: ${reasonOf(error)}.`,
+          `Could not write ${named}: ${reasonOf(error)}.`,
           "Choose a folder you can write to.",
         ),
       ),
@@ -142,28 +145,44 @@ export const saveStudy = async (
   // Saving over the open file is a write too: an agent may not overwrite a file it only opened.
   const target = resolveWrite(core, path, author)
   if (Result.isFailure(target)) return Result.fail(target.failure)
+  const written = await writeStudyAt(core, target.success, { author, results: true })
+  if (Result.isFailure(written)) return Result.fail(written.failure)
+  return Result.succeed({ path: target.success, bytes: written.success })
+}
+
+/**
+ * Write the study as it is now to `target` with what lives beside it (notes, last run, and the
+ * kept results when `results`), and mark it saved there. The study file is written whole or not
+ * at all, so a crash mid-write leaves the last good one. Answers the study file's size in bytes.
+ * study.save, autosave and a rename write through here.
+ */
+export const writeStudyAt = async (
+  core: Core,
+  target: string,
+  options: { readonly author: Author; readonly results: boolean },
+): Promise<Outcome<number>> => {
   // The study written is the study marked saved: a change landing during the write stays unsaved.
   const study = core.timeline.present
-  const text = serializeStudy(forFile(core, study, target.success))
+  const text = serializeStudy(forFile(core, study, target))
   // The notes go first: if they cannot be written, neither is the study, and nothing is saved.
   if (core.markups.markups.length > 0) {
-    const notes = await writeBook(core, target.success, core.markups, { author })
+    const notes = await writeBook(core, target, core.markups, { author: options.author })
     if (Result.isFailure(notes)) return Result.fail(notes.failure)
   }
-  const written = await writeText(core, target.success, text)
+  const written = await writeAtomically(core, target, text)
   if (Result.isFailure(written)) return Result.fail(written.failure)
   if (core.lastRun !== null) {
-    const kept = await writeLastRun(core, target.success, core.lastRun)
+    const kept = await writeLastRun(core, target, core.lastRun)
     if (Result.isFailure(kept)) return Result.fail(kept.failure)
   }
   // The results go with the study, so it opens with them again. They are a copy of what the
   // session holds: if they cannot be written, the study is still saved and they stay open here.
   const results = keptResults(core.results)
-  if (results !== null) await writeKeptResults(core, target.success, results)
-  const file = { path: target.success, chosenBy: author.kind }
+  if (options.results && results !== null) await writeKeptResults(core, target, results)
+  const file = { path: target, chosenBy: options.author.kind }
   core.file = reduceFile(core.file, { type: "saved", file, study })
   core.changed()
-  return Result.succeed({ path: target.success, bytes: byteLength(text) })
+  return Result.succeed(byteLength(text))
 }
 
 const readStudyFile = (core: Core, file: string): Promise<Outcome<string>> =>

@@ -94,6 +94,14 @@ describe("command access", () => {
         "tab.close",
         "tab.reopen",
         "tab.move",
+        // Projects are files beside the running study: listing, opening or renaming another
+        // never waits for a run (an open one's own run holds its autosave, not the command).
+        "project.list",
+        "project.open",
+        "project.create",
+        "project.rename",
+        "project.duplicate",
+        "project.delete",
         // The app's update is beside every study: reading it or asking for a restart never waits.
         "app.update",
         // A draft issue only reads the session and writes beside the study.
@@ -121,7 +129,7 @@ describe("command access", () => {
 
   it("names the commands only a person may send, and each one says so", () => {
     expect([...HUMAN_ONLY_COMMANDS].toSorted()).toEqual(
-      ["agents.pause", "proposal.accept", "proposal.reject"].toSorted(),
+      ["agents.pause", "project.delete", "proposal.accept", "proposal.reject"].toSorted(),
     )
     for (const spec of commandCatalog)
       expect(spec.summary.includes("Only a person can send it."), spec.name).toBe(

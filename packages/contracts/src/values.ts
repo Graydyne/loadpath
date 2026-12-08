@@ -1,3 +1,4 @@
+import { ProjectMadeSchema, ProjectsViewSchema } from "./projects"
 import { Result, Schema } from "effect"
 import {
   type CommandName,
@@ -531,6 +532,12 @@ interface CommandValueSchemas {
   readonly "tab.close": typeof TabsViewSchema
   readonly "tab.reopen": typeof TabsViewSchema
   readonly "tab.move": typeof TabsViewSchema
+  readonly "project.list": typeof ProjectsViewSchema
+  readonly "project.open": typeof TabsViewSchema
+  readonly "project.create": typeof ProjectMadeSchema
+  readonly "project.rename": typeof ProjectMadeSchema
+  readonly "project.duplicate": typeof ProjectMadeSchema
+  readonly "project.delete": typeof ProjectsViewSchema
   readonly "app.update": typeof UpdateViewSchema
 }
 
@@ -595,6 +602,12 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "tab.close": TabsViewSchema,
   "tab.reopen": TabsViewSchema,
   "tab.move": TabsViewSchema,
+  "project.list": ProjectsViewSchema,
+  "project.open": TabsViewSchema,
+  "project.create": ProjectMadeSchema,
+  "project.rename": ProjectMadeSchema,
+  "project.duplicate": ProjectMadeSchema,
+  "project.delete": ProjectsViewSchema,
   "app.update": UpdateViewSchema,
 } satisfies { readonly [K in CommandName]: Schema.Top }
 

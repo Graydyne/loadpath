@@ -15,6 +15,8 @@ export interface GeometryAsset extends Part {
 export interface Assets {
   /** Publish an imported part's tessellation and remember where its STEP file is. */
   readonly store: (sha: string, stepPath: string, tessellation: PackedTessellation) => void
+  /** The part's STEP file now lives at `stepPath` (copied into a project); the drawing stays. */
+  readonly move: (sha: string, stepPath: string) => void
   /** The asset of the study's loaded geometry; undefined when none is loaded in this session. */
   readonly of: (study: Study) => GeometryAsset | undefined
 }
@@ -38,6 +40,10 @@ export const createAssets = (blobs: BlobStore): Assets => {
           triangles: tessellation.indices.length / 3,
         },
       })
+    },
+    move: (sha, stepPath) => {
+      const asset = geometries.get(sha)
+      if (asset !== undefined) geometries.set(sha, { ...asset, stepPath })
     },
     of: (study) =>
       study.geometry.status === "loaded" ? geometries.get(study.geometry.source.sha256) : undefined,

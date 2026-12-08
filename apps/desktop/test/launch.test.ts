@@ -12,13 +12,15 @@ const fromRepo: LaunchInput = {
 }
 
 describe("parseLaunch", () => {
-  it("runs the built web app with repo examples and tools from the repo", () => {
+  it("runs the built web app with repo samples and tools, and projects in an ignored folder", () => {
     const launch = parseLaunch(fromRepo)
     expect(launch).toEqual({
       ok: true,
       config: {
         renderer: { kind: "dist", root: join("/repo", "apps", "web", "dist") },
-        workDir: join("/repo", "examples"),
+        // Never examples/: every study saves itself as a project, which must not land in git.
+        workDir: join("/repo", ".loadpath-dev", "Projects"),
+        projectsFixed: false,
         tools: { prefix: null, root: "/repo" },
         samplesDir: join("/repo", "examples"),
         screenshot: null,

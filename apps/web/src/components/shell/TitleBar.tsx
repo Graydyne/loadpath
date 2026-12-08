@@ -268,6 +268,7 @@ function AgentStatus() {
 
 /** File and app commands that are not one of the command bar's verbs; "samples" is Open sample ▸. */
 const FILE_MENU: readonly (CommandId | "samples")[] = [
+  "app.projects",
   "geometry.open",
   "samples",
   "geometry.solidcraft",
@@ -278,7 +279,10 @@ const FILE_MENU: readonly (CommandId | "samples")[] = [
   "app.shortcuts",
 ]
 /** File menu entries that start a new section. */
-const FILE_MENU_BREAKS = new Set<CommandId>(["study.save", "app.shortcuts"])
+const FILE_MENU_BREAKS = new Set<CommandId>(["geometry.open", "study.save", "app.shortcuts"])
+
+/** The logo's box, a button or not: the same size either way, so Undo and Redo never move. */
+const LOGO_BOX = "shrink-0 gap-2 border border-transparent px-1.5 font-semibold"
 
 export function TitleBar() {
   const platform = useDesktop((d) => d.bridge?.platform ?? null)
@@ -310,10 +314,20 @@ export function TitleBar() {
       className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-3 select-none"
     >
       {inset > 0 ? <span aria-hidden className="shrink-0" style={{ width: inset }} /> : null}
-      <div className="flex shrink-0 items-center gap-2 pr-1">
-        <Logo variant="mark" decorative className="text-foreground" />
-        <span className="font-semibold">Loadpath</span>
-      </div>
+      {isOffered(commandById("app.projects"), ctx) ? (
+        // The way back to the projects, as an app's name goes home.
+        <Tip label="Projects" shortcut="mod+shift+o">
+          <Button variant="ghost" className={LOGO_BOX} onClick={() => runCommand("app.projects")}>
+            <Logo variant="mark" decorative className="text-foreground" />
+            Loadpath
+          </Button>
+        </Tip>
+      ) : (
+        <div className={cn("flex items-center text-sm", LOGO_BOX)}>
+          <Logo variant="mark" decorative className="text-foreground" />
+          Loadpath
+        </div>
+      )}
       {/* Undo and Redo sit right after the logo, before the file or the tabs, so opening a part or
           changing tabs never moves them. */}
       <div data-stable-part="history" className="flex shrink-0 items-center">

@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
 import { userInfo } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
+import { loadpathError } from "@loadpath/contracts"
 import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
 import { paperFor, tabTitle } from "@loadpath/server"
 import {
@@ -12,13 +13,14 @@ import {
   resolveTools,
   runHost,
 } from "@loadpath/tools"
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session } from "electron"
+import { Result } from "effect"
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session, shell } from "electron"
 import { enablePressableControls, keepCoveredWindowLive } from "./accessibility.ts"
 import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, parseLaunch } from "./launch.ts"
 import { buildMenu } from "./menu.ts"
-import { readPrefs, writePrefs } from "./prefs.ts"
+import { projectsFolderOf, readPrefs, writePrefs } from "./prefs.ts"
 import { isRendererUrl, serverAllowedOrigins } from "./protocol.ts"
 import { electronPrinter } from "./pdf.ts"
 import { startCore } from "./server.ts"
@@ -154,10 +156,14 @@ const run = async (config: LaunchConfig, host: Host) => {
       }),
     beforeRestart: () => keepTabs(core.workspace, restartTabs),
   })
+  const prefsFile = join(app.getPath("userData"), "preferences.json")
+  let prefs = await readPrefs(prefsFile)
+  // Every study is a project here, saved after every change; File › Projects Folder moves them.
+  const projectsFolder = projectsFolderOf(config, prefs)
   // Before the core, so app.update answers from the first agent connection; it checks nothing
   // until the page has loaded (start below), and restarts only after the window exists.
   const core = await startCore({
-    workDir: config.workDir,
+    workDir: projectsFolder,
     samplesDir: config.samplesDir,
     tools,
     allowedOrigins: serverAllowedOrigins(config.renderer),
@@ -166,6 +172,21 @@ const run = async (config: LaunchConfig, host: Host) => {
     recoveryDir: join(app.getPath("userData"), "recovery"),
     printPdf: electronPrinter,
     paper: paperFor(app.getSystemLocale()),
+    // Finder's Put Back works on what the lobby moves to the Trash.
+    trash: async (path) => {
+      try {
+        await shell.trashItem(path)
+        return Result.succeed(undefined)
+      } catch (error) {
+        return Result.fail(
+          loadpathError(
+            "WriteFailed",
+            `Could not move ${basename(path)} to the Trash: ${error instanceof Error ? error.message : String(error)}.`,
+            "Move it to the Trash in Finder; nothing was deleted.",
+          ),
+        )
+      }
+    },
     onAgentServer: (status) => {
       for (const w of BrowserWindow.getAllWindows())
         push(w.webContents, "agentServerChanged", status)
@@ -185,8 +206,38 @@ const run = async (config: LaunchConfig, host: Host) => {
     isRendererUrl(config.renderer, event.senderFrame?.url ?? ""),
   )
 
-  const prefsFile = join(app.getPath("userData"), "preferences.json")
-  let prefs = await readPrefs(prefsFile)
+  /** File › Projects Folder: new projects go there from the next launch, which it offers now. */
+  const chooseProjectsFolder = async () => {
+    const window = BrowserWindow.getFocusedWindow()
+    const options = {
+      title: "Choose the projects folder",
+      buttonLabel: "Use This Folder",
+      defaultPath: projectsFolder,
+      properties: ["openDirectory" as const, "createDirectory" as const],
+    }
+    const chosen =
+      window === null
+        ? await dialog.showOpenDialog(options)
+        : await dialog.showOpenDialog(window, options)
+    const folder = chosen.filePaths[0]
+    if (chosen.canceled || folder === undefined || folder === projectsFolder) return
+    prefs = { ...prefs, projectsFolder: folder }
+    await writePrefs(prefsFile, prefs)
+    const ask = {
+      type: "question" as const,
+      message: "Restart Loadpath to use the new projects folder?",
+      detail: `Projects are kept in ${folder} from the next launch. The ones in ${projectsFolder} stay there.`,
+      buttons: ["Restart Now", "Later"],
+      defaultId: 0,
+      cancelId: 1,
+    }
+    const answer =
+      window === null ? await dialog.showMessageBox(ask) : await dialog.showMessageBox(window, ask)
+    if (answer.response !== 0) return
+    // Quitting asks about anything unsaved first; the relaunch happens only if it quits.
+    app.relaunch()
+    app.quit()
+  }
 
   /** The person at this computer: the author of pauses from the menu. */
   const person = userInfo().username
@@ -199,6 +250,7 @@ const run = async (config: LaunchConfig, host: Host) => {
         agentsPaused,
         setAgentsPaused: (paused) => void pauseAgents(core.workspace, paused, person),
         reconnectAgents: () => void reconnectAgents(),
+        chooseProjectsFolder: () => void chooseProjectsFolder(),
       }),
     )
   followPaused(core.workspace, (paused) => {
@@ -214,6 +266,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     agentServer: core.agentServer(),
   }))
   handle("reconnectAgents", () => reconnectAgents())
+  handle("showInFolder", (path) => shell.showItemInFolder(path))
   handle("openStepDialog", async (_, event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options = {

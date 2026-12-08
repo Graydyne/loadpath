@@ -43,7 +43,9 @@ describe("a session's scratch folder", () => {
     const before = mine()
     const workspace = createWorkspace({ workDir: tempDir() })
     const person = { kind: "human", name: "Maya" } as const
-    const opened = await workspace.execute({ cmd: "tab.open", path: example("cantilever") }, person)
+    // The first part takes the place of the blank tab the workspace starts with; the second gets its own.
+    await workspace.execute({ cmd: "tab.open", path: example("cantilever") }, person)
+    const opened = await workspace.execute({ cmd: "tab.open", path: example("hook") }, person)
     expect(opened.ok).toBe(true)
     expect(workspace.sessions()).toHaveLength(2)
     const second = workspace.tabs().shown.id

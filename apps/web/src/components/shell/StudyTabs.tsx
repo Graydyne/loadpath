@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { commandById, chordOf } from "@/lib/commands"
-import { tabHover, tabNote } from "@/lib/study-tabs"
+import { tabHover, tabNote, tabShown } from "@/lib/study-tabs"
 import { cn } from "@/lib/utils"
 import { exec } from "@/state/session-store"
 import { answerClose, closeTab, useTabClose } from "@/state/tab-close"
@@ -167,7 +167,7 @@ function CloseQuestionDialog() {
 export function StudyTabStrip({ view }: { readonly view: TabsView }) {
   const strip = useRef<HTMLDivElement>(null)
   const [overflowing, setOverflowing] = useState(false)
-  const all = tabsInOrder(view)
+  const all = tabsInOrder(view).map(tabShown)
   const shownId = view.shown.id
 
   // The shown tab stays in sight, as VS Code reveals the active editor's tab.

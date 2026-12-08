@@ -27,6 +27,7 @@ import {
   type Result,
 } from "effect"
 import type { Assets } from "./assets.ts"
+import type { AutosaveConfig } from "./autosave.ts"
 import type { Failure } from "./diagnostics.ts"
 import type { KeptRun } from "./last-run.ts"
 import type { Privacy } from "./redact.ts"
@@ -145,6 +146,11 @@ export interface SessionConfig {
   readonly samplesDir: string
   /** Where unsaved changes are copied, debounced, so a crash or quit cannot lose them; null: off. */
   readonly recovery: RecoveryConfig | null
+  /**
+   * Save the study to its file after every change, giving it a home in the projects folder once it
+   * has a part (autosave.ts); absent: only study.save writes it (the CLI, tests, the demo).
+   */
+  readonly autosave?: AutosaveConfig
   /** What a draft issue must not contain (redact.ts), asked when a draft is made. */
   readonly privacy: () => Privacy
 }

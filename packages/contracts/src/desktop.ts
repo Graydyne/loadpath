@@ -73,6 +73,12 @@ export const DESKTOP_IPC = {
   updateRestart: { ...C.updateRestart, arg: None, reply: RestartAnswerSchema },
   /** The person dismissed the update line ("Later"): an agent's request to restart is answered. */
   updateDismiss: { ...C.updateDismiss, arg: None, reply: None },
+  /** Show a project's study file in Finder (the lobby's Show in Finder). Only study files. */
+  showInFolder: {
+    ...C.showInFolder,
+    arg: Schema.String.check(Schema.isPattern(/\.loadpath\.json$/i)),
+    reply: None,
+  },
 } as const satisfies { [N in keyof typeof C]: IpcEntry }
 
 export type DesktopIpc = typeof DESKTOP_IPC

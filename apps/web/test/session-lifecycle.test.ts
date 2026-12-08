@@ -52,6 +52,7 @@ describe("a server restart", () => {
     const client: SessionClient = {
       capabilities: server.capabilities,
       tabs: null,
+      projects: null,
       recovery: server.recovery,
       execute: (cmd, author) => server.execute(cmd, author),
       snapshot: () => server.snapshot(),
