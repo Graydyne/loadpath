@@ -5,7 +5,6 @@ import {
   SETUP_COMMAND_NAMES,
   commandCatalog,
   commandSpec,
-  isMutatingCommandName,
 } from "@loadpath/contracts"
 
 /*
@@ -109,15 +108,19 @@ export const commandArgsSchema = (
 }
 
 /**
- * Examples for the study_apply description: the first of every setup command, and every load
- * (each kind has its own fields). commands_describe has the rest.
+ * Examples for the study_apply description: three fixed ones (a material, a support, a load), so
+ * a new setup command costs only its name in the enum. commands_describe has every command's.
  */
+const SETUP_EXAMPLES = ["material.assign", "support.add", "load.add"] as const
+
 export const setupExamples = (): string =>
-  commandCatalog
-    .filter((c) => isMutatingCommandName(c.name) && c.name !== "geometry.import")
-    .flatMap((c) => (c.name === "load.add" ? c.examples : c.examples.slice(0, 1)))
-    .map((e) => JSON.stringify(e))
-    .join("\n")
+  [
+    ...SETUP_EXAMPLES.map((name) => {
+      const entry = commandCatalog.find((c) => c.name === name)
+      return JSON.stringify(entry?.examples[0])
+    }),
+    "More: commands_describe",
+  ].join("\n")
 
 export const studyApplySchema = (): JsonSchemaObject => ({
   type: "object",
