@@ -187,10 +187,51 @@ peak would make the safety factor depend on the mesh, so Loadpath checks for it 
    is compared.
    - Growth of 10% or less: **converged**.
    - Growth above 10% at a sharp concave edge, or at the boundary of a supported or loaded face:
-     **singularity**. Every node within 1.5 element sizes of that whole edge or boundary is
-     excluded from the trusted results, because a singular edge is singular along its length.
+     **singularity**. The whole edge or boundary is excluded from the trusted results, because a
+     singular edge is singular along its length (see "How far from a singularity" below).
    - Growth above 10% anywhere else: **not converged**. It stays in the results, and the
      convergence check warns.
+
+### How far from a singularity
+
+Every node within an **exclusion distance** of a singular edge or boundary is left out of the
+trusted results. The distance is 0.4 t, where t is the thickness of the thinnest wall that meets
+at the edge (a wall is two opposing flat faces of the part, found from the CAD faces as for mesh
+sizing above). On the sample L-bracket, whose base is 5 mm thick, it is 2 mm around each bolt
+hole's edges. A feature where no wall meets uses t = the part's bounding-box diagonal / 40, the
+automatic mesh's global size, which also does not change with the mesh.
+
+The distance comes from the geometry, never from the mesh. Until this release it was 1.5 local
+element sizes, and that made the trusted peak depend on the mesh: the peak always sat on the
+edge of the excluded zone, so as the mesh got finer the zone shrank and the peak walked into the
+singularity. The L-bracket's safety factor went 4.90, 4.73, 3.78, 3.40 on the coarse, auto and
+fine presets and at 0.7 mm, while each run reported itself converged. With the fixed distance
+it reads 4.46, 4.44, 4.44 and 4.42 (the trusted peak stays at about 54 MPa, 2 mm from the hole
+edges), and the robot arm link, whose peak is on a fillet with no singularity, reads 3.72 on every
+preset. `pnpm bench:sweep` solves both samples at every mesh in
+`benchmarks/sample-verdicts.json` and fails if a verdict not marked "Not trusted" moves by more
+than 10 % across them.
+
+A spot within a singular feature's exclusion distance belongs to that feature, not to a separate
+hot spot, so a run never reports a second hot spot inside a zone it already leaves out.
+
+Why 0.4 t. Near a sharp notch at a plate surface the stress has three parts through the
+thickness: a membrane part, a bending part and a non-linear peak that the notch adds. The
+International Institute of Welding's hot-spot method reads a weld toe's stress from the surface
+at 0.4 t and 1.0 t from the toe because at 0.4 t "the nonlinear component has practically
+vanished and the distribution is almost linear" (J.-M. Lee et al., "Comparison of hot spot stress
+evaluation methods for welded structures", _Int. J. Nav. Archit. Ocean Eng._ 2 (2010) 200–210,
+doi:10.2478/ijnaoe-2013-0037, following the IIW guidance in E. Niemi, W. Fricke and S. J. Maddox,
+_Structural Hot-Spot Stress Approach to Fatigue Analysis of Welded Components_, IIW collection,
+Springer, 2nd ed. 2018, doi:10.1007/978-981-10-5568-3). The weld toe is modelled there as a sharp
+notch, as Loadpath's sharp inside corners and rigid support edges are, so the same distance
+separates the singular peak from the stress the wall carries. G. B. Sinclair, "Stress
+singularities in classical elasticity—I: Removal, interpretation, and analysis", _Appl. Mech.
+Rev._ 57 (2004) 251–297, doi:10.1115/1.1762503, explains why a singular value itself has no
+meaning and should be read away from the singular point. Two limits: the IIW rule is written for
+welded plates, and 0.4 t is where the notch peak is gone, not a place a failure criterion is
+calibrated. The number Loadpath reports is the stress the wall carries next to the corner, which
+is what a fillet or a real fastener would see; it says nothing about the corner itself.
 
 Reported numbers come from the second, refined mesh when it ran. Excluded regions are hatched in
 plots and listed with the reason and a fix (add a fillet, pin the fastener, spread the load). If
@@ -217,12 +258,21 @@ Every run carries a quality block (`apps/server/src/pipeline/summary.ts`):
   bounding-box diagonal (`packages/solver-calculix/src/equilibrium.ts`). The larger of the two must
   be at most 0.1% to pass; up to 1% warns; above 1% the run is refused and no numbers are shown.
 - **Mesh**: fails on inverted elements (the run is refused); warns above 1% poorly shaped elements.
-- **Convergence**: the trusted peak von Mises on the first mesh is compared with the trusted peak
-  on the refined mesh, with singular regions excluded from both the same way. A change above 10%,
-  or any hot spot classified as not converged, warns. The suggested fix halves the mesh again in a
-  ball around the place that changed most (`mesh.refine` with `around`), not the whole part, which
-  would cost about 8× the elements. This is a local, one-step check around the hot spots, not a
-  full mesh-convergence study.
+- **Convergence**: the check compares exactly what the verdict reports. The minimum safety factor
+  (and the trusted peak von Mises behind it) on the first mesh is compared with the same quantity
+  on the refined mesh, with singular regions excluded from both by the same exclusion distance.
+  The place of the first mesh's trusted peak is always among the places the refined mesh halves,
+  so the comparison tests the number that is reported, not a neighbour of it.
+  - A change of 10% or less passes.
+  - A change above 10% **fails**: the result reads "Not trusted" and says plainly that the safety
+    factor depends on the mesh, with both values. The suggested fix halves the mesh again in a ball
+    around the trusted peak (`mesh.refine` with `around`), not the whole part, which would cost
+    about 8× the elements.
+  - A trusted peak the refined mesh did not make finer (its refinement did not fit the node
+    budget), or a hot spot classified as not converged, warns.
+
+  This is a local, one-step check around the hot spots, not a full mesh-convergence study.
+
 - **Singularities**: lists every excluded region and any hot spot left unchecked.
 - **Solver**: any warning CalculiX printed is shown, and the result reads as trusted with caveats.
 

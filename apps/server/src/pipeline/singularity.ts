@@ -14,6 +14,8 @@ import {
   refinementEdgeCells,
 } from "@loadpath/mesher-gmsh"
 import type { LoadedGeometry, PlacedPatch } from "@loadpath/study"
+import type { ExclusionOf } from "./exclusion.ts"
+import { type Extreme, spanOver, surfaceNodes } from "./extremes.ts"
 import type { MeshPlan } from "./request.ts"
 import { distanceToNodes, facesNear, nodeAt, sharedNodes } from "./regions.ts"
 
@@ -26,7 +28,8 @@ import { distanceToNodes, facesNear, nodeAt, sharedNodes } from "./regions.ts"
  *   3. compare the peak within GROWTH_SIZES of each spot between the two meshes.
  * A spot whose peak grows more than GROWTH_LIMIT and that sits on a sharp concave edge or on the
  * boundary of a supported or loaded face is a singularity: the stress there has no finite limit,
- * so the whole feature (every node within GROWTH_SIZES of it) is excluded from the trusted peak.
+ * so the whole feature (every node within its exclusion distance, exclusion.ts) is excluded from
+ * the trusted peak.
  * Growth above the limit elsewhere means the mesh is not converged yet; at or below it the spot
  * is converged.
  */
@@ -38,9 +41,9 @@ const CLUSTER_SIZES = 4
 const ON_FACE_SIZES = 0.05
 const GROWTH_SIZES = 1.5
 /**
- * A spot within this many element sizes of a sharp edge or boundary belongs to it. Equal to
- * GROWTH_SIZES, the radius excluded around a singular feature: a spot inside that zone is the
- * feature's, never a separate hot spot.
+ * A spot within this many element sizes of a sharp edge or boundary, or within the feature's
+ * exclusion distance if that is larger, belongs to it: a spot inside the zone a singular feature
+ * excludes is the feature's, never a separate hot spot.
  */
 const ON_FEATURE_SIZES = GROWTH_SIZES
 export const GROWTH_LIMIT = 0.1
@@ -59,12 +62,14 @@ export interface HotSpot {
   readonly localSize: number
   /** Faces re-meshed finer for the check. */
   readonly faces: readonly FaceId[]
+  /** Instead of faces: a ball of this radius (mm) about `at` re-meshed finer. */
+  readonly ball?: number
   /** The sharp edge or support/load boundary the spot sits on, if any. */
   readonly cause: SpotCause | null
 }
 
 /** Mean corner-to-corner edge length of the elements that use `node`. */
-const elementSizeAround = (mesh: VolumeMesh, node: number, fallback: number): number => {
+export const elementSizeAround = (mesh: VolumeMesh, node: number, fallback: number): number => {
   let total = 0
   let count = 0
   const elements = mesh.elements.length / 10
@@ -174,9 +179,14 @@ const anchorAt = (
   mesh: VolumeMesh,
   anchors: readonly FeatureAnchor[],
   p: Vec3,
-  tolerance: number,
+  globalSize: number,
+  exclusionOf: ExclusionOf,
 ): FeatureAnchor | null =>
-  anchors.find((a) => distanceToNodes(mesh, a.nodes, p) <= tolerance) ?? null
+  anchors.find(
+    (a) =>
+      distanceToNodes(mesh, a.nodes, p) <=
+      Math.max(ON_FEATURE_SIZES * globalSize, exclusionOf(a.cause)),
+  ) ?? null
 
 /**
  * The smallest face the spot lies on. Refining it halves the element size at the spot (the spot
@@ -205,6 +215,7 @@ export const findHotSpots = (
   globalSize: number,
   anchors: readonly FeatureAnchor[],
   geometry: LoadedGeometry,
+  exclusionOf: ExclusionOf,
 ): readonly HotSpot[] => {
   const skin = [...new Set(mesh.surfaceTriangles)].toSorted(
     (a, b) => (vonMises[b] ?? 0) - (vonMises[a] ?? 0),
@@ -214,7 +225,6 @@ export const findHotSpots = (
   const typical = vonMises[skin[Math.floor(skin.length / 2)] ?? 0] ?? 0
   const floor = Math.max(SPOT_FLOOR * peak, SPOT_CONTRAST * typical)
   const picked: { node: number; at: Vec3; anchor: FeatureAnchor | null }[] = []
-  const tolerance = ON_FEATURE_SIZES * globalSize
   for (const node of skin) {
     if ((vonMises[node] ?? 0) <= floor || picked.length >= MAX_SPOTS) break
     const at = nodeAt(mesh, node)
@@ -223,7 +233,7 @@ export const findHotSpots = (
         Math.hypot(p.at[0] - at[0], p.at[1] - at[1], p.at[2] - at[2]) > CLUSTER_SIZES * globalSize,
     )
     if (!far) continue
-    const anchor = anchorAt(mesh, anchors, at, tolerance)
+    const anchor = anchorAt(mesh, anchors, at, globalSize, exclusionOf)
     if (anchor !== null && picked.some((p) => p.anchor?.key === anchor.key)) continue
     picked.push({ node, at, anchor })
   }
@@ -251,9 +261,13 @@ export const refinedPlan = (plan: MeshPlan, spots: readonly HotSpot[]): MeshPlan
   ...plan,
   refinements: [
     ...plan.refinements,
-    ...spots
-      .filter((s) => s.faces.length > 0)
-      .map((s): Refinement => ({ by: "faces", faces: s.faces, size: s.localSize / 2 })),
+    ...spots.flatMap((s): Refinement[] =>
+      s.ball !== undefined
+        ? [{ by: "around", around: { center: s.at, radius: s.ball }, size: s.localSize / 2 }]
+        : s.faces.length > 0
+          ? [{ by: "faces", faces: s.faces, size: s.localSize / 2 }]
+          : [],
+    ),
   ],
 })
 
@@ -298,6 +312,14 @@ export const refinementNodes = (
     (density / EDGE_PER_FIELD_SIZE ** 3) *
     (refinementCells(face.area, size, first) + refinementEdgeCells(face.perimeter, size, first))
   )
+}
+
+/** Nodes that refining a ball of `radius` (mm) to half the element size `edge` adds. */
+const ballRefinementNodes = (radius: number, edge: number, density: number): number => {
+  const size = edge / 2
+  const first = edge / EDGE_PER_FIELD_SIZE
+  const volume = (4 / 3) * Math.PI * radius ** 3
+  return (density / EDGE_PER_FIELD_SIZE ** 3) * volume * Math.max(0, 1 / size ** 3 - 1 / first ** 3)
 }
 
 /** Length of each face's boundary, mm: the sum of its edges. */
@@ -363,12 +385,17 @@ export const planCheck = (
     }, 0)
   const checked: HotSpot[] = []
   const unchecked: HotSpot[] = []
+  let balls = 0
   for (const spot of spots) {
     const trial = new Map(finest)
-    for (const face of spot.faces)
-      trial.set(face, Math.min(trial.get(face) ?? Infinity, spot.localSize))
-    if (cost(trial) <= budget) {
+    const ball =
+      spot.ball === undefined ? 0 : ballRefinementNodes(spot.ball, spot.localSize, first.density)
+    if (spot.ball === undefined)
+      for (const face of spot.faces)
+        trial.set(face, Math.min(trial.get(face) ?? Infinity, spot.localSize))
+    if (cost(trial) + balls + ball <= budget) {
       checked.push(spot)
+      balls += ball
       for (const [face, size] of trial) finest.set(face, size)
     } else unchecked.push(spot)
   }
@@ -420,28 +447,97 @@ export interface SpotAssessment {
   readonly radius: number
 }
 
-/** Compare each spot's local peak between the first mesh and the refined one. */
+/**
+ * Compare each spot's local peak (within GROWTH_SIZES local element sizes: a test of the mesh, so
+ * sized by it) between the first mesh and the refined one. A singular spot's exclusion radius is
+ * its feature's exclusion distance, from the geometry.
+ */
 export const assessSpots = (
   spots: readonly HotSpot[],
   first: { readonly mesh: VolumeMesh; readonly vonMises: Float64Array },
   refined: { readonly mesh: VolumeMesh; readonly vonMises: Float64Array },
+  exclusionOf: ExclusionOf,
 ): readonly SpotAssessment[] =>
   spots.map((spot) => {
-    const radius = GROWTH_SIZES * spot.localSize
-    const before = peakNear(first.mesh, first.vonMises, spot.at, radius).value
-    const after = peakNear(refined.mesh, refined.vonMises, spot.at, radius).value
+    const near = GROWTH_SIZES * spot.localSize
+    const before = peakNear(first.mesh, first.vonMises, spot.at, near).value
+    const after = peakNear(refined.mesh, refined.vonMises, spot.at, near).value
     const growth = before > 0 ? after / before - 1 : 0
     const cause = spot.cause
     const kind: SpotKind =
       growth <= GROWTH_LIMIT ? "converged" : cause !== null ? "singularity" : "unconverged"
+    const radius = cause === null ? near : exclusionOf(cause)
     return { spot, kind, before, after, growthPct: growth * 100, cause, radius }
   })
+
+/**
+ * The trusted peak of the first mesh as it would be if every spot on a sharp edge or boundary
+ * proved singular, as a spot of its own: the refined mesh halves a ball around it, so the
+ * convergence check compares the number the verdict reports where it is read. Null when a spot's
+ * refinement already covers that place, or there is no trusted peak.
+ */
+export const trustedPeakSpot = (
+  mesh: VolumeMesh,
+  vonMises: Float64Array,
+  spots: readonly HotSpot[],
+  anchors: readonly FeatureAnchor[],
+  exclusionOf: ExclusionOf,
+  globalSize: number,
+): HotSpot | null => {
+  const provisional = spots.map((spot): SpotAssessment => ({
+    spot,
+    kind: spot.cause === null ? "converged" : "singularity",
+    before: 0,
+    after: 0,
+    growthPct: 0,
+    cause: spot.cause,
+    radius: spot.cause === null ? 0 : exclusionOf(spot.cause),
+  }))
+  const peak: Extreme | undefined = spanOver(
+    mesh,
+    vonMises,
+    surfaceNodes(mesh),
+    trustedMask(mesh, provisional, anchors),
+  )?.max
+  if (peak === undefined) return null
+  const covered = spots.some(
+    (s) =>
+      s.ball === undefined &&
+      facesNear(mesh, peak.at, ON_FACE_SIZES * s.localSize).some((f) => s.faces.includes(f.face)),
+  )
+  if (covered) return null
+  const localSize = elementSizeAround(mesh, peak.node, globalSize)
+  // On a sharp edge or boundary no spot took, it is that feature's spot: it may prove singular.
+  const anchor = anchorAt(mesh, anchors, peak.at, globalSize, exclusionOf)
+  return {
+    at: peak.at,
+    vonMises: peak.value,
+    localSize,
+    faces: [],
+    ball: 2 * localSize,
+    cause: anchor?.cause ?? null,
+  }
+}
 
 /**
  * 1 for trusted nodes, 0 for nodes within an assessment's radius of a singular feature. The
  * whole feature is excluded (every node near that sharp edge or boundary), not only the spot:
  * a singular edge is singular along its length.
  */
+/**
+ * How close a face must be to a trusted point to count as touching it when the point is named:
+ * the element size, but well inside the smallest exclusion distance, so a trusted point is never
+ * named after a singular edge the results leave out.
+ */
+export const trustedNamingTolerance = (
+  globalSize: number,
+  assessments: readonly SpotAssessment[],
+): number =>
+  Math.min(
+    globalSize,
+    ...assessments.filter((a) => a.kind === "singularity").map((a) => a.radius / 2),
+  )
+
 export const trustedMask = (
   mesh: VolumeMesh,
   assessments: readonly SpotAssessment[],

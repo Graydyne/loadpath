@@ -1,0 +1,61 @@
+{
+  "tolerance": {
+    "relative": 0.01,
+    "why": "One machine gives these numbers to every digit run after run (the mesh is deterministic) and SPOOLES and PaStiX give the same numbers to every printed digit, so 1 % is room for meshes that round differently on another platform. Real changes move a verdict by more: Al 6061-T6's yield going from 276 MPa (typical) to 241.3 MPa (MMPDS minimum) moved the L-bracket's safety factor by 12.6 %."
+  },
+  "samples": [
+    {
+      "sample": "l-bracket",
+      "why": "Al 6061-T6 at its MMPDS minimum yield, 241.3 MPa, over the trusted peak 2 mm (0.4 x the 5 mm base) from the fixed bolt holes' singular edges. Was 4.7335 while singular regions were excluded 1.5 elements wide, which let the peak walk into the bolt-hole edges as the mesh got finer (4.90, 4.73, 3.78, 3.40 from coarse to 0.7 mm); it now reads 4.46, 4.44, 4.44, 4.42. Was 5.41 with the typical yield, 276 MPa.",
+      "setup": [
+        {
+          "cmd": "selection.name",
+          "name": "holes.mount",
+          "target": {
+            "query": {
+              "kind": "hole",
+              "normal": "+Z"
+            }
+          }
+        },
+        {
+          "cmd": "material.assign",
+          "material": "al-6061-t6"
+        },
+        {
+          "cmd": "support.add",
+          "kind": "fixed",
+          "target": "holes.mount[*]",
+          "name": "Bolt holes"
+        },
+        {
+          "cmd": "load.add",
+          "kind": "force",
+          "target": "face.top",
+          "value": "500 N",
+          "direction": "-Z",
+          "name": "Tab load"
+        },
+        {
+          "cmd": "study.set",
+          "targetSafetyFactor": 2,
+          "maxDisplacement": "0.5 mm",
+          "name": "Bracket static"
+        }
+      ],
+      "meshes": ["coarse", "auto", "fine", "0.7 mm"],
+      "outcome": "holds",
+      "safetyFactor": 4.4434,
+      "vonMises": 54.308
+    },
+    {
+      "sample": "robot-arm-link",
+      "why": "Al 6061-T6 at its MMPDS minimum yield, 241.3 MPa; the peak is on the R20 mm fillet, with no singularity, so the fixed-distance exclusion did not change it (3.72 on every preset).",
+      "setup": [],
+      "meshes": ["coarse", "auto", "fine"],
+      "outcome": "holds",
+      "safetyFactor": 3.7187,
+      "vonMises": 64.893
+    }
+  ]
+}

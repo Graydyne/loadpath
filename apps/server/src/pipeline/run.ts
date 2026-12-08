@@ -31,22 +31,26 @@ import { Effect, type Layer, Result } from "effect"
 import { type Extremes, resultExtremes, spanOver, surfaceNodes } from "./extremes.ts"
 import { type Skin, buildSkin, displacementMagnitude, safetyFactorField } from "./fields.ts"
 import { type MeshPlan, type ReadyStudy, boundaryFaces, meshPlan, solveRequest } from "./request.ts"
+import { exclusionDistances } from "./exclusion.ts"
+import { nearestNode } from "./regions.ts"
 import {
   type CheckPlan,
   type HotSpot,
   type SpotAssessment,
   RESOLVE_NODE_FACTOR,
   assessSpots,
+  elementSizeAround,
   featureAnchors,
   findHotSpots,
   nodeDensity,
   planCheck,
   trustedMask,
+  trustedPeakSpot,
   withoutWeakest,
 } from "./singularity.ts"
 import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
-import { type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
+import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 import { LOADPATH_VERSION } from "../report.ts"
 
 /*
@@ -253,6 +257,12 @@ const meshCheck = async (
   return Result.succeed({ check, meshed: null })
 }
 
+/**
+ * The refined mesh counts as finer at the first trusted peak when its elements there are at most
+ * this share of the first mesh's: the check halves them, and Gmsh's sizes scatter by about 20%.
+ */
+const REFINED_SHARE = 0.8
+
 export const runStatic = async (
   input: AnalysisInput,
   analysis: AnalysisOf<"static">,
@@ -271,17 +281,32 @@ export const runStatic = async (
   input.onProgress("checking-singularities", 0)
   const boundary = boundaryFaces(input.ready.study)
   const anchors = featureAnchors(first.success.mesh, input.ready.geometry, boundary)
-  const spots = findHotSpots(
+  const exclusionOf = exclusionDistances(input.ready.geometry)
+  const hot = findHotSpots(
     first.success.mesh,
     first.success.result.vonMises,
     plan.globalSize,
     anchors,
     input.ready.geometry,
+    exclusionOf,
   )
+  // The place the verdict will be read is refined too, so the check compares that number.
+  const peakSpot =
+    hot.length === 0
+      ? null
+      : trustedPeakSpot(
+          first.success.mesh,
+          first.success.result.vonMises,
+          hot,
+          anchors,
+          exclusionOf,
+          plan.globalSize,
+        )
+  const spots = peakSpot === null ? hot : [...hot, peakSpot]
   let final = first.success
   let assessments: readonly SpotAssessment[] = []
   let unchecked: readonly HotSpot[] = []
-  let trustedPeakBefore: number | null = null
+  let peakBefore: PeakBefore | null = null
   if (spots.length > 0) {
     const firstNodes = first.success.quality.nodes
     const dir = join(input.workDir, "pass2")
@@ -312,17 +337,28 @@ export const runStatic = async (
         check.checked,
         { mesh: first.success.mesh, vonMises: first.success.result.vonMises },
         { mesh: second.success.mesh, vonMises: second.success.result.vonMises },
+        exclusionOf,
       )
       final = second.success
-      // Found the same way as the final peak (trusted surface nodes), so the two compare.
+      // Found the same way as the final peak (trusted surface nodes, the same exclusion), so the
+      // two compare; and whether the refined mesh is finer where that first peak was read.
       const mesh = first.success.mesh
-      trustedPeakBefore =
-        spanOver(
-          mesh,
-          first.success.result.vonMises,
-          surfaceNodes(mesh),
-          trustedMask(mesh, assessments, anchors),
-        )?.max.value ?? null
+      const before = spanOver(
+        mesh,
+        first.success.result.vonMises,
+        surfaceNodes(mesh),
+        trustedMask(mesh, assessments, anchors),
+      )?.max
+      if (before !== undefined) {
+        const firstSize = elementSizeAround(mesh, before.node, plan.globalSize)
+        const refinedNode = nearestNode(second.success.mesh, before.at)
+        const refinedSize = elementSizeAround(second.success.mesh, refinedNode, plan.globalSize)
+        peakBefore = {
+          vonMises: before.value,
+          at: before.at,
+          refined: refinedSize <= REFINED_SHARE * firstSize,
+        }
+      }
     }
   }
 
@@ -361,7 +397,7 @@ export const runStatic = async (
     assessments,
     unchecked,
     extremes,
-    trustedPeakBefore,
+    peakBefore,
     fields: { safetyFactor, trusted },
   })
   return Result.succeed({

@@ -7,7 +7,15 @@ import { convergenceCheck } from "../src/pipeline/summary.ts"
  */
 
 const base = {
-  peak: { at: [0, 0, 0], region: "the edge of the hole", localSize: 2, growthPct: 3 },
+  reported: {
+    at: [0, 0, 0],
+    region: "the edge of the hole",
+    localSize: 2,
+    quantity: "safetyFactor",
+    before: 3,
+    after: 3.09,
+    refined: true,
+  },
   unconverged: [],
   hotSpots: 1,
 } as const
@@ -37,7 +45,7 @@ describe("the convergence check with the error estimate", () => {
 
   it("names the region even when no hot spot needed a re-solve", () => {
     const check = convergenceCheck({
-      peak: null,
+      reported: null,
       unconverged: [],
       hotSpots: 0,
       largestError: { region: "the inside corner", value: 0.05 },

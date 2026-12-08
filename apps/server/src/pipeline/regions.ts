@@ -28,6 +28,20 @@ const dist2 = (mesh: VolumeMesh, i: number, p: Vec3): number => {
   return dx * dx + dy * dy + dz * dz
 }
 
+/** The mesh node closest to `p`. */
+export const nearestNode = (mesh: VolumeMesh, p: Vec3): number => {
+  let best = 0
+  let bestD = Infinity
+  for (let i = 0; i < mesh.nodes.length / 3; i++) {
+    const d = dist2(mesh, i, p)
+    if (d < bestD) {
+      bestD = d
+      best = i
+    }
+  }
+  return best
+}
+
 /** Smallest distance from `p` to any of `nodes`. */
 export const distanceToNodes = (mesh: VolumeMesh, nodes: Iterable<number>, p: Vec3): number => {
   let best = Infinity

@@ -16,12 +16,22 @@ const spot = (region: string, at: Vec3, growthPct: number, localSize = 4) => ({
   localSize,
 })
 const quiet = { largestError: null, averaging: null } as const
+/** The safety factor read at `at`, which moved by `growthPct` between the meshes. */
+const reported = (region: string, at: Vec3, growthPct: number, localSize = 4) => ({
+  region,
+  at,
+  localSize,
+  quantity: "safetyFactor" as const,
+  before: 2,
+  after: 2 * (1 + growthPct / 100),
+  refined: true,
+})
 
 describe("the convergence fix, from the check's inputs", () => {
   it("refines a ball around the spot that changed most, and names that spot", () => {
     const check = convergenceCheck({
       ...quiet,
-      peak: spot("the edge of the hole", [1, 2, 3], 4),
+      reported: reported("the edge of the hole", [1, 2, 3], 4),
       unconverged: [
         spot("the inside corner", [10, 20, 30], 9, 4),
         spot("the edge of the slot", [-5, 0, 2.5], 14, 2),
@@ -38,14 +48,17 @@ describe("the convergence fix, from the check's inputs", () => {
     expect(Result.isSuccess(decodeCommand(check.fix))).toBe(true)
   })
 
-  it("refines around the trusted peak when only the peak moved", () => {
+  it("fails, saying the result depends on the mesh, when the reported number moved", () => {
     const check = convergenceCheck({
       ...quiet,
-      peak: spot("the edge of the upper hole", [15, 5, 45], 12, 3),
+      reported: reported("the edge of the upper hole", [15, 5, 45], 12, 3),
       unconverged: [],
       hotSpots: 2,
     })
-    expect(check.status).toBe("warn")
+    expect(check.status).toBe("fail")
+    expect(check.message).toMatch(
+      /^The safety factor depends on the mesh: it went from 2.00 to 2.24 \(\+12%\)/,
+    )
     expect(check.fix).toEqual({
       cmd: "mesh.refine",
       around: { center: [15, 5, 45], radius: "6 mm" },
@@ -57,16 +70,33 @@ describe("the convergence fix, from the check's inputs", () => {
   it("suggests nothing when the check passes", () => {
     const check = convergenceCheck({
       ...quiet,
-      peak: spot("the edge of the hole", [1, 2, 3], 3),
+      reported: reported("the edge of the hole", [1, 2, 3], 3),
       unconverged: [],
       hotSpots: 1,
     })
     expect(check.status).toBe("pass")
     expect(check.fix).toBeUndefined()
   })
+
+  it("warns, not passes, when the refined mesh was not finer where the number is read", () => {
+    const check = convergenceCheck({
+      ...quiet,
+      reported: { ...reported("the edge of the hole", [1, 2, 3], 1), refined: false },
+      unconverged: [],
+      hotSpots: 1,
+    })
+    expect(check.status).toBe("warn")
+    expect(check.message).toMatch(/was not checked where it is read/)
+    expect(check.fix).toMatchObject({ cmd: "mesh.refine", around: { center: [1, 2, 3] } })
+  })
+
+  it("warns when hot spots existed but the peak could not be compared", () => {
+    const check = convergenceCheck({ ...quiet, reported: null, unconverged: [], hotSpots: 2 })
+    expect(check.status).toBe("warn")
+  })
 })
 
-/** The hook on an 8 mm mesh: its trusted peak moves 11% when the hot spots are halved. */
+/** The hook on an 8 mm mesh: its convergence check does not pass. */
 const hookSession = async () => {
   const session = newSession()
   await ok(session, { cmd: "geometry.import", path: example("hook") })
@@ -98,7 +128,7 @@ describe("running the convergence fix on a part that warns", () => {
 
   it("is a local refinement at the place the warning names, never a global mesh", () => {
     const check = convergenceOf(before)
-    expect(check?.status).toBe("warn")
+    expect(check?.status).not.toBe("pass")
     expect(check?.fix).toMatchObject({ cmd: "mesh.refine", around: {} })
     expect(check?.message).not.toMatch(FACE_ID)
     const governing = before.peaks.governing

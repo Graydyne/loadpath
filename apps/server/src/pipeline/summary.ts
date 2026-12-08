@@ -8,6 +8,7 @@ import {
   type Vec3,
   formatCount,
   formatDataNumber,
+  formatFactor,
   formatGrowth,
   formatNumber,
   formatPercent,
@@ -24,12 +25,18 @@ import {
   verdictDetail,
   verdictNotes,
   verdictOf,
+  safetyFactorOf,
 } from "@loadpath/study"
 import type { Extreme, Extremes } from "./extremes.ts"
 import { regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
-import { GROWTH_LIMIT, type HotSpot, type SpotAssessment } from "./singularity.ts"
+import {
+  GROWTH_LIMIT,
+  type HotSpot,
+  type SpotAssessment,
+  trustedNamingTolerance,
+} from "./singularity.ts"
 
 /*
  * Turns a solved model into a ResultSummary: quality checks, trusted peaks, verdict. Every
@@ -137,6 +144,15 @@ export interface Solved {
   readonly run: RunInfo
 }
 
+/** The first mesh's trusted peak, singular features excluded the same way as the final one's. */
+export interface PeakBefore {
+  /** MPa */
+  readonly vonMises: number
+  readonly at: Vec3
+  /** Whether the refined mesh is finer there, so the two meshes compare the reported number. */
+  readonly refined: boolean
+}
+
 export interface SummaryInput {
   readonly ready: ReadyStudy
   /** The static study's criteria the verdict judges by. */
@@ -148,11 +164,8 @@ export interface SummaryInput {
   readonly unchecked: readonly HotSpot[]
   /** Every peak and minimum of the run; the summary computes none of its own. */
   readonly extremes: Extremes
-  /**
-   * The trusted peak on the first (coarser) mesh, singular features excluded the same way; null
-   * when no refined re-solve ran.
-   */
-  readonly trustedPeakBefore: number | null
+  /** The trusted peak on the first (coarser) mesh; null when no refined re-solve ran. */
+  readonly peakBefore: PeakBefore | null
   /** The nodal safety factor (null without a yield strength) and the trusted mask it is read with. */
   readonly fields: { readonly safetyFactor: Float64Array | null; readonly trusted: Uint8Array }
 }
@@ -205,16 +218,31 @@ export interface ComparedSpot {
  * Halve the mesh again in a ball around a spot that did not converge: the cheapest refinement
  * that answers the warning. The ball (2 local element sizes) covers the zone the check compared.
  */
-const refineAround = (s: ComparedSpot): SuggestedFix => ({
+const refineAround = (s: Pick<ComparedSpot, "at" | "localSize">): SuggestedFix => ({
   cmd: "mesh.refine",
   around: { center: hundredths(s.at), radius: `${formatDataNumber(2 * s.localSize, 2)} mm` },
   size: `${formatDataNumber(s.localSize / 2, 2)} mm`,
 })
 
-/** Whether the trusted peak held still when the mesh around the hot spots was halved. */
+/** The reported number on both meshes: the minimum safety factor, or the peak stress without a yield. */
+export interface ComparedNumber extends Omit<ComparedSpot, "growthPct"> {
+  readonly quantity: "safetyFactor" | "vonMises"
+  readonly before: number
+  readonly after: number
+  /** Whether the refined mesh is finer where the first mesh's peak was read. */
+  readonly refined: boolean
+}
+
+const numberText = (q: ComparedNumber["quantity"], v: number) =>
+  q === "safetyFactor" ? formatFactor(v) : `${formatNumber(v)} MPa`
+
+/**
+ * Whether the number the verdict reports held still when the mesh around the hot spots and the
+ * trusted peak was halved. Moving more than GROWTH_LIMIT fails: the result depends on the mesh.
+ */
 export const convergenceCheck = (c: {
-  /** The trusted peak and how much it changed; null when it could not be compared. */
-  readonly peak: ComparedSpot | null
+  /** The reported number on both meshes, where it is read; null when not compared. */
+  readonly reported: ComparedNumber | null
   /** Hot spots that kept changing. */
   readonly unconverged: readonly ComparedSpot[]
   readonly hotSpots: number
@@ -223,7 +251,7 @@ export const convergenceCheck = (c: {
   /** The trusted peak averaged and as element (unaveraged) values, MPa. */
   readonly averaging: { readonly averaged: number; readonly element: number } | null
 }): Check => {
-  const { peak, unconverged } = c
+  const { reported, unconverged } = c
   const estimate = [
     ...(c.largestError === null
       ? []
@@ -237,21 +265,48 @@ export const convergenceCheck = (c: {
         ]),
   ]
   const withEstimate = (message: string) => [message, ...estimate].join(" ")
-  if (peak === null) {
+  if (reported === null) {
+    return c.hotSpots === 0
+      ? {
+          id: "convergence",
+          status: "pass",
+          message: withEstimate("No hot spots needed a convergence check."),
+        }
+      : {
+          id: "convergence",
+          status: "warn",
+          message: withEstimate(
+            "The trusted peak could not be compared between meshes, so whether it depends on the mesh is unknown.",
+          ),
+        }
+  }
+  const peak = reported
+  const growthPct = (reported.after / reported.before - 1) * 100
+  const name = reported.quantity === "safetyFactor" ? "safety factor" : "peak stress"
+  const change = `${numberText(reported.quantity, reported.before)} to ${numberText(reported.quantity, reported.after)} (${formatGrowth(growthPct)})`
+  if (Math.abs(growthPct) > GROWTH_LIMIT * 100) {
     return {
       id: "convergence",
-      status: "pass",
+      status: "fail",
       message: withEstimate(
-        c.hotSpots === 0
-          ? "No hot spots needed a convergence check."
-          : "The trusted peak could not be compared between meshes.",
+        `The ${name} depends on the mesh: it went from ${change} when the mesh at ${peak.region} was halved (limit ${GROWTH_LIMIT * 100}%). Refine the mesh at ${peak.region} and run again.`,
       ),
+      value: growthPct,
+      fix: refineAround(peak),
     }
   }
-  const growthPct = peak.growthPct
-  const converged = Math.abs(growthPct) <= GROWTH_LIMIT * 100
-  const moving = [...(converged ? [] : [peak]), ...unconverged]
-  const worst = moving.reduce<ComparedSpot | undefined>(
+  if (!reported.refined) {
+    return {
+      id: "convergence",
+      status: "warn",
+      message: withEstimate(
+        `The ${name} was not checked where it is read: the refined mesh could not be made finer there within its node budget. Refine the mesh at ${peak.region} for a reliable number.`,
+      ),
+      value: growthPct,
+      fix: refineAround(peak),
+    }
+  }
+  const worst = unconverged.reduce<ComparedSpot | undefined>(
     (w, s) => (w === undefined || Math.abs(s.growthPct) > Math.abs(w.growthPct) ? s : w),
     undefined,
   )
@@ -261,7 +316,7 @@ export const convergenceCheck = (c: {
       id: "convergence",
       status: "warn",
       message: withEstimate(
-        `${converged ? "" : `The trusted peak stress changed ${formatPercent(growthPct)} when the mesh around the hot spots was halved (limit ${GROWTH_LIMIT * 100}%). `}${notConverged.length > 0 ? `Not converged at ${notConverged.join(", ")}. ` : ""}Refine the mesh at ${worst.region} for a reliable number.`,
+        `The ${name} held within ${formatPercent(growthPct)}, but the stress is not converged at ${notConverged.join(", ")}. Refine the mesh at ${worst.region} for a reliable number.`,
       ),
       value: growthPct,
       fix: refineAround(worst),
@@ -271,7 +326,7 @@ export const convergenceCheck = (c: {
     id: "convergence",
     status: "pass",
     message: withEstimate(
-      `Converged: the trusted peak stress changed ${formatPercent(growthPct)} when the mesh around the hot spots was halved (limit ${GROWTH_LIMIT * 100}%).`,
+      `Converged: the ${name} went from ${change} when the mesh at the hot spots and at ${peak.region} was halved (limit ${GROWTH_LIMIT * 100}%).`,
     ),
     value: growthPct,
   }
@@ -352,7 +407,7 @@ export const refusedSummary = (
 })
 
 export const buildSummary = (input: SummaryInput): StaticSummary => {
-  const { ready, solved, assessments, unchecked, extremes, trustedPeakBefore } = input
+  const { ready, solved, assessments, unchecked, extremes, peakBefore } = input
   const { mesh, result, quality } = solved
   const props = ready.material.properties
   const { criteria } = input
@@ -381,15 +436,16 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
 
   const tolerance = solved.globalSize
   const region = (p: Vec3) => regionAt(ready.geometry, mesh, p, tolerance).name
+  const singular = assessments.filter((a) => a.kind === "singularity")
+  const trustedTolerance = trustedNamingTolerance(tolerance, assessments)
   /** Where the part is weakest: the trusted peak's node, its place and the faces it lies on. */
   const governingAt = (p: Vec3): GoverningPoint => {
-    const r = regionAt(ready.geometry, mesh, p, tolerance)
+    const r = regionAt(ready.geometry, mesh, p, trustedTolerance)
     const [face, ...more] = r.faces
     // A surface node always lies on a face of the part.
     if (face === undefined) throw new Error(`the trusted peak at ${p.join(", ")} is on no face`)
     return { at: p, region: r.name, faces: [face, ...more] }
   }
-  const singular = assessments.filter((a) => a.kind === "singularity")
   const unconverged = assessments.filter((a) => a.kind === "unconverged")
 
   // Peaks and minima: read from the run's extremes, never recomputed here.
@@ -398,10 +454,30 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const peak = extremes.vonMises?.max
   const peakValue = peak?.value ?? null
   const governing = peak === undefined ? null : governingAt(peak.at)
-  const peakGrowth =
-    peakValue === null || trustedPeakBefore === null || !(trustedPeakBefore > 0)
+  // The reported number on both meshes. One material and one yield, so the minimum safety factor
+  // is yield / the trusted peak on each mesh, read at the same exclusion.
+  const yieldStrength = props.yield
+  const reported: ComparedNumber | null =
+    peakValue === null ||
+    !(peakValue > 0) ||
+    governing === null ||
+    peakBefore === null ||
+    !(peakBefore.vonMises > 0)
       ? null
-      : (peakValue / trustedPeakBefore - 1) * 100
+      : {
+          at: governing.at,
+          region: governing.region,
+          localSize: localSizeAt(governing.at, assessments, solved.globalSize),
+          refined: peakBefore.refined,
+          ...(yieldStrength === null
+            ? { quantity: "vonMises", before: peakBefore.vonMises, after: peakValue }
+            : {
+                quantity: "safetyFactor",
+                before: safetyFactorOf(yieldStrength, peakBefore.vonMises),
+                after: safetyFactorOf(yieldStrength, peakValue),
+              }),
+        }
+  const peakGrowth = reported === null ? null : (reported.after / reported.before - 1) * 100
   const peakConverged = peakGrowth === null || Math.abs(peakGrowth) <= GROWTH_LIMIT * 100
   const disp = extremes.displacement?.max
   const dispValue = disp?.value ?? 0
@@ -443,15 +519,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     growthPct: a.growthPct,
   })
   const convergence = convergenceCheck({
-    peak:
-      peakGrowth === null || governing === null
-        ? null
-        : {
-            at: governing.at,
-            region: governing.region,
-            localSize: localSizeAt(governing.at, assessments, solved.globalSize),
-            growthPct: peakGrowth,
-          },
+    reported,
     unconverged: unconverged.map(compared),
     hotSpots: assessments.length,
     largestError:

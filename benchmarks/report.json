@@ -1,7 +1,7 @@
 {
   "headline": "17 of 17 cases pass; 2 more pending (they need analysis types Loadpath does not have yet)",
   "environment": {
-    "generatedAt": "2026-12-07T20:21:23.706Z",
+    "generatedAt": "2026-12-08T00:22:05.018Z",
     "node": "24.22.1",
     "platform": "darwin-arm64"
   },
@@ -49,7 +49,7 @@
           "headline": "Peak stress 100 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.000003088926708397582
+            "value": 0.0000030889258993792126
           },
           "mesh": {
             "nodes": 7708,
@@ -81,7 +81,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 1.3244127080000003
+          "seconds": 1.1932743749999999
         }
       ],
       "convergence": null,
@@ -134,7 +134,7 @@
           "headline": "Peak stress 56.95 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.377168732823096e-7
+            "value": 3.3772336897685935e-7
           },
           "mesh": {
             "nodes": 13998,
@@ -166,7 +166,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 3.262089209
+          "seconds": 2.86088175
         }
       ],
       "convergence": null,
@@ -242,7 +242,7 @@
           "meshSize": "2 mm",
           "failure": null,
           "status": "warning",
-          "headline": "Peak stress 0.2126 MPa; no safety factor because Structural steel has no yield strength.",
+          "headline": "Peak stress 0.2102 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
             "value": 6.903755492949475e-7
@@ -277,7 +277,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 3.7272350830000005
+          "seconds": 3.278403041
         }
       ],
       "convergence": null,
@@ -301,9 +301,9 @@
           },
           {
             "quantity": "peak displacement magnitude",
-            "loadpath": 0.000551989544672445,
+            "loadpath": 0.0005519895446724449,
             "calculix": 0.000551989544672445,
-            "error": 0,
+            "error": -1.9641715734468824e-16,
             "pass": true
           }
         ],
@@ -354,14 +354,14 @@
           "meshSize": "167 mm",
           "failure": null,
           "status": "warning",
-          "headline": "Peak stress 405.2 MPa; no safety factor because Structural steel has no yield strength.",
+          "headline": "Peak stress 404.9 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.7122575790252882e-7
+            "value": 1.4168041156300413e-7
           },
           "mesh": {
-            "nodes": 27154,
-            "elements": 16223,
+            "nodes": 29765,
+            "elements": 17840,
             "size": 167
           },
           "checks": [
@@ -371,8 +371,8 @@
               "kind": "displacement",
               "reference": 88.82057142857143,
               "tolerance": 0.02,
-              "computed": 88.07844099068664,
-              "error": -0.00835538913957107,
+              "computed": 88.07829468649943,
+              "error": -0.0083570363276589,
               "pass": true,
               "note": null
             },
@@ -382,14 +382,14 @@
               "kind": "stress",
               "reference": 297,
               "tolerance": 0.05,
-              "computed": 296.9908597398146,
-              "error": -0.00003077528681954296,
+              "computed": 297.00265536299344,
+              "error": 0.000008940616139518311,
               "pass": true,
               "note": null
             }
           ],
           "errorProbe": null,
-          "seconds": 4.9127855
+          "seconds": 4.459823917
         }
       ],
       "convergence": null,
@@ -423,14 +423,14 @@
           "meshSize": "10 mm",
           "failure": null,
           "status": "warning",
-          "headline": "Peak stress 5.008 MPa; no safety factor because Structural steel has no yield strength.",
+          "headline": "Peak stress 5 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.273748579794979e-7
+            "value": 2.963134054163504e-7
           },
           "mesh": {
-            "nodes": 101456,
-            "elements": 66654,
+            "nodes": 113655,
+            "elements": 74243,
             "size": 10
           },
           "checks": [
@@ -440,14 +440,14 @@
               "kind": "stress",
               "reference": 2.2918311805232925,
               "tolerance": 0.05,
-              "computed": 2.2919038573449093,
-              "error": 0.00003171124567745414,
+              "computed": 2.291972045072196,
+              "error": 0.00006146375444261301,
               "pass": true,
               "note": null
             }
           ],
           "errorProbe": null,
-          "seconds": 11.845809125
+          "seconds": 21.368235000000002
         }
       ],
       "convergence": null,
@@ -549,7 +549,7 @@
           "headline": "Peak stress 233.4 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.777670790239358e-7
+            "value": 3.777676453666222e-7
           },
           "mesh": {
             "nodes": 20473,
@@ -603,7 +603,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 4.773191874999999
+          "seconds": 7.188997958
         }
       ],
       "convergence": null,
@@ -685,7 +685,7 @@
           "headline": "Peak stress 229.7 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.2466205423879175e-7
+            "value": 3.2277375311598e-7
           },
           "mesh": {
             "nodes": 79344,
@@ -717,7 +717,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 14.647849
+          "seconds": 12.747189916
         }
       ],
       "convergence": null,
@@ -765,7 +765,7 @@
           "headline": "Peak stress 31.71 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000011240938051407039
+            "value": 0.0000011240938953237935
           },
           "mesh": {
             "nodes": 33213,
@@ -796,8 +796,8 @@
               "note": null
             }
           ],
-          "errorProbe": 0.0010783932243325516,
-          "seconds": 6.83808925
+          "errorProbe": 0.001078393224332496,
+          "seconds": 7.552144
         },
         {
           "meshSize": "1.25 mm",
@@ -806,7 +806,7 @@
           "headline": "Peak stress 31.71 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.1406455696946482e-7
+            "value": 1.1406420517509874e-7
           },
           "mesh": {
             "nodes": 86915,
@@ -837,8 +837,8 @@
               "note": null
             }
           ],
-          "errorProbe": 0.0005479423892936195,
-          "seconds": 21.289939792000006
+          "errorProbe": 0.000547942389293618,
+          "seconds": 17.126218875
         }
       ],
       "convergence": null,
@@ -913,7 +913,7 @@
           "headline": "Peak stress 31.64 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000023507311001823695
+            "value": 0.0000023507301374436417
           },
           "mesh": {
             "nodes": 14854,
@@ -944,8 +944,8 @@
               "note": null
             }
           ],
-          "errorProbe": 0.019813327599057958,
-          "seconds": 5.86829875
+          "errorProbe": 0.019813327599057993,
+          "seconds": 2.6764917499999994
         },
         {
           "meshSize": "1.25 mm",
@@ -954,7 +954,7 @@
           "headline": "Peak stress 31.69 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 8.442215876773565e-7
+            "value": 8.442211062142045e-7
           },
           "mesh": {
             "nodes": 68240,
@@ -986,7 +986,7 @@
             }
           ],
           "errorProbe": 0.009114307593265798,
-          "seconds": 12.198001583
+          "seconds": 13.416487792
         }
       ],
       "convergence": null,
@@ -1034,14 +1034,14 @@
           "meshSize": "1.67 mm",
           "failure": null,
           "status": "warning",
-          "headline": "Peak stress 101.2 MPa; no safety factor because Structural steel has no yield strength.",
+          "headline": "Peak stress 45.51 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.240326337100774e-7
+            "value": 1.631109604943901e-7
           },
           "mesh": {
-            "nodes": 326689,
-            "elements": 199588,
+            "nodes": 280598,
+            "elements": 170851,
             "size": 1.67
           },
           "checks": [
@@ -1062,14 +1062,14 @@
               "kind": "stress",
               "reference": 45.9709231904025,
               "tolerance": 0.05,
-              "computed": 45.50791434066979,
-              "error": -0.01007177619242098,
+              "computed": 45.50808264270627,
+              "error": -0.010068115138328572,
               "pass": true,
               "note": null
             }
           ],
           "errorProbe": null,
-          "seconds": 74.200050334
+          "seconds": 48.288419416
         }
       ],
       "convergence": null,
@@ -1134,7 +1134,7 @@
           "headline": "Peak stress 171.5 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.642226524040721e-7
+            "value": 3.6422265289944205e-7
           },
           "mesh": {
             "nodes": 35705,
@@ -1177,7 +1177,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 13.334985000000001
+          "seconds": 11.690593333
         }
       ],
       "convergence": null,
@@ -1253,7 +1253,7 @@
           "headline": "Peak stress 110.9 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 2.258823463188445e-7
+            "value": 2.2588234878638288e-7
           },
           "mesh": {
             "nodes": 27867,
@@ -1285,7 +1285,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 7.612630708000005
+          "seconds": 2.6603812499999986
         }
       ],
       "convergence": null,
@@ -1353,11 +1353,11 @@
           "headline": "Peak stress 140 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 4.084059368197153e-7
+            "value": 3.4153268975666134e-7
           },
           "mesh": {
-            "nodes": 38918,
-            "elements": 23456,
+            "nodes": 38260,
+            "elements": 23090,
             "size": 5
           },
           "checks": [
@@ -1367,8 +1367,8 @@
               "kind": "displacement",
               "reference": 0.059,
               "tolerance": 0.02,
-              "computed": 0.05900010324031651,
-              "error": 0.0000017498358730685431,
+              "computed": 0.059000000000000004,
+              "error": 1.176083712526649e-16,
               "pass": true,
               "note": null
             },
@@ -1378,8 +1378,8 @@
               "kind": "stress",
               "reference": 100,
               "tolerance": 0.05,
-              "computed": 99.98799686953622,
-              "error": -0.00012003130463781986,
+              "computed": 99.9944699440936,
+              "error": -0.000055300559064050956,
               "pass": true,
               "note": null
             },
@@ -1400,14 +1400,14 @@
               "kind": "stress",
               "reference": 40,
               "tolerance": 0.05,
-              "computed": 40.00010052600859,
-              "error": 0.0000025131502146891193,
+              "computed": 39.999200514477565,
+              "error": -0.000019987138060884035,
               "pass": true,
               "note": null
             }
           ],
           "errorProbe": null,
-          "seconds": 6.7406295000000025
+          "seconds": 6.523139458000001
         }
       ],
       "convergence": null,
@@ -1475,11 +1475,11 @@
           "headline": "Peak stress 138.8 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.4674072524623882e-7
+            "value": 7.40786703831154e-8
           },
           "mesh": {
-            "nodes": 38918,
-            "elements": 23456,
+            "nodes": 38260,
+            "elements": 23090,
             "size": 5
           },
           "checks": [
@@ -1489,8 +1489,8 @@
               "kind": "displacement",
               "reference": 0.0572,
               "tolerance": 0.02,
-              "computed": 0.0572001032403165,
-              "error": 0.000001804900638062347,
+              "computed": 0.05720000000000001,
+              "error": 1.213093339843921e-16,
               "pass": true,
               "note": null
             },
@@ -1500,8 +1500,8 @@
               "kind": "stress",
               "reference": 100,
               "tolerance": 0.05,
-              "computed": 99.98809363019816,
-              "error": -0.00011906369801835126,
+              "computed": 99.9944699451072,
+              "error": -0.000055300548928016725,
               "pass": true,
               "note": null
             },
@@ -1511,8 +1511,8 @@
               "kind": "displacement",
               "reference": 0.036399999999999995,
               "tolerance": 0.02,
-              "computed": 0.03640000000000001,
-              "error": 3.8125790680808955e-16,
+              "computed": 0.0364,
+              "error": 1.9062895340404477e-16,
               "pass": true,
               "note": null
             },
@@ -1522,14 +1522,14 @@
               "kind": "stress",
               "reference": 40,
               "tolerance": 0.05,
-              "computed": 40.00010052627783,
-              "error": 0.0000025131569458380907,
+              "computed": 39.999200514662974,
+              "error": -0.0000199871334256585,
               "pass": true,
               "note": null
             }
           ],
           "errorProbe": null,
-          "seconds": 6.925951249999998
+          "seconds": 7.289446875000001
         }
       ],
       "convergence": null,
@@ -1564,7 +1564,7 @@
           "headline": "Peak stress 92.67 MPa; no safety factor because Steel (NAFEMS) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.8375805523335686e-7
+            "value": 3.837579627932785e-7
           },
           "mesh": {
             "nodes": 31350,
@@ -1585,7 +1585,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 5.637747332999999
+          "seconds": 5.286480709000003
         }
       ],
       "convergence": null,
@@ -1622,14 +1622,14 @@
           "meshSize": "0.17 mm",
           "failure": null,
           "status": "warning",
-          "headline": "Peak stress 405.8 MPa; no safety factor because Structural steel has no yield strength.",
+          "headline": "Peak stress 404.7 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.0221580743542837e-7
+            "value": 1.7244331569439749e-7
           },
           "mesh": {
-            "nodes": 26411,
-            "elements": 15780,
+            "nodes": 30144,
+            "elements": 18073,
             "size": 0.17
           },
           "checks": [
@@ -1639,8 +1639,8 @@
               "kind": "displacement",
               "reference": 0.08717913142857142,
               "tolerance": 0.03,
-              "computed": 0.08807944494644003,
-              "error": 0.010327167787927135,
+              "computed": 0.08807937047598138,
+              "error": 0.010326313564474497,
               "pass": true,
               "note": null
             },
@@ -1650,14 +1650,14 @@
               "kind": "displacement",
               "reference": 0.0876111104761905,
               "tolerance": 0.03,
-              "computed": 0.08807944494644003,
-              "error": 0.0053456059134966765,
+              "computed": 0.08807937047598138,
+              "error": 0.005344755901914331,
               "pass": true,
               "note": null
             }
           ],
           "errorProbe": null,
-          "seconds": 3.887085165999997
+          "seconds": 4.6218777090000005
         }
       ],
       "convergence": null,
@@ -1697,11 +1697,11 @@
           "headline": "Peak stress 1.003 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 5.666140137639314e-7
+            "value": 0.0000010865447532185374
           },
           "mesh": {
-            "nodes": 18724,
-            "elements": 11177,
+            "nodes": 20133,
+            "elements": 12117,
             "size": 0.17
           },
           "checks": [
@@ -1729,7 +1729,7 @@
             }
           ],
           "errorProbe": null,
-          "seconds": 3.4845292499999996
+          "seconds": 3.805764749999995
         }
       ],
       "convergence": null,
@@ -1752,7 +1752,7 @@
         "what": "C3D8 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.10003966700000455
+        "seconds": 0.06406533299999864
       },
       {
         "maxError": 3.181896444444444e-12,
@@ -1764,7 +1764,7 @@
         "what": "C3D10 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07584912499999337
+        "seconds": 0.046034749999998896
       },
       {
         "maxError": 7.836403410329108e-11,
@@ -1776,7 +1776,7 @@
         "what": "C3D20 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.08991483399999561
+        "seconds": 0.05938066599999729
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -1788,7 +1788,7 @@
         "what": "C3D20R cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.0833897089999955
+        "seconds": 0.05554362499999843
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -1800,7 +1800,7 @@
         "what": "C3D20R cantilever, tip shear (set names)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.09042816599999787
+        "seconds": 0.057844041000003926
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -1812,7 +1812,7 @@
         "what": "C3D20R cantilever, tip shear (two-card set)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.09254949999999372
+        "seconds": 0.05742212499999732
       },
       {
         "maxError": 0.00004112121949918271,
@@ -1824,7 +1824,7 @@
         "what": "C3D20R cantilever, iterative Cholesky solver",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.10879220799999893
+        "seconds": 0.07814554200000566
       },
       {
         "maxError": 0.000023359272167678532,
@@ -1836,7 +1836,7 @@
         "what": "C3D20R cantilever, iterative scaling solver",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.09576129100000252
+        "seconds": 0.06149470900000597
       },
       {
         "maxError": 1.2122447621485522e-10,
@@ -1848,7 +1848,7 @@
         "what": "C3D20R cantilever, end tension (element face pressure)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.09529675000000862
+        "seconds": 0.05249612499999785
       },
       {
         "maxError": 1.2122447621485522e-10,
@@ -1860,7 +1860,7 @@
         "what": "C3D20R cantilever, end tension (surface pressure)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.09633591599999636
+        "seconds": 0.056996542000000774
       },
       {
         "maxError": 0,
@@ -1872,7 +1872,7 @@
         "what": "C3D20R cube, nodal forces",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07766399999998976
+        "seconds": 0.047709415999997874
       },
       {
         "maxError": 0,
@@ -1884,7 +1884,7 @@
         "what": "C3D20R cube, gravity",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07804804100000183
+        "seconds": 0.04794499999999971
       }
     ]
   },
@@ -1892,5 +1892,5 @@
     "passed": 4,
     "total": 4
   },
-  "seconds": 87.4803865
+  "seconds": 64.392992834
 }

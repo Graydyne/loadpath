@@ -27,6 +27,7 @@ import {
   resolveSelector,
   studyTitle,
   targetFaces,
+  safetyFactorOf,
 } from "@loadpath/study"
 import { Result } from "effect"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
@@ -37,16 +38,10 @@ import {
   staleError,
 } from "@loadpath/session-core"
 import type { Span } from "./pipeline/extremes.ts"
-import {
-  SAFETY_FACTOR_CAP,
-  type Skin,
-  faceTag,
-  locatePoint,
-  onSkin,
-  sampleAt,
-} from "./pipeline/fields.ts"
+import { type Skin, faceTag, locatePoint, onSkin, sampleAt } from "./pipeline/fields.ts"
 import type { Analysis, Solution } from "./pipeline/run.ts"
 import { nodeAt, regionAt } from "./pipeline/regions.ts"
+import { trustedNamingTolerance } from "./pipeline/singularity.ts"
 import {
   boxDiagonal,
   deformationOf,
@@ -332,11 +327,7 @@ const withTrust = <A extends object>(
 /** Safety factor from a stress value (not interpolated: yield / σ is not linear in σ). */
 export const safetyFactorAt = (results: RunResults, vonMises: number): number | null => {
   const strength = results.analysis.summary.limits.yield
-  return strength === null
-    ? null
-    : vonMises > 0
-      ? Math.min(strength / vonMises, SAFETY_FACTOR_CAP)
-      : SAFETY_FACTOR_CAP
+  return strength === null ? null : safetyFactorOf(strength, vonMises)
 }
 
 export const probe = (
@@ -383,7 +374,12 @@ const pointProbe = (results: RunResults, solution: Solution, at: Vec3): PointPro
       region:
         geometry === null
           ? "unknown"
-          : regionAt(geometry, mesh, at, solution.solved.globalSize).name,
+          : regionAt(
+              geometry,
+              mesh,
+              at,
+              trustedNamingTolerance(solution.solved.globalSize, solution.assessments),
+            ).name,
       vonMises,
       displacement: vec(sample(result.displacement, 3)),
       displacementMagnitude: sample(solution.displacementMagnitude)[0] ?? 0,

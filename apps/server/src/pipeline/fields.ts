@@ -1,4 +1,5 @@
 import type { FaceId, Vec3 } from "@loadpath/contracts"
+import { safetyFactorOf } from "@loadpath/study"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 
 /*
@@ -88,11 +89,8 @@ export const onSkin = (skin: Skin, field: Float64Array, width = 1): Float32Array
   return out
 }
 
-/** Largest safety factor stored in fields; unstressed nodes would otherwise be infinite. */
-export const SAFETY_FACTOR_CAP = 1000
-
 export const safetyFactorField = (vonMises: Float64Array, yieldStrength: number): Float64Array =>
-  vonMises.map((s) => (s > 0 ? Math.min(yieldStrength / s, SAFETY_FACTOR_CAP) : SAFETY_FACTOR_CAP))
+  vonMises.map((s) => safetyFactorOf(yieldStrength, s))
 
 export const displacementMagnitude = (displacement: Float64Array): Float64Array => {
   const out = new Float64Array(displacement.length / 3)

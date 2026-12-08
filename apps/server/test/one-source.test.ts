@@ -12,8 +12,8 @@ import { example, newSession, ok, solve } from "./helpers.ts"
 /*
  * Every surface that shows a result number (summary, render legend and callouts, probe, snapshot
  * field ranges) must show the same number for the same run. Scenario 1 at a 3 mm mesh: both
- * holes are fixed, the edges of the holes are singular, and at this mesh size every node of
- * hole3 lies inside an excluded singular region.
+ * holes are fixed and the edges of the holes are singular. Each rim's exclusion is 2 mm (0.4 x the
+ * 5 mm base), so the middle millimetre of each hole wall stays trusted at any mesh size.
  */
 
 let session: Session
@@ -153,11 +153,11 @@ describe("probes inside excluded singular regions", () => {
     expect(!point.trusted && point.untrustedReason).toContain(singularity?.region)
   })
 
-  it("marks face statistics not trusted when every node is inside a singular region", async () => {
+  it("leaves out a hole wall's nodes near its singular rims and keeps the middle", async () => {
     const region = (await probe("hole3")) as RegionProbe
-    expect(region.excludedNodes).toBe(region.nodes)
-    expect(region.trusted).toBe(false)
-    expect(!region.trusted && region.untrustedReason).toMatch(/singular/)
+    expect(region.excludedNodes).toBeGreaterThan(0)
+    expect(region.excludedNodes).toBeLessThan(region.nodes)
+    expect(region.trusted).toBe(true)
   })
 
   it("keeps face statistics trusted when they leave the excluded nodes out", async () => {

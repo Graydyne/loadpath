@@ -34,6 +34,9 @@ const comparable = (snap: StudySnapshot) => ({
   geometry: snap.geometry.status === "loaded" ? { ...snap.geometry, tessellation: null } : null,
   history: snap.history.map(({ at: _at, ...entry }) => entry),
   results: snap.results === null ? null : { stale: snap.results.stale },
+  // What one undo or redo moves differs by design: a study.apply is one step of several entries.
+  undoNext: null,
+  redoNext: null,
 })
 
 describe("study.apply", () => {
@@ -81,6 +84,8 @@ describe("study.apply", () => {
     await ok(session, { cmd: "study.apply", commands: SETUP }, claude)
     const undone = await ok(session, { cmd: "history.undo" })
     expect((undone.value as { entries: unknown[] }).entries).toHaveLength(SETUP.length)
+    // The redo it leaves names the whole apply, as one step.
+    expect(session.snapshot().redoNext).toHaveLength(SETUP.length)
     expect({ ...comparable(session.snapshot()), canRedo: false }).toEqual(before)
   })
 

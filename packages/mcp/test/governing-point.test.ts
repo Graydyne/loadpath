@@ -57,6 +57,33 @@ beforeAll(async () => {
 
 afterAll(async () => h.close())
 
+/** Whether every skin triangle at `at` is seen edge-on from `toward`. */
+const edgeOn = (
+  part: { readonly positions: Float32Array; readonly indices: Uint32Array },
+  at: readonly number[],
+  toward: readonly number[],
+): boolean => {
+  const vertex = (i: number) => [0, 1, 2].map((k) => part.positions[3 * i + k] ?? 0)
+  const near = (v: number[]) => Math.hypot(...v.map((x, k) => x - (at[k] ?? 0))) < 1e-3
+  const len = Math.hypot(...toward)
+  let any = false
+  for (let t = 0; t + 2 < part.indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => vertex(part.indices[t + k] ?? 0))
+    if (a === undefined || b === undefined || c === undefined || ![a, b, c].some(near)) continue
+    const e1 = b.map((x, k) => x - (a[k] ?? 0))
+    const e2 = c.map((x, k) => x - (a[k] ?? 0))
+    const n = [0, 1, 2].map(
+      (k) =>
+        (e1[(k + 1) % 3] ?? 0) * (e2[(k + 2) % 3] ?? 0) -
+        (e1[(k + 2) % 3] ?? 0) * (e2[(k + 1) % 3] ?? 0),
+    )
+    const cos = n.reduce((sum, x, k) => sum + x * (toward[k] ?? 0), 0) / (Math.hypot(...n) * len)
+    if (Math.abs(cos) > 1e-3) return false
+    any = true
+  }
+  return any
+}
+
 /** A place as agent text says it: the session's words with each feature's handle. */
 const forAgent = async (words: string): Promise<string> => {
   const snap = await h.session.snapshot()
@@ -119,6 +146,13 @@ describe("the governing point of the L-bracket", () => {
     expect(summary.verdict.detail).toContain(`Weakest at ${g.region}`)
   })
 
+  it("is never named after a singular edge the results leave out", () => {
+    // The trusted peak sits outside every excluded zone, so it cannot be "the edge of" one.
+    const excluded = summary.singularities.map((s) => s.region)
+    expect(excluded.length).toBeGreaterThan(0)
+    expect(excluded).not.toContain(governing().region)
+  })
+
   it("is the one place the MCP summary names for both the peak stress and the safety factor", async () => {
     const g = governing()
     const text = (await h.call("results_summary")).text
@@ -161,8 +195,12 @@ describe("the governing point of the L-bracket", () => {
     const g = governing()
     const seen: Record<string, boolean> = {}
     for (const view of ["iso", "-Z", "+Z", "-Y"] as const) {
+      const toward = viewBasis(view).toward
+      // A point on a face seen edge-on is on the silhouette: hidden or not is a tie (a camera a
+      // hair to either side decides it), and the depth buffer and the ray may break it apart.
+      if (edgeOn(part, g.at, toward)) continue
       const hidden = placed(await render("vonMises", view), "Max") === "hidden"
-      expect(hiddenFrom(part, g.at, viewBasis(view).toward), view).toBe(hidden)
+      expect(hiddenFrom(part, g.at, toward), view).toBe(hidden)
       seen[view] = hidden
     }
     // The demo's weakest spot is by hole1, behind the upright: hidden from the default view (where

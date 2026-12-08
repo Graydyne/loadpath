@@ -73,8 +73,13 @@ describe("session: commands without a solve", () => {
     session.subscribe((e) => watched.push(e))
     const undone = await ok(session, { cmd: "history.undo" })
     const redone = await ok(session, { cmd: "history.redo" })
-    expect(undone.events).toEqual([{ type: "study.changed", reason: "undo" }])
-    expect(redone.events).toEqual([{ type: "study.changed", reason: "redo" }])
+    const set = [expect.objectContaining({ cmd: { cmd: "study.set", targetSafetyFactor: 2 } })]
+    expect(undone.events).toEqual([
+      { type: "study.changed", reason: "undo", by: maya, entries: set },
+    ])
+    expect(redone.events).toEqual([
+      { type: "study.changed", reason: "redo", by: maya, entries: set },
+    ])
     expect(watched).toEqual([...undone.events, ...redone.events])
   })
 
@@ -106,7 +111,7 @@ describe("session: commands without a solve", () => {
 
     const undone = await ok(session, { cmd: "history.undo" })
     expect((undone.value as { sentence: string }).sentence).toBe(
-      "Maya (human): Added Bolt: fixed support on hole1",
+      "Maya (human): Added Bolt: fixed support on the left hole in the base",
     )
     expect(session.snapshot().items).toEqual([])
     expect(session.snapshot().canRedo).toBe(true)
@@ -114,7 +119,7 @@ describe("session: commands without a solve", () => {
     await ok(session, { cmd: "history.redo" })
     const items = session.snapshot().items
     expect(items.map((i) => [i.id, i.name, i.sentence])).toEqual([
-      ["support-1", "Bolt", "Fixed support on hole1 “Bolt”"],
+      ["support-1", "Bolt", "Fixed support on the left hole in the base “Bolt”"],
     ])
     expect(items[0]?.createdBy).toEqual(maya)
 
@@ -124,6 +129,58 @@ describe("session: commands without a solve", () => {
     expect(session.snapshot().geometry.status).toBe("none")
     const nothing = await fail(session, { cmd: "history.undo" })
     expect(nothing.code).toBe("NothingToUndo")
+  })
+
+  // Undo and redo say what they will move before you press them (Excalidraw's history, named).
+  it("names the next undo and redo, and tells every client who moved what", async () => {
+    const session = newSession()
+    await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
+    await ok(session, { cmd: "support.add", kind: "fixed", target: "hole1" }, claude)
+    const added = session.snapshot()
+    expect(added.redoNext).toBeNull()
+    expect(added.undoNext?.map((e) => [e.author.name, e.change])).toEqual([
+      ["Claude", added.history.at(-1)?.change],
+    ])
+
+    const events: unknown[] = []
+    session.subscribe((e) => events.push(e))
+    await ok(session, { cmd: "history.undo" })
+    const undone = session.snapshot()
+    // The step undo took back is now the one redo would replay.
+    expect(undone.redoNext).toEqual(added.undoNext)
+    expect(undone.undoNext?.map((e) => e.cmd.cmd)).toEqual(["geometry.import"])
+    const moved = events.find(
+      (
+        e,
+      ): e is { type: "study.changed"; by: unknown; entries: { id: string; sentence: string }[] } =>
+        (e as { type: string }).type === "study.changed",
+    )
+    expect(moved?.by).toEqual(maya)
+    expect(moved?.entries.map((e) => [e.id, e.sentence])).toEqual(
+      added.undoNext?.map((e) => [e.id, e.change]),
+    )
+
+    await ok(session, { cmd: "history.redo" })
+    expect(session.snapshot().undoNext).toEqual(added.undoNext)
+    expect(session.snapshot().redoNext).toBeNull()
+  })
+
+  it("makes one undo step of a study.apply, and names all of it", async () => {
+    const session = newSession()
+    await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
+    for (const target of ["hole1", "hole2", "hole3"])
+      await ok(session, { cmd: "support.add", kind: "fixed", target })
+    const ids = session.snapshot().items.map((i) => i.id)
+    const before = session.snapshot().history.length
+    await ok(session, {
+      cmd: "study.apply",
+      commands: ids.map((id) => ({ cmd: "item.remove", id })),
+    })
+    expect(session.snapshot().items).toEqual([])
+    expect(session.snapshot().undoNext?.length).toBe(3)
+    await ok(session, { cmd: "history.undo" })
+    expect(session.snapshot().items.map((i) => i.id)).toEqual(ids)
+    expect(session.snapshot().history.length).toBe(before)
   })
 
   it("starts over with study.new and removes named sets, both undoable", async () => {

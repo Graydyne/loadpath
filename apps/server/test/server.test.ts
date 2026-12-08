@@ -120,6 +120,8 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
     const okHealth = await get("/health", { ...auth, Origin: "http://localhost:5173" })
     expect(okHealth.status).toBe(200)
     expect(okHealth.headers["access-control-allow-origin"]).toBe("http://localhost:5173")
+    // `loadpath serve` is not the desktop app: it has no update to report.
+    expect(JSON.parse(String(okHealth.body))).toEqual({ ok: true })
     await expect(
       connect(`${server.url}?token=${TOKEN}`, { Origin: "https://evil.example" }),
     ).rejects.toThrow("403")
