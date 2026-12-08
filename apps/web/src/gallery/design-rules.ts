@@ -28,6 +28,7 @@ export type RuleId =
   | "text-off-panels"
   | "panels-fit"
   | "text-in-its-box"
+  | "menu-row-clear"
   | "names-cut-in-the-middle"
   | "no-edge-accent"
   | "no-sparkles"
@@ -67,6 +68,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   "panels-fit": `${DESIGN} Information density, "Panels float over it": a floating panel's content spills out of it, or the panel spills out of its overlay column`,
   "names-cut-in-the-middle": `A file or set name differs at its end ("…_revC.step"), so it gives way in the middle (MiddleName), never at its end`,
   "text-in-its-box": `A bordered box (a field, a chip, a button) whose content runs out of its side: a long name or value must wrap, truncate with a way to read it, or give way, never spill past the border`,
+  "menu-row-clear": `A menu row's label touches its check mark or is cut off by the menu: the menu is as wide as its longest row, and the mark keeps clear space after the label`,
   "no-sparkles": `${DESIGN} Agents, "one quiet agent marker": a sparkle icon; an agent is marked by the agent dot (common/AgentMark), never sparkles`,
   "no-edge-accent": `${DESIGN} Hard rules, "One colour accent per card at most, and only for fail": a coloured stripe on a panel's edge; a panel is a plain surface`,
   "stable-slot": `A control keeps its place in every state of its slot (data-stable-slot): a part (data-stable-part) moved or resized between states, so it jumps under the pointer`,
@@ -622,6 +624,8 @@ export function checkDesignRules(root: Element): Violation[] {
     if (spill > 1) add("text-in-its-box", el, nameIn(el), `${spill}px past its side`)
   }
 
+  checkMenuRows(root, add)
+
   // A file or set name ellipsized at its end hides the part that tells two files apart.
   for (const el of all) {
     if (el.closest("[data-middle-name]") || el.scrollWidth <= el.clientWidth + 1) continue
@@ -648,6 +652,45 @@ export function checkDesignRules(root: Element): Violation[] {
 }
 
 type Add = (rule: RuleId, el: Element, text: string, detail?: string) => void
+
+const MENU_ROW = "[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option]"
+/** Clear space a menu row keeps between its label and its check mark, px. */
+const MARK_GAP = 4
+
+/**
+ * A menu row's label is measured from its text, not its boxes: a check mark laid absolutely over
+ * the row's padding takes no layout space, so the label ran under it and out of the popup (whose
+ * edge is a ring, not a border) without any box overflowing where text-in-its-box looks.
+ */
+function checkMenuRows(root: Element, add: Add) {
+  const range = document.createRange()
+  for (const row of root.querySelectorAll(MENU_ROW)) {
+    if (!visible(row)) continue
+    let right = -Infinity
+    const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent?.trim() || n.parentElement?.closest("[data-slot$=-indicator], svg"))
+        continue
+      range.selectNodeContents(n)
+      // Text that truncates on purpose ("%CYL…") ends at its own box, not at its full width.
+      let end = range.getBoundingClientRect().right
+      for (let a = n.parentElement; a && a !== row; a = a.parentElement)
+        if (getComputedStyle(a).overflowX !== "visible")
+          end = Math.min(end, a.getBoundingClientRect().left + a.clientLeft + a.clientWidth)
+      right = Math.max(right, end)
+    }
+    if (right === -Infinity) continue
+    const label = row.textContent?.trim() ?? ""
+    let edge = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight)
+    for (let a = row.parentElement; a; a = a.parentElement)
+      if (getComputedStyle(a).overflowX !== "visible")
+        edge = Math.min(edge, a.getBoundingClientRect().left + a.clientLeft + a.clientWidth)
+    const mark = row.querySelector("[data-slot$=-indicator] svg")
+    if (right > edge + 1) add("menu-row-clear", row, label, `${Math.round(right - edge)}px cut off`)
+    else if (mark && mark.getBoundingClientRect().left - right < MARK_GAP)
+      add("menu-row-clear", row, label, "touches its check mark")
+  }
+}
 const related = (a: Element, b: Element) => a === b || a.contains(b) || b.contains(a)
 
 /**

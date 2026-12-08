@@ -209,8 +209,10 @@ const solver = (tools: Layer.Layer<ToolServices>, host: ReportHost) =>
     Effect.gen(function* () {
       const blobs = yield* Blobs
       const meshes = meshCache()
+      // A session's tools do not change while it runs: ask them once.
+      const versions = yield* Effect.cached(toolVersions(tools))
       return {
-        toolVersions: toolVersions(tools),
+        toolVersions: versions,
         meshProblems: (study, geometry) =>
           meshFitProblems(study, geometry, machineToolMemoryLimit(currentOs())),
         mesh: ({ study, geometry, part, workDir, onProgress }) =>
