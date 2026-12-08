@@ -15,7 +15,7 @@ Know whether a part will hold before you make it. Loadpath is free, open-source 
     </picture>
   </a>
   <br>
-  For Macs with Apple silicon. Signed and notarised. <a href="https://github.com/Graydyne/loadpath/releases">All releases</a>
+  For Macs with Apple silicon. <a href="https://github.com/Graydyne/loadpath/releases">All releases</a>
 </p>
 
 <p align="center">
