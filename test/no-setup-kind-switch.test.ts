@@ -5,9 +5,9 @@ import { stripComments, walk } from "./source-scan"
 
 // What a load, fixture, connection, connector or thermal kind does is said once per layer, in that
 // kind's own file (contracts/src/commands/<family>/<kind>.ts, study/src/kinds/, the server's
-// pipeline/request/, the web's lib/kinds/), assembled by tables keyed by the kind list
-// (docs/specs/loads-elements-results/00-prep-kind-registries.md). Code elsewhere asks the table,
-// so the lane that builds a kind edits its files and no stray `if` elsewhere.
+// pipeline/request/, the solver adapter's parts/, the web's lib/kinds/), assembled by tables keyed
+// by the kind list (docs/specs/loads-elements-results/00-prep-kind-registries.md). Code elsewhere
+// asks the table, so the lane that builds a kind edits its files and no stray `if` elsewhere.
 
 const ROOT = join(import.meta.dirname, "..")
 const CODE = /\.(ts|tsx)$/
@@ -28,16 +28,6 @@ const switchOn = (kinds: string) =>
       `["']${kinds}["']\\s*[!=]==?\\s*[\\w.?]*\\bkind\\b`,
     ].join("|"),
   )
-
-/**
- * Files that still branch on a built kind, from before the registries. Each moves into its
- * kind's files when it is next changed; the list only shrinks. Expectations' ExpectedLoadKind is
- * another union, listed here too; the solver's own Load and Support kinds live in its parts/.
- */
-const LEGACY = new Set([
-  "benchmarks/src/cases.ts",
-  "evals/src/check.ts",
-])
 
 const sourceFiles = (): string[] =>
   ["apps", "packages"]
@@ -69,18 +59,9 @@ describe("switching on a setup kind", () => {
     expect(matches(sourceFiles(), switchOn(PLANNED))).toEqual([])
   })
 
-  it("happens on a built kind only in the files listed as legacy", () => {
-    const found = matches(
-      sourceFiles().filter((f) => !LEGACY.has(relative(ROOT, f))),
-      switchOn(BUILT),
-    )
-    expect(found).toEqual([])
-  })
-
-  it("lists only legacy files that still switch", () => {
-    const still = [...LEGACY].filter((f) =>
-      switchOn(BUILT).test(stripComments(readFileSync(join(ROOT, f), "utf8"))),
-    )
-    expect(still).toEqual([...LEGACY])
+  // The last legacy files (the solver's adapter, expectations, the panels, the demo solver, the
+  // benchmark and eval checks) moved into their kinds' files; none may come back.
+  it("never happens on a built kind outside its own files", () => {
+    expect(matches(sourceFiles(), switchOn(BUILT))).toEqual([])
   })
 })

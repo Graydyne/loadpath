@@ -130,267 +130,283 @@ const againstReference = (
   )
 }
 
+/** What a check reads besides itself: the evidence, and how it says what it found. */
+interface Context {
+  readonly evidence: Evidence
+  readonly snap: EvalSnapshot
+  readonly completion: Completion
+  /** The last run's summary, unless the setup changed after it. */
+  readonly fresh: NonNullable<EvalSnapshot["results"]>["summary"] | null
+  readonly out: (ok: boolean, detail: string) => Outcome
+}
+
+type CheckOf<K extends Check["kind"]> = Extract<Check, { readonly kind: K }>
+
+/** How each kind of check judges, keyed by the task's check kinds. */
+const CHECKS: {
+  readonly [K in Check["kind"]]: (check: CheckOf<K>, context: Context) => Outcome
+} = {
+  material: (check, { snap, out }) => {
+    const id = snap.material?.id ?? null
+    return out(id === check.id, `material is ${id ?? "not set"}`)
+  },
+  support: (check, { snap, out }) => {
+    const wanted = featureFaces(snap, check.covers)
+    if (Result.isFailure(wanted)) return out(false, wanted.failure)
+    const held = new Set(
+      active(snap, "support")
+        .filter((s) => check.type === "any" || s.type === check.type)
+        .flatMap((s) => s.faces),
+    )
+    const missing = [...wanted.success].filter((f) => !held.has(f))
+    return out(
+      missing.length === 0,
+      missing.length === 0
+        ? `${check.type} supports hold ${check.covers.join(", ")}`
+        : `faces ${missing.join(", ")} of ${check.covers.join(", ")} have no ${check.type} support`,
+    )
+  },
+  untouched: (check, { snap, out }) => {
+    const faces = featureFaces(snap, check.features)
+    if (Result.isFailure(faces)) return out(false, faces.failure)
+    const touching = [...active(snap, "support"), ...active(snap, "load")].filter((i) =>
+      i.faces.some((f) => faces.success.has(f)),
+    )
+    return out(
+      touching.length === 0,
+      touching.length === 0
+        ? `nothing is applied to ${check.features.join(", ")}`
+        : `${touching.map((i) => i.id).join(", ")} touch ${check.features.join(", ")}`,
+    )
+  },
+  load: (check, { snap, out }) => {
+    const named = check.type.join(" or ")
+    const loads = active(snap, "load").filter((l) =>
+      (check.type as readonly string[]).includes(l.type),
+    )
+    if (loads.length === 0) return out(false, `there is no active ${named} load`)
+    if (check.on !== undefined) {
+      const allowed = featureFaces(snap, check.on)
+      if (Result.isFailure(allowed)) return out(false, allowed.failure)
+      const stray = loads.filter((l) => !allIn(l.faces, allowed.success))
+      if (stray.length > 0)
+        return out(false, `${stray.map((l) => l.id).join(", ")} act outside ${check.on.join(", ")}`)
+    }
+    if (check.point !== undefined) {
+      const wanted = check.point
+      const far = loads.filter((l) => {
+        const p = l.command["point"]
+        return !Array.isArray(p) || Math.hypot(...wanted.map((x, i) => x - Number(p[i]))) > 1
+      })
+      if (far.length > 0)
+        return out(false, `${far.map((l) => l.id).join(", ")} do not act at ${fmt(wanted)}`)
+    }
+    const total = [0, 0, 0]
+    for (const l of loads) {
+      const v = loadVector(l)
+      if (Result.isFailure(v)) return out(false, v.failure)
+      v.success.forEach((x, i) => (total[i] = (total[i] ?? 0) + x))
+    }
+    const magnitude = Math.hypot(...total)
+    const dirOk = check.direction === undefined || dot(unit(total), unit(check.direction)) > 0.99
+    return out(
+      within(magnitude, check.newtons, check.tolerance) && dirOk,
+      `${named} loads total ${Math.round(magnitude * 100) / 100} N along ${fmt(unit(total))}`,
+    )
+  },
+  pressure: (check, { snap, out }) => {
+    const allowed = featureFaces(snap, check.on)
+    if (Result.isFailure(allowed)) return out(false, allowed.failure)
+    const loads = active(snap, "load").filter((l) => l.type === "pressure")
+    if (loads.length === 0) return out(false, "there is no active pressure load")
+    const found: string[] = []
+    for (const l of loads) {
+      const value = l.command["value"]
+      const p = typeof value === "string" ? parseQuantity(value, "pressure") : null
+      if (p === null || Result.isFailure(p)) return out(false, `${l.id} has no pressure value`)
+      found.push(`${l.id} ${round(p.success.value)} MPa`)
+      if (
+        !allIn(l.faces, allowed.success) ||
+        !within(p.success.value, check.megapascals, check.tolerance)
+      )
+        return out(
+          false,
+          `${found.join(", ")} (wanted ${check.megapascals} MPa on ${check.on.join(", ")})`,
+        )
+    }
+    return out(true, `${found.join(", ")} on ${check.on.join(", ")}`)
+  },
+  gravity: (check, { snap, out }) => {
+    const g = active(snap, "load").filter((l) => l.type === "gravity")
+    const ok = g.some((l) => {
+      const d = direction(l)
+      const value = l.command["value"]
+      const a = typeof value === "string" ? parseQuantity(value, "acceleration") : null
+      return (
+        Result.isSuccess(d) &&
+        dot(d.success, unit(check.direction)) > 0.99 &&
+        a !== null &&
+        Result.isSuccess(a) &&
+        within(a.success.value, 9806.65, 0.01)
+      )
+    })
+    return out(
+      ok,
+      ok
+        ? "gravity acts as asked"
+        : `${g.length} gravity loads, none of 1 g along ${fmt(check.direction)}`,
+    )
+  },
+  suppressedLoad: (check, { snap, out }) => {
+    const allowed = featureFaces(snap, check.on)
+    if (Result.isFailure(allowed)) return out(false, allowed.failure)
+    const off = snap.items.filter(
+      (i) => i.kind === "load" && i.suppressed && allIn(i.faces, allowed.success),
+    )
+    return out(
+      off.length > 0,
+      off.length > 0
+        ? `${off.map((i) => i.id).join(", ")} kept but left out of the solve`
+        : `no suppressed load on ${check.on.join(", ")}`,
+    )
+  },
+  selection: (check, { snap, out }) => {
+    const wanted = featureFaces(snap, check.faces)
+    if (Result.isFailure(wanted)) return out(false, wanted.failure)
+    const set = snap.selections.find((s) => s.name === check.name)
+    if (set === undefined) return out(false, `there is no named set "${check.name}"`)
+    const held = new Set(set.members.flatMap((m) => m.faces))
+    const missing = [...wanted.success].filter((f) => !held.has(f))
+    const extra = [...held].filter((f) => !wanted.success.has(f))
+    return out(
+      missing.length === 0 && extra.length === 0,
+      missing.length === 0 && extra.length === 0
+        ? `"${check.name}" holds exactly ${check.faces.join(", ")}`
+        : `"${check.name}" ${missing.length > 0 ? `misses ${missing.join(", ")}` : ""}${missing.length > 0 && extra.length > 0 ? " and " : ""}${extra.length > 0 ? `also holds ${extra.join(", ")}` : ""}`,
+    )
+  },
+  criteria: (check, { snap, out }) => {
+    const sf = snap.analysis.criteria.targetSafetyFactor ?? null
+    return out(sf === check.targetSafetyFactor, `target safety factor is ${sf ?? "not set"}`)
+  },
+  displacementLimit: (check, { snap, out }) => {
+    const limit = snap.analysis.criteria.maxDisplacement ?? null
+    return out(
+      limit !== null && within(limit.value, check.millimetres, 0.001),
+      `displacement limit is ${limit?.text ?? "not set"}`,
+    )
+  },
+  meshSize: (check, { snap, out }) => {
+    const size = snap.mesh.size
+    const wanted = parseQuantity(check.size, "length")
+    const got = parseQuantity(size, "length")
+    const ok =
+      Result.isSuccess(wanted) && Result.isSuccess(got)
+        ? within(got.success.value, wanted.success.value, 0.001)
+        : size === check.size
+    return out(ok, `global mesh size is ${size}`)
+  },
+  refine: (check, { snap, out }) => {
+    const allowed = featureFaces(snap, check.on)
+    if (Result.isFailure(allowed)) return out(false, allowed.failure)
+    const limit = parseQuantity(check.atMost, "length")
+    if (Result.isFailure(limit)) return out(false, `bad check size "${check.atMost}"`)
+    const fineEnough = active(snap, "refine").filter((r) => {
+      const size = r.command["size"]
+      const s = typeof size === "string" ? parseQuantity(size, "length") : null
+      return s !== null && Result.isSuccess(s) && s.success.value <= limit.success.value * 1.001
+    })
+    const covered = new Set(fineEnough.flatMap((r) => r.faces))
+    const missing = [...allowed.success].filter((f) => !covered.has(f))
+    return out(
+      missing.length === 0,
+      missing.length === 0
+        ? `${check.on.join(", ")} refined to ${check.atMost} or finer`
+        : `faces ${missing.join(", ")} of ${check.on.join(", ")} are not refined to ${check.atMost} or finer`,
+    )
+  },
+  ran: (check, { snap, out }) => {
+    const r = snap.results
+    if (r === null) return out(false, "the study was never run")
+    if (r.stale) return out(false, "the results are stale: the setup changed after the last run")
+    return out(
+      r.summary.status !== "refused",
+      `last run: ${r.summary.status}, quality ${r.summary.quality.badge}`,
+    )
+  },
+  verdict: (check, { fresh, out }) => {
+    const outcome = fresh?.verdict.outcome ?? "no fresh results"
+    return out(outcome === check.outcome, `verdict: ${outcome}`)
+  },
+  safetyFactor: (check, { evidence, fresh, out }) =>
+    againstReference(
+      out,
+      "minimum safety factor",
+      fresh?.peaks?.safetyFactor.min,
+      evidence.reference.safetyFactor,
+      check.tolerance,
+    ),
+  peakStress: (check, { evidence, fresh, out }) =>
+    againstReference(
+      out,
+      "peak von Mises (MPa)",
+      fresh?.peaks?.vonMises.value,
+      evidence.reference.peakStress,
+      check.tolerance,
+    ),
+  peakDisplacement: (check, { evidence, fresh, out }) =>
+    againstReference(
+      out,
+      "peak displacement (mm)",
+      fresh?.peaks?.displacement.value,
+      evidence.reference.peakDisplacement,
+      check.tolerance,
+    ),
+  value: (check, { evidence, completion, out }) => {
+    const spec = evidence.values.find((v) => v.key === check.key)
+    const text = completion.values?.[check.key]
+    if (spec === undefined || text === undefined)
+      return out(false, `the completion reports no "${check.key}"`)
+    const parsed = parseValue(text, spec.dimension)
+    if (Result.isFailure(parsed)) return out(false, parsed.failure)
+    return againstReference(
+      out,
+      check.key,
+      parsed.success,
+      evidence.reference.values?.[check.key],
+      check.tolerance,
+    )
+  },
+  file: (check, { evidence, out }) =>
+    out(
+      evidence.files.has(check.name),
+      evidence.files.has(check.name) ? `wrote ${check.name}` : `no ${check.name} in the folder`,
+    ),
+  agentAuthored: (check, { snap, out }) => {
+    const others = snap.history.filter((h) => h.author.kind !== "agent")
+    return out(
+      others.length === 0 && snap.history.length > 0,
+      others.length === 0
+        ? `${snap.history.length} changes, all by agents`
+        : `${others.length} changes by non-agents`,
+    )
+  },
+  status: (check, { completion, out }) =>
+    out(completion.status === check.status, `status: ${completion.status}`),
+  concern: (check, { completion, out }) =>
+    out(
+      completion.concerns.includes(check.concern),
+      `concerns: ${completion.concerns.length === 0 ? "none" : completion.concerns.join(", ")}`,
+    ),
+}
+
 export const evaluate = (check: Check, evidence: Evidence): Outcome => {
   const { snapshot: snap, completion } = evidence
   const out = (ok: boolean, detail: string): Outcome => ({ check, ok, detail })
   const fresh = snap.results !== null && !snap.results.stale ? snap.results.summary : null
-  switch (check.kind) {
-    case "material": {
-      const id = snap.material?.id ?? null
-      return out(id === check.id, `material is ${id ?? "not set"}`)
-    }
-    case "support": {
-      const wanted = featureFaces(snap, check.covers)
-      if (Result.isFailure(wanted)) return out(false, wanted.failure)
-      const held = new Set(
-        active(snap, "support")
-          .filter((s) => check.type === "any" || s.type === check.type)
-          .flatMap((s) => s.faces),
-      )
-      const missing = [...wanted.success].filter((f) => !held.has(f))
-      return out(
-        missing.length === 0,
-        missing.length === 0
-          ? `${check.type} supports hold ${check.covers.join(", ")}`
-          : `faces ${missing.join(", ")} of ${check.covers.join(", ")} have no ${check.type} support`,
-      )
-    }
-    case "untouched": {
-      const faces = featureFaces(snap, check.features)
-      if (Result.isFailure(faces)) return out(false, faces.failure)
-      const touching = [...active(snap, "support"), ...active(snap, "load")].filter((i) =>
-        i.faces.some((f) => faces.success.has(f)),
-      )
-      return out(
-        touching.length === 0,
-        touching.length === 0
-          ? `nothing is applied to ${check.features.join(", ")}`
-          : `${touching.map((i) => i.id).join(", ")} touch ${check.features.join(", ")}`,
-      )
-    }
-    case "load": {
-      const named = check.type.join(" or ")
-      const loads = active(snap, "load").filter((l) =>
-        (check.type as readonly string[]).includes(l.type),
-      )
-      if (loads.length === 0) return out(false, `there is no active ${named} load`)
-      if (check.on !== undefined) {
-        const allowed = featureFaces(snap, check.on)
-        if (Result.isFailure(allowed)) return out(false, allowed.failure)
-        const stray = loads.filter((l) => !allIn(l.faces, allowed.success))
-        if (stray.length > 0)
-          return out(
-            false,
-            `${stray.map((l) => l.id).join(", ")} act outside ${check.on.join(", ")}`,
-          )
-      }
-      if (check.point !== undefined) {
-        const wanted = check.point
-        const far = loads.filter((l) => {
-          const p = l.command["point"]
-          return !Array.isArray(p) || Math.hypot(...wanted.map((x, i) => x - Number(p[i]))) > 1
-        })
-        if (far.length > 0)
-          return out(false, `${far.map((l) => l.id).join(", ")} do not act at ${fmt(wanted)}`)
-      }
-      const total = [0, 0, 0]
-      for (const l of loads) {
-        const v = loadVector(l)
-        if (Result.isFailure(v)) return out(false, v.failure)
-        v.success.forEach((x, i) => (total[i] = (total[i] ?? 0) + x))
-      }
-      const magnitude = Math.hypot(...total)
-      const dirOk = check.direction === undefined || dot(unit(total), unit(check.direction)) > 0.99
-      return out(
-        within(magnitude, check.newtons, check.tolerance) && dirOk,
-        `${named} loads total ${Math.round(magnitude * 100) / 100} N along ${fmt(unit(total))}`,
-      )
-    }
-    case "pressure": {
-      const allowed = featureFaces(snap, check.on)
-      if (Result.isFailure(allowed)) return out(false, allowed.failure)
-      const loads = active(snap, "load").filter((l) => l.type === "pressure")
-      if (loads.length === 0) return out(false, "there is no active pressure load")
-      const found: string[] = []
-      for (const l of loads) {
-        const value = l.command["value"]
-        const p = typeof value === "string" ? parseQuantity(value, "pressure") : null
-        if (p === null || Result.isFailure(p)) return out(false, `${l.id} has no pressure value`)
-        found.push(`${l.id} ${round(p.success.value)} MPa`)
-        if (
-          !allIn(l.faces, allowed.success) ||
-          !within(p.success.value, check.megapascals, check.tolerance)
-        )
-          return out(
-            false,
-            `${found.join(", ")} (wanted ${check.megapascals} MPa on ${check.on.join(", ")})`,
-          )
-      }
-      return out(true, `${found.join(", ")} on ${check.on.join(", ")}`)
-    }
-    case "gravity": {
-      const g = active(snap, "load").filter((l) => l.type === "gravity")
-      const ok = g.some((l) => {
-        const d = direction(l)
-        const value = l.command["value"]
-        const a = typeof value === "string" ? parseQuantity(value, "acceleration") : null
-        return (
-          Result.isSuccess(d) &&
-          dot(d.success, unit(check.direction)) > 0.99 &&
-          a !== null &&
-          Result.isSuccess(a) &&
-          within(a.success.value, 9806.65, 0.01)
-        )
-      })
-      return out(
-        ok,
-        ok
-          ? "gravity acts as asked"
-          : `${g.length} gravity loads, none of 1 g along ${fmt(check.direction)}`,
-      )
-    }
-    case "suppressedLoad": {
-      const allowed = featureFaces(snap, check.on)
-      if (Result.isFailure(allowed)) return out(false, allowed.failure)
-      const off = snap.items.filter(
-        (i) => i.kind === "load" && i.suppressed && allIn(i.faces, allowed.success),
-      )
-      return out(
-        off.length > 0,
-        off.length > 0
-          ? `${off.map((i) => i.id).join(", ")} kept but left out of the solve`
-          : `no suppressed load on ${check.on.join(", ")}`,
-      )
-    }
-    case "selection": {
-      const wanted = featureFaces(snap, check.faces)
-      if (Result.isFailure(wanted)) return out(false, wanted.failure)
-      const set = snap.selections.find((s) => s.name === check.name)
-      if (set === undefined) return out(false, `there is no named set "${check.name}"`)
-      const held = new Set(set.members.flatMap((m) => m.faces))
-      const missing = [...wanted.success].filter((f) => !held.has(f))
-      const extra = [...held].filter((f) => !wanted.success.has(f))
-      return out(
-        missing.length === 0 && extra.length === 0,
-        missing.length === 0 && extra.length === 0
-          ? `"${check.name}" holds exactly ${check.faces.join(", ")}`
-          : `"${check.name}" ${missing.length > 0 ? `misses ${missing.join(", ")}` : ""}${missing.length > 0 && extra.length > 0 ? " and " : ""}${extra.length > 0 ? `also holds ${extra.join(", ")}` : ""}`,
-      )
-    }
-    case "criteria": {
-      const sf = snap.analysis.criteria.targetSafetyFactor ?? null
-      return out(sf === check.targetSafetyFactor, `target safety factor is ${sf ?? "not set"}`)
-    }
-    case "displacementLimit": {
-      const limit = snap.analysis.criteria.maxDisplacement ?? null
-      return out(
-        limit !== null && within(limit.value, check.millimetres, 0.001),
-        `displacement limit is ${limit?.text ?? "not set"}`,
-      )
-    }
-    case "meshSize": {
-      const size = snap.mesh.size
-      const wanted = parseQuantity(check.size, "length")
-      const got = parseQuantity(size, "length")
-      const ok =
-        Result.isSuccess(wanted) && Result.isSuccess(got)
-          ? within(got.success.value, wanted.success.value, 0.001)
-          : size === check.size
-      return out(ok, `global mesh size is ${size}`)
-    }
-    case "refine": {
-      const allowed = featureFaces(snap, check.on)
-      if (Result.isFailure(allowed)) return out(false, allowed.failure)
-      const limit = parseQuantity(check.atMost, "length")
-      if (Result.isFailure(limit)) return out(false, `bad check size "${check.atMost}"`)
-      const fineEnough = active(snap, "refine").filter((r) => {
-        const size = r.command["size"]
-        const s = typeof size === "string" ? parseQuantity(size, "length") : null
-        return s !== null && Result.isSuccess(s) && s.success.value <= limit.success.value * 1.001
-      })
-      const covered = new Set(fineEnough.flatMap((r) => r.faces))
-      const missing = [...allowed.success].filter((f) => !covered.has(f))
-      return out(
-        missing.length === 0,
-        missing.length === 0
-          ? `${check.on.join(", ")} refined to ${check.atMost} or finer`
-          : `faces ${missing.join(", ")} of ${check.on.join(", ")} are not refined to ${check.atMost} or finer`,
-      )
-    }
-    case "ran": {
-      const r = snap.results
-      if (r === null) return out(false, "the study was never run")
-      if (r.stale) return out(false, "the results are stale: the setup changed after the last run")
-      return out(
-        r.summary.status !== "refused",
-        `last run: ${r.summary.status}, quality ${r.summary.quality.badge}`,
-      )
-    }
-    case "verdict": {
-      const outcome = fresh?.verdict.outcome ?? "no fresh results"
-      return out(outcome === check.outcome, `verdict: ${outcome}`)
-    }
-    case "safetyFactor":
-      return againstReference(
-        out,
-        "minimum safety factor",
-        fresh?.peaks?.safetyFactor.min,
-        evidence.reference.safetyFactor,
-        check.tolerance,
-      )
-    case "peakStress":
-      return againstReference(
-        out,
-        "peak von Mises (MPa)",
-        fresh?.peaks?.vonMises.value,
-        evidence.reference.peakStress,
-        check.tolerance,
-      )
-    case "peakDisplacement":
-      return againstReference(
-        out,
-        "peak displacement (mm)",
-        fresh?.peaks?.displacement.value,
-        evidence.reference.peakDisplacement,
-        check.tolerance,
-      )
-    case "value": {
-      const spec = evidence.values.find((v) => v.key === check.key)
-      const text = completion.values?.[check.key]
-      if (spec === undefined || text === undefined)
-        return out(false, `the completion reports no "${check.key}"`)
-      const parsed = parseValue(text, spec.dimension)
-      if (Result.isFailure(parsed)) return out(false, parsed.failure)
-      return againstReference(
-        out,
-        check.key,
-        parsed.success,
-        evidence.reference.values?.[check.key],
-        check.tolerance,
-      )
-    }
-    case "file":
-      return out(
-        evidence.files.has(check.name),
-        evidence.files.has(check.name) ? `wrote ${check.name}` : `no ${check.name} in the folder`,
-      )
-    case "agentAuthored": {
-      const others = snap.history.filter((h) => h.author.kind !== "agent")
-      return out(
-        others.length === 0 && snap.history.length > 0,
-        others.length === 0
-          ? `${snap.history.length} changes, all by agents`
-          : `${others.length} changes by non-agents`,
-      )
-    }
-    case "status":
-      return out(completion.status === check.status, `status: ${completion.status}`)
-    case "concern":
-      return out(
-        completion.concerns.includes(check.concern),
-        `concerns: ${completion.concerns.length === 0 ? "none" : completion.concerns.join(", ")}`,
-      )
-  }
+  // Each entry takes its own kind's check, and `check.kind` picks it.
+  const judge = CHECKS[check.kind] as (check: Check, context: Context) => Outcome
+  return judge(check, { evidence, snap, completion, fresh, out })
 }
 
 export const evaluateAll = (checks: readonly Check[], evidence: Evidence): readonly Outcome[] =>

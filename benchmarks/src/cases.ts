@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { basename, join, resolve } from "node:path"
 import { type Command, decodeCommand } from "@loadpath/contracts"
+import { LOAD_STUDY } from "@loadpath/study"
 import { Result, Schema } from "effect"
 import { SOURCE_NOTE, referenceDisplacement } from "./calculix-tests.ts"
 import { type Reference, evaluateReference } from "./formulas.ts"
@@ -293,7 +294,9 @@ const consistent = (
       scriptValues["nu"] = c.custom.nu
       scriptValues["rho"] = c.custom.density.value
     }
-    if (c.cmd === "load.add" && c.kind === "gravity") scriptValues["g"] = c.value.value
+    // A load whose value is an acceleration (gravity) gives the formulas their g.
+    if (c.cmd === "load.add" && LOAD_STUDY[c.kind].magnitude === "acceleration")
+      scriptValues["g"] = c.value.value
   }
   for (const check of checks) {
     for (const [key, expected] of Object.entries(scriptValues)) {
