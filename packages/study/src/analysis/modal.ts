@@ -88,7 +88,7 @@ export const modalVerdictOf = ({ criteria, modes }: ModalVerdictInput): ModalVer
 }
 
 /** Two modes this close (relative) are one repeated root, e.g. a square section's two bendings. */
-export const PAIR_TOLERANCE = 0.005
+const PAIR_TOLERANCE = 0.005
 
 /**
  * For each mode, the number of the mode it pairs with (within PAIR_TOLERANCE), else null. Modes
