@@ -5,6 +5,7 @@ import {
   type RecoveryOffer,
   type SessionEvent,
   loadpathError,
+  OpenedSchema,
 } from "@loadpath/contracts"
 import { type Study, serializeStudy } from "@loadpath/study"
 import { Effect, Option, Result, Schema } from "effect"
@@ -230,6 +231,7 @@ export const createRecovery = (core: Core, config: RecoveryConfig): Recovery => 
       const copy = copyOf(newest.id)
       return startJob(core, {
         kind: "open",
+        answers: Schema.is(OpenedSchema),
         key: copy,
         call: { author: RESTORER, events },
         work: async ({ study }): Promise<Outcome<Opened>> => {

@@ -108,6 +108,7 @@
         "packages/brand/**",
         "packages/contracts/**",
         "packages/report/**",
+        "packages/session-core/**",
         "packages/study/**",
         "packages/temp/**",
         "packages/text/**",

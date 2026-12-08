@@ -1,26 +1,26 @@
-import type {
-  FaceId,
-  GeometryIndex,
-  HealedRepair,
-  LoadpathError,
-  MeshPreviewSnapshot,
-  MeshSummary,
-  ProbeResult,
-  RenderResult,
-  MarkupSnapshot,
-  ReportFormat,
-  ResultSummary,
-  PlacedProbe,
-  PreviousRun,
-  Problem,
-  ToolVersions,
-  EXPORT_PLOTS,
-  PlacedList,
-  PlacedRender,
-  ResultExportFormat,
-  ResultsListed,
-  ResultsSnapshot,
-  RunStage,
+import {
+  type GeometryIndex,
+  type HealedRepair,
+  type LoadpathError,
+  type MeshPreviewSnapshot,
+  type MeshSummary,
+  type ProbeResult,
+  type RenderResult,
+  type MarkupSnapshot,
+  type ReportFormat,
+  type ResultSummary,
+  type PlacedProbe,
+  type PreviousRun,
+  type Problem,
+  type ToolVersions,
+  type EXPORT_PLOTS,
+  type PlacedList,
+  type PlacedRender,
+  type ResultExportFormat,
+  type ResultsListed,
+  type ResultsSnapshot,
+  type RunStage,
+  FaceIdSchema,
 } from "@loadpath/contracts"
 import type { DrawnFaces, LoadedGeometry, Study } from "@loadpath/study"
 import { Context, type Effect, type FileSystem, type Path, type Result } from "effect"
@@ -60,7 +60,7 @@ export const drawnOf = (t: PackedTessellation): DrawnFaces => {
       for (let k = 0; k < 3; k++) face.corners[face.at++] = t.positions[v * 3 + k] ?? 0
     }
   }
-  return new Map([...faces].map(([tag, f]) => [`f${tag}` as FaceId, f.corners]))
+  return new Map([...faces].map(([tag, f]) => [FaceIdSchema.make(`f${tag}`), f.corners]))
 }
 
 export interface ImportedGeometry {

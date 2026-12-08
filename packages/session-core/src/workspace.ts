@@ -1,6 +1,7 @@
 import {
   type Author,
   AuthorSchema,
+  type Command,
   type CommandResult,
   type LoadpathError,
   type ProjectCommand,
@@ -18,7 +19,9 @@ import {
   errorFromReply,
   errorReply,
   hasUnsavedChanges,
+  isProjectCommand,
   isRecord,
+  isTabCommand,
   loadpathError,
 } from "@loadpath/contracts"
 import { Result } from "effect"
@@ -177,9 +180,24 @@ const PICTURE_DELAY_MS = 1500
 const resolvePath = (folder: string, path: string): string =>
   path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) ? path : `${folder}/${path}`
 
-/** A command already known to be a tab.* one, decoded with its own field errors. */
-const decodeTab = (input: unknown): Result.Result<TabCommand, LoadpathError> =>
-  Result.map(decodeCommand(input), (c) => c as TabCommand)
+/** A command decoded with its own field errors, then checked to be one of `family`'s. */
+const decodeFamily =
+  <C extends Command>(family: string, is: (command: Command) => command is C) =>
+  (input: unknown): Result.Result<C, LoadpathError> =>
+    Result.flatMap(decodeCommand(input), (c) =>
+      is(c)
+        ? Result.succeed(c)
+        : Result.fail(
+            loadpathError(
+              "InvalidCommand",
+              `${c.cmd} is not a ${family} command.`,
+              `Send one of the ${family}.* commands.`,
+            ),
+          ),
+    )
+
+const decodeTab = decodeFamily<TabCommand>("tab", isTabCommand)
+const decodeProject = decodeFamily<ProjectCommand>("project", isProjectCommand)
 
 export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   const nextId = Tabs.tabIds()
@@ -465,11 +483,11 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
       })
       if (Result.isFailure(author)) return refused(author.failure)
       if (paused !== null && author.success.kind === "agent") return refused(agentsPaused())
-      const command = decodeCommand(input)
+      const command = decodeProject(input)
       if (Result.isFailure(command)) return refused(command.failure)
       const host = projectTabs(pin)
       if (host === null) return refused(Tabs.noTabs(String(cmd)))
-      const answer = await projectCommand(host, command.success as ProjectCommand, author.success)
+      const answer = await projectCommand(host, command.success, author.success)
       return Result.isSuccess(answer)
         ? { ok: true, value: answer.success, events: [] }
         : refused(answer.failure)

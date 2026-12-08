@@ -12,6 +12,8 @@ import {
   type StudyApply,
   loadpathError,
   stepError,
+  ImportedSchema,
+  HealedSchema,
 } from "@loadpath/contracts"
 import {
   type HistoryMove as TimelineMove,
@@ -27,7 +29,7 @@ import {
   redoMove,
   undoMove,
 } from "@loadpath/study"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { appliedStep, batchApplied } from "./applied.ts"
 import { startJob } from "./jobs.ts"
 import { propose } from "./proposals.ts"
@@ -150,6 +152,7 @@ export const importPart = (core: Core, command: GeometryImport, call: Call) => {
   return startJob(core, {
     kind: "import",
     key: stepPath,
+    answers: Schema.is(ImportedSchema),
     call,
     work: async (): Promise<Outcome<Imported>> =>
       Result.map(await importAt(core, command, stepPath, call), (a) => a.imported),
@@ -181,6 +184,7 @@ export const healPart = (
   return startJob(core, {
     kind: "import",
     key: outPath,
+    answers: Schema.is(HealedSchema),
     call,
     work: async (): Promise<Outcome<Healed>> => {
       const repair = await attempt(core.platform.mesher.healPart(source, outPath, tolerance))
