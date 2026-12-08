@@ -16,7 +16,9 @@ import {
   condaComponent,
   withStandardTexts,
 } from "./licenses.ts"
-import type { Platform } from "./platform.ts"
+import { compareVersions, readBinary } from "./binary.ts"
+import { toolLayout } from "./layout.ts"
+import { MACOS_MINIMUM, type Platform } from "./platform.ts"
 import { type CcxBuild, type Licence, PASTIX_LICENCE, pastixBundleRefusal } from "./solvers.ts"
 
 /** The record's folder inside a PaStiX build prefix. */
@@ -94,6 +96,53 @@ export const bundledCcxKind = (
   const refusal = pastixBundleRefusal(licence)
   if (refusal !== null) throw new Error(`${prefix} holds the PaStiX ccx. ${refusal}`)
   return "pastix"
+}
+
+/** Why the PaStiX build in `prefix` cannot go into `p`'s bundle, or null when it can. */
+const pastixPrefixProblem = (prefix: string, p: Platform, repo: string): string | null => {
+  const ccx = join(prefix, toolLayout(p).ccx)
+  if (!existsSync(ccx)) return `${ccx} is missing`
+  const record = readRecord(prefix)
+  if (record === null) return `${prefix} has no build record (${RECORD_DIR})`
+  const problem = recordProblem(record, p, repo)
+  if (problem !== null) return `the build in ${prefix} is not current: ${problem}`
+  const binary = readBinary(readFileSync(ccx))
+  const minOs = binary?.format === "macho" ? binary.minOs : null
+  if (minOs !== null && compareVersions(minOs, MACOS_MINIMUM) > 0)
+    return `${ccx} needs macOS ${minOs}, but the oldest the installers support is ${MACOS_MINIMUM}`
+  return null
+}
+
+/** The ccx a bundle takes: from `prefix`, or from the lock's env when `prefix` is null. */
+export interface CcxChoice {
+  readonly kind: CcxBuild["kind"]
+  readonly prefix: string | null
+}
+
+/**
+ * The ccx `p`'s bundle takes. An explicit --ccx is bundled as it is (build.ts says when it differs
+ * from the plan). Otherwise the plan decides, and a planned PaStiX build that is missing, has no
+ * record, is stale or needs a newer macOS stops the build here, before anything is staged.
+ */
+export const chooseCcx = (args: {
+  readonly p: Platform
+  readonly planned: CcxBuild
+  readonly explicit: string | null
+  readonly pastixPrefix: string
+  readonly repo: string
+  readonly licence?: Licence
+}): CcxChoice => {
+  const { p, planned, explicit, pastixPrefix, repo, licence } = args
+  if (explicit !== null) return { kind: bundledCcxKind(explicit, licence), prefix: explicit }
+  if (planned.kind === "conda") return { kind: "conda", prefix: null }
+  const problem = pastixPrefixProblem(pastixPrefix, p, repo)
+  if (problem !== null) {
+    throw new Error(
+      `packaging/src/solvers.ts ships the PaStiX ccx on ${p}, but ${problem}. Build it with ` +
+        `${SCRIPT} --prefix ${pastixPrefix} (on ${p}), then run this again.`,
+    )
+  }
+  return { kind: "pastix", prefix: pastixPrefix }
 }
 
 const pin = (name: string, script: string): string => {
