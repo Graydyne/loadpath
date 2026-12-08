@@ -154,7 +154,8 @@ export const judge = (current: TimingsRecord, accepted: TimingsRecord | null): G
         `${build}: the total grew from ${s(before.median.totalMs)} to ${s(median.totalMs)} (more than ${Math.round((REGRESSION - 1) * 100)} %)`,
       )
     for (const m of row.measurements)
-      failures.push(...answerFailures(build, m.answer, beforeFirst.answer))
+      for (const failure of answerFailures(build, m.answer, beforeFirst.answer))
+        failures.push(failure)
   }
   return { kind: "judged", failures: [...new Set(failures)] }
 }
