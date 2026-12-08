@@ -1,27 +1,15 @@
-import { execFileSync, spawnSync } from "node:child_process"
+import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { RunAnswered, SessionEvent } from "@loadpath/contracts"
 import { solveDeck } from "@loadpath/solver-calculix"
 import { ToolsLive, resolveTools, toolsLayer } from "@loadpath/tools"
+import { toolChildren } from "@loadpath/tools/testing"
 import { Effect, Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type ToolPaths, createSession } from "../src/session.ts"
 import { claude, example, fail, maya, ok, tempDir } from "./helpers.ts"
 import { oneTetDeck } from "./one-tet-deck.ts"
-
-/**
- * The tool processes this test process started that are still in the process table: running, or
- * exited but not yet reaped (macOS shows those as `(ccx)` or `<defunct>`). Once study.cancel has
- * answered there must be none, in either state. The `ps` running this check is left out.
- */
-const toolChildren = (): string[] =>
-  execFileSync("ps", ["-A", "-o", "ppid=,pid=,stat=,args="], { encoding: "utf8" })
-    .split("\n")
-    .map((l) => l.trim().split(/\s+/))
-    .filter(([ppid, , , cmd]) => ppid === String(process.pid) && cmd !== "ps")
-    // pid, state and the whole command line, so a failure says which process was left and why.
-    .map(([, pid, stat, ...args]) => `${pid ?? ""} ${stat ?? ""} ${args.join(" ")}`)
 
 /** True once `pid` has exited (or is only a zombie awaiting its parent), within two seconds. */
 const gone = async (pid: number): Promise<boolean> => {

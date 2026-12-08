@@ -156,6 +156,14 @@
       }
     },
     {
+      // Test helpers (a package's `./testing` export) look at the process table with `ps`; no
+      // product code imports them.
+      "files": ["packages/tools/src/testing.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
       "files": [
         "packages/session-core/src/**/*.ts",
         "apps/web/src/**/*.ts",
