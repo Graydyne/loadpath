@@ -15,7 +15,7 @@ export const ProposalIdSchema = Schema.String.check(
   }),
 ).pipe(Schema.brand("ProposalId"))
 
-export const makeProposalId = (n: number): ProposalId => `p-${n}` as ProposalId
+export const makeProposalId = (n: number): ProposalId => ProposalIdSchema.make(`p-${n}`)
 
 /**
  * Where a proposal is: waiting for the person, accepted, rejected, or stale (the setup changed

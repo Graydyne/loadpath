@@ -1,6 +1,6 @@
 import { num, reactionSetName } from "./cards.ts"
 import type { CompiledLoads } from "./loads.ts"
-import { norm } from "./math.ts"
+import { norm, scale } from "./math.ts"
 import type { DeckPart } from "./parts/types.ts"
 import type { LinearSolver } from "./types.ts"
 
@@ -40,7 +40,7 @@ export const writeStaticBlock = (
   }
   if (loads.gravity !== undefined && norm(loads.gravity) > 0) {
     const g = norm(loads.gravity)
-    const [dx, dy, dz] = loads.gravity.map((c) => c / g) as [number, number, number]
+    const [dx, dy, dz] = scale(loads.gravity, 1 / g)
     out.push("*DLOAD", `EALL, GRAV, ${num(g)}, ${num(dx)}, ${num(dy)}, ${num(dz)}`)
   }
   for (const part of parts) part.step?.(out)

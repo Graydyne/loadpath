@@ -1,8 +1,9 @@
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { attachGeometry, checkStudy, parseStudy, serializeStudy } from "../src"
 import { agent, bracket } from "./fixtures"
 import { apply, applyAll, bracketStudy, expectFailure } from "./helpers"
+import { Open, readJson } from "./json"
 
 const fullStudy = () =>
   applyAll(
@@ -55,7 +56,7 @@ describe("study file", () => {
 
   it("writes keys in a fixed order, 2-space indent, units as authored", () => {
     const text = serializeStudy(fullStudy())
-    const topKeys = Object.keys(JSON.parse(text) as object)
+    const topKeys = Object.keys(readJson(Open({}), text))
     expect(topKeys).toEqual([
       "format",
       "version",
@@ -73,7 +74,7 @@ describe("study file", () => {
     expect(text).toContain('"value": "5 kg"')
     expect(text).toContain('"maxDisplacement": "0.5 mm"')
     expect(text).toContain('"geometry": {\n    "kind": "step",\n    "path": "bracket.step"')
-    const firstLoad = (JSON.parse(text) as { items: Record<string, unknown>[] }).items[1] ?? {}
+    const firstLoad = readJson(Open({ items: Schema.Array(Open({})) }), text).items[1] ?? {}
     expect(Object.keys(firstLoad)).toEqual([
       "id",
       "kind",

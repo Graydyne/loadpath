@@ -10,6 +10,7 @@ import {
   decodeCommand,
   encodeCommand,
   isMutating,
+  isRecord,
 } from "../src"
 
 const ok = (json: unknown): Command => {
@@ -18,7 +19,7 @@ const ok = (json: unknown): Command => {
   return r.success
 }
 
-const pick = (target: string) => {
+const pick = (target: unknown) => {
   const c = ok({ cmd: "support.add", kind: "fixed", target })
   return c.cmd === "support.add" ? c.target : null
 }
@@ -307,10 +308,10 @@ describe("query kind aliases", () => {
   it("lists only the ten canonical kinds in the JSON Schema agents read", () => {
     const enums: unknown[] = []
     const walk = (o: unknown): void => {
-      if (typeof o !== "object" || o === null) return
-      const node = o as Record<string, unknown>
-      if (Array.isArray(node["enum"]) && node["enum"].includes("bspline")) enums.push(node["enum"])
-      for (const v of Object.values(node)) walk(v)
+      if (Array.isArray(o)) return o.forEach(walk)
+      if (!isRecord(o)) return
+      if (Array.isArray(o["enum"]) && o["enum"].includes("bspline")) enums.push(o["enum"])
+      for (const v of Object.values(o)) walk(v)
     }
     walk(commandSpec("geometry.query").jsonSchema)
     expect(enums.length).toBeGreaterThan(0)
@@ -331,7 +332,7 @@ describe("study.new and selection.remove", () => {
 
 describe("names selector", () => {
   it("takes several names, each parsed like a name selector", () => {
-    expect(pick({ names: ["hole1", "holes.mount[0]"] } as unknown as string)).toEqual({
+    expect(pick({ names: ["hole1", "holes.mount[0]"] })).toEqual({
       by: "names",
       names: [
         { by: "name", name: "hole1", member: null },

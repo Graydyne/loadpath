@@ -3,6 +3,7 @@ import { copyFileSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { resolveTools } from "@loadpath/tools"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
 // The helper protocol is UTF-8 JSON on stdin. Python decodes a piped stdin with the locale's
@@ -27,7 +28,12 @@ describe.skipIf(python === null)("the helper protocol on a Windows code page", (
       maxBuffer: 64 << 20,
       timeout: 120_000,
     })
-    const response = JSON.parse(r.stdout) as { ok: boolean; error?: { message: string } }
+    const response = Schema.decodeUnknownSync(
+      Schema.Struct({
+        ok: Schema.Boolean,
+        error: Schema.optionalKey(Schema.Struct({ message: Schema.String })),
+      }),
+    )(JSON.parse(r.stdout))
     expect(response.error?.message).toBeUndefined()
     expect(response.ok).toBe(true)
   }, 120_000)

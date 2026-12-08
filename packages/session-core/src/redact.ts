@@ -57,5 +57,6 @@ export const redact = (text: string, privacy: Privacy): Redacted => {
           new RegExp(`(?<![\\p{L}\\p{N}_])${escape(user)}(?![\\p{L}\\p{N}_])`, "giu"),
           "<user>",
         )
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the brand's one maker
   return noUser as Redacted
 }

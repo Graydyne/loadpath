@@ -6,7 +6,6 @@ import { Effect } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
 import {
   type ElementFace,
-  type FaceId,
   type MesherError,
   type PatchImprint,
   type Vec3,
@@ -14,6 +13,7 @@ import {
   importGeometry,
   mesh,
 } from "../src/index.ts"
+import { FaceIdSchema } from "@loadpath/contracts"
 
 /*
  * Imprinting patches: the plate with a hole (200 × 100 × 5 mm, z 0..5) gets a disc on its top
@@ -51,11 +51,8 @@ const areaOf = (m: VolumeMesh, faces: readonly ElementFace[]): number => {
   let sum = 0
   for (const [e, f] of faces) {
     const [i, j, k] = local[f - 1] ?? [0, 1, 2]
-    const [a, b, c] = [i, j, k].map((slot) => at(m.elements[10 * e + slot] ?? 0)) as [
-      Vec3,
-      Vec3,
-      Vec3,
-    ]
+    const corner = (slot: number) => at(m.elements[10 * e + slot] ?? 0)
+    const [a, b, c] = [corner(i), corner(j), corner(k)]
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
     const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
     sum +=
@@ -110,7 +107,7 @@ describe("patch imprint", () => {
     expect(discArea).toBeLessThanOrEqual(1)
     expect(areaOf(result.mesh, rectangle.elementFaces)).toBeCloseTo(200, 1)
     // The patched face still means the whole face.
-    const whole = result.mesh.faceElementFaces[top.id as FaceId] ?? []
+    const whole = result.mesh.faceElementFaces[FaceIdSchema.make(top.id)] ?? []
     expect(Math.abs(areaOf(result.mesh, whole) / top.area - 1)).toBeLessThan(0.005)
     expect(disc.nodes.every((n) => (result.mesh.faceNodeSets[top.id] ?? []).includes(n))).toBe(true)
   }, 120_000)

@@ -84,3 +84,6 @@ export type ProjectRename = typeof ProjectRenameSchema.Type
 export type ProjectDuplicate = typeof ProjectDuplicateSchema.Type
 export type ProjectDelete = typeof ProjectDeleteSchema.Type
 export type ProjectCommand = (typeof PROJECT_COMMANDS)[number]["Type"]
+
+/** A command that is one of the project.* commands. */
+export const isProjectCommand = Schema.is(Schema.Union(PROJECT_COMMANDS))

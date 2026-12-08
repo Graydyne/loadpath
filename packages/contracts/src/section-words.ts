@@ -1,4 +1,4 @@
-import type { PlacedClip } from "./commands"
+import type { ClipNormal, PlacedClip } from "./commands"
 import { formatNumber, formatPoint, formatVector } from "./format"
 import { type FaceInfo, type Vec3, dot } from "./geometry"
 
@@ -12,7 +12,16 @@ const isAxis = (n: PlacedClip["normal"]): n is Exclude<PlacedClip["normal"], rea
 
 /** "x", "y" or "z" for an axis normal; null for a vector. */
 export const sectionAxis = (clip: Pick<PlacedClip, "normal">): "x" | "y" | "z" | null =>
-  isAxis(clip.normal) ? (clip.normal.slice(1).toLowerCase() as "x" | "y" | "z") : null
+  isAxis(clip.normal) ? AXIS_LETTER[clip.normal] : null
+
+const AXIS_LETTER: { readonly [N in ClipNormal]: "x" | "y" | "z" } = {
+  "+X": "x",
+  "-X": "x",
+  "+Y": "y",
+  "-Y": "y",
+  "+Z": "z",
+  "-Z": "z",
+}
 
 /** Where the plane passes: "at z = 10 mm", "through the weakest spot, across y". */
 export const sectionPlace = (clip: PlacedClip): string => {

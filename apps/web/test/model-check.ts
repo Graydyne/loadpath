@@ -92,6 +92,7 @@ const slowDisk = (files: Map<string, string>) =>
   )
 
 const newServer = (files: Map<string, string>): { session: Session; client: MockSessionClient } => {
+  // oxlint-disable-next-line no-restricted-properties -- the demo's layers are in memory
   const session = Effect.runSync(
     makeSession(DEMO_CONFIG).pipe(
       Effect.provide(Layer.merge(demoLayer({ runDurationMs: 30 }), slowDisk(files))),

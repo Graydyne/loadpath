@@ -25,6 +25,7 @@ export { featureHandles } from "./handles"
 export {
   type LoadedGeometry,
   deriveFeatures,
+  faceNamed,
   featureByName,
   loadGeometry,
   placesOf,

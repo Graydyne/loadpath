@@ -13,6 +13,8 @@ export interface FeatureWords {
 }
 
 /** Ends of each axis, low then high, as someone facing the part from −Y with +Z up says them. */
+const AXES = [0, 1, 2] as const
+
 const ENDS = [
   ["left", "right"],
   ["front", "back"],
@@ -31,7 +33,7 @@ export const positionWords = (points: readonly Vec3[]): readonly string[] => {
     const at = points.map((p) => p[axis] ?? 0)
     return Math.max(...at) - Math.min(...at)
   })
-  const axis = spread.indexOf(Math.max(...spread)) as 0 | 1 | 2
+  const axis = AXES.reduce((best, k) => ((spread[k] ?? 0) > (spread[best] ?? 0) ? k : best))
   const [lo, hi] = ENDS[axis]
   const order = points.map((p, i) => ({ i, at: p[axis] ?? 0 })).toSorted((a, b) => a.at - b.at)
   const out: string[] = Array.from({ length: points.length }, () => "")

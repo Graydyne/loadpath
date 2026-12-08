@@ -46,7 +46,10 @@ export const describeLeaks = (root: string, leaked: readonly string[]): string[]
     log
       .split("\n")
       .filter((line) => line.includes("\t"))
-      .map((line) => line.split("\t") as [string, string]),
+      .map((line): [string, string] => {
+        const [name = "", by = ""] = line.split("\t")
+        return [name, by]
+      }),
   )
   return leaked.map((name) => {
     const by = makers.get(name)

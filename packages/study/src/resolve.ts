@@ -35,7 +35,13 @@ import { axisName, direction } from "@loadpath/text"
 import { Result } from "effect"
 import { type DrawnFaces, drawnDistance } from "./drawn"
 import { resolveFaceExpression } from "./face-expression"
-import { FEATURE_ALIASES, type LoadedGeometry, faceRefOf, featureByName } from "./features"
+import {
+  FEATURE_ALIASES,
+  type LoadedGeometry,
+  faceNamed,
+  faceRefOf,
+  featureByName,
+} from "./features"
 import type { Member, NamedSet, NonEmpty } from "./model"
 import type { PlaceGroup } from "./group-words"
 import { faceName } from "./places"
@@ -120,7 +126,7 @@ const resolveName = (
     )
     if (members !== null) return pickMembers(group.handle, members, selector)
   }
-  const face = ctx.geometry.faces.get(selector.name as FaceId)
+  const face = faceNamed(ctx.geometry, selector.name)
   if (face !== undefined)
     return pickMembers(face.id, [{ label: face.id, faces: [faceRefOf(face)] }], selector)
   const suggestions = closestMatches(selector.name, [

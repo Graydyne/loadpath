@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { followPaused, pauseAgents } from "../src/agent-pause.ts"
 import { type CoreOptions, startCore } from "../src/server.ts"
 import { type UpdaterEvent, createUpdates } from "../src/updates/updates.ts"
+import { Schema } from "effect"
 
 const freePort = async (): Promise<number> => {
   const server = createServer()
@@ -67,7 +68,9 @@ const launch = async (
 
 /** The token `loadpath mcp` reads from the app's token file. */
 const tokenIn = (file: string): string =>
-  (JSON.parse(readFileSync(file, "utf8")) as { token: string }).token
+  Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }))(
+    JSON.parse(readFileSync(file, "utf8")),
+  ).token
 
 /** A WebSocket JSON-RPC client, as `loadpath mcp --connect` opens one. */
 const connectAgent = async (port: number, token: string) => {

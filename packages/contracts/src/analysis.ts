@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, Struct } from "effect"
 import { CycleSchema, CyclesSchema } from "./analysis/fatigue"
 import { ExcitationSchema } from "./analysis/modal"
 import { DurationSchema, FrequencySchema, LengthSchema, TemperatureSchema } from "./quantities"
@@ -103,7 +103,7 @@ export const CRITERION_FIELDS = {
   }),
 } as const
 export type CriterionKey = keyof typeof CRITERION_FIELDS
-export const CRITERION_KEYS = Object.keys(CRITERION_FIELDS) as readonly CriterionKey[]
+export const CRITERION_KEYS: readonly CriterionKey[] = Struct.keys(CRITERION_FIELDS)
 
 /** Stored criteria: as the command takes them, except a stored safety target is any number. */
 const STORED_CRITERIA = {
@@ -112,11 +112,7 @@ const STORED_CRITERIA = {
 } as const
 
 const criteria = <const Keys extends readonly CriterionKey[]>(keys: Keys) =>
-  Schema.Struct(
-    Object.fromEntries(keys.map((k) => [k, STORED_CRITERIA[k]])) as {
-      readonly [P in Keys[number]]: (typeof STORED_CRITERIA)[P]
-    },
-  )
+  Schema.Struct(Struct.pick(STORED_CRITERIA, keys))
 
 /** How a person reads each criterion key, for errors and history sentences. */
 export const CRITERION_TEXT: { readonly [K in CriterionKey]: string } = {
@@ -200,22 +196,21 @@ export type AnalysisTable<R> = { readonly [K in AnalysisType]: (analysis: Analys
  * Run the table entry for the settings' type. With `matchSummary`, the one place an analysis type
  * is looked at: per-type behaviour is a table passed here, never a comparison of `type`.
  */
-export const matchAnalysis = <R>(analysis: AnalysisSettings, table: AnalysisTable<R>): R =>
-  (table[analysis.type] as (a: AnalysisSettings) => R)(analysis)
+export const matchAnalysis = <R>(analysis: AnalysisSettings, table: AnalysisTable<R>): R => {
+  const run = <K extends AnalysisType>(settings: AnalysisOf<K> & { readonly type: K }): R =>
+    table[settings.type](settings)
+  return run(analysis)
+}
 
 /** The criterion keys each type judges by, from its schema: what study.set accepts for it. */
 export const CRITERIA_KEYS: { readonly [K in AnalysisType]: readonly CriterionKey[] } = {
-  static: Object.keys(ANALYSIS_SCHEMAS.static.fields.criteria.fields) as CriterionKey[],
-  modal: Object.keys(ANALYSIS_SCHEMAS.modal.fields.criteria.fields) as CriterionKey[],
-  buckling: Object.keys(ANALYSIS_SCHEMAS.buckling.fields.criteria.fields) as CriterionKey[],
-  thermal: Object.keys(ANALYSIS_SCHEMAS.thermal.fields.criteria.fields) as CriterionKey[],
-  thermalStress: Object.keys(
-    ANALYSIS_SCHEMAS.thermalStress.fields.criteria.fields,
-  ) as CriterionKey[],
-  transientThermal: Object.keys(
-    ANALYSIS_SCHEMAS.transientThermal.fields.criteria.fields,
-  ) as CriterionKey[],
-  fatigue: Object.keys(ANALYSIS_SCHEMAS.fatigue.fields.criteria.fields) as CriterionKey[],
+  static: Struct.keys(ANALYSIS_SCHEMAS.static.fields.criteria.fields),
+  modal: Struct.keys(ANALYSIS_SCHEMAS.modal.fields.criteria.fields),
+  buckling: Struct.keys(ANALYSIS_SCHEMAS.buckling.fields.criteria.fields),
+  thermal: Struct.keys(ANALYSIS_SCHEMAS.thermal.fields.criteria.fields),
+  thermalStress: Struct.keys(ANALYSIS_SCHEMAS.thermalStress.fields.criteria.fields),
+  transientThermal: Struct.keys(ANALYSIS_SCHEMAS.transientThermal.fields.criteria.fields),
+  fatigue: Struct.keys(ANALYSIS_SCHEMAS.fatigue.fields.criteria.fields),
 }
 
 /**

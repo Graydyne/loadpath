@@ -14,6 +14,7 @@ import {
 } from "../src"
 import { bracket } from "./fixtures"
 import { applyAll, expectFailure, tryApply, withGeometry } from "./helpers"
+import { editFileItems } from "./json"
 
 const base = (): Study =>
   applyAll(withGeometry(), [
@@ -126,23 +127,16 @@ describe("directions taken from the part", () => {
     const load = study.items.find((i) => i.kind === "load")
     if (load === undefined || load.kind !== "load" || load.command.kind !== "force")
       throw new Error("no force")
-    // A raw edit, as a hand-written file would carry it: past what the types allow.
-    const items = study.items.map((i) =>
-      i.id === load.id
-        ? {
-            ...i,
-            command: {
-              ...load.command,
-              direction: { normal: { by: "name", name: "hole1", member: null } },
-            },
-          }
-        : i,
-    ) as unknown as Study["items"]
-    const edited: Study = { ...study, items }
-    const resolved = loadDirection(
-      edited.items.find((i) => i.id === load.id) as typeof load,
-      loadedGeometry(edited),
+    // A raw edit, as a hand-written file would carry it: a normal to a hole, which has none.
+    const file = editFileItems(serializeStudy(study), (i) =>
+      i.id === load.id ? { ...i, command: { ...i.command, direction: { normal: "hole1" } } } : i,
     )
+    const parsed = parseStudy(file)
+    if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
+    const edited = attachGeometry(parsed.success, bracket()).study
+    const editedLoad = edited.items.find((i) => i.id === load.id)
+    if (editedLoad === undefined || editedLoad.kind !== "load") throw new Error("no load")
+    const resolved = loadDirection(editedLoad, loadedGeometry(edited))
     expect(resolved !== null && Result.isFailure(resolved)).toBe(true)
     expect(checkStudy(edited).map((p) => p.code)).toContain("DirectionNotPlanar")
   })

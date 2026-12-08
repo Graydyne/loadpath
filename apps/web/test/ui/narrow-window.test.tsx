@@ -71,6 +71,77 @@ describe.each(WIDTHS)("a %i px window", (width) => {
   })
 })
 
+/** Whether two boxes share more than a pixel each way. */
+const overlap = (a: DOMRect, b: DOMRect) =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+
+/** How many lines the element's own words take: one per distinct line box of its text. */
+const linesOf = (el: Element) => {
+  const tops = new Set<number>()
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
+    if ((n.textContent ?? "").trim() === "") continue
+    const range = document.createRange()
+    range.selectNodeContents(n)
+    for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top))
+  }
+  return tops.size
+}
+
+/** A title bar control by name, for the failure message. */
+const nameOf = (el: Element) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""
+
+describe.each(WIDTHS)("the title bar in a %i px window", (width) => {
+  it("keeps every control on one line, inside the bar and apart from the others", async () => {
+    await mountAt(width, { run: true })
+    await expect.element(tree()).toBeVisible()
+    const bar = document.querySelector("header[data-drag-region]")
+    if (bar === null) throw new Error("no title bar")
+    const box = bar.getBoundingClientRect()
+    const parts = [...bar.querySelectorAll("button, p, [tabindex]")].filter((el) => {
+      const r = el.getBoundingClientRect()
+      return r.width > 0 && el.parentElement?.closest("button, p, [tabindex]") === null
+    })
+    expect(parts.length).toBeGreaterThan(4)
+    for (const el of parts) {
+      const r = el.getBoundingClientRect()
+      expect(r.left >= box.left - 1 && r.right <= box.right + 1, `${nameOf(el)} inside`).toBe(true)
+      expect(linesOf(el), `${nameOf(el)} on one line`).toBeLessThanOrEqual(1)
+      // Words that spill out of their own box run over their neighbours.
+      expect(el.scrollWidth <= el.clientWidth + 1, `${nameOf(el)} holds its words`).toBe(true)
+    }
+    for (const [i, a] of parts.entries())
+      for (const b of parts.slice(i + 1))
+        expect(
+          overlap(a.getBoundingClientRect(), b.getBoundingClientRect()),
+          `${nameOf(a)} / ${nameOf(b)}`,
+        ).toBe(false)
+  })
+})
+
+describe.each(WIDTHS)("the view in a %i px window", (width) => {
+  it("keeps the axis triad clear of the view toolbar and the panels", async () => {
+    await mountAt(width, { run: true })
+    await expect.element(tree()).toBeVisible()
+    const triad = page.getByRole("img", { name: /^Axes/ }).element().getBoundingClientRect()
+    const bar = page.getByRole("group", { name: "View" }).element().getBoundingClientRect()
+    expect(overlap(triad, bar)).toBe(false)
+    for (const panel of document.querySelectorAll("[data-overlay-panels] > *"))
+      expect(overlap(triad, panel.getBoundingClientRect())).toBe(false)
+    expect(onScreen(page.getByRole("img", { name: /^Axes/ }).element())).toBe(true)
+  })
+
+  it("shows the keys for picking faces while a load is edited", async () => {
+    await mountAt(width, { run: false })
+    useUi.getState().openEditor({ kind: "load", target: { new: "force" } })
+    const hint = page.getByRole("status").filter({ hasText: "Click faces to add or remove them" })
+    await expect.element(hint).toBeVisible()
+    expect(onScreen(hint.element())).toBe(true)
+    await expect.poll(() => layoutViolations()).toEqual([])
+  })
+})
+
 describe("a 440 px window", () => {
   it("stacks the open panel under the tree", async () => {
     await mountAt(440, { run: true })

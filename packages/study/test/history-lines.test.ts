@@ -1,9 +1,7 @@
-import { type MutatingCommand, decodeCommand } from "@loadpath/contracts"
-import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type Study, describeCommand, importGeometry } from "../src"
 import { agent, bracket, human } from "./fixtures"
-import { apply, withGeometry } from "./helpers"
+import { apply, mutatingCommand, withGeometry } from "./helpers"
 
 /*
  * Every command's history line, pinned. These sentences are stored in study files and read by
@@ -185,9 +183,7 @@ describe("history lines", () => {
 
   it("describes a command alone, for history entries saved without a sentence", () => {
     const commands = [{ cmd: "geometry.import", path: "bracket.step" }, ...SCRIPT]
-    expect(
-      commands.map((c) => describeCommand(Result.getOrThrow(decodeCommand(c)) as MutatingCommand)),
-    ).toMatchInlineSnapshot(`
+    expect(commands.map((c) => describeCommand(mutatingCommand(c)))).toMatchInlineSnapshot(`
       [
         "Imported geometry bracket.step",
         "Set material Aluminium 6061-T6",

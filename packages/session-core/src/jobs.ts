@@ -126,6 +126,8 @@ export interface JobRequest<A> {
   readonly key: string
   /** Who started it, named on its run events, and where those events go (progress, cancel). */
   readonly call: Call
+  /** Whether a value is this request's answer: what a request attaching to the job checks. */
+  readonly answers: (value: unknown) => value is A
   readonly work: (scope: JobScope) => Promise<Outcome<A>>
 }
 
@@ -166,14 +168,15 @@ const keepNewest = async (core: Core, kind: JobKind, dirs: readonly string[]): P
 export const startJob = <A>(core: Core, request: JobRequest<A>): Promise<Outcome<A>> => {
   const current = core.job
   if (current.state === "busy") {
-    // Same kind and key: the same request, so the same value type.
     if (current.kind === request.kind && current.key === request.key)
-      return awaitJob(current) as Promise<Outcome<A>>
+      return awaitJob(current).then((outcome) => answerOf(request, outcome))
     return Promise.resolve(Result.fail(busyError(current)))
   }
   const { kind } = request
   const { author, events } = request.call
   const done = Deferred.makeUnsafe<Outcome>()
+  /** The same outcome as `done`, typed as this request's answer. */
+  const answer = Deferred.makeUnsafe<Outcome<A>>()
   const controller = new AbortController()
   const dirs: string[] = []
   const isThisJob = (job: typeof core.job): job is Running =>
@@ -232,7 +235,7 @@ export const startJob = <A>(core: Core, request: JobRequest<A>): Promise<Outcome
         // The work had already finished (its results published) when the interrupt reached it:
         // that is how the job ended, not a cancel.
         const first = interrupted ? finishedFirstOutcome(settled.outcome) : null
-        const ended: Exit.Exit<Outcome> =
+        const ended: Exit.Exit<Outcome<A>> =
           first !== null
             ? Exit.succeed(first)
             : interrupted
@@ -251,6 +254,7 @@ export const startJob = <A>(core: Core, request: JobRequest<A>): Promise<Outcome
                 : outcomeOf(exit),
           events,
         })
+        Deferred.doneUnsafe(answer, ended)
         Deferred.doneUnsafe(done, ended)
       }),
     ),
@@ -272,7 +276,18 @@ export const startJob = <A>(core: Core, request: JobRequest<A>): Promise<Outcome
         },
       }),
   })
-  return Effect.runPromise(Deferred.await(done)) as Promise<Outcome<A>>
+  return Effect.runPromise(Deferred.await(answer))
+}
+
+/**
+ * A running job's outcome, for a request with the same kind and key. The same request answers
+ * the same type, so a value this request does not answer is a bug.
+ */
+const answerOf = <A>(request: JobRequest<A>, outcome: Outcome): Outcome<A> => {
+  if (Result.isFailure(outcome)) return Result.fail(outcome.failure)
+  if (!request.answers(outcome.success))
+    throw new Error(`A ${request.kind} request attached to a job that answers another type.`)
+  return Result.succeed(outcome.success)
 }
 
 /** The work's own answer, unless the work itself stopped for the cancel. */

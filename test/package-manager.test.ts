@@ -72,8 +72,23 @@ const offences = (file: string, src: string): string[] => {
 /** A resolved Next.js in bun.lock: its packages entry, `["next@16.5.1", ...]`. */
 const lockHasNext = (lock: string): boolean => /"next@\d/.test(lock)
 
-const json = (file: string) =>
-  JSON.parse(readFileSync(join(ROOT, file), "utf8")) as Record<string, unknown>
+const json = (file: string): unknown => JSON.parse(readFileSync(join(ROOT, file), "utf8"))
+
+/** A field of a parsed JSON value; undefined when the value is not an object. */
+const field = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined
+
+/** An object of strings (a dependency list, the catalog), or a failure naming `what`. */
+const stringRecord = (value: unknown, what: string): [string, string][] => {
+  if (value === undefined) return []
+  if (typeof value !== "object" || value === null) throw new Error(`${what} is not an object`)
+  return Object.entries(value).map(([key, item]: [string, unknown]): [string, string] => {
+    if (typeof item !== "string") throw new Error(`${what}.${key} is not a string`)
+    return [key, item]
+  })
+}
+
+const WORKSPACES = field(json("package.json"), "workspaces")
 
 const WORKSPACE_FIELDS = [
   "dependencies",
@@ -84,7 +99,9 @@ const WORKSPACE_FIELDS = [
 
 /** The root manifest and each workspace package's, from package.json#workspaces.packages. */
 const manifests = (): string[] => {
-  const globs = (json("package.json")["workspaces"] as { packages: string[] }).packages
+  const packages: unknown = field(WORKSPACES, "packages")
+  if (!Array.isArray(packages)) throw new Error("package.json has no workspaces.packages")
+  const globs = packages.map(String)
   const dirs = globs.flatMap((g) =>
     g.endsWith("/*")
       ? readdirSync(join(ROOT, g.slice(0, -2)), { withFileTypes: true })
@@ -102,10 +119,12 @@ const manifests = (): string[] => {
 const dependencies = (): [string, string, string][] =>
   manifests().flatMap((f) => {
     const m = json(f)
-    return WORKSPACE_FIELDS.flatMap((field) =>
-      Object.entries((m[field] ?? {}) as Record<string, string>).map(
-        ([name, range]): [string, string, string] => [f, name, range],
-      ),
+    return WORKSPACE_FIELDS.flatMap((key) =>
+      stringRecord(field(m, key), `${f} ${key}`).map(([name, range]): [string, string, string] => [
+        f,
+        name,
+        range,
+      ]),
     )
   })
 
@@ -143,7 +162,7 @@ describe("the package manager is Bun", () => {
   })
 
   it("is named in package.json and is the Bun on this machine", () => {
-    const pm = json("package.json")["packageManager"]
+    const pm = field(json("package.json"), "packageManager")
     expect(pm).toMatch(/^bun@\d+\.\d+\.\d+$/)
     const installed = execFileSync("bun", ["--version"], { encoding: "utf8" }).trim()
     expect(`bun@${installed}`, `install Bun ${String(pm).slice(4)}`).toBe(pm)
@@ -177,7 +196,7 @@ describe("the package manager is Bun", () => {
   })
 
   it("links every workspace: dependency to a package in package.json#workspaces", () => {
-    const names = new Set(manifests().map((f) => json(f)["name"]))
+    const names = new Set(manifests().map((f) => field(json(f), "name")))
     expect(names.size).toBeGreaterThan(10)
     const dangling = dependencies()
       .filter(([, name, range]) => range.startsWith("workspace:") && !names.has(name))
@@ -186,8 +205,9 @@ describe("the package manager is Bun", () => {
   })
 
   it("keeps each dependency two packages share in the catalog, at one version", () => {
-    const catalog = (json("package.json")["workspaces"] as { catalog: Record<string, string> })
-      .catalog
+    const catalog = Object.fromEntries(
+      stringRecord(field(WORKSPACES, "catalog"), "package.json workspaces.catalog"),
+    )
     const external = dependencies().filter(([, , range]) => !range.startsWith("workspace:"))
     const users = Map.groupBy(external, ([, name]) => name)
     const shared = [...users].filter(([, uses]) => new Set(uses.map(([f]) => f)).size > 1)

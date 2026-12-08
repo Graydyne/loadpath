@@ -16,7 +16,7 @@ const fakeSession = (run: Run) => {
   return {
     state: { run },
     snapshot() {
-      return { run: this.state.run } as StudySnapshot
+      return { run: this.state.run }
     },
     subscribe: (l: (e: SessionEvent) => void) => {
       listeners.add(l)

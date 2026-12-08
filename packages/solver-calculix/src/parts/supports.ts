@@ -12,8 +12,8 @@ const SUPPORT_PARTS: { readonly [K in SupportKind]: SupportPart<K> } = {
 }
 
 /** A support's entry, taking that support (each entry takes its own kind's). */
-const partOf = (support: Support): SupportPart<SupportKind> =>
-  SUPPORT_PARTS[support.kind] as unknown as SupportPart<SupportKind>
+const partOf = <K extends SupportKind>(support: Support & { readonly kind: K }): SupportPart<K> =>
+  SUPPORT_PARTS[support.kind]
 
 export const checkSupport = (support: Support, index: number): SolverError | undefined =>
   partOf(support).check(support, index)

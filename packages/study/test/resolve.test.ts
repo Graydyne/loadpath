@@ -1,4 +1,4 @@
-import { type Selector, SelectorSchema, decodeOrError } from "@loadpath/contracts"
+import { FaceIdSchema, type Selector, SelectorSchema, decodeOrError } from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type NamedSet, loadGeometry, queryGeometry, resolveSelector } from "../src"
@@ -23,9 +23,9 @@ const mountSet: NamedSet = {
         label: "hole1",
         faces: [
           {
-            id: "f9",
+            id: FaceIdSchema.make("f9"),
             fingerprint: "",
-            signature: { kind: "cylinder", area: 1, centroid: [0, 0, 0] },
+            signature: { kind: "cylinder", area: 1, centroid: [0, 0, 0], radius: 3.3 },
           },
         ],
       },
@@ -33,13 +33,13 @@ const mountSet: NamedSet = {
         label: "hole2",
         faces: [
           {
-            id: "f11",
+            id: FaceIdSchema.make("f11"),
             fingerprint: "",
-            signature: { kind: "cylinder", area: 1, centroid: [0, 0, 0] },
+            signature: { kind: "cylinder", area: 1, centroid: [0, 0, 0], radius: 3.3 },
           },
         ],
       },
-    ] as unknown as NamedSet["target"]["members"],
+    ],
     status: "ok",
   },
 }

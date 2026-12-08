@@ -22,6 +22,12 @@ import type { FaceRef, MatchSignature, NonEmpty } from "./model"
 import { type DrawnFaces, NO_DRAWN_FACES } from "./drawn"
 import { type PartPlaces, derivePlaces } from "./places"
 
+/** The face with id `name`, when `name` is one of this geometry's face ids. */
+export const faceNamed = (geometry: LoadedGeometry, name: string): FaceInfo | undefined => {
+  const faces: ReadonlyMap<string, FaceInfo> = geometry.faces
+  return faces.get(name)
+}
+
 /** A geometry index plus everything derived from it once at load time. */
 export interface LoadedGeometry {
   readonly index: GeometryIndex

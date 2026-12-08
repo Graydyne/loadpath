@@ -49,10 +49,11 @@ export type AvailableKind<T extends { readonly [k: string]: KindAvailability }> 
 export type KindTable<K extends string> = { readonly [P in K]: KindEntry<Schema.Top> }
 
 /** The kinds of a table this build can apply, in list order. */
-export const availableKinds = <K extends string>(
+export const availableKinds = <K extends string, T extends KindTable<K>>(
   kinds: readonly K[],
-  table: KindTable<K>,
-): readonly K[] => kinds.filter((k) => table[k].available)
+  table: T,
+): readonly (K & AvailableKind<T>)[] =>
+  kinds.filter((k): k is K & AvailableKind<T> => table[k].available)
 
 /** What commands_describe says per kind: its name, whether it is in this build, and when to use it. */
 export interface KindLine {

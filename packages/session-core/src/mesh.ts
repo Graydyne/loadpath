@@ -6,9 +6,10 @@ import {
   type RenderResult,
   loadpathError,
   progressOf,
+  MeshGeneratedSchema,
 } from "@loadpath/contracts"
 import { type Study, loadedGeometry, meshKey } from "@loadpath/study"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { startJob } from "./jobs.ts"
 import { type Call, type Core, type KeptMesh, type Outcome, attempt } from "./state.ts"
 
@@ -55,6 +56,7 @@ export const meshStudy = (core: Core, call: Call): Promise<Outcome<MeshGenerated
   }
   return startJob(core, {
     kind: "mesh",
+    answers: Schema.is(MeshGeneratedSchema),
     key: "",
     call,
     work: async (scope) => {

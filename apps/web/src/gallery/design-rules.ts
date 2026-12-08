@@ -262,6 +262,8 @@ const CONVENTION_TOKENS = [
 // ---------------------------------------------------------------------------------------------
 // DOM walk
 
+/** A layer floating over the canvas: a panel, floating chrome, or a bare mark (data-floating). */
+const FLOATING = ".dock, .float, [data-floating]"
 const CARD =
   ".dock, .float, [data-slot=card], [data-slot=popover-content], [role=dialog], [data-gallery-card]"
 const INTERACTIVE =
@@ -842,13 +844,12 @@ function checkLayoutRules(
     }
   }
 
-  // Floating layers never cover each other.
-  const layers = [...root.querySelectorAll(".dock, .float")].filter(
+  // Floating layers never cover each other. A mark over the canvas with no panel of its own (the
+  // axis triad) says so with data-floating.
+  const layers = [...root.querySelectorAll(FLOATING)].filter(
     (el) =>
       visible(el) &&
-      !el.parentElement?.closest(
-        ".dock, .float, [role=dialog], [role=menu], [data-slot$=-content]",
-      ),
+      !el.parentElement?.closest(`${FLOATING}, [role=dialog], [role=menu], [data-slot$=-content]`),
   )
   for (let i = 0; i < layers.length; i++)
     for (let j = i + 1; j < layers.length; j++) {
@@ -865,9 +866,7 @@ function checkLayoutRules(
   // floating panel: the line over the legend's foot read as part of it. Measured by its ink, so a
   // block-wide line beside a panel is not counted.
   for (const t of texts) {
-    if (
-      t.closest(".dock, .float, [role=dialog], [role=menu], [role=tooltip], [data-slot$=-content]")
-    )
+    if (t.closest(`${FLOATING}, [role=dialog], [role=menu], [role=tooltip], [data-slot$=-content]`))
       continue
     const ink = document.createRange()
     ink.selectNodeContents(t)

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { isRecord } from "@loadpath/contracts"
 import { Result } from "effect"
 import { formatFiles } from "./format.ts"
 import type { TaskResult } from "./grade.ts"
@@ -62,9 +63,9 @@ export const storeReferences = async (
   const files: string[] = []
   for (const [id, reference] of references) {
     const file = join(TASKS_DIR, `${id}.json`)
-    const json = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>
-    json["reference"] = reference
-    await writeFile(file, `${JSON.stringify(json, null, 2)}\n`)
+    const json: unknown = JSON.parse(await readFile(file, "utf8"))
+    if (!isRecord(json)) throw new Error(`${file} does not hold a task`)
+    await writeFile(file, `${JSON.stringify({ ...json, reference }, null, 2)}\n`)
     files.push(file)
   }
   await formatFiles(files)

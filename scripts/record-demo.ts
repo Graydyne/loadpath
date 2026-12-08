@@ -45,21 +45,31 @@ import { basename, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { type BrowserContext, type Page, chromium } from "playwright-core"
-import { type Mark, type Theme, type Timeline, VIEWPORT, agentMarks, cut } from "./demo-cut.ts"
 import {
-  type AgentSteps,
+  type Mark,
+  type Theme,
+  type Timeline,
+  THEMES,
+  VIEWPORT,
+  agentMarks,
+  cut,
+  parseTimeline,
+} from "./demo-cut.ts"
+import {
   type Connection,
   CONNECTION_FILE,
   DONE_FILE,
   EVENTS_FILE,
+  field,
+  parseAgentSteps,
   personDone,
   personRequest,
+  stringField,
 } from "./demo-protocol.ts"
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url))
 /** How long the take keeps rolling after the agent is done, so the verdict and camera settle. */
 const TAIL_S = 4
-const THEMES: readonly Theme[] = ["dark", "light"]
 const TOUR_DIR = join(ROOT, "scripts/demo-tour")
 /** README GIFs: the real run stays under 5 MB like the hero; tour clips play inline, so they stay small. */
 const REAL_RUN_GIF = { width: 960, maxBytes: 5 * 1024 * 1024 }
@@ -159,7 +169,9 @@ if (opts.tour) {
 
 const stepsFile = opts.steps === undefined ? undefined : resolve(opts.steps)
 const steps =
-  stepsFile === undefined ? undefined : (JSON.parse(readFileSync(stepsFile, "utf8")) as AgentSteps)
+  stepsFile === undefined
+    ? undefined
+    : parseAgentSteps(JSON.parse(readFileSync(stepsFile, "utf8")), stepsFile)
 const isTourClip = stepsFile?.startsWith(TOUR_DIR) === true
 const themes = parseThemes(opts.themes ?? (isTourClip ? "dark" : "dark,light"))
 const seconds = Number(opts.seconds ?? steps?.seconds ?? 25)
@@ -170,7 +182,8 @@ const cutOptions = { out, themes, seconds, ...(gif === undefined ? {} : { gif })
 
 if (opts.reedit !== undefined) {
   const work = resolve(opts.reedit)
-  const timeline = JSON.parse(readFileSync(join(work, "timeline.json"), "utf8")) as Timeline
+  const file = join(work, "timeline.json")
+  const timeline = parseTimeline(JSON.parse(readFileSync(file, "utf8")), file)
   // The agent's events are re-read, so the current pacing rules apply to old takes.
   const own = timeline.marks.filter(
     (m) => m.kind === "ready" || m.kind === "done" || m.kind === "stop",
@@ -232,7 +245,7 @@ for (let i = 0; i < 300 && token === ""; i++) {
   if (server.exitCode !== null) throw new Error(`loadpath serve exited; see ${work}/serve.log`)
   // The file is {"port", "token", "pid"}, written by @loadpath/server's writeAgentToken.
   try {
-    token = (JSON.parse(readFileSync(tokenFile, "utf8")) as { token: string }).token
+    token = stringField(JSON.parse(readFileSync(tokenFile, "utf8")), "token", tokenFile)
   } catch {
     await sleep(100) // not written yet, or half written
   }
@@ -252,7 +265,10 @@ interface ViteApi {
 }
 const webRoot = join(ROOT, "apps/web")
 const vitePath = createRequire(join(webRoot, "package.json")).resolve("vite")
-const vite = (await import(vitePath)) as ViteApi
+const isViteApi = (module: unknown): module is ViteApi =>
+  typeof field(module, "createServer") === "function"
+const vite: unknown = await import(vitePath)
+if (!isViteApi(vite)) throw new Error(`${vitePath} has no createServer`)
 const webPort = await freePort()
 const devServer = await vite.createServer({
   root: webRoot,
@@ -344,9 +360,8 @@ const deadline = Date.now() + timeoutMs
 while (!existsSync(join(work, DONE_FILE)) && Date.now() < deadline) {
   if (person !== undefined && existsSync(join(work, personRequest(asked + 1)))) {
     asked += 1
-    const { click } = JSON.parse(readFileSync(join(work, personRequest(asked)), "utf8")) as {
-      click: string
-    }
+    const request = join(work, personRequest(asked))
+    const click = stringField(JSON.parse(readFileSync(request, "utf8")), "click", request)
     const answer = await person
       .locator(click)
       .first()

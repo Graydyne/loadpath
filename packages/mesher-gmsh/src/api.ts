@@ -38,7 +38,10 @@ const slice = <T>(file: Buffer, span: Span, ctor: TypedArrayCtor<T>): T | undefi
   const end = start + span.length * ctor.BYTES_PER_ELEMENT
   if (span.offset < 0 || span.length < 0 || end > file.byteOffset + file.byteLength)
     return undefined
-  return new ctor(file.buffer.slice(start, end) as ArrayBuffer)
+  // A copy into a buffer of its own: the file's may be shared, and a view needs the alignment.
+  const bytes = new Uint8Array(end - start)
+  bytes.set(file.subarray(span.offset, span.offset + bytes.length))
+  return new ctor(bytes.buffer)
 }
 
 const readBinary = (path: string) =>

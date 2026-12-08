@@ -2,6 +2,7 @@ import {
   type LoadpathError,
   type ProjectMade,
   type ProjectView,
+  ProjectViewSchema,
   type ProjectsView,
   STUDY_SUFFIX,
   loadpathError,
@@ -37,26 +38,21 @@ export interface LibraryConfig {
   readonly trash: (target: string) => Promise<Outcome<void>>
 }
 
-/** What a list row needs to know about a study, kept in the index. */
-interface Entry {
-  readonly size: number
-  readonly mtimeMs: number
-  readonly resultsMtimeMs: number | null
-  readonly view: ProjectView
-  /** The part's file, absolute, as the study names it; null without a part. */
-  readonly part: string | null
-  /** What the picture of it must show; it changes with the setup and the run. */
-  readonly stamp: string
-}
-
+/**
+ * What a list row needs to know about a study, kept in the index. The view is decoded like the
+ * rest: an index whose rows are cut short is rebuilt from the study files, never trusted.
+ */
 const EntrySchema = Schema.Struct({
   size: Schema.Finite,
   mtimeMs: Schema.Finite,
   resultsMtimeMs: Schema.NullOr(Schema.Finite),
-  view: Schema.Unknown,
+  view: ProjectViewSchema,
+  /** The part's file, absolute, as the study names it; null without a part. */
   part: Schema.NullOr(Schema.String),
+  /** What the picture of it must show; it changes with the setup and the run. */
   stamp: Schema.String,
 })
+type Entry = typeof EntrySchema.Type
 const IndexSchema = Schema.Struct({
   version: Schema.Literal(1),
   entries: Schema.Record(Schema.String, EntrySchema),
@@ -285,9 +281,7 @@ export const makeLibrary = (config: LibraryConfig): Library => {
     // A few at a time: 200 studies stat in a few milliseconds; reads only for changed ones.
     for (let i = 0; i < all.length; i += 16) {
       const batch = all.slice(i, i + 16)
-      const rows = await Promise.all(
-        batch.map((p) => entryOf(p, idx.entries[p] as Entry | undefined)),
-      )
+      const rows = await Promise.all(batch.map((p) => entryOf(p, idx.entries[p])))
       batch.forEach((p, j) => {
         const row = rows[j]
         if (row === null || row === undefined) {
@@ -492,7 +486,7 @@ export const makeLibrary = (config: LibraryConfig): Library => {
 
   const pictureOf = async (study: string) => {
     const idx = await loadIndex()
-    const entry = await entryOf(study, idx.entries[study] as Entry | undefined)
+    const entry = await entryOf(study, idx.entries[study])
     if (entry === null || entry.view.state !== "ok" || entry.part === null) return null
     return { stamp: entry.stamp, thumb: idx.thumbs[study] ?? null }
   }
@@ -500,7 +494,7 @@ export const makeLibrary = (config: LibraryConfig): Library => {
   const wanted = async (): Promise<readonly string[]> => {
     const idx = await loadIndex()
     return Object.entries(idx.entries).flatMap(([study, e]) =>
-      (e.view as ProjectView).state === "ok" &&
+      e.view.state === "ok" &&
       e.part !== null &&
       idx.thumbs[study]?.endsWith(`-${e.stamp}`) !== true
         ? [study]
