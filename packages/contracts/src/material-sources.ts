@@ -131,7 +131,7 @@ export const MATERIAL_SOURCES = {
     kind: "standard-minimum",
     short: "ASTM A500-18",
     title:
-      "ASTM A500/A500M-18, Standard Specification for Cold-Formed Welded and Seamless Carbon Steel Structural Tubing in Rounds and Shapes, ASTM International: tensile requirements for round and for shaped tubing",
+      "ASTM A500/A500M-18, Standard Specification for Cold-Formed Welded and Seamless Carbon Steel Structural Tubing in Rounds and Shapes, ASTM International: tensile requirements, grade B",
     url: null,
   },
   "rolled-alloys-410": {

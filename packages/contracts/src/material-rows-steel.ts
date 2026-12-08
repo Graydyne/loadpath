@@ -29,7 +29,7 @@ const highStrengthSteel = {
   thermalExpansion: {
     value: "6.5e-6 /F",
     ref: h5j(
-      `Figure 2.3.1.0, p. 2-26, α (4130 and 4340) ${READ_OFF}; the handbook plots 4130 and 4340 only`,
+      `Figure 2.3.1.0, p. 2-26, α (4340) ${READ_OFF}; the handbook plots 4130 and 4340 only`,
     ),
   },
   thermalConductivity: {
@@ -141,7 +141,7 @@ export const STEEL_ROWS = {
         at: "tensile requirements for shaped structural tubing, grade B",
       },
     },
-    notes: [ASTM_BASIS, "Round grade B tube has a lower minimum yield: 42 ksi.", CARBON_STEEL_NOTE],
+    notes: [ASTM_BASIS, CARBON_STEEL_NOTE],
   },
   "steel-4340-180": {
     name: "Steel AISI 4340 (quenched and tempered, 180 ksi)",
@@ -284,7 +284,7 @@ export const STEEL_ROWS = {
   "stainless-2205": {
     name: "Duplex stainless steel 2205",
     family: "Stainless steel",
-    aliases: ["2205", "duplex", "S32205", "S31803", "1.4462"],
+    aliases: ["2205", "duplex", "S32205", "1.4462"],
     printed: false,
     E: { value: "29e6 psi", ref: ra2205("Physical Properties, modulus of elasticity at 68 °F") },
     nu: { value: 0.3, ref: ra2205("Physical Properties, Poisson ratio") },
