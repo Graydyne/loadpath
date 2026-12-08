@@ -12,6 +12,7 @@ export const CENTRIFUGAL_STUDY: LoadStudy<"centrifugal"> = {
   family: null,
   magnitude: null,
   onFaces: false,
+  scales: false,
   acts: "body",
   way: "none",
 }

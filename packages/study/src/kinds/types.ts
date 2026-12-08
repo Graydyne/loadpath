@@ -65,6 +65,12 @@ export interface LoadStudy<K extends LoadKind> {
   /** True when it acts on its faces, so on a held face it goes straight into the support. */
   readonly onFaces: boolean
   /**
+   * True when the force it applies is proportional to its value (a force, a pressure; not a
+   * spin, whose force goes with its square, or a temperature): in a linear study with it alone,
+   * doubling the value doubles every response.
+   */
+  readonly scales: boolean
+  /**
    * Where it acts, as an editor asks for it and a picture draws it: on its faces; on the whole
    * part (no faces to pick, drawn once at the part's centre); or from a point off the part,
    * carried to its faces (drawn at the point).
@@ -105,6 +111,11 @@ export interface SupportStudy {
     | null
   /** True when a load on its faces goes straight into it (it holds them in every direction a load pushes). */
   readonly takesLoad: boolean
+  /**
+   * True when it holds its faces still or on springs and sets no displacement of its own, so
+   * the response scales with the loads alone.
+   */
+  readonly setsNothing: boolean
   /** True when one a request does not name is only a warning (it often models symmetry or contact). */
   readonly extraIsWarning: boolean
 }

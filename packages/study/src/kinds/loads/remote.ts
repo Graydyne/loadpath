@@ -15,6 +15,7 @@ export const REMOTE_STUDY: LoadStudy<"remote"> = {
   magnitude: "force",
   // It acts at its point, off the faces: a held face it is carried through is not loaded directly.
   onFaces: false,
+  scales: true,
   acts: "point",
   way: "direction",
 }

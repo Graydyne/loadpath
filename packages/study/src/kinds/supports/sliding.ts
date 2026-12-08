@@ -22,6 +22,7 @@ export const SLIDING_STUDY: SupportStudy = {
     ),
   // A load on a face that can slide still moves it along the face.
   takesLoad: false,
+  setsNothing: true,
   // A sliding support often models a symmetry plane or a face resting on something.
   extraIsWarning: true,
 }

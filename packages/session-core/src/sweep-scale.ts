@@ -3,6 +3,7 @@ import {
   type SweepRow,
   metricsOf,
   staticResultsOf,
+  stressCriteriaOf,
   sweepRow,
 } from "@loadpath/contracts"
 import { SAFETY_FACTOR_CAP, type Study, loadScale, verdictOf } from "@loadpath/study"
@@ -31,7 +32,7 @@ export const rowFrom = (
 ): SweepRow | null => {
   const k = loadScale(solved.study, variant)
   const results = staticResultsOf(solved.summary)
-  const criteria = variant.analysis.type === "static" ? variant.analysis.criteria : null
+  const criteria = stressCriteriaOf(variant.analysis)
   if (k === null || results === null || criteria === null || variant.material === null) return null
   if (solved.summary.status === "refused") return null
   const before = results.peaks.safetyFactor.min

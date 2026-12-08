@@ -3,6 +3,7 @@ import { Result } from "effect"
 import { itemLabel } from "./describe"
 import { loadDirection } from "./direction"
 import type { LoadedGeometry } from "./features"
+import { LOAD_STUDY } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
 import { type Study, itemsOf, targetFaces } from "./model"
 import { facesPlace } from "./places"
@@ -69,8 +70,10 @@ export const loadIntoSupportChecks = (study: Study, geometry: LoadedGeometry): P
     (s) => !s.suppressed && s.target !== null && SUPPORT_STUDY[s.command.kind].takesLoad,
   )
   return itemsOf(study, "load").flatMap((load): Problem[] => {
-    const kind = load.command.kind
-    if (load.suppressed || load.target === null || (kind !== "force" && kind !== "mass")) return []
+    // A force on its faces along one direction; a bearing load presses into its own hole.
+    const kind = LOAD_STUDY[load.command.kind]
+    const along = kind.acts === "faces" && kind.way === "direction" && kind.shape === undefined
+    if (load.suppressed || load.target === null || !along) return []
     const resolved = loadDirection(load, geometry)
     if (resolved === null || Result.isFailure(resolved)) return []
     const d = resolved.success.direction.vector
