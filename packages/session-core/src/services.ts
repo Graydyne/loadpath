@@ -119,6 +119,27 @@ export interface SolveInput {
   readonly previous: PreviousRun | null
 }
 
+/** An array of a kept run's fields, as raw bytes on disk (kept-results.ts). */
+export type KeptArray = Float64Array | Float32Array | Uint32Array | Uint8Array
+
+/**
+ * A run as data, to keep beside the study and publish again after a relaunch: a JSON-safe
+ * document and its arrays by name. Only the solver that made it reads it back (`Solver.restore`).
+ */
+export interface KeptFields {
+  readonly document: unknown
+  readonly arrays: Readonly<Record<string, KeptArray>>
+}
+
+/** What `Solver.restore` publishes again: a kept run of `ready`'s study on its part. */
+export interface RestoreInput {
+  readonly ready: ReadyStudy
+  readonly part: Part
+  readonly summary: ResultSummary
+  readonly finishedAt: string
+  readonly fields: KeptFields
+}
+
 /** The results snapshot without its staleness, which the session decides. */
 export type PublishedResults = Omit<ResultsSnapshot, "stale" | "staleReason">
 
@@ -143,6 +164,8 @@ export interface Solved {
   readonly bytes: number
   /** Drop this run's published blobs (the session no longer keeps it). */
   readonly release: () => void
+  /** This run's fields as data to write beside the study; null once they were let go. */
+  readonly keep: () => KeptFields | null
   /** This run's results as a file for people without Loadpath (results.export). */
   readonly export: (input: {
     readonly format: ResultExportFormat
@@ -205,6 +228,11 @@ export class Solver extends Context.Service<
   {
     readonly solve: (input: SolveInput) => Effect.Effect<Solution, LoadpathError>
     readonly mesh: (input: MeshInput) => Effect.Effect<MeshPreview, LoadpathError>
+    /**
+     * Publish a run kept beside the study again, exactly as it was published after its solve. Fails
+     * with a plain reason when the kept data does not describe a run this solver can read.
+     */
+    readonly restore: (input: RestoreInput) => Result.Result<Solved, string>
     /**
      * What stops the study's mesh on this machine before it is made (MeshTooLarge: it would not fit
      * in memory), for study.check; study.run and mesh.generate refuse with the same problems.

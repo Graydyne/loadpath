@@ -11,6 +11,9 @@ import type { StudySnapshot } from "../src/protocol"
 const you: Author = { kind: "human", name: "You" }
 const claude: Author = { kind: "agent", name: "Claude" }
 
+/** A value as every client reads it, over JSON (where -0 is 0). */
+const overJson = (v: unknown): unknown => JSON.parse(JSON.stringify(v))
+
 async function snap(c: MockSessionClient): Promise<StudySnapshot> {
   const r = await c.snapshot()
   if (!r.ok) throw new Error(r.error.message)
@@ -36,6 +39,29 @@ describe("rightPanel", () => {
       you,
     )
     expect(rightPanel(await snap(c), false)).toBeNull()
+    // Saved results that could not be opened: the dock says why instead of showing nothing.
+    const note = "The saved results of this study could not be read, so they were not used."
+    expect(rightPanel({ ...(await snap(c)), resultsNote: note }, false)).toBe("resultsNote")
+  })
+
+  it("opens a saved demo study with its results, as the server does", async () => {
+    const c = new MockSessionClient({ agentLatencyMs: 0, runDurationMs: 0 })
+    await send(c, { cmd: "geometry.import", path: "l-bracket.step" }, you)
+    await send(c, { cmd: "material.assign", material: "al-6061-t6" }, you)
+    await send(c, { cmd: "support.add", kind: "fixed", target: "hole1" }, you)
+    await send(
+      c,
+      { cmd: "load.add", kind: "force", target: "hole3", value: "500 N", direction: "-Z" },
+      you,
+    )
+    await send(c, { cmd: "study.save", path: "bracket.loadpath.json" }, you)
+    await send(c, { cmd: "study.run" }, you)
+    const before = (await snap(c)).results
+    await send(c, { cmd: "study.open", path: "bracket.loadpath.json" }, you)
+    const after = (await snap(c)).results
+    expect(after?.stale).toBe(false)
+    expect(overJson(after?.summary)).toEqual(overJson(before?.summary))
+    expect(rightPanel(await snap(c), false)).toBe("verdict")
   })
 })
 

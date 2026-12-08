@@ -112,6 +112,12 @@ const PLANTED: Record<Exclude<RuleId, "planted-missed">, () => ReactNode> = {
       <div className="float absolute top-4 left-12 size-20 rounded-xl" />
     </div>
   ),
+  "text-off-panels": () => (
+    <div className="relative h-24 w-56">
+      <div className="float absolute top-0 left-0 h-16 w-48 rounded-xl" />
+      <p className="absolute top-14 left-3 text-xs">Selected: the top of the wall</p>
+    </div>
+  ),
   "panels-fit": () => (
     <div className="float h-12 w-48 rounded-xl">
       <div className="h-20" />

@@ -70,6 +70,7 @@ const numbersOnly = (solved: Solved): Solved => ({
   meshKey: solved.meshKey,
   bytes: 0,
   release: () => {},
+  keep: () => null,
   probe: () => Result.fail(fieldsDropped()),
   render: () => Result.fail(fieldsDropped()),
   list: () => Result.fail(fieldsDropped()),

@@ -25,6 +25,7 @@ import { viewportPhase } from "../../lib/viewport-phase"
 import { movedSentence } from "../../lib/history-step"
 import { AgentMark } from "@/components/common/AgentMark"
 import { AuthorBadge } from "@/components/common/AuthorBadge"
+import { useExiting } from "@/components/common/useExiting"
 import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -295,7 +296,10 @@ export function ActivityPill() {
   const pending =
     partLoading && latest?.kind === "change" && latest.entry.cmd.cmd === "geometry.import"
   const pill = activityPill({ latest: pending ? undefined : latest, now, working, open })
-  const said = pill.shown && latest !== undefined ? pillText(latest) : ""
+  // At rest the pill is its glyph alone, but its sentence stays until the fade has finished.
+  const button = useRef<HTMLButtonElement>(null)
+  const exiting = useExiting(pill.shown, button)
+  const said = (pill.shown || exiting) && latest !== undefined ? pillText(latest) : ""
   const sentence = usePillFloor(working, latest ? Date.parse(atOf(latest)) : null)
   useEffect(() => {
     if (pill.settlesIn === null) return
@@ -316,6 +320,7 @@ export function ActivityPill() {
     )
   return (
     <Button
+      ref={button}
       variant="ghost"
       aria-label="Activity"
       aria-expanded={false}

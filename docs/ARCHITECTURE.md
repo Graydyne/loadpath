@@ -451,6 +451,31 @@ geometry (reporting any re-match). The geometry path is written relative to the 
 resolved against the study file's folder on open, so a study folder can be moved or shared; an
 absolute path in a hand-written file is accepted as is.
 
+### Kept results
+
+The last good run is kept beside the study, never in it (`session-core/src/kept-results.ts`):
+`bracket.loadpath.json` keeps it in `bracket.loadpath.results/`, written after each finished run
+(when the study has a file and the run's author may write there, as for `study.save`) and on every
+save, so an untitled study's run lands with its first save. The folder holds `fields.bin`, the
+solver's arrays raw and little-endian, 8-byte aligned, and `results.json`: the summary encoded with
+`ResultSummarySchema`, the study exactly as it was solved, the solver's own document (`Solved.keep`;
+the server's is `apps/server/src/kept-run.ts`), where each array lies and a checksum over all of it.
+The fields go first and the document last, each through a temporary file and a rename. What is kept
+is the server's `SolvedModel` (mesh, displacement, von Mises, principal stresses) and the fields
+worked out from it, as float64, so every read after a reopen answers exactly as before; the skin and
+extremes are worked out again by `solutionOf`, the function the run used. The robot arm sample
+(101,419 nodes) keeps 14.3 MB of fields and a 0.56 MB document, and opens with them in about
+0.6 s against a 36 s solve.
+
+`study.open` (and a reopened tab, a restored recovery copy, a sample opened again) decodes the
+folder at the boundary and publishes the run again (`Solver.restore`). It is current when the study
+it solved has the setup of the study opened now (`setupKey`, both read from files and attached to
+the same part); otherwise it comes back out of date (`STALE_CHANGED`), as after an edit, never as
+current. A damaged or partial folder, a run made on another version of the part, or a part that did
+not load opens the study without results and a plain note: in the `Opened` reply's `note`, in
+`NoResults`'s message, and as the snapshot's `resultsNote`, which the app's right dock shows with a
+Run button. The run before the last (`results.compare`) is not kept.
+
 Format version 3 stores the study type and its criteria as `analysis`:
 `{ "type": "static", "criteria": { "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm" } }`.
 Version 2 files (top-level `criteria`) open as static studies with those criteria, and version 1
@@ -1212,7 +1237,8 @@ changed only by `stepUpdate`; main pushes it to the window (`updateChanged`).
 
 - Restart goes the way quitting goes: a run or sweep in any tab refuses it, unsaved tabs are asked
   about one by one, then the open tabs' files are written to `<userData>/restart-tabs.json`, which
-  the new version reads once and reopens.
+  the new version reads once and reopens. Each study opens with its kept results (see Study file),
+  so the verdict and plots come back with no new solve.
 - `app.update { restart? }` (access `control`) answers the `UpdateView` from the `AppHost` the
   desktop lends its workspace; elsewhere it is `NoUpdate`. An agent's `restart: true` only asks:
   the line names the agent and the person chooses when. `GET /health` carries the view, so

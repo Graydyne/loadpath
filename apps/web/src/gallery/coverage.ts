@@ -53,6 +53,7 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   // Hooks and helpers, not components.
   useQueryPreview: "hook, seen in the SelectionBox query entries",
   useShortcuts: "hook",
+  useExiting: "hook: holds the activity pill's sentence while it fades",
   useTreeKeyboard: "hook",
   "tree-keys": "helper",
   "command-context": "helper: binds the command registry to the stores",

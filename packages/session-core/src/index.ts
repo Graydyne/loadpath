@@ -39,6 +39,8 @@ export {
   type MeshPreview,
   Mesher,
   type ExportedFile,
+  type KeptArray,
+  type KeptFields,
   type PackedTessellation,
   type Part,
   type PublishedResults,

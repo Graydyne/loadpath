@@ -57,6 +57,7 @@
   // docs/hero's kit and film scripts are vendored from the stageshow skill and kept
   // byte-identical, so updates are a plain copy.
   "ignorePatterns": [
+    ".claude/worktrees",
     "dist",
     "out",
     ".tools",

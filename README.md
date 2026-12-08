@@ -25,14 +25,12 @@ Know whether a part will hold before you make it. Loadpath is free, open-source 
 
 ## How it works
 
-```mermaid
-flowchart LR
-  A[STEP file] --> B[Set up the study:<br/>material, fixtures, loads]
-  B --> C[Mesh with Gmsh]
-  C --> D[Solve with CalculiX]
-  D --> E[Check the result:<br/>equilibrium, convergence,<br/>singularities]
-  E --> F[Verdict and report]
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+    <img alt="How Loadpath works, in six steps: a STEP file; set up the study (material, fixtures, loads); mesh with Gmsh; solve with CalculiX; check the result (equilibrium, convergence, singularities); verdict and report" src="docs/images/how-it-works-light.svg" width="860">
+  </picture>
+</p>
 
 You set up a study the way you would in SolidWorks Simulation: pick a material, hold faces with fixtures, and apply forces or pressures. Loadpath meshes the part, solves it, then checks its own answer before showing it. A result that fails those checks is withheld rather than shown wrong. People and agents use the same command layer, so anything you can click, an agent can do, and you watch it happen. More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

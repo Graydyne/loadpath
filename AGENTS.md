@@ -41,6 +41,21 @@ Drive the built app the way an agent would, through the accessibility tree, with
 - `agent-desktop screenshot --app Loadpath <path>` writes into the session scratchpad. Screenshots can hold private content: look, then delete them.
 - Never use `--headed`: it moves the person's real pointer and takes focus.
 
+## Share the machine
+
+Several agents and the person's own work run on one laptop. A frozen machine costs more than a slow
+check.
+
+- Check `uptime` before a heavy run (the full check, `bench`, `bench:sweep`, gallery, a desktop build).
+  If the 1-minute load is above the core count (`sysctl -n hw.ncpu`), wait and check again rather than
+  piling on.
+- Cap what you start: `OMP_NUM_THREADS=4` for CalculiX, `--maxWorkers=4` for Vitest, and prefix heavy
+  commands with `nice -n 10`. Run one heavy job at a time, never two in parallel from one agent.
+- Run only the tests for what you touched while working; the full check once, at the end.
+- Timing measurements need a quiet machine; say what the load was.
+- Before you finish, stop every process you started (by its saved PID) and delete build output you no
+  longer need: disk space is limited.
+
 ## Before you say you're done
 
 Run `bun run check` (format, lint, typecheck, tests). When many agents share the tree, run the tests for what you touched first and the full check once at the end. Kill only processes you started, by the PID your own command printed or saved. Keep PID files, logs and screenshots in a folder only you use (named after your task), never a shared name like `dev.pid`: another agent can overwrite it, and you would kill their process.
