@@ -49,11 +49,9 @@ bonded, a bolt preload as a pressure, a heat load as a force).
 1. `geometry_import {"path": "part.step"}`. Read the reply: holes and bosses with diameter, axis
    and position, and the outermost planar faces (`face.top`, `face.+X`, ...).
 2. Find the faces the user means. `face.top` is the highest planar face of the whole part, not
-   always "the top" a person means. Names first (`hole1`, `face.top`); otherwise a query:
-   - `{"query": {"kind": "plane", "normal": "+Z", "near": [x, y, z], "count": 1}}`, or
-   - the CadQuery-style string `{"query": ">Z[-2]"}` (the second-highest level of flat faces
-     normal to Z) or `{"query": "%CYLINDER and |Z"}` (every round face along Z; whole holes come
-     back by name). `geometry_query` shows what a selector picks before you use it.
+   always "the top" a person means. Names first (`hole1`, `face.top`); otherwise a query such as
+   `{"query": {"kind": "plane", "normal": "+Z", "near": [x, y, z], "count": 1}}` (the playbook's
+   Targets section has the rest). `geometry_query` shows what a selector picks before you use it.
 3. One `study_apply` with the whole setup: `selection.name` for faces you reuse, then
    `material.assign`, `support.add`, `load.add` and `study.set` with the user's criteria
    (`targetSafetyFactor`, `maxDisplacement`). Check the place words every target resolved to
@@ -62,9 +60,10 @@ bonded, a bolt preload as a pressure, a heat load as a force).
    comes through a bolt or pin is a `bearing` load on its hole, not a `force`. A material named
    loosely ("a stainless with a yield over 500 MPa") comes from `material_search`: say which id
    you picked.
-   For natural frequencies or buckling, `study.set` also takes the analysis type and its criteria:
-   `{"analysis": {"type": "modal", "modes": 6}, "minFrequency": "100 Hz"}` (supports only; loads
-   are ignored) or `{"analysis": {"type": "buckling"}, "minLoadFactor": 3}` (needs the loads).
+   For natural frequencies or buckling, `study.set` takes the analysis type:
+   `{"analysis": {"type": "modal", "modes": 6}}` (supports only; loads are ignored) or
+   `{"analysis": {"type": "buckling"}}` (needs the loads). Set `minFrequency`, `avoid` or
+   `minLoadFactor` only from what the user said; a motor speed is a band to `avoid` around it.
    When you built the setup from a person's request and they watch in the app, send it with
    `"propose": true`: they see it on the model and accept or reject it, and the call waits for
    the answer. A rejection carries their reason: fix that and propose again. Don't propose every
