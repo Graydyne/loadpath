@@ -31,6 +31,7 @@ describe("commandCatalog", () => {
         "beam.set",
         "body.idealise",
         "geometry.query",
+        "material.search",
         "study.check",
         "study.run",
         "study.sample",

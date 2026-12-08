@@ -12,6 +12,9 @@ Loadpath meshes, solves with CalculiX and returns a verdict with a quality block
 2. `geometry_query` to find anything else: `{"target": {"query": {"kind": "plane", "normal":
 "+Z"}}}` lists every upward face with its centroid, so you can pick the one the user means.
    `{"target": {"query": ">Z[-2]"}}` does the same in CadQuery's selector syntax.
+   When the user names a material loosely ("a stainless with a yield over 500 MPa", "something
+   lighter than steel"), `material_search {"family": "Stainless steel", "yield": ">= 500 MPa"}`
+   gives the library ids that fit; pick one and say which.
 3. `study_apply` with the whole setup in one call. Name the faces you will reuse first
    (`selection.name`), then target the name. The reply shows what every target resolved to: check
    that the faces are the ones the user described before running.

@@ -5,6 +5,7 @@ import {
   type CommandValue,
   type LoadpathError,
   allowedDuringJob,
+  findMaterials,
   isHumanOnly,
   loadpathError,
 } from "@loadpath/contracts"
@@ -72,6 +73,9 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
   return {
     "geometry.import": (c, call) => importPart(core, c, call),
     "geometry.heal": (c, call) => healPart(core, c, call),
+    // The library is the same for every study, so a search answers with or without a part.
+    "material.search": (c, call) =>
+      looked(core, c.cmd, call, Result.succeed(findMaterials(c)), nowhere),
     "study.new": (c, call) => mutate(core, c, call),
     "selection.name": (c, call) => mutate(core, c, call),
     "selection.remove": (c, call) => mutate(core, c, call),

@@ -43,6 +43,7 @@ describe("command access", () => {
   it("derives the look commands", () => {
     const looks = [
       "geometry.query",
+      "material.search",
       "study.check",
       "results.summary",
       "results.probe",
@@ -55,6 +56,7 @@ describe("command access", () => {
     expect([...LOOK_COMMANDS].toSorted()).toEqual(looks.toSorted())
     expectTypeOf<LookCommandName>().toEqualTypeOf<
       | "geometry.query"
+      | "material.search"
       | "study.check"
       | "results.summary"
       | "results.probe"

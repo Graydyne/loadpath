@@ -15,7 +15,7 @@ import {
 import { LOAD_SETUP } from "./commands/load"
 import { MARKUP_COMMANDS } from "./commands/markup"
 import { DiagnosticsReportSchema } from "./commands/diagnostics"
-import { MATERIAL_SETUP } from "./commands/material"
+import { MATERIAL_SETUP, MaterialSearchSchema } from "./commands/material"
 import { MESH_SETUP, MeshGenerateSchema } from "./commands/mesh"
 import { PROJECT_COMMANDS } from "./commands/project"
 import { PROPOSAL_COMMANDS } from "./commands/proposal"
@@ -152,6 +152,7 @@ export const MutatingCommandSchema: MutatingCommandCodec = MutatingCommandUnion
 const SessionCommandUnion = Schema.Union([
   GeometryQuerySchema,
   GeometryHealSchema,
+  MaterialSearchSchema,
   StudyCheckSchema,
   StudyRunSchema,
   MeshGenerateSchema,
