@@ -21,16 +21,32 @@ const common: BuildOptions = {
   logLevel: "warning",
 }
 
+/** CommonJS dependencies call require(); an ESM bundle gives them one. */
+const ESM_REQUIRE = {
+  js: 'import { createRequire as __loadpathCreateRequire } from "node:module"; const require = __loadpathCreateRequire(import.meta.url);',
+}
+
+/** The `loadpath` command the app ships in Resources/cli, run by the app's own runtime as Node. */
+export const CLI_BUNDLE: BuildOptions = {
+  ...common,
+  entryPoints: [join(DESKTOP_ROOT, "..", "cli", "src", "app-main.ts")],
+  outfile: join(out, CLI_DIR, CLI_SCRIPT),
+  format: "esm",
+  // Shipped outside the asar as a plain resource: no source map beside it.
+  sourcemap: false,
+  banner: ESM_REQUIRE,
+  // playwright-core is neither bundled nor shipped, so the app's CLI prints no PDF: the printer
+  // loads it as an optional module (server/optional-module.ts) and the export says it is missing.
+  external: ["bufferutil", "utf-8-validate", "playwright-core"],
+}
+
 export const BUNDLES: readonly BuildOptions[] = [
   {
     ...common,
     entryPoints: [join(DESKTOP_ROOT, "src", "main.ts")],
     outfile: join(out, "main", "main.js"),
     format: "esm",
-    // ws and other CommonJS dependencies call require(); give the ESM bundle one.
-    banner: {
-      js: 'import { createRequire as __loadpathCreateRequire } from "node:module"; const require = __loadpathCreateRequire(import.meta.url);',
-    },
+    banner: ESM_REQUIRE,
     // Optional native speedups of ws; it falls back to JS when they are missing. playwright-core
     // prints PDFs for `loadpath serve` only: the app prints with Electron and never loads it.
     external: ["electron", "bufferutil", "utf-8-validate", "playwright-core"],
@@ -41,19 +57,5 @@ export const BUNDLES: readonly BuildOptions[] = [
     outfile: join(out, "preload", "preload.cjs"),
     format: "cjs",
   },
-  // The `loadpath` command the app ships in Resources/cli, run by the app's own runtime as Node.
-  {
-    ...common,
-    entryPoints: [join(DESKTOP_ROOT, "..", "cli", "src", "app-main.ts")],
-    outfile: join(out, CLI_DIR, CLI_SCRIPT),
-    format: "esm",
-    // Shipped outside the asar as a plain resource: no source map beside it.
-    sourcemap: false,
-    banner: {
-      js: 'import { createRequire as __loadpathCreateRequire } from "node:module"; const require = __loadpathCreateRequire(import.meta.url);',
-    },
-    // No browser ships with the app's CLI: its PDF export needs an installed Chrome (server/pdf.ts),
-    // and playwright-core is not bundled, so that export says it is missing.
-    external: ["bufferutil", "utf-8-validate", "playwright-core"],
-  },
+  CLI_BUNDLE,
 ]

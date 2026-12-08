@@ -4,7 +4,7 @@ import { page } from "vitest/browser"
 import { render } from "vitest-browser-react"
 import { TitleBar } from "../../src/components/shell/TitleBar"
 import { TooltipProvider } from "../../src/components/ui/tooltip"
-import { mockStudy } from "../../src/gallery/seed"
+import { BRACKET_SETUP, mockStudy } from "../../src/gallery/seed"
 import { refresh } from "../../src/state/session-store"
 import { useTabs } from "../../src/state/tabs-store"
 
@@ -56,5 +56,30 @@ describe("the title bar", () => {
     })
     await expect.element(page.getByRole("tablist")).toBeVisible()
     expect([undo(), redo()]).toEqual(before)
+  })
+
+  // Undo was named "Undo added force 200 N on the left hole in the base, −Z (Claude)", so an agent looking for an Add
+  // button by name pressed Undo. A button is named by its action; what it will move is its
+  // description, and its tooltip still says it.
+  it("names Undo and Redo by their action, with the change as the description", async () => {
+    useTabs.setState({ view: null })
+    const client = await mockStudy({
+      commands: [
+        ...BRACKET_SETUP,
+        { cmd: "load.add", kind: "force", target: "hole1", value: "200 N", direction: "-Z" },
+      ],
+      author: { kind: "agent", name: "Claude" },
+    })
+    onTestFinished(() => client.close())
+    await render(
+      <TooltipProvider>
+        <TitleBar />
+      </TooltipProvider>,
+    )
+    const undo = page.getByRole("button", { name: "Undo", exact: true })
+    await expect.element(undo).toBeEnabled()
+    await expect.element(undo).toHaveAccessibleDescription(/^Undo added force 200 N.*\(Claude\)$/)
+    await expect.element(page.getByRole("button", { name: "Redo", exact: true })).toBeDisabled()
+    expect(page.getByRole("button", { name: /add/i }).elements()).toEqual([])
   })
 })
