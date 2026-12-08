@@ -156,3 +156,12 @@ export {
   setAnalysis,
 } from "./analysis-kinds"
 export { type Copied, type CopyRequest, copyStudy } from "./copy"
+export {
+  FORMAL_ORDER,
+  type Three,
+  celik,
+  meshStudyOf,
+  safetyFactorStudyOf,
+  unavailableQuantity,
+} from "./gci"
+export { CONVERGENCE_POINTER, meshIndependenceCheck, withMeshStudy } from "./mesh-study"

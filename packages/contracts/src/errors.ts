@@ -213,6 +213,10 @@ export class SweepTooLarge extends Schema.TaggedError<SweepTooLarge>()(
   "SweepTooLarge",
   ErrorFields,
 ) {}
+export class MeshStudyUnavailable extends Schema.TaggedError<MeshStudyUnavailable>()(
+  "MeshStudyUnavailable",
+  ErrorFields,
+) {}
 export class SolidCraftUnavailable extends Schema.TaggedError<SolidCraftUnavailable>()(
   "SolidCraftUnavailable",
   ErrorFields,
@@ -422,6 +426,7 @@ export const LOADPATH_ERRORS = {
   HolesNotCoaxial,
   ConnectorOnSupportedFace,
   SweepTooLarge,
+  MeshStudyUnavailable,
   SolidCraftUnavailable,
   UnsupportedFormat,
   NoStudyPath,
@@ -554,6 +559,7 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   HolesNotCoaxial: "after-fix",
   ConnectorOnSupportedFace: "after-fix",
   SweepTooLarge: "after-fix",
+  MeshStudyUnavailable: "after-fix",
   SolidCraftUnavailable: "never",
   UnsupportedFormat: "after-fix",
   NoStudyPath: "after-fix",

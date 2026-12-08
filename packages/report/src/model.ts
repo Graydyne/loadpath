@@ -192,6 +192,7 @@ const CHECK_LABEL: { readonly [K in Check["id"]]: string } = {
   mesh: "Mesh quality",
   singularity: "Singularities",
   convergence: "Convergence",
+  meshIndependence: "Mesh independence",
   solver: "Solver",
   heatBalance: "Heat balance",
   modesFound: "Modes found",
@@ -233,6 +234,10 @@ function checkLine(c: Check, s: ResultSummary): string {
       return c.status === "pass"
         ? `Peak moved ${formatPercent(v)} on refinement`
         : `Peak is approximate: moved ${formatPercent(v)} on refinement`
+    case "meshIndependence":
+      if (v === undefined)
+        return c.status === "pass" ? "Independent of the mesh" : "No error band from three meshes"
+      return `Within ${formatPercent(v)} of the mesh-independent value`
     case "solver":
       return c.status === "pass" ? "Finished without warnings" : "Finished with warnings"
     case "heatBalance":

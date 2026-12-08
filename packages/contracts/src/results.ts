@@ -18,6 +18,7 @@ import {
   errorFromReply,
 } from "./errors"
 import { AxisSchema, EdgeIdSchema, FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
+import { MeshStudySchema } from "./mesh-study"
 import { ProgressSchema } from "./progress"
 import { RunInfoSchema, runChangeSentence } from "./toolchain"
 
@@ -287,6 +288,8 @@ export const QUALITY_CHECK_IDS = [
   "bodyBalance",
   "contact",
   "connectors",
+  // Static, on demand (study.converge): the verdict's numbers on three meshes. Absent until run.
+  "meshIndependence",
 ] as const
 export type QualityCheckId = (typeof QUALITY_CHECK_IDS)[number]
 
@@ -551,6 +554,8 @@ const STATIC_RESULTS = {
 export const StaticSummarySchema = Schema.Struct({
   ...summaryCommon("static"),
   ...STATIC_RESULTS,
+  /** The last mesh-independence study of these results (study.converge); absent until one ran. */
+  meshStudy: Schema.optionalKey(MeshStudySchema),
 }).annotate({ identifier: "StaticSummary" })
 export type StaticSummary = typeof StaticSummarySchema.Type
 
@@ -739,7 +744,7 @@ export const matchSummary = <R>(summary: ResultSummary, table: SummaryTable<R>):
 /** The numbers of a static solve: its peaks, reactions, applied total and singularities. */
 export type StaticResults = Pick<
   StaticSummary,
-  "peaks" | "reactions" | "appliedTotal" | "singularities" | "limits"
+  "peaks" | "reactions" | "appliedTotal" | "singularities" | "limits" | "meshStudy"
 >
 
 const STATIC_RESULTS_OF: SummaryTable<StaticResults | null> = {

@@ -46,3 +46,14 @@ export { formatListed } from "./list.ts"
 export { formatIssueDraft } from "./issue.ts"
 export { formatMarkupChanged, formatMarkups } from "./markups.ts"
 export { type FeatureHandle, withHandles } from "./handles.ts"
+export {
+  type MeshStudyFinding,
+  formatMeshStudy,
+  leadQuantity,
+  meshBandSentence,
+  meshQuantityMessage,
+  type MeshStudyTable,
+  meshStudyTable,
+  meshUnavailableMessage,
+  meshValuesText,
+} from "./mesh-study.ts"
