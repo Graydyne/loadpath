@@ -35,13 +35,6 @@ const switchOn = (kinds: string) =>
  * another union, listed here too; the solver's own Load and Support kinds live in its parts/.
  */
 const LEGACY = new Set([
-  "apps/server/src/results.ts",
-  "apps/web/src/components/viewport/Glyphs.tsx",
-  "apps/web/src/components/inspector/FixturePanel.tsx",
-  "apps/web/src/components/inspector/LoadPanel.tsx",
-  "apps/web/src/lib/commands.tsx",
-  "apps/web/src/lib/load-command.ts",
-  "apps/web/src/client/mock/solve.ts",
   "benchmarks/src/cases.ts",
   "evals/src/check.ts",
 ])

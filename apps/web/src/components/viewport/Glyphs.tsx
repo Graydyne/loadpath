@@ -13,7 +13,9 @@ import {
   glyphMatrix,
   type Vec3,
 } from "@loadpath/viewport/three"
-import { type FaceId, add, insidePatch, patchOutline, scale } from "@loadpath/contracts"
+import { type FaceId, Vec3Schema, add, insidePatch, patchOutline, scale } from "@loadpath/contracts"
+import { Schema } from "effect"
+import { LOAD_STUDY } from "@loadpath/study"
 import { directionVector } from "../../lib/direction"
 import { type PatchDrawing, patchDrawing, patchJsonOf } from "../../lib/patch"
 import type { LoadView, SupportView } from "../../lib/study-view"
@@ -29,13 +31,16 @@ function forceDir(l: LoadView): Vec3 {
   return l.direction ?? named ?? [0, 0, -1]
 }
 
-/** Arrow for one load at a surface point: pressure pushes into the face (suction pulls out). */
+/** Arrow for one load at a surface point: a load normal to its faces pushes in (negative pulls out). */
 function loadDir(l: LoadView, normal: Vec3): Vec3 {
   const c = l.command
-  if (c.kind !== "pressure") return forceDir(l)
+  if (LOAD_STUDY[c.kind].way !== "normal") return forceDir(l)
   const suction = c.value.trim().startsWith("-")
   return suction ? normal : [-normal[0], -normal[1], -normal[2]]
 }
+
+/** A point given as coordinates (a load off the part), not as a place on it. */
+const isPoint = Schema.is(Vec3Schema)
 
 /** Triangle indices per face, so each face of a support or load gets its own glyphs. */
 function trianglesOf(byFace: Map<FaceId, number[]>, faces: readonly FaceId[]) {
@@ -188,11 +193,12 @@ export function Glyphs({
     for (const l of loads) {
       if (l.suppressed) continue
       const c = l.command
-      if (c.kind === "gravity") {
+      const acts = LOAD_STUDY[c.kind].acts
+      if (acts === "body") {
         ld.push(glyphMatrix(centroid, forceDir(l), arrowLen * 1.3))
         continue
       }
-      if (c.kind === "remote") {
+      if (acts === "point" && "point" in c && isPoint(c.point)) {
         ld.push(glyphMatrix(c.point, forceDir(l), arrowLen))
         continue
       }

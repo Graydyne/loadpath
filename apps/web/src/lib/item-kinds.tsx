@@ -18,9 +18,15 @@ import { REMOTE_UI } from "./kinds/loads/remote"
 import { FIXED_UI } from "./kinds/supports/fixed"
 import { PINNED_UI } from "./kinds/supports/pinned"
 import { SLIDING_UI } from "./kinds/supports/sliding"
-import { FORCE_QUANTITY, type LoadUi, type SupportUi } from "./kinds/types"
+import {
+  FORCE_QUANTITY,
+  type LoadEditor,
+  type LoadUi,
+  type SupportEditor,
+  type SupportUi,
+} from "./kinds/types"
 
-export type { LoadUi, SupportUi } from "./kinds/types"
+export type { LoadEditor, LoadUi, SupportEditor, SupportUi } from "./kinds/types"
 
 /*
  * How each fixture and load kind this build applies looks and starts in the UI, one file per kind
@@ -29,13 +35,13 @@ export type { LoadUi, SupportUi } from "./kinds/types"
  * the same words); the command bar, the tree's menus and the Properties panels all read this.
  */
 
-export const SUPPORT_UI: { readonly [K in AvailableSupportKind]: SupportUi } = {
+export const SUPPORT_UI: { readonly [K in AvailableSupportKind]: SupportEditor } = {
   fixed: FIXED_UI,
   sliding: SLIDING_UI,
   pinned: PINNED_UI,
 }
 
-export const LOAD_UI: { readonly [K in AvailableLoadKind]: LoadUi } = {
+export const LOAD_UI: { readonly [K in AvailableLoadKind]: LoadEditor<K> } = {
   force: FORCE_UI,
   pressure: PRESSURE_UI,
   gravity: GRAVITY_UI,

@@ -12,9 +12,11 @@ import {
   type ToolVersions,
   VersionSchema,
   runInfo,
+  Vec3Schema,
 } from "@loadpath/contracts"
 import type { ReadyStudy } from "@loadpath/session-core"
 import {
+  LOAD_STUDY,
   type Study,
   badgeOf,
   itemsOf,
@@ -25,7 +27,7 @@ import {
   verdictNotes,
   verdictOf,
 } from "@loadpath/study"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { type BracketModel, type BracketParams, bracketHoles, buildBracket } from "./bracket"
 import { createFieldModel } from "./fields"
 
@@ -86,6 +88,9 @@ const centroidOf = (model: BracketModel, faces: readonly FaceId[]): Vec3 => {
 const areaOf = (model: BracketModel, faces: readonly FaceId[]) =>
   faces.reduce((a, f) => a + (model.index.faces.find((x) => x.id === f)?.area ?? 0), 0)
 
+/** A point given as coordinates (a load off the part), not as a place on it. */
+const isPoint = Schema.is(Vec3Schema)
+
 /** Resultant force and its centre, and the supports' centroid. */
 function loadCase(study: Study, model: BracketModel) {
   const F = [0, 0, 0]
@@ -95,11 +100,13 @@ function loadCase(study: Study, model: BracketModel) {
   for (const l of itemsOf(study, "load")) {
     if (l.suppressed) continue
     const c = l.command
+    const { acts, way } = LOAD_STUDY[c.kind]
     const faces = l.target === null ? [] : targetFaces(l.target)
     let mag: number = c.value.value
-    let at: Vec3 = c.kind === "remote" ? c.point : centroidOf(model, faces)
+    let at: Vec3 =
+      acts === "point" && "point" in c && isPoint(c.point) ? c.point : centroidOf(model, faces)
     let dir: Vec3
-    if (c.kind === "pressure") {
+    if (way === "normal") {
       mag *= areaOf(model, faces)
       const fi = model.index.faces.find((x) => x.id === faces[0])
       const n: Vec3 = fi?.kind === "plane" ? fi.normal : [0, 0, 1]
@@ -110,7 +117,7 @@ function loadCase(study: Study, model: BracketModel) {
       if (d === null || Result.isFailure(d)) continue
       dir = d.success.direction.vector
     }
-    if (c.kind === "gravity") {
+    if (acts === "body") {
       mag = model.volume * density * mag
       at = [model.params.W / 2, model.params.L * 0.35, model.params.H * 0.3]
     }

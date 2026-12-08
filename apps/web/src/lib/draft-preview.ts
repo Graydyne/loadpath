@@ -1,7 +1,7 @@
 import type { CommandJson, FaceId, Vec3 } from "@loadpath/contracts"
 import type { ItemSnapshot, StudySnapshot } from "../protocol"
 import { draftDirection } from "./direction"
-import type { DirectionJson } from "./load-command"
+import type { DirectionJson } from "./load-draft"
 import {
   type ItemView,
   type LoadAddJson,

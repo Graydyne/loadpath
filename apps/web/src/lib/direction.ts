@@ -14,7 +14,7 @@ import {
 import { directionOnFaces, directionWords, facesPlace } from "@loadpath/study"
 import { Result, Schema } from "effect"
 import type { StudySnapshot } from "../protocol"
-import type { DirectionJson } from "./load-command"
+import type { DirectionJson } from "./load-draft"
 import { type SelectorJson, type Token, facesToTokens, tokenFaces } from "./selection"
 import { faceInfoMap, geometryNames, partPlaces } from "./study-view"
 

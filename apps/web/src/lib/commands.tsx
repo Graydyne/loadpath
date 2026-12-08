@@ -21,7 +21,7 @@ import {
   flatFacesPlane,
   staticResultsOf,
 } from "@loadpath/contracts"
-import { REFINE_TITLE, facesPlace, suggestTargets } from "@loadpath/study"
+import { LOAD_STUDY, REFINE_TITLE, facesPlace, suggestTargets } from "@loadpath/study"
 import type { IconName } from "../components/icon"
 import type { ClientCapabilities } from "../client/session-client"
 import type { ExecResult } from "../protocol/rpc"
@@ -202,7 +202,8 @@ function openFixture(c: Ctx, kind: SupportKind) {
 function openLoad(c: Ctx, kind: LoadKind) {
   c.ui.openEditor(
     { kind: "load", target: { new: kind } },
-    kind === "gravity" ? [] : preselection(c),
+    // A load on the whole part has no faces to start from.
+    LOAD_STUDY[kind].acts === "body" ? [] : preselection(c),
   )
 }
 

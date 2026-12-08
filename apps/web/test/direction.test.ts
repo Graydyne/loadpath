@@ -10,7 +10,7 @@ import {
 } from "@loadpath/contracts"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import { draftDirection, referenceTokens, resolveReference } from "../src/lib/direction"
-import type { DirectionJson } from "../src/lib/load-command"
+import type { DirectionJson } from "../src/lib/load-draft"
 import { tokensToSelector } from "../src/lib/selection"
 import { faceInfoMap, geometryNames } from "../src/lib/study-view"
 import type { StudySnapshot } from "../src/protocol"

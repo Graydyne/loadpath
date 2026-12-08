@@ -20,12 +20,6 @@ import { SelectionBox } from "@/components/common/SelectionBox"
 import { PatchFields, usePanelTarget } from "./PatchFields"
 import { KindList, PropertiesPanel, TextField } from "./PropertiesPanel"
 
-/** What the faces must be, for a pick that fails the study's fit rule (study `faceFits`). */
-const MISFIT: Readonly<Record<Exclude<AvailableSupportKind, "fixed">, string>> = {
-  sliding: "Roller/Slider needs flat faces. For a hole, use Fixed Hinge.",
-  pinned: "Fixed Hinge needs cylindrical faces such as holes.",
-}
-
 export function FixturePanel({
   snap,
   target: opened,
@@ -44,15 +38,17 @@ export function FixturePanel({
   const pick = useUi((s) => s.pick)
   const setPick = useUi((s) => s.setPick)
   const close = useUi((s) => s.closeEditor)
-  const { target, reason: patchReason } = usePanelTarget(snap, kind !== "pinned")
+  const ui = SUPPORT_UI[kind]
+  const { target, reason: patchReason } = usePanelTarget(snap, ui.patch)
   const faces = faceInfoMap(snap)
+  // What the faces must be, for a pick that fails the study's fit rule (study `faceFits`).
   const misfit =
-    kind !== "fixed" &&
+    ui.misfit !== null &&
     tokenFaces(pick).some((id) => {
       const face = faces.get(id)
       return face !== undefined && !faceFits(kind, face)
     })
-      ? MISFIT[kind]
+      ? ui.misfit
       : null
 
   // What OK sends; the part shows it as a draft until then (useDraft).
@@ -82,10 +78,10 @@ export function FixturePanel({
 
   return (
     <PropertiesPanel
-      icon={SUPPORT_UI[kind].icon}
+      icon={ui.icon}
       tone="fixture"
-      title={item ? `Edit ${item.label}` : SUPPORT_UI[kind].title}
-      about={SUPPORT_UI[kind].tooltip}
+      title={item ? `Edit ${item.label}` : ui.title}
+      about={ui.tooltip}
       okDisabled={!target}
       okReason={patchReason ?? "Pick at least one face."}
       onOk={ok}
@@ -107,7 +103,7 @@ export function FixturePanel({
         placeholder="Click faces, or type hole1, holes.mount…"
         error={misfit}
       />
-      {kind !== "pinned" ? <PatchFields /> : null}
+      {ui.patch ? <PatchFields /> : null}
       <TextField
         label="Name"
         value={name}

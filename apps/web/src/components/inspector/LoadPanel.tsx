@@ -8,10 +8,11 @@ import {
   isAvailable,
 } from "@loadpath/contracts"
 import { useState } from "react"
-import { loadCommand, type DirectionJson, type LoadDraft } from "../../lib/load-command"
+import { LOAD_STUDY } from "@loadpath/study"
+import { loadCommand, type DirectionJson } from "../../lib/load-command"
 import { LOAD_KIND_UI, LOAD_UI } from "../../lib/item-kinds"
 import { parseField } from "../../lib/quantity"
-import { directionVector, resolveReference } from "../../lib/direction"
+import { resolveReference } from "../../lib/direction"
 import { selectorToTokens, tokenFaces, tokensToSelector } from "../../lib/selection"
 import { PatchFields, usePanelTarget } from "./PatchFields"
 import { directionText, loadsOf } from "../../lib/study-view"
@@ -61,9 +62,10 @@ export function LoadPanel({
   const stored = c?.kind ?? opened.new ?? "force"
   const initialKind: AvailableLoadKind = isAvailable(stored, LOAD_KIND) ? stored : "force"
   const [kind, setKind] = useState<AvailableLoadKind>(initialKind)
-  // A pressure written negative is suction: show its size, with Pull out chosen.
+  // A load normal to its faces written negative pulls (suction): show its size, Pull out chosen.
   const initialValue = c?.value ?? LOAD_UI[initialKind].defaultValue
-  const suction = c?.kind === "pressure" && initialValue.trim().startsWith("-")
+  const suction =
+    c !== undefined && LOAD_STUDY[c.kind].way === "normal" && initialValue.trim().startsWith("-")
   const [value, setValue] = useState(suction ? initialValue.trim().slice(1).trim() : initialValue)
   const initialDir: DirectionJson = c !== undefined && "direction" in c ? c.direction : "-Z"
   const custom: Vec3 | null = Array.isArray(initialDir) ? (initialDir as Vec3) : null
@@ -90,7 +92,9 @@ export function LoadPanel({
       : null)
   const setReference = useUi((s) => s.setReference)
   const [point, setPoint] = useState<[string, string, string]>(
-    c?.kind === "remote" ? (c.point.map(String) as [string, string, string]) : ["0", "0", "80"],
+    c !== undefined && "point" in c && Array.isArray(c.point)
+      ? (c.point.map(String) as [string, string, string])
+      : ["0", "0", "80"],
   )
   const [name, setName] = useState(item?.name ?? "")
   const pick = useUi((s) => s.pick)
@@ -98,14 +102,13 @@ export function LoadPanel({
   const close = useUi((s) => s.closeEditor)
 
   const ui = LOAD_UI[kind]
+  // Where it acts and which way it pushes: study's words for the kind, as the session uses them.
+  const { acts, way } = LOAD_STUDY[kind]
   const parsed = parseField(value, ui.quantity)
-  const { target, reason: patchReason } = usePanelTarget(
-    snap,
-    kind === "force" || kind === "pressure",
-  )
-  const needsFaces = kind !== "gravity"
+  const { target, reason: patchReason } = usePanelTarget(snap, ui.patch)
+  const needsFaces = acts !== "body"
   const pointVec: Vec3 = [Number(point[0]), Number(point[1]), Number(point[2])]
-  const pointOk = kind !== "remote" || pointVec.every((x) => Number.isFinite(x))
+  const pointOk = acts !== "point" || pointVec.every((x) => Number.isFinite(x))
   const refSelector =
     isRefChoice(dir) && reference !== null && reference.by === dir
       ? tokensToSelector(reference.tokens)
@@ -142,23 +145,19 @@ export function LoadPanel({
                 : "That has no axis or straight edge: pick a hole or an edge."
               : null
 
-  const draft = (text: string): LoadDraft | null => {
-    if (kind === "gravity")
-      return { kind, value: text, direction: directionVector(direction) ?? [0, 0, -1], name }
-    if (!target) return null
-    if (kind === "pressure") return { kind, value: reversed ? `-${text}` : text, target, name }
-    if (kind === "remote") {
-      // A remote load spreads over whole faces: never a patch.
-      const faces = tokensToSelector(pick)
-      return faces === null
-        ? null
-        : { kind, value: text, target: faces, direction, point: pointVec, name }
-    }
-    return { kind, value: text, target, direction, name }
-  }
-
   // What OK sends; the part shows it as a draft until then (useDraft).
-  const sent = reason || !parsed.ok ? null : draft(parsed.text)
+  const sent =
+    reason || !parsed.ok
+      ? null
+      : ui.draft({
+          value: parsed.text,
+          reversed,
+          target,
+          faces: tokensToSelector(pick),
+          direction,
+          point: pointVec,
+          name,
+        })
   const command = sent ? loadCommand(item, sent) : null
   useDraft(command, tokenFaces(pick))
   // The command as the editor opened; OK sends only what differs from it (changedOnly).
@@ -199,29 +198,27 @@ export function LoadPanel({
       ) : null}
       {needsFaces ? (
         <SelectionBox
-          label={kind === "bearing" ? "Hole" : "Faces"}
+          label={ui.faces.label}
           tone="load"
           tokens={pick}
           onChange={setPick}
           snapshot={snap}
-          placeholder={
-            kind === "bearing" ? "Click a hole, or type hole3" : "Click faces, or type face.top…"
-          }
+          placeholder={ui.faces.placeholder}
         />
       ) : null}
-      {kind === "force" || kind === "pressure" ? <PatchFields /> : null}
+      {ui.patch ? <PatchFields /> : null}
       <UnitInput
         label={ui.valueLabel}
         kind={ui.quantity}
         value={value}
         onChange={setValue}
         help={ui.help}
-        // Only gravity has a physical default to reset to; other values are the user's.
-        defaultValue={kind === "gravity" ? ui.defaultValue : undefined}
+        // Only a physical constant is a default to reset to; other values are the user's.
+        defaultValue={ui.resets ? ui.defaultValue : undefined}
       />
       <Section title="Direction">
-        {kind === "pressure" ? (
-          // Pressure acts along each face's normal: the only choice is into the part or out of it.
+        {way === "normal" ? (
+          // It acts along each face's normal: the only choice is into the part or out of it.
           <ToggleGroup
             aria-label="Direction"
             variant="outline"
@@ -283,7 +280,7 @@ export function LoadPanel({
             </ToggleGroupItem>
           </ToggleGroup>
         )}
-        {kind !== "pressure" && isRefChoice(dir) ? (
+        {way !== "normal" && isRefChoice(dir) ? (
           <ReferenceRow
             by={dir}
             picking={reference?.picking === true}
@@ -294,7 +291,7 @@ export function LoadPanel({
           />
         ) : null}
       </Section>
-      {kind === "remote" ? (
+      {acts === "point" ? (
         // One row like every other field: the label, then x, y and z.
         <GroupRow label="Point (mm)">
           <div className="grid grid-cols-3 gap-1.5">
