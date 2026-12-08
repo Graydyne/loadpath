@@ -451,7 +451,7 @@ export function Viewport({
 
       {surface ? (
         <>
-          {/* The tree, the legend, then the selection line at the column's foot. */}
+          {/* The tree, the legend, the selection line, then the hint line when it has no room at the canvas's foot. */}
           <OverlayColumn layout={layout}>
             {sidebar}
             {meshField !== null && generated !== null ? (
@@ -473,8 +473,9 @@ export function Viewport({
               />
             ) : null}
             <SelectionLine />
+            <HintLine right={right} hasResult={showResult} placement="column" />
           </OverlayColumn>
-          <Triad svg={triad} colors={colors.axes} />
+          <Triad svg={triad} colors={colors.axes} layout={layout} />
           <ViewToolbar />
           {clip && showResult && result ? (
             <SectionPanel
