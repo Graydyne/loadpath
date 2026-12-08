@@ -98,6 +98,9 @@ const REFUSED_TEXT: { readonly [K in AnalysisType]: string } = {
   thermal: "No temperatures are reported for a refused run. Fix the cause above and run again.",
   thermalStress:
     "No temperature, stress or safety factor is reported for a refused run. Fix the cause above and run again.",
+  transientThermal:
+    "No temperatures are reported for a refused run. Fix the cause above and run again.",
+  fatigue: "No life is reported for a refused run. Fix the cause above and run again.",
 }
 
 /**
@@ -141,6 +144,22 @@ export const SUMMARY_TEXT: SummaryTable<readonly string[]> = {
     s.status === "refused"
       ? [REFUSED_TEXT.thermalStress]
       : [temperatureLine(s.temperature), ...staticLines(s.static, s.quality.checks)],
+  transientThermal: (s) =>
+    s.status === "refused"
+      ? [REFUSED_TEXT.transientThermal]
+      : [
+          "Peaks:",
+          `${temperatureLine(s.temperature)}, hottest at ${formatNumber(s.temperature.time)} s`,
+        ],
+  fatigue: (s) =>
+    s.status === "refused"
+      ? [REFUSED_TEXT.fatigue]
+      : [
+          s.life.min === null
+            ? "  life           beyond the curve's data"
+            : `  life           about ${formatNumber(s.life.min.value)} cycles at ${s.life.min.region}`,
+          ...staticLines(s.static, s.quality.checks),
+        ],
 }
 
 /** The study's criteria, one phrase each ("safety factor >= 2"); empty when none is set. */
@@ -166,6 +185,9 @@ export const CRITERIA_TEXT: AnalysisTable<readonly string[]> = {
     ...(c.maxDisplacement === null ? [] : [`displacement <= ${c.maxDisplacement.text}`]),
     ...(c.maxTemperature === null ? [] : [`temperature <= ${c.maxTemperature.text}`]),
   ],
+  transientThermal: ({ criteria: c }) =>
+    c.maxTemperature === null ? [] : [`temperature <= ${c.maxTemperature.text}`],
+  fatigue: ({ criteria: c }) => (c.minLife === null ? [] : [`life >= ${c.minLife.text} cycles`]),
 }
 
 /** The study's criteria as phrases ("safety factor >= 2"); empty when none is set. */

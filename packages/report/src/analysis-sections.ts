@@ -125,4 +125,21 @@ export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => Analysis
       },
     ]),
   thermalStress: (s) => staticSections(s.static, s.status === "refused"),
+  transientThermal: (s) =>
+    keyLines(s.status === "refused", [
+      {
+        quantity: "Maximum temperature",
+        line: `${formatNumber(s.temperature.max.value)} °C, at ${s.temperature.max.region}, after ${formatNumber(s.temperature.time)} s.`,
+      },
+    ]),
+  fatigue: (s) =>
+    keyLines(s.status === "refused", [
+      {
+        quantity: "Shortest life",
+        line:
+          s.life.min === null
+            ? "Beyond the curve's data everywhere."
+            : `About ${formatNumber(s.life.min.value)} cycles, at ${s.life.min.region}.`,
+      },
+    ]),
 }

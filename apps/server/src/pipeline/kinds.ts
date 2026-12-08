@@ -42,6 +42,10 @@ export const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   thermal: { steps: ["heat"], singularityCheck: false, run: notAvailable },
   // The heat step's temperatures load the static step on the same mesh.
   thermalStress: { steps: ["heat", "static"], singularityCheck: true, run: notAvailable },
+  // Transient heat is the heat step over a time period (08).
+  transientThermal: { steps: ["heat"], singularityCheck: false, run: notAvailable },
+  // Fatigue post-processes a static solve's trusted stress (09).
+  fatigue: { steps: ["static"], singularityCheck: true, run: notAvailable },
 }
 
 /** Run the study's analysis: the one entry point of the results pipeline. */
@@ -54,4 +58,6 @@ export const runAnalysis = (
     buckling: (a) => PIPELINES.buckling.run(input, a),
     thermal: (a) => PIPELINES.thermal.run(input, a),
     thermalStress: (a) => PIPELINES.thermalStress.run(input, a),
+    transientThermal: (a) => PIPELINES.transientThermal.run(input, a),
+    fatigue: (a) => PIPELINES.fatigue.run(input, a),
   })

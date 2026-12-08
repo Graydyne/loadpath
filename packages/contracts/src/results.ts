@@ -617,6 +617,53 @@ export const ThermalStressSummarySchema = Schema.Struct({
 }).annotate({ identifier: "ThermalStressSummary" })
 export type ThermalStressSummary = typeof ThermalStressSummarySchema.Type
 
+/** A heat solve over time from a starting temperature. 08-transient-thermal fills it in. */
+export const TransientThermalSummarySchema = Schema.Struct({
+  ...summaryCommon("transientThermal"),
+  /** Over the whole run; `time` is when the hottest point was reached, s. */
+  temperature: Schema.Struct({ ...TemperatureRangeSchema.fields, time: Schema.Finite }),
+  /** One row per stored time: s, °C. */
+  history: Schema.Array(
+    Schema.Struct({ time: Schema.Finite, max: Schema.Finite, min: Schema.Finite }),
+  ),
+}).annotate({ identifier: "TransientThermalSummary" })
+export type TransientThermalSummary = typeof TransientThermalSummarySchema.Type
+
+/** The Marin factors a fatigue life applies to the material's curve. */
+const FatigueFactorsSchema = Schema.Struct({
+  surface: Schema.Finite,
+  reliability: Schema.Finite,
+  size: Schema.Finite,
+})
+
+/** Cycles to failure from a static solve and the material's S-N curve. 09-fatigue fills it in. */
+export const FatigueSummarySchema = Schema.Struct({
+  ...summaryCommon("fatigue"),
+  life: Schema.Struct({
+    /** The shortest life, cycles, and where; null when every point is beyond the curve's data. */
+    min: Schema.NullOr(ResultLocationSchema),
+    /** The minimum life asked for, cycles; null when none was set. */
+    target: Schema.NullOr(Schema.Finite),
+    /** The material's curve documents an endurance limit and no point reaches it. */
+    infinite: Schema.Boolean,
+  }),
+  /** The cycle at the governing point: amplitude (MPa, where), mean (MPa) and R. */
+  cycle: Schema.Struct({
+    amplitude: ResultLocationSchema,
+    mean: Schema.Finite,
+    ratio: Schema.Finite,
+  }),
+  factors: FatigueFactorsSchema,
+  curve: Schema.Struct({
+    material: Schema.String,
+    source: Schema.String,
+    meanStress: Schema.String,
+  }),
+  /** The static solve the cycle came from. */
+  static: Schema.Struct(STATIC_RESULTS),
+}).annotate({ identifier: "FatigueSummary" })
+export type FatigueSummary = typeof FatigueSummarySchema.Type
+
 /** Each analysis type's summary: one member of the ResultSummary union per type. */
 export const SUMMARY_SCHEMAS = {
   static: StaticSummarySchema,
@@ -624,6 +671,8 @@ export const SUMMARY_SCHEMAS = {
   buckling: BucklingSummarySchema,
   thermal: ThermalSummarySchema,
   thermalStress: ThermalStressSummarySchema,
+  transientThermal: TransientThermalSummarySchema,
+  fatigue: FatigueSummarySchema,
 } as const satisfies { readonly [K in AnalysisType]: Schema.Top }
 
 /**
@@ -632,7 +681,13 @@ export const SUMMARY_SCHEMAS = {
  * a per-type table, never by comparing `analysis` (test/no-kind-switch.test.ts).
  */
 export type ResultSummary =
-  StaticSummary | ModalSummary | BucklingSummary | ThermalSummary | ThermalStressSummary
+  | StaticSummary
+  | ModalSummary
+  | BucklingSummary
+  | ThermalSummary
+  | ThermalStressSummary
+  | TransientThermalSummary
+  | FatigueSummary
 /** The JSON form of a summary. */
 export type ResultSummaryJson = (typeof SUMMARY_SCHEMAS)[AnalysisType]["Encoded"]
 // Typed as a codec, not inferred: the inferred union is too large for the snapshot and RPC types.
@@ -642,6 +697,8 @@ export const ResultSummarySchema: Schema.Codec<ResultSummary, ResultSummaryJson>
   BucklingSummarySchema,
   ThermalSummarySchema,
   ThermalStressSummarySchema,
+  TransientThermalSummarySchema,
+  FatigueSummarySchema,
 ]).annotate({ identifier: "ResultSummary" })
 export type SummaryOf<K extends AnalysisType> = Extract<ResultSummary, { readonly analysis: K }>
 
@@ -667,10 +724,13 @@ const STATIC_RESULTS_OF: SummaryTable<StaticResults | null> = {
   buckling: () => null,
   thermal: () => null,
   thermalStress: (s) => s.static,
+  transientThermal: () => null,
+  fatigue: (s) => s.static,
 }
 
 /**
- * The static solve inside a summary, for the types that have one (static, thermal stress), else
+ * The static solve inside a summary, for the types that have one (static, thermal stress,
+ * fatigue), else
  * null: what stress and displacement plots, probes and the static report sections read.
  */
 export const staticResultsOf = (summary: ResultSummary): StaticResults | null =>
@@ -682,6 +742,8 @@ const STATIC_SUMMARY_OF: SummaryTable<StaticSummary | null> = {
   buckling: () => null,
   thermal: () => null,
   thermalStress: () => null,
+  transientThermal: () => null,
+  fatigue: () => null,
 }
 
 /** What changed since the last run's toolchain and how far the trusted peak moved; null if nothing. */
@@ -853,7 +915,7 @@ export type CommandResult<A = unknown> =
   | { readonly ok: true; readonly value: A; readonly events: readonly SessionEvent[] }
   | { readonly ok: false; readonly error: LoadpathErrorReply }
 
-export const CommandResultSchema = Schema.Union([
+const CommandResultUnion = Schema.Union([
   Schema.Struct({
     ok: Schema.Literal(true),
     value: Schema.Unknown,
@@ -861,6 +923,13 @@ export const CommandResultSchema = Schema.Union([
   }),
   Schema.Struct({ ok: Schema.Literal(false), error: LoadpathErrorReplyJsonSchema }),
 ]).annotate({ identifier: "CommandResult" })
+
+/**
+ * The command result's schema under a name of its own, like StudySnapshotCodec: rpc.ts refers to
+ * it by name, where the union's inferred type would outgrow what the compiler will write.
+ */
+export interface CommandResultCodec extends Schema.Union<typeof CommandResultUnion.members> {}
+export const CommandResultSchema: CommandResultCodec = CommandResultUnion
 
 /** A command result as a Result: its value, or its error back as a LoadpathError class. */
 export const outcomeOf = <A>(result: CommandResult<A>): Result.Result<A, LoadpathError> =>

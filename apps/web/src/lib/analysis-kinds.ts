@@ -37,6 +37,10 @@ const TARGETS: AnalysisTable<string | null> = {
     c.targetSafetyFactor === null
       ? null
       : `Safety factor ${formatNumber(c.targetSafetyFactor)}${c.maxTemperature ? `, temperature ${c.maxTemperature.text}` : ""}`,
+  transientThermal: ({ criteria: c }) =>
+    c.maxTemperature === null ? null : `Temperature at most ${c.maxTemperature.text}`,
+  fatigue: ({ criteria: c }) =>
+    c.minLife === null ? null : `Life at least ${c.minLife.text} cycles`,
 }
 
 export const targetsLine = (analysis: AnalysisSettings): string | null =>
@@ -167,4 +171,10 @@ export const VERDICT_NUMBERS: SummaryTable<VerdictNumbers> = {
     factsOnly(s.factors.slice(0, 1).map((f) => `Load factor ${formatFactor(f.factor)}.`)),
   thermal: (s) => factsOnly([`Peak temperature ${formatNumber(s.temperature.max.value)} °C.`]),
   thermalStress: (s) => staticNumbers({ ...s.static, verdict: s.verdict }),
+  transientThermal: (s) =>
+    factsOnly([`Peak temperature ${formatNumber(s.temperature.max.value)} °C.`]),
+  fatigue: (s) =>
+    factsOnly(
+      s.life.min === null ? [] : [`Shortest life about ${formatNumber(s.life.min.value)} cycles.`],
+    ),
 }

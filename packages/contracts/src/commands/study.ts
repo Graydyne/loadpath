@@ -1,5 +1,10 @@
 import { Schema } from "effect"
-import { AnalysisInputSchema, CRITERION_FIELDS, CRITERION_KEYS } from "../analysis"
+import {
+  AnalysisInputSchema,
+  CRITERION_FIELDS,
+  CRITERION_KEYS,
+  type CriterionKey,
+} from "../analysis"
 import { commandText } from "../fix"
 import { ItemIdSchema, UpAxisSchema } from "../geometry"
 import { ExpectationsSchema } from "../intent"
@@ -17,18 +22,20 @@ import { OptionalName } from "./shared"
  */
 export const StudyNewSchema = Schema.Struct({ cmd: Schema.Literal("study.new") })
 
+/**
+ * Every criterion, optional. Criteria stay flat; the study parses them into its analysis type's
+ * criteria and refuses a key that type does not judge by. Made from CRITERION_FIELDS, so a new
+ * criterion reaches study.set without a second list to keep in step.
+ */
+const CRITERION_INPUTS = Object.fromEntries(
+  CRITERION_KEYS.map((k) => [k, Schema.optionalKey(CRITERION_FIELDS[k])]),
+) as { readonly [K in CriterionKey]: Schema.optionalKey<(typeof CRITERION_FIELDS)[K]> }
+
 export const StudySetSchema = Schema.Struct({
   cmd: Schema.Literal("study.set"),
   name: OptionalName,
   analysis: Schema.optionalKey(AnalysisInputSchema),
-  // Criteria stay flat; the study parses them into its analysis type's criteria and refuses a
-  // key that type does not judge by.
-  targetSafetyFactor: Schema.optionalKey(CRITERION_FIELDS.targetSafetyFactor),
-  maxDisplacement: Schema.optionalKey(CRITERION_FIELDS.maxDisplacement),
-  minFrequency: Schema.optionalKey(CRITERION_FIELDS.minFrequency),
-  avoid: Schema.optionalKey(CRITERION_FIELDS.avoid),
-  minLoadFactor: Schema.optionalKey(CRITERION_FIELDS.minLoadFactor),
-  maxTemperature: Schema.optionalKey(CRITERION_FIELDS.maxTemperature),
+  ...CRITERION_INPUTS,
   up: Schema.optionalKey(UpAxisSchema),
 }).check(
   Schema.makeFilter(

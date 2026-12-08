@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import {
   ANALYSIS_TITLE,
@@ -6,7 +6,11 @@ import {
   type AnalysisTable,
   type AnalysisType,
   AnalysisSettingsSchema,
+  CRITERIA_KEYS,
+  CRITERION_KEYS,
+  StudySetSchema,
   type SummaryTable,
+  parseCycles,
 } from "../src"
 
 /* The analysis type: settings per type, and the tables every layer keys by it. */
@@ -51,6 +55,50 @@ describe("analysis settings", () => {
         criteria: { minFrequency: null, avoid: [{ from: "55 Hz", to: "45 Hz" }] },
       }),
     ).toThrow()
+  })
+})
+
+/** A count of cycles as parsed, without its text. */
+const cycles = (s: string) => Result.map(parseCycles(s), (c) => c.value)
+
+describe("the types declared ahead of their builds", () => {
+  const decode = Schema.decodeUnknownSync(AnalysisSettingsSchema)
+
+  it("decode a transient thermal study's duration and start temperature", () => {
+    expect(
+      decode({
+        type: "transientThermal",
+        duration: "10 min",
+        initialTemperature: "20 °C",
+        criteria: { maxTemperature: "100 °C" },
+      }),
+    ).toMatchObject({ duration: { value: 600 }, criteria: { maxTemperature: { text: "100 °C" } } })
+  })
+
+  it("decode a fatigue study's cycle, and refuse a ratio past 0.95", () => {
+    expect(
+      decode({
+        type: "fatigue",
+        cycle: { kind: "ratio", ratio: -0.5 },
+        criteria: { minLife: "1e6" },
+      }),
+    ).toMatchObject({ cycle: { ratio: -0.5 }, criteria: { minLife: { value: 1e6 } } })
+    expect(() =>
+      decode({ type: "fatigue", cycle: { kind: "ratio", ratio: 1 }, criteria: { minLife: null } }),
+    ).toThrow()
+  })
+
+  it("read a number of cycles as written, whole and at least one", () => {
+    expect(cycles("1e6")).toEqual(Result.succeed(1e6))
+    expect(cycles("2 million")).toEqual(Result.succeed(2e6))
+    expect(cycles("250000")).toEqual(Result.succeed(250_000))
+    for (const bad of ["0", "1.5", "-3", "lots", "1e6 N", "1e400"])
+      expect(Result.isFailure(parseCycles(bad)), bad).toBe(true)
+  })
+
+  it("let study.set take every criterion, including the new ones", () => {
+    expect(Object.keys(StudySetSchema.fields)).toEqual(expect.arrayContaining([...CRITERION_KEYS]))
+    expect(CRITERIA_KEYS.fatigue).toEqual(["minLife"])
   })
 })
 

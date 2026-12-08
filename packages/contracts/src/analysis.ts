@@ -1,5 +1,17 @@
 import { Schema } from "effect"
-import { FrequencySchema, LengthSchema, TemperatureSchema } from "./quantities"
+import { CycleSchema, CyclesSchema } from "./analysis/fatigue"
+import { ExcitationSchema } from "./analysis/modal"
+import { DurationSchema, FrequencySchema, LengthSchema, TemperatureSchema } from "./quantities"
+
+export {
+  type Cycle,
+  type CycleCount,
+  type Cycles,
+  CycleSchema,
+  CyclesSchema,
+  parseCycles,
+} from "./analysis/fatigue"
+export { type Excitation, ExcitationSchema } from "./analysis/modal"
 
 /*
  * The study's analysis type: a closed list, and one table per concern keyed by it. Every layer
@@ -13,7 +25,15 @@ import { FrequencySchema, LengthSchema, TemperatureSchema } from "./quantities"
  * study parses them into the current type's member (`@loadpath/study` analysis-kinds.ts).
  */
 
-export const ANALYSIS_TYPES = ["static", "modal", "buckling", "thermal", "thermalStress"] as const
+export const ANALYSIS_TYPES = [
+  "static",
+  "modal",
+  "buckling",
+  "thermal",
+  "thermalStress",
+  "transientThermal",
+  "fatigue",
+] as const
 export type AnalysisType = (typeof ANALYSIS_TYPES)[number]
 
 /** What a person calls each type: the study tree, history sentences, the report and errors. */
@@ -23,6 +43,8 @@ export const ANALYSIS_TITLE: { readonly [K in AnalysisType]: string } = {
   buckling: "Buckling",
   thermal: "Thermal",
   thermalStress: "Thermal stress",
+  transientThermal: "Transient thermal",
+  fatigue: "Fatigue",
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -71,6 +93,14 @@ export const CRITERION_FIELDS = {
     description:
       'Thermal and thermal stress: the hottest point must stay below this, e.g. "100 °C"; null clears it.',
   }),
+  excitation: Schema.NullOr(ExcitationSchema).annotate({
+    description:
+      'Frequency: what shakes the part, e.g. {"frequency": "1500 rpm"}; modes are kept √2× away from it. null clears it.',
+  }),
+  minLife: Schema.NullOr(CyclesSchema).annotate({
+    description:
+      'Fatigue: the part must last at least this many cycles, e.g. "1e6"; null clears it.',
+  }),
 } as const
 export type CriterionKey = keyof typeof CRITERION_FIELDS
 export const CRITERION_KEYS = Object.keys(CRITERION_FIELDS) as readonly CriterionKey[]
@@ -96,6 +126,8 @@ export const CRITERION_TEXT: { readonly [K in CriterionKey]: string } = {
   avoid: "frequency bands to avoid",
   minLoadFactor: "minimum load factor",
   maxTemperature: "temperature limit",
+  excitation: "excitation frequency",
+  minLife: "minimum life",
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -133,6 +165,19 @@ export const ANALYSIS_SCHEMAS = {
     referenceTemperature: TemperatureSchema,
     criteria: criteria(["targetSafetyFactor", "maxDisplacement", "maxTemperature"]),
   }),
+  transientThermal: Schema.Struct({
+    type: Schema.Literal("transientThermal"),
+    /** How long the heating runs. */
+    duration: DurationSchema,
+    /** The part's temperature when the heating starts. */
+    initialTemperature: TemperatureSchema,
+    criteria: criteria(["maxTemperature"]),
+  }),
+  fatigue: Schema.Struct({
+    type: Schema.Literal("fatigue"),
+    cycle: CycleSchema,
+    criteria: criteria(["minLife"]),
+  }),
 } as const satisfies { readonly [K in AnalysisType]: Schema.Top }
 
 export const AnalysisSettingsSchema = Schema.Union([
@@ -141,6 +186,8 @@ export const AnalysisSettingsSchema = Schema.Union([
   ANALYSIS_SCHEMAS.buckling,
   ANALYSIS_SCHEMAS.thermal,
   ANALYSIS_SCHEMAS.thermalStress,
+  ANALYSIS_SCHEMAS.transientThermal,
+  ANALYSIS_SCHEMAS.fatigue,
 ]).annotate({ identifier: "AnalysisSettings" })
 export type AnalysisSettings = typeof AnalysisSettingsSchema.Type
 export type AnalysisOf<K extends AnalysisType> = Extract<AnalysisSettings, { readonly type: K }>
@@ -165,6 +212,10 @@ export const CRITERIA_KEYS: { readonly [K in AnalysisType]: readonly CriterionKe
   thermalStress: Object.keys(
     ANALYSIS_SCHEMAS.thermalStress.fields.criteria.fields,
   ) as CriterionKey[],
+  transientThermal: Object.keys(
+    ANALYSIS_SCHEMAS.transientThermal.fields.criteria.fields,
+  ) as CriterionKey[],
+  fatigue: Object.keys(ANALYSIS_SCHEMAS.fatigue.fields.criteria.fields) as CriterionKey[],
 }
 
 /**
@@ -199,6 +250,27 @@ export const ANALYSIS_INPUT_SCHEMAS = {
       }),
     ),
   }),
+  transientThermal: Schema.Struct({
+    type: Schema.Literal("transientThermal"),
+    duration: Schema.optionalKey(
+      DurationSchema.annotate({
+        description: 'How long the heating runs, e.g. "600 s" (default).',
+      }),
+    ),
+    initialTemperature: Schema.optionalKey(
+      TemperatureSchema.annotate({
+        description: 'The temperature at the start, e.g. "20 °C" (default).',
+      }),
+    ),
+  }),
+  fatigue: Schema.Struct({
+    type: Schema.Literal("fatigue"),
+    cycle: Schema.optionalKey(
+      CycleSchema.annotate({
+        description: 'How the load is cycled (default {"kind": "reversed"}).',
+      }),
+    ),
+  }),
 } as const satisfies { readonly [K in AnalysisType]: Schema.Top }
 
 export const AnalysisInputSchema = Schema.Union([
@@ -207,6 +279,8 @@ export const AnalysisInputSchema = Schema.Union([
   ANALYSIS_INPUT_SCHEMAS.buckling,
   ANALYSIS_INPUT_SCHEMAS.thermal,
   ANALYSIS_INPUT_SCHEMAS.thermalStress,
+  ANALYSIS_INPUT_SCHEMAS.transientThermal,
+  ANALYSIS_INPUT_SCHEMAS.fatigue,
 ]).annotate({
   identifier: "AnalysisInput",
   description:
@@ -227,6 +301,9 @@ const STRESS_CRITERIA: AnalysisTable<StressCriteria | null> = {
     targetSafetyFactor,
     maxDisplacement,
   }),
+  transientThermal: () => null,
+  // Fatigue judges life, not a safety factor on yield (09-fatigue).
+  fatigue: () => null,
 }
 
 /**
@@ -251,6 +328,8 @@ export const ALL_RESULT_FIELDS = [
   "bucklingShape",
   "temperature",
   "heatFlux",
+  "life",
+  "lifeFactor",
 ] as const
 export type AnyResultField = (typeof ALL_RESULT_FIELDS)[number]
 
@@ -270,6 +349,8 @@ export const ANALYSIS_FIELDS: { readonly [K in AnalysisType]: readonly AnyResult
     "temperature",
     "heatFlux",
   ],
+  transientThermal: ["temperature", "heatFlux"],
+  fatigue: ["life", "lifeFactor", "vonMises"],
 }
 
 /** The `--assert` and sweep metric names each type is judged by (quality and pass apply to all). */
@@ -279,4 +360,6 @@ export const ANALYSIS_METRICS: { readonly [K in AnalysisType]: readonly string[]
   buckling: ["bf"],
   thermal: ["tmax"],
   thermalStress: ["sf", "disp", "vm", "tmax"],
+  transientThermal: ["tmax"],
+  fatigue: ["life"],
 }

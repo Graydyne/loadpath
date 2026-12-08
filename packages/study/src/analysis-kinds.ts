@@ -61,6 +61,8 @@ const NO_CRITERIA = {
   avoid: [],
   minLoadFactor: null,
   maxTemperature: null,
+  excitation: null,
+  minLife: null,
 } as const satisfies { readonly [K in CriterionKey]: unknown }
 
 /** The criteria a type judges by, all unset. */
@@ -68,6 +70,7 @@ const noCriteria = <K extends AnalysisType>(type: K): CriteriaOf<K> =>
   Object.fromEntries(CRITERIA_KEYS[type].map((k) => [k, NO_CRITERIA[k]])) as CriteriaOf<K>
 
 const ROOM_TEMPERATURE = Result.getOrThrow(parseQuantity("20 °C", "temperature"))
+const SIX_HUNDRED_S = Result.getOrThrow(parseQuantity("600 s", "time"))
 
 const STRESS_CHECKS = [
   "equilibrium",
@@ -170,6 +173,47 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       criteria: noCriteria("thermalStress"),
     },
   },
+  transientThermal: {
+    title: ANALYSIS_TITLE.transientThermal,
+    available: false,
+    // As steady thermal: thermal boundaries, no supports or loads.
+    items: {
+      support: "ignored",
+      load: "ignored",
+      thermal: "required",
+      contact: "asBonded",
+      connector: "ignored",
+      refine: "used",
+      shell: "used",
+      beam: "used",
+    },
+    outcomes: ["holds", "fails", "unchecked", "refused"],
+    checks: ["mesh", "solver", "heatBalance", "timeStep"],
+    defaults: {
+      type: "transientThermal",
+      duration: SIX_HUNDRED_S,
+      initialTemperature: ROOM_TEMPERATURE,
+      criteria: noCriteria("transientThermal"),
+    },
+  },
+  fatigue: {
+    title: ANALYSIS_TITLE.fatigue,
+    available: false,
+    // Post-processing of a static solve: it uses what static uses.
+    items: {
+      support: "required",
+      load: "required",
+      thermal: "ignored",
+      contact: "used",
+      connector: "used",
+      refine: "used",
+      shell: "used",
+      beam: "used",
+    },
+    outcomes: ["holds", "fails", "unchecked", "refused"],
+    checks: [...STRESS_CHECKS, "notch"],
+    defaults: { type: "fatigue", cycle: { kind: "reversed" }, criteria: noCriteria("fatigue") },
+  },
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -180,11 +224,15 @@ type CriterionValue = {
   readonly [K in CriterionKey]: (typeof CRITERION_FIELDS)[K]["Type"]
 }[CriterionKey]
 
-/** A criterion's value as history writes it ("2", "0.5 mm", "110 Hz–130 Hz"), or null when unset. */
+/**
+ * A criterion's value as history writes it ("2", "0.5 mm", "1e6", "110 Hz–130 Hz", "1500 rpm"),
+ * or null when unset.
+ */
 const criterionWords = (value: CriterionValue | undefined): string | null => {
   if (value === undefined || value === null) return null
   if (typeof value === "number") return String(value)
   if ("text" in value) return value.text
+  if ("frequency" in value) return value.frequency.text
   return value.length === 0 ? null : value.map((b) => `${b.from.text}–${b.to.text}`).join(", ")
 }
 
@@ -196,6 +244,8 @@ const CRITERION_HISTORY_NAME: { readonly [K in CriterionKey]: string } = {
   avoid: "frequency bands to avoid",
   minLoadFactor: "minimum load factor",
   maxTemperature: "max temperature",
+  excitation: "excitation",
+  minLife: "minimum life",
 }
 
 /** One criterion, before and after, for the history sentence. */
