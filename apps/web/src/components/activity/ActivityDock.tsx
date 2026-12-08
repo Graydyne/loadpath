@@ -4,33 +4,22 @@ import {
   activityPill,
   atOf,
   pillFloor,
-  authorOf,
   shortByline,
   bylineOf,
-  filterActivity,
-  groupActivity,
-  idOf,
-  type ActivityFilter,
   type ActivityItem,
 } from "../../lib/activity"
-import { plural } from "@loadpath/contracts"
-import { formatTime } from "@loadpath/contracts"
 import { VERDICT_WORD } from "@loadpath/study"
 import { BADGE } from "../../lib/verdict"
-import type { StudySnapshot } from "../../protocol"
-import { rollBackTo, undoFrom, useSession } from "../../state/session-store"
+import { useSession } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
 import { Icon } from "../icon"
 import { viewportPhase } from "../../lib/viewport-phase"
 import { movedSentence } from "../../lib/history-step"
 import { AgentMark } from "@/components/common/AgentMark"
-import { AuthorBadge } from "@/components/common/AuthorBadge"
 import { useExiting } from "@/components/common/useExiting"
-import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { cn } from "@/lib/utils"
+import { ActivityFeed } from "./ActivityFeed"
 
 /** One line of text for an item: the sentence the feed shows, its author first. */
 export function itemText(item: ActivityItem): string {
@@ -54,169 +43,6 @@ export function pillText(item: ActivityItem): string {
   if (item.kind === "run-failed") return "Run failed"
   if (item.kind === "change") return shortByline(item.entry)
   return itemText(item)
-}
-
-/** One glyph per author: their badge, or the history clock for what Loadpath itself did. */
-function Glyph({ item }: { item: ActivityItem }) {
-  const author = authorOf(item)
-  return author ? (
-    <AuthorBadge author={author} focusable={false} />
-  ) : (
-    <Icon name="history" size="sm" className="text-faint" label="Loadpath" />
-  )
-}
-
-/**
- * One line per entry: glyph, sentence, then on hover its time and its actions (roll back to here,
- * or undo an agent's latest burst of changes in one step).
- */
-function Row({
-  item,
-  rollBack,
-  undo,
-}: {
-  item: ActivityItem
-  rollBack: string | null
-  undo: { readonly from: string; readonly count: number; readonly who: string } | null
-}) {
-  return (
-    // A wrapped sentence keeps its glyph and actions on its first line: every part starts on one
-    // 20px line, the actions' height.
-    <li className="group/row flex min-h-7 items-start gap-2 rounded-md py-1 pr-1 pl-2 hover:bg-hover">
-      <span className="flex h-5 w-4 shrink-0 items-center justify-center">
-        <Glyph item={item} />
-      </span>
-      <span
-        className={cn(
-          "min-w-0 flex-1 py-0.5 text-xs text-pretty",
-          item.kind === "run-failed" ? "text-fail" : "text-foreground",
-        )}
-      >
-        {itemText(item)}
-      </span>
-      <span className="flex h-5 shrink-0 items-center gap-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-        <span className="tnum px-1 text-caption">{formatTime(atOf(item))}</span>
-        {undo ? (
-          <Tip
-            label={
-              undo.count === 1
-                ? `Undo ${undo.who}'s change`
-                : `Undo ${undo.who}'s ${plural(undo.count, { one: "change", other: "changes" })}`
-            }
-          >
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Undo ${undo.who}'s changes`}
-              onClick={() => void undoFrom(undo.from)}
-              className="-my-0.5 text-agent-ink"
-            >
-              <Icon name="undo" size="xs" />
-            </Button>
-          </Tip>
-        ) : rollBack ? (
-          <Tip label="Roll back to here">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Roll back to here"
-              onClick={() => void rollBackTo(rollBack)}
-              className="-my-0.5"
-            >
-              <Icon name="rotate-ccw" size="xs" />
-            </Button>
-          </Tip>
-        ) : null}
-      </span>
-    </li>
-  )
-}
-
-function Feed({
-  snap,
-  entries,
-  onClose,
-}: {
-  snap: StudySnapshot
-  entries: readonly ActivityItem[]
-  onClose: () => void
-}) {
-  const [filter, setFilter] = useState<ActivityFilter>("all")
-  const pinned = useRef(true)
-  const groups = groupActivity(filterActivity(entries, filter), snap.history)
-  const newest = snap.history.at(-1)?.id
-  return (
-    <>
-      <header className="flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3">
-        <h2 className="flex-1 font-medium">Activity</h2>
-        <ToggleGroup
-          aria-label="Filter activity"
-          size="sm"
-          value={[filter]}
-          onValueChange={(v: string[]) => {
-            const next = v[0]
-            if (next !== "all" && next !== "changes" && next !== "agents") return
-            pinned.current = true
-            setFilter(next)
-          }}
-        >
-          <ToggleGroupItem value="all">All</ToggleGroupItem>
-          <ToggleGroupItem value="changes">Changes</ToggleGroupItem>
-          <ToggleGroupItem value="agents">Agents</ToggleGroupItem>
-        </ToggleGroup>
-        <Button variant="ghost" size="icon-sm" aria-label="Close activity" onClick={onClose}>
-          <Icon name="x" size="sm" />
-        </Button>
-      </header>
-      <div
-        // Follow the newest entry unless the user scrolled up (ref callback: runs every commit).
-        ref={(el) => {
-          if (el && pinned.current) el.scrollTop = el.scrollHeight
-          fadeEdges(el)
-        }}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-        }}
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5",
-          FADE_EDGES,
-        )}
-      >
-        {groups.length > 0 ? (
-          <ul className="grid">
-            {groups.flatMap((g) =>
-              g.items.map((it, i) => {
-                // Rolling back to the newest change would undo nothing.
-                const id = it.kind === "change" ? it.entry.id : null
-                const first = g.changes[0]
-                // An agent's latest burst undoes as one step, from its newest row.
-                const undo =
-                  g.author?.kind === "agent" &&
-                  g.atTail &&
-                  first !== undefined &&
-                  i === g.items.length - 1
-                    ? { from: first, count: g.changes.length, who: g.author.name }
-                    : null
-                return (
-                  <Row
-                    key={idOf(it)}
-                    item={it}
-                    rollBack={id !== null && id !== newest ? id : null}
-                    undo={undo}
-                  />
-                )
-              }),
-            )}
-          </ul>
-        ) : (
-          <p className="px-2 py-1.5 text-xs">
-            Changes you and connected agents make show up here, each one undoable.
-          </p>
-        )}
-      </div>
-    </>
-  )
 }
 
 const GLYPH = {
@@ -315,7 +141,7 @@ export function ActivityPill() {
         aria-label="Activity"
         className="dock corner-smooth panel-enter mt-auto flex max-h-[min(420px,55%)] min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-xl"
       >
-        <Feed snap={snap} entries={items} onClose={() => setOpen("activity", false)} />
+        <ActivityFeed snap={snap} entries={items} onClose={() => setOpen("activity", false)} />
       </section>
     )
   return (

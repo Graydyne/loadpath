@@ -67,6 +67,8 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "view.meshQuality": { cmd: "view.set", field: "meshQuality" },
   "mesh.generate": { cmd: "mesh.generate" },
   "study.run": { cmd: "study.run" },
+  // The title bar's Stop and the Run control's square send it too; study_cancel is the agent's.
+  "run.cancel": { cmd: "study.cancel" },
   "run.problems": { cmd: "study.check" },
   "plot.stress": { cmd: "view.set", field: "plot" },
   "plot.displacement": { cmd: "view.set", field: "plot" },

@@ -7,6 +7,7 @@ export const AREAS: readonly GalleryArea[] = [
   "report",
   "chrome",
   "lobby",
+  "activity",
   "rules",
 ]
 

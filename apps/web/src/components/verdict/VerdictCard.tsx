@@ -9,7 +9,6 @@ import { reactionName } from "../../lib/study-view"
 import {
   BADGE,
   verdictView,
-  type CheckStatus,
   type Headline,
   type QualityBadge,
   type SingularSpot,
@@ -32,22 +31,14 @@ import {
 } from "@/components/ui/table"
 import { STALE_CHANGED, STALE_RUNNING } from "@loadpath/study"
 import { Spinner } from "@/components/ui/spinner"
+import { StatusIcon, TrustSteps } from "./Steps"
 import { cn } from "@/lib/utils"
 
 /** A text action: no box, the verb is the affordance; body ink, underlined on hover. */
 const TEXT_ACTION =
   "h-auto rounded-sm px-0 py-0 font-normal text-foreground underline-offset-4 hover:bg-transparent hover:underline aria-expanded:bg-transparent"
 
-/** The details' one column template: status, label, then the line, for checks and reactions. */
-const DETAIL_ROW = "grid grid-cols-[14px_88px_minmax(0,1fr)] items-start gap-x-2 text-xs"
-
-/** Check marks are ink; the shape tells pass from warning. Only a fail takes colour. */
-export function StatusIcon({ s }: { s: CheckStatus }) {
-  if (s === "pass") return <Icon name="check" size="sm" label="Pass" className="text-dim" />
-  if (s === "warn")
-    return <Icon name="triangle-alert" size="sm" label="Warning" className="text-foreground" />
-  return <Icon name="x" size="sm" label="Fail" className="text-fail" />
-}
+export { StatusIcon }
 
 /** The quality as a word with a small dot (DESIGN.md: never a pill). Red only when not trusted. */
 export function QualityWord({ badge }: { badge: QualityBadge }) {
@@ -403,36 +394,8 @@ export function VerdictPanel({
               className={cn("panel-enter grid gap-4 px-4 pt-3 pb-4", stale && "opacity-60")}
               data-side="bottom"
             >
-              <section aria-label="Quality checks">
-                <ul className="grid gap-1.5">
-                  {v.checks.map((c) => (
-                    <li key={c.id} className={DETAIL_ROW}>
-                      <span className="mt-0.5">
-                        <StatusIcon s={c.status} />
-                      </span>
-                      <span className="text-dim">{c.label}</span>
-                      <span>
-                        {c.line}
-                        {c.detail ? `. ${c.detail}` : ""}
-                        {c.fix ? (
-                          <>
-                            {" "}
-                            <FixAction fix={c.fix} className="text-xs" />
-                          </>
-                        ) : null}
-                      </span>
-                    </li>
-                  ))}
-                  {/* The mesh is a fact, not a check: a neutral mark keeps its label in line. */}
-                  <li className={DETAIL_ROW}>
-                    <span className="mt-0.5 text-dim">
-                      <Icon name="mesh" size="sm" label="Mesh" />
-                    </span>
-                    <span className="text-dim">Mesh</span>
-                    <span className="tnum">{v.mesh}</span>
-                  </li>
-                </ul>
-              </section>
+              {/* How far to trust it: each check a step that opens to say what was checked. */}
+              <TrustSteps checks={v.checks} mesh={v.mesh} />
               {v.singular.length > 0 ? (
                 <section aria-label="Singular edges" className="pl-[22px]">
                   <h3 className="mb-1.5 text-xs font-medium">

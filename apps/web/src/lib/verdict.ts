@@ -33,6 +33,8 @@ export interface CheckLine extends ReportCheck {
   readonly detail: string | null
   /** The setup command that acts on a warning or failure, shown as one text action. */
   readonly fix: SuggestedFix | null
+  /** The server's sentence for any status: what was checked and how it came out, with its limit. */
+  readonly message: string
 }
 
 export interface SingularSpot {
@@ -105,6 +107,7 @@ export function verdictView(s: ResultSummary): VerdictView {
         ? null
         : tidyNumbers(c.message),
     fix: c.status === "pass" ? null : (c.fix ?? null),
+    message: tidyNumbers(c.message),
   }))
   // The type's own numbers: one table entry per analysis type (analysis-kinds.ts).
   const numbers = matchSummary(s, VERDICT_NUMBERS)

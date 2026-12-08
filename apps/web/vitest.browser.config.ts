@@ -26,6 +26,7 @@ export default defineProject({
       "vitest-browser-react",
       "@base-ui/react/avatar",
       "@base-ui/react/button",
+      "@base-ui/react/collapsible",
       "@base-ui/react/context-menu",
       "@base-ui/react/dialog",
       "@base-ui/react/input",

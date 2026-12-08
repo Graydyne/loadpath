@@ -406,8 +406,9 @@ export function checkDesignRules(root: Element): Violation[] {
     const s = getComputedStyle(el)
     const size = parseFloat(s.fontSize)
 
-    // Command ids belong to agents and the wire; people read what is happening in words.
-    const id = commandIdIn(text)
+    // Command ids belong to agents and the wire; people read what is happening in words. Code is
+    // the wire shown verbatim on request (an activity row's call), under its row's words.
+    const id = verbatim(el) ? null : commandIdIn(text)
     if (id !== null) add("no-command-ids", el, text, id)
     const color = parseColor(s.color) ?? [0, 0, 0, 1]
 
