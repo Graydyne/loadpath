@@ -4,7 +4,7 @@ import { availableParallelism, loadavg } from "node:os"
 import { join, resolve } from "node:path"
 import type { RunStage } from "@loadpath/contracts"
 import { type ToolPaths, createSession, resolveTools } from "@loadpath/server"
-import { currentOs } from "@loadpath/tools"
+import { checkoutOf, currentOs } from "@loadpath/tools"
 import { TIMINGS_FILE } from "@loadpath/solver-calculix"
 import { Result } from "effect"
 import { BENCH_AUTHOR } from "./run.ts"
@@ -53,8 +53,8 @@ const SETUP = [
 
 /** Where each build's ccx lives in a dev checkout (scripts/setup-tools.sh). */
 const CCX: Record<CcxBuild, string> = {
-  spooles: join(REPO, ".tools", "env", "bin", "ccx"),
-  pastix: join(REPO, ".tools", "ccx-pastix", "bin", "ccx"),
+  spooles: join(checkoutOf(REPO).tools, "env", "bin", "ccx"),
+  pastix: join(checkoutOf(REPO).tools, "ccx-pastix", "bin", "ccx"),
 }
 
 const toolsFor = (build: CcxBuild): ToolPaths | string => {

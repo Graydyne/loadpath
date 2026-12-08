@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { type RunAnswered, type StaticSummary, summaryRunChange } from "@loadpath/contracts"
+import { checkoutOf } from "@loadpath/tools"
 import { describe, expect, it } from "vitest"
 import { LOADPATH_VERSION } from "../src/report.ts"
 import { createSession } from "../src/index.ts"
@@ -14,8 +15,8 @@ import { example, maya, ok, tempDir, testSession } from "./helpers.ts"
 
 const ROOT = join(import.meta.dirname, "..", "..", "..")
 /** Two builds of the same CalculiX: the PaStiX build, and conda-forge's, which has SPOOLES only. */
-const PASTIX_CCX = join(ROOT, ".tools", "ccx-pastix", "bin", "ccx")
-const SPOOLES_CCX = join(ROOT, ".tools", "env", "bin", "ccx")
+const PASTIX_CCX = join(checkoutOf(ROOT).tools, "ccx-pastix", "bin", "ccx")
+const SPOOLES_CCX = join(checkoutOf(ROOT).tools, "env", "bin", "ccx")
 
 const setUp = async (session: ReturnType<typeof createSession>) => {
   await ok(session, { cmd: "geometry.import", path: example("l-bracket") })

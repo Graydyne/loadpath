@@ -1,13 +1,14 @@
-import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { toolLayout, toolPaths } from "../../../packaging/src/layout.ts"
 import {
+  type Disk,
   TOOLS_ROOT_ENV,
   type ToolLookup,
-  findToolsRoot,
+  checkoutAt,
+  findCheckout,
   osFor,
   resolveTools,
-  toolsRoot,
+  toolsCheckout,
 } from "../src/index.ts"
 
 const ROOT = "/repo"
@@ -20,7 +21,7 @@ const lookup = (
 ): ToolLookup => ({
   env: {},
   prefix: null,
-  root: ROOT,
+  root: { repo: ROOT, tools: `${ROOT}/.tools` },
   os: osFor("darwin"),
   isExecutable: (path) => executables.includes(path),
   ...over,
@@ -93,7 +94,11 @@ describe("resolveTools", () => {
   describe("on Windows", () => {
     const os = osFor("win32")
     const win = (executables: readonly string[], over: Partial<ToolLookup> = {}) =>
-      lookup(executables, { os, root: "C:\\src\\loadpath", ...over })
+      lookup(executables, {
+        os,
+        root: { repo: "C:\\src\\loadpath", tools: "C:\\src\\loadpath\\.tools" },
+        ...over,
+      })
 
     it("joins with backslashes and finds the .exe tools in the conda Windows layout", () => {
       const ccx = "C:\\src\\loadpath\\.tools\\env\\Library\\bin\\ccx.exe"
@@ -116,27 +121,39 @@ describe("resolveTools", () => {
   })
 })
 
-const twoRoots = (path: string) => ["/repo/.tools", "/other/.tools"].includes(path)
-const onlyWorkspaceFile = (path: string) => path === "/repo/bun.lock"
+/** A disk holding only these files (path to text; null for a folder). */
+const disk = (files: Readonly<Record<string, string | null>>): Disk => ({
+  exists: (path) => path in files,
+  readText: (path) => files[path] ?? null,
+})
+const twoRoots = disk({ "/repo/.tools": null, "/other/.tools": null })
+const at = (repo: string, tools = `${repo}/.tools`) => ({ repo, tools })
 
-describe("toolsRoot", () => {
+describe("toolsCheckout", () => {
   it("takes an explicit root first, then LOADPATH_TOOLS_ROOT", () => {
     const env = { [TOOLS_ROOT_ENV]: "/from/env" }
-    expect(toolsRoot(env, "/given")).toBe("/given")
-    expect(toolsRoot(env)).toBe("/from/env")
+    expect(toolsCheckout(env, "/given")).toEqual(at("/given"))
+    expect(toolsCheckout(env)).toEqual(at("/from/env"))
   })
 
   it("finds the nearest folder holding .tools above each start, in order", () => {
-    expect(findToolsRoot(["/repo/apps/cli/dist", "/other"], twoRoots)).toBe("/repo")
-    expect(findToolsRoot(["/nowhere/bin", "/other/x"], twoRoots)).toBe("/other")
-    expect(findToolsRoot(["/nowhere"], twoRoots)).toBeNull()
+    expect(findCheckout(["/repo/apps/cli/dist", "/other"], twoRoots)).toEqual(at("/repo"))
+    expect(findCheckout(["/nowhere/bin", "/other/x"], twoRoots)).toEqual(at("/other"))
+    expect(findCheckout(["/nowhere"], twoRoots)).toBeNull()
   })
 
   it("ignores bun.lock: only .tools marks the root", () => {
-    expect(findToolsRoot(["/repo/packages/tools"], onlyWorkspaceFile)).toBeNull()
+    expect(findCheckout(["/repo/packages/tools"], disk({ "/repo/bun.lock": "" }))).toBeNull()
   })
 
-  it("finds this checkout's .tools from the working directory", () => {
-    expect(toolsRoot({})).toBe(join(import.meta.dirname, "..", "..", ".."))
+  it("takes a linked worktree's .tools from its main worktree, never a submodule's parent", () => {
+    const worktree = disk({
+      "/main/.tools": null,
+      "/lane/.git": "gitdir: /main/.git/worktrees/lane\n",
+      "/main/.git/worktrees/lane/commondir": "../..\n",
+      "/main/sub/.git": "gitdir: ../.git/modules/sub\n",
+    })
+    expect(findCheckout(["/lane/packages/tools"], worktree)).toEqual(at("/lane", "/main/.tools"))
+    expect(checkoutAt("/main/sub", worktree)).toBeNull()
   })
 })

@@ -27,6 +27,8 @@ this file disagree, fix one of them in the same change. Every package owner read
 Installed project-locally in `.tools/env` (micromamba, conda-forge). Never assume they are on PATH.
 Resolve with this order: env var, then `<repo>/.tools/env/bin/<name>`, then PATH. For `ccx`,
 `<repo>/.tools/ccx-pastix/bin/ccx` comes before `.tools/env/bin/ccx` when it exists.
+`.tools` is untracked, so a linked git worktree without its own uses the main worktree's, and keeps
+its own tracked files such as the mesher helpers (`packaging/src/checkout.ts`; no symlink needed).
 
 | Tool                                            | Env var                 | Default path                  |
 | ----------------------------------------------- | ----------------------- | ----------------------------- |

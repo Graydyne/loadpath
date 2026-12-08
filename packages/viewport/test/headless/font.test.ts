@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { tempDir } from "@loadpath/temp/testing"
 import { formatNumber } from "@loadpath/contracts"
+import { checkoutOf } from "../../../../packaging/src/checkout.ts"
 import { describe, expect, it } from "vitest"
 import { legendFormat, legendRange, legendTicks } from "../../src/colormap"
 import { legendTitle, plotTitle, RESULT_FIELD_PRESENTATION } from "../../src/fields"
@@ -123,7 +124,8 @@ describe("font atlases", () => {
 
 /** The Python with Pillow and fontTools: LOADPATH_PYTHON, else the repo's .tools/env. */
 function generatorPython(): string | undefined {
-  const python = process.env["LOADPATH_PYTHON"] || at("../../../../.tools/env/bin/python")
+  const tools = checkoutOf(at("../../../..")).tools
+  const python = process.env["LOADPATH_PYTHON"] || join(tools, "env", "bin", "python")
   if (!existsSync(python)) return undefined
   try {
     execFileSync(python, ["-c", "import PIL, fontTools"], { stdio: "ignore" })

@@ -33,6 +33,7 @@ import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
 import { compareVersions, dllNamesIn, readBinary } from "./binary.ts"
 import { bundledCcxKind, ccxComponents, readRecord } from "./ccx-build.ts"
+import { checkoutOf } from "./checkout.ts"
 import { closure } from "./closure.ts"
 import { HELPERS_DIR, isNativeModule, toolLayout, toolPaths } from "./layout.ts"
 import {
@@ -67,6 +68,7 @@ import {
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
 const REPO = join(PACKAGING, "..")
+const TOOLS_DIR = checkoutOf(REPO).tools
 export const BUILD_DIR = join(PACKAGING, "build")
 export const bundleDir = (p: Platform): string => join(BUILD_DIR, builderTarget(p), "tools")
 
@@ -91,10 +93,10 @@ export const canBuild = (target: Platform, host: Platform | null): boolean =>
   (host !== null && formatOf(host) === formatOf(target))
 
 /** The conda prefix the lock is installed into. */
-export const envDir = (p: Platform): string => join(REPO, ".tools", p)
+export const envDir = (p: Platform): string => join(TOOLS_DIR, p)
 
 /** Where scripts/build-ccx-pastix.sh builds by default: the ccx a PaStiX platform bundles. */
-export const PASTIX_CCX_PREFIX = join(REPO, ".tools", "ccx-pastix")
+export const PASTIX_CCX_PREFIX = join(TOOLS_DIR, "ccx-pastix")
 
 const ensureEnv = (p: Platform, lock: string): string => {
   const env = envDir(p)

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { performance } from "node:perf_hooks"
-import { resolveTools, toolsRoot } from "@loadpath/tools"
+import { resolveTools, toolsCheckout } from "@loadpath/tools"
 import { Result, Schema } from "effect"
 import type { DeckRun } from "./outputs.ts"
 import { type Measured, SPIKES, type SpikeName } from "./spikes.ts"
@@ -51,8 +51,8 @@ export type Build = (typeof BUILDS)[number]
 /** PaStiX ccx as the product finds it; the conda-forge SPOOLES ccx from .tools/env. */
 export const ccxPath = (build: Build): string | null => {
   if (build === "pastix") return resolveTools().ccx
-  const root = toolsRoot(process.env)
-  const path = root === null ? null : join(root, ".tools", "env", "bin", "ccx")
+  const root = toolsCheckout(process.env)
+  const path = root === null ? null : join(root.tools, "env", "bin", "ccx")
   return path !== null && existsSync(path) ? path : null
 }
 
