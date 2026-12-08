@@ -136,7 +136,7 @@ describe("boundary schemas", () => {
       cmd: { cmd: "item.remove", id: "load-1" },
       author: { kind: "agent", name: "Claude" },
       at: "2026-12-07T00:00:00Z",
-      sentence: "Removed Force-1",
+      sentence: "Removed the force on the top face",
     }
     for (const reason of ["undo", "redo"]) {
       expect(

@@ -268,7 +268,9 @@ describe("selection.remove", () => {
     const removed = apply(study, { cmd: "selection.remove", name: "holes.mount" })
     expect(removed.study.selections).toEqual([])
     expect(removed.entry.cmd.cmd).toBe("selection.remove")
-    expect(describeEntry(removed.entry)).toBe('Maya (human): Removed named set "holes.mount"')
+    expect(describeEntry(removed.entry)).toBe(
+      "Maya (human): Removed the named set of the front hole in the base and the back hole in the base",
+    )
   })
 
   it("refuses while an item or another set targets it, naming them", () => {

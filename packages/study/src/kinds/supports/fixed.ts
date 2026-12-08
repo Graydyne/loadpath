@@ -5,6 +5,7 @@ import type { SupportStudy } from "../types"
 export const FIXED_STUDY: SupportStudy = {
   title: "Fixed Geometry",
   label: "Fixed",
+  noun: "fixed support",
   short: (at) => `Fixed support on ${at}`,
   sentence: (at) => `Held fixed at ${at}.`,
   fits: () => true,

@@ -121,7 +121,9 @@ describe("study file", () => {
     if (Result.isFailure(opened)) throw new Error(opened.failure.message)
     expect(opened.success.material?.createdBy).toEqual(agent)
     expect(opened.success.selections[0]?.createdBy).toEqual(study.selections[0]?.createdBy)
-    expect(opened.success.history.at(-1)?.sentence).toBe("Updated Force-1: 500 N → 750 N")
+    expect(opened.success.history.at(-1)?.sentence).toBe(
+      "Updated the force on the top of the wall: 500 N → 750 N",
+    )
   })
 
   it("reports invalid JSON", () => {

@@ -171,7 +171,7 @@ The sliding-only cases use existing support kinds, so the closed forms hold exac
 - `apps/server/test/temperature-load.test.ts`: the free bar has zero stress and the right growth;
   the fixed bar's `share` is 1 and the note names the supports; a buckling study with a temperature
   load is refused in `study.check` and `study.run` alike.
-- `study.check` intent line for the load; history sentence "Added Temperature-1: whole part at
+- `study.check` intent line for the load; history sentence "Added temperature: whole part at
   120 °C, stress-free at 20 °C (ΔT 100 K)".
 
 ## 11. Files touched and owned

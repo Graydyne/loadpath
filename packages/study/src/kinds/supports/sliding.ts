@@ -6,6 +6,7 @@ import type { SupportStudy } from "../types"
 export const SLIDING_STUDY: SupportStudy = {
   title: "Roller/Slider",
   label: "Roller/Slider",
+  noun: "sliding support",
   short: (at) => `Sliding support on ${at}`,
   sentence: (at) =>
     `Held on a sliding support at ${at}: no motion through it, free to slide along it.`,

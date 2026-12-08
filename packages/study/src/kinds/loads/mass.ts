@@ -4,6 +4,7 @@ import type { LoadStudy } from "../types"
 export const MASS_STUDY: LoadStudy<"mass"> = {
   title: "Remote Mass",
   label: "Mass",
+  noun: "remote mass",
   short: (c, w) => `Mass ${w.quantity(c.value)} on ${w.at}`,
   sentence: (c, w) => `Carrying a ${w.quantity(c.value)} mass on ${w.at}.`,
   added: (c, w) => `Added mass ${w.quantity(c.value)} on ${w.at}`,

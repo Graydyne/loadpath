@@ -48,6 +48,8 @@ export interface LoadStudy<K extends LoadKind> {
   readonly title: string
   /** The tree's default label stem: "Force" gives "Force-2". */
   readonly label: string
+  /** What a sentence calls one, lowercase: "force", "bearing load". */
+  readonly noun: string
   /** The tree's short sentence: "Force 500 N on the top of the base, −Z". */
   readonly short: (c: LoadOf<K>, w: LoadWords) => string
   /** The setup restated: "Loaded by a 500 N force along −Z (down) on the top of the base." */
@@ -75,6 +77,8 @@ export interface SupportStudy {
   readonly title: string
   /** The tree's default label stem: "Fixed" gives "Fixed-1". */
   readonly label: string
+  /** What a sentence calls one, lowercase: "fixed support", "symmetry plane". */
+  readonly noun: string
   /** The tree's short sentence: "Fixed support on the 2 bolt holes". */
   readonly short: (at: string) => string
   /** The setup restated: "Held fixed at the 2 bolt holes." */

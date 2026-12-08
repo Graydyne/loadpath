@@ -226,7 +226,7 @@ export const moveHistory = (
     core.timeline = next
     core.changed()
     // One event however many changes moved: clients re-read the snapshot once, and say who
-    // moved which changes ("You undid added Force-1 (Claude)").
+    // moved which changes ("You undid added force 500 N on … (Claude)").
     core.emit({ type: "study.changed", reason: direction, by: author, entries }, events)
     if (before.geometry !== next.present.geometry) core.emit({ type: "geometry.changed" }, events)
     const last = entries.at(-1)

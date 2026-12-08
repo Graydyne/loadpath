@@ -147,7 +147,9 @@ describe("selection.confirm", () => {
     const next = result.success.study
     expect(statusOf(next, "support-1")).toBe("ok")
     expect(checkStudy(next).filter((p) => p.code === "SelectorUnresolved")).toEqual([])
-    expect(result.success.entry.sentence).toMatch(/^Confirmed Fixed-1 on the .*hole in the base$/)
+    expect(result.success.entry.sentence).toMatch(
+      /^Confirmed the fixed support on the .*hole in the base$/,
+    )
     expect(result.success.entry.sentence).not.toMatch(FACE_ID)
   })
 

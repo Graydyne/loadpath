@@ -102,7 +102,7 @@ describe("version 1 files", () => {
     const old = JSON.parse(v1) as { history: { sentence?: string }[] }
     for (const entry of old.history) delete entry.sentence
     const sentences = parse(JSON.stringify(old)).history.map((e) => e.sentence)
-    expect(sentences).toContain('Named 2 faces as "faces.pick"')
+    expect(sentences).toContain("Named a set of faces: 2 faces")
     expect(sentences.filter((s) => /\bf\d+\b/.test(s))).toEqual([])
   })
 })

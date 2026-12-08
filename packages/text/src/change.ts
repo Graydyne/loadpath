@@ -1,52 +1,61 @@
+import type { PlainText } from "./plain.ts"
+
 /*
  * What one applied command changed, as typed facts, and the history sentence for each. The study
- * decides what changed and the words for its own values (an item's label and sentence, a target
+ * decides what changed and the words for its own values (an item's name and sentence, a target
  * in place words); this module decides how a change reads, so every history line has one source.
+ *
+ * Undo, redo and the activity feed show these sentences to people, so every word in a fact is
+ * PlainText: the compiler refuses a set name, a geometry handle, a face id or an item id.
  */
 
-/** An item as a history line names it: "Force-1", and "Force 500 N on face.top, −Z". */
+/**
+ * An item as a history line names it. `name` is the name someone gave it ("Bolt holes"), null
+ * when it has none; `sentence` says all of it ("Force 500 N on the top of the base, −Z");
+ * `reference` points at it in a few words: its name, else "the force on the top of the base".
+ */
 export interface ItemWords {
-  readonly label: string
-  readonly sentence: string
+  readonly name: PlainText | null
+  readonly sentence: PlainText
+  readonly reference: PlainText
 }
 
 /** One field of an item, before and after, in the words the study tree uses. */
 export interface FieldEdit {
-  readonly field: string
-  readonly from: string
-  readonly to: string
+  readonly field: PlainText
+  readonly from: PlainText
+  readonly to: PlainText
 }
 
 /** A study criterion: `from` null when none was set (or it is not known), `to` null when cleared. */
 export interface CriterionEdit {
   /** "name", "target safety factor", "max displacement", "minimum frequency", … */
-  readonly criterion: string
-  readonly from: string | null
-  readonly to: string | null
+  readonly criterion: PlainText
+  readonly from: PlainText | null
+  readonly to: PlainText | null
 }
 
 /** A change of analysis type: the new type's title and the criteria it could not keep, in words. */
 export interface TypeEdit {
-  readonly to: string
-  readonly dropped: readonly string[]
+  readonly to: PlainText
+  readonly dropped: readonly PlainText[]
 }
 
 export type ChangeFact =
-  /** `replaced`: the path of the geometry this replaced, null when there was none or the same. */
-  | { readonly kind: "geometry-imported"; readonly path: string; readonly replaced: string | null }
-  | { readonly kind: "study-cleared" }
-  /** `target`: what the set now names, in words. */
+  /** `replaced`: the file this replaced, null when there was none or the same. */
   | {
-      readonly kind: "set-named"
-      readonly name: string
-      readonly target: string
-      readonly replaced: boolean
+      readonly kind: "geometry-imported"
+      readonly path: PlainText
+      readonly replaced: PlainText | null
     }
-  | { readonly kind: "set-removed"; readonly name: string }
-  /** selection.confirm: `what` (an item label or named set) settled on `place`, in words. */
-  | { readonly kind: "confirmed"; readonly what: string; readonly place: string }
-  | { readonly kind: "material-set"; readonly from: string | null; readonly to: string }
-  | { readonly kind: "mesh-sized"; readonly from: string | null; readonly to: string }
+  | { readonly kind: "study-cleared" }
+  /** `place`: where the set is now; `was`: where it was, null for a new set. */
+  | { readonly kind: "set-named"; readonly place: PlainText; readonly was: PlainText | null }
+  | { readonly kind: "set-removed"; readonly place: PlainText }
+  /** selection.confirm: `what` (an item, a named set) settled on `place`. */
+  | { readonly kind: "confirmed"; readonly what: PlainText; readonly place: PlainText }
+  | { readonly kind: "material-set"; readonly from: PlainText | null; readonly to: PlainText }
+  | { readonly kind: "mesh-sized"; readonly from: PlainText | null; readonly to: PlainText }
   /** study.set: `type` when the analysis type changed, then each criterion it set. */
   | {
       readonly kind: "criteria-set"
@@ -80,7 +89,11 @@ const fieldText = ({ field, from, to }: FieldEdit): string => {
   return field === "value" ? change : `${field} ${change}`
 }
 
-/** The history sentence for a change, without its author: "Updated Force-1: 500 N → 750 N". */
+/** "Bolt holes: fixed support on …" for a named item, "fixed support on …" for one without. */
+const itemText = ({ name, sentence }: ItemWords): string =>
+  name === null ? lowerFirst(sentence) : `${name}: ${lowerFirst(sentence)}`
+
+/** The history sentence for a change, without its author: "Updated the force on …: 500 N → 750 N". */
 export const changeText = (fact: ChangeFact): string => {
   switch (fact.kind) {
     case "geometry-imported":
@@ -90,11 +103,12 @@ export const changeText = (fact: ChangeFact): string => {
     case "study-cleared":
       return "Started a new study on the same part"
     case "set-named":
-      return fact.replaced
-        ? `Changed named set "${fact.name}" to ${fact.target}`
-        : `Named ${fact.target} as "${fact.name}"`
+      if (fact.was === null) return `Named a set of faces: ${fact.place}`
+      return fact.was === fact.place
+        ? `Named a set of faces again: ${fact.place}`
+        : `Moved a named set from ${fact.was} to ${fact.place}`
     case "set-removed":
-      return `Removed named set "${fact.name}"`
+      return `Removed the named set of ${fact.place}`
     case "confirmed":
       return `Confirmed ${fact.what} on ${fact.place}`
     case "material-set":
@@ -113,12 +127,14 @@ export const changeText = (fact: ChangeFact): string => {
         ].join("; "),
       )
     case "added":
-      return `Added ${fact.item.label}: ${lowerFirst(fact.item.sentence)}`
+      return `Added ${itemText(fact.item)}`
     case "edited":
-      return `Updated ${fact.item.label}: ${fact.fields.map(fieldText).join(", ")}`
+      return `Updated ${fact.item.reference}: ${fact.fields.map(fieldText).join(", ")}`
     case "removed":
-      return `Removed ${fact.item.label} (${lowerFirst(fact.item.sentence)})`
+      return fact.item.name === null
+        ? `Removed ${itemText(fact.item)}`
+        : `Removed ${fact.item.name} (${lowerFirst(fact.item.sentence)})`
     case "suppressed":
-      return `${fact.suppressed ? "Suppressed" : "Restored"} ${fact.item.label}`
+      return `${fact.suppressed ? "Suppressed" : "Restored"} ${fact.item.reference}`
   }
 }

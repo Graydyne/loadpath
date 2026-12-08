@@ -4,6 +4,7 @@ import type { SupportStudy } from "../types"
 export const REMOTE_SUPPORT_STUDY: SupportStudy = {
   title: "Remote Support",
   label: "Remote",
+  noun: "remote support",
   short: (at) => `Remote support on ${at}`,
   sentence: (at) => `Held through a point joined rigidly to ${at}.`,
   fits: () => true,

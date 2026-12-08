@@ -140,8 +140,8 @@ Pre-solve, in `checks.ts` through `requiresItems(analysis, "thermal")` and this 
   1 MW/m² over its faces, a film coefficient above 50,000 W/(m²·K) (boiling water is about
   10⁴), an ambient below absolute zero (refused at parse).
 
-History sentences: "Added Convection-1: still air at 25 °C on the fins (42 faces)"; "Added Heat
-Power-1: 15 W into the bottom of the base". Study file v4 stores thermal items like loads, with
+History sentences: "Added convection: still air at 25 °C on the fins (42 faces)"; "Added heat
+power 15 W into the bottom of the base". Study file v4 stores thermal items like loads, with
 `createdBy`. Changing a study to Static keeps them (`thermal: "ignored"` keeps items, it only
 leaves them out of the solve; `study.copy` drops them with the sentence "a static study does not
 use thermal boundaries").

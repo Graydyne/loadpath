@@ -2,6 +2,8 @@ import {
   ANALYSIS_TITLE,
   type DirectionSpec,
   type FaceId,
+  type ItemId,
+  type ItemKind,
   type LoadKind,
   type MeshRefineBall,
   type MeshSize,
@@ -25,7 +27,16 @@ import {
   formatVector,
   tidyNumbers,
 } from "@loadpath/contracts"
-import { type CriterionEdit, type FieldEdit, type ItemWords, changeText } from "@loadpath/text"
+import {
+  type CriterionEdit,
+  type FieldEdit,
+  type ItemWords,
+  type PlainText,
+  type TypeEdit,
+  changeText,
+  plainText,
+} from "@loadpath/text"
+import { Result } from "effect"
 import { criterionChanges } from "./analysis-kinds"
 import { kindEntryOf } from "./kinds/available"
 import { ITEM_STUDY } from "./kinds/items"
@@ -39,9 +50,13 @@ import {
   type NamedSet,
   type Recorded,
   type Study,
+  type Target,
+  membersFaces,
   nextItemNumber,
+  targetFaces,
 } from "./model"
 import { countPlaces, faceName, facesPlace, type PlaceCount } from "./places"
+import { resolveSelector } from "./resolve"
 
 /**
  * A value as it was typed ("1000 N"), with its numbers read like every other number in Loadpath
@@ -119,7 +134,10 @@ const listPlaces = (entries: readonly PlaceCount[]): string => {
     : `${places.join(", ")} and ${moreFaces} more ${moreFaces === 1 ? "face" : "faces"}`
 }
 
-/** Words for explicit faces: whole features by name, other faces by where they are. */
+/**
+ * Words for explicit faces, each place once with its count: whole features by where they are
+ * ("the front hole in the base"), never by handle, other faces by where they are.
+ */
 const facesWords = (ids: readonly FaceId[], geometry: LoadedGeometry | null): string => {
   if (geometry === null) return plural(ids.length, { one: "face", other: "faces" })
   const whole = geometry.features.filter(
@@ -128,10 +146,10 @@ const facesWords = (ids: readonly FaceId[], geometry: LoadedGeometry | null): st
   const exact = geometry.features.find(
     (f) => f.faces.length === ids.length && f.faces.every((id) => ids.includes(id)),
   )
-  if (exact !== undefined) return exact.name
+  if (exact !== undefined) return facesPlace(geometry.places, exact.faces)
   const covered = new Set(whole.flatMap((f) => f.faces))
   return listPlaces([
-    ...whole.map((f) => ({ words: f.name, faces: f.faces.length })),
+    ...whole.map((f) => ({ words: facesPlace(geometry.places, f.faces), faces: f.faces.length })),
     ...ids
       .filter((id) => !covered.has(id))
       .map((id) => ({ words: faceName(geometry.places, id), faces: 1 })),
@@ -243,29 +261,35 @@ const forceText = (value: {
 const ballWords = (ball: MeshRefineBall["around"]): string =>
   `${quantityWords(ball.radius)} of ${formatVector(ball.center)}`
 
-/** A load's direction as written: "−Z", "normal to the top of the base", "along hole1, reversed". */
-export const directionText = (d: DirectionSpec, geometry: LoadedGeometry | null): string => {
+/** A load's direction, with `say` for the faces it is taken from: "normal to …, into the part". */
+const directionWith = (d: DirectionSpec, say: (target: TargetSelector) => string): string => {
   if (!isDirectionRef(d)) return formatDirection(d)
   const { by, target, reverse } = directionRefParts(d)
-  const on = selectorWords(target, geometry)
+  const on = say(target)
   return by === "normal"
     ? `normal to ${on}, ${reverse ? "out of" : "into"} the part`
     : `along ${on}${reverse ? ", reversed" : ""}`
 }
 
-/** The words a load's short sentence is made of, with the part (or none) it reads against. */
-const shortWords = (at: string, geometry: LoadedGeometry | null): LoadWords => ({
+/** A load's direction as written: "−Z", "normal to the top of the base", "along hole1, reversed". */
+export const directionText = (d: DirectionSpec, geometry: LoadedGeometry | null): string =>
+  directionWith(d, (target) => selectorWords(target, geometry))
+
+/** The words a load's short sentence is made of, with how it says a direction. */
+const shortWords = (at: string, direction: (d: DirectionSpec) => string): LoadWords => ({
   at,
   way: "",
-  direction: (d) => directionText(d, geometry),
+  direction,
   vector: formatVector,
   quantity: quantityWords,
   force: forceText,
 })
 
-/** The item's sentence without its name or suppression: "Force 500 N on the top of the base, −Z". */
-const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
-  const on = targetText(item, geometry)
+/**
+ * The item's sentence without its name or suppression, from where it acts (`on`) and how its
+ * direction reads: "Force 500 N on the top of the base, −Z".
+ */
+const sentenceOf = (item: Item, on: string, direction: (d: DirectionSpec) => string): string => {
   switch (item.kind) {
     case "support":
       return SUPPORT_STUDY[item.command.kind].short(on)
@@ -276,11 +300,15 @@ const itemSentence = (item: Item, geometry: LoadedGeometry | null): string => {
         : `Mesh refinement ${quantityWords(c.size)} on ${on}`
     }
     case "load":
-      return loadEntry(item.command).short(item.command, shortWords(on, geometry))
+      return loadEntry(item.command).short(item.command, shortWords(on, direction))
     default:
       return `${capitalise(kindEntryOf(item.command).noun)}${on === "" ? "" : ` on ${on}`}`
   }
 }
+
+/** The item's sentence for the tree and reports. */
+const itemSentence = (item: Item, geometry: LoadedGeometry | null): string =>
+  sentenceOf(item, targetText(item, geometry), (d) => directionText(d, geometry))
 
 /**
  * One human sentence for a study item, for the activity feed, study tree and reports:
@@ -293,32 +321,158 @@ export const describeItem = (item: Item, geometry: LoadedGeometry | null): strin
 }
 
 // ---------------------------------------------------------------------------------------------
-// History words: what a change names, for @loadpath/text's change sentences
+// History words: what a change names, for @loadpath/text's change sentences. Undo, redo and the
+// activity feed show them to people, so they say places on the part and the names people gave
+// items, never a set name, a geometry handle or an item's numbered label. This is where history
+// words become PlainText (lint keeps `plainText` here).
 
-/** An item as a history line names it. */
-export const itemWords = (item: Item, geometry: LoadedGeometry | null): ItemWords => ({
-  label: itemLabel(item),
-  sentence: itemSentence(item, geometry),
+/** What history words read a study against: its part, and the named sets a selector can name. */
+export interface WordsContext {
+  readonly geometry: LoadedGeometry | null
+  readonly selections: readonly NamedSet[]
+}
+
+export const wordsContext = (study: Pick<Study, "geometry" | "selections">): WordsContext => ({
+  geometry: study.geometry.status === "loaded" ? study.geometry.geometry : null,
+  selections: study.selections,
 })
 
-/** The text of one field of an item's command, as the tree would show it. */
-const fieldText = (item: Item, field: string, geometry: LoadedGeometry | null): string => {
-  const c = item.command as unknown as Readonly<Record<string, unknown>>
-  const raw = c[field]
-  if (field === "target") return targetText(item, geometry)
+/** What kind of place a geometry name is, without the part: "a hole", "the top face". */
+const unplacedName = (s: NameSelector): string => {
+  const [, faces, side] = /^(faces?)\.(top|bottom|[+-][XYZxyz])$/.exec(s.name) ?? []
+  if (faces !== undefined && side !== undefined)
+    return `the ${side === "top" || side === "bottom" ? side : side.toUpperCase()} ${faces}`
+  if (/^f\d+$/.test(s.name)) return "1 face"
+  if (/^hole\d+$/.test(s.name)) return "a hole"
+  if (/^boss\d+$/.test(s.name)) return "a boss"
+  if (/^(bolts|row)\d+$/.test(s.name)) return "a pattern of holes"
+  if (/^pocket\d+$/.test(s.name)) return "a pocket"
+  return "a named set"
+}
+
+/** A selector without the part it names: what kind of place it is, never the name it uses. */
+const unplacedWords = (selector: TargetSelector): string => {
+  switch (selector.by) {
+    case "patch":
+      return patchWordsOn(selector.patch, unplacedName(selector.patch.on))
+    case "name":
+      return unplacedName(selector)
+    case "names":
+      return selector.names.length === 1 && selector.names[0] !== undefined
+        ? unplacedName(selector.names[0])
+        : plural(selector.names.length, { one: "place", other: "places" })
+    case "faces":
+      return plural(selector.faces.length, { one: "face", other: "faces" })
+    case "query":
+      return "op" in selector.query ? "the faces a selector picks" : formatSelector(selector)
+  }
+}
+
+/** Where a selector lands on the part now, in place words. */
+const placeOf = (selector: TargetSelector, ctx: WordsContext): string => {
+  const { geometry } = ctx
+  if (geometry === null) return unplacedWords(selector)
+  const members = resolveSelector(selector, { geometry, selections: ctx.selections })
+  if (Result.isFailure(members)) return unplacedWords(selector)
+  const where = facesPlace(geometry.places, membersFaces(members.success))
+  return selector.by === "patch" ? patchWordsOn(selector.patch, where) : where
+}
+
+/** Where a target is, from its faces: a lost target says what it was on. */
+const targetPlace = (target: Target, ctx: WordsContext): string => {
+  if (target.status === "lost") return `${target.was} [target lost]`
+  const { selector } = target
+  const faces = targetFaces(target)
+  // Faces picked one by one say each place with its count; anything else, the place it covers.
+  const where =
+    ctx.geometry === null
+      ? unplacedWords(selector)
+      : selector.by === "patch"
+        ? patchWordsOn(selector.patch, facesPlace(ctx.geometry.places, faces))
+        : selector.by === "faces"
+          ? facesWords(faces, ctx.geometry)
+          : facesPlace(ctx.geometry.places, faces)
+  return target.status === "needs-confirmation" ? `${where} [target needs confirmation]` : where
+}
+
+const itemPlace = (item: Item, ctx: WordsContext): string =>
+  item.target === null ? "" : targetPlace(item.target, ctx)
+
+/** A load's direction in place words: "−Z", "normal to the top of the base, into the part". */
+const plainDirection = (d: DirectionSpec, ctx: WordsContext): string =>
+  directionWith(d, (target) => placeOf(target, ctx))
+
+/** What a sentence calls an item of its kind: "fixed support", "force", "mesh refinement". */
+const itemNoun = (item: Item): string => {
+  switch (item.kind) {
+    case "support":
+      return SUPPORT_STUDY[item.command.kind].noun
+    case "load":
+      return loadEntry(item.command).noun
+    case "refine":
+      return "mesh refinement"
+    default:
+      return kindEntryOf(item.command).noun
+  }
+}
+
+/** An item in a few words: its name, else "the fixed support", for a change that says where. */
+export const itemCalled = (item: Item): PlainText =>
+  plainText(item.command.name ?? `the ${itemNoun(item)}`)
+
+/** "the direction of Push", "the direction of the force", for a confirmed direction. */
+export const directionCalled = (item: Item): PlainText =>
+  plainText(`the direction of ${itemCalled(item)}`)
+
+/** A named set, for a change that says where it is. */
+export const NAMED_SET: PlainText = plainText("the named set")
+
+/** Its name, else "the force on the top of the base", "the mesh refinement within 4 mm of …". */
+const itemReference = (item: Item, ctx: WordsContext): string => {
+  if (item.command.name !== undefined) return item.command.name
+  if (item.kind === "refine" && item.command.by === "around")
+    return `the mesh refinement within ${ballWords(item.command.around)}`
+  const on = itemPlace(item, ctx)
+  return on === "" ? `the ${itemNoun(item)}` : `the ${itemNoun(item)} on ${on}`
+}
+
+/** An item as a history line names it. */
+export const itemWords = (item: Item, ctx: WordsContext): ItemWords => ({
+  name: item.command.name === undefined ? null : plainText(item.command.name),
+  sentence: plainText(sentenceOf(item, itemPlace(item, ctx), (d) => plainDirection(d, ctx))),
+  reference: plainText(itemReference(item, ctx)),
+})
+
+/** A field's value in words: a quantity as typed, a point or vector, the parts of a record. */
+const valueWords = (raw: unknown): string => {
+  if (Array.isArray(raw))
+    return raw.every((n) => typeof n === "number")
+      ? formatVector(raw as unknown as Parameters<typeof formatVector>[0])
+      : raw.map(valueWords).join(", ")
+  if (typeof raw === "object" && raw !== null)
+    return "text" in raw
+      ? quantityWords({ text: String(raw.text) })
+      : Object.entries(raw)
+          .map(([k, v]) => `${k} ${valueWords(v)}`)
+          .join(", ")
+  return String(raw)
+}
+
+/** The text of one field of an item's command, in place words. */
+const fieldText = (item: Item, field: string, ctx: WordsContext): string => {
+  const raw = (item.command as unknown as Readonly<Record<string, unknown>>)[field]
+  if (field === "target") return itemPlace(item, ctx)
   if (field === "name") return item.command.name === undefined ? "none" : `“${item.command.name}”`
   if (raw === undefined) return "none"
   if (field === "direction" && item.kind === "load" && "direction" in item.command)
-    return directionText(item.command.direction, geometry)
+    return plainDirection(item.command.direction, ctx)
   if (field === "point" && item.kind === "load" && "point" in item.command) {
     const at = item.command.point
-    return isPlacedPoint(at) ? selectorWords(at.at, geometry) : point(at)
+    return isPlacedPoint(at) ? placeOf(at.at, ctx) : point(at)
   }
-  if (typeof raw === "object" && raw !== null && "text" in raw)
-    return quantityWords({ text: String(raw.text) })
-  return typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean"
-    ? String(raw)
-    : JSON.stringify(raw)
+  if (field === "around" && item.kind === "refine" && item.command.by === "around")
+    return ballWords(item.command.around)
+  return valueWords(raw)
 }
 
 /** One patched field of an item, before and after. */
@@ -326,33 +480,34 @@ export const fieldEdit = (
   before: Item,
   after: Item,
   field: string,
-  geometry: LoadedGeometry | null,
+  ctx: WordsContext,
 ): FieldEdit => ({
-  field,
-  from: fieldText(before, field, geometry),
-  to: fieldText(after, field, geometry),
+  field: plainText(field),
+  from: plainText(fieldText(before, field, ctx)),
+  to: plainText(fieldText(after, field, ctx)),
 })
 
-/** A selector in words for a named set; a selector string also says what it matched. */
-export const namedSetWords = (set: NamedSet, geometry: LoadedGeometry | null): string => {
-  const { selector } = set.target
-  return selector.by === "query" && "op" in selector.query
-    ? `${selectorWords(selector, geometry)} (${
-        geometry === null
-          ? listWords(set.target.members.map((m) => labelWords(m.label, geometry)))
-          : facesPlace(
-              geometry.places,
-              set.target.members.flatMap((m) => m.faces.map((f) => f.id)),
-            )
-      })`
-    : selectorWords(selector, geometry)
-}
+/** Where a named set is, never its name: "the 8 bolt holes around the large bore". */
+export const setPlace = (set: NamedSet, ctx: WordsContext): PlainText =>
+  plainText(targetPlace(set.target, ctx))
 
 /** The material's name for history: "Aluminium 6061-T6", "Delrin". */
-export const materialWords = (material: Material): string => material.properties.name
+export const materialWords = (material: Material): PlainText => plainText(material.properties.name)
 
 /** The global mesh size as written: "auto", "fine", "2 mm". */
-export const meshSizeWords = (size: MeshSize): string => size.preset ?? quantityWords(size.size)
+export const meshSizeWords = (size: MeshSize): PlainText =>
+  plainText(size.preset ?? quantityWords(size.size))
+
+/** The file a part came from, as it was opened: "bracket.step". */
+export const fileWords = (path: string): PlainText => plainText(path)
+
+/** A change of analysis type in words: the new type's title and the criteria it dropped. */
+export const typeEdit = (to: string, dropped: readonly string[]): TypeEdit => ({
+  to: plainText(to),
+  dropped: dropped.map(plainText),
+})
+
+const plainOrNull = (s: string | null): PlainText | null => (s === null ? null : plainText(s))
 
 /** A library material's name ("Aluminium 6061-T6"); an id the library lacks stays as written, quoted. */
 const libraryMaterialName = (id: string): string =>
@@ -362,68 +517,84 @@ const libraryMaterialName = (id: string): string =>
 export const criterionEdits = (
   command: StudySet,
   before: Pick<Study, "name" | "analysis" | "geometry"> | null,
-): readonly CriterionEdit[] => [
-  ...(command.name === undefined
-    ? []
-    : [
-        {
-          criterion: "name",
-          from: before === null || before.name === null ? null : `"${before.name}"`,
-          to: `"${command.name}"`,
-        },
-      ]),
-  ...criterionChanges(command, before?.analysis ?? null),
-  ...(command.up === undefined
-    ? []
-    : [
-        {
-          criterion: "the view's up axis",
-          from:
-            before === null || before.geometry.status === "none" ? null : before.geometry.source.up,
-          to: command.up,
-        },
-      ]),
-]
+): readonly CriterionEdit[] =>
+  [
+    ...(command.name === undefined
+      ? []
+      : [
+          {
+            criterion: "name",
+            from: before === null || before.name === null ? null : `"${before.name}"`,
+            to: `"${command.name}"`,
+          },
+        ]),
+    ...criterionChanges(command, before?.analysis ?? null),
+    ...(command.up === undefined
+      ? []
+      : [
+          {
+            criterion: "the view's up axis",
+            from:
+              before === null || before.geometry.status === "none"
+                ? null
+                : before.geometry.source.up,
+            to: command.up,
+          },
+        ]),
+  ].map((e) => ({
+    criterion: plainText(e.criterion),
+    from: plainOrNull(e.from),
+    to: plainOrNull(e.to),
+  }))
+
+/** An item named only by its id, as a sentence for a command alone says it: "a load". */
+const anItem = (id: ItemId): string => {
+  const kind = id.slice(0, id.indexOf("-")) as ItemKind
+  return `a ${ITEM_STUDY[kind].label.toLowerCase()}`
+}
 
 /**
  * A sentence for a command alone, without the study it changed: for history entries from study
- * files written before sentences were recorded. No face ids, like every sentence.
+ * files written before sentences were recorded. Without the part there are no place words, so it
+ * says what kind of place a target is, never the name or id the command used.
  */
 export const describeCommand = (command: MutatingCommand): string => {
   switch (command.cmd) {
     case "geometry.import":
-      return changeText({ kind: "geometry-imported", path: command.path, replaced: null })
+      return changeText({
+        kind: "geometry-imported",
+        path: fileWords(command.path),
+        replaced: null,
+      })
     case "study.new":
       return changeText({ kind: "study-cleared" })
     case "selection.name":
       return changeText({
         kind: "set-named",
-        name: command.name,
-        target: selectorWords(command.target, null),
-        replaced: false,
+        place: plainText(unplacedWords(command.target)),
+        was: null,
       })
     case "selection.remove":
-      return changeText({ kind: "set-removed", name: command.name })
+      return "Removed a named set"
     case "selection.confirm":
       return "item" in command.target
-        ? `Confirmed ${command.target.item} after a re-import`
-        : `Confirmed named set "${command.target.selection}" after a re-import`
+        ? `Confirmed ${anItem(command.target.item)} after a re-import`
+        : "Confirmed a named set after a re-import"
     case "material.assign":
       return "material" in command
         ? changeText({
             kind: "material-set",
             from: null,
-            to: libraryMaterialName(command.material),
+            to: plainText(libraryMaterialName(command.material)),
           })
         : `Set custom material ${command.custom.name}`
     case "support.add":
-      return `Added ${command.kind} support on ${selectorWords(command.target, null)}`
+      return `Added ${SUPPORT_STUDY[command.kind].noun} on ${unplacedWords(command.target)}`
     case "load.add":
       return loadEntry(command).added(
         command,
-        shortWords(
-          "target" in command ? selectorWords(command.target, null) : "the whole part",
-          null,
+        shortWords("target" in command ? unplacedWords(command.target) : "the whole part", (d) =>
+          directionWith(d, unplacedWords),
         ),
       )
     case "mesh.set":
@@ -431,22 +602,22 @@ export const describeCommand = (command: MutatingCommand): string => {
     case "mesh.refine":
       return command.by === "around"
         ? `Refined mesh to ${quantityWords(command.size)} within ${ballWords(command.around)}`
-        : `Refined mesh to ${quantityWords(command.size)} on ${selectorWords(command.target, null)}`
+        : `Refined mesh to ${quantityWords(command.size)} on ${unplacedWords(command.target)}`
     case "study.set":
       return changeText({
         kind: "criteria-set",
         type:
           command.analysis === undefined
             ? null
-            : { to: ANALYSIS_TITLE[command.analysis.type], dropped: [] },
+            : typeEdit(ANALYSIS_TITLE[command.analysis.type], []),
         edits: criterionEdits(command, null),
       })
     case "item.update":
-      return `Updated ${command.id}: ${Object.keys(command.patch).join(", ")}`
+      return `Updated ${anItem(command.id)}: ${Object.keys(command.patch).join(", ")}`
     case "item.remove":
-      return `Removed ${command.id}`
+      return `Removed ${anItem(command.id)}`
     case "item.suppress":
-      return `${command.suppressed ? "Suppressed" : "Restored"} ${command.id}`
+      return `${command.suppressed ? "Suppressed" : "Restored"} ${anItem(command.id)}`
     case "contact.set":
     case "connector.add":
     case "thermal.add":
@@ -458,7 +629,7 @@ export const describeCommand = (command: MutatingCommand): string => {
 }
 
 /**
- * "Claude (agent): Added Fixed-1: fixed support on holes.mount[*] (hole1, hole2)": the change
+ * "Claude (agent): Added fixed support on the 8 bolt holes around the large bore": the change
  * with its author (and who approved it, for a proposal), composed only for display. Code that
  * needs the change reads `sentence`.
  */

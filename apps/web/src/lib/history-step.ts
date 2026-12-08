@@ -14,7 +14,7 @@ import { tidyPartRefs } from "./format"
 export const LOCAL_AUTHOR: Author = { kind: "human", name: "You" }
 
 /**
- * Undo or Redo as the title bar, menus and palette say it now: "Undo added Force-1: force 500 N
+ * Undo or Redo as the title bar, menus and palette say it now: "Undo added force 500 N
  * on the top of the base, −Z (Claude)". The words are contracts' `historyLabel`, which an agent's
  * history_undo reply prints too.
  */
@@ -35,7 +35,7 @@ export const stepChanges = (entries: readonly HistoryEntry[]): StepChange[] =>
     change: e.sentence ?? commandSpec(e.cmd.cmd).doing,
   }))
 
-/** The activity row for an undo or redo: "You undid added Force-1: … (Claude)". */
+/** The activity row for an undo or redo: "You undid added force 500 N on … (Claude)". */
 export const movedSentence = (
   direction: HistoryDirection,
   entries: readonly HistoryEntry[],

@@ -4,6 +4,7 @@ import type { LoadStudy } from "../types"
 export const TEMPERATURE_STUDY: LoadStudy<"temperature"> = {
   title: "Temperature",
   label: "Temperature",
+  noun: "temperature load",
   short: (c, w) => `Temperature ${w.quantity(c.value)}`,
   sentence: (c, w) => `The whole part at ${w.quantity(c.value)}.`,
   added: (c, w) => `Added temperature ${w.quantity(c.value)}`,

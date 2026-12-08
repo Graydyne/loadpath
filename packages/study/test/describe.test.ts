@@ -37,7 +37,7 @@ describe("describeItem", () => {
       "Gravity 9.81 m/s^2, −Z (suppressed)",
       "Bearing load 1 kN on the front hole in the base, +X",
       "Remote force 200 N on the +X end of the base, −Z, at (0, 0, 50) mm",
-      "Force 5 kg (49.03 N) on hole1, (0, 0.6, −0.8)",
+      "Force 5 kg (49.03 N) on the front hole in the base, (0, 0.6, −0.8)",
       "Mesh refinement 0.5 mm on the front hole in the base",
     ])
   })
@@ -56,7 +56,7 @@ describe("history sentences", () => {
   it("names the old and new value of every patched field", () => {
     const study = bracketStudy()
     expect(sentence(study, { cmd: "item.update", id: "load-1", patch: { value: "750 N" } })).toBe(
-      "Updated Force-1: 500 N → 750 N",
+      "Updated the force on the top of the wall: 500 N → 750 N",
     )
     expect(
       sentence(study, {
@@ -65,7 +65,7 @@ describe("history sentences", () => {
         patch: { direction: "+X", target: "hole2", name: "Push" },
       }),
     ).toBe(
-      "Updated Force-1: direction −Z → +X, target the top of the wall → the back hole in the base, name none → “Push”",
+      "Updated the force on the top of the wall: direction −Z → +X, target the top of the wall → the back hole in the base, name none → “Push”",
     )
     expect(
       sentence(study, { cmd: "item.update", id: "support-1", patch: { kind: "pinned" } }),
@@ -86,27 +86,27 @@ describe("history sentences", () => {
     )
   })
 
-  it("labels added, removed and suppressed items like the study tree", () => {
+  it("says added, removed and suppressed items by their name, else what and where they are", () => {
     const study = bracketStudy()
     expect(
       sentence(study, { cmd: "load.add", kind: "pressure", target: "face.top", value: "1 MPa" }),
-    ).toBe("Added Pressure-2: pressure 1 MPa on the top of the wall")
+    ).toBe("Added pressure 1 MPa on the top of the wall")
     expect(sentence(study, { cmd: "item.remove", id: "load-1" })).toBe(
-      "Removed Force-1 (force 500 N on the top of the wall, −Z)",
+      "Removed force 500 N on the top of the wall, −Z",
     )
     expect(sentence(study, { cmd: "item.suppress", id: "load-1", suppressed: true })).toBe(
-      "Suppressed Force-1",
+      "Suppressed the force on the top of the wall",
     )
   })
 
-  it("keeps names when several features are picked", () => {
+  it("says where several picked features are", () => {
     expect(
       sentence(withGeometry(), {
         cmd: "support.add",
         kind: "fixed",
         target: { names: ["hole1", "hole2"] },
       }),
-    ).toBe("Added Fixed-1: fixed support on the front hole in the base, the back hole in the base")
+    ).toBe("Added fixed support on the front hole in the base and the back hole in the base")
   })
 
   it("never spells a face id, however the faces were picked", () => {
@@ -149,10 +149,7 @@ describe("sentences for many faces", () => {
   })
 
   it("says each place once and accounts for every face", () => {
-    const places = named
-      .replace(/^Named /, "")
-      .replace(/ as "rails\.ends"$/, "")
-      .split(/, | and (?=\d+ more)/)
+    const places = named.replace(/^Named a set of faces: /, "").split(/, | and (?=\d+ more)/)
     expect(new Set(places).size).toBe(places.length)
     const faces = places.reduce((sum, p) => {
       const counted = /\((\d+) faces\)$|^(\d+) more faces?$/.exec(p)
@@ -163,7 +160,7 @@ describe("sentences for many faces", () => {
 
   it("counts the faces on a place picked more than once", () => {
     expect(named).toContain("the top of the base (2 faces)")
-    expect(named).toContain(' and 4 more faces as "rails.ends"')
+    expect(named).toMatch(/ and 4 more faces$/)
   })
 })
 
