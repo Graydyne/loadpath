@@ -38,18 +38,17 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
 
 const ROOT_HOLES: CommandJson = {
   cmd: "selection.name",
-  name: "root bolt holes",
+  name: "holes.root",
   target: { query: { kind: "hole", diameter: "8 mm ± 0.5 mm" } },
 }
 const FEW: readonly CommandJson[] = [
   ROOT_HOLES,
-  { cmd: "support.add", kind: "fixed", target: "root bolt holes" },
+  { cmd: "support.add", kind: "fixed", target: "holes.root" },
   { cmd: "load.add", kind: "force", target: "hole3", value: "147 N", direction: "-Z" },
   { cmd: "study.set", targetSafetyFactor: 2 },
 ]
 
-const LONG_NAME =
-  "root bolt holes on the lower mounting flange, inboard row, revision C drawing 4471"
+const LONG_NAME = "holes.root-bolts_lower-mounting-flange_inboard-row_revC_drawing-4471"
 const LONG: readonly CommandJson[] = [
   { ...ROOT_HOLES, name: LONG_NAME },
   { cmd: "support.add", kind: "fixed", target: LONG_NAME },

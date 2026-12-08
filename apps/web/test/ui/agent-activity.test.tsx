@@ -114,8 +114,7 @@ describe("the activity feed's tool rows", () => {
   })
 
   it("keeps a long target name inside the row", async () => {
-    const name =
-      "root bolt holes on the lower mounting flange, inboard row, revision C drawing 4471"
+    const name = "holes.root-bolts_lower-mounting-flange_inboard-row_revC_drawing-4471"
     await mountFeed([
       {
         cmd: "selection.name",

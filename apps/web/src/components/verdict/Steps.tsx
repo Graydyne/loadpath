@@ -113,7 +113,7 @@ function TrustStep({ c }: { c: CheckLine }) {
           render={
             <Button
               variant="ghost"
-              className="group/trust -my-0.5 h-auto min-h-6 w-full justify-start gap-2 px-1 py-0.5 text-left text-xs font-normal whitespace-normal aria-expanded:bg-transparent"
+              className="group/trust -my-0.5 -ml-1 h-auto min-h-6 w-[calc(100%+0.25rem)] justify-start gap-2 px-1 py-0.5 text-left text-xs font-normal whitespace-normal aria-expanded:bg-transparent"
             />
           }
         >
@@ -125,7 +125,7 @@ function TrustStep({ c }: { c: CheckLine }) {
             className="mt-0.5 self-start text-dim transition-transform duration-150 group-aria-expanded/trust:rotate-90 motion-reduce:transition-none"
           />
         </CollapsibleTrigger>
-        <CollapsibleContent className="pt-1 pr-1 pb-1 pl-[100px]">
+        <CollapsibleContent className="pt-1 pr-1 pb-1 pl-24">
           <p className="text-pretty">
             {c.message}
             {fix ? (
@@ -154,7 +154,7 @@ export function TrustSteps({ checks, mesh }: { checks: readonly CheckLine[]; mes
         <TrustStep key={c.id} c={c} />
       ))}
       <Step marker={<Icon name="mesh" size="sm" label="Mesh" className="text-dim" />}>
-        <p className="flex min-h-5 items-start gap-2 px-1 py-0.5">
+        <p className="flex min-h-5 items-start gap-2 py-0.5">
           <span className="w-[88px] shrink-0 text-dim">Mesh</span>
           <span className="tnum min-w-0 flex-1">{mesh}</span>
         </p>
