@@ -134,6 +134,25 @@ describe("decodeCommand: errors name the field and show a valid example", () => 
     expect(e.details).toEqual({ path: ["value"], reason: "UnitWrongDimension" })
   })
 
+  it("shows the example closest to what was sent: its kind, its fields", () => {
+    // study.check's first example has no expect, so it showed nothing about the field that failed.
+    const check = err({
+      cmd: "study.check",
+      expect: { loads: [{ kind: "force", direction: "down" }] },
+    })
+    expect(check.fix).toContain('{"cmd":"study.check","expect":')
+    const bearing = err({
+      cmd: "load.add",
+      kind: "bearing",
+      target: "hole2",
+      value: "5",
+      direction: "-Z",
+    })
+    expect(bearing.fix).toContain(
+      'Example of a valid load.add command: {"cmd":"load.add","kind":"bearing"',
+    )
+  })
+
   it("rejects bare numbers", () => {
     const e = err({ cmd: "load.add", kind: "pressure", target: "f7", value: "2" })
     expect(e.message).toContain('field "value": "2" has no unit')
