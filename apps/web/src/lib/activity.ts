@@ -113,11 +113,24 @@ const PAST: Readonly<Record<string, string>> = {
   undoing: "undid",
 }
 
+/** The longest sentence the activity pill shows whole. */
+const PILL_CHARS = 40
+
+/** Where a change sentence can end early and still name its value: "Added force 500 N| on …". */
+const CLAUSE = / on | within | with |, | \(/g
+
 /**
- * A change in a few words for the activity pill, from the command catalog: "Claude added a load."
- * The full sentence (bylineOf) is the feed's; the pill never cuts a sentence mid-word.
+ * A change in a few words for the activity pill, naming its value as the feed does: "Claude added
+ * force 500 N." The whole sentence (bylineOf) when it fits, else up to the last clause that fits,
+ * else the command catalog's words ("Claude added a load."). The pill never cuts a word.
  */
 export function shortByline(entry: HistorySnapshot): string {
+  const full = bylineOf(entry).replace(/\.$/, "")
+  const ends = [...full.matchAll(CLAUSE), { index: full.length }]
+    .map((m) => m.index)
+    .filter((i) => i + 1 <= PILL_CHARS)
+  const end = ends.at(-1)
+  if (end !== undefined) return `${full.slice(0, end)}.`
   const [verb = "", ...rest] = commandSpec(entry.cmd.cmd).doing.split(" ")
   return `${entry.author.name} ${[PAST[verb] ?? verb, ...rest].join(" ")}.`
 }

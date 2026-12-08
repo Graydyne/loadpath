@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { commandById, chordOf } from "@/lib/commands"
-import { tabHover, tabNote, tabShown } from "@/lib/study-tabs"
+import { tabHover, tabName, tabNote, tabShown } from "@/lib/study-tabs"
 import { cn } from "@/lib/utils"
 import { exec } from "@/state/session-store"
 import { answerClose, closeTab, useTabClose } from "@/state/tab-close"
@@ -79,6 +79,7 @@ function Tab(props: {
     <Tip label={tab.title} detail={tabHover(tab)}>
       <div
         role="tab"
+        aria-label={tabName(tab)}
         id={`study-tab-${tab.id}`}
         aria-selected={shown}
         tabIndex={shown ? 0 : -1}
