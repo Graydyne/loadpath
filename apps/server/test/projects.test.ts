@@ -8,8 +8,8 @@ import type {
   TabsView,
 } from "@loadpath/contracts"
 import { tabsInOrder } from "@loadpath/contracts"
-import { describe, expect, it } from "vitest"
-import { type Workspace, folderTrash } from "../src/index.ts"
+import { describe, expect, it, vi } from "vitest"
+import { type Closable, type Workspace, folderTrash } from "../src/index.ts"
 import { claude, example, maya, tempDir, testWorkspace } from "./helpers.ts"
 
 /*
@@ -21,7 +21,7 @@ import { claude, example, maya, tempDir, testWorkspace } from "./helpers.ts"
 interface Library {
   readonly folder: string
   readonly trash: string
-  readonly workspace: Workspace
+  readonly workspace: Closable<Workspace>
 }
 
 const library = (): Library => {
@@ -367,5 +367,27 @@ describe("projects", () => {
     expect(await lib.workspace.picture(`${key}-light.png`)).not.toBeNull()
     expect(await lib.workspace.picture("../../etc/passwd")).toBeNull()
     expect(made.path).toBeTruthy()
+  })
+
+  it("open no tab and draw no picture once the workspace is closing, whatever tabs it has", async () => {
+    const lib = library()
+    const made = (await run(lib, {
+      cmd: "project.create",
+      step: downloaded("Bracket"),
+    })) as ProjectMade
+    // A tab opened after the workspace was made: it must still end after the workspace stops.
+    await run(lib, { cmd: "tab.open" })
+    const warn = vi.spyOn(console, "warn")
+    try {
+      const closing = lib.workspace.close()
+      const reply = await lib.workspace.execute({ cmd: "tab.open" }, maya)
+      lib.workspace.thumbnails?.request(made.path)
+      await lib.workspace.thumbnails?.idle()
+      await closing
+      expect(reply.ok === false && reply.error.code).toBe("NoTabs")
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
