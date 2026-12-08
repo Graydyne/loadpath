@@ -97,7 +97,9 @@ export function LobbyView({
   }
 
   return (
+    // The handler only catches "/" bubbling up from the cards, so the box itself has no role.
     <div
+      role="presentation"
       className={cn(
         "absolute inset-0 bg-background transition-colors",
         dragging && "bg-brand-soft",

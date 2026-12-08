@@ -60,7 +60,11 @@ export function PropertiesPanel({
         <div className="min-w-0 flex-1">
           {about ? (
             <Tip label={about} side="left">
-              <h2 tabIndex={0} className="w-fit text-base font-medium">
+              <h2
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- plain text whose tooltip keyboard users reach by focus (WCAG 1.4.13)
+                tabIndex={0}
+                className="w-fit text-base font-medium"
+              >
                 {title}
               </h2>
             </Tip>

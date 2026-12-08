@@ -156,9 +156,61 @@
       }
     },
     {
-      "files": ["apps/web/src/components/ui/**/*.tsx"],
+      // Accessibility of the web app's markup. Base UI renders through `render` props, so a label
+      // given by the trigger's children is out of the rule's sight: control-has-associated-label
+      // only reports false positives here. prefer-tag-over-role would trade role="status" and
+      // role="img" for <output> and <img>, which mean something else.
+      "files": ["apps/web/src/**/*.tsx"],
+      "plugins": ["typescript", "react", "import", "unicorn", "oxc", "jsx-a11y"],
       "rules": {
-        "react/forbid-elements": "off"
+        "jsx-a11y/alt-text": "error",
+        "jsx-a11y/anchor-ambiguous-text": "error",
+        "jsx-a11y/anchor-has-content": "error",
+        "jsx-a11y/anchor-is-valid": "error",
+        "jsx-a11y/aria-activedescendant-has-tabindex": "error",
+        "jsx-a11y/aria-props": "error",
+        "jsx-a11y/aria-proptypes": "error",
+        "jsx-a11y/aria-role": "error",
+        "jsx-a11y/aria-unsupported-elements": "error",
+        "jsx-a11y/autocomplete-valid": "error",
+        "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/heading-has-content": "error",
+        "jsx-a11y/html-has-lang": "error",
+        "jsx-a11y/iframe-has-title": "error",
+        "jsx-a11y/img-redundant-alt": "error",
+        "jsx-a11y/interactive-supports-focus": "error",
+        // A Base UI checkbox inside a <label> is labelled by it.
+        "jsx-a11y/label-has-associated-control": ["error", { "controlComponents": ["Checkbox"] }],
+        "jsx-a11y/lang": "error",
+        "jsx-a11y/media-has-caption": "error",
+        "jsx-a11y/mouse-events-have-key-events": "error",
+        "jsx-a11y/no-access-key": "error",
+        "jsx-a11y/no-aria-hidden-on-focusable": "error",
+        // A field the person just opened (a dialog, a rename) takes focus; a raw element doesn't.
+        "jsx-a11y/no-autofocus": ["error", { "ignoreNonDOM": true }],
+        "jsx-a11y/no-distracting-elements": "error",
+        "jsx-a11y/no-interactive-element-to-noninteractive-role": "error",
+        "jsx-a11y/no-noninteractive-element-interactions": "error",
+        "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+        "jsx-a11y/no-noninteractive-tabindex": "error",
+        "jsx-a11y/no-redundant-roles": "error",
+        "jsx-a11y/no-static-element-interactions": "error",
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/role-supports-aria-props": "error",
+        "jsx-a11y/scope": "error",
+        "jsx-a11y/tabindex-no-positive": "error"
+      }
+    },
+    {
+      // shadcn's generated wrappers: Label and FieldLabel take their control from the caller's
+      // htmlFor, and a click on an input group's addon is a mouse shortcut to its focusable input.
+      "files": ["apps/web/src/components/ui/**/*.tsx"],
+      "plugins": ["typescript", "react", "import", "unicorn", "oxc", "jsx-a11y"],
+      "rules": {
+        "react/forbid-elements": "off",
+        "jsx-a11y/label-has-associated-control": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-noninteractive-element-interactions": "off"
       }
     },
     {
