@@ -13,12 +13,12 @@ import { afterAll, describe, expect, it } from "vitest"
 import {
   AUTO_ELEMENT_BUDGET,
   type AutoMeshPart,
-  type FaceId,
   autoMesh,
   importGeometry,
   mesh,
 } from "../src/index.ts"
 import { medianEdgeOn, spanningShare } from "./measure.ts"
+import { FaceIdSchema } from "@loadpath/contracts"
 
 const created: string[] = []
 const workDir = () => {
@@ -35,7 +35,7 @@ const box = (x: number, y: number, z: number) => ({ min: [0, 0, 0], max: [x, y, 
 const plane = (id: string, area: number): FaceInfo => {
   const face = {
     kind: "plane",
-    id: id as FaceId,
+    id: FaceIdSchema.make(id),
     area,
     centroid: [0, 0, 0],
     normal: [0, 0, 1],
@@ -48,7 +48,7 @@ const plane = (id: string, area: number): FaceInfo => {
 const cylinder = (id: string, radius: number, length: number, concave = true): FaceInfo => {
   const face = {
     kind: "cylinder",
-    id: id as FaceId,
+    id: FaceIdSchema.make(id),
     area: 2 * Math.PI * radius * length,
     centroid: [0, 0, 0],
     axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
@@ -74,9 +74,9 @@ const planeAt = (id: string, normal: Vec, min: Vec, max: Vec): FaceInfo => {
   const span = [0, 1, 2].map((i) => (max[i] ?? 0) - (min[i] ?? 0)).filter((d) => d > 0)
   const face = {
     kind: "plane",
-    id: id as FaceId,
+    id: FaceIdSchema.make(id),
     area: (span[0] ?? 0) * (span[1] ?? 0),
-    centroid: [0, 1, 2].map((i) => ((min[i] ?? 0) + (max[i] ?? 0)) / 2) as unknown as Vec,
+    centroid: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2],
     normal,
     bbox: { min, max },
     adjacent: [],

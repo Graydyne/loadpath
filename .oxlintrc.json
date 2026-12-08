@@ -107,6 +107,7 @@
       "files": [
         "packages/brand/**",
         "packages/contracts/**",
+        "packages/mesher-gmsh/**",
         "packages/report/**",
         "packages/session-core/**",
         "packages/solver-calculix/**",
