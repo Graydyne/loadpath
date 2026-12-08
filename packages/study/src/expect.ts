@@ -15,6 +15,7 @@ import {
   stressCriteriaOf,
   withMessage,
 } from "@loadpath/contracts"
+import { SUPPORT_STUDY } from "./kinds/supports"
 import { Result } from "effect"
 import { checkStudy } from "./checks"
 import { itemLabel } from "./describe"
@@ -162,7 +163,7 @@ const supportProblems = (
     const whole = outside.length === faces.length
     const extras = { items: [s.id], faces: outside, ...(whole ? { command: remove } : {}) }
     const where = placeWords(geometry, outside)
-    if (s.command.kind === "sliding") {
+    if (SUPPORT_STUDY[s.command.kind].extraIsWarning) {
       return [
         mismatch(
           "SupportUnexpected",

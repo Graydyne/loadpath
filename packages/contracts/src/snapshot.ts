@@ -1,6 +1,12 @@
 import { Effect, Schema } from "effect"
 import { AnalysisSettingsSchema } from "./analysis"
-import { CommandSchema, PROPOSAL_STATES, ProposalIdSchema } from "./commands"
+import {
+  CommandSchema,
+  LOAD_KINDS,
+  PROPOSAL_STATES,
+  ProposalIdSchema,
+  SUPPORT_KINDS,
+} from "./commands"
 import {
   BoxSchema,
   EdgeInfoSchema,
@@ -447,14 +453,8 @@ const StudySnapshotStruct = Schema.Struct({
    * add commands use, so a UI can show it before the item exists.
    */
   nextLabels: Schema.Struct({
-    support: Schema.Struct({ fixed: Schema.String, sliding: Schema.String, pinned: Schema.String }),
-    load: Schema.Struct({
-      force: Schema.String,
-      pressure: Schema.String,
-      gravity: Schema.String,
-      bearing: Schema.String,
-      remote: Schema.String,
-    }),
+    support: Schema.Record(Schema.Literals(SUPPORT_KINDS), Schema.String),
+    load: Schema.Record(Schema.Literals(LOAD_KINDS), Schema.String),
     refine: Schema.String,
   }),
   /** Whether agents are paused, and the agents on live connections. */

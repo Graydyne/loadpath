@@ -2,7 +2,6 @@ import {
   type ExpectedLoad,
   type ExpectedLoadKind,
   type FaceId,
-  type LoadKind,
   type Problem,
   type SuggestedFix,
   type Vec3,
@@ -12,6 +11,7 @@ import {
   formatQuantity,
   scale,
 } from "@loadpath/contracts"
+import { LOAD_STUDY, loadEntry } from "./kinds/loads"
 import { magnitude } from "@loadpath/text"
 import { Result } from "effect"
 import { loadDirection } from "./direction"
@@ -43,15 +43,6 @@ import { type LoadItem, type Study, itemsOf, loadedGeometry, targetFaces } from 
 const VALUE_TOLERANCE = 0.01
 /** Directions within 2° agree. */
 const SAME_WAY = Math.cos((2 * Math.PI) / 180)
-
-/** What a load applies, as the request says it: a total force, a pressure, or gravity. */
-const FAMILY: { readonly [K in LoadKind]: ExpectedLoadKind } = {
-  force: "force",
-  bearing: "force",
-  remote: "force",
-  pressure: "pressure",
-  gravity: "gravity",
-}
 
 interface Actual {
   readonly item: LoadItem
@@ -86,12 +77,15 @@ const onRegion = (a: Actual, region: Region): boolean =>
   a.faces !== null && a.faces.size > 0 && [...a.faces].every((f) => region.faces.has(f))
 
 /** A load's value as typed; a mass also says its weight. */
-const valueWords = (a: Actual): string => {
-  const c = a.item.command
-  return c.kind === "pressure" || c.kind === "gravity"
-    ? quantityWords(c.value)
-    : forceWords(c.value)
-}
+const valueWords = (a: Actual): string =>
+  loadEntry(a.item.command).valueWords(a.item.command, {
+    at: "",
+    way: "",
+    direction: () => "",
+    vector: directionWords,
+    quantity: quantityWords,
+    force: forceWords,
+  })
 
 /** "Force-1 (a force of 1 N along +Y on the left hole in the base)". */
 const actualWords = (a: Actual, geometry: LoadedGeometry | null): string => {
@@ -196,12 +190,20 @@ export const loadProblems = (study: Study, expected: readonly ExpectedAt[]): rea
   const geometry = loadedGeometry(study)
   const actual: readonly Actual[] = itemsOf(study, "load")
     .filter((l) => !l.suppressed && l.target?.status !== "lost")
-    .map((item) => ({
-      item,
-      family: FAMILY[item.command.kind],
-      faces: item.target === null ? null : new Set(targetFaces(item.target)),
-      direction: resolvedVector(item, geometry),
-    }))
+    .flatMap((item): Actual[] => {
+      // A kind no request names yet (a torque, a spin) is compared with none.
+      const family = LOAD_STUDY[item.command.kind].family
+      return family === null
+        ? []
+        : [
+            {
+              item,
+              family,
+              faces: item.target === null ? null : new Set(targetFaces(item.target)),
+              direction: resolvedVector(item, geometry),
+            },
+          ]
+    })
   const claimed = new Set<Actual>()
   const free = () => actual.filter((a) => !claimed.has(a))
   const words = ({ load, region }: ExpectedAt) =>

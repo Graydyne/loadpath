@@ -64,7 +64,9 @@ import {
 import { detectUp } from "./up-axis"
 import { addToReport, emptyReport, matcherFor, rematchTarget } from "./rematch"
 import { resolveSelector } from "./resolve"
-import { bearingGeometry, supportGeometry } from "./support-geometry"
+import { kindEntryOf, kindRefusal } from "./kinds/available"
+import { loadFits } from "./kinds/loads"
+import { supportFits } from "./kinds/supports"
 
 /** Mutating commands `applyCommand` handles. geometry.import needs the index: see {@link importGeometry}. */
 export type StudyCommand = Exclude<MutatingCommand, GeometryImport>
@@ -149,15 +151,18 @@ const buildSupport = (
   study: Study,
   command: SupportAdd,
   base: ItemBase,
-): Result.Result<SupportItem, LoadpathError> =>
-  Result.flatMap(resolveOn(study, command.target, "add a support"), ({ target, geometry }) =>
-    Result.map(supportGeometry(command.kind, target, geometry), (): SupportItem => ({
+): Result.Result<SupportItem, LoadpathError> => {
+  const refused = kindRefusal(command)
+  if (refused !== null) return Result.fail(refused)
+  return Result.flatMap(resolveOn(study, command.target, "add a support"), ({ target, geometry }) =>
+    Result.map(supportFits(command.kind, target, geometry), (): SupportItem => ({
       ...base,
       kind: "support",
       command,
       target,
     })),
   )
+}
 
 /**
  * A load's direction on the part: a fixed one as written, a reference resolved to its faces (or
@@ -192,8 +197,11 @@ const buildLoad = (
   base: ItemBase,
   kept?: Target,
 ): Result.Result<LoadItem, LoadpathError> => {
-  if (command.kind === "gravity") {
-    return Result.map(requireGeometry(study, "add gravity"), (): LoadItem => ({
+  const refused = kindRefusal(command)
+  if (refused !== null) return Result.fail(refused)
+  // A load on the whole part (gravity) has no target.
+  if (!("target" in command)) {
+    return Result.map(requireGeometry(study, `add ${kindEntryOf(command).noun}`), (): LoadItem => ({
       ...base,
       kind: "load",
       command,
@@ -201,7 +209,8 @@ const buildLoad = (
     }))
   }
   return Result.flatMap(resolveOn(study, command.target, "add a load"), ({ target, geometry }) => {
-    if (command.kind === "pressure")
+    // A load with no direction of its own (a pressure acts along each face's normal).
+    if (!("direction" in command))
       return Result.succeed<LoadItem>({ ...base, kind: "load", command, target })
     return Result.flatMap(
       directionOn(study, command.direction, geometry, kept),
@@ -213,9 +222,7 @@ const buildLoad = (
           target,
           ...(reference === undefined ? {} : { reference }),
         }
-        return command.kind === "bearing"
-          ? Result.map(bearingGeometry(target, direction, geometry), () => item)
-          : Result.succeed(item)
+        return Result.map(loadFits(command.kind, target, direction, geometry), () => item)
       },
     )
   })
@@ -493,6 +500,21 @@ const change = (
           item: itemWords(item, geometry),
           suppressed: command.suppressed,
         }),
+      )
+    // Declared ahead of their builds: each spec that builds one replaces its refusal here.
+    case "contact.set":
+    case "connector.add":
+    case "thermal.add":
+    case "shell.set":
+    case "beam.set":
+    case "body.idealise":
+      return Result.fail(
+        kindRefusal(command) ??
+          loadpathError(
+            "KindNotAvailable",
+            `This build cannot apply ${kindEntryOf(command).noun} yet.`,
+            "Update Loadpath.",
+          ),
       )
   }
 }

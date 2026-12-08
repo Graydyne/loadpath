@@ -212,7 +212,7 @@ export type AnyQuery = Query | FaceExpression
 export const QuerySelectorSchema = withBy("query", Schema.Struct({ query: AnyQuerySchema }))
 export type QuerySelector = typeof QuerySelectorSchema.Type
 
-export const SelectorSchema = Schema.Union([
+const SelectorUnion = Schema.Union([
   NameSelectorSchema,
   FacesSelectorSchema,
   NamesSelectorSchema,
@@ -224,6 +224,9 @@ export const SelectorSchema = Schema.Union([
   description:
     'Which geometry: a name string ("face.top", "hole1", "holes.mount[*]"), several names {"names": ["hole1", "hole3"]}, explicit ids {"faces": ["f12"]}, or a query {"query": {"kind": "hole", "diameter": "8 mm ± 0.5 mm"}} (or a CadQuery-style string {"query": "%CYLINDER and |Z"}). Run geometry.query to discover names.',
 })
+/** Named so every command that holds a selector stays small enough for the compiler to write. */
+export interface SelectorCodec extends Schema.Union<typeof SelectorUnion.members> {}
+export const SelectorSchema: SelectorCodec = SelectorUnion
 export type Selector = typeof SelectorSchema.Type
 
 /*
@@ -273,7 +276,7 @@ export const PatchSelectorSchema = withBy(
 export type PatchSelector = typeof PatchSelectorSchema.Type
 
 /** What supports and loads target: any selector, or a patch on one face. */
-export const TargetSelectorSchema = Schema.Union([
+const TargetSelectorUnion = Schema.Union([
   NameSelectorSchema,
   FacesSelectorSchema,
   NamesSelectorSchema,
@@ -286,6 +289,8 @@ export const TargetSelectorSchema = Schema.Union([
   description:
     'Which geometry, as geometry.query takes it (a name, {"names": [...]}, {"faces": [...]}, {"query": {...}}), or part of one flat face: {"patch": {"on": "face.top", "center": [x, y, z], "radius": "5 mm"}} (a disc) or "size": ["20 mm", "10 mm"] (a rectangle).',
 })
+export interface TargetSelectorCodec extends Schema.Union<typeof TargetSelectorUnion.members> {}
+export const TargetSelectorSchema: TargetSelectorCodec = TargetSelectorUnion
 export type TargetSelector = typeof TargetSelectorSchema.Type
 
 /** A patch's outline: a disc of `radius`, or a rectangle `width` along u by `height` along v. */
