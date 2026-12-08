@@ -6,6 +6,7 @@
   "exports": {
     "./app-resources": "./src/app-resources.ts",
     "./checkout": "./src/checkout.ts",
+    "./cli-launcher": "./src/cli-launcher.ts",
     "./layout": "./src/layout.ts",
     "./merge-update-yml": "./src/merge-update-yml.ts",
     "./os": "./src/os.ts",

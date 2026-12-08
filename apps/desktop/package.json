@@ -37,11 +37,19 @@
     "files": [
       "out/**/*",
       "!out/python/**",
+      "!out/cli/**",
       "package.json"
     ],
     "asar": true,
     "npmRebuild": false,
     "extraResources": [
+      {
+        "from": "out/cli",
+        "to": "cli",
+        "filter": [
+          "**/*"
+        ]
+      },
       {
         "from": "../web/dist",
         "to": "web",

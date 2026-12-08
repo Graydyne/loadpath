@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { afterEach, describe, expect, it } from "vitest"
@@ -44,6 +44,9 @@ const NOTICES = [
   "licenses/NOTICE",
 ] as const
 
+/** The `loadpath` command's bundle and playbook, which apps/desktop's build puts in out/cli. */
+const CLI = ["cli/lib/loadpath.mjs", "cli/skill/loadpath-fea.md"] as const
+
 describe("afterPack", () => {
   it("refuses an app packaged without the web build", async () => {
     const context = packedMac(["tools/manifest.json", ...NOTICES])
@@ -72,7 +75,7 @@ describe("afterPack", () => {
   it("refuses an Intel app holding Apple-silicon code, before it is signed", async () => {
     const samples = BUNDLED_SAMPLES.map((f) => `samples/${f}`)
     const context = {
-      ...packedMac(["web/index.html", "tools/manifest.json", ...NOTICES, ...samples]),
+      ...packedMac(["web/index.html", "tools/manifest.json", ...NOTICES, ...CLI, ...samples]),
       arch: 1,
     }
     const frameworks = join(context.appOutDir, "Loadpath.app", "Contents", "Frameworks")
@@ -153,7 +156,11 @@ const packedPastixApp = (change: (files: Map<string, string>) => void = () => {}
       return { path, size: text.length, sha256: sha256(text) }
     }),
   }
-  const context = packedMac(["web/index.html", ...BUNDLED_SAMPLES.map((f) => `samples/${f}`)])
+  const context = packedMac([
+    "web/index.html",
+    ...CLI,
+    ...BUNDLED_SAMPLES.map((f) => `samples/${f}`),
+  ])
   const resources = join(context.appOutDir, "Loadpath.app", "Contents", "Resources")
   const write = (rel: string, text: string) => {
     mkdirSync(dirname(join(resources, rel)), { recursive: true })
@@ -170,6 +177,30 @@ const packedPastixApp = (change: (files: Map<string, string>) => void = () => {}
 describe("afterPack, on the licences of a PaStiX ccx", () => {
   it("passes an app whose every shipped library has its licence text and notice", async () => {
     await expect(afterPack(packedPastixApp())).resolves.toBeUndefined()
+  })
+
+  // Written before electron-builder signs the app, under Contents/Resources, so the signature
+  // seals it (cli-launcher.ts).
+  it("writes the loadpath command's launcher into the app, executable, before signing", async () => {
+    const context = packedPastixApp()
+    await afterPack(context)
+    const launcher = join(
+      context.appOutDir,
+      "Loadpath.app",
+      "Contents",
+      "Resources",
+      "cli",
+      "loadpath",
+    )
+    expect(statSync(launcher).mode & 0o777).toBe(0o755)
+    expect(readFileSync(launcher, "utf8")).toContain(`'../MacOS/Loadpath'`)
+  })
+
+  it("refuses an app packaged without the loadpath command's bundle", async () => {
+    const context = packedMac(["web/index.html", "tools/manifest.json", ...NOTICES])
+    await expect(afterPack(context)).rejects.toThrow(
+      /missing cli\/lib\/loadpath\.mjs.*bun run --cwd apps\/desktop build/,
+    )
   })
 
   // Runs, kept results and reports stamp the desktop package's version (apps/server/src/version.ts).

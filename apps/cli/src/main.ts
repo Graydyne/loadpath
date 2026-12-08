@@ -1,4 +1,5 @@
-import { type Host, runHost } from "@loadpath/tools"
+import type { Host } from "@loadpath/tools"
+import { LOADPATH_VERSION } from "@loadpath/server"
 import { check } from "./commands/check.ts"
 import { commands } from "./commands/catalog.ts"
 import { doctor } from "./commands/doctor.ts"
@@ -30,6 +31,7 @@ Commands:
   mcp                   MCP server for AI agents over stdio (auto: the running app, else headless)
   mcp setup <client>    Register the MCP server with Claude Code, Claude Desktop, Cursor, Codex or Gemini
   doctor                Check Node, the solver and mesher, token files, MCP clients and the server
+  --version             Print the Loadpath version
 
 Every command takes --help. Piped or captured, a command prints one JSON document on stdout;
 --human forces text and --json forces JSON.
@@ -56,6 +58,10 @@ export const main = async (argv: readonly string[], host: Host): Promise<number>
     process.stdout.write(`${HELP}\n`)
     return name === undefined ? EXIT.usage : EXIT.ok
   }
+  if (name === "--version" || name === "-v") {
+    process.stdout.write(`${LOADPATH_VERSION}\n`)
+    return EXIT.ok
+  }
   const command = COMMANDS[name]
   if (command === undefined) {
     return fail(
@@ -67,8 +73,4 @@ export const main = async (argv: readonly string[], host: Host): Promise<number>
     )
   }
   return command(rest, host)
-}
-
-if (import.meta.main === true || process.argv[1]?.endsWith("main.ts") === true) {
-  runHost((host) => main(process.argv.slice(2), host))
 }

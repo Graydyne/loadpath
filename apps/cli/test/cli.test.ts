@@ -197,6 +197,12 @@ describe("loadpath commands and help", () => {
     expect(r.stderr).toContain('did you mean "load.add"')
   })
 
+  it("prints the app's version", () => {
+    const r = loadpath("--version")
+    expect(r.code).toBe(0)
+    expect(r.stdout).toMatch(/^\d+\.\d+\.\d+\S*\n$/)
+  })
+
   it("rejects an unknown subcommand with the list", () => {
     const r = loadpath("simulate", "--human")
     expect(r.code).toBe(2)

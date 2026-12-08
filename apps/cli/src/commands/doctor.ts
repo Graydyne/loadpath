@@ -6,6 +6,7 @@ import { cliTokenDir, desktopTokenDir } from "@loadpath/server"
 import { ProcessLayer, currentOs, resolveTools, runProcess } from "@loadpath/tools"
 import { Effect, Option, Result, Schema } from "effect"
 import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
+import { thisInstall, toolsLookup } from "../install.ts"
 import { EXIT, positiveInt, report, start } from "../cli.ts"
 import {
   type Check,
@@ -90,7 +91,7 @@ export const doctor = async (argv: readonly string[]): Promise<number> => {
   const tokenDirs = [cliTokenDir(process.env, home), desktopTokenDir(os, process.env, home)]
   const env: DoctorEnv = {
     nodeVersion: process.versions.node,
-    tools: resolveTools(),
+    tools: resolveTools(toolsLookup(thisInstall())),
     workDir: resolve(values.workdir ?? process.cwd()),
     machine: { home, platform: os.name, env: process.env },
     os,

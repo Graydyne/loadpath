@@ -1,10 +1,11 @@
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { CLI_DIR, CLI_SCRIPT } from "@loadpath/packaging/cli-launcher"
 import type { BuildOptions } from "esbuild"
 
 /*
- * The desktop app's two bundles, main (ESM) and preload (CJS: sandboxed preloads cannot load ESM),
- * as esbuild options. build.ts writes them into out/; bundled-modules.ts lists what they take in,
+ * The desktop app's bundles, main (ESM), preload (CJS: sandboxed preloads cannot load ESM) and the
+ * `loadpath` command it ships (ESM), as esbuild options. build.ts writes them into out/; bundled-modules.ts lists what they take in,
  * for the licence notices. One definition, so the notices see exactly what ships.
  */
 
@@ -39,5 +40,20 @@ export const BUNDLES: readonly BuildOptions[] = [
     entryPoints: [join(DESKTOP_ROOT, "src", "preload.ts")],
     outfile: join(out, "preload", "preload.cjs"),
     format: "cjs",
+  },
+  // The `loadpath` command the app ships in Resources/cli, run by the app's own runtime as Node.
+  {
+    ...common,
+    entryPoints: [join(DESKTOP_ROOT, "..", "cli", "src", "app-main.ts")],
+    outfile: join(out, CLI_DIR, CLI_SCRIPT),
+    format: "esm",
+    // Shipped outside the asar as a plain resource: no source map beside it.
+    sourcemap: false,
+    banner: {
+      js: 'import { createRequire as __loadpathCreateRequire } from "node:module"; const require = __loadpathCreateRequire(import.meta.url);',
+    },
+    // No browser ships with the app's CLI: its PDF export needs an installed Chrome (server/pdf.ts),
+    // and playwright-core is not bundled, so that export says it is missing.
+    external: ["bufferutil", "utf-8-validate", "playwright-core"],
   },
 ]

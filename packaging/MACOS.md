@@ -125,6 +125,12 @@ Signing is a choice made per build, never something electron-builder finds on it
   `allow-unsigned-executable-memory` for libffi under Python's ctypes, and
   `disable-library-validation` so Python can load numpy and libgmsh, which carry no Apple
   signature of their own.
+- The `loadpath` command (`Contents/Resources/cli`: a shell launcher, the bundled CLI and its
+  playbook; `src/cli-launcher.ts`) is no code of its own: the launcher runs the bundled CLI with
+  the app's signed executable under `ELECTRON_RUN_AS_NODE`, so the `runAsNode` fuse must stay on
+  (it is Electron's default; `test/cli-launcher.test.ts` fails if `electronFuses` turns it off).
+  As files under `Resources`, all three are sealed by the app's signature: editing one breaks
+  `codesign --verify`.
 - The hand-started workflow (`.github/workflows/installers.yml`, `sign: true`) runs the same
   `dist:release`: it passes the certificate file as `CSC_LINK` and `CSC_KEY_PASSWORD`, which
   dist.ts leaves alone, and the identity's name as `LOADPATH_MAC_IDENTITY`.

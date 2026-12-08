@@ -5,6 +5,7 @@
  */
 import { existsSync } from "node:fs"
 import { join } from "node:path"
+import { CLI_DIR, CLI_SCRIPT, CLI_SKILL } from "./cli-launcher.ts"
 import { SOURCE_OFFER } from "./licenses.ts"
 import type { Platform } from "./platform.ts"
 
@@ -28,6 +29,9 @@ export const requiredResources = (p: Platform): readonly RequiredResource[] => {
   const notices = `node packaging/src/notices.ts --platform ${p}`
   return [
     { path: "web/index.html", makeWith: "bun run --cwd apps/web build" },
+    // The `loadpath` command; the afterPack hook adds its launcher (cli-launcher.ts).
+    { path: `${CLI_DIR}/${CLI_SCRIPT}`, makeWith: "bun run --cwd apps/desktop build" },
+    { path: `${CLI_DIR}/${CLI_SKILL}`, makeWith: "bun run --cwd apps/desktop build" },
     { path: "tools/manifest.json", makeWith: `node packaging/src/build.ts --platform ${p}` },
     { path: "licenses/THIRD-PARTY-LICENSES.txt", makeWith: notices },
     { path: `licenses/${SOURCE_OFFER}`, makeWith: notices },

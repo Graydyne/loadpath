@@ -20,6 +20,7 @@ import { sweepAbandoned } from "@loadpath/temp"
 import type { Host } from "@loadpath/tools"
 import { Effect, Result, Scope } from "effect"
 import type { Output } from "./cli.ts"
+import { samplesDirOf, thisInstall, toolsLookup } from "./install.ts"
 
 let swept = false
 
@@ -37,6 +38,20 @@ const heldByHost = <A>(host: Host, acquire: Effect.Effect<A, never, Scope.Scope>
 }
 
 /**
+ * The native tools, resolved here once at the edge, and (inside the app) its bundled samples: from
+ * the install this CLI runs as (install.ts).
+ */
+const hostOptions = (options: Omit<SessionOptions, "tools">): SessionOptions => {
+  const install = thisInstall()
+  const samplesDir = samplesDirOf(install)
+  return {
+    ...options,
+    tools: resolveTools(toolsLookup(install)),
+    ...(samplesDir === undefined ? {} : { samplesDir }),
+  }
+}
+
+/**
  * A session owned by this process. When the host is told to stop, its run or sweep is cancelled
  * and awaited, so the solver and mesher are gone before the process exits.
  */
@@ -45,7 +60,7 @@ export const hostedSession = (
   author: Author,
   options: Omit<SessionOptions, "tools">,
 ): Session => {
-  const session = heldByHost(host, sessionScoped({ ...options, tools: resolveTools() }))
+  const session = heldByHost(host, sessionScoped(hostOptions(options)))
   host.onStop(() => session.execute({ cmd: "study.cancel" }, author))
   return session
 }
@@ -59,7 +74,7 @@ export const hostedWorkspace = (
   author: Author,
   options: Omit<SessionOptions, "tools">,
 ): Workspace => {
-  const workspace = heldByHost(host, workspaceScoped({ ...options, tools: resolveTools() }))
+  const workspace = heldByHost(host, workspaceScoped(hostOptions(options)))
   host.onStop(() =>
     Promise.all(workspace.sessions().map((s) => s.execute({ cmd: "study.cancel" }, author))),
   )
