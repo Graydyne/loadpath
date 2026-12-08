@@ -23,7 +23,18 @@ const generated = (dir: string): string[] =>
         : [],
   )
 
-const FILES = [...generated(ROOT), join(ROOT, "apps/web/src/client/mock/l-bracket.index.json")]
+// The README heroes' renders record their run and frame as JSON.stringify writes them too.
+const HERO_RENDERS = ["docs/hero/src/render", "docs/hero/src/link/render"].flatMap((dir) =>
+  readdirSync(join(ROOT, dir))
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => join(ROOT, dir, f)),
+)
+
+const FILES = [
+  ...generated(ROOT),
+  join(ROOT, "apps/web/src/client/mock/l-bracket.index.json"),
+  ...HERO_RENDERS,
+]
 
 describe("files Loadpath writes byte for byte", () => {
   it("finds them", () => {

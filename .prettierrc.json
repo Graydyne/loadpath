@@ -5,7 +5,11 @@
   "trailingComma": "all",
   "overrides": [
     {
-      "files": ["*.loadpath.json", "apps/web/src/client/mock/l-bracket.index.json"],
+      "files": [
+        "*.loadpath.json",
+        "apps/web/src/client/mock/l-bracket.index.json",
+        "docs/hero/src/**/render/*.json"
+      ],
       "options": { "parser": "json-stringify" }
     }
   ]

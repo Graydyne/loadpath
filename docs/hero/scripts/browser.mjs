@@ -7,7 +7,7 @@ export async function launch() {
   try {
     ;({ chromium } = await import('playwright-core'))
   } catch {
-    console.error('Filming needs playwright-core: run `npm i -D playwright-core` (or pnpm/yarn) in this project, then try again.')
+    console.error('Filming needs playwright-core: run `npm i -D playwright-core` in this project, then try again.')
     process.exit(2)
   }
   const path = process.env.CHROME_PATH

@@ -1,0 +1,591 @@
+/* Loadpath's look (apps/web/src/styles.css, packages/viewport/src/tokens.ts) mapped onto the
+   kit's tokens. Every rule is scoped to the hero (.lh). */
+.lh .ss-stage {
+  --lh-ground: #0d1117; /* GitHub's dark page: the README is the ground */
+  --ss-font: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --ss-radius-sm: 6px;
+  --ss-radius-md: 8px;
+  --ss-radius-lg: 10px;
+  --ss-radius-window: 12px;
+
+  --ss-canvas: #0b0b0d;
+  --ss-chrome: #0b0b0d;
+  --ss-surface: #161618;
+  --ss-raised: #1c1c20;
+  --ss-line: #232327;
+  --ss-text-strong: #f4f4f5;
+  --ss-text: #d4d4d8;
+  --ss-text-faint: #9898a2;
+  --ss-icon: #d4d4d8;
+  --ss-icon-faint: #9898a2;
+  --ss-accent: #4c8dff;
+  --ss-ink-1: #1c1c20;
+  --ss-ink-2: #26262b;
+  --ss-ink-3: #2e2e33;
+  --ss-ink-4: #3a3a40;
+  --ss-ink-5: #45454d;
+  --lh-primary: #f4f4f5;
+  --lh-on-primary: #0b0b0d;
+  --lh-press: rgb(255 255 255 / 0.1);
+  --lh-viewport: #2e3440;
+  --fixture: #3ecf8e;
+  --load: #d65bf0;
+  --lh-fail: #ff6b6b;
+  --lh-agent: #a78bfa;
+  --lh-on-agent: #14111f;
+  --lh-dock-shadow: 0 -0.5px 0 rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  --lh-pop-shadow: 0 -0.5px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px rgb(255 255 255 / 0.16);
+  --ss-shadow-hero: 0 0 0 1px rgb(255 255 255 / 0.1), 0 24px 60px -20px rgb(0 0 0 / 0.7);
+
+  overflow: hidden;
+  background: var(--lh-ground);
+  font-family: var(--ss-font);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+.lh .ss-stage[data-theme="light"] {
+  --lh-ground: #ffffff;
+  --ss-canvas: #f6f6f7;
+  --ss-chrome: #f6f6f7;
+  --ss-surface: #ffffff;
+  --ss-raised: #f0f0f2;
+  --ss-line: #ebebee;
+  --ss-text-strong: #0b0b0d;
+  --ss-text: #3f3f46;
+  --ss-text-faint: #6b6b76;
+  --ss-icon: #3f3f46;
+  --ss-icon-faint: #6b6b76;
+  --ss-accent: #1f68c0;
+  --ss-ink-1: #f0f0f2;
+  --ss-ink-2: #e8e8eb;
+  --ss-ink-3: #dedee2;
+  --ss-ink-4: #cdcdd3;
+  --ss-ink-5: #b4b4bc;
+  --lh-primary: #0b0b0d;
+  --lh-on-primary: #fafafa;
+  --lh-press: rgb(0 0 0 / 0.08);
+  --lh-viewport: #e6e7eb;
+  --fixture: #0e8959;
+  --load: #b23fd0;
+  --lh-fail: #c42b2b;
+  --lh-agent: #7c3aed;
+  --lh-on-agent: #ffffff;
+  --lh-dock-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 24px -12px rgb(0 0 0 / 0.2);
+  --lh-pop-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 18px 40px -12px rgb(0 0 0 / 0.22);
+  --ss-shadow-hero: 0 0 0 1px rgb(0 0 0 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.28);
+}
+
+.lh {
+  /* ---- The window: a gutter from the top and both sides, off the bottom ---- */
+  .lh-window {
+    position: absolute;
+    top: 32px;
+    left: 32px;
+    width: 896px;
+    height: 640px;
+    box-shadow: var(--ss-shadow-hero);
+  }
+
+  .lh-window .ss-window__bar {
+    border-bottom: 1px solid var(--ss-line);
+  }
+
+  .lh-lead {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ss-text-strong);
+  }
+
+  .lh-lead img {
+    display: block;
+  }
+
+  .lh-name {
+    font-weight: 600;
+  }
+
+  .lh-history {
+    display: flex;
+    gap: 12px;
+    margin: 0 6px 0 10px;
+    color: var(--ss-text-faint);
+  }
+
+  .lh-tab {
+    padding: 4px 10px;
+    border-radius: var(--ss-radius-sm);
+    background: var(--ss-raised);
+    color: var(--ss-text-strong);
+    line-height: 1.3;
+  }
+
+  .lh-agent {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: 14px;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--ss-text-faint);
+    transition: color 0.2s ease;
+  }
+
+  .lh-agent[data-working] {
+    color: var(--ss-text-strong);
+  }
+
+  .lh-agent__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--lh-agent);
+  }
+
+  /* Holds "working", the longer word, so the status never shifts as it changes. */
+  .lh-agent__state {
+    min-width: 7ch;
+  }
+
+  /* ---- The viewport: the renderer's ground and grid, then the part over it ---- */
+  .lh-viewport {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    background: var(--lh-viewport);
+  }
+
+  .lh-ground {
+    position: absolute;
+    max-width: none;
+    user-select: none;
+  }
+
+  .lh-part {
+    position: absolute;
+  }
+
+  .lh-part__layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    user-select: none;
+  }
+
+  .lh-part__layer[data-layer="grey"],
+  .lh-part__layer[data-show] {
+    opacity: 1;
+  }
+
+  /* The plot arrives as a sweep along the link, root to tip, then holds. */
+  .lh-part__layer[data-layer="stress"] {
+    opacity: 1;
+    mask-image: linear-gradient(110deg, #000 0%, #000 40%, transparent 60%, transparent 100%);
+    mask-size: 260% 100%;
+    mask-repeat: no-repeat;
+    mask-position: 100% 0;
+    transition:
+      mask-position 1s cubic-bezier(0.45, 0, 0.1, 1),
+      opacity 0.3s ease;
+  }
+
+  .lh-part__layer[data-layer="stress"]:not([data-show]) {
+    opacity: 0;
+    mask-position: 0 0;
+    transition:
+      opacity 0.3s ease,
+      mask-position 0s 0.3s;
+  }
+
+  .lh-part__layer[data-layer="stress"][data-show] {
+    mask-position: 0 0;
+  }
+
+  .lh-target {
+    position: absolute;
+    width: 24px;
+    height: 16px;
+    margin: -8px 0 0 -12px;
+  }
+
+  /* ---- Floating docks (the app's .dock) ---- */
+  .lh-dock {
+    position: absolute;
+    background: var(--ss-surface);
+    border-radius: 14px;
+    box-shadow: var(--lh-dock-shadow);
+  }
+
+  .lh-tree {
+    top: 12px;
+    left: 12px;
+    width: 208px;
+    padding: 6px;
+    font-size: 13px;
+    color: var(--ss-text-strong);
+  }
+
+  .lh-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding-right: 6px;
+  }
+
+  .lh-row__chev {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    width: 12px;
+    color: var(--ss-text-faint);
+  }
+
+  .lh-row__icon {
+    display: flex;
+    flex: none;
+    color: var(--ss-icon);
+  }
+
+  .lh-row__label {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  .lh-row__end {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    width: 16px;
+    color: var(--ss-text-strong);
+  }
+
+  .lh-by-agent {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--lh-agent);
+  }
+
+  /* ---- The legend: under the tree, as the app docks it ---- */
+  .lh-legend {
+    top: 278px;
+    left: 12px;
+    width: 148px;
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+    color: var(--ss-text-strong);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+
+  /* It arrives once the sweep has crossed the part, and leaves with it. */
+  .lh-legend[data-show] {
+    opacity: 1;
+    transition: opacity 0.5s ease 0.6s;
+  }
+
+  .lh-legend__head {
+    margin-bottom: 10px;
+  }
+
+  .lh-legend__scale {
+    display: grid;
+    grid-template-columns: 8px auto;
+    grid-template-rows: auto 1fr auto;
+    column-gap: 10px;
+    height: 132px;
+  }
+
+  .lh-legend__bar {
+    grid-row: 1 / 4;
+    border-radius: 2px;
+    background: linear-gradient(
+      0deg,
+      #00f,
+      #0080ff,
+      #0ff,
+      #00ff80,
+      #0f0,
+      #80ff00,
+      #ff0,
+      #ff8000,
+      #f00
+    );
+  }
+
+  .lh-legend__value {
+    grid-column: 2;
+    margin-top: -2px;
+  }
+
+  .lh-legend__value--end {
+    grid-row: 3;
+    margin: 0 0 -2px;
+  }
+
+  /* ---- Command bar with the run control ---- */
+  .lh-command {
+    top: 12px;
+    left: 232px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 44px;
+    padding: 0 6px;
+  }
+
+  .lh-tool {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    color: var(--ss-icon);
+  }
+
+  .lh-command__rule {
+    width: 1px;
+    height: 20px;
+    margin: 0 8px;
+    background: var(--ss-line);
+  }
+
+  /* One width for both states of the run control, so it never resizes the bar. */
+  .lh-run {
+    width: 200px;
+  }
+
+  .lh-run > .ss-states__item {
+    justify-self: stretch;
+  }
+
+  .lh-run__ready {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .lh-run__word {
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--ss-text-faint);
+    white-space: nowrap;
+  }
+
+  .lh-run__word[data-blocked] {
+    color: var(--lh-fail);
+  }
+
+  .lh-run__button {
+    border-radius: 999px;
+    padding-inline: 12px 14px;
+    background: var(--lh-primary);
+    color: var(--lh-on-primary);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .lh-run__progress {
+    position: relative;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 200px;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--ss-text-strong);
+    white-space: nowrap;
+  }
+
+  .lh-run__pct {
+    margin-left: auto;
+  }
+
+  .lh-run__track {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 1px;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: var(--lh-press);
+  }
+
+  .lh-run__fill {
+    display: block;
+    height: 100%;
+    background: var(--ss-text-strong);
+    transform-origin: 0 50%;
+    transition: transform 0.16s linear;
+  }
+
+  /* ---- The verdict card: headline, the numbers, trust, two actions ---- */
+  .lh-verdict {
+    will-change: transform, opacity;
+    top: 12px;
+    right: 12px;
+    width: 264px;
+    box-sizing: border-box;
+    padding: 16px;
+    color: var(--ss-text-strong);
+    opacity: 0;
+    transform: translateY(-6px);
+    transition:
+      opacity 0.35s ease,
+      transform 0.5s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+
+  .lh-verdict[data-show] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .lh-verdict__head {
+    font-size: 15px;
+    line-height: 1.35;
+    font-weight: 600;
+  }
+
+  .lh-verdict__head[data-fails] {
+    color: var(--lh-fail);
+  }
+
+  .lh-verdict__numbers {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lh-verdict__trust {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .lh-verdict__actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .lh-verdict__actions .ss-button {
+    font-size: 12px;
+    color: var(--ss-text-strong);
+    background: var(--ss-surface);
+    box-shadow: inset 0 0 0 1px var(--ss-ink-4);
+  }
+
+  /* ---- The agent's pointer, as the app draws it: its violet arrow with a white edge, its name,
+     and what it is doing below and to the right (AgentCursorMark) ---- */
+  .ss-cursor {
+    transition: opacity 0.25s ease;
+  }
+
+  .ss-cursor[data-gone] {
+    opacity: 0;
+  }
+
+  .ss-cursor__glyph[data-glyph="pointer"] path:last-child {
+    fill: var(--lh-agent);
+  }
+
+  .ss-cursor::before,
+  .ss-cursor::after {
+    position: absolute;
+    left: 15px;
+    border-radius: 4px;
+    font: 500 11px/1 var(--ss-font);
+    white-space: nowrap;
+  }
+
+  .ss-cursor::before {
+    content: "Claude Code";
+    top: 18px;
+    padding: 3px 5px;
+    background: var(--lh-agent);
+    color: var(--lh-on-agent);
+  }
+
+  /* Two lines at most, not one long line across the part. */
+  .ss-cursor::after {
+    content: attr(data-doing);
+    top: 42px;
+    width: max-content;
+    max-width: 200px;
+    white-space: normal;
+    text-wrap: pretty;
+    padding: 4px 6px;
+    background: var(--ss-raised);
+    color: var(--ss-text-strong);
+    font-weight: 400;
+    line-height: 1.3;
+    box-shadow: var(--lh-pop-shadow);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .ss-cursor[data-say]::after {
+    opacity: 1;
+  }
+
+  .ss-cursor[data-west]::before,
+  .ss-cursor[data-west]::after {
+    left: auto;
+    right: 6px;
+  }
+
+  .ss-ripple {
+    border-color: var(--lh-agent);
+    background: color-mix(in srgb, var(--lh-agent) 12%, transparent);
+  }
+}
+
+/* ---- Compact (a phone column, 358 wide): the window holds the run control and the part and
+   runs off the right edge; the verdict straddles its foot. No tree, legend or tools. ---- */
+.lh .ss-stage[data-layout="compact"] {
+  .lh-window {
+    top: 14px;
+    left: 14px;
+    width: 420px;
+    height: 330px;
+  }
+
+  .lh-command {
+    left: 12px;
+  }
+
+  .lh-run,
+  .lh-run__progress {
+    width: 200px;
+  }
+
+  .lh-verdict {
+    top: 312px;
+    left: 14px;
+    right: auto;
+    width: 330px;
+  }
+}

@@ -1,6 +1,34 @@
 # README hero
 
-The README's hero demo: an authored miniature of Loadpath, not a screen recording. Claude Code
+## The robot arm link hero (link.html)
+
+The README's first picture (`docs/images/hero-{dark,light}.gif`, MP4s and posters beside them).
+Claude Code works the bundled sample in Loadpath: its pointer, drawn as the app draws an agent's,
+picks the eight root bolt holes (they turn fixture green and "Root joint bolts" arrives in the
+tree), then the six payload bolt holes ("Payload"), runs the study, and the real von Mises plot
+sweeps over the part with the verdict card a beat later: Holds, safety factor 3.72, target 2,
+Trusted. Then what the agent added leaves and the loop starts again (14.8 s).
+
+What is real: `npm run render:link` (`scripts/real/render-link.ts`) runs
+`examples/robot-arm-link.loadpath.json`'s own setup in process with the server's session and
+writes `src/link/render/run.json` (the setup, the run's summary, and the pointer's words built the
+way `apps/web/src/lib/agent-phrase.ts` builds them), `frame.json`, and per theme the viewport's
+ground and grid plus one layer per state of the part, all drawn by Loadpath's headless renderer
+from one camera. The bolt bores are too small from that camera for the renderer's glyphs, so the
+setup shows as tinted faces (the agent's violet while it picks, then fixture green and load
+magenta). `src/link/run.ts` reads every word and number from `run.json`; the source is
+`src/link/LinkHero.tsx` and `link.css`.
+
+```sh
+npm run render:link                      # after the sample, the setup or the renderer changes
+npm run dev                              # http://127.0.0.1:5199/link.html?theme=dark (or light)
+node scripts/film.mjs "http://127.0.0.1:5199/link.html?theme=dark" --gate
+npm run export:link                      # docs/images/hero-*.gif, hero-*.mp4, hero-poster-*.png
+```
+
+## The L-bracket demo (index.html)
+
+An authored miniature of Loadpath, not a screen recording. Claude Code
 asks whether the L-bracket holds 500 N down with a safety factor of 2, Claude sets the study up
 (its pointer picks the hole faces), runs it, and the von Mises plot sweeps onto the part with the
 verdict a beat later. Typing `/clear` in Claude Code starts the loop again.
@@ -8,7 +36,7 @@ verdict a beat later. Typing `/clear` in Claude Code starts the loop again.
 Built with the stageshow kit (`kit/`, vendored, see below). The screen recording made by
 `scripts/record-demo.ts` at the repo root is a separate, secondary video.
 
-## What is real
+### What is real
 
 - **The numbers.** `examples/l-bracket.step`, aluminium 6061-T6, `hole1` and `hole3` fixed,
   500 N on `hole2` towards −Z, target safety factor 2, run through Loadpath's MCP tools
@@ -30,7 +58,7 @@ Built with the stageshow kit (`kit/`, vendored, see below). The screen recording
 - **The geometry names.** In `l-bracket.step` the base has two holes (`hole1`, `hole3`) and the
   upright one (`hole2`), so the base holes are fixed and the load goes on the upright.
 
-## Run it
+### Run it
 
 ```sh
 npm install          # in docs/hero; Chrome must be installed for filming
@@ -38,7 +66,7 @@ npm run render       # only when the part, setup or renderer changes (needs .too
 npm run dev          # http://127.0.0.1:5199/?theme=dark (or light); social.html for the preview
 ```
 
-## Film and export
+### Film and export
 
 With the dev server running, one at a time (each starts a headless Chrome):
 

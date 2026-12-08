@@ -10,9 +10,11 @@ import {
   type ViewBasis,
 } from "../../../../packages/viewport/src/headless/camera.ts"
 import { drawGlyphs, placeGlyphs } from "../../../../packages/viewport/src/headless/glyphs.ts"
-import { mix, RgbImage } from "../../../../packages/viewport/src/headless/image.ts"
-import { type PreparedMesh, prepareMesh } from "../../../../packages/viewport/src/headless/mesh.ts"
-import { hatchColor } from "../../../../packages/viewport/src/headless/overlay.ts"
+import { hex, mix, RgbImage } from "../../../../packages/viewport/src/headless/image.ts"
+import { prepareMesh } from "../../../../packages/viewport/src/headless/mesh.ts"
+import { fillBackground, hatchColor } from "../../../../packages/viewport/src/headless/overlay.ts"
+import { drawGrid, gridViewOfProjection } from "../../../../packages/viewport/src/headless/grid.ts"
+import { floorBelow, groundGrid } from "../../../../packages/viewport/src/grid.ts"
 import type { RenderOptions } from "../../../../packages/viewport/src/headless/render.ts"
 import {
   createTarget,
@@ -22,6 +24,7 @@ import {
   rasterSurface,
 } from "../../../../packages/viewport/src/headless/raster.ts"
 import { THEMES } from "../../../../packages/viewport/src/headless/theme.ts"
+import { VIEWPORT_TOKENS } from "../../../../packages/viewport/src/tokens.ts"
 
 const S = 2 // render.ts SUPERSAMPLE
 
@@ -36,31 +39,27 @@ export interface Frame {
 }
 
 /**
- * prepareMesh welds vertices across CAD faces before averaging normals, so a flat face bends
- * towards the hole beside it and shades in streaks. The tessellation keeps a copy of each boundary
- * vertex per face: averaging over those copies (no weld) keeps flat faces flat.
+ * What highlighted faces are tinted with: the selection blue, the agent's violet (its picks), or
+ * the fixture green and load magenta (faces too small or edge-on for a glyph, such as bolt bores).
  */
-function smoothWithinFaces(mesh: PreparedMesh) {
-  const n = mesh.vertexNormals
-  n.fill(0)
-  for (let t = 0; t < mesh.triangleCount; t++)
-    for (let k = 0; k < 3; k++) {
-      const v = mesh.indices[t * 3 + k] ?? 0
-      for (let c = 0; c < 3; c++)
-        n[v * 3 + c] = (n[v * 3 + c] ?? 0) + (mesh.faceNormals[t * 3 + c] ?? 0)
-    }
-  for (let v = 0; v < mesh.vertexCount; v++) {
-    const l = Math.hypot(n[v * 3] ?? 0, n[v * 3 + 1] ?? 0, n[v * 3 + 2] ?? 0) || 1
-    for (let c = 0; c < 3; c++) n[v * 3 + c] = (n[v * 3 + c] ?? 0) / l
-  }
-}
+export type Pick = "selected" | "agent" | "fixture" | "load"
 
-function pass(o: RenderOptions, f: Frame, theme: "dark" | "light", bg: number): RgbImage {
+function pass(
+  o: RenderOptions,
+  f: Frame,
+  theme: "dark" | "light",
+  bg: number,
+  pick: Pick,
+): RgbImage {
   const base = THEMES[theme]
-  const th = { ...base, bgTop: [bg, bg, bg] as const, bgBottom: [bg, bg, bg] as const }
+  const th = {
+    ...base,
+    selected: pick === "selected" ? base.selected : hex(VIEWPORT_TOKENS[theme][pick]),
+    bgTop: [bg, bg, bg] as const,
+    bgBottom: [bg, bg, bg] as const,
+  }
   const { positions, indices, faceIds } = o.surface
   const mesh = prepareMesh(positions, indices, faceIds, undefined, 0)
-  smoothWithinFaces(mesh)
   const plot = o.plot
   const lut = colormapTable("rainbow", 1024)
   const big: Projection = {
@@ -119,9 +118,14 @@ function pass(o: RenderOptions, f: Frame, theme: "dark" | "light", bg: number): 
 }
 
 /** RGBA pixels: the part over nothing. */
-export function renderClean(o: RenderOptions, f: Frame, theme: "dark" | "light"): Uint8Array {
-  const black = pass(o, f, theme, 0).data
-  const white = pass(o, f, theme, 255).data
+export function renderClean(
+  o: RenderOptions,
+  f: Frame,
+  theme: "dark" | "light",
+  pick: Pick = "selected",
+): Uint8Array {
+  const black = pass(o, f, theme, 0, pick).data
+  const white = pass(o, f, theme, 255, pick).data
   const out = new Uint8Array(f.width * f.height * 4)
   for (let p = 0; p < f.width * f.height; p++) {
     let a = 0
@@ -167,4 +171,58 @@ export function fitFrame(
     width,
     height,
   }
+}
+
+/**
+ * The viewport behind the part: Loadpath's background and ground grid as the renderer draws them,
+ * through the part's own projection moved by `at` (where the part's box sits in the viewport, in
+ * output pixels), so the grid lies under the part exactly. Opaque RGBA, `width` × `height`.
+ */
+export function renderGround(
+  f: Frame,
+  theme: "dark" | "light",
+  positions: Float32Array,
+  width: number,
+  height: number,
+  at: { readonly x: number; readonly y: number },
+  /** Output pixels per CSS pixel. */
+  density: number,
+): Uint8Array {
+  const th = THEMES[theme]
+  const big: Projection = {
+    basis: f.basis,
+    scale: f.scale * S,
+    offsetX: (f.offsetX + at.x) * S,
+    offsetY: (f.offsetY + at.y) * S,
+  }
+  const color = new RgbImage(width * S, height * S)
+  fillBackground(color, th)
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < positions.length; i++) {
+    const c = i % 3
+    const v = positions[i] ?? 0
+    min[c] = Math.min(min[c] ?? 0, v)
+    max[c] = Math.max(max[c] ?? 0, v)
+  }
+  const diagonal = Math.hypot(
+    (max[0] ?? 0) - (min[0] ?? 0),
+    (max[1] ?? 0) - (min[1] ?? 0),
+    (max[2] ?? 0) - (min[2] ?? 0),
+  )
+  const floor = floorBelow(positions, null, 0, diagonal, "z")
+  drawGrid(
+    color,
+    big,
+    groundGrid(gridViewOfProjection(big, color.width, color.height, floor)),
+    { minor: th.grid, major: th.gridMajor },
+    S * density,
+  )
+  const rgb = color.downsample(S).data
+  const out = new Uint8Array(width * height * 4)
+  for (let p = 0; p < width * height; p++) {
+    for (let c = 0; c < 3; c++) out[p * 4 + c] = rgb[p * 3 + c] ?? 0
+    out[p * 4 + 3] = 255
+  }
+  return out
 }

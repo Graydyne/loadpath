@@ -1,8 +1,13 @@
-// Films one loop of the hero, frame by frame on the kit's virtual clock, and encodes it:
-// docs/images/demo-dark.mp4, demo-dark.gif, demo-light.gif, and the two posters (the payoff, as
-// reduced motion shows it). Needs the dev server (npm run dev) and ffmpeg on the PATH.
+// Films one loop of a hero, frame by frame on the kit's virtual clock, and encodes it, and takes
+// its posters (the payoff, as reduced motion shows it). Needs the dev server (npm run dev) and
+// ffmpeg on the PATH.
 //
-//   node scripts/export.mjs [--url http://127.0.0.1:5199/] [--themes dark,light]
+//   --hero demo (default): the L-bracket demo, index.html: docs/images/demo-dark.mp4,
+//     demo-{dark,light}.gif, demo-poster-{dark,light}.png
+//   --hero link: the README hero, link.html: docs/images/hero-{dark,light}.{gif,mp4},
+//     hero-poster-{dark,light}.png
+//
+//   node scripts/export.mjs [--hero link] [--url http://127.0.0.1:5199/] [--themes dark,light]
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -14,13 +19,31 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
   return i > 0 ? process.argv[i + 1] : fallback
 }
-const URL_BASE = arg("url", "http://127.0.0.1:5199/")
+const HEROES = {
+  demo: {
+    page: "",
+    name: "demo",
+    poster: "demo-poster",
+    size: { width: 960, height: 640 },
+    mp4: ["dark"],
+  },
+  link: {
+    page: "link.html",
+    name: "hero",
+    poster: "hero-poster",
+    size: { width: 960, height: 600 },
+    mp4: ["dark", "light"],
+  },
+}
+const HERO = HEROES[arg("hero", "demo")]
+if (HERO === undefined) throw new Error(`--hero is one of ${Object.keys(HEROES).join(", ")}`)
+const URL_BASE = new URL(HERO.page, arg("url", "http://127.0.0.1:5199/")).href
 const THEMES = arg("themes", "dark,light").split(",")
 const OUT = fileURLToPath(new URL("../../images/", import.meta.url))
-const SIZE = { width: 960, height: 640 }
+const SIZE = HERO.size
 const FPS = 25
 const GIF_FPS = 15
-const GIF_LIMIT = 6 * 1024 * 1024
+const GIF_LIMIT = 5 * 1024 * 1024
 
 const ffmpeg = (...args) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args])
 const mb = (path) => `${(statSync(path).size / 1024 / 1024).toFixed(2)} MB`
@@ -73,7 +96,7 @@ async function filmLoop(browser, theme, dir, frames) {
 async function poster(browser, theme) {
   const { p, context } = await page(browser, theme, { record: false, reduced: true })
   await p.waitForTimeout(800)
-  const path = join(OUT, `demo-poster-${theme}.png`)
+  const path = join(OUT, `${HERO.poster}-${theme}.png`)
   await p.locator(".ss-stage").first().screenshot({ path })
   await context.close()
   return path
@@ -103,8 +126,8 @@ try {
       const n = await loopLength(browser, theme)
       await filmLoop(browser, theme, frames, n)
       process.stdout.write(`${theme}: ${n} frames, ${(n / FPS).toFixed(2)} s\n`)
-      if (theme === "dark") {
-        const mp4 = join(OUT, "demo-dark.mp4")
+      if (HERO.mp4.includes(theme)) {
+        const mp4 = join(OUT, `${HERO.name}-${theme}.mp4`)
         ffmpeg(
           "-framerate",
           String(FPS),
@@ -124,7 +147,7 @@ try {
         )
         process.stdout.write(`${mp4} ${mb(mp4)}\n`)
       }
-      const out = join(OUT, `demo-${theme}.gif`)
+      const out = join(OUT, `${HERO.name}-${theme}.gif`)
       gif(frames, out, SIZE.width)
       if (statSync(out).size > GIF_LIMIT) gif(frames, out, 800)
       process.stdout.write(`${out} ${mb(out)}\n`)

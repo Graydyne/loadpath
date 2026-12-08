@@ -5,12 +5,14 @@
   </picture>
 </p>
 
-Know whether a part will hold before you make it. Give Loadpath a STEP file, the fixtures and the loads, and it returns a verified safety factor, says how far to trust it, and refuses to show a number it can't stand behind. It is free and open source, and an AI agent can do the whole setup while you watch.
+Know whether a part will hold before you make it. Loadpath is free, open-source structural analysis that you or your coding agent can set up and run, and it tells you plainly whether the part holds and how far to trust the answer.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.gif">
-    <img alt="Claude Code asks whether an L-bracket holds 500 N; Loadpath sets up the study, solves it and shows the stress plot with the verdict: holds, safety factor 4.89" src="docs/images/demo-light.gif" width="860">
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero-poster-dark.png">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-poster-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.gif">
+    <img alt="In Loadpath, Claude Code fixes the robot arm link's root bolt holes, loads its payload bolt holes and runs the study; the von Mises plot covers the part and the verdict reads: Holds, safety factor 3.72, target 2, Trusted" src="docs/images/hero-light.gif" width="860">
   </picture>
 </p>
 

@@ -18,4 +18,5 @@ const { register } = await import(
   new URL("../../../../apps/cli/node_modules/tsx/dist/esm/api/index.mjs", import.meta.url).href
 )
 register()
-await import("./render.ts")
+// `npm run render` draws the L-bracket demo; `npm run render:link` the robot arm link hero.
+await import(process.argv[2] === "link" ? "./render-link.ts" : "./render.ts")

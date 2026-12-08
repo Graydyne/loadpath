@@ -1,0 +1,233 @@
+{
+  "setup": [
+    {
+      "cmd": "geometry.import",
+      "path": "robot-arm-link.step"
+    },
+    {
+      "cmd": "material.assign",
+      "material": "al-6061-t6"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "hole",
+          "diameter": "5.5 mm",
+          "near": [
+            0,
+            0,
+            0
+          ],
+          "count": 8
+        }
+      },
+      "name": "Root joint bolts"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": {
+        "query": {
+          "kind": "hole",
+          "diameter": "5.5 mm",
+          "near": [
+            200,
+            0,
+            0
+          ],
+          "count": 6
+        }
+      },
+      "value": "100 N",
+      "direction": "-Y",
+      "point": [
+        800,
+        0,
+        0
+      ],
+      "name": "Payload"
+    },
+    {
+      "cmd": "study.set",
+      "name": "Robot arm link",
+      "targetSafetyFactor": 2
+    }
+  ],
+  "agent": {
+    "fixture": "adding a fixture on the 8 bolt holes around the large bore",
+    "load": "adding a load on the 6 bolt holes around the small bore",
+    "run": "running the study"
+  },
+  "summary": {
+    "analysis": "static",
+    "status": "ok",
+    "verdict": {
+      "outcome": "holds",
+      "headline": "Holds: safety factor 3.72 against a target of 2.",
+      "pass": true,
+      "detail": "Weakest at the upper chamfer along the front R20 mm fillet where the beam meets the small boss: von Mises 64.89 MPa against a yield strength of 241.3 MPa.",
+      "notes": []
+    },
+    "quality": {
+      "badge": "green",
+      "checks": [
+        {
+          "id": "rigidBody",
+          "status": "pass",
+          "message": "The supports hold the part: no free rigid-body motion."
+        },
+        {
+          "id": "equilibrium",
+          "status": "pass",
+          "message": "Reactions balance the applied loads within < 0.01% (limit 0.1%).",
+          "value": 5.418673496608703e-7
+        },
+        {
+          "id": "mesh",
+          "status": "pass",
+          "message": "57,926 elements, 0.09% poorly shaped (limit 1%), minimum quality 0.13.",
+          "value": 0.09149604668024722
+        },
+        {
+          "id": "singularity",
+          "status": "pass",
+          "message": "No singularities: no hot spot on a sharp corner or support edge kept growing with a finer mesh."
+        },
+        {
+          "id": "convergence",
+          "status": "pass",
+          "message": "Converged: the safety factor went from 3.74 to 3.72 (−0.6%) when the mesh at the hot spots and at the upper chamfer along the front R20 mm fillet where the beam meets the small boss was halved (limit 10%). The estimated error is largest at the rim of the pocket next to the small boss (indicator 0.45, relative to the part's mean stress). Element values, not averaged, reach 65.1 MPa, 0.3% above the averaged peak.",
+          "value": -0.6303671794619436
+        },
+        {
+          "id": "solver",
+          "status": "pass",
+          "message": "CalculiX finished without warnings."
+        }
+      ]
+    },
+    "peaks": {
+      "governing": {
+        "at": [
+          173.3142832065015,
+          -14.031240274719984,
+          3.2891823351135283
+        ],
+        "region": "the upper chamfer along the front R20 mm fillet where the beam meets the small boss",
+        "faces": [
+          "f46",
+          "f7",
+          "f44",
+          "f5",
+          "f1",
+          "f23",
+          "f62",
+          "f24",
+          "f63"
+        ]
+      },
+      "vonMises": {
+        "value": 64.89273530427648,
+        "unit": "MPa",
+        "trusted": true,
+        "min": {
+          "value": 0.0009358586390144218,
+          "at": [
+            -29.999302692730833,
+            -0.20454327149182053,
+            -0.3093439541150822
+          ],
+          "region": "the chamfer around the top of the beam, next to the large boss"
+        }
+      },
+      "displacement": {
+        "value": 0.9652452772813758,
+        "unit": "mm",
+        "at": [
+          223.996940819593,
+          0.38318572644622595,
+          3.8
+        ],
+        "region": "the chamfer around the top of the beam, next to the small boss",
+        "min": {
+          "value": 0,
+          "at": [
+            -4.712326931119,
+            -18.01565088397,
+            8.5
+          ],
+          "region": "the chamfer around the top of the large boss"
+        }
+      },
+      "safetyFactor": {
+        "min": 3.7186983123670188,
+        "target": 2,
+        "belowTarget": 0
+      },
+      "vonMisesElement": {
+        "value": 65.09670649548696,
+        "at": [
+          172.99410404422673,
+          -14.01372485491773,
+          3.8
+        ],
+        "region": "the upper chamfer along the front R20 mm fillet where the beam meets the small boss"
+      },
+      "error": {
+        "value": 0.45124554169710335,
+        "at": [
+          137.5765700891479,
+          8.734836763375275,
+          4.25327038560589
+        ],
+        "region": "the rim of the pocket next to the small boss"
+      }
+    },
+    "reactions": [
+      {
+        "itemId": "support-1",
+        "name": "Root joint bolts",
+        "force": [
+          2.345896e-9,
+          100,
+          1.525378e-9
+        ],
+        "magnitude": 100
+      }
+    ],
+    "appliedTotal": [
+      1.5794032748317477e-12,
+      -99.99999999991536,
+      1.5879114903939555e-17
+    ],
+    "mesh": {
+      "nodes": 101419,
+      "elements": 57926,
+      "size": 6.54957506855128
+    },
+    "run": {
+      "toolchain": {
+        "loadpath": "0.0.0",
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2",
+        "elementType": "C3D10",
+        "meshSize": 6.54957506855128
+      },
+      "change": null
+    },
+    "singularities": [],
+    "limits": {
+      "yield": 241.31650526089263,
+      "maxDisplacement": null
+    },
+    "units": {
+      "length": "mm",
+      "force": "N",
+      "stress": "MPa"
+    }
+  }
+}
