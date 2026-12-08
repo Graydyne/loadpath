@@ -9,6 +9,12 @@ export interface MenuOptions {
   readonly reconnectAgents: () => void
   /** File › Projects Folder: where projects are kept from the next launch. */
   readonly chooseProjectsFolder: () => void
+  /**
+   * Install Command Line Tool: a `loadpath` link on PATH (command-link.ts). Null where the app
+   * ships no launcher (run from source, or on Windows). Not offered to agents: it writes outside
+   * the app, in the person's PATH, and an agent needs the command before it can connect at all.
+   */
+  readonly installCommandLineTool: (() => void) | null
 }
 
 export const buildMenu = (options: MenuOptions): Menu => {
@@ -27,6 +33,11 @@ export const buildMenu = (options: MenuOptions): Menu => {
     label: "Projects Folder…",
     click: () => options.chooseProjectsFolder(),
   }
+  const install = options.installCommandLineTool
+  const commandLineItems: MenuItemConstructorOptions[] =
+    install === null
+      ? []
+      : [{ type: "separator" }, { label: "Install Command Line Tool…", click: () => install() }]
   const template: MenuItemConstructorOptions[] = [
     ...(mac
       ? [
@@ -37,6 +48,7 @@ export const buildMenu = (options: MenuOptions): Menu => {
               { type: "separator" as const },
               pauseItem,
               reconnectItem,
+              ...commandLineItems,
               { type: "separator" as const },
               { role: "hide" as const },
               { role: "hideOthers" as const },
@@ -61,6 +73,7 @@ export const buildMenu = (options: MenuOptions): Menu => {
             { type: "separator" },
             pauseItem,
             reconnectItem,
+            ...commandLineItems,
             { type: "separator" },
             { role: "quit" },
           ],

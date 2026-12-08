@@ -19,6 +19,7 @@ import { enablePressableControls, keepCoveredWindowLive } from "./accessibility.
 import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, parseLaunch } from "./launch.ts"
+import { commandLineTool } from "./command-line-tool.ts"
 import { buildMenu } from "./menu.ts"
 import { projectsFolderOf, readPrefs, writePrefs } from "./prefs.ts"
 import { isRendererUrl, serverAllowedOrigins } from "./protocol.ts"
@@ -251,6 +252,12 @@ const run = async (config: LaunchConfig, host: Host) => {
 
   /** The person at this computer: the author of pauses from the menu. */
   const person = userInfo().username
+  const installCommandLineTool = commandLineTool({
+    resources: process.resourcesPath,
+    platform: os.name,
+    packaged: app.isPackaged,
+    log,
+  })
   let agentsPaused = false
   const applyMenu = () =>
     Menu.setApplicationMenu(
@@ -261,6 +268,8 @@ const run = async (config: LaunchConfig, host: Host) => {
         setAgentsPaused: (paused) => void pauseAgents(core.workspace, paused, person),
         reconnectAgents: () => void reconnectAgents(),
         chooseProjectsFolder: () => void chooseProjectsFolder(),
+        installCommandLineTool:
+          installCommandLineTool === null ? null : () => void installCommandLineTool(),
       }),
     )
   followPaused(core.workspace, (paused) => {

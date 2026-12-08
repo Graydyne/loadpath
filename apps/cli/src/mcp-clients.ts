@@ -12,6 +12,7 @@ import { dirname, join } from "node:path"
 import { Result } from "effect"
 import { loadpathError } from "@loadpath/contracts"
 import { type Failure, toolFailure } from "./cli.ts"
+import type { SelfCommand } from "./install.ts"
 
 /*
  * Where each MCP client keeps its user-level server list, and the one edit `loadpath mcp setup`
@@ -105,12 +106,14 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
 
 /**
  * The launch for one client. Terminal clients run `loadpath mcp` when `loadpath` is on PATH;
- * GUI clients, and any client when it is not, get Node and the CLI script by absolute path.
+ * GUI clients, and any client when it is not, get the command that started this CLI by absolute
+ * path: the app's `loadpath` link or launcher (valid across app updates), or Node and the
+ * checkout's script.
  */
-export const launchFor = (client: Client, onPath: boolean, node: string, script: string): Launch =>
+export const launchFor = (client: Client, onPath: boolean, self: SelfCommand): Launch =>
   onPath && !CLIENT_INFO[client].gui
     ? { command: "loadpath", args: ["mcp"] }
-    : { command: node, args: [script, "mcp"] }
+    : { command: self.command, args: [...self.args, "mcp"] }
 
 type Action = "create" | "add" | "update" | "unchanged"
 

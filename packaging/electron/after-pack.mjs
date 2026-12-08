@@ -1,5 +1,5 @@
 // electron-builder afterPack hook: runs after the app folder is assembled and before signing.
-// Fails the build when the app is versioned 0.0.0, when it lacks a required resource
+// Writes the `loadpath` command's launcher (src/cli-launcher.ts). Fails the build when the app is versioned 0.0.0, when it lacks a required resource
 // (src/app-resources.ts: the web build, the tools, the notices, the samples), when a macOS app
 // holds code for another arch (src/verify-arch.ts), when the tools for this platform and arch are
 // missing or differ from their manifest, when their ccx is not the one packaging/src/solvers.ts
@@ -7,9 +7,10 @@
 // licences or the licence folder are incomplete, so an installer can never ship without its
 // solver and mesher or their licences (extraResources silently copies nothing when
 // packaging/build/<os>-<arch>/tools does not exist).
-import { accessSync, constants, readFileSync } from "node:fs"
+import { accessSync, chmodSync, constants, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { missingResources } from "../src/app-resources.ts"
+import { CLI_DIR, launcherFor } from "../src/cli-launcher.ts"
 import {
   LICENSE_INDEX,
   SOURCE_OFFER,
@@ -54,6 +55,13 @@ export default async function afterPack(context) {
       `The packaged app at ${resources} is incomplete: ${missing.join("; ")}. bun run dist in apps/desktop makes all but the tools.`,
     )
   }
+  // The `loadpath` command's launcher, written before signing so the signature seals it.
+  const launcher = launcherFor(context.electronPlatformName, {
+    productFilename: context.packager.appInfo.productFilename,
+    executableName: context.packager.executableName ?? "",
+  })
+  writeFileSync(join(resources, CLI_DIR, launcher.name), launcher.text, { mode: launcher.mode })
+  chmodSync(join(resources, CLI_DIR, launcher.name), launcher.mode)
   // esbuild bundles main and preload, so the app needs no node_modules. A runtime dependency
   // makes electron-builder copy workspace packages whole: @loadpath/packaging once dragged its
   // build/ folder (conda envs, other platforms' tools) into the installer.

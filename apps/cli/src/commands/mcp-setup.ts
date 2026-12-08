@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { delimiter, join } from "node:path"
 import { currentOs } from "@loadpath/tools"
@@ -15,6 +15,7 @@ import {
   launchFor,
   planSetup,
 } from "../mcp-clients.ts"
+import { selfCommand, thisInstall } from "../install.ts"
 
 const MCP_SETUP_HELP = `Usage: loadpath mcp setup <client> [--dry-run] [--json]
 
@@ -32,8 +33,6 @@ Options:
   --dry-run        Print the file and the entry it would write; change nothing
   --json           One JSON document on stdout
   -h, --help       Show this help`
-
-const CLI_SCRIPT = join(import.meta.dirname, "..", "..", "bin", "loadpath.js")
 
 const onPath = (machine: Machine): boolean =>
   (machine.env["PATH"] ?? "")
@@ -93,12 +92,7 @@ export const mcpSetup = async (argv: readonly string[]): Promise<number> => {
     )
   }
   const machine: Machine = { home: homedir(), platform: currentOs().name, env: process.env }
-  const launch = launchFor(
-    client satisfies Client,
-    onPath(machine),
-    process.execPath,
-    realpathSync(CLI_SCRIPT),
-  )
+  const launch = launchFor(client satisfies Client, onPath(machine), selfCommand(thisInstall()))
   const plan = planSetup(client, launch, machine)
   if (Result.isFailure(plan)) return report(out, plan.failure)
   const dryRun = values["dry-run"] === true

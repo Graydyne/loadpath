@@ -28,6 +28,7 @@
       "dependencies": {
         "@loadpath/contracts": "workspace:*",
         "@loadpath/mcp": "workspace:*",
+        "@loadpath/packaging": "workspace:*",
         "@loadpath/server": "workspace:*",
         "@loadpath/temp": "workspace:*",
         "@loadpath/text": "workspace:*",

@@ -22,6 +22,7 @@ import {
   launchFor,
   planSetup,
 } from "../src/mcp-clients.ts"
+import { installOf, selfCommand } from "../src/install.ts"
 
 /*
  * `loadpath mcp setup <client>` against temporary homes only: every test builds its own machine
@@ -87,15 +88,37 @@ describe("where each client keeps its servers", () => {
   })
 
   it("gives GUI clients absolute paths, terminal clients the command on PATH", () => {
-    expect(launchFor("claude", true, "/bin/node", "/x/loadpath.js")).toEqual(LAUNCH)
-    expect(launchFor("codex", false, "/bin/node", "/x/loadpath.js")).toEqual({
+    const source = { command: "/bin/node", args: ["/x/loadpath.js"] }
+    expect(launchFor("claude", true, source)).toEqual(LAUNCH)
+    expect(launchFor("codex", false, source)).toEqual({
       command: "/bin/node",
       args: ["/x/loadpath.js", "mcp"],
     })
-    expect(launchFor("cursor", true, "/bin/node", "/x/loadpath.js").command).toBe("/bin/node")
-    expect(launchFor("claude-desktop", true, "/bin/node", "/x/loadpath.js").command).toBe(
-      "/bin/node",
+    expect(launchFor("cursor", true, source).command).toBe("/bin/node")
+    expect(launchFor("claude-desktop", true, source).command).toBe("/bin/node")
+  })
+
+  // Inside the app the CLI was started by its launcher, through the link on PATH: GUI clients get
+  // that link, which survives app updates, and no Node.
+  it("gives GUI clients the app's command, as it was started", () => {
+    const app = selfCommand(
+      installOf(
+        {
+          LOADPATH_APP_RESOURCES: "/Applications/Loadpath.app/Contents/Resources",
+          LOADPATH_APP_COMMAND: "/Users/maya/.local/bin/loadpath",
+        },
+        "/Users/maya",
+        { node: "/bin/node", script: "/x/loadpath.js" },
+      ),
     )
+    expect(launchFor("cursor", true, app)).toEqual({
+      command: "/Users/maya/.local/bin/loadpath",
+      args: ["mcp"],
+    })
+    expect(launchFor("codex", false, app)).toEqual({
+      command: "/Users/maya/.local/bin/loadpath",
+      args: ["mcp"],
+    })
   })
 })
 

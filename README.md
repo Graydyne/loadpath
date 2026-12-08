@@ -117,17 +117,17 @@ The macOS installer is built with `packaging/`. Windows and Linux installers are
 
 ## Connect an AI agent
 
-Bring your own agent. Loadpath has no built-in chat. Register the MCP server with one command:
+Bring your own agent. Loadpath has no built-in chat. First put the `loadpath` command on your PATH: in the app, choose **Loadpath › Install Command Line Tool** (File menu on Linux). It links `~/.local/bin/loadpath` (no password; it tells you if that folder is not on your PATH yet) or `/usr/local/bin/loadpath` (asks for an administrator's password) to the command inside the app, which runs with the app's own runtime and tools, so you need no Node and it keeps working when the app updates. Then register the MCP server with one command:
 
 ```sh
 loadpath mcp setup claude      # also: claude-desktop, cursor, codex, gemini
 ```
 
-It edits only that client's user config, and running it again changes nothing. While the desktop app is open (it always accepts agents), or `loadpath serve` is running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there (or, if the file went missing, from a socket beside it that only you can open), and nothing without it can connect. If an agent still cannot connect, `loadpath doctor` names what is listening and the fix, usually Reconnect Agents in the app's menu. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. To stop an agent mid-task, use Pause Agents in the app. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+It edits only that client's user config, and running it again changes nothing. Clients started from the Dock get the link's full path, so they need no PATH of their own. While the desktop app is open (it always accepts agents), or `loadpath serve` is running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there (or, if the file went missing, from a socket beside it that only you can open), and nothing without it can connect. If an agent still cannot connect, `loadpath doctor` names what is listening and the fix, usually Reconnect Agents in the app's menu. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. To stop an agent mid-task, use Pause Agents in the app. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Install the skill
 
-The `loadpath-fea` skill teaches an agent how to set up, run and report a study, and what Loadpath can't do yet. It comes as a plugin that also registers the MCP server, so you need no `mcp setup` with it. The plugin starts the server as `loadpath`, which the app does not install yet: from a source checkout, put the CLI on your PATH first.
+The `loadpath-fea` skill teaches an agent how to set up, run and report a study, and what Loadpath can't do yet. It comes as a plugin that also registers the MCP server, so you need no `mcp setup` with it. The plugin starts the server as `loadpath`, so put the command on your PATH first (Install Command Line Tool, above). From a source checkout, link the CLI instead:
 
 ```sh
 ln -s "$PWD/apps/cli/bin/loadpath.js" ~/.local/bin/loadpath   # any folder on your PATH
