@@ -57,7 +57,8 @@ const FIELDS: {
   meshSize: { label: "mesh size", tool: false, text: (mm) => `${formatNumber(mm)} mm` },
 }
 
-const SOLVER_NAMES: { readonly [K in LinearSolverName]: string } = {
+/** Each linear solver as people read it. */
+export const SOLVER_NAMES: { readonly [K in LinearSolverName]: string } = {
   pastix: "PaStiX",
   spooles: "SPOOLES",
   "iterative-scaling": "iterative scaling",
