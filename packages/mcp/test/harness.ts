@@ -1,13 +1,24 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir, whenDone } from "@loadpath/temp/testing"
+import type { JsonSchemaObject } from "@loadpath/contracts"
 import { type Session, createSession } from "@loadpath/server"
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client"
+import { fromJsonSchema } from "@modelcontextprotocol/server"
 import { Result } from "effect"
 import { type Backend, createMcpServer, sessionBackend } from "../src/index.ts"
 
 const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 export const example = (name: string) => join(EXAMPLES, `${name}.step`)
+
+/** Where `value` breaks `schema`, by the MCP SDK's JSON Schema validator: empty when it conforms. */
+export const schemaIssues = async (
+  schema: JsonSchemaObject,
+  value: unknown,
+): Promise<readonly { readonly message: string; readonly path?: unknown }[]> => {
+  const result = await fromJsonSchema(schema)["~standard"].validate(value)
+  return "issues" in result && result.issues !== undefined ? result.issues : []
+}
 
 /** A new folder in the study folder, where agents may write. */
 export const folderIn = (workDir: string, name: string): string => {
@@ -88,7 +99,8 @@ export const connect = async (
   const deliver = clientEnd.onmessage
   // oxlint-disable-next-line unicorn/prefer-add-event-listener
   clientEnd.onmessage = (message, extra) => {
-    for (const l of listeners) l(message as { readonly method?: string })
+    const method = "method" in message ? { method: message.method } : {}
+    for (const l of listeners) l(method)
     deliver?.(message, extra)
   }
   return {

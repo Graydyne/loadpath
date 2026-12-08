@@ -1,9 +1,8 @@
-import { commandCatalog, isMutatingCommandName } from "@loadpath/contracts"
-import { fromJsonSchema } from "@modelcontextprotocol/server"
+import { type JsonSchemaObject, commandCatalog, isMutatingCommandName } from "@loadpath/contracts"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SKILL_URI, TOOLS, instructionsFor, toolsFor } from "../src/index.ts"
 import { hoistRepeats } from "../src/schemas.ts"
-import { type Harness, connect, example } from "./harness.ts"
+import { type Harness, connect, example, schemaIssues } from "./harness.ts"
 
 /*
  * The tool surface without solving anything: names, schemas generated from the catalog,
@@ -16,12 +15,9 @@ beforeAll(async () => {
 })
 afterAll(() => h.close())
 
-const validate = async (schema: unknown, value: unknown) => {
-  const validator = fromJsonSchema(schema as Parameters<typeof fromJsonSchema>[0])
-  const result = await validator["~standard"].validate(value)
-  return "issues" in result && result.issues !== undefined
-    ? result.issues.map((i) => i.message)
-    : []
+const validate = async (schema: JsonSchemaObject | undefined, value: unknown) => {
+  if (schema === undefined) throw new Error("no such tool")
+  return (await schemaIssues(schema, value)).map((i) => i.message)
 }
 
 /** Tools that send exactly one command take that command's fields. */
@@ -148,14 +144,15 @@ describe("instructions and references", () => {
 
   it("hoists repeated subschemas so each shape is read once, and every example still validates", async () => {
     for (const spec of commandCatalog) {
-      const hoisted = hoistRepeats(spec.jsonSchema as Parameters<typeof hoistRepeats>[0])
+      const hoisted = hoistRepeats(spec.jsonSchema)
       for (const e of spec.examples)
         expect(await validate(hoisted, e), `${spec.name} ${JSON.stringify(e)}`).toEqual([])
       expect(await validate(hoisted, { cmd: spec.name, bogus: 1 }), spec.name).not.toEqual([])
     }
     const loadAdd = commandCatalog.find((c) => c.name === "load.add")?.jsonSchema
     const before = JSON.stringify(loadAdd).length
-    const after = JSON.stringify(hoistRepeats(loadAdd as Parameters<typeof hoistRepeats>[0])).length
+    if (loadAdd === undefined) throw new Error("the catalog has no load.add")
+    const after = JSON.stringify(hoistRepeats(loadAdd)).length
     expect(after).toBeLessThan(before / 2)
   })
 })

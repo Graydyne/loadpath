@@ -126,7 +126,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
       name: t.name,
       title: t.annotations.title,
       description: t.description,
-      inputSchema: t.inputSchema as { type: "object" },
+      inputSchema: t.inputSchema,
       annotations: t.annotations,
     })),
   }))

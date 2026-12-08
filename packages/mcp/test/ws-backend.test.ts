@@ -1,6 +1,5 @@
-import type { AddressInfo } from "node:net"
 import { AgentTokenMissing } from "@loadpath/contracts"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
 import { WebSocketServer } from "ws"
 import { wsBackend } from "../src/index.ts"
@@ -20,6 +19,10 @@ afterEach(async () => {
   )
 })
 
+const readRequest = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Struct({ id: Schema.Finite, method: Schema.String })),
+)
+
 /** An app stand-in: the first connection's first call is cut off with 1012; later ones answer. */
 const restartingApp = async () => {
   const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 })
@@ -32,15 +35,17 @@ const restartingApp = async () => {
     socket.on("message", (data) => {
       // The client sends text frames, which ws hands over as one Buffer.
       if (!Buffer.isBuffer(data)) throw new Error("expected one text frame")
-      const request = JSON.parse(data.toString("utf8")) as { id: number; method: string }
+      const request = readRequest(data.toString("utf8"))
       if (request.method === "subscribe") return
       if (first)
         socket.close(1012, "Loadpath restarted its agent server. Call the tool again to reconnect.")
       else socket.send(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: { ok: true } }))
     })
   })
+  const address = wss.address()
+  if (address === null || typeof address === "string") throw new Error("not on a TCP port")
   return {
-    url: `ws://127.0.0.1:${(wss.address() as AddressInfo).port}/`,
+    url: `ws://127.0.0.1:${address.port}/`,
     connections: () => connections,
   }
 }

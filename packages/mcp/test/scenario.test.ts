@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { BRACKET_SETUP, type Harness, type Reply, connect, example, folderIn } from "./harness.ts"
 
@@ -8,6 +9,16 @@ import { BRACKET_SETUP, type Harness, type Reply, connect, example, folderIn } f
  * PRD scenario 1 through the MCP tools, as an agent drives it: import, query, one study_apply,
  * run, read, probe, render. Plus all-or-nothing rollback and authorship.
  */
+
+/** results_summary's JSON, for the parts these tests read. */
+const readSummary = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      verdict: Schema.Struct({ headline: Schema.String }),
+      quality: Schema.Struct({ checks: Schema.Array(Schema.Struct({ id: Schema.String })) }),
+    }),
+  ),
+)
 
 let h: Harness
 let imported: Reply
@@ -70,10 +81,7 @@ describe("scenario 1 through MCP tools", () => {
     const summary = await h.call("results_summary")
     expect(summary.text).toBe(run.text)
     const asJson = await h.call("results_summary", { format: "json" })
-    const parsed = JSON.parse(asJson.text) as {
-      verdict: unknown
-      quality: { checks: { id: string }[] }
-    }
+    const parsed = readSummary(asJson.text)
     expect(parsed.verdict).toBeDefined()
     expect(parsed.quality.checks.map((c) => c.id)).toEqual([
       "rigidBody",
@@ -87,7 +95,7 @@ describe("scenario 1 through MCP tools", () => {
 
   it("says the same verdict headline as the report", async () => {
     const asJson = await h.call("results_summary", { format: "json" })
-    const { headline } = (JSON.parse(asJson.text) as { verdict: { headline: string } }).verdict
+    const { headline } = readSummary(asJson.text).verdict
     expect(headline).toMatch(/^(Holds|Fails|Yields): /)
     expect(run.text.split("\n")[0]).toContain(headline)
     // Inside the study folder: an agent may not write elsewhere (PathOutsideStudy).

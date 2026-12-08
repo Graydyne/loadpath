@@ -16,7 +16,6 @@ import {
   MCP_CATEGORY,
   SAMPLE_NAMES,
   SETUP_COMMAND_NAMES,
-  type JsonSchemaObject,
   applyStepOf,
   isMutatingCommandName,
   isRecord,
@@ -53,6 +52,7 @@ import {
   type Format,
   type ToolContext,
   type ToolDef,
+  type ToolInputSchema,
   type ToolReply,
   annotations,
   failure,
@@ -89,7 +89,7 @@ const SAMPLE_PROPERTY = {
 }
 
 /** The schema with `path` no longer required: `sample` stands in for it. */
-const pathOrSample = (schema: JsonSchemaObject): JsonSchemaObject => {
+const pathOrSample = (schema: ToolInputSchema): ToolInputSchema => {
   const { required: _, ...rest } = schema
   return rest
 }

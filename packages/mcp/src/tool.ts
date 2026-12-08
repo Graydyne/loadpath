@@ -88,12 +88,15 @@ export interface ToolAnnotations {
 
 export type Args = Readonly<Record<string, unknown>>
 
+/** A tool's arguments schema: MCP requires an object at the top. */
+export type ToolInputSchema = JsonSchemaObject & { readonly type: "object" }
+
 export interface ToolDef {
   readonly name: string
   /** The commands it sends: how errors name the tool for a command, never by guessing. */
   readonly sends: readonly CommandName[]
   readonly description: string
-  readonly inputSchema: JsonSchemaObject
+  readonly inputSchema: ToolInputSchema
   readonly annotations: ToolAnnotations
   readonly run: (args: Args, ctx: ToolContext) => Promise<ToolReply>
 }

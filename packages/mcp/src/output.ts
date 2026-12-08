@@ -23,14 +23,10 @@ export interface JsonReply<A> {
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 
-type Json = Parameters<typeof compactSchema>[0]
-
 /** Self-contained JSON Schema, compacted, with repeated shapes hoisted into $defs once. */
 const jsonSchemaOf = (schema: Schema.Top): JsonSchemaObject => {
   const document = Schema.toJsonSchemaDocument(schema, { referencePolicy: () => undefined })
-  const hoisted = hoistRepeats(compactSchema(document.schema as Json))
-  if (!isRecord(hoisted)) throw new Error("A JSON reply schema must be a JSON object schema.")
-  return hoisted
+  return hoistRepeats(compactSchema(document.schema))
 }
 
 /**

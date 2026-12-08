@@ -2,15 +2,19 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { inflateSync } from "node:zlib"
 import {
+  type CommandInput,
+  type CommandName,
   type RenderResult,
   type StaticSummary,
   type SessionEvent,
+  commandClient,
   formatVector,
 } from "@loadpath/contracts"
 import { hiddenFrom } from "@loadpath/viewport"
 import { viewBasis } from "@loadpath/viewport/headless"
-import { featureHandles } from "@loadpath/server"
+import { featureHandles, sessionSend } from "@loadpath/server"
 import { type FeatureHandle, withHandles } from "@loadpath/text"
+import { Result, Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { connect, example, type Harness } from "./harness.ts"
 
@@ -25,6 +29,12 @@ let h: Harness
 let summary: StaticSummary
 /** What study_check said before any support or load: the advisors' targets. */
 let firstCheck: unknown
+
+/** One command to the session as the user, its value typed by the command; a failure throws. */
+const ask = async <K extends CommandName>(command: CommandInput<K>) =>
+  Result.getOrThrow(
+    await commandClient(sessionSend(h.session), { kind: "human", name: "Maya" }).run(command),
+  )
 const runEvents: SessionEvent[] = []
 
 beforeAll(async () => {
@@ -50,9 +60,9 @@ beforeAll(async () => {
     ],
   })
   await h.call("study_run")
-  const r = await h.session.execute({ cmd: "results.summary" }, { kind: "human", name: "Maya" })
-  if (!r.ok) throw new Error(r.error.message)
-  summary = r.value as StaticSummary
+  const read = await ask({ cmd: "results.summary" })
+  if (read.analysis !== "static") throw new Error("the bracket's study is a static one")
+  summary = read
 }, 300_000)
 
 afterAll(async () => h.close())
@@ -98,14 +108,10 @@ const governing = () => {
   return g
 }
 
-const render = async (field: string, view: string): Promise<RenderResult> => {
-  const r = await h.session.execute(
-    { cmd: "results.render", field, view, width: 400, height: 300 },
-    { kind: "human", name: "Maya" },
-  )
-  if (!r.ok) throw new Error(r.error.message)
-  return r.value as RenderResult
-}
+const render = (
+  field: "vonMises" | "safetyFactor",
+  view: "iso" | "-Z" | "+Z" | "-Y",
+): Promise<RenderResult> => ask({ cmd: "results.render", field, view, width: 400, height: 300 })
 
 /** The top-left pixel of an RGB PNG: on row 0 every filter leaves the first pixel as is. */
 const firstPixel = (png: Buffer): number[] => {
@@ -122,12 +128,8 @@ const firstPixel = (png: Buffer): number[] => {
 
 /** The top-left pixel of a small stress render in `theme`. */
 const cornerOf = async (theme: "light" | "dark") => {
-  const r = await h.session.execute(
-    { cmd: "results.render", field: "vonMises", theme, width: 200, height: 150 },
-    { kind: "human", name: "Maya" },
-  )
-  if (!r.ok) throw new Error(r.error.message)
-  return firstPixel(Buffer.from((r.value as RenderResult).base64, "base64"))
+  const r = await ask({ cmd: "results.render", field: "vonMises", theme, width: 200, height: 150 })
+  return firstPixel(Buffer.from(r.base64, "base64"))
 }
 
 /** Where a render puts its `label` extreme: the callout's point, or "hidden" for a note. */
@@ -167,7 +169,7 @@ describe("the governing point of the L-bracket", () => {
   it("anchors the stress Max and the safety factor Min callouts on it, or hides both", async () => {
     const g = governing()
     const size = summary.mesh.size
-    for (const view of ["iso", "-Z", "+Z", "-Y"]) {
+    for (const view of ["iso", "-Z", "+Z", "-Y"] as const) {
       const max = placed(await render("vonMises", view), "Max")
       const min = placed(await render("safetyFactor", view), "Min")
       expect(min, view).toEqual(max)
@@ -213,22 +215,25 @@ describe("the governing point of the L-bracket", () => {
     // The default iso view hides it (PROBLEMS.md P13): frame "weakest" picks a view that sees the
     // spot and closes in on it, as view_focus "weakest" does in the app.
     const g = governing()
-    const r = await h.session.execute(
-      { cmd: "results.render", field: "vonMises", frame: "weakest", width: 400, height: 300 },
-      { kind: "human", name: "Maya" },
-    )
-    if (!r.ok) throw new Error(r.error.message)
-    const image = r.value as RenderResult
+    const image = await ask({
+      cmd: "results.render",
+      field: "vonMises",
+      frame: "weakest",
+      width: 400,
+      height: 300,
+    })
     expect(image.view).not.toBe("iso")
     const max = placed(image, "Max")
     if (max === "hidden") throw new Error("the Max is hidden in the framed render")
     expect(Math.hypot(...max.map((x, i) => x - (g.at[i] ?? 0)))).toBeLessThan(summary.mesh.size)
     // A view asked for is kept, even when it hides the spot.
-    const asked = await h.session.execute(
-      { cmd: "results.render", field: "vonMises", frame: "weakest", view: "-Y" },
-      { kind: "human", name: "Maya" },
-    )
-    expect(asked.ok && (asked.value as RenderResult).view).toBe("-Y")
+    const asked = await ask({
+      cmd: "results.render",
+      field: "vonMises",
+      frame: "weakest",
+      view: "-Y",
+    })
+    expect(asked.view).toBe("-Y")
   }, 120_000)
 
   it("draws on a light background with theme light, as the app's light theme", async () => {
@@ -248,8 +253,6 @@ describe("the governing point of the L-bracket", () => {
 })
 
 describe("view_focus and view_set on the L-bracket", () => {
-  const maya = { kind: "human", name: "Maya" } as const
-
   it("says nothing moved while no app shows the session", async () => {
     const reply = await h.call("view_focus", { target: "weakest" })
     expect(reply.isError).toBe(false)
@@ -306,8 +309,8 @@ describe("view_focus and view_set on the L-bracket", () => {
     try {
       const reply = await h.call("view_focus", { target: "hole2" })
       expect(reply.text).toMatch(/camera stayed where it was: the user moved it \d+ s ago/)
-      const r = await h.session.execute({ cmd: "view.focus", target: "hole2" }, maya)
-      expect(r.ok && (r.value as { camera: string }).camera).toBe("held")
+      const focused = await ask({ cmd: "view.focus", target: "hole2" })
+      expect(focused.camera).toBe("held")
     } finally {
       app.close()
     }
@@ -339,10 +342,17 @@ describe("agent parity with the app on the L-bracket", () => {
   })
 
   it("suggests the Fixtures and External Loads Advisors' targets in study_check", () => {
-    const list = (firstCheck as { problems: unknown[] }).problems
-    const suggested = (code: string) =>
-      (list as { code: string; suggestTargets?: string[] }[]).find((p) => p.code === code)
-        ?.suggestTargets
+    const { problems } = Schema.decodeUnknownSync(
+      Schema.Struct({
+        problems: Schema.Array(
+          Schema.Struct({
+            code: Schema.String,
+            suggestTargets: Schema.optional(Schema.Array(Schema.String)),
+          }),
+        ),
+      }),
+    )(firstCheck)
+    const suggested = (code: string) => problems.find((p) => p.code === code)?.suggestTargets
     // The bracket's smallest holes take the supports; the hole farthest from them takes the load.
     expect(suggested("NoSupports")).toEqual(["hole1", "hole3"])
     expect(suggested("NoLoads")?.length).toBe(1)
@@ -375,22 +385,15 @@ describe("agent parity with the app on the L-bracket", () => {
     const stop = h.session.subscribe((e) => {
       if (e.type === "command.read" && e.cmd === "results.probe") looks.push(e)
     })
-    const named = await h.session.execute(
-      { cmd: "results.probe", at: "weakest" },
-      { kind: "human", name: "Maya" },
-    )
+    const named = await ask({ cmd: "results.probe", at: "weakest" })
     stop()
     // The cursor names the place, as for view_focus: "probing the weakest spot, the underside…".
     expect(looks).toMatchObject([{ faces: [], at: g.at, place: `the weakest spot, ${g.region}` }])
-    const point = await h.session.execute(
-      { cmd: "results.probe", at: [...g.at] },
-      { kind: "human", name: "Maya" },
-    )
+    const point = await ask({ cmd: "results.probe", at: [...g.at] })
     // The same reading; only the cursor's words for where differ.
-    expect(named.ok && named.value).toEqual(point.ok && point.value)
+    expect(named).toEqual(point)
     // A point on the underside is on the surface: the dry run's reply said "inside the part".
-    if (!named.ok) throw new Error(named.error.message)
-    expect((named.value as { region: string }).region).toBe(g.region)
+    expect("region" in named && named.region).toBe(g.region)
   })
 
   it("selects faces in the app and turns its camera to a standard view", async () => {
