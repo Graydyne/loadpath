@@ -2,10 +2,10 @@ import { randomBytes, timingSafeEqual } from "node:crypto"
 import { existsSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
-import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { COMPLETION_FILE } from "./completion.ts"
-import { CONNECTION_FILE, type Connection } from "./connection.ts"
+import { isRecord } from "@loadpath/contracts"
+import { CONNECTION_FILE, type Connection, field } from "./connection.ts"
 import { type TaskResult, grade } from "./grade.ts"
 import { type TaskSession, openSession, prepareFolder } from "./session.ts"
 import type { Task } from "./task.ts"
@@ -124,25 +124,24 @@ export const runExternal = async (options: {
     const wanted = Buffer.from(`Bearer ${token}`)
     if (given.length !== wanted.length || !timingSafeEqual(given, wanted))
       return reply(res, 401, { error: "bad token" })
-    let body: { task?: unknown; tool?: unknown; args?: unknown }
+    let body: unknown
     try {
-      body = JSON.parse(await readBody(req)) as typeof body
+      body = JSON.parse(await readBody(req))
     } catch {
       return reply(res, 400, { error: "the body is not JSON" })
     }
-    const r = typeof body.task === "string" ? running.get(body.task) : undefined
+    const task = field(body, "task")
+    const tool = field(body, "tool")
+    const rawArgs = field(body, "args")
+    const r = typeof task === "string" ? running.get(task) : undefined
     if (r === undefined) return reply(res, 404, { error: "no such task in this run" })
     if (r.finished)
       return reply(res, 409, { error: `${r.task.id} is finished (done.json was written)` })
     const session = await sessionOf(r)
     if (req.url === "/tools") return reply(res, 200, await session.describe())
-    if (req.url !== "/call" || typeof body.tool !== "string")
+    if (req.url !== "/call" || typeof tool !== "string")
       return reply(res, 400, { error: "POST /call with {task, tool, args}" })
-    const args =
-      typeof body.args === "object" && body.args !== null && !Array.isArray(body.args)
-        ? (body.args as Record<string, unknown>)
-        : {}
-    const result = await session.call(body.tool, args)
+    const result = await session.call(tool, isRecord(rawArgs) ? rawArgs : {})
     const saved: string[] = []
     for (const image of result.images) {
       r.pictures += 1
@@ -164,7 +163,10 @@ export const runExternal = async (options: {
     })
   })
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok))
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const address = server.address()
+  if (address === null || typeof address === "string")
+    throw new Error("the eval harness is not listening on a port")
+  const url = `http://127.0.0.1:${address.port}`
 
   for (const r of running.values()) {
     const connection: Connection = { url, token, task: r.task.id }

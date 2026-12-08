@@ -554,11 +554,12 @@ export type StaticSummary = typeof StaticSummarySchema.Type
 
 const Fraction3Schema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite, z: Schema.Finite })
 
-/** A frequency (modal) solve: its modes, lowest first. Wave 3 fills it in. */
+/** A frequency (modal) solve: its elastic modes, lowest first (docs/specs/study-types/02). */
 export const ModalSummarySchema = Schema.Struct({
   ...summaryCommon("modal"),
   modes: Schema.Array(
     Schema.Struct({
+      /** 1 = the lowest elastic mode; rigid motions are not numbered. */
       n: Schema.Int,
       /** Hz */
       frequency: Schema.Finite,
@@ -566,19 +567,37 @@ export const ModalSummarySchema = Schema.Struct({
       participation: Fraction3Schema,
       /** Where the normalised mode shape moves most. */
       peak: PlaceSchema,
+      /** The shape in words: "the end at +X moving along Z". */
+      motion: Schema.String,
+      /** The mode within 0.5 % of this one (a repeated root, e.g. a square section), else null. */
+      pairedWith: Schema.NullOr(Schema.Int),
     }),
   ),
-  /** Effective mass fraction summed over the modes found. */
+  /** Effective mass fraction summed over the elastic modes found. */
   massParticipation: Fraction3Schema,
-  /** Modes below 1 Hz in a free or partly held part: counted and skipped, never shown as mode 1. */
-  rigidModes: Schema.Int,
+  /**
+   * The motions the supports leave free, which come out near 0 Hz: counted and skipped, never
+   * shown as mode 1. `motions` names them ("slide along X and turn about Z"); "" when none.
+   */
+  rigidModes: Schema.Struct({ count: Schema.Int, motions: Schema.String }),
 }).annotate({ identifier: "ModalSummary" })
 export type ModalSummary = typeof ModalSummarySchema.Type
 
-/** A linear buckling solve: load factors on the static loads, sorted by size. Wave 3 fills it in. */
+/** A linear buckling solve: load factors on the static loads (docs/specs/study-types/03). */
 export const BucklingSummarySchema = Schema.Struct({
   ...summaryCommon("buckling"),
-  factors: Schema.Array(Schema.Struct({ n: Schema.Int, factor: Schema.Finite, peak: PlaceSchema })),
+  /** The positive factors, ascending: the load times `factor` buckles the part in that mode. */
+  factors: Schema.Array(
+    Schema.Struct({
+      n: Schema.Int,
+      factor: Schema.Finite,
+      peak: PlaceSchema,
+      /** The shape in words: "the end at +X moving along Y". */
+      motion: Schema.String,
+    }),
+  ),
+  /** Negative factors, smallest magnitude first: it would buckle there only if the load reversed. */
+  reversed: Schema.Array(Schema.Struct({ n: Schema.Int, factor: Schema.Finite })),
   /** The first factor times each load, in the load's own unit. */
   criticalLoads: Schema.Array(
     Schema.Struct({ itemId: Schema.String, name: Schema.String, value: Schema.String }),
@@ -709,8 +728,11 @@ export type SummaryTable<R> = { readonly [K in AnalysisType]: (summary: SummaryO
  * Run the table entry for the summary's type. The one place a summary's type is looked at: every
  * per-type behaviour is a table passed here, never a comparison of `analysis`.
  */
-export const matchSummary = <R>(summary: ResultSummary, table: SummaryTable<R>): R =>
-  (table[summary.analysis] as (s: ResultSummary) => R)(summary)
+export const matchSummary = <R>(summary: ResultSummary, table: SummaryTable<R>): R => {
+  const run = <K extends AnalysisType>(s: SummaryOf<K> & { readonly analysis: K }): R =>
+    table[s.analysis](s)
+  return run(summary)
+}
 
 /** The numbers of a static solve: its peaks, reactions, applied total and singularities. */
 export type StaticResults = Pick<

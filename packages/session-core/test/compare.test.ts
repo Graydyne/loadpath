@@ -1,5 +1,6 @@
 import { emptyStudy } from "@loadpath/study"
 import { Effect, Result } from "effect"
+import { type ResultSummary, VersionSchema, loadpathError } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { dropRuns, keepPrevious, previousRun } from "../src/compare.ts"
 import type { Solved } from "../src/services.ts"
@@ -10,14 +11,46 @@ import type { KeptPrevious, RunResults } from "../src/state.ts"
  * released when it is too large, and nothing once another study is opened.
  */
 
-const unused = () => Result.fail(new Error("not part of this test") as never)
+const unused = () =>
+  Result.fail(loadpathError("InternalError", "Not part of this test.", "Nothing to do."))
+
+/** A run with no numbers: what keeping and dropping runs needs of a summary. */
+const summary: ResultSummary = {
+  analysis: "modal",
+  status: "refused",
+  verdict: {
+    outcome: "refused",
+    headline: "Refused.",
+    detail: "No numbers.",
+    pass: null,
+    notes: [],
+  },
+  quality: { badge: "red", checks: [] },
+  mesh: { nodes: 0, elements: 0, size: 2 },
+  run: {
+    toolchain: {
+      loadpath: VersionSchema.make("0.0.0"),
+      ccx: VersionSchema.make("2.24"),
+      linearSolver: "pastix",
+      gmsh: VersionSchema.make("4.15.2"),
+      occ: VersionSchema.make("8.0.2"),
+      elementType: "C3D10",
+      meshSize: 2,
+    },
+    change: null,
+  },
+  units: { length: "mm", force: "N", stress: "MPa" },
+  modes: [],
+  massParticipation: { x: 0, y: 0, z: 0 },
+  rigidModes: { count: 0, motions: "" },
+}
 
 /** A run whose fields cost `bytes`, counting how often they were released. */
 const run = (bytes: number) => {
   const released = { count: 0 }
   const solved = {
-    summary: {} as Solved["summary"],
-    snapshot: {} as Solved["snapshot"],
+    summary,
+    snapshot: { finishedAt: "2026-12-08T12:00:00.000Z", summary, skin: null, fields: null },
     meshKey: "m",
     bytes,
     release: () => void (released.count += 1),

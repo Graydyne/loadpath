@@ -21,6 +21,7 @@ import {
 } from "../src"
 import { bracket, bracketWithLooseBlock } from "./fixtures"
 import { applyAll, bracketStudy, tryApply, withGeometry } from "./helpers"
+import { editFileItems } from "./json"
 
 /*
  * Every command shown in user or agent text must be one an agent can send as written. This
@@ -81,11 +82,10 @@ const reopened = (study: Study): Study => {
 /** A study file edited so support-2 is sliding on a hole, as an older Loadpath allowed. */
 const slidingOnHole = (): Study => {
   const study = applyAll(bracketStudy(), [{ cmd: "support.add", kind: "fixed", target: "hole1" }])
-  const file = JSON.parse(serializeStudy(study)) as {
-    items: { id: string; command: { kind: string } }[]
-  }
-  for (const i of file.items) if (i.id === "support-2") i.command.kind = "sliding"
-  const parsed = parseStudy(JSON.stringify(file))
+  const file = editFileItems(serializeStudy(study), (i) =>
+    i.id === "support-2" ? { ...i, command: { ...i.command, kind: "sliding" } } : i,
+  )
+  const parsed = parseStudy(file)
   if (Result.isFailure(parsed)) throw new Error(parsed.failure.message)
   return attachGeometry(parsed.success, bracket()).study
 }
@@ -206,7 +206,7 @@ describe("commands shown in text", () => {
   it("decode, in the re-match note for a different part", () => {
     const study = applyAll(withGeometry(), [{ cmd: "support.add", kind: "fixed", target: "hole2" }])
     const { report } = attachGeometry(study, bracket({ holes: [] }))
-    const note = formatRematch(report) ?? ""
+    const note = formatRematch(report, { items: [], selections: [] }) ?? ""
     expect(fragments(note)).not.toEqual([])
     expect(undecodable("rematch", note)).toEqual([])
   })

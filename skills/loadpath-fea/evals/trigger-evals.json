@@ -25,12 +25,65 @@
       "query": "Is the singularity at the bolt hole edge real, or a meshing artefact?",
       "should_trigger": true
     },
-    { "query": "Convert this STEP file to STL.", "should_trigger": false },
+    {
+      "query": "Convert this STEP file to STL.",
+      "should_trigger": false
+    },
     {
       "query": "Write a Python script that computes the bending stress of a beam from a formula.",
       "should_trigger": false
     },
-    { "query": "Model a two-bedroom apartment floor plan in 3D.", "should_trigger": false },
-    { "query": "Fillet the edges of this CAD part by 2 mm.", "should_trigger": false }
+    {
+      "query": "Model a two-bedroom apartment floor plan in 3D.",
+      "should_trigger": false
+    },
+    {
+      "query": "Fillet the edges of this CAD part by 2 mm.",
+      "should_trigger": false
+    },
+    {
+      "query": "What are the first three natural frequencies of motor-mount.step in aluminium? It's bolted at the four corner holes.",
+      "should_trigger": true
+    },
+    {
+      "query": "The fan on this bracket spins at 1800 rpm. Will the bracket resonate? bracket.step, steel.",
+      "should_trigger": true
+    },
+    {
+      "query": "At what axial load does this 250 mm steel strut buckle? strut.step, fixed at the bottom.",
+      "should_trigger": true
+    },
+    {
+      "query": "Is the thin wall of this enclosure going to buckle under a 3 kN clamp load?",
+      "should_trigger": true
+    },
+    {
+      "query": "Which stainless steel in Loadpath's library has a yield over 500 MPa? I want to use it for this hinge.",
+      "should_trigger": true
+    },
+    {
+      "query": "Pick a material lighter than steel that still keeps this bracket at a safety factor of 2.",
+      "should_trigger": true
+    },
+    {
+      "query": "Compute the Euler buckling load of a pinned 1 m steel tube with a 40 mm diameter by hand, no software.",
+      "should_trigger": false
+    },
+    {
+      "query": "What does a natural frequency mean in a guitar string? Explain it simply.",
+      "should_trigger": false
+    },
+    {
+      "query": "Give me the density and yield strength of 6061-T6 aluminium.",
+      "should_trigger": false
+    },
+    {
+      "query": "Run a CFD simulation of airflow over this car body STEP file.",
+      "should_trigger": false
+    },
+    {
+      "query": "Simulate the heat flow through this heatsink and tell me the fin temperatures.",
+      "should_trigger": false
+    }
   ]
 }

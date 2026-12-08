@@ -1,4 +1,10 @@
-import type { EdgeId, EdgeInfo, FaceId, FaceInfo } from "@loadpath/contracts"
+import {
+  type EdgeInfo,
+  type FaceId,
+  type FaceInfo,
+  FaceIdSchema,
+  EdgeIdSchema,
+} from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import {
   cornerName,
@@ -15,10 +21,10 @@ import { bracket, bracketWithLooseBlock, twoWallFrame } from "./fixtures"
 const FACE_ID = /\bf\d+\b/
 const geometry = loadGeometry(bracket())
 const places = geometry.places
-const name = (id: string) => faceName(places, id as FaceId)
+const name = (id: string) => faceName(places, FaceIdSchema.make(id))
 const edge = (a: string, b: string, sharpConcave = false): EdgeInfo => ({
-  id: "e1" as EdgeId,
-  faces: [a as FaceId, b as FaceId],
+  id: EdgeIdSchema.make("e1"),
+  faces: [FaceIdSchema.make(a), FaceIdSchema.make(b)],
   length: 40,
   dihedralDeg: sharpConcave ? 270 : 90,
   sharpConcave,
@@ -51,7 +57,7 @@ describe("place names", () => {
 
   it("names a fillet after the plates it blends, and edges along it after the fillet", () => {
     const fillet: FaceInfo = {
-      id: "f20" as FaceId,
+      id: FaceIdSchema.make("f20"),
       kind: "cylinder",
       area: 40 * Math.PI * 2.5,
       centroid: [6.5, 20, 6.5],
@@ -59,7 +65,7 @@ describe("place names", () => {
       radius: 5,
       concave: true,
       bbox: { min: [5, 0, 5], max: [10, 40, 10] },
-      adjacent: ["f2", "f7"] as FaceId[],
+      adjacent: ["f2", "f7"].map((id) => FaceIdSchema.make(id)),
       fingerprint: "fillet",
     }
     const index = bracket()
@@ -71,16 +77,23 @@ describe("place names", () => {
   })
 
   it("names a corner by the faces that meet there, the part's sides last", () => {
-    expect(cornerName(places, ["f4", "f8", "f6"] as FaceId[])).toBe(
+    expect(
+      cornerName(
+        places,
+        ["f4", "f8", "f6"].map((id) => FaceIdSchema.make(id)),
+      ),
+    ).toBe(
       "the corner where the top of the wall, the outer face of the wall and the −Y side of the part meet",
     )
   })
 
   it("says which hole a point on a face is next to", () => {
-    expect(faceNameNear(places, "f2" as FaceId, [35, 17, 5], 1)).toBe(
+    expect(faceNameNear(places, FaceIdSchema.make("f2"), [35, 17, 5], 1)).toBe(
       "the top of the base, next to the front hole",
     )
-    expect(faceNameNear(places, "f2" as FaceId, [55, 35, 5], 1)).toBe("the top of the base")
+    expect(faceNameNear(places, FaceIdSchema.make("f2"), [55, 35, 5], 1)).toBe(
+      "the top of the base",
+    )
   })
 
   it("never spells a face id, whatever the numbering or the part", () => {
@@ -106,7 +119,7 @@ describe("place names", () => {
   // the +X wall and the +X wall" (PROBLEMS.md P8). Every plate has its own name.
   it("gives two walls on the same side different names, by where they are", () => {
     const g = loadGeometry(twoWallFrame())
-    const n = (id: string) => faceName(g.places, id as FaceId)
+    const n = (id: string) => faceName(g.places, FaceIdSchema.make(id))
     expect(n("f3")).toBe("the inner face of the +X wall at x = 62.5 mm")
     expect(n("f6")).toBe("the outer face of the +X wall at x = 92.5 mm")
     expect(edgeName(g.places, edge("f9", "f5", true))).toBe(
@@ -133,7 +146,11 @@ describe("place names", () => {
   })
 })
 
-const say = (...ids: string[]) => facesPlace(places, ids as FaceId[])
+const say = (...ids: string[]) =>
+  facesPlace(
+    places,
+    ids.map((id) => FaceIdSchema.make(id)),
+  )
 
 // Dry run 4: the cursor said "adding a fixture on faces.-Z" and "showing you hole1". One
 // function says any set of faces in the namer's words, holes included.
@@ -149,7 +166,12 @@ describe("facesPlace", () => {
     expect(say("f9", "f10")).toBe("the front hole in the base")
     expect(say("f11")).toBe("the back hole in the base")
     const one = loadGeometry(bracket({ holes: [[35, 20]] })).places
-    expect(facesPlace(one, ["f9", "f10"] as FaceId[])).toBe("the hole in the base")
+    expect(
+      facesPlace(
+        one,
+        ["f9", "f10"].map((id) => FaceIdSchema.make(id)),
+      ),
+    ).toBe("the hole in the base")
   })
   it("never shows a feature name, selector or face id", () => {
     const all = geometry.index.faces.map((f) => f.id)
@@ -165,7 +187,7 @@ describe("facesPlace", () => {
 const cyl = (handle: string, x: number) => ({
   kind: "hole" as const,
   name: handle,
-  faces: [handle as FaceId] as [FaceId],
+  faces: [FaceIdSchema.make(handle)] as [FaceId],
   radius: 3,
   diameter: 6,
   axis: { origin: [x, 0, 0] as const, direction: [0, 0, 1] as const },

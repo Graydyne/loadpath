@@ -4,8 +4,9 @@ import {
   type TabsView,
   type UpdateView,
   tabsInOrder,
+  TabsViewSchema,
 } from "@loadpath/contracts"
-import { Effect, Result } from "effect"
+import { Effect, Result, Schema } from "effect"
 import {
   type AppHost,
   NOTHING_PRIVATE,
@@ -50,7 +51,8 @@ const ok = async (reply: Promise<CommandResult>) => {
   if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`)
   return r.value
 }
-const tabsOf = async (reply: Promise<CommandResult>) => (await ok(reply)) as TabsView
+const tabsOf = async (reply: Promise<CommandResult>) =>
+  Schema.decodeUnknownSync(TabsViewSchema)(await ok(reply))
 const ids = (view: TabsView) => tabsInOrder(view).map((t) => t.id)
 
 const send = (w: Workspace, command: unknown, author: unknown = maya) => w.execute(command, author)

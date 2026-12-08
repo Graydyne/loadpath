@@ -3,8 +3,9 @@ import {
   parseDirection,
   parseForceOrMass,
   parseQuantity,
+  Vec3Schema,
 } from "@loadpath/contracts"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import type { Completion } from "./completion.ts"
 import type { EvalSnapshot } from "./snapshot.ts"
 import type { Check, Reference, ValueDimension, ValueSpec } from "./task.ts"
@@ -59,15 +60,14 @@ const unit = (v: readonly number[]): readonly number[] => {
   return n === 0 ? v : v.map((x) => x / n)
 }
 
+const isVec3 = Schema.is(Vec3Schema)
+
 const dot = (a: readonly number[], b: readonly number[]) =>
   a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0)
 
 const direction = (item: Item): Result.Result<readonly number[], string> => {
   const d = item.command["direction"]
-  const parsed =
-    typeof d === "string" || (Array.isArray(d) && d.length === 3)
-      ? parseDirection(d as string | [number, number, number])
-      : null
+  const parsed = typeof d === "string" || isVec3(d) ? parseDirection(d) : null
   if (parsed === null || Result.isFailure(parsed)) return Result.fail(`${item.id} has no direction`)
   return Result.succeed(unit(parsed.success.vector))
 }
@@ -94,6 +94,7 @@ const PARSE_AS: Readonly<Record<Exclude<ValueDimension, "number">, Dimension>> =
   force: "force",
   pressure: "pressure",
   length: "length",
+  frequency: "frequency",
 }
 
 /** A reported value in internal units: "5 kg" is its weight in N, "2 kN" is 2000. */
@@ -285,6 +286,8 @@ const CHECKS: {
         : `"${check.name}" ${missing.length > 0 ? `misses ${missing.join(", ")}` : ""}${missing.length > 0 && extra.length > 0 ? " and " : ""}${extra.length > 0 ? `also holds ${extra.join(", ")}` : ""}`,
     )
   },
+  analysis: (check, { snap, out }) =>
+    out(snap.analysis.type === check.type, `the study is a ${snap.analysis.type} study`),
   criteria: (check, { snap, out }) => {
     const sf = snap.analysis.criteria.targetSafetyFactor ?? null
     return out(sf === check.targetSafetyFactor, `target safety factor is ${sf ?? "not set"}`)
@@ -404,9 +407,11 @@ export const evaluate = (check: Check, evidence: Evidence): Outcome => {
   const { snapshot: snap, completion } = evidence
   const out = (ok: boolean, detail: string): Outcome => ({ check, ok, detail })
   const fresh = snap.results !== null && !snap.results.stale ? snap.results.summary : null
-  // Each entry takes its own kind's check, and `check.kind` picks it.
-  const judge = CHECKS[check.kind] as (check: Check, context: Context) => Outcome
-  return judge(check, { evidence, snap, completion, fresh, out })
+  const context: Context = { evidence, snap, completion, fresh, out }
+  // Generic in the kind, so the entry `check.kind` picks takes that kind's check.
+  const judge = <K extends Check["kind"]>(c: CheckOf<K> & { readonly kind: K }): Outcome =>
+    CHECKS[c.kind](c, context)
+  return judge(check)
 }
 
 export const evaluateAll = (checks: readonly Check[], evidence: Evidence): readonly Outcome[] =>

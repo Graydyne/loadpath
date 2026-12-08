@@ -305,6 +305,75 @@ regions. It is null when there is no minimum safety factor. The below-target vie
 "belowTarget"`) draws the same split in two colours, red below and grey at or above, and its
 legend states the share.
 
+## Natural frequencies (frequency study)
+
+A frequency study solves the undamped eigenproblem K φ = ω² M φ on the same C3D10 mesh as a static
+study, with CalculiX's `*FREQUENCY` step (`packages/solver-calculix/src/eigen.ts`; CalculiX
+manual §6.9.2 and the `*FREQUENCY` card, §7). The choices:
+
+- **Mass.** CalculiX builds the consistent mass matrix of each element from the same shape
+  functions as its stiffness (Archer, "Consistent mass matrix for distributed mass systems",
+  _J. Struct. Div. ASCE_ 89, 1963, doi:10.1061/JSDEAG.0000939). Consistent mass bounds each
+  frequency from above as the mesh is refined, so a coarser mesh reads high, never low.
+- **Eigen solver.** CalculiX uses ARPACK's implicitly restarted Lanczos method in shift-invert
+  mode (Lehoucq, Sorensen and Yang, _ARPACK Users' Guide_, SIAM, 1998,
+  doi:10.1137/1.9780898719628), with the shift σ = 1 rad²/s² and ARPACK's own tolerance as
+  CalculiX sets them (`arpack.c`). The shift lets the singular stiffness of a part the supports
+  leave free be factored: its rigid motions come out near 0 Hz. The factor is PaStiX for a held
+  part and SPOOLES for a free one: for a free 100 × 10 × 10 mm bar PaStiX's single-precision
+  factor of K − σM returned a spurious −5.2 × 10⁴ eigenvalue and a 761 Hz mode that SPOOLES does
+  not find, while held parts agree to every printed digit.
+- **Mode count.** The study asks for `modes` elastic modes (6 by default). The step asks CalculiX
+  for that many plus one per free motion the supports leave (from the same kinematics that
+  refuses an unheld static study), so a free part still gets its elastic modes. A mode is counted
+  as a rigid motion when it is below 1 Hz and below 1 % of the first elastic mode; more such modes
+  than free motions means part of the model moves without deforming, and the run is refused.
+- **Mass captured.** Each mode's effective mass along X, Y and Z over the part's total
+  (CalculiX's effective modal mass table, manual §6.9.2) gives the share of the mass it moves.
+  The `massParticipation` check warns below 90 % along any held direction: the share ASCE 7
+  (2022 edition, §12.9.1.1) accepts in place of 100 % for a modal analysis. It offers twice the
+  modes.
+- **Shapes.** CalculiX writes mass-normalised modes; each is rescaled to a largest nodal motion
+  of 1, so a shape has no size, and the place it moves most is named with its direction.
+
+There is no safety factor: a frequency is neither good nor bad until something shakes the part.
+The verdict is unchecked unless a minimum frequency or bands to avoid are set; then it holds when
+the first elastic mode is above the minimum and no mode lies in a band. Two modes within 0.5 % are
+reported as a pair (a square or round section bends the same way in two directions).
+
+The benchmark `cantilever-natural-frequency` checks the first frequency of a 100 × 10 × 10 mm steel
+cantilever against Euler–Bernoulli theory, f₁ = (1.87510² / 2π) √(EI / ρAL⁴) (Blevins, _Formulas
+for Natural Frequency and Mode Shape_, Van Nostrand Reinhold, 1979, Table 8-1), within 2 %.
+
+## Buckling factors (buckling study)
+
+A buckling study solves the study's loads statically, then CalculiX's `*BUCKLE` step on the same
+mesh: the factors λ for which (K + λ K_σ) φ = 0, K_σ the stress stiffness of the reference load
+(CalculiX manual §6.9.4 and the `*BUCKLE` card, §7). λ times every load is the elastic bifurcation
+load of a perfect part, and is what the verdict reads.
+
+- **Signs.** A negative factor means the part would buckle only if the loads reversed; those are
+  reported apart and never as the first factor. With only negative factors the run is refused.
+- **No knockdown.** Real parts buckle below the bifurcation load (initial crookedness, residual
+  stress, imperfection-sensitive shells). Loadpath does not yet classify the mode to pick a
+  knockdown, so the verdict always says none was applied.
+- **Yield first.** The reference load's static safety factor (yield over the peak nodal von Mises,
+  not singularity-checked, so it is conservative) is compared with the buckling factor. When it
+  is lower the part yields first and, with a target set, the verdict judges that lower factor.
+  When the two are within a factor of 2 a note gives the Rankine–Merchant estimate
+  1/λ_f = 1/λ_buckle + 1/λ_yield, the interaction discussed by Horne ("The elastic-plastic theory of
+  compression members", _J. Mech. Phys. Solids_ 4, 1956, doi:10.1016/0022-5096(56)90083-7).
+- **Critical loads.** Each load times the first factor, in the load's own unit.
+
+The benchmark `euler-buckling` checks a fixed-free steel column 10 × 10 × 250 mm under 1 kN against
+Euler's load π²EI / (KL)² with K = 2 (Timoshenko and Gere, _Theory of Elastic Stability_, 2nd ed.,
+McGraw-Hill, 1961, §2.1), within 2 %. With K = 2 it is the same load as a pinned column 500 mm
+long.
+
+CalculiX's own `beamf` (frequency) and `beamb` (buckling) test decks run in the deck checks: our
+ccx binary's eigenvalue and buckling factor tables, read by the product's readers, must match the
+shipped reference within 3 %.
+
 ## Result plots
 
 Every plot is one model (`plotModel`, `packages/viewport/src/plot.ts`) that the app and the

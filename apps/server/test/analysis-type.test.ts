@@ -5,12 +5,12 @@ import { example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
 
 /* A study type this build cannot solve: checked, refused by name, and switched back. */
 
-describe("a frequency study in a build that solves static only", () => {
+describe("a thermal study in a build that does not solve heat yet", () => {
   it("is listed by study.check and refused by study.run, naming the way back", async () => {
     const session = newSession()
     await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
     await ok(session, { cmd: "material.assign", material: "al-6061-t6" })
-    await ok(session, { cmd: "study.set", analysis: { type: "modal", modes: 6 } })
+    await ok(session, { cmd: "study.set", analysis: { type: "thermal" } })
     const check = await ok(session, { cmd: "study.check" })
     expect(JSON.stringify(check.value)).toContain("AnalysisNotAvailable")
     const e = await fail(session, { cmd: "study.run" })

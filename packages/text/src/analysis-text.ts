@@ -116,11 +116,14 @@ export const SUMMARY_TEXT: SummaryTable<readonly string[]> = {
       : [
           "Modes:",
           ...s.modes.map(
-            (m) => `  ${String(m.n).padEnd(3)} ${formatNumber(m.frequency)} Hz at ${m.peak.region}`,
+            (m) =>
+              `  ${String(m.n).padEnd(3)} ${formatNumber(m.frequency)} Hz, ${m.motion}${m.pairedWith === null ? "" : ` (a pair with mode ${m.pairedWith})`}`,
           ),
-          ...(s.rigidModes === 0
+          ...(s.rigidModes.count === 0
             ? []
-            : [`${s.rigidModes} rigid-body modes below 1 Hz were counted and skipped.`]),
+            : [
+                `The supports leave the part free to ${s.rigidModes.motions}: ${s.rigidModes.count} rigid-body modes near 0 Hz were counted and skipped.`,
+              ]),
         ],
   buckling: (s) =>
     s.status === "refused"
@@ -128,8 +131,13 @@ export const SUMMARY_TEXT: SummaryTable<readonly string[]> = {
       : [
           "Load factors:",
           ...s.factors.map(
-            (f) => `  ${String(f.n).padEnd(3)} ${formatFactor(f.factor)}× at ${f.peak.region}`,
+            (f) => `  ${String(f.n).padEnd(3)} ${formatFactor(f.factor)}×, ${f.motion}`,
           ),
+          ...(s.reversed.length === 0
+            ? []
+            : [
+                `Reversed loads would buckle it at ${s.reversed.map((r) => `${formatFactor(-r.factor)}×`).join(", ")}.`,
+              ]),
           ...s.criticalLoads.map((l) => `  critical ${l.name} [${l.itemId}] ${l.value}`),
         ],
   thermal: (s) =>

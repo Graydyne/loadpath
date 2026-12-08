@@ -1,4 +1,5 @@
-import { type Brand, Result, Schema } from "effect"
+import { Brand, Result, Schema } from "effect"
+import type { SuggestAnnotations } from "./decode"
 import { type LoadpathError, loadpathError } from "./errors"
 import { formatKey, formatVector } from "./format"
 import { BodyIdSchema, EdgeIdSchema, FaceIdSchema } from "./ids"
@@ -15,6 +16,7 @@ export const Vec3Schema = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Fin
 
 /** A vector of length 1. Only {@link normalise}, {@link axisVector} and the Direction schema make one. */
 export type UnitVec3 = Vec3 & Brand.Brand<"UnitVec3">
+const unitVec3 = Brand.nominal<UnitVec3>()
 
 export const vecLength = (v: Vec3): number => Math.hypot(v[0], v[1], v[2])
 export const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -32,22 +34,25 @@ export const distance = (a: Vec3, b: Vec3): number => vecLength(sub(a, b))
 export const normalise = (v: Vec3): UnitVec3 | null => {
   const length = vecLength(v)
   if (!(length > 1e-12)) return null
-  return [v[0] / length, v[1] / length, v[2] / length] as unknown as UnitVec3
+  return unitVec3([v[0] / length, v[1] / length, v[2] / length])
 }
+
+/** The opposite direction: still of length 1. */
+export const negateUnit = (v: UnitVec3): UnitVec3 => unitVec3([-v[0], -v[1], -v[2]])
 
 export const AXIS_LABELS = ["+X", "-X", "+Y", "-Y", "+Z", "-Z"] as const
 export type AxisLabel = (typeof AXIS_LABELS)[number]
 
-const AXIS_VECTORS: Readonly<Record<AxisLabel, Vec3>> = {
-  "+X": [1, 0, 0],
-  "-X": [-1, 0, 0],
-  "+Y": [0, 1, 0],
-  "-Y": [0, -1, 0],
-  "+Z": [0, 0, 1],
-  "-Z": [0, 0, -1],
+const AXIS_VECTORS: Readonly<Record<AxisLabel, UnitVec3>> = {
+  "+X": unitVec3([1, 0, 0]),
+  "-X": unitVec3([-1, 0, 0]),
+  "+Y": unitVec3([0, 1, 0]),
+  "-Y": unitVec3([0, -1, 0]),
+  "+Z": unitVec3([0, 0, 1]),
+  "-Z": unitVec3([0, 0, -1]),
 }
 
-export const axisVector = (label: AxisLabel): UnitVec3 => AXIS_VECTORS[label] as UnitVec3
+export const axisVector = (label: AxisLabel): UnitVec3 => AXIS_VECTORS[label]
 
 /** A unit direction. `label` is kept when the author wrote an axis such as "-Z". */
 export interface Direction {
@@ -84,6 +89,26 @@ export const parseDirection = (input: string | Vec3): Result.Result<Direction, L
     : Result.succeed({ vector, label: null })
 }
 
+const DIRECTION_WORDS: Readonly<Record<string, AxisLabel>> = {
+  up: "+Z",
+  upward: "+Z",
+  upwards: "+Z",
+  down: "-Z",
+  downward: "-Z",
+  downwards: "-Z",
+}
+
+/** "down" is refused (Loadpath never guesses), with the axis it is in the app's Z-up view. */
+export const DIRECTION_HINTS: SuggestAnnotations = {
+  suggest: (input) => DIRECTION_WORDS[input.trim().toLowerCase()],
+  fixFor: (input) => {
+    const axis = DIRECTION_WORDS[input.trim().toLowerCase()]
+    return axis === undefined
+      ? undefined
+      : `Write the axis: "${input}" is "${axis}" when Z is up, as Loadpath draws the part.`
+  },
+}
+
 /**
  * A direction written as numbers: an axis or a vector. Gravity, queries and expectations take only
  * this; loads also take a reference to the part (`DirectionSchema` in direction.ts).
@@ -94,6 +119,7 @@ export const FixedDirectionSchema = parsedCodec(
     description:
       'Direction: an axis "+X", "-X", "+Y", "-Y", "+Z", "-Z", or a vector [x, y, z] (normalised; zero rejected).',
     examples: ["-Z", [0, -0.6, -0.8]],
+    ...DIRECTION_HINTS,
   }),
   {
     identifier: "Direction",
@@ -143,7 +169,15 @@ export const ItemIdSchema = Schema.String.check(
     description: 'An item id such as "load-2" (from the study tree or a previous result).',
   })
 
-export const makeItemId = (kind: ItemKind, n: number): ItemId => `${kind}-${n}` as ItemId
+export const makeItemId = (kind: ItemKind, n: number): ItemId => ItemIdSchema.make(`${kind}-${n}`)
+
+/** The kind an item id names: "load-2" is a load. */
+export const itemIdKind = (id: ItemId): ItemKind => {
+  const kind = ITEM_KINDS.find((k) => id.startsWith(`${k}-`))
+  // ItemIdSchema admits only "<kind>-<n>", so an id without a kind is a bug.
+  if (kind === undefined) throw new Error(`"${id}" is not an item id.`)
+  return kind
+}
 
 // ---------------------------------------------------------------------------------------------
 // Geometry index (produced by the mesher adapter on import)

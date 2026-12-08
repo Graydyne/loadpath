@@ -123,35 +123,56 @@ Bring your own agent. Loadpath has no built-in chat. Register the MCP server wit
 loadpath mcp setup claude      # also: claude-desktop, cursor, codex, gemini
 ```
 
-It edits only that client's user config, and running it again changes nothing. While the desktop app is open (it always accepts agents), or `loadpath serve` is running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there (or, if the file went missing, from a socket beside it that only you can open), and nothing without it can connect. If an agent still cannot connect, `loadpath doctor` names what is listening and the fix, usually Reconnect Agents in the app's menu. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. To stop an agent mid-task, use Pause Agents in the app. `skills/` also ships Loadpath as a Claude Code and Cursor plugin. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and in the agent playbook, [skills/loadpath-fea](skills/loadpath-fea/SKILL.md).
+It edits only that client's user config, and running it again changes nothing. While the desktop app is open (it always accepts agents), or `loadpath serve` is running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there (or, if the file went missing, from a socket beside it that only you can open), and nothing without it can connect. If an agent still cannot connect, `loadpath doctor` names what is listening and the fix, usually Reconnect Agents in the app's menu. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. To stop an agent mid-task, use Pause Agents in the app. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Install the skill
+
+The `loadpath-fea` skill teaches an agent how to set up, run and report a study, and what Loadpath can't do yet. It comes as a plugin that also registers the MCP server, so you need no `mcp setup` with it. The plugin starts the server as `loadpath`, which the app does not install yet: from a source checkout, put the CLI on your PATH first.
+
+```sh
+ln -s "$PWD/apps/cli/bin/loadpath.js" ~/.local/bin/loadpath   # any folder on your PATH
+```
+
+In Claude Code:
+
+```sh
+claude plugin marketplace add Graydyne/loadpath
+claude plugin install loadpath@loadpath
+```
+
+or, in a session, `/plugin marketplace add Graydyne/loadpath` and then `/plugin install loadpath@loadpath`. Third-party marketplaces do not update on their own: `claude plugin update loadpath@loadpath` picks up a new version.
+
+In Cursor, add `https://github.com/Graydyne/loadpath` as a plugin marketplace (`cursor-agent plugin marketplace add https://github.com/Graydyne/loadpath`, or, for a team, Dashboard → Settings → Plugins → Import), then install Loadpath from it.
+
+Other agents can read the skill straight from [skills/loadpath-fea](skills/loadpath-fea/SKILL.md); with only the MCP server, its `skill_reference` tool serves the same playbook.
 
 ## Verification
 
 <!-- verification:start -->
 
-**17 of 17 cases pass; 2 more pending (they need analysis types Loadpath does not have yet).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 12 of 12 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
+**19 of 19 cases pass.** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
-| Case                                                                     | Result                             |
-| ------------------------------------------------------------------------ | ---------------------------------- |
-| Bar in axial tension                                                     | pass                               |
-| Cantilever under an end load                                             | pass                               |
-| First natural frequency of a cantilever                                  | pending (needs H3 modal analysis)  |
-| Cantilever under its own weight                                          | pass                               |
-| Deep cantilever with an end load                                         | pass                               |
-| Torsion of an elliptic shaft                                             | pass                               |
-| Euler buckling of a pinned column                                        | pending (needs H4 linear buckling) |
-| Thick-walled cylinder under internal pressure (Lamé)                     | pass                               |
-| Slender cantilever under self-weight                                     | pass                               |
-| Plate with a central hole in tension (stress concentration)              | pass                               |
-| Plate with a central hole in tension, uniform mesh (error estimate peak) | pass                               |
-| Simply supported square plate under uniform pressure                     | pass                               |
-| Thick-walled sphere under internal pressure                              | pass                               |
-| Torsion of a circular shaft                                              | pass                               |
-| code_aster SSLV04: hollow cylinder, plane stress                         | pass                               |
-| code_aster SSLV100: hollow cylinder, plane strain                        | pass                               |
-| NAFEMS LE1: elliptic membrane                                            | pass                               |
-| CalculiX test beam under tip shear                                       | pass                               |
-| CalculiX test beam under end tension                                     | pass                               |
+| Case                                                                     | Result |
+| ------------------------------------------------------------------------ | ------ |
+| Bar in axial tension                                                     | pass   |
+| Cantilever under an end load                                             | pass   |
+| First natural frequency of a cantilever                                  | pass   |
+| Cantilever under its own weight                                          | pass   |
+| Deep cantilever with an end load                                         | pass   |
+| Torsion of an elliptic shaft                                             | pass   |
+| Euler buckling of a column                                               | pass   |
+| Thick-walled cylinder under internal pressure (Lamé)                     | pass   |
+| Slender cantilever under self-weight                                     | pass   |
+| Plate with a central hole in tension (stress concentration)              | pass   |
+| Plate with a central hole in tension, uniform mesh (error estimate peak) | pass   |
+| Simply supported square plate under uniform pressure                     | pass   |
+| Thick-walled sphere under internal pressure                              | pass   |
+| Torsion of a circular shaft                                              | pass   |
+| code_aster SSLV04: hollow cylinder, plane stress                         | pass   |
+| code_aster SSLV100: hollow cylinder, plane strain                        | pass   |
+| NAFEMS LE1: elliptic membrane                                            | pass   |
+| CalculiX test beam under tip shear                                       | pass   |
+| CalculiX test beam under end tension                                     | pass   |
 
 <!-- verification:end -->
 

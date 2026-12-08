@@ -511,9 +511,11 @@ export function modalFixture(checks: readonly Check[] = []): ModalSummary {
       frequency,
       participation: { x: 0.61 - i * 0.2, y: 0.05, z: 0.02 },
       peak: DISPLACED,
+      motion: "the top of the upright moving along X",
+      pairedWith: null,
     })),
     massParticipation: { x: 0.91, y: 0.84, z: 0.88 },
-    rigidModes: 0,
+    rigidModes: { count: 0, motions: "" },
   }
 }
 
@@ -531,7 +533,10 @@ export function bucklingFixture(): BucklingSummary {
     mesh: MESH,
     run: RUN,
     units: UNITS,
-    factors: [{ n: 1, factor: 0.82, peak: DISPLACED }],
+    factors: [
+      { n: 1, factor: 0.82, peak: DISPLACED, motion: "the top of the upright moving along Y" },
+    ],
+    reversed: [],
     criticalLoads: [{ itemId: "load-1", name: "Force-1", value: "410 N" }],
     preload: {
       vonMises: { value: 61.2, ...WEAKEST },

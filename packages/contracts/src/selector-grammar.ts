@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { type LoadpathError, loadpathError } from "./errors"
 import type { FaceKind } from "./geometry"
 import { hasKey, stringCodec } from "./schema-util"
@@ -21,7 +21,9 @@ import { closestMatches } from "./text"
  *   and, or, not, parentheses
  */
 
-export type GrammarAxis = "X" | "Y" | "Z"
+const GRAMMAR_AXES = ["X", "Y", "Z"] as const
+export type GrammarAxis = (typeof GRAMMAR_AXES)[number]
+const isGrammarAxis = Schema.is(Schema.Literals(GRAMMAR_AXES))
 
 /** A parsed CadQuery-style face selector. Encoded back to its canonical string. */
 export type FaceExpression =
@@ -111,7 +113,10 @@ const direction = (
       ),
     )
   }
-  return Result.succeed({ axis: axis as GrammarAxis, end: at + word.length })
+  if (!isGrammarAxis(axis)) {
+    return Result.fail(invalid(`"${written}${word}" is not an axis.`, `Write e.g. "${written}Z".`))
+  }
+  return Result.succeed({ axis, end: at + word.length })
 }
 
 /** An optional [n] after ">"/"<" (n may be negative). */

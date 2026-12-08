@@ -18,7 +18,8 @@ import {
   type GeometryIndexRaw,
   type VolumeMesh,
 } from "@loadpath/mesher-gmsh"
-import { Cause, Effect, Exit, Option } from "effect"
+import { LINEAR_SOLVERS } from "@loadpath/contracts"
+import { Cause, Effect, Exit, Option, Schema } from "effect"
 import {
   resultBalance,
   solveLinearStatic,
@@ -28,6 +29,12 @@ import {
   type Vec3,
 } from "../src/index.ts"
 import { type ToolServices, ToolsLive } from "@loadpath/tools"
+
+const isLinearSolver = Schema.is(Schema.Literals(LINEAR_SOLVERS))
+const linearSolver = (name: string): LinearSolver => {
+  if (!isLinearSolver(name)) throw new Error(`--solver must be one of ${LINEAR_SOLVERS.join(", ")}`)
+  return name
+}
 
 const { values } = parseArgs({
   options: {
@@ -150,7 +157,7 @@ for (const part of (values.parts ?? "").split(",")) {
           supports,
           loads,
           workDir: dir,
-          ...(values.solver === undefined ? {} : { solver: values.solver as LinearSolver }),
+          ...(values.solver === undefined ? {} : { solver: linearSolver(values.solver) }),
           ...(values.threads === undefined ? {} : { threads: Number(values.threads) }),
         }),
         ToolsLive,

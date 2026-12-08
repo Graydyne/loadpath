@@ -243,9 +243,12 @@ function checkLine(c: Check, s: ResultSummary): string {
       return c.status === "pass" ? "Found every mode asked for" : "Found fewer modes than asked for"
     case "rigidModes":
       return c.status === "pass" ? "No rigid-body modes" : "Rigid-body modes skipped"
+    case "massParticipation":
+      return c.status === "pass"
+        ? "The modes found move most of the mass"
+        : "The modes found move less than 90% of the mass"
     // Declared ahead of the specs that fill them (docs/specs/*/00): the check's own sentence.
     case "modeShape":
-    case "massParticipation":
     case "timeStep":
     case "notch":
     case "idealisation":

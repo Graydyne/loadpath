@@ -4,15 +4,38 @@ import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { chromium } from "playwright-core"
-import { type AgentEvent, EVENTS_FILE } from "./demo-protocol.ts"
+import {
+  EVENTS_FILE,
+  field,
+  isBoolean,
+  isString,
+  listField,
+  numberField,
+  optionalField,
+  parseAgentEvent,
+  refuse,
+  stringField,
+} from "./demo-protocol.ts"
 
 export const VIEWPORT = { width: 1280, height: 800 }
-export type Theme = "dark" | "light"
+export const THEMES = ["dark", "light"] as const
+export type Theme = (typeof THEMES)[number]
 
 /** A moment in the take, in epoch ms. */
+const MARK_KINDS = [
+  "ready",
+  "clip-start",
+  "tool-use",
+  "tool-result",
+  "person",
+  "done",
+  "stop",
+] as const
+const isMarkKind = (value: unknown): value is Mark["kind"] => MARK_KINDS.some((k) => k === value)
+
 export interface Mark {
   readonly at: number
-  readonly kind: "ready" | "clip-start" | "tool-use" | "tool-result" | "person" | "done" | "stop"
+  readonly kind: (typeof MARK_KINDS)[number]
   readonly tool?: string
   /** The tool call a tool-use or tool-result belongs to. */
   readonly id?: string
@@ -31,6 +54,42 @@ export interface RawVideo {
 export interface Timeline {
   readonly marks: Mark[]
   readonly videos: Partial<Record<Theme, RawVideo>>
+}
+
+const parseMark = (json: unknown, what: string): Mark => {
+  const kind = field(json, "kind")
+  return {
+    at: numberField(json, "at", what),
+    kind: isMarkKind(kind) ? kind : refuse(`${what}.kind`),
+    ...optionalField(json, "tool", what, isString),
+    ...optionalField(json, "id", what, isString),
+    ...optionalField(json, "camera", what, isBoolean),
+  }
+}
+
+/** A take's timeline.json, as record-demo.ts writes it. */
+export const parseTimeline = (json: unknown, what: string): Timeline => {
+  const videos = field(json, "videos")
+  return {
+    marks: listField(json, "marks", what, parseMark),
+    videos: Object.fromEntries(
+      THEMES.flatMap((theme) => {
+        const video = field(videos, theme)
+        const where = `${what}.videos.${theme}`
+        return video === undefined
+          ? []
+          : [
+              [
+                theme,
+                {
+                  file: stringField(video, "file", where),
+                  stoppedAt: numberField(video, "stoppedAt", where),
+                },
+              ],
+            ]
+      }),
+    ),
+  }
 }
 
 /** A piece of the raw video, played at `speed` (1 = real time). Seconds into the raw video. */
@@ -156,7 +215,7 @@ export const agentMarks = (work: string): Mark[] => {
   const events = readFileSync(file, "utf8")
     .split("\n")
     .filter((line) => line !== "")
-    .map((line) => JSON.parse(line) as AgentEvent)
+    .map((line) => parseAgentEvent(JSON.parse(line)))
   const failed = new Set(
     events.flatMap((e) => (e.kind === "tool-result" && e.isError === true ? [e.id] : [])),
   )

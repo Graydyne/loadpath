@@ -1,5 +1,7 @@
 import {
+  ANALYSIS_SCHEMAS,
   ANALYSIS_TITLE,
+  AnalysisSettingsSchema,
   type AnalysisInput,
   type AnalysisOf,
   type AnalysisSettings,
@@ -8,7 +10,6 @@ import {
   CRITERION_FIELDS,
   CRITERION_KEYS,
   CRITERION_TEXT,
-  type CriteriaOf,
   type CriterionKey,
   type ItemKind,
   type LoadpathError,
@@ -21,7 +22,7 @@ import {
   loadpathError,
   parseQuantity,
 } from "@loadpath/contracts"
-import { Result } from "effect"
+import { Result, Schema, Struct } from "effect"
 import { listWords } from "@loadpath/text"
 
 /*
@@ -70,9 +71,21 @@ const NO_CRITERIA = {
   minLife: null,
 } as const satisfies { readonly [K in CriterionKey]: unknown }
 
-/** The criteria a type judges by, all unset. */
-const noCriteria = <K extends AnalysisType>(type: K): CriteriaOf<K> =>
-  Object.fromEntries(CRITERIA_KEYS[type].map((k) => [k, NO_CRITERIA[k]])) as CriteriaOf<K>
+/** The criteria a type judges by, all unset: decoding drops the keys the type does not judge by. */
+const noCriteria = <S extends Schema.Decoder<unknown>>(criteria: S): S["Type"] =>
+  Schema.decodeUnknownSync(criteria)(NO_CRITERIA)
+
+/**
+ * Settings put together from parts each of its own type's keys: the defaults, the settings given
+ * and the criteria kept. Checked, so a part from another type is a bug that says so.
+ */
+const isAnalysisSettings = Schema.is(AnalysisSettingsSchema)
+const checkedSettings = (candidate: unknown): AnalysisSettings => {
+  if (!isAnalysisSettings(candidate)) {
+    throw new Error(`Analysis settings that fit no type: ${JSON.stringify(candidate)}`)
+  }
+  return candidate
+}
 
 const ROOM_TEMPERATURE = Result.getOrThrow(parseQuantity("20 °C", "temperature"))
 const SIX_HUNDRED_S = Result.getOrThrow(parseQuantity("600 s", "time"))
@@ -102,12 +115,12 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
     checks: STRESS_CHECKS,
-    defaults: { type: "static", criteria: noCriteria("static") },
+    defaults: { type: "static", criteria: noCriteria(ANALYSIS_SCHEMAS.static.fields.criteria) },
     fileFrom: 3,
   },
   modal: {
     title: ANALYSIS_TITLE.modal,
-    available: false,
+    available: true,
     // A free or partly held part is allowed: its rigid modes are counted and skipped.
     items: {
       support: "used",
@@ -120,13 +133,18 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       beam: "used",
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
-    checks: ["mesh", "solver", "modesFound", "rigidModes", "convergence"],
-    defaults: { type: "modal", modes: 6, range: null, criteria: noCriteria("modal") },
+    checks: ["mesh", "solver", "modesFound", "rigidModes", "massParticipation"],
+    defaults: {
+      type: "modal",
+      modes: 6,
+      range: null,
+      criteria: noCriteria(ANALYSIS_SCHEMAS.modal.fields.criteria),
+    },
     fileFrom: 3,
   },
   buckling: {
     title: ANALYSIS_TITLE.buckling,
-    available: false,
+    available: true,
     items: {
       support: "required",
       load: "required",
@@ -138,8 +156,12 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       beam: "used",
     },
     outcomes: ["holds", "fails", "buckles", "unchecked", "refused"],
-    checks: ["mesh", "solver", "equilibrium", "convergence"],
-    defaults: { type: "buckling", modes: 4, criteria: noCriteria("buckling") },
+    checks: ["mesh", "solver", "equilibrium"],
+    defaults: {
+      type: "buckling",
+      modes: 4,
+      criteria: noCriteria(ANALYSIS_SCHEMAS.buckling.fields.criteria),
+    },
     fileFrom: 3,
   },
   thermal: {
@@ -158,7 +180,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "heatBalance", "convergence"],
-    defaults: { type: "thermal", criteria: noCriteria("thermal") },
+    defaults: { type: "thermal", criteria: noCriteria(ANALYSIS_SCHEMAS.thermal.fields.criteria) },
     fileFrom: 3,
   },
   thermalStress: {
@@ -179,7 +201,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     defaults: {
       type: "thermalStress",
       referenceTemperature: ROOM_TEMPERATURE,
-      criteria: noCriteria("thermalStress"),
+      criteria: noCriteria(ANALYSIS_SCHEMAS.thermalStress.fields.criteria),
     },
     fileFrom: 3,
   },
@@ -203,7 +225,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       type: "transientThermal",
       duration: SIX_HUNDRED_S,
       initialTemperature: ROOM_TEMPERATURE,
-      criteria: noCriteria("transientThermal"),
+      criteria: noCriteria(ANALYSIS_SCHEMAS.transientThermal.fields.criteria),
     },
     // Joins the study file with v4 (assemblies spec 01 claims it).
     fileFrom: 4,
@@ -224,7 +246,11 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: [...STRESS_CHECKS, "notch"],
-    defaults: { type: "fatigue", cycle: { kind: "reversed" }, criteria: noCriteria("fatigue") },
+    defaults: {
+      type: "fatigue",
+      cycle: { kind: "reversed" },
+      criteria: noCriteria(ANALYSIS_SCHEMAS.fatigue.fields.criteria),
+    },
     // Joins the study file with v4 (assemblies spec 01 claims it).
     fileFrom: 4,
   },
@@ -314,7 +340,7 @@ const changeType = (current: AnalysisSettings, input: AnalysisInput): AnalysisCh
   if (input.type === current.type) {
     // Each input member's keys are a subset of its own type's settings (contracts analysis.ts).
     return {
-      analysis: { ...current, ...given(input) } as AnalysisSettings,
+      analysis: checkedSettings({ ...current, ...given(input) }),
       changedTo: null,
       dropped: [],
     }
@@ -325,17 +351,16 @@ const changeType = (current: AnalysisSettings, input: AnalysisInput): AnalysisCh
   const carried = Object.fromEntries(
     keep.flatMap((k) => (old[k] === undefined ? [] : [[k, old[k]]])),
   )
-  const dropped = (Object.keys(old) as CriterionKey[]).flatMap((k) => {
+  const dropped = Struct.keys(old).flatMap((k) => {
     const words = keep.includes(k) ? null : criterionWords(old[k])
     return words === null ? [] : [`the ${words} ${CRITERION_TEXT[k]}`]
   })
   return {
-    // The defaults, the given settings and the carried criteria are all the new type's own keys.
-    analysis: {
+    analysis: checkedSettings({
       ...kind.defaults,
       ...given(input),
       criteria: { ...kind.defaults.criteria, ...carried },
-    } as AnalysisSettings,
+    }),
     changedTo: kind.title,
     dropped,
   }
@@ -350,9 +375,7 @@ const typeFix = (type: AnalysisType): SuggestedFix => ({
 const notACriterion = (analysis: AnalysisSettings, key: CriterionKey): LoadpathError => {
   const keys = CRITERIA_KEYS[analysis.type]
   const title = ANALYSIS_KIND[analysis.type].title.toLowerCase()
-  const owners = (Object.keys(CRITERIA_KEYS) as AnalysisType[]).filter((t) =>
-    CRITERIA_KEYS[t].includes(key),
-  )
+  const owners = Struct.keys(CRITERIA_KEYS).filter((t) => CRITERIA_KEYS[t].includes(key))
   const owner = owners[0]
   return loadpathError(
     "InvalidCommand",
@@ -382,11 +405,10 @@ export const setAnalysis = (
   }
   return Result.succeed({
     ...change,
-    // Every patched key is one of this type's criteria, checked above.
-    analysis: {
+    analysis: checkedSettings({
       ...change.analysis,
       criteria: { ...change.analysis.criteria, ...patch },
-    } as AnalysisSettings,
+    }),
   })
 }
 

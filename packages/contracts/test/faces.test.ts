@@ -4,6 +4,7 @@ import {
   type Axis,
   type FaceInfo,
   type FaceSignature,
+  FaceIdSchema,
   FaceInfoSchema,
   type TargetSelector,
   TargetSelectorSchema,
@@ -19,33 +20,36 @@ import {
 
 const placed = { area: 12.34, centroid: [1.04, -0.04, -2.06] as Vec3 }
 const identity = {
-  id: "f1",
+  id: FaceIdSchema.make("f1"),
   bbox: { min: [0, 0, 0], max: [1, 1, 1] },
   adjacent: [],
+} satisfies Pick<FaceInfo, "id" | "bbox" | "adjacent">
+
+// Type-level only: compiled, never called.
+const narrows = (f: FaceInfo) => {
+  // A face is not known to be a plane until its kind says so
+  expectTypeOf(f).not.toHaveProperty("normal")
+  if (f.kind === "plane") expectTypeOf(f.normal).toEqualTypeOf<readonly [number, number, number]>()
+  if (f.kind === "cylinder") {
+    expectTypeOf(f.axis).toEqualTypeOf<Axis>()
+    expectTypeOf(f.radius).toEqualTypeOf<number>()
+    expectTypeOf(f.concave).toEqualTypeOf<boolean>()
+  }
+  if (f.kind === "cone") {
+    expectTypeOf(f.axis).toEqualTypeOf<Axis>()
+    // A cone has no single radius.
+    expectTypeOf(f).not.toHaveProperty("radius")
+  }
+  if (f.kind === "sphere") expectTypeOf(f.radius).toEqualTypeOf<number>()
+  if (f.kind === "bspline" || f.kind === "other") {
+    // A freeform face carries no axis.
+    expectTypeOf(f).not.toHaveProperty("axis")
+  }
 }
 
 describe("FaceInfo", () => {
   it("narrows on kind to that kind's fields", () => {
-    const f = {} as FaceInfo
-    // A face is not known to be a plane until its kind says so
-    expectTypeOf(f).not.toHaveProperty("normal")
-    if (f.kind === "plane")
-      expectTypeOf(f.normal).toEqualTypeOf<readonly [number, number, number]>()
-    if (f.kind === "cylinder") {
-      expectTypeOf(f.axis).toEqualTypeOf<Axis>()
-      expectTypeOf(f.radius).toEqualTypeOf<number>()
-      expectTypeOf(f.concave).toEqualTypeOf<boolean>()
-    }
-    if (f.kind === "cone") {
-      expectTypeOf(f.axis).toEqualTypeOf<Axis>()
-      // A cone has no single radius.
-      expectTypeOf(f).not.toHaveProperty("radius")
-    }
-    if (f.kind === "sphere") expectTypeOf(f.radius).toEqualTypeOf<number>()
-    if (f.kind === "bspline" || f.kind === "other") {
-      // A freeform face carries no axis.
-      expectTypeOf(f).not.toHaveProperty("axis")
-    }
+    expectTypeOf(narrows).toBeFunction()
     expectTypeOf<FaceInfo["persistentName"]>().toEqualTypeOf<string | undefined>()
   })
 
@@ -118,7 +122,7 @@ describe("fingerprintOf", () => {
       ...identity,
       radius: 1,
       concave: true,
-    } as never)
+    })
     expect(face.fingerprint).toBe(fingerprintOf(face))
   })
 })

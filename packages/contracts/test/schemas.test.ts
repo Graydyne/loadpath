@@ -13,7 +13,7 @@ import {
   formatDirection,
   parseDirection,
   progressOf,
-  type FaceId,
+  FaceIdSchema,
 } from "../src"
 
 describe("Direction", () => {
@@ -83,7 +83,7 @@ describe("boundary schemas", () => {
         notes: [],
       },
       peaks: {
-        governing: { at: [0, 0, 0], region: "hole1 edge", faces: ["f1" as FaceId] },
+        governing: { at: [0, 0, 0], region: "hole1 edge", faces: [FaceIdSchema.make("f1")] },
         vonMises: { value: 120, unit: "MPa", trusted: true },
         displacement: { value: 0.2, unit: "mm", at: [0, 0, 0], region: "tab" },
         safetyFactor: { min: 2.3, target: 2, belowTarget: 0 },

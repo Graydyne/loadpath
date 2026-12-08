@@ -137,7 +137,7 @@ const difference = (
   const before = skinValues(previous, field)
   const skin = current.skin
   if (now === null || before === null || skin === null || previous.skin === null)
-    return Result.fail(noSolution())
+    return Result.fail(noSolution(current.analysis.summary))
   const { compare: _compare, ...one } = command
   return Result.flatMap(renderInput(one, current.study, tessellation, current), (options) => {
     const trusted =

@@ -1,4 +1,4 @@
-import { Context, Layer } from "effect"
+import { Context, Layer, Record as Rec } from "effect"
 
 /**
  * Binary payloads (tessellation, result fields) served over `GET /blob/:id`. Blobs are immutable:
@@ -63,9 +63,7 @@ export const createBlobStore = (): BlobStore => {
       clear(group)
       counter += 1
       const ids: string[] = []
-      const out = {} as Record<K, string>
-      for (const key of Object.keys(arrays) as K[]) {
-        const { array, itemSize } = arrays[key]
+      const out = Rec.map(arrays, ({ array, itemSize }, key) => {
         const id = `${store}-${group}-${counter}-${key}`
         const data = new Uint8Array(array.buffer, array.byteOffset, array.byteLength)
         blobs.set(id, {
@@ -80,8 +78,8 @@ export const createBlobStore = (): BlobStore => {
           },
         })
         ids.push(id)
-        out[key] = id
-      }
+        return id
+      })
       groups.set(group, ids)
       return out
     },

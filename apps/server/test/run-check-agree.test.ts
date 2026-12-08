@@ -82,7 +82,7 @@ type Case =
 
 const CASES: { readonly [R in RunRefusal]: Case } = {
   AnalysisNotAvailable: {
-    setup: () => build([{ cmd: "study.set", analysis: { type: "modal" } }]),
+    setup: () => build([{ cmd: "study.set", analysis: { type: "thermal" } }]),
     checkCode: "AnalysisNotAvailable",
   },
   SlidingNeedsPlane: {

@@ -1,16 +1,40 @@
 {
   "id": "euler-buckling",
   "tier": 1,
-  "status": "not-supported",
-  "title": "Euler buckling of a pinned column",
-  "summary": "Steel column 10 x 10 mm, 500 mm long, pinned at both ends. Needs linear buckling analysis, which Loadpath does not have yet.",
-  "requires": "H4 linear buckling",
+  "status": "supported",
+  "title": "Euler buckling of a column",
+  "summary": "Steel column 10 x 10 mm, 250 mm long, base fixed, 1 kN pushing on the free top face, buckling study. A fixed-free column of length L buckles at the Euler load of a pinned one of length 2L (effective length factor K = 2), so this is also the classic pinned 500 mm column. The first load factor against Pcr / P.",
+  "meshSizes": ["4 mm", "2 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "part.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Base"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X" } },
+      "value": "1 kN",
+      "direction": "-X",
+      "name": "Axial load"
+    },
+    { "cmd": "study.set", "analysis": { "type": "buckling", "modes": 2 } }
+  ],
   "checks": [
     {
-      "quantity": "Critical load (N)",
+      "id": "load-factor",
+      "quantity": "First buckling load factor (Pcr / P)",
+      "field": { "metric": "bf" },
       "reference": {
-        "formula": "eulerBucklingLoad",
-        "args": { "E": 210000, "b": 10, "h": 10, "L": 500, "K": 1 }
+        "formula": "eulerBucklingFactor",
+        "args": { "E": 210000, "b": 10, "h": 10, "L": 250, "K": 2, "P": 1000 }
       }
     }
   ]

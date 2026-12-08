@@ -30,6 +30,8 @@ export const closestMatches = (
   const needle = input.toLowerCase()
   const scored = [...new Set(candidates)].map((candidate) => {
     const hay = candidate.toLowerCase()
+    // "top" is the end of "face.top": a dotted name's last part typed alone is as good as exact.
+    if (hay.endsWith(`.${needle}`)) return { candidate, score: 0 }
     const bonus =
       hay.startsWith(needle) || needle.startsWith(hay) ? -2 : hay.includes(needle) ? -1 : 0
     return { candidate, score: levenshtein(needle, hay) + bonus }

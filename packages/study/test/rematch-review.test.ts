@@ -12,6 +12,8 @@ import {
 } from "../src"
 import { bracket } from "./fixtures"
 import { applyAll, expectFailure, tryApply, withGeometry } from "./helpers"
+import { editFileItems } from "./json"
+import { ItemIdSchema } from "@loadpath/contracts"
 
 /*
  * Re-matching never moves a target to the wrong face without asking: a look-alike it might be
@@ -43,7 +45,8 @@ const movedFar = (): Study =>
     }),
   ).study
 
-const statusOf = (study: Study, id: string) => findItem(study, id as never)?.target?.status
+const statusOf = (study: Study, id: string) =>
+  findItem(study, ItemIdSchema.make(id))?.target?.status
 
 /** The faces of the hole of the new part centred at (x, y). */
 const holeAt = (study: Study, x: number, y: number): readonly string[] => {
@@ -61,7 +64,7 @@ describe("re-matching look-alike faces", () => {
     const { study } = attachGeometry(twoHoles(), bracket({ holes: [[35, 20]], idOffset: 40 }))
     const survivor = holeAt(study, 35, 20)
     for (const id of ["support-1", "refine-1"]) {
-      const target = findItem(study, id as never)?.target
+      const target = findItem(study, ItemIdSchema.make(id))?.target
       const onSurvivor =
         target !== undefined &&
         target !== null &&
@@ -112,7 +115,7 @@ describe("re-matching look-alike faces", () => {
 describe("study.check after a re-import", () => {
   it("reports a target waiting for confirmation as an error, in words, with the confirm command", () => {
     const study = movedFar()
-    const problem = checkStudy(study).find((p) => p.items?.includes("support-1" as never))
+    const problem = checkStudy(study).find((p) => p.items?.includes(ItemIdSchema.make("support-1")))
     expect(problem).toMatchObject({ code: "SelectorUnresolved", severity: "error" })
     expect(problem?.message).toContain("the front hole in the base")
     expect(problem?.message).not.toMatch(FACE_ID)
@@ -126,7 +129,7 @@ describe("study.check after a re-import", () => {
 
   it("names what a lost target was on", () => {
     const { study } = attachGeometry(twoHoles(), bracket({ holes: [[35, 28]], idOffset: 60 }))
-    const problem = checkStudy(study).find((p) => p.items?.includes("support-1" as never))
+    const problem = checkStudy(study).find((p) => p.items?.includes(ItemIdSchema.make("support-1")))
     expect(statusOf(study, "support-1")).toBe("lost")
     expect(problem?.message).toContain("lost its faces")
     expect(problem?.message).toContain("was on the front hole in the base")
@@ -263,8 +266,8 @@ describe("study files keep what waits", () => {
     ).study
     const reopened = parseStudy(serializeStudy(study))
     if (Result.isFailure(reopened)) throw new Error(reopened.failure.message)
-    const before = findItem(study, "support-1" as never)?.target
-    const after = findItem(reopened.success, "support-1" as never)?.target
+    const before = findItem(study, ItemIdSchema.make("support-1"))?.target
+    const after = findItem(reopened.success, ItemIdSchema.make("support-1"))?.target
     expect(after).toEqual(before)
   })
 
@@ -279,17 +282,19 @@ describe("study files keep what waits", () => {
         idOffset: 20,
       }),
     ).study
-    const file = JSON.parse(serializeStudy(study)) as {
-      items: { id: string; target: Record<string, unknown> | null }[]
-    }
-    for (const i of file.items) {
-      if (i.target === null) continue
-      delete i.target["was"]
-      delete i.target["candidates"]
-    }
-    const reopened = parseStudy(JSON.stringify(file))
+    const file = editFileItems(serializeStudy(study), (i) =>
+      i.target === undefined || i.target === null
+        ? i
+        : {
+            ...i,
+            target: Object.fromEntries(
+              Object.entries(i.target).filter(([k]) => k !== "was" && k !== "candidates"),
+            ),
+          },
+    )
+    const reopened = parseStudy(file)
     if (Result.isFailure(reopened)) throw new Error(reopened.failure.message)
-    const target = findItem(reopened.success, "support-1" as never)?.target
+    const target = findItem(reopened.success, ItemIdSchema.make("support-1"))?.target
     expect(target?.status).toBe("needs-confirmation")
     expect(target?.status === "needs-confirmation" && target.was).toMatch(/round face at/)
   })

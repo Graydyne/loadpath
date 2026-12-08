@@ -18,7 +18,7 @@ export const MarkupIdSchema = Schema.String.check(
   }),
 ).pipe(Schema.brand("MarkupId"))
 
-export const makeMarkupId = (n: number): MarkupId => `note-${n}` as MarkupId
+export const makeMarkupId = (n: number): MarkupId => MarkupIdSchema.make(`note-${n}`)
 
 /** The longest note, reply or reason, in characters. */
 export const MARKUP_TEXT_MAX = 4000

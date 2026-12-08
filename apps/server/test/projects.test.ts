@@ -161,6 +161,8 @@ describe("projects", () => {
     const lib = library()
     await run(lib, { cmd: "project.create", step: downloaded("Bracket") })
     await run(lib, { cmd: "project.create", step: downloaded("Hook", "hook") })
+    // Pictures are drawn in the background: compare lists once they are all drawn.
+    await lib.workspace.thumbnails?.idle()
     const before = await list(lib)
     const index = join(lib.folder, ".loadpath", "index.json")
     expect(existsSync(index)).toBe(true)
@@ -181,6 +183,27 @@ describe("projects", () => {
     expect(
       ((await again.execute({ cmd: "project.list" }, maya)) as { value: ProjectsView }).value,
     ).toEqual(before)
+  })
+
+  it("rebuild a row whose index entry does not hold a whole project view", async () => {
+    const lib = library()
+    await run(lib, { cmd: "project.create", step: downloaded("Bracket") })
+    const before = await list(lib)
+    const index = join(lib.folder, ".loadpath", "index.json")
+    // An index an older or broken Loadpath wrote: the file stats match, the view is cut short.
+    const written: unknown = JSON.parse(readFileSync(index, "utf8"))
+    const text = JSON.stringify(written, (key, value: unknown) =>
+      key === "view" && typeof value === "object" && value !== null && "path" in value
+        ? { state: "ok", path: value.path }
+        : value,
+    )
+    writeFileSync(index, text)
+    const fresh = testWorkspace({
+      workDir: lib.folder,
+      projects: { trash: folderTrash(lib.trash) },
+    })
+    const reply = await fresh.execute({ cmd: "project.list" }, maya)
+    expect(reply.ok && reply.value).toEqual(before)
   })
 
   it("rename a project, open or closed, keeping its file's history and its results' place", async () => {

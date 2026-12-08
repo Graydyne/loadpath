@@ -6,6 +6,8 @@ import {
   type PreviousRun,
   type RUN_STAGES,
   type RunInfo,
+  type BucklingSummary,
+  type ModalSummary,
   type StaticSummary,
   type Version,
   loadpathError,
@@ -60,7 +62,7 @@ import { LOADPATH_VERSION } from "../version.ts"
  * the only entry point, and it never returns numbers without their quality block.
  */
 
-type RunStage = (typeof RUN_STAGES)[number]
+export type RunStage = (typeof RUN_STAGES)[number]
 
 export interface AnalysisInput {
   readonly ready: ReadyStudy
@@ -111,14 +113,23 @@ export interface Solution {
   readonly extremes: Extremes
 }
 
-export interface Analysis {
-  /** The study as solved, with the geometry and material the run used. */
-  readonly ready: ReadyStudy
-  /** Only the static pipeline produces an Analysis yet; wave 3 widens it per type. */
-  readonly summary: StaticSummary
-  /** Null when the summary is refused before any numbers exist (e.g. rigid-body motion). */
-  readonly solution: Solution | null
-}
+/**
+ * A finished run: its summary, and the stress solution behind it when there is one. A frequency
+ * or buckling run's numbers are all in its summary (modes, factors); it has no stress fields.
+ */
+export type Analysis =
+  | {
+      /** The study as solved, with the geometry and material the run used. */
+      readonly ready: ReadyStudy
+      readonly summary: StaticSummary
+      /** Null when the summary is refused before any numbers exist (e.g. rigid-body motion). */
+      readonly solution: Solution | null
+    }
+  | {
+      readonly ready: ReadyStudy
+      readonly summary: ModalSummary | BucklingSummary
+      readonly solution: null
+    }
 
 /** A solution's own fields, from which its skin and extremes follow. */
 export type SolutionFields = Omit<Solution, "skin" | "extremes">
@@ -141,10 +152,10 @@ export const solutionOf = (fields: SolutionFields): Solution => {
   return { ...fields, skin, extremes }
 }
 
-const fromAdapter = (e: MesherError | SolverError): LoadpathError =>
+export const fromAdapter = (e: MesherError | SolverError): LoadpathError =>
   loadpathError(e.code, e.message, e.fix, e.details === undefined ? undefined : { log: e.details })
 
-const run = async <A, E extends MesherError | SolverError>(
+export const run = async <A, E extends MesherError | SolverError>(
   effect: Effect.Effect<A, E, ToolServices>,
   input: AnalysisInput,
 ): Promise<Result.Result<A, E>> =>
@@ -154,7 +165,7 @@ const run = async <A, E extends MesherError | SolverError>(
 
 type Step<A> = Result.Result<A, LoadpathError> | { readonly refused: StaticSummary }
 
-interface Meshed {
+export interface Meshed {
   readonly mesh: VolumeMesh
   readonly quality: MeshQuality
   readonly versions: MesherVersions
@@ -163,7 +174,7 @@ interface Meshed {
 }
 
 /** The run's `run` block: the tools that made this mesh and solve, against the last run's. */
-const runOf = (
+export const runOf = (
   input: AnalysisInput,
   ccx: Version | null,
   meshed: Meshed,
@@ -183,7 +194,7 @@ const runOf = (
     input.previous,
   )
 
-const meshOn = async (
+export const meshOn = async (
   input: AnalysisInput,
   plan: MeshPlan,
   dir: string,

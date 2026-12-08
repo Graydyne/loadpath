@@ -33,8 +33,8 @@ describe("CommandClient.run", () => {
         Result.Result<HistoryMove, LoadpathError>
       >()
       // A command of any name answers the union of every command's value.
-      const any = {} as CommandJson
-      expectTypeOf(client.run(any)).resolves.toEqualTypeOf<
+      const anyCommand = (command: CommandJson) => client.run(command)
+      expectTypeOf(anyCommand).returns.resolves.toEqualTypeOf<
         Result.Result<CommandValue<CommandName>, LoadpathError>
       >()
       // @ts-expect-error: not a command

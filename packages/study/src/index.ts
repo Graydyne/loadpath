@@ -25,6 +25,7 @@ export { featureHandles } from "./handles"
 export {
   type LoadedGeometry,
   deriveFeatures,
+  faceNamed,
   featureByName,
   loadGeometry,
   placesOf,
@@ -128,6 +129,8 @@ export {
   verdictOf,
 } from "./verdict"
 export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
+export { type ModalVerdict, modalVerdictOf, modePairs } from "./analysis/modal"
+export { NO_KNOCKDOWN, bucklingVerdictOf } from "./analysis/buckling"
 export { meshFailureDetails, meshFailureSentence } from "./mesh-failure"
 export { meshKey } from "./mesh-key"
 export { meshSummary } from "./mesh-summary"

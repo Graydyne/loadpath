@@ -9,6 +9,7 @@ import {
   distance,
   formatNumber,
   loadpathError,
+  staticResultsOf,
 } from "@loadpath/contracts"
 import { loadedGeometry, resolveSelector, targetFaces } from "@loadpath/study"
 import { Result } from "effect"
@@ -59,7 +60,7 @@ const UNITS = { length: "mm", stress: "MPa" } as const
  * Every untrusted node lies inside one, so a summary without singularities cannot reach here.
  */
 const untrustedReason = (results: RunResults, at: Vec3): string => {
-  const nearest = results.analysis.summary.singularities.toSorted(
+  const nearest = (staticResultsOf(results.analysis.summary)?.singularities ?? []).toSorted(
     (a, b) => distance(a.at, at) - distance(b.at, at),
   )[0]
   const where = nearest === undefined ? "an excluded singular region" : nearest.region
@@ -81,7 +82,7 @@ export const probe = (
   command: PlacedProbe,
 ): Result.Result<PointProbe | RegionProbe, LoadpathError> => {
   const solution = results.analysis.solution
-  if (solution === null) return Result.fail(noSolution())
+  if (solution === null) return Result.fail(noSolution(results.analysis.summary))
   if (isPoint(command.at)) return Result.succeed(pointProbe(results, solution, command.at))
   const geometry = loadedGeometry(results.study)
   if (geometry === null) {

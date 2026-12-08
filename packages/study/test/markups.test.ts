@@ -32,13 +32,22 @@ const RUN = "2026-12-02T12:30:00.000Z"
 const FACE_ID = /\b[fe]\d+\b/
 const NOTE_ID = /\bnote-\d+\b/
 
+const MARKUP_CHANGES = [
+  "markup.add",
+  "markup.reply",
+  "markup.resolve",
+  "markup.reject",
+  "markup.reopen",
+] as const satisfies readonly MarkupChange["cmd"][]
+const isMarkupChange = (command: Command): command is MarkupChange =>
+  MARKUP_CHANGES.some((cmd) => cmd === command.cmd)
+
 const markupCommand = (json: unknown): MarkupChange => {
   const decoded = decodeCommand(json)
   if (Result.isFailure(decoded)) throw new Error(decoded.failure.message)
   const command: Command = decoded.success
-  if (!command.cmd.startsWith("markup.") || command.cmd === "markup.list")
-    throw new Error(`${command.cmd} is not a markup change`)
-  return command as MarkupChange
+  if (!isMarkupChange(command)) throw new Error(`${command.cmd} is not a markup change`)
+  return command
 }
 
 const placing = (study: Study): PlaceContext => ({

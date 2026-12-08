@@ -16,7 +16,13 @@ const ROOT = join(import.meta.dirname, "..", "..", "..")
 /** A copy of just the files the policy reads, to break one rule at a time. */
 const copy = (): string => {
   const dir = tempDir("loadpath-plugin-")
-  for (const path of [PATHS.skills, PATHS.marketplace, PATHS.playbook, PATHS.annotations]) {
+  for (const path of [
+    PATHS.skills,
+    PATHS.marketplace,
+    PATHS.cursorMarketplace,
+    PATHS.playbook,
+    PATHS.annotations,
+  ]) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     cpSync(join(ROOT, path), join(dir, path), { recursive: true })
   }
@@ -91,6 +97,11 @@ describe("plugin and annotation policy", () => {
       /must not override/,
     ],
     [
+      "a Cursor marketplace pointing elsewhere",
+      (r) => patch(r, PATHS.cursorMarketplace, ["plugins", 0, "source"], "./plugin"),
+      /\.cursor-plugin\/marketplace\.json must list the "loadpath" plugin/,
+    ],
+    [
       "a stale playbook copy",
       (r) =>
         writeFileSync(join(r, "skills/loadpath-fea/references/playbook.md"), "# old playbook\n"),
@@ -103,6 +114,33 @@ describe("plugin and annotation policy", () => {
         writeFileSync(path, `${readFileSync(path, "utf8")}\nCall \`study_delete\`.\n`)
       },
       /names "study_delete", which is not a Loadpath MCP tool/,
+    ],
+    [
+      "a frontmatter value YAML would cut at a colon",
+      (r) => {
+        const path = join(r, "skills/loadpath-fea/SKILL.md")
+        const text = readFileSync(path, "utf8")
+        writeFileSync(path, text.replace(/^compatibility: /m, "compatibility: Needs this: "))
+      },
+      /has ": " or " #" in its value/,
+    ],
+    [
+      "a core rule dropped from the skill",
+      (r) => {
+        const path = join(r, PATHS.skill)
+        const text = readFileSync(path, "utf8").replace(/\s+/g, " ")
+        writeFileSync(path, text.replace("Never report a number", "Avoid reporting a number"))
+      },
+      /SKILL\.md must state, word for word: "Never report a number/,
+    ],
+    [
+      "a core rule dropped from the playbook",
+      (r) => {
+        const path = join(r, PATHS.playbook)
+        const text = readFileSync(path, "utf8").replace(/\s+/g, " ")
+        writeFileSync(path, text.replace("never approximate it", "approximate it"))
+      },
+      /loadpath-fea\.md must state, word for word: "When a request needs/,
     ],
     [
       "a broken link",

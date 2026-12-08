@@ -1,8 +1,12 @@
 import {
   EdgeIdSchema,
   FaceIdSchema,
+  type BucklingSummary,
+  type ModalSummary,
   type ResultSummary,
+  type SummaryTable,
   Vec3Schema,
+  matchSummary,
   staticSummaryOf,
 } from "@loadpath/contracts"
 import type { KeptArray, KeptFields, ReadyStudy } from "@loadpath/session-core"
@@ -99,12 +103,25 @@ const arrayOf = <A extends KeptArray>(
   return array instanceof type && length(array.length) ? Result.succeed(array) : misfit(name)
 }
 
+/** The summaries whose every number is in the summary itself: no solution is kept beside them. */
+const FIELDLESS: SummaryTable<ModalSummary | BucklingSummary | null> = {
+  static: () => null,
+  modal: (s) => s,
+  buckling: (s) => s,
+  thermal: () => null,
+  thermalStress: () => null,
+  transientThermal: () => null,
+  fatigue: () => null,
+}
+
 /** The analysis a kept run describes, for `ready`'s study; a reason when it cannot be one. */
 export const analysisFrom = (
   ready: ReadyStudy,
   resultSummary: ResultSummary,
   fields: KeptFields,
 ): Result.Result<Analysis, string> => {
+  const fieldless = matchSummary(resultSummary, FIELDLESS)
+  if (fieldless !== null) return Result.succeed({ ready, summary: fieldless, solution: null })
   const summary = staticSummaryOf(resultSummary)
   if (summary === null) return Result.fail("the kept run is not a static analysis")
   const decoded = Schema.decodeUnknownResult(DocumentSchema)(fields.document)

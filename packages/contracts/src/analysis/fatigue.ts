@@ -1,4 +1,4 @@
-import { type Brand, Result, Schema } from "effect"
+import { Brand, Result, Schema } from "effect"
 import { type LoadpathError, loadpathError } from "../errors"
 import { hasKey, stringCodec } from "../schema-util"
 
@@ -28,6 +28,7 @@ export type Cycle = typeof CycleSchema.Type
 
 /** A whole number of load cycles, at least one. */
 export type Cycles = number & Brand.Brand<"Cycles">
+const cycles = Brand.nominal<Cycles>()
 
 /** A cycle count as written ("1e6", "2 million") and its value. */
 export interface CycleCount {
@@ -50,7 +51,7 @@ export const parseCycles = (input: string): Result.Result<CycleCount, LoadpathEr
   const m = COUNT_RE.exec(text)
   const value = m ? Number(m[1]) * (SCALE[(m[2] ?? "").toLowerCase()] ?? Number.NaN) : Number.NaN
   return Number.isSafeInteger(value) && value >= 1
-    ? Result.succeed({ value: value as Cycles, text })
+    ? Result.succeed({ value: cycles(value), text })
     : Result.fail(
         loadpathError(
           "QuantityInvalid",

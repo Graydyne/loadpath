@@ -1,4 +1,4 @@
-import { type Brand, Result } from "effect"
+import { Brand, Result, Struct } from "effect"
 import { type LoadpathError, loadpathError } from "./errors"
 import { formatDataNumber, formatNumber } from "./format"
 import { type Expression, parseExpression } from "./quantity-expression"
@@ -83,6 +83,40 @@ export interface InternalUnits {
 
 export type Dimension = keyof InternalUnits
 
+/**
+ * Brand a number already in a dimension's internal unit. The one maker of each unit brand: a
+ * parser, a conversion or a constant says which dimension its number is in.
+ */
+const IN_UNITS: { readonly [D in Dimension]: (value: number) => InternalUnits[D] } = {
+  length: Brand.nominal(),
+  area: Brand.nominal(),
+  force: Brand.nominal(),
+  pressure: Brand.nominal(),
+  acceleration: Brand.nominal(),
+  density: Brand.nominal(),
+  mass: Brand.nominal(),
+  thermalExpansion: Brand.nominal(),
+  thermalConductivity: Brand.nominal(),
+  frequency: Brand.nominal(),
+  temperature: Brand.nominal(),
+  filmCoefficient: Brand.nominal(),
+  heatFlux: Brand.nominal(),
+  power: Brand.nominal(),
+  specificHeat: Brand.nominal(),
+  angularVelocity: Brand.nominal(),
+  moment: Brand.nominal(),
+  angle: Brand.nominal(),
+  foundationModulus: Brand.nominal(),
+  stiffness: Brand.nominal(),
+  rotationalStiffness: Brand.nominal(),
+  time: Brand.nominal(),
+  velocity: Brand.nominal(),
+}
+
+/** A number in `dimension`'s internal unit (mm, N, MPa, t, ...), branded as that unit. */
+export const inUnits = <D extends Dimension>(dimension: D, value: number): InternalUnits[D] =>
+  IN_UNITS[dimension](value)
+
 /** A parsed quantity: the internal value plus the text the author wrote, kept for display and files. */
 export interface Quantity<D extends Dimension> {
   readonly value: InternalUnits[D]
@@ -114,7 +148,7 @@ const FOOT = 304.8
 const DEGREE = Math.PI / 180
 
 /** Standard gravity, mm/s². */
-export const STANDARD_GRAVITY = 9806.65 as MillimetresPerSecondSquared
+export const STANDARD_GRAVITY = inUnits("acceleration", 9806.65)
 
 interface DimensionInfo {
   readonly noun: string
@@ -428,6 +462,50 @@ const lookupOffset = (dimension: Dimension, unit: string): number => {
 const dimensionOfUnit = (unit: string): Dimension | undefined =>
   DIMENSION_ORDER.find((d) => lookupUnit(d, unit) !== undefined)
 
+/**
+ * Units written out in words, by their symbol. They stay refused (a unit has one spelling), but
+ * the error writes the value the accepted way: "500 newtons" gets "500 N".
+ */
+const SPELLED_UNITS: Readonly<Record<string, string>> = {
+  newton: "N",
+  millinewton: "mN",
+  kilonewton: "kN",
+  meganewton: "MN",
+  pascal: "Pa",
+  kilopascal: "kPa",
+  megapascal: "MPa",
+  gigapascal: "GPa",
+  millimeter: "mm",
+  millimetre: "mm",
+  centimeter: "cm",
+  centimetre: "cm",
+  meter: "m",
+  metre: "m",
+  micron: "um",
+  micrometer: "um",
+  micrometre: "um",
+  inch: "in",
+  inche: "in",
+  foot: "ft",
+  feet: "ft",
+  kilogram: "kg",
+  kilo: "kg",
+  gram: "g",
+  tonne: "t",
+  pound: "lb",
+  lb: "lb",
+  kip: "kip",
+}
+
+/** "newtons" in a force: "N"; undefined when the word is not a unit's name in `accepted`. */
+const spelledUnit = (unit: string, accepted: readonly Dimension[]): string | undefined => {
+  const word = unit.trim().toLowerCase().replace(/s$/, "")
+  const symbol = SPELLED_UNITS[word]
+  return symbol !== undefined && accepted.some((d) => lookupUnit(d, symbol) !== undefined)
+    ? symbol
+    : undefined
+}
+
 const unitList = (dimensions: readonly Dimension[]): string =>
   dimensions.flatMap((d) => unitsOf(d)).join(", ")
 
@@ -533,12 +611,14 @@ const quantityError = (
           : { expected: accepted },
       )
     }
-    case "unknown-unit":
+    case "unknown-unit": {
+      const symbol = problem.within === undefined ? spelledUnit(problem.unit, accepted) : undefined
       return loadpathError(
         "UnitUnknown",
         `Unknown unit "${problem.unit}" in "${input}"; expected ${noun}.`,
-        `Use one of: ${unitList(accepted)}. Example: "${example}".`,
+        `${symbol === undefined ? "" : `Write "${problem.number} ${symbol}". `}Use one of: ${unitList(accepted)}. Example: "${example}".`,
       )
+    }
     case "syntax":
       return loadpathError(
         "QuantityInvalid",
@@ -828,7 +908,7 @@ export const parseQuantity = <D extends Dimension>(
   sign: SignRule = "any",
 ): Result.Result<Quantity<D>, LoadpathError> =>
   Result.mapBoth(parseChecked(input, [dimension], sign), {
-    onSuccess: (parsed) => ({ value: parsed.value as InternalUnits[D], text: parsed.text }),
+    onSuccess: (parsed) => ({ value: inUnits(dimension, parsed.value), text: parsed.text }),
     onFailure: (r) => r.error,
   })
 
@@ -843,8 +923,12 @@ export const parseForceOrMass = (
   Result.mapBoth(parseChecked(input, ["force", "mass"], sign), {
     onSuccess: ({ value, dimension, text }): ForceQuantity =>
       dimension === "mass"
-        ? { value: (value * STANDARD_GRAVITY) as Newtons, text, mass: value as Tonnes }
-        : { value: value as Newtons, text, mass: null },
+        ? {
+            value: inUnits("force", value * STANDARD_GRAVITY),
+            text,
+            mass: inUnits("mass", value),
+          }
+        : { value: inUnits("force", value), text, mass: null },
     onFailure: (r) => r.error,
   })
 
@@ -863,7 +947,7 @@ export const parseRange = <D extends Dimension>(
   dimension: D,
 ): Result.Result<QuantityRange<D>, LoadpathError> => {
   const text = input.trim()
-  const asInternal = (n: number): InternalUnits[D] => n as InternalUnits[D]
+  const asInternal = (n: number): InternalUnits[D] => inUnits(dimension, n)
   const comparison = COMPARISON_RE.exec(text)
   if (comparison !== null) {
     const op = comparison[1] ?? ""
@@ -931,4 +1015,4 @@ export const displayUnit = (unit: string): string =>
   unit.replaceAll("^2", "²").replaceAll("^3", "³").replaceAll("*", "·")
 
 /** Every dimension a quantity can have. */
-export const DIMENSION_NAMES = Object.keys(DIMENSIONS) as readonly Dimension[]
+export const DIMENSION_NAMES: readonly Dimension[] = Struct.keys(DIMENSIONS)

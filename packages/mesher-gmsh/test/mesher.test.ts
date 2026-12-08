@@ -1,15 +1,14 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
-import { type CylinderFace, type PlaneFace, fingerprintOf } from "@loadpath/contracts"
+import { type CylinderFace, type PlaneFace, fingerprintOf, FaceIdSchema } from "@loadpath/contracts"
 import { type ToolServices, ToolsLive, resolveTools, toolsLayer } from "@loadpath/tools"
-import { Cause, Effect, Exit, type Layer, Option } from "effect"
+import { Cause, Effect, Exit, type Layer, Option, Schema } from "effect"
 import { afterAll, describe, expect, it } from "vitest"
 import {
   importGeometry,
   mesh,
   mesherVersions,
-  type FaceId,
   type FaceInfo,
   type GeometryIndexRaw,
   type MesherError,
@@ -130,10 +129,11 @@ describe("importGeometry", () => {
       const info = index.faces.find((f) => f.id === t.faceId)
       let area = 0
       for (let k = 0; k < t.indices.length; k += 3) {
-        const p = [0, 1, 2].map((j) => {
+        const corner = (j: number): Vec3 => {
           const v = 3 * (t.indices[k + j] ?? 0)
-          return [t.positions[v] ?? 0, t.positions[v + 1] ?? 0, t.positions[v + 2] ?? 0] as const
-        }) as [Vec3, Vec3, Vec3]
+          return [t.positions[v] ?? 0, t.positions[v + 1] ?? 0, t.positions[v + 2] ?? 0]
+        }
+        const p = [corner(0), corner(1), corner(2)] as const
         const n = cross(sub(p[1], p[0]), sub(p[2], p[0]))
         area += Math.hypot(...n) / 2
         if (info?.kind === "plane") expect(dot(n, info.normal)).toBeGreaterThan(0)
@@ -281,18 +281,16 @@ describe("importGeometry", () => {
   })
 })
 
-interface RecordedPart {
-  readonly faces: readonly string[]
-  readonly holes: readonly {
-    readonly id: string
-    readonly radius: number
-    readonly direction: Vec3
-    readonly origin: Vec3
-  }[]
-}
-const recorded = JSON.parse(
-  readFileSync(join(import.meta.dirname, "fixtures", "face-ids.json"), "utf8"),
-) as { readonly parts: Readonly<Record<string, RecordedPart>> }
+const Point = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite])
+const RecordedPart = Schema.Struct({
+  faces: Schema.Array(Schema.String),
+  holes: Schema.Array(
+    Schema.Struct({ id: Schema.String, radius: Schema.Finite, direction: Point, origin: Point }),
+  ),
+})
+const recorded = Schema.decodeUnknownSync(
+  Schema.Struct({ parts: Schema.Record(Schema.String, RecordedPart) }),
+)(JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "face-ids.json"), "utf8")))
 
 // Selectors, named sets and the analysis mesh refer to faces by id, so an import change must keep
 // every id and every hole. The fixture was recorded with the earlier import; never regenerate it.
@@ -375,11 +373,8 @@ describe("mesh", () => {
     // Divergence theorem over the skin: (1/3) Σ x·n dA = V only if the skin is closed and outward.
     let fluxVolume = 0
     for (let t = 0; t < m.surfaceTriangles.length; t += 6) {
-      const [a, b, c] = [0, 1, 2].map((k) => node(m, m.surfaceTriangles[t + k] ?? 0)) as [
-        Vec3,
-        Vec3,
-        Vec3,
-      ]
+      const corner = (k: number) => node(m, m.surfaceTriangles[t + k] ?? 0)
+      const [a, b, c] = [corner(0), corner(1), corner(2)]
       fluxVolume += dot(a, cross(b, c)) / 6
     }
     expect(fluxVolume / volume).toBeCloseTo(1, 2)
@@ -398,7 +393,8 @@ describe("mesh", () => {
     for (const [element, face] of pairs) {
       const corners = (local[face - 1] ?? [0, 0, 0]).map((k) => m.elements[10 * element + k] ?? 0)
       corners.forEach((c) => expect(set.has(c)).toBe(true))
-      const [a, b, c] = corners.map((i) => node(m, i)) as [Vec3, Vec3, Vec3]
+      const [a, b, c] = corners.map((i) => node(m, i))
+      if (a === undefined || b === undefined || c === undefined) throw new Error("not a triangle")
       const inward = cross(sub(b, a), sub(c, a))
       expect(dot(inward, [0, 0, 1])).toBeGreaterThan(0)
       expect(Math.abs(a[2]) + Math.abs(b[2]) + Math.abs(c[2])).toBeLessThan(1e-9)
@@ -456,7 +452,7 @@ describe("mesh", () => {
       mesh({
         ...base,
         globalSize: 5,
-        refinements: [{ by: "faces", faces: ["f999" as FaceId], size: 1 }],
+        refinements: [{ by: "faces", faces: [FaceIdSchema.make("f999")], size: 1 }],
       }),
     )
     expect(unknown.code).toBe("UnknownFace")

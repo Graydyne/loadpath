@@ -14,17 +14,8 @@ export const unit = (a: Vec3): Vec3 => scale(a, 1 / norm(a))
 
 /** Solve a 3×3 system (row-major `m`) by Cramer's rule; undefined when singular. */
 export const solve3 = (m: readonly number[], b: Vec3): Vec3 | undefined => {
-  const [a, bb, c, d, e, f, g, h, i] = m as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ]
+  // A matrix with fewer than 9 entries has a NaN determinant: no solution.
+  const [a = NaN, bb = NaN, c = NaN, d = NaN, e = NaN, f = NaN, g = NaN, h = NaN, i = NaN] = m
   const det = a * (e * i - f * h) - bb * (d * i - f * g) + c * (d * h - e * g)
   if (!Number.isFinite(det) || Math.abs(det) < 1e-300) return undefined
   const x = (b[0] * (e * i - f * h) - bb * (b[1] * i - f * b[2]) + c * (b[1] * h - e * b[2])) / det

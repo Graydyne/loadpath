@@ -8,6 +8,7 @@ import {
   type ResultsRender,
   type Vec3,
   loadpathError,
+  staticResultsOf,
 } from "@loadpath/contracts"
 import {
   type LoadItem,
@@ -106,8 +107,8 @@ const framing = (
     )
   if (results.study !== study) return Result.fail(staleError())
   const skin = results.skin
-  if (skin === null) return Result.fail(noSolution())
-  const governing = results.analysis.summary.peaks.governing
+  if (skin === null) return Result.fail(noSolution(results.analysis.summary))
+  const governing = staticResultsOf(results.analysis.summary)?.peaks.governing ?? null
   if (governing === null)
     return Result.fail(
       loadpathError(
@@ -199,7 +200,7 @@ const renderWith = (
   if (results.study !== study) return Result.fail(staleError())
   const skin = results.skin
   const solution = results.analysis.solution
-  if (skin === null || solution === null) return Result.fail(noSolution())
+  if (skin === null || solution === null) return Result.fail(noSolution(results.analysis.summary))
   const surface = {
     positions: skin.skin.positions,
     indices: skin.skin.indices,

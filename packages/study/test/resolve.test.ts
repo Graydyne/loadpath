@@ -1,4 +1,4 @@
-import { type Selector, SelectorSchema, decodeOrError } from "@loadpath/contracts"
+import { FaceIdSchema, type Selector, SelectorSchema, decodeOrError } from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type NamedSet, loadGeometry, queryGeometry, resolveSelector } from "../src"
@@ -23,9 +23,9 @@ const mountSet: NamedSet = {
         label: "hole1",
         faces: [
           {
-            id: "f9",
+            id: FaceIdSchema.make("f9"),
             fingerprint: "",
-            signature: { kind: "cylinder", area: 1, centroid: [0, 0, 0] },
+            signature: { kind: "cylinder", area: 1, centroid: [0, 0, 0], radius: 3.3 },
           },
         ],
       },
@@ -33,13 +33,13 @@ const mountSet: NamedSet = {
         label: "hole2",
         faces: [
           {
-            id: "f11",
+            id: FaceIdSchema.make("f11"),
             fingerprint: "",
-            signature: { kind: "cylinder", area: 1, centroid: [0, 0, 0] },
+            signature: { kind: "cylinder", area: 1, centroid: [0, 0, 0], radius: 3.3 },
           },
         ],
       },
-    ] as unknown as NamedSet["target"]["members"],
+    ],
     status: "ok",
   },
 }
@@ -80,6 +80,12 @@ describe("resolveSelector: names", () => {
     expect(e.message).toContain('"hole1"')
     expect(e.fix).toContain("geometry.query")
   })
+
+  it("offers the full name a short one is the end of: top is face.top", () => {
+    const e = expectFailure(resolve("top"))
+    expect(e.message).toContain('closest matches: "face.top"')
+    expect(e.fix).toContain('such as "face.top"')
+  })
 })
 
 describe("resolveSelector: explicit faces", () => {
@@ -113,6 +119,14 @@ describe("resolveSelector: queries", () => {
       "2 hole features matched so far, but none has diameter 8 mm ± 0.5 mm",
     )
     expect(e.message).toContain("hole1 (⌀6.6 mm)")
+  })
+
+  it("names the near misses' axes when the normal emptied the result, with a fix that fits", () => {
+    // It said "Widen the normal band (e.g. "± 0.5 mm")" and named no candidate.
+    const e = expectFailure(resolve({ query: { kind: "hole", normal: "+X" } }))
+    expect(e.message).toMatch(/Closest candidates: hole1 \(axis [YZ]\)/)
+    expect(e.fix).not.toContain("± 0.5 mm")
+    expect(e.fix).toContain("normal")
   })
 
   it("filters planar faces by normal and keeps the largest", () => {

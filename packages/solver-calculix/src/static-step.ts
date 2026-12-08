@@ -1,6 +1,6 @@
 import { num, reactionSetName } from "./cards.ts"
 import type { CompiledLoads } from "./loads.ts"
-import { norm } from "./math.ts"
+import { norm, scale } from "./math.ts"
 import type { DeckPart } from "./parts/types.ts"
 import type { LinearSolver } from "./types.ts"
 
@@ -14,7 +14,7 @@ export interface StaticBlockInput {
   readonly parts: readonly DeckPart[]
 }
 
-const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
+export const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
   pastix: "PASTIX",
   spooles: "SPOOLES",
   "iterative-scaling": "ITERATIVE SCALING",
@@ -30,20 +30,7 @@ export const writeStaticBlock = (
   { loads, reactionSets, solver, parts }: StaticBlockInput,
 ): void => {
   out.push("*STEP", `*STATIC, SOLVER=${SOLVER_KEYWORD[solver]}`)
-  if (loads.nodalForces.size > 0) {
-    out.push("*CLOAD")
-    for (const [node, f] of [...loads.nodalForces.entries()].toSorted((a, b) => a[0] - b[0])) {
-      f.forEach((value, k) => {
-        if (value !== 0) out.push(`${node + 1}, ${k + 1}, ${num(value)}`)
-      })
-    }
-  }
-  if (loads.gravity !== undefined && norm(loads.gravity) > 0) {
-    const g = norm(loads.gravity)
-    const [dx, dy, dz] = loads.gravity.map((c) => c / g) as [number, number, number]
-    out.push("*DLOAD", `EALL, GRAV, ${num(g)}, ${num(dx)}, ${num(dy)}, ${num(dz)}`)
-  }
-  for (const part of parts) part.step?.(out)
+  writeStepLoads(out, loads, parts)
   // NOE: since 2.14 asking for S also writes ccx's ERR field, a heuristic (30 × the spread of the
   // worst principal stress inside each element, in %), not an energy-norm estimate. Loadpath
   // computes its own error from the integration-point stresses (server recovery.ts).
@@ -54,4 +41,26 @@ export const writeStaticBlock = (
   out.push("*EL PRINT, ELSET=EALL", "S")
   for (const part of parts) part.output?.(out)
   out.push("*END STEP")
+}
+
+/** A step's loads: the merged nodal forces, the body acceleration, then each part's step cards. */
+export const writeStepLoads = (
+  out: string[],
+  loads: CompiledLoads,
+  parts: readonly DeckPart[],
+): void => {
+  if (loads.nodalForces.size > 0) {
+    out.push("*CLOAD")
+    for (const [node, f] of [...loads.nodalForces.entries()].toSorted((a, b) => a[0] - b[0])) {
+      f.forEach((value, k) => {
+        if (value !== 0) out.push(`${node + 1}, ${k + 1}, ${num(value)}`)
+      })
+    }
+  }
+  if (loads.gravity !== undefined && norm(loads.gravity) > 0) {
+    const g = norm(loads.gravity)
+    const [dx, dy, dz] = scale(loads.gravity, 1 / g)
+    out.push("*DLOAD", `EALL, GRAV, ${num(g)}, ${num(dx)}, ${num(dy)}, ${num(dz)}`)
+  }
+  for (const part of parts) part.step?.(out)
 }

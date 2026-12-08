@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { Record as Rec, Result, Struct } from "effect"
 import { type FatigueData, type SNCurve } from "./material-fatigue"
 import {
   type Cited,
@@ -21,7 +21,7 @@ import type {
   TonnesPerCubicMillimetre,
   WattsPerMetreKelvin,
 } from "./units"
-import { parseQuantity } from "./units"
+import { inUnits, parseQuantity } from "./units"
 
 export type { FatigueData, SNCurve, StressCycle } from "./material-fatigue"
 export { cyclesToFailure } from "./material-fatigue"
@@ -89,10 +89,7 @@ export interface LibraryMaterial extends MaterialProperties {
 const MATERIAL_ROWS = { ...FIRST_ROWS, ...LIGHT_ROWS, ...STEEL_ROWS, ...NICKEL_COPPER_ROWS }
 
 export type MaterialId = keyof typeof MATERIAL_ROWS
-export const MATERIAL_IDS = Object.keys(MATERIAL_ROWS) as readonly MaterialId[] as readonly [
-  MaterialId,
-  ...MaterialId[],
-]
+export const MATERIAL_IDS: readonly MaterialId[] = Struct.keys(MATERIAL_ROWS)
 
 const ROWS: Readonly<Record<MaterialId, MaterialRow>> = MATERIAL_ROWS
 
@@ -126,7 +123,7 @@ const fatigueFrom = (id: MaterialId, row: MaterialRow): FatigueData | undefined 
   // log N = a − b·log((S_MPa − c·k) / k) = (a + b·log k) − b·log(S_MPa − c·k).
   const k = parse(id, "fatigue.unit", { value: `1 ${f.unit}`, ref: f.ref }, "pressure")
   const a = f.a + f.b * Math.log10(k)
-  const c = (f.c * k) as Megapascals
+  const c = inUnits("pressure", f.c * k)
   const curve: SNCurve =
     f.kind === "equivalent-stress"
       ? { kind: f.kind, a, b: f.b, c, m: f.m }
@@ -188,9 +185,10 @@ const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
 }
 
 /** The built-in material library, keyed by id. Values in internal units (MPa, t/mm³, 1/K, W/(m·K)). */
-export const materialLibrary: Readonly<Record<MaterialId, LibraryMaterial>> = Object.fromEntries(
-  MATERIAL_IDS.map((id) => [id, build(id, ROWS[id])]),
-) as Record<MaterialId, LibraryMaterial>
+export const materialLibrary: Readonly<Record<MaterialId, LibraryMaterial>> = Rec.map(
+  ROWS,
+  (row, id) => build(id, row),
+)
 
 export const isMaterialId = (s: string): s is MaterialId => Object.hasOwn(MATERIAL_ROWS, s)
 
@@ -214,27 +212,28 @@ const FAMILY_WORDS: Readonly<Record<MaterialFamily, string>> = {
   "Printed plastic": "plastic polymer 3d print additive",
 }
 
-const haystacks: Readonly<Record<MaterialId, string>> = Object.fromEntries(
-  MATERIAL_IDS.map((id) => {
-    const m = materialLibrary[id]
-    const text = [id, m.name, m.family, FAMILY_WORDS[m.family], ...m.aliases].map(words).join(" ")
-    // Also index each designation with its punctuation removed, so "ti64" finds "Ti64" and
-    // "6061t6" finds "6061-T6".
-    const joined = [m.name, ...m.aliases].map((a) => a.toLowerCase().replace(/[^a-z0-9]/g, ""))
-    return [id, ` ${text} ${joined.join(" ")} `]
-  }),
-) as Record<MaterialId, string>
+const haystacks: Readonly<Record<MaterialId, string>> = Rec.map(materialLibrary, (m, id) => {
+  const text = [id, m.name, m.family, FAMILY_WORDS[m.family], ...m.aliases].map(words).join(" ")
+  // Also index each designation with its punctuation removed, so "ti64" finds "Ti64" and
+  // "6061t6" finds "6061-T6".
+  const joined = [m.name, ...m.aliases].map((a) => a.toLowerCase().replace(/[^a-z0-9]/g, ""))
+  return ` ${text} ${joined.join(" ")} `
+})
 
 /**
  * Library materials matching a free-text query, in library order. Every word of the query must
  * start a word of the material's id, name, family or aliases: "6061", "al 7075", "stainless 316",
- * "nylon", "17-4". An empty query returns the whole library.
+ * "nylon", "17-4". When some materials match every word whole, only those are returned, so
+ * "pla" is PLA and not every plate and plastic. An empty query returns the whole library.
  */
 export const searchMaterials = (query: string): readonly LibraryMaterial[] => {
   const terms = words(query)
     .split(" ")
     .filter((t) => t !== "")
-  return MATERIAL_IDS.filter((id) => terms.every((t) => haystacks[id].includes(` ${t}`))).map(
-    (id) => materialLibrary[id],
-  )
+  const matching = (whole: boolean) =>
+    MATERIAL_IDS.filter((id) =>
+      terms.every((t) => haystacks[id].includes(whole ? ` ${t} ` : ` ${t}`)),
+    )
+  const exact = matching(true)
+  return (exact.length > 0 ? exact : matching(false)).map((id) => materialLibrary[id])
 }

@@ -27,9 +27,11 @@ export const DEFAULT_PREFS: Prefs = { theme: "dark", projectsFolder: null, skipp
  * "Let AI agents connect" switch) never comes back; the next write leaves it out.
  */
 export const decodePrefs = (raw: unknown): Prefs => {
-  const r = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {}
-  const field = <A>(schema: Schema.Codec<A>, key: keyof Prefs, fallback: A): A =>
-    Option.getOrElse(Schema.decodeUnknownOption(schema)(r[key]), () => fallback)
+  const field = <A>(schema: Schema.Codec<A>, key: keyof Prefs, fallback: A): A => {
+    const value: unknown =
+      typeof raw === "object" && raw !== null ? Reflect.get(raw, key) : undefined
+    return Option.getOrElse(Schema.decodeUnknownOption(schema)(value), () => fallback)
+  }
   return {
     theme: field(ThemeSchema, "theme", DEFAULT_PREFS.theme),
     projectsFolder: field(

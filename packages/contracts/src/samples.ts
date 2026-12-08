@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, Struct } from "effect"
 
 /*
  * The sample parts Loadpath ships: a closed set, so a sample is never a relative path that only
@@ -29,12 +29,12 @@ export const SAMPLES = {
 
 export type SampleName = keyof typeof SAMPLES
 
-export const SAMPLE_NAMES = Object.keys(SAMPLES) as readonly SampleName[]
+export const SAMPLE_NAMES: readonly SampleName[] = Struct.keys(SAMPLES)
 
 /** The sample the app offers first ("or open the sample ..."), first in SAMPLES. */
 export const DEFAULT_SAMPLE: SampleName = "robot-arm-link"
 
-export const SampleNameSchema = Schema.Literals(SAMPLE_NAMES as [SampleName, ...SampleName[]])
+export const SampleNameSchema = Schema.Literals(SAMPLE_NAMES)
 
 /** Every file the samples folder must hold, so packaging ships them all. */
 export const sampleFiles = (): readonly string[] =>
