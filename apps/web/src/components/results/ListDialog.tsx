@@ -57,7 +57,7 @@ function cellFormats(rows: readonly (readonly Cell[])[], width: number) {
 }
 
 /** "35.36, 35.36, 10" → [35.36, 35.36, 10]; null unless it is three numbers. */
-export function parsePoint(text: string): Vec3 | null {
+function parsePoint(text: string): Vec3 | null {
   const parts = text.split(",").map((s) => s.trim())
   if (parts.length !== 3 || parts.some((p) => p === "")) return null
   const [x, y, z] = parts.map(Number)
@@ -80,7 +80,7 @@ function defaultPath(positions: Float32Array | null): { from: string; to: string
 }
 
 /** The listed table: columns with units in the header, one row per point. */
-export function ListTable({ listed }: { listed: ResultsListed }) {
+function ListTable({ listed }: { listed: ResultsListed }) {
   if (listed.format !== "json") return null
   const formats = cellFormats(listed.rows, listed.columns.length)
   return (

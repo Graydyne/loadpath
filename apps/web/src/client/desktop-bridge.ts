@@ -23,7 +23,7 @@ import { Option, Schema } from "effect"
  */
 
 export { AGENT_PORT, type AgentServer } from "@loadpath/contracts/desktop"
-export type { RestartAnswer, UpdateView } from "@loadpath/contracts"
+export type { UpdateView } from "@loadpath/contracts"
 
 /** The plain data part of the bridge: the preload passes main's bootstrap through undecoded. */
 const BridgeDataSchema = Schema.Struct({ version: Schema.Literal(1), bootstrap: BootstrapSchema })

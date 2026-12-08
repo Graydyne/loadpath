@@ -50,19 +50,3 @@ export const LOGOS = {
 } as const satisfies Record<string, Logo>
 
 export type LogoName = keyof typeof LOGOS
-
-/**
- * Agent display names, as packages/mcp `agentName` writes them into the history, to their client's
- * logo. "Claude" is the name the Claude apps report.
- */
-const AGENT_LOGO: Readonly<Record<string, LogoName>> = {
-  "Claude Code": "claude-code",
-  Claude: "claude-desktop",
-  "Claude Desktop": "claude-desktop",
-  Codex: "codex",
-  Cursor: "cursor",
-  "Gemini CLI": "gemini",
-}
-
-/** The client logo for an agent's display name, or null for a client we have no logo for. */
-export const logoForAgent = (name: string): LogoName | null => AGENT_LOGO[name] ?? null

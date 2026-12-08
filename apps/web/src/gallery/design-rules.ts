@@ -76,9 +76,6 @@ const RULE_TEXT: Record<RuleId, string> = {
   "planted-missed": `A planted fixture (data-planted) must break its rule; the rule did not fire, so the check is broken`,
 }
 
-/** Every rule, so a test can ask that each one has a planted fixture that breaks it. */
-export const RULE_IDS = Object.keys(RULE_TEXT) as readonly RuleId[]
-
 // ---------------------------------------------------------------------------------------------
 // Pure helpers
 
@@ -108,7 +105,7 @@ export function isPropertySheet(rows: readonly (readonly string[])[]): boolean {
 }
 
 /** A number written in exponent form ("1.25e6", "3.12e−5"), or null. */
-export function eNotationIn(text: string): string | null {
+function eNotationIn(text: string): string | null {
   return /(?<![\w.])\d+(?:\.\d+)?e[−-]?\d+\b/.exec(text)?.[0] ?? null
 }
 
@@ -117,14 +114,14 @@ const UNIT_WORDS = "mm|cm|m|N|kN|MPa|GPa|kPa|Pa|psi|ksi|in|lbf|kg|g|s|ms|element
  * A quantity of four or more digits printed without grouping ("1500 mm"), or any bare run of five
  * or more digits ("26001"); years in dates and ids with letters around them are not quantities.
  */
-export function ungroupedIn(text: string): string | null {
+function ungroupedIn(text: string): string | null {
   const quantity = new RegExp(`(?<![\\w.,:#/-])\\d{4,}(?:\\.\\d+)?(?=\\s?(?:${UNIT_WORDS})\\b)`)
   const bare = /(?<![\w.,:#/-])\d{5,}(?![\w.,:/-])/
   return quantity.exec(text)?.[0] ?? bare.exec(text)?.[0] ?? null
 }
 
 /** A part named by what the agent sent rather than a name: a URI scheme or a query string. */
-export function rawUriIn(text: string): string | null {
+function rawUriIn(text: string): string | null {
   return /\b[a-z][a-z0-9+.-]*:\/\/\S+|[\w.-]+\?[\w-]+=[^\s]*/i.exec(text)?.[0] ?? null
 }
 
@@ -365,7 +362,7 @@ const isValue = (t: string) => /\d/.test(t) && t.length <= 24
 const isLabel = (t: string) => !/\d/.test(t) && t.split(" ").length <= 3 && t.length <= 24
 
 /** Colour tokens the element or its nearby ancestors name in classes or attributes. */
-export function declaredTokens(el: Element): string[] {
+function declaredTokens(el: Element): string[] {
   const out: string[] = []
   let e: Element | null = el
   for (let i = 0; e && i < 4; i++, e = e.parentElement) {

@@ -103,7 +103,7 @@ const memoryFiles = (): FileSystem.FileSystem => {
  * The part a path names: "…/solidcraft://l-bracket?t=5&fillet=3" changes the last part's wall
  * thickness and fillet (as a SolidCraft edit would); any other path opens the sample bracket.
  */
-export function bracketParamsFor(path: string, current: BracketParams | null): BracketParams {
+function bracketParamsFor(path: string, current: BracketParams | null): BracketParams {
   const linked = /solidcraft:\/+[^?]*(\?.*)?$/.exec(path)
   if (linked === null) return DEFAULT_BRACKET
   const query = new URLSearchParams(linked[1] ?? "")

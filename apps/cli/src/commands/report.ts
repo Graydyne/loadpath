@@ -6,7 +6,7 @@ import { Result } from "effect"
 import { EXIT, defaultAuthor, report as fail, start, toolFailure, usage } from "../cli.ts"
 import { openStudy, runStudy } from "../study.ts"
 
-export const REPORT_HELP = `Usage: loadpath report <study.loadpath.json> --out <report.pdf> [--format html|pdf|docx] [--json | --human]
+const REPORT_HELP = `Usage: loadpath report <study.loadpath.json> --out <report.pdf> [--format html|pdf|docx] [--json | --human]
 
 Open a study, run it, and write a report: the verdict and quality checks first, then the results,
 pictures, and the setup with who created each item (human or agent). The format comes from

@@ -13,7 +13,7 @@ import {
  * options. A change to a command's schema changes the tool with it.
  */
 
-export const specOf = (name: CommandName): CommandSpec => commandSpec(name)
+const specOf = (name: CommandName): CommandSpec => commandSpec(name)
 
 type JsonObject = Readonly<Record<string, unknown>>
 

@@ -330,7 +330,7 @@ const README_START = "<!-- verification:start -->"
 const README_END = "<!-- verification:end -->"
 
 /** The README's verification section: the pass count and one line per case. */
-export const readmeSection = (result: SuiteResult): string => {
+const readmeSection = (result: SuiteResult): string => {
   const lines = [
     README_START,
     `**${headline(result)}.** Every case runs through the product path (STEP import, commands, \`study.run\`, \`results.probe\`) and is compared with a closed-form solution (displacement within 2 %, stress within 5 %) or, for the \`ccx-*\` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: ${result.crossChecks.passed} of ${result.crossChecks.total} pass. ${decksLine(result)} Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with \`bun run bench\`.`,

@@ -29,7 +29,7 @@ export interface HelperJob {
 }
 
 /** The stage a helper's stderr last announced with "stage: <what it is doing>". */
-export const lastStage = (stderr: string): string | null =>
+const lastStage = (stderr: string): string | null =>
   stderr
     .split("\n")
     .flatMap((line) =>

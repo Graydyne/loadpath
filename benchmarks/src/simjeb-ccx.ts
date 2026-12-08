@@ -169,7 +169,7 @@ const midsides = (model: BracketModel) => {
 const num = (x: number) => (Number.isInteger(x) ? `${x}.` : x.toPrecision(12))
 
 /** A CalculiX deck with one static step per load case, in LOAD_CASES order. */
-export const referenceDeck = (
+const referenceDeck = (
   model: BracketModel,
   order: ElementOrder,
   /** The *STATIC solver keyword (null: CalculiX's default). */
@@ -279,7 +279,7 @@ const KEYWORD: Record<LinearSolver, string> = {
 }
 
 /** Nodes in the reference model: OptiStruct's corners, plus one per edge for C3D10. */
-export const referenceNodeCount = (model: BracketModel, order: ElementOrder): number => {
+const referenceNodeCount = (model: BracketModel, order: ElementOrder): number => {
   const corners = new Set(model.tets).size
   if (order === "C3D4") return corners
   const edges = new Set<number>()

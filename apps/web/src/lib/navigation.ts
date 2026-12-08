@@ -16,7 +16,7 @@ export type NavMode = "orbit" | "pan" | "zoom"
 export type NavButton = "left" | "middle" | "right"
 
 /** Keys a binding needs held; others may be held too. `mod` is Ctrl, or Cmd on a Mac. */
-export interface NavKeys {
+interface NavKeys {
   readonly shift?: true
   readonly mod?: true
 }
@@ -156,8 +156,8 @@ export function orbitControlsAction(mode: NavMode | null, e: HeldKeys): MOUSE {
 }
 
 /** The arrow keys turn the view this far (SolidWorks' View option; its default), Shift 90°. */
-export const ARROW_STEP_DEG = 15
-export const ARROW_SHIFT_STEP_DEG = 90
+const ARROW_STEP_DEG = 15
+const ARROW_SHIFT_STEP_DEG = 90
 
 /**
  * What a view key does: turn the view (degrees), pan it (a fraction of the view, x right, y down),

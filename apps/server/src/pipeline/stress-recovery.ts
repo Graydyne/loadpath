@@ -316,10 +316,7 @@ const pointPositions = (mesh: RecoveryMesh): Float64Array => {
 }
 
 /** The recovered stress σ* at every node (6 per node). */
-export const recoveredStress = (
-  mesh: RecoveryMesh,
-  integrationStress: Float64Array,
-): Float64Array => {
+const recoveredStress = (mesh: RecoveryMesh, integrationStress: Float64Array): Float64Array => {
   const nodeCount = mesh.nodes.length / 3
   const sum = new Float64Array(STRESS * nodeCount)
   const count = new Uint32Array(nodeCount)

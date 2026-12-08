@@ -58,7 +58,7 @@ const millimetres = (text: string): number | null => {
 }
 
 /** A patch's shape in mm; null while a size does not parse. */
-export function patchShapeOf(patch: PatchJson): PatchShape | null {
+function patchShapeOf(patch: PatchJson): PatchShape | null {
   if (patch.radius !== undefined) {
     const radius = millimetres(patch.radius)
     return radius === null ? null : { kind: "disc", radius }

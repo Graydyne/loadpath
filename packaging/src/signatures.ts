@@ -54,7 +54,7 @@ const isMachO = (file: string): boolean => {
 }
 
 /** Every Mach-O file under `dir`, not following symlinks. */
-export const machOFiles = (dir: string): string[] =>
+const machOFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true, recursive: true })
     .filter((e) => e.isFile())
     .map((e) => join(e.parentPath, e.name))
@@ -68,7 +68,7 @@ const describe = (file: string): CodeSignature => {
   return parseCodesign(out)
 }
 /** Problems with every Mach-O in `app`, one line each (paths relative to the app). */
-export const appSignatureProblems = (app: string): { checked: number; problems: string[] } => {
+const appSignatureProblems = (app: string): { checked: number; problems: string[] } => {
   const main = describe(app)
   if (main.adhoc || main.team === null)
     return { checked: 0, problems: ["the app itself has no Developer ID signature"] }

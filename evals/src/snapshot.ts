@@ -21,7 +21,7 @@ const UNLOADED: [Exclude<Unloaded, (typeof listed)[number]>] extends [never]
 
 const FeatureSchema = Schema.Struct({ name: Schema.String, faces: Schema.Array(Schema.String) })
 
-export const EvalSnapshotSchema = Schema.Struct({
+const EvalSnapshotSchema = Schema.Struct({
   geometry: Schema.Union([
     Schema.Struct({ status: Schema.Literal("loaded"), features: Schema.Array(FeatureSchema) }),
     Schema.Struct({ status: Schema.Literals(UNLOADED) }),

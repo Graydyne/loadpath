@@ -10,9 +10,6 @@ import { formatNumber, formatPercent } from "@loadpath/contracts"
  * brackets cached in benchmarks/runs/simjeb-data. Sources and licences: .local/models/SOURCES.md.
  */
 
-/** Where a file failed: it never imported, or it imported but did not mesh. */
-export type Stage = "import" | "mesh"
-
 export interface FileRun {
   /** Path relative to the repo root. */
   readonly file: string
@@ -51,7 +48,7 @@ export interface FileRun {
 const STEP = /\.(step|stp)$/i
 
 /** Every STEP file below `dir`, sorted, or none when it does not exist. */
-export const stepFiles = (dir: string): string[] => {
+const stepFiles = (dir: string): string[] => {
   let entries: string[]
   try {
     entries = readdirSync(dir)
@@ -94,7 +91,7 @@ export const corpora = (root: string): Corpus[] =>
 
 export const fileKey = (root: string, path: string): string => relative(root, path)
 
-export interface Rate {
+interface Rate {
   readonly passed: number
   readonly total: number
 }

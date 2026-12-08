@@ -13,7 +13,7 @@ import type { ImportedGeometry, PackedTessellation } from "@loadpath/session-cor
 import { Effect, type Layer, Result } from "effect"
 import { faceTag } from "./pipeline/fields.ts"
 
-export const packTessellation = (faces: Tessellation): PackedTessellation => {
+const packTessellation = (faces: Tessellation): PackedTessellation => {
   const vertices = faces.reduce((n, f) => n + f.positions.length / 3, 0)
   const triangles = faces.reduce((n, f) => n + f.indices.length / 3, 0)
   const positions = new Float32Array(vertices * 3)

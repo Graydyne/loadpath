@@ -22,7 +22,7 @@ export interface HintInput {
 }
 
 /** "Esc to stop": a key from GESTURES and what it does, or words alone ("Click the part to probe"). */
-export interface Phrase {
+interface Phrase {
   readonly way: Way | null
   readonly words: string
 }

@@ -16,7 +16,7 @@ import { listFiles } from "./manifest.ts"
 import { type MacPlatform, isMac, parsePlatform } from "./platform.ts"
 
 /** The one CPU each Mac platform's binaries are built for. */
-export const MACHO_ARCH: Readonly<Record<MacPlatform, string>> = {
+const MACHO_ARCH: Readonly<Record<MacPlatform, string>> = {
   "osx-arm64": "arm64",
   "osx-64": "x86_64",
 }

@@ -41,7 +41,7 @@ export interface MockOptions {
 }
 
 /** The in-browser sample: it opens parts by name and fakes SolidCraft edits, but links none. */
-export const MOCK_CAPABILITIES: ClientCapabilities = {
+const MOCK_CAPABILITIES: ClientCapabilities = {
   fillet: true,
   linkSolidCraft: false,
   openByName: true,

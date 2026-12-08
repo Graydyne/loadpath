@@ -35,11 +35,11 @@ const unitOf = (d: V3): V3 => {
 }
 
 /** World-space glyph length for a model of this size. Fixtures are shorter than loads. */
-export const glyphLength = (kind: Glyph["kind"], diagonal: number) =>
+const glyphLength = (kind: Glyph["kind"], diagonal: number) =>
   diagonal * (kind === "load" ? 0.11 : 0.075)
 
 /** The arrow tail in world space. */
-export function glyphTail(g: PlacedGlyph): V3 {
+function glyphTail(g: PlacedGlyph): V3 {
   const d = unitOf(g.dir)
   const len = g.length
   return [g.at[0] - d[0] * len, g.at[1] - d[1] * len, g.at[2] - d[2] * len]

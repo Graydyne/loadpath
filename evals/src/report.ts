@@ -13,8 +13,8 @@ import type { Task } from "./task.ts"
  * task and a pass, call count and solver time per runner.
  */
 
-export const RESULTS_DIR = join(import.meta.dirname, "..", "results")
-export const REPORT_FILE = join(import.meta.dirname, "..", "REPORT.md")
+const RESULTS_DIR = join(import.meta.dirname, "..", "results")
+const REPORT_FILE = join(import.meta.dirname, "..", "REPORT.md")
 
 const RowSchema = Schema.Struct({
   task: Schema.String,
@@ -57,7 +57,7 @@ export const recordRun = async (runner: string, results: readonly TaskResult[]):
   await formatFiles([file])
 }
 
-export const readRuns = async (): Promise<Result.Result<readonly RecordedRun[], string>> => {
+const readRuns = async (): Promise<Result.Result<readonly RecordedRun[], string>> => {
   let files: string[]
   try {
     files = (await readdir(RESULTS_DIR)).filter((f) => f.endsWith(".json")).toSorted()

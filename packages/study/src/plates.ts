@@ -8,7 +8,7 @@ import { formatCoordinate as mm } from "@loadpath/contracts"
  */
 
 export type Axis = 0 | 1 | 2
-export const AXES: readonly Axis[] = [0, 1, 2]
+const AXES: readonly Axis[] = [0, 1, 2]
 export const AXIS_LETTER = ["x", "y", "z"] as const
 
 /** A thin slab of the part between two opposite planar faces: a base, wall, tab or plate. */

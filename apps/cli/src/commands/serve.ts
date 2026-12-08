@@ -21,7 +21,7 @@ import {
 } from "../cli.ts"
 import { hostedWorkspace } from "../study.ts"
 
-export const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>] [--projects]
+const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>] [--projects]
 
 Serve Loadpath study tabs to the web app and to \`loadpath mcp\`: WebSocket JSON-RPC at
 ws://127.0.0.1:<port>/ and binary blobs over HTTP, on this computer only. Every client must send

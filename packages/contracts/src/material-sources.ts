@@ -11,7 +11,7 @@
  * The kinds of source the library may cite. A kind outside this list (a commercial tool's
  * library, a database whose terms forbid compiling, a share-alike wiki) cannot be written down.
  */
-export type MaterialSourceKind =
+type MaterialSourceKind =
   /** A government or military handbook or specification cleared for public release. */
   | "government"
   /** A standard's specified minimums, quoted as facts with the clause they come from. */

@@ -164,7 +164,7 @@ function CloseQuestionDialog() {
 }
 
 /** The tab strip for `view`; the title bar renders it only when the session has tabs. */
-export function StudyTabStrip({ view }: { readonly view: TabsView }) {
+function StudyTabStrip({ view }: { readonly view: TabsView }) {
   const strip = useRef<HTMLDivElement>(null)
   const [overflowing, setOverflowing] = useState(false)
   const all = tabsInOrder(view).map(tabShown)

@@ -8,7 +8,7 @@ import type { PackedTessellation, Part } from "./services.ts"
  * tessellation without importing again.
  */
 
-export interface GeometryAsset extends Part {
+interface GeometryAsset extends Part {
   readonly ref: TessellationRef
 }
 

@@ -19,7 +19,7 @@ export const realUserFolders = (): readonly string[] => {
 }
 
 /** A token file's owner and token, or a socket (no owner), keyed by path. */
-export type FolderEntry =
+type FolderEntry =
   | { readonly kind: "token"; readonly pid: number; readonly token: string }
   | { readonly kind: "socket"; readonly port: number }
 

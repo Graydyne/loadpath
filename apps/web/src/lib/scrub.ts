@@ -16,7 +16,7 @@ const SPLIT = /^\s*(-?\d+(?:\.\d+)?(?:e-?\d+)?)\s*(.*)$/i
  * "500 N" moves 1 N a pixel and "1.5 mm" 0.01 mm. It comes from the value, so a caller cannot
  * pass a step that disagrees with the unit.
  */
-export function scrubStep(value: number, mods: ScrubMods): number {
+function scrubStep(value: number, mods: ScrubMods): number {
   const mag = value === 0 ? 0 : Math.floor(Math.log10(Math.abs(value)))
   const base = 10 ** (Math.max(mag, -3) - 2)
   return base * (mods.shift ? SCRUB_FACTOR.shift : 1) * (mods.alt ? SCRUB_FACTOR.alt : 1)

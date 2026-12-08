@@ -22,7 +22,7 @@ export interface AgentPortEnv {
   readonly health: (port: number) => Promise<HealthProbe>
 }
 
-export interface FoundToken {
+interface FoundToken {
   readonly token: string
   /** The token file, or the socket or pipe when the file is missing. */
   readonly from: string

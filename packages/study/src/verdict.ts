@@ -62,7 +62,7 @@ export const VERDICT_PASS: { readonly [K in VerdictOutcome]: boolean | null } = 
 }
 
 /** What a verdict is judged on. */
-export type CriterionId = "safetyFactor" | "displacement"
+type CriterionId = "safetyFactor" | "displacement"
 
 /** One criterion's state, for the card's title: what it is and whether it passed. */
 export interface CriterionState {

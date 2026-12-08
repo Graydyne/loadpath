@@ -12,7 +12,7 @@ import type {
  */
 export type DirectionJson = typeof DirectionSchema.Encoded
 /** Gravity's direction: an axis or a vector only. */
-export type FixedDirectionJson = typeof FixedDirectionSchema.Encoded
+type FixedDirectionJson = typeof FixedDirectionSchema.Encoded
 import type { TargetJson } from "./patch"
 import type { SelectorJson } from "./selection"
 import type { LoadView } from "./study-view"

@@ -201,7 +201,7 @@ export const markupSnapshots = (
 // File
 
 export const MARKUPS_FORMAT = "loadpath.markups"
-export const MARKUPS_FORMAT_VERSION = 1
+const MARKUPS_FORMAT_VERSION = 1
 
 /** The notes file beside `<name>.loadpath.json`: `<name>.loadpath.markups.json`. */
 export const markupsPathOf = (studyPath: string): string =>

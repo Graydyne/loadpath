@@ -1,7 +1,7 @@
 import { commandCatalog, isMutatingCommandName, unknownCommandError } from "@loadpath/contracts"
 import { EXIT, report, start } from "../cli.ts"
 
-export const COMMANDS_HELP = `Usage: loadpath commands [name] [--json | --human]
+const COMMANDS_HELP = `Usage: loadpath commands [name] [--json | --human]
 
 List every Loadpath command with what it does to the study (setup, replace, look, job, file,
 control) and a one-line summary, or show one command's summary, examples and JSON Schema. These

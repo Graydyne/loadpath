@@ -18,7 +18,7 @@ import { Icon } from "../icon"
  * agent you already use runs `loadpath mcp`, which drives this app; `loadpath mcp setup` registers
  * it with that agent once.
  */
-export const AGENT_SETUPS = [
+const AGENT_SETUPS = [
   { id: "claude", label: "Claude Code", logo: "claude-code", command: "loadpath mcp setup claude" },
   { id: "codex", label: "Codex", logo: "codex", command: "loadpath mcp setup codex" },
   { id: "cursor", label: "Cursor", logo: "cursor", command: "loadpath mcp setup cursor" },

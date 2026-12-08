@@ -102,5 +102,3 @@ export function createBlobCache(fetcher: BlobFetcher) {
     },
   }
 }
-
-export type BlobCache = ReturnType<typeof createBlobCache>

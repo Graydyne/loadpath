@@ -56,7 +56,7 @@ const homepageOf = (m: Manifest): string | null => {
 }
 
 /** The package in `dir`, from its package.json. */
-export const packageAt = (dir: string): NpmPackage => {
+const packageAt = (dir: string): NpmPackage => {
   const file = join(dir, "package.json")
   const m = JSON.parse(readFileSync(file, "utf8")) as Manifest
   if (typeof m.name !== "string" || typeof m.version !== "string")

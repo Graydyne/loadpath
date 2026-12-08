@@ -122,7 +122,7 @@ const PASS = verdict(
 /** Every report state is of a static study: its images are drawn from static peaks. */
 type StaticState = Omit<Partial<ReportInput>, "summary"> & { readonly summary?: StaticSummary }
 
-export const STATES: Record<string, StaticState> = {
+const STATES: Record<string, StaticState> = {
   pass: { summary: PASS },
   "fail-sf": {
     summary: verdict({

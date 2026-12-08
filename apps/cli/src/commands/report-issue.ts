@@ -6,7 +6,7 @@ import { Result } from "effect"
 import { EXIT, defaultAuthor, report as fail, start, toolFailure, usage } from "../cli.ts"
 import { newStudy, runStudy } from "../study.ts"
 
-export const REPORT_ISSUE_HELP = `Usage: loadpath report-issue <study.loadpath.json> [--what "<what went wrong>"] [--include step] [--json | --human]
+const REPORT_ISSUE_HELP = `Usage: loadpath report-issue <study.loadpath.json> [--what "<what went wrong>"] [--include step] [--json | --human]
 
 Open the study and run it, then draft a GitHub issue from what happened: the toolchain, the failing
 command and its error, and the mesher and solver log tails. Home paths, your user name and agent

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-export const STYLES_CSS = join(import.meta.dirname, "..", "..", "apps", "web", "src", "styles.css")
+const STYLES_CSS = join(import.meta.dirname, "..", "..", "apps", "web", "src", "styles.css")
 
 export type ThemeSelector = '[data-theme="dark"]' | '[data-theme="light"]'
 

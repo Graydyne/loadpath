@@ -64,7 +64,7 @@ const placeContext = (core: Core): PlaceContext => ({
 })
 
 /** The notes file of the open study, or null while it has none (untitled). */
-export const markupsFile = (core: Core): string | null => {
+const markupsFile = (core: Core): string | null => {
   const file = fileOf(core.file)
   return file === null ? null : markupsPathOf(file.path)
 }

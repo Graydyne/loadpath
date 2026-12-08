@@ -9,7 +9,7 @@ import { SIMJEB } from "./simjeb-data.ts"
  * `bun run bench` keeps when it rewrites the rest of the report.
  */
 
-export const TOLERANCE = {
+const TOLERANCE = {
   /** CalculiX C3D4 on OptiStruct's mesh against OptiStruct: the boundary conditions match. */
   bcCheck: 0.005,
   /** Loadpath's peak displacement against the C3D10 reference. */
@@ -54,7 +54,7 @@ export const displacementError = (c: AnyCase): number | null =>
   c.loadpath.ran ? relative(c.loadpath.displacement, c.peaks.c3d10) : null
 
 /** Loadpath's run against its own run of the same load case on a finer mesh. */
-export const selfConvergence = (
+const selfConvergence = (
   c: AnyCase,
   finer: AnyCase | undefined,
 ): { readonly displacement: number | null; readonly vonMises: number | null } | null =>
@@ -76,8 +76,8 @@ export type Verdict =
   | "harness error"
 
 /** Whether CalculiX C3D4 on OptiStruct's mesh reproduces OptiStruct, or has not run at all. */
-export type BcCheck = "holds" | "differs" | "not run"
-export const bcCheck = (p: ReferencePeaks): BcCheck => {
+type BcCheck = "holds" | "differs" | "not run"
+const bcCheck = (p: ReferencePeaks): BcCheck => {
   const error = bcError(p)
   if (error === null) return "not run"
   return Math.abs(error) <= TOLERANCE.bcCheck ? "holds" : "differs"

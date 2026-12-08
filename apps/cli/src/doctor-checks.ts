@@ -25,7 +25,7 @@ export type Check =
     }
 
 /** One run of a tool: what it printed, or why it could not start. */
-export type ProbeResult =
+type ProbeResult =
   | {
       readonly ran: true
       readonly exitCode: number

@@ -24,7 +24,7 @@ import {
  * colour only marks a fail (red) or a check's warning (amber).
  */
 
-export const authorCell = (a: Author | null): Html =>
+const authorCell = (a: Author | null): Html =>
   a === null
     ? html`<span class="muted">${LABELS.defaultAuthor}</span>`
     : html`<span class="author ${a.kind}"

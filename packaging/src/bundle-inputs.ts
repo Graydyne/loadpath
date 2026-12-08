@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process"
 import { join } from "node:path"
 
 /** The scripts that print a bundle's input files as a JSON array of absolute paths. */
-export const BUNDLE_LISTERS = [
+const BUNDLE_LISTERS = [
   "apps/web/scripts/bundled-modules.ts",
   "apps/desktop/scripts/bundled-modules.ts",
 ] as const

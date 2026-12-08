@@ -15,7 +15,7 @@ import { Result } from "effect"
 import { EXIT, defaultAuthor, report, start, toolFailure, usage } from "../cli.ts"
 import { openStudy, runStudy } from "../study.ts"
 
-export const RENDER_HELP = `Usage: loadpath render <study.loadpath.json> --field <field> --out <file.png> [options]
+const RENDER_HELP = `Usage: loadpath render <study.loadpath.json> --field <field> --out <file.png> [options]
 
 Open a study, run it (result fields need a fresh run), and write a PNG of a result contour, the
 mesh or the setup. Prints the verdict with the picture's path.

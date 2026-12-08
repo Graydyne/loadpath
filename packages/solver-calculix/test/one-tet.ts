@@ -38,6 +38,3 @@ export const oneTet = (move: Readonly<Record<number, Vec3>> = {}): SolverMesh =>
     elements: Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
   }
 }
-
-/** Corner and midside slots of face F1 (1-2-3, the z = 0 face). */
-export const F1_NODES = [0, 1, 2, 4, 5, 6]

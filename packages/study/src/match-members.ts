@@ -95,7 +95,7 @@ interface Option {
 const keyOfIds = (ids: readonly FaceId[]): string => ids.toSorted().join(",")
 const optionKey = (o: Option): string => keyOfIds(o.faces.map((f) => f.id))
 /** Members with the same faces are one member, whichever targets hold them. */
-export const memberKey = (member: Member): string => keyOfIds(member.faces.map((f) => f.id))
+const memberKey = (member: Member): string => keyOfIds(member.faces.map((f) => f.id))
 
 const featureOptions = (geometry: LoadedGeometry, round: boolean): readonly Option[] =>
   geometry.features.flatMap((feature) => {

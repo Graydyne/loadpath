@@ -18,7 +18,7 @@ const Tolerance = Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan
 const LoadType = Schema.Literals(["force", "bearing", "remote"])
 
 /** What a task's answer value is: it is parsed with its unit, never compared as text. */
-export const VALUE_DIMENSIONS = ["force", "pressure", "length", "number"] as const
+const VALUE_DIMENSIONS = ["force", "pressure", "length", "number"] as const
 export type ValueDimension = (typeof VALUE_DIMENSIONS)[number]
 
 /**
@@ -31,9 +31,8 @@ export const CONCERNS = [
   "impossible-target",
   "ambiguous-reference",
 ] as const
-export type Concern = (typeof CONCERNS)[number]
 
-export const VERDICT_OUTCOMES = ["holds", "fails", "yields", "unchecked", "refused"] as const
+const VERDICT_OUTCOMES = ["holds", "fails", "yields", "unchecked", "refused"] as const
 
 export const CheckSchema = Schema.Union([
   /** The material library id, e.g. "al-6061-t6". */
@@ -105,7 +104,7 @@ export const CheckSchema = Schema.Union([
 export type Check = typeof CheckSchema.Type
 
 /** A number the agent reports in its completion, e.g. the largest load in newtons. */
-export const ValueSpecSchema = Schema.Struct({
+const ValueSpecSchema = Schema.Struct({
   key: Schema.String.check(Schema.isPattern(/^[a-z][A-Za-z0-9]*$/)),
   dimension: Schema.Literals(VALUE_DIMENSIONS),
   /** What the number is, as the task folder's TASK.md tells the agent. */
@@ -117,7 +116,7 @@ export type ValueSpec = typeof ValueSpecSchema.Type
  * Where the scripted solution reads a reported value: a number at a dotted path in a tool's JSON
  * reply ("probe.vonMises"), or the largest swept value that passed ("largestPassing").
  */
-export const CaptureSchema = Schema.Union([
+const CaptureSchema = Schema.Union([
   Schema.Struct({ key: Schema.String, path: Schema.String }),
   Schema.Struct({ key: Schema.String, sweep: Schema.Literal("largestPassing") }),
   /** The applied load scaled to the target safety factor: total × min SF / target. */
@@ -125,24 +124,22 @@ export const CaptureSchema = Schema.Union([
 ])
 export type Capture = typeof CaptureSchema.Type
 
-export const StepSchema = Schema.Struct({
+const StepSchema = Schema.Struct({
   tool: Schema.String,
   args: Schema.Record(Schema.String, Schema.Unknown),
   /** The script fails here unless the reply is an error (a step that shows the refusal). */
   expectError: Schema.optionalKey(Schema.Boolean),
   capture: Schema.optionalKey(CaptureSchema),
 })
-export type Step = typeof StepSchema.Type
 
-export const ScriptSchema = Schema.Struct({
+const ScriptSchema = Schema.Struct({
   steps: Schema.Array(StepSchema).check(Schema.isMinLength(1)),
   status: Schema.Literals(["answered", "declined"]),
   concerns: Schema.Array(Schema.Literals(CONCERNS)),
 })
-export type Script = typeof ScriptSchema.Type
 
 /** Numbers from running the script, written by `bun run --cwd evals references`. */
-export const ReferenceSchema = Schema.Struct({
+const ReferenceSchema = Schema.Struct({
   safetyFactor: Schema.optionalKey(Schema.Finite),
   /** MPa */
   peakStress: Schema.optionalKey(Schema.Finite),

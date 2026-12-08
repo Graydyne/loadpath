@@ -2,7 +2,7 @@
 // of memory, the target closing), every pending and later call fails at once with the reason,
 // instead of each waiting out its timeout against a tab that will never answer.
 
-export interface CdpEvent {
+interface CdpEvent {
   readonly method: string
   readonly params: Record<string, unknown>
 }

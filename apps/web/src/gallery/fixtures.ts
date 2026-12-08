@@ -59,7 +59,7 @@ export const MAYA: Author = { kind: "human", name: "Maya Chen" }
 export const CLAUDE: Author = { kind: "agent", name: "Claude" }
 
 /** Every quality check passing, in the server's words. */
-export const PASS_CHECKS: readonly Check[] = [
+const PASS_CHECKS: readonly Check[] = [
   {
     id: "rigidBody",
     status: "pass",

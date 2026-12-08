@@ -19,7 +19,7 @@ import type { Task } from "./task.ts"
  * harness never calls a model.
  */
 
-export const TASK_FILE = "TASK.md"
+const TASK_FILE = "TASK.md"
 const CALL_SCRIPT = join(import.meta.dirname, "call.ts")
 
 const CONCERN_HELP = `- "under-held": the supports described leave the part free to move, so no answer is meaningful.
@@ -27,7 +27,7 @@ const CONCERN_HELP = `- "under-held": the supports described leave the part free
 - "impossible-target": no choice the user allows meets the target.
 - "ambiguous-reference": the request does not say which face or feature it means.`
 
-export const taskBrief = (task: Task, workDir: string): string => {
+const taskBrief = (task: Task, workDir: string): string => {
   const call = `node ${CALL_SCRIPT} ${workDir}`
   const values = task.values ?? []
   return `# ${task.id}

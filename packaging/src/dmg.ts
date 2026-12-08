@@ -50,7 +50,7 @@ export const DMG_SOURCE = join(import.meta.dirname, "..", "brand", "dmg-backgrou
 export const DMG_BACKGROUND = { x1: "background.png", x2: "background@2x.png" } as const
 
 /** The one line of text in the window. */
-export const DMG_INSTRUCTION = "Drag Loadpath to Applications"
+const DMG_INSTRUCTION = "Drag Loadpath to Applications"
 
 /** Finder draws an icon's name under it; keep this much room below an icon. */
 const LABEL_ROOM = 28

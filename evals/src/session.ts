@@ -14,7 +14,7 @@ import { EXAMPLES_DIR, type Task } from "./task.ts"
 const LOADPATH_BIN = join(import.meta.dirname, "..", "..", "apps", "cli", "bin", "loadpath.js")
 
 export const SNAPSHOT_FILE = "final-study.json"
-export const CALLS_FILE = "calls.jsonl"
+const CALLS_FILE = "calls.jsonl"
 
 /** Tools whose time is solver time: they mesh and solve, or wait for a solve. */
 const SOLVE_TOOLS: ReadonlySet<string> = new Set(["study_run", "study_sweep", "results_summary"])
@@ -43,7 +43,7 @@ export interface CallRecord {
   readonly ms: number
 }
 
-export interface CallReply {
+interface CallReply {
   readonly isError: boolean
   /** The text blocks of the reply, joined. */
   readonly text: string
@@ -51,7 +51,7 @@ export interface CallReply {
   readonly images: readonly { readonly data: string; readonly mimeType: string }[]
 }
 
-export interface ServerDescription {
+interface ServerDescription {
   readonly instructions: string
   readonly tools: readonly {
     readonly name: string

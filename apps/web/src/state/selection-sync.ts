@@ -9,7 +9,7 @@ import { useUi } from "./ui-store"
  */
 
 /** What the user has selected now. The item is looked up in the snapshot, so a stale id is none. */
-export const currentSelection = (): UserSelection => {
+const currentSelection = (): UserSelection => {
   const edited = editedItem(editorOf(useUi.getState().mode))
   const items = useSession.getState().snapshot?.items ?? []
   const item = edited === null ? null : (items.find((i) => i.id === edited)?.id ?? null)

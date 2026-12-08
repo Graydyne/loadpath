@@ -19,7 +19,6 @@ import { capitalise } from "./format"
 
 export type QualityBadge = ResultSummary["quality"]["badge"]
 export type CheckStatus = ResultSummary["quality"]["checks"][number]["status"]
-export type CheckId = ResultSummary["quality"]["checks"][number]["id"]
 export type Tone = "pass" | "warn" | "fail" | "neutral"
 
 export const BADGE: Record<QualityBadge, { readonly label: string; readonly tone: Tone }> = {

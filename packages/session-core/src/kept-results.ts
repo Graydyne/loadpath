@@ -190,7 +190,7 @@ export const keptRunBrief = (
 }
 
 /** A kept run read back and checked, its study attached to the part opened now. */
-export interface StoredRun {
+interface StoredRun {
   /** The study it solved, on the part as it is loaded now. */
   readonly study: Study
   readonly summary: ResultSummary

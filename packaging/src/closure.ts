@@ -36,7 +36,7 @@ export interface Closure {
  * library Ubuntu 22.04's libc6 package installs (`dpkg -L libc6`, glibc 2.35, the oldest glibc
  * the installers target), so a glibc library is never mistaken for a missing one.
  */
-export const LINUX_SYSTEM_LIBS: ReadonlySet<string> = new Set([
+const LINUX_SYSTEM_LIBS: ReadonlySet<string> = new Set([
   "ld-linux-x86-64.so.2",
   "ld-linux-aarch64.so.1",
   "libBrokenLocale.so.1",
@@ -72,7 +72,7 @@ export const LINUX_SYSTEM_LIBS: ReadonlySet<string> = new Set([
 export const MINGW_BIN = "Library/mingw-w64/bin"
 
 /** Windows DLLs that ship with the OS (lower case); api-ms-win-* and ext-ms-* match by prefix. */
-export const WINDOWS_SYSTEM_DLLS: ReadonlySet<string> = new Set(
+const WINDOWS_SYSTEM_DLLS: ReadonlySet<string> = new Set(
   [
     "kernel32",
     "user32",

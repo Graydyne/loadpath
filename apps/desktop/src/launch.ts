@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path"
 import type { RendererSource } from "./protocol.ts"
 
-export const DEFAULT_DEV_URL = "http://127.0.0.1:5178/"
+const DEFAULT_DEV_URL = "http://127.0.0.1:5178/"
 
 /** Everything main needs to know about this launch, parsed once from the environment. */
 export interface LaunchConfig {

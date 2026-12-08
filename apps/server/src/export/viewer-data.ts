@@ -21,10 +21,10 @@ import { type RenderOptions, viewBasisUp } from "@loadpath/viewport/headless"
  */
 
 /** The colour coordinate t runs a little past [0, 1] (values above the scale); it is stored on this span. */
-export const T_SPAN = [-0.05, 1.05] as const
+const T_SPAN = [-0.05, 1.05] as const
 
 /** One plot of the viewer: its colours per vertex and its legend, all in the plot model's words. */
-export interface ViewerPlot {
+interface ViewerPlot {
   readonly field: (typeof EXPORT_PLOTS)[number]
   readonly heading: string
   /** gzip+base64 Uint16 per vertex: t on T_SPAN. */
