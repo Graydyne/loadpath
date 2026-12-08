@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, dirname, join, relative } from "node:path"
 import { Effect, type Scope } from "effect"
 
 /*
@@ -33,6 +33,31 @@ export const tempDirScoped = (prefix: TempPrefix): Effect.Effect<string, never, 
     (dir) => Effect.promise(() => removeDir(dir).catch(() => undefined)),
   )
 
+/** Set by the test run (test/isolate-user-folders.ts) to its own temp folder. */
+const TEST_FOLDERS = "LOADPATH_TEST_FOLDERS"
+
+/**
+ * Who made `dir`, for a test run's leak report: the test file line that led here, or else this
+ * process's command line (a CLI or server a test started).
+ */
+const makerOf = (): string => {
+  const limit = Error.stackTraceLimit
+  Error.stackTraceLimit = 200
+  const stack = new Error("made by").stack ?? ""
+  Error.stackTraceLimit = limit
+  const frame = /\(?((?:file:\/\/)?\/[^\s()]*\.test\.tsx?:\d+):\d+\)?/.exec(stack)?.[1]
+  return frame === undefined
+    ? `pid ${process.pid}: ${process.argv.slice(1).join(" ")}`
+    : relative(process.cwd(), frame.replace(/^file:\/\//, ""))
+}
+
+/** In a test run's temp folder, note who made `dir` in MADE_BY_LOG; elsewhere nothing. */
+const noteMaker = (dir: string): void => {
+  const root = dirname(dir)
+  if (process.env[TEST_FOLDERS] !== root) return
+  appendFileSync(join(root, MADE_BY_LOG), `${basename(dir)}\t${makerOf()}\n`)
+}
+
 /**
  * A temp folder that also names this process as its owner, for folders a long-lived process keeps
  * (a session's scratch). If the process dies before its scope closes, the next start's
@@ -41,7 +66,10 @@ export const tempDirScoped = (prefix: TempPrefix): Effect.Effect<string, never, 
 export const ownedTempDirScoped = (prefix: TempPrefix): Effect.Effect<string, never, Scope.Scope> =>
   tempDirScoped(prefix).pipe(
     Effect.tap((dir) =>
-      Effect.sync(() => writeFileSync(join(dir, OWNER_FILE), `${process.pid}\n`)),
+      Effect.sync(() => {
+        writeFileSync(join(dir, OWNER_FILE), `${process.pid}\n`)
+        noteMaker(dir)
+      }),
     ),
   )
 

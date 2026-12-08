@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import {
+  MADE_BY_LOG,
   OWNER_FILE,
   ownedTempDirScoped,
   sweepAbandoned,
@@ -101,6 +102,14 @@ describe("an owned temp folder", () => {
       ),
     )
     expect(existsSync(seen)).toBe(false)
+  })
+
+  it("is noted in a test run's leak log with the test line that made it", async () => {
+    const seen = await Effect.runPromise(Effect.scoped(ownedTempDirScoped("loadpath-temp-test-")))
+    const log = readFileSync(join(dirname(seen), MADE_BY_LOG), "utf8")
+    expect(log).toMatch(
+      new RegExp(`^${basename(seen)}\\t\\S*packages/temp/test/temp-dir\\.test\\.ts:\\d+$`, "m"),
+    )
   })
 })
 
