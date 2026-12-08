@@ -57,6 +57,11 @@ socket; nothing without the token gets in. Reconnect Agents (app menu, or the ti
 menu) writes the token again and restarts the agent server on the same port. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. Pause Agents in the menu stops agent edits. If the
 port is taken, the app still opens and the title bar says agents can't connect and why
 (`startCore` in `src/server.ts`; the page reads it from the bootstrap, then `agentServerChanged`).
+A packaged app also ships the `loadpath` command (`<resources>/cli`, built by `scripts/build.ts`,
+its launcher written by the afterPack hook). Install Command Line Tool (app menu; File on Linux;
+none on Windows yet) links it into `~/.local/bin` or, with an administrator's password,
+`/usr/local/bin` (`src/command-link.ts`); agents get no command for it, since it writes outside
+the app.
 `LOADPATH_USER_DATA` gives the app another userData folder (the tests use a temp one). `preferences.json` holds
 only the theme; keys from older versions are dropped on read.
 
