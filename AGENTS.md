@@ -40,6 +40,9 @@ Drive the built app the way an agent would, through the accessibility tree, with
 - `agent-desktop snapshot --app Loadpath -i` lists the controls with refs; `agent-desktop click <ref>` presses one. Every web button should offer Click. If one offers only RightClick, ScrollTo and SetFocus, that is a bug (`apps/desktop/src/accessibility.ts`), not a reason to change how you click.
 - `agent-desktop screenshot --app Loadpath <path>` writes into the session scratchpad. Screenshots can hold private content: look, then delete them.
 - Never use `--headed`: it moves the person's real pointer and takes focus.
+- Never press a control that leads to an administrator or keychain prompt (such as installing into
+  `/usr/local/bin`), and never touch such a prompt. Test those paths in code with a writable scratch
+  folder. If one appears anyway, stop and tell the person: it is theirs to answer.
 
 ## Share the machine
 
