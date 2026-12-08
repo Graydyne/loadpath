@@ -6,7 +6,7 @@ import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { COMPLETION_FILE } from "../src/completion.ts"
-import { CONNECTION_FILE, type Connection } from "../src/connection.ts"
+import { CONNECTION_FILE, parseConnection } from "../src/connection.ts"
 import { runExternal } from "../src/external.ts"
 import { runScripted } from "../src/scripted.ts"
 import { CALLS_FILE } from "../src/session.ts"
@@ -104,9 +104,9 @@ describe("runners", () => {
           const dir = dirname(brief)
           // The call itself succeeds, but logging it fails: calls.jsonl is a folder.
           mkdirSync(join(dir, CALLS_FILE))
-          const { url, token, task } = JSON.parse(
-            readFileSync(join(dir, CONNECTION_FILE), "utf8"),
-          ) as Connection
+          const { url, token, task } = parseConnection(
+            JSON.parse(readFileSync(join(dir, CONNECTION_FILE), "utf8")),
+          )
           replies.push(
             (async () => {
               const res = await fetch(`${url}/call`, {

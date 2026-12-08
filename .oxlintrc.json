@@ -105,6 +105,7 @@
       // An `as` that narrows is a cast the compiler can't check. Adopted package by package; the
       // rest still have hundreds (apps/web 219, apps/server 157, ...).
       "files": [
+        "evals/**",
         "packages/brand/**",
         "packages/contracts/**",
         "packages/mesher-gmsh/**",
