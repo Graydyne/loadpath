@@ -127,9 +127,13 @@ export type Closable<A> = A & {
   readonly close: () => Promise<void>
 }
 
-/** Run `acquire` in a scope of its own, which `close` closes. */
+/**
+ * Run `acquire` in a scope of its own, which `close` closes. The one synchronous run here: the
+ * scope is new, so no finalizer added to it runs (or suspends) before `close`.
+ */
 const closable = <A extends object>(acquire: Effect.Effect<A, never, Scope.Scope>): Closable<A> => {
   const scope = Scope.makeUnsafe()
+  // oxlint-disable-next-line no-restricted-properties -- a fresh scope, open until `close`
   const value = Effect.runSync(acquire.pipe(Scope.provide(scope)))
   return { ...value, close: () => Effect.runPromise(Scope.close(scope, Exit.void)) }
 }
@@ -144,7 +148,7 @@ export const sessionScoped = (
 ): Effect.Effect<Session, never, Scope.Scope> =>
   Effect.gen(function* () {
     const scratchDir = yield* scratchRoot(options.scratchDir)
-    return sessionWith({ ...options, scratchDir }, undefined, yield* Effect.scope)
+    return yield* sessionIn({ ...options, scratchDir }, undefined)
   })
 
 export const createSession = (options: SessionOptions): Closable<Session> =>
@@ -162,7 +166,8 @@ export const workspaceScoped = (
 ): Effect.Effect<Workspace, never, Scope.Scope> =>
   Effect.gen(function* () {
     const root = yield* scratchRoot(options.scratchDir)
-    const scope = yield* Effect.scope
+    // Every tab's session ends in here, once the workspace has stopped opening them (below).
+    const tabsScope = yield* Scope.fork(yield* Effect.scope)
     // The tabs' recovery copies are siblings: none is offered as an earlier launch's.
     const siblings = new Set<string>()
     let opened = 0
@@ -171,32 +176,32 @@ export const workspaceScoped = (
       mkdirSync(dir, { recursive: true })
       return dir
     }
-    const tab = () => {
-      opened += 1
-      return sessionWith({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings, scope)
-    }
+    const tab = () =>
+      Effect.suspend(() => {
+        opened += 1
+        return sessionIn({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings)
+      }).pipe(Scope.provide(tabsScope))
     const projects =
       options.projects === undefined
         ? undefined
-        : Effect.runSync(
-            Effect.gen(function* () {
-              return makeLibrary({
-                files: yield* FileSystem.FileSystem,
-                path: yield* Path.Path,
-                folder: resolve(options.workDir),
-                trash: options.projects?.trash ?? systemTrash(),
-              })
-            }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))),
-          )
+        : yield* Effect.gen(function* () {
+            return makeLibrary({
+              files: yield* FileSystem.FileSystem,
+              path: yield* Path.Path,
+              folder: resolve(options.workDir),
+              trash: options.projects?.trash ?? systemTrash(),
+            })
+          }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)))
+    const runTab = Effect.runPromiseWith(yield* Effect.context())
     const workspace = makeWorkspace({
-      first: tab(),
-      tabs: { open: tab, closedDir: folder("closed-tabs") },
+      first: yield* tab(),
+      tabs: { open: () => runTab(tab()), closedDir: folder("closed-tabs") },
       ...(app === undefined ? {} : { app }),
       ...(projects === undefined
         ? {}
         : { projects: { library: projects, clock: options.recoveryClock ?? systemClock } }),
     })
-    // Added last, so it runs first: no tab is opened once the tabs' sessions and the folder go.
+    // Added after the tabs' scope, so it runs before it: no tab opens once their sessions go.
     yield* Effect.addFinalizer(() => Effect.promise(() => workspace.end()))
     return workspace
   })
@@ -205,16 +210,15 @@ export const createWorkspace = (options: SessionOptions, app?: AppHost): Closabl
   closable(workspaceScoped(options, app))
 
 /**
- * A session that ends with `scope`: before its scratch folder goes, its job stops and its recovery
- * copies stop, so no late write makes a folder again after it was removed.
+ * A session that ends with its scope: before its scratch folder goes, its job stops and its
+ * recovery copies stop, so no late write makes a folder again after it was removed.
  */
-const sessionWith = (
+const sessionIn = (
   options: SessionOptions & { readonly scratchDir: string },
   siblings: Set<string> | undefined,
-  scope: Scope.Scope,
-): Session => {
-  const session = Effect.runSync(
-    makeSession({
+): Effect.Effect<Session, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    const session = yield* makeSession({
       workDir: resolve(options.workDir),
       scratchDir: options.scratchDir,
       sweepLimit: options.sweepLimit ?? DEFAULT_SWEEP_LIMIT,
@@ -246,13 +250,7 @@ const sessionWith = (
           paper: options.paper ?? paperFor(systemLocale()),
         }),
       ),
-    ),
-  )
-  Effect.runSync(
-    Scope.addFinalizer(
-      scope,
-      Effect.promise(() => session.end()),
-    ),
-  )
-  return session
-}
+    )
+    yield* Effect.addFinalizer(() => Effect.promise(() => session.end()))
+    return session
+  })

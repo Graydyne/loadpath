@@ -32,6 +32,7 @@ const heldByHost = <A>(host: Host, acquire: Effect.Effect<A, never, Scope.Scope>
     swept = true
     Effect.runFork(sweepAbandoned())
   }
+  // oxlint-disable-next-line no-restricted-properties -- host.scope is open while main runs
   return Effect.runSync(acquire.pipe(Scope.provide(host.scope)))
 }
 

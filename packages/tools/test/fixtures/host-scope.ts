@@ -8,7 +8,7 @@ import { runHost } from "../../src/index.ts"
 const [mode = "finish"] = process.argv.slice(2)
 
 runHost(async (host) => {
-  const dir = Effect.runSync(
+  const dir = await Effect.runPromise(
     ownedTempDirScoped("loadpath-host-test-").pipe(Scope.provide(host.scope)),
   )
   process.stdout.write(`${dir}\n`)

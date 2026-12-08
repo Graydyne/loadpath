@@ -38,9 +38,10 @@ const newWorkspace = Effect.gen(function* () {
     privacy: () => NOTHING_PRIVATE,
   }).pipe(Effect.provide(disk.layer))
   const first = yield* make
+  const run = Effect.runPromiseWith(yield* Effect.context())
   return makeWorkspace({
     first,
-    tabs: { open: () => Effect.runSync(make), closedDir: "/closed" },
+    tabs: { open: () => run(make), closedDir: "/closed" },
   })
 })
 
