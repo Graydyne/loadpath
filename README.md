@@ -123,7 +123,28 @@ Bring your own agent. Loadpath has no built-in chat. Register the MCP server wit
 loadpath mcp setup claude      # also: claude-desktop, cursor, codex, gemini
 ```
 
-It edits only that client's user config, and running it again changes nothing. While the desktop app is open (it always accepts agents), or `loadpath serve` is running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there (or, if the file went missing, from a socket beside it that only you can open), and nothing without it can connect. If an agent still cannot connect, `loadpath doctor` names what is listening and the fix, usually Reconnect Agents in the app's menu. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. To stop an agent mid-task, use Pause Agents in the app. `skills/` also ships Loadpath as a Claude Code and Cursor plugin. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and in the agent playbook, [skills/loadpath-fea](skills/loadpath-fea/SKILL.md).
+It edits only that client's user config, and running it again changes nothing. While the desktop app is open (it always accepts agents), or `loadpath serve` is running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there (or, if the file went missing, from a socket beside it that only you can open), and nothing without it can connect. If an agent still cannot connect, `loadpath doctor` names what is listening and the fix, usually Reconnect Agents in the app's menu. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. To stop an agent mid-task, use Pause Agents in the app. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Install the skill
+
+The `loadpath-fea` skill teaches an agent how to set up, run and report a study, and what Loadpath can't do yet. It comes as a plugin that also registers the MCP server, so you need no `mcp setup` with it. The plugin starts the server as `loadpath`, which the app does not install yet: from a source checkout, put the CLI on your PATH first.
+
+```sh
+ln -s "$PWD/apps/cli/bin/loadpath.js" ~/.local/bin/loadpath   # any folder on your PATH
+```
+
+In Claude Code:
+
+```sh
+claude plugin marketplace add Graydyne/loadpath
+claude plugin install loadpath@loadpath
+```
+
+or, in a session, `/plugin marketplace add Graydyne/loadpath` and then `/plugin install loadpath@loadpath`. Third-party marketplaces do not update on their own: `claude plugin update loadpath@loadpath` picks up a new version.
+
+In Cursor, add `https://github.com/Graydyne/loadpath` as a plugin marketplace (`cursor-agent plugin marketplace add https://github.com/Graydyne/loadpath`, or, for a team, Dashboard → Settings → Plugins → Import), then install Loadpath from it.
+
+Other agents can read the skill straight from [skills/loadpath-fea](skills/loadpath-fea/SKILL.md); with only the MCP server, its `skill_reference` tool serves the same playbook.
 
 ## Verification
 

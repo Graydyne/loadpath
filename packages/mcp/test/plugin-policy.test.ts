@@ -16,7 +16,13 @@ const ROOT = join(import.meta.dirname, "..", "..", "..")
 /** A copy of just the files the policy reads, to break one rule at a time. */
 const copy = (): string => {
   const dir = tempDir("loadpath-plugin-")
-  for (const path of [PATHS.skills, PATHS.marketplace, PATHS.playbook, PATHS.annotations]) {
+  for (const path of [
+    PATHS.skills,
+    PATHS.marketplace,
+    PATHS.cursorMarketplace,
+    PATHS.playbook,
+    PATHS.annotations,
+  ]) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     cpSync(join(ROOT, path), join(dir, path), { recursive: true })
   }
@@ -89,6 +95,11 @@ describe("plugin and annotation policy", () => {
       "a marketplace that overrides servers",
       (r) => patch(r, PATHS.marketplace, ["plugins", 0, "mcpServers"], {}),
       /must not override/,
+    ],
+    [
+      "a Cursor marketplace pointing elsewhere",
+      (r) => patch(r, PATHS.cursorMarketplace, ["plugins", 0, "source"], "./plugin"),
+      /\.cursor-plugin\/marketplace\.json must list the "loadpath" plugin/,
     ],
     [
       "a stale playbook copy",

@@ -20,6 +20,7 @@ export const PATHS = {
   cursorManifest: "skills/.cursor-plugin/plugin.json",
   cursorMcp: "skills/.cursor-plugin/mcp.json",
   marketplace: ".claude-plugin/marketplace.json",
+  cursorMarketplace: ".cursor-plugin/marketplace.json",
   playbook: "packages/mcp/src/skill/loadpath-fea.md",
   annotations: "packages/mcp/tool-annotations.json",
 } as const
@@ -112,6 +113,19 @@ export const validateSkills = (
     if ("mcpServers" in entry)
       fail(`${PATHS.marketplace} must not override the plugin's MCP servers.`)
   }
+  const cursorMarket = json(PATHS.cursorMarketplace)
+  const cursorPlugins = Array.isArray(cursorMarket["plugins"]) ? cursorMarket["plugins"] : []
+  const cursorEntry: unknown = cursorPlugins.find(
+    (p: unknown) => isRecord(p) && p["name"] === cursor["name"],
+  )
+  if (
+    !isRecord(cursorEntry) ||
+    cursorEntry["source"] !== "./skills" ||
+    !same(cursorEntry["description"], cursor["description"])
+  )
+    fail(
+      `${PATHS.cursorMarketplace} must list the "${String(cursor["name"])}" plugin with "source": "./skills" and the description of ${PATHS.cursorManifest}.`,
+    )
 
   // Skills: standalone folders, frontmatter that routes, links that resolve inside the bundle.
   const toolNames = new Set(tools.map((t) => t.name))
