@@ -41,11 +41,20 @@ export const ForceOrMassSchema = stringCodec<ForceQuantity>({
   format: (q) => q.text,
 })
 
-export const rangeSchema = <D extends Dimension>(dimension: D) =>
+/**
+ * A range of one dimension, as a value (within 0.1%), a band or a comparison. `field` names what a
+ * particular field holds, with an example of it, in place of the generic description.
+ */
+export const rangeSchema = <D extends Dimension>(
+  dimension: D,
+  field?: { readonly description: string; readonly example: string },
+) =>
   stringCodec<QuantityRange<D>>({
     identifier: `Range.${dimension}`,
-    description: `${capitalise(dimensionNoun(dimension))} to match: exact "${dimensionExample(dimension)}" (within 0.1%), a band "${dimensionExample(dimension)} ± ${dimensionExample(dimension)}", or a comparison "< ${dimensionExample(dimension)}", ">= ${dimensionExample(dimension)}".`,
-    examples: [dimensionExample(dimension)],
+    description:
+      field?.description ??
+      `${capitalise(dimensionNoun(dimension))} to match: exact "${dimensionExample(dimension)}" (within 0.1%), a band "${dimensionExample(dimension)} ± ${dimensionExample(dimension)}", or a comparison "< ${dimensionExample(dimension)}", ">= ${dimensionExample(dimension)}".`,
+    examples: [field?.example ?? dimensionExample(dimension)],
     is: hasKey<QuantityRange<D>>("min"),
     parse: (s) => parseRange(s, dimension),
     format: (r) => r.text,

@@ -18,12 +18,14 @@ import {
   differenceBlocked,
   differenceField,
 } from "../../lib/compare"
+import type { OverlayLayout } from "../../lib/panels"
 import { drawnPlot, type PlotField } from "../../lib/plot"
 import { UP_TURN, upOf } from "../../lib/up-frame"
 import type { ResultScene } from "../../state/scene-loader"
 import { useSession, wantPrevious } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
 import { Legend } from "./Legend"
+import { OverlayColumn } from "./OverlayColumn"
 import { PartMesh } from "./PartMesh"
 import { MODEL_ROTATION, bounds } from "./scene-data"
 import { viewportColors } from "./theme-colors"
@@ -108,7 +110,14 @@ interface CompareDrawing {
   readonly legend: PlotField
 }
 
-export function CompareView({ sidebar = null }: { sidebar?: ReactNode }) {
+export function CompareView({
+  layout,
+  sidebar = null,
+}: {
+  /** How the docks share this canvas (lib/panels `overlayLayout` of its width). */
+  layout: OverlayLayout
+  sidebar?: ReactNode
+}) {
   const snap = useSession((s) => s.snapshot)
   const current = useSession((s) => s.results)
   const previous = useSession((s) => s.previous)
@@ -226,10 +235,7 @@ export function CompareView({ sidebar = null }: { sidebar?: ReactNode }) {
         </Canvas>
       ) : null}
 
-      <div
-        data-overlay-panels
-        className="pointer-events-none absolute top-3 bottom-[84px] left-3 z-10 flex flex-col items-start gap-2 *:pointer-events-auto"
-      >
+      <OverlayColumn layout={layout}>
         {sidebar}
         {drawing ? (
           <Legend
@@ -239,7 +245,7 @@ export function CompareView({ sidebar = null }: { sidebar?: ReactNode }) {
             stale={results?.stale ?? false}
           />
         ) : null}
-      </div>
+      </OverlayColumn>
 
       <div className="float corner-smooth pointer-events-auto absolute top-3 left-1/2 z-10 flex max-w-[min(640px,60%)] -translate-x-1/2 flex-col gap-1.5 rounded-xl px-3 py-2">
         <p className="text-sm text-pretty">

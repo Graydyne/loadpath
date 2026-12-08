@@ -58,7 +58,7 @@ function Btn({ cmd, ctx }: { cmd: CommandSpec; ctx: Ctx }) {
           aria-label={cmd.label}
           pressed={on}
           onPressedChange={() => cmd.run(ctx)}
-          className="size-8 rounded-full text-dim"
+          className="size-8 shrink-0 rounded-full text-dim"
         >
           <Icon name={cmd.icon} size="lg" />
         </Toggle>
@@ -98,9 +98,10 @@ export function ViewToolbar() {
   return (
     // The bar is laid out in the box the full results bar takes, centred, from its left end: the
     // result toggles arrive after the view buttons, so Fit and Views never move when a run ends
-    // (layout audit B1: they moved 108px left).
+    // (layout audit B1: they moved 108px left). On a canvas narrower than the bar it keeps inside
+    // the canvas's insets and scrolls sideways.
     <div
-      className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 justify-start"
+      className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-start"
       style={{ width: FULL_WIDTH }}
     >
       <div
@@ -109,7 +110,7 @@ export function ViewToolbar() {
         role="group"
         aria-label="View"
         data-side="bottom"
-        className="float corner-smooth panel-enter pointer-events-auto flex h-10 items-center gap-0.5 rounded-full px-1"
+        className="float corner-smooth panel-enter pointer-events-auto flex h-10 max-w-full min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-full px-1 [scrollbar-width:none]"
       >
         {ids.slice(0, 1).map((id) => (
           <Btn key={id} cmd={commandById(id)} ctx={ctx} />

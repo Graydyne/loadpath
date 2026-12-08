@@ -220,7 +220,11 @@ export function CalloutLabel({
       >
         <line x1="0" y1="24" x2="20" y2="4" stroke="var(--text)" strokeWidth="1" />
       </svg>
-      <div className="float absolute -top-[36px] left-[20px] rounded-md px-2 py-1 text-xs whitespace-nowrap group-data-[x=w]:right-[20px] group-data-[x=w]:left-auto group-data-[y=s]:top-[10px]">
+      {/* data-pinned: placed by the label layout at a point on the part, not a docked panel. */}
+      <div
+        data-pinned
+        className="float absolute -top-[36px] left-[20px] rounded-md px-2 py-1 text-xs whitespace-nowrap group-data-[x=w]:right-[20px] group-data-[x=w]:left-auto group-data-[y=s]:top-[10px]"
+      >
         {c.text === "" ? (
           <span className="font-medium">{c.label}</span>
         ) : (

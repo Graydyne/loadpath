@@ -25,6 +25,7 @@ import {
   RunComparisonSchema,
 } from "./results"
 import { MarkupChangedSchema, MarkupsListedSchema } from "./markups"
+import { MaterialsFoundSchema } from "./material-search"
 import { MeshGeneratedSchema } from "./mesh-preview"
 import { SampleNameSchema } from "./samples"
 import { ResultMetricsSchema, metricsOf } from "./metrics"
@@ -494,6 +495,7 @@ interface CommandValueSchemas {
   readonly "beam.set": typeof AppliedSchema
   readonly "body.idealise": typeof AppliedSchema
   readonly "geometry.query": typeof GeometryQueryResultSchema
+  readonly "material.search": typeof MaterialsFoundSchema
   readonly "study.check": typeof StudyCheckedSchema
   readonly "study.run": typeof RunAnsweredSchema
   readonly "mesh.generate": typeof MeshGeneratedSchema
@@ -564,6 +566,7 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "beam.set": AppliedSchema,
   "body.idealise": AppliedSchema,
   "geometry.query": GeometryQueryResultSchema,
+  "material.search": MaterialsFoundSchema,
   "study.check": StudyCheckedSchema,
   "study.run": RunAnsweredSchema,
   "mesh.generate": MeshGeneratedSchema,

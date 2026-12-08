@@ -65,7 +65,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   "no-raw-uri": `${DESIGN} Copy, "plain, short, specific": a part named by its raw URI or query string`,
   "overlays-apart": `${DESIGN} Information density, "Panels float over it": two floating layers overlap`,
   "text-off-panels": `${DESIGN} Viewport, "the legend never covers them": text outside every floating panel (a status line, a label) sits on one`,
-  "panels-fit": `${DESIGN} Information density, "Panels float over it": a floating panel's content spills out of it, or the panel spills out of its overlay column`,
+  "panels-fit": `${DESIGN} Information density, "Panels float over it": a floating panel's content spills out of it, or the panel spills out of its overlay column or the canvas`,
   "names-cut-in-the-middle": `A file or set name differs at its end ("…_revC.step"), so it gives way in the middle (MiddleName), never at its end`,
   "text-in-its-box": `A bordered box (a field, a chip, a button) whose content runs out of its side: a long name or value must wrap, truncate with a way to read it, or give way, never spill past the border`,
   "menu-row-clear": `A menu row's label touches its check mark or is cut off by the menu: the menu is as wide as its longest row, and the mark keeps clear space after the label`,
@@ -292,6 +292,15 @@ const ownText = (el: Element) =>
     .join("")
     .replace(/\s+/g, " ")
     .trim()
+
+/** The nearest ancestor that cuts off what spills out of it (overflow hidden or clip), if any. */
+function clipperOf(el: Element): Element | null {
+  for (let e = el.parentElement; e !== null; e = e.parentElement) {
+    const s = getComputedStyle(e)
+    if ([s.overflowX, s.overflowY].some((o) => o === "hidden" || o === "clip")) return e
+  }
+  return null
+}
 
 const visible = (el: Element) => {
   const r = el.getBoundingClientRect()
@@ -893,6 +902,17 @@ function checkLayoutRules(
     if (s.overflowY === "auto" || s.overflowY === "scroll") continue
     const spill = el.scrollHeight - el.clientHeight
     if (spill > 1) add("panels-fit", el, ownText(el), `${spill}px of content below the panel`)
+  }
+  // A panel pushed past the edge of what clips it (the canvas) is cut off, out of reach. Labels
+  // pinned to a point on the part (data-pinned) are the label layout's to place, not panels.
+  for (const el of layers) {
+    if (el.hasAttribute("data-pinned")) continue
+    const clip = clipperOf(el)
+    if (clip === null) continue
+    const r = el.getBoundingClientRect()
+    const c = clip.getBoundingClientRect()
+    const out = Math.max(c.left - r.left, r.right - c.right, c.top - r.top, r.bottom - c.bottom)
+    if (out > 1) add("panels-fit", el, ownText(el), `${Math.round(out)}px past ${where(clip)}`)
   }
   for (const col of root.querySelectorAll("[data-overlay-panels]")) {
     const bottom = col.getBoundingClientRect().bottom

@@ -238,4 +238,9 @@ export const entries: readonly GalleryEntry[] = [
     run: true,
     after: () => useUi.setState({ activityOpen: true }),
   }),
+  // Too narrow for the docks side by side: the open panel stacks under the tree.
+  workspace("solved-narrow", "solved, a narrow window 440 x 800", 440, 800, { run: true }),
+  workspace("edit-material-narrow", "editing the material, 440 x 800", 440, 800, {
+    after: () => useUi.getState().openEditor({ kind: "material" }),
+  }),
 ]

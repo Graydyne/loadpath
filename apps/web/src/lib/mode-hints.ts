@@ -1,7 +1,7 @@
 import type { Mode } from "../state/editor"
 import { picksFaces } from "../state/editor"
 import { GESTURES, wayText, type Way } from "./gestures"
-import { overlayRects, type RightPanel } from "./panels"
+import { overlayLayout, overlayRects, type RightPanel } from "./panels"
 import { SCRUB_FACTOR } from "./scrub"
 import { PLATFORM, type Platform } from "./shortcuts"
 
@@ -64,11 +64,15 @@ export function hintText(hint: Hint, platform: Platform = PLATFORM): string {
 /** The line's widest, px: centred at the canvas's foot. */
 export const HINT_MAX_WIDTH = 480
 
-/** Whether the right dock reaches under the centred line, which then says nothing. */
+/**
+ * Whether the right dock reaches under the centred line, which then says nothing. A stacked canvas
+ * keeps the activity pill on the line's row, so there it always is.
+ */
 export function hintCovered(
   size: { readonly width: number; readonly height: number },
   right: RightPanel,
 ): boolean {
+  if (overlayLayout(size.width) === "stacked") return true
   const column = overlayRects(size, right)[1]
   return column !== undefined && size.width / 2 + HINT_MAX_WIDTH / 2 > column.l
 }
