@@ -209,12 +209,12 @@ not mention it; see section 3).
 
 | Status  | Rows |
 | ------- | ---- |
-| has     | 27   |
+| has     | 29   |
 | partial | 9    |
-| missing | 68   |
+| missing | 66   |
 | Total   | 104  |
 
-Of the 68 missing rows, two stay PRD non-goals (ST-11 drop test, ST-12 nonlinear materials and
+Of the 66 missing rows, two stay PRD non-goals (ST-11 drop test, ST-12 nonlinear materials and
 geometry), two carry a code-check part that is a non-goal while the rest is buildable (ST-17,
 CN-14), and eleven are unlisted in the PRD (ST-5, ST-13 to ST-19, FX-7, RS-16, RS-19). Two are
 deliberately not built (MS-4 draft mesh, MS-7 p-adaptive). Contact (CN-4, CN-5, CN-6, CN-8) moved
