@@ -41,6 +41,7 @@ import {
   fileOf,
   keptResults,
   makeCore,
+  resultsNote,
   resultsSnapshot,
   runSnapshot,
   savedOf,
@@ -229,7 +230,12 @@ const sessionOn = (
       markups: core.markups,
       proposal: core.proposal === null ? null : proposalSnapshot(core, core.proposal),
     })
-    cached = previousResults === null ? built : { ...built, previousResults }
+    const note = resultsNote(core.results)
+    cached = {
+      ...built,
+      ...(previousResults === null ? {} : { previousResults }),
+      ...(note === null ? {} : { resultsNote: note }),
+    }
     return cached
   }
 

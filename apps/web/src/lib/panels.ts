@@ -7,7 +7,8 @@ import { shownProposal } from "./proposal"
  * decides, so the viewport can keep its view cube clear of the right column.
  */
 
-export type RightPanel = "editor" | "proposal" | "notes" | "verdict" | "guide" | null
+export type RightPanel =
+  "editor" | "proposal" | "notes" | "verdict" | "guide" | "resultsNote" | null
 
 /** Width of the study tree, the head of the left overlay column, px. Rows truncate to it. */
 export const TREE_WIDTH = 264
@@ -60,7 +61,8 @@ export function overlayRects(
 /**
  * The editor while one is open; else an agent's proposal while it waits (or until a rejected or
  * dropped one is closed); else the review notes while they are open; else the verdict once there are results; else the setup guide while
- * something still blocks the run. A ready study shows nothing: Run is the next step.
+ * something still blocks the run; else why the study's saved results were not opened, when they
+ * were not. A ready study shows nothing else: Run is the next step.
  */
 export function rightPanel(
   snap: StudySnapshot | null,
@@ -73,5 +75,7 @@ export function rightPanel(
   if (shownProposal(snap, dismissedProposal) !== null) return "proposal"
   if (notesOpen) return "notes"
   if (snap.results) return "verdict"
-  return snap.problems.some((p) => p.severity === "error") ? "guide" : null
+  if (snap.problems.some((p) => p.severity === "error")) return "guide"
+  // Saved results that could not be opened: say why, rather than show nothing.
+  return snap.resultsNote === undefined ? null : "resultsNote"
 }

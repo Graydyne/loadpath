@@ -440,6 +440,11 @@ const StudySnapshotStruct = Schema.Struct({
    * memory, which `comparison` then still describes when only the fields were dropped).
    */
   previousResults: Schema.optionalKey(Schema.NullOr(PreviousResultsSnapshotSchema)),
+  /**
+   * Why the results saved with the study were not opened with it (a damaged file, another
+   * version of the part), in plain words with what to do; absent when there is nothing to say.
+   */
+  resultsNote: Schema.optionalKey(Schema.String),
   /** Largest study.sweep the session accepts. */
   sweepLimit: Schema.Finite,
   /**

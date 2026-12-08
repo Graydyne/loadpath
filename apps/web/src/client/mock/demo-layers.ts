@@ -13,6 +13,7 @@ import {
   type BlobStore,
   Blobs,
   type ImportedGeometry,
+  type KeptFields,
   Mesher,
   type PublishedResults,
   Renderer,
@@ -48,12 +49,15 @@ const notInDemo = (cmd: string): LoadpathError =>
 export const DEMO_SAMPLES = "/samples"
 
 /** Files kept in memory for the life of the session (study.save, study.open, report.export). */
+const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
+
 const memoryFiles = (): FileSystem.FileSystem => {
-  const files = new Map<string, string>([
+  // Bytes, not text: the results kept beside a study (session-core kept-results.ts) are binary.
+  const files = new Map<string, Uint8Array>([
     ...SAMPLE_NAMES.map(
-      (name) => [`${DEMO_SAMPLES}/${SAMPLES[name].step}`, "ISO-10303-21;\n"] as const,
+      (name) => [`${DEMO_SAMPLES}/${SAMPLES[name].step}`, encode("ISO-10303-21;\n")] as const,
     ),
-    ...presetStudies().map(([file, text]) => [`${DEMO_SAMPLES}/${file}`, text] as const),
+    ...presetStudies().map(([file, text]) => [`${DEMO_SAMPLES}/${file}`, encode(text)] as const),
   ])
   return FileSystem.makeNoop({
     readFile: (path) => {
@@ -67,7 +71,7 @@ const memoryFiles = (): FileSystem.FileSystem => {
               pathOrDescriptor: path,
             }),
           )
-        : Effect.succeed(new TextEncoder().encode(text))
+        : Effect.succeed(text)
     },
     readFileString: (path) => {
       const text = files.get(path)
@@ -80,11 +84,10 @@ const memoryFiles = (): FileSystem.FileSystem => {
               pathOrDescriptor: path,
             }),
           )
-        : Effect.succeed(text)
+        : Effect.succeed(new TextDecoder().decode(text))
     },
-    writeFileString: (path, text) => Effect.sync(() => void files.set(path, text)),
-    writeFile: (path, bytes) =>
-      Effect.sync(() => void files.set(path, new TextDecoder().decode(bytes))),
+    writeFileString: (path, text) => Effect.sync(() => void files.set(path, encode(text))),
+    writeFile: (path, bytes) => Effect.sync(() => void files.set(path, bytes.slice())),
     makeDirectory: () => Effect.void,
     remove: () => Effect.void,
     rename: (from, to) =>
@@ -214,6 +217,81 @@ const publish = (
   }
 }
 
+/** A canned run published as `group`, with the reads the demo refuses. */
+const solvedOf = (
+  blobs: BlobStore,
+  group: string,
+  skin: MockSkin,
+  summary: Solved["summary"],
+  finishedAt: string,
+): Solved => ({
+  summary,
+  snapshot: publish(blobs, group, skin, summary, finishedAt),
+  probe: () => Result.fail(notInDemo("results.probe")),
+  render: () => Result.fail(notInDemo("results.render")),
+  list: () => Result.fail(notInDemo("results.list")),
+  report: () => Effect.fail(notInDemo("report.export")),
+  meshKey: meshKeyOf(skin.positions),
+  bytes: skinBytes(skin),
+  release: () => blobs.clear(group),
+  keep: () => {
+    const { safetyFactor, ...arrays } = skin
+    return {
+      document: null,
+      arrays: safetyFactor === null ? arrays : { ...arrays, safetyFactor },
+    }
+  },
+  export: () => Effect.fail(notInDemo("results.export")),
+})
+
+/** The skin a kept run's arrays hold; null when one is missing or of another type. */
+const skinFrom = (arrays: KeptFields["arrays"]): MockSkin | null => {
+  const f32 = (k: string) => {
+    const a = arrays[k]
+    return a instanceof Float32Array ? a : null
+  }
+  const u32 = (k: string) => {
+    const a = arrays[k]
+    return a instanceof Uint32Array ? a : null
+  }
+  const positions = f32("positions")
+  const indices = u32("indices")
+  const faceTags = u32("faceTags")
+  const vonMises = f32("vonMises")
+  const displacement = f32("displacement")
+  const displacementMagnitude = f32("displacementMagnitude")
+  const principal = f32("principal")
+  const vonMisesElement = f32("vonMisesElement")
+  const error = f32("error")
+  const trusted = arrays["trusted"]
+  if (
+    positions === null ||
+    indices === null ||
+    faceTags === null ||
+    vonMises === null ||
+    displacement === null ||
+    displacementMagnitude === null ||
+    principal === null ||
+    vonMisesElement === null ||
+    error === null ||
+    !(trusted instanceof Uint8Array)
+  )
+    return null
+  return {
+    positions,
+    indices,
+    faceTags,
+    vonMises,
+    displacement,
+    displacementMagnitude,
+    principal,
+    safetyFactor: f32("safetyFactor"),
+    vonMisesElement,
+    error,
+    trusted,
+  }
+}
+
 /** Progress through every stage over `durationMs`, in steps of about 90 ms. */
 const pace = (durationMs: number, onProgress: (stage: RunStage, withinStage: number) => void) =>
   Effect.forEach(
@@ -295,6 +373,13 @@ export const demoLayer = ({ runDurationMs }: DemoOptions): Layer.Layer<SessionSe
                 ),
               )
             },
+            // A kept run is its skin: published again as its solve published it.
+            restore: ({ summary, finishedAt, fields }) => {
+              const skin = skinFrom(fields.arrays)
+              if (skin === null) return Result.fail("the kept skin does not fit")
+              runs += 1
+              return Result.succeed(solvedOf(blobs, `results-${runs}`, skin, summary, finishedAt))
+            },
             solve: ({ ready, onProgress, previous }) => {
               const params = parts.get(ready.geometry.index.source.sha256)
               // Every part a study in this session holds came from this session's mesher.
@@ -311,18 +396,8 @@ export const demoLayer = ({ runDurationMs }: DemoOptions): Layer.Layer<SessionSe
                     const { summary, skin } = solveMock(ready, criteria, params, runs, previous)
                     return {
                       summary,
-                      publish: (finishedAt: string): Solved => ({
-                        summary,
-                        snapshot: publish(blobs, group, skin, summary, finishedAt),
-                        probe: () => Result.fail(notInDemo("results.probe")),
-                        render: () => Result.fail(notInDemo("results.render")),
-                        list: () => Result.fail(notInDemo("results.list")),
-                        report: () => Effect.fail(notInDemo("report.export")),
-                        meshKey: meshKeyOf(skin.positions),
-                        bytes: skinBytes(skin),
-                        release: () => blobs.clear(group),
-                        export: () => Effect.fail(notInDemo("results.export")),
-                      }),
+                      publish: (finishedAt: string) =>
+                        solvedOf(blobs, group, skin, summary, finishedAt),
                     }
                   }),
                 ),
