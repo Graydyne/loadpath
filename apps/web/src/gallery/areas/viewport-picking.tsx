@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react"
 import type { CommandJson, FaceId } from "@loadpath/contracts"
+import { StudyTree } from "@/components/tree/StudyTree"
 import { Viewport } from "@/components/viewport/Viewport"
 import { geometryNames } from "../../lib/study-view"
 import { useSession } from "../../state/session-store"
@@ -37,7 +38,15 @@ interface MenuAsk {
 }
 
 /** Opens a viewport menu once the frame is laid out, at SPOT inside it. */
-function OpenMenu({ ask, children }: { ask: MenuAsk | null; children: ReactNode }) {
+function OpenMenu({
+  ask,
+  height,
+  children,
+}: {
+  ask: MenuAsk | null
+  height: number
+  children: ReactNode
+}) {
   const frame = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = frame.current
@@ -51,7 +60,7 @@ function OpenMenu({ ask, children }: { ask: MenuAsk | null; children: ReactNode 
     return () => useViewMenu.getState().close()
   }, [ask])
   return (
-    <div ref={frame} className="relative h-[600px] overflow-hidden">
+    <div ref={frame} className="relative overflow-hidden" style={{ height }}>
       {children}
     </div>
   )
@@ -59,10 +68,17 @@ function OpenMenu({ ask, children }: { ask: MenuAsk | null; children: ReactNode 
 
 const settle = () => new Promise<void>((r) => setTimeout(r, 400))
 
+/** The frame's height, and whether the study tree heads the left column as in the workspace. */
+interface Room {
+  readonly height: number
+  readonly tree: boolean
+}
+
 const frame = <C extends string>(
   head: Head<C>,
   setup: () => Promise<void>,
   ask: MenuAsk | null = null,
+  { height, tree }: Room = { height: 600, tree: false },
 ): GalleryEntry => ({
   ...head,
   area: "viewport-legend",
@@ -77,8 +93,8 @@ const frame = <C extends string>(
         await settle()
       }}
     >
-      <OpenMenu ask={ask}>
-        <Viewport />
+      <OpenMenu ask={ask} height={height}>
+        <Viewport sidebar={tree ? <StudyTree /> : null} />
       </OpenMenu>
     </Seeded>
   ),
@@ -138,6 +154,22 @@ export const entries: GalleryEntry[] = [
   frame(
     { id: "selection-line-none", component: "SelectionLine", state: "nothing selected: no line" },
     () => study(),
+  ),
+  // The line sat over the legend's foot once the tree and the legend filled the left column.
+  ...[600, 520].map((height) =>
+    frame(
+      {
+        id: `selection-line-legend-${height}`,
+        component: "SelectionLine",
+        state: `a face selected on the results, under the tree and the legend, ${height}px tall`,
+      },
+      async () => {
+        await mockStudy({ run: true })
+        select("hole3")
+      },
+      null,
+      { height, tree: true },
+    ),
   ),
   frame({ id: "viewport-y-up", component: "Viewport", state: "a part shown Y up" }, () =>
     study([...BRACKET_SETUP, { cmd: "study.set", up: "+Y" }]),

@@ -82,7 +82,8 @@ export interface KeptPrevious {
  * is kept (stale) under "failed", next to the error that ended the run.
  */
 export type ResultsState =
-  | { readonly state: "none" }
+  /** `note`: why the results kept with the study were not used, in plain words; null: none. */
+  | { readonly state: "none"; readonly note: string | null }
   | { readonly state: "fresh"; readonly results: RunResults }
   | {
       readonly state: "failed"
@@ -90,7 +91,11 @@ export type ResultsState =
       readonly kept: RunResults | null
     }
 
-export const NO_RESULTS: ResultsState = { state: "none" }
+export const NO_RESULTS: ResultsState = { state: "none", note: null }
+
+/** Why there are no results to read, when the study's kept results could not be used. */
+export const resultsNote = (results: ResultsState): string | null =>
+  results.state === "none" ? results.note : null
 
 /** The results a read may use: the last good ones, whatever happened after them. */
 export const keptResults = (results: ResultsState): RunResults | null =>

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { writeFile } from "node:fs/promises"
+import { copyFile, writeFile } from "node:fs/promises"
 import { basename, join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { tabsInOrder } from "@loadpath/contracts"
@@ -13,6 +13,7 @@ import { keepTabs, reopenTabs } from "../src/updates/restart-tabs.ts"
  */
 
 const maya = { kind: "human", name: "Maya" } as const
+const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 const cores: Core[] = []
 afterEach(async () => {
   for (const core of cores.splice(0)) await core.close()
@@ -97,6 +98,44 @@ describe("tabs across a restart to update", () => {
     expect(files(after)).toEqual(["bracket.loadpath.json"])
     expect(log[0]).toMatch(/^could not reopen .*gone\.loadpath\.json: /)
   })
+
+  it("brings each study's last results back with it, without solving again", async () => {
+    const { workDir, userData, file } = await scratch()
+    await copyFile(join(EXAMPLES, "l-bracket.step"), join(workDir, "l-bracket.step"))
+    const before = await launch(workDir, userData)
+    const w = before.workspace
+    const ok = async (command: unknown) => {
+      const reply = await w.execute(command, maya)
+      if (!reply.ok) throw new Error(reply.error.message)
+      return reply
+    }
+    await ok({ cmd: "geometry.import", path: join(workDir, "l-bracket.step") })
+    await ok({
+      cmd: "study.apply",
+      commands: [
+        { cmd: "material.assign", material: "al-6061-t6" },
+        { cmd: "support.add", kind: "fixed", target: { query: { kind: "hole", normal: "+Z" } } },
+        { cmd: "load.add", kind: "force", target: "face.top", value: "500 N", direction: "-Z" },
+        { cmd: "mesh.set", size: "coarse" },
+        { cmd: "study.set", targetSafetyFactor: 2 },
+      ],
+    })
+    await ok({ cmd: "study.save", path: join(workDir, "bracket.loadpath.json") })
+    await ok({ cmd: "study.run" })
+    const summary = (await ok({ cmd: "results.summary" })).value
+    await keepTabs(w, file)
+    await before.close()
+    cores.length = 0
+
+    const after = await launch(workDir, userData)
+    await reopenTabs(after.workspace, file, () => undefined)
+    const results = after.workspace.shown().snapshot().results
+    expect(results?.stale).toBe(false)
+    const again = await after.workspace.execute({ cmd: "results.summary" }, maya)
+    expect(again.ok && again.value).toEqual(summary)
+    const run = await after.workspace.execute({ cmd: "study.run" }, maya)
+    expect(run.ok && (run.value as { outcome: string }).outcome).toBe("alreadyFresh")
+  }, 300_000)
 
   it("ignores a file it cannot read", async () => {
     const { workDir, userData, file } = await scratch()

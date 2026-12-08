@@ -18,3 +18,6 @@ __pycache__/
 
 # A release signing identity (packaging/MACOS.md); never committed
 apps/desktop/signing.local.json
+
+# Results kept beside a study (session-core kept-results.ts), e.g. after a dev-server run in examples/
+*.loadpath.results/

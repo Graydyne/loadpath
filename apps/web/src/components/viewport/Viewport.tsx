@@ -446,7 +446,8 @@ export function Viewport({
 
       {surface ? (
         <>
-          {/* One column above the triad (64px + margin): the tree, then the legend. */}
+          {/* One column above the triad (64px + margin): the tree, the legend, then the */}
+          {/* selection line at its foot, in the column's flow so the legend never covers it. */}
           {/* data-overlay-panels: the callout layout keeps labels off each of its panels. */}
           <div
             data-overlay-panels
@@ -471,6 +472,7 @@ export function Viewport({
                 options={<PlotOptions model={resultField.model} plot={plot} deformed={deformed} />}
               />
             ) : null}
+            <SelectionLine />
           </div>
           <Triad svg={triad} colors={colors.axes} />
           <ViewToolbar />
@@ -482,7 +484,6 @@ export function Viewport({
             />
           ) : null}
           <HoverLabel labelRef={hoverLabel} />
-          <SelectionLine />
           {byFace ? (
             <ViewportMenus root={root} picker={picker} surface={surface} byFace={byFace} />
           ) : null}

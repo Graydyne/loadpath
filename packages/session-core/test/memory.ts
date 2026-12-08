@@ -13,6 +13,9 @@ export const stubSolver = (over: Partial<Solver["Service"]> = {}) =>
   Layer.succeed(Solver, {
     solve: unused("solving"),
     mesh: unused("meshing"),
+    restore: () => {
+      throw new Error("restoring kept results is not part of this test")
+    },
     meshProblems: () => [],
     toolVersions: Effect.die(new Error("tool versions are not part of this test")),
     ...over,

@@ -25,6 +25,7 @@ export type RuleId =
   | "thousands-grouped"
   | "no-raw-uri"
   | "overlays-apart"
+  | "text-off-panels"
   | "panels-fit"
   | "text-in-its-box"
   | "names-cut-in-the-middle"
@@ -62,6 +63,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   "thousands-grouped": `${DESIGN} Visual language, "instrument-panel precision": a number of four or more digits without its thousands grouped`,
   "no-raw-uri": `${DESIGN} Copy, "plain, short, specific": a part named by its raw URI or query string`,
   "overlays-apart": `${DESIGN} Information density, "Panels float over it": two floating layers overlap`,
+  "text-off-panels": `${DESIGN} Viewport, "the legend never covers them": text outside every floating panel (a status line, a label) sits on one`,
   "panels-fit": `${DESIGN} Information density, "Panels float over it": a floating panel's content spills out of it, or the panel spills out of its overlay column`,
   "names-cut-in-the-middle": `A file or set name differs at its end ("…_revC.step"), so it gives way in the middle (MiddleName), never at its end`,
   "text-in-its-box": `A bordered box (a field, a chip, a button) whose content runs out of its side: a long name or value must wrap, truncate with a way to read it, or give way, never spill past the border`,
@@ -808,6 +810,41 @@ function checkLayoutRules(
       if (w > 1 && h > 1)
         add("overlays-apart", b, where(a), `${Math.round(w)}×${Math.round(h)}px overlap`)
     }
+
+  // Text that is no panel's own (the selection line, a label over the canvas) keeps off every
+  // floating panel: the line over the legend's foot read as part of it. Measured by its ink, so a
+  // block-wide line beside a panel is not counted.
+  for (const t of texts) {
+    if (
+      t.closest(".dock, .float, [role=dialog], [role=menu], [role=tooltip], [data-slot$=-content]")
+    )
+      continue
+    const ink = document.createRange()
+    ink.selectNodeContents(t)
+    // Within its own box: screen-reader-only text spills its words out of a 1px box unseen.
+    const ri = ink.getBoundingClientRect()
+    const rb = t.getBoundingClientRect()
+    const rt = {
+      left: Math.max(ri.left, rb.left),
+      right: Math.min(ri.right, rb.right),
+      top: Math.max(ri.top, rb.top),
+      bottom: Math.min(ri.bottom, rb.bottom),
+    }
+    for (const layer of layers) {
+      const rl = layer.getBoundingClientRect()
+      const w = Math.min(rt.right, rl.right) - Math.max(rt.left, rl.left)
+      const h = Math.min(rt.bottom, rl.bottom) - Math.max(rt.top, rl.top)
+      if (w > 1 && h > 1) {
+        add(
+          "text-off-panels",
+          t,
+          ownText(t),
+          `${where(layer)}, ${Math.round(w)}×${Math.round(h)}px`,
+        )
+        break
+      }
+    }
+  }
 
   // Floating panels hold their content, and an overlay column holds its panels.
   for (const el of layers) {

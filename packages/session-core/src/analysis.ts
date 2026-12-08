@@ -26,6 +26,7 @@ import {
 } from "@loadpath/study"
 import { Result } from "effect"
 import { type JobScope, startJob } from "./jobs.ts"
+import { keepWithStudy } from "./kept-results.ts"
 import { keptRunOf, previousFor } from "./last-run.ts"
 import { type Solution, readyStudy } from "./services.ts"
 import { keepPrevious } from "./compare.ts"
@@ -128,6 +129,7 @@ const solve = (core: Core, study: Study, call: Call): Promise<Outcome<ResultSumm
         results: { study, solved: outcome.success.publish(core.platform.now()) },
       }
       core.changed()
+      await keepWithStudy(core, call.author)
       core.emit(
         { type: "run.finished", author: call.author, summary: outcome.success.summary },
         call.events,

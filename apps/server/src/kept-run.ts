@@ -1,0 +1,157 @@
+import {
+  EdgeIdSchema,
+  FaceIdSchema,
+  type ResultSummary,
+  Vec3Schema,
+  staticSummaryOf,
+} from "@loadpath/contracts"
+import type { KeptArray, KeptFields, ReadyStudy } from "@loadpath/session-core"
+import { Result, Schema } from "effect"
+import { type Analysis, solutionOf } from "./pipeline/run.ts"
+
+/*
+ * A published run as data to keep beside the study (session-core kept-results.ts writes it), and
+ * back. It holds the solved model a run's reads use (`SolvedModel`) and the fields worked out
+ * from it, exactly, as float64; the skin and extremes are worked out again by `solutionOf`, the
+ * same function the run used. Everything read back is checked here, at the boundary: a document
+ * that does not decode, or an array that does not fit the mesh, is refused with a reason.
+ */
+
+const SpotCauseSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("sharpEdge"), edge: EdgeIdSchema }),
+  Schema.Struct({ kind: Schema.Literal("supportBoundary"), face: FaceIdSchema }),
+  Schema.Struct({ kind: Schema.Literal("loadBoundary"), face: FaceIdSchema }),
+])
+
+const AssessmentSchema = Schema.Struct({
+  spot: Schema.Struct({
+    at: Vec3Schema,
+    vonMises: Schema.Finite,
+    localSize: Schema.Finite,
+    faces: Schema.Array(FaceIdSchema),
+    ball: Schema.optionalKey(Schema.Finite),
+    cause: Schema.NullOr(SpotCauseSchema),
+  }),
+  kind: Schema.Literals(["singularity", "unconverged", "converged"]),
+  before: Schema.Finite,
+  after: Schema.Finite,
+  growthPct: Schema.Finite,
+  cause: Schema.NullOr(SpotCauseSchema),
+  radius: Schema.Finite,
+})
+
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+const DocumentSchema = Schema.Struct({
+  /** Null for a run refused before any numbers existed (its summary says why). */
+  solution: Schema.NullOr(
+    Schema.Struct({
+      globalSize: Schema.Finite,
+      faceNodeSets: Schema.Record(FaceIdSchema, Schema.Array(Count)),
+      faceElementFaces: Schema.Record(FaceIdSchema, Schema.Array(Schema.Tuple([Count, Count]))),
+      assessments: Schema.Array(AssessmentSchema),
+    }),
+  ),
+})
+
+/** The run's data to keep: its document and its arrays by name. */
+export const keptFieldsOf = (analysis: Analysis): KeptFields => {
+  const solution = analysis.solution
+  if (solution === null) return { document: { solution: null }, arrays: {} }
+  const { mesh, globalSize, result } = solution.solved
+  const document: typeof DocumentSchema.Encoded = {
+    solution: {
+      globalSize,
+      faceNodeSets: mesh.faceNodeSets,
+      faceElementFaces: mesh.faceElementFaces,
+      assessments: solution.assessments,
+    },
+  }
+  return {
+    document,
+    arrays: {
+      nodes: mesh.nodes,
+      elements: mesh.elements,
+      surfaceTriangles: mesh.surfaceTriangles,
+      displacement: result.displacement,
+      vonMises: result.vonMises,
+      principal: result.principal,
+      trusted: solution.trusted,
+      displacementMagnitude: solution.displacementMagnitude,
+      vonMisesElement: solution.vonMisesElement,
+      error: solution.error,
+      ...(solution.safetyFactor === null ? {} : { safetyFactor: solution.safetyFactor }),
+    },
+  }
+}
+
+const misfit = (what: string): Result.Result<never, string> =>
+  Result.fail(`the kept ${what} does not fit its mesh`)
+
+/** One kept array of the expected type and length. */
+const arrayOf = <A extends KeptArray>(
+  arrays: KeptFields["arrays"],
+  name: string,
+  type: new (length: number) => A,
+  length: (n: number) => boolean,
+): Result.Result<A, string> => {
+  const array = arrays[name]
+  return array instanceof type && length(array.length) ? Result.succeed(array) : misfit(name)
+}
+
+/** The analysis a kept run describes, for `ready`'s study; a reason when it cannot be one. */
+export const analysisFrom = (
+  ready: ReadyStudy,
+  resultSummary: ResultSummary,
+  fields: KeptFields,
+): Result.Result<Analysis, string> => {
+  const summary = staticSummaryOf(resultSummary)
+  if (summary === null) return Result.fail("the kept run is not a static analysis")
+  const decoded = Schema.decodeUnknownResult(DocumentSchema)(fields.document)
+  if (Result.isFailure(decoded)) return Result.fail("the kept run's document does not decode")
+  const kept = decoded.success.solution
+  if (kept === null) return Result.succeed({ ready, summary, solution: null })
+  const { arrays } = fields
+  const solution = Result.gen(function* () {
+    const nodes = yield* arrayOf(arrays, "nodes", Float64Array, (l) => l % 3 === 0)
+    const perNode = (k: number) => (l: number) => l === (k * nodes.length) / 3
+    const elements = yield* arrayOf(arrays, "elements", Uint32Array, (l) => l % 10 === 0)
+    const surfaceTriangles = yield* arrayOf(
+      arrays,
+      "surfaceTriangles",
+      Uint32Array,
+      (l) => l % 6 === 0,
+    )
+    const displacement = yield* arrayOf(arrays, "displacement", Float64Array, perNode(3))
+    const vonMises = yield* arrayOf(arrays, "vonMises", Float64Array, perNode(1))
+    const principal = yield* arrayOf(arrays, "principal", Float64Array, perNode(3))
+    const trusted = yield* arrayOf(arrays, "trusted", Uint8Array, perNode(1))
+    const magnitude = yield* arrayOf(arrays, "displacementMagnitude", Float64Array, perNode(1))
+    const vonMisesElement = yield* arrayOf(arrays, "vonMisesElement", Float64Array, perNode(1))
+    const error = yield* arrayOf(arrays, "error", Float64Array, perNode(1))
+    const safetyFactor =
+      arrays["safetyFactor"] === undefined
+        ? null
+        : yield* arrayOf(arrays, "safetyFactor", Float64Array, perNode(1))
+    return solutionOf({
+      solved: {
+        mesh: {
+          nodes,
+          elements,
+          surfaceTriangles,
+          faceNodeSets: kept.faceNodeSets,
+          faceElementFaces: kept.faceElementFaces,
+        },
+        globalSize: kept.globalSize,
+        result: { displacement, vonMises, principal },
+      },
+      assessments: kept.assessments,
+      trusted,
+      displacementMagnitude: magnitude,
+      safetyFactor,
+      vonMisesElement,
+      error,
+    })
+  })
+  return Result.map(solution, (s) => ({ ready, summary, solution: s }))
+}
