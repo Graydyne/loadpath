@@ -80,6 +80,12 @@ describe("resolveSelector: names", () => {
     expect(e.message).toContain('"hole1"')
     expect(e.fix).toContain("geometry.query")
   })
+
+  it("offers the full name a short one is the end of: top is face.top", () => {
+    const e = expectFailure(resolve("top"))
+    expect(e.message).toContain('closest matches: "face.top"')
+    expect(e.fix).toContain('such as "face.top"')
+  })
 })
 
 describe("resolveSelector: explicit faces", () => {
