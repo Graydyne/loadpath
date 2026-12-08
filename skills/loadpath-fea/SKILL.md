@@ -56,7 +56,9 @@ bonded, a bolt preload as a pressure, a heat load as a force).
      back by name). `geometry_query` shows what a selector picks before you use it.
 3. One `study_apply` with the whole setup: `selection.name` for faces you reuse, then
    `material.assign`, `support.add`, `load.add` and `study.set` with the user's criteria
-   (`targetSafetyFactor`, `maxDisplacement`). Read what every target resolved to. A load that
+   (`targetSafetyFactor`, `maxDisplacement`). Check the place words every target resolved to
+   ("the top of the -Y wall") against the request: a load on the wrong face still runs and can
+   pass. A load that
    comes through a bolt or pin is a `bearing` load on its hole, not a `force`. A material named
    loosely ("a stainless with a yield over 500 MPa") comes from `material_search`: say which id
    you picked.
@@ -88,6 +90,8 @@ weaker across layers than the result assumes. Offer `report_export` for a sharea
 ## Change and compare
 
 - Fix one wrong value with `item.update` in `study_apply`; `history_undo` reverts whole changes.
+  `item.update` and `study_sweep` take item ids (`load-1`), which `study_snapshot` lists beside
+  the names.
 - For a load or criterion sweep, `study_sweep` runs every value in one call.
 - Without the MCP tools, the `loadpath` CLI runs the same commands from a JSON script
   (`loadpath run study.json --assert "sf>=2"`). Captured output is one JSON document; add
