@@ -115,6 +115,14 @@ describe("resolveSelector: queries", () => {
     expect(e.message).toContain("hole1 (⌀6.6 mm)")
   })
 
+  it("names the near misses' axes when the normal emptied the result, with a fix that fits", () => {
+    // It said "Widen the normal band (e.g. "± 0.5 mm")" and named no candidate.
+    const e = expectFailure(resolve({ query: { kind: "hole", normal: "+X" } }))
+    expect(e.message).toMatch(/Closest candidates: hole1 \(axis [YZ]\)/)
+    expect(e.fix).not.toContain("± 0.5 mm")
+    expect(e.fix).toContain("normal")
+  })
+
   it("filters planar faces by normal and keeps the largest", () => {
     expect(labels({ query: { kind: "plane", normal: "+Z" } }).map(([l]) => l)).toEqual(["f2", "f8"])
     expect(labels({ query: { kind: "plane", normal: "+Z", largest: 1 } }).map(([l]) => l)).toEqual([
