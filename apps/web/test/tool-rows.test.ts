@@ -80,7 +80,8 @@ describe("an activity row", () => {
     await c.execute({ cmd: "study.set", targetSafetyFactor: 2 }, claude)
     const moved: HistoryEntry[] = []
     c.subscribe((e) => {
-      if (e.type === "study.changed" && e.reason !== "open") moved.push(...e.entries)
+      if (e.type === "study.changed" && e.reason !== "open")
+        for (const m of e.entries) moved.push(m)
     })
     await c.execute({ cmd: "history.undo" }, claude)
     const read = await c.snapshot()
