@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { type GeometryIndex, SelectorSchema, decodeOrError } from "@loadpath/contracts"
 import { importGeometry } from "@loadpath/mesher-gmsh"
 import { Effect, Result } from "effect"
@@ -28,7 +28,7 @@ type Part = keyof typeof PARTS
 
 const indexes = new Map<Part, GeometryIndex>()
 const geometries = new Map<Part, LoadedGeometry>()
-const scratch = mkdtempSync(join(tmpdir(), "loadpath-cq-"))
+const scratch = tempDir("loadpath-cq-")
 
 beforeAll(async () => {
   for (const [part, path] of Object.entries(PARTS) as [Part, string][]) {

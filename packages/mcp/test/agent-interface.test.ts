@@ -1,9 +1,8 @@
-import { mkdtempSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { TOOLS, toolsFor } from "../src/index.ts"
-import { BRACKET_SETUP, type Harness, connect, example } from "./harness.ts"
+import { BRACKET_SETUP, type Harness, connect, example, folderIn } from "./harness.ts"
 
 /*
  * What the tool surface costs and gives an agent, held to the rules in
@@ -195,7 +194,7 @@ describe("replies", () => {
 
   it("link the file study_save wrote", async () => {
     // Inside the study folder: an agent may not write elsewhere (PathOutsideStudy).
-    const path = join(mkdtempSync(join(h.workDir, "save-")), "bracket.loadpath.json")
+    const path = join(folderIn(h.workDir, "save"), "bracket.loadpath.json")
     const reply = await h.call("study_save", { path })
     expect(reply.isError).toBe(false)
     expect(reply.links).toEqual([

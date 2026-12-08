@@ -1,12 +1,12 @@
-import { mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { expect, it } from "vitest"
 import { acquireRunLock } from "../src/lock.ts"
 
 it("lets one bench run use a runs folder at a time", () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-bench-lock-"))
+  const dir = tempDir("loadpath-bench-lock-")
   // A live process other than this one holds the lock: the parent process.
   writeFileSync(join(dir, ".lock"), String(process.ppid))
   expect(Result.isFailure(acquireRunLock(dir))).toBe(true)

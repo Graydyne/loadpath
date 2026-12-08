@@ -1,6 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { rmSync } from "node:fs"
+import { tempDir } from "@loadpath/temp/testing"
 import { solveLinearStatic } from "@loadpath/solver-calculix"
 import { ToolsLive } from "@loadpath/tools"
 import { Effect } from "effect"
@@ -279,7 +278,7 @@ describe("stress recovery", () => {
         if (corners.every((j) => Math.abs(x(10 * e + j) - 30) < 1e-9)) tip.push([e, f + 1])
       })
     }
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-stress-recovery-"))
+    const dir = tempDir("loadpath-stress-recovery-")
     try {
       const result = await Effect.runPromise(
         Effect.provide(

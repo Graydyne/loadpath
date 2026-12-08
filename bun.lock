@@ -6,6 +6,7 @@
       "name": "loadpath",
       "devDependencies": {
         "@effect/vitest": "^4.1.7",
+        "@loadpath/temp": "workspace:*",
         "@types/node": "^26.6.11",
         "knip": "^6.50.0",
         "oxlint": "^1.96.0",
@@ -27,6 +28,7 @@
         "@loadpath/contracts": "workspace:*",
         "@loadpath/mcp": "workspace:*",
         "@loadpath/server": "workspace:*",
+        "@loadpath/temp": "workspace:*",
         "@loadpath/text": "workspace:*",
         "@loadpath/tools": "workspace:*",
         "@modelcontextprotocol/server": "catalog:",
@@ -44,6 +46,7 @@
         "@loadpath/contracts": "workspace:*",
         "@loadpath/packaging": "workspace:*",
         "@loadpath/server": "workspace:*",
+        "@loadpath/temp": "workspace:*",
         "@loadpath/tools": "workspace:*",
         "effect": "catalog:",
         "electron": "^45.6.0",
@@ -63,6 +66,7 @@
         "@loadpath/session-core": "workspace:*",
         "@loadpath/solver-calculix": "workspace:*",
         "@loadpath/study": "workspace:*",
+        "@loadpath/temp": "workspace:*",
         "@loadpath/tools": "workspace:*",
         "@loadpath/viewport": "workspace:*",
         "effect": "catalog:",
@@ -108,6 +112,7 @@
       },
       "devDependencies": {
         "@loadpath/server": "workspace:*",
+        "@loadpath/temp": "workspace:*",
         "@tailwindcss/vite": "^4.3.5",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
@@ -128,6 +133,7 @@
         "@loadpath/mesher-gmsh": "workspace:*",
         "@loadpath/server": "workspace:*",
         "@loadpath/solver-calculix": "workspace:*",
+        "@loadpath/temp": "workspace:*",
         "@loadpath/tools": "workspace:*",
         "effect": "catalog:",
         "tsx": "catalog:",
@@ -141,6 +147,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@loadpath/contracts": "workspace:*",
+        "@loadpath/temp": "workspace:*",
         "effect": "catalog:",
         "tsx": "catalog:",
       },
@@ -171,6 +178,7 @@
         "ws": "catalog:",
       },
       "devDependencies": {
+        "@loadpath/temp": "workspace:*",
         "@loadpath/viewport": "workspace:*",
         "@modelcontextprotocol/client": "catalog:",
         "@types/ws": "catalog:",
@@ -184,6 +192,9 @@
         "@loadpath/contracts": "workspace:*",
         "@loadpath/tools": "workspace:*",
         "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@loadpath/temp": "workspace:*",
       },
     },
     "packages/report": {
@@ -216,6 +227,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@loadpath/contracts": "workspace:*",
+        "@loadpath/temp": "workspace:*",
         "@loadpath/tools": "workspace:*",
         "effect": "catalog:",
       },
@@ -234,7 +246,15 @@
       },
       "devDependencies": {
         "@loadpath/mesher-gmsh": "workspace:*",
+        "@loadpath/temp": "workspace:*",
         "@loadpath/tools": "workspace:*",
+      },
+    },
+    "packages/temp": {
+      "name": "@loadpath/temp",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
       },
     },
     "packages/text": {
@@ -253,6 +273,9 @@
         "@loadpath/packaging": "workspace:*",
         "effect": "catalog:",
       },
+      "devDependencies": {
+        "@loadpath/temp": "workspace:*",
+      },
     },
     "packages/viewport": {
       "name": "@loadpath/viewport",
@@ -262,12 +285,16 @@
         "three": "catalog:",
       },
       "devDependencies": {
+        "@loadpath/temp": "workspace:*",
         "@types/three": "catalog:",
       },
     },
     "packaging": {
       "name": "@loadpath/packaging",
       "version": "0.0.0",
+      "dependencies": {
+        "@loadpath/temp": "workspace:*",
+      },
     },
   },
   "trustedDependencies": [
@@ -492,6 +519,8 @@
     "@loadpath/solver-calculix": ["@loadpath/solver-calculix@workspace:packages/solver-calculix"],
 
     "@loadpath/study": ["@loadpath/study@workspace:packages/study"],
+
+    "@loadpath/temp": ["@loadpath/temp@workspace:packages/temp"],
 
     "@loadpath/text": ["@loadpath/text@workspace:packages/text"],
 

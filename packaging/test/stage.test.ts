@@ -1,13 +1,13 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { keepPythonFile, toolLayout } from "../src/layout.ts"
 import { crossInstalledPython, plan } from "../src/stage.ts"
 import { machO } from "./fixtures.ts"
 
 const prefix = (files: Record<string, Buffer | string>, links: Record<string, string> = {}) => {
-  const root = mkdtempSync(join(tmpdir(), "loadpath-stage-"))
+  const root = tempDir("loadpath-stage-")
   for (const [rel, data] of Object.entries(files)) {
     mkdirSync(dirname(join(root, rel)), { recursive: true })
     writeFileSync(join(root, rel), data)

@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { OWNER_FILE } from "@loadpath/temp"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { outputMode } from "../src/cli.ts"
@@ -20,9 +21,41 @@ const loadpath = (...args: string[]) => {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
+describe("the scratch folder of a CLI command's session", () => {
+  /** Run `loadpath run SCRIPT` with `tmp` as its temp folder. */
+  const runIn = (tmp: string) =>
+    spawnSync(process.execPath, [BIN, "run", SCRIPT, "--json"], {
+      encoding: "utf8",
+      timeout: 300_000,
+      env: { ...process.env, TMPDIR: tmp },
+    })
+  const sessions = (tmp: string) =>
+    readdirSync(tmp).filter((n) => n.startsWith("loadpath-session-"))
+
+  it("is gone when the command ends", () => {
+    const tmp = tempDir("loadpath-cli-tmp-")
+    expect(runIn(tmp).status).toBe(0)
+    expect(sessions(tmp)).toEqual([])
+  })
+
+  it("clears what crashed sessions left at start, and never a live session's folder", () => {
+    const tmp = tempDir("loadpath-cli-tmp-")
+    const dead = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"])
+    for (const [name, pid] of [
+      ["loadpath-session-crashed", Number(dead.stdout.toString())],
+      ["loadpath-session-running", process.pid],
+    ] as const) {
+      mkdirSync(join(tmp, name))
+      writeFileSync(join(tmp, name, OWNER_FILE), `${pid}\n`)
+    }
+    expect(runIn(tmp).status).toBe(0)
+    expect(sessions(tmp)).toEqual(["loadpath-session-running"])
+  })
+})
+
 describe("loadpath run", () => {
   it("runs a script, saves the study and passes its assertions", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const out = join(dir, "bracket.loadpath.json")
     const r = loadpath(
       "run",
@@ -66,7 +99,7 @@ describe("loadpath run", () => {
   })
 
   it("exits 1 at the first failing step, with the step, the error and the fix", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const script = join(dir, "bad.json")
     writeFileSync(
       script,
@@ -86,7 +119,7 @@ describe("loadpath run", () => {
   })
 
   it("puts the retry disposition in every --json error", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const script = join(dir, "bad.json")
     writeFileSync(
       script,
@@ -104,7 +137,7 @@ describe("loadpath run", () => {
   })
 
   it("cancels the run on Ctrl-C and exits, saying the run was cancelled", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const script = join(dir, "slow.json")
     const steps = (JSON.parse(readFileSync(SCRIPT, "utf8")) as { cmd: string }[]).map((s) =>
       s.cmd === "mesh.set"
@@ -211,7 +244,7 @@ describe("output mode", () => {
 // was made by stripping "Name (kind): " back off the history sentence.
 describe("author names", () => {
   it("keep the whole change in the step line", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const script = join(dir, "s.json")
     writeFileSync(script, JSON.stringify([{ cmd: "material.assign", material: "al-6061-t6" }]))
     const r = loadpath("run", script, "--author", "A (b): c", "--human")
@@ -223,7 +256,7 @@ describe("loadpath run, for an agent with only the CLI", () => {
   // The import said only "Imported geometry <path>" and geometry.query said "done", so a script
   // could not find a face's name (PROBLEMS.md P5). Steps answer as the MCP tools do.
   it("prints what the import found and what a query matched", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const script = join(dir, "look.json")
     writeFileSync(
       script,
@@ -251,7 +284,7 @@ describe("loadpath run, for an agent with only the CLI", () => {
 describe("loadpath render", () => {
   // Every PNG was dark: the renderer could draw light, but no option reached it (PROBLEMS.md P4).
   it("draws on a light background with --theme light", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const script = join(dir, "part.json")
     const study = join(dir, "part.loadpath.json")
     writeFileSync(
@@ -348,7 +381,7 @@ describe("loadpath render plot options", () => {
 
 describe("feature handles in CLI text", () => {
   it("follow a hole's words with its handle", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-cli-"))
+    const dir = tempDir("loadpath-cli-")
     const script = join(dir, "focus.json")
     const part = join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step")
     writeFileSync(
@@ -368,7 +401,7 @@ describe("feature handles in CLI text", () => {
 
 describe("loadpath report-issue", () => {
   it("runs the study, drafts an issue to file by hand and sends nothing", () => {
-    const home = mkdtempSync(join(tmpdir(), "loadpath-home-"))
+    const home = tempDir("loadpath-home-")
     const study = join(home, "bracket.loadpath.json")
     const script = join(home, "s.json")
     writeFileSync(script, JSON.stringify([{ cmd: "mesh.set", size: "coarse" }]))

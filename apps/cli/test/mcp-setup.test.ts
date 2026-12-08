@@ -2,15 +2,14 @@ import { spawnSync } from "node:child_process"
 import {
   chmodSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   statSync,
   symlinkSync,
   writeFileSync,
   existsSync,
 } from "node:fs"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import {
@@ -33,7 +32,7 @@ const BIN = join(import.meta.dirname, "..", "bin", "loadpath.js")
 const LAUNCH: Launch = { command: "loadpath", args: ["mcp"] }
 
 const machine = (overrides: Partial<Machine> = {}): Machine => ({
-  home: mkdtempSync(join(tmpdir(), "loadpath-setup-")),
+  home: tempDir("loadpath-setup-"),
   platform: "darwin",
   env: {},
   ...overrides,
@@ -220,7 +219,7 @@ const runSetup = (home: string, ...args: string[]) => {
 
 describe("loadpath mcp setup (the command)", () => {
   it("prints the change on --dry-run and writes nothing", () => {
-    const home = mkdtempSync(join(tmpdir(), "loadpath-setup-cli-"))
+    const home = tempDir("loadpath-setup-cli-")
     const r = runSetup(home, "codex", "--dry-run", "--human")
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`Codex: would create ${join(home, ".codex", "config.toml")}`)
@@ -230,7 +229,7 @@ describe("loadpath mcp setup (the command)", () => {
   })
 
   it("writes, then reports unchanged, with --json", () => {
-    const home = mkdtempSync(join(tmpdir(), "loadpath-setup-cli-"))
+    const home = tempDir("loadpath-setup-cli-")
     const first = JSON.parse(runSetup(home, "cursor", "--json").stdout) as Record<string, unknown>
     expect(first).toMatchObject({ ok: true, client: "cursor", action: "create", written: true })
     // Cursor starts from the Dock without the shell's PATH: Node and the script by absolute path.
@@ -240,7 +239,7 @@ describe("loadpath mcp setup (the command)", () => {
   })
 
   it("names the supported clients for an unknown one", () => {
-    const home = mkdtempSync(join(tmpdir(), "loadpath-setup-cli-"))
+    const home = tempDir("loadpath-setup-cli-")
     const r = runSetup(home, "vscode", "--human")
     expect(r.code).toBe(2)
     expect(r.stderr).toContain('"vscode" is not a client loadpath can set up')

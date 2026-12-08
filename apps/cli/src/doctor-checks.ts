@@ -1,8 +1,8 @@
 import { accessSync, constants } from "node:fs"
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { delimiter, isAbsolute, join } from "node:path"
 import type { UpdateView } from "@loadpath/contracts"
+import { withTempDir } from "@loadpath/temp"
 import { formatUpdate } from "@loadpath/text"
 import type { Os, Privacy, ToolPaths } from "@loadpath/tools"
 import { Result } from "effect"
@@ -125,8 +125,7 @@ const ccx = async (env: DoctorEnv): Promise<Check> => {
   const path = env.tools.ccx
   if (path === null)
     return fail("ccx", "CalculiX (ccx) was not found.", `${SETUP}, or set LOADPATH_CCX to a ccx.`)
-  const dir = await mkdtemp(join(tmpdir(), "loadpath-doctor-"))
-  try {
+  return withTempDir("loadpath-doctor-", async (dir) => {
     await writeFile(join(dir, "probe.inp"), PASTIX_DECK)
     const out = await env.run({ command: path, args: ["-i", "probe"], cwd: dir })
     if (!out.ran)
@@ -138,9 +137,7 @@ const ccx = async (env: DoctorEnv): Promise<Check> => {
           `${path} has SPOOLES but not PaStiX, the faster direct solver. Installers leave PaStiX out until its licence with CalculiX is clarified.`,
           "PaStiX is available when you build from source: scripts/setup-tools.sh --with-pastix (macOS and Linux), then set LOADPATH_CCX=.tools/ccx-pastix/bin/ccx.",
         )
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
+  })
 }
 
 const gmsh = (tools: ToolPaths): Check =>

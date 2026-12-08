@@ -1,6 +1,6 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir, whenDone } from "@loadpath/temp/testing"
 import { type Session, createSession } from "@loadpath/server"
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client"
 import { Result } from "effect"
@@ -8,6 +8,13 @@ import { type Backend, createMcpServer, sessionBackend } from "../src/index.ts"
 
 export const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
 export const example = (name: string) => join(EXAMPLES, `${name}.step`)
+
+/** A new folder in the study folder, where agents may write. */
+export const folderIn = (workDir: string, name: string): string => {
+  const dir = join(workDir, name)
+  mkdirSync(dir)
+  return dir
+}
 
 export interface Reply {
   readonly text: string
@@ -55,9 +62,10 @@ const appBackend = (session: Session, workDir: string): Backend => ({
 export const connect = async (
   options: { waitMs?: number; agentName?: string; app?: boolean } = {},
 ): Promise<Harness> => {
-  const workDir = mkdtempSync(join(tmpdir(), "loadpath-mcp-test-"))
+  const workDir = tempDir("loadpath-mcp-test-")
   // The examples are imported by absolute path: allow their folder, as a host allows the user's.
   const session = createSession({ workDir })
+  whenDone(session.close)
   const server = createMcpServer({
     backend: options.app === true ? appBackend(session, workDir) : sessionBackend(session, workDir),
     ...(options.waitMs === undefined ? {} : { waitMs: options.waitMs }),

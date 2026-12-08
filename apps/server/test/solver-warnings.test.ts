@@ -1,9 +1,7 @@
 import { solveDeck } from "@loadpath/solver-calculix"
 import { ToolsLive } from "@loadpath/tools"
 import { Effect, Result } from "effect"
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 // Not exported by the solver package: the log reader that decides what reaches `warnings`.
 import { diagnoseLog } from "../../../packages/solver-calculix/src/log.ts"
@@ -44,7 +42,7 @@ describe("CalculiX warnings", () => {
       Effect.result(
         solveDeck({
           deck,
-          workDir: mkdtempSync(join(tmpdir(), "loadpath-warn-")),
+          workDir: tempDir("loadpath-warn-"),
           nodeCount: 10,
           elementCount: 1,
         }),

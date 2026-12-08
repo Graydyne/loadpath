@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { tempDir } from "@loadpath/temp/testing"
+import { describe, expect, it } from "vitest"
 import { parseCodesign, signatureProblem } from "../src/signatures.ts"
 import {
   IDENTITY_ENV,
@@ -21,19 +22,10 @@ const desktop = join(repo, "apps", "desktop")
 const config = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8")).build
 const NAME = "Jane Doe (ABCDE12345)"
 
-const dirs: string[] = []
-afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
-})
 const noFile = join(tmpdir(), "loadpath-no-signing-file.json")
-const tempDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "loadpath-signing-"))
-  dirs.push(dir)
-  return dir
-}
 /** A stand-in for the .p8 file: only its path matters here. */
 const keyFile = () => {
-  const key = join(tempDir(), "AuthKey_KEYID12345.p8")
+  const key = join(tempDir("loadpath-signing-"), "AuthKey_KEYID12345.p8")
   writeFileSync(key, "not a key")
   return key
 }
@@ -87,8 +79,7 @@ describe("the signing choice", () => {
   })
 
   it("reads the identity from the untracked file when the environment has none", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-signing-"))
-    dirs.push(dir)
+    const dir = tempDir("loadpath-signing-")
     const file = join(dir, "signing.local.json")
     writeFileSync(file, JSON.stringify({ identity: NAME }))
     expect(chooseSigning(true, {}, file)).toEqual({

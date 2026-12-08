@@ -21,6 +21,7 @@
     "@loadpath/mesher-gmsh": "workspace:*",
     "@loadpath/server": "workspace:*",
     "@loadpath/solver-calculix": "workspace:*",
+    "@loadpath/temp": "workspace:*",
     "@loadpath/tools": "workspace:*",
     "effect": "catalog:",
     "tsx": "catalog:"

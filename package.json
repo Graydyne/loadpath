@@ -54,6 +54,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "^4.1.7",
+    "@loadpath/temp": "workspace:*",
     "@types/node": "^26.6.11",
     "knip": "^6.50.0",
     "oxlint": "^1.96.0",

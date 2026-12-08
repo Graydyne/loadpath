@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process"
-import { mkdtempSync, statSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { type RunResult, currentOs, icaclsPrincipals, osFor } from "../src/os.ts"
 
@@ -96,7 +96,7 @@ describe("osFor('darwin')", () => {
   })
 
   it("restricts a real file to mode 0600 and reports it private", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "loadpath-os-")), "secret")
+    const file = join(tempDir("loadpath-os-"), "secret")
     writeFileSync(file, "x", { mode: 0o644 })
     expect(os.privacy(file)).toEqual({
       private: false,

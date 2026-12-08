@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { bundledFiles } from "../src/bundle-inputs.ts"
 import { bundledPackages, missingFromNotices, packageDirOf } from "../src/bundled.ts"
@@ -26,7 +26,7 @@ const manifest = (name: string, version: string, extra: object = {}) =>
 describe("bundled packages from module files, whatever installed them", () => {
   let root = ""
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "loadpath-notices-"))
+    root = tempDir("loadpath-notices-")
     write(root, {
       // Bun's isolated linker: the package inside its store entry.
       "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx/package.json": manifest(

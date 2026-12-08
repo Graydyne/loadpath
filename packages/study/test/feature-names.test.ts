@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import {
   type EdgeInfo,
   type FaceId,
@@ -46,7 +46,7 @@ const PARTS = [
 ] as const
 type Part = (typeof PARTS)[number]
 
-const scratch = mkdtempSync(join(tmpdir(), "loadpath-names-"))
+const scratch = tempDir("loadpath-names-")
 const parts = new Map<Part, LoadedGeometry>()
 
 beforeAll(async () => {

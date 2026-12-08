@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 
 // Platform differences live in packaging/src/os.ts only. The repo's oxlint config bans reading the
@@ -18,7 +18,7 @@ const lint = (file: string) =>
 
 describe("the platform guard", () => {
   it("rejects process.platform and platform imports outside the os module", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "loadpath-guard-")), "planted.ts")
+    const file = join(tempDir("loadpath-guard-"), "planted.ts")
     writeFileSync(
       file,
       [

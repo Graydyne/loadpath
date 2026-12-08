@@ -1,6 +1,6 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { CASES_DIR, TOLERANCE, loadCase, loadCases } from "../src/cases.ts"
@@ -13,7 +13,7 @@ const value = (formula: string, args: Record<string, number>) => {
 }
 
 const caseDir = (json: object) => {
-  const root = mkdtempSync(join(tmpdir(), "loadpath-bench-case-"))
+  const root = tempDir("loadpath-bench-case-")
   const dir = join(root, "bad-case")
   mkdirSync(dir)
   writeFileSync(join(dir, "part.step"), "")
