@@ -94,9 +94,10 @@ function StatusMark({ row }: { row: ToolRow }) {
 
 /**
  * The call behind a row as the session received it: the command, its arguments on one line and
- * what it answered. Command and arguments are verbatim code; the row above says it in words.
+ * what it answered, and when. Command and arguments are verbatim code; the row above says it in
+ * words.
  */
-function CallDetails({ call }: { call: ToolCall }) {
+function CallDetails({ call, at }: { call: ToolCall; at: string }) {
   return (
     <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
       <dt className="text-dim">Tool</dt>
@@ -113,6 +114,8 @@ function CallDetails({ call }: { call: ToolCall }) {
       ) : null}
       <dt className="text-dim">Result</dt>
       <dd className="min-w-0 text-pretty break-words">{call.result}</dd>
+      <dt className="text-dim">Time</dt>
+      <dd className="tnum">{formatTime(at)}</dd>
     </dl>
   )
 }
@@ -163,8 +166,8 @@ export function ToolRowView({
             </span>
             <StatusMark row={row} />
           </CollapsibleTrigger>
-          <span className="flex h-7 shrink-0 items-center gap-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-            <span className="tnum px-1 text-caption">{formatTime(row.at)}</span>
+          {/* One action slot on every row, so every status mark lines up at the end. */}
+          <span className="flex h-7 w-6 shrink-0 items-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
             {undo ? (
               <Tip
                 label={
@@ -199,7 +202,7 @@ export function ToolRowView({
         </div>
         <CollapsibleContent className="grid gap-2.5 pt-0.5 pr-2 pb-2 pl-8">
           {row.steps !== null ? <RunSteps steps={row.steps} /> : null}
-          <CallDetails call={row.call} />
+          <CallDetails call={row.call} at={row.at} />
         </CollapsibleContent>
       </Collapsible>
     </li>

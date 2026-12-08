@@ -42,8 +42,6 @@ export interface ToolCall {
 export interface RunStep {
   readonly stage: RunStage
   readonly state: "done" | "now" | "next"
-  /** How far into the stage now, 0–100; null for stages not going. */
-  readonly percent: number | null
 }
 
 export interface ToolRow {
@@ -198,13 +196,15 @@ export const STAGE_WORDS: Readonly<
   post: { now: "Finishing", done: "Finished" },
 }
 
-/** The run's stages from its latest progress: those before it done, its own going, the rest to come. */
-export function runSteps(progress: Pick<Progress, "stage" | "withinStage"> | null): RunStep[] {
+/**
+ * The run's stages from its latest progress: those before it done, its own going, the rest to
+ * come. No percent per stage: every surface says the run's overall percent (contracts' progress).
+ */
+export function runSteps(progress: Pick<Progress, "stage"> | null): RunStep[] {
   const at = progress === null ? 0 : RUN_STAGES.indexOf(progress.stage)
   return RUN_STAGES.map((stage, i) => ({
     stage,
     state: i < at ? "done" : i === at ? "now" : "next",
-    percent: i === at ? Math.round((progress?.withinStage ?? 0) * 100) : null,
   }))
 }
 

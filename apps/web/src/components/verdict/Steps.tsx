@@ -60,7 +60,7 @@ function Dot({ filled, label }: { filled: boolean; label: string }) {
 }
 
 /**
- * The run's stages as steps while it goes: "Meshed", "Solving 41%", then the two to come. The
+ * The run's stages as steps while it goes: "Meshed", "Solving", then the two to come. The
  * stage going is the only one in the medium weight; nothing animates.
  */
 export function RunSteps({ steps }: { steps: readonly RunStep[] }) {
@@ -77,9 +77,8 @@ export function RunSteps({ steps }: { steps: readonly RunStep[] }) {
             )
           }
         >
-          <p className={cn("flex h-5 items-center gap-1.5", s.state === "now" && "font-medium")}>
+          <p className={cn("flex h-5 items-center", s.state === "now" && "font-medium")}>
             {s.state === "done" ? STAGE_WORDS[s.stage].done : STAGE_WORDS[s.stage].now}
-            {s.percent !== null ? <span className="tnum font-normal">{s.percent}%</span> : null}
           </p>
         </Step>
       ))}

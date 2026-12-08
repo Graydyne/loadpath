@@ -120,12 +120,12 @@ describe("a call's arguments", () => {
 describe("a run going", () => {
   it("is its stages: those before done, its own with how far into it, the rest to come", () => {
     expect(runSteps(progressOf("solving", 0.41))).toEqual([
-      { stage: "meshing", state: "done", percent: null },
-      { stage: "solving", state: "now", percent: 41 },
-      { stage: "checking-singularities", state: "next", percent: null },
-      { stage: "post", state: "next", percent: null },
+      { stage: "meshing", state: "done" },
+      { stage: "solving", state: "now" },
+      { stage: "checking-singularities", state: "next" },
+      { stage: "post", state: "next" },
     ])
-    expect(runSteps(null)[0]).toMatchObject({ stage: "meshing", state: "now", percent: 0 })
+    expect(runSteps(null)[0]).toMatchObject({ stage: "meshing", state: "now" })
   })
 
   it("is the feed's running row, with steps only for jobs that have stages", () => {
