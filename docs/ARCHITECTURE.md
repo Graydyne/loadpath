@@ -516,7 +516,9 @@ At least: `NoGeometry`, `NoMaterial`, `NoSupports`, `NoLoads`, `UnderConstrained
 modes not removed: e.g. only sliding supports, or only one pinned axis; detect from support
 kinematics), `FreeBody` (a body with no support path), `SelectorUnresolved`,
 `SuspiciousMagnitude` (e.g. pressure > 1000 MPa or force implying stress > 100× yield on the
-loaded area: probably a unit mistake), `LoadOnSupportedFace`, and `SlidingNeedsPlane` /
+loaded area: probably a unit mistake), `LoadOnSupportedFace`, `LoadIntoSupport` (a force whose
+line of action runs straight into a held hole across its axis, as a hook loaded on its back
+plate's top rather than its arm: a warning), and `SlidingNeedsPlane` /
 `TargetNotCylindrical` (a sliding support needs flat faces; a pinned support or bearing load needs
 cylindrical ones; `supportGeometry` in study decides, and `support.add` fails with the same codes),
 and `BearingAlongAxis` / `BearingFacesMissLoad` (a bearing load pushes across its hole, within 45° of
@@ -565,6 +567,7 @@ gap:
 | `SelectorUnresolved`       | A target lost its faces or was re-matched uncertainly.                          |
 | `SuspiciousMagnitude`      | A value is so large it is probably a unit slip.                                 |
 | `LoadOnSupportedFace`      | A load acts on faces a support holds.                                           |
+| `LoadIntoSupport`          | A load points straight at a held hole, across its axis (a warning).             |
 | `SlidingNeedsPlane`        | A sliding support is on curved faces.                                           |
 | `TargetNotCylindrical`     | A pinned support or bearing load is not on a hole.                              |
 | `BearingAlongAxis`         | A bearing load has a part along its hole's axis.                                |

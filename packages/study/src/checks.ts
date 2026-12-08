@@ -29,6 +29,7 @@ import { loadDirection, referenceFaces } from "./direction"
 import type { ShapeError } from "./support-geometry"
 import { patchTargetError, patchesOverlap, placedPatchOf } from "./patch"
 import { suggestTargets } from "./suggest"
+import { loadIntoSupportChecks } from "./load-into-support"
 
 /** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
 const advised = (study: Study, kind: "support" | "load"): readonly string[] =>
@@ -423,6 +424,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       // A study that may leave the part free (a frequency study) counts its free motions instead.
       requiresItems(study.analysis, "support") ? supportChecks(study, geometry) : [],
       magnitudeChecks(study, geometry),
+      loadIntoSupportChecks(study, geometry),
     ])
       for (const x of checks) problems.push(x)
   }

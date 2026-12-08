@@ -74,6 +74,9 @@ export function problemText(p: Problem, snap: Labelled): string {
     case "PatchOffFace":
     case "PatchNeedsFlatFace":
       return p.message
+    // The study names the load, its place and the holes in words.
+    case "LoadIntoSupport":
+      return p.message
     case "LoadOnSupportedFace": {
       const support = labelOf(snap, p.items?.[1])
       return `${first ?? "A load"} acts on faces ${support ?? "a fixture"} holds, so it stresses nothing.`
@@ -147,6 +150,7 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   SelectorUnresolved: null,
   SuspiciousMagnitude: null,
   LoadOnSupportedFace: null,
+  LoadIntoSupport: "loads",
   SlidingNeedsPlane: null,
   TargetNotCylindrical: null,
   BearingAlongAxis: null,
