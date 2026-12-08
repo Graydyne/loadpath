@@ -27,7 +27,7 @@ export const VIEW_CUBE_HALF = 48
  * the classes are literal here so Tailwind finds them, and the browser test
  * `test/ui/narrow-window.test.tsx` holds the bar inside its canvas at the widths that use them.
  */
-export const COMMAND_BAR_MIN_WIDTH = 392
+const COMMAND_BAR_MIN_WIDTH = 392
 export const COMPACT_BAR = {
   hidden: "@max-[34.25rem]:hidden",
   runSlot: "@max-[34.25rem]:w-[152px]",
