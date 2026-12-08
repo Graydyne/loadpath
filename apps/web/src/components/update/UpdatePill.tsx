@@ -32,7 +32,12 @@ const MARK = {
   update: <Icon name="circle-arrow-down" size="sm" data-icon="inline-start" />,
   restart: <Icon name="rotate-ccw" size="sm" data-icon="inline-start" />,
   failed: <Icon name="circle-alert" size="sm" data-icon="inline-start" className="text-fail" />,
-  spinner: <Spinner label="Restarting" />,
+  // The button's own words name it; the spinner stays out of its accessible name.
+  spinner: (
+    <span aria-hidden className="inline-flex">
+      <Spinner label="Restarting" />
+    </span>
+  ),
 } as const
 
 /** The button and its popover for one state; `act` runs the action pressed. */
@@ -74,32 +79,34 @@ export function UpdatePillButton({
       <PopoverContent align="end" sideOffset={8} className="w-72 gap-3">
         <PopoverHeader>
           <PopoverTitle className="text-pretty">{pill.title}</PopoverTitle>
-          {pill.detail === null ? null : <p className="text-pretty">{pill.detail}</p>}
+          {/* The release notes end the sentence, so the actions keep a row of their own. */}
+          <p className="text-pretty">
+            {pill.detail === null ? null : <>{pill.detail} </>}
+            <a
+              href={pill.notes}
+              target="_blank"
+              rel="noreferrer"
+              className="whitespace-nowrap text-brand underline-offset-4 hover:underline"
+            >
+              Release notes
+            </a>
+          </p>
         </PopoverHeader>
         {pill.percent === null ? null : (
           <Progress value={pill.percent} aria-label={`Downloading, ${pill.percent}%`} />
         )}
-        <div className="flex items-center gap-2">
-          <a
-            href={pill.notes}
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs text-brand underline-offset-4 hover:underline"
-          >
-            Release notes
-          </a>
-          <span className="flex-1" />
-          {rest.toReversed().map((action) => (
-            <Button key={action} variant="ghost" size="sm" onClick={() => act(action)}>
-              {actionLabel(action, pill)}
-            </Button>
-          ))}
-          {primary === undefined ? null : (
+        {primary === undefined ? null : (
+          <div className="flex items-center justify-end gap-2">
+            {rest.toReversed().map((action) => (
+              <Button key={action} variant="ghost" size="sm" onClick={() => act(action)}>
+                {actionLabel(action, pill)}
+              </Button>
+            ))}
             <Button size="sm" onClick={() => act(primary)}>
               {actionLabel(primary, pill)}
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   )

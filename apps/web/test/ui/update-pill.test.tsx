@@ -106,7 +106,7 @@ describe("the update button in the title bar", () => {
     await pill("Restart to update").click()
     await page.getByRole("button", { name: "Restart", exact: true }).click()
     expect(pressed).toEqual(["restart"])
-    await expect.element(page.getByText("Bracket is running.")).toBeVisible()
+    await expect.element(page.getByText("Bracket is running.", { exact: false })).toBeVisible()
   })
 
   it("names the agent that asked for a restart", async () => {
@@ -115,14 +115,19 @@ describe("the update button in the title bar", () => {
     )
     await pill("Restart to update").click()
     await expect
-      .element(page.getByText("Claude asks you to restart now. It also installs when you quit."))
+      .element(
+        page.getByText("Claude asks you to restart now. It also installs when you quit.", {
+          exact: false,
+        }),
+      )
       .toBeVisible()
     await expect.element(page.getByRole("button", { name: "Not now" })).toBeVisible()
   })
 
   it("has nothing to press while it restarts", async () => {
     await mountWith(at({ state: "restarting", version: "0.2.0" }))
-    await pill(/Restarting/).click()
+    // Named by its words alone: the spinner once added "Restarting" to its name.
+    await page.getByRole("button", { name: "Restarting…", exact: true }).click()
     await expect.element(page.getByText("Restarting to install Loadpath 0.2.0.")).toBeVisible()
     expect(page.getByRole("button", { name: "Restart", exact: true }).elements()).toEqual([])
   })
