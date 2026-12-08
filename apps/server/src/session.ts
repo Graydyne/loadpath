@@ -123,7 +123,7 @@ const systemClock: RecoveryClock = {
 
 /** A session or workspace that holds its scratch folder until it is closed. */
 export type Closable<A> = A & {
-  /** End it: its scratch folder goes (unless the host gave its own). Cancel any run first. */
+  /** End it: any job stops, then its scratch folder goes (unless the host gave its own). */
   readonly close: () => Promise<void>
 }
 
@@ -188,7 +188,7 @@ export const workspaceScoped = (
               })
             }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))),
           )
-    return makeWorkspace({
+    const workspace = makeWorkspace({
       first: tab(),
       tabs: { open: tab, closedDir: folder("closed-tabs") },
       ...(app === undefined ? {} : { app }),
@@ -196,14 +196,17 @@ export const workspaceScoped = (
         ? {}
         : { projects: { library: projects, clock: options.recoveryClock ?? systemClock } }),
     })
+    // Added last, so it runs first: no tab is opened once the tabs' sessions and the folder go.
+    yield* Effect.addFinalizer(() => Effect.promise(() => workspace.end()))
+    return workspace
   })
 
 export const createWorkspace = (options: SessionOptions, app?: AppHost): Closable<Workspace> =>
   closable(workspaceScoped(options, app))
 
 /**
- * A session that ends with `scope`: before its scratch folder goes, its recovery copies stop, so
- * no late write makes a folder again after it was removed.
+ * A session that ends with `scope`: before its scratch folder goes, its job stops and its recovery
+ * copies stop, so no late write makes a folder again after it was removed.
  */
 const sessionWith = (
   options: SessionOptions & { readonly scratchDir: string },
@@ -248,7 +251,7 @@ const sessionWith = (
   Effect.runSync(
     Scope.addFinalizer(
       scope,
-      Effect.promise(() => session.recovery.stop()),
+      Effect.promise(() => session.end()),
     ),
   )
   return session

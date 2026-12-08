@@ -265,8 +265,10 @@ export interface Core {
   readonly revision: (study: Study) => number
   /** Push an event to subscribers, and into the command's own `events` when given. */
   readonly emit: (event: SessionEvent, into?: SessionEvent[]) => void
-  /** A fresh scratch folder for one step of a job. */
+  /** A fresh scratch folder for one step of a job; refused once `endScratch` was called. */
   readonly scratch: (kind: string) => Promise<string>
+  /** The session ends and its scratch folder goes: no folder is made in it after this. */
+  readonly endScratch: () => void
 }
 
 export const makeCore = (
@@ -277,6 +279,7 @@ export const makeCore = (
   hooks: Pick<Core, "changed" | "emit" | "version" | "revision">,
 ): Core => {
   let counter = 0
+  let ended = false
   return {
     config,
     platform,
@@ -295,7 +298,12 @@ export const makeCore = (
     proposal: null,
     proposalCount: 0,
     ...hooks,
+    endScratch: () => {
+      ended = true
+    },
     scratch: async (kind) => {
+      // Making it would make the removed scratch folder again, with nothing left to remove it.
+      if (ended) throw new Error(`The session has ended, so it makes no ${kind} folder.`)
       counter += 1
       const dir = platform.path.join(config.scratchDir, `${kind}-${counter}`)
       await Effect.runPromise(

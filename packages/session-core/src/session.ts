@@ -36,6 +36,7 @@ import { createRevisions } from "./revisions.ts"
 import { createSelection, selectionView } from "./selection.ts"
 import { createViewers } from "./view.ts"
 import { generatedMesh } from "./mesh.ts"
+import { stopJob } from "./jobs.ts"
 import {
   type FileState,
   type Platform,
@@ -88,6 +89,11 @@ export interface Session {
   readonly park: (copy: string) => Promise<Result.Result<Parked, LoadpathError>>
   /** Open a parked study in place of this one: its file as before, unsaved changes unsaved. */
   readonly unpark: (parked: Parked, author: Author) => Promise<CommandResult>
+  /**
+   * The session ends: the job in progress (any kind) is stopped and awaited, recovery copies stop,
+   * and nothing writes to the scratch folder after this resolves, so the host can remove it.
+   */
+  readonly end: () => Promise<void>
 }
 
 /** What a host and the app's restore prompt do with recovery copies. */
@@ -293,6 +299,11 @@ const sessionOn = (
       discard: async (which) => recovery?.discard(which),
       flush: async () => recovery?.flush(),
       stop: async () => recovery?.stop(),
+    },
+    end: async () => {
+      core.endScratch()
+      await stopJob(core)
+      await recovery?.stop()
     },
     connect: () => {
       const id = connections.open()

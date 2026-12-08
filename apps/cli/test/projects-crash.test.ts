@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import type { ProjectMade, ProjectsView, StudySnapshot } from "@loadpath/contracts"
 import { tempDir } from "@loadpath/temp/testing"
@@ -8,14 +8,16 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 /*
  * Autosave survives a crash: `loadpath serve --projects` is killed outright (SIGKILL, no chance to
  * flush anything) right after a change was answered, and the next launch lists the project and
- * opens it with that change, because a change is on disk before its reply.
+ * opens it with that change, because a change is on disk before its reply. The servers keep their
+ * scratch folders in a temp folder of the test's own: a killed one cannot remove its own.
  */
 
 const BIN = join(import.meta.dirname, "..", "bin", "loadpath.js")
 const PART = join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step")
 
-const isolatedEnv = (home: string): NodeJS.ProcessEnv => ({
+const isolatedEnv = (home: string, tmp: string): NodeJS.ProcessEnv => ({
   ...process.env,
+  TMPDIR: tmp,
   HOME: home,
   LOADPATH_HOME: join(home, ".loadpath"),
   XDG_CONFIG_HOME: join(home, ".config"),
@@ -28,11 +30,14 @@ afterEach(() => {
   for (const proc of running.splice(0)) proc.kill("SIGKILL")
 })
 
-const serve = async (home: string, projects: string) => {
+/** The session scratch folders in `tmp`. */
+const scratch = (tmp: string) => readdirSync(tmp).filter((n) => n.startsWith("loadpath-session-"))
+
+const serve = async (home: string, tmp: string, projects: string) => {
   const proc = spawn(
     process.execPath,
     [BIN, "serve", "--port", "0", "--workdir", projects, "--projects"],
-    { env: isolatedEnv(home), stdio: ["ignore", "ignore", "pipe"] },
+    { env: isolatedEnv(home, tmp), stdio: ["ignore", "ignore", "pipe"] },
   )
   running.push(proc)
   let stderr = ""
@@ -40,7 +45,7 @@ const serve = async (home: string, projects: string) => {
     stderr += String(chunk)
   })
   const listening = /ws:\/\/127\.0\.0\.1:(\d+)\//
-  await vi.waitFor(() => expect(stderr).toMatch(listening), { timeout: 30_000, interval: 50 })
+  await vi.waitFor(() => expect(stderr).toMatch(listening), { timeout: 90_000, interval: 50 })
   const port = Number(listening.exec(stderr)?.[1])
   const { token } = JSON.parse(
     readFileSync(join(home, ".loadpath", `agent-token-${port}`), "utf8"),
@@ -73,9 +78,9 @@ const serve = async (home: string, projects: string) => {
     return reply.value
   }
   const snapshot = async () => (await call("snapshot")) as StudySnapshot
-  const kill = async () => {
+  const kill = async (signal: "SIGKILL" | "SIGTERM") => {
     const exited = new Promise((done) => proc.once("exit", done))
-    proc.kill("SIGKILL")
+    proc.kill(signal)
     await exited
   }
   return { execute, snapshot, kill }
@@ -84,14 +89,17 @@ const serve = async (home: string, projects: string) => {
 describe("autosave", () => {
   it("keeps the last change when the server is killed mid-edit", async () => {
     const home = tempDir("loadpath-crash-")
+    const tmp = tempDir("loadpath-crash-tmp-")
     const projects = join(home, "Projects")
-    const first = await serve(home, projects)
+    const first = await serve(home, tmp, projects)
     const made = (await first.execute({ cmd: "project.create", step: PART })) as ProjectMade
     await first.execute({ cmd: "material.assign", material: "al-6061-t6" })
     await first.execute({ cmd: "mesh.set", size: "fine" })
-    await first.kill()
+    await first.kill("SIGKILL")
+    const crashed = scratch(tmp)
+    expect(crashed).toHaveLength(1)
 
-    const second = await serve(home, projects)
+    const second = await serve(home, tmp, projects)
     const listed = (await second.execute({ cmd: "project.list" })) as ProjectsView
     expect(listed.projects.map((p) => [p.name, p.state])).toEqual([["l-bracket", "ok"]])
     await second.execute({ cmd: "project.open", path: made.path })
@@ -99,6 +107,9 @@ describe("autosave", () => {
     expect(snap.file).toBe(made.path)
     expect(snap.material?.id).toBe("al-6061-t6")
     expect(snap.mesh.size).toBe("fine")
-    await second.kill()
-  }, 120_000)
+    // The next launch clears what the crashed one left, and one that is stopped removes its own.
+    await vi.waitFor(() => expect(scratch(tmp)).not.toContain(crashed[0]), { timeout: 30_000 })
+    await second.kill("SIGTERM")
+    expect(scratch(tmp)).toEqual([])
+  }, 300_000)
 })

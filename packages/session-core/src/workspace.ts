@@ -92,6 +92,11 @@ export interface Workspace {
   readonly picture: (file: string) => Promise<Uint8Array | null>
   /** The projects list's background pictures (tests wait for them); null without a library. */
   readonly thumbnails: Thumbnails | null
+  /**
+   * The workspace ends: its background work (the projects list's pictures) stops and is awaited,
+   * so it opens no session after this resolves. Each tab's session ends on its own (Session.end).
+   */
+  readonly end: () => Promise<void>
 }
 
 interface Tab {
@@ -579,6 +584,11 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     update: () => options.app?.update() ?? null,
     picture: (file) => library?.picture(file) ?? Promise.resolve(null),
     thumbnails,
+    end: async () => {
+      for (const cancel of pictureTimers.values()) cancel()
+      pictureTimers.clear()
+      await thumbnails?.stop()
+    },
     shown: () => tabOf(list.shown).session,
     sessions,
     execute: (command, author) =>

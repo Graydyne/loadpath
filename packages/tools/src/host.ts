@@ -101,7 +101,9 @@ export const runHost = (main: (host: Host) => Promise<number>, options: HostOpti
       await done.catch(() => undefined)
     }).pipe(Effect.timeoutOption(grace), Effect.asVoid)
     return Effect.promise(() => done).pipe(
-      Effect.onInterrupt(() => finishing),
+      // A tool still alive after the grace is killed before the scope closes: closing a session
+      // waits for its job, and its scratch folder goes only once nothing writes in it.
+      Effect.onInterrupt(() => finishing.pipe(Effect.andThen(Effect.sync(killLiveChildren)))),
       Effect.ensuring(Scope.close(scope, Exit.void)),
     )
   })

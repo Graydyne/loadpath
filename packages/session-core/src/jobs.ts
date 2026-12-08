@@ -292,6 +292,14 @@ const finishedFirst = (kind: JobKind): LoadpathError =>
     "Nothing to do: read its result with results.summary.",
   )
 
+/** The session ends: stop the job in progress, of any kind, and wait until it has. */
+export const stopJob = async (core: Core): Promise<void> => {
+  const job = core.job
+  if (job.state === "idle") return
+  await Effect.runPromise(Fiber.interrupt(job.fiber))
+  await awaitJob(job)
+}
+
 /**
  * study.cancel: interrupt the running run or sweep, wait until it has stopped, and answer with
  * what really happened: cancelled only if the job ended cancelled, not if it finished first.

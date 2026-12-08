@@ -24,6 +24,8 @@ export interface Thumbnails {
   readonly idle: () => Promise<void>
   /** Pictures that were made, by study: the lobby lists again. */
   readonly onMade: (listener: (study: string) => void) => () => void
+  /** The workspace ends: the picture being drawn finishes, and none is drawn after this. */
+  readonly stop: () => Promise<void>
 }
 
 export const createThumbnails = (
@@ -34,9 +36,12 @@ export const createThumbnails = (
   const waiting = new Set<string>()
   const listeners = new Set<(study: string) => void>()
   let working: Promise<void> | null = null
+  let stopped = false
 
   const one = async (study: string) => {
     const wanted = await library.pictureOf(study)
+    // Stopped meanwhile: opening the study would make a session in a workspace that has ended.
+    if (stopped) return
     if (wanted === null || wanted.thumb?.endsWith(`-${wanted.stamp}`) === true) return
     const draw = source.open(study)
     let pictures: Pictures | null = null
@@ -68,8 +73,12 @@ export const createThumbnails = (
     }
   }
 
+  const idle = async () => {
+    for (let w = working; w !== null; w = working) await w
+  }
+
   const start = () => {
-    if (working !== null) return
+    if (working !== null || stopped) return
     working = drain().finally(() => {
       working = null
       // Asked for while the last one finished.
@@ -79,15 +88,19 @@ export const createThumbnails = (
 
   return {
     request: (study) => {
+      if (stopped) return
       waiting.add(study)
       start()
     },
-    idle: async () => {
-      for (let w = working; w !== null; w = working) await w
-    },
+    idle,
     onMade: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    stop: async () => {
+      stopped = true
+      waiting.clear()
+      await idle()
     },
   }
 }
