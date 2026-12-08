@@ -5,13 +5,13 @@ separately built `apps/web`) on a random loopback port with a per-launch token. 
 preload hands the renderer `window.loadpathDesktop` (contract: `apps/web/src/client/desktop-bridge.ts`).
 
 ```sh
-pnpm --filter @loadpath/web dev        # Vite on http://127.0.0.1:5178 (LOADPATH_WEB_URL overrides)
-pnpm --filter @loadpath/desktop dev    # bundle main + preload, open against Vite
+bun run --cwd apps/web dev             # Vite on http://127.0.0.1:5178 (LOADPATH_WEB_URL overrides)
+bun run --cwd apps/desktop dev         # bundle main + preload, open against Vite
 
-pnpm --filter @loadpath/web build
-pnpm --filter @loadpath/desktop start  # load apps/web/dist on app://loadpath/
+bun run --cwd apps/web build
+bun run --cwd apps/desktop start       # load apps/web/dist on app://loadpath/
 node packaging/src/build.ts            # stage this machine's tools (minutes; once per lock change)
-pnpm --filter @loadpath/desktop dist   # this machine's installer in dist/ (dmg, nsis, or AppImage + deb)
+bun run --cwd apps/desktop dist        # this machine's installer in dist/ (dmg, nsis, or AppImage + deb)
 ```
 
 `dist` builds the web app, main and preload and the notices, then packages this platform and arch

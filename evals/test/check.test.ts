@@ -170,7 +170,7 @@ describe("checks on the final study", () => {
     expect(judge(sf, { reference: { safetyFactor: minSF * 1.05 } }).ok).toBe(true)
     expect(judge(sf, { reference: { safetyFactor: minSF * 1.2 } }).ok).toBe(false)
     expect(judge(sf).detail).toBe(
-      "no reference minimum safety factor: run pnpm --filter @loadpath/evals references",
+      "no reference minimum safety factor: run bun run --cwd evals references",
     )
   })
 

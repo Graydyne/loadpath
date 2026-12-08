@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { Result } from "effect"
 
 /*
- * One `pnpm bench` at a time per runs folder. Every run writes its scratch files to
+ * One `bun run bench` at a time per runs folder. Every run writes its scratch files to
  * `<runs>/<case>/<mesh>` and clears that folder first, so a second run in the same checkout would
  * delete the files the first one is still solving into (and both runs' timings would be wrong).
  */
@@ -32,7 +32,7 @@ export const acquireRunLock = (runsDir: string): Result.Result<() => void, strin
       const holder = Number.parseInt(readFileSync(path, "utf8"), 10)
       if (Number.isInteger(holder) && holder !== process.pid && alive(holder)) {
         return Result.fail(
-          `another pnpm bench (pid ${holder}) is using ${runsDir}; wait for it to finish`,
+          `another bun run bench (pid ${holder}) is using ${runsDir}; wait for it to finish`,
         )
       }
       rmSync(path, { force: true }) // left behind by a run that died

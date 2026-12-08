@@ -87,15 +87,16 @@ copyright notices are reproduced here as the licences require.
 
 ## Geist and Geist Mono
 
-- Source: the `geist` npm package, pinned at `1.9.2` in `packages/viewport/package.json`, the
-  variable font `dist/fonts/geist-sans/Geist-Variable.ttf`, unmodified (the same file as the
-  https://github.com/vercel/geist-font `v1.9.2` release). The renderer draws numbers in Geist
-  with tabular figures, as the app does; it bakes no Geist Mono.
+- Source: the variable font `dist/fonts/geist-sans/Geist-Variable.ttf` from the `geist` npm
+  package 1.9.2, unmodified (the same file as the https://github.com/vercel/geist-font `v1.9.2`
+  release), committed with the package's `LICENSE.txt` in `packages/viewport/scripts/fonts/`;
+  `gen-font.py` checks its SHA-256. The renderer draws numbers in Geist with tabular figures, as
+  the app does; it bakes no Geist Mono.
 - Shipped in: the headless renderer's atlases, rasterised from that file by
   `packages/viewport/scripts/gen-font.py` into `packages/viewport/src/headless/generated/fonts.ts`.
-  The TTFs themselves are not in the repo or the app.
+  The TTF is in the repo, for the generator, but not in the app.
 - Licence: SIL Open Font License 1.1, Copyright (c) 2023 Vercel, in collaboration with
-  basement.studio; the generator copies the package's full text to
+  basement.studio; the generator copies the full text to
   `packages/viewport/src/headless/generated/Geist-OFL.txt`, and the app bundle ships it.
 
 The MIT licence text: Permission is hereby granted, free of charge, to any person obtaining a copy

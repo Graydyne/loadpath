@@ -171,7 +171,7 @@ and true:
   (same, mixed, different kinds). A session test that a three-item delete is one history entry.
   Gallery entries for a mixed panel.
 
-### 5. Interaction tests that drive the real chrome, in `pnpm check`
+### 5. Interaction tests that drive the real chrome, in `bun run check`
 
 - **Excalidraw** renders the whole editor in each test and drives it the way a person does.
   `Keyboard.withModifierKeys`, `Keyboard.undo`, a `Pointer` class with `clickAt`/`rightClickAt`
@@ -179,7 +179,7 @@ and true:
   `:453-700`. A `window.h` test hook exposes state. `history.test.tsx` alone is about 5,500 lines
   of "do this, undo, redo, check".
 - **Loadpath today.** Logic tests run in Node, the `/states` gallery renders but never clicks, and
-  `layout-check` clicks but sits outside `pnpm check`. Nothing checks, for example, that F2
+  `layout-check` clicks but sits outside `bun run check`. Nothing checks, for example, that F2
   renames, Escape restores the old name, and ⌘Z then names the rename.
 - **Change.**
   - Add a browser test project (Vitest browser mode with `vitest-browser-react`'s `render` and

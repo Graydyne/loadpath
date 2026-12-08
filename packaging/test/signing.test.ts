@@ -63,7 +63,7 @@ describe("the desktop build config", () => {
 })
 
 describe("the signing choice", () => {
-  it("is unsigned for pnpm dist, whatever the shell holds", () => {
+  it("is unsigned for bun run dist, whatever the shell holds", () => {
     const shell = { CSC_NAME: NAME, [IDENTITY_ENV]: NAME, CSC_IDENTITY_AUTO_DISCOVERY: "true" }
     const signing = chooseSigning(false, shell, noFile)
     expect(signing).toEqual({ kind: "unsigned" })
@@ -150,7 +150,7 @@ describe("notarisation", () => {
     })
   })
 
-  it("is never part of pnpm dist, even when the shell holds the settings", () => {
+  it("is never part of bun run dist, even when the shell holds the settings", () => {
     expect(chooseSigning(false, notaryEnv(keyFile()), noFile)).toEqual({ kind: "unsigned" })
   })
 

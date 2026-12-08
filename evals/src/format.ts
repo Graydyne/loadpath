@@ -4,7 +4,7 @@ import { promisify } from "node:util"
 
 /*
  * Files the evals write into the repo (task references, recorded runs, REPORT.md) are formatted
- * as `pnpm fmt` would, so regenerating them never leaves `pnpm fmt:check` red.
+ * as `bun run fmt` would, so regenerating them never leaves `bun run fmt:check` red.
  */
 
 const ROOT = join(import.meta.dirname, "..", "..")

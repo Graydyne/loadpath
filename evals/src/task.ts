@@ -141,7 +141,7 @@ export const ScriptSchema = Schema.Struct({
 })
 export type Script = typeof ScriptSchema.Type
 
-/** Numbers from running the script, written by `pnpm --filter @loadpath/evals references`. */
+/** Numbers from running the script, written by `bun run --cwd evals references`. */
 export const ReferenceSchema = Schema.Struct({
   safetyFactor: Schema.optionalKey(Schema.Finite),
   /** MPa */

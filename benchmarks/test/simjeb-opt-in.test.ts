@@ -25,7 +25,7 @@ const reachable = (entry: string): Set<string> => {
 }
 
 describe("SimJEB is opt-in", () => {
-  it("pnpm bench never loads the module that downloads SimJEB", () => {
+  it("bun run bench never loads the module that downloads SimJEB", () => {
     const modules = [...reachable("main.ts")].map((f) => f.slice(SRC.length + 1))
     expect(modules).toContain("suite.ts")
     expect(modules).not.toContain("simjeb-data.ts")

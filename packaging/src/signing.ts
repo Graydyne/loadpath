@@ -1,8 +1,8 @@
 /*
  * How a macOS installer is signed and notarised, chosen on purpose. electron-builder signs with
  * whatever Developer ID it finds in the login keychain, and notarises whenever APPLE_* variables
- * are set, unless told not to; Loadpath never lets it do either on its own. `pnpm dist` is
- * unsigned; `pnpm dist:release` signs with one named identity and, when an App Store Connect API
+ * are set, unless told not to; Loadpath never lets it do either on its own. `bun run dist` is
+ * unsigned; `bun run dist:release` signs with one named identity and, when an App Store Connect API
  * key is named too, notarises. Both come from the environment or an untracked file, and are kept
  * out of the build output.
  */

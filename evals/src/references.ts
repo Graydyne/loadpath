@@ -11,7 +11,7 @@ import { type Reference, type Task, TASKS_DIR, referenceNeeds } from "./task.ts"
 /*
  * Reference numbers: what Loadpath gives for each task's scripted solution, stored in the task
  * file so an agent's run is compared with a solve of the same request. Regenerate them all with
- * `pnpm --filter @loadpath/evals references` after a solver or mesher change.
+ * `bun run --cwd evals references` after a solver or mesher change.
  */
 
 export const makeReference = async (

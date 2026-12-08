@@ -7,7 +7,7 @@ import type { ToolDef } from "../src/tool.ts"
  * Policy for what agents install: the Claude Code and Cursor plugins under skills/, the
  * marketplace entry, the bundled playbook, and the MCP tool annotations with their
  * justifications. Every rule returns a sentence naming the file and what to do, so a failure
- * reads as a fix. `pnpm skills:validate` runs it; test/plugin-policy.test.ts runs it in `pnpm test`.
+ * reads as a fix. `bun run skills:validate` runs it; test/plugin-policy.test.ts runs it in `bun run test`.
  */
 
 export const SERVER = { type: "stdio", command: "loadpath", args: ["mcp"] } as const

@@ -2,7 +2,6 @@ import { execFileSync, spawn, spawnSync } from "node:child_process"
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { currentOsName } from "@loadpath/packaging/os"
 import { builderArgs, builderTarget, hostPlatform } from "@loadpath/packaging/platform"
 import {
   builderEnv,
@@ -15,8 +14,8 @@ import { builderFeedArgs, builderPassThrough, chooseFeed } from "@loadpath/packa
 import { createInterface } from "node:readline"
 
 /*
- * pnpm dist [-- electron-builder flags]: this machine's installer, built from scratch, unsigned.
- * pnpm dist:release: the same, signed with the named Developer ID (packaging/MACOS.md) and, when
+ * bun run dist [-- electron-builder flags]: this machine's installer, built from scratch, unsigned.
+ * bun run dist:release: the same, signed with the named Developer ID (packaging/MACOS.md) and, when
  * an App Store Connect API key is named too, notarised (the app by electron-builder, then the DMG
  * here, both stapled), with the update feed (packaging/src/update-feed.ts): GitHub releases of Graydyne/loadpath, or with
  * --update-server=http://127.0.0.1:<port>/ a local test server. Nothing is ever published.
@@ -56,28 +55,29 @@ if (staged !== platform)
   throw new Error(`${manifest} holds ${String(staged)} tools, but this machine builds ${platform}.`)
 
 if (release && platform !== "osx-arm64" && platform !== "osx-64")
-  throw new Error("pnpm dist:release signs macOS builds only.")
+  throw new Error("bun run dist:release signs macOS builds only.")
 // Before anything builds: a release without a usable identity stops here.
 const signing = chooseSigning(release, process.env)
 const feed = chooseFeed(signing, process.argv.slice(2))
 
-// pnpm is pnpm.cmd on Windows, which only a shell runs.
-const shell = currentOsName() === "win32"
 const run = (command: string, args: readonly string[], cwd = repo) =>
-  execFileSync(command, args, { cwd, stdio: "inherit", shell })
+  execFileSync(command, args, { cwd, stdio: "inherit" })
 
-run("pnpm", ["--filter", "@loadpath/web", "build"])
+run("bun", ["run", "build"], join(repo, "apps", "web"))
 run("node", [join(root, "scripts", "build.ts")])
 run("node", [join(repo, "packaging", "src", "notices.ts"), "--platform", platform])
 
-/** electron-builder, with the signing choice's environment and the identity kept out of the log. */
+/**
+ * electron-builder, with the signing choice's environment and the identity kept out of the log.
+ * Started through Bun so it sees Bun as the package manager (npm_config_user_agent): run as a
+ * plain node script it would guess npm.
+ */
 const builder = (args: readonly string[]) =>
   new Promise<void>((done, fail) => {
-    const child = spawn("pnpm", ["exec", "electron-builder", ...args], {
+    const child = spawn("bun", ["x", "electron-builder", ...args], {
       cwd: root,
       env: builderEnv(process.env, signing),
       stdio: ["ignore", "pipe", "pipe"],
-      shell,
     })
     for (const [from, to] of [
       [child.stdout, process.stdout],

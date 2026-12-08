@@ -14,10 +14,10 @@ this file disagree, fix one of them in the same change. Every package owner read
   `fix` says what to do next, written so an AI agent can act on it. Never throw strings.
 - Tests at module boundaries (Vitest, `@effect/vitest` for Effect code). A bug fix starts with a
   failing test.
-- Before calling work done: `pnpm fmt`, `pnpm lint`, `pnpm typecheck`, `pnpm test` from the root
+- Before calling work done: `bun run fmt`, `bun run lint`, `bun run typecheck`, `bun run test` from the root
   must pass for your packages.
-- Add deps with `pnpm --filter <pkg> add <dep>`. If pnpm reports a lockfile conflict because
-  another agent is installing, wait a few seconds and retry.
+- Add deps with `bun add <dep>` inside the package's folder, and commit `bun.lock`. If the lock
+  conflicts because another agent is installing, wait a few seconds and run `bun install` again.
 - Package names: `@loadpath/<dir>`. Each package has `build` (tsc or vite), `typecheck`, `test`.
   Internal packages may export TS source directly (`"exports": {".": "./src/index.ts"}`) to
   avoid build ordering; apps bundle them.
@@ -73,7 +73,7 @@ relocatable, and writes `tools/manifest.json` (versions, sizes, sha256 of every 
 [exemplars/freecad-bundle.md](exemplars/freecad-bundle.md).
 
 The Windows bundle builds on any machine (`node packaging/src/build.ts --platform win-64`
-installs the lock into `.tools/win-64`; PE files need no relocation); `pnpm dist` on a Windows
+installs the lock into `.tools/win-64`; PE files need no relocation); `bun run dist` on a Windows
 machine packages it. Like every installer it ships the SPOOLES/iterative ccx. PE closures include forwarded exports (conda's `libblas.dll`
 forwards to `openblas.dll`), and the build fails when a binary names, as a string, a DLL the prefix
 has but the bundle lacks (a run-time `LoadLibrary`, as MKL does; the locks pin OpenBLAS).
@@ -82,7 +82,7 @@ has but the bundle lacks (a run-time `LoadLibrary`, as MKL does; the locks pin O
 Every bundled file is traced to the conda package (or source build) that installed it, and its
 licence texts, recipe and a source offer go into `tools/licenses` (`packaging/src/licenses.ts`).
 `notices.ts` adds `<resources>/licenses` (THIRD-PARTY-LICENSES.txt with the shipped npm
-packages, SOURCE-OFFER.txt, NOTICE) and refuses copyleft npm packages; `pnpm dist` in
+packages, SOURCE-OFFER.txt, NOTICE) and refuses copyleft npm packages; `bun run dist` in
 `apps/desktop` runs it with the web and main builds, for this machine's platform and arch only.
 The build, `verify.ts` and the installer's afterPack hook fail a bundle with an unlicensed file,
 and the hook fails an app missing the web build, the tools or the notices
@@ -695,13 +695,13 @@ of failing.
   derived `vonMises`, `principal (3/node)`, `reactions: { support index → Vec3 total }`,
   `appliedTotal: Vec3`, `nodalReactions` and `nodalLoads` (node index → Vec3, for moment
   balance), `warnings` (ccx warnings of a good run), solver log tail, wall time and stage
-  timings (also written to `job.timings.json` in the work directory; `pnpm bench --timings`
+  timings (also written to `job.timings.json` in the work directory; `bun run bench --timings`
   reads them).
 - Threads: every ccx a process starts holds its threads from one pool of cores (`src/cores.ts`,
   `solverCores`): 8 per solve by default, never more than the pool, and a solve waits for its
   threads rather than oversubscribing, so a sweep, the singularity re-solve and the benchmark
   suite share the machine. `LOADPATH_SOLVER_CORES` sizes the pool; the root `vitest.config.ts`
-  sets it to 1 per test worker so a whole `pnpm test` stays within the cores.
+  sets it to 1 per test worker so a whole `bun run test` stays within the cores.
 - A singular stiffness matrix (unsupported body) is reported as `SolverError{ code: "RigidBodyMotion" }`
   with a fix, never as numbers.
 
@@ -1096,7 +1096,7 @@ on `127.0.0.1` only. The methods are one table, `RPC_METHODS` in `@loadpath/cont
 `unsubscribe`, `select { faces, item }`, `selection` and `viewer { cameraTouched }`. The server decodes params and encodes
 results and events with it; the MCP bridge and the web client encode params and decode results
 with the same entries. Closing the socket unsubscribes. There is no other entry point: the
-desktop app starts the same server in process, and `pnpm dev:server` runs `loadpath serve`.
+desktop app starts the same server in process, and `bun run dev:server` runs `loadpath serve`.
 
 **Token.** Every server has a bearer token made at launch (`startServer` requires one): requests
 without it, or with a wrong one, get 401 with a message saying where agents find it. The desktop

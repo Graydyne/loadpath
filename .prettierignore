@@ -2,7 +2,7 @@ node_modules
 dist
 out
 .tools
-pnpm-lock.yaml
+bun.lock
 benchmarks/runs
 packages/viewport/src/headless/generated
 # Study files (*.loadpath.json) and apps/web's l-bracket.index.json are not ignored here: they are

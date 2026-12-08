@@ -11,7 +11,7 @@ Studied: `github.com/FreeCAD/FreeCAD-Bundle` at `5654b0e` (2026-05-02): `conda/o
 `conda/linux/create_bundle.sh`, `conda/linux/AppDir/AppRun`, `conda/win/create_bundle.bat`,
 `conda/win/ssl-patch.py`, `.github/workflows/freecad_bundle.yml`.
 
-Our pipeline is `packaging/` (TypeScript, run with Node 24; `pnpm --filter @loadpath/packaging test`).
+Our pipeline is `packaging/` (TypeScript, run with Node 24; `bun run --cwd packaging test`).
 
 ## Summary
 
@@ -265,7 +265,7 @@ is a sketch: none of it has run on GitHub.
   the desktop's tool lookup (`apps/desktop/src/tools.ts`).
 - The mesher, solver and server suites (24 files, 143 tests) pass with `LOADPATH_*` pointing
   into the bundle.
-- The full verification suite (`pnpm bench --convergence`, M16) with only the bundled tools:
+- The full verification suite (`bun run bench --convergence`, M16) with only the bundled tools:
   16 of 16 cases pass (2 pending on analysis types we lack), 4 of 4 CalculiX cross-checks, 12 of
   12 CalculiX test decks.
 - Before the licence block, the PaStiX ccx from `.tools/ccx-pastix` bundled, passed the same
@@ -280,7 +280,7 @@ scripts/setup-tools.sh --with-pastix       # macOS and Linux: the faster PaStiX 
 node packaging/src/build.ts                # stage packaging/build/<os>-<arch>/tools for this machine
 node packaging/src/build.ts --ccx <prefix>/bin/ccx   # bundle another conda-layout ccx
 node packaging/src/verify.ts --solve       # clean-env runs + l-bracket solve
-pnpm --filter @loadpath/desktop dist   # web, main, notices, then this machine's installer
+bun run --cwd apps/desktop dist   # web, main, notices, then this machine's installer
 ```
 
 `tools/manifest.json` records the platform, the tools' paths and versions, the lock file and its

@@ -17,11 +17,11 @@
   },
   "dependencies": {
     "@loadpath/contracts": "workspace:*",
-    "effect": "4.1.7",
-    "tsx": "^4.23.15"
+    "effect": "catalog:",
+    "tsx": "catalog:"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.4.0"
+    "@modelcontextprotocol/client": "catalog:"
   },
   "license": "MIT OR Apache-2.0"
 }

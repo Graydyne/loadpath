@@ -7,8 +7,8 @@ Replays the browser demo's user actions in a headless Chrome and fails when some
 The dev server must already be running; the check neither starts nor stops one.
 
 ```bash
-pnpm --filter @loadpath/web layout-check                                  # 1440x900, http://127.0.0.1:5178/
-pnpm --filter @loadpath/web layout-check -- --width 1024 --height 768
+bun run --cwd apps/web layout-check                       # 1440x900, http://127.0.0.1:5178/
+bun run --cwd apps/web layout-check -- --width 1024 --height 768
 node apps/web/scripts/layout-check/run.ts --url http://127.0.0.1:5173/ --out /tmp/lc
 ```
 
@@ -54,4 +54,4 @@ Append to `ACTIONS` in `actions.ts`, after the action that leaves the app in the
 
 Steps are `click`, `rightClick`, `fill`, `press` (`Mod` is Cmd on macOS, Ctrl elsewhere), `typeText`, `canvas` (a point on the 3D view as fractions of the canvas), `wait` and `waitFor`. Prefer `role(...)`; `text(...)` is for unlabelled text and `css(...)` only for controls with no accessible name. Run the check at 1440 and 1024 to see the selectors resolve.
 
-The pass/fail logic is unit-tested in `apps/web/test/layout-check-verdict.test.ts`, which runs in `pnpm check`; the browser run does not. Type-check the scripts with `pnpm exec tsc -p apps/web/scripts/layout-check`.
+The pass/fail logic is unit-tested in `apps/web/test/layout-check-verdict.test.ts`, which runs in `bun run check`; the browser run does not. Type-check the scripts with `bun x tsc -p apps/web/scripts/layout-check`.

@@ -18,7 +18,7 @@
  * 4. --solve: the repo CLI opens and solves every shipped sample with only the bundled tools
  *    (LOADPATH_* pointing into the bundle, PATH=/usr/bin:/bin), on the default mesh. Its safety
  *    factor and peak von Mises must match the sample's pinned verdict in
- *    benchmarks/sample-verdicts.json within the tolerance stated there; `pnpm test` holds the dev
+ *    benchmarks/sample-verdicts.json within the tolerance stated there; `bun run test` holds the dev
  *    setup to the same pins, so a bundle is compared with what dev gives today, never with a
  *    number typed here. The app must have solved it with the bundle's fastest solver (PaStiX
  *    where solvers.ts ships it), as its own probe found it.

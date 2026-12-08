@@ -12,11 +12,11 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@types/ws": "^8.18.2",
+    "@types/ws": "catalog:",
     "pdfjs-dist": "^6.5.438"
   },
   "dependencies": {
-    "@effect/platform-node": "4.1.7",
+    "@effect/platform-node": "catalog:",
     "@loadpath/contracts": "workspace:*",
     "@loadpath/mesher-gmsh": "workspace:*",
     "@loadpath/report": "workspace:*",
@@ -25,9 +25,9 @@
     "@loadpath/study": "workspace:*",
     "@loadpath/tools": "workspace:*",
     "@loadpath/viewport": "workspace:*",
-    "effect": "4.1.7",
-    "playwright-core": "^1.65.2",
-    "ws": "^8.23.1"
+    "effect": "catalog:",
+    "playwright-core": "catalog:",
+    "ws": "catalog:"
   },
   "author": "Graydyne LLC (https://graydyne.com)",
   "license": "MIT OR Apache-2.0"

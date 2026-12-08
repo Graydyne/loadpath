@@ -1,7 +1,7 @@
 /**
  * Writes one report per state with real headless renders when LOADPATH_REPORT_STATES=<dir>, for
  * the design-rule checker and screenshots (the app's /states gallery has the same states):
- *   LOADPATH_REPORT_STATES=/tmp/report-states pnpm vitest run --project report states
+ *   LOADPATH_REPORT_STATES=/tmp/report-states bun run vitest run --project report states
  */
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"

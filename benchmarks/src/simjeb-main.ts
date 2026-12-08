@@ -12,12 +12,12 @@ import { SIMJEB, acceptSimjebLicence, bracketIds, fetchBracket, sample } from ".
 import { decodePublished, encodePublished, mergePublished } from "./simjeb-results.ts"
 
 /*
- * `pnpm bench:simjeb --accept-simjeb-licence`: the SimJEB cross-check on a sample of brackets.
- * Not part of `pnpm bench`: a bracket takes minutes, and SimJEB's CAD files are licensed by GrabCAD
+ * `bun run bench:simjeb --accept-simjeb-licence`: the SimJEB cross-check on a sample of brackets.
+ * Not part of `bun run bench`: a bracket takes minutes, and SimJEB's CAD files are licensed by GrabCAD
  * for non-commercial use only, so without the flag it stops before it downloads anything. Writes
  * benchmarks/runs/simjeb/report-<part>.json; `--publish` also merges the brackets it ran into the committed results, benchmarks/simjeb.json, and renders the
  * SimJEB section of benchmarks/REPORT.md from them, so a run of a few brackets keeps the others
- * (simjeb-results.ts). It locks only its own folders, so `pnpm bench` can run alongside; it takes
+ * (simjeb-results.ts). It locks only its own folders, so `bun run bench` can run alongside; it takes
  * the suite's lock just for the moment it rewrites REPORT.md.
  *
  *   --accept-simjeb-licence  required: you accept SimJEB's non-commercial CAD licence
@@ -163,7 +163,7 @@ async function writeResults(): Promise<void> {
     `${JSON.stringify({ dataset: SIMJEB, ids, meshes: values.mesh, runs }, null, 2)}\n`,
   )
   if (!values.publish) return
-  // REPORT.md is also rewritten by `pnpm bench`: hold its lock for the read-modify-write.
+  // REPORT.md is also rewritten by `bun run bench`: hold its lock for the read-modify-write.
   let suiteLock = acquireRunLock(runsDir)
   for (let waited = 0; Result.isFailure(suiteLock) && waited < 600; waited += 5) {
     await new Promise((r) => setTimeout(r, 5000))

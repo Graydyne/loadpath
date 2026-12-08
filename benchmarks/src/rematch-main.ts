@@ -26,7 +26,7 @@ import {
 import { REMATCH, withMarkedBlock } from "./report.ts"
 
 /*
- * `pnpm bench:rematch`: set up each sample part, import each edit of it over the open study and
+ * `bun run bench:rematch`: set up each sample part, import each edit of it over the open study and
  * grade every support, load, named set and mesh control (benchmarks/src/rematch.ts). Writes
  * benchmarks/runs/rematch/report.json; `--publish` also writes the re-import section of REPORT.md.
  * Exits 1 when a target lands on a wrong face without asking, or the rate misses O4.
@@ -168,7 +168,7 @@ if (values.publish) {
   if (chosen.length !== CASES.length) {
     log("--publish needs every part; REPORT.md not updated")
   } else {
-    // REPORT.md is also rewritten by `pnpm bench`: hold its lock for the read-modify-write.
+    // REPORT.md is also rewritten by `bun run bench`: hold its lock for the read-modify-write.
     const suiteLock = acquireRunLock(runsDir)
     if (Result.isFailure(suiteLock)) {
       log(`${suiteLock.failure}; REPORT.md not updated`)

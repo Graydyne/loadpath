@@ -16,6 +16,7 @@ Use Context7 (`resolve-library-id`, then `query-docs` with the version below) be
 | electron                                     | 45                      | desktop app                                                                 |
 | vite, vitest                                 | 8, 5                    | build and tests                                                             |
 | Gmsh Python API, CalculiX                    | as bundled in `.tools/` | mesher and solver                                                           |
+| bun                                          | 1.4.2                   | package manager and script runner, not a runtime (see `packageManager`)     |
 
 Take versions from the nearest `package.json` when they differ from this table.
 
@@ -28,6 +29,8 @@ Take versions from the nearest `package.json` when they differ from this table.
 - Plain words in the UI and in replies, never face ids.
 - MCP tool descriptions stay within the budget in `packages/mcp/test/agent-interface.test.ts`: trim, never raise it.
 - Clean-room: never copy code or artwork from other FEA or CAD products.
+- Bun installs packages and runs scripts (`bun install`, `bun run <script>`, `bun run --cwd <package> <script>`); Node runs the code. Always say `bun run test` and `bun run build`: without `run`, Bun starts its own test runner and bundler. No `Bun.*` APIs, `bun:` imports, Bun shebangs or `--bun` anywhere.
+- A dependency two packages share has its version once, in the root `package.json` `workspaces.catalog`; the packages say `"catalog:"`. Install a version only once it is 3 days old (`bunfig.toml` `minimumReleaseAge`); don't add excludes to get round it. `test/package-manager.test.ts` checks all of this.
 
 ## Check the desktop app with agent-desktop
 
@@ -40,4 +43,4 @@ Drive the built app the way an agent would, through the accessibility tree, with
 
 ## Before you say you're done
 
-Run `pnpm check` (format, lint, typecheck, tests). When many agents share the tree, run the tests for what you touched first and the full check once at the end. Kill only processes you started, by the PID your own command printed or saved. Keep PID files, logs and screenshots in a folder only you use (named after your task), never a shared name like `dev.pid`: another agent can overwrite it, and you would kill their process.
+Run `bun run check` (format, lint, typecheck, tests). When many agents share the tree, run the tests for what you touched first and the full check once at the end. Kill only processes you started, by the PID your own command printed or saved. Keep PID files, logs and screenshots in a folder only you use (named after your task), never a shared name like `dev.pid`: another agent can overwrite it, and you would kill their process.

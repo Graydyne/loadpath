@@ -1,6 +1,6 @@
 /**
  * Writes a sample report with real headless renders when LOADPATH_REPORT_SAMPLE=<file.html>:
- *   LOADPATH_REPORT_SAMPLE=/tmp/report.html pnpm vitest run --project report sample
+ *   LOADPATH_REPORT_SAMPLE=/tmp/report.html bun run vitest run --project report sample
  */
 import { writeFileSync } from "node:fs"
 import { describe, it } from "vitest"

@@ -68,7 +68,7 @@ One pattern runs through every finding: **a concept is computed in several place
 ## Wave 4: tooling guards (after waves 1-3 are green; ideas from t3code)
 
 - **W4-lint. A project oxlint JS plugin (`tools/oxlint-plugin-loadpath`), each rule with its own test.** It turns the grep-style guard tests into lint rules that point at the exact line: the number-format ban (`toFixed`, `toPrecision`, `Intl.NumberFormat` outside contracts/format.ts), the clean-room trademark ban, the `{"cmd"` literal ban, and `no-command-ids` in agent text. It also adds `no-em-dash-copy`, `no-manual-effect-runtime-in-tests` (use `it.effect`), `no-polling-loop-in-tests` and `no-native-title-tooltip`. The old guard tests are deleted once their rule passes on a planted violation.
-- **W4-knip.** knip, with a config for the workspaces, finds unused files, exports and dependencies. Run it once to delete what the waves left behind, then add it to `pnpm check`.
+- **W4-knip.** knip, with a config for the workspaces, finds unused files, exports and dependencies. Run it once to delete what the waves left behind, then add it to `bun run check`.
 - **W4-browser.** Vitest browser mode (Playwright, Chromium) for `*.browser.test.tsx`: viewport hover, picking, the legend and the probe on a real WebGL canvas. jsdom stays for everything else.
 - **W4-licenses (blocks any installer release).** The DMG ships CalculiX and Gmsh (GPL), PaStiX (LGPL) and OpenBLAS without their licence texts or a source offer, and ATTRIBUTION.md doesn't list them. The fix:
   - `packaging/` copies each tool's licence into the bundle and writes `THIRD-PARTY-LICENSES.txt` from the npm packages plus the TOOLS table;

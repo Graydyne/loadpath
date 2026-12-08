@@ -10,7 +10,7 @@ import { recordRun, writeReport } from "./report.ts"
 import { SCRIPTED, runScripted } from "./scripted.ts"
 import { type Reference, type Task, loadTasks, selectTasks } from "./task.ts"
 
-const HELP = `Usage: pnpm --filter @loadpath/evals eval <command> [--task <id> ...] [options]
+const HELP = `Usage: bun run --cwd evals eval <command> [--task <id> ...] [options]
 
 Loadpath agent evals. The harness never calls a model: an agent it does not start does the driving.
 

@@ -208,7 +208,7 @@ singularity. The L-bracket's safety factor went 4.90, 4.73, 3.78, 3.40 on the co
 fine presets and at 0.7 mm, while each run reported itself converged. With the fixed distance
 it reads 4.46, 4.44, 4.44 and 4.42 (the trusted peak stays at about 54 MPa, 2 mm from the hole
 edges), and the robot arm link, whose peak is on a fillet with no singularity, reads 3.72 on every
-preset. `pnpm bench:sweep` solves both samples at every mesh in
+preset. `bun run bench:sweep` solves both samples at every mesh in
 `benchmarks/sample-verdicts.json` and fails if a verdict not marked "Not trusted" moves by more
 than 10 % across them.
 

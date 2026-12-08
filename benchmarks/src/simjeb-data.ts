@@ -21,7 +21,7 @@ export const SIMJEB = {
   citation:
     "E. Whalen, A. Beyene and C. Mueller, SimJEB: Simulated Jet Engine Bracket Dataset, Computer Graphics Forum 40(5), 2021; data: Harvard Dataverse, doi:10.7910/DVN/XFUWJG",
   licence:
-    "Open Data Commons Attribution License; the CAD files are licensed for non-commercial use by GrabCAD, so they are never committed. `pnpm bench` leaves SimJEB out; `pnpm bench:simjeb --accept-simjeb-licence` downloads the brackets, and the flag says you accept that licence",
+    "Open Data Commons Attribution License; the CAD files are licensed for non-commercial use by GrabCAD, so they are never committed. `bun run bench` leaves SimJEB out; `bun run bench:simjeb --accept-simjeb-licence` downloads the brackets, and the flag says you accept that licence",
   files: {
     metadata: { id: 4639239 },
     stp: [{ id: 4639266, size: 207_566_478 }],

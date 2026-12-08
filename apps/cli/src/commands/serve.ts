@@ -31,7 +31,7 @@ in commands resolve against --workdir. --sweep-limit caps how many runs one stud
 start. Agents may write files only in --workdir and each --allow folder (they may read any file).
 Unsaved changes are copied to ~/.loadpath/recovery; the app offers to restore them next time.
 --web <url> prints a link that opens the web app at <url> already connected, token included
-(e.g. --web http://127.0.0.1:5173 for \`pnpm dev:web\`). Stop with Ctrl-C.`
+(e.g. --web http://127.0.0.1:5173 for \`bun run dev:web\`). Stop with Ctrl-C.`
 
 /**
  * The web app's address with this server and its token in the query, as the app reads them.

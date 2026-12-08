@@ -15,7 +15,7 @@ import { type FileRun, corpora, fileKey, markdown, summarise } from "./import-be
 import { acquireRunLock } from "./lock.ts"
 
 /*
- * `pnpm bench:import`: import and auto-mesh every file of the local dirty-STEP corpora, one at a
+ * `bun run bench:import`: import and auto-mesh every file of the local dirty-STEP corpora, one at a
  * time (the machine may be busy), and report the success rate and time per file. Writes
  * benchmarks/runs/import/report.json and report.md.
  *

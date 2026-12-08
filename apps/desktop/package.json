@@ -8,7 +8,7 @@
   "main": "out/main/main.js",
   "scripts": {
     "build": "node scripts/build.ts",
-    "dev": "pnpm build && electron . --dev",
+    "dev": "bun run build && electron . --dev",
     "start": "electron .",
     "dist": "node scripts/dist.ts",
     "dist:release": "node scripts/dist.ts --release",
@@ -20,7 +20,7 @@
     "@loadpath/packaging": "workspace:*",
     "@loadpath/server": "workspace:*",
     "@loadpath/tools": "workspace:*",
-    "effect": "4.1.7",
+    "effect": "catalog:",
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
     "electron-updater": "6.8.12",
@@ -39,6 +39,7 @@
       "package.json"
     ],
     "asar": true,
+    "npmRebuild": false,
     "extraResources": [
       {
         "from": "../web/dist",

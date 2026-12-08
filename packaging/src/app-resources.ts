@@ -27,7 +27,7 @@ export const BUNDLED_SAMPLES = [
 export const requiredResources = (p: Platform): readonly RequiredResource[] => {
   const notices = `node packaging/src/notices.ts --platform ${p}`
   return [
-    { path: "web/index.html", makeWith: "pnpm --filter @loadpath/web build" },
+    { path: "web/index.html", makeWith: "bun run --cwd apps/web build" },
     { path: "tools/manifest.json", makeWith: `node packaging/src/build.ts --platform ${p}` },
     { path: "licenses/THIRD-PARTY-LICENSES.txt", makeWith: notices },
     { path: `licenses/${SOURCE_OFFER}`, makeWith: notices },

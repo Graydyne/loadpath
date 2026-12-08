@@ -29,7 +29,7 @@ import { CCX_BUILDS, type CcxBuild, type TimingsReport, timingsMarkdown } from "
 import { PART, TIMING_SIZES, runTimings } from "./timings-run.ts"
 
 /*
- * `pnpm bench`: run the verification suite, write benchmarks/report.json and REPORT.md, and
+ * `bun run bench`: run the verification suite, write benchmarks/report.json and REPORT.md, and
  * refresh the verification section of the root README (between its marker comments).
  *
  *   --convergence     solve every case at each of its mesh sizes and report the change
@@ -82,7 +82,7 @@ process.on("exit", lock.success)
 // Ctrl-C, SIGTERM, SIGHUP: kill the solver and mesher of every case in flight, then exit.
 exitOnSignals()
 
-/** Write through the repo's Prettier config, so generated files pass `pnpm fmt:check`. */
+/** Write through the repo's Prettier config, so generated files pass `bun run fmt:check`. */
 const writeFormatted = async (path: string, text: string) =>
   writeFileSync(path, await format(text, { ...(await resolveConfig(path)), filepath: path }))
 

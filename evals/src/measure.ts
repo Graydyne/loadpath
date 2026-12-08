@@ -16,7 +16,7 @@ import { EXAMPLES_DIR } from "./task.ts"
  * its numbers with a model's billed usage.
  */
 
-const HELP = `Usage: pnpm --filter @loadpath/evals measure [--out <file.json>]
+const HELP = `Usage: bun run --cwd evals measure [--out <file.json>]
 
 Start loadpath mcp --headless, list its tools and run a fixed transcript on examples/l-bracket.step.
 Prints a table of characters and estimated tokens per tool definition and per reply; --out also

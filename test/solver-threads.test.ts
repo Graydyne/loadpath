@@ -2,7 +2,7 @@ import { availableParallelism } from "node:os"
 import { describe, expect, it } from "vitest"
 import { CORES_PER_WORKER, defaultWorkers } from "../test-workers.ts"
 
-describe("pnpm test's solver threads", () => {
+describe("bun run test's solver threads", () => {
   it.each([1, 2, 4, 8, 18, 64])(
     "never ask for more than the %i cores of the machine at once",
     (cores) => {

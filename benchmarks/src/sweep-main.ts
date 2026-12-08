@@ -2,7 +2,7 @@ import { Result } from "effect"
 import { loadSamplePins, sweepLine, sweepReasons, sweepSample } from "./samples.ts"
 
 /*
- * `pnpm bench:sweep [sample,...]`: solve each shipped sample at every mesh its pin lists and
+ * `bun run bench:sweep [sample,...]`: solve each shipped sample at every mesh its pin lists and
  * print the numbers per mesh. Exits 1 when a trusted verdict depends on the mesh (sweepReasons).
  */
 

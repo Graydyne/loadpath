@@ -1,6 +1,6 @@
 // The layout check's pass/fail decision (scripts/layout-check/verdict.ts) on planted measurements,
-// and the action list's own invariants. The browser run itself is `pnpm --filter @loadpath/web
-// layout-check`, not part of `pnpm check`.
+// and the action list's own invariants. The browser run itself is `bun run --cwd apps/web
+// layout-check`, not part of `bun run check`.
 import { describe, expect, it } from "vitest"
 import { ACTIONS } from "../scripts/layout-check/actions.ts"
 import { describe as describeLocator, role, text, toWire } from "../scripts/layout-check/locator.ts"

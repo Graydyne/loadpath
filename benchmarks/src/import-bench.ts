@@ -3,7 +3,7 @@ import { join, relative } from "node:path"
 import { formatNumber, formatPercent } from "@loadpath/contracts"
 
 /*
- * `pnpm bench:import`: does Loadpath import and mesh messy real-world STEP files? One file at a
+ * `bun run bench:import`: does Loadpath import and mesh messy real-world STEP files? One file at a
  * time, each with the product's automatic mesh, over local corpora that are never committed:
  * .local/models/dirty (ABC sample), .local/models/nist (NIST MBE PMI models), one NASA CRM wing
  * section (.local/models/nasa-crm/derived) and the SimJEB

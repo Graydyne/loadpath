@@ -8,7 +8,7 @@ import { thirdPartyText } from "../src/notices.ts"
 import { type NpmPackage, licenseTexts, permitted } from "../src/npm-licenses.ts"
 
 // THIRD-PARTY-LICENSES.txt once left out docx, which the web app bundles through
-// @loadpath/report: pnpm's filtered licence list does not follow workspace packages'
+// @loadpath/report: the package manager's filtered licence list did not follow workspace packages'
 // dependencies. The notices now come from what the bundlers actually take in.
 
 const REPO = join(import.meta.dirname, "..", "..")
@@ -28,18 +28,18 @@ describe("bundled packages from module files, whatever installed them", () => {
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "loadpath-notices-"))
     write(root, {
-      // pnpm: the package inside its virtual store entry.
-      "pnpm/node_modules/.pnpm/docx@9.16.2/node_modules/docx/package.json": manifest(
+      // Bun's isolated linker: the package inside its store entry.
+      "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx/package.json": manifest(
         "docx",
         "9.16.2",
         { license: "MIT" },
       ),
-      "pnpm/node_modules/.pnpm/docx@9.16.2/node_modules/docx/dist/index.mjs": "",
+      "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx/dist/index.mjs": "",
       // A nested package.json that only sets the module type is not a package.
-      "pnpm/node_modules/.pnpm/docx@9.16.2/node_modules/docx/dist/esm/package.json":
+      "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx/dist/esm/package.json":
         '{"type":"module"}',
-      "pnpm/node_modules/.pnpm/docx@9.16.2/node_modules/docx/dist/esm/a.js": "",
-      // npm, Yarn and Bun: hoisted; scoped; the old `licenses` list.
+      "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx/dist/esm/a.js": "",
+      // Hoisted (npm, Yarn, Bun's hoisted linker); scoped; the old `licenses` list.
       "bun/node_modules/@scope/pkg/package.json": manifest("@scope/pkg", "1.0.0", {
         licenses: [{ type: "MIT" }, { type: "Apache-2.0" }],
         repository: { url: "https://example.com/pkg" },
@@ -54,12 +54,12 @@ describe("bundled packages from module files, whatever installed them", () => {
   })
   afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-  it("finds the package folder in pnpm's store and in a hoisted node_modules", () => {
+  it("finds the package folder in an isolated store and in a hoisted node_modules", () => {
     expect(
       packageDirOf(
-        join(root, "pnpm/node_modules/.pnpm/docx@9.16.2/node_modules/docx/dist/esm/a.js"),
+        join(root, "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx/dist/esm/a.js"),
       ),
-    ).toBe(join(root, "pnpm/node_modules/.pnpm/docx@9.16.2/node_modules/docx"))
+    ).toBe(join(root, "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx"))
     expect(packageDirOf(join(root, "bun/node_modules/@scope/pkg/index.js"))).toBe(
       join(root, "bun/node_modules/@scope/pkg"),
     )
@@ -68,8 +68,8 @@ describe("bundled packages from module files, whatever installed them", () => {
 
   it("lists each package once, with its licence and home", () => {
     const pkgs = bundledPackages([
-      join(root, "pnpm/node_modules/.pnpm/docx@9.16.2/node_modules/docx/dist/index.mjs"),
-      join(root, "pnpm/node_modules/.pnpm/docx@9.16.2/node_modules/docx/dist/esm/a.js"),
+      join(root, "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx/dist/index.mjs"),
+      join(root, "isolated/node_modules/.bun/docx@9.16.2/node_modules/docx/dist/esm/a.js"),
       join(root, "bun/node_modules/@scope/pkg/index.js"),
       join(root, "packages/report/src/docx.ts"),
     ])

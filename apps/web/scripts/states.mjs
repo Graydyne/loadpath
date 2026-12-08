@@ -2,7 +2,7 @@
 // Render every /states gallery entry in both themes in headless Chrome, run the design-rule checks
 // (src/gallery/design-rules.ts) on each, and optionally save screenshots and a contact sheet.
 //
-//   pnpm --filter @loadpath/web test:states -- [--area verdict-run] [--id some-id]
+//   bun run --cwd apps/web test:states -- [--area verdict-run] [--id some-id]
 //        [--theme dark|light] [--shots <dir>] [--url http://127.0.0.1:5173]
 //
 // It starts its own Vite dev server (no live reload, so edits mid-run cannot reload a page) and

@@ -1,6 +1,6 @@
 /**
  * Writes sample renders for visual review when LOADPATH_RENDER_SAMPLES=<dir> is set:
- *   LOADPATH_RENDER_SAMPLES=/tmp/out pnpm vitest run --project viewport samples
+ *   LOADPATH_RENDER_SAMPLES=/tmp/out bun run vitest run --project viewport samples
  */
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"

@@ -37,7 +37,7 @@ export default async function afterPack(context) {
   const missing = missingResources(resources, platform)
   if (missing.length > 0) {
     throw new Error(
-      `The packaged app at ${resources} is incomplete: ${missing.join("; ")}. pnpm dist in apps/desktop makes all but the tools.`,
+      `The packaged app at ${resources} is incomplete: ${missing.join("; ")}. bun run dist in apps/desktop makes all but the tools.`,
     )
   }
   // esbuild bundles main and preload, so the app needs no node_modules. A runtime dependency

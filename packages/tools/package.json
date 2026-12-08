@@ -12,9 +12,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@effect/platform-node": "4.1.7",
+    "@effect/platform-node": "catalog:",
     "@loadpath/packaging": "workspace:*",
-    "effect": "4.1.7"
+    "effect": "catalog:"
   },
   "author": "Graydyne LLC (https://graydyne.com)",
   "license": "MIT OR Apache-2.0"

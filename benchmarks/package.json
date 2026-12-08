@@ -20,11 +20,11 @@
     "@loadpath/server": "workspace:*",
     "@loadpath/solver-calculix": "workspace:*",
     "@loadpath/tools": "workspace:*",
-    "effect": "4.1.7",
-    "tsx": "^4.23.15"
+    "effect": "catalog:",
+    "tsx": "catalog:"
   },
   "devDependencies": {
-    "prettier": "^3.10.1"
+    "prettier": "catalog:"
   },
   "author": "Graydyne LLC (https://graydyne.com)",
   "license": "MIT OR Apache-2.0"

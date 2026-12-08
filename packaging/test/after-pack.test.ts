@@ -41,7 +41,7 @@ describe("afterPack", () => {
   it("refuses an app packaged without the web build", async () => {
     const context = packedMac(["tools/manifest.json", ...NOTICES])
     await expect(afterPack(context)).rejects.toThrow(
-      /missing web\/index\.html.*pnpm --filter @loadpath\/web build/,
+      /missing web\/index\.html.*bun run --cwd apps\/web build/,
     )
   })
 

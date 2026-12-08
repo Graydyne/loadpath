@@ -14,7 +14,7 @@
   "dependencies": {
     "@loadpath/contracts": "workspace:*",
     "@loadpath/tools": "workspace:*",
-    "effect": "4.1.7"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@loadpath/mesher-gmsh": "workspace:*",

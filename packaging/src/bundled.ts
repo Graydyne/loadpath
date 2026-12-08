@@ -2,7 +2,7 @@
  * From the files the bundles take in (bundle-inputs.ts) to the npm packages they come from, and
  * the check that the notices name each one. Only the file system is read: a package is the
  * folder right inside a node_modules (or a @scope in one) with a package.json, which is how
- * pnpm, npm, Yarn and Bun all lay packages out, so changing the package manager changes nothing
+ * npm, Yarn and Bun (isolated or hoisted) all lay packages out, so changing the package manager changes nothing
  * here.
  */
 import { existsSync, readFileSync } from "node:fs"

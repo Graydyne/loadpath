@@ -21,7 +21,7 @@ import {
 } from "./timings.ts"
 
 /*
- * Drives `pnpm bench --timings`: one study per ccx build and mesh size, through a fresh session
+ * Drives `bun run bench --timings`: one study per ccx build and mesh size, through a fresh session
  * each (geometry.import, the setup commands, mesh.set, study.run). Stage boundaries come from the
  * run's progress events; the first solve's deck, ccx and read times from the TIMINGS_FILE it
  * writes. Measurements run one at a time, each after the machine's load has settled.

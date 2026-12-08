@@ -5,7 +5,7 @@ import { type SamplePin, judgeSample, loadSamplePins, runSample } from "../src/s
 /*
  * The shipped samples' verdicts stay where they are pinned (benchmarks/sample-verdicts.json).
  * The closed-form benchmarks all passed while the L-bracket's safety factor went from 5.41 to
- * 4.73, because none of them reads a sample's verdict; this does, on every `pnpm test`.
+ * 4.73, because none of them reads a sample's verdict; this does, on every `bun run test`.
  */
 
 const loaded = loadSamplePins()

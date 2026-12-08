@@ -1,6 +1,6 @@
 """Generate the benchmark parts as deterministic STEP files (units: mm, Z up).
 
-Run from the repo root (or via `pnpm --filter @loadpath/benchmarks geometry`):
+Run from the repo root (or via `bun run --cwd benchmarks geometry`):
 
     .tools/env/bin/python benchmarks/geometry/make_geometry.py
 

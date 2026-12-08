@@ -134,7 +134,7 @@ function generatorPython(): string | undefined {
 }
 
 describe("src/headless/generated", () => {
-  it("is what scripts/gen-font.py writes from the pinned geist package", (ctx) => {
+  it("is what scripts/gen-font.py writes from the committed Geist font", (ctx) => {
     const python = generatorPython()
     if (python === undefined)
       return ctx.skip(
@@ -148,7 +148,7 @@ describe("src/headless/generated", () => {
       for (const file of files)
         expect(
           readFileSync(join(committed, file), "utf8"),
-          `generated/${file} is stale: run pnpm --filter @loadpath/viewport gen:font ` +
+          `generated/${file} is stale: run bun run --cwd packages/viewport gen:font ` +
             "(a different Pillow or FreeType than the header names also changes it)",
         ).toBe(readFileSync(join(dir, file), "utf8"))
     } finally {

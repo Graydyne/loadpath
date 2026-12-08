@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@xmldom/xmldom": "^0.8.15",
-    "effect": "4.1.7",
+    "effect": "catalog:",
     "fflate": "^0.8.3"
   },
   "author": "Graydyne LLC (https://graydyne.com)",

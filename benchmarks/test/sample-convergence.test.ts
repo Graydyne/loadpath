@@ -8,7 +8,7 @@ import { loadSamplePins, sweepLine, sweepReasons, sweepSample } from "../src/sam
  * at 0.7 mm, each run passing its own convergence check: the trusted peak sat on the edge of an
  * exclusion zone 1.5 elements wide and walked into the singular bolt-hole edges as the mesh got
  * finer. Auto to fine alone moved it 20 %, so those two meshes and coarse run on every
- * `pnpm test`; `pnpm bench` sweeps every sample at every mesh in sample-verdicts.json.
+ * `bun run test`; `bun run bench` sweeps every sample at every mesh in sample-verdicts.json.
  */
 
 const loaded = loadSamplePins()

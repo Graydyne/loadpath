@@ -52,20 +52,21 @@ jobs:
           .tools/env/bin/ccx -v | head -2
           .tools/env/bin/python -c "import gmsh; print('gmsh', gmsh.__version__)"
 
-      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json # "packageManager"
 
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm fmt:check
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
+      - run: bun run ci:install
+      - run: bun run fmt:check
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test
 
-      # CalculiX's own test suite (tier 3 references), downloaded by `pnpm bench` and pinned by
+      # CalculiX's own test suite (tier 3 references), downloaded by `bun run bench` and pinned by
       # SHA-256 in benchmarks/src/calculix-tests.ts; cached so CI does not fetch it every run.
       - name: Cache the CalculiX test suite
         uses: actions/cache@v6
@@ -77,7 +78,7 @@ jobs:
       # (convergence), plus tier 3: the CalculiX cross-checks, CalculiX's own test decks and the
       # cases built from them. Fails the job if a tier 1 or tier 3 check fails.
       - name: Benchmark suite
-        run: pnpm bench --convergence --concurrency 2
+        run: bun run bench --convergence --concurrency 2
 
       - name: Upload the verification report
         if: always()

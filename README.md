@@ -89,8 +89,8 @@ Loadpath is pre-release. Run it from source on macOS or Linux:
 
 ```sh
 scripts/setup-tools.sh --with-pastix   # CalculiX (with PaStiX) and Gmsh into .tools/ (needs micromamba)
-pnpm install
-pnpm dev:web                           # the app in your browser
+bun install
+bun run dev:web                        # the app in your browser
 ```
 
 If something is missing, `node apps/cli/bin/loadpath.js doctor` checks the tools, token files, MCP clients and server, and says how to fix each.
@@ -120,7 +120,7 @@ It edits only that client's user config, and running it again changes nothing. W
 
 <!-- verification:start -->
 
-**17 of 17 cases pass; 2 more pending (they need analysis types Loadpath does not have yet).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 12 of 12 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `pnpm bench`.
+**17 of 17 cases pass; 2 more pending (they need analysis types Loadpath does not have yet).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 12 of 12 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
 | Case                                                                     | Result                             |
 | ------------------------------------------------------------------------ | ---------------------------------- |
@@ -147,9 +147,9 @@ It edits only that client's user config, and running it again changes nothing. W
 <!-- verification:end -->
 
 The SimJEB bracket results in [benchmarks/REPORT.md](benchmarks/REPORT.md) come from a separate,
-opt-in step that `pnpm bench` never runs. SimJEB's CAD files are licensed by GrabCAD for
+opt-in step that `bun run bench` never runs. SimJEB's CAD files are licensed by GrabCAD for
 non-commercial use only: read the [dataset's licence](https://doi.org/10.7910/DVN/XFUWJG) and
-accept it before you run `pnpm bench:simjeb --accept-simjeb-licence`, which downloads them.
+accept it before you run `bun run bench:simjeb --accept-simjeb-licence`, which downloads them.
 
 How the solver, mesh, stress averaging, load distribution, singularity check and safety factor
 work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](docs/RESULTS-METHOD.md).

@@ -189,7 +189,7 @@ The desktop app, web app, CLI and MCP server are thin clients over one core serv
 
 | Layer              | Choice                                                                                            |
 | ------------------ | ------------------------------------------------------------------------------------------------- |
-| Monorepo and build | pnpm workspaces, TypeScript, Vite (vite-plus), as in t3code                                       |
+| Monorepo and build | Bun workspaces, TypeScript, Vite (vite-plus), as in t3code                                        |
 | Desktop shell      | Electron with electron-builder and electron-updater                                               |
 | UI                 | React 19, TanStack Router, Zustand, Tailwind CSS v4, Base UI                                      |
 | 3D viewport        | three.js through React Three Fiber: contour plots, deformed-shape animation, face picking         |

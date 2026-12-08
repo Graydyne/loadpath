@@ -10,20 +10,20 @@ Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ```sh
 scripts/setup-tools.sh   # CalculiX and Gmsh into .tools/ (needs micromamba)
-pnpm install
-pnpm check               # format, lint, typecheck, tests
-pnpm bench               # verification benchmarks
+bun install
+bun run check            # format, lint, typecheck, tests
+bun run bench            # verification benchmarks
 ```
 
-`pnpm bench` never downloads SimJEB. The SimJEB bracket step is separate and opt-in:
-`pnpm bench:simjeb --accept-simjeb-licence`. SimJEB's CAD files are licensed for non-commercial
+`bun run bench` never downloads SimJEB. The SimJEB bracket step is separate and opt-in:
+`bun run bench:simjeb --accept-simjeb-licence`. SimJEB's CAD files are licensed for non-commercial
 use only, so accept that licence before you run it.
 
 ## Before you open a pull request
 
-- **Format and checks:** `pnpm check` passes, and `pnpm bench` does too if you touched meshing, solving or results.
+- **Format and checks:** `bun run check` passes, and `bun run bench` does too if you touched meshing, solving or results.
 - **Tests with changes:** every behaviour change comes with a test that would catch a regression. Every bug fix starts with a failing test.
-- **UI states:** if you changed the UI, each state is in the gallery (`/states`), and `pnpm --filter @loadpath/web test:states` passes.
+- **UI states:** if you changed the UI, each state is in the gallery (`/states`), and `bun run --cwd apps/web test:states` passes.
 - **Project rules:**
   - [docs/DESIGN.md](docs/DESIGN.md) for interface and copy;
   - [docs/EFFECT.md](docs/EFFECT.md) for Effect v4 patterns;

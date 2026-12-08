@@ -8,7 +8,7 @@ import { type SuiteResult, type SupportedResult, runSuite } from "../src/suite.t
 
 /*
  * A fast regression subset of the verification suite: three cases on their coarsest mesh, through
- * the full product path, with one tier 3 cross-check. The full suite runs with `pnpm bench`.
+ * the full product path, with one tier 3 cross-check. The full suite runs with `bun run bench`.
  */
 
 const SUBSET = ["axial-bar", "cantilever-end-load", "lame-cylinder"]

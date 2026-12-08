@@ -2,27 +2,54 @@
   "name": "loadpath",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "bun@1.4.2",
   "engines": {
     "node": ">=24"
   },
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*",
+      "benchmarks",
+      "evals",
+      "packaging"
+    ],
+    "catalog": {
+      "@effect/platform-node": "4.1.7",
+      "@modelcontextprotocol/client": "^2.4.0",
+      "@modelcontextprotocol/server": "^2.4.0",
+      "@types/three": "^0.187.0",
+      "@types/ws": "^8.18.2",
+      "effect": "4.1.7",
+      "playwright-core": "^1.65.2",
+      "prettier": "^3.10.1",
+      "three": "^0.187.0",
+      "tsx": "^4.23.15",
+      "ws": "^8.23.1"
+    }
+  },
+  "trustedDependencies": [
+    "esbuild"
+  ],
   "scripts": {
-    "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
+    "build": "bun run --parallel --filter '*' build",
+    "typecheck": "bun run --parallel --filter '*' typecheck",
     "test": "vitest run",
-    "lint": "oxlint . && pnpm lint:types",
+    "lint": "oxlint . && bun run lint:types",
     "lint:types": "oxlint -c .oxlintrc.types.json --type-aware packages/study/src packages/text/src",
-    "skills:validate": "pnpm --filter @loadpath/mcp skills:validate",
+    "skills:validate": "bun run --cwd packages/mcp skills:validate",
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
-    "bench": "pnpm --filter @loadpath/benchmarks bench",
-    "bench:import": "pnpm --filter @loadpath/benchmarks bench:import",
-    "bench:simjeb": "pnpm --filter @loadpath/benchmarks bench:simjeb",
-    "bench:rematch": "pnpm --filter @loadpath/benchmarks bench:rematch",
-    "bench:sweep": "pnpm --filter @loadpath/benchmarks bench:sweep",
-    "dev:web": "pnpm --filter @loadpath/web dev",
+    "bench": "bun run --cwd benchmarks bench",
+    "bench:import": "bun run --cwd benchmarks bench:import",
+    "bench:simjeb": "bun run --cwd benchmarks bench:simjeb",
+    "bench:rematch": "bun run --cwd benchmarks bench:rematch",
+    "bench:sweep": "bun run --cwd benchmarks bench:sweep",
+    "dev:web": "bun run --cwd apps/web dev",
     "dev:server": "node apps/cli/bin/loadpath.js serve --workdir examples",
-    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test"
+    "check": "bun run --parallel fmt:check lint typecheck && bun run test",
+    "ci:install": "bun install --frozen-lockfile",
+    "audit": "bun audit"
   },
   "devDependencies": {
     "@effect/vitest": "^4.1.7",
@@ -30,8 +57,8 @@
     "knip": "^6.50.0",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
-    "playwright-core": "^1.65.2",
-    "prettier": "^3.10.1",
+    "playwright-core": "catalog:",
+    "prettier": "catalog:",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },

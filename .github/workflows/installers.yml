@@ -65,12 +65,13 @@ jobs:
           path: packaging/build/${{ matrix.conda }}-env
           key: packaging-env-${{ matrix.conda }}-${{ hashFiles(format('packaging/env/locks/{0}.txt', matrix.conda)) }}
 
-      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json # "packageManager"
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: bun run ci:install
 
       # Stage, trim, relocate and hash the tools into packaging/build/<os>-<arch>/tools. The ccx
       # is the platform's row in packaging/src/solvers.ts: conda-forge's on every platform while
@@ -80,11 +81,11 @@ jobs:
 
       # Clean-env runs of ccx, gmsh and Python, then every shipped sample through the CLI with
       # only the bundled tools: each must match its pinned verdict (benchmarks/sample-verdicts.json,
-      # which pnpm test holds dev to), solved with the platform's fastest bundled solver, SPOOLES.
+      # which bun run test holds dev to), solved with the platform's fastest bundled solver, SPOOLES.
       - name: Verify the tools bundle
         run: node packaging/src/verify.ts --solve
 
-      # pnpm dist builds the web app, main and preload and the notices, then packages this
+      # bun run dist builds the web app, main and preload and the notices, then packages this
       # runner's platform and arch (packaging/src/platform.ts builderArgs). electron-builder signs
       # and notarises when the secrets are set. Its afterPack hook (packaging/electron/after-pack.mjs)
       # fails the build if the web app, tools or notices are missing or the tools are altered.
@@ -101,7 +102,7 @@ jobs:
             unset CSC_LINK CSC_KEY_PASSWORD
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
-          pnpm dist --publish never
+          bun run dist --publish never
 
       # Run the tools from the installed artifact, as a user gets them. Signing rewrites Mach-O
       # files, so hashes are checked by afterPack before signing, not here.

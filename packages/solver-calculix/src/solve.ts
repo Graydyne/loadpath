@@ -28,7 +28,7 @@ import {
 
 /**
  * The solve's stage timings and size, written next to the deck and the solver log (JSON), so a
- * slow run can be read back from its work directory (`pnpm bench --timings` does).
+ * slow run can be read back from its work directory (`bun run bench --timings` does).
  */
 export const TIMINGS_FILE = "job.timings.json"
 

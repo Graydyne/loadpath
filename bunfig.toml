@@ -1,0 +1,8 @@
+[install]
+# Explicit, not left to Bun's default: each package gets its own node_modules, so an import of a
+# dependency the package does not declare fails, and docs/hero's launch.mjs finds
+# apps/cli/node_modules/tsx.
+linker = "isolated"
+# Seconds: install a version only once it is 3 days old, so a compromised release is usually
+# caught and pulled before it reaches us.
+minimumReleaseAge = 259200

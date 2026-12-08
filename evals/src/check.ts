@@ -122,7 +122,7 @@ const againstReference = (
   tolerance: number,
 ): Outcome => {
   if (expected === undefined)
-    return out(false, `no reference ${what}: run pnpm --filter @loadpath/evals references`)
+    return out(false, `no reference ${what}: run bun run --cwd evals references`)
   if (actual === null || actual === undefined) return out(false, `the run has no ${what}`)
   return out(
     within(actual, expected, tolerance),

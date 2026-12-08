@@ -81,7 +81,7 @@ entry in both themes. Entries live in `src/gallery/areas/<area>.tsx` (`GalleryEn
 `src/gallery/types.ts`); filter with `?area=` and `?id=`. Seed the stores with `Seeded` and
 `mockStudy` from `src/gallery/seed.tsx`.
 
-- `pnpm --filter @loadpath/web test:states -- --area <area> [--id <id>] [--shots <dir>]`
+- `bun run --cwd apps/web test:states -- --area <area> [--id <id>] [--shots <dir>]`
   starts its own Vite (no live reload) and headless Chrome on free ports it prints, renders each
   entry, runs `checkDesignRules` (`src/gallery/design-rules.ts`, one
   check per DESIGN.md hard rule) and fails on any violation or console error. `--shots` also writes a
@@ -109,8 +109,8 @@ entry in both themes. Entries live in `src/gallery/areas/<area>.tsx` (`GalleryEn
 
 ## Layout-shift check
 
-`pnpm --filter @loadpath/web layout-check [-- --width 1024 --height 768]` replays the demo's user
+`bun run --cwd apps/web layout-check [-- --width 1024 --height 768]` replays the demo's user
 actions (setup, menus, tree, undo, palette, run, results, report) in agent-browser against the
 running dev server and fails when an action's own control (what the user just clicked or goes for
-next) moves more than 4 px, or its CLS exceeds 0.05. It is not part of `pnpm check`; see
+next) moves more than 4 px, or its CLS exceeds 0.05. It is not part of `bun run check`; see
 `scripts/layout-check/README.md` to run it or add an action.

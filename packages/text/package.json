@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@loadpath/contracts": "workspace:*",
-    "effect": "4.1.7"
+    "effect": "catalog:"
   },
   "author": "Graydyne LLC (https://graydyne.com)",
   "license": "MIT OR Apache-2.0"

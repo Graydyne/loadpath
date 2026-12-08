@@ -273,7 +273,7 @@ const decodeScript = (
       return existsSync(geometry)
         ? Result.succeed({ script: commands, geometry })
         : Result.fail(
-            `${first.path} does not exist; generate it with pnpm --filter @loadpath/benchmarks geometry`,
+            `${first.path} does not exist; generate it with bun run --cwd benchmarks geometry`,
           )
     },
   )

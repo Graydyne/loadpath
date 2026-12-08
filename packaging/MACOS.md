@@ -8,8 +8,8 @@ How t3code does the same: [docs/exemplars/t3code-release.md](../docs/exemplars/t
 
 ```sh
 node packaging/src/build.ts                      # stage and verify the tools (minutes; once per lock change)
-cd apps/desktop && pnpm dist --arm64             # unsigned: dev, promote and review builds
-cd apps/desktop && pnpm dist:release --arm64     # signed with your Developer ID, notarised (see "Signing")
+cd apps/desktop && bun run dist --arm64          # unsigned: dev, promote and review builds
+cd apps/desktop && bun run dist:release --arm64  # signed with your Developer ID, notarised (see "Signing")
 ```
 
 Both run apps/desktop/scripts/dist.ts: the web build, main, the notices, then electron-builder
@@ -21,9 +21,9 @@ for `--mac dmg zip` on this machine's arch. Output in `apps/desktop/dist/`:
 | `Loadpath-<version>-arm64.zip` | The same app zipped: what electron-updater installs from, if Loadpath updates             |
 | `*.blockmap`                   | Differential-download maps for the updater (the zip's; the DMG's only when not notarised) |
 
-`pnpm dist:release` also writes `latest-mac.yml` (the version, the zip's name, size and sha512),
+`bun run dist:release` also writes `latest-mac.yml` (the version, the zip's name, size and sha512),
 which the installed app reads to find an update, and puts the feed into the app as
-`Contents/Resources/app-update.yml`. `pnpm dist` writes neither: an unsigned build never updates.
+`Contents/Resources/app-update.yml`. `bun run dist` writes neither: an unsigned build never updates.
 
 ## Updates
 
@@ -35,7 +35,7 @@ previous download), and Squirrel.Mac installs it at the next quit or Restart. Sq
 refuses an update not signed by the running app's Developer ID.
 
 Nothing publishes: dist.ts always passes `--publish never` and refuses any other `--publish`. To
-ship a release, build with `pnpm dist:release`, then create a GitHub release whose tag is
+ship a release, build with `bun run dist:release`, then create a GitHub release whose tag is
 `v<version>` (the `version` in apps/desktop/package.json) and attach, from `apps/desktop/dist/`:
 `latest-mac.yml`, `Loadpath-<version>-arm64.zip`, its `.blockmap`, and the DMG (with its
 `.blockmap` when the release was not notarised). Publish it as a full release (a draft or prerelease is not offered to stable
@@ -90,12 +90,12 @@ drawing keeps its title block. The volume is called "Loadpath" and uses the app 
 Signing is a choice made per build, never something electron-builder finds on its own
 (`packaging/src/signing.ts`, held by `packaging/test/signing.test.ts`):
 
-- **`pnpm dist` is unsigned**, on every Mac. dist.ts always sets
+- **`bun run dist` is unsigned**, on every Mac. dist.ts always sets
   `CSC_IDENTITY_AUTO_DISCOVERY=false` and drops any `CSC_NAME` from the shell, so it never touches
   the keychain and never prompts for the signing key. The Electron binaries keep the ad-hoc
   signatures they ship with and `packaging/src/rpath.ts` re-signs the tools it edits ad hoc,
   which is what Apple silicon needs to run them. Dev and promote builds use this.
-- **`pnpm dist:release` signs with one named Developer ID Application identity.** Give its name
+- **`bun run dist:release` signs with one named Developer ID Application identity.** Give its name
   (as Keychain Access shows it, with or without the "Developer ID Application:" prefix) in one of:
   - `LOADPATH_MAC_IDENTITY="Your Name (TEAMID)"` in the environment, or
   - `apps/desktop/signing.local.json`: `{ "identity": "Your Name (TEAMID)" }`. The file is in
@@ -129,7 +129,7 @@ source=Notarized Developer ID` for both, and the app in the update zip is staple
 
 ## Notarisation
 
-`pnpm dist:release` notarises when the release names an App Store Connect API key next to the
+`bun run dist:release` notarises when the release names an App Store Connect API key next to the
 identity, in the environment or in the same untracked file:
 
 ```json
@@ -152,7 +152,7 @@ Run a release:
 
 ```sh
 node packaging/src/build.ts                    # if the tools lock changed
-pnpm --filter @loadpath/desktop dist:release   # Apple's queue makes this take several minutes
+bun run --cwd apps/desktop dist:release   # Apple's queue makes this take several minutes
 ```
 
 What happens (`packaging/src/signing.ts`, `apps/desktop/scripts/dist.ts`):
@@ -172,7 +172,7 @@ What happens (`packaging/src/signing.ts`, `apps/desktop/scripts/dist.ts`):
 - It then checks `xcrun stapler validate` and `spctl -a -vv` on the app, and `spctl -a -vv -t
 install` on the DMG: both must say `source=Notarized Developer ID`.
 - The key's path, ID and issuer are taken out of the build log, like the identity.
-- **`pnpm dist` never notarises**: dist.ts drops every `APPLE_*` variable from the shell before
+- **`bun run dist` never notarises**: dist.ts drops every `APPLE_*` variable from the shell before
   electron-builder runs, since electron-builder notarises whenever it finds them.
 
 The entitlements need nothing more for notarisation: Electron's hardened runtime wants `allow-jit`

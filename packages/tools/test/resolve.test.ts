@@ -117,7 +117,7 @@ describe("resolveTools", () => {
 })
 
 const twoRoots = (path: string) => ["/repo/.tools", "/other/.tools"].includes(path)
-const onlyWorkspaceFile = (path: string) => path === "/repo/pnpm-workspace.yaml"
+const onlyWorkspaceFile = (path: string) => path === "/repo/bun.lock"
 
 describe("toolsRoot", () => {
   it("takes an explicit root first, then LOADPATH_TOOLS_ROOT", () => {
@@ -132,7 +132,7 @@ describe("toolsRoot", () => {
     expect(findToolsRoot(["/nowhere"], twoRoots)).toBeNull()
   })
 
-  it("ignores pnpm-workspace.yaml: only .tools marks the root", () => {
+  it("ignores bun.lock: only .tools marks the root", () => {
     expect(findToolsRoot(["/repo/packages/tools"], onlyWorkspaceFile)).toBeNull()
   })
 
