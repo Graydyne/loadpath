@@ -16,11 +16,12 @@ import { oneTetDeck } from "./one-tet-deck.ts"
  * answered there must be none, in either state. The `ps` running this check is left out.
  */
 const toolChildren = (): string[] =>
-  execFileSync("ps", ["-A", "-o", "ppid=,stat=,comm="], { encoding: "utf8" })
+  execFileSync("ps", ["-A", "-o", "ppid=,pid=,stat=,args="], { encoding: "utf8" })
     .split("\n")
     .map((l) => l.trim().split(/\s+/))
-    .filter(([ppid, , comm]) => ppid === String(process.pid) && comm !== "ps")
-    .map(([, stat, comm]) => `${stat ?? ""} ${comm ?? ""}`)
+    .filter(([ppid, , , cmd]) => ppid === String(process.pid) && cmd !== "ps")
+    // pid, state and the whole command line, so a failure says which process was left and why.
+    .map(([, pid, stat, ...args]) => `${pid ?? ""} ${stat ?? ""} ${args.join(" ")}`)
 
 /** True once `pid` has exited (or is only a zombie awaiting its parent), within two seconds. */
 const gone = async (pid: number): Promise<boolean> => {
