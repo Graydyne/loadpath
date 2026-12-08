@@ -3,27 +3,41 @@
 ## The robot arm link hero (link.html)
 
 The README's first picture (`docs/images/hero-{dark,light}.gif`, MP4s and posters beside them).
-Claude Code works the bundled sample in Loadpath: its pointer, drawn as the app draws an agent's,
-picks the eight root bolt holes (they turn fixture green and "Root joint bolts" arrives in the
-tree), then the six payload bolt holes ("Payload"), runs the study, and the real von Mises plot
-sweeps over the part with the verdict card a beat later: Holds, safety factor 3.72, target 2,
-Trusted. Then what the agent added leaves and the loop starts again (14.8 s).
+Someone asks Claude Code, in a terminal beside the app, whether the bundled robot arm link holds
+its payload with a safety factor of 2. Each Loadpath tool call lands in the terminal a beat before
+the app reacts: the agent's pointer (drawn as the app draws an agent's) picks the root bolt holes,
+which turn fixture green as "Root joint bolts" arrives in the tree, then the payload bolt holes,
+then the study runs and the real von Mises plot sweeps over the part with the verdict card. Claude
+Code answers with the verdict, `/clear` starts a new session, and the loop begins again.
 
-What is real: `npm run render:link` (`scripts/real/render-link.ts`) runs
-`examples/robot-arm-link.loadpath.json`'s own setup in process with the server's session and
-writes `src/link/render/run.json` (the setup, the run's summary, and the pointer's words built the
-way `apps/web/src/lib/agent-phrase.ts` builds them), `frame.json`, and per theme the viewport's
-ground and grid plus one layer per state of the part, all drawn by Loadpath's headless renderer
-from one camera. The bolt bores are too small from that camera for the renderer's glyphs, so the
-setup shows as tinted faces (the agent's violet while it picks, then fixture green and load
-magenta). `src/link/run.ts` reads every word and number from `run.json`; the source is
-`src/link/LinkHero.tsx` and `link.css`.
+What is real:
+
+- `npm run render:link` (`scripts/real/render-link.ts`) runs
+  `examples/robot-arm-link.loadpath.json`'s own setup in process with the server's session and
+  writes `src/link/render/run.json` (the setup and the run's summary), `frame.json`, and per theme
+  the viewport's ground and grid plus one layer per state of the part, all drawn by Loadpath's
+  headless renderer from one camera. The bolt bores are too small from that camera for the
+  renderer's glyphs, so the setup shows as tinted faces.
+- `npm run transcript:link` (`scripts/real/transcript.mjs`) starts its own `loadpath serve` on a
+  free port, drives the same setup through `loadpath mcp` as Claude Code would (two `study_apply`
+  calls, then `study_run`) and writes every call and reply to `src/link/render/mcp.json`.
+  `src/link/term.ts` takes the tool names, their commands and a line of each reply from it, and
+  fails at load if its safety factor differs from the render's. The question and the agent's
+  one-line plan are the only words written by hand.
+- The terminal follows the look of the person's own terminal app (a warm grey frame with its
+  lights and a sidebar toggle, the session in an inset pane with its title), drawn from scratch
+  with no product name or logo; Claude Code's transcript is plain text in its own glyphs.
+
+`src/link/run.ts` and `term.ts` read every word and number; the source is `src/link/LinkHero.tsx`
+and `link.css`.
 
 ```sh
-npm run render:link                      # after the sample, the setup or the renderer changes
-npm run dev                              # http://127.0.0.1:5199/link.html?theme=dark (or light)
+npm run render:link       # after the sample, the setup or the renderer changes (needs .tools/env)
+npm run transcript:link   # likewise, for the terminal's tool calls and replies
+npm run dev               # http://127.0.0.1:5199/link.html?theme=dark (or light)
 node scripts/film.mjs "http://127.0.0.1:5199/link.html?theme=dark" --gate
-npm run export:link                      # docs/images/hero-*.gif, hero-*.mp4, hero-poster-*.png
+npm run export:link       # docs/images/hero-*.gif, hero-*.mp4, hero-poster-*.png
+npm run download-button   # docs/images/download-macos-{dark,light}.svg, the README's button
 ```
 
 ## The L-bracket demo (index.html)
