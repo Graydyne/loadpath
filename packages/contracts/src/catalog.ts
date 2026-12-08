@@ -1088,6 +1088,10 @@ export const isHumanOnly = (name: CommandName): name is HumanOnlyCommandName =>
 
 const isCommandName = (s: string): s is CommandName => s in SOURCES
 
+/** The schema command `name` is decoded with (every variant of a family), or null if none is. */
+export const commandSchema = (name: string): Schema.Top | null =>
+  isCommandName(name) ? SOURCES[name].schema : null
+
 /** The commands recorded in history: the keys of the setup table, so the union and it agree. */
 export const MUTATING_COMMAND_NAMES: readonly MutatingCommandName[] = Struct.keys(SETUP_SOURCES)
 

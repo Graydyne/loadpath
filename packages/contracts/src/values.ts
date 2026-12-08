@@ -266,12 +266,24 @@ export type ResultsListed = typeof ResultsListedSchema.Type
 
 const SweepValueSchema = Schema.Union([Schema.String, Schema.Finite])
 
+/**
+ * How a row's numbers were made: solved; the study's up-to-date run reused (the same value); or,
+ * in a linear static study with one load, another row's run scaled by `factor` (the load's ratio).
+ */
+export const SweepBasisSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("solved") }),
+  Schema.Struct({ kind: Schema.Literal("reused") }),
+  Schema.Struct({ kind: Schema.Literal("scaled"), from: SweepValueSchema, factor: Schema.Finite }),
+]).annotate({ identifier: "SweepBasis" })
+export type SweepBasis = typeof SweepBasisSchema.Type
+
 export const SweepRowSchema = Schema.Union([
   Schema.Struct({
     value: SweepValueSchema,
     ok: Schema.Literal(true),
     metrics: ResultMetricsSchema,
     headline: Schema.String,
+    basis: SweepBasisSchema,
   }),
   Schema.Struct({
     value: SweepValueSchema,
@@ -281,12 +293,17 @@ export const SweepRowSchema = Schema.Union([
 ]).annotate({ identifier: "SweepRow" })
 export type SweepRow = typeof SweepRowSchema.Type
 
-/** The sweep row for one value that ran. */
-export const sweepRow = (value: string | number, summary: ResultSummary): SweepRow => ({
+/** The sweep row for one value that ran: its numbers, from `basis`. */
+export const sweepRow = (
+  value: string | number,
+  summary: ResultSummary,
+  basis: SweepBasis,
+): SweepRow => ({
   value,
   ok: true,
   metrics: metricsOf(summary),
   headline: summary.verdict.headline,
+  basis,
 })
 
 export const SweepResultSchema = Schema.Struct({

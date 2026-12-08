@@ -47,6 +47,21 @@ describe("shortByline", () => {
     )
   })
 
+  // The pill said "You assigned a material." without naming it; DESIGN.md's pill names the value.
+  it("names the value when the change, or its first clause, fits", () => {
+    const material = {
+      ...entry("Set material Aluminium 6061-T6", "You"),
+      author: { kind: "human", name: "You" },
+      cmd: { cmd: "material.assign", material: "al-6061-t6" },
+    } as unknown as HistorySnapshot
+    expect(shortByline(material)).toBe("You set material Aluminium 6061-T6.")
+    const load = {
+      ...entry("Added force 500 N on the top of the base, −Z", "Claude"),
+      cmd: { cmd: "load.add" },
+    } as unknown as HistorySnapshot
+    expect(shortByline(load)).toBe("Claude added force 500 N.")
+  })
+
   it("fits the pill for every change a person or agent can make", () => {
     for (const name of MUTATING_COMMAND_NAMES) {
       const text = shortByline(withCmd({ cmd: name }))
@@ -74,10 +89,10 @@ describe("an undo or redo row", () => {
 
   it("names the change, whose it was, and who undid it", () => {
     expect(itemText(moved("undo", you))).toBe(
-      "You undid added force 500 N on the top face, −Z (Claude)",
+      "You undid Claude's change: added force 500 N on the top face, −Z",
     )
     expect(itemText(moved("redo", claude))).toBe(
-      "Claude redid added force 500 N on the top face, −Z",
+      "Claude redid a change: added force 500 N on the top face, −Z",
     )
   })
 })

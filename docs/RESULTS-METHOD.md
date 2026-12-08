@@ -213,7 +213,11 @@ preset. `bun run bench:sweep` solves both samples at every mesh in
 than 10 % across them.
 
 A spot within a singular feature's exclusion distance belongs to that feature, not to a separate
-hot spot, so a run never reports a second hot spot inside a zone it already leaves out.
+hot spot, so a run never reports a second hot spot inside a zone it already leaves out. A
+singularity is listed once per feature and once per peak (two spots that read the same local peak,
+or that sit on the same edge or boundary, are one), and it is named by the edge its feature runs
+along ("the edge of the left hole on the top of the base"), not by a point near it, so its name
+never reads like the weakest spot's beside it.
 
 Why 0.4 t. Near a sharp notch at a plate surface the stress has three parts through the
 thickness: a membrane part, a bending part and a non-linear peak that the notch adds. The
@@ -430,6 +434,22 @@ singularity, the change is hatched too.
 Only one earlier run is kept. Opening another study drops it, and a run too large to keep twice
 (over 256 MiB of result fields) keeps only its numbers: the sentence and the peaks still compare,
 the pictures do not.
+
+## Sweeps of a load
+
+A sweep runs the study once per value of one item field. When the study is linear static, has
+one load, and only that load's magnitude changes (k times the value of a run already made),
+every displacement, strain and stress is k times that run's, so the sweep scales the run instead
+of solving again: stresses and displacements times k, the safety factor divided by k, the verdict
+judged again on those numbers. The mesh is the same, the hot spots are picked by stress relative
+to the peak and the median, and each spot's growth on the refined mesh is a ratio, so the
+singularity and convergence checks come out as they did. A value the study's up-to-date run
+already has is that run. Anything else is solved: a second load (it would stay as it is), an
+enforced displacement or a remote support, contact, a centrifugal or temperature load (not
+proportional to their value), a field other than a load's magnitude, or a run whose safety factor
+sat at its cap. The sweep's reply says which values were scaled and from which run
+(`packages/study/src/linear-scale.ts`, `packages/session-core/src/sweep-scale.ts`). On the
+cantilever a scaled row and a solve of the same value agree to about 1e-6 of each number.
 
 ## Results files to share
 

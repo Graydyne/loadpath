@@ -1,0 +1,59 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import type { StaticSummary } from "@loadpath/contracts"
+import { beforeAll, describe, expect, it } from "vitest"
+import { example, newSession, ok, solve } from "./helpers.ts"
+
+/*
+ * The L-bracket listed one singularity twice, "the edge of hole1 on the top of the base"
+ * and "the top of the base, next to hole1", with the same numbers (one peak, found once from the
+ * hole's sharp edge and once from the bolt support's boundary), and named the weakest spot with
+ * the second phrase, so the verdict seemed to point into a region the results leave out.
+ */
+
+const PINS = JSON.parse(
+  readFileSync(
+    join(import.meta.dirname, "..", "..", "..", "benchmarks", "sample-verdicts.json"),
+    "utf8",
+  ),
+) as {
+  readonly samples: readonly {
+    readonly sample: string
+    readonly setup: readonly unknown[]
+    readonly safetyFactor: number
+    readonly vonMises: number
+  }[]
+}
+const bracket = PINS.samples.find((s) => s.sample === "l-bracket")
+
+let summary: StaticSummary
+beforeAll(async () => {
+  if (bracket === undefined) throw new Error("the L-bracket's pinned verdict")
+  const session = newSession()
+  await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
+  await ok(session, { cmd: "study.apply", commands: bracket.setup })
+  summary = await solve(session)
+}, 600_000)
+
+describe("the L-bracket's singular regions", () => {
+  it("lists each singular peak once", () => {
+    const peaks = summary.singularities.map(
+      (s) => `${s.stress?.first.toFixed(3)}→${s.stress?.refined.toFixed(3)}`,
+    )
+    expect(new Set(peaks).size, JSON.stringify(summary.singularities)).toBe(peaks.length)
+    const regions = summary.singularities.map((s) => s.region)
+    expect(new Set(regions).size).toBe(regions.length)
+  })
+
+  it("names the weakest spot apart from every region it leaves out", () => {
+    const weakest = summary.peaks.governing?.region
+    expect(weakest).toBeDefined()
+    for (const s of summary.singularities) expect(weakest).not.toBe(s.region)
+    for (const s of summary.singularities) expect(summary.verdict.detail).not.toContain(s.region)
+  })
+
+  it("keeps its pinned verdict", () => {
+    expect(summary.peaks.safetyFactor.min).toBeCloseTo(bracket?.safetyFactor ?? 0, 4)
+    expect(summary.peaks.vonMises.value).toBeCloseTo(bracket?.vonMises ?? 0, 3)
+  })
+})

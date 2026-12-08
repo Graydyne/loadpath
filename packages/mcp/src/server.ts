@@ -2,7 +2,7 @@ import { type Author, type CommandName, commandClient, loadpathError } from "@lo
 import { CLIENT_INFO_META_KEY, McpServer } from "@modelcontextprotocol/server"
 import { Result } from "effect"
 import type { Backend } from "./backend.ts"
-import { INSTRUCTIONS } from "./instructions.ts"
+import { instructionsFor } from "./instructions.ts"
 import { PROMPTS } from "./prompts.ts"
 import { markupTools } from "./tools/markups.ts"
 import { referenceTools, SKILL_NAME, SKILL_URI, skillText } from "./tools/reference.ts"
@@ -79,7 +79,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
     { name: "loadpath", version: options.version },
     {
       capabilities: { tools: {}, resources: {}, prompts: {} },
-      instructions: `${INSTRUCTIONS}\n\nBackend: ${backend.describe()}.`,
+      instructions: `${instructionsFor(backend.mode)}\n\nBackend: ${backend.describe()}.`,
     },
   )
   // The protocol-level server: the tools are listed by hand, each with its own JSON Schema whose

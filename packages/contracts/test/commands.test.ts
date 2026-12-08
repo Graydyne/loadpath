@@ -257,7 +257,7 @@ describe("decodeCommand: errors name the field and show a valid example", () => 
 
   it("validates item ids and mesh sizes", () => {
     expect(err({ cmd: "item.remove", id: "lod-2" }).message).toContain(
-      'Item ids look like "support-1"',
+      'Give an item id such as "load-2" or the item\'s name',
     )
     expect(err({ cmd: "mesh.set", size: "fast" }).fix).toContain('"auto"')
     expect(

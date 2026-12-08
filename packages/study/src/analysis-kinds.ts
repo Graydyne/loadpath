@@ -50,6 +50,11 @@ export interface AnalysisKind<K extends AnalysisType> {
   readonly outcomes: readonly VerdictOutcome[]
   /** The quality checks its runs report. */
   readonly checks: readonly QualityCheckId[]
+  /**
+   * True when every displacement and stress it reports is linear in the loads, and its checks
+   * compare ratios: a run times k is the run with every load times k (sweep-scale).
+   */
+  readonly linearInLoads: boolean
   /** A new study of this type: its default settings, with no criteria set. */
   readonly defaults: AnalysisOf<K>
   /**
@@ -115,6 +120,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
     checks: STRESS_CHECKS,
+    linearInLoads: true,
     defaults: { type: "static", criteria: noCriteria(ANALYSIS_SCHEMAS.static.fields.criteria) },
     fileFrom: 3,
   },
@@ -134,6 +140,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "modesFound", "rigidModes", "massParticipation"],
+    linearInLoads: false,
     defaults: {
       type: "modal",
       modes: 6,
@@ -157,6 +164,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "buckles", "unchecked", "refused"],
     checks: ["mesh", "solver", "equilibrium"],
+    linearInLoads: false,
     defaults: {
       type: "buckling",
       modes: 4,
@@ -180,6 +188,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "heatBalance", "convergence"],
+    linearInLoads: false,
     defaults: { type: "thermal", criteria: noCriteria(ANALYSIS_SCHEMAS.thermal.fields.criteria) },
     fileFrom: 3,
   },
@@ -198,6 +207,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
     checks: ["heatBalance", ...STRESS_CHECKS],
+    linearInLoads: false,
     defaults: {
       type: "thermalStress",
       referenceTemperature: ROOM_TEMPERATURE,
@@ -221,6 +231,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "heatBalance", "timeStep"],
+    linearInLoads: false,
     defaults: {
       type: "transientThermal",
       duration: SIX_HUNDRED_S,
@@ -246,6 +257,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: [...STRESS_CHECKS, "notch"],
+    linearInLoads: false,
     defaults: {
       type: "fatigue",
       cycle: { kind: "reversed" },

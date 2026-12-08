@@ -132,11 +132,16 @@ const refused = (error: LoadpathError): CommandResult => ({ ok: false, error: er
 
 const baseName = (path: string): string => path.split(/[\\/]/).at(-1) ?? path
 
-/** "bracket.loadpath.json" → "bracket", else the study's name, else the part's file name. */
-export const tabTitle = (snapshot: StudySnapshot): string => {
+/**
+ * "bracket.loadpath.json" → "bracket", else the study's name, else the part's name ("l-bracket.step"
+ * → "l-bracket"): a study file autosave makes is named after the part, so the tab keeps its name
+ * at the first edit.
+ */
+export const tabTitle = (snapshot: Pick<StudySnapshot, "file" | "name" | "geometry">): string => {
   if (snapshot.file !== null) return baseName(snapshot.file).replace(/\.loadpath\.json$/i, "")
   if (snapshot.name !== null) return snapshot.name
-  if (snapshot.geometry.status !== "none") return baseName(snapshot.geometry.path)
+  if (snapshot.geometry.status !== "none")
+    return baseName(snapshot.geometry.path).replace(/\.[a-z0-9]+$/i, "")
   return "Untitled study"
 }
 

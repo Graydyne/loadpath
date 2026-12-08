@@ -1,5 +1,6 @@
+import { metricsOf } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, newSession, ok } from "./helpers.ts"
+import { example, newSession, ok, solve } from "./helpers.ts"
 
 const disp = (row: Record<string, unknown> | undefined): number =>
   (row?.["metrics"] as { readonly maxDisplacement: number } | undefined)?.maxDisplacement ?? NaN
@@ -39,5 +40,91 @@ describe("study.sweep", () => {
     expect(snap.items.find((i) => i.id === "load-1")?.command).toMatchObject({ value: "100 N" })
     expect(snap.history).toHaveLength(6)
     expect(snap.results).toBeNull()
+  })
+})
+
+const setUp = async (loads: readonly string[]) => {
+  const session = newSession()
+  await ok(session, { cmd: "geometry.import", path: example("cantilever") })
+  await ok(session, {
+    cmd: "study.apply",
+    commands: [
+      { cmd: "material.assign", material: "steel-1018" },
+      { cmd: "support.add", kind: "fixed", target: "face.-X" },
+      ...loads.map((value) => ({
+        cmd: "load.add",
+        kind: "force",
+        target: "face.+X",
+        value,
+        direction: "-Z",
+      })),
+      { cmd: "study.set", targetSafetyFactor: 2, maxDisplacement: "1 mm" },
+      { cmd: "mesh.set", size: "coarse" },
+    ],
+  })
+  return session
+}
+// A 2-value sweep of the robot arm's load took about two minutes and solved again the 100 N case
+// it had just solved. In a linear static study with one load, the response is the load times a
+// fixed field: a value already solved is reused, and the others are that run scaled.
+describe("a linear load sweep", () => {
+  type Row = { value: string; basis?: unknown; metrics: Record<string, number | null> }
+  const rowsOf = (sweep: { value: unknown }) => (sweep.value as { rows: Row[] }).rows
+
+  it("reuses the run it has and scales it for the other values, as a solve would give", async () => {
+    const session = await setUp(["100 N"])
+    await solve(session)
+    const sweep = await ok(session, {
+      cmd: "study.sweep",
+      parameter: { item: "load-1", field: "value" },
+      values: ["100 N", "2 kN"],
+    })
+    const [same, scaled] = rowsOf(sweep)
+    expect(same?.basis).toEqual({ kind: "reused" })
+    expect(scaled?.basis).toEqual({ kind: "scaled", from: "100 N", factor: 20 })
+
+    // The same value solved: every number the row judges by agrees within solver noise.
+    await ok(session, { cmd: "item.update", id: "load-1", patch: { value: "2 kN" } })
+    const solved = await solve(session)
+    const direct = { metrics: metricsOf(solved), headline: solved.verdict.headline }
+    // Solver noise: the two solves agree to about 1e-6 of each value.
+    for (const key of ["minSafetyFactor", "peakVonMises", "maxDisplacement"] as const) {
+      const want = direct.metrics[key] ?? NaN
+      expect(Math.abs((scaled?.metrics[key] ?? NaN) / want - 1), key).toBeLessThan(1e-5)
+    }
+    expect(scaled).toMatchObject({
+      headline: direct.headline,
+      metrics: {
+        pass: direct.metrics.pass,
+        badge: direct.metrics.badge,
+        singularities: direct.metrics.singularities,
+      },
+    })
+  })
+
+  it("solves the first value without a run and scales the rest from it", async () => {
+    const session = await setUp(["100 N"])
+    const sweep = await ok(session, {
+      cmd: "study.sweep",
+      parameter: { item: "load-1", field: "value" },
+      values: ["300 N", "600 N"],
+    })
+    const [first, second] = rowsOf(sweep)
+    expect(first?.basis).toEqual({ kind: "solved" })
+    expect(second?.basis).toEqual({ kind: "scaled", from: "300 N", factor: 2 })
+    expect(second?.metrics["maxDisplacement"]).toBeCloseTo(
+      2 * (first?.metrics["maxDisplacement"] ?? NaN),
+      9,
+    )
+  })
+
+  it("solves every value when another load stays as it is", async () => {
+    const session = await setUp(["100 N", "50 N"])
+    const sweep = await ok(session, {
+      cmd: "study.sweep",
+      parameter: { item: "load-1", field: "value" },
+      values: ["200 N", "400 N"],
+    })
+    expect(rowsOf(sweep).map((r) => r.basis)).toEqual([{ kind: "solved" }, { kind: "solved" }])
   })
 })

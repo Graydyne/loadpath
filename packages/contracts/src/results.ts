@@ -65,6 +65,8 @@ export const PROBLEM_CODES = [
   "SelectorUnresolved",
   "SuspiciousMagnitude",
   "LoadOnSupportedFace",
+  // A load whose line of action runs straight into a held hole across its axis.
+  "LoadIntoSupport",
   // A support or bearing load on faces of the wrong shape, or a bearing load pushing along its
   // hole; the same codes support.add and load.add fail with.
   "SlidingNeedsPlane",

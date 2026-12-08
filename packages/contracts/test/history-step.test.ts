@@ -54,10 +54,20 @@ describe("historyLabel says what undo and redo will move, and whose it was", () 
 describe("historyMoveSentence says it again in the activity feed", () => {
   it("names who moved it, the change, and whose change it was", () => {
     expect(historyMoveSentence("undo", [added(claude)], you)).toBe(
-      "You undid added force 500 N on the top face, −Z (Claude)",
+      "You undid Claude's change: added force 500 N on the top face, −Z",
     )
     expect(historyMoveSentence("redo", [added(claude)], claude)).toBe(
-      "Claude redid added force 500 N on the top face, −Z",
+      "Claude redid a change: added force 500 N on the top face, −Z",
+    )
+  })
+
+  // "You undid added fixed support …" read as broken English: the change now follows a colon.
+  it("reads as a sentence for several changes and several authors", () => {
+    expect(historyMoveSentence("undo", [added(you), added(claude)], you)).toBe(
+      "You undid Claude's 2 changes: added force 500 N on the top face, −Z and 1 more",
+    )
+    expect(historyMoveSentence("undo", [added(maya), added(claude)], you)).toBe(
+      "You undid 2 changes: added force 500 N on the top face, −Z and 1 more (Maya, Claude)",
     )
   })
 })

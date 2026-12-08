@@ -55,8 +55,9 @@ export const historyLabel = (
 }
 
 /**
- * The same, after the fact, for the activity feed: "You undid added force 500 N on … (Claude)". The
- * bracket names authors other than whoever moved it.
+ * The same, after the fact, for the activity feed: "You undid Claude's change: added force 500 N
+ * on …". The change follows a colon, so its own past tense reads as a quote, not as a second verb.
+ * One other author owns the changes ("Claude's"); several are named in a bracket.
  */
 export const historyMoveSentence = (
   direction: HistoryDirection,
@@ -64,6 +65,19 @@ export const historyMoveSentence = (
   by: Author,
 ): string => {
   const verb = direction === "undo" ? "undid" : "redid"
-  const words = stepWords(changes, by)
-  return words === null ? `${by.name} ${verb} a change` : `${by.name} ${verb} ${words}`
+  const newest = changes.at(-1)
+  if (newest === undefined) return `${by.name} ${verb} a change`
+  const others = [
+    ...new Set(changes.filter((c) => !sameAuthor(c.author, by)).map((c) => c.author.name)),
+  ]
+  const [owner] = others
+  const whose = others.length === 1 && owner !== undefined ? `${owner}'s ` : ""
+  const what = lowerFirst(newest.change.replace(/\.$/, ""))
+  const count =
+    changes.length === 1
+      ? `${whose === "" ? "a " : whose}change`
+      : `${whose}${changes.length} changes`
+  const more = changes.length > 1 ? ` and ${changes.length - 1} more` : ""
+  const bracket = others.length > 1 ? ` (${others.join(", ")})` : ""
+  return `${by.name} ${verb} ${count}: ${what}${more}${bracket}`
 }

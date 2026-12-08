@@ -31,6 +31,17 @@ export const tabShown = (tab: TabView): TabView =>
 export const tabNote = (tab: TabView): string | null =>
   tab.state === "running" ? "Running" : tab.state === "failed" ? "Run failed" : null
 
+/**
+ * What a screen reader calls the tab: its name and state ("l-bracket, unsaved"). Set as the tab's
+ * own label, so the close button inside it is not read as part of its name.
+ */
+export const tabName = (tab: TabView): string =>
+  [
+    tab.title,
+    ...(tab.unsaved ? ["unsaved"] : []),
+    ...(tab.state === "running" ? ["running"] : tab.state === "failed" ? ["run failed"] : []),
+  ].join(", ")
+
 /** The hover text: where the study is saved, then anything else worth knowing. */
 export const tabHover = (tab: TabView): string => {
   if (tab.file === null && !tab.unsaved && tab.state === "idle")

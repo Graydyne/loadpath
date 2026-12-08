@@ -7,7 +7,7 @@ import { COMMAND_SPECS, labelOf } from "../src/lib/commands"
 
 /*
  * Undo names its change and whose it was, before and after: the menu says "Undo added force …
- * (Claude)", the activity feed "You undid added force … (Claude)", and the changed row is
+ * (Claude)", the activity feed "You undid Claude's change: added force …", and the changed row is
  * selected afterwards. The words come from the snapshot, so an agent's reply says the same.
  */
 
@@ -77,7 +77,9 @@ describe("the activity feed says it again, and the changed row is selected", () 
     const s = await session([[force, claude]])
     await s.c.execute({ cmd: "history.undo" }, you)
     const e = s.moved()
-    expect(movedSentence("undo", e.entries, e.by)).toMatch(/^You undid added .*500 N.* \(Claude\)$/)
+    expect(movedSentence("undo", e.entries, e.by)).toMatch(
+      /^You undid Claude's change: added .*500 N/,
+    )
     expect(affectedRow("undo", e.entries, await s.snap())).toBe("loads")
   })
 
@@ -86,7 +88,7 @@ describe("the activity feed says it again, and the changed row is selected", () 
     await s.c.execute({ cmd: "history.undo" }, you)
     await s.c.execute({ cmd: "history.redo" }, you)
     const e = s.moved()
-    expect(movedSentence("redo", e.entries, e.by)).toMatch(/^You redid added .* \(Claude\)$/)
+    expect(movedSentence("redo", e.entries, e.by)).toMatch(/^You redid Claude's change: added /)
     const after = await s.snap()
     expect(affectedRow("redo", e.entries, after)).toBe(after.items.at(-1)?.id)
   })
@@ -107,7 +109,9 @@ describe("the activity feed says it again, and the changed row is selected", () 
       at: "2026-12-07T00:00:00Z",
       sentence: "Set target safety factor 2",
     } as unknown as HistoryEntry
-    expect(movedSentence("undo", [entry], you)).toBe("You undid set target safety factor 2")
+    expect(movedSentence("undo", [entry], you)).toBe(
+      "You undid a change: set target safety factor 2",
+    )
     expect(affectedRow("undo", [entry], {} as StudySnapshot)).toBeNull()
   })
 })

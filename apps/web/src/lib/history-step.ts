@@ -35,7 +35,7 @@ export const stepChanges = (entries: readonly HistoryEntry[]): StepChange[] =>
     change: e.sentence ?? commandSpec(e.cmd.cmd).doing,
   }))
 
-/** The activity row for an undo or redo: "You undid added force 500 N on … (Claude)". */
+/** The activity row for an undo or redo: "You undid Claude's change: added force 500 N on …". */
 export const movedSentence = (
   direction: HistoryDirection,
   entries: readonly HistoryEntry[],

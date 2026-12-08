@@ -1,7 +1,7 @@
 import { commandCatalog, isMutatingCommandName } from "@loadpath/contracts"
 import { fromJsonSchema } from "@modelcontextprotocol/server"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { INSTRUCTIONS, SKILL_URI, TOOLS, toolsFor } from "../src/index.ts"
+import { SKILL_URI, TOOLS, instructionsFor, toolsFor } from "../src/index.ts"
 import { hoistRepeats } from "../src/schemas.ts"
 import { type Harness, connect, example } from "./harness.ts"
 
@@ -87,10 +87,30 @@ describe("tools/list", () => {
 })
 
 describe("instructions and references", () => {
-  it("names only tools that exist, headless too", () => {
-    const named = new Set(INSTRUCTIONS.match(/\b[a-z]+_[a-z_]+\b/g) ?? [])
-    const tools = new Set(toolsFor("headless").map((t) => t.name))
-    expect([...named].filter((n) => !tools.has(n))).toEqual([])
+  it("names only the tools the session lists, headless and bridged", async () => {
+    const app = await connect({ app: true })
+    for (const [mode, client] of [
+      ["headless", h.client],
+      ["bridged", app.client],
+    ] as const) {
+      const text = client.getInstructions() ?? ""
+      // Every word that could be a tool name, one-word names like "tabs" included.
+      const words = new Set(text.match(/\b[a-z][a-z_]*\b/g) ?? [])
+      const named = TOOLS.map((t) => t.name).filter((n) => words.has(n))
+      const listed = new Set(toolsFor(mode).map((t) => t.name))
+      expect(
+        named.filter((n) => !listed.has(n)),
+        mode,
+      ).toEqual([])
+      // And no snake_case word that is not a tool at all.
+      const snake = [...words].filter((w) => w.includes("_"))
+      expect(
+        snake.filter((w) => !TOOLS.some((t) => t.name === w)),
+        mode,
+      ).toEqual([])
+    }
+    expect(app.client.getInstructions()).toContain("tabs tool")
+    await app.close()
     expect(h.client.getInstructions()).toContain("Backend: headless session")
   })
 
@@ -155,7 +175,7 @@ describe("errors", () => {
   })
 
   it("says in its instructions when to retry", () => {
-    expect(INSTRUCTIONS).toContain("Retry only when error.retry is safe")
+    expect(instructionsFor("headless")).toContain("Retry only when error.retry is safe")
   })
 
   it("rejects a command without units before anything runs, with the field and a valid example", async () => {

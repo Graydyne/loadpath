@@ -12,6 +12,7 @@ export const TORQUE_STUDY: LoadStudy<"torque"> = {
   family: null,
   magnitude: null,
   onFaces: true,
+  scales: true,
   acts: "faces",
   way: "none",
 }

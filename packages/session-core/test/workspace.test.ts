@@ -14,6 +14,7 @@ import {
   type Workspace,
   makeSession,
   makeWorkspace,
+  tabTitle,
 } from "../src/index.ts"
 import { memoryDisk } from "./memory.ts"
 
@@ -312,4 +313,24 @@ describe("the app's update (app.update)", () => {
       expect(w.update()).toBeNull()
     }),
   )
+})
+
+/** What a tab's title is made from: the study file, the study's name and the part. */
+const titled = (file: string | null, path: string | null): Parameters<typeof tabTitle>[0] => ({
+  file,
+  name: null,
+  geometry: path === null ? { status: "none" } : { status: "detached", path },
+})
+
+// A tab named "l-bracket.step" became "l-bracket" at its first edit, when autosave gave it a study
+// file: the part's name and the study file's name now read the same.
+describe("a tab's title", () => {
+  it("is the part's name without its extension, before and after the study has a file", () => {
+    expect(tabTitle(titled(null, "/parts/l-bracket.step"))).toBe("l-bracket")
+    expect(tabTitle(titled("/projects/l-bracket.loadpath.json", "/parts/l-bracket.step"))).toBe(
+      "l-bracket",
+    )
+    expect(tabTitle(titled(null, "C:\\parts\\Hook.STP"))).toBe("Hook")
+    expect(tabTitle(titled(null, null))).toBe("Untitled study")
+  })
 })

@@ -48,11 +48,17 @@ const CHANGES = { one: "change", other: "changes" }
 const undoSteps = (timeline: Timeline, move: HistoryMove): Result.Result<number, LoadpathError> => {
   const available = timeline.past.length
   if (available === 0) {
+    // A study opened from a file lists its history, but undo reaches back only to the opening.
     return Result.fail(
-      nothingToUndo(
-        "There is nothing to undo.",
-        "Make a change first; undo reverts the most recent study change.",
-      ),
+      timeline.present.history.length > 0
+        ? nothingToUndo(
+            "Changes saved before the study was opened can't be undone, and none has been made since.",
+            "Change the study back by hand: item.update, item.remove, or set the value again.",
+          )
+        : nothingToUndo(
+            "There is nothing to undo.",
+            "Make a change first; undo reverts the most recent study change.",
+          ),
     )
   }
   if ("steps" in move) {

@@ -32,6 +32,7 @@ import { keepWithStudy } from "./kept-results.ts"
 import { keptRunOf, previousFor } from "./last-run.ts"
 import { type Solution, readyStudy } from "./services.ts"
 import { keepPrevious } from "./compare.ts"
+import { type SolvedValue, rowFrom } from "./sweep-scale.ts"
 import { type Call, type Core, type Outcome, attempt, failedRun, keptResults } from "./state.ts"
 
 /*
@@ -180,6 +181,26 @@ const variantOf = (
         : Result.fail(loadpathError("InvalidCommand", "Unexpected command.", "Report this bug.")),
   )
 
+/**
+ * The study's own run when it is up to date and made here, as the row of the swept field's
+ * current value ("100 N"); none otherwise.
+ */
+const freshRun = (core: Core, base: Study, item: string, field: string): SolvedValue[] => {
+  const results = core.results
+  if (results.state !== "fresh" || results.results.study !== base || !results.results.onTheseTools)
+    return []
+  const current: unknown = base.items.find((i) => i.id === item)?.command
+  const typed =
+    typeof current === "object" && current !== null && field in current
+      ? Reflect.get(current, field)
+      : undefined
+  const text =
+    typeof typed === "object" && typed !== null && "text" in typed && typeof typed.text === "string"
+      ? typed.text
+      : "the current value"
+  return [{ value: text, study: base, summary: results.results.solved.summary }]
+}
+
 export const sweepStudy = (
   core: Core,
   command: StudySweep,
@@ -209,20 +230,32 @@ export const sweepStudy = (
     work: async (scope) => {
       const rows: SweepRow[] = []
       const n = command.values.length
+      // Runs a row can be made from: the study's own up-to-date run, then each value solved.
+      const solved: SolvedValue[] = freshRun(core, base, parameter.item, parameter.field)
       for (const [i, value] of command.values.entries()) {
         const variant = variantOf(base, parameter.item, parameter.field, value, call)
         if (Result.isFailure(variant)) {
           rows.push({ value, ok: false, error: errorReply(variant.failure) })
           continue
         }
+        const made = solved.reduce<SweepRow | null>(
+          (row, s) => row ?? rowFrom(value, variant.success, s),
+          null,
+        )
+        if (made !== null) {
+          rows.push(made)
+          continue
+        }
         // A sweep's variants are not reruns of the study: none is compared with the last run.
         const outcome = await analyse(core, variant.success, scope, null, { index: i, of: n })
         if (scope.signal.aborted) return Result.fail(cancelledLate())
-        rows.push(
-          Result.isFailure(outcome)
-            ? { value, ok: false, error: errorReply(outcome.failure) }
-            : sweepRow(value, outcome.success.summary),
-        )
+        if (Result.isFailure(outcome)) {
+          rows.push({ value, ok: false, error: errorReply(outcome.failure) })
+          continue
+        }
+        const summary = outcome.success.summary
+        solved.push({ value, study: variant.success, summary })
+        rows.push(sweepRow(value, summary, { kind: "solved" }))
       }
       return Result.succeed({ parameter, rows, limit })
     },

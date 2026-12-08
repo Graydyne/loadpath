@@ -161,12 +161,12 @@ export type ItemKind = (typeof ITEM_KINDS)[number]
 
 export const ItemIdSchema = Schema.String.check(
   Schema.isPattern(new RegExp(`^(${ITEM_KINDS.join("|")})-[1-9][0-9]*$`), {
-    message: 'Item ids look like "support-1", "load-2" or "refine-1"; see the study tree.',
+    message: 'Give an item id such as "load-2" or the item\'s name; see the study tree.',
   }),
 )
   .pipe(Schema.brand("ItemId"))
   .annotate({
-    description: 'An item id such as "load-2" (from the study tree or a previous result).',
+    description: 'An item id such as "load-2", or the item\'s name (both in the study tree).',
   })
 
 export const makeItemId = (kind: ItemKind, n: number): ItemId => ItemIdSchema.make(`${kind}-${n}`)

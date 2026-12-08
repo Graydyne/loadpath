@@ -276,6 +276,13 @@ describe("session: commands without a solve", () => {
     ])
     expect(snap.problems.filter((p) => p.severity === "error")).toEqual([])
     expect(snap.history.length).toBe(5)
+    // The file's history is a record: undo says why it cannot take those changes back.
+    const undo = await fail(reopened, { cmd: "history.undo" })
+    expect(undo.code).toBe("NothingToUndo")
+    expect(undo.message).toBe(
+      "Changes saved before the study was opened can't be undone, and none has been made since.",
+    )
+    expect(undo.fix).toContain("item.update")
     // Saving again without a path writes the same bytes.
     await ok(reopened, { cmd: "study.save" })
     expect(await readFile(file, "utf8")).toBe(text)

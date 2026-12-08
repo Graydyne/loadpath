@@ -226,3 +226,16 @@ describe("a command that finishes later", () => {
     },
   )
 })
+
+// Undo right after opening a study said "Nothing to undo." while the tree listed the file's history.
+describe("undo after opening a study", () => {
+  it("says why the file's changes cannot be undone", () => {
+    const undo = commandById("edit.undo")
+    const opened = { canUndo: false, history: [{ id: "h-1" }] } as unknown as StudySnapshot
+    expect(undo.disabledReason?.({ ...stubCtx, snap: opened })).toBe(
+      "Changes saved before the study was opened can't be undone.",
+    )
+    const empty = { canUndo: false, history: [] } as unknown as StudySnapshot
+    expect(undo.disabledReason?.({ ...stubCtx, snap: empty })).toBe("Nothing to undo.")
+  })
+})

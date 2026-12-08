@@ -471,6 +471,51 @@ export const assessSpots = (
   })
 
 /**
+ * The singular assessments, each feature and each peak once. The trusted-peak spot can land
+ * within a few element sizes of a feature another spot already proved singular, outside its
+ * exclusion distance but on the same feature, and two spots can read the same local peak: either
+ * way it is one singularity, listed by the first (highest) spot. The exclusion is per feature, so
+ * merging changes no trusted number.
+ */
+export const distinctSingular = (
+  assessments: readonly SpotAssessment[],
+): readonly SpotAssessment[] => {
+  const kept: SpotAssessment[] = []
+  for (const a of assessments) {
+    if (a.kind !== "singularity") continue
+    const same = kept.some(
+      (k) =>
+        (a.cause !== null && k.cause !== null && causeKey(a.cause) === causeKey(k.cause)) ||
+        (a.before === k.before && a.after === k.after),
+    )
+    if (!same) kept.push(a)
+  }
+  return kept
+}
+
+/**
+ * The geometric edge a singular spot's feature runs along: its sharp edge, or the edge of the
+ * supported or loaded face nearest the spot. Null for a patch's outline, which no edge follows.
+ */
+export const singularEdge = (
+  mesh: VolumeMesh,
+  geometry: LoadedGeometry,
+  a: SpotAssessment,
+): EdgeId | null => {
+  const cause = a.cause
+  if (cause === null) return null
+  if (cause.kind === "sharpEdge") return cause.edge
+  const nearest = geometry.index.edges
+    .filter((e) => e.faces.length === 2 && e.faces.includes(cause.face))
+    .map((e) => {
+      const [f, g] = e.faces as readonly [FaceId, FaceId]
+      return { id: e.id, d: distanceToNodes(mesh, sharedNodes(mesh, f, g), a.spot.at) }
+    })
+    .toSorted((x, y) => x.d - y.d)[0]
+  return nearest !== undefined && nearest.d <= a.radius ? nearest.id : null
+}
+
+/**
  * The trusted peak of the first mesh as it would be if every spot on a sharp edge or boundary
  * proved singular, as a spot of its own: the refined mesh halves a ball around it, so the
  * convergence check compares the number the verdict reports where it is read. Null when a spot's
