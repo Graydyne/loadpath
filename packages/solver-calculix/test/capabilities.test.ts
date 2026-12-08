@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { symlinkSync } from "node:fs"
+import { chmodSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { Effect, Fiber } from "effect"
@@ -40,4 +40,21 @@ describe.skipIf(ccx === null)("ccxSolvers", () => {
       expect(ccxChildren()).toEqual([])
     },
   )
+})
+
+describe("ccxSolvers of a ccx that could not be run", () => {
+  it("asks again next time: a probe that did not run says nothing about the binary", async () => {
+    // A stand-in that "solves" every deck (the apex moves down), first without its execute bit.
+    const standIn = join(tempDir("loadpath-ccx-stand-in-"), "ccx")
+    writeFileSync(standIn, "#!/bin/sh\nprintf '    4  0.0  0.0  -1.0\\n' > probe.dat\n", {
+      mode: 0o644,
+    })
+    expect([...(await runLive(ccxSolvers(standIn)))]).toEqual([])
+    chmodSync(standIn, 0o755)
+    expect([...(await runLive(ccxSolvers(standIn)))].toSorted()).toEqual([
+      "iterative-scaling",
+      "pastix",
+      "spooles",
+    ])
+  })
 })

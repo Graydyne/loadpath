@@ -1,9 +1,10 @@
-import { readFile, stat, writeFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tempDirScoped } from "@loadpath/temp"
 import { runProcess } from "@loadpath/tools"
-import { Effect } from "effect"
+import { Effect, Option } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
+import { binaryKey } from "./binary.ts"
 import type { LinearSolver } from "./types.ts"
 
 const KEYWORDS: Record<LinearSolver, string> = {
@@ -55,7 +56,10 @@ const apexUz = (dat: string): number => {
   return Number(line?.trim().split(/\s+/)[3] ?? NaN)
 }
 
-/** Whether `ccx` solves the probe deck with `solver`: exit 0, no *ERROR, a finite result. */
+/**
+ * Whether `ccx` solves the probe deck with `solver`: exit 0, no *ERROR, a finite result. Null when
+ * ccx did not run to the end (it could not start, or was killed after 30 s on a loaded machine).
+ */
 const solves = (ccx: string, solver: LinearSolver) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -64,15 +68,16 @@ const solves = (ccx: string, solver: LinearSolver) =>
       const out = yield* runProcess(
         { command: ccx, args: ["-i", "probe"], cwd: dir, env: { OMP_NUM_THREADS: "1" } },
         { after: "30 seconds", onTimeout: () => "timeout" as const },
-      )
-      const log = out.stdout + out.stderr
-      if (out.exitCode !== 0 || log.includes("*ERROR")) return false
+      ).pipe(Effect.option)
+      if (Option.isNone(out)) return null
+      const log = out.value.stdout + out.value.stderr
+      if (out.value.exitCode !== 0 || log.includes("*ERROR")) return false
       const dat = yield* Effect.promise(() =>
         readFile(join(dir, "probe.dat"), "utf8").catch(() => ""),
       )
       const uz = apexUz(dat)
       return Number.isFinite(uz) && uz < 0
-    }).pipe(Effect.orElseSucceed(() => false)),
+    }).pipe(Effect.orElseSucceed(() => null)),
   )
 
 type Probe = Effect.Effect<
@@ -80,30 +85,47 @@ type Probe = Effect.Effect<
   never,
   ChildProcessSpawner.ChildProcessSpawner
 >
-const cache = new Map<string, Probe>()
 
-const probeAll = (ccx: string): Probe => {
+/** The solvers that solved, and whether every probe ran to the end (only then is it kept). */
+interface Probed {
+  readonly solvers: ReadonlySet<LinearSolver>
+  readonly complete: boolean
+}
+
+const cache = new Map<
+  string,
+  Effect.Effect<Probed, never, ChildProcessSpawner.ChildProcessSpawner>
+>()
+
+const probeAll = (ccx: string) => {
   const all = Object.keys(KEYWORDS) as LinearSolver[]
   return Effect.all(
     all.map((s) => solves(ccx, s)),
     { concurrency: "unbounded" },
-  ).pipe(Effect.map((ok) => new Set(all.filter((_, i) => ok[i]))))
+  ).pipe(
+    Effect.map((ok): Probed => ({
+      solvers: new Set(all.filter((_, i) => ok[i] === true)),
+      complete: ok.every((o) => o !== null),
+    })),
+  )
 }
 
 /**
  * The linear solvers a ccx binary can run, found by solving a one-element deck with each (about
  * 50 ms, once per binary: cached by path, size and modification time). An unlinked solver makes
  * ccx print "*ERROR ... library is not linked", so no version string is parsed. Uninterruptible,
- * so the cached answer is always complete; each probe is killed after 30 s.
+ * so the cached answer is always complete; each probe is killed after 30 s, and an answer with a
+ * probe that did not run to the end is not kept.
  */
 export const ccxSolvers = (ccx: string): Probe =>
   Effect.uninterruptible(
     Effect.gen(function* () {
-      const info = yield* Effect.promise(() => stat(ccx).catch(() => null))
-      if (info === null) return new Set<LinearSolver>()
-      const key = `${ccx}\0${info.size}\0${info.mtimeMs}`
+      const key = yield* binaryKey(ccx)
+      if (key === null) return new Set<LinearSolver>()
       const cached = cache.get(key) ?? (yield* Effect.cached(probeAll(ccx)))
       cache.set(key, cached)
-      return yield* cached
+      const probed = yield* cached
+      if (!probed.complete && cache.get(key) === cached) cache.delete(key)
+      return probed.solvers
     }),
   )

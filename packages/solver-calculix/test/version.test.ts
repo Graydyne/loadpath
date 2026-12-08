@@ -32,3 +32,16 @@ describe("ccxVersion of a ccx that prints no release", () => {
     expect(await Effect.runPromise(Effect.provide(ccxVersion, tools))).toBeNull()
   })
 })
+
+describe("ccxVersion after the ccx at its path is replaced", () => {
+  it("asks the new binary: an update in place is a new toolchain", async () => {
+    const bin = tempDir("loadpath-updated-ccx-")
+    const ccx = join(bin, "ccx")
+    const tools = toolsLayer({ ...resolveTools(), ccx })
+    const version = () => Effect.runPromise(Effect.provide(ccxVersion, tools))
+    writeFileSync(ccx, "#!/bin/sh\necho 'This is Version 2.23'\n", { mode: 0o755 })
+    expect(await version()).toBe("2.23")
+    writeFileSync(ccx, "#!/bin/sh\necho 'This is Version 2.24.1'\n", { mode: 0o755 })
+    expect(await version()).toBe("2.24.1")
+  })
+})
