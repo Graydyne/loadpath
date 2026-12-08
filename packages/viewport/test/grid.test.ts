@@ -43,6 +43,8 @@ describe("gridExtent", () => {
   })
 })
 
+const fadeEnd = (slant: number) => gridFade(50, slant, Infinity).end
+
 describe("gridFade", () => {
   it("is whole in the middle of the view and gone before the grid's own edge", () => {
     for (const slant of [1, 0.6, 0.3, 0.05]) {
@@ -56,8 +58,7 @@ describe("gridFade", () => {
   })
 
   it("fades farther out when the plane is seen at a slant", () => {
-    const at = (slant: number) => gridFade(50, slant, Infinity).end
-    expect(at(0.4)).toBeGreaterThan(at(1))
+    expect(fadeEnd(0.4)).toBeGreaterThan(fadeEnd(1))
   })
 })
 

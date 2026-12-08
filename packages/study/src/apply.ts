@@ -608,11 +608,12 @@ export const attachGeometry = (
     previous,
   )
   let report = emptyReport
-  let selections: readonly NamedSet[] = []
+  // Each set re-matches against the sets before it, already re-matched.
+  const selections: NamedSet[] = []
   for (const set of study.selections) {
     const rematch = rematchTarget(set.target, { geometry, selections, matcher, previous })
     report = addToReport(report, { selection: set.name }, rematch)
-    selections = [...selections, { ...set, target: rematch.target }]
+    selections.push({ ...set, target: rematch.target })
   }
   const ctx = { geometry, selections, matcher, previous }
   const retarget = <I extends Item>(item: I): I => {

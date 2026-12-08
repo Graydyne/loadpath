@@ -85,8 +85,8 @@ const edgeOn = (
 }
 
 /** A place as agent text says it: the session's words with each feature's handle. */
-const forAgent = async (words: string): Promise<string> => {
-  const snap = await h.session.snapshot()
+const forAgent = (words: string): string => {
+  const snap = h.session.snapshot()
   return snap.geometry.status === "loaded"
     ? withHandles(words, featureHandles(snap.geometry))
     : words
@@ -156,7 +156,7 @@ describe("the governing point of the L-bracket", () => {
   it("is the one place the MCP summary names for both the peak stress and the safety factor", async () => {
     const g = governing()
     const text = (await h.call("results_summary")).text
-    const region = await forAgent(g.region)
+    const region = forAgent(g.region)
     const where = `at ${region} ${formatVector(g.at)}`
     const line = (start: string) => text.split("\n").find((l) => l.startsWith(start)) ?? ""
     expect(line("  von Mises")).toContain(where)
@@ -254,7 +254,7 @@ describe("view_focus and view_set on the L-bracket", () => {
     const reply = await h.call("view_focus", { target: "weakest" })
     expect(reply.isError).toBe(false)
     expect(reply.text).toMatch(/^No Loadpath app is showing this session/)
-    expect(reply.text).toContain(await forAgent(governing().region))
+    expect(reply.text).toContain(forAgent(governing().region))
   })
 
   it("moves the app's camera to the governing point, the same spot the verdict names", async () => {
@@ -360,7 +360,7 @@ describe("agent parity with the app on the L-bracket", () => {
       const reply = await h.call("results_probe", { at: [...g.at], pin: true })
       expect(reply.text).toContain("A probe marker now shows it in the user's app.")
       // On the surface, said in the region namer's words: not "inside the part, …".
-      expect(reply.text).toContain(`(${await forAgent(g.region)}):`)
+      expect(reply.text).toContain(`(${forAgent(g.region)}):`)
       expect(reply.text).not.toContain("inside the part")
       expect(pins).toEqual([{ type: "probe.pinned", author: expect.anything(), at: g.at }])
     } finally {
@@ -426,7 +426,7 @@ const handled = (text: string, handles: readonly FeatureHandle[]) => {
 // on it. Agent replies give both; what the app shows (the session's own values) gives the words.
 describe("feature handles in agent text", () => {
   it("say each feature's handle after its words, in every reply that names one", async () => {
-    const snap = await h.session.snapshot()
+    const snap = h.session.snapshot()
     if (snap.geometry.status !== "loaded") throw new Error("no part")
     const handles = featureHandles(snap.geometry)
     expect(handles.map((x) => x.handle)).toContain("hole1")

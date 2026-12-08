@@ -13,7 +13,8 @@ import { partPlaces } from "./study-view"
 
 /** What a new note goes on: the selected faces, else the weakest spot of current results. */
 export interface NoteTarget {
-  readonly on: SelectorJson | "weakest"
+  /** Faces, or "weakest": the weakest spot of current results. */
+  readonly on: SelectorJson
   /** In words, for "Note on …". */
   readonly where: string
 }

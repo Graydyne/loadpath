@@ -58,7 +58,21 @@ const named = (check: Check): readonly string[] => {
     case "suppressedLoad":
     case "refine":
       return check.on
-    default:
+    case "material":
+    case "gravity":
+    case "meshSize":
+    case "criteria":
+    case "displacementLimit":
+    case "ran":
+    case "status":
+    case "verdict":
+    case "safetyFactor":
+    case "peakStress":
+    case "peakDisplacement":
+    case "value":
+    case "concern":
+    case "file":
+    case "agentAuthored":
       return []
   }
 }
@@ -133,7 +147,7 @@ describe("eval tasks", () => {
         for (const hole of check.on ?? []) {
           const axis = AXES[task.fixture]?.[hole]
           expect(axis, `${task.id}: axis of ${hole}`).toBeDefined()
-          const [dx = 0, dy = 0, dz = 0] = check.direction
+          const [dx, dy, dz] = check.direction
           const [ax = 0, ay = 0, az = 0] = axis ?? []
           const along = Math.abs(dx * ax + dy * ay + dz * az) / Math.hypot(dx, dy, dz)
           expect(along, `${task.id}: bearing on ${hole} along its axis`).toBeLessThan(0.01)

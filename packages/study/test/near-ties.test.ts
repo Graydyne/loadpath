@@ -63,7 +63,7 @@ describe("near queries", () => {
     const error = expectFailure(resolve(membrane(), { kind: "face", near: ON_EDGE, count: 1 }))
     expect(error._tag).toBe("SelectorUnresolved")
     const tied = faces(membrane(), { kind: "face", near: ON_EDGE, count: 2 })
-    expect(tied.map((f) => f?.kind).toSorted()).toEqual(["other", "plane"])
+    expect(tied.map((f) => f?.kind ?? "none").toSorted()).toEqual(["other", "plane"])
     for (const face of tied)
       expect(error.message).toContain(faceName(membrane().places, face?.id as FaceId))
     expect(error.message).not.toMatch(/\bf\d+\b/)

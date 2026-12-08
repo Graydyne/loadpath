@@ -428,7 +428,9 @@ const formatAtom = (e: FaceExpression): string => {
       return `#${e.axis}`
     case "type":
       return `%${e.kind.toUpperCase()}`
-    default:
+    case "and":
+    case "or":
+    case "not":
       return formatFaceExpression(e)
   }
 }

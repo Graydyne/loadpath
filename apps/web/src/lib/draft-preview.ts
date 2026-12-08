@@ -77,37 +77,35 @@ const sceneOf = (
   faces: readonly FaceId[],
   snap: Snap,
 ): Omit<DraftScene, "hidden"> => {
-  switch (command.cmd) {
-    case "support.add":
-      return {
-        ...EMPTY,
-        supports: [
-          {
-            ...base(edited, faces),
-            kind: "support",
-            type: command.kind,
-            command: command as SupportAddJson,
-          },
-        ],
-      }
-    case "load.add":
-      return { ...EMPTY, loads: [loadView(command as LoadAddJson, edited, faces, snap)] }
-    case "mesh.refine":
-      return {
-        ...EMPTY,
-        refinements: [
-          {
-            ...base(edited, faces),
-            kind: "refine",
-            type: "refine",
-            command: command as MeshRefineJson,
-            status: "target" in command ? "ok" : null,
-          },
-        ],
-      }
-    default:
-      return EMPTY
-  }
+  if (command.cmd === "support.add")
+    return {
+      ...EMPTY,
+      supports: [
+        {
+          ...base(edited, faces),
+          kind: "support",
+          type: command.kind,
+          command: command as SupportAddJson,
+        },
+      ],
+    }
+  if (command.cmd === "load.add")
+    return { ...EMPTY, loads: [loadView(command as LoadAddJson, edited, faces, snap)] }
+  if (command.cmd === "mesh.refine")
+    return {
+      ...EMPTY,
+      refinements: [
+        {
+          ...base(edited, faces),
+          kind: "refine",
+          type: "refine",
+          command: command as MeshRefineJson,
+          status: "target" in command ? "ok" : null,
+        },
+      ],
+    }
+  // Any other command adds nothing the viewport draws ahead of time.
+  return EMPTY
 }
 
 /**

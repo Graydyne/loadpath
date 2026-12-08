@@ -154,39 +154,39 @@ const eventLine = (e: SessionEvent): string => {
 const timeless = (value: unknown): string =>
   JSON.stringify(value, (key, v: unknown) => (key === "at" ? null : v))
 
+type Value = Readonly<Record<string, unknown>>
+
+// Snapshot versions count each session's own changes (agents connecting, too).
+const applied = (v: Value): string =>
+  timeless({
+    ...v,
+    items: (v["items"] as unknown[]).length,
+    ...(v["proposal"] === undefined
+      ? {}
+      : { proposal: { ...(v["proposal"] as object), version: null } }),
+  })
+const solved = (): string => "solved"
+const saved = (v: Value): string => timeless({ ...v, path: null, bytes: null, rematch: null })
+
+/** The commands whose words are not their value as it is (without times). */
+const REPLY_WORDS: Partial<Record<CommandJson["cmd"], (v: Value) => string>> = {
+  "geometry.query": (v) =>
+    JSON.stringify((v["matches"] as { name: string; kind: string }[]).map((m) => m.name)),
+  "study.apply": applied,
+  "proposal.accept": applied,
+  "proposal.reject": (v) => timeless({ ...v, version: null }),
+  "study.run": solved,
+  "results.summary": solved,
+  "study.save": saved,
+  "study.open": saved,
+  // The notes file is beside the study, whose folder differs between the two sessions.
+  "markup.list": (v) => timeless({ ...v, file: v["file"] === null ? null : "beside the study" }),
+}
+
 /** A reply's words: the error's text, or what a successful command says it did. */
 const replyText = (cmd: CommandJson["cmd"], r: ExecResult): string => {
   if (!r.ok) return `${r.error.code}: ${r.error.message} | ${r.error.fix}`
-  const v = r.value as Record<string, unknown>
-  switch (cmd) {
-    case "study.check":
-      return timeless(r.value)
-    case "geometry.query":
-      return JSON.stringify((v["matches"] as { name: string; kind: string }[]).map((m) => m.name))
-    case "study.apply":
-    case "proposal.accept":
-      // Snapshot versions count each session's own changes (agents connecting, too).
-      return timeless({
-        ...v,
-        items: (v["items"] as unknown[]).length,
-        ...(v["proposal"] === undefined
-          ? {}
-          : { proposal: { ...(v["proposal"] as object), version: null } }),
-      })
-    case "proposal.reject":
-      return timeless({ ...v, version: null })
-    case "study.run":
-    case "results.summary":
-      return "solved"
-    case "study.save":
-    case "study.open":
-      return timeless({ ...v, path: null, bytes: null, rematch: null })
-    case "markup.list":
-      // The notes file is beside the study, whose folder differs between the two sessions.
-      return timeless({ ...v, file: v["file"] === null ? null : "beside the study" })
-    default:
-      return timeless(v)
-  }
+  return (REPLY_WORDS[cmd] ?? timeless)(r.value as Value)
 }
 
 /** Each command's reply and its events, collapsing a stage's progress steps to one line. */

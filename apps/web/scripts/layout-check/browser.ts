@@ -65,7 +65,7 @@ const run = (bin: string, args: readonly string[]): Promise<Reply> =>
           )
         reject(
           new BrowserError(
-            `agent-browser ${args.join(" ")}: ${(stderr || stdout || String(err)).trim()}`,
+            `agent-browser ${args.join(" ")}: ${(stderr || stdout || (err?.message ?? "")).trim()}`,
           ),
         )
       },

@@ -204,9 +204,11 @@ const readTime = (at: Date | string): Date | null => {
 
 /** The calendar day `date` falls on in the zone, as a day count, so days can be subtracted. */
 const dayNumber = (date: Date, zone: TimeZoneOptions): number => {
-  const parts = formatter(zone, { year: "numeric", month: "numeric", day: "numeric" })
-    .formatToParts(date)
-    .reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.type]: Number(p.value) }), {})
+  const parts: Record<string, number> = Object.fromEntries(
+    formatter(zone, { year: "numeric", month: "numeric", day: "numeric" })
+      .formatToParts(date)
+      .map((p) => [p.type, Number(p.value)]),
+  )
   return Date.UTC(parts["year"] ?? 0, (parts["month"] ?? 1) - 1, parts["day"] ?? 1) / DAY_MS
 }
 
@@ -286,8 +288,10 @@ export const formatAgo = (
   return `on ${formatter(zone, options).format(date)}`
 }
 
+/** A number in two digits: 7 → "07". */
+const two = (n: number) => String(n).padStart(2, "0")
+
 /** "2026-12-07T15:04:05" in local time, no zone: a machine stamp some files want (a Trash's info). */
 export const localStamp = (date: Date): string => {
-  const two = (n: number) => String(n).padStart(2, "0")
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`
 }

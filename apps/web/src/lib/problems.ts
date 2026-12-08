@@ -225,28 +225,28 @@ const command = (label: string, id: CommandId): ProblemFix => ({
   command: id,
 })
 
+const addFixture = command("Add fixture", "fixture.advisor")
+
+/** The problems a study fixes by adding what it lacks; any other is fixed on its first item. */
+const ADD_WHAT_IS_MISSING: Partial<Record<Problem["code"], ProblemFix>> = {
+  NoGeometry: command("Open sample", DEFAULT_SAMPLE_COMMAND),
+  NoMaterial: { label: "Add material", kind: "editor", editor: { kind: "material" } },
+  NoSupports: addFixture,
+  UnderConstrained: addFixture,
+  FreeBody: addFixture,
+  NoLoads: command("Add load", "load.advisor"),
+}
+
 /** How a problem is fixed, as a button: its label and what it does. Null when no one button fixes it. */
 export function problemFix(p: Problem, snap: Pick<StudySnapshot, "items">): ProblemFix | null {
-  switch (p.code) {
-    case "NoGeometry":
-      return command("Open sample", DEFAULT_SAMPLE_COMMAND)
-    case "NoMaterial":
-      return { label: "Add material", kind: "editor", editor: { kind: "material" } }
-    case "NoSupports":
-    case "UnderConstrained":
-    case "FreeBody":
-      return command("Add fixture", "fixture.advisor")
-    case "NoLoads":
-      return command("Add load", "load.advisor")
-    default: {
-      const item = p.items?.[0] === undefined ? null : findItem(snap, p.items[0])
-      return item === null
-        ? null
-        : {
-            label: "Edit",
-            kind: "editor",
-            editor: { kind: EDITOR_KIND[item.kind], target: { edit: item.id } },
-          }
-    }
-  }
+  const add = ADD_WHAT_IS_MISSING[p.code]
+  if (add !== undefined) return add
+  const item = p.items?.[0] === undefined ? null : findItem(snap, p.items[0])
+  return item === null
+    ? null
+    : {
+        label: "Edit",
+        kind: "editor",
+        editor: { kind: EDITOR_KIND[item.kind], target: { edit: item.id } },
+      }
 }

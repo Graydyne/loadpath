@@ -99,7 +99,7 @@ describe("importGeometry", () => {
     expect(index.faces).toHaveLength(11)
 
     const holes = cylinders(index)
-    expect(holes.map((h) => h.radius).toSorted()).toEqual([3.25, 3.25, 4])
+    expect(holes.map((h) => h.radius).toSorted((a, b) => a - b)).toEqual([3.25, 3.25, 4])
     expect(holes.every((h) => h.concave)).toBe(true)
     const tabHole = holes.find((h) => h.radius === 4)
     expect(tabHole?.axis.direction).toEqual([0, 1, 0])
@@ -154,8 +154,8 @@ describe("importGeometry", () => {
     const { index } = await run(importGeometry(step("thick-cylinder"), workDir()))
     expect(
       cylinders(index)
-        .map((c) => [c.radius, c.concave])
-        .toSorted(),
+        .map((c) => [c.radius, c.concave] as const)
+        .toSorted((a, b) => b[0] - a[0]),
     ).toEqual([
       [100, false],
       [50, true],

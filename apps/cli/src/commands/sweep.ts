@@ -28,7 +28,7 @@ Exit codes: 0 ok, 1 the sweep failed, 2 bad arguments, 3 an --assert failed for 
 Example (CI, scenario 4):
   loadpath sweep bracket.loadpath.json --item load-1 --field value --values "400 N,500 N,600 N" --assert "sf>=2" --csv sweep.csv`
 
-const csvCell = (v: unknown): string => {
+const csvCell = (v: string | number | boolean | null | undefined): string => {
   const s = v === null || v === undefined ? "" : String(v)
   return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
 }

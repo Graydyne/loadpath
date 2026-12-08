@@ -47,7 +47,7 @@ describe("whether the agent is working", () => {
     attachClient(client)
     await refresh()
     vi.advanceTimersByTime(8_000)
-    emit({ type: "run.progress", author: claude, progress: progressOf("meshing", 0 / 100) })
+    emit({ type: "run.progress", author: claude, progress: progressOf("meshing", 0) })
     vi.advanceTimersByTime(3_000)
     emit({ type: "run.progress", author: claude, progress: progressOf("solving", 40 / 100) })
     vi.advanceTimersByTime(3_000)

@@ -1,16 +1,43 @@
 {
-  "plugins": ["typescript", "react", "import", "unicorn"],
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import", "unicorn", "oxc"],
   "categories": {
     "correctness": "error",
     "suspicious": "warn"
   },
+  // Type-aware rules run on every file a tsconfig covers (tsgolint): a promise nobody awaits, an
+  // object spelt into words as "[object Object]" and a deprecated API are caught everywhere.
+  "options": { "typeAware": true },
   "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-deprecated": "error",
+    "typescript/no-base-to-string": "error",
+    "typescript/restrict-template-expressions": "error",
+    // Type-aware rules of the suspicious category, not adopted yet: each has many hits to work
+    // through on its own (no-unsafe-type-assertion alone has hundreds).
+    "typescript/consistent-return": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
+    "typescript/no-unnecessary-template-expression": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "typescript/no-unnecessary-type-conversion": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "typescript/no-unsafe-enum-assignment": "off",
+    "typescript/no-unsafe-type-assertion": "off",
     "no-console": [
       "warn",
       {
         "allow": ["error", "warn"]
       }
     ],
+    // Modules depend one way: a shared piece moves down to a module both can import.
+    "import/no-cycle": ["error", { "ignoreTypes": true }],
+    // A spread into a reduce's accumulator copies it every step: quadratic in the list.
+    "oxc/no-accumulating-spread": "error",
+    // A switch on a union names every member, or ends in an exhaustive default.
+    "typescript/switch-exhaustiveness-check": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "eqeqeq": "error",
@@ -74,6 +101,17 @@
     "docs/hero/scripts/layout-core.mjs"
   ],
   "overrides": [
+    {
+      // The packages that build words people and agents read: a boolean, null or undefined spelt
+      // into a name is as wrong as "[object Object]".
+      "files": ["packages/study/src/**", "packages/text/src/**"],
+      "rules": {
+        "typescript/restrict-template-expressions": [
+          "error",
+          { "allowNumber": true, "allowBoolean": false, "allowNullish": false, "allowAny": false }
+        ]
+      }
+    },
     {
       // The one module that may read the platform.
       "files": ["packaging/src/os.ts"],

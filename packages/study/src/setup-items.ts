@@ -45,16 +45,11 @@ export interface SetupItem {
 
 const titleOf = (item: ItemSnapshot): string => {
   const c = item.command
-  switch (c.cmd) {
-    case "support.add":
-      return SUPPORT_TITLE[c.kind]
-    case "load.add":
-      return LOAD_TITLE[c.kind]
-    case "mesh.refine":
-      return REFINE_TITLE
-    default:
-      return ITEM_STUDY[item.kind].label
-  }
+  if (c.cmd === "support.add") return SUPPORT_TITLE[c.kind]
+  if (c.cmd === "load.add") return LOAD_TITLE[c.kind]
+  if (c.cmd === "mesh.refine") return REFINE_TITLE
+  // Every other item kind is titled by its own entry in the item table.
+  return ITEM_STUDY[item.kind].label
 }
 
 export const setupItem = (item: ItemSnapshot): SetupItem => ({

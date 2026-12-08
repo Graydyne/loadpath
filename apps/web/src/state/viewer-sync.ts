@@ -68,6 +68,21 @@ export function applyViewEvent(event: SessionEvent, now = Date.now()): void {
       })
       return
     }
+    case "command.applied":
+    case "command.read":
+    case "study.changed":
+    case "geometry.changed":
+    case "selection.rematched":
+    case "run.progress":
+    case "run.finished":
+    case "run.failed":
+    case "run.cancelled":
+    case "job.ended":
+    case "proposal.changed":
+    case "markups.changed":
+    case "agents.connected":
+    case "agents.paused":
+      return
   }
 }
 

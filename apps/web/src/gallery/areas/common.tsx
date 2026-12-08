@@ -17,7 +17,7 @@ import type { QueryPreview } from "@/components/common/useQueryPreview"
 import type { Token } from "@/lib/selection"
 import type { QuantityKind } from "@/lib/quantity"
 import { useSession } from "../../state/session-store"
-import { holdReady, mockStudy, Seeded } from "../seed"
+import { holdReady, mockStudy, Seeded, typeInto } from "../seed"
 import type { GalleryEntry } from "../types"
 import { RUN_STAGES } from "@loadpath/contracts"
 import { RunStages } from "@/components/ui/run-stages"
@@ -53,8 +53,7 @@ function TypeOnMount({
   useEffect(() => {
     const input = ref.current?.querySelector("input")
     if (!input) return
-    input.focus()
-    document.execCommand("insertText", false, text)
+    typeInto(input, text)
     // The live preview is debounced and asks the session: "ready" waits until it has landed.
     holdReady(
       new Promise<void>((resolve) => {

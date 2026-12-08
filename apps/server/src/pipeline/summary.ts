@@ -184,7 +184,7 @@ const whyFor = (a: SpotAssessment): string => {
       return "A perfectly rigid support concentrates stress at its edge that a real fastener would not."
     case "loadBoundary":
       return "A load that ends abruptly concentrates stress at its edge."
-    default:
+    case undefined:
       return "It kept growing when the mesh there was halved."
   }
 }
@@ -198,7 +198,7 @@ export const adviceFor = (a: SpotAssessment, globalSize: number): string => {
       return "Model the fastener with a pinned support, or read the stress a short distance from the edge."
     case "loadBoundary":
       return "Spread the load over the real contact area, or read the stress a short distance from its edge."
-    default:
+    case undefined:
       return "Refine the mesh here and run again."
   }
 }

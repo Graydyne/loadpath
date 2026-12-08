@@ -221,7 +221,7 @@ export function PartMesh({
         ? function (this: Mesh, ray, hits) {
             picker.matrixWorld.copy(this.matrixWorld)
             const from = hits.length
-            bvhRaycast.call(picker, ray, hits)
+            bvhRaycast(picker, ray, hits)
             for (let i = from; i < hits.length; i++) {
               const h = hits[i]
               if (h) h.object = this
@@ -231,7 +231,8 @@ export function PartMesh({
     [picker],
   )
   useEffect(() => {
-    if (mesh.current) mesh.current.raycast = raycast ?? bvhRaycast
+    const part = mesh.current
+    if (part) part.raycast = raycast ?? ((ray, hits) => bvhRaycast(part, ray, hits))
   }, [raycast])
 
   useFrame((state) => {

@@ -86,7 +86,19 @@ export function affectedRow(
       return add("refine")
     case "material.assign":
       return "part"
-    default:
+    case "geometry.import":
+    case "study.new":
+    case "study.set":
+    case "mesh.set":
+    case "selection.name":
+    case "selection.confirm":
+    case "selection.remove":
+    case "body.idealise":
+    case "beam.set":
+    case "shell.set":
+    case "contact.set":
+    case "connector.add":
+    case "thermal.add":
       return null
   }
 }

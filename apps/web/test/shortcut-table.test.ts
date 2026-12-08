@@ -80,6 +80,11 @@ describe("the shortcut table", () => {
   })
 })
 
+const labels = (q: string) =>
+  filterSheet(shortcutSheet(MAC_BROWSER, "middleRotate"), q, "mac").flatMap((s) =>
+    s.rows.map((r) => r.label),
+  )
+
 // Excalidraw's help dialog is written by hand and drifts from its actions; Penpot's is built from
 // its shortcut registry and searches by name and by keys. The sheet is built from COMMAND_SPECS.
 describe("the shortcut sheet", () => {
@@ -93,7 +98,7 @@ describe("the shortcut sheet", () => {
           c.id,
         ).toHaveLength(1)
       // ...with every chord it has, and no command without one.
-      for (const r of rows.filter((r) => r.command !== undefined)) {
+      for (const r of rows.filter((row) => row.command !== undefined)) {
         const cmd = COMMAND_SPECS.find((c) => c.id === r.command)
         if (cmd === undefined) throw new Error(`no command ${r.command}`)
         expect(
@@ -104,10 +109,6 @@ describe("the shortcut sheet", () => {
     })
 
   it("finds Undo by its keys and by its name", () => {
-    const labels = (q: string) =>
-      filterSheet(shortcutSheet(MAC_BROWSER, "middleRotate"), q, "mac").flatMap((s) =>
-        s.rows.map((r) => r.label),
-      )
     expect(labels("mod z")).toContain("Undo")
     expect(labels("cmd z")).toContain("Undo")
     expect(labels("⌘ z")).toContain("Undo")
@@ -135,7 +136,7 @@ describe("the shortcut sheet", () => {
   })
 
   it("opens with ?, whichever key makes it", () => {
-    const q = { ...press("?"), shiftKey: true } as KeyboardEvent
+    const q = press("shift+?")
     for (const where of EVERYWHERE) expect(matchShortcut(q, where)?.id).toBe("app.shortcuts")
   })
 })

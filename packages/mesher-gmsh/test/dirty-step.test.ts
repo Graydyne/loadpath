@@ -273,22 +273,22 @@ describe("a part whose surface mesh crosses itself", () => {
   })
 })
 
-describe("a meshing failure", () => {
-  const meshFails = (name: string, failSurfaces: Record<FaceId, number> = {}) =>
-    Effect.runPromise(
-      runHelper(
-        MESH_JOB,
-        {
-          stepPath: fixture(name),
-          workDir: workDir(),
-          globalSize: 3,
-          refinements: [],
-          failSurfaces,
-        },
-        MeshResponse,
-      ).pipe(Effect.flip, Effect.timeout(DEADLINE), Effect.provide(ToolsLive)),
-    )
+const meshFails = (name: string, failSurfaces: Record<FaceId, number> = {}) =>
+  Effect.runPromise(
+    runHelper(
+      MESH_JOB,
+      {
+        stepPath: fixture(name),
+        workDir: workDir(),
+        globalSize: 3,
+        refinements: [],
+        failSurfaces,
+      },
+      MeshResponse,
+    ).pipe(Effect.flip, Effect.timeout(DEADLINE), Effect.provide(ToolsLive)),
+  )
 
+describe("a meshing failure", () => {
   it("names the surface no remedy could mesh", async () => {
     const { index } = await load("mixed-fillets")
     const fillet = index.faces.find((f) => f.kind === "cylinder" && Math.abs(f.radius - 0.3) < 1e-6)

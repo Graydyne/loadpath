@@ -2,6 +2,8 @@ import { request } from "node:http"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { WebSocket } from "ws"
 import { type RunningServer, type StudySnapshot, startServer } from "../src/index.ts"
+import { workspaceOf } from "@loadpath/session-core"
+import { messageText } from "../src/ws-text.ts"
 import { example, maya, newSession, tempDir, testSession } from "./helpers.ts"
 
 const TOKEN = "s3cret"
@@ -25,7 +27,11 @@ const connect = (url: string, headers: Record<string, string> = {}): Promise<Rpc
     const events: unknown[] = []
     let next = 1
     socket.on("message", (data) => {
-      const message = JSON.parse(String(data)) as { id?: number; method?: string; params?: unknown }
+      const message = JSON.parse(messageText(data)) as {
+        id?: number
+        method?: string
+        params?: unknown
+      }
       if (message.method === "event") events.push(message.params)
       else if (message.id !== undefined) pending.get(message.id)?.(message)
     })
@@ -288,6 +294,38 @@ describe("process mode: recovery copies for the restore prompt", () => {
       app.close()
     } finally {
       await local.close()
+    }
+  })
+})
+
+describe("process mode: a request that fails", () => {
+  it("answers 500 when reading a picture throws, instead of leaving the request hanging", async () => {
+    const workspace = workspaceOf(newSession())
+    const failing = await startServer({
+      workspace: { ...workspace, picture: () => Promise.reject(new Error("disk gone")) },
+      port: 0,
+      token: TOKEN,
+    })
+    try {
+      const reply = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = request(
+          { host: "127.0.0.1", port: failing.port, path: "/thumb/ab-cd-dark.png", headers: auth },
+          (res) => {
+            const chunks: Buffer[] = []
+            res.on("data", (c: Buffer) => chunks.push(c))
+            res.on("end", () =>
+              resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString() }),
+            )
+          },
+        )
+        req.setTimeout(2000, () => req.destroy(new Error("no answer within 2 s")))
+        req.on("error", reject)
+        req.end()
+      })
+      expect(reply.status).toBe(500)
+      expect(JSON.parse(reply.body)).toEqual({ error: "Internal error: disk gone" })
+    } finally {
+      await failing.close()
     }
   })
 })

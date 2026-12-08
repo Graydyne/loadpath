@@ -205,3 +205,24 @@ describe("the sample command", () => {
     }
   })
 })
+
+// Saving and the three exports answer later, in work nothing awaited: a failure was an unhandled
+// rejection and the person heard nothing.
+describe("a command that finishes later", () => {
+  it.each(["study.save", "share.viewer", "share.vtu", "share.gif"] as const)(
+    "%s tells the person when its work fails",
+    async (id) => {
+      const told: string[] = []
+      const failing: Ctx = {
+        ...stubCtx,
+        snap: await ranBracket(),
+        run: () => Promise.reject(new Error("the connection closed")),
+        toast: (m) => told.push(m),
+      }
+      expect(canRun(commandById(id), failing)).toBe(true)
+      commandById(id).run(failing)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(told).toEqual([`${commandById(id).label} failed: the connection closed`])
+    },
+  )
+})

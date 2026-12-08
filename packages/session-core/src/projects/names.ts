@@ -22,7 +22,7 @@ export const cleanName = (raw: string): string => {
     .replace(/\s+/g, " ")
     .trim()
   // Cut by code points, so a name in any script is never split inside a character.
-  const short = [...cleaned].slice(0, MADE_MAX).join("").trim()
+  const short = Array.from(cleaned).slice(0, MADE_MAX).join("").trim()
   return short === "" ? "Untitled" : short
 }
 

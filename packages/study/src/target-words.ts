@@ -30,7 +30,10 @@ const shapeWords = (s: MatchSignature): string => {
       return `a ${formatNumber(2 * s.radius, 3)} mm round face`
     case "sphere":
       return `a ${formatNumber(2 * s.radius, 3)} mm spherical face`
-    default:
+    case "cone":
+    case "torus":
+    case "bspline":
+    case "other":
       return `a ${s.kind} face`
   }
 }

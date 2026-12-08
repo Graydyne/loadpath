@@ -1,7 +1,8 @@
 import type { Author, Opened, SessionEvent } from "@loadpath/contracts"
 import { serializeStudy } from "@loadpath/study"
 import { Result } from "effect"
-import { forFile, installStudy, loadStudy, writeText } from "./files.ts"
+import { installStudy, loadStudy } from "./files.ts"
+import { forFile, writeText } from "./write.ts"
 import { startJob } from "./jobs.ts"
 import { type Core, type Outcome, fileOf, savedOf } from "./state.ts"
 

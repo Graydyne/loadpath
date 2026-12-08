@@ -9,6 +9,7 @@ import {
 import { QUALITY_WORD, type ReportCheck, reportCheck } from "@loadpath/report"
 import { type HeadlineParts, splitHeadline, verdictTitle } from "@loadpath/study"
 import { VERDICT_NUMBERS } from "./analysis-kinds"
+import { capitalise } from "./format"
 
 /*
  * The verdict as the UI shows it: one headline, three figures, short check lines and the
@@ -93,8 +94,6 @@ function placeSentence(detail: string): string {
 
 /** A note that asks for what the verdict's fix does: "Set a target safety factor to …". */
 const restatesFix = (note: string): boolean => /^Set a target\b/i.test(note)
-
-export const capitalise = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s)
 
 /** The verdict as the card shows it, judged against the limits the run itself was solved with. */
 export function verdictView(s: ResultSummary): VerdictView {

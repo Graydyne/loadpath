@@ -177,6 +177,9 @@ describe("report places", () => {
   })
 })
 
+/** The history's test time at `minute` past 14:00 UTC. */
+const minuteAt = (minute: number) => `2026-12-02T14:${String(minute).padStart(2, "0")}:00Z`
+
 describe("report tables", () => {
   it("prints solver noise in reactions as zero, not in exponent notation", () => {
     const out = buildReport(
@@ -205,10 +208,9 @@ describe("report tables", () => {
     const rows = /<table class="history"[\s\S]*?<\/table>/.exec(buildReport(input()))?.[0] ?? ""
     const times = [...rows.matchAll(/<td class="when">([^<]+)<\/td>/g)].map((m) => m[1] ?? "")
     // In the reader's own clock: the full date once, then the time of day.
-    const at = (minute: number) => `2026-12-02T14:${String(minute).padStart(2, "0")}:00Z`
     expect(times).toEqual([
-      formatDateTime(at(10)),
-      ...[13, 16, 19, 22, 25, 28].map((m) => formatClockTime(at(m))),
+      formatDateTime(minuteAt(10)),
+      ...[13, 16, 19, 22, 25, 28].map((m) => formatClockTime(minuteAt(m))),
     ])
   })
 

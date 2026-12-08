@@ -3,6 +3,7 @@ import { type TabsView, tabsInOrder } from "@loadpath/contracts"
 import { afterEach, describe, expect, it } from "vitest"
 import { WebSocket } from "ws"
 import { type RunningServer, startServer } from "../src/index.ts"
+import { messageText } from "../src/ws-text.ts"
 import { example, manualClock, maya, tempDir, testWorkspace } from "./helpers.ts"
 
 /*
@@ -34,7 +35,7 @@ const connect = (port: number): Promise<Rpc> =>
     const pushed: { method: string; params: unknown }[] = []
     let next = 1
     socket.on("message", (data) => {
-      const m = JSON.parse(String(data)) as {
+      const m = JSON.parse(messageText(data)) as {
         id?: number
         method?: string
         params?: unknown

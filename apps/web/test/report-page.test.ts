@@ -149,6 +149,13 @@ describe("report tables", () => {
   })
 })
 
+// Digits, month names and AM/PM vary with the time; the shape must be formatDateTime's.
+const shape = (t: string) =>
+  t
+    .replace(/\d+/g, "9")
+    .replace(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g, "Mon")
+    .replace(/\b[AP]M\b/g, "AM")
+
 // Audit #20: the report said "No pass/fail…" twice in its first lines, printed the run time in the
 // machine's zone next to a UTC history, and gave its two equal actions two button styles.
 describe("report says each thing once, in one format", () => {
@@ -159,12 +166,6 @@ describe("report says each thing once, in one format", () => {
 
   it("dates the run in the history's zone and format: the reader's own clock", () => {
     const out = render("pass")
-    // Digits, month names and AM/PM vary with the time; the shape must be formatDateTime's.
-    const shape = (t: string) =>
-      t
-        .replace(/\d+/g, "9")
-        .replace(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g, "Mon")
-        .replace(/\b[AP]M\b/g, "AM")
     const expected = shape(formatDateTime("2026-12-02T15:04:00Z"))
     const header = text(/<header[\s\S]*?<\/header>/.exec(out)?.[0] ?? "")
     expect(shape(header)).toContain(`Run ${expected}`)

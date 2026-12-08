@@ -56,9 +56,10 @@ const sourceFiles = (): string[] =>
     .concat(walk(join(ROOT, "test")))
     .filter((f) => CODE.test(f) && f !== import.meta.filename)
 
+const found = (s: string) => unboundedSpreads("x.ts", s).length
+
 describe("spreading an array into push", () => {
   it("finds a spread of anything but an array literal", () => {
-    const found = (s: string) => unboundedSpreads("x.ts", s).length
     expect(found("out.push(...lines)")).toBe(1)
     expect(found('out.push("*STEP", ...block(input))')).toBe(1)
     expect(found("out.unshift(...head)")).toBe(1)

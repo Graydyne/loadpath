@@ -63,7 +63,7 @@ const MARK: Record<ReportResults["checks"][number]["status"], Html> = {
 }
 
 export function verdict(r: ReportResults): Html {
-  const { headline: h, notes } = r.verdict
+  const { headline: h, notes: verdictNotes } = r.verdict
   // The server's headline unchanged; only its verb is styled, bold, and red when it fails.
   const verb =
     h.word === null
@@ -75,9 +75,9 @@ export function verdict(r: ReportResults): Html {
     <p class="headline" aria-label="Headline">${verb}${h.rest}</p>
     <p class="detail" aria-label="Verdict detail">${verdictDetail(r.verdict)}</p>
     ${
-      notes.length > 0
+      verdictNotes.length > 0
         ? html`<ul class="notes">
-            ${notes.map((n) => html`<li>${n}</li>`)}
+            ${verdictNotes.map((n) => html`<li>${n}</li>`)}
           </ul>`
         : null
     }

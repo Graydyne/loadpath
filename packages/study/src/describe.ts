@@ -85,25 +85,16 @@ export type LabelKind =
 
 /** "Fixed-1", "Force-2", "Mesh Control-3" for item number `n`. */
 const defaultLabel = (k: LabelKind, n: number | string): string => {
-  switch (k.kind) {
-    case "support":
-      return `${SUPPORT_STUDY[k.type].label}-${n}`
-    case "load":
-      return `${LOAD_STUDY[k.type].label}-${n}`
-    default:
-      return `${ITEM_STUDY[k.kind].label}-${n}`
-  }
+  if (k.kind === "support") return `${SUPPORT_STUDY[k.type].label}-${n}`
+  if (k.kind === "load") return `${LOAD_STUDY[k.type].label}-${n}`
+  // Every other item kind is labelled by its own entry in the item table.
+  return `${ITEM_STUDY[k.kind].label}-${n}`
 }
 
 const labelKindOf = (item: Item): LabelKind => {
-  switch (item.kind) {
-    case "support":
-      return { kind: "support", type: item.command.kind }
-    case "load":
-      return { kind: "load", type: item.command.kind }
-    default:
-      return { kind: item.kind }
-  }
+  if (item.kind === "support") return { kind: "support", type: item.command.kind }
+  if (item.kind === "load") return { kind: "load", type: item.command.kind }
+  return { kind: item.kind }
 }
 
 /** What the tree and history call an item: its name, else "Fixed-1", "Force-2". */
@@ -290,20 +281,17 @@ const shortWords = (at: string, direction: (d: DirectionSpec) => string): LoadWo
  * direction reads: "Force 500 N on the top of the base, −Z".
  */
 const sentenceOf = (item: Item, on: string, direction: (d: DirectionSpec) => string): string => {
-  switch (item.kind) {
-    case "support":
-      return SUPPORT_STUDY[item.command.kind].short(on)
-    case "refine": {
-      const c = item.command
-      return c.by === "around"
-        ? `Mesh refinement ${quantityWords(c.size)} within ${ballWords(c.around)}`
-        : `Mesh refinement ${quantityWords(c.size)} on ${on}`
-    }
-    case "load":
-      return loadEntry(item.command).short(item.command, shortWords(on, direction))
-    default:
-      return `${capitalise(kindEntryOf(item.command).noun)}${on === "" ? "" : ` on ${on}`}`
+  if (item.kind === "support") return SUPPORT_STUDY[item.command.kind].short(on)
+  if (item.kind === "refine") {
+    const c = item.command
+    return c.by === "around"
+      ? `Mesh refinement ${quantityWords(c.size)} within ${ballWords(c.around)}`
+      : `Mesh refinement ${quantityWords(c.size)} on ${on}`
   }
+  if (item.kind === "load")
+    return loadEntry(item.command).short(item.command, shortWords(on, direction))
+  // Every other item kind is said by its own entry in the kind registry.
+  return `${capitalise(kindEntryOf(item.command).noun)}${on === "" ? "" : ` on ${on}`}`
 }
 
 /** The item's sentence for the tree and reports. */
@@ -404,16 +392,10 @@ const plainDirection = (d: DirectionSpec, ctx: WordsContext): string =>
 
 /** What a sentence calls an item of its kind: "fixed support", "force", "mesh refinement". */
 const itemNoun = (item: Item): string => {
-  switch (item.kind) {
-    case "support":
-      return SUPPORT_STUDY[item.command.kind].noun
-    case "load":
-      return loadEntry(item.command).noun
-    case "refine":
-      return "mesh refinement"
-    default:
-      return kindEntryOf(item.command).noun
-  }
+  if (item.kind === "support") return SUPPORT_STUDY[item.command.kind].noun
+  if (item.kind === "load") return loadEntry(item.command).noun
+  if (item.kind === "refine") return "mesh refinement"
+  return kindEntryOf(item.command).noun
 }
 
 /** An item in a few words: its name, else "the fixed support", for a change that says where. */

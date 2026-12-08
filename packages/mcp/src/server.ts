@@ -1,5 +1,5 @@
 import { type Author, type CommandName, commandClient, loadpathError } from "@loadpath/contracts"
-import { CLIENT_INFO_META_KEY, Server } from "@modelcontextprotocol/server"
+import { CLIENT_INFO_META_KEY, McpServer } from "@modelcontextprotocol/server"
 import { Result } from "effect"
 import type { Backend } from "./backend.ts"
 import { INSTRUCTIONS } from "./instructions.ts"
@@ -72,19 +72,24 @@ const result = (reply: ToolReply) => ({
   ...(reply.isError === true ? { isError: true } : {}),
 })
 
-export const createMcpServer = (options: McpServerOptions): Server => {
+export const createMcpServer = (options: McpServerOptions): McpServer => {
   const { backend } = options
-  const server = new Server(
+  const mcp = new McpServer(
     { name: "loadpath", version: options.version },
     {
       capabilities: { tools: {}, resources: {}, prompts: {} },
       instructions: `${INSTRUCTIONS}\n\nBackend: ${backend.describe()}.`,
     },
   )
+  // The protocol-level server: the tools are listed by hand, each with its own JSON Schema whose
+  // words count against the description budget, rather than registered with schemas to convert.
+  const server = mcp.server
 
   const clientName = (envelope: unknown): string | undefined => {
     const info = isRecord(envelope) ? envelope[CLIENT_INFO_META_KEY] : undefined
     if (isRecord(info) && typeof info["name"] === "string") return info["name"]
+    // A 2025-era client names itself only in initialize; the SDK has no other way to read it.
+    // oxlint-disable-next-line typescript/no-deprecated
     return server.getClientVersion()?.name
   }
 
@@ -228,5 +233,5 @@ export const createMcpServer = (options: McpServerOptions): Server => {
     }
   })
 
-  return server
+  return mcp
 }

@@ -1,6 +1,7 @@
 import type { LoadpathError, PlacedRender, RenderResult } from "@loadpath/contracts"
 import { Result } from "effect"
-import { currentResults, renderResults } from "../report.ts"
+import { renderResults } from "../report.ts"
+import { currentResults } from "../results-now.ts"
 import type { Core } from "../state.ts"
 
 /*

@@ -8,7 +8,7 @@ import {
 } from "@loadpath/contracts"
 import { type Study, serializeStudy } from "@loadpath/study"
 import { Effect, Result, Schema } from "effect"
-import { writeAtomically } from "./files.ts"
+import { writeAtomically } from "./write.ts"
 import type { Core, Outcome } from "./state.ts"
 
 /*

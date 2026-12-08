@@ -73,7 +73,8 @@ describe("shading normals", () => {
     const { positions, indices, faceIds } = plateAndBend()
     // One face for everything: the rim corners blend the plate and the bend.
     const mesh = prepareMesh(positions, indices, faceIds.fill(1), undefined, 0)
-    const z = Math.abs(mesh.cornerNormals[0 * 9 + 1 * 3 + 2] ?? 0)
+    // The first triangle's second corner, its z: 3 numbers a corner, 9 a triangle.
+    const z = Math.abs(mesh.cornerNormals[1 * 3 + 2] ?? 0)
     expect(z).toBeLessThan(0.9999)
   })
 })

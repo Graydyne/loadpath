@@ -146,6 +146,9 @@ const isWindowsSystem = (dep: string) => {
 
 const isMacSystem = (dep: string) => dep.startsWith("/usr/lib/") || dep.startsWith("/System/")
 
+/** What a dependency resolves to when the operating system provides it: never a file's path. */
+const SYSTEM = Symbol("system")
+
 /** Prefix-relative form of `path` (`@loader_path` etc. already substituted), or null outside it. */
 const inPrefix = (root: string, path: string): string | null => {
   const rel = posix.isAbsolute(path) ? posix.relative(root, path) : posix.normalize(path)
@@ -191,9 +194,9 @@ export const closure = (
     }
   }
 
-  const resolve = (from: string, b: Binary, dep: string): string | null | "system" => {
+  const resolve = (from: string, b: Binary, dep: string): string | null | typeof SYSTEM => {
     if (b.format === "macho") {
-      if (isMacSystem(dep)) return "system"
+      if (isMacSystem(dep)) return SYSTEM
       for (const candidate of machoCandidates(view, from, dep, [...b.rpaths, ...exeRpaths])) {
         const rel = inPrefix(view.root, candidate)
         const found = rel === null ? null : view.find(rel)
@@ -211,7 +214,7 @@ export const closure = (
         const found = rel === null ? null : view.find(rel)
         if (found !== null) return found
       }
-      return LINUX_SYSTEM_LIBS.has(dep) ? "system" : null
+      return LINUX_SYSTEM_LIBS.has(dep) ? SYSTEM : null
     }
     // PE: the loading file's folder, then the folders a conda Python puts on the DLL path,
     // then MinGW's runtime folder, which only conda activation puts on PATH (the stager moves
@@ -220,7 +223,7 @@ export const closure = (
       const found = view.find(posix.join(dir, dep))
       if (found !== null) return found
     }
-    return isWindowsSystem(dep) ? "system" : null
+    return isWindowsSystem(dep) ? SYSTEM : null
   }
 
   const queue = entries.map((entry) => ({ rel: view.real(entry), name: posix.basename(entry) }))
@@ -238,7 +241,7 @@ export const closure = (
     if (b === null) continue
     for (const dep of b.deps) {
       const target = resolve(rel, b, dep)
-      if (target === "system") {
+      if (target === SYSTEM) {
         if (!system.has(dep)) system.set(dep, rel)
       } else if (target === null) missing.push({ from: rel, dep })
       else queue.push({ rel: view.real(target), name: posix.basename(target) })

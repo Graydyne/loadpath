@@ -12,7 +12,8 @@ import {
   tidyNumbers,
 } from "@loadpath/contracts"
 import { type CriterionState, VERDICT_PASS, verdictCriteria } from "@loadpath/study"
-import { type SingularSpot, capitalise } from "./verdict"
+import { capitalise } from "./format"
+import type { SingularSpot } from "./verdict"
 
 /*
  * How the app shows each analysis type: the setup guide's targets line and the verdict card's

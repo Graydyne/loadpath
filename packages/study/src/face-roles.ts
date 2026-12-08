@@ -84,7 +84,10 @@ export const blendWords = (
         words: `the sloped face${where ?? at ?? ` at ${point(face.centroid)}`}`,
         blend: false,
       }
-    default:
+    case "cone":
+    case "sphere":
+    case "bspline":
+    case "other":
       return {
         words: `the curved face${where ?? at ?? ` at ${point(face.centroid)}`}`,
         blend: false,

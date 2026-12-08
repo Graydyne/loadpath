@@ -35,11 +35,6 @@ const GLYPH: Record<LucideName | GlyphName, (typeof LUCIDE)[LucideName]> = {
   ...GLYPH_ICONS,
 }
 
-// A name means one icon: the three tables must not share a key.
-type Overlap = Extract<LucideName, GlyphName | LogoName> | Extract<GlyphName, LogoName>
-const noOverlap: [Overlap] extends [never] ? true : never = true
-void noOverlap
-
 const isLogo = (name: IconName): name is LogoName => name in LOGOS
 
 const keys = <K extends string>(table: Record<K, unknown>) => Object.keys(table) as K[]

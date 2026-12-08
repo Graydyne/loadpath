@@ -20,19 +20,21 @@ const baked = new Set([
   ...fontChars.ranges.flatMap(([lo = 0, hi = -1]) =>
     Array.from({ length: hi - lo + 1 }, (_, i) => String.fromCodePoint(lo + i)),
   ),
-  ...fontChars.chars,
+  ...Array.from(fontChars.chars),
 ])
 
 /** Characters in `texts` that no atlas has, so they would draw as "?". */
 const unbaked = (texts: Iterable<string>) =>
-  [...new Set([...texts].flatMap((t) => [...t]))].filter((c) => !baked.has(c))
+  [...new Set([...texts].flatMap((t) => Array.from(t)))].filter((c) => !baked.has(c))
 
 /** Non-ASCII characters in a source file's code, comments stripped. */
 const sourceChars = (file: string) => {
   const code = readFileSync(file, "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/.*$/gm, "")
-  return [...code].filter((c) => (c.codePointAt(0) ?? 0) > 0x7f).join("")
+  return Array.from(code)
+    .filter((c) => (c.codePointAt(0) ?? 0) > 0x7f)
+    .join("")
 }
 
 describe("the renderer's faces", () => {
@@ -44,7 +46,9 @@ describe("the renderer's faces", () => {
       expect(Object.keys(fonts).toSorted()).toEqual(["numbers", "sans", "semibold"])
       expect(fonts.numbers.atlas).toBe(fonts.sans.atlas)
       const widths = new Set(
-        [..."0123456789"].map((d) => fonts.numbers.glyphs.get(d.codePointAt(0) ?? 0)?.advance),
+        Array.from("0123456789").map(
+          (d) => fonts.numbers.glyphs.get(d.codePointAt(0) ?? 0)?.advance,
+        ),
       )
       expect(widths.size).toBe(1)
       // Letters keep the app face's own widths: only figures are tabular.

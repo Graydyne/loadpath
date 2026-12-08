@@ -18,7 +18,7 @@ import {
   serializeBook,
 } from "@loadpath/study"
 import { Effect, Result } from "effect"
-import { writeAtomically } from "./files.ts"
+import { writeAtomically } from "./write.ts"
 import { resolveWrite } from "./paths.ts"
 import {
   type Call,
@@ -28,7 +28,7 @@ import {
   keptResults,
   resultsSnapshot,
 } from "./state.ts"
-import { resultSpot } from "./view.ts"
+import { resultSpot } from "./results-now.ts"
 
 /*
  * The markup commands: review notes beside the study. A change goes to the notes file next to the

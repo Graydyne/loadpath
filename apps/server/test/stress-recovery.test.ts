@@ -86,7 +86,7 @@ const boxMesh = (n: number, size: V3 = [1, 1, 1]): RecoveryMesh => {
             const q = at(c[b])
             return node([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2])
           })
-          for (const n of [c, mids].flat()) elements.push(n)
+          for (const vertex of [c, mids].flat()) elements.push(vertex)
         }
   return { nodes: Float64Array.from(coords), elements: Uint32Array.from(elements) }
 }

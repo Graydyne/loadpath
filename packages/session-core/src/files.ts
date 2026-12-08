@@ -22,7 +22,7 @@ import {
   serializeStudy,
   startTimeline,
 } from "@loadpath/study"
-import { Effect, type PlatformError, Result } from "effect"
+import { Effect, Result } from "effect"
 import { dropRuns } from "./compare.ts"
 import { startJob } from "./jobs.ts"
 import {
@@ -34,7 +34,7 @@ import {
 import { type KeptRun, readLastRun, writeLastRun } from "./last-run.ts"
 import { readBook, writeBook } from "./markups.ts"
 import { drawnOf } from "./services.ts"
-import { resolveRead, resolveWrite, studyDir } from "./paths.ts"
+import { resolveRead, resolveWrite } from "./paths.ts"
 import {
   type Call,
   type Core,
@@ -48,85 +48,12 @@ import {
   reduceFile,
   resultsNote,
 } from "./state.ts"
+import { forFile, writeAtomically } from "./write.ts"
 
 /*
- * study.save, study.open and study.copy, and the file writing report.export shares.
+ * study.save, study.open and study.copy. The file writing they share with the rest of the session
+ * is write.ts.
  */
-
-/** The study with its geometry path written relative to the file it is saved in. */
-export const forFile = (core: Core, study: Study, file: string): Study => {
-  if (study.geometry.status === "none") return study
-  const paths = core.platform.path
-  const absolute =
-    core.assets.of(study)?.stepPath ?? paths.resolve(studyDir(core), study.geometry.source.path)
-  const path = paths.relative(paths.dirname(file), absolute) || absolute
-  return { ...study, geometry: { ...study.geometry, source: { ...study.geometry.source, path } } }
-}
-
-/** The host's own words for a file error (the operating system's message). */
-const reasonOf = (error: PlatformError.PlatformError): string =>
-  error.cause instanceof Error ? error.cause.message : error.message
-
-/** Write `text` to `target`, creating its folder. */
-export const writeText = (core: Core, target: string, text: string): Promise<Outcome<void>> =>
-  writeBytes(core, target, new TextEncoder().encode(text))
-
-/**
- * Write `text` to `target` whole or not at all: to a temporary file beside it, then renamed over
- * it, so a reader never sees half a file and a failed write leaves the old one.
- */
-export const writeAtomically = (core: Core, target: string, text: string): Promise<Outcome<void>> =>
-  writeBytesAtomically(core, target, new TextEncoder().encode(text))
-
-/** Write `bytes` to `target` whole or not at all, as `writeAtomically` writes a text. */
-export const writeBytesAtomically = (
-  core: Core,
-  target: string,
-  bytes: Uint8Array,
-): Promise<Outcome<void>> => {
-  const { files } = core.platform
-  const temporary = `${target}.${Math.random().toString(36).slice(2)}.tmp`
-  return writeBytes(core, temporary, bytes, target).then((written) =>
-    Result.isFailure(written)
-      ? written
-      : attempt(
-          files
-            .rename(temporary, target)
-            .pipe(
-              Effect.mapError((error) =>
-                loadpathError(
-                  "WriteFailed",
-                  `Could not write ${target}: ${reasonOf(error)}.`,
-                  "Choose a folder you can write to.",
-                ),
-              ),
-            ),
-        ),
-  )
-}
-
-/** Write `bytes` to `target`, creating its folder. */
-export const writeBytes = (
-  core: Core,
-  target: string,
-  bytes: Uint8Array,
-  // The file the person asked for, when `target` is a temporary file beside it.
-  named: string = target,
-): Promise<Outcome<void>> => {
-  const { files, path } = core.platform
-  return attempt(
-    files.makeDirectory(path.dirname(target), { recursive: true }).pipe(
-      Effect.andThen(files.writeFile(target, bytes)),
-      Effect.mapError((error) =>
-        loadpathError(
-          "WriteFailed",
-          `Could not write ${named}: ${reasonOf(error)}.`,
-          "Choose a folder you can write to.",
-        ),
-      ),
-    ),
-  )
-}
 
 const noStudyPath = (): LoadpathError =>
   loadpathError(
