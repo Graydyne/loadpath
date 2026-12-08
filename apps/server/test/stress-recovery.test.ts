@@ -73,13 +73,18 @@ const boxMesh = (n: number, size: V3 = [1, 1, 1]): RecoveryMesh => {
             next[axis] = (next[axis] ?? 0) + 1
             corners.push(next)
           }
-          let c = corners.map((g) =>
+          const corner = (g: readonly number[] | undefined) =>
             node([
-              ((g[0] ?? 0) * size[0]) / n,
-              ((g[1] ?? 0) * size[1]) / n,
-              ((g[2] ?? 0) * size[2]) / n,
-            ]),
-          ) as [number, number, number, number]
+              ((g?.[0] ?? 0) * size[0]) / n,
+              ((g?.[1] ?? 0) * size[1]) / n,
+              ((g?.[2] ?? 0) * size[2]) / n,
+            ])
+          let c = [
+            corner(corners[0]),
+            corner(corners[1]),
+            corner(corners[2]),
+            corner(corners[3]),
+          ] as const
           if (det(at(c[0]), at(c[1]), at(c[2]), at(c[3])) < 0) c = [c[1], c[0], c[2], c[3]]
           const mids = EDGES.map(([a, b]) => {
             const p = at(c[a])
@@ -242,14 +247,8 @@ describe("stress recovery", () => {
     const element = elementVonMises(mesh, ip)
     const averaged = averagedStress(mesh, ip)
     for (let n = 0; n < element.length; n++) {
-      const [xx, yy, zz, xy, yz, zx] = [0, 1, 2, 3, 4, 5].map((k) => averaged[6 * n + k] ?? 0) as [
-        number,
-        number,
-        number,
-        number,
-        number,
-        number,
-      ]
+      const s = (k: number) => averaged[6 * n + k] ?? 0
+      const [xx, yy, zz, xy, yz, zx] = [s(0), s(1), s(2), s(3), s(4), s(5)]
       const vm = Math.sqrt(
         0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) +
           3 * (xy ** 2 + yz ** 2 + zx ** 2),

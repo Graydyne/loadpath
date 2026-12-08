@@ -1,9 +1,9 @@
 import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { type Opened, type SampleOpened, sampleFiles } from "@loadpath/contracts"
+import { sampleFiles } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { createSession } from "../src/index.ts"
-import { EXAMPLES, claude, example, fail, ok, tempDir, testSession } from "./helpers.ts"
+import { EXAMPLES, claude, example, fail, ok, tempDir, testSession, valueOf } from "./helpers.ts"
 
 /*
  * study.sample opens a sample Loadpath ships from its samples folder, whatever the study folder
@@ -21,7 +21,7 @@ const sampleOf = async (
   session: ReturnType<typeof createSession>,
   name: string,
   author?: unknown,
-) => (await ok(session, { cmd: "study.sample", name }, author)).value as SampleOpened
+) => valueOf("study.sample", await ok(session, { cmd: "study.sample", name }, author))
 
 /** A samples folder whose robot-arm-link is the bracket with a saved, ready-to-run study. */
 const presetSamples = async (): Promise<string> => {
@@ -88,7 +88,7 @@ describe("study.sample", () => {
     expect(session.snapshot().geometry.status).toBe("loaded")
     // Opened again from its file, the copy still finds its own part.
     const again = await ok(session, { cmd: "study.open", path: "robot-arm-link-2.loadpath.json" })
-    expect((again.value as Opened).geometry).toBe("loaded")
+    expect(valueOf("study.open", again).geometry).toBe("loaded")
   })
 
   it("says the sample is not installed when the samples folder lacks it", async () => {

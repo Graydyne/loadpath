@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { ReportResult, SessionEvent } from "@loadpath/contracts"
+import type { SessionEvent } from "@loadpath/contracts"
 import {
   LABELS,
   PAPER_MM,
@@ -20,7 +20,7 @@ import { docxParagraphs, docxXml, htmlText, missingFacts } from "../../../packag
 import { stateInputs } from "../../../packages/report/test/states"
 import { NoChromium, chromiumPrinter } from "../src/pdf.ts"
 import type { Session } from "../src/index.ts"
-import { claude, example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
+import { claude, example, fail, maya, newSession, ok, tempDir, valueOf } from "./helpers.ts"
 
 /*
  * report.export in all three formats. The PDF is printed by a real headless Chromium (Chrome,
@@ -164,8 +164,8 @@ describe("the three formats carry the same facts", () => {
         : {}),
     }
 
-    it.each(Object.keys(texts))("in %s", (format) => {
-      expect(missingFacts(texts[format as keyof typeof texts] ?? "", facts)).toEqual([])
+    it.each(Object.entries(texts))("in %s", (_format, text) => {
+      expect(missingFacts(text, facts)).toEqual([])
     })
 
     it("and the headline comes first in each", () => {
@@ -211,7 +211,7 @@ describe("report.export", () => {
   }, 180_000)
 
   const exported = async (command: object, author: unknown = maya) =>
-    (await ok(session, { cmd: "report.export", ...command }, author)).value as ReportResult
+    valueOf("report.export", await ok(session, { cmd: "report.export", ...command }, author))
 
   it("writes Word next to the study, named for the part, when no path is given", async () => {
     const r = await exported({ format: "docx" })

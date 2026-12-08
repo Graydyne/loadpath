@@ -18,6 +18,7 @@ export type Rgb = readonly [number, number, number]
 export type Unit = number & { readonly __unit: true }
 
 export const unit = (t: number): Unit =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the brand's one maker
   (Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : 0) as Unit
 
 /** SolidWorks-style rainbow: blue → cyan → green → yellow → red. */

@@ -1,7 +1,7 @@
 import { accessSync, constants } from "node:fs"
 import { readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { delimiter, isAbsolute, join } from "node:path"
-import type { UpdateView } from "@loadpath/contracts"
+import { type UpdateView, isRecord } from "@loadpath/contracts"
 import { withTempDir } from "@loadpath/temp"
 import { formatUpdate } from "@loadpath/text"
 import type { Os, Privacy, ToolPaths } from "@loadpath/tools"
@@ -205,12 +205,14 @@ const tokenFiles = async (dirs: readonly string[], os: Os): Promise<TokenFile[]>
       const path = join(dir, name)
       try {
         const text = await readFile(path, "utf8")
-        const entry = JSON.parse(text) as { token?: unknown; pid?: unknown }
+        const entry: unknown = JSON.parse(text)
+        const token = isRecord(entry) ? entry["token"] : undefined
+        const pid = isRecord(entry) ? entry["pid"] : undefined
         found.push({
           path,
           port: Number(port),
-          token: typeof entry.token === "string" ? entry.token : "",
-          pid: typeof entry.pid === "number" ? entry.pid : 0,
+          token: typeof token === "string" ? token : "",
+          pid: typeof pid === "number" ? pid : 0,
           privacy: os.privacy(path),
         })
       } catch {

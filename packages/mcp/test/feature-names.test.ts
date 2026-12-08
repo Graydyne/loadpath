@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type Harness, connect, folderIn } from "./harness.ts"
 
@@ -67,10 +68,16 @@ describe("the robot arm link in agent replies", () => {
 
   it("says the same weakest spot in the verdict and the report", async () => {
     const asJson = await h.call("results_summary", { format: "json" })
-    const summary = JSON.parse(asJson.text) as {
-      verdict: { headline: string; detail?: string }
-      peaks: { governing: { region: string } | null }
-    }
+    const summary = Schema.decodeSync(
+      Schema.fromJsonString(
+        Schema.Struct({
+          verdict: Schema.Unknown,
+          peaks: Schema.Struct({
+            governing: Schema.NullOr(Schema.Struct({ region: Schema.String })),
+          }),
+        }),
+      ),
+    )(asJson.text)
     expect(summary.peaks.governing?.region).toBe(WEAKEST)
     expect(JSON.stringify(summary.verdict)).not.toMatch(OBJECT)
     const path = join(folderIn(h.workDir, "report"), "report.html")

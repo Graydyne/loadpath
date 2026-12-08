@@ -2,7 +2,7 @@ import { inflateSync } from "node:zlib"
 import { describe, expect, it } from "vitest"
 import { renderImage } from "../src/headless"
 import { ABOVE_T, plotModel, type PlotInput } from "../src/plot"
-import { legendTitle, RESULT_FIELD_PRESENTATION } from "../src/fields"
+import { legendTitle, RESULT_FIELD_KEYS, RESULT_FIELD_PRESENTATION } from "../src/fields"
 import { formatNumber } from "@loadpath/contracts"
 import { decodePng } from "./headless/fixtures"
 import { blendField, blendFlags, clipPlane, sectionCap } from "../src/section"
@@ -34,19 +34,21 @@ function plate(f: (x: number) => number) {
 const stress = plate((x) => 10 + x) // 10 … 110 MPa
 const allTrusted = new Uint8Array(stress.values.length).fill(1)
 
-const vonMises = (over: Partial<PlotInput> = {}): PlotInput =>
-  ({
-    field: "vonMises",
-    values: stress.values,
-    positions: stress.positions,
-    trusted: allTrusted,
-    singularities: [],
-    yieldStrength: null,
-    targetSafetyFactor: null,
-    extremes: [{ label: "Max", at: [100, 30, 0], value: 110 }],
-    deformation: null,
-    ...over,
-  }) as PlotInput
+/** A plot of a field with singular regions: it says which vertices are trusted. */
+type StressPlot = Extract<PlotInput, { readonly trusted: Uint8Array }>
+
+const vonMises = (over: Partial<StressPlot> = {}): StressPlot => ({
+  field: "vonMises",
+  values: stress.values,
+  positions: stress.positions,
+  trusted: allTrusted,
+  singularities: [],
+  yieldStrength: null,
+  targetSafetyFactor: null,
+  extremes: [{ label: "Max", at: [100, 30, 0], value: 110 }],
+  deformation: null,
+  ...over,
+})
 
 /** A factor-of-safety plot, `f(x)` across the plate, against a target of 2. */
 const safetyPlot = (f: (x: number) => number) => {
@@ -323,9 +325,7 @@ describe("a section view, as the headless renderer draws it", () => {
 
 describe("legend words", () => {
   it("show units without a caret", () => {
-    for (const field of Object.keys(
-      RESULT_FIELD_PRESENTATION,
-    ) as (keyof typeof RESULT_FIELD_PRESENTATION)[]) {
+    for (const field of RESULT_FIELD_KEYS) {
       const p = RESULT_FIELD_PRESENTATION[field]
       for (const text of [legendTitle(field), p.unit ?? "", p.shortUnit ?? ""])
         expect(text, field).not.toMatch(/\^/)

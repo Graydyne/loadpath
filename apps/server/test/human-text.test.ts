@@ -1,4 +1,4 @@
-import { type FaceId, type StaticSummary, decodeCommand } from "@loadpath/contracts"
+import { FaceIdSchema, type StaticSummary, decodeCommand } from "@loadpath/contracts"
 import { Result } from "effect"
 import { beforeAll, describe, expect, it } from "vitest"
 import { adviceFor, convergenceCheck, meshCheck, singularityFix } from "../src/pipeline/summary.ts"
@@ -70,13 +70,7 @@ describe("human-facing summary text", () => {
     expect(check.status).toBe("fail")
     expect(check.message).not.toMatch(AGENT_TEXT)
     expect(check.fix).toMatchObject({ cmd: "mesh.refine", size: "1 mm" })
-    const unknownCause = {
-      kind: "singularity",
-      growthPct: 40,
-      stress: { first: 100, refined: 140 },
-      cause: null,
-      spot: { at: [10, 20, 30] },
-    } as unknown as Parameters<typeof adviceFor>[0]
+    const unknownCause = { cause: null, spot: { at: [10, 20, 30] } } as const
     expect(adviceFor(unknownCause, 2)).toBe("Refine the mesh here and run again.")
     const fix = singularityFix(unknownCause, 2)
     expect(fix).toMatchObject({ cmd: "mesh.refine", size: "1 mm" })
@@ -108,7 +102,7 @@ describe("human-facing summary text", () => {
       worst: [],
       surfaceFixes: [
         {
-          face: "f252" as FaceId,
+          face: FaceIdSchema.make("f252"),
           error: "Impossible to mesh periodic surface 252",
           algorithm: "Frontal-Delaunay",
           curvatureFloor: 0.5,

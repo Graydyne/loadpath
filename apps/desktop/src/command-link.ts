@@ -1,5 +1,6 @@
 import { lstatSync, mkdirSync, readlinkSync, realpathSync, renameSync, symlinkSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
+import { errnoCode } from "@loadpath/tools"
 
 /*
  * Loadpath › Install Command Line Tool: a `loadpath` link on PATH to the launcher inside the app
@@ -28,10 +29,6 @@ export type LinkOutcome =
 
 /** A launcher inside a packaged Loadpath: `<x>.app/Contents/Resources/cli/loadpath` or `<x>/resources/cli/loadpath`. */
 const LAUNCHER_PATH = /(?:\.app\/Contents\/Resources|\/resources)\/cli\/loadpath$/
-
-/** A file system error's code (ENOENT, EACCES, ...). */
-const errnoCode = (error: unknown): unknown =>
-  error instanceof Error && "code" in error ? error.code : undefined
 
 const realOrNull = (path: string): string | null => {
   try {

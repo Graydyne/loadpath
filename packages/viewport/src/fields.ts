@@ -176,6 +176,13 @@ export const RESULT_FIELD_PRESENTATION = {
 
 export type ResultFieldKey = keyof typeof RESULT_FIELD_PRESENTATION
 
+const isResultFieldKey = (key: string): key is ResultFieldKey =>
+  Object.hasOwn(RESULT_FIELD_PRESENTATION, key)
+
+/** Every field the viewport plots, in the table's order. */
+export const RESULT_FIELD_KEYS: readonly ResultFieldKey[] =
+  Object.keys(RESULT_FIELD_PRESENTATION).filter(isResultFieldKey)
+
 /** Fields whose values inside singular regions are not real. */
 export type SingularFieldKey = {
   [K in ResultFieldKey]: (typeof RESULT_FIELD_PRESENTATION)[K]["singular"] extends true ? K : never

@@ -1,8 +1,30 @@
 import { join } from "node:path"
-import type { CommandResult, RunAnswered, StaticSummary } from "@loadpath/contracts"
+import {
+  type Author,
+  type CommandInput,
+  type CommandName,
+  type CommandOutput,
+  type CommandResult,
+  type PointProbe,
+  type ProbeResult,
+  type Problem,
+  ProblemSchema,
+  type RegionProbe,
+  type ResultSummary,
+  type Send,
+  type StaticSummary,
+  type RpcMethod,
+  type RpcResult,
+  commandClient,
+  decodeCommandValue,
+  decodeRpcResult,
+  isRecord,
+  outcomeOf,
+} from "@loadpath/contracts"
 import type { RecoveryClock } from "@loadpath/session-core"
 import { type TempPrefix } from "@loadpath/temp"
 import { tempDir as testTempDir, whenDone } from "@loadpath/temp/testing"
+import { Result, Schema } from "effect"
 import {
   type Closable,
   type Session,
@@ -52,9 +74,74 @@ export const ok = async (session: Session, command: unknown, author: unknown = m
   return result
 }
 
-/** Run the study and require success: its summary (study.run answers a RunAnswered). */
-export const solve = async (session: Session, author: unknown = maya): Promise<StaticSummary> =>
-  ((await ok(session, { cmd: "study.run" }, author)).value as RunAnswered).summary as StaticSummary
+/** Run a command and require success: its value, typed and decoded by the command's schema. */
+export const answer = async <K extends CommandName>(
+  to: Pick<Session, "execute">,
+  command: CommandInput<K>,
+  author: Author = maya,
+): Promise<CommandOutput<K>> => {
+  const send: Send = async (c, a) => outcomeOf(await to.execute(c, a))
+  const result = await commandClient(send, author).run(command)
+  if (Result.isFailure(result))
+    throw new Error(
+      `${JSON.stringify(command)} failed: ${result.failure._tag}: ${result.failure.message}`,
+    )
+  return result.success
+}
+
+/**
+ * The value of a command `cmd` sent as a loose object (a hand-edited file, a test's own JSON),
+ * decoded by that command's schema.
+ */
+export const valueOf = <K extends CommandName>(
+  cmd: K,
+  result: { readonly value: unknown },
+): CommandOutput<K> => Result.getOrThrow(decodeCommandValue(cmd, result.value))
+
+type Analysis = ResultSummary["analysis"]
+
+/** A summary that must be of an `analysis` study. */
+export const summaryOf = <A extends Analysis>(
+  analysis: A,
+  summary: ResultSummary,
+): Extract<ResultSummary, { readonly analysis: A }> => {
+  const isOf = (s: ResultSummary): s is Extract<ResultSummary, { readonly analysis: A }> =>
+    s.analysis === analysis
+  if (!isOf(summary)) throw new Error(`a ${summary.analysis} summary, not ${analysis}`)
+  return summary
+}
+
+/** A summary that must be of a static study, as the tests' studies are unless they say. */
+export const staticOf = (summary: ResultSummary): StaticSummary => summaryOf("static", summary)
+
+/** The result of a JSON-RPC reply to `method`, decoded by that method's schema. */
+export const rpcResult = <M extends RpcMethod>(method: M, reply: unknown): RpcResult<M> => {
+  if (!isRecord(reply) || !("result" in reply))
+    throw new Error(`${method} answered no result: ${JSON.stringify(reply)}`)
+  return Result.getOrThrow(decodeRpcResult(method, reply["result"]))
+}
+
+/** A probe that must be of a point. */
+export const pointOf = (probe: ProbeResult): PointProbe => {
+  if ("faces" in probe) throw new Error("a region probe, not a point")
+  return probe
+}
+
+/** A probe that must be of a region. */
+export const regionOf = (probe: ProbeResult): RegionProbe => {
+  if (!("faces" in probe)) throw new Error("a point probe, not a region")
+  return probe
+}
+
+/** Run the study and require success: its summary. */
+export const solve = async (session: Session, author: Author = maya): Promise<StaticSummary> =>
+  staticOf((await answer(session, { cmd: "study.run" }, author)).summary)
+
+const ProblemsDetails = Schema.Struct({ problems: Schema.Array(ProblemSchema) })
+
+/** The problems a refusal (CheckFailed, a refused run) carries in its details. */
+export const problemsIn = (error: { readonly details?: unknown }): readonly Problem[] =>
+  Schema.decodeUnknownSync(ProblemsDetails)(error.details).problems
 
 export const fail = async (session: Session, command: unknown, author: unknown = maya) => {
   const result: CommandResult = await session.execute(command, author)

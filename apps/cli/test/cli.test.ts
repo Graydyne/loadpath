@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { OWNER_FILE } from "@loadpath/temp"
 import { tempDir } from "@loadpath/temp/testing"
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { outputMode } from "../src/cli.ts"
 import { clipArg, deformedArg, rangeArg } from "../src/commands/render.ts"
@@ -20,6 +20,14 @@ const loadpath = (...args: string[]) => {
   const result = spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", timeout: 300_000 })
   return { code: result.status, stdout: result.stdout, stderr: result.stderr }
 }
+
+/** JSON text read for the part of its shape a test checks. */
+const readJson = <T>(schema: Schema.Decoder<T>, text: string): T =>
+  Schema.decodeSync(Schema.fromJsonString(schema))(text)
+
+const Steps = Schema.Struct({ steps: Schema.Array(Schema.Struct({ result: Schema.String })) })
+const Named = Schema.Struct({ name: Schema.String })
+const ScriptSteps = Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
 
 const sessions = (tmp: string) => readdirSync(tmp).filter((n) => n.startsWith("loadpath-session-"))
 
@@ -70,17 +78,23 @@ describe("loadpath run", () => {
     )
     expect(r.stderr).toContain("loadpath: solving")
     expect(r.code).toBe(0)
-    const doc = JSON.parse(r.stdout) as {
-      ok: boolean
-      steps: unknown[]
-      summary: { verdict: { pass: boolean } }
-      assertions: { ok: boolean }[]
-    }
+    const doc = readJson(
+      Schema.Struct({
+        ok: Schema.Boolean,
+        steps: Schema.Array(Schema.Unknown),
+        summary: Schema.Struct({ verdict: Schema.Struct({ pass: Schema.Boolean }) }),
+        assertions: Schema.Array(Schema.Struct({ ok: Schema.Boolean })),
+      }),
+      r.stdout,
+    )
     expect(doc.ok).toBe(true)
     expect(doc.steps).toHaveLength(8)
     expect(doc.summary.verdict.pass).toBe(true)
     expect(doc.assertions.map((a) => a.ok)).toEqual([true, true])
-    const study = JSON.parse(readFileSync(out, "utf8")) as { history: unknown[] }
+    const study = readJson(
+      Schema.Struct({ history: Schema.Array(Schema.Unknown) }),
+      readFileSync(out, "utf8"),
+    )
     expect(study.history.length).toBeGreaterThan(5)
     const check = loadpath("check", out, "--human")
     expect(check.code).toBe(0)
@@ -149,10 +163,10 @@ describe("loadpath run", () => {
   it("cancels the run on Ctrl-C and exits, saying the run was cancelled", async () => {
     const dir = tempDir("loadpath-cli-")
     const script = join(dir, "slow.json")
-    const steps = (JSON.parse(readFileSync(SCRIPT, "utf8")) as { cmd: string }[]).map((s) =>
-      s.cmd === "mesh.set"
+    const steps = readJson(ScriptSteps, readFileSync(SCRIPT, "utf8")).map((s) =>
+      s["cmd"] === "mesh.set"
         ? { cmd: "mesh.set", size: "1.5 mm" }
-        : s.cmd === "geometry.import"
+        : s["cmd"] === "geometry.import"
           ? {
               ...s,
               path: join(import.meta.dirname, "..", "..", "..", "examples", "l-bracket.step"),
@@ -188,7 +202,7 @@ describe("loadpath commands and help", () => {
   it("describes a command as JSON", () => {
     const r = loadpath("commands", "support.add", "--json")
     expect(r.code).toBe(0)
-    expect((JSON.parse(r.stdout) as { name: string }).name).toBe("support.add")
+    expect(readJson(Named, r.stdout).name).toBe("support.add")
   })
 
   it("suggests the closest command for a typo", () => {
@@ -217,7 +231,7 @@ const mode = (json: boolean, human: boolean, tty: boolean) =>
 describe("output mode", () => {
   it("prints JSON when stdout is not a terminal, text with --human", () => {
     const piped = loadpath("commands", "support.add")
-    expect((JSON.parse(piped.stdout) as { name: string }).name).toBe("support.add")
+    expect(readJson(Named, piped.stdout).name).toBe("support.add")
     const human = loadpath("commands", "support.add", "--human")
     expect(human.stdout).toMatch(/^support\.add \(setup, recorded in history\)/)
   })
@@ -236,7 +250,10 @@ describe("output mode", () => {
   it("refuses a report format it cannot write before opening the study", () => {
     const r = loadpath("report", "missing.loadpath.json", "--out", "r.odt", "--format", "odt")
     expect(r.code).toBe(2)
-    const reply = JSON.parse(r.stdout) as { error: { code: string; message: string } }
+    const reply = readJson(
+      Schema.Struct({ error: Schema.Struct({ code: Schema.String, message: Schema.String }) }),
+      r.stdout,
+    )
     expect(reply.error.code).toBe("Usage")
     expect(reply.error.message).toContain("html, pdf, docx")
   })
@@ -287,7 +304,7 @@ describe("loadpath run, for an agent with only the CLI", () => {
     )
     const r = loadpath("run", script, "--json")
     expect(r.code, r.stderr).toBe(0)
-    const steps = (JSON.parse(r.stdout) as { steps: { result: string }[] }).steps
+    const { steps } = readJson(Steps, r.stdout)
     const [imported, holes, all] = steps.map((s) => s.result)
     expect(imported).toMatch(/1 body, \d+ faces/)
     expect(imported).toContain("hole1")
@@ -312,9 +329,7 @@ describe("loadpath run, for an agent with only the CLI", () => {
     )
     const r = loadpath("run", script, "--json")
     expect(r.code, r.stderr).toBe(0)
-    const [found] = (JSON.parse(r.stdout) as { steps: { result: string }[] }).steps.map(
-      (s) => s.result,
-    )
+    const [found] = readJson(Steps, r.stdout).steps.map((s) => s.result)
     expect(found).toMatch(/^\d+ of \d+ library materials match:/)
     expect(found).toContain("- ti-6al-4v: ")
     expect(found).not.toContain("ti-cp-grade-2")
@@ -452,9 +467,17 @@ describe("loadpath report-issue", () => {
       { encoding: "utf8", timeout: 300_000, env: { ...process.env, HOME: home } },
     )
     expect(r.status).toBe(0)
-    const { draft } = JSON.parse(r.stdout) as {
-      draft: { title: string; body: string; url: string; file: string | null; attach: string[] }
-    }
+    const { draft } = readJson(
+      Schema.Struct({
+        draft: Schema.Struct({
+          title: Schema.String,
+          body: Schema.String,
+          url: Schema.String,
+          attach: Schema.Array(Schema.String),
+        }),
+      }),
+      r.stdout,
+    )
     expect(draft.title).toBe("Run fails in ~/bracket")
     expect(draft.url.startsWith("https://github.com/Graydyne/loadpath/issues/new?")).toBe(true)
     expect(draft.body).toContain('{"cmd":"study.run"}')

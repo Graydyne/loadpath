@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import { UpdateViewSchema } from "@loadpath/contracts"
 import { AGENT_PORT } from "@loadpath/contracts/desktop"
 import { cliTokenDir, desktopTokenDir } from "@loadpath/server"
-import { ProcessLayer, currentOs, resolveTools, runProcess } from "@loadpath/tools"
+import { ProcessLayer, currentOs, errnoCode, resolveTools, runProcess } from "@loadpath/tools"
 import { Effect, Option, Result, Schema } from "effect"
 import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
 import { thisInstall, toolsLookup } from "../install.ts"
@@ -51,7 +51,7 @@ const isAlive = (pid: number): boolean => {
     return true
   } catch (error) {
     // EPERM: it runs, as another user.
-    return (error as NodeJS.ErrnoException).code === "EPERM"
+    return errnoCode(error) === "EPERM"
   }
 }
 

@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path"
 import {
   commandText,
   type Applied,
-  type CommandJson,
+  type CommandInput,
   type CommandName,
   type CommandOutput,
   type Imported,
@@ -116,7 +116,7 @@ const loadScript = async (path: string): Promise<Result.Result<Script, Failure>>
 
 /** What a step's line may read besides its reply: the command sent and the study after it. */
 interface StepContext<K extends CommandName> {
-  readonly command: Extract<CommandJson, { readonly cmd: K }>
+  readonly command: CommandInput<K>
   readonly snapshot: () => StudySnapshot
 }
 
@@ -211,9 +211,12 @@ const STEP_LINES: {
 }
 
 /** The table's line for a step. `ran` is the reply to `command`, as the client's run types it. */
-const stepLine = (ran: unknown, command: CommandJson, snapshot: () => StudySnapshot): string => {
-  // TypeScript cannot pair a union command with its own table entry; the table itself is typed.
-  const line = STEP_LINES[command.cmd] as (value: unknown, step: StepContext<CommandName>) => string
+const stepLine = <K extends CommandName>(
+  ran: CommandOutput<K>,
+  command: CommandInput<K>,
+  snapshot: () => StudySnapshot,
+): string => {
+  const line: (value: CommandOutput<K>, step: StepContext<K>) => string = STEP_LINES[command.cmd]
   return line(ran, { command, snapshot })
 }
 

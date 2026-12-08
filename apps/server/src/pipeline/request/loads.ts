@@ -1,4 +1,5 @@
-import type { LoadAdd, LoadKind } from "@loadpath/contracts"
+import type { LoadKind, LoadOf } from "@loadpath/contracts"
+import type { LoadItem } from "@loadpath/study"
 import { BEARING_REQUEST } from "./loads/bearing.ts"
 import { CENTRIFUGAL_REQUEST } from "./loads/centrifugal.ts"
 import { FORCE_REQUEST } from "./loads/force.ts"
@@ -8,7 +9,7 @@ import { PRESSURE_REQUEST } from "./loads/pressure.ts"
 import { REMOTE_REQUEST } from "./loads/remote.ts"
 import { TEMPERATURE_REQUEST } from "./loads/temperature.ts"
 import { TORQUE_REQUEST } from "./loads/torque.ts"
-import type { LoadRequest } from "./types.ts"
+import type { ItemMesh, LoadRequest } from "./types.ts"
 
 /** How each load kind becomes solver loads, keyed by the contract's LOAD_KINDS. */
 const LOAD_REQUEST: { readonly [K in LoadKind]: LoadRequest<K> } = {
@@ -23,6 +24,12 @@ const LOAD_REQUEST: { readonly [K in LoadKind]: LoadRequest<K> } = {
   temperature: TEMPERATURE_REQUEST,
 }
 
-/** A load command's request, taking that command (each entry takes its own kind's). */
-export const loadRequestOf = (c: LoadAdd): LoadRequest<LoadKind> =>
-  LOAD_REQUEST[c.kind] as unknown as LoadRequest<LoadKind>
+/** A load command's solver loads, by its own kind's entry. */
+export const requestLoad = <K extends LoadKind>(
+  c: LoadOf<K> & { readonly kind: K },
+  item: LoadItem,
+  at: ItemMesh,
+): ReturnType<LoadRequest<K>> => {
+  const request: LoadRequest<K> = LOAD_REQUEST[c.kind]
+  return request(c, item, at)
+}

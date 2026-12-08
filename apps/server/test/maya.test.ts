@@ -1,13 +1,9 @@
 import { readFile } from "node:fs/promises"
-import {
-  type RunAnswered,
-  type SessionEvent,
-  type StaticSummary,
-  materialLibrary,
-} from "@loadpath/contracts"
+import { type SessionEvent, type StaticSummary, materialLibrary } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
-import type { PointProbe, RegionProbe, Session } from "../src/index.ts"
+import type { Session } from "../src/index.ts"
 import {
+  answer,
   FACE_ID,
   claude,
   example,
@@ -18,6 +14,10 @@ import {
   tempDir,
   textsOf,
   reportText,
+  pointOf,
+  regionOf,
+  valueOf,
+  staticOf,
 } from "./helpers.ts"
 
 /** Aluminium 6061-T6, as the material library has it. */
@@ -43,7 +43,7 @@ beforeAll(async () => {
     cmd: "geometry.query",
     target: { query: { kind: "hole", normal: "+Z" } },
   })
-  const names = (holes.value as { matches: { name: string }[] }).matches.map((m) => m.name)
+  const names = valueOf("geometry.query", holes).matches.map((m) => m.name)
   if (names.length !== 2) throw new Error(`expected two mount holes, found ${names.join(", ")}`)
   await ok(session, {
     cmd: "selection.name",
@@ -72,9 +72,9 @@ beforeAll(async () => {
   busyFix = busy.ok ? "" : busy.error.fix
   const result = await run
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
-  summary = (result.value as RunAnswered).summary as StaticSummary
+  summary = staticOf(valueOf("study.run", result).summary)
   const read = await waited
-  summaryReadDuringRun = read.ok ? (read.value as StaticSummary) : read.error.code
+  summaryReadDuringRun = read.ok ? staticOf(valueOf("results.summary", read)) : read.error.code
 })
 
 describe("scenario 1: Maya checks a bracket", () => {
@@ -176,16 +176,14 @@ describe("scenario 1: Maya checks a bracket", () => {
   })
 
   it("probes a point by interpolation and a face region by min/max/mean", async () => {
-    const point = (await ok(session, { cmd: "results.probe", at: [30, 20, 2.5] }))
-      .value as PointProbe
+    const point = pointOf(await answer(session, { cmd: "results.probe", at: [30, 20, 2.5] }))
     expect(point.method).toBe("interpolated")
     expect(point.vonMises).toBeGreaterThan(0)
     expect(point.safetyFactor).toBeCloseTo(YIELD / point.vonMises, 6)
-    const outside = (await ok(session, { cmd: "results.probe", at: [30, 20, 50] }))
-      .value as PointProbe
+    const outside = pointOf(await answer(session, { cmd: "results.probe", at: [30, 20, 50] }))
     expect(outside.method).toBe("nearest-node")
     expect(outside.note).toMatch(/outside the part/)
-    const top = (await ok(session, { cmd: "results.probe", at: "face.top" })).value as RegionProbe
+    const top = regionOf(await answer(session, { cmd: "results.probe", at: "face.top" }))
     expect(top.displacementMagnitude.max).toBeGreaterThanOrEqual(top.displacementMagnitude.mean)
     expect(top.displacementMagnitude.mean).toBeGreaterThanOrEqual(top.displacementMagnitude.min)
     expect(top.vonMises.max).toBeLessThanOrEqual(summary.peaks.vonMises.value ?? Infinity)
@@ -197,7 +195,7 @@ describe("scenario 1: Maya checks a bracket", () => {
       { cmd: "results.render", field: "vonMises", view: "iso", width: 320, height: 240 },
       claude,
     )
-    const value = result.value as { mimeType: string; base64: string }
+    const value = valueOf("results.render", result)
     expect(value.mimeType).toBe("image/png")
     expect(Buffer.from(value.base64, "base64").subarray(1, 4).toString()).toBe("PNG")
   })

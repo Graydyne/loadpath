@@ -1,9 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
+import { type RpcMethod, type RpcResult, decodeRpcResult } from "@loadpath/contracts"
 import { tempDir } from "@loadpath/temp/testing"
 import { Client } from "@modelcontextprotocol/client"
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio"
+import { Result, Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 /*
@@ -52,8 +54,23 @@ const stopServe = async ({ proc }: Served): Promise<void> => {
   await exited
 }
 
-const tokenIn = (file: string): string =>
-  (JSON.parse(readFileSync(file, "utf8")) as { token: string }).token
+const readToken = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Struct({ port: Schema.Finite, token: Schema.String })),
+)
+const tokenIn = (file: string): string => readToken(readFileSync(file, "utf8")).token
+
+/** A JSON-RPC frame from the server: a reply carries the id it answers. */
+const readFrame = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({ id: Schema.optional(Schema.Finite), result: Schema.optional(Schema.Unknown) }),
+  ),
+)
+
+/** The environment as a child process takes it: only the variables that are set. */
+const setVariables = (env: NodeJS.ProcessEnv): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(env).flatMap(([key, value]) => (value === undefined ? [] : [[key, value]])),
+  )
 
 let home: string
 let served: Served
@@ -74,7 +91,7 @@ const mcp = async (args: readonly string[], env: NodeJS.ProcessEnv) => {
     new StdioClientTransport({
       command: process.execPath,
       args: [BIN, "mcp", ...args],
-      env: env as Record<string, string>,
+      env: setVariables(env),
       cwd: home,
       stderr: "ignore",
     }),
@@ -91,29 +108,30 @@ const mcp = async (args: readonly string[], env: NodeJS.ProcessEnv) => {
 
 /** The app's side of the socket: the web app sends the token in the query. */
 const app = (token: string, at = port) =>
-  new Promise<{ call: (method: string, params?: unknown) => Promise<unknown>; close: () => void }>(
-    (resolve, reject) => {
-      const socket = new WebSocket(`ws://127.0.0.1:${at}/?token=${token}`)
-      const pending = new Map<number, (r: unknown) => void>()
-      let next = 1
-      socket.addEventListener("message", (e) => {
-        const m = JSON.parse(String(e.data)) as { id?: number; result?: unknown }
-        if (m.id !== undefined) pending.get(m.id)?.(m.result)
-      })
-      socket.addEventListener("error", () => reject(new Error("refused")))
-      socket.addEventListener("open", () =>
-        resolve({
-          close: () => socket.close(),
-          call: (method, params) =>
-            new Promise((done) => {
-              const id = next++
-              pending.set(id, done)
-              socket.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }))
-            }),
-        }),
-      )
-    },
-  )
+  new Promise<{
+    call: <M extends RpcMethod>(method: M, params?: unknown) => Promise<RpcResult<M>>
+    close: () => void
+  }>((resolve, reject) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${at}/?token=${token}`)
+    const pending = new Map<number, (r: unknown) => void>()
+    let next = 1
+    socket.addEventListener("message", (e) => {
+      const m = readFrame(String(e.data))
+      if (m.id !== undefined) pending.get(m.id)?.(m.result)
+    })
+    socket.addEventListener("error", () => reject(new Error("refused")))
+    socket.addEventListener("open", () =>
+      resolve({
+        close: () => socket.close(),
+        call: <M extends RpcMethod>(method: M, params?: unknown) =>
+          new Promise<unknown>((done) => {
+            const id = next++
+            pending.set(id, done)
+            socket.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }))
+          }).then((result) => Result.getOrThrow(decodeRpcResult(method, result))),
+      }),
+    )
+  })
 
 const health = (headers: Record<string, string>) =>
   fetch(`http://127.0.0.1:${port}/health`, { headers }).then((r) => r.status)
@@ -121,7 +139,7 @@ const health = (headers: Record<string, string>) =>
 describe("loadpath serve", () => {
   it("writes its token with its port to a file only the user can read", () => {
     expect(statSync(tokenFile).mode & 0o777).toBe(0o600)
-    const entry = JSON.parse(readFileSync(tokenFile, "utf8")) as { port: number; token: string }
+    const entry = readToken(readFileSync(tokenFile, "utf8"))
     expect(entry.port).toBe(port)
     expect(entry.token).toMatch(/^[0-9a-f]{64}$/)
   })
@@ -142,10 +160,11 @@ describe("loadpath mcp, bridged with the token file", () => {
       expect(imported.text.split("\n").at(-1)).toBe("Selected in the app: nothing.")
 
       const user = await app(tokenIn(tokenFile))
-      const snap = (await user.call("snapshot")) as {
-        geometry: { features: { name: string; faces: string[] }[] }
-      }
-      const hole = snap.geometry.features.find((f) => f.name === "hole1")
+      const snap = await user.call("snapshot")
+      const hole =
+        snap.geometry.status === "loaded"
+          ? snap.geometry.features.find((f) => f.name === "hole1")
+          : undefined
       await user.call("select", { faces: hole?.faces, item: null })
       const look = await agent.call("study_check")
       expect(look.text.split("\n").at(-1)).toBe("Selected in the app: hole1.")
@@ -176,7 +195,7 @@ describe("loadpath mcp, bridged with the token file", () => {
         await newest.close()
       }
       const user = await app(tokenIn(second.tokenFile), second.port)
-      const snap = (await user.call("snapshot")) as { geometry: { status: string } }
+      const snap = await user.call("snapshot")
       user.close()
       expect(snap.geometry.status).toBe("loaded")
     } finally {

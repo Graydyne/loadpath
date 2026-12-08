@@ -6,6 +6,7 @@ import {
   commandCatalog,
   commandSpec,
 } from "@loadpath/contracts"
+import type { ToolInputSchema } from "./tool.ts"
 
 /*
  * Tool input schemas are generated from the contracts command catalog, never written by hand:
@@ -52,30 +53,26 @@ export const CLIP_PROPERTY: JsonObject = {
  * when null (view_set's fields that results_render already describes).
  */
 export const reword = (
-  schema: JsonSchemaObject,
+  schema: ToolInputSchema,
   words: Readonly<Record<string, string | null>>,
-): JsonSchemaObject => {
+): ToolInputSchema => {
   const properties = schema["properties"]
   if (!isObject(properties)) return schema
+  const bareObject = (v: JsonObject): JsonObject =>
+    Object.fromEntries(
+      Object.entries(v)
+        .filter(([k]) => k !== "description" && k !== "properties" && k !== "additionalProperties")
+        .map(([k, x]) => [k, bare(x)]),
+    )
   const bare = (v: unknown): unknown =>
-    Array.isArray(v)
-      ? v.map(bare)
-      : isObject(v)
-        ? Object.fromEntries(
-            Object.entries(v)
-              .filter(
-                ([k]) => k !== "description" && k !== "properties" && k !== "additionalProperties",
-              )
-              .map(([k, x]) => [k, bare(x)]),
-          )
-        : v
+    Array.isArray(v) ? v.map(bare) : isObject(v) ? bareObject(v) : v
   return {
     ...schema,
     properties: Object.fromEntries(
       Object.entries(properties).map(([k, v]) => {
         const said = words[k]
         if (said === undefined) return [k, v]
-        const b = bare(v) as JsonObject
+        const b = isObject(v) ? bareObject(v) : {}
         return [k, said === null ? b : { ...b, description: said }]
       }),
     ),
@@ -90,7 +87,7 @@ export const commandArgsSchema = (
   name: CommandName,
   extra: Readonly<Record<string, JsonObject>> = { format: FORMAT_PROPERTY },
   omit: readonly string[] = [],
-): JsonSchemaObject => {
+): ToolInputSchema => {
   const { properties, required, ...rest } = specOf(name).jsonSchema
   if (rest["type"] !== "object" || !isObject(properties)) {
     throw new Error(`${name} has no object schema; it cannot back a tool directly`)
@@ -104,7 +101,7 @@ export const commandArgsSchema = (
     properties: { ...fields, ...extra },
     ...(stillRequired.length > 0 ? { required: stillRequired } : {}),
   }
-  return compactSchema(schema as Json) as JsonSchemaObject
+  return { ...compactSchema(schema), type: "object" }
 }
 
 /**
@@ -122,7 +119,7 @@ export const setupExamples = (): string =>
     "More: commands_describe",
   ].join("\n")
 
-export const studyApplySchema = (): JsonSchemaObject => ({
+export const studyApplySchema = (): ToolInputSchema => ({
   type: "object",
   properties: {
     commands: {
@@ -155,38 +152,33 @@ export const studyApplySchema = (): JsonSchemaObject => ({
 export const objectSchema = (
   properties: Readonly<Record<string, JsonObject>>,
   required: readonly string[] = [],
-): JsonSchemaObject => ({
+): ToolInputSchema => ({
   type: "object",
   properties,
   ...(required.length > 0 ? { required: [...required] } : {}),
   additionalProperties: false,
 })
 
-type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json }
-
-const isJsonObject = (v: Json): v is { readonly [key: string]: Json } =>
-  typeof v === "object" && v !== null && !Array.isArray(v)
-
 /**
  * Hoist subschemas that repeat (the target selector appears once per load kind) into $defs, so
  * a command's schema reads once per shape instead of five times. Equivalent JSON Schema.
  */
-export const hoistRepeats = (schema: Json, minChars = 200): Json => {
+export const hoistRepeats = (schema: JsonSchemaObject, minChars = 200): JsonSchemaObject => {
   // Only schemas are hoisted: a "properties" value is a map of names, not a schema.
   const seen = new Map<string, { count: number; key: string }>()
-  const count = (node: Json, key: string, isSchema: boolean): void => {
+  const count = (node: unknown, key: string, isSchema: boolean): void => {
     if (Array.isArray(node)) {
       for (const child of node) count(child, key, isSchema)
       return
     }
-    if (!isJsonObject(node)) return
+    if (!isObject(node)) return
     const text = JSON.stringify(node)
     if (isSchema && text.length >= minChars) {
       const entry = seen.get(text)
       seen.set(text, { count: (entry?.count ?? 0) + 1, key: entry?.key ?? key })
     }
     for (const [k, v] of Object.entries(node)) {
-      if (k === "properties" && isJsonObject(v)) {
+      if (k === "properties" && isObject(v)) {
         for (const [name, child] of Object.entries(v)) count(child, name, true)
       } else {
         count(
@@ -198,29 +190,31 @@ export const hoistRepeats = (schema: Json, minChars = 200): Json => {
     }
   }
   count(schema, "root", true)
-  const defs: Record<string, Json> = {}
+  const defs: Record<string, JsonObject> = {}
   const names = new Map<string, string>()
-  const rebuild = (node: Json, isSchema: boolean, top: boolean): Json => {
-    if (Array.isArray(node)) return node.map((child) => rebuild(child, isSchema, false))
-    if (!isJsonObject(node)) return node
+  const rebuild = (node: unknown, isSchema: boolean): unknown => {
+    if (Array.isArray(node)) return node.map((child) => rebuild(child, isSchema))
+    if (!isObject(node)) return node
     const text = JSON.stringify(node)
     const entry = isSchema ? seen.get(text) : undefined
-    if (!top && entry !== undefined && entry.count >= 2) {
-      let name = names.get(text)
-      if (name === undefined) {
-        name = [...names.values()].includes(entry.key) ? `${entry.key}${names.size + 1}` : entry.key
-        names.set(text, name)
-        defs[name] = rebuild(node, true, true)
-      }
-      return { $ref: `#/$defs/${name}` }
+    if (entry === undefined || entry.count < 2) return rebuildEntries(node)
+    let name = names.get(text)
+    if (name === undefined) {
+      name = [...names.values()].includes(entry.key) ? `${entry.key}${names.size + 1}` : entry.key
+      names.set(text, name)
+      defs[name] = rebuildEntries(node)
     }
-    return Object.fromEntries(
+    return { $ref: `#/$defs/${name}` }
+  }
+  /** The object with its entries rebuilt: itself never replaced by a reference. */
+  const rebuildEntries = (node: JsonObject): JsonObject =>
+    Object.fromEntries(
       Object.entries(node).map(([k, v]) => {
-        if (k === "properties" && isJsonObject(v)) {
+        if (k === "properties" && isObject(v)) {
           return [
             k,
             Object.fromEntries(
-              Object.entries(v).map(([name, child]) => [name, rebuild(child, true, false)]),
+              Object.entries(v).map(([name, child]) => [name, rebuild(child, true)]),
             ),
           ]
         }
@@ -229,14 +223,12 @@ export const hoistRepeats = (schema: Json, minChars = 200): Json => {
           rebuild(
             v,
             k === "anyOf" || k === "items" || k === "prefixItems" || k === "oneOf" || k === "allOf",
-            false,
           ),
         ]
       }),
     )
-  }
-  const body = rebuild(schema, true, true)
-  return isJsonObject(body) && Object.keys(defs).length > 0 ? { ...body, $defs: defs } : body
+  const body = rebuildEntries(schema)
+  return Object.keys(defs).length > 0 ? { ...body, $defs: defs } : body
 }
 
 const SCHEMA_LISTS = new Set(["anyOf", "oneOf", "allOf", "prefixItems"])
@@ -250,16 +242,18 @@ const SCHEMA_LISTS = new Set(["anyOf", "oneOf", "allOf", "prefixItems"])
  * - `prefixItems` that repeat one type (Effect's non-empty arrays and vectors) become `items`;
  * - integer bounds at ±Number.MAX_SAFE_INTEGER, which every JSON integer meets, are dropped.
  */
-export const compactSchema = (schema: Json): Json => {
+export const compactSchema = (schema: JsonSchemaObject): JsonSchemaObject => {
   const said = new Set<string>()
-  // isProperty: the schema of a named field (a value of a "properties" map).
-  const walk = (node: Json, isSchema: boolean, isProperty = false): Json => {
+  const walk = (node: unknown, isSchema: boolean, isProperty = false): unknown => {
     if (Array.isArray(node)) return node.map((child) => walk(child, isSchema))
-    if (!isJsonObject(node)) return node
+    return isObject(node) ? walkObject(node, isSchema, isProperty) : node
+  }
+  // isProperty: the schema of a named field (a value of a "properties" map).
+  const walkObject = (node: JsonObject, isSchema: boolean, isProperty: boolean): JsonObject => {
     if (!isSchema) {
       return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, walk(v, true, true)]))
     }
-    const out: Record<string, Json> = {}
+    const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(uniformTuple(node))) {
       if (k === "description" || k === "examples") {
         const text = JSON.stringify(v)
@@ -275,16 +269,16 @@ export const compactSchema = (schema: Json): Json => {
       } else if (k === "enum" || k === "required" || k === "const" || k === "default") {
         out[k] = v
       } else {
-        out[k] = walk(v, isJsonObject(v) || SCHEMA_LISTS.has(k))
+        out[k] = walk(v, isObject(v) || SCHEMA_LISTS.has(k))
       }
     }
     return out
   }
-  return walk(schema, true)
+  return walkObject(schema, true, false)
 }
 
 /** `prefixItems: [T, T]` (with `items: T`, or no more items allowed) says `items: T`. */
-const uniformTuple = (node: { readonly [key: string]: Json }): { readonly [key: string]: Json } => {
+const uniformTuple = (node: JsonObject): JsonObject => {
   const prefix = node["prefixItems"]
   if (!Array.isArray(prefix) || prefix.length === 0) return node
   const first = JSON.stringify(prefix[0])

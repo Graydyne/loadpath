@@ -107,13 +107,16 @@
   ],
   "overrides": [
     {
-      // An `as` that narrows is a cast the compiler can't check. Adopted package by package; the
-      // rest still have hundreds (apps/web 220, apps/server 157, apps/cli 40, packages/mcp 33, ...).
+      // An `as` that narrows is a cast the compiler can't check. Adopted package by package; only
+      // apps/web is left (220).
       "files": [
+        "apps/cli/**",
+        "apps/server/**",
         "apps/desktop/**",
         "evals/**",
         "packages/brand/**",
         "packages/contracts/**",
+        "packages/mcp/**",
         "packages/mesher-gmsh/**",
         "packages/report/**",
         "packages/session-core/**",
@@ -122,6 +125,7 @@
         "packages/temp/**",
         "packages/text/**",
         "packages/tools/**",
+        "packages/viewport/**",
         "scripts/**",
         "test/**"
       ],

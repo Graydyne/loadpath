@@ -34,6 +34,7 @@ export type RuleId =
   | "no-sparkles"
   | "stable-slot"
   | "one-filled-run"
+  | "icon-button-names-its-action"
   | "planted-missed"
 
 export interface Violation {
@@ -45,6 +46,8 @@ export interface Violation {
 }
 
 const DESIGN = "docs/DESIGN.md"
+/** The most words an icon button's name may have: a verb and what it acts on, not a sentence. */
+const ACTION_NAME_WORDS = 6
 const RULE_TEXT: Record<RuleId, string> = {
   "no-eyebrows": `${DESIGN} Hard rules, "No eyebrows": small uppercase or letter-spaced label`,
   "no-badges": `${DESIGN} Hard rules, "No badges": pill-shaped element with text`,
@@ -73,6 +76,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   "no-edge-accent": `${DESIGN} Hard rules, "One colour accent per card at most, and only for fail": a coloured stripe on a panel's edge; a panel is a plain surface`,
   "stable-slot": `A control keeps its place in every state of its slot (data-stable-slot): a part (data-stable-part) moved or resized between states, so it jumps under the pointer`,
   "one-filled-run": `${DESIGN} Hard rules, "One filled primary action per view": a filled Run outside the command bar's Run study; any other Run is an outline or text button`,
+  "icon-button-names-its-action": `An icon button's accessible name is its action ("Undo"), at most ${ACTION_NAME_WORDS} words; what it will do now goes in its tooltip and description, or a search for a word in that text (an agent asking for "Add") finds the button`,
   "planted-missed": `A planted fixture (data-planted) must break its rule; the rule did not fire, so the check is broken`,
 }
 
@@ -81,6 +85,16 @@ const RULE_TEXT: Record<RuleId, string> = {
 
 /** Every command id, from the contract: file names and geometry names (face.top) are not ids. */
 const COMMAND_IDS: ReadonlySet<string> = new Set(Object.keys(COMMAND_VALUE_SCHEMAS))
+
+/**
+ * An icon button's name is an action ("Undo", "Close Bracket study"), not a state sentence. A
+ * bracket qualifies a name in it ("Claude Code (Maya's MacBook Pro)") and is not counted.
+ */
+export const isActionName = (name: string): boolean =>
+  name
+    .replace(/\([^()]*\)/g, " ")
+    .trim()
+    .split(/\s+/).length <= ACTION_NAME_WORDS
 
 /** A button label that names a Run ("Run again", "Run study"), but not "Running" or "Rerun". */
 export const isRunLabel = (text: string): boolean => /^Run\b/.test(text.trim())
@@ -591,6 +605,13 @@ export function checkDesignRules(root: Element): Violation[] {
       const bg = parseColor(getComputedStyle(el).backgroundColor)
       if (bg && bg[3] > 0 && distance(bg, primary) < 2) add("one-filled-run", el, text)
     }
+
+  // An icon button is found by its name; state text in it matches searches for other actions.
+  for (const el of root.querySelectorAll("button, [role=button]")) {
+    const name = el.getAttribute("aria-label")
+    if (name === null || !visible(el) || (el as HTMLElement).innerText.trim() !== "") continue
+    if (!isActionName(name)) add("icon-button-names-its-action", el, name)
+  }
 
   // Sparkles are the stock "AI" look; the agent is the dot (common/AgentMark).
   for (const svg of root.querySelectorAll("svg.lucide-sparkle, svg.lucide-sparkles"))

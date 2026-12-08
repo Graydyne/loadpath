@@ -43,3 +43,4 @@ export {
   currentOs,
   osFor,
 } from "@loadpath/packaging/os"
+export { errnoCode } from "./errno.ts"

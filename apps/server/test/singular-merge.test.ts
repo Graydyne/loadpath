@@ -1,4 +1,4 @@
-import type { FaceId } from "@loadpath/contracts"
+import { type FaceId, FaceIdSchema } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { type SpotAssessment, distinctSingular } from "../src/pipeline/singularity.ts"
 
@@ -9,7 +9,7 @@ import { type SpotAssessment, distinctSingular } from "../src/pipeline/singulari
  * proved singular too. One feature, one peak: one singularity.
  */
 
-const hole = "f7" as FaceId
+const hole = FaceIdSchema.make("f7")
 const spot = (
   at: readonly [number, number, number],
   before: number,
@@ -34,13 +34,13 @@ describe("singularities", () => {
 
   it("list a peak once, whichever feature found it", () => {
     const a = spot([10, 0, 5], 108, 136, hole)
-    const b = spot([10.4, 0, 5], 108, 136, "f9" as FaceId)
+    const b = spot([10.4, 0, 5], 108, 136, FaceIdSchema.make("f9"))
     expect(distinctSingular([a, b])).toEqual([a])
   })
 
   it("keep different features with different peaks, and leave converged spots out", () => {
     const a = spot([10, 0, 5], 108, 136, hole)
-    const b = spot([40, 0, 0], 106, 137, "f9" as FaceId)
+    const b = spot([40, 0, 0], 106, 137, FaceIdSchema.make("f9"))
     const calm = { ...spot([0, 0, 0], 50, 51, null), kind: "converged" as const }
     expect(distinctSingular([a, b, calm])).toEqual([a, b])
   })

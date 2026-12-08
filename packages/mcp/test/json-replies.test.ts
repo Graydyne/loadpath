@@ -1,9 +1,8 @@
-import { type JsonSchemaObject } from "@loadpath/contracts"
-import { fromJsonSchema } from "@modelcontextprotocol/server"
+import { type JsonSchemaObject, isRecord } from "@loadpath/contracts"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PROBE_JSON, RUN_JSON, SUMMARY_JSON } from "../src/tools/results.ts"
 import { SNAPSHOT_JSON } from "../src/tools/setup.ts"
-import { BRACKET_SETUP, type Harness, connect, example } from "./harness.ts"
+import { BRACKET_SETUP, type Harness, connect, example, schemaIssues } from "./harness.ts"
 
 /*
  * The JSON replies agents read results from are encoded by one contracts schema each
@@ -21,11 +20,11 @@ const SCHEMAS: Readonly<Record<string, JsonSchemaObject>> = {
 
 /** The violations of `value` against the JSON schema of `tool`'s replies. */
 const violations = async (tool: string, value: unknown): Promise<string[]> => {
-  const validator = fromJsonSchema(SCHEMAS[tool] as Parameters<typeof fromJsonSchema>[0])
-  const result = await validator["~standard"].validate(value)
-  return "issues" in result && result.issues !== undefined
-    ? result.issues.map((i) => `${tool}: ${i.message} at ${JSON.stringify(i.path)}`)
-    : []
+  const schema = SCHEMAS[tool]
+  if (schema === undefined) throw new Error(`no reply schema for ${tool}`)
+  return (await schemaIssues(schema, value)).map(
+    (i) => `${tool}: ${i.message} at ${JSON.stringify(i.path)}`,
+  )
 }
 
 const CALLS: readonly (readonly [string, Record<string, unknown>])[] = [
@@ -59,8 +58,7 @@ describe.each([
       expect(await violations(tool, reply.structured)).toEqual([])
       expect(JSON.parse(reply.text)).toEqual(reply.structured)
       // Bridged, the user's selection in the app comes with the result.
-      const structured = reply.structured as Readonly<Record<string, unknown>>
-      expect("selection" in structured, tool).toBe(app)
+      expect(isRecord(reply.structured) && "selection" in reply.structured, tool).toBe(app)
     }
   })
 

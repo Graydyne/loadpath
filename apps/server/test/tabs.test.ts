@@ -1,10 +1,21 @@
 import { request } from "node:http"
-import { type TabsView, tabsInOrder } from "@loadpath/contracts"
+import {
+  tabsInOrder,
+  type Author,
+  type CommandInput,
+  type CommandName,
+  type CommandOutput,
+  type Send,
+  commandClient,
+  isRecord,
+  outcomeOf,
+} from "@loadpath/contracts"
 import { afterEach, describe, expect, it } from "vitest"
 import { WebSocket } from "ws"
 import { type RunningServer, startServer } from "../src/index.ts"
 import { messageText } from "../src/ws-text.ts"
-import { example, manualClock, maya, tempDir, testWorkspace } from "./helpers.ts"
+import { example, manualClock, maya, tempDir, testWorkspace, rpcResult } from "./helpers.ts"
+import { Result } from "effect"
 
 /*
  * Study tabs over the server: one workspace of sessions behind one port. Each connection talks to
@@ -20,10 +31,7 @@ afterEach(async () => {
 })
 
 interface Rpc {
-  readonly call: (
-    method: string,
-    params?: unknown,
-  ) => Promise<{ result?: unknown; error?: unknown }>
+  readonly call: (method: string, params?: unknown) => Promise<unknown>
   readonly pushed: { method: string; params: unknown }[]
   readonly close: () => void
 }
@@ -31,19 +39,16 @@ interface Rpc {
 const connect = (port: number): Promise<Rpc> =>
   new Promise((resolve, reject) => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${TOKEN}`)
-    const pending = new Map<number, (r: { result?: unknown; error?: unknown }) => void>()
+    const pending = new Map<number, (r: unknown) => void>()
     const pushed: { method: string; params: unknown }[] = []
     let next = 1
     socket.on("message", (data) => {
-      const m = JSON.parse(messageText(data)) as {
-        id?: number
-        method?: string
-        params?: unknown
-        result?: unknown
-        error?: unknown
-      }
-      if (m.method !== undefined) pushed.push({ method: m.method, params: m.params })
-      else if (m.id !== undefined) pending.get(m.id)?.(m)
+      const m: unknown = JSON.parse(messageText(data))
+      if (!isRecord(m)) return
+      const method = m["method"]
+      const id = m["id"]
+      if (typeof method === "string") pushed.push({ method, params: m["params"] })
+      else if (typeof id === "number") pending.get(id)?.(m)
     })
     socket.on("open", () =>
       resolve({
@@ -60,15 +65,17 @@ const connect = (port: number): Promise<Rpc> =>
     socket.on("error", reject)
   })
 
-const exec = async (rpc: Rpc, command: unknown, author: unknown = maya) => {
-  const reply = (await rpc.call("execute", { command, author })).result as {
-    ok: boolean
-    value?: unknown
-    error?: { code: string; message: string }
-  }
-  if (!reply.ok)
-    throw new Error(`${JSON.stringify(command)}: ${reply.error?.code} ${reply.error?.message}`)
-  return reply.value
+const exec = async <K extends CommandName>(
+  rpc: Rpc,
+  command: CommandInput<K>,
+  author: Author = maya,
+): Promise<CommandOutput<K>> => {
+  const send: Send = async (c, a) =>
+    outcomeOf(rpcResult("execute", await rpc.call("execute", { command: c, author: a })))
+  const result = await commandClient(send, author).run(command)
+  if (Result.isFailure(result))
+    throw new Error(`${JSON.stringify(command)}: ${result.failure._tag} ${result.failure.message}`)
+  return result.success
 }
 
 const blobStatus = (port: number, id: string): Promise<number> =>
@@ -91,17 +98,14 @@ describe("study tabs over the server", () => {
     await app.call("viewer", { cameraTouched: false })
     await app.call("subscribe")
     await exec(app, { cmd: "geometry.import", path: example("l-bracket") })
-    const first = (await app.call("snapshot")).result as { session: string }
+    const first = rpcResult("snapshot", await app.call("snapshot"))
 
-    const opened = (await exec(app, { cmd: "tab.open" })) as TabsView
+    const opened = await exec(app, { cmd: "tab.open" })
     expect(tabsInOrder(opened).map((t) => t.id)).toEqual(["tab-1", "tab-2"])
     await settle()
     expect(app.pushed.some((p) => p.method === "tabs")).toBe(true)
     // The app now shows the new, empty tab: a snapshot of another session, with no part.
-    const second = (await app.call("snapshot")).result as {
-      session: string
-      geometry: { status: string }
-    }
+    const second = rpcResult("snapshot", await app.call("snapshot"))
     expect(second.session).not.toBe(first.session)
     expect(second.geometry.status).toBe("none")
 
@@ -111,7 +115,7 @@ describe("study tabs over the server", () => {
     expect(positions).toBeDefined()
     expect(await blobStatus(server.port, positions ?? "")).toBe(200)
 
-    const tabs = (await app.call("tabs")).result as TabsView
+    const tabs = rpcResult("tabs", await app.call("tabs"))
     expect(tabs.shown.id).toBe("tab-2")
     app.close()
   })

@@ -2,7 +2,7 @@ import { mkdir, rename, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, extname, join } from "node:path"
 import { type LoadpathError, localStamp, loadpathError } from "@loadpath/contracts"
-import { type Os, currentOs } from "@loadpath/tools"
+import { type Os, currentOs, errnoCode } from "@loadpath/tools"
 import { Result } from "effect"
 
 /*
@@ -35,7 +35,7 @@ const free = async (folder: string, name: string): Promise<string> => {
 }
 
 const reason = (error: unknown): string =>
-  (error as NodeJS.ErrnoException).code === "EXDEV"
+  errnoCode(error) === "EXDEV"
     ? "it is on another disk than the Trash"
     : error instanceof Error
       ? error.message

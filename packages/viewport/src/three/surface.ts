@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry } from "three"
+import { floatAttribute } from "./attribute"
 
 /**
  * A triangulated surface, as the viewport consumes it. Faces are referenced by index into
@@ -131,8 +132,7 @@ export function writeFaceStates(
   surface: SurfaceGeometry,
   stateOfFace: (faceIndex: number) => FaceState,
 ): boolean {
-  const attr = surface.geometry.getAttribute("faceState") as BufferAttribute
-  const arr = attr.array as Float32Array
+  const { attribute: attr, array: arr } = floatAttribute(surface.geometry, "faceState")
   let changed = false
   const cache = new Map<number, number>()
   for (let t = 0; t < surface.triangleFace.length; t++) {
@@ -158,22 +158,19 @@ export function writeFaceStates(
 export function writeSurfaceFields(surface: SurfaceGeometry, fields: SurfaceFields) {
   const g = surface.geometry
   if (fields.scalar) {
-    const attr = g.getAttribute("scalar") as BufferAttribute
-    const arr = attr.array as Float32Array
+    const { attribute: attr, array: arr } = floatAttribute(g, "scalar")
     for (let i = 0; i < surface.sourceVertex.length; i++)
       arr[i] = fields.scalar[surface.sourceVertex[i] ?? 0] ?? 0
     attr.needsUpdate = true
   }
   if (fields.trusted) {
-    const attr = g.getAttribute("trusted") as BufferAttribute
-    const arr = attr.array as Float32Array
+    const { attribute: attr, array: arr } = floatAttribute(g, "trusted")
     for (let i = 0; i < surface.sourceVertex.length; i++)
       arr[i] = fields.trusted[surface.sourceVertex[i] ?? 0] ?? 1
     attr.needsUpdate = true
   }
   if (fields.displacement) {
-    const attr = g.getAttribute("displacement") as BufferAttribute
-    const arr = attr.array as Float32Array
+    const { attribute: attr, array: arr } = floatAttribute(g, "displacement")
     for (let i = 0; i < surface.sourceVertex.length; i++) {
       const s = surface.sourceVertex[i] ?? 0
       arr[i * 3] = fields.displacement[s * 3] ?? 0

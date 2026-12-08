@@ -1,6 +1,8 @@
 import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { isRecord } from "@loadpath/contracts"
 import { tempDir } from "@loadpath/temp/testing"
+import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { HINTS, PATHS, validateSkills } from "../scripts/validate-skills.ts"
 import { type Harness, connect } from "./harness.ts"
@@ -33,20 +35,25 @@ const copy = (): string => {
 const patch = (root: string, path: string, keys: readonly (string | number)[], value: unknown) => {
   const doc: unknown = JSON.parse(readFileSync(join(root, path), "utf8"))
   let node: unknown = doc
-  for (const key of keys.slice(0, -1)) node = (node as Record<string | number, unknown>)[key]
-  const parent = node as Record<string | number, unknown>
+  for (const key of keys.slice(0, -1))
+    node = typeof node === "object" && node !== null ? Reflect.get(node, key) : undefined
+  if (typeof node !== "object" || node === null) throw new Error(`${path} has no ${keys.join(".")}`)
   const last = keys.at(-1) ?? ""
-  if (value === undefined) delete parent[last]
-  else parent[last] = value
+  if (value === undefined) Reflect.deleteProperty(node, last)
+  else Reflect.set(node, last, value)
   writeFileSync(join(root, path), JSON.stringify(doc))
 }
 
-const recordedTools = (): unknown[] =>
-  (JSON.parse(readFileSync(join(ROOT, PATHS.annotations), "utf8")) as { tools: unknown[] }).tools
+const readRecorded = <T>(tool: Schema.Decoder<T>) =>
+  Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ tools: Schema.Array(tool) })))(
+    readFileSync(join(ROOT, PATHS.annotations), "utf8"),
+  ).tools
+
+const recordedTools = (): readonly unknown[] => readRecorded(Schema.Unknown)
 
 /** Where a tool is in the recorded annotations, so a test patches the tool it names. */
 const toolIndex = (name: string): number =>
-  recordedTools().findIndex((t) => (t as { name?: unknown }).name === name)
+  recordedTools().findIndex((t) => isRecord(t) && t["name"] === name)
 
 const broken = (change: (root: string) => void): string[] => {
   const root = copy()
@@ -194,8 +201,13 @@ describe("tools/list carries the recorded annotations", () => {
   afterAll(() => h.close())
 
   it("every tool has a title and exactly the recorded hint values", async () => {
-    const recorded = JSON.parse(readFileSync(join(ROOT, PATHS.annotations), "utf8")) as {
-      tools: { name: string; annotations: Record<string, boolean> }[]
+    const recorded = {
+      tools: readRecorded(
+        Schema.Struct({
+          name: Schema.String,
+          annotations: Schema.Record(Schema.String, Schema.Boolean),
+        }),
+      ),
     }
     const { tools } = await h.client.listTools()
     expect(tools.map((t) => t.name).toSorted()).toEqual(recorded.tools.map((t) => t.name))

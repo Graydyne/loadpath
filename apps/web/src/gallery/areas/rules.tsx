@@ -160,6 +160,15 @@ const PLANTED: Record<Exclude<RuleId, "planted-missed">, () => ReactNode> = {
     </>
   ),
   "one-filled-run": () => <Button size="sm">Run again</Button>,
+  "icon-button-names-its-action": () => (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Undo added force 500 N on the top of the base, −Z (Claude)"
+    >
+      <Icon name="undo" size="md" />
+    </Button>
+  ),
 }
 
 export const entries: GalleryEntry[] = Object.entries(PLANTED).map(([rule, render]) => ({

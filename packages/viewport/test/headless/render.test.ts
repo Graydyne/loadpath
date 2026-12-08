@@ -11,20 +11,25 @@ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex")
 const part = bracket(2)
 const allTrusted = new Uint8Array(part.vonMises.length).fill(1)
 
+/** Vertex `i` of a position array. */
+const pointAt = (positions: Float32Array, i: number): readonly [number, number, number] => [
+  positions[i * 3] ?? 0,
+  positions[i * 3 + 1] ?? 0,
+  positions[i * 3 + 2] ?? 0,
+]
+
 /** The summary's Max: the largest trusted value and where it is. */
 function peak(values: Float32Array, positions: Float32Array, trusted: Uint8Array) {
   let best = -1
   for (let i = 0; i < values.length; i++)
     if (trusted[i] === 1 && (best < 0 || (values[i] ?? 0) > (values[best] ?? 0))) best = i
-  const at = [0, 1, 2].map((c) => positions[best * 3 + c] ?? 0) as unknown as readonly [
-    number,
-    number,
-    number,
-  ]
-  return { label: "Max" as const, at, value: values[best] ?? 0 }
+  return { label: "Max" as const, at: pointAt(positions, best), value: values[best] ?? 0 }
 }
 
-const stress = (over: Partial<PlotInput> & { trusted?: Uint8Array } = {}) => {
+/** A plot of a field with singular regions: it says which vertices are trusted. */
+type StressPlot = Extract<PlotInput, { readonly trusted: Uint8Array }>
+
+const stress = (over: Partial<StressPlot> = {}) => {
   const trusted = over.trusted ?? allTrusted
   return plotModel({
     field: "vonMises",
@@ -37,7 +42,7 @@ const stress = (over: Partial<PlotInput> & { trusted?: Uint8Array } = {}) => {
     extremes: [peak(part.vonMises, part.surface.positions, trusted)],
     deformation: null,
     ...over,
-  } as PlotInput)
+  })
 }
 
 const still = {
@@ -295,9 +300,7 @@ describe("renderPng", () => {
         extremes: [
           {
             label: "Min",
-            at: [0, 1, 2].map(
-              (c) => part.surface.positions[min * 3 + c] ?? 0,
-            ) as unknown as readonly [number, number, number],
+            at: pointAt(part.surface.positions, min),
             value: sf[min] ?? 0,
           },
         ],

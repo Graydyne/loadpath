@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { StaticSummary } from "@loadpath/contracts"
+import type { RenderResult, StaticSummary } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { Session } from "../src/index.ts"
 import {
@@ -15,6 +15,7 @@ import {
   textsOf,
   reportText,
   solve,
+  valueOf,
 } from "./helpers.ts"
 
 /*
@@ -27,20 +28,11 @@ import {
 const keep = process.env["LOADPATH_E2E_OUT"]
 const out = keep ?? tempDir("loadpath-e2e-")
 
-interface Rendered {
-  readonly base64: string
-  readonly annotations: {
-    readonly title: readonly string[]
-    readonly legend: { heading: string; range: [number, number]; ticks: string[] } | null
-    readonly callouts: readonly { text: string }[]
-    readonly notes: readonly string[]
-    readonly key: readonly string[]
-  }
-}
+type Rendered = RenderResult
 
 let session: Session
 let summary: StaticSummary
-let holes: { name: string }[]
+let holes: readonly { readonly name: string }[]
 const images: Record<string, Rendered> = {}
 
 const render = async (field: string, extra: object = {}) => {
@@ -49,7 +41,7 @@ const render = async (field: string, extra: object = {}) => {
     { cmd: "results.render", field, view: "iso", width: 1000, height: 650, ...extra },
     claude,
   )
-  const image = result.value as Rendered
+  const image = valueOf("results.render", result)
   if (keep !== undefined) {
     mkdirSync(out, { recursive: true })
     writeFileSync(join(out, `e2e-${field}.png`), Buffer.from(image.base64, "base64"))
@@ -62,7 +54,7 @@ beforeAll(async () => {
   await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
   // The shorthand agents write first: a top-level query.
   const query = await ok(session, { cmd: "geometry.query", query: { kind: "hole" } }, claude)
-  holes = (query.value as { matches: { name: string }[] }).matches
+  holes = valueOf("geometry.query", query).matches
   await ok(session, { cmd: "material.assign", material: "al-6061-t6" })
   await ok(
     session,
@@ -149,7 +141,7 @@ describe("scenario 1 end to end: Maya's bracket at the default mesh", () => {
   it("exports a self-contained report with the verdict, images and who set up what", async () => {
     const path = join(out, "e2e-report.html")
     const result = await ok(session, { cmd: "report.export", path, format: "html" }, maya)
-    expect((result.value as { images: string[] }).images).toEqual([
+    expect(valueOf("report.export", result).images).toEqual([
       "setup",
       "vonMises",
       "displacement",

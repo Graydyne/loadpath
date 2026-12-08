@@ -1,6 +1,6 @@
 import type { SessionEvent } from "@loadpath/contracts"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
-import { claude, example, fail, maya, newSession, ok } from "./helpers.ts"
+import { answer, claude, example, fail, maya, newSession, ok } from "./helpers.ts"
 
 const codex = { kind: "agent", name: "Codex" } as const
 
@@ -95,10 +95,11 @@ describe("history moves and who set things", () => {
     const ids = session.snapshot().history.map((h) => h.id)
     const events = watch(session)
 
-    const undone = await ok(session, { cmd: "history.undo", to: ids[1] })
+    const to = ids[1]
+    if (to === undefined) throw new Error("the study has no second step")
+    const undone = await answer(session, { cmd: "history.undo", to })
     expect(events.filter((e) => e.type === "study.changed")).toHaveLength(1)
-    const value = undone.value as { entries: { id: string }[]; canUndo: boolean }
-    expect(value.entries.map((e) => e.id)).toEqual([ids[3], ids[2], ids[1]])
+    expect(undone.entries.map((e) => e.id)).toEqual([ids[3], ids[2], ids[1]])
     expect(session.snapshot().material).toBeNull()
 
     await ok(session, { cmd: "history.redo", to: ids[2] })

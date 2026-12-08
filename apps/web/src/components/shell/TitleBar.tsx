@@ -1,5 +1,5 @@
 import { AgentMark } from "@/components/common/AgentMark"
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { ActionMenu, type MenuEntry } from "@/components/common/menus"
 import { Tip } from "@/components/common/Tip"
 import { Spinner } from "@/components/ui/spinner"
@@ -28,32 +28,50 @@ import { StudyTabs } from "./StudyTabs"
 import { useTabs } from "@/state/tabs-store"
 import { UpdatePill } from "@/components/update/UpdatePill"
 
+/**
+ * An icon button. `action` is its accessible name, the verb a person or an agent looks it up by
+ * ("Undo"); `says` is what pressing it does now ("Undo added force 500 N … (Claude)"), shown in
+ * the tooltip and read as its description, never folded into the name: a name that carries state
+ * text matches searches for the words in it (an agent asking for "Add" pressed Undo).
+ */
 function IconAction({
-  label,
+  action,
+  says,
   shortcut,
   onClick,
   disabled,
   children,
 }: {
-  label: string
+  action: string
+  says?: string
   shortcut?: string
   onClick: () => void
   disabled?: boolean
   children: ReactNode
 }) {
+  const describedBy = useId()
+  const described = says !== undefined && says !== action
   return (
-    <Tip label={label} shortcut={shortcut}>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        disabled={disabled ?? false}
-        onClick={onClick}
-        className="text-dim hover:text-foreground"
-      >
-        {children}
-      </Button>
-    </Tip>
+    <>
+      <Tip label={says ?? action} shortcut={shortcut}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={action}
+          aria-describedby={described ? describedBy : undefined}
+          disabled={disabled ?? false}
+          onClick={onClick}
+          className="text-dim hover:text-foreground"
+        >
+          {children}
+        </Button>
+      </Tip>
+      {described ? (
+        <span id={describedBy} hidden>
+          {says}
+        </span>
+      ) : null}
+    </>
   )
 }
 
@@ -351,7 +369,8 @@ export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
           changing tabs never moves them. */}
       <div data-stable-part="history" className="flex shrink-0 items-center">
         <IconAction
-          label={historyLabelOf("undo", snap)}
+          action="Undo"
+          says={historyLabelOf("undo", snap)}
           shortcut="mod+z"
           disabled={snap?.canUndo !== true}
           onClick={() => runCommand("edit.undo")}
@@ -359,7 +378,8 @@ export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
           <Icon name="undo" size="md" />
         </IconAction>
         <IconAction
-          label={historyLabelOf("redo", snap)}
+          action="Redo"
+          says={historyLabelOf("redo", snap)}
           shortcut="mod+shift+z"
           disabled={snap?.canRedo !== true}
           onClick={() => runCommand("edit.redo")}
@@ -399,7 +419,7 @@ export function TitleBar({ stopOpen = false }: { stopOpen?: boolean } = {}) {
           <Kbd className={NARROW.kbd}>{shortcutLabel("mod+k")}</Kbd>
         </Button>
         <IconAction
-          label={theme === "dark" ? "Light theme" : "Dark theme"}
+          action={theme === "dark" ? "Light theme" : "Dark theme"}
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
         >
           <Icon name={theme === "dark" ? "sun" : "moon"} size="md" />

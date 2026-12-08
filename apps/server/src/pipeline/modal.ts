@@ -190,7 +190,7 @@ export const runModal = async (
       ? {
           id: "massParticipation",
           status: "pass",
-          message: `The ${elastic.length} modes move ${AXES.map((a, k) => `${formatPercent(fraction(k as 0 | 1 | 2) * 100)} along ${a.toUpperCase()}`).join(", ")} of the mass.`,
+          message: `The ${elastic.length} modes move ${([0, 1, 2] as const).map((k) => `${formatPercent(fraction(k) * 100)} along ${AXES[k].toUpperCase()}`).join(", ")} of the mass.`,
         }
       : {
           id: "massParticipation",

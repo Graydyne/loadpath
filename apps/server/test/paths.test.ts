@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { claude, example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
+import { claude, example, fail, maya, newSession, ok, tempDir, valueOf } from "./helpers.ts"
 
 /*
  * Anyone may read any file (importing a part or opening a study overwrites nothing). An agent may
@@ -28,7 +28,7 @@ describe("files agents write", () => {
   it("accepts a relative path inside the study folder", async () => {
     const session = newSession()
     const saved = await ok(session, { cmd: "study.save", path: "out/study.loadpath.json" }, claude)
-    const path = (saved.value as { path: string }).path
+    const { path } = valueOf("study.save", saved)
     expect(existsSync(path)).toBe(true)
   })
 

@@ -1,5 +1,6 @@
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { isRecord } from "@loadpath/contracts"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { TOOLS, toolsFor } from "../src/index.ts"
 import { BRACKET_SETUP, type Harness, connect, example, folderIn } from "./harness.ts"
@@ -28,7 +29,7 @@ const definitionChars = (t: {
   JSON.stringify({ name: t.name, description: t.description, input_schema: t.inputSchema }).length
 
 interface Sub {
-  readonly schema: Record<string, unknown>
+  readonly schema: Readonly<Record<string, unknown>>
   /** The schema of a named field: it keeps its own description even when a sibling's matches. */
   readonly isProperty: boolean
 }
@@ -36,8 +37,8 @@ interface Sub {
 /** Every subschema of a JSON Schema, in document order (property maps are not schemas). */
 const subschemas = (node: unknown, isProperty = false): Sub[] => {
   if (Array.isArray(node)) return node.flatMap((n) => subschemas(n))
-  if (typeof node !== "object" || node === null) return []
-  const out: Sub[] = [{ schema: node as Record<string, unknown>, isProperty }]
+  if (!isRecord(node)) return []
+  const out: Sub[] = [{ schema: node, isProperty }]
   for (const [k, v] of Object.entries(node)) {
     if (k === "properties" && typeof v === "object" && v !== null) {
       for (const x of Object.values(v).flatMap((p) => subschemas(p, true))) out.push(x)

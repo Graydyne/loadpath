@@ -1,6 +1,5 @@
 import { timingSafeEqual } from "node:crypto"
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
-import type { AddressInfo } from "node:net"
 import type { Duplex } from "node:stream"
 import {
   RPC_ERROR,
@@ -461,7 +460,10 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
     http.once("error", reject)
     http.listen(options.port, host, () => resolve())
   })
-  const port = (http.address() as AddressInfo).port
+  const address = http.address()
+  if (address === null || typeof address === "string")
+    throw new Error("The server is not on a TCP port.")
+  const { port } = address
   const urlHost = host === "::1" ? "[::1]" : host
   return {
     port,

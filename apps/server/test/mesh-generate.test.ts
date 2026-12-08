@@ -1,11 +1,10 @@
 import { copyFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import type { MeshGenerated, RenderResult, StaticSummary } from "@loadpath/contracts"
 import { loadGeometry } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
 import { bracket } from "../../../packages/study/test/fixtures.ts"
 import { meshingError } from "../src/pipeline/mesh-preview.ts"
-import { FACE_ID, example, fail, newSession, ok, tempDir } from "./helpers.ts"
+import { answer, FACE_ID, example, fail, newSession, ok, tempDir } from "./helpers.ts"
 
 /*
  * mesh.generate: the setup meshed without solving, its quality said and drawn, and the mesh kept
@@ -36,7 +35,7 @@ const bar = async () => {
 }
 
 const generate = async (session: Awaited<ReturnType<typeof bar>>["session"]) =>
-  (await ok(session, { cmd: "mesh.generate" })).value as MeshGenerated
+  await answer(session, { cmd: "mesh.generate" })
 
 describe("mesh.generate", () => {
   it("meshes without solving, says the quality in words, and answers again without meshing", async () => {
@@ -73,8 +72,7 @@ describe("mesh.generate", () => {
     const before = await fail(session, { cmd: "results.render", field: "meshQuality" })
     expect(before.fix).toContain("mesh.generate")
     await generate(session)
-    const picture = (await ok(session, { cmd: "results.render", field: "meshQuality" }))
-      .value as RenderResult
+    const picture = await answer(session, { cmd: "results.render", field: "meshQuality" })
     expect(picture.mimeType).toBe("image/png")
     expect(picture.annotations.legend?.heading).toContain("Element quality")
     expect(picture.annotations.notes.join(" ")).toContain("Poor below 0.2")
@@ -86,7 +84,7 @@ describe("mesh.generate", () => {
     // Without the part's file the mesher cannot run: the run can only use the kept mesh.
     rmSync(step)
     await ok(session, { cmd: "study.run" })
-    const summary = (await ok(session, { cmd: "results.summary" })).value as StaticSummary
+    const summary = await answer(session, { cmd: "results.summary" })
     expect(summary.mesh.elements).toBe(made.mesh.elements)
   }, 180_000)
 })

@@ -1,7 +1,7 @@
-import { type RenderResult, type StaticSummary, staticResultsOf } from "@loadpath/contracts"
+import { type StaticSummary, staticResultsOf } from "@loadpath/contracts"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { Session } from "../src/index.ts"
-import { example, fail, newSession, ok, solve } from "./helpers.ts"
+import { example, fail, newSession, ok, solve, valueOf } from "./helpers.ts"
 
 /*
  * results.render's plot options on a solved L-bracket, as an agent asks for them: the deformation
@@ -13,8 +13,10 @@ let session: Session
 let summary: StaticSummary
 
 const render = async (args: Record<string, unknown>) =>
-  (await ok(session, { cmd: "results.render", width: 320, height: 240, ...args }))
-    .value as RenderResult
+  valueOf(
+    "results.render",
+    await ok(session, { cmd: "results.render", width: 320, height: 240, ...args }),
+  )
 
 beforeAll(async () => {
   session = newSession()

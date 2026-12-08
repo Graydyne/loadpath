@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
 /*
@@ -24,6 +25,12 @@ const stepsIn = (dir: string): string[] =>
         : [],
   )
 
+const readSteps = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({ steps: Schema.Array(Schema.Struct({ result: Schema.String })) }),
+  ),
+)
+
 /** The reply to importing each file in turn, as `loadpath run --json` gives it. */
 const importReplies = (paths: readonly string[]): string[] => {
   const dir = tempDir("loadpath-import-reply-")
@@ -34,7 +41,7 @@ const importReplies = (paths: readonly string[]): string[] => {
     timeout: 600_000,
   })
   expect(r.status, r.stderr).toBe(0)
-  return (JSON.parse(r.stdout) as { steps: { result: string }[] }).steps.map((s) => s.result)
+  return readSteps(r.stdout).steps.map((s) => s.result)
 }
 
 const SIZE_WARNING = /across its bounding box, likely/

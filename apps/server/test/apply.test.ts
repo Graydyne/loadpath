@@ -5,7 +5,7 @@ import { decodeCommandValue } from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { createSession } from "../src/index.ts"
-import { claude, example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
+import { answer, claude, example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
 
 /*
  * study.apply folds setup commands in memory and commits once: all of them as one undo step, or
@@ -82,8 +82,8 @@ describe("study.apply", () => {
     const session = await withPart()
     const before = comparable(session.snapshot())
     await ok(session, { cmd: "study.apply", commands: SETUP }, claude)
-    const undone = await ok(session, { cmd: "history.undo" })
-    expect((undone.value as { entries: unknown[] }).entries).toHaveLength(SETUP.length)
+    const undone = await answer(session, { cmd: "history.undo" })
+    expect(undone.entries).toHaveLength(SETUP.length)
     // The redo it leaves names the whole apply, as one step.
     expect(session.snapshot().redoNext).toHaveLength(SETUP.length)
     expect({ ...comparable(session.snapshot()), canRedo: false }).toEqual(before)

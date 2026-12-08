@@ -1,6 +1,6 @@
-import type { Problem, StudyChecked } from "@loadpath/contracts"
+import type { Problem } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, fail, newSession, ok } from "./helpers.ts"
+import { answer, example, fail, newSession, ok } from "./helpers.ts"
 
 /*
  * An agent can set any positive mesh size. study.check measures what that mesh would take on this
@@ -21,9 +21,7 @@ const bracket = async (size: string) => {
 }
 
 const meshProblem = async (session: ReturnType<typeof newSession>): Promise<Problem | undefined> =>
-  ((await ok(session, { cmd: "study.check" })).value as StudyChecked).problems.find(
-    (p) => p.code === "MeshTooLarge",
-  )
+  (await answer(session, { cmd: "study.check" })).problems.find((p) => p.code === "MeshTooLarge")
 
 describe("study.check on a mesh size far below the part's", () => {
   it("says the elements and memory it would take, and the mesh.set that fits", async () => {

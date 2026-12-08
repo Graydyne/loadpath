@@ -30,6 +30,7 @@ import {
 } from "@loadpath/tools"
 import { Effect, Layer, Result } from "effect"
 import { healStep, importStep } from "./geometry.ts"
+import { MissingModule } from "./optional-module.ts"
 import { NoChromium } from "./pdf.ts"
 import { runAnalysis } from "./pipeline/kinds.ts"
 import { meshFitProblems } from "./pipeline/mesh-fit.ts"
@@ -96,17 +97,23 @@ const reportImages = (
 }
 
 const reportError = (error: unknown): LoadpathError =>
-  error instanceof NoChromium
+  error instanceof MissingModule
     ? loadpathError(
         "ToolMissing",
-        `PDF reports are printed by Chromium, and none could be started (tried ${error.tried.join(", ")}).`,
-        'Install Google Chrome or Microsoft Edge, or set LOADPATH_CHROMIUM to a Chromium executable. Or export "html" or "docx", which need no browser.',
+        "PDF reports are printed by Chromium, and this copy of the loadpath command ships without the module that drives it.",
+        'Export the PDF from the Loadpath app, or through `loadpath mcp` while the app is open (it prints with the app). Or export "html" or "docx", which need no browser.',
       )
-    : loadpathError(
-        "ReportFailed",
-        `The report could not be built: ${error instanceof Error ? error.message : String(error)}.`,
-        "This is a bug in Loadpath; results.summary still has the verdict and numbers.",
-      )
+    : error instanceof NoChromium
+      ? loadpathError(
+          "ToolMissing",
+          `PDF reports are printed by Chromium, and none could be started (tried ${error.tried.join(", ")}).`,
+          'Install Google Chrome or Microsoft Edge, or set LOADPATH_CHROMIUM to a Chromium executable. Or export "html" or "docx", which need no browser.',
+        )
+      : loadpathError(
+          "ReportFailed",
+          `The report could not be built: ${error instanceof Error ? error.message : String(error)}.`,
+          "This is a bug in Loadpath; results.summary still has the verdict and numbers.",
+        )
 
 /** The report file's bytes in one format. */
 const reportBytes = (

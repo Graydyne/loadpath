@@ -1,7 +1,6 @@
 import { join } from "node:path"
-import type { GeometryQueryResult } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { newSession, ok } from "./helpers.ts"
+import { answer, newSession, ok } from "./helpers.ts"
 
 /*
  * A session measures `near` to a freeform face by the triangles it draws the face with, not by the
@@ -28,10 +27,11 @@ describe("geometry.query near a point", () => {
     if (snap.geometry.status !== "loaded") throw new Error("no geometry")
     const top = snap.geometry.faces.find((f) => f.kind === "plane" && f.normal[2] > 0.5)
     if (top === undefined) throw new Error("no top face")
-    const near = [2500, 1000, top.centroid[2]]
-    const queried = (
-      await ok(session, { cmd: "geometry.query", query: { kind: "face", near, count: 1 } })
-    ).value as GeometryQueryResult
+    const near = [2500, 1000, top.centroid[2]] as const
+    const queried = await answer(session, {
+      cmd: "geometry.query",
+      query: { kind: "face", near, count: 1 },
+    })
     expect(queried.matches.map((m) => m.faces)).toEqual([[top.id]])
   })
 })

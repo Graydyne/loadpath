@@ -4,7 +4,7 @@ import { type ProblemCode, type StudyChecked } from "@loadpath/contracts"
 import { Schema } from "effect"
 import { beforeAll, describe, expect, it } from "vitest"
 import { type Session } from "../src/index.ts"
-import { EXAMPLES, FACE_ID, claude, example, fail, newSession, ok } from "./helpers.ts"
+import { EXAMPLES, FACE_ID, claude, example, fail, newSession, ok, valueOf } from "./helpers.ts"
 
 /*
  * WA-intent: a study can mesh, solve and pass every check while modelling the wrong thing (Ma et
@@ -30,15 +30,16 @@ const INTENT_CODES: ReadonlySet<ProblemCode> = new Set([
 ])
 
 const check = async (session: Session, expectation?: unknown): Promise<StudyChecked> =>
-  (
+  valueOf(
+    "study.check",
     await ok(
       session,
       expectation === undefined
         ? { cmd: "study.check" }
         : { cmd: "study.check", expect: expectation },
       claude,
-    )
-  ).value as StudyChecked
+    ),
+  )
 
 const intentCodes = (checked: StudyChecked): readonly ProblemCode[] =>
   checked.problems.map((p) => p.code).filter((c) => INTENT_CODES.has(c))

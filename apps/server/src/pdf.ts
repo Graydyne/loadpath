@@ -1,5 +1,6 @@
 import type { PdfJob, PrintPdf } from "@loadpath/report"
 import type { Browser, BrowserType } from "playwright-core"
+import { importOptional } from "./optional-module.ts"
 
 /*
  * PDF printing for `loadpath serve`, the CLI and MCP: the HTML report printed by a headless
@@ -50,7 +51,8 @@ const mm = (v: number) => `${v}mm`
 export const chromiumPrinter =
   (executable: string | undefined = process.env["LOADPATH_CHROMIUM"]): PrintPdf =>
   async (job: PdfJob) => {
-    const { chromium } = await import("playwright-core")
+    // Not shipped with the app's `loadpath` command: MissingModule there, a plain refusal.
+    const { chromium } = await importOptional("playwright-core", () => import("playwright-core"))
     const browser = await launchChromium(chromium, executable)
     try {
       const context = await browser.newContext({ javaScriptEnabled: false, offline: true })

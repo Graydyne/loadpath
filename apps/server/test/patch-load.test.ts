@@ -1,6 +1,5 @@
-import type { PointProbe, StaticSummary } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, newSession, ok } from "./helpers.ts"
+import { answer, example, newSession, ok, staticOf, pointOf } from "./helpers.ts"
 
 /*
  * A pressure on part of a face, against a hand calculation. The plate with a hole (200 × 100 ×
@@ -36,7 +35,7 @@ describe("a pressure on a disc patch", () => {
     })
     await ok(session, { cmd: "mesh.set", size: "2.5 mm" })
     await ok(session, { cmd: "study.run" })
-    const summary = (await ok(session, { cmd: "results.summary" })).value as StaticSummary
+    const summary = staticOf(await answer(session, { cmd: "results.summary" }))
 
     const resultant = P * Math.PI * R * R
     const [reaction] = summary.reactions
@@ -46,16 +45,14 @@ describe("a pressure on a disc patch", () => {
       1e-3 * resultant,
     )
 
-    const probe = (await ok(session, { cmd: "results.probe", at: [50, 0, 2.5] }))
-      .value as PointProbe
+    const probe = pointOf(await answer(session, { cmd: "results.probe", at: [50, 0, 2.5] }))
     const smallest = Math.min(...probe.principal)
     expect(Math.abs(smallest / -P - 1)).toBeLessThan(0.1)
     const vonMises = (P * (1 - 2 * NU)) / (1 - NU)
     expect(Math.abs(probe.vonMises / vonMises - 1)).toBeLessThan(0.15)
 
     // Away from the patch nothing presses on the plate.
-    const outside = (await ok(session, { cmd: "results.probe", at: [-50, 0, 2.5] }))
-      .value as PointProbe
+    const outside = await answer(session, { cmd: "results.probe", at: [-50, 0, 2.5] })
     expect(outside.vonMises).toBeLessThan(0.05 * P)
   }, 300_000)
 })

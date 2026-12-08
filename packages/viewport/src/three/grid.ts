@@ -40,8 +40,22 @@ export const gridGeometry = (): PlaneGeometry => new PlaneGeometry(2, 2)
  * side, as in the headless picture. Custom blending keeps it in the opaque pass, where its
  * renderOrder puts it first; alpha is written as coverage so the page's background shows through.
  */
-export function createGridMaterial(minor: ColorRepresentation, major: ColorRepresentation) {
-  return new ShaderMaterial({
+export function createGridMaterial(
+  minor: ColorRepresentation,
+  major: ColorRepresentation,
+): GridMaterial {
+  const uniforms = {
+    uLevel0: { value: new Vector3(1, 1, 1) },
+    uLevel1: { value: new Vector3(0, 0, 0) },
+    uCentre: { value: new Vector2() },
+    uExtent: { value: 1 },
+    uFloor: { value: 0 },
+    uFade: { value: new Vector2(0, 1) },
+    uWidths: { value: new Vector2(0.7, 1) },
+    uMinor: { value: new Color(minor) },
+    uMajor: { value: new Color(major) },
+  }
+  const material = new ShaderMaterial({
     transparent: false,
     blending: CustomBlending,
     blendSrc: SrcAlphaFactor,
@@ -50,17 +64,7 @@ export function createGridMaterial(minor: ColorRepresentation, major: ColorRepre
     blendDstAlpha: OneMinusSrcAlphaFactor,
     depthTest: false,
     depthWrite: false,
-    uniforms: {
-      uLevel0: { value: new Vector3(1, 1, 1) },
-      uLevel1: { value: new Vector3(0, 0, 0) },
-      uCentre: { value: new Vector2() },
-      uExtent: { value: 1 },
-      uFloor: { value: 0 },
-      uFade: { value: new Vector2(0, 1) },
-      uWidths: { value: new Vector2(0.7, 1) },
-      uMinor: { value: new Color(minor) },
-      uMajor: { value: new Color(major) },
-    },
+    uniforms,
     vertexShader: /* glsl */ `
       uniform vec2 uCentre;
       uniform float uExtent;
@@ -127,7 +131,9 @@ export function createGridMaterial(minor: ColorRepresentation, major: ColorRepre
         #include <colorspace_fragment>
       }
     `,
-  }) as GridMaterial
+  })
+  // The material holds these same uniforms; this says their shape.
+  return Object.assign(material, { uniforms })
 }
 
 const levelUniform = (target: Vector3, level: GridLevel | undefined) =>

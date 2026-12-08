@@ -60,14 +60,13 @@ export const buildSkin = (mesh: VolumeMesh): Skin => {
   const faceIds = new Uint32Array(count * 4)
   for (let t = 0; t < count; t++) {
     const g = (k: number) => tris[6 * t + k] ?? 0
-    const [a, b, c, ab, bc, ca] = [0, 1, 2, 3, 4, 5].map((k) => vertex(g(k))) as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ]
+    // In order: vertex() numbers each node the first time it meets it.
+    const a = vertex(g(0))
+    const b = vertex(g(1))
+    const c = vertex(g(2))
+    const ab = vertex(g(3))
+    const bc = vertex(g(4))
+    const ca = vertex(g(5))
     indices.set([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca], 12 * t)
     faceIds.fill(faceOf.get(triangleKey(g(0), g(1), g(2))) ?? 0, 4 * t, 4 * t + 4)
   }

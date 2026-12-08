@@ -7,7 +7,7 @@ import { formatNumber } from "@loadpath/contracts"
 import { checkoutOf } from "../../../../packaging/src/checkout.ts"
 import { describe, expect, it } from "vitest"
 import { legendFormat, legendRange, legendTicks } from "../../src/colormap"
-import { legendTitle, plotTitle, RESULT_FIELD_PRESENTATION } from "../../src/fields"
+import { legendTitle, plotTitle, RESULT_FIELD_KEYS } from "../../src/fields"
 import { VIEW_NAMES, viewLabel } from "../../src/headless/camera"
 import { fontSet } from "../../src/headless/font"
 import fontChars from "../../src/headless/font-chars.json"
@@ -98,11 +98,8 @@ describe("font atlases", () => {
   })
 
   it("cover the titles, legend headings and view labels", () => {
-    const fields = Object.keys(
-      RESULT_FIELD_PRESENTATION,
-    ) as (keyof typeof RESULT_FIELD_PRESENTATION)[]
     const texts = [
-      ...fields.flatMap((f) => [legendTitle(f), plotTitle("Bracket static", f)]),
+      ...RESULT_FIELD_KEYS.flatMap((f) => [legendTitle(f), plotTitle("Bracket static", f)]),
       ...VIEW_NAMES.map(viewLabel),
     ]
     expect(unbaked(texts)).toEqual([])

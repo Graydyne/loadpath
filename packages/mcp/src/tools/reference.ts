@@ -65,7 +65,7 @@ const commandsDescribe: ToolDef = {
         `${spec.name}${isMutatingCommandName(spec.name) ? " (setup command: send it in study_apply)" : ""}: ${spec.summary}`,
         ...kindsText(spec.name),
         `Examples:\n${spec.examples.map((e) => `  ${JSON.stringify(e)}`).join("\n")}`,
-        `JSON Schema: ${JSON.stringify(compactSchema(hoistRepeats(spec.jsonSchema as Parameters<typeof hoistRepeats>[0])))}`,
+        `JSON Schema: ${JSON.stringify(compactSchema(hoistRepeats(spec.jsonSchema)))}`,
       ].join("\n"),
     )
   },

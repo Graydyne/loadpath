@@ -1,4 +1,10 @@
-import { MATERIAL_IDS, type MaterialsFound, materialLibrary } from "@loadpath/contracts"
+import {
+  MATERIAL_IDS,
+  type MaterialsFound,
+  MaterialsFoundSchema,
+  materialLibrary,
+} from "@loadpath/contracts"
+import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type Harness, connect, example } from "./harness.ts"
 
@@ -24,7 +30,7 @@ const idsIn = (text: string): string[] =>
 const search = async (args: Record<string, unknown>): Promise<MaterialsFound> => {
   const reply = await h.call("material_search", { ...args, format: "json" })
   expect(reply.isError, reply.text).toBe(false)
-  return reply.structured as MaterialsFound
+  return Schema.decodeUnknownSync(MaterialsFoundSchema)(reply.structured)
 }
 
 describe("material_search", () => {
