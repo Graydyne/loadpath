@@ -32,6 +32,8 @@
         "allow": ["error", "warn"]
       }
     ],
+    // Modules depend one way: a shared piece moves down to a module both can import.
+    "import/no-cycle": ["error", { "ignoreTypes": true }],
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "eqeqeq": "error",

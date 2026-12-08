@@ -10,7 +10,7 @@ import {
   toolchainRows,
 } from "@loadpath/contracts"
 import { Effect, Result } from "effect"
-import { writeText } from "./files.ts"
+import { writeText } from "./write.ts"
 import type { KeptRun } from "./last-run.ts"
 import { resolveWrite } from "./paths.ts"
 import { type Redacted, redact } from "./redact.ts"

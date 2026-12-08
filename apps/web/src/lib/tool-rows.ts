@@ -11,7 +11,8 @@ import { VERDICT_WORD } from "@loadpath/study"
 import { type ActivityItem, atOf, authorOf, idOf } from "./activity"
 import { tidyPartRefs } from "./format"
 import { stepChanges } from "./history-step"
-import { BADGE, capitalise } from "./verdict"
+import { capitalise } from "./format"
+import { BADGE } from "./verdict"
 
 /*
  * The Activity dock's rows, one per thing someone did, in the shape of a tool call: what it did in

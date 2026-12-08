@@ -4,6 +4,9 @@
  * web-only: durations and part names.
  */
 
+/** The words with their first letter a capital: "the right hole" → "The right hole". */
+export const capitalise = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s)
+
 /** A run's wall time: "41 s", "2 min 39 s", "1 h 5 min". */
 export function formatDuration(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))

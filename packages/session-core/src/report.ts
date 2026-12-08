@@ -1,14 +1,10 @@
 import {
-  commandText,
-  type LoadpathError,
-  type ProbeResult,
   type RenderResult,
   REPORT_FILE,
   type ReportExport,
   type ReportFormat,
   type ReportResult,
   type ResultSummary,
-  type PlacedProbe,
   type PlacedList,
   type PlacedRender,
   type ResultsListed,
@@ -17,48 +13,19 @@ import {
 } from "@loadpath/contracts"
 import { serializeStudy } from "@loadpath/study"
 import { Result } from "effect"
-import { forFile, writeBytes } from "./files.ts"
+import { forFile, writeBytes } from "./write.ts"
 import { comparedFor, previousRun } from "./compare.ts"
 import { awaitJob } from "./jobs.ts"
 import { renderMesh } from "./mesh.ts"
 import { markupsNow } from "./markups.ts"
 import { resolveWrite } from "./paths.ts"
-import {
-  type Call,
-  type Core,
-  type Outcome,
-  type RunResults,
-  attempt,
-  keptResults,
-  resultsNote,
-} from "./state.ts"
+import { currentResults } from "./results-now.ts"
+import { type Call, type Core, type Outcome, attempt } from "./state.ts"
 import type { Viewers } from "./view.ts"
 
 /*
- * The result reads (summary, probe, render) and report.export.
+ * The result reads (summary, list, render) and report.export.
  */
-
-/** No results to read: the study was never run, or (`note`) its saved results were not used. */
-const noResults = (note: string | null): LoadpathError =>
-  loadpathError(
-    "NoResults",
-    note ?? "The study has not been run yet.",
-    `Run it first: ${commandText({ cmd: "study.run" })}.`,
-  )
-
-export const staleError = (): LoadpathError =>
-  loadpathError(
-    "ResultsStale",
-    "The study changed after the last run, so its results no longer describe the current setup.",
-    `Run it again: ${commandText({ cmd: "study.run" })}.`,
-  )
-
-/** The kept results, refused when there are none or the study changed since they were made. */
-export const currentResults = (core: Core): Outcome<RunResults> => {
-  const kept = keptResults(core.results)
-  if (kept === null) return Result.fail(noResults(resultsNote(core.results)))
-  return kept.study === core.timeline.present ? Result.succeed(kept) : Result.fail(staleError())
-}
 
 /**
  * The last run's summary. A run in progress is about to replace it, so this waits for that run;
@@ -75,9 +42,6 @@ export const summary = async (core: Core): Promise<Outcome<ResultSummary>> => {
     return compared === undefined ? r.solved.summary : { ...r.solved.summary, compared }
   })
 }
-
-export const probeResults = (core: Core, command: PlacedProbe): Outcome<ProbeResult> =>
-  Result.flatMap(currentResults(core), (r) => r.solved.probe(command))
 
 /** results.list: a table of the last run's values, if they still describe the study. */
 export const listResults = (core: Core, command: PlacedList): Outcome<ResultsListed> =>

@@ -23,13 +23,12 @@ import {
   commandText,
   flatFacesPlane,
   loadpathError,
-  staticResultsOf,
   VIEW_FOCUS_SPOTS,
 } from "@loadpath/contracts"
 import { facesPlace, findItem, loadedGeometry, queryGeometry, targetFaces } from "@loadpath/study"
 import { Result } from "effect"
 import { looked } from "./agents.ts"
-import { currentResults, probeResults } from "./report.ts"
+import { probeResults, resultSpot, type Spot } from "./results-now.ts"
 import type { Call, Core, Outcome } from "./state.ts"
 
 /*
@@ -75,12 +74,6 @@ export const createViewers = (graceMs = CAMERA_GRACE_MS): Viewers => {
   }
 }
 
-interface Spot {
-  readonly at: Vec3
-  readonly faces: readonly FaceId[]
-  readonly place: string
-}
-
 const noGeometry = (): LoadpathError =>
   loadpathError(
     "NoGeometry",
@@ -101,25 +94,6 @@ const centreOf = (core: Core, faces: readonly FaceId[]): Vec3 => {
   }
   return area > 0 ? [(sum[0] ?? 0) / area, (sum[1] ?? 0) / area, (sum[2] ?? 0) / area] : [0, 0, 0]
 }
-
-/**
- * Where a named spot of the last run is ("weakest", "max"): the one resolver behind view.focus,
- * selection.set and results.probe.
- */
-export const resultSpot = (core: Core): Outcome<Spot> =>
-  // The trusted stress peak is where the part is weakest: the same governing point.
-  Result.flatMap(currentResults(core), (r) => {
-    const g = staticResultsOf(r.solved.summary)?.peaks.governing ?? null
-    return g === null
-      ? Result.fail(
-          loadpathError(
-            "NoSafetyFactor",
-            "The last run has no trusted stress, so it has no weakest spot to show: every hot spot is a singularity.",
-            `Show a singularity by its faces instead, or read why with ${commandText({ cmd: "results.summary" })}.`,
-          ),
-        )
-      : Result.succeed({ at: g.at, faces: g.faces, place: g.region })
-  })
 
 /** Where a view.focus target is: a point, the faces to highlight and the place in words. */
 const spotOf = (core: Core, target: FocusTarget): Outcome<Spot> => {

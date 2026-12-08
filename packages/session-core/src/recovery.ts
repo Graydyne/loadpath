@@ -8,7 +8,8 @@ import {
 } from "@loadpath/contracts"
 import { type Study, serializeStudy } from "@loadpath/study"
 import { Effect, Option, Result, Schema } from "effect"
-import { forFile, installStudy, loadStudy, writeText } from "./files.ts"
+import { installStudy, loadStudy } from "./files.ts"
+import { forFile, writeText } from "./write.ts"
 import { startJob } from "./jobs.ts"
 
 /** Unsaved changes are restored from the app's prompt, by its user. */

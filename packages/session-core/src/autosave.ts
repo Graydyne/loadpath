@@ -1,6 +1,7 @@
 import type { Author } from "@loadpath/contracts"
 import { Effect, Result } from "effect"
-import { writeBytes, writeStudyAt } from "./files.ts"
+import { writeStudyAt } from "./files.ts"
+import { writeBytes } from "./write.ts"
 import { cleanName, freeName, studyFileName } from "./projects/names.ts"
 import { resolveWrite } from "./paths.ts"
 import {

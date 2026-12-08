@@ -1,10 +1,8 @@
 import type { CompiledConstraints } from "./constraints.ts"
 import type { CompiledLoads } from "./loads.ts"
-import { writeStaticBlock } from "./steps.ts"
+import { num, reactionSetName } from "./cards.ts"
+import { writeStaticBlock } from "./static-step.ts"
 import type { LinearSolver, Material, SolverMesh } from "./types.ts"
-
-/** ccx reads numbers from fields of at most 20 characters: 12 significant digits fit. */
-export const num = (x: number): string => x.toExponential(11)
 
 /** Appends `ids` ten to a line; into `out`, as a set can hold every node of the mesh. */
 const writeIdLines = (out: string[], ids: readonly number[]): void => {
@@ -17,8 +15,6 @@ const writeIdLines = (out: string[], ids: readonly number[]): void => {
     )
   }
 }
-
-export const reactionSetName = (support: number): string => `NR${support + 1}`
 
 export interface DeckInput {
   readonly mesh: SolverMesh

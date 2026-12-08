@@ -19,7 +19,7 @@ export {
   decideRecoveryWrite,
   dropsGeometry,
 } from "./recovery.ts"
-export { staleError } from "./report.ts"
+export { staleError } from "./results-now.ts"
 export { NOTHING_PRIVATE, type Privacy } from "./redact.ts"
 export { ISSUE_FILE, MAX_URL_LENGTH } from "./diagnostics.ts"
 export { CAMERA_GRACE_MS } from "./view.ts"
