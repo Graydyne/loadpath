@@ -41,11 +41,11 @@ describe.skipIf(manifest === null)("the bundled ccx (packaging/build)", () => {
     expect(ORDER.filter((s) => found.has(s))).toEqual(shipped)
   })
 
-  // No installer ships PaStiX while CalculiX's licence is unclear (PASTIX_LICENCE in solvers.ts).
-  it("picks SPOOLES, and falls back to iterative scaling when SPOOLES does not fit", async () => {
+  // Installers ship PaStiX where PASTIX_LICENCE allows (packaging/src/solvers.ts), SPOOLES always.
+  it("picks the fastest shipped solver for a 200k-element study, and still fits a huge one", async () => {
     const found = await runLive(ccxSolvers(ccx))
-    expect(found.has("pastix")).toBe(false)
-    expect(chooseSolver(10_000, found, 16 * GB)).toBe("spooles")
+    expect(found.has("spooles")).toBe(true)
+    expect(chooseSolver(304_538, found, 24 * GB)).toBe(found.has("pastix") ? "pastix" : "spooles")
     expect(chooseSolver(3_000_000, found, 16 * GB)).toBe("iterative-scaling")
   })
 })
