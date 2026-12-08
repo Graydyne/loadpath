@@ -18,17 +18,24 @@ const decodeProjects = Schema.decodeUnknownOption(ProjectsViewSchema)
 export const projectsOf = (value: unknown): ProjectsView | null =>
   Option.getOrNull(decodeProjects(value))
 
-/** What a project's card says under its name, in one line of plain words. */
-export const projectLine = (project: ProjectView, now: number): string => {
+/** What a project's card says under its name: its verdict, then when it changed (or why not). */
+export const projectLines = (project: ProjectView, now: number): readonly [string, string] => {
   switch (project.state) {
     case "ok":
-      return `${projectVerdictText(project.verdict)}, changed ${formatAgo(project.changedAt, new Date(now))}`
+      return [
+        projectVerdictText(project.verdict),
+        `Changed ${formatAgo(project.changedAt, new Date(now))}`,
+      ]
     case "missing":
-      return "Not where it was: moved or deleted"
+      return ["Not where it was", "Moved or deleted"]
     case "damaged":
-      return `Can't be opened: ${project.reason}`
+      return ["Can't be opened", `Because ${project.reason}`]
   }
 }
+
+/** The same in one line, as a screen reader says the card. */
+export const projectLine = (project: ProjectView, now: number): string =>
+  projectLines(project, now).join(". ")
 
 /** The hover text of a card: the whole name and where the file is. */
 export const projectHover = (project: ProjectView): string => `${project.name}\n${project.path}`

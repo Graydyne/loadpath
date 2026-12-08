@@ -1,5 +1,5 @@
 import { SAMPLES, SAMPLE_NAMES, type SampleName, type ProjectsView } from "@loadpath/contracts"
-import { type KeyboardEvent, useRef, useState } from "react"
+import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { ActionMenu } from "@/components/common/menus"
 import { Tip } from "@/components/common/Tip"
 import { Icon } from "@/components/icon"
@@ -23,6 +23,9 @@ export interface StartActions {
   readonly openStep: () => void
   readonly openSample: (name: SampleName) => void
 }
+
+/** Cards drawn at first, and added each time the list scrolls near its end. */
+const PAGE = 24
 
 /** The narrowest card; the grid fits as many as the width allows. */
 const CARD_MIN = 216
@@ -52,7 +55,24 @@ export function LobbyView({
   importing: boolean
   dragging: boolean
 }) {
-  const projects = view.projects
+  // Two hundred projects draw a page at a time, so the lobby opens at once.
+  const [drawn, setDrawn] = useState(PAGE)
+  const projects = view.projects.slice(0, drawn)
+  const total = view.projects.length
+  const more = total > drawn
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const sentinel = end.current
+    if (sentinel === null || total <= drawn) return
+    const seen = new IntersectionObserver(
+      (hits) => {
+        if (hits.some((h) => h.isIntersecting)) setDrawn((n) => n + PAGE)
+      },
+      { rootMargin: "400px" },
+    )
+    seen.observe(sentinel)
+    return () => seen.disconnect()
+  }, [total, drawn])
   const [focused, setFocused] = useState(0)
   const [renaming, setRenaming] = useState<string | null>(null)
   const buttons = useRef(new Map<string, HTMLButtonElement>())
@@ -172,6 +192,7 @@ export function LobbyView({
               ))}
             </ul>
           )}
+          {more ? <div ref={end} aria-hidden className="h-px" /> : null}
         </div>
       </ScrollArea>
     </div>

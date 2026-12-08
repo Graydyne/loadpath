@@ -4,7 +4,7 @@ import { ActionMenu, type MenuEntry, RowContextMenu } from "@/components/common/
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { projectHover, projectLine } from "@/lib/projects"
+import { projectHover, projectLine, projectLines } from "@/lib/projects"
 import { cn } from "@/lib/utils"
 import { ProjectPicture } from "./ProjectPicture"
 
@@ -46,6 +46,7 @@ export function ProjectCard({
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const ok = project.state === "ok"
+  const [verdict, when] = projectLines(project, now)
   const items: MenuEntry[] = [
     { label: "Open", icon: "study", disabled: !ok, onSelect: () => actions.open(project) },
     {
@@ -119,7 +120,8 @@ export function ProjectCard({
             <span className={cn("h-6 truncate leading-6 font-medium", renaming && "invisible")}>
               {project.name}
             </span>
-            <span className={cn("truncate", !ok && "text-warn")}>{projectLine(project, now)}</span>
+            <span className="truncate">{verdict}</span>
+            <span className="truncate">{when}</span>
           </span>
         </Button>
         {renaming ? (
@@ -179,7 +181,7 @@ function RenameField({
   }
   const submit = () => end(value.trim())
   return (
-    <div className="absolute inset-x-2 bottom-8 z-10 flex flex-col gap-1">
+    <div className="absolute inset-x-2 bottom-[54px] z-10 flex flex-col gap-1">
       <Input
         autoFocus
         aria-label={`New name for ${name}`}
