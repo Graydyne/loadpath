@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { type Report, finish, parseReleaseArgs, reportPath } from "../src/release.ts"
 
@@ -40,14 +40,14 @@ describe("release.ts", () => {
 
   it("writes the report where the release picks it up, and exits 0 when every check passed", () => {
     expect(reportPath("osx-64")).toMatch(/packaging\/out\/osx-64\/report\.json$/)
-    const file = join(mkdtempSync(join(tmpdir(), "loadpath-release-")), "osx-64", "report.json")
+    const file = join(tempDir("loadpath-release-"), "osx-64", "report.json")
     const passed = report([{ name: "arch", ok: true, detail: "183 Mach-O files, all osx-64" }])
     expect(finish(passed, file)).toBe(0)
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(passed)
   })
 
   it("exits non-zero when any check failed, a check that could not run included", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "loadpath-release-")), "report.json")
+    const file = join(tempDir("loadpath-release-"), "report.json")
     const blocked = report([
       { name: "arch", ok: true, detail: "183 Mach-O files, all osx-64" },
       { name: "launch", ok: false, detail: "not verified: Rosetta 2 is not installed" },

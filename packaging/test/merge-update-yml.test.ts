@@ -1,6 +1,6 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { load as parse } from "js-yaml"
 import { collectMacFeed, mergeMacFeeds } from "../src/merge-update-yml.ts"
@@ -76,7 +76,7 @@ describe("mergeMacFeeds", () => {
 
 describe("collectMacFeed", () => {
   it("keeps each build's feed per arch and merges them once both arches share the folder", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-feed-"))
+    const dir = tempDir("loadpath-feed-")
     writeFileSync(join(dir, "latest-mac.yml"), feed("arm64"))
     expect(collectMacFeed(dir, "osx-arm64")).toMatch(/arm64 only/)
     expect(readFileSync(join(dir, "latest-mac.yml"), "utf8")).toBe(feed("arm64"))
@@ -91,7 +91,7 @@ describe("collectMacFeed", () => {
   })
 
   it("does not merge with the other arch's feed of an older version", () => {
-    const dir = mkdtempSync(join(tmpdir(), "loadpath-feed-"))
+    const dir = tempDir("loadpath-feed-")
     writeFileSync(join(dir, "latest-mac-arm64.yml"), feed("arm64", "0.1.0"))
     writeFileSync(join(dir, "latest-mac.yml"), feed("x64"))
     expect(collectMacFeed(dir, "osx-64")).toMatch(/x64 only.*is 0\.1\.0/)

@@ -23,15 +23,12 @@ import {
   createReadStream,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs"
 import { createHash } from "node:crypto"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
@@ -49,6 +46,7 @@ import { PASTIX_CCX_PREFIX } from "./build.ts"
 import { pastixPrefixProblem } from "./ccx-build.ts"
 import { CCX_BUILDS } from "./solvers.ts"
 import { checkArches } from "./verify-arch.ts"
+import { withTempDirSync } from "@loadpath/temp"
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
 const REPO = join(PACKAGING, "..")
@@ -199,49 +197,49 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
       { name: "installed tools", ok: false, detail: `not verified: ${blocked}` },
       { name: "launch", ok: false, detail: `not verified: ${blocked}` },
     ]
-  const scratch = mkdtempSync(join(tmpdir(), `loadpath-release-${p}-`))
-  const mount = join(scratch, "mount")
-  mkdirSync(mount)
-  execFileSync("hdiutil", [
-    "attach",
-    "-nobrowse",
-    "-readonly",
-    "-mountpoint",
-    mount,
-    join(INSTALLERS_DIR, dmg),
-  ])
-  try {
-    const mounted = join(mount, "Loadpath.app")
-    const tools = run("node", [
-      join(PACKAGING, "src", "verify.ts"),
-      "--skip-hashes",
-      "--solve",
-      "--tools",
-      join(mounted, "Contents", "Resources", "tools"),
+  withTempDirSync(`loadpath-release-${p}-`, (scratch) => {
+    const mount = join(scratch, "mount")
+    mkdirSync(mount)
+    execFileSync("hdiutil", [
+      "attach",
+      "-nobrowse",
+      "-readonly",
+      "-mountpoint",
+      mount,
+      join(INSTALLERS_DIR, dmg),
     ])
-    checks.push({ name: "installed tools", ...tools })
-    // The app from the DMG opens its window in smoke mode, writes a screenshot and quits; in a
-    // folder of its own, never the person's.
-    const shot = join(scratch, "window.png")
-    const launch = run(join(mounted, "Contents", "MacOS", "Loadpath"), [], {
-      env: {
-        ...process.env,
-        LOADPATH_SCREENSHOT: shot,
-        LOADPATH_USER_DATA: join(scratch, "user"),
-        LOADPATH_STUDY_DIR: join(scratch, "studies"),
-      },
-      timeoutMs: 180_000,
-    })
-    const drew = existsSync(shot) && statSync(shot).size > 0
-    checks.push({
-      name: "launch",
-      ok: launch.ok && drew,
-      detail: drew ? "the window opened and drew" : `no window: ${launch.detail}`,
-    })
-  } finally {
-    spawnSync("hdiutil", ["detach", mount], { stdio: "ignore" })
-    rmSync(scratch, { recursive: true, force: true })
-  }
+    try {
+      const mounted = join(mount, "Loadpath.app")
+      const tools = run("node", [
+        join(PACKAGING, "src", "verify.ts"),
+        "--skip-hashes",
+        "--solve",
+        "--tools",
+        join(mounted, "Contents", "Resources", "tools"),
+      ])
+      checks.push({ name: "installed tools", ...tools })
+      // The app from the DMG opens its window in smoke mode, writes a screenshot and quits; in a
+      // folder of its own, never the person's.
+      const shot = join(scratch, "window.png")
+      const launch = run(join(mounted, "Contents", "MacOS", "Loadpath"), [], {
+        env: {
+          ...process.env,
+          LOADPATH_SCREENSHOT: shot,
+          LOADPATH_USER_DATA: join(scratch, "user"),
+          LOADPATH_STUDY_DIR: join(scratch, "studies"),
+        },
+        timeoutMs: 180_000,
+      })
+      const drew = existsSync(shot) && statSync(shot).size > 0
+      checks.push({
+        name: "launch",
+        ok: launch.ok && drew,
+        detail: drew ? "the window opened and drew" : `no window: ${launch.detail}`,
+      })
+    } finally {
+      spawnSync("hdiutil", ["detach", mount], { stdio: "ignore" })
+    }
+  })
   return checks
 }
 
@@ -249,8 +247,7 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
 const verifyLinux = (): Check[] => {
   const image = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith(".AppImage"))
   if (image === undefined) return [{ name: "appimage", ok: false, detail: "no AppImage was built" }]
-  const scratch = mkdtempSync(join(tmpdir(), "loadpath-release-linux-"))
-  try {
+  return withTempDirSync("loadpath-release-linux-", (scratch): Check[] => {
     const extract = run(join(INSTALLERS_DIR, image), ["--appimage-extract"], { cwd: scratch })
     if (!extract.ok) return [{ name: "appimage", ...extract }]
     const tools = join(scratch, "squashfs-root", "resources", "tools")
@@ -260,9 +257,7 @@ const verifyLinux = (): Check[] => {
         ...run("node", [join(PACKAGING, "src", "verify.ts"), "--solve", "--tools", tools]),
       },
     ]
-  } finally {
-    rmSync(scratch, { recursive: true, force: true })
-  }
+  })
 }
 
 const verifyChecks = (p: Platform, host: Platform, signed: boolean): Check[] => {

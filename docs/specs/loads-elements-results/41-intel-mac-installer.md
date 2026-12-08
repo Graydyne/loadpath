@@ -17,8 +17,10 @@ bundled tool (about 400 MB more, `MACOS.md`).
 
 ## 3. Contracts
 
-None. `packaging/src/solvers.ts` osx-64 row: conda-forge ccx (SPOOLES and iterative) while the
-PaStiX licence is blocked (32 §6.4); `packaging/env/locks/osx-64.txt` exists.
+None. `packaging/src/solvers.ts` osx-64 row: conda-forge ccx (SPOOLES and iterative) until an
+x86_64 PaStiX ccx is built (`PASTIX_NOT_BUILT`: `scripts/build-ccx-pastix.sh` builds on its own
+platform, and the Apple-silicon build Mac has no Rosetta); `packaging/env/locks/osx-64.txt` and
+the osx-64 PaStiX locks exist.
 
 ## 4. Study file changes
 

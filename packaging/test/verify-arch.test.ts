@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
 import { checkArches } from "../src/verify-arch.ts"
 import { fatMachO, machO } from "./fixtures.ts"
@@ -10,7 +10,7 @@ import { fatMachO, machO } from "./fixtures.ts"
 // neither, so the check reads every Mach-O's header.
 
 const tree = () => {
-  const root = mkdtempSync(join(tmpdir(), "loadpath-arch-"))
+  const root = tempDir("loadpath-arch-")
   mkdirSync(join(root, "Contents", "Resources", "tools", "bin"), { recursive: true })
   const at = (rel: string, data: Buffer | string) => writeFileSync(join(root, rel), data)
   at("Contents/Resources/tools/bin/ccx", machO({ cpu: "x86_64", executable: true }))
