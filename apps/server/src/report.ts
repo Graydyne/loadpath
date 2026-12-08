@@ -10,6 +10,8 @@ import {
 import type { ReportInput, StudyReportInput } from "@loadpath/report"
 import {
   type Item,
+  checkStudy,
+  implausibleInputs,
   itemSnapshot,
   itemsOf,
   materialSource,
@@ -84,6 +86,8 @@ export const reportInput = (sources: ReportSources): ReportInput => {
       author: h.author,
       text: h.sentence,
     })),
+    // The study as solved, so these are the warnings standing when the run started.
+    flagged: implausibleInputs(checkStudy(study)),
     file: {
       loadpathVersion: LOADPATH_VERSION,
       studyFileSha256: createHash("sha256").update(sources.studyFile).digest("hex"),

@@ -515,8 +515,15 @@ fails with it.
 At least: `NoGeometry`, `NoMaterial`, `NoSupports`, `NoLoads`, `UnderConstrained` (rigid body
 modes not removed: e.g. only sliding supports, or only one pinned axis; detect from support
 kinematics), `FreeBody` (a body with no support path), `SelectorUnresolved`,
-`SuspiciousMagnitude` (e.g. pressure > 1000 MPa or force implying stress > 100× yield on the
-loaded area: probably a unit mistake), `LoadOnSupportedFace`, `LoadIntoSupport` (a force whose
+`SuspiciousMagnitude` (e.g. pressure > 1000 MPa, force implying stress > 100× yield, or E / 100
+without a yield, on the loaded area, or gravity under 0.01 g: probably a unit mistake),
+`SuspiciousMaterial` and `SuspiciousPartSize` (spec 51: a custom material's values against its
+library row or family and against what any solid has; a part outside 1 mm to 20 m across, with the
+file's declared length unit). Every one of these names the unit slip that explains the value, from
+one table (`SLIPS` in `contracts/src/material-ranges.ts`), and carries a `command` only when exactly
+one slip fits. A custom material no solid can have (density over 23 g/cm³, E over 1200 GPa, √(E/ρ)
+over 18 km/s) is refused by `material.assign` itself; one saved before that is an error problem.
+`LoadOnSupportedFace`, `LoadIntoSupport` (a force whose
 line of action runs straight into a held hole across its axis, as a hook loaded on its back
 plate's top rather than its arm: a warning), and `SlidingNeedsPlane` /
 `TargetNotCylindrical` (a sliding support needs flat faces; a pinned support or bearing load needs
@@ -555,70 +562,72 @@ gap:
   the request: a sliding support on …"), since it often models a symmetry plane or contact the
   request does not spell out; it is seen but does not block the run. Without `expect` only `intent` is added.
 
-| Problem code               | Raised when                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------- |
-| `AnalysisNotAvailable`     | The study's type has no solver in this build.                                   |
-| `NoGeometry`               | No part is loaded.                                                              |
-| `NoMaterial`               | No material is assigned.                                                        |
-| `NoSupports`               | Nothing holds the part.                                                         |
-| `NoLoads`                  | Nothing loads it.                                                               |
-| `UnderConstrained`         | The supports leave a rigid-body motion free.                                    |
-| `FreeBody`                 | A body touches no support.                                                      |
-| `SelectorUnresolved`       | A target lost its faces or was re-matched uncertainly.                          |
-| `SuspiciousMagnitude`      | A value is so large it is probably a unit slip.                                 |
-| `LoadOnSupportedFace`      | A load acts on faces a support holds.                                           |
-| `LoadIntoSupport`          | A load points straight at a held hole, across its axis (a warning).             |
-| `SlidingNeedsPlane`        | A sliding support is on curved faces.                                           |
-| `TargetNotCylindrical`     | A pinned support or bearing load is not on a hole.                              |
-| `BearingAlongAxis`         | A bearing load has a part along its hole's axis.                                |
-| `BearingFacesMissLoad`     | A bearing load points away from the part of the bore its faces cover.           |
-| `PatchOffFace`             | A patch runs over its face's edge or a hole, or its centre is off the face.     |
-| `PatchNeedsFlatFace`       | A patch is on something other than one flat face.                               |
-| `DirectionNotPlanar`       | A load's direction is normal to faces that are not flat or face several ways.   |
-| `DirectionNoAxis`          | A load's direction is along faces with no one axis and no straight edge.        |
-| `MeshTooLarge`             | The mesh would not fit in memory (estimated before meshing).                    |
-| `LoadMissing`              | `expect`: a load the request names has nothing like it in the setup.            |
-| `LoadUnexpected`           | `expect`: a load the request does not name.                                     |
-| `LoadKindMismatch`         | `expect`: the request's force is a pressure in the setup, or the reverse.       |
-| `LoadValueMismatch`        | `expect`: the magnitude differs (N for kN says the factor: "1,000× too small"). |
-| `LoadDirectionMismatch`    | `expect`: the direction differs; "the sign is flipped" when it is opposite.     |
-| `LoadPlaceMismatch`        | `expect`: the load is on other faces than the request's (the wrong hole).       |
-| `SupportMissing`           | `expect`: a region the request holds is not held.                               |
-| `SupportUnexpected`        | `expect`: a support holds faces the request does not (a warning when sliding).  |
-| `SupportKindMismatch`      | `expect`: held, but not the way the request says (pinned for fixed).            |
-| `MaterialMismatch`         | `expect`: another material, or none.                                            |
-| `CriterionMismatch`        | `expect`: the safety-factor target or displacement limit differs or is not set. |
-| `KindNotAvailable`         | An item of a kind this build cannot solve yet (written by a newer build).       |
-| `NoAxis`                   | A torque or spin has no axis given and its faces have none.                     |
-| `RemoteNoRotation`         | A remote point must turn through faces whose nodes lie on one line.             |
-| `ComponentsNothingHeld`    | A fixture in chosen directions leaves every direction free.                     |
-| `SymmetryNotPlanar`        | A symmetry fixture is on faces that are not one flat plane.                     |
-| `SymmetryMissesPart`       | A symmetry plane does not cut the part.                                         |
-| `SymmetryNotOnBoundary`    | A symmetry fixture is not where the part was cut.                               |
-| `ElasticNoNormal`          | An elastic support has no face area to spread over.                             |
-| `MassWithoutBodyLoad`      | A point mass with no gravity or spin: it adds nothing to a static study.        |
-| `SymmetryAvailable`        | The part and its loads are symmetric: half the model would do (a suggestion).   |
-| `SpeedOverspeed`           | A spin speed that is implausibly high for the part.                             |
-| `ShellThicknessMissing`    | Shell faces have no thickness.                                                  |
-| `ShellNotThin`             | A shell's thickness is large against its span, so a shell is a poor model.      |
-| `BeamSectionInvalid`       | A beam section's dimensions are impossible.                                     |
-| `BeamNoOrientation`        | A beam's up direction lies along its member.                                    |
-| `TrussMechanism`           | Truss members alone cannot hold the joints: the frame is a mechanism.           |
-| `ConnectionProposed`       | Bodies touch and a connection was proposed but not confirmed.                   |
-| `ConnectionUnconfirmed`    | Bodies meet where no connection is safe to assume; one must be chosen.          |
-| `BodiesOverlap`            | Two bodies share volume and no fit or bond explains it.                         |
-| `NoInterface`              | A connection's sides neither touch nor come within reach.                       |
-| `TieGapTooLarge`           | A bonded pair's gap is too wide to tie.                                         |
-| `ContactUnheldBody`        | A body held only by contact may slide or turn away.                             |
-| `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                       |
-| `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                     |
-| `NoBodyMaterial`           | A body has no material.                                                         |
-| `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                              |
-| `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                  |
-| `NoConductivity`           | The material has no thermal conductivity.                                       |
-| `NoExpansion`              | The material has no thermal expansion coefficient.                              |
-| `NoSpecificHeat`           | The material has no specific heat.                                              |
-| `NoFatigueData`            | The material has no fatigue (S-N) data.                                         |
+| Problem code               | Raised when                                                                            |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `AnalysisNotAvailable`     | The study's type has no solver in this build.                                          |
+| `NoGeometry`               | No part is loaded.                                                                     |
+| `NoMaterial`               | No material is assigned.                                                               |
+| `NoSupports`               | Nothing holds the part.                                                                |
+| `NoLoads`                  | Nothing loads it.                                                                      |
+| `UnderConstrained`         | The supports leave a rigid-body motion free.                                           |
+| `FreeBody`                 | A body touches no support.                                                             |
+| `SelectorUnresolved`       | A target lost its faces or was re-matched uncertainly.                                 |
+| `SuspiciousMagnitude`      | A load is so large or small it is probably a unit slip (names the slip).               |
+| `SuspiciousMaterial`       | A custom material value its kind of material does not have (an error if no solid can). |
+| `SuspiciousPartSize`       | The part is under 1 mm or over 20 m across: the file's length unit is probably wrong.  |
+| `LoadOnSupportedFace`      | A load acts on faces a support holds.                                                  |
+| `LoadIntoSupport`          | A load points straight at a held hole, across its axis (a warning).                    |
+| `SlidingNeedsPlane`        | A sliding support is on curved faces.                                                  |
+| `TargetNotCylindrical`     | A pinned support or bearing load is not on a hole.                                     |
+| `BearingAlongAxis`         | A bearing load has a part along its hole's axis.                                       |
+| `BearingFacesMissLoad`     | A bearing load points away from the part of the bore its faces cover.                  |
+| `PatchOffFace`             | A patch runs over its face's edge or a hole, or its centre is off the face.            |
+| `PatchNeedsFlatFace`       | A patch is on something other than one flat face.                                      |
+| `DirectionNotPlanar`       | A load's direction is normal to faces that are not flat or face several ways.          |
+| `DirectionNoAxis`          | A load's direction is along faces with no one axis and no straight edge.               |
+| `MeshTooLarge`             | The mesh would not fit in memory (estimated before meshing).                           |
+| `LoadMissing`              | `expect`: a load the request names has nothing like it in the setup.                   |
+| `LoadUnexpected`           | `expect`: a load the request does not name.                                            |
+| `LoadKindMismatch`         | `expect`: the request's force is a pressure in the setup, or the reverse.              |
+| `LoadValueMismatch`        | `expect`: the magnitude differs (N for kN says the factor: "1,000× too small").        |
+| `LoadDirectionMismatch`    | `expect`: the direction differs; "the sign is flipped" when it is opposite.            |
+| `LoadPlaceMismatch`        | `expect`: the load is on other faces than the request's (the wrong hole).              |
+| `SupportMissing`           | `expect`: a region the request holds is not held.                                      |
+| `SupportUnexpected`        | `expect`: a support holds faces the request does not (a warning when sliding).         |
+| `SupportKindMismatch`      | `expect`: held, but not the way the request says (pinned for fixed).                   |
+| `MaterialMismatch`         | `expect`: another material, or none.                                                   |
+| `CriterionMismatch`        | `expect`: the safety-factor target or displacement limit differs or is not set.        |
+| `KindNotAvailable`         | An item of a kind this build cannot solve yet (written by a newer build).              |
+| `NoAxis`                   | A torque or spin has no axis given and its faces have none.                            |
+| `RemoteNoRotation`         | A remote point must turn through faces whose nodes lie on one line.                    |
+| `ComponentsNothingHeld`    | A fixture in chosen directions leaves every direction free.                            |
+| `SymmetryNotPlanar`        | A symmetry fixture is on faces that are not one flat plane.                            |
+| `SymmetryMissesPart`       | A symmetry plane does not cut the part.                                                |
+| `SymmetryNotOnBoundary`    | A symmetry fixture is not where the part was cut.                                      |
+| `ElasticNoNormal`          | An elastic support has no face area to spread over.                                    |
+| `MassWithoutBodyLoad`      | A point mass with no gravity or spin: it adds nothing to a static study.               |
+| `SymmetryAvailable`        | The part and its loads are symmetric: half the model would do (a suggestion).          |
+| `SpeedOverspeed`           | A spin speed that is implausibly high for the part.                                    |
+| `ShellThicknessMissing`    | Shell faces have no thickness.                                                         |
+| `ShellNotThin`             | A shell's thickness is large against its span, so a shell is a poor model.             |
+| `BeamSectionInvalid`       | A beam section's dimensions are impossible.                                            |
+| `BeamNoOrientation`        | A beam's up direction lies along its member.                                           |
+| `TrussMechanism`           | Truss members alone cannot hold the joints: the frame is a mechanism.                  |
+| `ConnectionProposed`       | Bodies touch and a connection was proposed but not confirmed.                          |
+| `ConnectionUnconfirmed`    | Bodies meet where no connection is safe to assume; one must be chosen.                 |
+| `BodiesOverlap`            | Two bodies share volume and no fit or bond explains it.                                |
+| `NoInterface`              | A connection's sides neither touch nor come within reach.                              |
+| `TieGapTooLarge`           | A bonded pair's gap is too wide to tie.                                                |
+| `ContactUnheldBody`        | A body held only by contact may slide or turn away.                                    |
+| `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                              |
+| `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                            |
+| `NoBodyMaterial`           | A body has no material.                                                                |
+| `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                                     |
+| `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                         |
+| `NoConductivity`           | The material has no thermal conductivity.                                              |
+| `NoExpansion`              | The material has no thermal expansion coefficient.                                     |
+| `NoSpecificHeat`           | The material has no specific heat.                                                     |
+| `NoFatigueData`            | The material has no fatigue (S-N) data.                                                |
 
 ### Proposals (WB-propose)
 

@@ -1,4 +1,4 @@
-import { ANALYSIS_SCHEMAS, MaterialAssignSchema, MeshSizeSchema } from "@loadpath/contracts"
+import { ANALYSIS_SCHEMAS, StoredMaterialAssignSchema, MeshSizeSchema } from "@loadpath/contracts"
 import { Schema } from "effect"
 import type { StudyFile } from "./file"
 import { CountersSchema, ItemSchema, RecordedSchema, TargetSchema } from "./model"
@@ -20,7 +20,7 @@ export const StudyFileV2Schema = Schema.Struct({
     }),
   ),
   selections: Schema.Array(Schema.Struct({ name: Schema.String, target: TargetSchema })),
-  material: Schema.NullOr(MaterialAssignSchema),
+  material: Schema.NullOr(StoredMaterialAssignSchema),
   items: Schema.Array(ItemSchema),
   mesh: Schema.Struct({ size: MeshSizeSchema }),
   criteria: ANALYSIS_SCHEMAS.static.fields.criteria,

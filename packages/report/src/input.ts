@@ -55,6 +55,11 @@ export interface StudyReportInput {
     readonly createdBy: Author | null
   }
   readonly history: readonly ReportHistoryEntry[]
+  /**
+   * Inputs flagged as implausible when the run started and left as they were (spec 51): "E is
+   * 68.9 MPa…", so a reviewer sees them beside the numbers. Empty when none were.
+   */
+  readonly flagged: readonly string[]
   /** What the exported file's footer fingerprints; null on screen, where there is no file. */
   readonly file: { readonly loadpathVersion: string; readonly studyFileSha256: string } | null
 }

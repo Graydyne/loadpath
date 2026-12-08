@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
-import { type HealedRepair, type LoadpathError, loadpathError } from "@loadpath/contracts"
+import {
+  type HealedRepair,
+  type LengthUnit,
+  type LoadpathError,
+  loadpathError,
+} from "@loadpath/contracts"
 import {
   healGeometry,
   importGeometry,
@@ -51,10 +56,13 @@ export const healStep = async (
   outPath: string,
   tolerance: number,
   tools: Layer.Layer<ToolServices>,
+  units?: LengthUnit,
 ): Promise<Result.Result<HealedRepair, LoadpathError>> =>
   Result.mapError(
     await Effect.runPromise(
-      Effect.result(healGeometry(absolutePath, outPath, tolerance)).pipe(Effect.provide(tools)),
+      Effect.result(healGeometry(absolutePath, outPath, tolerance, units)).pipe(
+        Effect.provide(tools),
+      ),
     ),
     fromMesher,
   )
@@ -64,6 +72,7 @@ export const importStep = async (
   absolutePath: string,
   scratchDir: string,
   tools: Layer.Layer<ToolServices>,
+  units?: LengthUnit,
 ): Promise<Result.Result<ImportedGeometry, LoadpathError>> => {
   const exists = await stat(absolutePath).then(
     (s) => s.isFile(),
@@ -79,21 +88,24 @@ export const importStep = async (
     )
   }
   const imported = await Effect.runPromise(
-    Effect.result(importGeometry(absolutePath, scratchDir)).pipe(Effect.provide(tools)),
+    Effect.result(importGeometry(absolutePath, scratchDir, units)).pipe(Effect.provide(tools)),
   )
   if (Result.isFailure(imported)) return Result.fail(fromMesher(imported.failure))
   const { index, tessellation } = imported.success
+  const { declaredUnit, ...faces } = index
   const { sha256, producer } = await fingerprint(absolutePath)
   return Result.succeed({
     // The whole index, so a field the mesher adds reaches the study (the import report once did not).
     index: {
-      ...index,
+      ...faces,
       source: {
         kind: "step",
         path: absolutePath,
         sha256,
         units: "mm",
         ...(producer === null ? {} : { producer }),
+        declaredUnit,
+        ...(units === undefined ? {} : { readAs: units }),
       },
     },
     tessellation: packTessellation(tessellation),

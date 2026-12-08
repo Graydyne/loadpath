@@ -288,7 +288,7 @@ describe("study.check intent", () => {
     expect(intent.map((l) => l.topic)).toEqual(["material", "support", "load", "criteria"])
     const text = intent.map((l) => l.sentence).join("\n")
     expect(text).not.toMatch(FACE_ID)
-    expect(text).toMatch(/Aluminium 6061-T6/)
+    expect(text).toMatch(/Material: Aluminium 6061-T6, 0\.051 kg, yield/)
     expect(text).toMatch(
       /[Hh]eld fixed at the left hole in the base and the right hole in the base/,
     )

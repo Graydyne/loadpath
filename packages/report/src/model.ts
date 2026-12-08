@@ -400,6 +400,9 @@ function setup(input: ReportModelInput): ReportSetupRow[] {
       ],
       by: s.settings.createdBy,
     }),
+    ...s.flagged.map((message, i) =>
+      row({ key: `flagged-${i + 1}`, item: "Flagged as implausible", details: message, by: null }),
+    ),
   ]
 }
 

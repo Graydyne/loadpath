@@ -1,5 +1,14 @@
 import type { MeasuredPart } from "./estimate.ts"
-import type { Body, EdgeInfo, FaceId, FaceInfo, ImportReport, Vec3 } from "@loadpath/contracts"
+import type {
+  Body,
+  DeclaredUnit,
+  EdgeInfo,
+  FaceId,
+  FaceInfo,
+  ImportReport,
+  LengthUnit,
+  Vec3,
+} from "@loadpath/contracts"
 
 export type {
   Body as BodyInfo,
@@ -19,6 +28,8 @@ export interface GeometryIndexRaw {
   readonly faces: readonly FaceInfo[]
   readonly edges: readonly EdgeInfo[]
   readonly report: ImportReport
+  /** The length unit the file declares (null when it names none). */
+  readonly declaredUnit: DeclaredUnit
 }
 
 export interface FaceTessellation {
@@ -118,6 +129,8 @@ export interface PatchRegion {
 
 export interface MeshRequest {
   readonly stepPath: string
+  /** Read the file's lengths in this unit, as its import did (geometry.import `units`). */
+  readonly units?: LengthUnit | undefined
   readonly workDir: string
   /** mm, positive */
   readonly globalSize: number

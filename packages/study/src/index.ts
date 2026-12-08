@@ -8,7 +8,7 @@ export {
   materialFrom,
 } from "./apply"
 export { type AppliedBatch, type StepFailure, applyCommands, approvedBatch } from "./batch"
-export { checkStudy, hasErrors } from "./checks"
+export { checkStudy, hasErrors, implausibleInputs } from "./checks"
 export { loadScale } from "./linear-scale"
 export { type PlacedPatch, patchesOverlap, placedPatchOf } from "./patch"
 export { checkAgainst, expectationProblems } from "./expect"
@@ -130,6 +130,7 @@ export {
   verdictOf,
 } from "./verdict"
 export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
+export { type ResponseInput, responseNotes } from "./response-notes"
 export { type ModalVerdict, modalVerdictOf, modePairs } from "./analysis/modal"
 export { NO_KNOCKDOWN, bucklingVerdictOf } from "./analysis/buckling"
 export { meshFailureDetails, meshFailureSentence } from "./mesh-failure"

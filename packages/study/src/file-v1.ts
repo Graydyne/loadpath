@@ -7,7 +7,7 @@ import {
   GravityLoadSchema,
   HistoryEntrySchema,
   ItemIdSchema,
-  MaterialAssignSchema,
+  StoredMaterialAssignSchema,
   MeshRefineBallSchema,
   MeshRefineFacesSchema,
   MeshSizeSchema,
@@ -79,7 +79,7 @@ export const StudyFileV1Schema = Schema.Struct({
     }),
   ),
   selections: Schema.Array(Schema.Struct({ name: Schema.String, target: TargetV1 })),
-  material: Schema.NullOr(MaterialAssignSchema),
+  material: Schema.NullOr(StoredMaterialAssignSchema),
   supports: Schema.Array(itemV1(SupportAddSchema, TargetV1)),
   loads: Schema.Array(
     Schema.Union([

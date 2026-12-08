@@ -168,6 +168,12 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
             ...(g.geometry.index.report === undefined
               ? {}
               : { importReport: g.geometry.index.report }),
+            ...(g.geometry.index.source.declaredUnit === undefined
+              ? {}
+              : { declaredUnit: g.geometry.index.source.declaredUnit }),
+            ...(g.geometry.index.source.readAs === undefined
+              ? {}
+              : { readAs: g.geometry.index.source.readAs }),
             tessellation: parts.tessellation,
           }
   const material = study.material

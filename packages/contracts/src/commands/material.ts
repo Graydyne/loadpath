@@ -1,8 +1,11 @@
 import { Schema } from "effect"
 import type { SuggestAnnotations } from "../decode"
+import { loadpathError } from "../errors"
 import { commandText } from "../fix"
+import { impossibleMaterial } from "../material-sanity"
 import { MATERIAL_FAMILIES, MATERIAL_IDS, searchMaterials } from "../materials"
 import { DensitySchema, StressSchema, rangeSchema } from "../quantities"
+import { issueFromError } from "../schema-util"
 
 /* material.assign: a library material or a custom one. */
 
@@ -22,7 +25,11 @@ export const MaterialLibrarySchema = Schema.Struct({
   }),
 })
 
-export const CustomMaterialSchema = Schema.Struct({
+/**
+ * A custom material as study files and history store it: every value a command ever accepted,
+ * so a study saved before the impossible-value checks still opens (spec 51 S1).
+ */
+export const StoredCustomMaterialSchema = Schema.Struct({
   name: Schema.NonEmptyString.annotate({ description: 'Material name, e.g. "Delrin".' }),
   E: StressSchema.annotate({ description: 'Young\'s modulus, e.g. "69 GPa".' }),
   nu: Schema.Finite.check(
@@ -42,17 +49,55 @@ export const CustomMaterialSchema = Schema.Struct({
     }),
   ),
 })
-export type CustomMaterial = typeof CustomMaterialSchema.Type
+export type CustomMaterial = typeof StoredCustomMaterialSchema.Type
+/** A custom material as a command or file writes it: values as typed. */
+export type CustomMaterialJson = typeof StoredCustomMaterialSchema.Encoded
+
+/**
+ * A custom material as a command takes it: no solid has a density over 23 g/cm³, a modulus over
+ * 1200 GPa or a bar wave speed √(E/ρ) over 18 km/s (spec 51 M1 to M3). The refusal names the unit
+ * slip and the corrected value; study files decode with StoredCustomMaterialSchema instead.
+ */
+export const CustomMaterialSchema = StoredCustomMaterialSchema.check(
+  Schema.makeFilter((m) => {
+    const found = impossibleMaterial(m)
+    if (found === null) return undefined
+    const fix =
+      found.corrected === undefined
+        ? `Check the unit of ${found.field}: density in g/cm^3 or kg/m^3, E in GPa or MPa.`
+        : `Enter ${JSON.stringify(found.corrected[found.field])} for ${found.field}: ${commandText({ cmd: "material.assign", custom: found.corrected })}.`
+    return {
+      path: [found.field],
+      issue: issueFromError(loadpathError("InvalidCommand", found.message, fix), m),
+    }
+  }),
+)
 
 export const MaterialCustomSchema = Schema.Struct({
   cmd: Schema.Literal("material.assign"),
   custom: CustomMaterialSchema,
 })
 
+/** material.assign as study files and history store it (no impossible-value refusal). */
+const StoredMaterialCustomSchema = Schema.Struct({
+  cmd: Schema.Literal("material.assign"),
+  custom: StoredCustomMaterialSchema,
+})
+
 export const MaterialAssignSchema = Schema.Union([MaterialLibrarySchema, MaterialCustomSchema])
 
-/** This family's setup commands, in the order the command unions list them. */
-export const MATERIAL_SETUP = [MaterialLibrarySchema, MaterialCustomSchema] as const
+/** A study file's material: the command that set it, as it was accepted then. */
+export const StoredMaterialAssignSchema = Schema.Union([
+  MaterialLibrarySchema,
+  StoredMaterialCustomSchema,
+])
+
+/**
+ * This family's setup commands, in the order the command unions list them. The unions also decode
+ * history, so they take stored values; a command is decoded on its own first (decodeCommand),
+ * with MaterialCustomSchema's refusals.
+ */
+export const MATERIAL_SETUP = [MaterialLibrarySchema, StoredMaterialCustomSchema] as const
 
 export type MaterialAssign = typeof MaterialAssignSchema.Type
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import traceback
 from dataclasses import dataclass
@@ -136,6 +137,63 @@ class LoadedStep:
 
     volumes: list[int]
     closed: ClosedShell | None
+    # The length unit the file says it is in: "mm", "cm", "m", "in", "ft", "other" or None.
+    declared_unit: str | None = None
+
+
+# Millimetres per unit, for the units a person can ask a file's lengths to be read in.
+MM_PER_UNIT = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8}
+SI_PREFIX_UNITS = {".MILLI.": "mm", ".CENTI.": "cm", "$": "m"}
+CONVERSION_UNITS = {"INCH": "in", "FOOT": "ft", "MILLIMETRE": "mm", "MILLIMETER": "mm", "CENTIMETRE": "cm", "METRE": "m"}
+# The header and the unit entities sit at the start and the end of a STEP file; reading the
+# whole of a large file for them is wasteful, so the end is read from here back.
+UNIT_TAIL_BYTES = 4_000_000
+ENTITY = re.compile(r"#(\d+)\s*=\s*(.*?);\s*(?=#\d+\s*=|ENDSEC)", re.S)
+
+
+def declared_unit(path: str) -> str | None:
+    """The length unit a STEP file declares (ISO 10303-41 unit entities), or None if it names none.
+
+    The unit is the LENGTH_UNIT entity the geometric context assigns: SI_UNIT(.MILLI.,.METRE.) is
+    mm, SI_UNIT($,.METRE.) m, CONVERSION_BASED_UNIT('INCH', ...) in. A prefix or name Loadpath does
+    not read lengths in is "other".
+    """
+    with open(path, "rb") as fh:
+        head = fh.read(UNIT_TAIL_BYTES)
+        fh.seek(0, os.SEEK_END)
+        size = fh.tell()
+        fh.seek(max(0, size - UNIT_TAIL_BYTES))
+        tail = fh.read() if size > UNIT_TAIL_BYTES else b""
+    text = (head + tail).decode("latin-1")
+    entities = {int(n): " ".join(body.split()) for n, body in ENTITY.findall(text)}
+    lengths = {n: body for n, body in entities.items() if "LENGTH_UNIT(" in body.upper()}
+    if not lengths:
+        return None
+    assigned = [int(r) for body in entities.values() if "GLOBAL_UNIT_ASSIGNED_CONTEXT" in body.upper() for r in re.findall(r"#(\d+)", body.upper().split("GLOBAL_UNIT_ASSIGNED_CONTEXT", 1)[1])]
+    chosen = next((lengths[n] for n in assigned if n in lengths), next(iter(lengths.values())))
+    body = chosen.upper()
+    converted = re.search(r"CONVERSION_BASED_UNIT\s*\(\s*'([^']*)'", body)
+    if converted:
+        return CONVERSION_UNITS.get(converted.group(1).strip(), "other")
+    si = re.search(r"SI_UNIT\s*\(\s*([^,]*?)\s*,\s*\.METRE\.\s*\)", body)
+    if si:
+        return SI_PREFIX_UNITS.get(si.group(1), "other")
+    return "other"
+
+
+def scale_for(path: str, declared: str | None, units: str | None) -> float:
+    """The factor that reads a file declared in `declared` as `units` (1 when no `units` is asked)."""
+    if units is None:
+        return 1.0
+    if units not in MM_PER_UNIT:
+        raise HelperError("BadRequest", f"'{units}' is not a length unit Loadpath reads files in.", "Use mm, cm, m, in or ft.")
+    if declared not in MM_PER_UNIT:
+        raise HelperError(
+            "GeometryImportFailed",
+            f"{os.path.basename(path)} {'names no length unit' if declared is None else 'is in a length unit Loadpath cannot convert from'}, so its lengths cannot be read as {units}.",
+            "Re-export the part from CAD in mm, and import it without units.",
+        )
+    return MM_PER_UNIT[units] / MM_PER_UNIT[declared]
 
 
 def is_degenerate(curve: int) -> bool:
@@ -209,18 +267,23 @@ def close_shells(path: str) -> ClosedShell:
     )
 
 
-def load_step(path: str) -> LoadedStep:
-    """Load a STEP file into a fresh model and return its volumes.
+def load_step(path: str, units: str | None = None) -> LoadedStep:
+    """Load a STEP file into a fresh model and return its volumes and the unit it declares.
 
     Import and meshing both call this, so entity tags (and therefore FaceIds) agree between them:
-    the shell closure is deterministic for the same file.
+    the shell closure is deterministic for the same file. OpenCASCADE converts the declared unit
+    to mm; `units` reads the file's lengths as that unit instead, whatever it declares
+    (Geometry.OCCScaling, applied after the conversion).
     """
     if not os.path.isfile(path):
         raise HelperError("FileNotFound", f"No file at {path}.", "Check the path; it must point to a .step or .stp file.")
+    declared = declared_unit(path)
+    scale = scale_for(path, declared, units)
     gmsh.initialize(readConfigFiles=False)
     gmsh.option.setNumber("General.Terminal", 1)
     gmsh.option.setNumber("General.Verbosity", 2)
     gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+    gmsh.option.setNumber("Geometry.OCCScaling", scale)
     log("stage: reading the STEP file")
     import_shapes(path)
     closed = None
@@ -231,7 +294,7 @@ def load_step(path: str) -> LoadedStep:
         gmsh.model.occ.fragment([(3, v) for v in volumes[:1]], [(3, v) for v in volumes[1:]])
         gmsh.model.occ.synchronize()
         volumes = [tag for _, tag in gmsh.model.getEntities(3)]
-    return LoadedStep(volumes, closed)
+    return LoadedStep(volumes, closed, declared)
 
 
 def model_diagonal() -> float:

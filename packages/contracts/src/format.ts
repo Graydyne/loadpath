@@ -118,6 +118,13 @@ export const formatRefinement = (s: { readonly first: number; readonly refined: 
   `${formatNumber(s.first)} → ${formatNumber(s.refined)} MPa when refined`
 
 /**
+ * A number a command's quantity parser reads back: formatNumber's digits without the thousands
+ * commas or the true minus, which are for people ("1,250 N" would not decode).
+ */
+export const commandNumber = (v: number, sig = 4): string =>
+  formatNumber(v, sig).replaceAll(",", "").replace(MINUS, "-")
+
+/**
  * A coordinate, length or vector component: rounded to 0.001 first, since below that it is
  * floating-point noise (a face at Z = 1e-13 is at Z = 0), then 4 significant digits.
  */

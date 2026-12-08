@@ -3,6 +3,7 @@ import {
   type CriteriaOf,
   type Author,
   type ItemKind,
+  type LengthUnit,
   type MaterialAssign,
   type MaterialId,
   type MaterialProperties,
@@ -380,6 +381,17 @@ export const targetFaces = (target: Target): readonly FaceId[] => membersFaces(t
 
 export const loadedGeometry = (study: Study): LoadedGeometry | null =>
   study.geometry.status === "loaded" ? study.geometry.geometry : null
+
+/**
+ * The unit the study's part file is read in, when geometry.import asked for one instead of the
+ * file's own: from the import that set the geometry, so a study reopened from its file reads the
+ * part the same way (spec 51 §5). Meshing reads the file again with it.
+ */
+export const partUnits = (study: Study): LengthUnit | undefined => {
+  if (study.geometry.status === "loaded") return study.geometry.geometry.index.source.readAs
+  const last = study.history.findLast((h) => h.cmd.cmd === "geometry.import")?.cmd
+  return last?.cmd === "geometry.import" ? last.units : undefined
+}
 
 /** The number the next item of this kind gets. Counters only grow, so deletes never reuse one. */
 export const nextItemNumber = (study: Study, kind: Item["kind"]): number => study.counters[kind] + 1

@@ -114,6 +114,7 @@ export const snapshot: StudyReportInput = {
   },
   settings: { targetSafetyFactor: 2, maxDisplacement: 0.5, createdBy: MAYA },
   history,
+  flagged: [],
   file: {
     loadpathVersion: "0.1.0",
     studyFileSha256: "9b8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0",

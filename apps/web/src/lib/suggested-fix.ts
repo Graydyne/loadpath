@@ -1,4 +1,4 @@
-import type { SuggestedFix } from "@loadpath/contracts"
+import { type SuggestedFix, unitWords } from "@loadpath/contracts"
 
 /*
  * A SuggestedFix is a setup command the server attaches to a check, a singular spot or the
@@ -9,12 +9,14 @@ import type { SuggestedFix } from "@loadpath/contracts"
 type Fix<K extends SuggestedFix["cmd"]> = Extract<SuggestedFix, { readonly cmd: K }>
 
 const LABEL: { readonly [K in SuggestedFix["cmd"]]: (fix: Fix<K>) => string } = {
-  "geometry.import": () => "Import the part again",
+  "geometry.import": (f) =>
+    f.units === undefined ? "Import the part again" : `Read as ${unitWords(f.units)}`,
   "study.new": () => "Start a new study",
   "selection.name": () => "Name these faces",
   "selection.remove": () => "Remove the named set",
   "selection.confirm": () => "Confirm the best match",
-  "material.assign": () => "Assign a material",
+  "material.assign": (f) =>
+    "custom" in f ? "Use the corrected value" : "Use the library material",
   "support.add": () => "Add a fixture",
   "load.add": () => "Add a load",
   "mesh.set": (f) =>

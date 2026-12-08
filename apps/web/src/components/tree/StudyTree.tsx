@@ -73,7 +73,7 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title
         icon: "part",
         label: n.file,
         cut: "middle",
-        title: `${n.file} (${material}${n.params ? `; ${n.params}` : ""})`,
+        title: `${n.file} (${[n.size, material, n.params].filter((w) => w).join("; ")})`,
         author: n.author,
         warn: n.warn,
       }

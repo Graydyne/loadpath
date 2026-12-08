@@ -3,9 +3,12 @@ import {
   type FaceInfo,
   type ItemId,
   type Problem,
+  type Range,
+  type SlipQuantity,
   type SuggestedFix,
   type Vec3,
   MATERIAL_IDS,
+  STANDARD_GRAVITY,
   add,
   commandText,
   formatNumber,
@@ -14,6 +17,10 @@ import {
   patchArea,
   formatVector,
   scale,
+  slipFactor,
+  slipReading,
+  slipSentence,
+  typedWords,
 } from "@loadpath/contracts"
 import { Result } from "effect"
 import { analysisProblems, requiresItems } from "./analysis-kinds"
@@ -30,6 +37,8 @@ import type { ShapeError } from "./support-geometry"
 import { patchTargetError, patchesOverlap, placedPatchOf } from "./patch"
 import { suggestTargets } from "./suggest"
 import { loadIntoSupportChecks } from "./load-into-support"
+import { materialChecks } from "./material-checks"
+import { partSizeChecks } from "./part-size-checks"
 
 /** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
 const advised = (study: Study, kind: "support" | "load"): readonly string[] =>
@@ -55,7 +64,11 @@ const MAX_PLAUSIBLE_PRESSURE_MPA = 1000
 /** A load whose average stress over its faces exceeds this multiple of yield is probably a unit slip. */
 const MAX_STRESS_TO_YIELD = 100
 /** 100 g. */
-const MAX_PLAUSIBLE_ACCELERATION = 100 * 9806.65
+const MAX_PLAUSIBLE_ACCELERATION = 100 * STANDARD_GRAVITY
+/** 0.01 g: "9.81 mm/s^2" for standard gravity is a thousandth of it. */
+const MIN_PLAUSIBLE_ACCELERATION = 0.01 * STANDARD_GRAVITY
+/** Without a yield: an average stress over E / 100, a membrane strain over 1 %, is a slip. */
+const MAX_MEMBRANE_STRAIN = 0.01
 
 const active = <I extends Item>(items: readonly I[]): readonly I[] =>
   items.filter((i) => !i.suppressed)
@@ -243,70 +256,152 @@ const patchChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[]
         ]
   })
 
-/** item.update setting load `id` to a thousandth of `value` (in `unit`, the internal one). */
-const thousandth = (id: ItemId, value: number, unit: "MPa" | "N"): string =>
-  commandText({ cmd: "item.update", id, patch: { value: `${formatNumber(value / 1000)} ${unit}` } })
-
 const areaOf = (faces: readonly FaceId[], geometry: LoadedGeometry): number =>
   faces.reduce((sum, id) => sum + (geometry.faces.get(id)?.area ?? 0), 0)
 
+/**
+ * The unit slips that bring a load's value to where `fits` holds: the sentence naming them, and
+ * the item.update that makes the one fix when exactly one fits.
+ */
+const loadSlip = (
+  id: ItemId,
+  value: { readonly text: string; readonly value: number },
+  quantity: SlipQuantity,
+  fits: Range | ((corrected: number) => boolean),
+): LoadSlip => {
+  const fit = slipFactor(value.value, fits, quantity)
+  const sentence = slipSentence(value.text, value.value, quantity, fit)
+  if (fit.kind !== "one") return { sentence }
+  const meant = slipReading(value.text, value.value, quantity, fit.slip)
+  return {
+    sentence,
+    command: { cmd: "item.update", id, patch: { value: meant.text } },
+    corrected: meant.value,
+  }
+}
+
+interface LoadSlip {
+  /** "10,000 kN looks like 10,000 N (10 kN).", or "" when no slip explains the value. */
+  readonly sentence: string
+  readonly command?: SuggestedFix
+  /** The value after the one slip, internal units. */
+  readonly corrected?: number
+}
+
+const magnitudeProblem = (
+  id: ItemId,
+  message: string,
+  slip: LoadSlip,
+  check: string,
+  faces?: readonly FaceId[],
+): Problem => ({
+  code: "SuspiciousMagnitude",
+  severity: "warning",
+  message:
+    slip.sentence === ""
+      ? `${message} This is probably a unit mistake.`
+      : `${message} ${slip.sentence}`,
+  fix:
+    slip.command === undefined
+      ? `Check the unit (${check}) and change it with item.update.`
+      : `If that was meant, change it with ${commandText(slip.command)}.`,
+  items: [id],
+  ...(faces === undefined ? {} : { faces: [...faces] }),
+  ...(slip.command === undefined ? {} : { command: slip.command }),
+})
+
+/** Gravity and other accelerations: between 0.01 g and 100 g, or probably a unit slip (L4, L5). */
+const accelerationCheck = (
+  id: ItemId,
+  value: { readonly text: string; readonly value: number },
+): readonly Problem[] => {
+  const a = value.value
+  if (a >= MIN_PLAUSIBLE_ACCELERATION && a <= MAX_PLAUSIBLE_ACCELERATION) return []
+  const slip = loadSlip(id, value, "acceleration", {
+    min: MIN_PLAUSIBLE_ACCELERATION,
+    max: MAX_PLAUSIBLE_ACCELERATION,
+  })
+  const g = formatNumber(a / STANDARD_GRAVITY, 3)
+  const problem = magnitudeProblem(
+    id,
+    a > MAX_PLAUSIBLE_ACCELERATION
+      ? `${id} applies ${typedWords(value.text)} of acceleration (${g} g), more than 100 g.`
+      : `${id} applies ${typedWords(value.text)} of acceleration, ${g} g: under a hundredth of standard gravity.`,
+    slip,
+    "mm/s² vs m/s²",
+  )
+  if (slip.command !== undefined) return [problem]
+  // No one slip explains it: standard gravity is the fix to offer.
+  const command: SuggestedFix = { cmd: "item.update", id, patch: { value: "9.81 m/s^2" } }
+  return [
+    {
+      ...problem,
+      fix: `Check the unit: standard gravity is "9.81 m/s^2" or "1 g". Change it with ${commandText(command)}.`,
+      command,
+    },
+  ]
+}
+
 const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] => {
   const yieldStress = study.material?.properties.yield ?? null
-  return active(itemsOf(study, "load")).flatMap((load): Problem[] => {
+  const modulus = study.material?.properties.E ?? null
+  return active(itemsOf(study, "load")).flatMap((load): readonly Problem[] => {
     const c = load.command
     const magnitude = LOAD_STUDY[c.kind].magnitude
-    if (magnitude === "acceleration") {
-      const command: SuggestedFix = {
-        cmd: "item.update",
-        id: load.id,
-        patch: { value: "9.81 m/s^2" },
-      }
-      return c.value.value > MAX_PLAUSIBLE_ACCELERATION
-        ? [
-            {
-              code: "SuspiciousMagnitude",
-              severity: "warning",
-              message: `${load.id} applies ${c.value.text} of acceleration, more than 100 g; this is probably a unit mistake.`,
-              fix: `Check the unit: standard gravity is "9.81 m/s^2" or "1 g". Change it with ${commandText(command)}.`,
-              items: [load.id],
-              command,
-            },
-          ]
-        : []
-    }
+    if (magnitude === "acceleration") return accelerationCheck(load.id, c.value)
     if (load.target === null) return []
     const faces = targetFaces(load.target)
     if (magnitude === "pressure") {
-      return Math.abs(c.value.value) > MAX_PLAUSIBLE_PRESSURE_MPA
-        ? [
-            {
-              code: "SuspiciousMagnitude",
-              severity: "warning",
-              message: `${load.id} applies a pressure of ${c.value.text} (${formatQuantity(c.value.value, "pressure")}), more than any common engineering material can carry; this is probably a unit mistake.`,
-              fix: `Check the unit (kPa vs MPa, psi vs ksi) and fix it with item.update, e.g. ${thousandth(load.id, c.value.value, "MPa")} if kPa was meant.`,
-              items: [load.id],
-              faces,
-            },
-          ]
-        : []
+      if (!(Math.abs(c.value.value) > MAX_PLAUSIBLE_PRESSURE_MPA)) return []
+      const slip = loadSlip(
+        load.id,
+        c.value,
+        "stress",
+        (p) => Math.abs(p) <= MAX_PLAUSIBLE_PRESSURE_MPA,
+      )
+      return [
+        magnitudeProblem(
+          load.id,
+          `${load.id} applies a pressure of ${typedWords(c.value.text)} (${formatQuantity(c.value.value, "pressure")}), more than any common engineering material can carry.`,
+          slip,
+          "kPa vs MPa, psi vs ksi",
+          faces,
+        ),
+      ]
     }
     if (magnitude !== "force") return []
     const placed = placedPatchOf(load.target, geometry)
     const area = placed === null ? areaOf(faces, geometry) : patchArea(placed.shape)
-    if (yieldStress === null || !(area > 0)) return []
+    if (!(area > 0)) return []
+    // The average stress over the loaded area against yield (L2) or, without one, against a
+    // membrane strain of 1 %, E / 100 (L3). The average is a lower bound on the peak.
+    const limit =
+      yieldStress !== null
+        ? { stress: MAX_STRESS_TO_YIELD * yieldStress, of: yieldStress, words: "yield" }
+        : modulus !== null
+          ? { stress: modulus * MAX_MEMBRANE_STRAIN, of: modulus, words: "E" }
+          : null
+    if (limit === null) return []
     const stress = c.value.value / area
-    return stress > MAX_STRESS_TO_YIELD * yieldStress
-      ? [
-          {
-            code: "SuspiciousMagnitude",
-            severity: "warning",
-            message: `${load.id} puts ${c.value.text} on ${formatQuantity(area, "area")}, an average of ${formatQuantity(stress, "pressure")}: over ${MAX_STRESS_TO_YIELD}× the material's yield of ${formatQuantity(yieldStress, "pressure")}. This is probably a unit mistake.`,
-            fix: `Check the unit (N vs kN, kg vs t) and fix it with item.update, e.g. ${thousandth(load.id, c.value.value, "N")} if a thousandth was meant.`,
-            items: [load.id],
-            faces,
-          },
-        ]
-      : []
+    if (!(stress > limit.stress)) return []
+    const slip = loadSlip(load.id, c.value, "force", (f) => f / area <= limit.stress)
+    const meant =
+      slip.corrected === undefined
+        ? ""
+        : ` That would average ${formatNumber(slip.corrected / area / limit.of, 2)} × ${limit.words}.`
+    const over =
+      limit.words === "yield"
+        ? `over ${MAX_STRESS_TO_YIELD}× the material's yield of ${formatQuantity(limit.of, "pressure")}`
+        : `a strain of over ${formatNumber(MAX_MEMBRANE_STRAIN * 100)} % at the material's E of ${formatQuantity(limit.of, "pressure")}, with no yield strength to compare`
+    return [
+      magnitudeProblem(
+        load.id,
+        `${load.id} puts ${typedWords(c.value.text)} on ${formatQuantity(area, "area")}, an average of ${formatQuantity(stress, "pressure")}: ${over}.`,
+        { ...slip, sentence: `${slip.sentence}${meant}` },
+        "N vs kN, kg vs t",
+        faces,
+      ),
+    ]
   })
 }
 
@@ -368,6 +463,18 @@ const kindChecks = (study: Study): readonly Problem[] =>
         ]
   })
 
+const IMPLAUSIBLE_INPUTS: ReadonlySet<Problem["code"]> = new Set([
+  "SuspiciousMagnitude",
+  "SuspiciousMaterial",
+  "SuspiciousPartSize",
+])
+
+/** The implausible-input warnings among `problems` (spec 51), in words, for the report. */
+export const implausibleInputs = (problems: readonly Problem[]): readonly string[] =>
+  problems
+    .filter((p) => p.severity === "warning" && IMPLAUSIBLE_INPUTS.has(p.code))
+    .map((p) => p.message)
+
 export const checkStudy = (study: Study): readonly Problem[] => {
   const problems: Problem[] = [...analysisProblems(study.analysis), ...kindChecks(study)]
   if (study.geometry.status === "detached") {
@@ -395,6 +502,8 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       fix: `Assign one, e.g. ${commandText({ cmd: "material.assign", material: "al-6061-t6" })} (library: ${MATERIAL_IDS.join(", ")}) or custom values.`,
     })
   }
+  for (const x of partSizeChecks(study)) problems.push(x)
+  for (const x of materialChecks(study)) problems.push(x)
   if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {
     const targets = advised(study, "support")
     problems.push({

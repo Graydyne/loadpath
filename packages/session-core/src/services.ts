@@ -1,6 +1,7 @@
 import {
   type GeometryIndex,
   type HealedRepair,
+  type LengthUnit,
   type LoadpathError,
   type MeshPreviewSnapshot,
   type MeshSummary,
@@ -72,10 +73,14 @@ export interface ImportedGeometry {
 export class Mesher extends Context.Service<
   Mesher,
   {
-    /** Import the part at `path` (absolute), using `scratchDir` for any files it writes. */
+    /**
+     * Import the part at `path` (absolute), using `scratchDir` for any files it writes; `units`
+     * reads its lengths in that unit instead of the one the file declares.
+     */
     readonly importPart: (
       path: string,
       scratchDir: string,
+      units?: LengthUnit,
     ) => Effect.Effect<ImportedGeometry, LoadpathError>
     /**
      * geometry.heal: write a healed copy of the part at `path` to `outPath` (both absolute),
@@ -85,6 +90,7 @@ export class Mesher extends Context.Service<
       path: string,
       outPath: string,
       tolerance: number,
+      units?: LengthUnit,
     ) => Effect.Effect<HealedRepair, LoadpathError>
   }
 >()("@loadpath/session-core/Mesher") {}
