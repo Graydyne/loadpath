@@ -28,7 +28,7 @@ describe("the activity pill", () => {
     )
     await client.execute({ cmd: "study.set", targetSafetyFactor: 2 }, claude)
     await refresh()
-    await expect.element(page.getByText("Claude Code changed study settings.")).toBeVisible()
+    await expect.element(page.getByText("Claude Code set target safety factor 2.")).toBeVisible()
     const wide = width()
 
     await client.execute({ cmd: "selection.name", name: "mount", target: "face.top" }, claude)
@@ -55,7 +55,7 @@ describe("the activity pill", () => {
     )
     await client.execute({ cmd: "study.set", targetSafetyFactor: 2 }, claude)
     await refresh()
-    const sentence = page.getByText("Claude Code changed study settings.")
+    const sentence = page.getByText("Claude Code set target safety factor 2.")
     await expect.element(sentence).toBeVisible()
     const pill = page.getByRole("button", { name: "Activity" }).element() as HTMLElement
 
@@ -63,7 +63,7 @@ describe("the activity pill", () => {
       .poll(() => pill.dataset.shown, { timeout: PILL_SETTLE_MS + 2000, interval: 10 })
       .toBe("false")
     expect(Number(getComputedStyle(pill).opacity)).toBeGreaterThan(0)
-    expect(pill.textContent).toContain("Claude Code changed study settings.")
+    expect(pill.textContent).toContain("Claude Code set target safety factor 2.")
 
     await expect.poll(() => getComputedStyle(pill).opacity, { timeout: 2000 }).toBe("0")
     await expect.element(sentence).not.toBeInTheDocument()
