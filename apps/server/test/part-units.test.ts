@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { commandText } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, newSession, ok, tempDir } from "./helpers.ts"
+import { answer, example, newSession, ok, tempDir } from "./helpers.ts"
 
 /*
  * Spec 51 G1: the L-bracket's file re-written to say its lengths are in metres reads 1000 times
@@ -25,8 +25,8 @@ describe("a part whose file says the wrong length unit", () => {
     const dir = tempDir()
     const path = await inMetres(dir)
     const session = newSession()
-    const imported = await ok(session, { cmd: "geometry.import", path })
-    expect((imported.value as { declaredUnit: unknown }).declaredUnit).toBe("m")
+    const imported = await answer(session, { cmd: "geometry.import", path })
+    expect(imported.declaredUnit).toBe("m")
     await ok(session, { cmd: "material.assign", material: "al-6061-t6" })
     await ok(session, {
       cmd: "support.add",
@@ -50,8 +50,7 @@ describe("a part whose file says the wrong length unit", () => {
     expect(problem?.command).toEqual(command)
     expect(problem?.fix).toContain(commandText(command))
 
-    const reread = await ok(session, command)
-    const value = reread.value as { declaredUnit: unknown; rematch: { lost: unknown[] } }
+    const value = await answer(session, command)
     expect(value.declaredUnit).toBe("m")
     expect(value.rematch.lost).toEqual([])
     expect(sizeProblems(session)).toEqual([])
