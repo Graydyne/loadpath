@@ -1,5 +1,14 @@
+import { MATERIAL_IDS, commandNumber, materialLibrary } from "@loadpath/contracts"
+import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { attachGeometry, checkStudy, emptyStudy, hasErrors } from "../src"
+import {
+  attachGeometry,
+  checkStudy,
+  emptyStudy,
+  hasErrors,
+  parseStudy,
+  serializeStudy,
+} from "../src"
 import { bracket, bracketWithLooseBlock } from "./fixtures"
 import { applyAll, bracketStudy, withGeometry } from "./helpers"
 
@@ -170,5 +179,123 @@ describe("checkStudy", () => {
     const p = checkStudy(detached)[0]
     expect(p?.code).toBe("NoGeometry")
     expect(p?.fix).toContain('"path":"bracket.step"')
+  })
+})
+
+/** The bracket, held and loaded as in scenario 1, with a custom material. */
+const withCustom = (custom: Record<string, unknown>, more: readonly unknown[] = []) =>
+  applyAll(bracketStudy(), [{ cmd: "material.assign", custom }, ...more])
+
+const materialProblems = (study: Parameters<typeof checkStudy>[0]) =>
+  checkStudy(study).filter((p) => p.code === "SuspiciousMaterial")
+
+const steel = { name: "Steel", E: "200 GPa", nu: 0.3, density: "7.85 g/cm^3" }
+
+describe("unit and value sanity checks (spec 51)", () => {
+  it("M4 and M6: Aluminium 6061-T6 at 68.9 MPa offers the library row first", () => {
+    const problems = materialProblems(
+      withCustom({
+        name: "Aluminium 6061-T6",
+        E: "68.9 MPa",
+        nu: 0.33,
+        density: "2.7 g/cm^3",
+        yield: "276 MPa",
+      }),
+    )
+    expect(problems.map((p) => p.severity)).toEqual(["warning", "warning"])
+    const [row, ratio] = problems
+    expect(row?.message).toContain("E is 68.9 MPa. The library's Aluminium 6061-T6 has 68.26 GPa")
+    expect(row?.message).toContain("1,000 times more. Use the library material, or enter 68.9 GPa.")
+    expect(row?.command).toEqual({ cmd: "material.assign", material: "al-6061-t6" })
+    expect(ratio?.message).toContain("the part would stretch 401 % before yielding, as rubber does")
+    expect(ratio?.command).toMatchObject({ cmd: "material.assign", custom: { E: "68.9 GPa" } })
+    expect(hasErrors(checkStudy(withCustom({ ...steel, E: "68.9 MPa" })))).toBe(false)
+  })
+
+  it("M5: steel at 29000 MPa names ksi, the one slip that fits steel", () => {
+    const [p] = materialProblems(withCustom({ ...steel, E: "29000 MPa" }))
+    expect(p?.message).toContain("outside the 180 to 215 GPa of steel")
+    expect(p?.message).toContain("29,000 MPa looks like 29,000 ksi (199.9 GPa).")
+    expect(p?.command).toMatchObject({ custom: { E: "29000 ksi" } })
+  })
+
+  it("M8 only for a rubber-like custom material", () => {
+    const problems = materialProblems(
+      withCustom({ name: "Rubber", E: "2 MPa", nu: 0.495, density: "1.1 g/cm^3" }),
+    )
+    expect(problems).toHaveLength(1)
+    expect(problems[0]?.message).toContain("Poisson's ratio 0.495 is nearly incompressible")
+    expect(problems[0]?.command).toBeUndefined()
+  })
+
+  it("M9: Steel 1020 with nu 0.03 offers 0.3", () => {
+    const [p] = materialProblems(withCustom({ ...steel, name: "Steel 1020", nu: 0.03 }))
+    expect(p?.message).toContain("0.03 looks like 0.3 mistyped")
+    expect(p?.command).toMatchObject({ custom: { nu: 0.3 } })
+  })
+
+  it("M7 and M10: a yield 1000 times too small, a modulus softer than rubber", () => {
+    const [low] = materialProblems(withCustom({ ...steel, name: "Widget", yield: "0.25 MPa" }))
+    expect(low?.message).toContain("earlier than any metal or plastic")
+    expect(low?.command).toMatchObject({ custom: { yield: "0.25 GPa" } })
+    const [soft] = materialProblems(withCustom({ ...steel, name: "Widget", E: "0.5 MPa" }))
+    expect(soft?.message).toContain("E is 0.5 MPa, softer than rubber.")
+  })
+
+  it("S1: a saved material no solid can have still opens, and blocks Run with the fix", () => {
+    const file: unknown = JSON.parse(serializeStudy(bracketStudy()))
+    const text = JSON.stringify({
+      ...(typeof file === "object" ? file : {}),
+      material: { cmd: "material.assign", custom: { ...steel, density: "7850 g/cm^3" } },
+    })
+    const study = Result.getOrThrow(parseStudy(text))
+    const problems = materialProblems(study)
+    expect(problems).toHaveLength(1)
+    expect(problems[0]?.severity).toBe("error")
+    expect(problems[0]?.message).toContain("No solid is denser than about 23 g/cm³")
+    expect(problems[0]?.command).toMatchObject({ custom: { density: "7850 kg/m^3" } })
+    expect(hasErrors(checkStudy(study))).toBe(true)
+  })
+
+  it("L2 names the 1000 factor and offers the thousandth", () => {
+    const study = applyAll(bracketStudy(), [
+      { cmd: "load.add", kind: "force", target: "face.top", value: "10000 kN", direction: "-Z" },
+    ])
+    const p = checkStudy(study).find((x) => x.code === "SuspiciousMagnitude")
+    expect(p?.message).toContain("10,000 kN looks like 10,000 N (10 kN).")
+    expect(p?.command).toEqual({ cmd: "item.update", id: "load-2", patch: { value: "10000 N" } })
+  })
+
+  it("L3: without a yield, a force over E / 100 on its area is flagged", () => {
+    const structural = { name: "Structural steel", E: "210 GPa", nu: 0.3, density: "7.85 g/cm^3" }
+    const study = withCustom(structural, [
+      { cmd: "load.add", kind: "force", target: "face.top", value: "100000 kN", direction: "-Z" },
+    ])
+    const p = checkStudy(study).find((x) => x.code === "SuspiciousMagnitude")
+    expect(p?.message).toContain("with no yield strength to compare")
+    expect(p?.items).toEqual(["load-2"])
+  })
+
+  it("L5: gravity of 9.81 mm/s² offers 9.81 m/s²", () => {
+    const study = applyAll(bracketStudy(), [
+      { cmd: "load.add", kind: "gravity", value: "9.81 mm/s^2", direction: "-Z" },
+    ])
+    const p = checkStudy(study).find((x) => x.code === "SuspiciousMagnitude")
+    expect(p?.message).toContain("under a hundredth of standard gravity")
+    expect(p?.command).toEqual({ cmd: "item.update", id: "load-2", patch: { value: "9.81 m/s^2" } })
+  })
+
+  it("raises none of these for every library material typed in as custom", () => {
+    for (const id of MATERIAL_IDS) {
+      const m = materialLibrary[id]
+      const custom = {
+        name: m.name,
+        E: `${commandNumber(m.E, 6)} MPa`,
+        nu: m.nu,
+        density: `${commandNumber(m.density * 1e9, 6)} g/cm^3`,
+        ...(m.yield === null ? {} : { yield: `${commandNumber(m.yield, 6)} MPa` }),
+      }
+      expect(materialProblems(withCustom(custom)), id).toEqual([])
+    }
   })
 })
