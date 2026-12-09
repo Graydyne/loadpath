@@ -1,4 +1,10 @@
-import { type ItemId, type LoadpathError, loadpathError } from "@loadpath/contracts"
+import {
+  type FaceId,
+  type ItemId,
+  type LoadpathError,
+  type SupportKind,
+  loadpathError,
+} from "@loadpath/contracts"
 import {
   type PatchImprint,
   type PatchRegion,
@@ -187,20 +193,23 @@ export const boundaryFaces = (study: Study): BoundaryFaces => {
   )
   const patchOf = (target: Target | null) =>
     target === null || geometry === null ? null : placedPatchOf(target, geometry)
-  const wholeFaces = (kind: "support" | "load") =>
-    new Set(
-      active.flatMap((i) =>
-        i.kind !== kind || i.target === null || patchOf(i.target) !== null
-          ? []
-          : [...targetFaces(i.target)],
-      ),
-    )
+  const whole = (i: SupportItem | LoadItem): readonly FaceId[] =>
+    i.target === null || patchOf(i.target) !== null ? [] : [...targetFaces(i.target)]
+  const supported = new Map<FaceId, SupportKind>()
+  for (const i of active)
+    if (i.kind === "support")
+      for (const face of whole(i))
+        // A face two supports hold is held rigidly if either is fixed.
+        if (supported.get(face) !== "fixed") supported.set(face, i.command.kind)
   return {
-    supported: wholeFaces("support"),
-    loaded: wholeFaces("load"),
-    patches: active.flatMap((i) => {
+    supported,
+    loaded: new Set(active.flatMap((i) => (i.kind === "load" ? whole(i) : []))),
+    patches: active.flatMap((i): BoundaryFaces["patches"] => {
       const placed = patchOf(i.target)
-      return placed === null ? [] : [{ kind: i.kind === "support" ? "support" : "load", placed }]
+      if (placed === null) return []
+      return i.kind === "support"
+        ? [{ kind: "support", support: i.command.kind, placed }]
+        : [{ kind: "load", placed }]
     }),
   }
 }

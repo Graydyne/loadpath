@@ -14,14 +14,14 @@ const spot = (
   at: readonly [number, number, number],
   before: number,
   after: number,
-  face: FaceId | null,
+  face: FaceId,
 ): SpotAssessment => ({
   spot: { at, vonMises: before, localSize: 1, faces: [], cause: null },
   kind: "singularity",
   before,
   after,
   growthPct: (after / before - 1) * 100,
-  cause: face === null ? null : { kind: "supportBoundary", face },
+  cause: { kind: "supportBoundary", face, support: "fixed" },
   radius: 2,
 })
 
@@ -41,7 +41,11 @@ describe("singularities", () => {
   it("keep different features with different peaks, and leave converged spots out", () => {
     const a = spot([10, 0, 5], 108, 136, hole)
     const b = spot([40, 0, 0], 106, 137, FaceIdSchema.make("f9"))
-    const calm = { ...spot([0, 0, 0], 50, 51, null), kind: "converged" as const }
+    const calm: SpotAssessment = {
+      ...spot([0, 0, 0], 50, 51, hole),
+      kind: "converged",
+      cause: null,
+    }
     expect(distinctSingular([a, b, calm])).toEqual([a, b])
   })
 })

@@ -91,8 +91,8 @@ describe("scenario 1 end to end: Maya's bracket at the default mesh", () => {
     )
     expect(summary.quality.checks.find((c) => c.id === "equilibrium")?.status).toBe("pass")
     expect(summary.singularities.map((s) => s.region).toSorted()).toEqual([
-      "the edge of the left hole on the top of the base",
-      "the edge of the right hole on the underside of the base",
+      "the edge of the fixed support on the left hole in the base",
+      "the edge of the fixed support on the right hole in the base",
     ])
     expect(summary.peaks.vonMises.trusted).toBe(true)
     expect(summary.peaks.governing?.region).toMatch(/^the (top|underside) of the base/)
