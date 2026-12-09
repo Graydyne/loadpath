@@ -300,7 +300,7 @@ const mcpClients = (machine: Machine): Check[] => {
         warn(
           "mcp",
           "No MCP client is set up to start Loadpath.",
-          "Run `loadpath mcp setup <client>` (claude, claude-desktop, cursor, codex or gemini).",
+          "Run `loadpath mcp setup <client>` (claude-desktop, claude, cursor, codex or gemini).",
         ),
       ]
 }

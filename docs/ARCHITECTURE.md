@@ -1383,7 +1383,7 @@ an external agent (activity, cursor, author badges, pause, undo).
   one typed table, `DESKTOP_IPC` in `@loadpath/contracts/desktop`. At every launch it serves the
   session to agents on 127.0.0.1:7878 behind a per-launch token (the bootstrap tells the page
   whether that worked), and its "Pause Agents" menu sends `agents.pause`. Connect your agent
-  lists the agents in `AGENT_CLIENTS` (Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI),
+  lists the agents in `AGENT_CLIENTS` (Claude Desktop, Claude Code, Cursor, Codex, Gemini CLI),
   each found by its config folder or app, and Connect or Disconnect writes the agent's own config
   over IPC (`agentClientsGet`, `agentClientConnect`, `agentClientDisconnect`;
   `apps/desktop/src/agent-connections.ts`) with `loadpath mcp setup`'s planner

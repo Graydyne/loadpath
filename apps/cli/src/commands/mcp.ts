@@ -52,7 +52,7 @@ Options:
   -h, --help              Show this help
 
 Register this server with an agent (idempotent; --dry-run shows the change first):
-  loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>`
+  loadpath mcp setup <claude-desktop|claude|cursor|codex|gemini>`
 
 /** `--connect` may be given without a value, meaning "find the app"; mark that before parsing. */
 const withConnectDefault = (argv: readonly string[]): string[] =>
