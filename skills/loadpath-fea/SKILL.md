@@ -18,12 +18,13 @@ quality block as the authority.
 
 1. If tools such as `geometry_import` and `study_run` are available (the client may prefix them
    with the server's name), Loadpath is connected: read its server instructions and go on.
-2. If not, the server is not registered. If `loadpath` is not a command yet, the user chooses
-   Loadpath › Install Command Line Tool in the app. Then they run, once, in a terminal:
-   `loadpath mcp setup <claude|claude-desktop|cursor|codex|gemini>` (from a source checkout,
-   `node apps/cli/bin/loadpath.js mcp setup ...`; add `--dry-run` to see the change first), then
-   restart the agent. With the running Loadpath app the agent drives the
-   app the user watches; without it, a headless session in the current folder.
+2. If not, the server is not registered. The user opens the Loadpath app, clicks Connect an agent
+   in its title bar, presses Connect next to their assistant (Claude Desktop, Claude Code, Cursor,
+   Codex or Gemini CLI) and restarts it; no terminal is needed. From a terminal instead:
+   `loadpath mcp setup <claude-desktop|claude|cursor|codex|gemini>` (after Loadpath › Install
+   Command Line Tool; from a source checkout, `node apps/cli/bin/loadpath.js mcp setup ...`; add
+   `--dry-run` to see the change first). With the running Loadpath app the agent drives the app
+   the user watches; without it, a headless session in the current folder.
 3. Read `skill_reference` (or [references/playbook.md](references/playbook.md), the same text)
    once at the start of a task: selectors, units, supports and worked examples.
 
