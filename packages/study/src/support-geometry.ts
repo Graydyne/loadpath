@@ -1,6 +1,6 @@
 import {
   AXIS_LABELS,
-  BEARING_AXIAL_TOLERANCE,
+  BEARING_SQUARE_SNAP,
   type RadialPoint,
   type Direction,
   type FaceId,
@@ -11,12 +11,14 @@ import {
   add,
   axisVector,
   bearingPressure,
+  commandNumber,
   cross,
   dot,
   formatNumber,
   formatVector,
   loadpathError,
   normalise,
+  printsAsAxis,
   scale,
   sub,
 } from "@loadpath/contracts"
@@ -62,6 +64,13 @@ export interface PlaneGroup {
 
 export interface BearingGeometry {
   readonly members: NonEmpty<AxisMember>
+  /**
+   * The load's direction turned square to every member's axis: what the solver pushes along.
+   * The given direction itself when it was square already.
+   */
+  readonly direction: Direction
+  /** How far that turned the given direction, in radians: 0 when it was square already. */
+  readonly turned: number
 }
 
 /** The codes a misfit fails with, in support.add and as a check Problem alike. */
@@ -186,10 +195,48 @@ interface PlaneGroupDraft {
 
 const directionWords = (d: Direction): string => d.label ?? formatVector(d.vector)
 
-/** An axis label square to `axis`, for a fix that can be pasted. */
-const acrossExample = (axis: UnitVec3): string =>
-  AXIS_LABELS.find((l) => Math.abs(dot(axisVector(l), axis)) <= BEARING_AXIAL_TOLERANCE) ??
-  "a direction perpendicular to it"
+/** A direction turned square to some axes, and the angle in radians it turned through. */
+interface Squared {
+  readonly vector: UnitVec3
+  readonly turned: number
+}
+
+/** Below this a turn is float noise: the given direction is kept as written ("+X" stays "+X"). */
+const NO_TURN = 1e-12
+
+/**
+ * The unit vector nearest `v` that is square to every one of `axes`; null when `v` has no part
+ * square to them (it points along an axis, or two crossed axes leave only their common normal).
+ */
+const squareTo = (v: UnitVec3, axes: readonly UnitVec3[]): Squared | null => {
+  // An orthonormal basis of the axes' span: coaxial holes give one vector, crossed holes two.
+  const basis: UnitVec3[] = []
+  for (const a of axes) {
+    const rest = basis.reduce<Vec3>((r, b) => sub(r, scale(b, dot(r, b))), a)
+    const unit = Math.hypot(...rest) > 1e-9 ? normalise(rest) : null
+    if (unit !== null) basis.push(unit)
+  }
+  const along = basis.reduce<Vec3>((r, b) => add(r, scale(b, dot(v, b))), [0, 0, 0])
+  const across = sub(v, along)
+  const vector = normalise(across)
+  return vector === null
+    ? null
+    : { vector, turned: Math.atan2(Math.hypot(...along), Math.hypot(...across)) }
+}
+
+/**
+ * A direction square to `axis` for a fix that can be pasted: the one nearest the direction given,
+ * else an axis square to it, else any. An axis is written as one ("+X"), anything else as numbers.
+ */
+const acrossExample = (axis: UnitVec3, given: UnitVec3): string => {
+  const near =
+    squareTo(given, [axis])?.vector ??
+    AXIS_LABELS.map(axisVector).find((v) => dot(v, axis) === 0) ??
+    normalise(cross(axis, Math.abs(axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]))
+  if (near === null) return '"+X"'
+  const label = AXIS_LABELS.find((l) => printsAsAxis(near, axisVector(l)))
+  return label === undefined ? `[${near.map((c) => commandNumber(c)).join(", ")}]` : `"${label}"`
+}
 
 /** The degrees between `direction` and the plane square to `axis`, as words. */
 const offAcross = (direction: UnitVec3, axis: UnitVec3): string => {
@@ -250,8 +297,17 @@ export const bearingGeometry = (
   geometry: LoadedGeometry,
 ): Result.Result<BearingGeometry, ShapeError> =>
   Result.flatMap(axisMembers(target, geometry, "bearing load", 'a "force" load'), (members) => {
-    const misfit = bearingMisfit(members, direction, geometry)
-    return misfit === null ? Result.succeed({ members }) : Result.fail(misfit)
+    const square = squareTo(
+      direction.vector,
+      members.map((m) => m.axis.direction),
+    )
+    const misfit = bearingMisfit(members, direction, square, geometry)
+    if (misfit !== null) return Result.fail(misfit)
+    return Result.succeed(
+      square === null || square.turned <= NO_TURN
+        ? { members, direction, turned: 0 }
+        : { members, direction: { vector: square.vector, label: null }, turned: square.turned },
+    )
   })
 
 /** The hole or boss that holds all of `member`'s faces, for a fix that targets the whole bore. */
@@ -264,23 +320,32 @@ const wholeOf = (member: AxisMember, geometry: LoadedGeometry): string => {
   )
 }
 
+const facesOf = (m: AxisMember) => m.faces.map((f) => f.face.id)
+
+const alongAxis = (along: AxisMember, direction: Direction, geometry: LoadedGeometry): ShapeError =>
+  shapeError(
+    "BearingAlongAxis",
+    `A bearing load pushes across its hole only, but ${directionWords(direction)} is ${offAcross(direction.vector, along.axis.direction)} ${placeWords(facesOf(along), geometry)}.`,
+    `Give it a direction perpendicular to the hole axis, e.g. ${acrossExample(along.axis.direction, direction.vector)}, and apply any push along the axis as a "force" load on a face.`,
+  )
+
+/**
+ * Why a bearing load can't push `direction` on `members`, or null when it can. A direction
+ * within BEARING_SQUARE_SNAP of square to the axes is judged as `square`, the direction turned
+ * square to them, which is what the solver gets.
+ */
 const bearingMisfit = (
   members: NonEmpty<AxisMember>,
   direction: Direction,
+  square: Squared | null,
   geometry: LoadedGeometry,
 ): ShapeError | null => {
-  const facesOf = (m: AxisMember) => m.faces.map((f) => f.face.id)
-  const along = members.find(
-    (m) => Math.abs(dot(direction.vector, m.axis.direction)) > BEARING_AXIAL_TOLERANCE,
-  )
-  if (along !== undefined) {
-    return shapeError(
-      "BearingAlongAxis",
-      `A bearing load pushes across its hole only, but ${directionWords(direction)} is ${offAcross(direction.vector, along.axis.direction)} ${placeWords(facesOf(along), geometry)}.`,
-      `Give it a direction perpendicular to the hole axis, e.g. "${acrossExample(along.axis.direction)}", and apply any push along the axis as a "force" load on a face.`,
-    )
+  if (square === null || square.turned > BEARING_SQUARE_SNAP) {
+    const tilt = (m: AxisMember) => Math.abs(dot(direction.vector, m.axis.direction))
+    const along = members.reduce((worst, m) => (tilt(m) > tilt(worst) ? m : worst))
+    return alongAxis(along, direction, geometry)
   }
-  const missed = members.find((m) => !carries(m, direction.vector))
+  const missed = members.find((m) => !carries(m, square.vector))
   if (missed !== undefined) {
     return shapeError(
       "BearingFacesMissLoad",

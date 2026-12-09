@@ -13,21 +13,25 @@ export const BEARING_REQUEST: LoadRequest<"bearing"> = (c, item, { geometry, mes
   return Result.flatMap(directionOn(item, geometry), (direction) =>
     direction === null
       ? Result.succeed([])
-      : Result.flatMap(bearingGeometry(target, direction, geometry), ({ members }) => {
-          const totalArea = members.reduce((sum, m) => sum + m.area, 0)
-          return allOf(
-            members.map((m) =>
-              Result.map(collect(facesOf(m.faces), mesh.faceElementFaces), (faces): Load => ({
-                kind: "bearing",
-                faces,
-                total: scale(
-                  direction.vector,
-                  c.value.value * (totalArea > 0 ? m.area / totalArea : 1 / members.length),
-                ),
-                axis: m.axis,
-              })),
-            ),
-          )
-        }),
+      : // The direction bearingGeometry gives is turned square to the holes: the solver's to push.
+        Result.flatMap(
+          bearingGeometry(target, direction, geometry),
+          ({ members, direction: across }) => {
+            const totalArea = members.reduce((sum, m) => sum + m.area, 0)
+            return allOf(
+              members.map((m) =>
+                Result.map(collect(facesOf(m.faces), mesh.faceElementFaces), (faces): Load => ({
+                  kind: "bearing",
+                  faces,
+                  total: scale(
+                    across.vector,
+                    c.value.value * (totalArea > 0 ? m.area / totalArea : 1 / members.length),
+                  ),
+                  axis: m.axis,
+                })),
+              ),
+            )
+          },
+        ),
   )
 }

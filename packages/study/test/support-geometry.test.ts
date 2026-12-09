@@ -1,4 +1,4 @@
-import { type FaceInfo, type GeometryIndex, fingerprintOf } from "@loadpath/contracts"
+import { type FaceInfo, type GeometryIndex, fingerprintOf, formatVector } from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import {
@@ -170,5 +170,85 @@ describe("support and bearing face shapes", () => {
     expect(problem).toMatchObject({ code: "SelectorUnresolved", severity: "error" })
     expect(problem?.message).toContain("lost its faces")
     expect(problem?.message).not.toMatch(FACE_ID)
+  })
+})
+
+/** The bracket with hole1 tilted 17° about Y: its axis is (0.2924, 0, 0.9563), not a round one. */
+const TILT = (17 * Math.PI) / 180
+const TILTED_AXIS = [Math.sin(TILT), 0, Math.cos(TILT)] as const
+const tiltBore = (f: FaceInfo): FaceInfo =>
+  (f.id === "f9" || f.id === "f10") && f.kind === "cylinder"
+    ? {
+        ...f,
+        // Through the faces' mid-height, so the centroids stay square to the axis.
+        axis: {
+          origin: [f.axis.origin[0], f.axis.origin[1], f.centroid[2]],
+          direction: TILTED_AXIS,
+        },
+      }
+    : f
+const tiltedHole = (): GeometryIndex => {
+  const index = bracket()
+  return { ...index, faces: index.faces.map(tiltBore) }
+}
+
+/** What an agent can type after reading a vector in a reply: its printed digits. */
+const printed = (v: readonly number[]): readonly number[] =>
+  formatVector(v)
+    .slice(1, -1)
+    .split(", ")
+    .map((s) => Number(s.replace("−", "-")))
+
+// An agent reads a hole's axis in geometry.query (printed to 0.001) and gives a bearing load the
+// direction square to it. Those digits are a few hundredths of a degree off square: the study
+// turns the direction square to the axis, says so, and the solver gets the exact one.
+const addBearing = (direction: unknown) =>
+  tryApply(withGeometry(tiltedHole()), {
+    cmd: "load.add",
+    kind: "bearing",
+    target: "hole1",
+    value: "1 kN",
+    direction,
+  })
+
+describe("a bearing load across a tilted hole, from the axis as printed", () => {
+  const [ax = 0, , az = 0] = printed(TILTED_AXIS)
+  const across = [az, 0, -ax]
+
+  it("accepts it, stores the direction made square to the axis, and says so", () => {
+    const applied = addBearing(across)
+    if (Result.isFailure(applied)) throw new Error(applied.failure.message)
+    const item = applied.success.study.items.find((i) => i.id === "load-1")
+    const command = item?.kind === "load" ? item.command : undefined
+    const stored = command !== undefined && "direction" in command ? command.direction : undefined
+    if (stored === undefined || !("vector" in stored)) throw new Error("no fixed direction")
+    const [dx, dy, dz] = stored.vector
+    const axial = dx * TILTED_AXIS[0] + dy * TILTED_AXIS[1] + dz * TILTED_AXIS[2]
+    expect(Math.abs(axial)).toBeLessThan(1e-12)
+    expect(applied.success.entry.sentence).toMatch(/square to the hole's axis/)
+    const codes = checkStudy(applied.success.study).map((p) => p.code)
+    expect(codes).not.toContain("BearingAlongAxis")
+    expect(codes).not.toContain("BearingFacesMissLoad")
+  })
+
+  it("turns it square on item.update too, and says so", () => {
+    const study = applyAll(withGeometry(tiltedHole()), [
+      { cmd: "load.add", kind: "bearing", target: "hole1", value: "1 kN", direction: "+Y" },
+    ])
+    const applied = tryApply(study, {
+      cmd: "item.update",
+      id: "load-1",
+      patch: { direction: across },
+    })
+    if (Result.isFailure(applied)) throw new Error(applied.failure.message)
+    expect(applied.success.entry.sentence).toMatch(/turned 0\.0153° square to the hole's axis/)
+  })
+
+  it("still refuses a direction well off square to the axis", () => {
+    const off = (5 * Math.PI) / 180
+    const e = expectFailure(addBearing([Math.cos(TILT + off), 0, -Math.sin(TILT + off)]))
+    expect(e._tag).toBe("BearingAlongAxis")
+    // The fix offers the nearest direction square to the axis, ready to paste.
+    expect(e.fix).toContain("[0.9563, 0, -0.2924]")
   })
 })

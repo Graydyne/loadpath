@@ -5,10 +5,19 @@
  */
 
 /**
- * Largest share of a bearing force allowed along its hole's axis (0.01%): a bearing load acts
- * across the hole only. The study refuses more, and the solver drops at most this much.
+ * Largest share of a bearing force the solver allows along its hole's axis (0.01%): a bearing
+ * load acts across the hole only. Float noise only: the study hands it a direction it has
+ * already turned square to every hole's axis (BEARING_SQUARE_SNAP).
  */
 export const BEARING_AXIAL_TOLERANCE = 1e-4
+
+/**
+ * How far off square to its hole's axis a bearing load's direction may be given, in radians
+ * (2°): the study turns such a direction square to the axis and says so; past this it refuses.
+ * Well above PRINTED_DIRECTION_ERROR, so an axis copied from a reply always gives a direction
+ * that is accepted.
+ */
+export const BEARING_SQUARE_SNAP = (2 * Math.PI) / 180
 
 /** A unit radial direction in the plane across the hole, with its area weight. */
 export interface RadialPoint {

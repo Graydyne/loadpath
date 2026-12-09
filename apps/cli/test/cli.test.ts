@@ -285,6 +285,41 @@ describe("author names", () => {
   })
 })
 
+// Study files are shared: a change made from the command line once read "set by" the OS account
+// name, a personal name and wrong when an agent ran the command.
+describe("who the command line credits", () => {
+  const History = Schema.Struct({
+    history: Schema.Array(Schema.Struct({ author: Schema.Struct({ name: Schema.String }) })),
+  })
+  const Checked = Schema.Struct({ problems: Schema.Array(Schema.Unknown) })
+  const env = { ...process.env, USER: "private-account", LOGNAME: "private-account" }
+
+  it("is the command line, never the OS account, and an old file credited to one still opens", () => {
+    const dir = tempDir("loadpath-cli-")
+    const script = join(dir, "s.json")
+    const out = join(dir, "s.loadpath.json")
+    writeFileSync(script, JSON.stringify([{ cmd: "material.assign", material: "al-6061-t6" }]))
+    const run = spawnSync(process.execPath, [BIN, "run", script, "--out", out, "--json"], {
+      encoding: "utf8",
+      timeout: 300_000,
+      env,
+    })
+    expect(run.status, run.stderr).toBe(0)
+    const saved = readFileSync(out, "utf8")
+    expect(readJson(History, saved).history.map((h) => h.author.name)).toEqual(["command line"])
+    expect(saved).not.toContain("private-account")
+
+    writeFileSync(out, saved.replaceAll('"command line"', '"private-account"'))
+    const check = spawnSync(process.execPath, [BIN, "check", out, "--json"], {
+      encoding: "utf8",
+      timeout: 300_000,
+      env,
+    })
+    // It opened: the check answered with its problems (no geometry yet), not a refusal to open.
+    expect(readJson(Checked, check.stdout).problems.length, check.stderr).toBeGreaterThan(0)
+  })
+})
+
 describe("loadpath run, for an agent with only the CLI", () => {
   // The import said only "Imported geometry <path>" and geometry.query said "done", so a script
   // could not find a face's name (PROBLEMS.md P5). Steps answer as the MCP tools do.

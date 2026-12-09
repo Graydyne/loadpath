@@ -162,13 +162,13 @@ describe("agent server", () => {
     const agent = await connectAgent(port, tokenIn(tokenFile))
     expect(await agent.execute({ cmd: "study.check" })).toMatchObject({ result: { ok: true } })
 
-    expect(await pauseAgents(workspace, true, "maya")).toMatchObject({ ok: true })
+    expect(await pauseAgents(workspace, true)).toMatchObject({ ok: true })
     expect(await agent.execute({ cmd: "study.check" })).toMatchObject({
       result: { ok: false, error: { code: "AgentsPaused" } },
     })
     expect(workspace.shown().snapshot().agents.paused).toBe(true)
 
-    await pauseAgents(workspace, false, "maya")
+    await pauseAgents(workspace, false)
     expect(await agent.execute({ cmd: "study.check" })).toMatchObject({ result: { ok: true } })
     expect(paused).toEqual([false, true, false])
     agent.socket.close()
