@@ -91,6 +91,8 @@ const OVERLAY = {
   views: "viewsOpen",
   /** The keyboard shortcuts sheet (`?`). */
   shortcuts: "shortcutsOpen",
+  /** Settings: the company standards file. */
+  settings: "settingsOpen",
 } as const
 type Overlay = keyof typeof OVERLAY
 
@@ -171,6 +173,7 @@ interface UiData {
   notesOpen: boolean
   paletteOpen: boolean
   shortcutsOpen: boolean
+  settingsOpen: boolean
   problemsOpen: boolean
   connectAgentOpen: boolean
   activityOpen: boolean
@@ -341,6 +344,7 @@ export const useUi = create<UiState>()(
       notesOpen: false,
       paletteOpen: false,
       shortcutsOpen: false,
+      settingsOpen: false,
       problemsOpen: false,
       connectAgentOpen: false,
       activityOpen: false,

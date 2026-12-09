@@ -220,5 +220,6 @@ export const input = (over: Partial<ReportInput> = {}): ReportInput => ({
   images: { vonMises: TINY_PNG, displacement: TINY_PNG, setup: TINY_PNG },
   generatedAt: "2026-12-02T15:04:00Z",
   notes: [],
+  company: null,
   ...over,
 })

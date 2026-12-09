@@ -1,4 +1,4 @@
-import type { Author, MarkupSnapshot, ResultSummary } from "@loadpath/contracts"
+import type { Author, MarkupSnapshot, ReportCompany, ResultSummary } from "@loadpath/contracts"
 import type { SetupItem } from "@loadpath/study"
 
 /** One fixture, load or mesh control as the report shows it (built by @loadpath/study `setupItem`). */
@@ -81,6 +81,8 @@ export interface ReportInput {
   readonly generatedAt: string
   /** The review notes beside the study, placed as they are now; the open ones are reported. */
   readonly notes: readonly MarkupSnapshot[]
+  /** What the company standards in force print: company, document number, a signature line. */
+  readonly company: ReportCompany | null
 }
 
 /** What the model needs: a report input whose study may not have been run yet (the app's page). */

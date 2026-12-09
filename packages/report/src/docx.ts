@@ -23,6 +23,7 @@ import { STATUS_MARK } from "./icons"
 import {
   DISCLAIMER,
   LABELS,
+  NO_DEVIATIONS,
   NO_SINGULARITIES,
   REFUSED_RESULTS,
   STATUS_WORD,
@@ -437,6 +438,17 @@ function meshStudy(r: ReportResults, w: number): Block[] {
   ]
 }
 
+const standards = (s: ReportDocument["standards"]): Paragraph[] =>
+  s === null
+    ? []
+    : [
+        heading(LABELS.standards, "2"),
+        para([s.sentence], { after: 80 }),
+        ...(s.deviations.length === 0 ? [NO_DEVIATIONS] : s.deviations).map((x) =>
+          para([x], { after: 80 }),
+        ),
+      ]
+
 const warnings = (w: readonly string[]): Paragraph[] =>
   w.length === 0 ? [] : [heading(LABELS.warnings, "2"), ...w.map((x) => para([x], { after: 80 }))]
 
@@ -631,6 +643,7 @@ export async function toDocx(m: ReportDocument, paper: Paper): Promise<Uint8Arra
                 ...(checksFirst ? [] : checks(r, textWidth)),
                 ...meshStudy(r, textWidth),
               ]),
+          ...standards(m.standards),
           ...warnings(m.warnings),
           ...notes(m.notes, textWidth),
           ...assumptions(r),

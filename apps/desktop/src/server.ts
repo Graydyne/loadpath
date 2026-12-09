@@ -46,6 +46,8 @@ export interface CoreOptions {
   readonly connector: string
   /** The app's update, for app.update (the desktop app's own; tests leave it out). */
   readonly app?: AppHost
+  /** The company standards file chosen in Settings (the preferences); null: found per study. */
+  readonly standardsFile?: string | null
 }
 
 export interface Core {
@@ -149,6 +151,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
       recoveryDir: options.recoveryDir,
       printPdf: options.printPdf,
       paper: options.paper,
+      standardsFile: options.standardsFile ?? null,
       projects: options.trash === undefined ? {} : { trash: options.trash },
     },
     options.app,

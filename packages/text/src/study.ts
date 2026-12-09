@@ -25,6 +25,7 @@ import { Schema } from "effect"
 import { CRITERIA_TEXT, analysisTitle } from "./analysis-text.ts"
 import { axisName, direction, plural } from "./numbers.ts"
 import { formatProposal } from "./proposal.ts"
+import { standardsLines } from "./standards.ts"
 import { verdictLine } from "./results.ts"
 
 /** Errors come back verbatim: what went wrong, then what to do: the wire reply, in lines. */
@@ -290,6 +291,7 @@ export const formatSnapshot = (snap: StudySnapshot): string => {
   lines.push(
     `${analysisTitle(snap.analysis.type)} study. Criteria: ${criteria.length === 0 ? "none (set them with study.set to get PASS/FAIL)" : criteria.join(", ")}${lastAuthor(snap, "study.set")}.`,
   )
+  for (const line of standardsLines(snap.standards)) lines.push(line)
   lines.push(
     `Mesh: ${snap.mesh.size}${snap.mesh.lastGlobalSize === null ? "" : ` (last run ${formatNumber(snap.mesh.lastGlobalSize)} mm)`}.`,
   )

@@ -1,4 +1,11 @@
-import { stressCriteriaOf } from "@loadpath/contracts"
+import {
+  type StandardsInForce,
+  companyMinimum,
+  minimumWords,
+  standardsLine,
+  standardsTitle,
+  stressCriteriaOf,
+} from "@loadpath/contracts"
 import { useState } from "react"
 import { parseField } from "../../lib/quantity"
 import { studyName } from "../../lib/study-view"
@@ -8,10 +15,27 @@ import { useUi } from "../../state/ui-store"
 import { Icon } from "../icon"
 import { UnitInput } from "@/components/common/UnitInput"
 import { Button } from "@/components/ui/button"
+import { StandardsNotApplied } from "@/components/shell/SettingsDialog"
 import { PropertiesPanel, TextField } from "./PropertiesPanel"
 
 const LENGTH = { dimension: "length", sign: "positive" } as const
 const NO_TARGETS = { targetSafetyFactor: null, maxDisplacement: null } as const
+
+/**
+ * The one line naming the company standards: with the minimum the study is judged by while it
+ * sets no target of its own. Null when no standards file was found.
+ */
+const standardsWords = (
+  inForce: StandardsInForce,
+  type: StudySnapshot["analysis"]["type"],
+  ownTarget: boolean,
+): string | null => {
+  if (inForce.state !== "applied") return standardsLine(inForce)
+  const min = companyMinimum(inForce.rules, type)
+  return min === null || ownTarget
+    ? standardsLine(inForce)
+    : `${standardsTitle(inForce.stamp)} apply: safety factor ${minimumWords(min)} unless you set a target.`
+}
 
 /**
  * Study name and the targets the verdict judges against. A target that is not set is a button
@@ -23,10 +47,15 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const stress = stressCriteriaOf(snap.analysis) !== null
   const [name, setName] = useState(studyName(snap))
   const [hasTarget, setHasTarget] = useState(s.targetSafetyFactor !== null)
-  const [target, setTarget] = useState(String(s.targetSafetyFactor ?? 2))
+  const inForce = snap.standards.inForce
+  const companyMin =
+    inForce.state === "applied" ? companyMinimum(inForce.rules, snap.analysis.type) : null
+  const [target, setTarget] = useState(String(s.targetSafetyFactor ?? companyMin ?? 2))
   const [hasDisp, setHasDisp] = useState(s.maxDisplacement !== null)
   const [disp, setDisp] = useState(s.maxDisplacement?.text ?? "0.5 mm")
   const close = useUi((st) => st.closeEditor)
+  const setOpen = useUi((st) => st.setOpen)
+  const line = standardsWords(inForce, snap.analysis.type, hasTarget)
   const t = Number(target)
   const targetOk = !hasTarget || (target.trim() !== "" && Number.isFinite(t) && t >= 1)
   const dispParsed = parseField(disp, LENGTH)
@@ -54,6 +83,18 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
       onCancel={close}
     >
       <TextField label="Study name" value={name} onChange={setName} />
+      {inForce.state === "error" ? (
+        <StandardsNotApplied inForce={inForce} />
+      ) : line === null ? null : (
+        <Button
+          size="sm"
+          variant="link"
+          className="h-auto self-start p-0 text-left text-pretty whitespace-normal text-foreground"
+          onClick={() => setOpen("settings", true)}
+        >
+          {line}
+        </Button>
+      )}
       {stress && (
         <div className="flex flex-col gap-2">
           {hasTarget ? (

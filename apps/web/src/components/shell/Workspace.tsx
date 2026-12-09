@@ -25,6 +25,7 @@ import { OpenPartDialog } from "./OpenPartDialog"
 import { ListDialog } from "../results/ListDialog"
 import { CopyStudyDialog } from "./CopyStudyDialog"
 import { ShortcutSheet } from "./ShortcutSheet"
+import { SettingsDialog } from "./SettingsDialog"
 import { TitleBar } from "./TitleBar"
 import { useShortcuts } from "./useShortcuts"
 
@@ -128,6 +129,7 @@ export function Workspace() {
       <ListDialog />
       <CopyStudyDialog />
       <ShortcutSheet />
+      <SettingsDialog />
     </div>
   )
 }

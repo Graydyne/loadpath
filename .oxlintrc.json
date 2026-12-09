@@ -315,6 +315,13 @@
         "no-restricted-imports": [
           "error",
           {
+            "paths": [
+              {
+                "name": "sonner",
+                "importNames": ["toast"],
+                "message": "Show toasts with notify (apps/web/src/lib/toast.ts): one line, at most one action. A choice between two things is a dialog; a lasting state belongs on its panel."
+              }
+            ],
             "patterns": [
               {
                 "group": ["node:*"],

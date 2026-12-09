@@ -192,6 +192,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     recoveryDir: join(app.getPath("userData"), "recovery"),
     printPdf: electronPrinter,
     paper: paperFor(app.getSystemLocale()),
+    standardsFile: prefs.standardsFile,
     // Finder's Put Back works on what the lobby moves to the Trash.
     trash: async (path) => {
       try {
@@ -327,6 +328,26 @@ const run = async (config: LaunchConfig, host: Host) => {
     return answer
   })
   handle("showInFolder", (path) => shell.showItemInFolder(path))
+  handle("standardsChoose", async (_, event) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options = {
+      title: "Choose company standards",
+      properties: ["openFile" as const],
+      filters: [{ name: "Loadpath standards", extensions: ["json", "jsonc"] }],
+      ...(prefs.standardsFile === null ? {} : { defaultPath: prefs.standardsFile }),
+    }
+    const result =
+      window === null
+        ? await dialog.showOpenDialog(options)
+        : await dialog.showOpenDialog(window, options)
+    const chosen = result.canceled ? null : (result.filePaths[0] ?? null)
+    if (chosen === null) return null
+    prefs = { ...prefs, standardsFile: chosen }
+    await writePrefs(prefsFile, prefs)
+    return chosen
+  })
+  handle("standardsOpen", (path) => void shell.openPath(path))
+  handle("standardsReveal", (path) => shell.showItemInFolder(path))
   handle("openStepDialog", async (_, event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options = {

@@ -64,7 +64,7 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   "command-context": "helper: binds the command registry to the stores",
   "scene-data": "helper",
   "theme-colors": "helper",
-  UnsavedChanges: "renders nothing: the browser's leave-page dialog and a sonner restore toast",
+  UnsavedChanges: "container: the browser's leave-page dialog, and RestoreDialog (its own entry)",
   "unsaved-model": "helper: when to block unload, and the restore question",
   frame: "helper",
   "command-menu": "helper: a command as a menu entry, seen in the CommandBar and TitleBar entries",

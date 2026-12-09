@@ -20,6 +20,7 @@ import {
 import { AxisSchema, EdgeIdSchema, FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
 import { MeshStudySchema } from "./mesh-study"
 import { ProgressSchema } from "./progress"
+import { StandardsStampSchema } from "./standards"
 import { RunInfoSchema, runChangeSentence } from "./toolchain"
 
 // ---------------------------------------------------------------------------------------------
@@ -139,6 +140,12 @@ export const PROBLEM_CODES = [
   "NoExpansion",
   "NoSpecificHeat",
   "NoFatigueData",
+  // Company standards (loadpath.standards.json): the file has an error, so none apply; a target
+  // below the company's minimum; a material it does not allow; a mesh coarser than it allows.
+  "StandardsFileInvalid",
+  "BelowCompanyMinimum",
+  "MaterialNotAllowed",
+  "MeshCoarserThanStandard",
 ] as const
 export type ProblemCode = (typeof PROBLEM_CODES)[number]
 
@@ -296,6 +303,8 @@ export const QUALITY_CHECK_IDS = [
   "connectors",
   // Static, on demand (study.converge): the verdict's numbers on three meshes. Absent until run.
   "meshIndependence",
+  // Company standards: a check the standards file requires (a mesh-convergence study) is missing.
+  "standard",
 ] as const
 export type QualityCheckId = (typeof QUALITY_CHECK_IDS)[number]
 
@@ -346,9 +355,13 @@ export type GoverningPoint = typeof GoverningPointSchema.Type
  * - "refused" (no verb): the run produced no trusted numbers (status "refused"). pass = null.
  * - "buckles" (Buckles): the first buckling load factor is below 1, so the part buckles under
  *   the load as given. pass = false.
+ * - "belowStandard" (Holds, below company standard): every criterion set is met, but the study
+ *   departs from the company standards in force (a target below their minimum, a material they
+ *   do not allow, a coarser mesh, less trust than they require). pass = false.
  */
 export const VERDICT_OUTCOMES = [
   "holds",
+  "belowStandard",
   "fails",
   "yields",
   "buckles",
@@ -459,6 +472,31 @@ export const VerdictDiffSchema = Schema.Struct({
 }).annotate({ identifier: "VerdictDiff" })
 export type VerdictDiff = typeof VerdictDiffSchema.Type
 
+/**
+ * The company standards a result was judged against, and where the study departs from them.
+ * `before` is the verdict and trust before the standards were applied, so judging again (after a
+ * mesh study, say) starts from the solver's own words. "error": a standards file was found but
+ * could not be read, so built-in defaults applied.
+ */
+export const SummaryStandardsSchema = Schema.Union([
+  Schema.Struct({
+    state: Schema.Literal("applied"),
+    stamp: StandardsStampSchema,
+    /** Each departure from the standards in one plain sentence; empty when there is none. */
+    deviations: Schema.Array(Schema.String),
+    before: Schema.Struct({
+      status: Schema.Literals(["ok", "warning", "refused"]),
+      outcome: Schema.Literals(VERDICT_OUTCOMES),
+      headline: Schema.String,
+      pass: Schema.NullOr(Schema.Boolean),
+      notes: Schema.Array(Schema.String),
+      badge: Schema.Literals(["green", "amber", "red"]),
+    }),
+  }),
+  Schema.Struct({ state: Schema.Literal("error"), message: Schema.String }),
+]).annotate({ identifier: "SummaryStandards" })
+export type SummaryStandards = typeof SummaryStandardsSchema.Type
+
 /** What every summary has, whatever the analysis type: the verdict, the checks, the mesh, units. */
 const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
   /** Which analysis produced it: the tag of the summary union. */
@@ -502,6 +540,8 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
    * the run.
    */
   diff: Schema.optionalKey(VerdictDiffSchema),
+  /** The company standards this result was judged against; absent when none were found. */
+  standards: Schema.optionalKey(SummaryStandardsSchema),
   units: Schema.Struct({
     length: Schema.Literal("mm"),
     force: Schema.Literal("N"),
@@ -1046,6 +1086,11 @@ export const SessionEventSchema = Schema.Union([
     id: ProposalIdSchema,
     state: Schema.Literals(PROPOSAL_STATES),
   }),
+  /**
+   * The company standards in force changed: their file was edited, added, removed or chosen. The
+   * snapshot's `standards` has them.
+   */
+  Schema.Struct({ type: Schema.Literal("standards.changed") }),
   /** A person paused or resumed agents (agents.pause). */
   Schema.Struct({
     type: Schema.Literal("agents.paused"),

@@ -109,6 +109,11 @@ export interface SessionOptions {
    * system's watch missed. Default: session-core DEFAULT_FOLLOW.
    */
   readonly follow?: FollowConfig
+  /**
+   * The company standards file the person chose (the desktop's preferences). Default: the first
+   * loadpath.standards.json found walking up from the study's folder.
+   */
+  readonly standardsFile?: string | null
 }
 
 const RECOVERY_DEBOUNCE_MS = 1000
@@ -242,6 +247,9 @@ const sessionIn = (
             },
       privacy: options.privacy ?? machinePrivacy,
       ...(options.follow === undefined ? {} : { follow: options.follow }),
+      ...(options.standardsFile === undefined || options.standardsFile === null
+        ? {}
+        : { standardsFile: resolve(options.standardsFile) }),
       ...(options.projects === undefined
         ? {}
         : {

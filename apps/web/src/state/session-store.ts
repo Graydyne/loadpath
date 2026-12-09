@@ -10,7 +10,7 @@ import type {
   ResultSummary,
   Vec3,
 } from "@loadpath/contracts"
-import { toast } from "sonner"
+import { notify } from "../lib/toast"
 import { create } from "zustand"
 import { isAbort } from "../client/blob-cache"
 import type { ClientCapabilities, ConnectionStatus, SessionClient } from "../client/session-client"
@@ -232,8 +232,12 @@ export const resultsDrawable = (
 
 /** Errors carry the server's fix as the description (sonner). */
 export function pushToast(t: { tone: "error" | "info"; message: string; fix?: string }) {
-  if (t.tone === "error") toast.error(t.message, { description: t.fix, duration: 9000 })
-  else toast(t.message, { description: t.fix })
+  notify({
+    tone: t.tone,
+    message: t.message,
+    ...(t.fix === undefined ? {} : { description: t.fix }),
+    ...(t.tone === "error" ? { duration: 9000 } : {}),
+  })
 }
 
 /** Record agent activity: drives the "working" pill and the cursor fade. */
@@ -613,7 +617,11 @@ export function attachClient(c: SessionClient) {
           error: e.error,
         })
         runEvent({ type: "failed", error: e.error })
-        toast.error(`Solve failed: ${e.error.message}`, { description: e.error.fix })
+        notify({
+          tone: "error",
+          message: `Solve failed: ${e.error.message}`,
+          description: e.error.fix,
+        })
         void refresh()
         break
       case "run.cancelled": {
@@ -626,7 +634,7 @@ export function attachClient(c: SessionClient) {
         })
         const kept = useSession.getState().snapshot?.results !== null
         runEvent({ type: "cancelled" })
-        toast(runCancelledToast(e.kind, kept))
+        notify({ message: runCancelledToast(e.kind, kept) })
         void refresh()
         break
       }
@@ -678,6 +686,8 @@ export function attachClient(c: SessionClient) {
       case "markups.changed":
       // The part's file changed on disk: the snapshot's `follow` offers the re-import.
       case "part.changed":
+      // The company standards file changed: the snapshot's `standards` has the new ones.
+      case "standards.changed":
         void refresh()
         break
       // The camera and probe pins are the viewport's (viewer-sync), not the session's.

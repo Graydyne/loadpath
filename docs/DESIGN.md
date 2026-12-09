@@ -214,6 +214,11 @@ Clerk's mono eyebrows and pill badges), the hard rules win.
 - **No eyebrows.** No small uppercase/letter-spaced labels above headings ("FIXTURES", "STEP 2").
   The heading stands alone; context goes in the heading or the description under it. This applies to
   every panel, card, empty state and dialog.
+- **A toast is for something that happened, with at most one action.** One line, perhaps a
+  description, one text action under it. A choice between two things is a dialog; a lasting state
+  (a broken file, a missing setting) is a line on the panel where it is seen. `notify`
+  (`apps/web/src/lib/toast.ts`) is the only way to show one, and its type takes one action.
+- **A person never reads an absolute path.** Say the file's name; paths stay in agent JSON and logs.
 - Every action in the UI is a command sent through the session (`docs/ARCHITECTURE.md`). The UI holds
   no study state the server does not have. Undo = `history.undo`.
 - Keyboard: ⌘K palette, ⌘Z/⇧⌘Z, ⌘R run, Esc cancels Properties panel, F fits view, number keys for

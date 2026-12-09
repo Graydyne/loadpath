@@ -7,6 +7,7 @@ describe("commandCatalog", () => {
     expect(commandCatalog.map((c) => c.name).toSorted()).toEqual(
       [
         "agents.pause",
+        "standards.use",
         "study.cancel",
         "study.apply",
         "geometry.import",

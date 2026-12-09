@@ -26,7 +26,7 @@ Take versions from the nearest `package.json` when they differ from this table.
 - Make invalid states unrepresentable with types, and validate at the boundary (contracts), not deep inside.
 - Fix a bug test-first, then fix why it was possible: a type, a lint rule, a guard test.
 - Test at module boundaries. Anything a person can click, an agent can do (`apps/web/test/agent-parity.test.ts`).
-- Plain words in the UI and in replies, never face ids.
+- Plain words in the UI and in replies, never face ids or absolute paths: a person gets a file's name; paths stay in agent JSON fields and logs (`packages/contracts/test/person-text.ts` guards snapshots).
 - MCP tool descriptions stay within the budget in `packages/mcp/test/agent-interface.test.ts`: trim, never raise it.
 - Clean-room: never copy code or artwork from other FEA or CAD products.
 - Bun installs packages and runs scripts (`bun install`, `bun run <script>`, `bun run --cwd <package> <script>`); Node runs the code. Always say `bun run test` and `bun run build`: without `run`, Bun starts its own test runner and bundler. No `Bun.*` APIs, `bun:` imports, Bun shebangs or `--bun` anywhere.

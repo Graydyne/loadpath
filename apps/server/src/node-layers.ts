@@ -132,7 +132,10 @@ const reportBytes = (
   host: ReportHost,
   results: RunResults,
   images: Readonly<Record<string, Uint8Array>>,
-  about: Pick<ReportSources, "studyFile" | "generatedAt" | "notes" | "diff">,
+  about: Pick<
+    ReportSources,
+    "studyFile" | "generatedAt" | "notes" | "diff" | "summary" | "company"
+  >,
   format: ReportFormat,
 ) =>
   Effect.tryPromise({
@@ -188,14 +191,21 @@ const solvedFields = (
   // Drawing a GIF takes a few seconds: it runs when the effect does, not when it is built.
   export: (input) =>
     Effect.suspend(() => Effect.fromResult(exportFile(results, tessellation, input))),
-  report: ({ studyFile, generatedAt, format, notes, diff }) =>
+  report: ({ studyFile, generatedAt, format, notes, diff, summary, company }) =>
     Effect.fromResult(reportImages(results, tessellation, format)).pipe(
       Effect.flatMap((images) =>
         reportBytes(
           host,
           results,
           images,
-          { studyFile, generatedAt, notes, ...(diff === undefined ? {} : { diff }) },
+          {
+            studyFile,
+            generatedAt,
+            notes,
+            summary,
+            company,
+            ...(diff === undefined ? {} : { diff }),
+          },
           format,
         ).pipe(Effect.map((bytes) => ({ bytes, images: Object.keys(images) }))),
       ),

@@ -64,7 +64,7 @@ An unedited run, with Claude Code driving the app through the MCP server (the so
 
 <img src="docs/images/features/agents.svg" width="18" height="18" align="top" alt=""> **Built for agents.** Loadpath has an MCP server with 25 tools (21 without the app) and a CLI with JSON output. Agents pick faces by name, or by a CadQuery-style selector such as `>Z` or `%CYLINDER and |Z`. Their edits appear live in the app, with an agent cursor, and can be undone like yours.
 
-<img src="docs/images/features/reports.svg" width="18" height="18" align="top" alt=""> **Reports.** It exports a report as HTML, PDF or Word, with the verdict, the checks, the plots, the reactions and the full setup history.
+<img src="docs/images/features/reports.svg" width="18" height="18" align="top" alt=""> **Reports.** It exports a report as HTML, PDF or Word, with the verdict, the checks, the plots, the reactions and the full setup history. A [company standards file](docs/STANDARDS.md) adds your own materials, minimum safety factor and required checks; every verdict is judged against it, and the report says which standards applied.
 
 <img src="docs/images/features/offline.svg" width="18" height="18" align="top" alt=""> **Offline.** The desktop app bundles CalculiX and Gmsh and runs without a network connection.
 

@@ -3,6 +3,7 @@ import { STALE_CHANGED } from "@loadpath/study"
 import type { Author, UpAxis } from "@loadpath/contracts"
 import {
   type ForceCells,
+  NO_DEVIATIONS,
   NO_SINGULARITIES,
   REFUSED_RESULTS,
   type ReportDocument as ReportModel,
@@ -536,6 +537,22 @@ export function ReportBody({
           </ul>
         </Section>
       ) : null}
+      {model.standards === null ? null : (
+        <Section title="Company standards">
+          <div className="grid gap-1 text-sm text-pretty">
+            <p>{model.standards.sentence}</p>
+            {model.standards.deviations.length === 0 ? (
+              <p>{NO_DEVIATIONS}</p>
+            ) : (
+              <ul aria-label="Deviations" className="grid gap-1">
+                {model.standards.deviations.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Section>
+      )}
       {r ? <Singularities r={r} /> : null}
       {r ? <Toolchain r={r} /> : null}
       <Notes notes={model.notes} />

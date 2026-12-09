@@ -32,6 +32,7 @@ import { MeshGeneratedSchema } from "./mesh-preview"
 import { SampleNameSchema } from "./samples"
 import { ResultMetricsSchema, metricsOf } from "./metrics"
 import { IntentLineSchema } from "./intent-lines"
+import { StandardsSnapshotSchema } from "./standards"
 import { TabsViewSchema } from "./tabs"
 import { UpdateViewSchema } from "./updates"
 import {
@@ -545,6 +546,7 @@ interface CommandValueSchemas {
   readonly "history.undo": typeof HistoryMoveSchema
   readonly "history.redo": typeof HistoryMoveSchema
   readonly "agents.pause": typeof AgentsStateSchema
+  readonly "standards.use": typeof StandardsSnapshotSchema
   readonly "study.cancel": typeof CancelledSchema
   readonly "study.follow": typeof FollowStateSchema
   readonly "study.apply": typeof StudyAppliedSchema
@@ -618,6 +620,7 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "history.undo": HistoryMoveSchema,
   "history.redo": HistoryMoveSchema,
   "agents.pause": AgentsStateSchema,
+  "standards.use": StandardsSnapshotSchema,
   "study.cancel": CancelledSchema,
   "study.follow": FollowStateSchema,
   "study.apply": StudyAppliedSchema,

@@ -1,0 +1,46 @@
+{
+  "name": "Northbeam Engineering standards",
+  "version": "3",
+  "minimumSafetyFactor": {
+    "default": 2.0,
+    "buckling": 3.0
+  },
+  "materials": {
+    "company": [
+      {
+        "id": "nb-6061-t6-plate",
+        "name": "6061-T6 plate (NB-M-12)",
+        "E": "68.9 GPa",
+        "nu": 0.33,
+        "density": "2.70 g/cm^3",
+        "yield": "240 MPa",
+        "ultimate": "290 MPa",
+        "source": "Northbeam material spec NB-M-12 rev C, table 2 (fictional example)"
+      },
+      {
+        "id": "nb-17-4ph-h1150",
+        "name": "17-4PH H1150 bar (NB-M-31)",
+        "E": "197 GPa",
+        "nu": 0.27,
+        "density": "7.81 g/cm^3",
+        "yield": "690 MPa",
+        "ultimate": "860 MPa",
+        "source": "Northbeam material spec NB-M-31 rev A, table 1 (fictional example)"
+      }
+    ],
+    "forbid": ["pla", "petg", "abs"]
+  },
+  "require": {
+    "meshConvergence": true,
+    "trust": "trusted with caveats"
+  },
+  "mesh": {
+    "maxElementSize": "5 mm"
+  },
+  "report": {
+    "company": "Northbeam Engineering (fictional)",
+    "documentPrefix": "NB-FEA-",
+    "checkedBy": true,
+    "units": ["mm-N-MPa"]
+  }
+}

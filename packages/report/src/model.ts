@@ -12,6 +12,7 @@ import {
   formatPercent,
   isSameDay,
   plural,
+  standardsTitle,
   summaryRunChange,
   diffLine,
   tidyNumbers,
@@ -208,7 +209,19 @@ export interface ReportDocument {
     readonly results: readonly ReportFigure[]
   }
   readonly footer: { readonly loadpathVersion: string; readonly studyFileSha256: string } | null
+  /** Which company standards the result was judged against, and where it departs; null: none. */
+  readonly standards: ReportStandards | null
 }
+
+/** The company standards section: one sentence naming them, then each deviation. */
+export interface ReportStandards {
+  /** "Judged against Northbeam Engineering standards v3 (loadpath.standards.json, sha256 …)." */
+  readonly sentence: string
+  /** One sentence each; empty when the study meets them. */
+  readonly deviations: readonly string[]
+}
+
+export const NO_DEVIATIONS = "No deviations: the study meets them."
 
 export const REFUSED_RESULTS =
   "No numbers are reported for this run because the quality checks above failed. Fix the problems they name and run the study again."
@@ -247,6 +260,8 @@ export const LABELS = {
   historyColumns: ["Time", "By", "Change"],
   notes: "Review notes",
   notesColumns: ["Where", "Note", "By"],
+  standards: "Company standards",
+  deviations: "Deviations",
 } as const
 
 /** A check's result as a word, so print never says it by colour or mark alone. */
@@ -285,6 +300,7 @@ const CHECK_LABEL: { readonly [K in Check["id"]]: string } = {
   bodyBalance: "Body balance",
   contact: "Contact",
   connectors: "Connectors",
+  standard: "Company standard",
 }
 
 function checkLine(c: Check, s: ResultSummary): string {
@@ -340,6 +356,7 @@ function checkLine(c: Check, s: ResultSummary): string {
     case "bodyBalance":
     case "contact":
     case "connectors":
+    case "standard":
       return c.message
   }
 }
@@ -674,7 +691,13 @@ function documentBlock(
   rows: readonly ReportSetupRow[],
 ): ReportField[] {
   const s = input.snapshot
+  const company = input.company
+  const judged = input.summary?.standards
   return [
+    ...(company === null || company.company === null ? [] : [field("Company", company.company)]),
+    ...(company === null || company.documentPrefix === null
+      ? []
+      : [field("Document number", documentNumber(company.documentPrefix, input))]),
     field("Part", s.geometry === null ? s.partName : `${s.partName}, from ${s.geometry.file}`),
     field("Study", s.studyName),
     ...(r === null ? [] : [field("Analysis", r.analysis), field("Units", r.units)]),
@@ -685,8 +708,35 @@ function documentBlock(
     ...(s.geometry !== null && isSha256(s.geometry.sha256)
       ? [field(LABELS.partFile, s.geometry.sha256, true)]
       : []),
+    ...(judged?.state === "applied" ? [field(LABELS.standards, standardsTitle(judged.stamp))] : []),
     ...(s.file === null ? [] : [field(LABELS.studyFile, s.file.studyFileSha256, true)]),
+    ...(judged?.state === "applied"
+      ? [field("Standards file sha256", judged.stamp.fingerprint, true)]
+      : []),
+    ...(company?.checkedBy === true ? [field("Checked by", SIGNATURE)] : []),
   ]
+}
+
+/** A line to sign by hand, in every format. */
+export const SIGNATURE = "________________________  Date ____________"
+
+/** "NB-FEA-20261209-3fa2c1": the prefix, the report's date and the study file's fingerprint. */
+const documentNumber = (prefix: string, input: ReportModelInput): string => {
+  const day = input.generatedAt.slice(0, 10).replaceAll("-", "")
+  const sha = input.snapshot.file?.studyFileSha256.slice(0, 6)
+  return `${prefix}${day}${sha === undefined ? "" : `-${sha}`}`
+}
+
+/** The standards section, from the summary's own record of them. */
+const standardsOf = (input: ReportModelInput): ReportStandards | null => {
+  const judged = input.summary?.standards
+  if (judged === undefined) return null
+  if (judged.state === "error") return { sentence: `${judged.message}`, deviations: [] }
+  const file = input.company === null ? "" : `${input.company.file}, `
+  return {
+    sentence: `Judged against ${standardsTitle(judged.stamp)} (${file}sha256 ${judged.stamp.fingerprint.slice(0, 12)}).`,
+    deviations: judged.deviations,
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -717,6 +767,7 @@ export function reportModel(input: ReportModelInput): ReportDocument {
     history: history(input),
     images: images(input),
     footer: s.file,
+    standards: standardsOf(input),
   }
 }
 

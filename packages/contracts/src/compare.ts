@@ -44,6 +44,7 @@ const QUANTITIES: {
 /** The verdict's verb as a word on its own: "Holds", "Fails". */
 export const OUTCOME_WORDS: { readonly [O in VerdictOutcome]: string } = {
   holds: "Holds",
+  belowStandard: "Holds, below company standard",
   fails: "Fails",
   yields: "Yields",
   buckles: "Buckles",

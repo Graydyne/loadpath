@@ -4,6 +4,8 @@ import {
   type Author,
   type HistoryEntry,
   type MarkupSnapshot,
+  type ReportCompany,
+  type ResultSummary,
   type VerdictDiff,
   type MutatingCommandName,
   stressCriteriaOf,
@@ -18,7 +20,7 @@ import {
   implausibleInputs,
   itemSnapshot,
   itemsOf,
-  materialSource,
+  sourceOfMaterial,
   meshDescription,
   setupItem,
   studyTitle,
@@ -47,11 +49,15 @@ export interface ReportSources {
   readonly notes: readonly MarkupSnapshot[]
   /** How this run's verdict differs from the run before it, when one is logged. */
   readonly diff?: VerdictDiff
+  /** The summary as the session shows it: judged against the company standards in force. */
+  readonly summary: ResultSummary
+  /** What the company standards in force print; null when none apply. */
+  readonly company: ReportCompany | null
 }
 
 const reportMaterial = (material: Material): ReportMaterial => ({
   ...material.properties,
-  source: materialSource(material.id),
+  source: sourceOfMaterial(material),
   createdBy: material.createdBy,
 })
 
@@ -111,9 +117,10 @@ export const reportInput = (sources: ReportSources): ReportInput => {
   return {
     snapshot,
     summary:
-      sources.diff === undefined ? analysis.summary : { ...analysis.summary, diff: sources.diff },
+      sources.diff === undefined ? sources.summary : { ...sources.summary, diff: sources.diff },
     images: sources.images,
     generatedAt: sources.generatedAt,
     notes: sources.notes,
+    company: sources.company,
   }
 }

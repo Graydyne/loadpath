@@ -20,6 +20,7 @@ import {
   notes,
   results,
   setup,
+  standards,
   verdict,
   warnings,
 } from "./sections"
@@ -97,8 +98,8 @@ export function toHtml(m: ReportDocument, paper: Paper): string {
           </div>
           ${setup(m)} ${mesh(m)}
           ${r === null ? null : [results(m, r), checksFirst ? null : checks(r), meshStudy(r)]}
-          ${warnings(m.warnings)} ${notes(m.notes)} ${assumptions(r)} ${appendixTools(m, r)}
-          ${r === null ? null : appendixNumbers(r)} ${history(m.history)}
+          ${standards(m.standards)} ${warnings(m.warnings)} ${notes(m.notes)} ${assumptions(r)}
+          ${appendixTools(m, r)} ${r === null ? null : appendixNumbers(r)} ${history(m.history)}
         </main>
       </body>
     </html> `

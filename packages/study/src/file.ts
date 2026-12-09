@@ -5,6 +5,8 @@ import {
   type MutatingCommand,
   ITEM_KINDS,
   StoredMaterialAssignSchema,
+  StandardsStampSchema,
+  type StandardsStamp,
   MeshSizeSchema,
   RETIRED_MEDIUM_PRESET,
   UpAxisSchema,
@@ -75,13 +77,20 @@ const StudyFileSchema = Schema.Struct({
   analysis: AnalysisSettingsSchema,
   counters: CountersSchema,
   history: Schema.Array(RecordedSchema),
+  /**
+   * The company standards the study was last saved under (loadpath.standards.json): name, version
+   * and the file's sha256, so reopening it can say they changed. Written only when standards
+   * applied, so a study without them keeps its bytes. Added to version 4 without a bump: Loadpath
+   * 0.1.8 and older refuse a file that carries it as an unknown field.
+   */
+  standards: Schema.optionalKey(StandardsStampSchema),
 })
 export type StudyFile = typeof StudyFileSchema.Type
 
 const fileSource = ({ up, ...source }: StudyGeometrySource): StudyFile["geometry"] =>
   up === "+Z" ? source : { ...source, up }
 
-const toFile = (study: Study): StudyFile => ({
+const toFile = (study: Study, standards: StandardsStamp | null): StudyFile => ({
   format: STUDY_FORMAT,
   version: STUDY_FORMAT_VERSION,
   name: study.name,
@@ -96,6 +105,7 @@ const toFile = (study: Study): StudyFile => ({
   analysis: study.analysis,
   counters: storedCounters(study.counters),
   history: study.history,
+  ...(standards === null ? {} : { standards }),
 })
 
 /**
@@ -105,9 +115,24 @@ const toFile = (study: Study): StudyFile => ({
 export const fileRefusal = (study: Pick<Study, "analysis">): LoadpathError | null =>
   unsavableError(study.analysis, STUDY_FORMAT_VERSION)
 
-/** Serialise a study to the text of a *.loadpath.json file. Same study, same bytes. */
-export const serializeStudy = (study: Study): string =>
-  `${JSON.stringify(Schema.encodeSync(StudyFileSchema)(toFile(study)), null, 2)}\n`
+/**
+ * Serialise a study to the text of a *.loadpath.json file. Same study, same bytes. `standards`:
+ * the company standards it is saved under, recorded in the file.
+ */
+export const serializeStudy = (study: Study, standards: StandardsStamp | null = null): string =>
+  `${JSON.stringify(Schema.encodeSync(StudyFileSchema)(toFile(study, standards)), null, 2)}\n`
+
+const StampOnlySchema = Schema.Struct({ standards: Schema.optionalKey(StandardsStampSchema) })
+
+/** The company standards a study file was saved under; null when none, or the file is unreadable. */
+export const studyStandardsStamp = (text: string): StandardsStamp | null => {
+  try {
+    const decoded = Schema.decodeUnknownOption(StampOnlySchema)(JSON.parse(text))
+    return decoded._tag === "Some" ? (decoded.value.standards ?? null) : null
+  } catch {
+    return null
+  }
+}
 
 const fileError = (what: string, message: string, fix: string): LoadpathError =>
   loadpathError("StudyFileInvalid", `${what}: ${message}`, fix)

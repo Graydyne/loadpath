@@ -46,6 +46,8 @@ export {
   parseFaceExpression,
 } from "./selector-grammar"
 export * from "./snapshot"
+export * from "./standards"
+export * from "./standards-fault"
 export * from "./tabs"
 export * from "./toolchain"
 export { closestMatches, quoteList } from "./text"

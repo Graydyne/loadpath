@@ -26,6 +26,7 @@ import { IntentLineSchema } from "./intent-lines"
 import { MarkupSnapshotSchema } from "./markups"
 import { MeshSummarySchema } from "./mesh-preview"
 import { ProgressSchema } from "./progress"
+import { StandardsSnapshotSchema } from "./standards"
 import {
   AgentsStateSchema,
   FollowStateSchema,
@@ -535,6 +536,11 @@ const StudySnapshotStruct = Schema.Struct({
   markups: Schema.Array(MarkupSnapshotSchema),
   /** The latest setup change an agent proposed, waiting for the person or how it ended. */
   proposal: Schema.NullOr(ProposalSnapshotSchema),
+  /**
+   * The company standards in force (loadpath.standards.json): their rules, which the study's
+   * checks and verdict follow, or why none apply; and what changed since the study file.
+   */
+  standards: StandardsSnapshotSchema,
 }).annotate({ identifier: "StudySnapshot" })
 
 /**

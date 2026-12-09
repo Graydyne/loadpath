@@ -148,6 +148,8 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "view.zoomCentre": { chrome: "How the person's own wheel zooms, kept in their browser." },
   "app.dock": { chrome: "Shows or hides the activity panel, which already lists what agents did." },
   "agents.pause": { cmd: "agents.pause" },
+  // Settings' Choose… sends standards.use; only a person may, so an agent cannot pick its rules.
+  "app.settings": { cmd: "standards.use" },
   // A person's answer to an agent's proposal: the commands exist, and only a person may send them.
   "proposal.accept": { cmd: "proposal.accept" },
   "proposal.reject": { cmd: "proposal.reject" },

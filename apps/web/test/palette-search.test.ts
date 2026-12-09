@@ -22,7 +22,8 @@ describe("palette search", () => {
 
   it("matches word starts only, never a scattered subsequence or a command id", () => {
     const hits = ranked("setting")
-    expect(hits[0]).toBe("study.settings")
+    // Settings by its own name first, then the study's settings (Targets).
+    expect(hits.slice(0, 2)).toEqual(["app.settings", "study.settings"])
     expect(hits).not.toContain("fixture.sliding")
     expect(hits).not.toContain("results.turbo")
     // "mesh.settings" is an id, not words a person sees.

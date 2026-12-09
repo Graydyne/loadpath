@@ -144,6 +144,23 @@ export const DESKTOP_IPC = {
     arg: Schema.String.check(Schema.isPattern(/\.loadpath\.json$/i)),
     reply: None,
   },
+  /**
+   * Choose the company standards file (Settings, Choose…): the path, kept in the preferences for
+   * every later launch, or null when cancelled. The page then sends standards.use with it.
+   */
+  standardsChoose: { ...C.standardsChoose, arg: None, reply: Schema.NullOr(Schema.String) },
+  /** Open a standards file in the person's editor (Settings, Open). Only .json and .jsonc files. */
+  standardsOpen: {
+    ...C.standardsOpen,
+    arg: Schema.String.check(Schema.isPattern(/\.jsonc?$/i)),
+    reply: None,
+  },
+  /** Show a standards file in Finder (its error toast, Settings). Only .json and .jsonc files. */
+  standardsReveal: {
+    ...C.standardsReveal,
+    arg: Schema.String.check(Schema.isPattern(/\.jsonc?$/i)),
+    reply: None,
+  },
 } as const satisfies { [N in keyof typeof C]: IpcEntry }
 
 export type DesktopIpc = typeof DESKTOP_IPC

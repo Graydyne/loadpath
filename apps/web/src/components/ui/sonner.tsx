@@ -28,8 +28,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
         } as React.CSSProperties
       }
       toastOptions={{
+        // The text takes the toast's full width; a toast's one action (lib/toast.ts) wraps onto
+        // its own line at the end, instead of squeezing the text into a column beside it.
         classNames: {
-          toast: "cn-toast",
+          toast: "cn-toast flex-wrap",
+          content: "min-w-0 flex-1 basis-[calc(100%-2rem)]",
+          actionButton: "ms-auto",
         },
       }}
       {...props}

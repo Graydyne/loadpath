@@ -23,6 +23,7 @@ import type { Run } from "../../state/run"
 import { refresh, useSession } from "../../state/session-store"
 import { useUi, type Editor } from "../../state/ui-store"
 import { DECIDED_NOTES, NOTES, snapshotFixture } from "../fixtures"
+import { STANDARDS_BROKEN } from "../standards-fixtures"
 import { mockStudy, Seeded, typeInto } from "../seed"
 import type { GalleryEntry } from "../types"
 
@@ -958,6 +959,19 @@ const pmEntries: GalleryEntry[] = [
     },
   ),
   pm({ id: "study", component: "StudyPanel", state: "study criteria" }, setup, { kind: "study" }),
+  pm(
+    {
+      id: "study-standards-error",
+      component: "StudyPanel",
+      state: "company standards file with an error: the line and Open file",
+    },
+    () =>
+      study({
+        commands: [IMPORT, MATERIAL],
+        patch: (s) => ({ ...s, standards: STANDARDS_BROKEN }),
+      }),
+    { kind: "study" },
+  ),
   pm(
     { id: "study-empty", component: "StudyPanel", state: "study criteria, none set" },
     () => study({ commands: [IMPORT, MATERIAL] }),

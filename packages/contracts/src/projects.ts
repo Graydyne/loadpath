@@ -29,6 +29,7 @@ export type ProjectVerdict = typeof ProjectVerdictSchema.Type
 
 const OUTCOME_WORD: Readonly<Record<VerdictOutcome, string | null>> = {
   holds: "Holds",
+  belowStandard: "Holds, below company standard",
   fails: "Fails",
   yields: "Yields",
   buckles: "Buckles",

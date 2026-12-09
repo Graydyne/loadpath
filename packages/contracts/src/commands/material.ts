@@ -55,6 +55,14 @@ export const StoredCustomMaterialSchema = Schema.Struct({
       description: "True for 3D-printed parts: the verdict then warns that layers are weaker.",
     }),
   ),
+  ultimate: Schema.optionalKey(
+    StressSchema.annotate({ description: 'Ultimate tensile strength, e.g. "310 MPa".' }),
+  ),
+  source: Schema.optionalKey(
+    Schema.NonEmptyString.annotate({
+      description: "Where the values come from, for the report: a specification and its table.",
+    }),
+  ),
 })
 export type CustomMaterial = typeof StoredCustomMaterialSchema.Type
 /** A custom material as a command or file writes it: values as typed. */

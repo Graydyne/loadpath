@@ -31,6 +31,7 @@ import {
 } from "./commands/results"
 import {
   AgentsPauseSchema,
+  StandardsUseSchema,
   HistoryRedoSchema,
   HistoryUndoSchema,
   STUDY_SETUP,
@@ -175,6 +176,7 @@ const SessionCommandUnion = Schema.Union([
   HistoryUndoSchema,
   HistoryRedoSchema,
   AgentsPauseSchema,
+  StandardsUseSchema,
   StudyCancelSchema,
   StudyFollowSchema,
   StudyApplySchema,
