@@ -1,4 +1,3 @@
-import { userInfo } from "node:os"
 import { type ParseArgsConfig, parseArgs } from "node:util"
 import {
   type Author,
@@ -192,9 +191,14 @@ export const start = <O extends Options>(
   }
 }
 
+/**
+ * Who a change made from the command line is credited to: the name given (`--author`), else
+ * "command line". Never the OS account: study files are shared, and an agent may be the one
+ * typing (test/no-os-author.test.ts).
+ */
 export const defaultAuthor = (name: string | undefined): Author => ({
   kind: "human",
-  name: name ?? (process.env["USER"] || userInfo().username || "loadpath-cli"),
+  name: name ?? "command line",
 })
 
 export const positiveInt = (

@@ -61,7 +61,7 @@ Options:
   --out <file>        Save the study as a *.loadpath.json file at the end
   --assert <expr>     Check a result; repeatable. "sf>=2", "disp<=0.5mm", "vm<200MPa",
                       "quality!=red", "pass" (the verdict passes the study's criteria)
-  --author <name>     Author recorded for the script's changes (default: $USER)
+  --author <name>     Author recorded for the script's changes (default: "command line")
   --sweep-limit <n>   Largest study.sweep the script may run (default 25)
   --json              Print one JSON document (the default when stdout is not a terminal)
   --human             Print text even when stdout is not a terminal
