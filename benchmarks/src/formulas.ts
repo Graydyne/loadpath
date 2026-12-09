@@ -117,6 +117,13 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
     value: ({ L, x, b, h, rho, g }) =>
       (((rho * g * b * h * (L - x) ** 2) / 2) * (h / 2)) / rectI(b, h),
   }),
+  pressureResultant: define({
+    text: "R = p A",
+    source:
+      "Static equilibrium of the whole part: the supports carry the resultant of a uniform pressure",
+    args: Schema.Struct({ p: Positive, A: Positive }),
+    value: ({ p, A }) => p * A,
+  }),
   axialBarElongation: define({
     text: "δ = F L / (A E)",
     source: "Hooke's law for a prismatic bar, Timoshenko & Gere, Mechanics of Materials §2.2",

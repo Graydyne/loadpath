@@ -140,6 +140,36 @@ const expectEachBodyItsOwn = ({ steel, aluminium, outer }: Awaited<ReturnType<ty
   expect(outer.vonMises.max).toBeLessThan(51.85 * 1.1)
 }
 
+describe("a steel block with an aluminium block bonded on top, pressed down", () => {
+  it("carries the pressure's resultant to its base, and each block balances on its own", async () => {
+    const session = newSession()
+    const setup = [
+      { cmd: "geometry.import", path: example("stacked-blocks") },
+      { cmd: "material.assign", custom: STEEL, target: "body1" },
+      { cmd: "material.assign", custom: { ...ALUMINIUM, nu: 0.33 }, target: "body2" },
+      {
+        cmd: "support.add",
+        kind: "fixed",
+        target: { query: { kind: "plane", normal: "-Z", near: [20, 10, 0], count: 1 } },
+      },
+      {
+        cmd: "load.add",
+        kind: "pressure",
+        target: { query: { kind: "plane", normal: "+Z", near: [20, 10, 20], count: 1 } },
+        value: "10 MPa",
+      },
+    ] as const
+    for (const c of setup) await ok(session, c)
+    const summary = await solve(session)
+    const total = [0, 1, 2].map((k) => summary.reactions.reduce((s, r) => s + (r.force[k] ?? 0), 0))
+    // 10 MPa on the 20 × 20 mm top: 4 kN, straight down, so the base pushes 4 kN up.
+    expect(Math.abs(Math.hypot(...total) / 4000 - 1)).toBeLessThan(1e-3)
+    expect(total[2]).toBeGreaterThan(0)
+    const balance = summary.quality.checks.find((c) => c.id === "bodyBalance")
+    expect(balance?.status, balance?.message).toBe("pass")
+  }, 120_000)
+})
+
 describe("a probe on a part of two materials", () => {
   it("reads the stress and safety factor of the body it is in, and says which body", async () => {
     const dir = tempDir("loadpath-bodies-")

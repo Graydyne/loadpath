@@ -172,14 +172,23 @@ const evaluateAlong = async (
 }
 
 /** Each study type's whole-part numbers, as results.summary reports them. */
+const NO_METRICS = { f1: null, bf: null, reaction: null } as const
+
+/** The magnitude of the supports' total force, N: equal to the applied resultant in equilibrium. */
+const totalReaction = (reactions: readonly { readonly force: readonly number[] }[]): number => {
+  const sum = [0, 1, 2].map((k) => reactions.reduce((s, r) => s + (r.force[k] ?? 0), 0))
+  return Math.hypot(...sum)
+}
+
 const METRICS: SummaryTable<{ readonly [M in Metric]: number | null }> = {
-  static: () => ({ f1: null, bf: null }),
-  modal: (s) => ({ f1: s.modes[0]?.frequency ?? null, bf: null }),
-  buckling: (s) => ({ f1: null, bf: s.factors[0]?.factor ?? null }),
-  thermal: () => ({ f1: null, bf: null }),
-  thermalStress: () => ({ f1: null, bf: null }),
-  transientThermal: () => ({ f1: null, bf: null }),
-  fatigue: () => ({ f1: null, bf: null }),
+  static: (s) =>
+    s.status === "refused" ? NO_METRICS : { ...NO_METRICS, reaction: totalReaction(s.reactions) },
+  modal: (s) => ({ ...NO_METRICS, f1: s.modes[0]?.frequency ?? null }),
+  buckling: (s) => ({ ...NO_METRICS, bf: s.factors[0]?.factor ?? null }),
+  thermal: () => NO_METRICS,
+  thermalStress: () => NO_METRICS,
+  transientThermal: () => NO_METRICS,
+  fatigue: () => NO_METRICS,
 }
 
 const evaluateCheck = async (

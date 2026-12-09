@@ -1,0 +1,42 @@
+{
+  "id": "stacked-blocks-two-materials",
+  "tier": 1,
+  "status": "supported",
+  "title": "A steel block with an aluminium block bonded on top, pressed down",
+  "summary": "examples/stacked-blocks.step: a steel block 40 x 20 x 10 mm with an aluminium block 20 x 20 x 10 mm standing on it, bonded where they touch. 10 MPa presses on the aluminium block's top (400 mm², 4 kN) and the steel block's base is fixed. Whatever the stress does inside, statics fixes the supports' total: it equals the pressure's resultant. Each body must balance on its own too (the bodyBalance check), with the force across the bond counted on both; a body more than 1% out of balance refuses the run, so the case fails.",
+  "meshSizes": ["2.5 mm", "1.25 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/stacked-blocks.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Steel", "E": "200 GPa", "nu": 0.3, "density": "7.85 g/cm^3" },
+      "target": "body1"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Aluminium", "E": "70 GPa", "nu": 0.33, "density": "2.7 g/cm^3" },
+      "target": "body2"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-Z", "near": [20, 10, 0], "count": 1 } },
+      "name": "Base"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": { "query": { "kind": "plane", "normal": "+Z", "near": [20, 10, 20], "count": 1 } },
+      "value": "10 MPa",
+      "name": "Press"
+    }
+  ],
+  "checks": [
+    {
+      "id": "reaction",
+      "quantity": "Total support reaction (N)",
+      "field": { "metric": "reaction" },
+      "reference": { "formula": "pressureResultant", "args": { "p": 10, "A": 400 } }
+    }
+  ]
+}
