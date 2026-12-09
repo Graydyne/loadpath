@@ -56,9 +56,18 @@ export function connectionLabel(c: ConnectionView): string {
  */
 export function connectionDescription(c: ConnectionView): string {
   const solves = c.status === "set" || c.status === "default"
-  if (solves && c.kind === "bonded" && c.distance > 0)
-    return `${formatNumber(c.distance)} mm apart; the faces are tied across it.`
+  const across = c.kind === null ? null : ACROSS_GAP[c.kind]
+  if (solves && across !== null && c.distance > 0)
+    return `${formatNumber(c.distance)} mm apart; ${across}.`
   return c.reason
+}
+
+/** What a kind does across a gap, said after the distance; null where the gap needs no words. */
+const ACROSS_GAP: { readonly [K in ContactKind]: string | null } = {
+  bonded: "the faces are tied across it",
+  free: null,
+  contact: null,
+  shrinkFit: null,
 }
 
 export interface ConnectionChoice {
