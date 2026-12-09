@@ -170,7 +170,8 @@ describe("results kept with the study", () => {
   it("stay small: the summary as JSON and each field once, as raw arrays", async () => {
     const { dir } = await solvedAndSaved()
     const files = readdirSync(resultsFolder(dir)).toSorted()
-    expect(files).toEqual(["fields.bin", "results.json"])
+    // follow.json is the run log the verdict diff reads: a few lines per run.
+    expect(files).toEqual(["fields.bin", "follow.json", "results.json"])
   }, 300_000)
 
   it("are not written beside a study an agent may not write next to", async () => {

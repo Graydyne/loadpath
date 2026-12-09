@@ -482,7 +482,8 @@ the same part); otherwise it comes back out of date (`STALE_CHANGED`), as after 
 current. A damaged or partial folder, a run made on another version of the part, or a part that did
 not load opens the study without results and a plain note: in the `Opened` reply's `note`, in
 `NoResults`'s message, and as the snapshot's `resultsNote`, which the app's right dock shows with a
-Run button. The run before the last (`results.compare`) is not kept.
+Run button. The run before the last (`results.compare`) is not kept with its fields; its verdict
+is, in the run log of `follow.json` (below).
 
 Format version 3 stores the study type and its criteria as `analysis`:
 `{ "type": "static", "criteria": { "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm" } }`.
@@ -985,6 +986,26 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
   a hash of node coordinates and connectivity); otherwise it refuses with that sentence. The app's
   Compare with previous run (and `view.set { compare }`) shows the same two plots in one canvas
   drawn twice through one camera, with the same helpers.
+- **The study keeps up with the design** (session-core `follow.ts`, `run-log.ts`, contracts
+  `design-diff.ts`). The session watches the folder of the part's STEP file (Effect
+  `FileSystem.watch`; a rename-over write counts), waits until the file's size and time stay the
+  same for `settleMs` (400 ms) and it reads as a whole STEP file (`ISO-10303-21;` first,
+  `END-ISO-10303-21;` last), and compares its sha256 with the part the study holds. A real change
+  is the snapshot's `follow.changed` and a `part.changed` event; putting the file back clears it.
+  `study.run { reimport: true }` reads the file again through `geometry.import` (every support,
+  load and named set re-matches; one that is ambiguous or lost is a check error, so the run stops
+  with its fix and nothing is guessed) and runs, as one job; with the file unchanged it is a plain
+  run. `study.follow { autoRerun }` (control access, allowed during a job) makes a change do that
+  on its own, once per file contents, as the person who turned it on. It is kept beside the study,
+  never in it, so turning it on leaves the results current. Every run appends a `RunRecord`
+  (verdict numbers, weakest spot in words, part mass, trust, the part's sha256) to the run log, the
+  last 10 in `<study>.loadpath.results/follow.json`. `verdictDiff` words the last two: "Safety
+  factor 2.40 → 1.90 (target 2): now fails. The weakest spot moved from … to …. Mass 182 g → 171
+  g. Trust: unchanged (trusted)." Summaries carry it as `diff` (the snapshot, `results.summary`,
+  `study.run`, `run.finished`); the CLI and MCP text, the report's verdict notes and the app's
+  verdict card and activity rows say it as `diffLine` ("Since the previous run (the part
+  changed): …"). The MCP server adds a change to the part's file, and a run it caused, to the
+  agent's next reply (`part-changes.ts`).
 - `results.list { target | path: { from, to, points? }, fields?, format?: "json" | "csv" }` →
   a table (`ResultsListed`): along a straight path, `points` evenly spaced (21 unless given, at
   most 501) and read inside the element each falls in, as `results.probe` reads a point; or at

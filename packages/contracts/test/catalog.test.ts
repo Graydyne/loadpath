@@ -48,6 +48,7 @@ describe("commandCatalog", () => {
         "study.save",
         "study.open",
         "study.copy",
+        "study.follow",
         "history.undo",
         "history.redo",
         "view.focus",

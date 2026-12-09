@@ -18,6 +18,7 @@ import { DeclaredUnitSchema } from "./length-units"
 import { HealedRepairSchema } from "./import-report"
 import {
   AgentsStateSchema,
+  FollowStateSchema,
   GeometryQueryResultSchema,
   ProblemSchema,
   RematchReportSchema,
@@ -539,6 +540,7 @@ interface CommandValueSchemas {
   readonly "history.redo": typeof HistoryMoveSchema
   readonly "agents.pause": typeof AgentsStateSchema
   readonly "study.cancel": typeof CancelledSchema
+  readonly "study.follow": typeof FollowStateSchema
   readonly "study.apply": typeof StudyAppliedSchema
   readonly "proposal.accept": typeof StudyAppliedSchema
   readonly "proposal.reject": typeof ProposalSnapshotSchema
@@ -611,6 +613,7 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "history.redo": HistoryMoveSchema,
   "agents.pause": AgentsStateSchema,
   "study.cancel": CancelledSchema,
+  "study.follow": FollowStateSchema,
   "study.apply": StudyAppliedSchema,
   "proposal.accept": StudyAppliedSchema,
   "proposal.reject": ProposalSnapshotSchema,

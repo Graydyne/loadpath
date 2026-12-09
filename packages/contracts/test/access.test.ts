@@ -79,6 +79,8 @@ describe("command access", () => {
         "results.export",
         "agents.pause",
         "study.cancel",
+        // Whether a change to the part's file re-runs on its own: beside the study, not in it.
+        "study.follow",
         "view.set",
         "selection.set",
         // Review notes are beside the study, so a run cannot be disturbed by them.

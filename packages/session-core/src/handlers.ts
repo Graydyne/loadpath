@@ -25,6 +25,7 @@ import { meshStudy } from "./mesh.ts"
 import { compareWith } from "./compare.ts"
 import { exportResults } from "./export.ts"
 import { draftIssue } from "./diagnostics.ts"
+import { setFollow } from "./follow.ts"
 import { copyStudy, openStudy, saveStudy } from "./files.ts"
 import { openSample } from "./samples.ts"
 import { busyError, cancelJob } from "./jobs.ts"
@@ -113,7 +114,7 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
       }))
       return looked(core, c.cmd, call, checked, (found) => problemFaces(found.problems))
     },
-    "study.run": (_c, call) => runStudy(core, call),
+    "study.run": (c, call) => runStudy(core, c, call),
     "mesh.generate": (_c, call) => meshStudy(core, call),
     "results.summary": async (c, call) => looked(core, c.cmd, call, await summary(core), nowhere),
     "results.probe": (c, call) =>
@@ -160,6 +161,7 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
     "history.redo": (c, call) => moveHistory(core, c, call),
     "agents.pause": (c, call) => pauseAgents(core, connections, c.paused, call),
     "study.cancel": (_c, call) => cancelJob(core, call.author),
+    "study.follow": (c, call) => setFollow(core, c, call),
     "view.focus": (c, call) => focusView(core, viewers, c, call),
     "view.set": (c, call) => setView(core, viewers, c, call),
     "selection.set": (c, call) => selectInView(core, viewers, c, call),

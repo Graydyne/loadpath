@@ -37,6 +37,8 @@ import { createRevisions } from "./revisions.ts"
 import { createSelection, selectionView } from "./selection.ts"
 import { createViewers } from "./view.ts"
 import { generatedMesh } from "./mesh.ts"
+import { DEFAULT_FOLLOW, type Watcher, createWatcher, followState } from "./follow.ts"
+import { diffFor } from "./run-log.ts"
 import { stopJob } from "./jobs.ts"
 import {
   type FileState,
@@ -170,6 +172,7 @@ const sessionOn = (
   let cached: StudySnapshot | null = null
   let recovery: Recovery | null = null
   let autosave: Autosave | null = null
+  let watcher: Watcher | null = null
   const revisionOf = createRevisions()
   const savedRevisionOf = (file: FileState): number | null => {
     const saved = savedOf(file)
@@ -183,6 +186,8 @@ const sessionOn = (
       autosave?.schedule()
       // Any change to the setup drops a pending proposal made on the study before it.
       dropMovedProposal(core)
+      // A new part (or the same part read again) changes which file is watched and what waits.
+      watcher?.sync()
     },
     version: () => version,
     revision: (study) => revisionOf(study),
@@ -205,6 +210,9 @@ const sessionOn = (
     selectionView(core.timeline.present, selected.current() ?? NO_SELECTION)
   const viewers = createViewers()
   const table = handlers(core, connections, viewers)
+  watcher = createWatcher(core, config.follow ?? DEFAULT_FOLLOW, (author) =>
+    execute({ cmd: "study.run", reimport: true }, author),
+  )
 
   const execute = async (
     input: unknown,
@@ -259,8 +267,15 @@ const sessionOn = (
       proposal: core.proposal === null ? null : proposalSnapshot(core, core.proposal),
     })
     const note = resultsNote(core.results)
+    // The results say how their verdict differs from the run before (run-log.ts).
+    const kept = keptResults(core.results)
+    const diff = kept === null ? undefined : diffFor(core, kept)
     cached = {
       ...built,
+      ...(built.results === null || diff === undefined
+        ? {}
+        : { results: { ...built.results, summary: { ...built.results.summary, diff } } }),
+      follow: followState(core),
       ...(previousResults === null ? {} : { previousResults }),
       ...(note === null ? {} : { resultsNote: note }),
     }
@@ -305,6 +320,7 @@ const sessionOn = (
     },
     end: async () => {
       core.endScratch()
+      await watcher?.stop()
       await stopJob(core)
       await recovery?.stop()
     },

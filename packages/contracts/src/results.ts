@@ -401,6 +401,54 @@ export const RunComparisonSchema = Schema.Struct({
 }).annotate({ identifier: "RunComparison" })
 export type RunComparison = typeof RunComparisonSchema.Type
 
+/**
+ * One run as the verdict diff reads it (design-diff.ts): what was judged, where the part was
+ * weakest, its mass and how far its numbers can be trusted, and which part and setup it solved.
+ * Kept for the last runs beside the study (`<study>.loadpath.results/follow.json`), so a diff
+ * outlives a reopen.
+ */
+export const RunRecordSchema = Schema.Struct({
+  finishedAt: Schema.String,
+  outcome: Schema.Literals(VERDICT_OUTCOMES),
+  /** Lowest trusted safety factor; null without a yield strength or trusted stress. */
+  safetyFactor: Schema.NullOr(Schema.Finite),
+  /** The target safety factor the run was judged against; null when none was set. */
+  target: Schema.NullOr(Schema.Finite),
+  /** Peak displacement magnitude, mm; null when the run has none. */
+  displacement: Schema.NullOr(Schema.Finite),
+  /** The displacement limit the run was judged against, mm; null when none was set. */
+  displacementLimit: Schema.NullOr(Schema.Finite),
+  /** Where the part was weakest, in place words ("the front hole in the base"); null without one. */
+  weakest: Schema.NullOr(Schema.String),
+  /** The part's mass, kg, from its volume and the material's density. */
+  massKg: Schema.NullOr(Schema.Finite),
+  /** The quality badge: green trusted, amber trusted with caveats, red not trusted. */
+  trust: Schema.Literals(["green", "amber", "red"]),
+  /** The part's file name and its contents' sha256. */
+  part: Schema.NullOr(Schema.Struct({ file: Schema.String, sha256: Schema.String })),
+  /** A key of the setup the run solved: equal for two runs of the same setup. Never shown. */
+  setup: Schema.String,
+}).annotate({ identifier: "RunRecord" })
+export type RunRecord = typeof RunRecordSchema.Type
+
+/**
+ * How a run's verdict differs from the run before it, in plain words (`text`, built only by
+ * design-diff.ts `verdictDiff`) and as the two runs' records: "Safety factor 2.4 → 1.9 (target
+ * 2): now fails. The weakest spot moved from …".
+ */
+export const VerdictDiffSchema = Schema.Struct({
+  text: Schema.String,
+  previous: RunRecordSchema,
+  current: RunRecordSchema,
+  /** The two runs solved different versions of the part's file. */
+  partChanged: Schema.Boolean,
+  /** The verdict's outcome changed (holds → fails). */
+  outcomeChanged: Schema.Boolean,
+  /** The weakest spot is somewhere else now. */
+  weakestMoved: Schema.Boolean,
+}).annotate({ identifier: "VerdictDiff" })
+export type VerdictDiff = typeof VerdictDiffSchema.Type
+
 /** What every summary has, whatever the analysis type: the verdict, the checks, the mesh, units. */
 const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
   /** Which analysis produced it: the tag of the summary union. */
@@ -438,6 +486,12 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
    * against it. Never stored with the run.
    */
   compared: Schema.optionalKey(RunComparisonSchema),
+  /**
+   * Set by study.run and results.summary when an earlier run of the study is kept (in memory or
+   * beside its file): how this run's verdict differs from it, in plain words. Never stored with
+   * the run.
+   */
+  diff: Schema.optionalKey(VerdictDiffSchema),
   units: Schema.Struct({
     length: Schema.Literal("mm"),
     force: Schema.Literal("N"),
@@ -811,6 +865,30 @@ export const AgentsStateSchema = Schema.Struct({
 }).annotate({ identifier: "AgentsState" })
 export type AgentsState = typeof AgentsStateSchema.Type
 
+/** The part's file changed on disk after the study read it: when the change was noticed. */
+export const PartChangedSchema = Schema.Struct({
+  /** The file's name, as the study names its part. */
+  file: Schema.String,
+  at: Schema.String,
+}).annotate({ identifier: "PartChanged" })
+export type PartChanged = typeof PartChangedSchema.Type
+
+/**
+ * How the study keeps up with its part's file: whether a change re-imports and re-runs on its own
+ * (study.follow, and who turned it on), the file watched, and a change not yet read. Also the
+ * value of study.follow.
+ */
+export const FollowStateSchema = Schema.Struct({
+  autoRerun: Schema.Boolean,
+  /** Who turned automatic re-runs on; null while they are off. */
+  by: Schema.NullOr(AuthorSchema),
+  /** The part's file name, while it is watched; null without a part file or a host that watches. */
+  watching: Schema.NullOr(Schema.String),
+  /** The file changed after the part was read and has not been read again; null when it has not. */
+  changed: Schema.NullOr(PartChangedSchema),
+}).annotate({ identifier: "FollowState" })
+export type FollowState = typeof FollowStateSchema.Type
+
 export const SessionEventSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("command.applied"), entry: HistoryEntrySchema }),
   /** Run events carry `author`: who started the run or sweep (a person, or an agent by its name). */
@@ -823,6 +901,15 @@ export const SessionEventSchema = Schema.Union([
     type: Schema.Literal("run.finished"),
     author: AuthorSchema,
     summary: ResultSummarySchema,
+  }),
+  /**
+   * The part's file changed on disk and is whole again: the study offers to re-import and re-run,
+   * or does it on its own when study.follow turned that on (`autoRerun`).
+   */
+  Schema.Struct({
+    type: Schema.Literal("part.changed"),
+    file: Schema.String,
+    autoRerun: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("run.failed"),

@@ -8,7 +8,10 @@ import {
   type Problem,
   type RunSnapshot,
   type RunStage,
+  type FollowState,
+  type RunRecord,
   type StudySnapshot,
+  verdictDiff,
 } from "@loadpath/contracts"
 import { RunControlView, runActivity } from "@/components/shell/RunControl"
 import { ResultsNote } from "@/components/verdict/ResultsNote"
@@ -100,7 +103,7 @@ const slug = (s: string) =>
 
 /** Entries keep `component` and `state` as literals: test/gallery-coverage.test.ts reads them. */
 function entry(e: {
-  component: "VerdictCard" | "RunControl" | "ResultsNote"
+  component: "VerdictCard" | "RunControl" | "ResultsNote" | "DesignChange"
   state: string
   width?: number
   render: () => ReactNode
@@ -109,7 +112,7 @@ function entry(e: {
 }
 
 function verdict(e: {
-  component: "VerdictCard"
+  component: "VerdictCard" | "DesignChange"
   state: string
   snap: StudySnapshot
   open?: boolean
@@ -563,4 +566,76 @@ const noteEntries: GalleryEntry[] = [
   }),
 ]
 
-export const entries: GalleryEntry[] = [...verdictEntries, ...runEntries, ...noteEntries]
+/** The run before this one, on the part as it was: it held, and the weakest spot was a hole. */
+const BEFORE: RunRecord = {
+  finishedAt: "2026-12-01T10:00:00.000Z",
+  outcome: "holds",
+  safetyFactor: 2.4,
+  target: 2,
+  displacement: 0.07,
+  displacementLimit: null,
+  weakest: "the left bolt hole in the base",
+  massKg: 0.182,
+  trust: "green",
+  part: { file: "bracket.step", sha256: "a" },
+  setup: "s",
+}
+
+const AFTER: RunRecord = {
+  ...BEFORE,
+  finishedAt: "2026-12-01T10:05:00.000Z",
+  outcome: "fails",
+  safetyFactor: 1.9,
+  weakest: "the slot in the top of the base",
+  massKg: 0.171,
+  part: { file: "bracket.step", sha256: "b" },
+}
+
+const FOLLOWING: FollowState = {
+  autoRerun: false,
+  by: null,
+  watching: "bracket.step",
+  changed: null,
+}
+const CHANGED = { file: "bracket.step", at: "2026-12-01T10:06:00.000Z" }
+
+/** The study solved, with how its verdict changed and how it follows the part's file. */
+function followed(follow: FollowState, diff = true): StudySnapshot {
+  const snap = solved({ vonMises: 145.2 })
+  if (!snap.results) return snap
+  const summary = diff
+    ? { ...snap.results.summary, diff: verdictDiff(BEFORE, AFTER) }
+    : snap.results.summary
+  return { ...snap, follow, results: { ...snap.results, summary } }
+}
+
+const designEntries: GalleryEntry[] = [
+  verdict({
+    component: "DesignChange",
+    state: "verdict diff after the part changed",
+    snap: followed(FOLLOWING),
+  }),
+  verdict({
+    component: "DesignChange",
+    state: "part file changed, re-import offered",
+    snap: followed({ ...FOLLOWING, changed: CHANGED }, false),
+  }),
+  verdict({
+    component: "DesignChange",
+    state: "part file changed, re-running on its own",
+    snap: followed({ ...FOLLOWING, autoRerun: true, changed: CHANGED }, false),
+  }),
+  verdict({
+    component: "DesignChange",
+    state: "automatic re-runs on, details open",
+    snap: followed({ ...FOLLOWING, autoRerun: true }),
+    open: true,
+  }),
+]
+
+export const entries: GalleryEntry[] = [
+  ...verdictEntries,
+  ...designEntries,
+  ...runEntries,
+  ...noteEntries,
+]

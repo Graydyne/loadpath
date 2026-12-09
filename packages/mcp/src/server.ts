@@ -13,6 +13,7 @@ import { viewTools } from "./tools/view.ts"
 import { handleNamer } from "./handles.ts"
 import { withSelection } from "./selection.ts"
 import { followUserChanges } from "./user-changes.ts"
+import { followPartChanges } from "./part-changes.ts"
 import { asToolCalls } from "./tool-calls.ts"
 import { type Args, type ToolContext, type ToolDef, type ToolReply, failure } from "./tool.ts"
 
@@ -103,11 +104,15 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
 
   const named = handleNamer(backend)
   const userChanges = followUserChanges(backend)
+  const partChanges = followPartChanges(backend)
   /**
    * Bridged, every reply carries what the user changed since the agent's last call and their
    * selection in the app; headless has neither. Then every feature it names gets its handle.
    */
-  const selected = async (reply: ToolReply): Promise<ToolReply> => {
+  const selected = async (answer: ToolReply): Promise<ToolReply> => {
+    // Headless or bridged, the part's file can change between calls. Each call answers once.
+    const reply = partChanges.withChanges(answer)
+    partChanges.callEnded()
     if (backend.mode === "headless") return named(asCalls(reply))
     const view = await backend.selection()
     const changed = userChanges.withChanges(reply)
@@ -135,6 +140,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
   }))
 
   server.setRequestHandler("tools/call", async (request, ctx) => {
+    partChanges.callStarted()
     userChanges.callStarted()
     const name = request.params.name
     const tool = tools.find((t) => t.name === name)

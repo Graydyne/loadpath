@@ -129,6 +129,8 @@ const KNOWN_TIMERS: Readonly<Record<string, string>> = {
   "apps/web/src/state/viewer-sync.ts":
     "the camera grace window compares the user's last touch with now; tests pass the time in",
   "apps/desktop/src/main.ts": "the screenshot mode waits for the first paint before capturing",
+  "packages/session-core/src/follow.ts":
+    "the part-file watch waits for a CAD export to stop writing before it reads it (settleMs, which tests shorten), and starts an automatic re-run after the change that asked for it",
 }
 
 const KNOWN_LETS: Readonly<Record<string, string>> = {

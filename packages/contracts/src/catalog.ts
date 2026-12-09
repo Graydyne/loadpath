@@ -2,6 +2,7 @@ import { Result, Schema, Struct } from "effect"
 import {
   AgentsPauseSchema,
   StudyCancelSchema,
+  StudyFollowSchema,
   StudyApplySchema,
   type Command,
   type CommandJson,
@@ -557,11 +558,11 @@ const SESSION_SOURCES = {
   },
   "study.run": {
     summary:
-      "Mesh and solve the study (refuses while study.check reports errors); progress streams as events and the result is read with results.summary.",
+      "Mesh and solve the study (refuses while study.check reports errors); progress streams as events and the result is read with results.summary. With reimport: true, read the part's file again first (after a CAD re-export); the answer says how the verdict changed.",
     doing: "running the study",
     access: "job",
     schema: StudyRunSchema,
-    examples: [{ cmd: "study.run" }],
+    examples: [{ cmd: "study.run" }, { cmd: "study.run", reimport: true }],
   },
   "mesh.generate": {
     summary:
@@ -767,6 +768,17 @@ const SESSION_SOURCES = {
     access: "control",
     schema: StudyCancelSchema,
     examples: [{ cmd: "study.cancel" }],
+  },
+  "study.follow": {
+    summary:
+      "When the part's file changes on disk (a CAD re-export), re-import it and run again on its own (autoRerun: true), or only offer to (false). Kept beside the study, not in its history.",
+    doing: "following the part's file",
+    access: "control",
+    schema: StudyFollowSchema,
+    examples: [
+      { cmd: "study.follow", autoRerun: true },
+      { cmd: "study.follow", autoRerun: false },
+    ],
   },
   "study.apply": {
     summary:

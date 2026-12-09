@@ -6,6 +6,7 @@ import type {
   SweepResult,
 } from "@loadpath/contracts"
 import {
+  diffLine,
   formatCount,
   formatFactor,
   formatNumber,
@@ -67,6 +68,8 @@ export const formatComparison = (c: RunComparison): string =>
 
 export const formatSummary = (s: ResultSummary, options: SummaryOptions = {}): string => {
   const lines = [verdictLine(s)]
+  // What changed since the run before comes right after the verdict: it is why this run was made.
+  if (s.diff !== undefined) lines.push(diffLine(s.diff))
   lines.push("Quality checks:")
   const width = Math.max(...s.quality.checks.map((c) => c.id.length))
   for (const c of s.quality.checks) {

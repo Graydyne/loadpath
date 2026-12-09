@@ -32,6 +32,7 @@ import {
 import { STALE_CHANGED, STALE_RUNNING } from "@loadpath/study"
 import { Spinner } from "@/components/ui/spinner"
 import { StatusIcon, TrustSteps } from "./Steps"
+import { FollowToggle, PartChangedRow, VerdictDiffLine } from "./DesignChange"
 import { cn } from "@/lib/utils"
 
 /** A text action: no box, the verb is the affordance; body ink, underlined on hover. */
@@ -305,6 +306,8 @@ export function VerdictPanel({
             ))}
             {v.place}
           </p>
+          {/* Why this run was made, when there was one before it: how the verdict changed. */}
+          {results.summary.diff ? <VerdictDiffLine diff={results.summary.diff} /> : null}
           {/* How far to trust it: a disclosure for the reasons, on its own line. */}
           <Button
             variant="ghost"
@@ -355,6 +358,8 @@ export function VerdictPanel({
             )}
           </div>
         ) : null}
+        {/* The part's file changed on disk: offered as the next run, below everything else. */}
+        {snap.follow ? <PartChangedRow follow={snap.follow} running={running} /> : null}
       </section>
       {open ? (
         <>
@@ -392,6 +397,11 @@ export function VerdictPanel({
                 </ul>
               ) : null}
               <Reactions snap={snap} />
+              {snap.follow ? (
+                <div className="pl-[22px]">
+                  <FollowToggle follow={snap.follow} />
+                </div>
+              ) : null}
             </div>
           </ScrollArea>
         </>

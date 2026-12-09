@@ -129,8 +129,19 @@ const loadSentence = (item: LoadItem, geometry: LoadedGeometry | null): string =
  * The part's mass in words, from its bodies' volume and the material's density: a mass a
  * thousand or a million times off shows a size or density slip at a glance (spec 51 §3.3).
  */
+const massKg = (geometry: LoadedGeometry, density: number): number =>
+  geometry.index.bodies.reduce((sum, b) => sum + b.volume, 0) * density * 1000
+
+/** The part's mass in kg; null without a part or a material. */
+export const partMassKg = (study: Study): number | null => {
+  const geometry = loadedGeometry(study)
+  return geometry === null || study.material === null
+    ? null
+    : massKg(geometry, study.material.properties.density)
+}
+
 const massWords = (geometry: LoadedGeometry, density: number): string => {
-  const kg = geometry.index.bodies.reduce((sum, b) => sum + b.volume, 0) * density * 1000
+  const kg = massKg(geometry, density)
   if (kg < 0.01) return `${formatNumber(kg * 1000, 2)} g`
   if (kg >= 1000) return `${formatNumber(kg / 1000, 2)} t`
   return `${formatNumber(kg, 2)} kg`

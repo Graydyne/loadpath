@@ -1,5 +1,6 @@
 import {
   commandText,
+  type GeometryImport,
   type LoadpathError,
   type PartOf,
   type PreviousRun,
@@ -8,6 +9,7 @@ import {
   type RunAnswered,
   type RunStage,
   type StudyConverge,
+  type StudyRun,
   type StudySweep,
   type SweepResult,
   type SweepRow,
@@ -26,13 +28,18 @@ import {
   checkStudy,
   hasErrors,
   loadedGeometry,
+  partUnits,
 } from "@loadpath/study"
-import { Result, Schema } from "effect"
+import { Effect, Result, Schema } from "effect"
 import { type JobScope, startJob } from "./jobs.ts"
 import { keepWithStudy } from "./kept-results.ts"
 import { keptRunOf, previousFor } from "./last-run.ts"
 import { type Solution, readyStudy } from "./services.ts"
 import { keepPrevious } from "./compare.ts"
+import { keepFollow, sha256Of } from "./follow.ts"
+import { resolveRead } from "./paths.ts"
+import { logRun, runRecordOf, withDiff } from "./run-log.ts"
+import { importAt } from "./setup.ts"
 import { type SolvedValue, rowFrom } from "./sweep-scale.ts"
 import { type Call, type Core, type Outcome, attempt, failedRun, keptResults } from "./state.ts"
 
@@ -94,9 +101,19 @@ const analyse = async (
  * (same setup and mesh settings) on the tools installed here would come out the same, so asking
  * again (as an agent does after a "still running:" reply) answers them without solving. Results
  * kept beside the study by other tools are solved again. A run in progress is attached to.
- * Answering starts no tool, so it is immediate however loaded the machine is.
+ * Answering starts no tool, so it is immediate however loaded the machine is. With `reimport`,
+ * the part's file is read again first when its contents changed (reimportAndRun).
  */
-export const runStudy = async (core: Core, call: Call): Promise<Outcome<RunAnswered>> => {
+export const runStudy = async (
+  core: Core,
+  command: StudyRun,
+  call: Call,
+): Promise<Outcome<RunAnswered>> => {
+  if (command.reimport === true) {
+    const changed = await partChanged(core)
+    if (Result.isFailure(changed)) return Result.fail(changed.failure)
+    if (changed.success !== null) return reimportAndRun(core, changed.success, call)
+  }
   const results = core.results
   const study = core.timeline.present
   if (
@@ -105,54 +122,122 @@ export const runStudy = async (core: Core, call: Call): Promise<Outcome<RunAnswe
     results.results.study === study &&
     results.results.onTheseTools
   )
-    return Result.succeed({ outcome: "alreadyFresh", summary: results.results.solved.summary })
-  const solved = await solve(core, study, call)
-  return Result.map(solved, (summary) => ({ outcome: "solved", summary }))
-}
-
-/** Solve `study`, the study as it was when the run was asked for. */
-const solve = (core: Core, study: Study, call: Call): Promise<Outcome<ResultSummary>> =>
-  startJob(core, {
+    return Result.succeed({
+      outcome: "alreadyFresh",
+      summary: withDiff(core, results.results, results.results.solved.summary),
+    })
+  const solved = await startJob(core, {
     kind: "run",
     answers: Schema.is(ResultSummarySchema),
     key: "",
     call,
+    work: (scope) => solveWork(core, study, scope, call),
+  })
+  return Result.map(solved, (summary) => ({ outcome: "solved", summary }))
+}
+
+const noPartToReimport = (): LoadpathError =>
+  loadpathError(
+    "NoGeometry",
+    "There is no part to read again.",
+    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
+  )
+
+const partFileGone = (path: string): LoadpathError =>
+  loadpathError(
+    "FileNotFound",
+    `The part's file is not at ${path} any more.`,
+    `Import it from where it is now: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
+  )
+
+/**
+ * The import that reads the part's file again when its contents differ from the part the study
+ * holds, in the unit it was read in before; null when they are the same (the part is up to date).
+ */
+const partChanged = async (core: Core): Promise<Outcome<GeometryImport | null>> => {
+  const study = core.timeline.present
+  if (study.geometry.status === "none") return Result.fail(noPartToReimport())
+  const path = core.assets.of(study)?.stepPath ?? resolveRead(core, study.geometry.source.path)
+  const units = partUnits(study)
+  const command: GeometryImport = {
+    cmd: "geometry.import",
+    path,
+    ...(units === undefined ? {} : { units }),
+  }
+  if (study.geometry.status !== "loaded") return Result.succeed(command)
+  const bytes = await attempt(
+    core.platform.files.readFile(path).pipe(Effect.mapError(() => partFileGone(path))),
+  )
+  if (Result.isFailure(bytes)) return Result.fail(bytes.failure)
+  const sha = await sha256Of(bytes.success)
+  return Result.succeed(sha === study.geometry.source.sha256 ? null : command)
+}
+
+/**
+ * study.run {reimport}: one job that reads the part's file again (supports and loads re-match as
+ * on any geometry.import), then solves. A target that did not re-match is a check error, so the
+ * run stops with its fix and the re-imported part waits for a person or agent to confirm it.
+ */
+const reimportAndRun = async (
+  core: Core,
+  command: GeometryImport,
+  call: Call,
+): Promise<Outcome<RunAnswered>> => {
+  const solved = await startJob(core, {
+    kind: "run",
+    answers: Schema.is(ResultSummarySchema),
+    key: "reimport",
+    call,
     work: async (scope) => {
-      const outcome = await analyse(core, study, scope, previousFor(core.lastRun, study))
-      // A cancelled run's outcome is the job's, not this one.
+      const imported = await importAt(core, command, command.path, call)
+      if (Result.isFailure(imported)) return Result.fail(imported.failure)
       if (scope.signal.aborted) return Result.fail(cancelledLate())
-      if (Result.isFailure(outcome)) {
-        // A refused check is an answer to the request, not a failed run: no run.failed event.
-        if (outcome.failure._tag !== "CheckFailed") {
-          core.results = failedRun(core.results, outcome.failure)
-          core.emit(
-            { type: "run.failed", author: call.author, error: errorReply(outcome.failure) },
-            call.events,
-          )
-        }
-        return Result.fail(outcome.failure)
-      }
-      scope.progress(progressOf("post", 1))
-      core.lastRun = keptRunOf(study, outcome.success.summary)
-      // The last good run becomes the previous one, kept to compare with (compare.ts).
-      keepPrevious(core, keptResults(core.results))
-      core.results = {
-        state: "fresh",
-        results: {
-          study,
-          solved: outcome.success.publish(core.platform.now()),
-          onTheseTools: true,
-        },
-      }
-      core.changed()
-      await keepWithStudy(core, call.author)
-      core.emit(
-        { type: "run.finished", author: call.author, summary: outcome.success.summary },
-        call.events,
-      )
-      return Result.succeed(outcome.success.summary)
+      return solveWork(core, imported.success.study, scope, call)
     },
   })
+  return Result.map(solved, (summary) => ({ outcome: "solved", summary }))
+}
+
+/** Solve `study`, the study as it was when the run was asked for, as the run's job. */
+const solveWork = async (
+  core: Core,
+  study: Study,
+  scope: JobScope,
+  call: Call,
+): Promise<Outcome<ResultSummary>> => {
+  const outcome = await analyse(core, study, scope, previousFor(core.lastRun, study))
+  // A cancelled run's outcome is the job's, not this one.
+  if (scope.signal.aborted) return Result.fail(cancelledLate())
+  if (Result.isFailure(outcome)) {
+    // A refused check is an answer to the request, not a failed run: no run.failed event.
+    if (outcome.failure._tag !== "CheckFailed") {
+      core.results = failedRun(core.results, outcome.failure)
+      core.emit(
+        { type: "run.failed", author: call.author, error: errorReply(outcome.failure) },
+        call.events,
+      )
+    }
+    return Result.fail(outcome.failure)
+  }
+  scope.progress(progressOf("post", 1))
+  core.lastRun = keptRunOf(study, outcome.success.summary)
+  // The last good run becomes the previous one, kept to compare with (compare.ts).
+  keepPrevious(core, keptResults(core.results))
+  const results = {
+    study,
+    solved: outcome.success.publish(core.platform.now()),
+    onTheseTools: true,
+  }
+  core.results = { state: "fresh", results }
+  logRun(core, runRecordOf(study, results.solved.summary, results.solved.snapshot.finishedAt))
+  core.changed()
+  await keepWithStudy(core, call.author)
+  await keepFollow(core, call.author)
+  // The run as it differs from the one before it: what the reply and the event say.
+  const summary = withDiff(core, results, results.solved.summary)
+  core.emit({ type: "run.finished", author: call.author, summary }, call.events)
+  return Result.succeed(summary)
+}
 
 /** Never seen by a caller: the job's cancel path answers instead of a cancelled run's work. */
 const cancelledLate = (): LoadpathError =>
@@ -313,15 +398,21 @@ export const convergeStudy = (
       if (scope.signal.aborted) return Result.fail(cancelledLate())
       if (Result.isFailure(outcome)) return Result.fail(outcome.failure)
       // The same run, now with its mesh study; its fields are shared with the earlier Solved.
-      core.results = { state: "fresh", results: { ...fresh, solved: outcome.success } }
+      const converged = { ...fresh, solved: outcome.success }
+      core.results = { state: "fresh", results: converged }
       core.lastRun = keptRunOf(study, outcome.success.summary)
+      // The same run, now with its mesh study: it takes its own place in the run log.
+      logRun(
+        core,
+        runRecordOf(study, outcome.success.summary, outcome.success.snapshot.finishedAt),
+        true,
+      )
       core.changed()
       await keepWithStudy(core, call.author)
-      core.emit(
-        { type: "run.finished", author: call.author, summary: outcome.success.summary },
-        call.events,
-      )
-      return Result.succeed(outcome.success.summary)
+      await keepFollow(core, call.author)
+      const summary = withDiff(core, converged, outcome.success.summary)
+      core.emit({ type: "run.finished", author: call.author, summary }, call.events)
+      return Result.succeed(summary)
     },
   })
 }

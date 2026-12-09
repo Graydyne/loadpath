@@ -1,10 +1,12 @@
 import type {
   Author,
+  FollowState,
   JobKind,
   LoadpathError,
   MeshPreviewSnapshot,
   ResultsSnapshot,
   Progress,
+  RunRecord,
   RunSnapshot,
   SessionEvent,
 } from "@loadpath/contracts"
@@ -29,6 +31,7 @@ import {
 import type { Assets } from "./assets.ts"
 import type { AutosaveConfig } from "./autosave.ts"
 import type { Failure } from "./diagnostics.ts"
+import type { FollowConfig } from "./follow.ts"
 import type { KeptRun } from "./last-run.ts"
 import type { Privacy } from "./redact.ts"
 import type { BlobStore } from "./blobs.ts"
@@ -153,6 +156,8 @@ export interface SessionConfig {
   readonly autosave?: AutosaveConfig
   /** What a draft issue must not contain (redact.ts), asked when a draft is made. */
   readonly privacy: () => Privacy
+  /** How the part's file is watched (follow.ts); absent: follow.ts DEFAULT_FOLLOW. */
+  readonly follow?: FollowConfig
 }
 
 export interface RecoveryConfig {
@@ -230,6 +235,18 @@ export interface KeptMesh {
   readonly snapshot: Omit<MeshPreviewSnapshot, "stale">
 }
 
+/** The session's side of FollowState: a change keeps the contents' sha256 it was seen with. */
+interface Following extends Omit<FollowState, "changed"> {
+  readonly changed: (NonNullable<FollowState["changed"]> & { readonly sha256: string }) | null
+}
+
+const NOT_FOLLOWING: Following = {
+  autoRerun: false,
+  by: null,
+  watching: null,
+  changed: null,
+}
+
 export interface Core {
   readonly config: SessionConfig
   readonly platform: Platform
@@ -249,6 +266,13 @@ export interface Core {
   markups: MarkupBook
   /** The last run kept with the study (last-run.ts): what a rerun's toolchain is compared with. */
   lastRun: KeptRun | null
+  /** The study's last runs, newest last (run-log.ts): what the verdict diff reads. */
+  runs: readonly RunRecord[]
+  /**
+   * How the study keeps up with its part's file (follow.ts): automatic re-runs, the file watched,
+   * and a change not yet read with the sha256 it was seen with.
+   */
+  follow: Following
   /** The mesh mesh.generate made, for the study whose `meshKey` is `key` (mesh.ts). */
   mesh: KeptMesh | null
   /** The command that failed last, for a draft issue (diagnostics.ts); set only by `execute`. */
@@ -292,6 +316,8 @@ export const makeCore = (
     previous: null,
     markups: emptyBook,
     lastRun: null,
+    runs: [],
+    follow: NOT_FOLLOWING,
     mesh: null,
     lastFailure: null,
     paused: false,

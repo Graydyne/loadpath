@@ -75,6 +75,7 @@ export function applyViewEvent(event: SessionEvent, now = Date.now()): void {
     case "selection.rematched":
     case "run.progress":
     case "run.finished":
+    case "part.changed":
     case "run.failed":
     case "run.cancelled":
     case "job.ended":

@@ -25,6 +25,7 @@ import { MeshSummarySchema } from "./mesh-preview"
 import { ProgressSchema } from "./progress"
 import {
   AgentsStateSchema,
+  FollowStateSchema,
   AuthorSchema,
   ProblemSchema,
   JOB_KINDS,
@@ -461,6 +462,11 @@ const StudySnapshotStruct = Schema.Struct({
    * version of the part), in plain words with what to do; absent when there is nothing to say.
    */
   resultsNote: Schema.optionalKey(Schema.String),
+  /**
+   * How the study keeps up with its part's file (study.follow): a change on disk not yet read is
+   * offered as "re-import and re-run". Absent from a snapshot built outside a session.
+   */
+  follow: Schema.optionalKey(FollowStateSchema),
   /** Largest study.sweep the session accepts. */
   sweepLimit: Schema.Finite,
   /**
