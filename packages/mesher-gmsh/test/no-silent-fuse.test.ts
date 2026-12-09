@@ -32,7 +32,9 @@ describe("overlapping bodies", () => {
     )
     // Fused, the file would read as three volumes (5 + 10 + 5 thousand mm³), the middle one shared.
     expect(index.bodies.map((b) => b.volume)).toEqual([4000, 4000])
-    expect(index.overlaps).toEqual([{ a: "b1", b: "b2", volume: 1000 }])
+    expect(index.interfaces).toMatchObject([
+      { bodies: ["b1", "b2"], shape: "overlap", volume: 1000 },
+    ])
   })
 
   it("mesh as two bodies that share no face", async () => {

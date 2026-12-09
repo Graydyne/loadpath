@@ -119,9 +119,9 @@ export const importGeometry = (
       }
       tessellation.push({ faceId: face.faceId, positions, normals, indices })
     }
-    const { bodies, faces, edges, report, declaredUnit, overlaps } = response.index
+    const { faces, ...rest } = response.index
     return {
-      index: { bodies, faces: faces.map(withFingerprint), edges, report, declaredUnit, overlaps },
+      index: { ...rest, faces: faces.map(withFingerprint) },
       tessellation,
     }
   })

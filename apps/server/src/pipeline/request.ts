@@ -12,22 +12,25 @@ import {
   type VolumeMesh,
   autoMesh,
 } from "@loadpath/mesher-gmsh"
-import type { Load, SolveRequest, Support } from "@loadpath/solver-calculix"
+import type { Load, SolveRequest, Support, Tie } from "@loadpath/solver-calculix"
 import {
   type LoadedGeometry,
   type LoadItem,
   type Study,
   type SupportItem,
   type Target,
+  type TiedPair,
   itemsOf,
   loadedGeometry,
   placedPatchOf,
   targetFaces,
+  tiedPairs,
 } from "@loadpath/study"
 import type { ReadyStudy } from "@loadpath/session-core"
 import { Result } from "effect"
 import { type MeshMaterials, meshMaterials, solverMaterials } from "./body-materials.ts"
 import { requestLoad } from "./request/loads.ts"
+import { collect } from "./request/mesh-sets.ts"
 import { SUPPORT_REQUEST } from "./request/supports.ts"
 import type { BoundaryFaces } from "./singularity.ts"
 
@@ -94,6 +97,8 @@ export interface MappedRequest {
   readonly reactionOwners: readonly ItemId[]
   /** Each element's material, for judging stress by its own body's yield. */
   readonly materials: MeshMaterials
+  /** Per solver tie, in order, the bonded pair it ties. */
+  readonly ties: readonly TiedPair[]
 }
 
 /** The support's faces as solver supports: one per hole for a pin, one per normal for sliding. */
@@ -170,16 +175,29 @@ export const solveRequest = (
     if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
     for (const x of mapped.success) loads.push(x)
   }
+  const pairs = tiedPairs(study, geometry)
+  const ties: Tie[] = []
+  for (const pair of pairs) {
+    const [a, b] = [
+      collect(pair.faces[0], mesh.faceElementFaces),
+      collect(pair.faces[1], mesh.faceElementFaces),
+    ]
+    if (Result.isFailure(a)) return Result.fail(a.failure)
+    if (Result.isFailure(b)) return Result.fail(b.failure)
+    ties.push({ sides: [a.success, b.success], gap: pair.gap })
+  }
   return Result.succeed({
     request: {
       mesh: { nodes: mesh.nodes, elements: mesh.elements },
       materials: solverMaterials(materials.success),
       supports,
       loads,
+      ties,
       workDir,
     },
     reactionOwners,
     materials: materials.success,
+    ties: pairs,
   })
 }
 
@@ -206,6 +224,11 @@ export const boundaryFaces = (study: Study): BoundaryFaces => {
   return {
     supported,
     loaded: new Set(active.flatMap((i) => (i.kind === "load" ? whole(i) : []))),
+    tied: new Set(
+      geometry === null
+        ? []
+        : tiedPairs(study, geometry).flatMap((t) => [...t.faces[0], ...t.faces[1]]),
+    ),
     patches: active.flatMap((i): BoundaryFaces["patches"] => {
       const placed = patchOf(i.target)
       if (placed === null) return []

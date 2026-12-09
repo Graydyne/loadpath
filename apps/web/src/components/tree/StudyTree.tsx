@@ -88,6 +88,14 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title
         warn: n.warn,
       }
     }
+    case "connection":
+      return {
+        icon: "named-set",
+        label: n.label,
+        cut: "middle",
+        title: n.connection.reason,
+        warn: n.warn,
+      }
     case "namedSet":
       return {
         icon: "named-set",
@@ -123,6 +131,7 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title
 }
 
 const FOLDER_TITLE = {
+  connections: "Connections",
   fixtures: "Fixtures",
   loads: "External Loads",
   mesh: "Mesh",
@@ -256,6 +265,7 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       case "study":
       case "namedSet":
       case "body":
+      case "connection":
         return isRowSelected(n.id)
     }
   }
@@ -293,7 +303,12 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
             select(n.id)
             seen(n.id)
           }
-        } else if (n.kind === "item" || n.kind === "namedSet" || n.kind === "body")
+        } else if (
+          n.kind === "item" ||
+          n.kind === "namedSet" ||
+          n.kind === "body" ||
+          n.kind === "connection"
+        )
           select(n.id, n.faces)
         else select(n.id)
         return
@@ -331,6 +346,11 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         return
       }
       case "delete": {
+        // A connection set by someone goes back to its default.
+        if (n.kind === "connection") {
+          if (n.connection.item !== null) void exec({ cmd: "item.remove", id: n.connection.item })
+          return
+        }
         // A row of a selection of several deletes them all, as one change (one undo step).
         const command = bulk !== null && inBulk(n) ? bulkDelete(bulk.map((i) => i.id)) : null
         void exec(command ?? { cmd: "item.remove", id: n.id })
@@ -367,6 +387,9 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         return
       case "copyStudy":
         setOpen("copyStudy", true)
+        return
+      case "apply":
+        void exec(a.command)
     }
   }
 
@@ -384,7 +407,7 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       selected: isSelected(n),
       open: !closed.has(n.id),
       ...(n.kind === "folder" ? { status: n.status } : {}),
-      ...(n.kind === "item" || n.kind === "namedSet" || n.kind === "body"
+      ...(n.kind === "item" || n.kind === "namedSet" || n.kind === "body" || n.kind === "connection"
         ? { faces: n.faces }
         : {}),
       renaming: renaming === n.id,
@@ -396,6 +419,7 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
               hasResults: snap.results !== null,
               hasMesh: snap.mesh.generated !== null,
               plot,
+              connections: snap.connections,
             }),
     }
   }

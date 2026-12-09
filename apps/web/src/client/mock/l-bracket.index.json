@@ -719,7 +719,7 @@
       "sharpConcave": false
     }
   ],
-  "overlaps": [],
+  "interfaces": [],
   "report": {
     "closed": true,
     "repairs": [],

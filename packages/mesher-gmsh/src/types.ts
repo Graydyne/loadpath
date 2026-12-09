@@ -8,7 +8,7 @@ import type {
   FaceInfo,
   ImportReport,
   LengthUnit,
-  Overlap,
+  Interface,
   Vec3,
 } from "@loadpath/contracts"
 
@@ -32,8 +32,10 @@ export interface GeometryIndexRaw {
   readonly report: ImportReport
   /** The length unit the file declares (null when it names none). */
   readonly declaredUnit: DeclaredUnit
-  /** Pairs of bodies that share volume; import leaves them unfused. */
-  readonly overlaps: readonly Overlap[]
+  /** Where the bodies meet or nearly meet; overlapping bodies are left unfused. */
+  readonly interfaces: readonly Interface[]
+  /** Body pairs import ran out of time to check; absent when it checked them all. */
+  readonly unchecked?: readonly (readonly [BodyId, BodyId])[]
 }
 
 export interface FaceTessellation {

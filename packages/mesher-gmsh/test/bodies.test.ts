@@ -33,7 +33,7 @@ describe("bodies", () => {
       ["Steel strip", "body1", [50, 5, 2.5]],
       ["Aluminium strip", "body2", [50, 15, 2.5]],
     ])
-    expect(index.overlaps).toEqual([])
+    expect(index.interfaces.map((i) => i.shape)).toEqual(["coincident"])
   })
 
   it("leaves a name OpenCASCADE made up out", async () => {

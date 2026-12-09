@@ -60,6 +60,41 @@ overlap-blocks.step
     Two blocks that share volume, as an interference left in CAD: 20 x 20 x 10 at x [0, 20] and
     x [15, 35] (y [0, 20], z [0, 10]), overlapping by 5 x 20 x 10 = 1000 mm^3. Never fused.
 
+gap-plates.step
+    Two plates 0.1 mm apart, as a modelling gap: "Lower plate" 100 x 50 x 5 (x [0, 100], y [0, 50],
+    z [0, 5]) and "Upper plate" the same at z [5.1, 10.1].
+
+cover-housing.step
+    "Housing" 40 x 40 x 20 (x, y [-20, 20], z [0, 20]) with a 20 mm bore along Z through the origin,
+    "Cover" 40 x 40 x 5 on top of it (z [20, 25]) with the same bore, and "Shaft" of diameter 19.94
+    (0.03 mm clearance all round) from z -5 to 30 through both.
+
+dowel-press.step
+    "Block" 30 x 30 x 20 (x, y [-15, 15], z [0, 20]) with a 10 mm hole along Z through the origin,
+    and "Dowel" of diameter 10.024 (0.012 mm larger than its hole) filling it, z [0, 20].
+
+ball-on-plate.step
+    "Plate" 40 x 40 x 5 (x, y [-20, 20], z [0, 5]) and "Ball" of radius 10 centred at (0, 0, 15),
+    touching the plate at one point.
+
+split-bar-gap.step
+    The split bar with its halves 0.1 mm apart: "Root half" x [0, 50] and "Tip half"
+    x [50.1, 100.1]. Bonded across the gap, the bar in tension is still PL/AE.
+
+cantilever-split-gap.step
+    The cantilever cut at mid-length into halves 0.05 mm apart: "Root half" x [0, 50] and "Tip half"
+    x [50.05, 100.05], y and z [-5, 5].
+
+lap-strap.step
+    "Base plate" 100 x 50 x 5 (x [0, 100], y [0, 50], z [0, 5]) and "Strap" 40 x 20 x 5 at
+    x [30, 70], y [15, 35], z [5.1, 10.1]: a strap bonded across a 0.1 mm gap onto the middle of a
+    plate, whose bond ends abruptly along the strap's edges.
+
+tie-offset-plates.step
+    "Base plate" 100 x 40 x 5 (x [0, 100], y [0, 40], z [0, 5]) and "Top plate" the same at
+    y [8, 48], z [5.1, 10.1]: each overhangs the other by 20 %, so a tie across the gap leaves
+    a fifth of either face with nothing opposite.
+
 robot-arm-link.step
     The app's default sample: a machined aluminium robot arm link, 200 mm between joint centres,
     lying in the XY plane with both joint axes along Z. The root joint (centre at the origin) is a
@@ -138,6 +173,50 @@ def bimetal_bar() -> None:
 def overlap_blocks() -> None:
     occ.addBox(0, 0, 0, 20, 20, 10)
     occ.addBox(15, 0, 0, 20, 20, 10)
+
+
+def gap_plates() -> None:
+    occ.addBox(0, 0, 0, 100, 50, 5)
+    occ.addBox(0, 0, 5.1, 100, 50, 5)
+
+
+def cover_housing() -> None:
+    housing = occ.addBox(-20, -20, 0, 40, 40, 20)
+    occ.cut([(3, housing)], [(3, occ.addCylinder(0, 0, -1, 0, 0, 22, 10))])
+    cover = occ.addBox(-20, -20, 20, 40, 40, 5)
+    occ.cut([(3, cover)], [(3, occ.addCylinder(0, 0, 19, 0, 0, 7, 10))])
+    occ.addCylinder(0, 0, -5, 0, 0, 35, 9.97)
+
+
+def dowel_press() -> None:
+    block = occ.addBox(-15, -15, 0, 30, 30, 20)
+    occ.cut([(3, block)], [(3, occ.addCylinder(0, 0, -1, 0, 0, 22, 5))])
+    occ.addCylinder(0, 0, 0, 0, 0, 20, 5.012)
+
+
+def ball_on_plate() -> None:
+    occ.addBox(-20, -20, 0, 40, 40, 5)
+    occ.addSphere(0, 0, 15, 10)
+
+
+def split_bar_gap() -> None:
+    occ.addBox(0, -5, -5, 50, 10, 10)
+    occ.addBox(50.1, -5, -5, 50, 10, 10)
+
+
+def cantilever_split_gap() -> None:
+    occ.addBox(0, -5, -5, 50, 10, 10)
+    occ.addBox(50.05, -5, -5, 50, 10, 10)
+
+
+def lap_strap() -> None:
+    occ.addBox(0, 0, 0, 100, 50, 5)
+    occ.addBox(30, 15, 5.1, 40, 20, 5)
+
+
+def tie_offset_plates() -> None:
+    occ.addBox(0, 0, 0, 100, 40, 5)
+    occ.addBox(0, 8, 5.1, 100, 40, 5)
 
 
 def plate_with_hole(
@@ -482,14 +561,43 @@ PARTS = {
     "split-bar": split_bar,
     "bimetal-bar": bimetal_bar,
     "overlap-blocks": overlap_blocks,
+    "gap-plates": gap_plates,
+    "cover-housing": cover_housing,
+    "dowel-press": dowel_press,
+    "ball-on-plate": ball_on_plate,
+    "split-bar-gap": split_bar_gap,
+    "cantilever-split-gap": cantilever_split_gap,
+    "tie-offset-plates": tie_offset_plates,
+    "lap-strap": lap_strap,
 }
 # Parts that are more than one solid, with how many; every other part is one.
-SOLIDS = {"stacked-blocks": 2, "split-bar": 2, "bimetal-bar": 2, "overlap-blocks": 2}
+SOLIDS = {
+    "stacked-blocks": 2,
+    "split-bar": 2,
+    "bimetal-bar": 2,
+    "overlap-blocks": 2,
+    "gap-plates": 2,
+    "cover-housing": 3,
+    "dowel-press": 2,
+    "ball-on-plate": 2,
+    "split-bar-gap": 2,
+    "cantilever-split-gap": 2,
+    "tie-offset-plates": 2,
+    "lap-strap": 2,
+}
 # The product name each solid of a part carries in its STEP file, in the order it was built. Gmsh
 # writes OpenCASCADE's own label ("Open CASCADE STEP translator 8.0 1.2"), which is replaced.
 NAMES = {
     "split-bar": ("Root half", "Tip half"),
     "bimetal-bar": ("Steel strip", "Aluminium strip"),
+    "gap-plates": ("Lower plate", "Upper plate"),
+    "cover-housing": ("Housing", "Cover", "Shaft"),
+    "dowel-press": ("Block", "Dowel"),
+    "ball-on-plate": ("Plate", "Ball"),
+    "split-bar-gap": ("Root half", "Tip half"),
+    "cantilever-split-gap": ("Root half", "Tip half"),
+    "tie-offset-plates": ("Base plate", "Top plate"),
+    "lap-strap": ("Base plate", "Strap"),
 }
 
 

@@ -94,6 +94,16 @@ const massSentence = (previous: RunRecord, current: RunRecord): string | null =>
   return from === to ? `Mass unchanged (${to}).` : `Mass ${from} → ${to}.`
 }
 
+/** "Connections: the root half and the tip half bonded → apart." when a pair's joint changed. */
+const connectionSentence = (previous: RunRecord, current: RunRecord): string | null => {
+  const before = new Map((previous.connections ?? []).map((c) => [c.between, c.kind]))
+  const changed = (current.connections ?? []).flatMap((c) => {
+    const was = before.get(c.between)
+    return was === undefined || was === c.kind ? [] : [`${c.between} ${was} → ${c.kind}`]
+  })
+  return changed.length === 0 ? null : `Connections: ${changed.join("; ")}.`
+}
+
 const trustSentence = (previous: RunRecord, current: RunRecord): string =>
   previous.trust === current.trust
     ? `Trust: unchanged (${TRUST_WORDS[current.trust]}).`
@@ -107,6 +117,7 @@ export const diffLine = (d: VerdictDiff): string =>
 export const verdictDiff = (previous: RunRecord, current: RunRecord): VerdictDiff => {
   const sentences = [
     verdictSentence(previous, current),
+    connectionSentence(previous, current),
     displacementSentence(previous, current),
     weakestSentence(previous, current),
     massSentence(previous, current),

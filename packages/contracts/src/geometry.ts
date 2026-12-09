@@ -371,17 +371,91 @@ export const BodySchema = Schema.Struct({
 })
 export type Body = typeof BodySchema.Type
 
+/** What an interface is called ("i1"): stable for one file, ordered by body pair. */
+export const InterfaceIdSchema = Schema.String.check(Schema.isPattern(/^i[1-9][0-9]*$/)).pipe(
+  Schema.brand("InterfaceId"),
+)
+export type InterfaceId = typeof InterfaceIdSchema.Type
+
+export const INTERFACE_SHAPES = [
+  "coincident",
+  "parallelGap",
+  "coaxial",
+  "point",
+  "line",
+  "overlap",
+] as const
+export type InterfaceShape = (typeof INTERFACE_SHAPES)[number]
+
+const interfaceFields = {
+  id: InterfaceIdSchema,
+  bodies: Schema.Tuple([BodyIdSchema, BodyIdSchema]),
+  /** Each body's faces on the interface, in the order of `bodies`. */
+  faces: Schema.Tuple([Schema.Array(FaceIdSchema), Schema.Array(FaceIdSchema)]),
+  /** mm² of the facing region (0 for point and line). */
+  area: Schema.Finite,
+}
+
 /**
- * Two bodies of the file that share volume. They are never fused: import keeps each one's own
- * shape, and a study with them refuses to run until the overlap is explained.
+ * Where two bodies of the file meet or nearly meet, found on import from the B-rep and classified
+ * by its shape. Each shape carries only what it means: a gap its distance, an overlap its volume,
+ * a coaxial pair its axis and radial clearance.
  */
-export const OverlapSchema = Schema.Struct({
-  a: BodyIdSchema,
-  b: BodyIdSchema,
-  /** mm³ */
-  volume: Schema.Finite,
-})
-export type Overlap = typeof OverlapSchema.Type
+export const InterfaceSchema = Schema.Union([
+  /** Faces shared after fragmenting, so the bodies mesh with shared nodes. `axis` when the faces
+   * are one cylinder (a pin filling its hole). */
+  Schema.Struct({
+    ...interfaceFields,
+    shape: Schema.Literal("coincident"),
+    axis: Schema.optionalKey(AxisSchema),
+  }),
+  /** Two flat faces facing each other across a gap, mm (0 when they touch but are meshed apart,
+   * beside an overlap). */
+  Schema.Struct({
+    ...interfaceFields,
+    shape: Schema.Literal("parallelGap"),
+    distance: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  /** A shaft in a bore with clearance all round: `radialGap` is bore radius − shaft radius, mm. */
+  Schema.Struct({
+    ...interfaceFields,
+    shape: Schema.Literal("coaxial"),
+    axis: AxisSchema,
+    radialGap: Schema.Finite.check(Schema.isGreaterThan(0)),
+  }),
+  /** Faces that touch, or nearly touch, only at a point or along a line, `distance` mm apart. */
+  Schema.Struct({
+    ...interfaceFields,
+    shape: Schema.Literals(["point", "line"]),
+    distance: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  /** Bodies that share `volume` mm³; they are never fused. A shaft larger than its bore has the
+   * shared `axis` and the interference `depth`, shaft radius − bore radius, mm. */
+  Schema.Struct({
+    ...interfaceFields,
+    shape: Schema.Literal("overlap"),
+    volume: Schema.Finite.check(Schema.isGreaterThan(0)),
+    axis: Schema.optionalKey(AxisSchema),
+    depth: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
+  }),
+]).annotate({ identifier: "Interface" })
+export type Interface = typeof InterfaceSchema.Type
+
+/** How far apart an interface's bodies are, mm: 0 touching, negative when they overlap. */
+export const interfaceDistance = (i: Interface): number => {
+  switch (i.shape) {
+    case "coincident":
+      return 0
+    case "coaxial":
+      return i.radialGap
+    case "overlap":
+      return -(i.depth ?? Math.cbrt(i.volume))
+    case "parallelGap":
+    case "point":
+    case "line":
+      return i.distance
+  }
+}
 
 /**
  * The only description of geometry the rest of the system sees. Produced by the mesher adapter;
@@ -392,8 +466,10 @@ export const GeometryIndexSchema = Schema.Struct({
   bodies: Schema.Array(BodySchema),
   faces: Schema.Array(FaceInfoSchema),
   edges: Schema.Array(EdgeInfoSchema),
-  /** Pairs of bodies that share volume (none for one body, or for bodies that only touch). */
-  overlaps: Schema.Array(OverlapSchema),
+  /** Where the bodies meet or nearly meet (none for one body). */
+  interfaces: Schema.Array(InterfaceSchema),
+  /** Body pairs import ran out of time to check; absent when every pair was checked. */
+  unchecked: Schema.optionalKey(Schema.Array(Schema.Tuple([BodyIdSchema, BodyIdSchema]))),
   /** What import found wrong with the file and what it repaired; absent when it was not checked. */
   report: Schema.optionalKey(ImportReportSchema),
 }).annotate({ identifier: "GeometryIndex" })

@@ -6,7 +6,7 @@ import {
   staticSummaryOf,
   verdictDiff,
 } from "@loadpath/contracts"
-import { type Study, partMassKg } from "@loadpath/study"
+import { type Study, connectionWords, partMassKg } from "@loadpath/study"
 import { setupKey } from "./last-run.ts"
 import type { Core, RunResults } from "./state.ts"
 
@@ -58,6 +58,7 @@ export const runRecordOf = (
             sha256: study.geometry.source.sha256,
           },
     setup: setupKey(study),
+    ...connectionWords(study),
   }
 }
 

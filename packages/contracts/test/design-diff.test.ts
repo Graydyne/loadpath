@@ -105,4 +105,19 @@ describe("massText", () => {
     )
     expect(none.text).toMatch(/^Safety factor 1\.50 → 1\.60\. /)
   })
+
+  it("says how a connection changed, and does not blame the part for it", () => {
+    const pair = "the root half and the tip half"
+    const diff = verdictDiff(
+      run({ connections: [{ between: pair, kind: "bonded" }] }),
+      run({ outcome: "fails", safetyFactor: 1.2, connections: [{ between: pair, kind: "apart" }] }),
+    )
+    expect(diff.text).toContain("Connections: the root half and the tip half bonded → apart.")
+    expect(diff.partChanged).toBe(false)
+    const same = verdictDiff(
+      run({ connections: [{ between: pair, kind: "bonded" }] }),
+      run({ connections: [{ between: pair, kind: "bonded" }] }),
+    )
+    expect(same.text).not.toContain("Connections")
+  })
 })

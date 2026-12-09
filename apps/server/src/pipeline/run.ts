@@ -280,6 +280,7 @@ const solveMeshed = async (
     globalSize: plan.globalSize,
     result: solved.success,
     reactionOwners: mapped.success.reactionOwners,
+    ties: mapped.success.ties,
     materials: mapped.success.materials,
     run: runOf(input, ccx, meshed, solved.success.solver, plan.globalSize),
     curvatureFloor: meshed.curvatureFloor,

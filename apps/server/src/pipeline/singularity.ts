@@ -110,6 +110,8 @@ export type SpotCause =
   | { readonly kind: "sharpEdge"; readonly edge: EdgeId }
   | { readonly kind: "supportBoundary"; readonly face: FaceId; readonly support: SupportKind }
   | { readonly kind: "loadBoundary"; readonly face: FaceId }
+  /** Where a bond across a gap ends: the tie holds one side like a support (assemblies spec 03). */
+  | { readonly kind: "bondBoundary"; readonly face: FaceId }
 
 /** A fixed support holds every translation: its edge, where it meets free surface, is singular. */
 export const isRigidHold = (cause: SpotCause | null): boolean =>
@@ -119,6 +121,8 @@ export interface BoundaryFaces {
   /** Each held face and how: "fixed" wherever a fixed support holds it. */
   readonly supported: ReadonlyMap<FaceId, SupportKind>
   readonly loaded: ReadonlySet<FaceId>
+  /** Faces a bond across a gap ties. */
+  readonly tied: ReadonlySet<FaceId>
   /** Supports and loads on patches: their boundary is the patch's outline. */
   readonly patches: readonly (
     | { readonly kind: "support"; readonly support: SupportKind; readonly placed: PlacedPatch }
@@ -199,6 +203,11 @@ export const featureAnchors = (
     mesh,
     geometry,
     new Map([...boundary.loaded].map((face) => [face, { kind: "loadBoundary", face }])),
+  ),
+  ...boundaryAnchors(
+    mesh,
+    geometry,
+    new Map([...boundary.tied].map((face) => [face, { kind: "bondBoundary", face }])),
   ),
   ...patchAnchors(mesh, geometry, boundary.patches),
 ]

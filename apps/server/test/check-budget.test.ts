@@ -46,7 +46,7 @@ const geometry = loadGeometry({
   ],
   faces: [face("f1", 1000)],
   edges: [],
-  overlaps: [],
+  interfaces: [],
 })
 
 const spot = (localSize: number): HotSpot => ({

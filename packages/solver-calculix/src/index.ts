@@ -43,6 +43,8 @@ export type {
   SolverMesh,
   StageTimings,
   Support,
+  Tie,
+  TieMiss,
   Vec3,
 } from "./types.ts"
 export {

@@ -83,6 +83,27 @@ export type Load =
     }
 
 /**
+ * Two bodies bonded across a gap or between meshes that do not match (a CalculiX *TIE). The
+ * adapter picks the slave side and derives the position tolerance from the gap (ties.ts).
+ */
+export interface Tie {
+  /** Each body's element faces on the interface. */
+  readonly sides: readonly [readonly ElementFace[], readonly ElementFace[]]
+  /** The measured gap between them (a press fit's overlap depth), mm, ≥ 0. */
+  readonly gap: number
+}
+
+/** What became of one tie: the slave nodes CalculiX left unconnected. */
+export interface TieMiss {
+  /** Which of the tie's `sides` was the slave. */
+  readonly slave: 0 | 1
+  /** Unconnected slave nodes (0-based). */
+  readonly nodes: readonly number[]
+  /** Their share of the slave area, 0 to 1. */
+  readonly share: number
+}
+
+/**
  * CalculiX linear equation solvers (contracts `LINEAR_SOLVERS`, one list for every package).
  * PaStiX is linked only in the ccx built by scripts/build-ccx-pastix.sh; `ccxSolvers` finds out
  * which ones a binary has. PARDISO needs Intel MKL and is not offered.
@@ -94,6 +115,8 @@ export interface SolveRequest {
   readonly materials: SolverMaterials
   readonly supports: readonly Support[]
   readonly loads: readonly Load[]
+  /** Bodies bonded where their meshes do not share nodes. */
+  readonly ties: readonly Tie[]
   readonly workDir: string
   /** OpenMP threads for ccx; default 8, at most the process's core budget (`solverCores`). */
   readonly threads?: number
@@ -143,6 +166,11 @@ export interface SolveResult {
    * mean the model changed (a skipped card) fail the solve instead. Show these to the user.
    */
   readonly warnings: readonly string[]
+  /**
+   * Per request tie, in order, the slave nodes it left unconnected. Required, so a result with
+   * ties cannot be read without saying whether they held (the summary's `ties` check).
+   */
+  readonly tieMisses: readonly TieMiss[]
   readonly logTail: string
   /** Whole call, ms. */
   readonly wallTimeMs: number

@@ -96,7 +96,10 @@ export const compileConstraints = (parts: readonly DeckPart[]): CompiledConstrai
 }
 
 /** Connected components of the mesh (elements sharing a node), as node -> component id. */
-const components = (mesh: SolverMesh): { of: Int32Array; count: number } => {
+const components = (
+  mesh: SolverMesh,
+  joins: readonly (readonly number[])[],
+): { of: Int32Array; count: number } => {
   const n = mesh.nodes.length / 3
   const parent = new Int32Array(n).map((_, i) => i)
   const find = (i: number): number => {
@@ -115,6 +118,14 @@ const components = (mesh: SolverMesh): { of: Int32Array; count: number } => {
     for (let k = 1; k < 10; k++) {
       const other = find(mesh.elements[10 * e + k] ?? 0)
       if (other !== root) parent[other] = root
+    }
+  }
+  for (const nodes of joins) {
+    const [first] = nodes
+    if (first === undefined) continue
+    for (const node of nodes) {
+      const [a, b] = [find(first), find(node)]
+      if (a !== b) parent[b] = a
     }
   }
   const of = new Int32Array(n).fill(-1)
@@ -143,15 +154,17 @@ export interface FreeMotion {
 const NULL_TOLERANCE = 1e-10
 
 /**
- * Rigid-body motions the supports leave free, per connected body. A rigid motion
+ * Rigid-body motions the supports leave free, per connected body: elements sharing nodes, and the
+ * node groups in `joins` (each tie's two sides) count as one body. A rigid motion
  * u(x) = t + ω × (x − x0) satisfies a constraint row c at node x when c·t + (r × c)·ω = 0,
  * r = x − x0. The body is held when those rows have rank 6.
  */
 export const freeRigidMotions = (
   mesh: SolverMesh,
   constraints: CompiledConstraints,
+  joins: readonly (readonly number[])[] = [],
 ): FreeMotion[] => {
-  const { of, count } = components(mesh)
+  const { of, count } = components(mesh, joins)
   const n = mesh.nodes.length / 3
   const free: FreeMotion[] = []
   for (let body = 0; body < count; body++) {

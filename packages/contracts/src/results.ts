@@ -123,6 +123,7 @@ export const PROBLEM_CODES = [
   // Bodies, connections and connectors (docs/specs/assemblies).
   "ConnectionProposed",
   "ConnectionUnconfirmed",
+  "ConnectionsUnchecked",
   "BodiesOverlap",
   "NoInterface",
   "TieGapTooLarge",
@@ -431,6 +432,10 @@ export const RunRecordSchema = Schema.Struct({
   trust: Schema.Literals(["green", "amber", "red"]),
   /** The part's file name and its contents' sha256. */
   part: Schema.NullOr(Schema.Struct({ file: Schema.String, sha256: Schema.String })),
+  /** How each pair of bodies was joined, in words ("bonded", "apart"), on a part of several bodies. */
+  connections: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ between: Schema.String, kind: Schema.String })),
+  ),
   /** A key of the setup the run solved: equal for two runs of the same setup. Never shown. */
   setup: Schema.String,
 }).annotate({ identifier: "RunRecord" })

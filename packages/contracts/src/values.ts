@@ -74,6 +74,8 @@ export const ImportedSchema = Schema.Struct({
    * be read against it; with `units` the file was read in that unit instead.
    */
   declaredUnit: DeclaredUnitSchema,
+  /** For more than one body: how many, and the connections found between them, in words. */
+  connections: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "Imported" })
 export type Imported = typeof ImportedSchema.Type
 

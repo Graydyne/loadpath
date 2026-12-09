@@ -52,7 +52,7 @@ describe("boundary schemas", () => {
         },
       ],
       edges: [],
-      overlaps: [],
+      interfaces: [],
     }
     expect(
       Result.isSuccess(

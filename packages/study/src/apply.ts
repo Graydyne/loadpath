@@ -1,5 +1,6 @@
 import {
   type Author,
+  type ContactSet,
   type Direction,
   type DirectionSpec,
   type GeometryImport,
@@ -43,6 +44,7 @@ import {
   itemWords,
   materialWords,
   meshSizeWords,
+  replacingWords,
   setPlace,
   turnedWords,
   typeEdit,
@@ -75,6 +77,7 @@ import { kindEntryOf, kindRefusal } from "./kinds/available"
 import { loadFits } from "./kinds/loads"
 import { supportFits } from "./kinds/supports"
 import { readAgain } from "./read-again"
+import { interfaceNamed, replacedBy } from "./set-connection"
 
 /** Mutating commands `applyCommand` handles. geometry.import needs the index: see {@link importGeometry}. */
 export type StudyCommand = Exclude<MutatingCommand, GeometryImport>
@@ -311,6 +314,37 @@ const addItem = (
         ...(note === undefined ? {} : { note }),
       },
     }),
+  )
+}
+
+/**
+ * contact.set: one item per interface. The two sides must name exactly one pair of parts that meet,
+ * and the kind must fit how they meet; an earlier connection on the same pair is replaced.
+ */
+const setConnection = (
+  study: Study,
+  command: ContactSet,
+  author: Author,
+): Result.Result<Change, LoadpathError> => {
+  const refused = kindRefusal(command)
+  if (refused !== null) return Result.fail(refused)
+  const what = `set ${kindEntryOf(command).noun}`
+  return Result.flatMap(resolveOn(study, command.between[0], what), ({ target: a, geometry }) =>
+    Result.flatMap(resolveTarget(study, command.between[1], what), (b) =>
+      Result.flatMap(interfaceNamed(geometry, command, [a, b]), (named) => {
+        const replaced = replacedBy(study, geometry, named)
+        const gone = new Set(replaced.map((i) => i.id))
+        const rest: Study = { ...study, items: study.items.filter((i) => !gone.has(i.id)) }
+        return addItem(rest, "contact", author, (base) =>
+          Result.succeed({
+            item: { ...base, kind: "contact", command, target: null, targets: [a, b] },
+            ...(replaced.length === 0
+              ? {}
+              : { note: replacingWords(replaced, wordsContext(study)) }),
+          }),
+        )
+      }),
+    ),
   )
 }
 
@@ -566,8 +600,9 @@ const change = (
           suppressed: command.suppressed,
         }),
       )
-    // Declared ahead of their builds: each spec that builds one replaces its refusal here.
     case "contact.set":
+      return setConnection(study, command, author)
+    // Declared ahead of their builds: each spec that builds one replaces its refusal here.
     case "connector.add":
     case "thermal.add":
     case "shell.set":

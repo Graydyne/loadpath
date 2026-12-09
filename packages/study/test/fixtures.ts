@@ -2,10 +2,12 @@ import {
   type Author,
   type FaceInfo,
   type GeometryIndex,
+  type Interface,
   type Vec3,
   FaceIdSchema,
   BodyHandleSchema,
   BodyIdSchema,
+  InterfaceIdSchema,
 } from "@loadpath/contracts"
 
 /*
@@ -196,7 +198,7 @@ export const bracket = (options: BracketOptions = {}): GeometryIndex => {
     ],
     faces,
     edges: [],
-    overlaps: [],
+    interfaces: [],
   }
 }
 
@@ -277,7 +279,7 @@ export const twoWallFrame = (): GeometryIndex => {
     ],
     faces,
     edges: [],
-    overlaps: [],
+    interfaces: [],
   }
 }
 
@@ -296,40 +298,84 @@ const blockFaces = (p: string, x0: number, x1: number, outer: -1 | 1): FaceInfo[
 }
 
 /**
- * Two touching blocks, x 0..10 (body1, "Steel block") and x 10..30 (body2, unnamed), sharing the
- * face s1 at x 10; `overlap` adds an overlap between them as import reports one.
+ * How the two blocks of `twoBlocks` meet, as import would classify it. Their diagonal is 33 mm, so
+ * Loadpath proposes joining bodies up to 0.066 mm apart and lists them up to 0.33 mm.
  */
-export const twoBlocks = (options: { readonly overlap?: boolean } = {}): GeometryIndex => {
+export type Meeting =
+  "touch" | "pin" | "overlap" | "press" | "gap" | "near" | "clearance" | "point" | "apart"
+
+const AXIS_X = { origin: [0, 5, 5], direction: [1, 0, 0] } as const
+
+/**
+ * Two blocks, x 0..10 (body1, "Steel block") and x 10..30 (body2, unnamed). Touching, they share
+ * the face s1 at x 10; otherwise each has its own end face there (a6, b6) and `meet` says how they
+ * meet. `apart` has no interface at all.
+ */
+export const twoBlocks = (options: { readonly meet?: Meeting } = {}): GeometryIndex => {
+  const meet = options.meet ?? "touch"
+  const shares = meet === "touch" || meet === "pin"
   const a = blockFaces("a", 0, 10, -1)
   const b = blockFaces("b", 10, 30, 1)
-  const shared = plane("s1", [1, 0, 0], [10, 5, 5], 100, [10, 0, 0], [10, 10, 10])
+  const ends = shares
+    ? [plane("s1", [1, 0, 0], [10, 5, 5], 100, [10, 0, 0], [10, 10, 10])]
+    : [
+        plane("a6", [1, 0, 0], [10, 5, 5], 100, [10, 0, 0], [10, 10, 10]),
+        plane("b6", [-1, 0, 0], [10, 5, 5], 100, [10, 0, 0], [10, 10, 10]),
+      ]
+  const [endA, endB = endA] = ends.map((f) => f.id)
+  const b1 = BodyIdSchema.make("b1")
+  const b2 = BodyIdSchema.make("b2")
+  const common = {
+    id: InterfaceIdSchema.make("i1"),
+    bodies: [b1, b2] as const,
+    faces: [[endA ?? id("s1")], [endB ?? id("s1")]] as const,
+  }
+  const interfaces: Interface[] = (() => {
+    switch (meet) {
+      case "touch":
+        return [{ ...common, shape: "coincident", area: 100 }]
+      case "pin":
+        return [{ ...common, shape: "coincident", area: 100, axis: AXIS_X }]
+      case "overlap":
+        return [{ ...common, shape: "overlap", area: 0, volume: 12.5 }]
+      case "press":
+        return [{ ...common, shape: "overlap", area: 100, volume: 3, axis: AXIS_X, depth: 0.012 }]
+      case "gap":
+        return [{ ...common, shape: "parallelGap", area: 100, distance: 0.05 }]
+      case "near":
+        return [{ ...common, shape: "parallelGap", area: 100, distance: 0.2 }]
+      case "clearance":
+        return [{ ...common, shape: "coaxial", area: 100, axis: AXIS_X, radialGap: 0.03 }]
+      case "point":
+        return [{ ...common, shape: "point", area: 0, distance: 0 }]
+      case "apart":
+        return []
+    }
+  })()
   return {
     source: { kind: "step", path: "/work/blocks.step", sha256: "sha-blocks", units: "mm" },
     bodies: [
       {
-        id: BodyIdSchema.make("b2"),
+        id: b2,
         handle: BodyHandleSchema.make("body2"),
         name: null,
         volume: 2000,
         bbox: { min: [10, 0, 0], max: [30, 10, 10] },
         centroid: [20, 5, 5],
-        faces: [...b.map((f) => f.id), shared.id],
+        faces: [...b.map((f) => f.id), endB ?? id("s1")],
       },
       {
-        id: BodyIdSchema.make("b1"),
+        id: b1,
         handle: BodyHandleSchema.make("body1"),
         name: "Steel block",
         volume: 1000,
         bbox: { min: [0, 0, 0], max: [10, 10, 10] },
         centroid: [5, 5, 5],
-        faces: [...a.map((f) => f.id), shared.id],
+        faces: [...a.map((f) => f.id), endA ?? id("s1")],
       },
     ],
-    faces: [...a, ...b, shared],
+    faces: [...a, ...b, ...ends],
     edges: [],
-    overlaps:
-      options.overlap === true
-        ? [{ a: BodyIdSchema.make("b1"), b: BodyIdSchema.make("b2"), volume: 12.5 }]
-        : [],
+    interfaces,
   }
 }

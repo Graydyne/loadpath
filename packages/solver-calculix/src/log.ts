@@ -5,8 +5,15 @@
  */
 
 export type LogDiagnosis =
-  /** Nothing wrong; `warnings` holds any other warning, one line each, for the caller to show. */
-  | { readonly kind: "ok"; readonly warnings: readonly string[] }
+  /**
+   * Nothing wrong; `warnings` holds any other warning, one line each, for the caller to show, and
+   * `untied` the slave nodes (0-based) no tie could connect.
+   */
+  | {
+      readonly kind: "ok"
+      readonly warnings: readonly string[]
+      readonly untied: readonly number[]
+    }
   /** ccx skipped part of the deck (a card or parameter it did not recognise): the model changed. */
   | { readonly kind: "inputIgnored"; readonly cards: readonly string[] }
   /** Elements with a nonpositive Jacobian (0-based indices). */
@@ -21,6 +28,9 @@ export type LogDiagnosis =
 const SINGULAR_RE = /zero pivot|singular|nonpositive pivot|matrix is not positive/i
 const INPUT_WARNING_RE = /^\*WARNING (reading|in calinput)/
 const JACOBIAN_RE = /nonpositive jacobian/i
+/** A tie's own warnings: a slave node with no master face, or one a support already holds. */
+const TIE_WARNING_RE = /^\*WARNING in gentiedmpc/
+const UNTIED_RE = /no tied MPC\s+generated for node\s+(\d+)/
 const JACOBIAN_ELEMENT_RE = /determinant in element\s+(\d+)/gi
 
 /** A message and its indented continuation lines, up to the next blank or unindented line. */
@@ -60,5 +70,12 @@ export const diagnoseLog = (log: string): LogDiagnosis => {
       ? { kind: "notConverged" }
       : { kind: "error", line: error }
   }
-  return { kind: "ok", warnings: all.filter((m) => m.startsWith("*WARNING")) }
+  return {
+    kind: "ok",
+    warnings: all.filter((m) => m.startsWith("*WARNING") && !TIE_WARNING_RE.test(m)),
+    untied: all.flatMap((m) => {
+      const node = UNTIED_RE.exec(m)?.[1]
+      return node === undefined ? [] : [Number(node) - 1]
+    }),
+  }
 }

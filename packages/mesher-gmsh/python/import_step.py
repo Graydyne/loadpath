@@ -21,6 +21,7 @@ import numpy as np
 
 from common import HelperError, body_id, edge_id, face_id, load_step, log, model_diagonal, parse_tag, require, serve, watertight
 from diagnostics import import_report, joined_bodies
+from interfaces import BUDGET_S, find_interfaces
 
 KIND_BY_GMSH_TYPE = {
     "Plane": "plane",
@@ -405,6 +406,7 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
                 faces.append(s)
 
     faces_out = []
+    infos: dict[int, dict[str, Any]] = {}
     blob = bytearray()
     tess_faces = []
     for s, face in samplers.items():
@@ -436,6 +438,7 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         if name:
             info["persistentName"] = name
         faces_out.append(info)
+        infos[s] = info
 
         record = {"faceId": face_id(s)}
         for name, array in (
@@ -464,6 +467,17 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
+    log("stage: finding where the bodies meet")
+    interfaces, unchecked = find_interfaces(
+        volumes,
+        face_volumes,
+        infos,
+        samplers,
+        [(o.a, o.b, o.volume) for o in loaded.overlaps],
+        diag,
+        float(request.get("interfaceBudgetS", BUDGET_S)),
+    )
+
     log("stage: checking the geometry for defects")
     repairs = [] if loaded.closed is None else [loaded.closed.describe()]
     triangulations = {s: (face.points, face.triangles) for s, face in samplers.items()}
@@ -484,7 +498,8 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
             "edges": edges_out,
             "report": report,
             "declaredUnit": loaded.declared_unit,
-            "overlaps": [o.describe() for o in loaded.overlaps],
+            "interfaces": interfaces,
+            **({"unchecked": unchecked} if unchecked else {}),
         },
         "tessellation": {"path": tess_path, "faces": tess_faces},
     }

@@ -15,8 +15,10 @@ import { checkSupport, supportParts } from "./parts/supports.ts"
 import { badRequest, finiteVec } from "./parts/types.ts"
 import { ccxSolvers } from "./capabilities.ts"
 import { solveDeck } from "./runner.ts"
+import { compileTie, heldPart, tieMisses } from "./ties.ts"
 import {
   solverError,
+  type ElementFace,
   type LinearSolver,
   type SolveRequest,
   type SolveResult,
@@ -147,6 +149,18 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
     const invalid = checkLoad(load, i, { elementCount, materials: req.materials })
     if (invalid !== undefined) return invalid
   }
+  for (const [i, tie] of req.ties.entries()) {
+    const faceOk = ([e, f]: ElementFace) =>
+      Number.isInteger(e) && e >= 0 && e < elementCount && f >= 1 && f <= 4
+    if (
+      !(Number.isFinite(tie.gap) && tie.gap >= 0) ||
+      tie.sides.some((side) => side.length === 0 || !side.every(faceOk))
+    )
+      return badRequest(
+        `Tie ${i} has a side with no element faces, a face out of range, or a gap that is not a finite number of mm ≥ 0.`,
+        "Resolve both sides of the bonded pair to element faces of this mesh, and pass the measured gap.",
+      )
+  }
   return undefined
 }
 
@@ -207,12 +221,21 @@ export const solveLinearStatic = (
 
     const supports = supportParts(req.mesh, req.supports)
     const constraints = compileConstraints(supports)
-    const free = freeRigidMotions(req.mesh, constraints)
-    if (free.length > 0) return yield* Effect.fail(notHeldError(free, req.supports.length))
-
     const loadPartsOrError = loadParts(req.mesh, req.loads)
     if (Result.isFailure(loadPartsOrError)) return yield* Effect.fail(loadPartsOrError.failure)
-    const parts = [...supports, ...loadPartsOrError.success]
+    const use = {
+      held: new Set(constraints.spc.map((c) => c.node)),
+      loaded: new Set(loadPartsOrError.success.flatMap((p) => [...(p.nodalForces?.keys() ?? [])])),
+      dependent: new Set(constraints.equations.map((e) => e.node)),
+    }
+    const ties = req.ties.map((tie, i) => compileTie(tie, i, req.mesh, use))
+    const free = freeRigidMotions(
+      req.mesh,
+      constraints,
+      ties.map((t) => t.joins),
+    )
+    if (free.length > 0) return yield* Effect.fail(notHeldError(free, req.supports.length))
+    const parts = [...supports, ...loadPartsOrError.success, ...ties.map((t) => t.part)]
     const loads = compileLoads(req.mesh, loadPartsOrError.success, densityOf(req.materials))
 
     const reactionSets = exclusiveSets(req)
@@ -317,16 +340,30 @@ export const solveLinearStatic = (
       vm[i] = vonMises(xx, yy, zz, xy, yz, zx)
       principalStress.set(principal(xx, yy, zz, xy, yz, zx), 3 * i)
     }
-    // ccx's RF is the internal force at a node; remove the loads that act on supported nodes.
+    // ccx's RF is the internal force at a node; remove the loads that act on supported nodes. At a
+    // held node of a tie, keep only what its support takes (heldPart).
+    const tied = new Set(ties.flatMap((t) => t.joins))
+    const rowsAt = new Map<number, Vec3[]>()
+    for (const { node, row } of constraints.rows)
+      if (tied.has(node)) rowsAt.set(node, [...(rowsAt.get(node) ?? []), row])
+    const tieShare = (n: number): Vec3 => {
+      const rows = rowsAt.get(n)
+      const rf = run.nodeForces.get(n) ?? [NaN, NaN, NaN]
+      return rows === undefined ? [0, 0, 0] : sub(rf, heldPart(rows, rf))
+    }
     const reactions = reactionSets.map((nodes, i): Vec3 => {
       if (nodes.length === 0) return [0, 0, 0]
       let r: Vec3 = run.totals.get(reactionSetName(i)) ?? [NaN, NaN, NaN]
       for (const n of nodes) r = sub(r, loads.equivalentNodalForces.get(n) ?? [0, 0, 0])
+      for (const n of nodes) if (tied.has(n)) r = sub(r, tieShare(n))
       return r
     })
     const nodalReactions = new Map<number, Vec3>()
     for (const n of reactionSets.flat()) {
-      const rf = run.nodeForces.get(n) ?? [NaN, NaN, NaN]
+      const rf = sub(
+        run.nodeForces.get(n) ?? [NaN, NaN, NaN],
+        tied.has(n) ? tieShare(n) : [0, 0, 0],
+      )
       nodalReactions.set(n, sub(rf, loads.equivalentNodalForces.get(n) ?? [0, 0, 0]))
     }
     if (
@@ -374,6 +411,7 @@ export const solveLinearStatic = (
       nodalReactions,
       nodalLoads: loads.equivalentNodalForces,
       warnings,
+      tieMisses: tieMisses(ties, run.untied),
       logTail: run.logTail,
       wallTimeMs: performance.now() - started,
       solver: ran,

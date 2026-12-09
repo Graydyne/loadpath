@@ -48,7 +48,7 @@ beforeAll(async () => {
       bodies: raw.index.bodies,
       faces: raw.index.faces,
       edges: raw.index.edges,
-      overlaps: raw.index.overlaps,
+      interfaces: raw.index.interfaces,
     }
     indexes.set(part, index)
     geometries.set(part, loadGeometry(index))

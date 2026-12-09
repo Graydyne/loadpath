@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { AnalysisSettingsSchema } from "./analysis"
 import {
+  CONTACT_KINDS,
   CommandSchema,
   LOAD_KINDS,
   PROPOSAL_STATES,
@@ -12,7 +13,9 @@ import {
   EdgeInfoSchema,
   FaceInfoSchema,
   FeatureSchema,
+  INTERFACE_SHAPES,
   ITEM_KINDS,
+  InterfaceIdSchema,
   ItemIdSchema,
   UpAxisSchema,
   Vec3Schema,
@@ -31,6 +34,7 @@ import {
   JOB_KINDS,
   ResultSummarySchema,
   RunComparisonSchema,
+  SuggestedFixSchema,
 } from "./results"
 
 /*
@@ -148,6 +152,35 @@ export const ItemSnapshotSchema = Schema.Struct({
   direction: Schema.optionalKey(Vec3Schema),
 }).annotate({ identifier: "ItemSnapshot" })
 export type ItemSnapshot = typeof ItemSnapshotSchema.Type
+
+export const CONNECTION_STATUSES = ["default", "proposed", "set", "unconfirmed"] as const
+
+/**
+ * Where two bodies meet and what solves there, derived each time from the geometry and the study
+ * (never stored): a default with its reason, a proposal to confirm, or a contact item that set it.
+ */
+export const ConnectionViewSchema = Schema.Struct({
+  interface: InterfaceIdSchema,
+  /** The two bodies in words. */
+  between: Schema.Tuple([Schema.String, Schema.String]),
+  /** The two bodies by handle, for a command that sets the pair. */
+  handles: Schema.Tuple([Schema.String, Schema.String]),
+  shape: Schema.Literals(INTERFACE_SHAPES),
+  status: Schema.Literals(CONNECTION_STATUSES),
+  /** How the pair solves; null while unconfirmed. */
+  kind: Schema.NullOr(Schema.Literals(CONTACT_KINDS)),
+  /** The command a confirmation sends. */
+  proposal: Schema.NullOr(SuggestedFixSchema),
+  /** The kinds a person can set on this pair in this build. */
+  fits: Schema.Array(Schema.Literals(CONTACT_KINDS)),
+  /** One plain sentence. */
+  reason: Schema.String,
+  /** The contact item that set it. */
+  item: Schema.NullOr(ItemIdSchema),
+  /** Each side's faces, for the viewport to tint. */
+  faces: Schema.Tuple([Schema.Array(Schema.String), Schema.Array(Schema.String)]),
+}).annotate({ identifier: "ConnectionView" })
+export type ConnectionView = typeof ConnectionViewSchema.Type
 
 const HistorySnapshotStruct = Schema.Struct({
   id: Schema.String,
@@ -441,6 +474,8 @@ const StudySnapshotStruct = Schema.Struct({
     }),
   ),
   items: Schema.Array(ItemSnapshotSchema),
+  /** How the bodies meet, one per interface; empty for one body. */
+  connections: Schema.Array(ConnectionViewSchema),
   mesh: Schema.Struct({
     /** "auto" | "coarse" | "fine" | "2 mm" */
     size: Schema.String,

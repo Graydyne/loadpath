@@ -461,6 +461,7 @@ export function snapshotFixture(o: SnapshotFixtureInput = {}): StudySnapshot {
     agents: { paused: false, connected: [] },
     markups: [...(o.markups ?? [])],
     proposal: o.proposal ?? null,
+    connections: [],
   } satisfies SnapshotJson)
 }
 

@@ -779,7 +779,7 @@ export function meshBracket(params: BracketParams, h: number): BracketModel {
       ],
       faces,
       edges: edgeInfos,
-      overlaps: [],
+      interfaces: [],
     },
   }
 }

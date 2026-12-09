@@ -37,6 +37,7 @@ describe.skipIf(!hasPastix)("PaStiX refinement", () => {
         mesh: part.mesh,
         materials: { all: { E: 210_000, nu: 0.3, density: 7.85e-9 } },
         supports: [{ kind: "fixed", nodes: nodesOf(part, part.face(planeWithNormal([-1, 0, 0]))) }],
+        ties: [],
         loads: [
           {
             kind: "faceForce",

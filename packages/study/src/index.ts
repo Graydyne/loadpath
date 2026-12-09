@@ -51,6 +51,15 @@ export {
 export type { FollowContext, PlaceContext, SpotFound } from "./markup-anchor"
 export * from "./model"
 export { bodyMaterials, materialOfBody, soleMaterial, studyMaterials } from "./bodies"
+export {
+  type Connection,
+  type TiedPair,
+  connectionWords,
+  connectionsFound,
+  connectionsOf,
+  proposalReach,
+  tiedPairs,
+} from "./connections"
 export { bodyWords } from "./body-words"
 export { signatureSimilarity } from "./rematch"
 export { type ResolveContext, queryGeometry, resolveSelector } from "./resolve"

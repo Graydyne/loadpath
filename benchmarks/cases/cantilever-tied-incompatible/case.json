@@ -1,0 +1,60 @@
+{
+  "id": "cantilever-tied-incompatible",
+  "tier": 1,
+  "status": "supported",
+  "title": "Cantilever cut in two and tied across a gap, meshes that do not match",
+  "summary": "The end-loaded cantilever (100 x 10 x 10 mm, steel, 100 N) cut at mid-length into halves 0.05 mm apart and bonded across the gap, the root half meshed at 2 mm and the tip half at 3.5 mm, so the tied faces share no nodes. Tip deflection and the bending stress near the root against the one-piece beam: the gap adds no compliance.",
+  "meshSizes": ["3.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever-split-gap.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "bonded",
+      "between": ["body1", "body2"],
+      "name": "Across the gap"
+    },
+    { "cmd": "mesh.refine", "target": "body1", "size": "2 mm", "name": "Root half finer" },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [0, 0, 0], "count": 1 } },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": { "kind": "plane", "normal": "+X", "near": [100.05, 0, 0], "count": 1 }
+      },
+      "value": "100 N",
+      "direction": "-Z",
+      "name": "Tip load"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-deflection",
+      "quantity": "Tip deflection (mm, downwards)",
+      "at": [100.05, 0, 0],
+      "field": { "displacement": [0, 0, -1] },
+      "reference": {
+        "formula": "cantileverEndLoadDeflection",
+        "args": { "F": 100, "L": 100, "b": 10, "h": 10, "E": 210000, "nu": 0.3 }
+      }
+    },
+    {
+      "id": "bending-stress",
+      "quantity": "Bending stress at x = 25 mm, top fibre (MPa)",
+      "at": [25, 0, 5],
+      "field": "principalMax",
+      "reference": {
+        "formula": "cantileverEndLoadStress",
+        "args": { "F": 100, "L": 100, "x": 25, "b": 10, "h": 10 }
+      }
+    }
+  ]
+}

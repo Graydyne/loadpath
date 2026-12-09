@@ -286,6 +286,7 @@ describe("stress recovery", () => {
             materials: { all: { E: 70_000, nu: 0.3, density: 2.7e-9 } },
             supports: [{ kind: "fixed", nodes: atX(0) }],
             loads: [{ kind: "faceForce", faces: tip, total: [0, 50, -100] }],
+            ties: [],
             workDir: dir,
             threads: 1,
           }),
