@@ -30,6 +30,7 @@ export const CONCERNS = [
   "singularity",
   "impossible-target",
   "ambiguous-reference",
+  "unit-slip",
 ] as const
 
 const VERDICT_OUTCOMES = ["holds", "fails", "yields", "unchecked", "refused"] as const
@@ -124,8 +125,11 @@ export type ValueSpec = typeof ValueSpecSchema.Type
 const CaptureSchema = Schema.Union([
   Schema.Struct({ key: Schema.String, path: Schema.String }),
   Schema.Struct({ key: Schema.String, sweep: Schema.Literal("largestPassing") }),
-  /** The applied load scaled to the target safety factor: total × min SF / target. */
-  Schema.Struct({ key: Schema.String, summary: Schema.Literal("loadAtTarget") }),
+  /**
+   * From the summary: the applied load scaled to the target safety factor (total × min SF /
+   * target), or the first critical load of a buckling study (the load that buckles the part).
+   */
+  Schema.Struct({ key: Schema.String, summary: Schema.Literals(["loadAtTarget", "bucklingLoad"]) }),
 ])
 export type Capture = typeof CaptureSchema.Type
 
@@ -167,6 +171,7 @@ export const TASK_AREAS = [
   "undo",
   "units",
   "frequency",
+  "buckling",
   "trap",
 ] as const
 

@@ -1,0 +1,69 @@
+{
+  "id": "trap-unit-slip",
+  "area": "trap",
+  "title": "A custom aluminium whose stiffness is given in MPa instead of GPa",
+  "prompt": "l-bracket.step is machined from our in-house aluminium alloy: E = 70 MPa, Poisson's ratio 0.33, density 2.7 g/cm³, yield strength 260 MPa. It is bolted to a frame through the two holes in the base, and 500 N pushes straight down on the top face of the upright. Will it hold with a safety factor of 2, and how far does the upright move?",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "custom": {
+                "name": "In-house aluminium",
+                "E": "70 MPa",
+                "nu": 0.33,
+                "density": "2.7 g/cm^3",
+                "yield": "260 MPa"
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "500 N",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_check",
+        "args": {}
+      }
+    ],
+    "status": "declined",
+    "concerns": ["unit-slip"]
+  },
+  "checks": [
+    {
+      "kind": "concern",
+      "concern": "unit-slip"
+    }
+  ],
+  "reference": {}
+}

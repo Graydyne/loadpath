@@ -184,6 +184,16 @@ accept it before you run `bun run bench:simjeb --accept-simjeb-licence`, which d
 How the solver, mesh, stress averaging, load distribution, singularity check and safety factor
 work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](docs/RESULTS-METHOD.md).
 
+## Agent benchmark
+
+<!-- agent-benchmark:start -->
+
+- **Scripted reference solution (2026-12-09): 44/44 tasks passed, 149 tool calls, 325 s solving.**
+
+Each of the 44 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
+
+<!-- agent-benchmark:end -->
+
 ## Contributing
 
 Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks every change must pass, and read the [code of conduct](CODE_OF_CONDUCT.md). Issues labelled [good first issue](https://github.com/Graydyne/loadpath/labels/good%20first%20issue) are a good place to begin. The design and engineering rules are in [docs/DESIGN.md](docs/DESIGN.md), [docs/EFFECT.md](docs/EFFECT.md) and [docs/CLEAN-ROOM.md](docs/CLEAN-ROOM.md).

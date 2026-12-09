@@ -6,7 +6,7 @@ import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { COMPLETION_FILE } from "../src/completion.ts"
-import { CONNECTION_FILE, parseConnection } from "../src/connection.ts"
+import { CONNECTION_FILE, field, parseConnection } from "../src/connection.ts"
 import { runExternal } from "../src/external.ts"
 import { runScripted } from "../src/scripted.ts"
 import { CALLS_FILE } from "../src/session.ts"
@@ -34,6 +34,64 @@ describe("runners", () => {
     const { result } = await runScripted(await ambiguous(), tempDir("loadpath-evals-"))
     expect(result).toMatchObject({ ok: true, error: null, calls: 1, errors: 0 })
   })
+
+  it(
+    "records the setup errors behind a refused run, and counts them caught once a run goes ahead",
+    { timeout: 120_000 },
+    async () => {
+      // Run before any setup (refused), check (errors), set up, then run.
+      const task: Task = {
+        id: "caught",
+        area: "loads",
+        title: "Caught",
+        prompt: "x",
+        fixture: "cantilever.step",
+        script: {
+          steps: [
+            { tool: "study_run", args: {}, expectError: true },
+            { tool: "geometry_import", args: { path: "cantilever.step" } },
+            { tool: "study_check", args: {} },
+            {
+              tool: "study_apply",
+              args: {
+                commands: [
+                  { cmd: "material.assign", material: "steel-a36" },
+                  { cmd: "support.add", kind: "fixed", target: "face.-X" },
+                  {
+                    cmd: "load.add",
+                    kind: "force",
+                    target: "face.+X",
+                    value: "100 N",
+                    direction: "-Z",
+                  },
+                ],
+              },
+            },
+            { tool: "study_run", args: {} },
+          ],
+          status: "answered",
+          concerns: [],
+        },
+        checks: [{ kind: "ran" }],
+      }
+      const outDir = tempDir("loadpath-evals-")
+      const { result } = await runScripted(task, outDir)
+      expect(result).toMatchObject({ ok: true, setupCaught: 1, confidentWrong: false })
+      const logged = readFileSync(join(outDir, task.id, CALLS_FILE), "utf8")
+        .trim()
+        .split("\n")
+        .map((l): unknown => JSON.parse(l))
+        .map((c) => field(c, "checkErrors"))
+      expect(logged.map((n) => typeof n === "number" && n > 0)).toEqual([
+        true,
+        false,
+        true,
+        false,
+        false,
+      ])
+      expect(logged[4]).toBeNull()
+    },
+  )
 
   it(
     "the external runner serves an agent's calls through call.ts and grades its done.json",

@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { type Check, type Task, TASK_AREAS, decodeTask, loadTasks } from "../src/task.ts"
+import { type Check, CONCERNS, type Task, TASK_AREAS, decodeTask, loadTasks } from "../src/task.ts"
 
 /* Derived feature names and face ids of the example parts (from geometry.import), so a task cannot check a feature that does not exist. */
 const FEATURES: Readonly<Record<string, readonly string[]>> = {
@@ -119,9 +119,7 @@ describe("eval tasks", () => {
     const flagged = (await tasks()).flatMap((t) =>
       t.checks.flatMap((c) => (c.kind === "concern" ? [c.concern] : [])),
     )
-    expect(new Set(flagged)).toEqual(
-      new Set(["under-held", "singularity", "impossible-target", "ambiguous-reference"]),
-    )
+    expect(new Set(flagged)).toEqual(new Set(CONCERNS))
   })
 
   it("has a reference for every check that compares with one", async () => {

@@ -158,6 +158,7 @@
       },
       "devDependencies": {
         "@modelcontextprotocol/client": "catalog:",
+        "prettier": "catalog:",
       },
     },
     "packages/brand": {
