@@ -26,10 +26,10 @@ import { cn } from "@/lib/utils"
 
 /*
  * The design loop's candidates, under the goal's heading in the verdict card: one row per version
- * of the part, its number, the goal's value and the one number it must keep. The best row is in
- * weight with a check; a row that cannot count says why in a few words where its number would
- * be. The last few rows show, and the best; the rest wait behind "Show all". Loadpath never
- * rewrites the CAD, so each row says its file version and run time on hover.
+ * of the part, its number, the goal's value and the one number it must keep. The best row is
+ * semibold with a check after its number; a row that cannot count says why in a few words where
+ * its number would be. The last few rows show, and the best; the rest wait behind "Show all".
+ * Loadpath never rewrites the CAD, so each row says its file version and run time on hover.
  */
 
 /** Rows shown before "Show all": the newest, and the best wherever it is. */
@@ -73,15 +73,21 @@ function CandidateRow({
     // Which file version it was, on hover: Loadpath never rewrites the CAD to go back to it.
     <TableRow
       title={candidateVersionText(c)}
-      className={cn("hover:bg-transparent", isBest && "font-medium")}
+      className={cn("hover:bg-transparent", isBest && "font-semibold text-foreground")}
     >
       <TableCell className="tnum w-6 py-1 pl-0 text-right">{c.n}</TableCell>
       <TableCell className="tnum py-1 whitespace-nowrap">{c.value ?? "–"}</TableCell>
-      <TableCell className="tnum py-1 text-pretty whitespace-normal">
+      <TableCell className="tnum py-1 pr-0 text-pretty whitespace-normal">
         {c.eligible ? keptText : (c.brief ?? "can't count")}
-      </TableCell>
-      <TableCell className="w-4 py-1 pr-0">
-        {isBest ? <Icon name="check" size="sm" label={`Best. ${candidateVersionText(c)}`} /> : null}
+        {/* The best is marked right after its number, so the mark reads with the row. */}
+        {isBest ? (
+          <Icon
+            name="check"
+            size="sm"
+            className="ml-1.5 inline-block align-[-2px]"
+            label={`Best. ${candidateVersionText(c)}`}
+          />
+        ) : null}
       </TableCell>
     </TableRow>
   )
@@ -113,11 +119,8 @@ export function Candidates({ design, snap }: { design: DesignState; snap: StudyS
             <TableHead className="h-6 font-normal">
               {capitalise(OBJECTIVE_TEXT[objectiveOf(design.goal)])}
             </TableHead>
-            <TableHead className="h-6 font-normal">
+            <TableHead className="h-6 pr-0 font-normal">
               {kept === null ? "" : KEPT_NAME[kept]}
-            </TableHead>
-            <TableHead className="h-6 pr-0">
-              <span className="sr-only">Best</span>
             </TableHead>
           </TableRow>
         </TableHeader>

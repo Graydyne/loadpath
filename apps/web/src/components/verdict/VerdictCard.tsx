@@ -298,6 +298,20 @@ export function VerdictPanel({
   const statics = staticSummaryOf(results.summary)
   // A mesh study checks these very results: offered while they are up to date and nothing runs.
   const converge = statics === null || stale || running ? null : () => runCommand("study.converge")
+  // The design goal's candidates, under the goal as their heading; none without a goal. Below the
+  // details, and in the same scroll as them when they are open: nothing is cut off mid-row.
+  const candidates = snap.design ? (
+    <>
+      <Separator />
+      <section
+        aria-label="Candidates"
+        className={cn("grid shrink-0 gap-1.5 px-4 pt-3 pb-3.5", stale && "opacity-60")}
+      >
+        <h3 className="text-sm font-medium text-balance">{snap.design.title}</h3>
+        <Candidates design={snap.design} snap={snap} />
+      </section>
+    </>
+  ) : null
 
   return (
     <div className="flex min-h-0 flex-col">
@@ -428,23 +442,11 @@ export function VerdictPanel({
                 </div>
               ) : null}
             </div>
+            {candidates}
           </ScrollArea>
         </>
       ) : null}
-      {/* The design goal's candidates, under the goal as their heading; none without a goal. Last, so
-          the details open under their toggle and the table stays at the foot of the card. */}
-      {snap.design ? (
-        <>
-          <Separator />
-          <section
-            aria-label="Candidates"
-            className={cn("grid shrink-0 gap-1.5 px-4 pt-3 pb-3.5", stale && "opacity-60")}
-          >
-            <h3 className="text-sm font-medium text-balance">{snap.design.title}</h3>
-            <Candidates design={snap.design} snap={snap} />
-          </section>
-        </>
-      ) : null}
+      {open ? null : candidates}
     </div>
   )
 }
