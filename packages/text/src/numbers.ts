@@ -1,4 +1,4 @@
-import { type Vec3, formatVector, plural as countOf } from "@loadpath/contracts"
+import { type Vec3, formatVector, plural as countOf, printsAsAxis } from "@loadpath/contracts"
 
 /*
  * Words around numbers for agent and terminal text. The numbers themselves are formatted by
@@ -14,9 +14,9 @@ const AXES: readonly [string, Vec3][] = [
   ["-Z", [0, 0, -1]],
 ]
 
-/** "+Z" for an axis-aligned unit vector, else the vector. */
+/** "+Z" for a unit vector on an axis to the printed precision, else the vector. */
 export const direction = (v: Vec3): string => {
-  const axis = AXES.find(([, a]) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2] > 0.9995)
+  const axis = AXES.find(([, a]) => printsAsAxis(v, a))
   return axis === undefined ? formatVector(v) : axis[0]
 }
 

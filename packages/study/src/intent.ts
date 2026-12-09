@@ -3,10 +3,10 @@ import {
   type IntentLine,
   type SetBy,
   type Vec3,
-  dot,
   formatNumber,
   formatQuantity,
   formatVector,
+  printsAsAxis,
   tidyNumbers,
 } from "@loadpath/contracts"
 import { criteriaPhrases } from "@loadpath/text"
@@ -59,7 +59,7 @@ const AXES = [
 
 /** "+Y", "−Z (down)" (Z is up, as in the place names), or a vector off the axes. */
 export const directionWords = (v: Vec3): string =>
-  AXES.find(([, axis]) => dot(v, axis) > 0.9995)?.[0] ?? formatVector(v)
+  AXES.find(([, axis]) => printsAsAxis(v, axis))?.[0] ?? formatVector(v)
 
 /** Where a target is, in place words ("the left hole in the base"); never a face id. */
 const targetWords = (target: Target, geometry: LoadedGeometry | null): string => {

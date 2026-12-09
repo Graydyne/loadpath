@@ -1,5 +1,6 @@
 import {
   ANALYSIS_TITLE,
+  type Direction,
   type DirectionSpec,
   type FaceId,
   FaceIdSchema,
@@ -16,6 +17,7 @@ import {
   directionRefParts,
   formatDirection,
   formatNameSelector,
+  formatNumber,
   formatPoint as point,
   formatQuantity,
   formatSelector,
@@ -411,6 +413,16 @@ export const itemCalled = (item: Item): PlainText =>
 /** "the direction of Push", "the direction of the force", for a confirmed direction. */
 export const directionCalled = (item: Item): PlainText =>
   plainText(`the direction of ${itemCalled(item)}`)
+
+/**
+ * "the direction was turned 0.0153° square to the hole's axis, to (0.9563, 0, −0.2924)": what a
+ * bearing load acts along when the direction it was given was a little off square. The vector
+ * keeps 4 significant digits, so it can be read back as given.
+ */
+export const turnedWords = (turned: number, to: Direction): PlainText =>
+  plainText(
+    `the direction was turned ${formatNumber((turned * 180) / Math.PI, 3)}° square to the hole's axis, to (${to.vector.map((c) => formatNumber(c)).join(", ")})`,
+  )
 
 /** A named set, for a change that says where it is. */
 export const NAMED_SET: PlainText = plainText("the named set")

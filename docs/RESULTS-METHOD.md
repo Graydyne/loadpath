@@ -150,7 +150,9 @@ nodes carry it all, and on curved faces the forces follow the true curved area.
   which on a whole hole is the usual cosine distribution over the half of the bore facing the load
   and zero on the other half. The vector `a` is solved for (Newton's method) so the resultant equals
   the requested force exactly, also when you select only part of a hole. The force must be
-  perpendicular to the hole axis; if the selected faces cannot carry the force with pressure
+  perpendicular to the hole axis: a direction within 2° of that (such as one typed from an axis
+  printed to three decimals) is turned square to the axis, and the change says so; one further off
+  is refused. If the selected faces cannot carry the force with pressure
   centred within 45° of the load direction, the run is refused rather than piling all the pressure
   on one edge.
 - **Remote load** (a force and moment at a point off the part): spread over the selected faces

@@ -81,12 +81,21 @@ export interface LoadStudy<K extends LoadKind> {
    * a negative value); or no single way to draw (a moment, a spin, a temperature).
    */
   readonly way: "direction" | "normal" | "none"
-  /** The shape its faces must have for its direction (a bearing's holes), if any. */
+  /**
+   * The shape its faces must have for its direction (a bearing's holes), if any, and the
+   * direction it acts along on them (a bearing's, turned square to its holes).
+   */
   readonly shape?: (
     target: Target,
     direction: Direction,
     geometry: LoadedGeometry,
-  ) => Result.Result<unknown, ShapeError>
+  ) => Result.Result<LoadFit, ShapeError>
+}
+
+/** The direction a load acts along on its faces, and how far that turned the given one (rad). */
+export interface LoadFit {
+  readonly direction: Direction
+  readonly turned: number
 }
 
 export interface SupportStudy {
