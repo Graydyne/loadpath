@@ -1,6 +1,7 @@
 import {
   type EdgeId,
   type FaceId,
+  type SupportKind,
   type Vec3,
   cross,
   dot,
@@ -26,10 +27,14 @@ import { distanceToNodes, facesNear, nodeAt, sharedNodes } from "./regions.ts"
  *      edge or support/load boundary;
  *   2. re-mesh with half the local element size on the smallest face each spot lies on;
  *   3. compare the peak within GROWTH_SIZES of each spot between the two meshes.
- * A spot whose peak grows more than GROWTH_LIMIT and that sits on a sharp concave edge or on the
- * boundary of a supported or loaded face is a singularity: the stress there has no finite limit,
- * so the whole feature (every node within its exclusion distance, exclusion.ts) is excluded from
- * the trusted peak.
+ * A spot sits on a feature when it is within ON_FEATURE_SIZES local element sizes of it; near is
+ * not on. A spot on the edge of a fixed support is a singularity whatever it grew: a rigid hold
+ * meeting a free surface has no finite stress (Williams 1952), and one refinement step can read
+ * that as anything from 0 to +40%. A spot on a sharp concave edge or on the edge of another
+ * support or a load is a singularity when its peak grows more than GROWTH_LIMIT. Either way the
+ * whole feature (every node within its exclusion distance, exclusion.ts) is excluded from the
+ * trusted peak. Growth is read at the spot only: nodes on any other feature are left out of it,
+ * so a smooth spot beside a singular edge is not charged with the edge's growth.
  * Growth above the limit elsewhere means the mesh is not converged yet; at or below it the spot
  * is converged.
  */
@@ -41,11 +46,17 @@ const CLUSTER_SIZES = 4
 const ON_FACE_SIZES = 0.05
 const GROWTH_SIZES = 1.5
 /**
- * A spot within this many element sizes of a sharp edge or boundary, or within the feature's
- * exclusion distance if that is larger, belongs to it: a spot inside the zone a singular feature
- * excludes is the feature's, never a separate hot spot.
+ * A spot within this many global element sizes of a sharp edge or boundary, or within the
+ * feature's exclusion distance if that is larger, is in the feature's zone: once one spot sits on
+ * the feature, no other spot in its zone is a separate hot spot.
  */
-const ON_FEATURE_SIZES = GROWTH_SIZES
+const IN_ZONE_SIZES = GROWTH_SIZES
+/**
+ * A spot within this many of its local element sizes of a feature sits on it: its peak node is
+ * on the feature or one element from it, so the feature sets its value. Nodes this close to a
+ * feature a spot does not sit on are left out of that spot's growth.
+ */
+const ON_FEATURE_SIZES = 1
 export const GROWTH_LIMIT = 0.1
 /**
  * A hot spot stands out from the surface: its stress is more than this many times the median
@@ -97,17 +108,22 @@ export const elementSizeAround = (mesh: VolumeMesh, node: number, fallback: numb
 
 export type SpotCause =
   | { readonly kind: "sharpEdge"; readonly edge: EdgeId }
-  | { readonly kind: "supportBoundary"; readonly face: FaceId }
+  | { readonly kind: "supportBoundary"; readonly face: FaceId; readonly support: SupportKind }
   | { readonly kind: "loadBoundary"; readonly face: FaceId }
 
+/** A fixed support holds every translation: its edge, where it meets free surface, is singular. */
+export const isRigidHold = (cause: SpotCause | null): boolean =>
+  cause?.kind === "supportBoundary" && cause.support === "fixed"
+
 export interface BoundaryFaces {
-  readonly supported: ReadonlySet<FaceId>
+  /** Each held face and how: "fixed" wherever a fixed support holds it. */
+  readonly supported: ReadonlyMap<FaceId, SupportKind>
   readonly loaded: ReadonlySet<FaceId>
   /** Supports and loads on patches: their boundary is the patch's outline. */
-  readonly patches: readonly {
-    readonly kind: "support" | "load"
-    readonly placed: PlacedPatch
-  }[]
+  readonly patches: readonly (
+    | { readonly kind: "support"; readonly support: SupportKind; readonly placed: PlacedPatch }
+    | { readonly kind: "load"; readonly placed: PlacedPatch }
+  )[]
 }
 
 /** A place where stress can be unbounded, with the mesh nodes that lie on it. */
@@ -120,17 +136,15 @@ export interface FeatureAnchor {
 const causeKey = (cause: SpotCause): string =>
   cause.kind === "sharpEdge" ? `edge:${cause.edge}` : `${cause.kind}:${cause.face}`
 
-/** Nodes of `faces` shared with a face outside the set: where a support or load ends. */
+/** Nodes of each face shared with a face outside the set: where a support or load ends. */
 const boundaryAnchors = (
   mesh: VolumeMesh,
   geometry: LoadedGeometry,
-  faces: ReadonlySet<FaceId>,
-  kind: "supportBoundary" | "loadBoundary",
+  causes: ReadonlyMap<FaceId, SpotCause>,
 ): FeatureAnchor[] =>
-  [...faces].flatMap((face) => {
-    const neighbours = (geometry.faces.get(face)?.adjacent ?? []).filter((f) => !faces.has(f))
+  [...causes].flatMap(([face, cause]) => {
+    const neighbours = (geometry.faces.get(face)?.adjacent ?? []).filter((f) => !causes.has(f))
     const nodes = [...new Set(neighbours.flatMap((n) => sharedNodes(mesh, face, n)))]
-    const cause: SpotCause = { kind, face }
     return nodes.length === 0 ? [] : [{ cause, key: causeKey(cause), nodes }]
   })
 
@@ -140,8 +154,9 @@ const patchAnchors = (
   geometry: LoadedGeometry,
   patches: BoundaryFaces["patches"],
 ): FeatureAnchor[] =>
-  patches.flatMap(({ kind, placed }, i) => {
+  patches.flatMap((patch, i) => {
     const tolerance = 1e-5 * geometry.diagonal
+    const { placed } = patch
     const { center, shape, frame } = placed
     const nodes = (mesh.faceNodeSets[placed.host.id] ?? []).filter((n) => {
       const p = nodeAt(mesh, n)
@@ -150,10 +165,10 @@ const patchAnchors = (
         !insidePatch(p, center, shape, frame, -tolerance)
       )
     })
-    const cause: SpotCause = {
-      kind: kind === "support" ? "supportBoundary" : "loadBoundary",
-      face: placed.host.id,
-    }
+    const cause: SpotCause =
+      patch.kind === "support"
+        ? { kind: "supportBoundary", face: placed.host.id, support: patch.support }
+        : { kind: "loadBoundary", face: placed.host.id }
     return nodes.length === 0 ? [] : [{ cause, key: `${causeKey(cause)}:patch${i}`, nodes }]
   })
 
@@ -170,23 +185,51 @@ export const featureAnchors = (
     const cause: SpotCause = { kind: "sharpEdge", edge: edge.id }
     return nodes.length === 0 ? [] : [{ cause, key: causeKey(cause), nodes }]
   }),
-  ...boundaryAnchors(mesh, geometry, boundary.supported, "supportBoundary"),
-  ...boundaryAnchors(mesh, geometry, boundary.loaded, "loadBoundary"),
+  ...boundaryAnchors(
+    mesh,
+    geometry,
+    new Map(
+      [...boundary.supported].map(([face, support]) => [
+        face,
+        { kind: "supportBoundary", face, support },
+      ]),
+    ),
+  ),
+  ...boundaryAnchors(
+    mesh,
+    geometry,
+    new Map([...boundary.loaded].map((face) => [face, { kind: "loadBoundary", face }])),
+  ),
   ...patchAnchors(mesh, geometry, boundary.patches),
 ]
 
-const anchorAt = (
+/** The features whose zone holds `p`: within their exclusion distance, or a few elements. */
+const zonesAt = (
   mesh: VolumeMesh,
   anchors: readonly FeatureAnchor[],
   p: Vec3,
   globalSize: number,
   exclusionOf: ExclusionOf,
-): FeatureAnchor | null =>
-  anchors.find(
+): readonly FeatureAnchor[] =>
+  anchors.filter(
     (a) =>
       distanceToNodes(mesh, a.nodes, p) <=
-      Math.max(ON_FEATURE_SIZES * globalSize, exclusionOf(a.cause)),
-  ) ?? null
+      Math.max(IN_ZONE_SIZES * globalSize, exclusionOf(a.cause)),
+  )
+
+/** The feature `p` sits on (the nearest, the first of equals), or null if it sits on none. */
+const featureUnder = (
+  mesh: VolumeMesh,
+  anchors: readonly FeatureAnchor[],
+  p: Vec3,
+  localSize: number,
+): FeatureAnchor | null => {
+  const under = anchors
+    .map((anchor) => ({ anchor, d: distanceToNodes(mesh, anchor.nodes, p) }))
+    .filter(({ d }) => d <= ON_FEATURE_SIZES * localSize)
+  const [first, ...rest] = under
+  return first === undefined ? null : rest.reduce((b, x) => (x.d < b.d ? x : b), first).anchor
+}
 
 /**
  * The smallest face the spot lies on. Refining it halves the element size at the spot (the spot
@@ -206,8 +249,9 @@ const refinementFaces = (
 
 /**
  * Hot spots in descending stress order. Spots are at least CLUSTER_SIZES element sizes apart,
- * and at most one sits on each sharp edge or boundary, so one long singular edge cannot use up
- * every slot and hide another hot spot.
+ * and once a spot sits on a sharp edge or boundary no other spot is taken in its zone, so one long
+ * singular edge cannot use up every slot and hide another hot spot. A spot's cause is the feature
+ * it sits on; a spot only near a feature has none, and leaves the feature to a spot on it.
  */
 export const findHotSpots = (
   mesh: VolumeMesh,
@@ -224,7 +268,7 @@ export const findHotSpots = (
   if (!(peak > 0)) return []
   const typical = vonMises[skin[Math.floor(skin.length / 2)] ?? 0] ?? 0
   const floor = Math.max(SPOT_FLOOR * peak, SPOT_CONTRAST * typical)
-  const picked: { node: number; at: Vec3; anchor: FeatureAnchor | null }[] = []
+  const picked: { node: number; at: Vec3; localSize: number; on: FeatureAnchor | null }[] = []
   for (const node of skin) {
     if ((vonMises[node] ?? 0) <= floor || picked.length >= MAX_SPOTS) break
     const at = nodeAt(mesh, node)
@@ -233,20 +277,18 @@ export const findHotSpots = (
         Math.hypot(p.at[0] - at[0], p.at[1] - at[1], p.at[2] - at[2]) > CLUSTER_SIZES * globalSize,
     )
     if (!far) continue
-    const anchor = anchorAt(mesh, anchors, at, globalSize, exclusionOf)
-    if (anchor !== null && picked.some((p) => p.anchor?.key === anchor.key)) continue
-    picked.push({ node, at, anchor })
-  }
-  return picked.map(({ node, at, anchor }) => {
+    const taken = new Set(picked.flatMap((p) => (p.on === null ? [] : [p.on.key])))
+    if (zonesAt(mesh, anchors, at, globalSize, exclusionOf).some((a) => taken.has(a.key))) continue
     const localSize = elementSizeAround(mesh, node, globalSize)
-    return {
-      at,
-      vonMises: vonMises[node] ?? 0,
-      localSize,
-      faces: refinementFaces(mesh, geometry, at, localSize),
-      cause: anchor?.cause ?? null,
-    }
-  })
+    picked.push({ node, at, localSize, on: featureUnder(mesh, anchors, at, localSize) })
+  }
+  return picked.map(({ node, at, localSize, on }) => ({
+    at,
+    vonMises: vonMises[node] ?? 0,
+    localSize,
+    faces: refinementFaces(mesh, geometry, at, localSize),
+    cause: on?.cause ?? null,
+  }))
 }
 
 /**
@@ -411,64 +453,122 @@ export const withoutWeakest = (plan: MeshPlan, check: CheckPlan): CheckPlan => {
   return { plan: refinedPlan(plan, checked), checked, unchecked }
 }
 
-/** Largest nodal value within `radius` of `p`. */
+const dist2To = (mesh: VolumeMesh, i: number, p: Vec3): number => {
+  const dx = (mesh.nodes[3 * i] ?? 0) - p[0]
+  const dy = (mesh.nodes[3 * i + 1] ?? 0) - p[1]
+  const dz = (mesh.nodes[3 * i + 2] ?? 0) - p[2]
+  return dx * dx + dy * dy + dz * dz
+}
+
+/**
+ * Largest nodal value within `radius` of `p`, leaving out every node within `band` of a point of
+ * `avoid` (points on features the spot does not sit on).
+ */
 const peakNear = (
   mesh: VolumeMesh,
   values: Float64Array,
   p: Vec3,
   radius: number,
-): { readonly value: number; readonly node: number } => {
+  avoid: readonly Vec3[],
+  band: number,
+): number => {
   let value = 0
-  let node = -1
   const r2 = radius * radius
+  const b2 = band * band
   for (let i = 0; i < values.length; i++) {
-    const dx = (mesh.nodes[3 * i] ?? 0) - p[0]
-    const dy = (mesh.nodes[3 * i + 1] ?? 0) - p[1]
-    const dz = (mesh.nodes[3 * i + 2] ?? 0) - p[2]
-    if (dx * dx + dy * dy + dz * dz <= r2 && (values[i] ?? 0) > value) {
-      value = values[i] ?? 0
-      node = i
-    }
+    if (dist2To(mesh, i, p) > r2 || !((values[i] ?? 0) > value)) continue
+    if (avoid.some((q) => dist2To(mesh, i, q) <= b2)) continue
+    value = values[i] ?? 0
   }
-  return { value, node }
+  return value
 }
 
-type SpotKind = "singularity" | "unconverged" | "converged"
+/**
+ * The points of features `spot` does not sit on that come within `band` of its growth ball: the
+ * nodes beside them read those features' stress, not the spot's.
+ */
+const otherFeatures = (
+  mesh: VolumeMesh,
+  anchors: readonly FeatureAnchor[],
+  spot: HotSpot,
+  radius: number,
+  band: number,
+): Vec3[] =>
+  anchors.flatMap((a) =>
+    distanceToNodes(mesh, a.nodes, spot.at) <= band
+      ? []
+      : a.nodes.flatMap((n) =>
+          dist2To(mesh, n, spot.at) <= (radius + band) ** 2 ? [nodeAt(mesh, n)] : [],
+        ),
+  )
 
-export interface SpotAssessment {
+interface AssessedSpot {
   readonly spot: HotSpot
-  readonly kind: SpotKind
   readonly before: number
   readonly after: number
   /** (after / before − 1) × 100 */
   readonly growthPct: number
-  /** Why the stress there can be unbounded; null when the spot is on smooth, free surface. */
-  readonly cause: SpotCause | null
   /** Radius around `spot.at` excluded from the trusted peak when this is a singularity, mm. */
   readonly radius: number
 }
 
+/** A spot whose stress has no finite value: its cause is always known, so refining is no answer. */
+export interface SingularAssessment extends AssessedSpot {
+  readonly kind: "singularity"
+  readonly cause: SpotCause
+}
+
+/** A spot of finite stress, settled or still changing with the mesh. */
+interface FiniteAssessment extends AssessedSpot {
+  readonly kind: "unconverged" | "converged"
+  /** The feature it sits on; null when the spot is on smooth, free surface. */
+  readonly cause: SpotCause | null
+}
+
+export type SpotAssessment = SingularAssessment | FiniteAssessment
+
+const isSingular = (a: SpotAssessment): a is SingularAssessment => a.kind === "singularity"
+
+/** A solved mesh, with the features located on it. */
+export interface AssessedMesh {
+  readonly mesh: VolumeMesh
+  readonly vonMises: Float64Array
+  readonly anchors: readonly FeatureAnchor[]
+}
+
 /**
  * Compare each spot's local peak (within GROWTH_SIZES local element sizes: a test of the mesh, so
- * sized by it) between the first mesh and the refined one. A singular spot's exclusion radius is
- * its feature's exclusion distance, from the geometry.
+ * sized by it) between the first mesh and the refined one, leaving out nodes on features the spot
+ * does not sit on. A singular spot's exclusion radius is its feature's exclusion distance, from
+ * the geometry.
  */
 export const assessSpots = (
   spots: readonly HotSpot[],
-  first: { readonly mesh: VolumeMesh; readonly vonMises: Float64Array },
-  refined: { readonly mesh: VolumeMesh; readonly vonMises: Float64Array },
+  first: AssessedMesh,
+  refined: AssessedMesh,
   exclusionOf: ExclusionOf,
 ): readonly SpotAssessment[] =>
-  spots.map((spot) => {
+  spots.map((spot): SpotAssessment => {
     const near = GROWTH_SIZES * spot.localSize
-    const before = peakNear(first.mesh, first.vonMises, spot.at, near).value
-    const after = peakNear(refined.mesh, refined.vonMises, spot.at, near).value
+    const band = ON_FEATURE_SIZES * spot.localSize
+    const peak = (on: AssessedMesh) =>
+      peakNear(
+        on.mesh,
+        on.vonMises,
+        spot.at,
+        near,
+        otherFeatures(on.mesh, on.anchors, spot, near, band),
+        band,
+      )
+    const before = peak(first)
+    const after = peak(refined)
     const growth = before > 0 ? after / before - 1 : 0
+    const measured = { spot, before, after, growthPct: growth * 100 }
     const cause = spot.cause
-    const kind: SpotKind =
-      growth <= GROWTH_LIMIT ? "converged" : cause !== null ? "singularity" : "unconverged"
-    const radius = cause === null ? near : exclusionOf(cause)
-    return { spot, kind, before, after, growthPct: growth * 100, cause, radius }
+    if (cause !== null && (isRigidHold(cause) || growth > GROWTH_LIMIT))
+      return { ...measured, kind: "singularity", cause, radius: exclusionOf(cause) }
+    const kind = growth <= GROWTH_LIMIT ? "converged" : "unconverged"
+    return { ...measured, kind, cause, radius: near }
   })
 
 /**
@@ -480,14 +580,12 @@ export const assessSpots = (
  */
 export const distinctSingular = (
   assessments: readonly SpotAssessment[],
-): readonly SpotAssessment[] => {
-  const kept: SpotAssessment[] = []
-  for (const a of assessments) {
-    if (a.kind !== "singularity") continue
+): readonly SingularAssessment[] => {
+  const kept: SingularAssessment[] = []
+  for (const a of assessments.filter(isSingular)) {
     const same = kept.some(
       (k) =>
-        (a.cause !== null && k.cause !== null && causeKey(a.cause) === causeKey(k.cause)) ||
-        (a.before === k.before && a.after === k.after),
+        causeKey(a.cause) === causeKey(k.cause) || (a.before === k.before && a.after === k.after),
     )
     if (!same) kept.push(a)
   }
@@ -501,10 +599,9 @@ export const distinctSingular = (
 export const singularEdge = (
   mesh: VolumeMesh,
   geometry: LoadedGeometry,
-  a: SpotAssessment,
+  a: SingularAssessment,
 ): EdgeId | null => {
   const cause = a.cause
-  if (cause === null) return null
   if (cause.kind === "sharpEdge") return cause.edge
   const nearest = geometry.index.edges
     .filter((e) => e.faces.length === 2 && e.faces.includes(cause.face))
@@ -531,15 +628,12 @@ export const trustedPeakSpot = (
   exclusionOf: ExclusionOf,
   globalSize: number,
 ): HotSpot | null => {
-  const provisional = spots.map((spot): SpotAssessment => ({
-    spot,
-    kind: spot.cause === null ? "converged" : "singularity",
-    before: 0,
-    after: 0,
-    growthPct: 0,
-    cause: spot.cause,
-    radius: spot.cause === null ? 0 : exclusionOf(spot.cause),
-  }))
+  const provisional = spots.map((spot): SpotAssessment => {
+    const measured = { spot, before: 0, after: 0, growthPct: 0 }
+    return spot.cause === null
+      ? { ...measured, kind: "converged", cause: null, radius: 0 }
+      : { ...measured, kind: "singularity", cause: spot.cause, radius: exclusionOf(spot.cause) }
+  })
   const peak: Extreme | undefined = spanOver(
     mesh,
     vonMises,
@@ -555,14 +649,14 @@ export const trustedPeakSpot = (
   if (covered) return null
   const localSize = elementSizeAround(mesh, peak.node, globalSize)
   // On a sharp edge or boundary no spot took, it is that feature's spot: it may prove singular.
-  const anchor = anchorAt(mesh, anchors, peak.at, globalSize, exclusionOf)
+  const on = featureUnder(mesh, anchors, peak.at, localSize)
   return {
     at: peak.at,
     vonMises: peak.value,
     localSize,
     faces: [],
     ball: 2 * localSize,
-    cause: anchor?.cause ?? null,
+    cause: on?.cause ?? null,
   }
 }
 
@@ -579,11 +673,7 @@ export const trustedPeakSpot = (
 export const trustedNamingTolerance = (
   globalSize: number,
   assessments: readonly SpotAssessment[],
-): number =>
-  Math.min(
-    globalSize,
-    ...assessments.filter((a) => a.kind === "singularity").map((a) => a.radius / 2),
-  )
+): number => Math.min(globalSize, ...assessments.filter(isSingular).map((a) => a.radius / 2))
 
 export const trustedMask = (
   mesh: VolumeMesh,
@@ -596,7 +686,7 @@ export const trustedMask = (
  * feature's nodes on the mesh it was found on). Geometric, so it applies to any mesh of the part.
  */
 export interface ExclusionZone {
-  readonly assessment: SpotAssessment
+  readonly assessment: SingularAssessment
   readonly centres: readonly Vec3[]
   readonly radius: number
 }
@@ -607,8 +697,7 @@ export const exclusionZones = (
   assessments: readonly SpotAssessment[],
   anchors: readonly FeatureAnchor[],
 ): readonly ExclusionZone[] =>
-  assessments.flatMap((a) => {
-    if (a.kind !== "singularity" || a.cause === null) return []
+  assessments.filter(isSingular).flatMap((a) => {
     const key = causeKey(a.cause)
     const anchor = anchors.find((f) => f.key === key)
     const centres = anchor === undefined ? [] : anchor.nodes.map((n) => nodeAt(mesh, n))

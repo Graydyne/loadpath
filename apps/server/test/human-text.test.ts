@@ -1,7 +1,7 @@
-import { FaceIdSchema, type StaticSummary, decodeCommand } from "@loadpath/contracts"
+import { EdgeIdSchema, FaceIdSchema, type StaticSummary, decodeCommand } from "@loadpath/contracts"
 import { Result } from "effect"
 import { beforeAll, describe, expect, it } from "vitest"
-import { adviceFor, convergenceCheck, meshCheck, singularityFix } from "../src/pipeline/summary.ts"
+import { adviceFor, convergenceCheck, meshCheck } from "../src/pipeline/summary.ts"
 import { example, newSession, ok, textsOf, solve } from "./helpers.ts"
 
 /** Agent-only text: JSON, or a command id in parentheses such as "(mesh.set)". */
@@ -70,11 +70,18 @@ describe("human-facing summary text", () => {
     expect(check.status).toBe("fail")
     expect(check.message).not.toMatch(AGENT_TEXT)
     expect(check.fix).toMatchObject({ cmd: "mesh.refine", size: "1 mm" })
-    const unknownCause = { cause: null, spot: { at: [10, 20, 30] } } as const
-    expect(adviceFor(unknownCause, 2)).toBe("Refine the mesh here and run again.")
-    const fix = singularityFix(unknownCause, 2)
-    expect(fix).toMatchObject({ cmd: "mesh.refine", size: "1 mm" })
-    expect(Result.isSuccess(decodeCommand(fix))).toBe(true)
+    expect(Result.isSuccess(decodeCommand(check.fix))).toBe(true)
+    // A singularity's advice is a modelling change in words, never "refine here".
+    const face = FaceIdSchema.make("f1")
+    for (const cause of [
+      { kind: "sharpEdge", edge: EdgeIdSchema.make("e1") },
+      { kind: "supportBoundary", face, support: "fixed" },
+      { kind: "supportBoundary", face, support: "pinned" },
+      { kind: "loadBoundary", face },
+    ] as const) {
+      expect(adviceFor(cause, 2)).not.toMatch(AGENT_TEXT)
+      expect(adviceFor(cause, 2)).not.toMatch(/refin/i)
+    }
   })
 
   it("groups element counts", () => {

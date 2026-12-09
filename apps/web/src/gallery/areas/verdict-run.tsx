@@ -18,7 +18,6 @@ import {
   ALUMINIUM,
   EQUILIBRIUM_FAIL,
   SPOTS,
-  UNKNOWN_SPOT,
   checksWith,
   convergenceWarn,
   customMaterial,
@@ -246,17 +245,6 @@ const verdictEntries: GalleryEntry[] = [
       vonMises: 104.5,
       trusted: false,
       checks: checksWith(convergenceWarn(6.2)),
-    }),
-  }),
-  verdict({
-    component: "VerdictCard",
-    state: "fix: refine here, on a hot spot of unknown cause",
-    open: true,
-    spotsOpen: true,
-    snap: solved({
-      vonMises: 92.8,
-      checks: checksWith(singularityWarn([UNKNOWN_SPOT])),
-      singularities: [UNKNOWN_SPOT],
     }),
   }),
   verdict({

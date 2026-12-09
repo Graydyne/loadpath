@@ -22,6 +22,7 @@ import {
   VERDICT_PASS,
   badgeOf,
   edgeName,
+  facesPlace,
   findItem,
   verdictDetail,
   verdictNotes,
@@ -30,14 +31,17 @@ import {
   safetyFactorOf,
 } from "@loadpath/study"
 import type { Extreme, Extremes } from "./extremes.ts"
-import { regionAt } from "./regions.ts"
+import { nearestNode, regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
 import {
   GROWTH_LIMIT,
   type HotSpot,
+  type SingularAssessment,
   type SpotAssessment,
+  type SpotCause,
   distinctSingular,
+  isRigidHold,
   singularEdge,
   trustedNamingTolerance,
 } from "./singularity.ts"
@@ -184,31 +188,32 @@ const nice = (x: number): number => {
   return Math.max(0.5, half)
 }
 
-/** One short sentence: why a singular stress is not a real value. */
-const whyFor = (a: SpotAssessment): string => {
-  switch (a.cause?.kind) {
+/**
+ * One short sentence: why a singular stress is not a real value. Every singularity has a cause,
+ * and none is answered by refining: its peak grows without limit as the mesh gets finer.
+ */
+const whyFor = (cause: SpotCause): string => {
+  switch (cause.kind) {
     case "sharpEdge":
       return "A sharp inside corner has no finite peak stress; the real value depends on the corner radius."
     case "supportBoundary":
-      return "A perfectly rigid support concentrates stress at its edge that a real fastener would not."
+      return isRigidHold(cause)
+        ? "The peak sits where the fixed support's rigid hold meets the free surface: it is set by how the part is held, not by the part, and refining won't settle it."
+        : `The peak sits where the ${cause.support} support ends and the free surface begins, and it kept growing when the mesh there was halved: it is set by how the part is held, and refining won't settle it.`
     case "loadBoundary":
-      return "A load that ends abruptly concentrates stress at its edge."
-    case undefined:
-      return "It kept growing when the mesh there was halved."
+      return "The peak sits where the load ends abruptly, and it kept growing when the mesh there was halved: it is set by how the load is applied, and refining won't settle it."
   }
 }
 
-/** One short sentence: what to do about a singularity. */
-export const adviceFor = (a: Pick<SpotAssessment, "cause">, globalSize: number): string => {
-  switch (a.cause?.kind) {
+/** One short sentence for people: the modelling change a singularity asks for, never a refinement. */
+export const adviceFor = (cause: SpotCause, globalSize: number): string => {
+  switch (cause.kind) {
     case "sharpEdge":
       return `Add a fillet of at least ${nice(globalSize)} mm radius to the corner and run again.`
     case "supportBoundary":
-      return "Model the fastener with a pinned support, or read the stress a short distance from the edge."
+      return "Hold the clamped mating face instead (a fixed or sliding support on the face the part is clamped against), or read the stress away from the hold."
     case "loadBoundary":
-      return "Spread the load over the real contact area, or read the stress a short distance from its edge."
-    case undefined:
-      return "Refine the mesh here and run again."
+      return "Spread the load over the real contact area, or read the stress away from its edge."
   }
 }
 
@@ -341,23 +346,6 @@ export const convergenceCheck = (c: {
   }
 }
 
-/**
- * The command that follows the advice, when there is one: refining the mesh at a spot of unknown
- * cause. A ball around the spot, not its nearest face: spots sit on edges and corners, where
- * faces tie for nearest, and the spot is on the skin, so the ball always reaches the part.
- */
-export const singularityFix = (
-  a: { readonly cause: SpotAssessment["cause"]; readonly spot: Pick<HotSpot, "at"> },
-  globalSize: number,
-): SuggestedFix | undefined =>
-  a.cause === null
-    ? {
-        cmd: "mesh.refine",
-        around: { center: hundredths(a.spot.at), radius: `${nice(globalSize)} mm` },
-        size: `${nice(globalSize / 2)} mm`,
-      }
-    : undefined
-
 /** A coordinate rounded to 0.01 mm for reading, never -0. */
 const hundredth = (v: number): number => Math.round(v * 100) / 100 || 0
 const hundredths = ([x, y, z]: Vec3): Vec3 => [hundredth(x), hundredth(y), hundredth(z)]
@@ -449,8 +437,19 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const tolerance = solved.globalSize
   const region = (p: Vec3) => regionAt(ready.geometry, mesh, p, tolerance).name
   const singular = distinctSingular(assessments)
-  /** A singularity is named by the edge its feature runs along, apart from any point near it. */
-  const singularRegion = (a: SpotAssessment): string => {
+  /**
+   * A singularity is named by its feature, apart from any point near it: a sharp edge by the edge,
+   * the edge of a support or load by what is held or loaded, so a fillet or chamfer the edge runs
+   * along is never named as the singular place.
+   */
+  const singularRegion = (a: SingularAssessment): string => {
+    const { cause } = a
+    if (cause.kind !== "sharpEdge") {
+      const held = facesPlace(ready.geometry.places, [cause.face])
+      return cause.kind === "supportBoundary"
+        ? `the edge of the ${cause.support} support on ${held}`
+        : `the edge of the load on ${held}`
+    }
     const id = singularEdge(mesh, ready.geometry, a)
     const edge = id === null ? undefined : ready.geometry.index.edges.find((e) => e.id === id)
     return edge === undefined ? region(a.spot.at) : edgeName(ready.geometry.places, edge)
@@ -464,7 +463,10 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     if (face === undefined) throw new Error(`the trusted peak at ${p.join(", ")} is on no face`)
     return { at: p, region: r.name, faces: [face, ...more] }
   }
-  const unconverged = assessments.filter((a) => a.kind === "unconverged")
+  // A spot inside an excluded region belongs to its singular feature: refining there cannot help.
+  const unconverged = assessments.filter(
+    (a) => a.kind === "unconverged" && input.fields.trusted[nearestNode(mesh, a.spot.at)] === 1,
+  )
 
   // Peaks and minima: read from the run's extremes, never recomputed here.
   const placed = (e: Extreme) => ({ value: e.value, at: e.at, region: region(e.at) })
@@ -632,12 +634,11 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     singularities: singular.map((a) => ({
       at: a.spot.at,
       region: singularRegion(a),
-      ...(a.cause?.kind === "sharpEdge" ? { edge: a.cause.edge } : {}),
+      ...(a.cause.kind === "sharpEdge" ? { edge: a.cause.edge } : {}),
       growthPct: a.growthPct,
       stress: { first: a.before, refined: a.after },
-      why: whyFor(a),
-      advice: adviceFor(a, solved.globalSize),
-      ...withFix(singularityFix(a, solved.globalSize)),
+      why: whyFor(a.cause),
+      advice: adviceFor(a.cause, solved.globalSize),
     })),
     limits: judged.limits,
     units: UNITS,

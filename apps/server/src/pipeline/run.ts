@@ -377,6 +377,7 @@ export const runStatic = async (
   let assessments: readonly SpotAssessment[] = []
   let unchecked: readonly HotSpot[] = []
   let peakBefore: PeakBefore | null = null
+  let refinedAnchors = anchors
   if (spots.length > 0) {
     const firstNodes = first.success.quality.nodes
     const dir = join(input.workDir, "pass2")
@@ -403,10 +404,15 @@ export const runStatic = async (
       if ("refused" in second)
         return Result.succeed({ ready: input.ready, summary: second.refused, solution: null })
       if (Result.isFailure(second)) return Result.fail(second.failure)
+      refinedAnchors = featureAnchors(second.success.mesh, input.ready.geometry, boundary)
       assessments = assessSpots(
         check.checked,
-        { mesh: first.success.mesh, vonMises: first.success.result.vonMises },
-        { mesh: second.success.mesh, vonMises: second.success.result.vonMises },
+        { mesh: first.success.mesh, vonMises: first.success.result.vonMises, anchors },
+        {
+          mesh: second.success.mesh,
+          vonMises: second.success.result.vonMises,
+          anchors: refinedAnchors,
+        },
         exclusionOf,
       )
       final = second.success
@@ -434,11 +440,7 @@ export const runStatic = async (
   }
 
   input.onProgress("post", 0)
-  const trusted = trustedMask(
-    final.mesh,
-    assessments,
-    final === first.success ? anchors : featureAnchors(final.mesh, input.ready.geometry, boundary),
-  )
+  const trusted = trustedMask(final.mesh, assessments, refinedAnchors)
   const magnitude = displacementMagnitude(final.result.displacement)
   const yieldStrength = input.ready.material.properties.yield
   const safetyFactor =
