@@ -130,25 +130,14 @@ export const SPOTS: readonly Spot[] = [
   },
   {
     at: [4, 20, 8],
-    region: "the inside corner between the base and the upright",
+    region: "the edge of the fixed support on the left hole in the base",
     growthPct: 21.7,
     stress: { first: 96.2, refined: 117.1 },
-    why: "A perfectly rigid support concentrates stress at its edge that a real fastener would not.",
+    why: "The peak sits where the fixed support's rigid hold meets the free surface: it is set by how the part is held, not by the part, and refining won't settle it.",
     advice:
-      "Model the fastener with a pinned support, or read the stress a short distance from the edge.",
+      "Hold the clamped mating face instead (a fixed or sliding support on the face the part is clamped against), or read the stress away from the hold.",
   },
 ]
-
-/** A hot spot of unknown cause: the server suggests refining the mesh there. */
-export const UNKNOWN_SPOT: Spot = {
-  at: [12, 4, 30],
-  region: "the face where the rib meets the base",
-  growthPct: 24.1,
-  stress: { first: 84, refined: 104.2 },
-  why: "The stress here kept rising as the mesh got finer, and the geometry does not say why.",
-  advice: "Refine the mesh here and run again to see whether it settles.",
-  fix: { cmd: "mesh.refine", target: { query: { near: [12, 4, 30], count: 1 } }, size: "0.975 mm" },
-}
 
 /** A target safety factor and an optional displacement limit, parsed as the study parses them. */
 export const criteriaOf = (target: number | null, limit: string | null = null): StaticCriteria => ({

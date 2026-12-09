@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
-import { userInfo } from "node:os"
 import { basename, join } from "node:path"
 import { loadpathError } from "@loadpath/contracts"
 import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
@@ -176,6 +175,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   const core = await startCore({
     workDir: projectsFolder,
     samplesDir: config.samplesDir,
+    connector: config.connector,
     tools,
     allowedOrigins: serverAllowedOrigins(config.renderer),
     agentPort: AGENT_PORT,
@@ -250,8 +250,6 @@ const run = async (config: LaunchConfig, host: Host) => {
     app.quit()
   }
 
-  /** The person at this computer: the author of pauses from the menu. */
-  const person = userInfo().username
   const installCommandLineTool = commandLineTool({
     resources: process.resourcesPath,
     platform: os.name,
@@ -265,7 +263,7 @@ const run = async (config: LaunchConfig, host: Host) => {
         platform: os.name,
         dev,
         agentsPaused,
-        setAgentsPaused: (paused) => void pauseAgents(core.workspace, paused, person),
+        setAgentsPaused: (paused) => void pauseAgents(core.workspace, paused),
         reconnectAgents: () => void reconnectAgents(),
         chooseProjectsFolder: () => void chooseProjectsFolder(),
         installCommandLineTool:

@@ -56,7 +56,7 @@ describe("singularity re-solve size", () => {
 
   it("still checks the strongest hot spot: the fixed end's corner is a singularity", () => {
     expect(summary.singularities.length).toBeGreaterThan(0)
-    expect(summary.singularities[0]?.why).toMatch(/rigid support/)
+    expect(summary.singularities[0]?.why).toMatch(/rigid hold/)
   })
 
   it("says which hot spots were left unchecked and why", () => {

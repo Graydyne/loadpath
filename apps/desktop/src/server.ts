@@ -42,6 +42,8 @@ export interface CoreOptions {
   readonly onAgentServer: (status: AgentServer) => void
   /** One line for the app's log. */
   readonly log: (line: string) => void
+  /** The command that starts this build's MCP connector (LaunchConfig.connector). */
+  readonly connector: string
   /** The app's update, for app.update (the desktop app's own; tests leave it out). */
   readonly app?: AppHost
 }
@@ -91,7 +93,7 @@ interface OpenAgentServer {
  * or say why not; never throws. A token problem after launch arrives through `onProblem`.
  */
 const openAgentServer = async (
-  workspace: Workspace,
+  served: { readonly workspace: Workspace; readonly connector: string },
   port: number,
   tokenDir: string,
   onProblem: (problem: string | null) => void,
@@ -100,7 +102,7 @@ const openAgentServer = async (
   const token = newToken()
   let agents: RunningServer
   try {
-    agents = await startServer({ workspace, port, host: "127.0.0.1", token })
+    agents = await startServer({ ...served, port, host: "127.0.0.1", token })
   } catch (error) {
     return {
       status: { state: "failed", port, error: listenError(error, port) },
@@ -158,6 +160,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
     host: "127.0.0.1",
     token,
     allowedOrigins: options.allowedOrigins,
+    connector: options.connector,
   })
   // Assigned from the first open below; the problem callback only runs after that.
   let status: AgentServer
@@ -171,7 +174,7 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
   }
   const open = () =>
     openAgentServer(
-      workspace,
+      { workspace, connector: options.connector },
       options.agentPort,
       options.tokenDir,
       (problem) => {

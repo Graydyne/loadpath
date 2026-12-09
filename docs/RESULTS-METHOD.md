@@ -150,7 +150,9 @@ nodes carry it all, and on curved faces the forces follow the true curved area.
   which on a whole hole is the usual cosine distribution over the half of the bore facing the load
   and zero on the other half. The vector `a` is solved for (Newton's method) so the resultant equals
   the requested force exactly, also when you select only part of a hole. The force must be
-  perpendicular to the hole axis; if the selected faces cannot carry the force with pressure
+  perpendicular to the hole axis: a direction within 2° of that (such as one typed from an axis
+  printed to three decimals) is turned square to the axis, and the change says so; one further off
+  is refused. If the selected faces cannot carry the force with pressure
   centred within 45° of the load direction, the run is refused rather than piling all the pressure
   on one edge.
 - **Remote load** (a force and moment at a point off the part): spread over the selected faces
@@ -179,18 +181,28 @@ peak would make the safety factor depend on the mesh, so Loadpath checks for it 
 1. **Find hot spots**: after the first solve, surface nodes are taken in descending von Mises
    order, keeping up to 3 spots. A spot must exceed both 30% of the peak and 1.1 × the median
    surface stress, must be at least 4 element sizes from another spot, and only one spot may sit
-   on each sharp edge or support/load boundary.
+   on each sharp edge or support/load boundary. A spot **sits on** a feature when it is within
+   one local element size of it; a spot only near a feature has no cause of its own.
 2. **Refine and solve again**: the smallest face each spot lies on is re-meshed at half the local
    element size, and the whole model is solved again. The second mesh may have at most twice the
    first one's nodes; spots that do not fit are reported as unchecked.
 3. **Compare**: within 1.5 local element sizes of each spot, the peak von Mises on the two meshes
-   is compared.
+   is compared, leaving out nodes within one element of any feature the spot does not sit on, so
+   a fillet beside a singular edge is not charged with the edge's growth.
+   - On the edge of a **fixed** support (where the rigid hold meets a free face): **singularity**,
+     whatever it grew. Theory says it is unbounded (Williams 1952), and one halving can read that
+     as anything from 0 to +40%: a fixed bore read +9.7%, was called converged, and the verdict
+     was read off it, where "refine the mesh" can never settle it.
    - Growth of 10% or less: **converged**.
-   - Growth above 10% at a sharp concave edge, or at the boundary of a supported or loaded face:
-     **singularity**. The whole edge or boundary is excluded from the trusted results, because a
-     singular edge is singular along its length (see "How far from a singularity" below).
+   - Growth above 10% on a sharp concave edge, or on the edge of a sliding or pinned support or a
+     load: **singularity**.
    - Growth above 10% anywhere else: **not converged**. It stays in the results, and the
      convergence check warns.
+
+   A singular edge or boundary is excluded whole, because it is singular along its length (see
+   "How far from a singularity" below). Its advice is the modelling change (add a fillet, hold
+   the clamped mating face, spread the load), never a refinement; the summary's type has no room
+   for one, and a spot inside an excluded region is never offered "refine here" either.
 
 ### How far from a singularity
 
@@ -198,8 +210,10 @@ Every node within an **exclusion distance** of a singular edge or boundary is le
 trusted results. The distance is 0.4 t, where t is the thickness of the thinnest wall that meets
 at the edge (a wall is two opposing flat faces of the part, found from the CAD faces as for mesh
 sizing above). On the sample L-bracket, whose base is 5 mm thick, it is 2 mm around each bolt
-hole's edges. A feature where no wall meets uses t = the part's bounding-box diagonal / 40, the
-automatic mesh's global size, which also does not change with the mesh.
+hole's edges. A chamfer or fillet between a feature and its wall is no wall, so where none of the
+feature's faces is one, the faces next to them are looked at (a chamfered bolt bore takes its
+plate's thickness). A feature with no wall even there uses t = the part's bounding-box diagonal /
+40, the automatic mesh's global size, which also does not change with the mesh.
 
 The distance comes from the geometry, never from the mesh. Until this release it was 1.5 local
 element sizes, and that made the trusted peak depend on the mesh: the peak always sat on the
@@ -215,9 +229,11 @@ than 10 % across them.
 A spot within a singular feature's exclusion distance belongs to that feature, not to a separate
 hot spot, so a run never reports a second hot spot inside a zone it already leaves out. A
 singularity is listed once per feature and once per peak (two spots that read the same local peak,
-or that sit on the same edge or boundary, are one), and it is named by the edge its feature runs
-along ("the edge of the left hole on the top of the base"), not by a point near it, so its name
-never reads like the weakest spot's beside it.
+or that sit on the same edge or boundary, are one), and it is named by its feature, not by a point
+near it, so its name never reads like the weakest spot's beside it: a sharp edge by the edge ("the
+inside corner between the base and the wall"), a support's or load's edge by what is held or
+loaded ("the edge of the fixed support on the left hole in the base"), never by a fillet or
+chamfer the edge runs along.
 
 Why 0.4 t. Near a sharp notch at a plate surface the stress has three parts through the
 thickness: a membrane part, a bending part and a non-linear peak that the notch adds. The
@@ -238,7 +254,7 @@ calibrated. The number Loadpath reports is the stress the wall carries next to t
 is what a fillet or a real fastener would see; it says nothing about the corner itself.
 
 Reported numbers come from the second, refined mesh when it ran. Excluded regions are hatched in
-plots and listed with the reason and a fix (add a fillet, pin the fastener, spread the load). If
+plots and listed with the reason and a fix (add a fillet, hold the mating face, spread the load). If
 every hot spot is singular, there is no trusted peak and no safety factor, and the verdict says so
 instead of showing a number.
 

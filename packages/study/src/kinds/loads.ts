@@ -12,7 +12,7 @@ import { PRESSURE_STUDY } from "./loads/pressure"
 import { REMOTE_STUDY } from "./loads/remote"
 import { TEMPERATURE_STUDY } from "./loads/temperature"
 import { TORQUE_STUDY } from "./loads/torque"
-import type { LoadStudy } from "./types"
+import type { LoadFit, LoadStudy } from "./types"
 
 /** What each load kind means to the study, keyed by the contract's LOAD_KINDS. */
 export const LOAD_STUDY: { readonly [K in LoadKind]: LoadStudy<K> } = {
@@ -31,13 +31,18 @@ export const LOAD_STUDY: { readonly [K in LoadKind]: LoadStudy<K> } = {
 export const loadEntry = <K extends LoadKind>(c: LoadAdd & { readonly kind: K }): LoadStudy<K> =>
   LOAD_STUDY[c.kind]
 
-/** Whether a load's faces have the shape its kind needs for `direction`. */
+/**
+ * Whether a load's faces have the shape its kind needs for `direction`, and the direction it
+ * acts along there: `direction` itself unless the kind turns it (a bearing's, square to its holes).
+ */
 export const loadFits = (
   kind: LoadKind,
   target: Target,
   direction: Direction,
   geometry: LoadedGeometry,
-): Result.Result<unknown, ShapeError> => {
+): Result.Result<LoadFit, ShapeError> => {
   const shape = LOAD_STUDY[kind].shape
-  return shape === undefined ? Result.void : shape(target, direction, geometry)
+  return shape === undefined
+    ? Result.succeed({ direction, turned: 0 })
+    : shape(target, direction, geometry)
 }

@@ -29,7 +29,7 @@ import {
   materialLibrary,
   quoteList,
 } from "@loadpath/contracts"
-import { type ChangeFact, changeText } from "@loadpath/text"
+import { type ChangeFact, type PlainText, changeText } from "@loadpath/text"
 import { Result } from "effect"
 import { setAnalysis } from "./analysis-kinds"
 import { confirmTarget } from "./confirm"
@@ -41,6 +41,7 @@ import {
   materialWords,
   meshSizeWords,
   setPlace,
+  turnedWords,
   typeEdit,
   wordsContext,
 } from "./describe"
@@ -195,39 +196,57 @@ const directionOn = (
   )
 }
 
+/** An item a command built, and what the study changed in what it was given, if anything. */
+interface Built<I extends Item> {
+  readonly item: I
+  readonly note?: PlainText
+}
+
+const built = <I extends Item>(r: Result.Result<I, LoadpathError>) =>
+  Result.map(r, (item): Built<I> => ({ item }))
+
 const buildLoad = (
   study: Study,
   command: LoadAdd,
   base: ItemBase,
   kept?: Target,
-): Result.Result<LoadItem, LoadpathError> => {
+): Result.Result<Built<LoadItem>, LoadpathError> => {
   const refused = kindRefusal(command)
   if (refused !== null) return Result.fail(refused)
   // A load on the whole part (gravity) has no target.
   if (!("target" in command)) {
-    return Result.map(requireGeometry(study, `add ${kindEntryOf(command).noun}`), (): LoadItem => ({
-      ...base,
-      kind: "load",
-      command,
-      target: null,
-    }))
+    return built(
+      Result.map(requireGeometry(study, `add ${kindEntryOf(command).noun}`), (): LoadItem => ({
+        ...base,
+        kind: "load",
+        command,
+        target: null,
+      })),
+    )
   }
   return Result.flatMap(resolveOn(study, command.target, "add a load"), ({ target, geometry }) => {
     // A load with no direction of its own (a pressure acts along each face's normal).
     if (!("direction" in command))
-      return Result.succeed<LoadItem>({ ...base, kind: "load", command, target })
+      return Result.succeed<Built<LoadItem>>({ item: { ...base, kind: "load", command, target } })
     return Result.flatMap(
       directionOn(study, command.direction, geometry, kept),
-      ({ direction, reference }) => {
-        const item: LoadItem = {
-          ...base,
-          kind: "load",
-          command,
-          target,
-          ...(reference === undefined ? {} : { reference }),
-        }
-        return Result.map(loadFits(command.kind, target, direction, geometry), () => item)
-      },
+      ({ direction, reference }) =>
+        Result.map(loadFits(command.kind, target, direction, geometry), (fit): Built<LoadItem> => {
+          const turned = fit.turned > 0
+          // A direction written as numbers is stored as the load acts, so the file says it; one
+          // taken from the part stays a reference and is turned again each time it is resolved.
+          const item: LoadItem = {
+            ...base,
+            kind: "load",
+            command:
+              turned && reference === undefined
+                ? { ...command, direction: fit.direction }
+                : command,
+            target,
+            ...(reference === undefined ? {} : { reference }),
+          }
+          return turned ? { item, note: turnedWords(fit.turned, fit.direction) } : { item }
+        }),
     )
   })
 }
@@ -275,14 +294,21 @@ const addItem = (
   study: Study,
   kind: Item["kind"],
   author: Author,
-  build: (base: ItemBase) => Result.Result<Item, LoadpathError>,
+  build: (base: ItemBase) => Result.Result<Built<Item>, LoadpathError>,
 ): Result.Result<Change, LoadpathError> => {
   const next = nextId(study, kind)
-  return Result.map(build({ id: next.id, suppressed: false, createdBy: author }), (item) => ({
-    study: { ...next.study, items: insertItem(next.study.items, item) },
-    created: [item.id],
-    fact: { kind: "added", item: itemWords(item, wordsContext(next.study)) },
-  }))
+  return Result.map(
+    build({ id: next.id, suppressed: false, createdBy: author }),
+    ({ item, note }) => ({
+      study: { ...next.study, items: insertItem(next.study.items, item) },
+      created: [item.id],
+      fact: {
+        kind: "added",
+        item: itemWords(item, wordsContext(next.study)),
+        ...(note === undefined ? {} : { note }),
+      },
+    }),
+  )
 }
 
 const itemNotFound = (study: Study, id: string): LoadpathError => {
@@ -316,32 +342,33 @@ const updateItem = (study: Study, command: ItemUpdate): Result.Result<Change, Lo
     loadpathError(e._tag, `Cannot update ${item.id}: ${e.message}`, e.fix, e.details)
   return Result.flatMap(Result.mapError(decodeCommand(merged), wrap), (decoded) => {
     const base = { id: item.id, suppressed: item.suppressed, createdBy: item.createdBy }
-    const rebuilt: Result.Result<Item, LoadpathError> =
-      item.kind === "support" && decoded.cmd === "support.add"
-        ? buildSupport(study, decoded, base)
-        : item.kind === "load" && decoded.cmd === "load.add"
-          ? buildLoad(
-              study,
-              decoded,
-              base,
-              // A direction the patch leaves alone stays on its (re-matched) faces.
-              "direction" in command.patch || !("reference" in item) ? undefined : item.reference,
+    const rebuilt: Result.Result<Built<Item>, LoadpathError> = item.kind === "support" &&
+    decoded.cmd === "support.add"
+      ? built(buildSupport(study, decoded, base))
+      : item.kind === "load" && decoded.cmd === "load.add"
+        ? buildLoad(
+            study,
+            decoded,
+            base,
+            // A direction the patch leaves alone stays on its (re-matched) faces.
+            "direction" in command.patch || !("reference" in item) ? undefined : item.reference,
+          )
+        : item.kind === "refine" && decoded.cmd === "mesh.refine"
+          ? built(buildRefinement(study, decoded, base))
+          : Result.fail(
+              loadpathError(
+                "InvalidCommand",
+                `Cannot update ${item.id}: its command cannot change.`,
+                "Remove the item and add a new one.",
+              ),
             )
-          : item.kind === "refine" && decoded.cmd === "mesh.refine"
-            ? buildRefinement(study, decoded, base)
-            : Result.fail(
-                loadpathError(
-                  "InvalidCommand",
-                  `Cannot update ${item.id}: its command cannot change.`,
-                  "Remove the item and add a new one.",
-                ),
-              )
-    return Result.map(Result.mapError(rebuilt, wrap), (next): Change => {
+    return Result.map(Result.mapError(rebuilt, wrap), ({ item: next, note }): Change => {
       const words = wordsContext(study)
       return quiet(replaceItem(study, next), {
         kind: "edited",
         item: itemWords(item, words),
         fields: Object.keys(command.patch).map((field) => fieldEdit(item, next, field, words)),
+        ...(note === undefined ? {} : { note }),
       })
     })
   })
@@ -466,7 +493,7 @@ const change = (
       )
     }
     case "support.add":
-      return addItem(study, "support", author, (base) => buildSupport(study, command, base))
+      return addItem(study, "support", author, (base) => built(buildSupport(study, command, base)))
     case "load.add":
       return addItem(study, "load", author, (base) => buildLoad(study, command, base))
     case "mesh.set":
@@ -481,7 +508,9 @@ const change = (
         ),
       )
     case "mesh.refine":
-      return addItem(study, "refine", author, (base) => buildRefinement(study, command, base))
+      return addItem(study, "refine", author, (base) =>
+        built(buildRefinement(study, command, base)),
+      )
     case "study.set": {
       const turned = withUp(study.geometry, command.up)
       if (turned === null) return Result.fail(noGeometry("set which way is up"))

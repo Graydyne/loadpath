@@ -5,12 +5,13 @@ import {
   type ModalSummary,
   type ResultSummary,
   type SummaryTable,
+  SUPPORT_KINDS,
   Vec3Schema,
   matchSummary,
   staticSummaryOf,
 } from "@loadpath/contracts"
 import type { KeptArray, KeptFields, ReadyStudy } from "@loadpath/session-core"
-import { Result, Schema } from "effect"
+import { Effect, Result, Schema } from "effect"
 import { type Analysis, solutionOf } from "./pipeline/run.ts"
 
 /*
@@ -23,11 +24,19 @@ import { type Analysis, solutionOf } from "./pipeline/run.ts"
 
 const SpotCauseSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("sharpEdge"), edge: EdgeIdSchema }),
-  Schema.Struct({ kind: Schema.Literal("supportBoundary"), face: FaceIdSchema }),
+  Schema.Struct({
+    kind: Schema.Literal("supportBoundary"),
+    face: FaceIdSchema,
+    // Runs kept before a cause named its support read as fixed: a kept run is read for its
+    // excluded regions, which do not depend on the support's kind.
+    support: Schema.Literals(SUPPORT_KINDS).pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed("fixed" as const)),
+    ),
+  }),
   Schema.Struct({ kind: Schema.Literal("loadBoundary"), face: FaceIdSchema }),
 ])
 
-const AssessmentSchema = Schema.Struct({
+const Assessed = {
   spot: Schema.Struct({
     at: Vec3Schema,
     vonMises: Schema.Finite,
@@ -36,13 +45,21 @@ const AssessmentSchema = Schema.Struct({
     ball: Schema.optionalKey(Schema.Finite),
     cause: Schema.NullOr(SpotCauseSchema),
   }),
-  kind: Schema.Literals(["singularity", "unconverged", "converged"]),
   before: Schema.Finite,
   after: Schema.Finite,
   growthPct: Schema.Finite,
-  cause: Schema.NullOr(SpotCauseSchema),
   radius: Schema.Finite,
-})
+}
+
+/** A singular spot always has its cause; a finite one may have none. */
+const AssessmentSchema = Schema.Union([
+  Schema.Struct({ ...Assessed, kind: Schema.Literal("singularity"), cause: SpotCauseSchema }),
+  Schema.Struct({
+    ...Assessed,
+    kind: Schema.Literals(["unconverged", "converged"]),
+    cause: Schema.NullOr(SpotCauseSchema),
+  }),
+])
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const Size = Schema.Finite.check(Schema.isGreaterThan(0))

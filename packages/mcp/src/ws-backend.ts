@@ -1,16 +1,21 @@
 import {
+  type AppHello,
   type LoadpathError,
+  RPC_ERROR,
+  RPC_PROTOCOL,
   RpcEventSchema,
   type RpcMethod,
   type RpcParams,
   RpcResponseSchema,
   type RpcResult,
   type SessionEvent,
+  acceptApp,
   decodeRpcResult,
   encodeRpcRequest,
   errorFromReply,
   loadpathError,
 } from "@loadpath/contracts"
+import { LOADPATH_VERSION } from "@loadpath/server"
 import { Option, Result, Schema } from "effect"
 import { WebSocket } from "ws"
 import type { BridgedBackend } from "./backend.ts"
@@ -20,7 +25,8 @@ import type { BridgedBackend } from "./backend.ts"
  * starts the same server), every message encoded and decoded with the RPC_METHODS table. It
  * connects lazily and reconnects on the next call after the app restarts, so an MCP client that
  * starts before the app keeps its tools; every call while no app listens answers AppNotRunning
- * with how to start it.
+ * with how to start it. Each connection starts with `hello`: an app of another RPC_PROTOCOL is
+ * refused (AppVersionMismatch) before anything else is sent to it.
  */
 
 interface FoundToken {
@@ -56,12 +62,16 @@ const connectionLost = (url: string, reason: string): LoadpathError =>
     "Call study_snapshot to see the current study before sending a change again; the next call connects again.",
   )
 
-const versionMismatch = (method: string, issue: string): LoadpathError =>
+/** Both ends said the same protocol in `hello`, yet an answer does not read: a bug, not a mismatch. */
+const unreadable = (method: string, issue: string): LoadpathError =>
   loadpathError(
     "BridgeError",
-    `The Loadpath app answered ${method} with something this MCP server cannot read: ${issue}`,
-    "Make sure the app and this MCP server are the same Loadpath version.",
+    `The Loadpath app answered ${method} with something this MCP server cannot read, though both speak protocol ${RPC_PROTOCOL}: ${issue}`,
+    "This is a bug in Loadpath (a message changed shape without a new protocol number). Restart the app and this MCP server; if it persists, use `loadpath mcp --headless`.",
   )
+
+/** This connector, as `hello` answers are compared with it. */
+const THIS_CONNECTOR = { version: LOADPATH_VERSION, protocol: RPC_PROTOCOL }
 
 const rejected = (message: string): LoadpathError =>
   loadpathError(
@@ -111,20 +121,42 @@ const decodeResponse = Schema.decodeUnknownOption(Schema.fromJsonString(RpcRespo
 const decodeEvent = Schema.decodeUnknownOption(Schema.fromJsonString(RpcEventSchema))
 
 export interface WsBackend extends BridgedBackend {
-  /** Connect now; resolves to an error when no app answers. */
-  readonly connect: () => Promise<LoadpathError | null>
+  /**
+   * Connect now: what the app said in `hello`, or an error when no app answers, and
+   * AppVersionMismatch when the one that answers speaks another protocol.
+   */
+  readonly connect: () => Promise<Result.Result<AppHello, LoadpathError>>
 }
 
-type Pending = (reply: Result.Result<unknown, LoadpathError>) => void
+/** The app's answer to one request: a result, or its JSON-RPC error. */
+type Answer =
+  | { readonly kind: "result"; readonly result: unknown }
+  | { readonly kind: "error"; readonly code: number; readonly message: string }
+
+/** Called with the answer, or with why the connection closed first. */
+type Pending = (answer: Result.Result<Answer, LoadpathError>) => void
+
+/**
+ * One socket and the requests waiting on it: its own, so a socket closing late fails only the
+ * calls it carried, never those of the connection that replaced it.
+ */
+interface Link {
+  readonly ws: WebSocket
+  readonly waiting: Map<number, Pending>
+}
+
+/** A connection whose app speaks this protocol, and what it said in `hello`. */
+interface Accepted extends Link {
+  readonly app: AppHello
+}
 
 export const wsBackend = (options: WsBackendOptions): WsBackend => {
   const listeners = new Set<(event: SessionEvent) => void>()
-  const pending = new Map<number, Pending>()
-  let socket: WebSocket | null = null
-  let connecting: Promise<Result.Result<WebSocket, LoadpathError>> | null = null
+  let connection: Accepted | null = null
+  let connecting: Promise<Result.Result<Accepted, LoadpathError>> | null = null
   let nextId = 1
 
-  const onMessage = (data: unknown) => {
+  const onMessage = (waiting: Link["waiting"], data: unknown) => {
     const text = String(data)
     const event = decodeEvent(text)
     if (Option.isSome(event)) {
@@ -133,32 +165,78 @@ export const wsBackend = (options: WsBackendOptions): WsBackend => {
     }
     const response = decodeResponse(text)
     if (Option.isNone(response) || typeof response.value.id !== "number") return
-    const waiter = pending.get(response.value.id)
+    const waiter = waiting.get(response.value.id)
     if (waiter === undefined) return
-    pending.delete(response.value.id)
+    waiting.delete(response.value.id)
     const { error, result } = response.value
-    waiter(error === undefined ? Result.succeed(result) : Result.fail(rejected(error.message)))
+    waiter(
+      Result.succeed(
+        error === undefined
+          ? { kind: "result", result }
+          : { kind: "error", code: error.code, message: error.message },
+      ),
+    )
   }
 
-  const ensure = async (): Promise<Result.Result<WebSocket, LoadpathError>> => {
-    if (socket !== null && socket.readyState === WebSocket.OPEN) return Result.succeed(socket)
-    connecting ??= open(options).then((opened) => {
+  /** Send one request and wait for its answer. */
+  const exchange = <M extends RpcMethod>(
+    link: Link,
+    method: M,
+    params: RpcParams<M>,
+  ): Promise<Result.Result<Answer, LoadpathError>> => {
+    const id = nextId++
+    return new Promise((resolve) => {
+      link.waiting.set(id, resolve)
+      link.ws.send(JSON.stringify(encodeRpcRequest(id, method, params)))
+    })
+  }
+
+  /** Ask a new connection's app what it speaks; refuse it unless that is this protocol. */
+  const greet = async (link: Link): Promise<Result.Result<AppHello, LoadpathError>> => {
+    const answer = await exchange(link, "hello", undefined)
+    if (Result.isFailure(answer)) return Result.fail(answer.failure)
+    const reply = answer.success
+    if (reply.kind === "error" && reply.code !== RPC_ERROR.methodNotFound)
+      return Result.fail(rejected(reply.message))
+    // An app from before the handshake does not know `hello`.
+    const said =
+      reply.kind === "result"
+        ? Option.getOrNull(Result.getSuccess(decodeRpcResult("hello", reply.result)))
+        : null
+    return acceptApp(said, THIS_CONNECTOR)
+  }
+
+  /** Open a socket and greet its app: the connection, or why there is none. */
+  const accept = async (): Promise<Result.Result<Accepted, LoadpathError>> => {
+    const opened = await open(options)
+    if (Result.isFailure(opened)) return Result.fail(opened.failure)
+    const link: Link = { ws: opened.success, waiting: new Map() }
+    const { ws, waiting } = link
+    ws.on("message", (data) => onMessage(waiting, data))
+    // The app says why when it closes on purpose (Reconnect Agents: 1012 and a reason).
+    ws.on("close", (_code, reason) => {
+      if (connection?.ws === ws) connection = null
+      const lost = connectionLost(options.url, String(reason))
+      for (const waiter of waiting.values()) waiter(Result.fail(lost))
+      waiting.clear()
+    })
+    ws.on("error", () => ws.terminate())
+    const greeted = await greet(link)
+    if (Result.isFailure(greeted)) {
+      ws.close()
+      return Result.fail(greeted.failure)
+    }
+    const accepted: Accepted = { ...link, app: greeted.success }
+    connection = accepted
+    void call("subscribe", undefined)
+    return Result.succeed(accepted)
+  }
+
+  const ensure = (): Promise<Result.Result<Accepted, LoadpathError>> => {
+    if (connection !== null && connection.ws.readyState === WebSocket.OPEN)
+      return Promise.resolve(Result.succeed(connection))
+    connecting ??= accept().finally(() => {
       connecting = null
-      if (Result.isSuccess(opened)) {
-        const ws = opened.success
-        socket = ws
-        ws.on("message", onMessage)
-        // The app says why when it closes on purpose (Reconnect Agents: 1012 and a reason).
-        ws.on("close", (_code, reason) => {
-          socket = null
-          const lost = connectionLost(options.url, String(reason))
-          for (const waiter of pending.values()) waiter(Result.fail(lost))
-          pending.clear()
-        })
-        ws.on("error", () => ws.terminate())
-        void call("subscribe", undefined)
-      }
-      return opened
     })
     return connecting
   }
@@ -168,24 +246,21 @@ export const wsBackend = (options: WsBackendOptions): WsBackend => {
     method: M,
     params: RpcParams<M>,
   ): Promise<Result.Result<RpcResult<M>, LoadpathError>> => {
-    const ws = await ensure()
-    if (Result.isFailure(ws)) return Result.fail(ws.failure)
-    const id = nextId++
-    const raw = await new Promise<Result.Result<unknown, LoadpathError>>((resolve) => {
-      pending.set(id, resolve)
-      ws.success.send(JSON.stringify(encodeRpcRequest(id, method, params)))
-    })
-    return Result.flatMap(raw, (result) =>
-      Result.mapError(decodeRpcResult(method, result), (e) => versionMismatch(method, e.message)),
+    const live = await ensure()
+    if (Result.isFailure(live)) return Result.fail(live.failure)
+    const answer = await exchange(live.success, method, params)
+    return Result.flatMap(answer, (reply) =>
+      reply.kind === "error"
+        ? Result.fail(rejected(reply.message))
+        : Result.mapError(decodeRpcResult(method, reply.result), (e) =>
+            unreadable(method, e.message),
+          ),
     )
   }
 
   return {
     mode: "bridged",
-    connect: async () => {
-      const ws = await ensure()
-      return Result.isFailure(ws) ? ws.failure : null
-    },
+    connect: async () => Result.map(await ensure(), (accepted) => accepted.app),
     send: async (command, author) =>
       Result.flatMap(await call("execute", { command, author }), (reply) =>
         reply.ok ? Result.succeed(reply.value) : Result.fail(errorFromReply(reply.error)),
@@ -199,9 +274,9 @@ export const wsBackend = (options: WsBackendOptions): WsBackend => {
     describe: () =>
       `bridged to the Loadpath app at ${options.url}: the user watches every change live and may change the study too, so read study_snapshot before assuming the setup is still yours. Each reply ends with the user's selection in the app`,
     close: async () => {
-      const ws = socket
-      socket = null
-      if (ws !== null) ws.close()
+      const closing = connection
+      connection = null
+      closing?.ws.close()
     },
   }
 }

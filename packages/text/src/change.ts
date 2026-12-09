@@ -62,8 +62,14 @@ export type ChangeFact =
       readonly type: TypeEdit | null
       readonly edits: readonly CriterionEdit[]
     }
-  | { readonly kind: "added"; readonly item: ItemWords }
-  | { readonly kind: "edited"; readonly item: ItemWords; readonly fields: readonly FieldEdit[] }
+  /** `note`: what the study changed in what it was given, e.g. a direction turned square. */
+  | { readonly kind: "added"; readonly item: ItemWords; readonly note?: PlainText }
+  | {
+      readonly kind: "edited"
+      readonly item: ItemWords
+      readonly fields: readonly FieldEdit[]
+      readonly note?: PlainText
+    }
   | { readonly kind: "removed"; readonly item: ItemWords }
   | { readonly kind: "suppressed"; readonly item: ItemWords; readonly suppressed: boolean }
 
@@ -92,6 +98,8 @@ const fieldText = ({ field, from, to }: FieldEdit): string => {
 /** "Bolt holes: fixed support on …" for a named item, "fixed support on …" for one without. */
 const itemText = ({ name, sentence }: ItemWords): string =>
   name === null ? lowerFirst(sentence) : `${name}: ${lowerFirst(sentence)}`
+
+const noteText = (note: PlainText | undefined): string => (note === undefined ? "" : `; ${note}`)
 
 /** The history sentence for a change, without its author: "Updated the force on …: 500 N → 750 N". */
 export const changeText = (fact: ChangeFact): string => {
@@ -127,9 +135,9 @@ export const changeText = (fact: ChangeFact): string => {
         ].join("; "),
       )
     case "added":
-      return `Added ${itemText(fact.item)}`
+      return `Added ${itemText(fact.item)}${noteText(fact.note)}`
     case "edited":
-      return `Updated ${fact.item.reference}: ${fact.fields.map(fieldText).join(", ")}`
+      return `Updated ${fact.item.reference}: ${fact.fields.map(fieldText).join(", ")}${noteText(fact.note)}`
     case "removed":
       return fact.item.name === null
         ? `Removed ${itemText(fact.item)}`

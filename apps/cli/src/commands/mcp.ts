@@ -24,6 +24,8 @@ Serve Loadpath to an AI agent over MCP (stdio). Three modes:
   (default)               Auto: drive the running Loadpath app if one answers, so the user
                           watches the agent work; otherwise a headless session. The app is the
                           newest running server with a token file, else 127.0.0.1:7878.
+                          An app that speaks another protocol version is refused: every
+                          tool says both versions and which connector to run instead.
   --connect [host:port]   Always drive the app (by default found as above). If it is not running
                           yet, every tool says how to start it, and the next call connects.
   --headless              Always use a session inside this process (CI, evals).
@@ -168,13 +170,18 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
     backend = headless()
   } else if (values.connect !== undefined) {
     const bridged = wsBackend(await target(values.connect))
-    const failed = await bridged.connect()
-    if (failed !== null)
-      out.note(`loadpath mcp: ${failed.message} Tools will say so until it starts.`)
+    const connected = await bridged.connect()
+    if (Result.isFailure(connected))
+      out.note(`loadpath mcp: ${connected.failure.message} Tools will say so until it is fixed.`)
     backend = bridged
   } else {
     const bridged = wsBackend({ ...(await target("")), connectTimeoutMs: 500 })
-    backend = (await bridged.connect()) === null ? bridged : headless()
+    const connected = await bridged.connect()
+    // An app of another version is still the app the user watches: every tool says how to match.
+    const refused = Result.isFailure(connected) ? connected.failure : null
+    const mismatch = refused?._tag === "AppVersionMismatch"
+    if (mismatch) out.note(`loadpath mcp: ${refused.message} ${refused.fix}`)
+    backend = refused === null || mismatch ? bridged : headless()
   }
   out.note(`loadpath mcp: ${backend.describe()}`)
 

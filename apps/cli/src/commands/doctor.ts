@@ -2,6 +2,7 @@ import { homedir } from "node:os"
 import { resolve } from "node:path"
 import { UpdateViewSchema } from "@loadpath/contracts"
 import { AGENT_PORT } from "@loadpath/contracts/desktop"
+import { wsBackend, wsUrl } from "@loadpath/mcp"
 import { cliTokenDir, desktopTokenDir } from "@loadpath/server"
 import { ProcessLayer, currentOs, errnoCode, resolveTools, runProcess } from "@loadpath/tools"
 import { Effect, Option, Result, Schema } from "effect"
@@ -22,8 +23,9 @@ const DOCTOR_HELP = `Usage: loadpath doctor [--workdir .] [--port ${AGENT_PORT}]
 Check what Loadpath needs on this computer, one line per check with how to fix it: Node, CalculiX
 (and whether it has the PaStiX solver), gmsh and the mesher's Python, the study folder, the agent
 token files, whether agents can get the token of what listens on --port (default ${AGENT_PORT}, the
-desktop app's), the MCP clients \`loadpath mcp setup\` configures, and a running server. It changes
-no settings or files. Exit 0 when nothing fails (warnings allowed), 1 when a check fails.`
+desktop app's), the MCP clients \`loadpath mcp setup\` configures, and a running server, which must
+speak this command's protocol version. It changes no settings or files. Exit 0 when nothing fails
+(warnings allowed), 1 when a check fails.`
 
 const PROBE_SECONDS = 30
 
@@ -72,6 +74,17 @@ const health = async (port: number, token: string): Promise<Health | null> => {
   }
 }
 
+/** Connect as `loadpath mcp` would: the app's `hello`, or why this build refuses it. */
+const hello: DoctorEnv["hello"] = async (port, token) => {
+  const bridge = wsBackend({
+    url: wsUrl(`127.0.0.1:${port}`),
+    token: () => Promise.resolve(Result.succeed({ token, source: "its token file" })),
+  })
+  const said = await bridge.connect()
+  await bridge.close()
+  return said
+}
+
 const line = (check: Check): string =>
   `${check.status.padEnd(4)}  ${check.id.padEnd(18)} ${check.message}${check.status === "pass" ? "" : `\n${" ".repeat(25)}Fix: ${check.fix}`}`
 
@@ -99,6 +112,7 @@ export const doctor = async (argv: readonly string[]): Promise<number> => {
     run: probe,
     isAlive,
     health,
+    hello,
     agentPort: port.success,
     lookUpToken: (p) => lookUpToken(p, realAgentPortEnv(tokenDirs)),
   }

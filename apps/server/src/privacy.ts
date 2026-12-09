@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs"
+// oxlint-disable-next-line no-restricted-imports -- the user name is read only to redact it
 import { homedir, userInfo } from "node:os"
 import { join } from "node:path"
 import type { Privacy } from "@loadpath/session-core"

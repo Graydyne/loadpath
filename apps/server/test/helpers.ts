@@ -14,6 +14,7 @@ import {
   type Send,
   type StaticSummary,
   type RpcMethod,
+  type Vec3,
   type RpcResult,
   commandClient,
   decodeCommandValue,
@@ -163,6 +164,31 @@ export const textsOf = (summary: StaticSummary): string[] => [
   summary.peaks.displacement.region,
   ...summary.singularities.flatMap((s) => [s.region, s.why, s.advice]),
 ]
+
+/**
+ * Every "refine the mesh here" a summary offers at a place it classed as singular: a singular
+ * peak's stress has no finite value, so refining there can never settle it. Each entry says what
+ * offered it. `radius` (mm) is how far from a singularity's spot a refinement still counts as at it.
+ */
+export const refinesAtSingularities = (summary: StaticSummary, radius: number): string[] => {
+  const singular = summary.singularities
+  const near = (p: Vec3) =>
+    singular.some((s) => Math.hypot(p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]) <= radius)
+  return [
+    ...singular.flatMap((s) => [
+      ...(s.fix?.cmd === "mesh.refine" ? [`the fix of ${s.region}`] : []),
+      ...(/refin/i.test(s.advice) ? [`the advice for ${s.region}: ${s.advice}`] : []),
+    ]),
+    ...summary.quality.checks.flatMap((c) => [
+      ...(c.fix?.cmd === "mesh.refine" && "around" in c.fix && near(c.fix.around.center)
+        ? [`the ${c.id} check's fix`]
+        : []),
+      ...singular
+        .filter((s) => c.message.includes(`Refine the mesh at ${s.region}`))
+        .map((s) => `the ${c.id} check's message, at ${s.region}`),
+    ]),
+  ]
+}
 
 /** A report's visible text: tags removed and whitespace collapsed, so styled words still match. */
 export const reportText = (html: string): string =>

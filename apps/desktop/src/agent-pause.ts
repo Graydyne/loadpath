@@ -6,9 +6,12 @@ import type { Workspace } from "@loadpath/server"
  * The agent server itself is always open (server.ts).
  */
 
+/** The person at this computer, as the app names them: never the OS account name. */
+const PERSON = { kind: "human", name: "You" } as const
+
 /** Pause or resume every agent on every tab, as the person at this computer. */
-export const pauseAgents = (workspace: Workspace, paused: boolean, person: string) =>
-  workspace.execute({ cmd: "agents.pause", paused }, { kind: "human", name: person })
+export const pauseAgents = (workspace: Workspace, paused: boolean) =>
+  workspace.execute({ cmd: "agents.pause", paused }, PERSON)
 
 /**
  * Calls `listener` with whether agents are paused, now and on every change (once per change, though

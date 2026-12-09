@@ -124,11 +124,30 @@ export const formatRefinement = (s: { readonly first: number; readonly refined: 
 export const commandNumber = (v: number, sig = 4): string =>
   formatNumber(v, sig).replaceAll(",", "").replace(MINUS, "-")
 
+const COORDINATE_DECIMALS = 3
+
 /**
  * A coordinate, length or vector component: rounded to 0.001 first, since below that it is
  * floating-point noise (a face at Z = 1e-13 is at Z = 0), then 4 significant digits.
  */
-export const formatCoordinate = (c: number): string => formatNumber(Number(c.toFixed(3)) + 0)
+export const formatCoordinate = (c: number): string =>
+  formatNumber(Number(c.toFixed(COORDINATE_DECIMALS)) + 0)
+
+/**
+ * The largest angle, in radians, between a unit vector and the one its printed digits give back:
+ * each of three components off by half the last printed decimal (about 0.05°). A direction an
+ * agent types from a reply is this close to the true one, so a check on a typed direction must
+ * accept at least this much (test/direction-precision.test.ts).
+ */
+export const PRINTED_DIRECTION_ERROR = (Math.sqrt(3) * 0.5) / 10 ** COORDINATE_DECIMALS
+
+/**
+ * Whether the unit vector `v` is printed as the unit `axis` ("+Z", "Z") rather than as digits:
+ * only when they are as close as printed digits could show (PRINTED_DIRECTION_ERROR), so an
+ * axis printed as "Z" is Z to the same precision as one printed as (0.292, 0, 0.956).
+ */
+export const printsAsAxis = (v: readonly number[], axis: readonly number[]): boolean =>
+  v.reduce((sum, c, i) => sum + c * (axis[i] ?? 0), 0) >= Math.cos(PRINTED_DIRECTION_ERROR)
 
 /** A direction or other unitless vector: "(0.6, 0, −0.8)". */
 export const formatVector = (v: readonly number[]): string =>

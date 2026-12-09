@@ -32,8 +32,14 @@ const facesAt = (geometry: LoadedGeometry, cause: SpotCause): readonly FaceId[] 
 export const exclusionDistances = (geometry: LoadedGeometry): ExclusionOf => {
   const walls = new Map(wallFaces(geometry.index.faces).map((w) => [w.id, w.thickness]))
   const noWall = geometry.diagonal / NO_WALL_DIVISIONS
+  const thinnest = (faces: readonly FaceId[]) =>
+    Math.min(...faces.map((f) => walls.get(f) ?? Infinity))
+  const next = (faces: readonly FaceId[]) =>
+    faces.flatMap((f) => geometry.faces.get(f)?.adjacent ?? [])
   return (cause) => {
-    const thickness = Math.min(...facesAt(geometry, cause).map((f) => walls.get(f) ?? Infinity))
+    const faces = facesAt(geometry, cause)
+    // A chamfer or fillet between a feature and its wall is no wall: look one face further.
+    const thickness = Number.isFinite(thinnest(faces)) ? thinnest(faces) : thinnest(next(faces))
     return EXCLUSION_PER_THICKNESS * (Number.isFinite(thickness) ? thickness : noWall)
   }
 }

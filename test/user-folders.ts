@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs"
+// oxlint-disable-next-line no-restricted-imports -- the account's real home folder, never its name
 import { userInfo } from "node:os"
 import { join } from "node:path"
 import { currentOs } from "../packaging/src/os.ts"

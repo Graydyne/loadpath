@@ -23,6 +23,7 @@ describe("parseLaunch", () => {
         projectsFixed: false,
         tools: { prefix: null, root: "/repo" },
         samplesDir: join("/repo", "examples"),
+        connector: `node ${join("/repo", "apps", "cli", "bin", "loadpath.js")}`,
         screenshot: null,
         fakeUpdate: null,
       },
@@ -52,6 +53,8 @@ describe("parseLaunch", () => {
         workDir: join("/home/me/Documents", "Loadpath"),
         tools: { prefix: join("/electron/resources", "tools"), root: null },
         samplesDir: join("/electron/resources", "samples"),
+        // The launcher packaging/src/cli-launcher.ts writes, named to agents of another protocol.
+        connector: join("/electron/resources", "cli", "loadpath"),
       },
     })
   })

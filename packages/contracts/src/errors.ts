@@ -355,6 +355,11 @@ export class AgentTokenMissing extends Schema.TaggedError<AgentTokenMissing>()(
   "AgentTokenMissing",
   ErrorFields,
 ) {}
+/** The app speaks another RPC protocol than this connector (rpc.ts RPC_PROTOCOL): refused before any call. */
+export class AppVersionMismatch extends Schema.TaggedError<AppVersionMismatch>()(
+  "AppVersionMismatch",
+  ErrorFields,
+) {}
 export class BridgeError extends Schema.TaggedError<BridgeError>()("BridgeError", ErrorFields) {}
 export class InternalError extends Schema.TaggedError<InternalError>()(
   "InternalError",
@@ -475,6 +480,7 @@ export const LOADPATH_ERRORS = {
   AppNotRunning,
   AppDisconnected,
   AgentTokenMissing,
+  AppVersionMismatch,
   BridgeError,
   InternalError,
   Usage,
@@ -608,6 +614,7 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   AppNotRunning: "never",
   AppDisconnected: "safe",
   AgentTokenMissing: "after-fix",
+  AppVersionMismatch: "after-fix",
   BridgeError: "safe",
   InternalError: "never",
   Usage: "after-fix",
