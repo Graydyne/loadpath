@@ -115,7 +115,7 @@ export const formatProbe = (p: ProbeResult): string => {
         ? p.region
         : `nearest node, ${formatNumber(p.distance ?? 0)} mm away (the point is outside the part), ${p.region}`
     return [
-      `Probe at ${formatVector(p.at)} (${where}):`,
+      `Probe at ${formatVector(p.at)} (${where}${p.body === undefined ? "" : `, in ${p.body}`}):`,
       `  von Mises ${formatNumber(p.vonMises)} MPa${flag}`,
       `  principal ${p.principal.map((v) => formatNumber(v)).join(" / ")} MPa${flag}`,
       `  displacement ${formatNumber(p.displacementMagnitude)} mm (ux ${formatNumber(p.displacement[0])}, uy ${formatNumber(p.displacement[1])}, uz ${formatNumber(p.displacement[2])})`,
@@ -126,7 +126,7 @@ export const formatProbe = (p: ProbeResult): string => {
     ].join("\n")
   }
   const lines = [
-    `Probe over ${plural(p.faces.length, "face")} (${p.faces.join(", ")}), ${p.nodes} nodes:${p.trusted ? "" : `${NOT_TRUSTED}: every node is inside an excluded singular region`}`,
+    `Probe over ${plural(p.faces.length, "face")} (${p.faces.join(", ")})${p.body === undefined ? "" : ` of ${p.body}`}, ${p.nodes} nodes:${p.trusted ? "" : `${NOT_TRUSTED}: every node is inside an excluded singular region`}`,
     `  von Mises min ${formatNumber(p.vonMises.min)} / mean ${formatNumber(p.vonMises.mean)} / max ${formatNumber(p.vonMises.max)} MPa (max at ${formatVector(p.vonMises.maxAt)})${flag}`,
     `  displacement min ${formatNumber(p.displacementMagnitude.min)} / mean ${formatNumber(p.displacementMagnitude.mean)} / max ${formatNumber(p.displacementMagnitude.max)} mm (max at ${formatVector(p.displacementMagnitude.maxAt)})`,
     p.safetyFactor === null

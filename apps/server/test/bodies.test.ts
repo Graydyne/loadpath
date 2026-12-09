@@ -1,5 +1,8 @@
+import { join } from "node:path"
+import type { ProbeResult } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { example, newSession, ok, solve, textsOf } from "./helpers.ts"
+import type { Session } from "../src/index.ts"
+import { answer, example, newSession, ok, solve, tempDir, testSession, textsOf } from "./helpers.ts"
 
 /*
  * Bodies and their materials through a real run (assemblies spec 01): two bonded strips, steel
@@ -98,4 +101,68 @@ describe("a run on two bodies of two materials", () => {
     expect(text).not.toMatch(/now no verdict/)
     expect(text).not.toMatch(/\bbody[0-9]+\b/)
   }, 240_000)
+})
+
+const pointOf = (p: ProbeResult) => {
+  if (!("at" in p)) throw new Error("expected a point probe")
+  return p
+}
+const regionOf = (p: ProbeResult) => {
+  if ("at" in p) throw new Error("expected a region probe")
+  return p
+}
+
+const probes = async (s: Session) => ({
+  steel: pointOf(await answer(s, { cmd: "results.probe", at: [50, 9.9, 2.5] })),
+  aluminium: pointOf(await answer(s, { cmd: "results.probe", at: [50, 10.1, 2.5] })),
+  outer: regionOf(
+    await answer(s, {
+      cmd: "results.probe",
+      at: { query: { kind: "plane", normal: "+Y", near: [50, 20, 2.5], count: 1 } },
+    }),
+  ),
+})
+
+const expectEachBodyItsOwn = ({ steel, aluminium, outer }: Awaited<ReturnType<typeof probes>>) => {
+  // Either side of the bond, a hair's breadth apart: each strip's own stress, not a blend.
+  expect(steel.body).toBe("the steel strip")
+  expect(steel.vonMises).toBeGreaterThan(148.15 * 0.95)
+  expect(steel.vonMises).toBeLessThan(148.15 * 1.05)
+  expect(steel.safetyFactor).toBeCloseTo(250 / steel.vonMises, 6)
+  expect(aluminium.body).toBe("the aluminium strip")
+  expect(aluminium.vonMises).toBeGreaterThan(51.85 * 0.95)
+  expect(aluminium.vonMises).toBeLessThan(51.85 * 1.05)
+  expect(aluminium.safetyFactor).toBeCloseTo(40 / aluminium.vonMises, 6)
+  // The aluminium's outer side reads the aluminium only.
+  expect(outer.body).toBe("the aluminium strip")
+  expect(outer.vonMises.max).toBeLessThan(51.85 * 1.1)
+}
+
+describe("a probe on a part of two materials", () => {
+  it("reads the stress and safety factor of the body it is in, and says which body", async () => {
+    const dir = tempDir("loadpath-bodies-")
+    const file = join(dir, "bimetal.loadpath.json")
+    const session = testSession({ workDir: dir })
+    for (const c of bimetal) await ok(session, c)
+    await ok(session, { cmd: "study.save", path: file })
+    await solve(session)
+    expectEachBodyItsOwn(await probes(session))
+    // A list across the bond steps from the steel's stress to the aluminium's, with no blend.
+    const listed = await answer(session, {
+      cmd: "results.list",
+      path: { from: [50, 1, 2.5], to: [50, 19, 2.5], points: 10 },
+      fields: ["vonMises", "safetyFactor"],
+    })
+    if (listed.format !== "json") throw new Error("json by default")
+    for (const [, , y, , vm, sf] of listed.rows) {
+      const steel = Number(y) < 10
+      const expected = steel ? 148.15 : 51.85
+      expect(Math.abs(Number(vm) / expected - 1), `σvm at y = ${y}`).toBeLessThan(0.05)
+      expect(Number(sf)).toBeCloseTo((steel ? 250 : 40) / Number(vm), 2)
+    }
+    // Opened again from the kept results, with no new solve: the same.
+    const reopened = testSession({ workDir: dir })
+    await ok(reopened, { cmd: "study.open", path: file })
+    expectEachBodyItsOwn(await probes(reopened))
+  }, 120_000)
 })

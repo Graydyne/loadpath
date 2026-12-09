@@ -18,7 +18,8 @@ import { locatePoint, sampleAt } from "../pipeline/fields.ts"
 import type { Solution } from "../pipeline/run.ts"
 import { nodeAt, regionAt } from "../pipeline/regions.ts"
 import { trustedNamingTolerance } from "../pipeline/singularity.ts"
-import { type RunResults, nearestNodeOf, noSolution, safetyFactorAt } from "../results.ts"
+import { type RunResults, nearestNodeOf, noSolution } from "../results.ts"
+import { faceReads, pointRead } from "./body-reads.ts"
 
 /* results.probe: values at a point (interpolated) or over faces, each saying if it is trusted. */
 
@@ -107,10 +108,11 @@ const pointProbe = (results: RunResults, solution: Solution, at: Vec3): PointPro
   const geometry = loadedGeometry(results.study)
   const location = locatePoint(mesh, at)
   const sample = (field: Float64Array, width = 1) => sampleAt(mesh, location, field, width)
-  const vonMises = sample(result.vonMises)[0] ?? 0
+  const read = pointRead(results, solution, location, sample(result.vonMises)[0] ?? 0)
   return withTrust(
     {
       at,
+      ...(read.body === undefined ? {} : { body: read.body }),
       method: location.kind === "inside" ? "interpolated" : "nearest-node",
       ...(location.kind === "nearest-node"
         ? {
@@ -127,11 +129,11 @@ const pointProbe = (results: RunResults, solution: Solution, at: Vec3): PointPro
               at,
               trustedNamingTolerance(solution.solved.globalSize, solution.assessments),
             ).name,
-      vonMises,
+      vonMises: read.vonMises,
       displacement: vec(sample(result.displacement, 3)),
       displacementMagnitude: sample(solution.displacementMagnitude)[0] ?? 0,
       principal: vec(sample(result.principal, 3)),
-      safetyFactor: safetyFactorAt(results, vonMises),
+      safetyFactor: read.safetyFactor,
       error: sample(solution.error)[0] ?? 0,
       units: UNITS,
     },
@@ -146,7 +148,7 @@ const regionProbe = (
   solution: Solution,
   faces: FaceId[],
 ): Result.Result<RegionProbe, LoadpathError> => {
-  const { mesh, result } = solution.solved
+  const { mesh } = solution.solved
   const nodes = [...new Set(faces.flatMap((f) => mesh.faceNodeSets[f] ?? []))]
   if (nodes.length === 0) {
     return Result.fail(
@@ -161,15 +163,16 @@ const regionProbe = (
   // With no trusted node left, the statistics cover every node and say they are not real.
   const anyTrusted = trustedNodes.length > 0
   const stressNodes = anyTrusted ? trustedNodes : nodes
-  const vm = nodeStats(mesh, result.vonMises, stressNodes)
+  const reads = faceReads(results, solution, faces, nodes)
+  const vm = nodeStats(mesh, reads.vonMises, stressNodes)
   const disp = nodeStats(mesh, solution.displacementMagnitude, nodes)
-  const sf =
-    solution.safetyFactor === null ? null : nodeStats(mesh, solution.safetyFactor, stressNodes)
+  const sf = reads.safetyFactor === null ? null : nodeStats(mesh, reads.safetyFactor, stressNodes)
   const error = nodeStats(mesh, solution.error, stressNodes)
   return Result.succeed(
     withTrust(
       {
         faces,
+        ...(reads.body === undefined ? {} : { body: reads.body }),
         nodes: nodes.length,
         vonMises: { min: vm.min, max: vm.max, mean: vm.mean, maxAt: vm.maxAt },
         displacementMagnitude: { min: disp.min, max: disp.max, mean: disp.mean, maxAt: disp.maxAt },

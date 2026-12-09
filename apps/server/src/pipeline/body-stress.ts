@@ -17,6 +17,17 @@ export interface BodyPeak {
   readonly safetyFactor: number | null
 }
 
+/**
+ * Each body's own stress, for a part of two or more materials: what a probe, a list or the skin
+ * reads on a node where two bodies meet, so each side keeps its own value.
+ */
+export interface BodyFields {
+  /** Per mesh body, per node: that body's own von Mises, MPa; NaN on nodes it does not touch. */
+  readonly vonMises: readonly Float64Array[]
+  /** Per mesh body: its yield strength, MPa, or null. */
+  readonly yields: readonly (number | null)[]
+}
+
 interface BodyStress {
   /** Per node, the largest over the bodies there of that body's own von Mises, MPa. */
   readonly vonMises: Float64Array
@@ -24,6 +35,7 @@ interface BodyStress {
   readonly safetyFactor: Float64Array | null
   /** Per mesh body (the index `elementBody` holds). */
   readonly peaks: readonly BodyPeak[]
+  readonly fields: BodyFields
 }
 
 const STRESS = 6
@@ -44,7 +56,12 @@ const bodyStress = (
   const anyYield = materials.table.some((m) => m.properties.yield !== null)
   const least = anyYield ? new Float64Array(nodeCount).fill(Number.POSITIVE_INFINITY) : null
   const material = materialOfElement(materials)
+  const own: Float64Array[] = []
+  const yields: (number | null)[] = []
   const peaks = materials.ofBody.map((_, body): BodyPeak => {
+    const field = new Float64Array(nodeCount).fill(Number.NaN)
+    own.push(field)
+    yields.push(null)
     const inBody = (e: number) => materials.elementBody[e] === body
     // The nodes this body's elements touch: a body's stress is only defined on its own nodes.
     const touched = new Uint8Array(nodeCount)
@@ -56,11 +73,13 @@ const bodyStress = (
     }
     if (first < 0) return { vonMises: null, safetyFactor: null }
     const strength = material(first).properties.yield
+    yields[body] = strength
     const stress = averagedStress(mesh, integrationStress, inBody)
     let peak: number | null = null
     for (let n = 0; n < nodeCount; n++) {
       if (touched[n] !== 1) continue
       const s = vonMisesOf(stress, STRESS * n)
+      field[n] = s
       governing[n] = Math.max(governing[n] ?? 0, s)
       if (least !== null && strength !== null)
         least[n] = Math.min(least[n] ?? Number.POSITIVE_INFINITY, safetyFactorOf(strength, s))
@@ -77,6 +96,7 @@ const bodyStress = (
     safetyFactor:
       least === null ? null : least.map((sf) => (Number.isFinite(sf) ? sf : SAFETY_FACTOR_CAP)),
     peaks,
+    fields: { vonMises: own, yields },
   }
 }
 
@@ -89,6 +109,8 @@ export const stressOf = (
   readonly safetyFactor: Float64Array | null
   /** Null for a single body. */
   readonly peaks: readonly BodyPeak[] | null
+  /** Each body's own stress; null for one material, where every body reads the shared field. */
+  readonly bodies: BodyFields | null
 } => {
   const { materials, mesh, result } = solved
   const byBody =
@@ -96,11 +118,17 @@ export const stressOf = (
       ? bodyStress(mesh, result.integrationStress, materials, trusted)
       : null
   if (byBody !== null && materials.table.length > 1)
-    return { vonMises: byBody.vonMises, safetyFactor: byBody.safetyFactor, peaks: byBody.peaks }
+    return {
+      vonMises: byBody.vonMises,
+      safetyFactor: byBody.safetyFactor,
+      peaks: byBody.peaks,
+      bodies: byBody.fields,
+    }
   const strength = materials.table[0].properties.yield
   return {
     vonMises: result.vonMises,
     safetyFactor: strength === null ? null : safetyFactorField(result.vonMises, strength),
     peaks: byBody?.peaks ?? null,
+    bodies: null,
   }
 }

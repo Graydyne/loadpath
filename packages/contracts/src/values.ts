@@ -152,6 +152,8 @@ const pinned = Schema.optionalKey(Schema.Literals(["shown", "no-app"]))
 export const PointProbeSchema = trust({
   at: Vec3Schema,
   pinned,
+  /** The body the point is in, in words, on a part of several bodies: its stress and yield are read. */
+  body: Schema.optionalKey(Schema.String),
   method: Schema.Literals(["interpolated", "nearest-node"]),
   /** Distance from the point to the nearest node, when the point is outside the part. */
   distance: Schema.optionalKey(Schema.Finite),
@@ -177,6 +179,8 @@ const StatsFields = { min: Schema.Finite, max: Schema.Finite, mean: Schema.Finit
 export const RegionProbeSchema = trust({
   faces: Schema.Array(FaceIdSchema),
   pinned,
+  /** The body the faces are on, in words, on a part of several bodies. */
+  body: Schema.optionalKey(Schema.String),
   nodes: Schema.Finite,
   vonMises: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
   displacementMagnitude: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
