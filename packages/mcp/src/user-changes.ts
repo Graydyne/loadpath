@@ -65,7 +65,7 @@ export const followUserChanges = (backend: Backend): UserChanges => {
   let pending: string[] = []
   let following = false
   backend.subscribe((event) => {
-    if (following) pending.push(...personChanges(event))
+    if (following) pending = pending.concat(personChanges(event))
   })
   return {
     callStarted: () => {
