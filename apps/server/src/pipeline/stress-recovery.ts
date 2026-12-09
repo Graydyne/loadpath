@@ -88,7 +88,8 @@ const elementNodalStress = (ip: Float64Array, offset: number, out: Float64Array)
   })
 }
 
-const vonMisesOf = (s: Float64Array, o: number): number => {
+/** The von Mises stress of the 6 components at offset `o` of `s`. */
+export const vonMisesOf = (s: Float64Array, o: number): number => {
   const at = (k: number) => s[o + k] ?? 0
   const [xx, yy, zz, xy, yz, zx] = [at(0), at(1), at(2), at(3), at(4), at(5)] as const
   return Math.sqrt(
@@ -118,16 +119,22 @@ export const elementVonMises = (
   return out
 }
 
-/** The mean over elements of their own nodal stress: ccx's averaged nodal stress (6 per node). */
+/**
+ * The mean over elements of their own nodal stress: ccx's averaged nodal stress (6 per node).
+ * `within` limits it to some elements (one body's), so stress is not averaged across a
+ * bimaterial interface; a node no such element touches is 0.
+ */
 export const averagedStress = (
   mesh: RecoveryMesh,
   integrationStress: Float64Array,
+  within: (element: number) => boolean = () => true,
 ): Float64Array => {
   const nodeCount = mesh.nodes.length / 3
   const sum = new Float64Array(STRESS * nodeCount)
   const count = new Uint32Array(nodeCount)
   const nodal = new Float64Array(STRESS * NODES)
   for (let e = 0; e < mesh.elements.length / NODES; e++) {
+    if (!within(e)) continue
     elementNodalStress(integrationStress, STRESS * POINTS * e, nodal)
     for (let j = 0; j < NODES; j++) {
       const n = mesh.elements[NODES * e + j] ?? 0
@@ -468,7 +475,8 @@ export interface ErrorEstimate {
 export const errorEstimate = (
   mesh: RecoveryMesh,
   integrationStress: Float64Array,
-  elasticity: Elasticity,
+  /** Element `e`'s elasticity (each body its own). */
+  elasticityOf: (element: number) => Elasticity,
 ): ErrorEstimate => {
   const nodeCount = mesh.nodes.length / 3
   const elements = mesh.elements.length / NODES
@@ -491,6 +499,7 @@ export const errorEstimate = (
     const v = elementVolume(mesh, e)
     volume[e] = v
     total += v
+    const elasticity = elasticityOf(e)
     energy += elementEnergy(own, v, elasticity)
     const err = elementEnergy(difference, v, elasticity)
     elementError[e] = err

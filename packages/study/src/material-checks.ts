@@ -1,11 +1,14 @@
 import {
   type MaterialFinding,
   type Problem,
+  type Selector,
   type SuggestedFix,
   commandText,
   implausibleMaterial,
   impossibleMaterial,
 } from "@loadpath/contracts"
+import { studyMaterials } from "./bodies"
+import { selectorJson } from "./expect-words"
 import type { Study } from "./model"
 
 /*
@@ -14,15 +17,22 @@ import type { Study } from "./model"
  * impossible ones; here they become study.check problems.
  */
 
-const commandOf = (f: MaterialFinding): SuggestedFix | undefined =>
-  f.library !== undefined
-    ? { cmd: "material.assign", material: f.library }
+/** The material again with the finding fixed, for the same bodies (`target`) as before. */
+const commandOf = (f: MaterialFinding, target: Selector | undefined): SuggestedFix | undefined => {
+  const forBodies = target === undefined ? {} : { target: selectorJson(target) }
+  return f.library !== undefined
+    ? { cmd: "material.assign", material: f.library, ...forBodies }
     : f.corrected !== undefined
-      ? { cmd: "material.assign", custom: f.corrected }
+      ? { cmd: "material.assign", custom: f.corrected, ...forBodies }
       : undefined
+}
 
-const problemOf = (f: MaterialFinding, severity: Problem["severity"]): Problem => {
-  const command = commandOf(f)
+const problemOf = (
+  f: MaterialFinding,
+  severity: Problem["severity"],
+  target: Selector | undefined,
+): Problem => {
+  const command = commandOf(f, target)
   const fix =
     command === undefined
       ? `Check the ${f.field === "nu" ? "Poisson's ratio" : f.field} and assign the material again.`
@@ -43,10 +53,10 @@ const problemOf = (f: MaterialFinding, severity: Problem["severity"]): Problem =
  * material.assign refused it, spec 51 S1), else a warning for each implausible value. A library
  * material's values are cited and checked by the library's own tests.
  */
-export const materialChecks = (study: Study): readonly Problem[] => {
-  const command = study.material?.command
-  if (command === undefined || !("custom" in command)) return []
-  const impossible = impossibleMaterial(command.custom)
-  if (impossible !== null) return [problemOf(impossible, "error")]
-  return implausibleMaterial(command.custom).map((f) => problemOf(f, "warning"))
-}
+export const materialChecks = (study: Study): readonly Problem[] =>
+  studyMaterials(study).flatMap(({ command }): readonly Problem[] => {
+    if (!("custom" in command)) return []
+    const impossible = impossibleMaterial(command.custom)
+    if (impossible !== null) return [problemOf(impossible, "error", command.target)]
+    return implausibleMaterial(command.custom).map((f) => problemOf(f, "warning", command.target))
+  })

@@ -27,6 +27,7 @@ import {
   type Vec3,
   solverError,
 } from "./types.ts"
+import { densityOf, materialTable } from "./materials.ts"
 
 /*
  * CalculiX's eigenvalue steps on the static model: natural frequencies (`*FREQUENCY`) and linear
@@ -190,7 +191,7 @@ export const solveFrequency = (
     const started = performance.now()
     const invalid = validate({ ...req, loads: [] })
     if (invalid !== undefined) return yield* Effect.fail(invalid)
-    if (!(req.material.density > 0))
+    if (!materialTable(req.materials).every((m) => m.density > 0))
       return yield* Effect.fail(
         solverError(
           "BadRequest",
@@ -205,7 +206,7 @@ export const solveFrequency = (
     const count = req.modes + free.length
     const run = yield* runEigen(
       req,
-      { mesh: req.mesh, material: req.material, constraints, reactionSets: [], parts },
+      { mesh: req.mesh, materials: req.materials, constraints, reactionSets: [], parts },
       "Loadpath frequency",
       (solver) => (out) => writeFrequencyBlock(out, { count, range: req.range, solver }),
       ({ frd, dat }) => {
@@ -265,11 +266,11 @@ export const solveBuckle = (
     const forLoads = loadParts(req.mesh, req.loads)
     if (Result.isFailure(forLoads)) return yield* Effect.fail(forLoads.failure)
     const parts = [...supports, ...forLoads.success]
-    const loads = compileLoads(req.mesh, forLoads.success, req.material.density)
+    const loads = compileLoads(req.mesh, forLoads.success, densityOf(req.materials))
     const nodeCount = req.mesh.nodes.length / 3
     const run = yield* runEigen(
       req,
-      { mesh: req.mesh, material: req.material, constraints, reactionSets: [], parts },
+      { mesh: req.mesh, materials: req.materials, constraints, reactionSets: [], parts },
       "Loadpath buckling",
       (solver) => (out) => writeBuckleBlock(out, { count: req.modes, loads, parts, solver }),
       ({ frd, dat }) => {

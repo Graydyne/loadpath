@@ -8,6 +8,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -21,6 +22,7 @@ import {
 } from "@loadpath/contracts"
 import { FADE_EDGES, fadeEdges } from "@/lib/fade-edges"
 import { materialRefusal } from "@/lib/material-refusal"
+import { bodyChoices, materialTarget } from "@/lib/material-target"
 import { parseField } from "@/lib/quantity"
 import { geometryName } from "@/lib/study-view"
 import type { StudySnapshot } from "@/protocol"
@@ -93,11 +95,17 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
   // The library's own search, the one agents use: it also knows the trade names a material is
   // searched by, without ever showing them.
   const found = searchMaterials(query)
+  // An assembly's bodies, to give this material to some of them (none ticked: every body without
+  // its own).
+  const bodies = bodyChoices(snap)
+  const [ticked, setTicked] = useState<readonly string[]>([])
+  const target = materialTarget(ticked)
+  const forBodies = target === undefined ? {} : { target }
 
   const ok = async () =>
     mode === "library"
       ? def
-        ? exec({ cmd: "material.assign", material: def.id }, { quiet: true })
+        ? exec({ cmd: "material.assign", material: def.id, ...forBodies }, { quiet: true })
         : null
       : exec(
           {
@@ -109,6 +117,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
               density: custom.density,
               yield: custom.yield,
             },
+            ...forBodies,
           },
           { quiet: true },
         )
@@ -126,6 +135,24 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
       onOk={ok}
       onCancel={close}
     >
+      {bodies.length === 0 ? null : (
+        <fieldset className="mb-4 flex flex-col gap-2">
+          <legend className="mb-2 text-xs text-dim">
+            Apply to {ticked.length === 0 ? "every body without its own" : "the ticked bodies"}
+          </legend>
+          {bodies.map((b) => (
+            <label key={b.handle} className="flex items-center gap-2 text-xs">
+              <Checkbox
+                checked={ticked.includes(b.handle)}
+                onCheckedChange={(on) =>
+                  setTicked(on ? [...ticked, b.handle] : ticked.filter((h) => h !== b.handle))
+                }
+              />
+              {b.label}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <Tabs
         value={mode}
         onValueChange={(v) => setMode(v as "library" | "custom")}

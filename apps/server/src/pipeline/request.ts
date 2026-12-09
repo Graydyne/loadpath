@@ -26,6 +26,7 @@ import {
 } from "@loadpath/study"
 import type { ReadyStudy } from "@loadpath/session-core"
 import { Result } from "effect"
+import { type MeshMaterials, meshMaterials, solverMaterials } from "./body-materials.ts"
 import { requestLoad } from "./request/loads.ts"
 import { SUPPORT_REQUEST } from "./request/supports.ts"
 import type { BoundaryFaces } from "./singularity.ts"
@@ -91,6 +92,8 @@ export const meshPlan = ({ study, geometry }: Pick<ReadyStudy, "study" | "geomet
 export interface MappedRequest {
   readonly request: SolveRequest
   readonly reactionOwners: readonly ItemId[]
+  /** Each element's material, for judging stress by its own body's yield. */
+  readonly materials: MeshMaterials
 }
 
 /** The support's faces as solver supports: one per hole for a pin, one per normal for sliding. */
@@ -142,7 +145,9 @@ export const solveRequest = (
   workDir: string,
   patches: Readonly<Record<string, PatchRegion>>,
 ): Result.Result<MappedRequest, LoadpathError> => {
-  const { study, geometry, material } = ready
+  const { study, geometry } = ready
+  const materials = meshMaterials(ready, mesh.bodies)
+  if (Result.isFailure(materials)) return Result.fail(materials.failure)
   const supports: Support[] = []
   const reactionOwners: ItemId[] = []
   for (const item of itemsOf(study, "support")) {
@@ -168,16 +173,13 @@ export const solveRequest = (
   return Result.succeed({
     request: {
       mesh: { nodes: mesh.nodes, elements: mesh.elements },
-      material: {
-        E: material.properties.E,
-        nu: material.properties.nu,
-        density: material.properties.density,
-      },
+      materials: solverMaterials(materials.success),
       supports,
       loads,
       workDir,
     },
     reactionOwners,
+    materials: materials.success,
   })
 }
 

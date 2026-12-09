@@ -130,6 +130,7 @@ export const PROBLEM_CODES = [
   "ConnectorOnSupportedFace",
   "HolesNotCoaxial",
   "NoBodyMaterial",
+  "LoadOnInterface",
   // Heat and fatigue (docs/specs/study-types).
   "NoHeatPath",
   "ThermalConflict",
@@ -328,6 +329,8 @@ export const GoverningPointSchema = Schema.Struct({
   region: Schema.String,
   /** The faces it lies on, nearest first: what the app highlights. */
   faces: Schema.NonEmptyArray(FaceIdSchema),
+  /** The body it is in, by handle ("body2"), for an assembly; absent for a single part. */
+  body: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "GoverningPoint" })
 export type GoverningPoint = typeof GoverningPointSchema.Type
 
@@ -553,6 +556,25 @@ const STATIC_RESULTS = {
     /** The displacement limit, mm, as the user wrote it; null when none was set. */
     maxDisplacement: Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),
   }),
+  /**
+   * Each body's own peak and safety factor, in body order, for an assembly (absent for a single
+   * part). A body's stress is averaged within that body only, and judged by its own yield.
+   */
+  bodies: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        /** Its handle, "body2". */
+        body: Schema.String,
+        /** Plain words for it: "the steel strip". */
+        name: Schema.String,
+        material: Schema.String,
+        /** Peak von Mises over its trusted nodes, MPa; null when none is trusted. */
+        peakVonMises: Schema.NullOr(Schema.Finite),
+        /** Its yield over that peak; null without a yield or a peak. */
+        minSafetyFactor: Schema.NullOr(Schema.Finite),
+      }),
+    ),
+  ),
 }
 
 export const StaticSummarySchema = Schema.Struct({

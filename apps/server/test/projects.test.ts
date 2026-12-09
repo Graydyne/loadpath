@@ -78,7 +78,7 @@ const setUp = (lib: Library) =>
 const readStudy = Schema.decodeSync(
   Schema.fromJsonString(
     Schema.Struct({
-      material: Schema.Unknown,
+      materials: Schema.Struct({ default: Schema.Unknown }),
       history: Schema.Array(Schema.Unknown),
       geometry: Schema.Struct({ path: Schema.String }),
     }),
@@ -101,16 +101,16 @@ describe("projects", () => {
     expect(study(made.path).geometry.path).toBe("bracket_rev-B.step")
 
     await run(lib, { cmd: "material.assign", material: "al-6061-t6" })
-    expect(study(made.path).material).not.toBeNull()
+    expect(study(made.path).materials.default).not.toBeNull()
     expect(lib.workspace.shown().snapshot().file).toBe(made.path)
     // Never a state to manage: the tab is saved.
     expect(tabsInOrder(lib.workspace.tabs()).every((t) => !t.unsaved)).toBe(true)
 
     // Undo still works, and is saved too.
     await run(lib, { cmd: "history.undo" })
-    expect(study(made.path).material).toBeNull()
+    expect(study(made.path).materials.default).toBeNull()
     await run(lib, { cmd: "history.redo" })
-    expect(study(made.path).material).not.toBeNull()
+    expect(study(made.path).materials.default).not.toBeNull()
   })
 
   it("open a project in place of the blank tab the lobby is on, never beside it", async () => {
@@ -227,7 +227,7 @@ describe("projects", () => {
     expect(study(renamed.path).history).toEqual(history)
     expect(lib.workspace.shown().snapshot().file).toBe(renamed.path)
     await run(lib, { cmd: "history.undo" })
-    expect(study(renamed.path).material).toBeNull()
+    expect(study(renamed.path).materials.default).toBeNull()
     expect(existsSync(made.path)).toBe(false)
 
     // Closed: the files move on disk.

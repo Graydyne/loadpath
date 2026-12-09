@@ -40,7 +40,7 @@ const FORMAT = "loadpath.results"
 const DOCUMENT = "results.json"
 const FIELDS = "fields.bin"
 
-const DTYPES = ["float64", "float32", "uint32", "uint8"] as const
+const DTYPES = ["float64", "float32", "uint32", "uint16", "uint8"] as const
 type DType = (typeof DTYPES)[number]
 
 const ArrayEntrySchema = Schema.Struct({
@@ -68,16 +68,25 @@ const ResultsFileSchema = Schema.Struct({
 export const resultsDirOf = (studyPath: string): string =>
   `${studyPath.replace(/\.loadpath\.json$/i, "").replace(/\.json$/i, "")}.loadpath.results`
 
-const dtypeOf = (array: KeptArray): DType =>
-  array instanceof Float64Array
-    ? "float64"
-    : array instanceof Float32Array
-      ? "float32"
-      : array instanceof Uint32Array
-        ? "uint32"
-        : "uint8"
+/** Each kept array type by its dtype: one table, so a new type cannot be stored as another. */
+const ARRAYS = {
+  float64: Float64Array,
+  float32: Float32Array,
+  uint32: Uint32Array,
+  uint16: Uint16Array,
+  uint8: Uint8Array,
+} as const satisfies Readonly<Record<DType, new (buffer: ArrayBuffer) => KeptArray>>
 
-const BYTES: Readonly<Record<DType, number>> = { float64: 8, float32: 4, uint32: 4, uint8: 1 }
+const dtypeOf = (array: KeptArray): DType =>
+  DTYPES.find((d) => array instanceof ARRAYS[d]) ?? "uint8"
+
+const BYTES: Readonly<Record<DType, number>> = {
+  float64: 8,
+  float32: 4,
+  uint32: 4,
+  uint16: 2,
+  uint8: 1,
+}
 
 const align8 = (n: number): number => Math.ceil(n / 8) * 8
 
@@ -228,14 +237,7 @@ const unpack = (
     if (e.offset % 8 !== 0 || e.offset + size > bytes.byteLength) return null
     // A copy, so each array owns an aligned buffer of its own (a Node Buffer's slice is a view).
     const own = new Uint8Array(bytes.subarray(e.offset, e.offset + size)).buffer
-    arrays[e.name] =
-      e.dtype === "float64"
-        ? new Float64Array(own)
-        : e.dtype === "float32"
-          ? new Float32Array(own)
-          : e.dtype === "uint32"
-            ? new Uint32Array(own)
-            : new Uint8Array(own)
+    arrays[e.name] = new ARRAYS[e.dtype](own)
   }
   return arrays
 }

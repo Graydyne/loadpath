@@ -1,0 +1,63 @@
+import { num } from "./cards.ts"
+import type { Material, SolverMaterials } from "./types.ts"
+
+/*
+ * What each element is made of, from the request to the deck. One material writes the deck it
+ * always has (`MAT` on `EALL`), so a single-material run does not move by a byte; more write a
+ * material, an element set and a section each.
+ */
+
+/** Every material the request names, in table order. */
+export const materialTable = (materials: SolverMaterials): readonly [Material, ...Material[]] =>
+  "all" in materials ? [materials.all] : materials.table
+
+/** The density of element `e`'s material, tonne/mm³. */
+export const densityOf = (materials: SolverMaterials): ((e: number) => number) => {
+  if ("all" in materials) {
+    const { density } = materials.all
+    return () => density
+  }
+  const densities = materials.table.map((m) => m.density)
+  return (e) => densities[materials.ofElement[e] ?? 0] ?? 0
+}
+
+const materialCards = (out: string[], name: string, m: Material): void => {
+  out.push(`*MATERIAL, NAME=${name}`, "*ELASTIC", `${num(m.E)}, ${num(m.nu)}`)
+  out.push("*DENSITY", num(m.density))
+}
+
+/** Appends the material, element set and section cards for `materials`. */
+export const writeMaterials = (out: string[], materials: SolverMaterials): void => {
+  if ("all" in materials) {
+    materialCards(out, "MAT", materials.all)
+    out.push("*SOLID SECTION, ELSET=EALL, MATERIAL=MAT")
+    return
+  }
+  const sets = materials.table.map((): number[] => [])
+  materials.ofElement.forEach((m, e) => sets[m]?.push(e + 1))
+  materials.table.forEach((m, i) => {
+    const ids = sets[i] ?? []
+    if (ids.length === 0) return
+    out.push(`*ELSET, ELSET=EM${i + 1}`)
+    for (let k = 0; k < ids.length; k += 10) out.push(ids.slice(k, k + 10).join(", "))
+    materialCards(out, `M${i + 1}`, m)
+    out.push(`*SOLID SECTION, ELSET=EM${i + 1}, MATERIAL=M${i + 1}`)
+  })
+}
+
+/** Why `materials` does not fit a mesh of `elementCount` elements, or null when it does. */
+export const materialsProblem = (
+  materials: SolverMaterials,
+  elementCount: number,
+): string | null => {
+  for (const m of materialTable(materials)) {
+    if (!(m.E > 0) || !(m.nu > -1 && m.nu < 0.5) || !(m.density >= 0))
+      return `Material values are out of range (E ${m.E} MPa, ν ${m.nu}, density ${m.density} t/mm³).`
+  }
+  if ("all" in materials) return null
+  if (materials.ofElement.length !== elementCount)
+    return `The element materials list ${materials.ofElement.length} elements for a mesh of ${elementCount}.`
+  if (materials.ofElement.some((m) => m >= materials.table.length))
+    return "An element names a material past the end of the material table."
+  return null
+}

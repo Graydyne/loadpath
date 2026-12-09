@@ -50,9 +50,14 @@ const TET_SHAPES = (() => {
  * Consistent nodal body forces ρ a ∫ N_i dV, integrated with the same 4-point rule ccx uses for
  * GRAV, so they equal ccx's own load vector (corner shares are negative, as for any C3D10).
  */
-const bodyForceLoads = (mesh: SolverMesh, forcePerVolume: Vec3): NodalForces => {
+const bodyForceLoads = (
+  mesh: SolverMesh,
+  acceleration: Vec3,
+  densityOf: (e: number) => number,
+): NodalForces => {
   const forces: NodalForces = new Map()
   for (let e = 0; e < mesh.elements.length / 10; e++) {
+    const forcePerVolume = scale(acceleration, densityOf(e))
     const ids = Array.from({ length: 10 }, (_, k) => mesh.elements[10 * e + k] ?? 0)
     const xs = ids.map((i) => nodeAt(mesh, i))
     for (const { n, grads, w } of TET_SHAPES) {
@@ -99,7 +104,8 @@ export interface CompiledLoads {
 export const compileLoads = (
   mesh: SolverMesh,
   parts: readonly DeckPart[],
-  density: number,
+  /** Element `e`'s density, tonne/mm³ (`densityOf` in materials.ts). */
+  densityOf: (e: number) => number,
 ): CompiledLoads => {
   const nodalForces: NodalForces = new Map()
   let gravity: Vec3 | undefined
@@ -109,7 +115,7 @@ export const compileLoads = (
   }
   const equivalentNodalForces: NodalForces = new Map(nodalForces)
   if (gravity !== undefined) {
-    for (const [node, f] of bodyForceLoads(mesh, scale(gravity, density))) {
+    for (const [node, f] of bodyForceLoads(mesh, gravity, densityOf)) {
       accumulate(equivalentNodalForces, node, f)
     }
   }

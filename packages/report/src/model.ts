@@ -18,7 +18,12 @@ import {
 } from "@loadpath/contracts"
 import { type HeadlineParts, splitHeadline } from "@loadpath/study"
 import { REPORT_SECTIONS } from "./analysis-sections"
-import { KNOWN_IMAGES, type ReportModelInput, type ReportSetupItem } from "./input"
+import {
+  KNOWN_IMAGES,
+  type ReportMaterial,
+  type ReportModelInput,
+  type ReportSetupItem,
+} from "./input"
 
 /*
  * The report as plain typed data: every sentence and number already written. The exported HTML
@@ -434,6 +439,26 @@ const itemRow = (item: ReportSetupItem): ReportSetupRow => ({
   suppressed: item.suppressed,
 })
 
+/** A material's row: its values and source; `index` keeps each body's row key unique. */
+function materialRow(item: string, m: ReportMaterial | null, index = 0): ReportSetupRow {
+  const key = index === 0 ? "material" : `material-${index + 1}`
+  const base = { key, item, hash: null, suppressed: false }
+  if (m === null) return { ...base, details: "None", facts: [], note: null, by: null }
+  return {
+    ...base,
+    details: `${m.name}:`,
+    facts: [
+      `E ${gpaOrMpa(m.E)}`,
+      `ν ${formatNumber(m.nu)}`,
+      m.yield === null ? "yield unknown" : `yield ${gpaOrMpa(m.yield)}`,
+      // The row reads as one sentence, so its last fact closes it before the source.
+      `density ${formatNumber(m.density * 1e9)} g/cm³.`,
+    ],
+    note: `Source: ${m.source.replace(/\.$/, "")}.`,
+    by: m.createdBy,
+  }
+}
+
 function setup(input: ReportModelInput): ReportSetupRow[] {
   const s = input.snapshot
   const m = s.material
@@ -455,27 +480,11 @@ function setup(input: ReportModelInput): ReportSetupRow[] {
         s.geometry !== null && isSha256(s.geometry.sha256) ? `sha256 ${s.geometry.sha256}` : null,
       by: s.geometry?.createdBy ?? null,
     }),
-    m === null
-      ? row({
-          key: "material",
-          item: "Material: linear elastic, isotropic",
-          details: "None",
-          by: null,
-        })
-      : row({
-          key: "material",
-          item: "Material: linear elastic, isotropic",
-          details: `${m.name}:`,
-          facts: [
-            `E ${gpaOrMpa(m.E)}`,
-            `ν ${formatNumber(m.nu)}`,
-            m.yield === null ? "yield unknown" : `yield ${gpaOrMpa(m.yield)}`,
-            // The row reads as one sentence, so its last fact closes it before the source.
-            `density ${formatNumber(m.density * 1e9)} g/cm³.`,
-          ],
-          note: `Source: ${m.source.replace(/\.$/, "")}.`,
-          by: m.createdBy,
-        }),
+    ...(s.bodyMaterials === undefined
+      ? [materialRow("Material: linear elastic, isotropic", m)]
+      : s.bodyMaterials.map((b, i) =>
+          materialRow(`Material of ${b.body}: linear elastic, isotropic`, b.material, i),
+        )),
     ...s.supports.map(itemRow),
     ...s.loads.map(itemRow),
     row({

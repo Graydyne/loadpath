@@ -4,6 +4,7 @@ import {
   type GeometryIndex,
   type Vec3,
   FaceIdSchema,
+  BodyHandleSchema,
   BodyIdSchema,
 } from "@loadpath/contracts"
 
@@ -185,6 +186,9 @@ export const bracket = (options: BracketOptions = {}): GeometryIndex => {
     bodies: [
       {
         id: BodyIdSchema.make("b1"),
+        handle: BodyHandleSchema.make("body1"),
+        name: null,
+        centroid: [0, 0, 0],
         volume: 60 * 40 * t + 5 * 40 * (wallH - t) - holes.length * holeArea * t,
         bbox: { min: [0, 0, 0], max: [60, 40, wallH] },
         faces: faces.map((x) => x.id),
@@ -192,6 +196,7 @@ export const bracket = (options: BracketOptions = {}): GeometryIndex => {
     ],
     faces,
     edges: [],
+    overlaps: [],
   }
 }
 
@@ -228,6 +233,9 @@ export const bracketWithLooseBlock = (): GeometryIndex => {
       ...base.bodies,
       {
         id: BodyIdSchema.make("b2"),
+        handle: BodyHandleSchema.make("body2"),
+        name: null,
+        centroid: [0, 0, 0],
         volume: 1000,
         bbox: { min: [100, 0, 0], max: [110, 10, 10] },
         faces: cube.map((c) => c.id),
@@ -259,6 +267,9 @@ export const twoWallFrame = (): GeometryIndex => {
     bodies: [
       {
         id: BodyIdSchema.make("b1"),
+        handle: BodyHandleSchema.make("body1"),
+        name: null,
+        centroid: [0, 0, 0],
         volume: 100 * 40 * 5 + 2 * 5 * 40 * 45,
         bbox: { min: [0, 0, 0], max: [100, 40, 50] },
         faces: faces.map((x) => x.id),
@@ -266,5 +277,59 @@ export const twoWallFrame = (): GeometryIndex => {
     ],
     faces,
     edges: [],
+    overlaps: [],
+  }
+}
+
+/** One block's five outer faces, `p` its face prefix, spanning x0..x1, y and z 0..10. */
+const blockFaces = (p: string, x0: number, x1: number, outer: -1 | 1): FaceInfo[] => {
+  const xm = (x0 + x1) / 2
+  const w = x1 - x0
+  const end = outer === -1 ? x0 : x1
+  return [
+    plane(`${p}1`, [outer, 0, 0], [end, 5, 5], 100, [end, 0, 0], [end, 10, 10]),
+    plane(`${p}2`, [0, -1, 0], [xm, 0, 5], w * 10, [x0, 0, 0], [x1, 0, 10]),
+    plane(`${p}3`, [0, 1, 0], [xm, 10, 5], w * 10, [x0, 10, 0], [x1, 10, 10]),
+    plane(`${p}4`, [0, 0, -1], [xm, 5, 0], w * 10, [x0, 0, 0], [x1, 10, 0]),
+    plane(`${p}5`, [0, 0, 1], [xm, 5, 10], w * 10, [x0, 0, 10], [x1, 10, 10]),
+  ]
+}
+
+/**
+ * Two touching blocks, x 0..10 (body1, "Steel block") and x 10..30 (body2, unnamed), sharing the
+ * face s1 at x 10; `overlap` adds an overlap between them as import reports one.
+ */
+export const twoBlocks = (options: { readonly overlap?: boolean } = {}): GeometryIndex => {
+  const a = blockFaces("a", 0, 10, -1)
+  const b = blockFaces("b", 10, 30, 1)
+  const shared = plane("s1", [1, 0, 0], [10, 5, 5], 100, [10, 0, 0], [10, 10, 10])
+  return {
+    source: { kind: "step", path: "/work/blocks.step", sha256: "sha-blocks", units: "mm" },
+    bodies: [
+      {
+        id: BodyIdSchema.make("b2"),
+        handle: BodyHandleSchema.make("body2"),
+        name: null,
+        volume: 2000,
+        bbox: { min: [10, 0, 0], max: [30, 10, 10] },
+        centroid: [20, 5, 5],
+        faces: [...b.map((f) => f.id), shared.id],
+      },
+      {
+        id: BodyIdSchema.make("b1"),
+        handle: BodyHandleSchema.make("body1"),
+        name: "Steel block",
+        volume: 1000,
+        bbox: { min: [0, 0, 0], max: [10, 10, 10] },
+        centroid: [5, 5, 5],
+        faces: [...a.map((f) => f.id), shared.id],
+      },
+    ],
+    faces: [...a, ...b, shared],
+    edges: [],
+    overlaps:
+      options.overlap === true
+        ? [{ a: BodyIdSchema.make("b1"), b: BodyIdSchema.make("b2"), volume: 12.5 }]
+        : [],
   }
 }

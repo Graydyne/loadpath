@@ -1,12 +1,14 @@
 import type { MeasuredPart } from "./estimate.ts"
 import type {
   Body,
+  BodyId,
   DeclaredUnit,
   EdgeInfo,
   FaceId,
   FaceInfo,
   ImportReport,
   LengthUnit,
+  Overlap,
   Vec3,
 } from "@loadpath/contracts"
 
@@ -30,6 +32,8 @@ export interface GeometryIndexRaw {
   readonly report: ImportReport
   /** The length unit the file declares (null when it names none). */
   readonly declaredUnit: DeclaredUnit
+  /** Pairs of bodies that share volume; import leaves them unfused. */
+  readonly overlaps: readonly Overlap[]
 }
 
 export interface FaceTessellation {
@@ -60,9 +64,31 @@ export interface VolumeMesh {
   readonly nodes: Float64Array
   readonly elements: Uint32Array
   readonly faceNodeSets: Readonly<Record<FaceId, readonly number[]>>
+  /** A face two bodies share lists one side here; `interfaceSides` has both. */
   readonly faceElementFaces: Readonly<Record<FaceId, readonly ElementFace[]>>
+  /** The outer skin: faces two bodies share are inside the part and not in it. */
   readonly surfaceTriangles: Uint32Array
+  readonly bodies: MeshBodies
 }
+
+/** Which body each element belongs to, and the faces where two bodies meet. */
+export interface MeshBodies {
+  /** The bodies, in the order `elementBody` counts them. */
+  readonly ids: readonly [BodyId, ...BodyId[]]
+  /** Per element, its body's index into `ids`. */
+  readonly elementBody: Uint16Array
+  /** Each face two bodies share, with its element faces on each side, by body. */
+  readonly interfaceSides: Readonly<
+    Record<FaceId, Readonly<Record<BodyId, readonly ElementFace[]>>>
+  >
+}
+
+/** A mesh of one body: every element is that body's and no face is shared. */
+export const oneBody = (id: BodyId, elementCount: number): MeshBodies => ({
+  ids: [id],
+  elementBody: new Uint16Array(elementCount),
+  interfaceSides: {},
+})
 
 export interface MeshQuality {
   readonly elements: number

@@ -13,7 +13,7 @@ import os
 import re
 import sys
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 import gmsh
@@ -132,6 +132,18 @@ class ClosedShell:
 
 
 @dataclass(frozen=True)
+class Overlap:
+    """Two bodies of the file that share volume: never fused, so each keeps its own CAD shape."""
+
+    a: int
+    b: int
+    volume: float
+
+    def describe(self) -> dict[str, Any]:
+        return {"a": body_id(self.a), "b": body_id(self.b), "volume": round(self.volume, 6)}
+
+
+@dataclass(frozen=True)
 class LoadedStep:
     """The volumes of a loaded STEP file, and the shell closure that made them, if one did."""
 
@@ -139,6 +151,10 @@ class LoadedStep:
     closed: ClosedShell | None
     # The length unit the file says it is in: "mm", "cm", "m", "in", "ft", "other" or None.
     declared_unit: str | None = None
+    # Pairs of bodies that overlap, left out of the fragment that bonds touching bodies.
+    overlaps: tuple[Overlap, ...] = ()
+    # The label path OpenCASCADE read for each volume from the file, by tag (fragmenting drops it).
+    labels: dict[int, str] = field(default_factory=dict)
 
 
 # Millimetres per unit, for the units a person can ask a file's lengths to be read in.
@@ -290,11 +306,76 @@ def load_step(path: str, units: str | None = None) -> LoadedStep:
     if not gmsh.model.getEntities(3):
         closed = close_shells(path)
     volumes = [tag for _, tag in gmsh.model.getEntities(3)]
+    labels = {v: gmsh.model.getEntityName(3, v) for v in volumes}
+    overlaps: tuple[Overlap, ...] = ()
     if len(volumes) > 1:
-        gmsh.model.occ.fragment([(3, v) for v in volumes[:1]], [(3, v) for v in volumes[1:]])
-        gmsh.model.occ.synchronize()
+        overlaps = find_overlaps(path, volumes)
+        apart = {o.a for o in overlaps} | {o.b for o in overlaps}
+        bonded = [v for v in volumes if v not in apart]
+        # Touching bodies are fragmented so they share their faces and mesh with shared nodes
+        # (bonded). Overlapping bodies are left out: a fragment would make their shared volume one
+        # piece of both, fusing them without a word (an interference fit solved as glued).
+        if len(bonded) > 1:
+            gmsh.model.occ.fragment([(3, v) for v in bonded[:1]], [(3, v) for v in bonded[1:]])
+            gmsh.model.occ.synchronize()
         volumes = [tag for _, tag in gmsh.model.getEntities(3)]
-    return LoadedStep(volumes, closed, declared)
+    return LoadedStep(volumes, closed, declared, overlaps, labels)
+
+
+# Shared volume below this share of the smaller body is round-off of touching faces, not overlap.
+OVERLAP_SHARE = 1e-9
+
+
+def boxes_overlap(a: int, b: int) -> bool:
+    """Whether the bounding boxes of two volumes share volume (touching boxes share only a face)."""
+    la, lb = gmsh.model.occ.getBoundingBox(3, a), gmsh.model.occ.getBoundingBox(3, b)
+    gap = 1e-6 * model_diagonal()
+    return all(min(la[k + 3], lb[k + 3]) - max(la[k], lb[k]) > gap for k in range(3))
+
+
+def find_overlaps(path: str, volumes: list[int]) -> tuple[Overlap, ...]:
+    """The pairs of `volumes` that share volume, with how much.
+
+    OpenCASCADE's fragment says which input each piece came from (`outDimTagsMap`): a piece listed
+    under two inputs is their overlap. The fragment runs on a second copy of the file in a model of
+    its own, so the real model's tags (and therefore face ids) are the ones a file without overlaps
+    has always had. Pairs whose boxes do not share volume cannot overlap, so a file of touching or
+    separate bodies is never read twice.
+    """
+    pairs = [(a, b) for i, a in enumerate(volumes) for b in volumes[i + 1 :] if boxes_overlap(a, b)]
+    if not pairs:
+        return ()
+    current = gmsh.model.getCurrent()
+    gmsh.model.add("overlap-probe")
+    try:
+        gmsh.model.occ.importShapes(path)
+        gmsh.model.occ.synchronize()
+        copies = [tag for _, tag in gmsh.model.getEntities(3)]
+        if len(copies) != len(volumes):
+            log(f"warning: the overlap probe read {len(copies)} bodies, not {len(volumes)}; overlaps are not checked")
+            return ()
+        _, owners_of_input = gmsh.model.occ.fragment([(3, copies[0])], [(3, c) for c in copies[1:]])
+        gmsh.model.occ.synchronize()
+        owners: dict[int, list[int]] = {}
+        for index, pieces in enumerate(owners_of_input):
+            for _, piece in pieces:
+                owners.setdefault(piece, []).append(index)
+        shared: dict[tuple[int, int], float] = {}
+        for piece, inputs in owners.items():
+            for i, a in enumerate(inputs):
+                for b in inputs[i + 1 :]:
+                    key = (volumes[a], volumes[b])
+                    shared[key] = shared.get(key, 0.0) + float(gmsh.model.occ.getMass(3, piece))
+    finally:
+        gmsh.model.remove()
+        gmsh.model.setCurrent(current)
+    found = []
+    for (a, b), volume in sorted(shared.items()):
+        smaller = min(gmsh.model.occ.getMass(3, a), gmsh.model.occ.getMass(3, b))
+        if volume > OVERLAP_SHARE * smaller:
+            log(f"warning: {body_id(a)} and {body_id(b)} overlap by {volume:.6g} mm3; they are not fused")
+            found.append(Overlap(a, b, volume))
+    return tuple(found)
 
 
 def model_diagonal() -> float:

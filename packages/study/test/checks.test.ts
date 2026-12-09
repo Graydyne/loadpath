@@ -107,7 +107,7 @@ describe("checkStudy", () => {
     )
     const free = checkStudy(study).filter((p) => p.code === "FreeBody")
     expect(free).toHaveLength(1)
-    expect(free[0]?.message).toContain("Body b2 (6 faces)")
+    expect(free[0]?.message).toContain("The smaller body (6 faces)")
     expect(free[0]?.faces).toEqual(["c1", "c2", "c3", "c4", "c5", "c6"])
     expect(free[0]?.fix).toContain('"c1"')
   })
@@ -246,7 +246,10 @@ describe("unit and value sanity checks (spec 51)", () => {
     const file: unknown = JSON.parse(serializeStudy(bracketStudy()))
     const text = JSON.stringify({
       ...(typeof file === "object" ? file : {}),
-      material: { cmd: "material.assign", custom: { ...steel, density: "7850 g/cm^3" } },
+      materials: {
+        default: { cmd: "material.assign", custom: { ...steel, density: "7850 g/cm^3" } },
+        bodies: [],
+      },
     })
     const study = Result.getOrThrow(parseStudy(text))
     const problems = materialProblems(study)

@@ -36,9 +36,18 @@ async function importStep(): Promise<GeometryIndex> {
   const faces = g.faces.map((f) => f.id)
   return Schema.decodeUnknownSync(GeometryIndexSchema)({
     source: { kind: "step", path: g.path, sha256: g.sha256, units: "mm" },
-    bodies: g.bodies.map((b) => ({ ...b, faces })),
+    bodies: g.bodies.map((b) => ({
+      id: b.id,
+      handle: b.handle,
+      name: b.name,
+      volume: b.volume,
+      bbox: b.bbox,
+      centroid: b.centroid,
+      faces,
+    })),
     faces: g.faces,
     edges: g.edges,
+    overlaps: [],
     ...(g.importReport === undefined ? {} : { report: g.importReport }),
   })
 }

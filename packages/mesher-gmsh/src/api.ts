@@ -119,9 +119,9 @@ export const importGeometry = (
       }
       tessellation.push({ faceId: face.faceId, positions, normals, indices })
     }
-    const { bodies, faces, edges, report, declaredUnit } = response.index
+    const { bodies, faces, edges, report, declaredUnit, overlaps } = response.index
     return {
-      index: { bodies, faces: faces.map(withFingerprint), edges, report, declaredUnit },
+      index: { bodies, faces: faces.map(withFingerprint), edges, report, declaredUnit, overlaps },
       tessellation,
     }
   })
@@ -287,8 +287,21 @@ export const mesh = (
       faceElementFaces[face.faceId] = region.elementFaces
     }
     const patches = Object.fromEntries(response.patches.map((p) => [p.key, regionOf(p)]))
+    const elementCount = elements.length / 10
+    const elementBody =
+      layout.elementBody === undefined
+        ? new Uint16Array(elementCount)
+        : slice(file, layout.elementBody, Uint16Array)
+    if (
+      elementBody === undefined ||
+      elementBody.length !== elementCount ||
+      elementBody.some((b) => b >= response.bodies.length)
+    ) {
+      return yield* Effect.fail(truncated(response.path))
+    }
+    const bodies = { ids: response.bodies, elementBody, interfaceSides: response.interfaceSides }
     return {
-      mesh: { nodes, elements, faceNodeSets, faceElementFaces, surfaceTriangles },
+      mesh: { nodes, elements, faceNodeSets, faceElementFaces, surfaceTriangles, bodies },
       quality: { ...response.quality, surfaceFixes: response.surfaceFixes },
       versions: response.versions,
       elementQuality,

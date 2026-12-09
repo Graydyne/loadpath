@@ -1,0 +1,89 @@
+{
+  "id": "bimetal-bar",
+  "tier": 1,
+  "status": "supported",
+  "title": "Bonded steel and aluminium strips in axial tension",
+  "summary": "Two strips 100 x 10 x 5 mm side by side, bonded along their length: steel (E 200 GPa) and aluminium (E 70 GPa), both with Poisson's ratio 0.3, pulled with 10 kN. The roots slide and the outer sides slide, so neither strip is held against its Poisson contraction. Each strip's end carries its stiffness share of the load, so the strips stretch together and each carries the stress E-weighted shares give: the closed form of two parallel bars. Each strip's stress is read inside it, away from the interface.",
+  "meshSizes": ["2.5 mm", "1.25 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/bimetal-bar.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Steel", "E": "200 GPa", "nu": 0.3, "density": "7.85 g/cm^3" },
+      "target": "body1"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Aluminium", "E": "70 GPa", "nu": 0.3, "density": "2.7 g/cm^3" },
+      "target": "body2"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Roots"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y", "near": [50, 0, 2.5], "count": 1 } },
+      "name": "Steel side"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Undersides"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X", "near": [100, 5, 2.5], "count": 1 } },
+      "value": "7407.407 N",
+      "direction": "+X",
+      "name": "Steel pull"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": { "kind": "plane", "normal": "+X", "near": [100, 15, 2.5], "count": 1 }
+      },
+      "value": "2592.593 N",
+      "direction": "+X",
+      "name": "Aluminium pull"
+    }
+  ],
+  "checks": [
+    {
+      "id": "elongation",
+      "quantity": "End displacement (mm)",
+      "at": [100, 10, 2.5],
+      "field": { "displacement": [1, 0, 0] },
+      "reference": {
+        "formula": "parallelBarsElongation",
+        "args": { "F": 10000, "L": 100, "E1": 200000, "A1": 50, "E2": 70000, "A2": 50 }
+      }
+    },
+    {
+      "id": "steel-stress",
+      "quantity": "Axial stress in the steel strip at mid-length (MPa)",
+      "at": [50, 2.5, 2.5],
+      "field": "principalMax",
+      "reference": {
+        "formula": "parallelBarsStress",
+        "args": { "F": 10000, "E1": 200000, "A1": 50, "E2": 70000, "A2": 50 }
+      }
+    },
+    {
+      "id": "aluminium-stress",
+      "quantity": "Axial stress in the aluminium strip at mid-length (MPa)",
+      "at": [50, 17.5, 2.5],
+      "field": "principalMax",
+      "reference": {
+        "formula": "parallelBarsStress",
+        "args": { "F": 10000, "E1": 70000, "A1": 50, "E2": 200000, "A2": 50 }
+      }
+    }
+  ]
+}

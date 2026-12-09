@@ -44,6 +44,7 @@ import {
 } from "./features"
 import type { Member, NamedSet, NonEmpty } from "./model"
 import type { PlaceGroup } from "./group-words"
+import { bodyWords } from "./body-words"
 import { faceName } from "./places"
 import { patchFit, patchNeedsFlatFace, placePatch } from "./patch"
 
@@ -77,6 +78,7 @@ const allNames = (ctx: ResolveContext): readonly string[] => [
   ...ctx.selections.map((s) => s.name),
   ...ctx.geometry.features.map((f) => f.name),
   ...ctx.geometry.places.groups.map((g) => g.handle),
+  ...(ctx.geometry.index.bodies.length > 1 ? ctx.geometry.index.bodies.map((b) => b.handle) : []),
 ]
 
 const pickMembers = (
@@ -125,6 +127,12 @@ const resolveName = (
       group.members.flatMap((m) => memberOf(ctx.geometry, m.label, m.faces) ?? []),
     )
     if (members !== null) return pickMembers(group.handle, members, selector)
+  }
+  // A body by its handle ("body2"): every face of it, as one member.
+  const body = ctx.geometry.index.bodies.find((b) => b.handle === selector.name)
+  if (body !== undefined) {
+    const member = memberOf(ctx.geometry, bodyWords(ctx.geometry, body.id), body.faces)
+    if (member !== null) return pickMembers(body.handle, [member], selector)
   }
   const face = faceNamed(ctx.geometry, selector.name)
   if (face !== undefined)
@@ -637,6 +645,20 @@ const featureMatch = (
   ...(near === undefined ? {} : { distance: distanceTo(entity, near, drawn) }),
 })
 
+/** Each body of an assembly by its handle ("body2"); a single part lists none. */
+const bodyMatches = (geometry: LoadedGeometry): readonly GeometryMatch[] => {
+  const { bodies } = geometry.index
+  if (bodies.length < 2) return []
+  return bodies.map((b) => ({
+    name: b.handle,
+    kind: "body",
+    faces: b.faces,
+    area: b.faces.reduce((sum, id) => sum + (geometry.faces.get(id)?.area ?? 0), 0),
+    centroid: b.centroid,
+    words: bodyWords(geometry, b.id),
+  }))
+}
+
 const wordsOf = (words: string | undefined) => (words === undefined ? {} : { words })
 
 /** A hole pattern or pocket as one entity: "bolts1", a pattern of 8 holes. */
@@ -725,6 +747,7 @@ export const queryGeometry = (
           ? []
           : [{ ...featureMatch(entity, undefined, ctx.geometry.drawn), words: g.words }]
       }),
+      ...bodyMatches(ctx.geometry),
     ]
     return Result.succeed({ matches, namedSets })
   }

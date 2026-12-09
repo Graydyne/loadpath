@@ -37,7 +37,7 @@ const solve = (part: Part, solver: LinearSolver) => {
   return runLive(
     solveLinearStatic({
       mesh: part.mesh,
-      material: aluminium,
+      materials: { all: aluminium },
       supports: [{ kind: "fixed", nodes: nodesOf(part, bottom) }],
       loads: [{ kind: "faceForce", faces: elementFacesOf(part, top), total: [0, 500, 0] }],
       workDir: part.workDir,
