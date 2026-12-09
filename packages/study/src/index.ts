@@ -54,6 +54,7 @@ export { bodyMaterials, materialOfBody, soleMaterial, studyMaterials } from "./b
 export {
   type Connection,
   type TiedPair,
+  connectionWords,
   connectionsFound,
   connectionsOf,
   proposalReach,

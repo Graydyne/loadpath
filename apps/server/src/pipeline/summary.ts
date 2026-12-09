@@ -495,8 +495,12 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
           return `the edge of the ${cause.support} support on ${held}`
         case "loadBoundary":
           return `the edge of the load on ${held}`
-        case "bondBoundary":
-          return `the edge of the bonded joint on ${held}`
+        case "bondBoundary": {
+          const pair = solved.ties.find((t) => t.faces.some((side) => side.includes(cause.face)))
+          return pair === undefined
+            ? `the edge of the bonded joint on ${held}`
+            : `the edge of the bond between ${pair.between[0]} and ${pair.between[1]}`
+        }
       }
     }
     const id = singularEdge(mesh, ready.geometry, a)

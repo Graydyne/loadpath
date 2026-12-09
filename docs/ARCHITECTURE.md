@@ -768,9 +768,9 @@ of failing.
   supported nodes). Remote = distributing coupling to `point`, as `*CLOAD`.
 - Ties (`src/ties.ts`, assemblies spec 03) bond two bodies whose meshes do not share nodes: one
   `*TIE` per pair with `POSITION TOLERANCE` = gap + 0.25 × the slave side's element size, and
-  `ADJUST=NO` when the gap is above 1% of it. The slave side is the one no load or equation acts
-  on, then the one a support holds (ccx leaves its held nodes out of the tie, so their reactions
-  carry no tie force), then the smaller face, then the finer mesh. Slave nodes ccx could not tie
+  `ADJUST=NO` when the gap is above 1% of it. The slave side is the smaller face; between faces
+  of one size, the one no load or equation acts on, then the one a support holds (ccx leaves its
+  held nodes out of the tie, so their reactions carry no tie force), then the finer mesh. Slave nodes ccx could not tie
   come from the log's "no tied MPC generated" warnings, never from the `.nam` file, into the
   required `SolveResult.tieMisses`; the server's `ties` check refuses a run that leaves more than
   1% of a slave face unconnected. The rigid-body check counts tied bodies as one.

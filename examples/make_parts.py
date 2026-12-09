@@ -85,6 +85,11 @@ cantilever-split-gap.step
     The cantilever cut at mid-length into halves 0.05 mm apart: "Root half" x [0, 50] and "Tip half"
     x [50.05, 100.05], y and z [-5, 5].
 
+lap-strap.step
+    "Base plate" 100 x 50 x 5 (x [0, 100], y [0, 50], z [0, 5]) and "Strap" 40 x 20 x 5 at
+    x [30, 70], y [15, 35], z [5.1, 10.1]: a strap bonded across a 0.1 mm gap onto the middle of a
+    plate, whose bond ends abruptly along the strap's edges.
+
 tie-offset-plates.step
     "Base plate" 100 x 40 x 5 (x [0, 100], y [0, 40], z [0, 5]) and "Top plate" the same at
     y [8, 48], z [5.1, 10.1]: each overhangs the other by 20 %, so a tie across the gap leaves
@@ -202,6 +207,11 @@ def split_bar_gap() -> None:
 def cantilever_split_gap() -> None:
     occ.addBox(0, -5, -5, 50, 10, 10)
     occ.addBox(50.05, -5, -5, 50, 10, 10)
+
+
+def lap_strap() -> None:
+    occ.addBox(0, 0, 0, 100, 50, 5)
+    occ.addBox(30, 15, 5.1, 40, 20, 5)
 
 
 def tie_offset_plates() -> None:
@@ -558,6 +568,7 @@ PARTS = {
     "split-bar-gap": split_bar_gap,
     "cantilever-split-gap": cantilever_split_gap,
     "tie-offset-plates": tie_offset_plates,
+    "lap-strap": lap_strap,
 }
 # Parts that are more than one solid, with how many; every other part is one.
 SOLIDS = {
@@ -572,6 +583,7 @@ SOLIDS = {
     "split-bar-gap": 2,
     "cantilever-split-gap": 2,
     "tie-offset-plates": 2,
+    "lap-strap": 2,
 }
 # The product name each solid of a part carries in its STEP file, in the order it was built. Gmsh
 # writes OpenCASCADE's own label ("Open CASCADE STEP translator 8.0 1.2"), which is replaced.
@@ -585,6 +597,7 @@ NAMES = {
     "split-bar-gap": ("Root half", "Tip half"),
     "cantilever-split-gap": ("Root half", "Tip half"),
     "tie-offset-plates": ("Base plate", "Top plate"),
+    "lap-strap": ("Base plate", "Strap"),
 }
 
 

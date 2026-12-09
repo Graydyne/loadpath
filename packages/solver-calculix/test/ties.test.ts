@@ -84,6 +84,22 @@ describe("a tie's deck cards", async () => {
   })
 })
 
+describe("a strap tied onto a larger plate", () => {
+  it("makes the smaller face the slave, even when the larger one is held or loaded", async () => {
+    const lap = await meshPart("lap-strap", 5)
+    const plate = lap.face(planeAt([0, 0, 1], 2, 5))
+    const strap = lap.face(planeAt([0, 0, -1], 2, 5.1))
+    const tie = {
+      sides: [elementFacesOf(lap, plate), elementFacesOf(lap, strap)] as const,
+      gap: 0.1,
+    }
+    const strapNodes = new Set(nodesOf(lap, strap))
+    // The plate as slave would leave the four fifths of it outside the strap unconnected.
+    expect(deckOf(lap, tie, { held: new Set(nodesOf(lap, plate)) }).compiled.slave).toBe(1)
+    expect(deckOf(lap, tie, { loaded: strapNodes }).compiled.slave).toBe(1)
+  })
+})
+
 describe("the nodes a tie leaves unconnected", () => {
   const log = readFileSync(join(FIXTURES, "tie-miss.log"), "utf8")
   const nam = readFileSync(join(FIXTURES, "tie-miss.nam"), "utf8")

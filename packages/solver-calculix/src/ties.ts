@@ -54,21 +54,21 @@ export interface NodeUse {
 }
 
 /**
- * The slave side. Not a side a load or an equation acts on (a slave node cannot depend on another
- * constraint, CalculiX manual *TIE). Then the side a support holds: ccx leaves its held nodes out
- * of the tie, so their reactions stay free of tie forces, where a held master node's would not.
- * Then the smaller face, which the larger one can cover (a gusset's end on a flange: the flange as
- * slave would leave most of it unconnected). Then the finer mesh.
+ * The slave side. First the smaller face, which the larger one can cover (a strap on a plate, a
+ * gusset's end on a flange: the larger as slave would leave most of it unconnected). Between faces
+ * of one size: not a side a load or an equation acts on (a slave node cannot depend on another
+ * constraint, CalculiX manual *TIE); then the side a support holds, since ccx leaves its held
+ * nodes out of the tie and their reactions stay free of tie forces; then the finer mesh.
  */
 const slaveSide = (mesh: SolverMesh, sides: Tie["sides"], use: NodeUse): 0 | 1 => {
   const nodes = sides.map((s) => [...nodesOf(mesh, s)])
   const any = (set: ReadonlySet<number>) => nodes.map((ns) => ns.some((n) => set.has(n)))
+  const [a0, a1] = [faceArea(mesh, sides[0]), faceArea(mesh, sides[1])]
+  if (Math.abs(a0 - a1) > SAME_AREA * Math.max(a0, a1)) return a1 < a0 ? 1 : 0
   const busy = any(new Set([...use.loaded, ...use.dependent]))
   if (busy[0] !== busy[1]) return busy[0] === true ? 1 : 0
   const held = any(use.held)
   if (held[0] !== held[1]) return held[0] === true ? 0 : 1
-  const [a0, a1] = [faceArea(mesh, sides[0]), faceArea(mesh, sides[1])]
-  if (Math.abs(a0 - a1) > SAME_AREA * Math.max(a0, a1)) return a1 < a0 ? 1 : 0
   return elementSize(mesh, sides[1]) < elementSize(mesh, sides[0]) ? 1 : 0
 }
 

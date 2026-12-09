@@ -245,6 +245,24 @@ export const connectionsFound = (study: Study): { readonly connections?: string 
   }
 }
 
+/**
+ * How each pair of bodies solves, in words, for the run log: "the root half and the tip half",
+ * "bonded". Nothing for one body; a pair nobody confirmed does not run, so it is left out.
+ */
+export const connectionWords = (
+  study: Study,
+): { readonly connections?: readonly { readonly between: string; readonly kind: string }[] } => {
+  const geometry = loadedGeometry(study)
+  if (geometry === null || geometry.index.bodies.length < 2) return {}
+  return {
+    connections: connectionsOf(study, geometry).flatMap((c) =>
+      c.kind === null
+        ? []
+        : [{ between: `${c.between[0]} and ${c.between[1]}`, kind: CONTACT_STUDY[c.kind].tally }],
+    ),
+  }
+}
+
 /** How far apart a tie's two sides are, mm: the gap, or how deep a press fit overlaps. */
 const tieGap = (i: Interface): number => Math.abs(interfaceDistance(i))
 

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { FACE_ID, answer, example, newSession, ok, solve, textsOf } from "./helpers.ts"
+import type { Vec3 } from "@loadpath/contracts"
+import {
+  FACE_ID,
+  answer,
+  example,
+  newSession,
+  ok,
+  refinesAtSingularities,
+  solve,
+  textsOf,
+} from "./helpers.ts"
 
 /*
  * Bonded across a gap, through a real run (assemblies spec 03): the solve ties the two faces,
@@ -59,6 +69,31 @@ describe("a bar tied across a 0.1 mm gap", () => {
   }, 120_000)
 })
 
+describe("the verdict diff when a connection changes between runs", () => {
+  it("says the connection changed and does not blame the part", async () => {
+    const session = newSession()
+    for (const c of splitBar) await ok(session, c)
+    await solve(session)
+    await ok(session, { cmd: "contact.set", kind: "free", between: ["body1", "body2"] })
+    // Left free, the tip half needs its own supports; it is pulled against its own end.
+    for (const [normal, near] of [
+      ["-X", [50.1, 0, 0]],
+      ["-Y", [75, -5, 0]],
+      ["-Z", [75, 0, -5]],
+    ] as const)
+      await ok(session, {
+        cmd: "support.add",
+        kind: "sliding",
+        target: { query: { kind: "plane", normal, near, count: 1 } },
+      })
+    const summary = await solve(session)
+    expect(summary.diff?.partChanged).toBe(false)
+    expect(summary.diff?.text).toContain(
+      "Connections: the root half and the tip half bonded → apart.",
+    )
+  }, 120_000)
+})
+
 describe("a bond that leaves part of its face with nothing opposite", () => {
   it("refuses the run and says where", async () => {
     const session = newSession()
@@ -95,4 +130,51 @@ describe("a bond that leaves part of its face with nothing opposite", () => {
     expect(ties?.message).not.toMatch(FACE_ID)
     expect(ties?.fix).toMatchObject({ cmd: "mesh.refine" })
   }, 120_000)
+})
+
+/** Distance from `p` to the outline of the strap's bonded face (x [30, 70], y [15, 35], z 5 to 5.1). */
+const toBondEdge = ([x, y, z]: Vec3): number => {
+  const dz = z < 5 ? 5 - z : z > 5.1 ? z - 5.1 : 0
+  const inside = x > 30 && x < 70 && y > 15 && y < 35
+  const toSide = inside
+    ? Math.min(x - 30, 70 - x, y - 15, 35 - y)
+    : Math.hypot(Math.max(30 - x, 0, x - 70), Math.max(15 - y, 0, y - 35))
+  return Math.hypot(toSide, dz)
+}
+
+describe("a peak where a bond across a gap ends", () => {
+  it("is a singularity of the joint: never the trusted peak, never a refinement", async () => {
+    const session = newSession()
+    const setup = [
+      { cmd: "geometry.import", path: example("lap-strap") },
+      { cmd: "material.assign", custom: STEEL },
+      { cmd: "contact.set", kind: "bonded", between: ["body1", "body2"] },
+      { cmd: "mesh.set", size: "3 mm" },
+      {
+        cmd: "support.add",
+        kind: "fixed",
+        target: { query: { kind: "plane", normal: "-X", near: [0, 25, 2.5], count: 1 } },
+      },
+      {
+        cmd: "load.add",
+        kind: "force",
+        target: { query: { kind: "plane", normal: "+X", near: [70, 25, 7.6], count: 1 } },
+        value: "5 kN",
+        direction: "+X",
+      },
+    ] as const
+    for (const c of setup) await ok(session, c)
+    const summary = await solve(session)
+    const joint = summary.singularities.filter((s) => /edge of the bond/.test(s.region))
+    expect(joint.length, JSON.stringify(summary.singularities)).toBeGreaterThan(0)
+    for (const s of joint) {
+      expect(s.region).toBe("the edge of the bond between the base plate and the strap")
+      expect(s.why).toMatch(/edge of a bonded joint/)
+      expect(s.advice).not.toMatch(/refine/i)
+    }
+    expect(refinesAtSingularities(summary, 2)).toEqual([])
+    // The verdict is read at least the exclusion distance (0.4 of the 5 mm plate) from the bond's edge.
+    expect(toBondEdge(summary.peaks.governing?.at ?? [0, 0, 0])).toBeGreaterThanOrEqual(2 - 0.05)
+    expect(textsOf(summary).filter((t) => FACE_ID.test(t))).toEqual([])
+  }, 300_000)
 })
