@@ -1,50 +1,32 @@
-import { escapeHtml } from "./html"
-import type { ReportDocument } from "./model"
 import type { Paper } from "./paper"
 
 /*
  * What a PDF printer is asked to do. The PDF is the HTML report printed by headless Chromium
  * (Electron's printToPDF in the desktop app, playwright-core elsewhere), so it carries exactly the
- * HTML's words; this module only fixes the page: the paper, its margins and the page-number footer.
+ * HTML's words. The page itself (paper size, margins, the running header and the "Page 2 of 3"
+ * footer) is the HTML's own `@page` rule (styles.ts), so the PDF and a browser's own print of the
+ * HTML file are the same document; the printer only has to honour it.
  */
 
-/** Page margins in mm. The bottom one leaves room for the page-number footer. */
-export const PAGE_MARGIN_MM = { top: 12, right: 13, bottom: 16, left: 13 } as const
-
 export interface PdfJob {
-  /** The self-contained report (toHtml), printed with print media. */
+  /** The self-contained report (toHtml) laid out for `paper`, printed with print media. */
   readonly html: string
+  /** The paper the HTML's `@page` rule names; printers pass it too, in case CSS is ignored. */
   readonly paper: Paper
-  readonly marginMm: typeof PAGE_MARGIN_MM
-  /**
-   * Chromium's footer template: the report's name on the left, "Page 2 of 3" on the right. Uses
-   * the `pageNumber` and `totalPages` classes Chromium fills in.
-   */
-  readonly footerTemplate: string
 }
 
 /** Prints a job to PDF bytes. Rejects when no Chromium can be started or printing fails. */
 export type PrintPdf = (job: PdfJob) => Promise<Uint8Array>
 
 /**
- * Chromium draws the footer in its own tiny document: no page styles reach it, so it says its
- * font, size and colour itself (the default size is too small to read).
+ * The options both Chromium printers pass (Electron's printToPDF and Playwright's page.pdf share
+ * them): the page as the CSS says, backgrounds on, tagged and outlined for screen readers and
+ * the PDF viewer's sidebar. Chromium's own header and footer stay off: the CSS draws them.
  */
-const footerTemplate = (m: ReportDocument): string => {
-  const name = escapeHtml(`${m.header.title} · ${m.header.part}`)
-  const side = `${PAGE_MARGIN_MM.left}mm`
-  return (
-    `<div style="width:100%;margin:0 ${side};display:flex;justify-content:space-between;` +
-    `font:8px system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#5a606a;` +
-    `-webkit-print-color-adjust:exact">` +
-    `<span>${name}</span>` +
-    `<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`
-  )
-}
+export const PRINT_OPTIONS = {
+  preferCSSPageSize: true,
+  printBackground: true,
+  displayHeaderFooter: false,
+} as const
 
-export const pdfJob = (m: ReportDocument, html: string, paper: Paper): PdfJob => ({
-  html,
-  paper,
-  marginMm: PAGE_MARGIN_MM,
-  footerTemplate: footerTemplate(m),
-})
+export const pdfJob = (html: string, paper: Paper): PdfJob => ({ html, paper })

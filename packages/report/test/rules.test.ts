@@ -24,6 +24,13 @@ const withVerdict = (v: Partial<StaticSummary["verdict"]>, over: Partial<StaticS
 
 const headlineOf = (html: string) =>
   /<p class="headline"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ""
+/** Each printed check row: its status class, its result cell's class and the result in words. */
+const checkResultCells = (html: string) =>
+  [
+    ...(/<table class="checks[^>]*>([\s\S]*?)<\/table>/.exec(html)?.[1] ?? "").matchAll(
+      /<tr class="(\w+)">\s*<td class="(\w*)">([\s\S]*?)<\/td>/g,
+    ),
+  ].map((m) => ({ status: m[1], cls: m[2], cell: text(m[3] ?? "").trim() }))
 
 describe("report headline", () => {
   it("prints the server's headline unchanged, naming every failing criterion", () => {
@@ -110,14 +117,22 @@ describe("report checks", () => {
   })
 
   it("puts the mesh size in the mesh quality row, not a separate line", () => {
-    const checks = /<ul class="checks[^>]*>([\s\S]*?)<\/ul>/.exec(buildReport(input()))?.[1] ?? ""
-    expect(text(checks)).toMatch(/Mesh quality Elements well shaped; 29,877 elements, 2 mm/)
+    const checks = /<table class="checks[^>]*>([\s\S]*?)<\/table>/.exec(buildReport(input()))?.[1]
+    expect(text(checks ?? "")).toMatch(/Mesh quality Elements well shaped; 29,877 elements, 2 mm/)
   })
 
-  it("keeps check marks ink; only a failure is red", () => {
-    const out = buildReport(input())
-    expect(out).toMatch(/\.checks li\.fail \.mark \{[^}]*color: var\(--fail\)/)
-    expect(out).not.toMatch(/\.checks li\.(pass|warn) \.mark \{[^}]*color/)
+  it("says each check's result in a word; only a failure is red, and never red alone", () => {
+    const failed = stateInputs().find(([name]) => name === "not-trusted")?.[1]
+    if (failed === undefined) throw new Error("the not-trusted state is missing")
+
+    for (const r of [
+      ...checkResultCells(buildReport(input())),
+      ...checkResultCells(buildReport(failed)),
+    ]) {
+      expect(r.cell).toMatch(/^[✓!✕] (Pass|Warning|Fail)$/)
+      expect(r.cls).toBe(r.status === "fail" ? "fail" : "")
+    }
+    expect(checkResultCells(buildReport(failed)).map((r) => r.cell)).toContain("✕ Fail")
   })
 
   it("names solver warnings", () => {
@@ -169,7 +184,7 @@ describe("report header", () => {
 
 describe("report places", () => {
   // The server's rule (apps/server/test/helpers.ts FACE_ID) for everything a person reads,
-  // extended to edge ids: places are words ("the sharp edge by hole2"), never "f12" or "e14".
+  // extended to edge ids: places are words ("the sharp edge by the right hole in the base"), never "f12" or "e14".
   it("names places in words, never face or edge ids", () => {
     const readable = text(buildReport(input()).replace(/<span class="hash">[^<]*<\/span>/g, ""))
     expect(readable).not.toMatch(/\bf\d+\b/)
@@ -194,11 +209,11 @@ describe("report tables", () => {
     expect(out).not.toMatch(/e-\d/)
   })
 
-  it("lists inputs flagged as implausible when the run started in the setup (spec 51)", () => {
+  it("lists inputs flagged as implausible when the run started as warnings (spec 51)", () => {
     const flagged = "E is 68.9 MPa, a thousandth of any aluminium."
     const out = text(buildReport(input({ snapshot: { ...snapshot, flagged: [flagged] } })))
-    expect(out).toContain(`Flagged as implausible ${flagged}`)
-    expect(text(buildReport(input()))).not.toContain("Flagged as implausible")
+    expect(out).toContain(`Warnings still standing ${flagged}`)
+    expect(text(buildReport(input()))).not.toContain("Warnings still standing")
   })
 
   it("does not repeat the author down a run of history rows", () => {
@@ -221,10 +236,10 @@ describe("report tables", () => {
     ])
   })
 
-  it("writes every time in the reader's own clock: the header's and the history's", () => {
+  it("writes every time in the reader's own clock: the document block's and the history's", () => {
     const out = buildReport(input())
-    const head = /<div class="meta">\s*<div>([^<]+)<\/div>/.exec(out)?.[1] ?? ""
-    expect(head).toBe(formatDateTime("2026-12-02T15:04:00Z"))
+    const date = /Report date<\/th>\s*<td>([^<]+)<\/td>/.exec(out)?.[1] ?? ""
+    expect(date).toBe(formatDateTime("2026-12-02T15:04:00Z"))
     expect(out).toContain("<th>Time</th>")
   })
 

@@ -75,7 +75,7 @@ export const snapshot: StudyReportInput = {
       id: "support-1",
       name: "Bolt holes",
       type: "Fixed Geometry",
-      description: "No movement at the two mount holes (holes.mount: hole1, hole2).",
+      description: "Fixed support on the left hole in the base and the right hole in the base.",
       createdBy: CLAUDE,
       suppressed: false,
     },
@@ -85,7 +85,7 @@ export const snapshot: StudyReportInput = {
       id: "load-1",
       name: "Tab load",
       type: "Force",
-      description: "500 N downward (−Z), spread by area over the tab face (face.top).",
+      description: "Force 500 N on the top of the base, −Z, spread by area.",
       createdBy: MAYA,
       suppressed: false,
     },
@@ -93,7 +93,7 @@ export const snapshot: StudyReportInput = {
       id: "load-2",
       name: "Side push",
       type: "Force",
-      description: "50 N along +X on face.+X.",
+      description: "Force 50 N on the +X side of the part, +X.",
       createdBy: CODEX,
       suppressed: true,
     },
@@ -106,7 +106,7 @@ export const snapshot: StudyReportInput = {
         id: "refine-1",
         name: "Hole refinement",
         type: "Mesh Control",
-        description: "0.5 mm elements on hole1.",
+        description: "Mesh refinement 0.5 mm on the left hole in the base.",
         createdBy: CODEX,
         suppressed: false,
       },
@@ -154,7 +154,8 @@ export const summary: StaticSummary = {
       {
         id: "singularity",
         status: "warn",
-        message: "1 stress singularity excluded from the peak: the sharp edge by hole2 (+38%).",
+        message:
+          "1 stress singularity excluded from the peak: the sharp edge by the right hole in the base (+38%).",
       },
       {
         id: "convergence",
@@ -193,7 +194,7 @@ export const summary: StaticSummary = {
   singularities: [
     {
       at: [30, 34, 8],
-      region: "the sharp edge by hole2",
+      region: "the sharp edge by the right hole in the base",
       growthPct: 38,
       stress: { first: 118, refined: 162.8 },
       why: "A sharp edge has no finite stress, so the peak there grows with every refinement.",

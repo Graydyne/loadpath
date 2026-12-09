@@ -6,20 +6,24 @@ import { type ReportDocument, reportModel } from "./model"
 import type { Paper } from "./paper"
 import { type PrintPdf, pdfJob } from "./pdf-page"
 import {
-  footer,
+  appendixNumbers,
+  appendixTools,
+  assumptions,
+  checks,
+  documentBlock,
   header,
   heroImage,
   history,
-  notes,
   keyResults,
+  mesh,
   meshStudy,
-  otherImages,
+  notes,
+  results,
   setup,
-  singularities,
-  toolchain,
   verdict,
+  warnings,
 } from "./sections"
-import { STYLES } from "./styles"
+import { type RunningText, styles } from "./styles"
 
 export {
   KNOWN_IMAGES,
@@ -35,7 +39,8 @@ export * from "./model"
 export { reportFacts } from "./facts"
 export { toDocx } from "./docx"
 export { PAPERS, PAPER_MM, PAPER_TWIPS, PRINT_IMAGE_PX, type Paper, paperFor } from "./paper"
-export { PAGE_MARGIN_MM, type PdfJob, type PrintPdf, pdfJob } from "./pdf-page"
+export { PRINT_OPTIONS, type PdfJob, type PrintPdf, pdfJob } from "./pdf-page"
+export { PAGE_MARGIN_MM } from "./styles"
 
 function validate(input: ReportInput): void {
   for (const [key, bytes] of Object.entries(input.images)) {
@@ -52,9 +57,26 @@ function validate(input: ReportInput): void {
     )
 }
 
-/** The model as one self-contained HTML file. Images are inlined; no network URLs. */
-export function toHtml(m: ReportDocument): string {
+/** What the running header and footer say: the study, the date, and the file it came from. */
+const runningText = (m: ReportDocument): RunningText => ({
+  title: `${m.header.title} · ${m.header.part}`,
+  date: m.header.generated,
+  source:
+    m.footer === null
+      ? "Loadpath"
+      : `Loadpath ${m.footer.loadpathVersion} · study file sha256 ${m.footer.studyFileSha256.slice(0, 12)}`,
+})
+
+/**
+ * The model as one self-contained HTML file laid out on `paper`. Images are inlined; no network
+ * URLs. The first page answers the question (verdict, trust and why, key numbers, one result
+ * figure); then setup, mesh, results, checks, mesh independence, warnings, notes, assumptions;
+ * then the appendix (toolchain and fingerprints, numbers, change history).
+ */
+export function toHtml(m: ReportDocument, paper: Paper): string {
   const r = m.results
+  // A refused run has no numbers: its checks are the answer, so they lead on the first page.
+  const checksFirst = r !== null && r.keyResults === "refused"
   const doc = html`<!doctype html>
     <html lang="en">
       <head>
@@ -63,17 +85,20 @@ export function toHtml(m: ReportDocument): string {
         ${m.footer === null ? null : html`<meta name="generator" content="Loadpath ${m.footer.loadpathVersion}" />`}
         <title>${m.header.title}: ${m.header.part} report</title>
         <style>
-          ${raw(STYLES)}
+          ${raw(styles(paper, runningText(m)))}
         </style>
       </head>
       <body>
-        <main class="page">
-          ${header(m.header)} ${r === null ? null : [verdict(r), keyResults(r)]}
-          ${heroImage(m.images)}
-          <div class="break-before"></div>
-          ${otherImages(m.images)} ${setup(m.setup)}
-          ${r === null ? null : [singularities(r), meshStudy(r), toolchain(r)]} ${notes(m.notes)}
-          ${history(m.history)} ${footer(m.footer)}
+        <main class="page" data-paper="${paper}">
+          <div class="summary">
+            ${header(m.header)} ${documentBlock(m.document)}
+            ${r === null ? null : [verdict(r), keyResults(r)]} ${heroImage(m.images)}
+            ${checksFirst ? checks(r) : null}
+          </div>
+          ${setup(m)} ${mesh(m)}
+          ${r === null ? null : [results(m, r), checksFirst ? null : checks(r), meshStudy(r)]}
+          ${warnings(m.warnings)} ${notes(m.notes)} ${assumptions(r)} ${appendixTools(m, r)}
+          ${r === null ? null : appendixNumbers(r)} ${history(m.history)}
         </main>
       </body>
     </html> `
@@ -81,12 +106,12 @@ export function toHtml(m: ReportDocument): string {
 }
 
 /**
- * One self-contained HTML file: verdict and quality first, then key results, images, setup with
- * who set up each item, singularities, history, disclaimer. Prints to one or two A4/Letter pages.
+ * One self-contained HTML report on `paper` (see toHtml for its order). Exports go through
+ * exportReport, which always passes the host's paper; A4 here is for tests and samples.
  */
-export function buildReport(input: ReportInput): string {
+export function buildReport(input: ReportInput, paper: Paper = "A4"): string {
   validate(input)
-  return toHtml(reportModel(input))
+  return toHtml(reportModel(input), paper)
 }
 
 /** What writing a format needs besides the report input. */
@@ -109,9 +134,9 @@ export async function exportReport(
   const m = reportModel(input)
   switch (format) {
     case "html":
-      return new TextEncoder().encode(toHtml(m))
+      return new TextEncoder().encode(toHtml(m, options.paper))
     case "pdf":
-      return options.printPdf(pdfJob(m, toHtml(m), options.paper))
+      return options.printPdf(pdfJob(toHtml(m, options.paper), options.paper))
     case "docx":
       return toDocx(m, options.paper)
   }

@@ -31,7 +31,19 @@ const block = (html: string, label: string): string => {
 const rows = (html: string, label: string): string[] =>
   [...block(html, label).matchAll(/<(li|tr)[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => text(m[2] ?? ""))
 
-const SECTIONS = ["Quality checks", "Key results", "Reaction forces", "Setup", "Change history"]
+const SECTIONS = ["Key results", "Reaction forces", "Setup", "Mesh", "Change history"]
+
+/**
+ * Each check's name and reason. Printed, a check's result is a word in its own column (paper may
+ * be greyscale); on screen it is the status icon, so that cell is left out.
+ */
+const checkRows = (html: string): string[] =>
+  [...block(html, "Quality checks").matchAll(/<(li|tr)[^>]*>([\s\S]*?)<\/\1>/g)]
+    .map((m) => m[2] ?? "")
+    .filter((row) => !row.includes("<th"))
+    .map((row) => text(withoutResult(row)))
+/** A printed check row without its first (result) cell; a screen row as it is. */
+const withoutResult = (row: string) => row.replace(/^\s*<td[^>]*>[\s\S]*?<\/td>/, "")
 
 describe.each(stateInputs())("report state %s", (_name, input) => {
   const file = buildReport(input)
@@ -39,6 +51,11 @@ describe.each(stateInputs())("report state %s", (_name, input) => {
 
   it.each(SECTIONS)("writes the %s rows as the exported file does", (label) => {
     expect(rows(page, label)).toEqual(rows(file, label))
+  })
+
+  it("names each quality check and its reason as the exported file does", () => {
+    expect(checkRows(page)).toEqual(checkRows(file))
+    expect(checkRows(file)).toHaveLength(input.summary.quality.checks.length)
   })
 
   it("finds the sections it compares", () => {

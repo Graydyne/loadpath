@@ -23,7 +23,14 @@ import { byKind } from "./by-kind"
 import { checkStudy } from "./checks"
 import { meshKey } from "./mesh-key"
 import { loadDirection } from "./direction"
-import { describeEntry, describeItem, itemLabel, nextItemLabel } from "./describe"
+import {
+  describeEntry,
+  describeItem,
+  itemLabel,
+  itemWords,
+  nextItemLabel,
+  wordsContext,
+} from "./describe"
 import type { FollowContext } from "./markup-anchor"
 import { type MarkupBook, markupSnapshots } from "./markups"
 import {
@@ -71,6 +78,7 @@ export const itemSnapshot = (study: Study, item: Item): ItemSnapshot => ({
   name: item.command.name ?? null,
   label: itemLabel(item),
   sentence: describeItem(item, loadedGeometry(study)),
+  plain: itemWords(item, wordsContext(study)).sentence,
   suppressed: item.suppressed,
   createdBy: item.createdBy,
   faces: item.target === null ? [] : [...targetFaces(item.target)],

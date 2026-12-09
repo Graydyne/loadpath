@@ -1,4 +1,4 @@
-import type { PdfJob, PrintPdf } from "@loadpath/report"
+import { type PdfJob, type PrintPdf, PRINT_OPTIONS } from "@loadpath/report"
 import type { Browser, BrowserType } from "playwright-core"
 import { importOptional } from "./optional-module.ts"
 
@@ -42,8 +42,6 @@ export const launchChromium = async (
   throw new NoChromium(tried)
 }
 
-const mm = (v: number) => `${v}mm`
-
 /**
  * A printer that starts a browser for each job and closes it after: a report is printed rarely,
  * and nothing is left running between exports. The page has no scripts and no network.
@@ -59,17 +57,8 @@ export const chromiumPrinter =
       const page = await context.newPage()
       await page.setContent(job.html, { waitUntil: "load" })
       const pdf = await page.pdf({
+        ...PRINT_OPTIONS,
         format: job.paper,
-        margin: {
-          top: mm(job.marginMm.top),
-          right: mm(job.marginMm.right),
-          bottom: mm(job.marginMm.bottom),
-          left: mm(job.marginMm.left),
-        },
-        printBackground: true,
-        displayHeaderFooter: true,
-        headerTemplate: "<span></span>",
-        footerTemplate: job.footerTemplate,
         tagged: true,
         outline: true,
       })

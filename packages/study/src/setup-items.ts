@@ -40,7 +40,7 @@ export interface SetupItem {
   readonly name: string
   /** The kind's title: "Fixed Geometry", "Force", "Mesh Control". */
   readonly type: string
-  /** One sentence: "Force 500 N on face.top, −Z." */
+  /** One sentence in place words: "Force 500 N on the top of the base, −Z." */
   readonly description: string
   readonly createdBy: Author
   readonly suppressed: boolean
@@ -59,7 +59,7 @@ export const setupItem = (item: ItemSnapshot): SetupItem => ({
   id: item.id,
   name: item.label,
   type: titleOf(item),
-  description: `${item.sentence}.`,
+  description: `${item.plain}.`,
   createdBy: item.createdBy,
   suppressed: item.suppressed,
 })

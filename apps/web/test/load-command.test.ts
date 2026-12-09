@@ -21,6 +21,7 @@ const existing: LoadView = {
   name: null,
   label: "Remote Load-1",
   sentence: "",
+  plain: "",
   suppressed: false,
   createdBy: you,
   faces: [],

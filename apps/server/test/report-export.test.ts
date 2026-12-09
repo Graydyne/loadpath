@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
+import { inflateSync } from "node:zlib"
 import type { SessionEvent } from "@loadpath/contracts"
 import {
   LABELS,
@@ -8,6 +9,7 @@ import {
   type PrintPdf,
   exportReport,
   headlineText,
+  verdictDetail,
   pdfJob,
   reportFacts,
   reportModel,
@@ -16,7 +18,13 @@ import { OPS, getDocument } from "pdfjs-dist/legacy/build/pdf.mjs"
 import { beforeAll, describe, expect, it } from "vitest"
 import { input, snapshot, summary } from "../../../packages/report/test/fixture"
 import { fixtureImages } from "../../../packages/report/test/images"
-import { docxParagraphs, docxXml, htmlText, missingFacts } from "../../../packages/report/test/read"
+import {
+  docxParagraphs,
+  docxXml,
+  htmlText,
+  missingFacts,
+  selectorSyntax,
+} from "../../../packages/report/test/read"
 import { stateInputs } from "../../../packages/report/test/states"
 import { NoChromium, chromiumPrinter } from "../src/pdf.ts"
 import type { Session } from "../src/index.ts"
@@ -30,7 +38,7 @@ import { claude, example, fail, maya, newSession, ok, tempDir, valueOf } from ".
  */
 
 const printer = chromiumPrinter()
-const canPrint = await printer(pdfJob(reportModel(input()), "<p>probe</p>", "A4")).then(
+const canPrint = await printer(pdfJob("<p>probe</p>", "A4")).then(
   () => true,
   (error: unknown) => {
     if (!(error instanceof NoChromium)) throw error
@@ -66,6 +74,24 @@ async function readPdf(bytes: Uint8Array): Promise<PdfPage[]> {
 const squash = (s: string) => s.replace(/\s+/g, "")
 /** Points (1/72 inch) to millimetres. */
 const mm = (pt: number) => (pt / 72) * 25.4
+
+/**
+ * The top-left pixel of an 8-bit RGB or RGBA PNG. Every PNG row filter leaves the first pixel of
+ * the first row as stored, so no unfiltering is needed.
+ */
+const cornerPixel = (png: Buffer): readonly number[] => {
+  const idat: Buffer[] = []
+  let channels = 0
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at)
+    const type = png.toString("ascii", at + 4, at + 8)
+    const data = png.subarray(at + 8, at + 8 + length)
+    if (type === "IHDR") channels = data[9] === 6 ? 4 : 3
+    if (type === "IDAT") idat.push(data)
+    at += 12 + length
+  }
+  return [...inflateSync(Buffer.concat(idat)).subarray(1, 4)].slice(0, Math.min(3, channels))
+}
 /** A page measures `paper`, to the nearest millimetre. */
 const expectPaper = (size: readonly [number, number] | undefined, paper: Paper) => {
   expect(mm(size?.[0] ?? 0)).toBeCloseTo(PAPER_MM[paper].width, 0)
@@ -102,6 +128,24 @@ describe.skipIf(!canPrint)("the PDF report", async () => {
     pages.forEach((p, i) =>
       expect(squash(p.text)).toContain(squash(`Page ${i + 1} of ${pages.length}`)),
     )
+  })
+
+  it("answers the question on the first page: verdict, trust, key numbers, one figure", () => {
+    const r = model.results
+    if (r === null || r.keyResults === "refused") throw new Error("The fixture has results.")
+    const first = squash(pages[0]?.text ?? "")
+    expect(first).toContain(squash(verdictDetail(r.verdict)))
+    for (const k of r.keyResults) expect(first).toContain(squash(k.line))
+    for (const f of model.document) expect(first).toContain(squash(f.value))
+    expect(first).toContain(squash("Figure 1."))
+    expect(pages[0]?.images).toBe(1)
+    expect(first).not.toContain(squash(LABELS.checkColumns.join(" ")))
+  })
+
+  it("runs the study's name at the top of every page but the first", () => {
+    const running = squash(`${model.header.title} · ${model.header.part}`)
+    expect(squash(pages[0]?.text ?? "")).not.toContain(running)
+    for (const p of pages.slice(1)) expect(squash(p.text)).toContain(running)
   })
 
   it("never splits a picture across pages", () => {
@@ -168,6 +212,10 @@ describe("the three formats carry the same facts", () => {
       expect(missingFacts(text, facts)).toEqual([])
     })
 
+    it.each(Object.entries(texts))("in %s, places in words, never selectors or ids", (_f, text) => {
+      expect(selectorSyntax(text)).toEqual([])
+    })
+
     it("and the headline comes first in each", () => {
       const r = reportModel(state).results
       if (r === null) return
@@ -223,6 +271,33 @@ describe("report.export", () => {
     const verdict = session.snapshot().results?.summary.verdict.headline ?? ""
     expect(docxParagraphs(docxXml(bytes))).toContain(verdict)
     expect(r.images).toEqual(["setup", "vonMises", "displacement", "safetyFactor"])
+  })
+
+  it("draws every picture on a light background, as paper is white", async () => {
+    const r = await exported({ format: "html" })
+    const html = await readFile(r.path, "utf8")
+    const pngs = [...html.matchAll(/src="data:image\/png;base64,([^"]+)"/g)].map((m) =>
+      Buffer.from(m[1] ?? "", "base64"),
+    )
+    expect(pngs).toHaveLength(r.images.length)
+    for (const png of pngs) expect(Math.min(...cornerPixel(png))).toBeGreaterThan(200)
+  })
+
+  it("names places in words, never a selector, set name or face id, in every format", async () => {
+    const read = {
+      html: async (path: string) => htmlText(await readFile(path, "utf8")),
+      docx: async (path: string) => docxParagraphs(docxXml(await readFile(path))).join("\n"),
+      pdf: async (path: string) =>
+        (await readPdf(new Uint8Array(await readFile(path)))).map((p) => p.text).join("\n"),
+    }
+    const formats = canPrint ? (["html", "docx", "pdf"] as const) : (["html", "docx"] as const)
+    for (const format of formats) {
+      const text = await read[format]((await exported({ format, path: `plain.${format}` })).path)
+      expect(squash(text)).toContain(
+        squash("Fixed support on the left hole in the base and the right hole"),
+      )
+      expect({ format, found: selectorSyntax(text) }).toEqual({ format, found: [] })
+    }
   })
 
   it("takes the format from the path's extension", async () => {

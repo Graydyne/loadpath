@@ -112,6 +112,11 @@ export const ItemSnapshotSchema = Schema.Struct({
   label: Schema.String,
   /** One sentence for the tree: "Force 500 N on face.top, −Z". */
   sentence: Schema.String,
+  /**
+   * The same sentence in place words only, for reports and anything a reviewer reads: no set name,
+   * selector or face id ("Fixed support on the left hole in the base and the right hole in the base").
+   */
+  plain: Schema.String,
   suppressed: Schema.Boolean,
   createdBy: AuthorSchema,
   faces: Schema.Array(Schema.String),

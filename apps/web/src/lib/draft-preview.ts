@@ -44,6 +44,7 @@ const base = (edited: ItemView | null, faces: readonly FaceId[]) => ({
   name: edited?.name ?? null,
   label: edited?.label ?? "",
   sentence: "",
+  plain: "",
   suppressed: false,
   createdBy: edited?.createdBy ?? { kind: "human" as const, name: "You" },
   faces: [...faces],
