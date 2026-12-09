@@ -2,7 +2,8 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { SessionEvent } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
-import { EXAMPLES, maya, ok, tempDir, testSession } from "./helpers.ts"
+import type { Session, SessionOptions } from "../src/index.ts"
+import { EXAMPLES, deafWatchSession, maya, ok, tempDir, testSession } from "./helpers.ts"
 
 /*
  * The study follows its part's file (session-core follow.ts) on the real file system: a write in
@@ -21,10 +22,16 @@ const SETUP = [
 ]
 
 const SETTLE_MS = 50
+const FOLLOW = { settleMs: SETTLE_MS, checkMs: 200 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const until = async (ready: () => boolean, ms: number): Promise<void> => {
+/**
+ * Wait for what must happen. The deadline only ends a test that would otherwise hang: it is far
+ * above the time any of this takes, so a busy machine slows the test without failing it.
+ */
+const until = async (ready: () => boolean): Promise<void> => {
+  const ms = 60_000
   const end = Date.now() + ms
   while (!ready()) {
     if (Date.now() > end) throw new Error(`Still waiting after ${ms} ms.`)
@@ -32,10 +39,13 @@ const until = async (ready: () => boolean, ms: number): Promise<void> => {
   }
 }
 
-const plate = async (dir: string) => {
+const plate = async (
+  dir: string,
+  make: (options: SessionOptions) => Session | Promise<Session> = testSession,
+) => {
   const part = join(dir, "plate.step")
   copyFileSync(THIN, part)
-  const session = testSession({ workDir: dir, followSettleMs: SETTLE_MS })
+  const session = await make({ workDir: dir, follow: FOLLOW })
   const events: SessionEvent[] = []
   session.subscribe((e) => events.push(e))
   await ok(session, { cmd: "geometry.import", path: part })
@@ -46,7 +56,7 @@ const plate = async (dir: string) => {
 describe("following the part's file", () => {
   it("waits for a write to finish before it reads the part, and says so once", async () => {
     const { session, part, events } = await plate(tempDir())
-    await until(() => session.snapshot().follow?.watching === "plate.step", 5_000)
+    await until(() => session.snapshot().follow?.watching === "plate.step")
     const thick = readFileSync(THICK)
     // A CAD tool part-way through writing: half the file, then nothing for many settle times.
     writeFileSync(part, thick.subarray(0, Math.floor(thick.byteLength / 2)))
@@ -55,7 +65,7 @@ describe("following the part's file", () => {
     expect(events.filter((e) => e.type === "part.changed")).toEqual([])
 
     writeFileSync(part, thick)
-    await until(() => (session.snapshot().follow?.changed ?? null) !== null, 5_000)
+    await until(() => (session.snapshot().follow?.changed ?? null) !== null)
     await sleep(SETTLE_MS * 6)
     expect(events.filter((e) => e.type === "part.changed")).toEqual([
       { type: "part.changed", file: "plate.step", autoRerun: false },
@@ -66,11 +76,21 @@ describe("following the part's file", () => {
 
   it("forgets a change when the file is put back as the study has it", async () => {
     const { session, part } = await plate(tempDir())
-    await until(() => session.snapshot().follow?.watching === "plate.step", 5_000)
+    await until(() => session.snapshot().follow?.watching === "plate.step")
     copyFileSync(THICK, part)
-    await until(() => (session.snapshot().follow?.changed ?? null) !== null, 5_000)
+    await until(() => (session.snapshot().follow?.changed ?? null) !== null)
     copyFileSync(THIN, part)
-    await until(() => session.snapshot().follow?.changed === null, 5_000)
+    await until(() => session.snapshot().follow?.changed === null)
+  })
+
+  it("notices a change its file watch never reported", async () => {
+    // macOS starts a folder watch a moment after it is asked for and drops events when busy.
+    const { session, part, events } = await plate(tempDir(), deafWatchSession)
+    copyFileSync(THICK, part)
+    await until(() => (session.snapshot().follow?.changed ?? null) !== null)
+    expect(events.filter((e) => e.type === "part.changed")).toHaveLength(1)
+    copyFileSync(THIN, part)
+    await until(() => session.snapshot().follow?.changed === null)
   })
 
   it("opens a study whose part changed while it was closed without the old run, and says so", async () => {
@@ -81,7 +101,7 @@ describe("following the part's file", () => {
     await ok(session, { cmd: "study.save", path: study })
     copyFileSync(THICK, part)
 
-    const reopened = testSession({ workDir: dir, followSettleMs: SETTLE_MS })
+    const reopened = testSession({ workDir: dir, follow: FOLLOW })
     await ok(reopened, { cmd: "study.open", path: study })
     expect(reopened.snapshot().results).toBeNull()
     expect(reopened.snapshot().resultsNote).toMatch(/another version of its part/)
@@ -104,7 +124,7 @@ describe("following the part's file", () => {
     expect(diff?.partChanged).toBe(true)
     expect(existsSync(join(dir, "plate.loadpath.results", "follow.json"))).toBe(true)
 
-    const reopened = testSession({ workDir: dir, followSettleMs: SETTLE_MS })
+    const reopened = testSession({ workDir: dir, follow: FOLLOW })
     await ok(reopened, { cmd: "study.open", path: study })
     const snap = reopened.snapshot()
     expect(snap.follow).toMatchObject({ autoRerun: true, by: maya, changed: null })

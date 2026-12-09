@@ -25,7 +25,7 @@ import {
 import type { RecoveryClock } from "@loadpath/session-core"
 import { type TempPrefix } from "@loadpath/temp"
 import { tempDir as testTempDir, whenDone } from "@loadpath/temp/testing"
-import { Result, Schema } from "effect"
+import { Effect, Exit, FileSystem, Option, Result, Schema, Scope, Stream } from "effect"
 import {
   type Closable,
   type Session,
@@ -33,6 +33,7 @@ import {
   type Workspace,
   createSession,
   createWorkspace,
+  sessionScoped,
 } from "../src/index.ts"
 
 export const EXAMPLES = join(import.meta.dirname, "..", "..", "..", "examples")
@@ -49,6 +50,24 @@ export const testSession = (options: SessionOptions): Closable<Session> => {
   const session = createSession(options)
   whenDone(session.close)
   return session
+}
+
+/** A file watch that installs and then reports nothing, as when the system's watch misses a change. */
+const deafWatch: FileSystem.WatchBackend["Service"] = {
+  register: (_path, _info, options) =>
+    Option.some(Stream.never.pipe(Stream.onStart(Effect.sync(() => options?.onReady?.())))),
+}
+
+/** A session whose part-file watch never reports a change, closed when the test is done. */
+export const deafWatchSession = async (options: SessionOptions): Promise<Session> => {
+  const scope = Scope.makeUnsafe()
+  whenDone(() => Effect.runPromise(Scope.close(scope, Exit.void)))
+  return Effect.runPromise(
+    sessionScoped(options).pipe(
+      Effect.provideService(FileSystem.WatchBackend, deafWatch),
+      Scope.provide(scope),
+    ),
+  )
 }
 
 /** Study tabs closed (their scratch folder removed) when the test (or file) is done. */

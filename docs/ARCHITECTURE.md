@@ -989,7 +989,10 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
   drawn twice through one camera, with the same helpers.
 - **The study keeps up with the design** (session-core `follow.ts`, `run-log.ts`, contracts
   `design-diff.ts`). The session watches the folder of the part's STEP file (Effect
-  `FileSystem.watch`; a rename-over write counts), waits until the file's size and time stay the
+  `FileSystem.watch`; a rename-over write counts), looks once the watch is installed and whenever
+  the file's size and time differ from the last look (checked every `checkMs`, 2 s, because
+  macOS starts a folder watch a moment late and drops events when busy, so a change it never
+  reports is still caught), waits until the file's size and time stay the
   same for `settleMs` (400 ms) and it reads as a whole STEP file (`ISO-10303-21;` first,
   `END-ISO-10303-21;` last), and compares its sha256 with the part the study holds. A real change
   is the snapshot's `follow.changed` and a `part.changed` event; putting the file back clears it.
