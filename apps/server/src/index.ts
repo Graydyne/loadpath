@@ -67,6 +67,6 @@ export { type Verdict, type VerdictInput, verdictOf } from "@loadpath/study"
 /** Feature handles for agent text (MCP, CLI): "the front hole in the base" → hole1. */
 export { featureHandles } from "@loadpath/study"
 /** How the desktop app plugs its own PDF printer (Electron) into createSession. */
-export { type Paper, type PdfJob, type PrintPdf, paperFor } from "@loadpath/report"
+export { type Paper, type PdfJob, type PrintPdf, PRINT_OPTIONS, paperFor } from "@loadpath/report"
 /** The app version every run, report and the MCP server carry: the desktop package's. */
 export { LOADPATH_VERSION } from "./version.ts"

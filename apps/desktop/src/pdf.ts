@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { PdfJob, PrintPdf } from "@loadpath/server"
+import { type PdfJob, type PrintPdf, PRINT_OPTIONS } from "@loadpath/server"
 import { withTempDir } from "@loadpath/temp"
 import { BrowserWindow, session } from "electron"
 
@@ -11,7 +11,6 @@ import { BrowserWindow, session } from "electron"
  */
 
 const PARTITION = "loadpath-print"
-const INCH_MM = 25.4
 
 /** Only the report file itself and the pictures inlined in it load; nothing reaches a network. */
 let guarded = false
@@ -45,19 +44,9 @@ export const electronPrinter: PrintPdf = (job: PdfJob) =>
     try {
       await writeFile(file, job.html, "utf8")
       await window.loadFile(file)
-      const m = job.marginMm
       const pdf = await window.webContents.printToPDF({
+        ...PRINT_OPTIONS,
         pageSize: job.paper,
-        margins: {
-          top: m.top / INCH_MM,
-          right: m.right / INCH_MM,
-          bottom: m.bottom / INCH_MM,
-          left: m.left / INCH_MM,
-        },
-        printBackground: true,
-        displayHeaderFooter: true,
-        headerTemplate: "<span></span>",
-        footerTemplate: job.footerTemplate,
         generateTaggedPDF: true,
         generateDocumentOutline: true,
       })

@@ -22,10 +22,94 @@ type Vec3 = readonly [number, number, number]
 
 export type AnalysisSections = Pick<
   ReportResults,
-  "keyResults" | "reactions" | "singularities" | "meshStudy"
+  | "keyResults"
+  | "reactions"
+  | "singularities"
+  | "meshStudy"
+  | "analysis"
+  | "units"
+  | "assumptions"
+  | "numbers"
 >
 
 const sentenceCase = (s: string) => (s === "" ? s : `${s[0]?.toUpperCase()}${s.slice(1)}`)
+
+// ---------------------------------------------------------------------------------------------
+// What each type assumes. Plain limits a reviewer checks against the real part, never hedges.
+
+const ELASTIC =
+  "Linear elastic, isotropic material: stress above yield is reported as if the material stayed elastic, so a value above yield means the part yields there, not that number."
+const NO_CONTACT =
+  "No contact: faces meet only where the setup holds or bonds them; parts cannot press on or slide over each other."
+const SUPPORTS =
+  "Ideal fixtures: a fixed face does not move at all, which is stiffer than a real bolt or clamp and raises stress right beside it."
+const STATIC_ASSUMPTIONS = [
+  "Linear static: the loads are applied at once and held; no inertia, damping or time effects.",
+  "Small displacements: stiffness and loads stay on the undeformed shape, so large rotations, stress stiffening and snap-through are not modelled.",
+  ELASTIC,
+  NO_CONTACT,
+  SUPPORTS,
+  "A sharp re-entrant corner has no finite stress: regions the singularity check found are left out of the peak stress and safety factor.",
+]
+const MODAL_ASSUMPTIONS = [
+  "Free vibration about the unloaded shape: no damping, no preload and no stress stiffening.",
+  ELASTIC.replace(/: stress above.*$/, "."),
+  NO_CONTACT,
+  "The frequencies hold for the fixtures as modelled; a real mount that gives a little lowers them.",
+]
+const BUCKLING_ASSUMPTIONS = [
+  "Linear (eigenvalue) buckling of perfect geometry: real parts with imperfections or residual stress buckle at lower loads, so the load factor is an upper bound.",
+  "The load factor multiplies every applied load together; it does not model yielding before buckling.",
+  NO_CONTACT,
+  SUPPORTS,
+]
+const THERMAL_ASSUMPTIONS = [
+  "Conduction only, with constant conductivity: temperature does not change the material.",
+  "Radiation is not modelled unless the setup adds it as a heat load.",
+]
+
+/** Hides the no-contact limit when the study does model contact. */
+const withContact = (list: readonly string[], checks: readonly { id: string }[]) =>
+  checks.some((c) => c.id === "contact") ? list.filter((a) => a !== NO_CONTACT) : list
+
+const NO_NUMBERS = (columns: readonly string[]) => ({ columns, rows: [] })
+
+const PEAK_COLUMNS = ["Quantity", "Value", "Where"] as const
+
+/** The static run's numbers in one table: each value, its limit, and where it is. */
+function staticNumbers(s: StaticResults): AnalysisSections["numbers"] {
+  const { governing, vonMises: vm, displacement: d, safetyFactor: sf } = s.peaks
+  const where = governing?.region ?? ""
+  const rows: (readonly [string, string, string])[] = [
+    [
+      "Maximum von Mises stress",
+      vm.value === null ? "None" : `${formatNumber(vm.value)} MPa`,
+      where,
+    ],
+    ...(s.limits.yield === null
+      ? []
+      : [["Yield strength", `${formatNumber(s.limits.yield)} MPa`, ""] as const]),
+    ["Minimum factor of safety", sf.min === null ? "None" : formatFactor(sf.min), where],
+    ...(sf.target === null
+      ? []
+      : [["Target factor of safety", formatNumber(sf.target), ""] as const]),
+    [
+      "Maximum displacement",
+      d.value === null ? "None" : `${formatNumber(d.value, 3)} mm`,
+      d.region,
+    ],
+    ...(s.limits.maxDisplacement === null
+      ? []
+      : [
+          [
+            "Displacement limit",
+            `${formatNumber(s.limits.maxDisplacement.value, 3)} mm`,
+            "",
+          ] as const,
+        ]),
+  ]
+  return { columns: PEAK_COLUMNS, rows }
+}
 
 function keyResults(input: ReportModelInput, s: StaticResults): readonly ReportKeyResult[] {
   const { governing, vonMises: vm, displacement: disp, safetyFactor: sf } = s.peaks
@@ -78,10 +162,15 @@ function reactions(input: ReportModelInput, s: StaticResults): ReportReactions {
   }
 }
 
+/** What the report says about a type besides its numbers: its name, units and assumptions. */
+type About = Pick<AnalysisSections, "analysis" | "units" | "assumptions">
+
 /** A static solve's key results, reactions and singularities; also thermal stress's static step. */
 const staticSections =
-  (s: StaticResults, refused: boolean) =>
+  (s: StaticResults, refused: boolean, about: About) =>
   (input: ReportModelInput): AnalysisSections => ({
+    ...about,
+    numbers: refused ? NO_NUMBERS(PEAK_COLUMNS) : staticNumbers(s),
     keyResults: refused ? "refused" : keyResults(input, s),
     reactions: refused ? null : reactions(input, s),
     singularities: refused
@@ -96,59 +185,136 @@ const staticSections =
         : { sentence: formatMeshStudy(s.meshStudy), ...meshStudyTable(s.meshStudy) },
   })
 
-/** No solver writes these types yet (wave 0): their sections land with their waves. */
-const keyLines = (refused: boolean, lines: readonly ReportKeyResult[]) => (): AnalysisSections => ({
-  keyResults: refused ? "refused" : lines,
-  reactions: null,
-  singularities: null,
-  meshStudy: null,
-})
+/**
+ * Types whose results are their key lines (wave 0). The appendix table is the same lines unless
+ * the type gives its own columns.
+ */
+const keyLines =
+  (
+    refused: boolean,
+    about: About,
+    lines: readonly ReportKeyResult[],
+    numbers: AnalysisSections["numbers"] = {
+      columns: ["Quantity", "Value"],
+      rows: lines.map((l) => [l.quantity, l.line]),
+    },
+  ) =>
+  (): AnalysisSections => ({
+    ...about,
+    keyResults: refused ? "refused" : lines,
+    reactions: null,
+    singularities: null,
+    meshStudy: null,
+    numbers: refused ? NO_NUMBERS(numbers.columns) : numbers,
+  })
 
 export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => AnalysisSections> = {
-  static: (s) => staticSections(s, s.status === "refused"),
+  static: (s) =>
+    staticSections(s, s.status === "refused", {
+      analysis: "Linear static analysis",
+      units: "mm, N, MPa (N/mm²)",
+      assumptions: withContact(STATIC_ASSUMPTIONS, s.quality.checks),
+    }),
   modal: (s) =>
     keyLines(
       s.status === "refused",
+      {
+        analysis: "Frequency analysis (natural modes)",
+        units: "mm, Hz",
+        assumptions: withContact(MODAL_ASSUMPTIONS, s.quality.checks),
+      },
       s.modes.map((m) => ({
         quantity: `Mode ${m.n}`,
         line: `${formatNumber(m.frequency)} Hz: ${m.motion}${m.pairedWith === null ? "" : `, a pair with mode ${m.pairedWith}`}.`,
       })),
+      {
+        columns: ["Mode", "Frequency (Hz)", "Motion"],
+        rows: s.modes.map((m) => [String(m.n), formatNumber(m.frequency), m.motion]),
+      },
     ),
   buckling: (s) =>
     keyLines(
       s.status === "refused",
+      {
+        analysis: "Linear buckling analysis",
+        units: "mm, N; load factors multiply the applied loads",
+        assumptions: withContact(BUCKLING_ASSUMPTIONS, s.quality.checks),
+      },
       s.factors.map((f) => ({
         quantity: `Buckling mode ${f.n}`,
         line: `Load factor ${formatFactor(f.factor)}: ${f.motion}.`,
       })),
+      {
+        columns: ["Mode", "Load factor", "Motion"],
+        rows: s.factors.map((f) => [String(f.n), formatFactor(f.factor), f.motion]),
+      },
     ),
   thermal: (s) =>
-    keyLines(s.status === "refused", [
+    keyLines(
+      s.status === "refused",
       {
-        quantity: "Maximum temperature",
-        line: `${formatNumber(s.temperature.max.value)} °C, at ${s.temperature.max.region}.`,
+        analysis: "Steady-state thermal analysis",
+        units: "mm, °C, W",
+        assumptions: THERMAL_ASSUMPTIONS,
       },
-      {
-        quantity: "Minimum temperature",
-        line: `${formatNumber(s.temperature.min.value)} °C, at ${s.temperature.min.region}.`,
-      },
-    ]),
-  thermalStress: (s) => staticSections(s.static, s.status === "refused"),
+      [
+        {
+          quantity: "Maximum temperature",
+          line: `${formatNumber(s.temperature.max.value)} °C, at ${s.temperature.max.region}.`,
+        },
+        {
+          quantity: "Minimum temperature",
+          line: `${formatNumber(s.temperature.min.value)} °C, at ${s.temperature.min.region}.`,
+        },
+      ],
+    ),
+  thermalStress: (s) =>
+    staticSections(s.static, s.status === "refused", {
+      analysis: "Thermal stress analysis",
+      units: "mm, N, MPa (N/mm²), °C",
+      assumptions: [
+        ...THERMAL_ASSUMPTIONS,
+        "Thermal expansion is linear, with one coefficient at every temperature.",
+        ...withContact(STATIC_ASSUMPTIONS, s.quality.checks),
+      ],
+    }),
   transientThermal: (s) =>
-    keyLines(s.status === "refused", [
+    keyLines(
+      s.status === "refused",
       {
-        quantity: "Maximum temperature",
-        line: `${formatNumber(s.temperature.max.value)} °C, at ${s.temperature.max.region}, after ${formatNumber(s.temperature.time)} s.`,
+        analysis: "Transient thermal analysis",
+        units: "mm, °C, W, s",
+        assumptions: [
+          ...THERMAL_ASSUMPTIONS,
+          "Results are only as fine in time as the time step: faster changes between steps are smoothed out.",
+        ],
       },
-    ]),
+      [
+        {
+          quantity: "Maximum temperature",
+          line: `${formatNumber(s.temperature.max.value)} °C, at ${s.temperature.max.region}, after ${formatNumber(s.temperature.time)} s.`,
+        },
+      ],
+    ),
   fatigue: (s) =>
-    keyLines(s.status === "refused", [
+    keyLines(
+      s.status === "refused",
       {
-        quantity: "Shortest life",
-        line:
-          s.life.min === null
-            ? "Beyond the curve's data everywhere."
-            : `About ${formatNumber(s.life.min.value)} cycles, at ${s.life.min.region}.`,
+        analysis: "Fatigue analysis",
+        units: "mm, MPa, cycles",
+        assumptions: [
+          "Life comes from the material's stress-life curve at the stresses of a linear static solve; surface finish, size and notch effects beyond the curve's data are not modelled.",
+          ELASTIC,
+        ],
       },
-    ]),
+      [
+        {
+          quantity: "Shortest life",
+          line:
+            s.life.min === null
+              ? "Beyond the curve's data everywhere."
+              : `About ${formatNumber(s.life.min.value)} cycles, at ${s.life.min.region}.`,
+        },
+      ],
+    ),
 }

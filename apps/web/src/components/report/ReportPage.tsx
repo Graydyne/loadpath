@@ -71,9 +71,10 @@ function Verdict({ r, stale }: { r: ReportResults; stale: string | null }) {
         <VerdictHeadline h={v.headline} muted={stale !== null} />
       </p>
       <p aria-label="Verdict detail" className="text-sm text-pretty">
-        {v.detail}{" "}
+        {v.detail}
+        {v.detail === "" || stale !== null ? null : " "}
         {stale !== null ? null : (
-          <span className={cn(v.badge === "red" && "text-fail")}>{v.quality}.</span>
+          <span className={cn(v.badge === "red" && "text-fail")}>{v.trust}</span>
         )}
       </p>
       {v.notes.length > 0 ? (
@@ -356,10 +357,11 @@ function Details({ row }: { row: ReportSetupRow }) {
   )
 }
 
-function Setup({ rows }: { rows: readonly ReportSetupRow[] }) {
+/** The setup or the mesh: each item, its details, and who set it up. */
+function Setup({ title, rows }: { title: "Setup" | "Mesh"; rows: readonly ReportSetupRow[] }) {
   return (
-    <Section title="Setup">
-      <Table aria-label="Setup" className="text-sm">
+    <Section title={title}>
+      <Table aria-label={title} className="text-sm">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="h-8 w-[30%] pl-0 font-medium">Item</TableHead>
@@ -505,7 +507,8 @@ export function ReportBody({
         </div>
         <div className="flex items-center gap-3">
           <p className="tnum text-right text-sm whitespace-nowrap text-dim">
-            {run ?? "Not run yet"}, linear static
+            {run ?? "Not run yet"}
+            {model.header.analysis === null ? null : `, ${model.header.analysis.toLowerCase()}`}
           </p>
           <Logo variant="mark" decorative={false} tone="mono" size={20} />
         </div>
@@ -522,7 +525,17 @@ export function ReportBody({
       ) : (
         <p className="text-sm">No results yet. Run the study, then come back for the report.</p>
       )}
-      <Setup rows={model.setup} />
+      <Setup title="Setup" rows={model.setup} />
+      <Setup title="Mesh" rows={model.mesh} />
+      {model.warnings.length > 0 ? (
+        <Section title="Warnings still standing">
+          <ul aria-label="Warnings" className="grid gap-1 text-sm text-pretty">
+            {model.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
       {r ? <Singularities r={r} /> : null}
       {r ? <Toolchain r={r} /> : null}
       <Notes notes={model.notes} />

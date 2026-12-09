@@ -7,6 +7,7 @@ import {
   formatClockTime,
   formatCount,
   formatDateTime,
+  formatFactor,
   formatNumber,
   formatPercent,
   isSameDay,
@@ -42,6 +43,11 @@ export interface ReportVerdict {
   readonly detail: string
   /** "Trusted", "Trusted with caveats", "Not trusted". */
   readonly quality: string
+  /**
+   * The quality word and why: "Trusted with caveats: 1 sharp edge left out.", "Not trusted: the
+   * equilibrium and mesh quality checks failed.", "Trusted: every quality check passed."
+   */
+  readonly trust: string
   readonly badge: Badge
   readonly notes: readonly string[]
 }
@@ -67,11 +73,23 @@ export interface ReportSingularity {
   readonly text: string
 }
 
-/** A mesh study in the report: what it found, then its meshes as a table. */
-export interface ReportMeshStudy {
-  readonly sentence: string
+/** A plain table: its header and rows, every cell already written. */
+export interface ReportTable {
   readonly columns: readonly string[]
   readonly rows: readonly (readonly string[])[]
+}
+
+/** A mesh study in the report: what it found, then its meshes as a table. */
+export interface ReportMeshStudy extends ReportTable {
+  readonly sentence: string
+}
+
+/** One line of the document block: "Units", "mm, N, MPa (N/mm²)". */
+export interface ReportField {
+  readonly label: string
+  readonly value: string
+  /** A fingerprint, printed in the mono face across the block's full width. */
+  readonly code: boolean
 }
 
 export interface ReportSetupRow {
@@ -114,6 +132,9 @@ export interface ReportNote {
 
 export interface ReportFigure {
   readonly key: string
+  /** Figures are numbered in reading order from 1: "Figure 2." starts the caption. */
+  readonly number: number
+  /** "von Mises stress, N/mm² (MPa), on the undeformed shape. Peak 194.3 MPa at …". */
   readonly caption: string
   readonly bytes: Uint8Array
 }
@@ -130,6 +151,16 @@ export interface ReportResults {
   readonly meshStudy: ReportMeshStudy | null
   /** The tools behind the numbers, each "label value": "CalculiX 2.24", "linear solver PaStiX". */
   readonly toolchain: readonly string[]
+  /** The same tools as table rows: "CalculiX", "2.24". */
+  readonly toolchainRows: readonly { readonly label: string; readonly value: string }[]
+  /** "Linear static analysis", "Frequency analysis". */
+  readonly analysis: string
+  /** "mm, N, MPa (N/mm²)": the units every number in the report is in. */
+  readonly units: string
+  /** What the analysis type assumes, one limit per sentence. */
+  readonly assumptions: readonly string[]
+  /** The run's numbers as one table for the appendix; no rows when the run was refused. */
+  readonly numbers: ReportTable
 }
 
 export interface ReportDocument {
@@ -141,10 +172,22 @@ export interface ReportDocument {
     readonly generatedAt: string
     /** generatedAt as the reader's clock says it: "Dec 2, 2026 at 2:31 PM". */
     readonly generated: string
+    /** "Linear static analysis"; null before the study has been run. */
+    readonly analysis: string | null
   }
+  /**
+   * The document block under the title: the part, study, analysis, who set it up, units, date and
+   * Loadpath version, then the part and study file fingerprints.
+   */
+  readonly document: readonly ReportField[]
   /** Null before the study has been run. */
   readonly results: ReportResults | null
+  /** The part, material, fixtures, loads and pass/fail criteria. */
   readonly setup: readonly ReportSetupRow[]
+  /** The mesh and its local refinements. */
+  readonly mesh: readonly ReportSetupRow[]
+  /** Inputs flagged as implausible when the run started and left as they were. */
+  readonly warnings: readonly string[]
   /** Open review notes, oldest first; empty when there are none (no section). */
   readonly notes: readonly ReportNote[]
   readonly history: {
@@ -152,7 +195,12 @@ export interface ReportDocument {
     /** "The 14 earlier changes are in the study file.", or null when every change is shown. */
     readonly earlier: string | null
   }
-  readonly images: { readonly hero: ReportFigure | null; readonly rest: readonly ReportFigure[] }
+  /** The first page's result picture, the setup picture, then the other results' pictures. */
+  readonly images: {
+    readonly hero: ReportFigure | null
+    readonly setup: ReportFigure | null
+    readonly results: readonly ReportFigure[]
+  }
   readonly footer: { readonly loadpathVersion: string; readonly studyFileSha256: string } | null
 }
 
@@ -163,29 +211,44 @@ export const NO_SINGULARITIES =
   "None found. Peak stresses did not keep rising when the mesh was refined locally."
 
 export const DISCLAIMER =
-  "Loadpath supports engineering judgment; it does not certify compliance with any code or standard. Results assume linear static behaviour: small displacements and linear elastic material."
+  "Loadpath supports engineering judgment; it does not certify compliance with any code or standard. Whoever signs off the design checks that these assumptions hold for it."
 
 /** Headings, table headers and fixed row names: the same words in every format. */
 export const LABELS = {
-  analysis: "Linear static analysis",
   checks: "Quality checks",
+  checkColumns: ["Result", "Check", "Reason"],
   keyResults: "Key results",
   reactions: "Reaction forces (N)",
   reactionColumns: ["Fixture", "Fx", "Fy", "Fz", "Resultant"],
   sumOfReactions: "Sum of reactions",
   appliedLoads: "Applied loads",
+  results: "Results",
   setup: "Setup",
   setupColumns: ["Item", "Details", "Set up by"],
+  mesh: "Mesh",
+  warnings: "Warnings still standing",
+  assumptions: "Assumptions and limits",
+  appendixTools: "Appendix A. Solver, mesher and files",
+  toolColumns: ["Tool or setting", "Version or value"],
+  partFile: "Part file sha256",
+  studyFile: "Study file sha256",
+  appendixNumbers: "Appendix B. Numbers",
   /** "Set up by" for settings nobody changed. */
   defaultAuthor: "Default",
   singularities: "Stress singularities",
   meshStudy: "Mesh independence",
-  toolchain: "Toolchain",
-  history: "Change history",
+  history: "Appendix C. Change history",
   historyColumns: ["Time", "By", "Change"],
   notes: "Review notes",
   notesColumns: ["Where", "Note", "By"],
 } as const
+
+/** A check's result as a word, so print never says it by colour or mark alone. */
+export const STATUS_WORD: { readonly [K in Check["status"]]: string } = {
+  pass: "Pass",
+  warn: "Warning",
+  fail: "Fail",
+}
 
 export const QUALITY_WORD: { readonly [K in Badge]: string } = {
   green: "Trusted",
@@ -301,18 +364,48 @@ export const reportCheck = (c: Check, s: ResultSummary): ReportCheck => {
 
 const nonNull = <A>(a: A | null): A[] => (a === null ? [] : [a])
 
+/** "a", "a and b", "a, b and c". */
+const andList = (words: readonly string[]): string =>
+  words.length <= 1
+    ? (words[0] ?? "")
+    : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1] ?? ""}`
+
+const lowerFirst = (s: string) => (s === "" ? s : `${s[0]?.toLowerCase()}${s.slice(1)}`)
+const sentenceCase = (s: string) => (s === "" ? s : `${s[0]?.toUpperCase()}${s.slice(1)}`)
+
+/** The quality word and the checks behind it: failed checks by name, warnings by their line. */
+function trust(badge: Badge, checks: readonly ReportCheck[]): string {
+  const failed = checks.filter((c) => c.status === "fail").map((c) => lowerFirst(c.label))
+  const warned = checks.filter((c) => c.status === "warn").map((c) => lowerFirst(c.line))
+  const reasons = [
+    ...(failed.length === 0
+      ? []
+      : [`the ${andList(failed)} ${failed.length === 1 ? "check" : "checks"} failed`]),
+    ...warned,
+  ]
+  return reasons.length === 0
+    ? `${QUALITY_WORD[badge]}: every quality check passed.`
+    : `${QUALITY_WORD[badge]}: ${reasons.join("; ")}.`
+}
+
 function results(input: ReportModelInput, s: ResultSummary): ReportResults {
+  const checks = s.quality.checks.map((c) => reportCheck(c, s))
   return {
     verdict: {
       headline: splitHeadline(s.verdict.outcome, s.verdict.headline),
       detail: tidyNumbers(s.verdict.detail),
       quality: QUALITY_WORD[s.quality.badge],
+      trust: trust(s.quality.badge, checks),
       badge: s.quality.badge,
       // What changed since the last run's toolchain belongs with the verdict it qualifies.
       notes: [...s.verdict.notes.map(tidyNumbers), ...nonNull(summaryRunChange(s))],
     },
-    checks: s.quality.checks.map((c) => reportCheck(c, s)),
+    checks,
     toolchain: toolchainRows(s.run.toolchain).map((r) => `${r.label} ${r.value}`),
+    toolchainRows: toolchainRows(s.run.toolchain).map((r) => ({
+      label: sentenceCase(r.label),
+      value: r.value,
+    })),
     // The type's own numbers: one entry per analysis type (analysis-sections.ts).
     ...matchSummary(s, REPORT_SECTIONS)(input),
   }
@@ -344,7 +437,6 @@ const itemRow = (item: ReportSetupItem): ReportSetupRow => ({
 function setup(input: ReportModelInput): ReportSetupRow[] {
   const s = input.snapshot
   const m = s.material
-  const mesh = input.summary?.mesh
   const row = (
     r: Omit<ReportSetupRow, "facts" | "note" | "hash" | "suppressed"> & Partial<ReportSetupRow>,
   ) => ({
@@ -387,21 +479,6 @@ function setup(input: ReportModelInput): ReportSetupRow[] {
     ...s.supports.map(itemRow),
     ...s.loads.map(itemRow),
     row({
-      key: "mesh",
-      item: "Mesh: quadratic tetrahedra",
-      details: mesh && mesh.elements > 0 ? `${s.mesh.description}:` : s.mesh.description,
-      facts:
-        mesh && mesh.elements > 0
-          ? [
-              `${formatCount(mesh.nodes)} nodes`,
-              `${formatCount(mesh.elements)} elements`,
-              `${formatNumber(mesh.size)} mm typical size`,
-            ]
-          : [],
-      by: s.mesh.createdBy,
-    }),
-    ...s.mesh.refinements.map(itemRow),
-    row({
       key: "criteria",
       item: "Study settings: pass/fail criteria",
       details: "",
@@ -415,9 +492,40 @@ function setup(input: ReportModelInput): ReportSetupRow[] {
       ],
       by: s.settings.createdBy,
     }),
-    ...s.flagged.map((message, i) =>
-      row({ key: `flagged-${i + 1}`, item: "Flagged as implausible", details: message, by: null }),
-    ),
+  ]
+}
+
+/** The mesh as solved: its size, counts, element type and quality, then its local refinements. */
+function mesh(input: ReportModelInput): ReportSetupRow[] {
+  const s = input.snapshot
+  const summary = input.summary
+  const meshed = summary !== null && summary.mesh.elements > 0 ? summary : null
+  const quality = summary?.quality.checks.find((c) => c.id === "mesh")
+  return [
+    {
+      key: "mesh",
+      item:
+        summary === null
+          ? "Mesh: quadratic tetrahedra"
+          : `Mesh: quadratic tetrahedra (${summary.run.toolchain.elementType})`,
+      details: meshed === null ? s.mesh.description : `${s.mesh.description}:`,
+      facts:
+        meshed === null
+          ? []
+          : [
+              `${formatCount(meshed.mesh.nodes)} nodes`,
+              `${formatCount(meshed.mesh.elements)} elements`,
+              `${formatNumber(meshed.mesh.size)} mm typical size.`,
+            ],
+      note:
+        summary === null || quality === undefined
+          ? null
+          : `Quality: ${lowerFirst(reportCheck(quality, summary).line)}.`,
+      hash: null,
+      by: s.mesh.createdBy,
+      suppressed: false,
+    },
+    ...s.mesh.refinements.map(itemRow),
   ]
 }
 
@@ -470,37 +578,109 @@ const CAPTIONS: Record<(typeof KNOWN_IMAGES)[number], string> = {
   vonMises: "von Mises stress, N/mm² (MPa), on the undeformed shape.",
   displacement: "Resultant displacement (mm), on the undeformed shape.",
   safetyFactor: "Factor of safety.",
-  setup: "Setup: fixtures in green, external loads in magenta.",
+  setup: "Setup: fixtures in green, external loads in magenta, as the legend names them.",
+}
+
+/** Where each contour's extreme is, in words, closing its caption; nothing when there is none. */
+function peakWords(key: string, summary: ResultSummary | null): string | null {
+  const s = summary === null ? null : staticResultsOf(summary)
+  if (s === null) return null
+  const { vonMises: vm, displacement: d, safetyFactor: sf, governing } = s.peaks
+  switch (key) {
+    case "vonMises":
+      return vm.value === null || governing === null
+        ? null
+        : `Peak ${formatNumber(vm.value)} MPa at ${governing.region}.`
+    case "displacement":
+      return d.value === null ? null : `Largest ${formatNumber(d.value, 3)} mm at ${d.region}.`
+    case "safetyFactor":
+      return sf.min === null || governing === null
+        ? null
+        : `Lowest ${formatFactor(sf.min)} at ${governing.region}.`
+    default:
+      return null
+  }
 }
 
 const RESULT_IMAGES = new Set(["vonMises", "displacement", "safetyFactor"])
 
-/** The headline contour (von Mises) first; the rest in the known order, then by key. */
+/**
+ * The headline contour (von Mises) on the first page, the setup picture in the setup, then the
+ * other results in the known order and by key. Numbered in that, the reading, order.
+ */
 function images(input: ReportModelInput): ReportDocument["images"] {
   const all = input.images
   const refused = input.summary?.status === "refused"
-  const figures = [
-    ...KNOWN_IMAGES.filter((k) => all[k] !== undefined),
-    ...Object.keys(all)
-      .filter((k) => !(KNOWN_IMAGES as readonly string[]).includes(k))
-      .toSorted(),
+  const present = (k: string) => all[k] !== undefined && !(refused && RESULT_IMAGES.has(k))
+  const others = Object.keys(all)
+    .filter((k) => !(KNOWN_IMAGES as readonly string[]).includes(k))
+    .toSorted()
+  const order = [
+    ...(present("vonMises") ? ["vonMises"] : []),
+    ...(present("setup") ? ["setup"] : []),
+    ...["displacement", "safetyFactor", ...others].filter(present),
   ]
-    .filter((k) => !(refused && RESULT_IMAGES.has(k)))
-    .flatMap((key) => {
-      const bytes = all[key]
-      const caption = (CAPTIONS as Record<string, string>)[key] ?? key
-      return bytes ? [{ key, caption, bytes }] : []
-    })
+  const figures = order.flatMap((key, i): ReportFigure[] => {
+    const bytes = all[key]
+    const base = (CAPTIONS as Record<string, string>)[key] ?? key
+    const peak = peakWords(key, input.summary)
+    const caption = peak === null ? base : `${base} ${peak}`
+    return bytes ? [{ key, number: i + 1, caption, bytes }] : []
+  })
   return {
     hero: figures.find((f) => f.key === "vonMises") ?? null,
-    rest: figures.filter((f) => f.key !== "vonMises"),
+    setup: figures.find((f) => f.key === "setup") ?? null,
+    results: figures.filter((f) => f.key !== "vonMises" && f.key !== "setup"),
   }
+}
+
+/** Everyone who set up the study, people first: "Maya Chen (person) and Claude (agent)". */
+function setUpBy(input: ReportModelInput, rows: readonly ReportSetupRow[]): string {
+  const authors = [
+    ...rows.flatMap((r) => (r.by === null ? [] : [r.by])),
+    ...input.snapshot.history.map((h) => h.author),
+  ]
+  const seen = new Map<string, Author>()
+  for (const a of authors) seen.set(`${a.kind}:${a.name}`, a)
+  const named = [...seen.values()].toSorted((a, b) =>
+    a.kind === b.kind ? 0 : a.kind === "human" ? -1 : 1,
+  )
+  return named.length === 0
+    ? "Not recorded"
+    : andList(named.map((a) => `${a.name} (${a.kind === "agent" ? "agent" : "person"})`))
+}
+
+const field = (label: string, value: string, code = false): ReportField => ({ label, value, code })
+
+/** The document block: what a reviewer files the report under, fingerprints last. */
+function documentBlock(
+  input: ReportModelInput,
+  r: ReportResults | null,
+  rows: readonly ReportSetupRow[],
+): ReportField[] {
+  const s = input.snapshot
+  return [
+    field("Part", s.geometry === null ? s.partName : `${s.partName}, from ${s.geometry.file}`),
+    field("Study", s.studyName),
+    ...(r === null ? [] : [field("Analysis", r.analysis), field("Units", r.units)]),
+    field("Material", s.material?.name ?? "None assigned"),
+    field("Set up by", setUpBy(input, rows)),
+    field("Report date", formatDateTime(input.generatedAt)),
+    ...(s.file === null ? [] : [field("Software", `Loadpath ${s.file.loadpathVersion}`)]),
+    ...(s.geometry !== null && isSha256(s.geometry.sha256)
+      ? [field(LABELS.partFile, s.geometry.sha256, true)]
+      : []),
+    ...(s.file === null ? [] : [field(LABELS.studyFile, s.file.studyFileSha256, true)]),
+  ]
 }
 
 // ---------------------------------------------------------------------------------------------
 
 export function reportModel(input: ReportModelInput): ReportDocument {
   const s = input.snapshot
+  const r = input.summary === null ? null : results(input, input.summary)
+  const setupRows = setup(input)
+  const meshRows = mesh(input)
   return {
     header: {
       title: s.studyName,
@@ -511,9 +691,13 @@ export function reportModel(input: ReportModelInput): ReportDocument {
       ),
       generatedAt: input.generatedAt,
       generated: formatDateTime(input.generatedAt),
+      analysis: r?.analysis ?? null,
     },
-    results: input.summary === null ? null : results(input, input.summary),
-    setup: setup(input),
+    document: documentBlock(input, r, [...setupRows, ...meshRows]),
+    results: r,
+    setup: setupRows,
+    mesh: meshRows,
+    warnings: s.flagged,
     notes: notes(input),
     history: history(input),
     images: images(input),
@@ -527,13 +711,16 @@ export function reportModel(input: ReportModelInput): ReportDocument {
 /** The headline as one sentence: its verb (styled apart in rich formats) and the rest. */
 export const headlineText = (h: HeadlineParts): string => `${h.word ?? ""}${h.rest}`
 
-/** "Holds within limits. Trusted with caveats.": the detail closed by the quality word. */
-export const verdictDetail = (v: ReportVerdict): string => `${v.detail} ${v.quality}.`
+/**
+ * "Weakest at the inside corner. Trusted with caveats: 1 sharp edge left out.": the detail closed
+ * by the quality word and why.
+ */
+export const verdictDetail = (v: ReportVerdict): string =>
+  v.detail === "" ? v.trust : `${v.detail} ${v.trust}`
+
+/** "Figure 2. Setup: …": a figure's number and caption, as every format prints it. */
+export const figureCaption = (f: ReportFigure): string => `Figure ${f.number}. ${f.caption}`
 
 /** A setup row's details column as one line: lead, facts, note, hash. */
 export const setupDetails = (r: ReportSetupRow): string =>
   [r.details, r.facts.join(" · "), r.note, r.hash].filter((s) => s !== null && s !== "").join(" ")
-
-/** The closing fingerprint, left and right. */
-export const footerParts = (f: NonNullable<ReportDocument["footer"]>): readonly [string, string] =>
-  [`Loadpath ${f.loadpathVersion}`, `Study file sha256 ${f.studyFileSha256}`] as const

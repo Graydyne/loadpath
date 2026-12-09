@@ -18,25 +18,24 @@ describe("buildReport", () => {
     expect(html.trimEnd().endsWith("</html>")).toBe(true)
   })
 
-  it("puts the verdict and quality checks before any result number", () => {
+  it("says the verdict, then why it is trusted or not, before any number", () => {
     const verdict = html.indexOf('id="verdict"')
-    const results = html.indexOf('id="results"')
+    const numbers = html.indexOf('id="key-results"')
     expect(verdict).toBeGreaterThan(0)
-    expect(results).toBeGreaterThan(verdict)
-    const before = html.slice(0, results)
-    expect(text(before)).toContain(summary.verdict.headline)
-    for (const label of ["Equilibrium", "Mesh quality", "Singularities", "Convergence"])
-      expect(text(before)).toContain(label)
-    // The quality is a word in the sentence, and the verdict's notes come with it.
-    expect(text(before)).toContain(`${summary.verdict.detail} Trusted with caveats.`)
-    for (const n of summary.verdict.notes) expect(text(before)).toContain(n)
+    expect(numbers).toBeGreaterThan(verdict)
+    const before = text(html.slice(0, numbers))
+    expect(before).toContain(summary.verdict.headline)
+    // The quality is a word in the sentence, with the warning behind it, and the notes follow.
+    expect(before).toContain(
+      `${summary.verdict.detail} Trusted with caveats: 1 sharp edge left out.`,
+    )
+    for (const n of summary.verdict.notes) expect(before).toContain(n)
     expect(before).not.toContain("194.3")
-    expect(html.indexOf("194.3")).toBeGreaterThan(results)
   })
 
   it("names every person and agent who set up an item or ran a command", () => {
     for (const a of [MAYA, CLAUDE, CODEX]) expect(html).toContain(a.name)
-    const setup = html.slice(html.indexOf('id="setup"'), html.indexOf('id="singularities"'))
+    const setup = html.slice(html.indexOf('id="setup"'), html.indexOf('id="mesh"'))
     expect(setup).toContain("Set up by")
     // Agent rows carry the agent glyph and label.
     expect(setup).toMatch(/class="author agent"\s*><svg[^>]*aria-label="Agent"[\s\S]*?Claude/)
@@ -60,9 +59,10 @@ describe("buildReport", () => {
     expect(html).toContain("Loadpath 0.1.0")
   })
 
-  it("names the tools behind the numbers", () => {
-    expect(text(html)).toContain(
-      "Toolchain Loadpath 0.0.0 · CalculiX 2.24 · linear solver PaStiX · Gmsh 4.15.2 · OpenCASCADE 8.0.2 · element type C3D10 · mesh size 2 mm",
+  it("names the tools behind the numbers in the appendix", () => {
+    const tools = /<table class="tools"[\s\S]*?<\/table>/.exec(html)?.[0] ?? ""
+    expect(text(tools)).toContain(
+      "Loadpath 0.0.0 CalculiX 2.24 Linear solver PaStiX Gmsh 4.15.2 OpenCASCADE 8.0.2 Element type C3D10 Mesh size 2 mm",
     )
   })
 

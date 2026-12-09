@@ -439,7 +439,10 @@ Chrome or Edge, or `LOADPATH_CHROMIUM`, elsewhere; the host passes a `PrintPdf` 
 `createSession`), and Word (`docx`) from the model's rows. The format is `format`, else the
 path's extension, else HTML; an extension naming another format is `InvalidCommand`. Without a
 path the file is `<part>-report.<ext>` in the study folder. Printed formats lay out on A4 or
-Letter by the host's locale (`paperFor`) and draw pictures at print resolution. `show: true`
+Letter by the host's locale (`paperFor`) and draw pictures at print resolution, on the light
+background. The HTML carries the page itself (`@page` size and margins, a running header from page
+2, "Page n of m" in the footer), so both printers use `PRINT_OPTIONS` and the CSS page size; Word
+builds the same header and footer from the model. `show: true`
 emits `report.show`, on which a connected app opens its report view; the value's `app` says
 `"shown"` or `"no-app"`. It fails with `RenderFailed` (an image could not be drawn),
 `ReportFailed` (the builder threw), `ToolMissing` (a PDF, and no Chromium could be started) or

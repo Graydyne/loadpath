@@ -78,41 +78,59 @@ describe("the Word report", async () => {
         /<w:p>(?:(?!<\/w:p>)[\s\S])*?<w:pStyle w:val="(Heading\d)"\/>[\s\S]*?<\/w:p>/g,
       ),
     ].map((m) => [m[1], docxParagraphs(m[0])[0]])
+    // The HTML's order: the answer, then the setup and the results, then the appendix.
     expect(headings).toEqual([
       ["Heading1", snapshot.studyName],
-      ["Heading2", LABELS.checks],
       ["Heading2", LABELS.keyResults],
-      ["Heading3", LABELS.reactions],
       ["Heading2", LABELS.setup],
-      ["Heading2", LABELS.singularities],
-      ["Heading2", LABELS.toolchain],
+      ["Heading2", LABELS.mesh],
+      ["Heading2", LABELS.results],
+      ["Heading3", LABELS.reactions],
+      ["Heading3", LABELS.singularities],
+      ["Heading2", LABELS.checks],
+      ["Heading2", LABELS.assumptions],
+      ["Heading2", LABELS.appendixTools],
+      ["Heading2", LABELS.appendixNumbers],
       ["Heading2", LABELS.history],
     ])
     // The heading styles are defined, so Word lists them in its TOC.
     expect(docxXml(bytes, "word/styles.xml")).toMatch(/w:styleId="Heading1"/)
   })
 
-  it("puts the verdict right under the title, before every check and number", () => {
+  it("puts the verdict under the title and document block, before every check and number", () => {
     const verdict = paragraphs.indexOf(summary.verdict.headline)
     expect(verdict).toBeGreaterThan(0)
+    expect(verdict).toBeLessThan(paragraphs.indexOf(LABELS.keyResults))
     expect(verdict).toBeLessThan(paragraphs.indexOf(LABELS.checks))
-    expect(paragraphs.slice(0, verdict).join(" ")).not.toMatch(/MPa|mm\b/)
+    expect(paragraphs.slice(0, verdict).join(" ")).not.toMatch(/194\.3|0\.181/)
+    for (const f of model.document) expect(paragraphs.slice(0, verdict)).toContain(f.value)
   })
 
-  it("writes the checks, key results, reactions, setup and history as tables", () => {
+  it("writes the document block, checks, key results, reactions, setup and history as tables", () => {
     const tables = [...xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g)].map((t) => t[0])
     const find = (text: string) => tables.find((t) => docxParagraphs(t).includes(text)) ?? ""
     const r = model.results
     if (r === null || r.reactions === null) throw new Error("The fixture has results.")
-    expect(rowsOf(find("Equilibrium"))).toBe(summary.quality.checks.length)
+    // Short fields two to a row, then each fingerprint on its own.
+    const short = model.document.filter((f) => !f.code).length
+    expect(rowsOf(find("Report date"))).toBe(Math.ceil(short / 2) + model.document.length - short)
+    expect(rowsOf(find("Equilibrium"))).toBe(summary.quality.checks.length + 1)
     expect(rowsOf(find("Maximum von Mises stress"))).toBe(3)
     // Header, one row per fixture, the sum and the applied loads.
     expect(rowsOf(find(LABELS.sumOfReactions))).toBe(r.reactions.rows.length + 3)
-    expect(rowsOf(find("Set up by"))).toBe(model.setup.length + 1)
+    expect(rowsOf(find("Study settings: pass/fail criteria"))).toBe(model.setup.length + 1)
     expect(rowsOf(find("Change"))).toBe(model.history.rows.length + 1)
     // Rows never split, and header rows repeat on a new page.
     for (const t of tables) expect(t).toContain("<w:cantSplit/>")
-    expect(find("Set up by")).toContain("<w:tblHeader/>")
+    expect(find("Study settings: pass/fail criteria")).toContain("<w:tblHeader/>")
+  })
+
+  it("leaves the running header off the first page, as the PDF does", () => {
+    expect(xml).toContain("<w:titlePg/>")
+    const headers = Object.keys(docxParts(bytes)).filter((p) => /^word\/header\d*\.xml$/.test(p))
+    const texts = headers.map((p) => docxParagraphs(docxXml(bytes, p)).join(""))
+    expect(texts).toContain("")
+    expect(texts.some((t) => t.includes(snapshot.studyName))).toBe(true)
   })
 
   it("numbers its pages in the footer", () => {
@@ -139,7 +157,7 @@ describe("the Word report", async () => {
     const body = docxXml(out)
     expect(extents(body)).toHaveLength(Object.keys(images).length)
     // Alternative text is the caption.
-    expect(body).toContain('descr="von Mises stress, N/mm² (MPa), on the undeformed shape."')
+    expect(body).toContain('descr="von Mises stress, N/mm² (MPa), on the undeformed shape. Peak')
   })
 
   it("prints the pictures the server renders for print at 300 dots an inch or more", async () => {

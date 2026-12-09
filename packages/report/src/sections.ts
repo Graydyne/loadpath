@@ -6,65 +6,111 @@ import {
   DISCLAIMER,
   LABELS,
   NO_SINGULARITIES,
-  footerParts,
-  verdictDetail,
   REFUSED_RESULTS,
+  STATUS_WORD,
   type ForceCells,
   type ReportDocument,
+  type ReportField,
   type ReportFigure,
   type ReportResults,
   type ReportSetupRow,
+  type ReportTable,
+  verdictDetail,
 } from "./model"
 
 /*
  * The exported file's markup for each part of the report model. No wording or number is made
  * here; the model has written them all.
  *
- * DESIGN.md hard rules: no badges, no stacked labels, no subtext. Status is a word in a sentence;
- * colour only marks a fail (red) or a check's warning (amber).
+ * DESIGN.md hard rules: no badges, no stacked labels, no subtext, no eyebrows. Status is a word;
+ * colour only marks a fail (red), and always beside its word.
  */
 
 const authorCell = (a: Author | null): Html =>
   a === null
-    ? html`<span class="muted">${LABELS.defaultAuthor}</span>`
+    ? html`<span class="dim">${LABELS.defaultAuthor}</span>`
     : html`<span class="author ${a.kind}"
         >${a.kind === "agent" ? AGENT_ICON : HUMAN_ICON}${a.name}</span
       >`
 
+const cells = (v: ForceCells) => v.map((x) => html`<td class="n">${x}</td>`)
+
+/** A plain table from the model, its numeric columns (all but the first's) right-aligned. */
+const plainTable = (t: ReportTable, label: string, cls: string, numeric: (i: number) => boolean) =>
+  html`<table class="${cls}" aria-label="${label}">
+    <thead>
+      <tr>
+        ${t.columns.map((c, i) => html`<th class="${numeric(i) ? "n" : ""}">${c}</th>`)}
+      </tr>
+    </thead>
+    <tbody>
+      ${t.rows.map(
+        (row) =>
+          html`<tr>
+            ${row.map((c, i) => html`<td class="${numeric(i) ? "n" : ""}">${c}</td>`)}
+          </tr>`,
+      )}
+    </tbody>
+  </table>`
+
 // ---------------------------------------------------------------------------------------------
-// Header
+// First page: title, document block, verdict, key results, one result figure.
 
 /** The Loadpath mark, mono in the report's ink: vectors, so it prints crisp and black. */
 const LOGO = html`<span class="logo" role="img" aria-label="Loadpath"
-  >${raw(markSvg({ tone: "mono", inkColor: "var(--text)", size: 22 }))}</span
+  >${raw(markSvg({ tone: "mono", inkColor: "var(--text)", size: 24 }))}</span
 >`
 
 export function header(h: ReportDocument["header"]): Html {
   return html`<header class="doc-head">
     <div>
       <h1>${h.title}</h1>
-      <p class="sub">${h.sub}</p>
-    </div>
-    <div class="meta">
-      <div>${h.generated}</div>
-      <div>${LABELS.analysis}</div>
+      <p class="part">${h.sub}</p>
     </div>
     ${LOGO}
   </header>`
 }
 
-// ---------------------------------------------------------------------------------------------
-// Verdict and quality (always first, always together with the numbers' trust status)
-
-const MARK: Record<ReportResults["checks"][number]["status"], Html> = {
-  pass: html`<span class="mark" role="img" aria-label="Pass">${STATUS_MARK.pass}</span>`,
-  warn: html`<span class="mark" role="img" aria-label="Warning">${STATUS_MARK.warn}</span>`,
-  fail: html`<span class="mark" role="img" aria-label="Fail">${STATUS_MARK.fail}</span>`,
+/** Short fields two to a row; fingerprints each across the full width. */
+export function documentBlock(fields: readonly ReportField[]): Html {
+  const short = fields.filter((f) => !f.code)
+  const pairs = Array.from({ length: Math.ceil(short.length / 2) }, (_, i) =>
+    short.slice(i * 2, i * 2 + 2),
+  )
+  return html`<table class="doc-block" aria-label="Document">
+    <tbody>
+      ${pairs.map(
+        (pair) =>
+          html`<tr>
+            ${pair.map(
+              (f) =>
+                html`<th scope="row" class="label">${f.label}</th>
+                  <td>${f.value}</td>`,
+            )}
+            ${
+              pair.length === 1
+                ? html`<th></th>
+                    <td></td>`
+                : null
+            }
+          </tr>`,
+      )}
+      ${fields
+        .filter((f) => f.code)
+        .map(
+          (f) =>
+            html`<tr>
+              <th scope="row" class="label">${f.label}</th>
+              <td colspan="3" class="hash">${f.value}</td>
+            </tr>`,
+        )}
+    </tbody>
+  </table>`
 }
 
 export function verdict(r: ReportResults): Html {
   const { headline: h, notes: verdictNotes } = r.verdict
-  // The server's headline unchanged; only its verb is styled, bold, and red when it fails.
+  // The server's headline unchanged; only its verb is styled: bold, and red too when it fails.
   const verb =
     h.word === null
       ? null
@@ -76,44 +122,92 @@ export function verdict(r: ReportResults): Html {
     <p class="detail" aria-label="Verdict detail">${verdictDetail(r.verdict)}</p>
     ${
       verdictNotes.length > 0
-        ? html`<ul class="notes">
+        ? html`<ul>
             ${verdictNotes.map((n) => html`<li>${n}</li>`)}
           </ul>`
         : null
     }
-    <h2>${LABELS.checks}</h2>
-    <ul class="checks rows" aria-label="Quality checks">
-      ${r.checks.map(
-        (c) =>
-          html`<li class="${c.status}">
-            ${MARK[c.status]}<span class="label">${c.label}</span><span>${c.text}</span>
-          </li>`,
-      )}
-    </ul>
+  </section>`
+}
+
+/** Each value next to its limit. Whether it passes is the headline's job, said once. */
+export function keyResults(r: ReportResults): Html {
+  return html`<section class="key" id="key-results">
+    <h2>${LABELS.keyResults}</h2>
+    ${
+      r.keyResults === "refused"
+        ? html`<p>${REFUSED_RESULTS}</p>`
+        : html`<table aria-label="Key results">
+            <tbody>
+              ${r.keyResults.map(
+                (k) =>
+                  html`<tr>
+                    <th scope="row" class="label">${k.quantity}</th>
+                    <td>${k.line}</td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`
+    }
+  </section>`
+}
+
+const figure = (f: ReportFigure, cls = "") =>
+  html`<figure class="${cls}" id="fig-${f.number}">
+    <img src="data:image/png;base64,${base64(f.bytes)}" alt="${f.caption}" />
+    <figcaption><b>Figure ${f.number}.</b> ${f.caption}</figcaption>
+  </figure>`
+
+export const heroImage = (i: ReportDocument["images"]): Html | null =>
+  i.hero === null ? null : figure(i.hero, "hero")
+
+// ---------------------------------------------------------------------------------------------
+// Setup and mesh
+
+const setupRow = (r: ReportSetupRow) =>
+  html`<tr class="${r.suppressed ? "suppressed" : ""}">
+    <td>${r.item}</td>
+    <td>
+      ${r.details}
+      ${r.facts.map((f, i) => html`${i > 0 ? " · " : null}<span class="fact">${f}</span>`)}
+      ${r.note} ${r.hash === null ? null : html`<span class="hash">${r.hash}</span>`}
+    </td>
+    <td>${authorCell(r.by)}</td>
+  </tr>`
+
+const setupTable = (rows: readonly ReportSetupRow[], label: string) =>
+  html`<table class="setup" aria-label="${label}">
+    <thead>
+      <tr>
+        ${LABELS.setupColumns.map((c) => html`<th>${c}</th>`)}
+      </tr>
+    </thead>
+    <tbody>
+      ${rows.map(setupRow)}
+    </tbody>
+  </table>`
+
+export function setup(m: ReportDocument): Html {
+  return html`<section id="setup">
+    <h2>${LABELS.setup}</h2>
+    ${setupTable(m.setup, "Setup")} ${m.images.setup === null ? null : figure(m.images.setup)}
+  </section>`
+}
+
+export function mesh(m: ReportDocument): Html {
+  return html`<section id="mesh">
+    <h2>${LABELS.mesh}</h2>
+    ${setupTable(m.mesh, "Mesh")}
   </section>`
 }
 
 // ---------------------------------------------------------------------------------------------
-// Key results: each value next to its limit. Whether it passes is the headline's job, said once.
+// Results: the other pictures, the reactions, the singular spots.
 
-const cells = (v: ForceCells) => v.map((x) => html`<td class="n">${x}</td>`)
-
-export function keyResults(r: ReportResults): Html {
-  if (r.keyResults === "refused" || r.reactions === null) {
-    return html`<section id="results">
-      <h2>${LABELS.keyResults}</h2>
-      <p>${REFUSED_RESULTS}</p>
-    </section>`
-  }
+function reactions(r: ReportResults): Html | null {
   const t = r.reactions
-  return html`<section id="results">
-    <h2>${LABELS.keyResults}</h2>
-    <ul class="rows results" aria-label="Key results">
-      ${r.keyResults.map(
-        (k) => html`<li><span class="label">${k.quantity}</span><span>${k.line}</span></li>`,
-      )}
-    </ul>
-    <h3>${LABELS.reactions}</h3>
+  if (t === null) return null
+  return html`<h3>${LABELS.reactions}</h3>
     <table class="reactions" aria-label="Reaction forces">
       <thead>
         <tr>
@@ -139,72 +233,13 @@ export function keyResults(r: ReportResults): Html {
           ${cells(t.applied)}
         </tr>
       </tfoot>
-    </table>
-  </section>`
+    </table>`
 }
 
-// ---------------------------------------------------------------------------------------------
-// Images
-
-const figure = (f: ReportFigure, cls = "") =>
-  html`<figure class="${cls}">
-    <img src="data:image/png;base64,${base64(f.bytes)}" alt="${f.caption}" />
-    <figcaption>${f.caption}</figcaption>
-  </figure>`
-
-export const heroImage = (i: ReportDocument["images"]): Html | null =>
-  i.hero === null ? null : html`<section>${figure(i.hero, "hero")}</section>`
-
-export const otherImages = (i: ReportDocument["images"]): Html | null =>
-  i.rest.length > 0
-    ? html`<section class="figs" id="images">${i.rest.map((f) => figure(f))}</section>`
-    : null
-
-// ---------------------------------------------------------------------------------------------
-// Setup
-
-const setupRow = (r: ReportSetupRow) =>
-  html`<tr class="${r.suppressed ? "suppressed" : ""}">
-    <td>${r.item}</td>
-    <td>
-      ${r.details}
-      ${
-        r.facts.length > 0
-          ? html`<span class="num"
-              >${r.facts.map(
-                (f, i) => html`${i > 0 ? " · " : null}<span class="fact">${f}</span>`,
-              )}</span
-            >`
-          : null
-      }
-      ${r.note} ${r.hash === null ? null : html`<span class="hash">${r.hash}</span>`}
-    </td>
-    <td>${authorCell(r.by)}</td>
-  </tr>`
-
-export function setup(rows: readonly ReportSetupRow[]): Html {
-  return html`<section id="setup">
-    <h2>${LABELS.setup}</h2>
-    <table class="setup" aria-label="Setup">
-      <thead>
-        <tr>
-          ${LABELS.setupColumns.map((c) => html`<th>${c}</th>`)}
-        </tr>
-      </thead>
-      <tbody>
-        ${rows.map(setupRow)}
-      </tbody>
-    </table>
-  </section>`
-}
-
-// ---------------------------------------------------------------------------------------------
-// Singularities
-
-export function singularities(r: ReportResults): Html {
-  if (r.singularities === null) return html``
-  return html`<section id="singularities" aria-label="Stress singularities">
-    <h2>${LABELS.singularities}</h2>
+function singularities(r: ReportResults): Html | null {
+  if (r.singularities === null) return null
+  return html`<div aria-label="Stress singularities">
+    <h3>${LABELS.singularities}</h3>
     ${
       r.singularities.length === 0
         ? html`<p>${NO_SINGULARITIES}</p>`
@@ -212,55 +247,156 @@ export function singularities(r: ReportResults): Html {
             (x) => html`<p class="sing"><strong>${x.place}</strong>: ${x.text}</p>`,
           )
     }
+  </div>`
+}
+
+export function results(m: ReportDocument, r: ReportResults): Html | null {
+  const body = [...m.images.results.map((f) => figure(f)), reactions(r), singularities(r)].filter(
+    (x) => x !== null,
+  )
+  if (body.length === 0) return null
+  return html`<section id="results">
+    <h2>${LABELS.results}</h2>
+    ${body}
   </section>`
 }
 
 // ---------------------------------------------------------------------------------------------
-// Mesh independence
+// Checks, mesh independence, warnings, notes, assumptions
 
-export function meshStudy(r: ReportResults): Html {
+const MARK = {
+  pass: html`<span class="mark" aria-hidden="true">${STATUS_MARK.pass}</span>`,
+  warn: html`<span class="mark" aria-hidden="true">${STATUS_MARK.warn}</span>`,
+  fail: html`<span class="mark" aria-hidden="true">${STATUS_MARK.fail}</span>`,
+} as const
+
+export function checks(r: ReportResults): Html {
+  return html`<section id="checks">
+    <h2>${LABELS.checks}</h2>
+    <table class="checks" aria-label="Quality checks">
+      <thead>
+        <tr>
+          ${LABELS.checkColumns.map((c) => html`<th>${c}</th>`)}
+        </tr>
+      </thead>
+      <tbody>
+        ${r.checks.map(
+          (c) =>
+            html`<tr class="${c.status}">
+              <td class="${c.status === "fail" ? "fail" : ""}">
+                ${MARK[c.status]}${STATUS_WORD[c.status]}
+              </td>
+              <td>${c.label}</td>
+              <td>${c.text}</td>
+            </tr>`,
+        )}
+      </tbody>
+    </table>
+  </section>`
+}
+
+export function meshStudy(r: ReportResults): Html | null {
   const study = r.meshStudy
-  if (study === null) return html``
+  if (study === null) return null
   return html`<section id="mesh-study" aria-label="Mesh independence">
     <h2>${LABELS.meshStudy}</h2>
     <p>${study.sentence}</p>
+    ${study.rows.length === 0 ? null : plainTable(study, "Mesh study", "mesh-study", (i) => i > 0)}
+  </section>`
+}
+
+export function warnings(w: readonly string[]): Html | null {
+  if (w.length === 0) return null
+  return html`<section id="warnings" aria-label="Warnings">
+    <h2>${LABELS.warnings}</h2>
+    ${w.map((x) => html`<p>${x}</p>`)}
+  </section>`
+}
+
+export function notes(n: ReportDocument["notes"]): Html | null {
+  if (n.length === 0) return null
+  return html`<section id="notes">
+    <h2>${LABELS.notes}</h2>
+    <table class="history" aria-label="Review notes">
+      <thead>
+        <tr>
+          ${LABELS.notesColumns.map((c) => html`<th>${c}</th>`)}
+        </tr>
+      </thead>
+      <tbody>
+        ${n.map(
+          (r) =>
+            html`<tr>
+              <td>${r.where}</td>
+              <td>
+                ${r.text}
+                ${r.replies.map((x) => html`<br /><span class="dim">${x.author.name}: ${x.text}</span>`)}
+              </td>
+              <td>${authorCell(r.by)}</td>
+            </tr>`,
+        )}
+      </tbody>
+    </table>
+  </section>`
+}
+
+export function assumptions(r: ReportResults | null): Html {
+  return html`<section id="assumptions" aria-label="Assumptions and limits">
+    <h2>${LABELS.assumptions}</h2>
     ${
-      study.rows.length === 0
+      r === null
         ? null
-        : html`<table class="setup" aria-label="Mesh study">
-            <thead>
-              <tr>
-                ${study.columns.map((c) => html`<th>${c}</th>`)}
-              </tr>
-            </thead>
-            <tbody>
-              ${study.rows.map(
-                (row) =>
-                  html`<tr>
-                    ${row.map((c) => html`<td>${c}</td>`)}
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`
+        : html`<ul class="assumptions">
+            ${r.assumptions.map((a) => html`<li>${a}</li>`)}
+          </ul>`
     }
+    <p class="disclaimer">${DISCLAIMER}</p>
   </section>`
 }
 
 // ---------------------------------------------------------------------------------------------
-// Toolchain
+// Appendix
 
-export function toolchain(r: ReportResults): Html {
-  return html`<section id="toolchain" aria-label="Toolchain">
-    <h2>${LABELS.toolchain}</h2>
-    <p>${r.toolchain.join(" · ")}</p>
+export function appendixTools(m: ReportDocument, r: ReportResults | null): Html {
+  const files = m.document.filter((f) => f.code)
+  return html`<section class="appendix" id="appendix-tools">
+    <h2>${LABELS.appendixTools}</h2>
+    <table class="tools" aria-label="Toolchain">
+      <thead>
+        <tr>
+          ${LABELS.toolColumns.map((c) => html`<th>${c}</th>`)}
+        </tr>
+      </thead>
+      <tbody>
+        ${(r?.toolchainRows ?? []).map(
+          (t) =>
+            html`<tr>
+              <td>${t.label}</td>
+              <td>${t.value}</td>
+            </tr>`,
+        )}
+        ${files.map(
+          (f) =>
+            html`<tr>
+              <td>${f.label}</td>
+              <td class="hash">${f.value}</td>
+            </tr>`,
+        )}
+      </tbody>
+    </table>
   </section>`
 }
 
-// ---------------------------------------------------------------------------------------------
-// History
+export function appendixNumbers(r: ReportResults): Html | null {
+  if (r.numbers.rows.length === 0) return null
+  return html`<section id="appendix-numbers">
+    <h2>${LABELS.appendixNumbers}</h2>
+    ${plainTable(r.numbers, "Numbers", "numbers", () => false)}
+  </section>`
+}
 
-export function history(h: ReportDocument["history"]): Html {
-  if (h.rows.length === 0) return html``
+export function history(h: ReportDocument["history"]): Html | null {
+  if (h.rows.length === 0) return null
   return html`<section id="history">
     <h2>${LABELS.history}</h2>
     ${h.earlier === null ? null : html`<p>${h.earlier}</p>`}
@@ -282,49 +418,4 @@ export function history(h: ReportDocument["history"]): Html {
       </tbody>
     </table>
   </section>`
-}
-
-// ---------------------------------------------------------------------------------------------
-// Review notes
-
-export function notes(n: ReportDocument["notes"]): Html {
-  if (n.length === 0) return html``
-  return html`<section id="notes">
-    <h2>${LABELS.notes}</h2>
-    <table class="history" aria-label="Review notes">
-      <thead>
-        <tr>
-          ${LABELS.notesColumns.map((c) => html`<th>${c}</th>`)}
-        </tr>
-      </thead>
-      <tbody>
-        ${n.map(
-          (r) =>
-            html`<tr>
-              <td>${r.where}</td>
-              <td>
-                ${r.text}
-                ${r.replies.map((x) => html`<br /><span class="when">${x.author.name}: ${x.text}</span>`)}
-              </td>
-              <td>${authorCell(r.by)}</td>
-            </tr>`,
-        )}
-      </tbody>
-    </table>
-  </section>`
-}
-
-// ---------------------------------------------------------------------------------------------
-// Closing
-
-export function footer(f: ReportDocument["footer"]): Html {
-  const parts = f === null ? null : footerParts(f)
-  return html`<p class="disclaimer">${DISCLAIMER}</p>
-    ${
-      parts === null
-        ? null
-        : html`<footer class="doc-foot">
-            <span>${parts[0]}</span><span class="hash">${parts[1]}</span>
-          </footer>`
-    }`
 }

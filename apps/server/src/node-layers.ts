@@ -77,7 +77,11 @@ export interface ReportHost {
 /** The on-screen size of a report picture; printed formats draw theirs at print resolution. */
 const SCREEN_IMAGE_PX = { width: 800, height: 600 } as const
 
-/** The report's pictures; a field that does not apply (no yield strength, refused run) has none. */
+/**
+ * The report's pictures; a field that does not apply (no yield strength, refused run) has none.
+ * Every format puts them on a white page, so they are drawn on the light background: the dark
+ * viewport slate would print as a block of ink.
+ */
 const reportImages = (
   results: RunResults,
   tessellation: PackedTessellation,
@@ -86,7 +90,14 @@ const reportImages = (
   const { width, height } = format === "html" ? SCREEN_IMAGE_PX : PRINT_IMAGE_PX
   const images: Record<string, Uint8Array> = {}
   for (const field of REPORT_FIELDS) {
-    const view: PlacedRender = { cmd: "results.render", field, view: "iso", width, height }
+    const view: PlacedRender = {
+      cmd: "results.render",
+      field,
+      view: "iso",
+      width,
+      height,
+      theme: "light",
+    }
     const input = renderInput(view, results.study, tessellation, results)
     if (Result.isFailure(input)) continue
     const image = render(input.success, field)
