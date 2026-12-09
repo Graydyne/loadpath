@@ -19,6 +19,7 @@ import {
   toolFailure,
   usage,
 } from "../cli.ts"
+import { selfCommandLine, thisInstall } from "../install.ts"
 import { hostedWorkspace } from "../study.ts"
 
 const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>] [--projects]
@@ -99,7 +100,12 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
   })
   let server: Awaited<ReturnType<typeof startServer>>
   try {
-    server = await startServer({ workspace, port, token })
+    server = await startServer({
+      workspace,
+      port,
+      token,
+      connector: selfCommandLine(thisInstall()),
+    })
   } catch (error) {
     return report(
       out,

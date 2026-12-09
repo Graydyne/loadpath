@@ -2,8 +2,10 @@ import { timingSafeEqual } from "node:crypto"
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
 import type { Duplex } from "node:stream"
 import {
+  type AppHello,
   RPC_ERROR,
   RPC_METHODS,
+  RPC_PROTOCOL,
   type RpcId,
   type RpcMethod,
   type RpcParams,
@@ -19,6 +21,7 @@ import { type Workspace, type WorkspaceClient, workspaceOf } from "@loadpath/ses
 import { Result, Schema } from "effect"
 import { type WebSocket, WebSocketServer } from "ws"
 import type { Session } from "./session.ts"
+import { LOADPATH_VERSION } from "./version.ts"
 import { messageText } from "./ws-text.ts"
 
 /*
@@ -52,6 +55,12 @@ interface ServerCommon {
   readonly allowedOrigins?: readonly string[]
   /** Called with the number of open WebSocket connections whenever it changes. */
   readonly onClientsChanged?: (clients: number) => void
+  /**
+   * The command that starts the MCP connector of this same build (the app's
+   * Resources/cli/loadpath, or the `loadpath` serving), told to connectors of another protocol as
+   * the fix in `hello`; null when this build has no such command.
+   */
+  readonly connector: string | null
 }
 
 /** What is served: study tabs (the app, `loadpath serve`), or one session as a single tab. */
@@ -181,6 +190,8 @@ export const encodeEvent = (event: SessionEvent): unknown =>
 // JSON-RPC 2.0, one handler per entry of RPC_METHODS
 
 interface Connection {
+  /** What `hello` answers. */
+  readonly hello: AppHello
   readonly workspace: Workspace
   /** This socket's client: its commands, snapshot and events are its tab's. */
   readonly client: WorkspaceClient
@@ -193,6 +204,7 @@ type Handlers = {
 }
 
 const HANDLERS: Handlers = {
+  hello: async (_, c) => c.hello,
   execute: async ({ command, author }, c) => c.client.execute(command, author),
   snapshot: async (_, c) => c.client.session().snapshot(),
   subscribe: async (_, c) => {
@@ -279,13 +291,19 @@ const handleRequest = async (message: unknown, c: Connection): Promise<unknown> 
   )
 }
 
-const attachRpc = (socket: WebSocket, workspace: Workspace, onClose: () => void) => {
+const attachRpc = (
+  socket: WebSocket,
+  workspace: Workspace,
+  hello: AppHello,
+  onClose: () => void,
+) => {
   const client = workspace.connect()
   let stop: (() => void) | null = null
   const send = (message: unknown) => {
     if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message))
   }
   const connection: Connection = {
+    hello,
     workspace,
     client,
     subscribe: () => {
@@ -348,6 +366,11 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
   }
   if (options.token === "") throw new Error("A Loadpath server needs a non-empty token.")
   const workspace = "workspace" in options ? options.workspace : workspaceOf(options.session)
+  const hello: AppHello = {
+    version: LOADPATH_VERSION,
+    protocol: RPC_PROTOCOL,
+    connector: options.connector,
+  }
 
   const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (req.method === "OPTIONS") {
@@ -451,7 +474,7 @@ export const startServer = async (options: ServerOptions): Promise<RunningServer
       return
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      attachRpc(ws, workspace, () => clientsChanged(-1))
+      attachRpc(ws, workspace, hello, () => clientsChanged(-1))
       clientsChanged(1)
     })
   })

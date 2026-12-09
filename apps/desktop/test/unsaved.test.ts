@@ -25,6 +25,7 @@ const setup = async (answers: { choice: CloseChoice; file?: string | null }) => 
   const core = await startCore({
     workDir,
     samplesDir: workDir,
+    connector: "loadpath",
     tools: {},
     allowedOrigins: [],
     // Any free port: these tests do not talk to agents.
