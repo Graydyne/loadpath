@@ -15,6 +15,7 @@ import { useUi } from "../../state/ui-store"
 import { AgentCursorMark } from "./AgentCursor"
 import { CameraRig } from "./CameraRig"
 import { Edges } from "./Edges"
+import { BodyOutline } from "./BodyOutline"
 import { UndeformedOutline } from "./UndeformedOutline"
 import { PlotOptions } from "./PlotOptions"
 import { FrameDemand } from "./FrameDemand"
@@ -334,6 +335,16 @@ export function Viewport({
                   outlines={geometry.outlines}
                   result={showResult ? result : null}
                   color={colors.edge}
+                  deform={deform}
+                  animate={looping}
+                  clip={plane}
+                />
+              ) : null}
+              {geometry ? (
+                <BodyOutline
+                  surface={geometry.surface}
+                  color={colors.preview}
+                  result={showResult ? result : null}
                   deform={deform}
                   animate={looping}
                   clip={plane}

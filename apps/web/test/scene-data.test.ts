@@ -1,3 +1,4 @@
+import { FaceIdSchema } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import {
   faceOutlines,
@@ -35,5 +36,15 @@ describe("faceOutlines", () => {
       faceTags: Uint32Array.of(4, 4),
     })
     expect(faceOutlines(one)).toHaveLength(4)
+  })
+
+  it("outlines only the faces asked for: a hovered body's", () => {
+    const s = square()
+    const f9 = faceOutlines(s, new Set([FaceIdSchema.make("f9")]))
+    expect(f9).toHaveLength(3)
+    // The right triangle (0,0)–(1,1)–(0,1): every point of its outline has y ≥ x.
+    for (const seg of f9)
+      for (let i = 0; i < 6; i += 3) expect(seg[i + 1]).toBeGreaterThanOrEqual(seg[i] ?? 0)
+    expect(faceOutlines(s, new Set())).toEqual([])
   })
 })

@@ -48,6 +48,8 @@ export interface TreeRowSpec {
   /** Whether its children show; read only where `can.toggle`. */
   readonly open?: boolean
   readonly faces?: readonly FaceId[]
+  /** Hovering the row outlines its faces in the view: a body of an assembly. */
+  readonly outline?: boolean
   readonly renaming?: boolean
   /** The status slot's state: a spinner while its work runs, a neutral check until seen. */
   readonly status?: RowStatus
@@ -75,6 +77,7 @@ export function TreeRow({
   onAction?: (action: TreeAction) => void
 }) {
   const setPreview = useUi((s) => s.setPreview)
+  const setOutline = useUi((s) => s.setOutline)
   const nameId = useId()
   const can = p.can ?? NOTHING
   const menu: readonly MenuEntry[] = (p.menu ?? []).map(({ action, ...m }) => ({
@@ -102,8 +105,14 @@ export function TreeRow({
       onDoubleClick={can.edit ? () => onAction({ type: "edit" }) : undefined}
       onKeyDown={onKeyDown}
       onFocus={onFocus}
-      onPointerEnter={() => p.faces && setPreview("tree", p.faces)}
-      onPointerLeave={() => p.faces && setPreview("tree", null)}
+      onPointerEnter={() => {
+        if (p.faces) setPreview("tree", p.faces)
+        if (p.outline && p.faces) setOutline(p.faces)
+      }}
+      onPointerLeave={() => {
+        if (p.faces) setPreview("tree", null)
+        if (p.outline) setOutline([])
+      }}
       // One 28px line (DESIGN.md "Compact rows"): the name truncates, its full text is the title.
       className={`group relative flex h-7 items-center gap-1.5 rounded-md pr-1 outline-none select-none focus-visible:[box-shadow:inset_0_0_0_1.5px_var(--brand)] ${
         p.selected ? "bg-brand-soft text-brand-ink" : "hover:bg-hover"

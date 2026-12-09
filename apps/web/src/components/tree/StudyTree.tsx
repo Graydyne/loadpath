@@ -61,7 +61,10 @@ const withDetail = (name: string, detail: string | null | undefined) =>
   detail ? `${name} (${detail})` : name
 
 /** How a node looks: its icon, label and hover text. */
-function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title" | "warn"> & {
+function looks(n: TreeNode): Pick<
+  TreeRowSpec,
+  "icon" | "label" | "cut" | "title" | "warn" | "outline"
+> & {
   readonly author?: Author | null
 } {
   switch (n.kind) {
@@ -86,6 +89,7 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title
         cut: "middle",
         title: `${n.name} (${material})`,
         warn: n.warn,
+        outline: true,
       }
     }
     case "connection":
