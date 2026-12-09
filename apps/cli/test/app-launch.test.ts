@@ -162,6 +162,8 @@ describe("which app auto mode opens", () => {
 
   it("finds none when it is nowhere", () => {
     const source = { kind: "source", node: "node", script: "loadpath.js" } as const
-    expect(findApp({ install: source, home: tempDir("loadpath-empty-"), applications: [] })).toBeNull()
+    expect(
+      findApp({ install: source, home: tempDir("loadpath-empty-"), applications: [] }),
+    ).toBeNull()
   })
 })

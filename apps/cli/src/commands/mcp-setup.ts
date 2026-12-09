@@ -3,24 +3,27 @@ import { homedir } from "node:os"
 import { delimiter, join } from "node:path"
 import { currentOs } from "@loadpath/tools"
 import { Result } from "effect"
-import { EXIT, report, start, usage } from "../cli.ts"
+import { EXIT, report, start, toolFailure, usage } from "../cli.ts"
 import {
   CLIENTS,
   type Client,
   type Machine,
   type Plan,
   SERVER_NAME,
-  applyPlan,
+  applicationsOf,
   isClient,
   launchFor,
+  planRemove,
   planSetup,
 } from "../mcp-clients.ts"
+import { applyPlan } from "../mcp-config-write.ts"
 import { selfCommand, thisInstall } from "../install.ts"
 
-const MCP_SETUP_HELP = `Usage: loadpath mcp setup <client> [--dry-run] [--json]
+const MCP_SETUP_HELP = `Usage: loadpath mcp setup <client> [--remove] [--dry-run] [--json]
 
 Register the local Loadpath MCP server ("loadpath mcp") with an AI agent, in the client's
-user-level config. Other servers are left alone; running it again changes nothing.
+user-level config. Other servers are left alone; running it again changes nothing. The file is
+copied to <file>.loadpath-backup before it is written.
 
 Clients:
   claude           Claude Code (~/.claude.json, user scope; $CLAUDE_CONFIG_DIR if set)
@@ -30,6 +33,7 @@ Clients:
   gemini           Gemini CLI (~/.gemini/settings.json)
 
 Options:
+  --remove         Remove the "loadpath" entry instead (the app's Disconnect)
   --dry-run        Print the file and the entry it would write; change nothing
   --json           One JSON document on stdout
   -h, --help       Show this help`
@@ -48,21 +52,25 @@ const VERB: Readonly<Record<Plan["action"], [string, string]>> = {
   create: ["created", "would create"],
   add: ["added", "would add"],
   update: ["updated", "would update"],
+  remove: ["removed", "would remove"],
   unchanged: ["already set up in", "is already set up in"],
 }
 
 const describe = (plan: Plan, dryRun: boolean): string => {
   const [done, would] = VERB[plan.action]
+  const dry = dryRun ? " (dry run, nothing written)" : ""
   if (plan.action === "unchanged") {
-    return `${plan.label}: "${SERVER_NAME}" ${dryRun ? would : `is ${done}`} ${plan.path}; nothing to change.`
+    return plan.launch === null
+      ? `${plan.label}: "${SERVER_NAME}" is not in ${plan.path}; nothing to change.`
+      : `${plan.label}: "${SERVER_NAME}" ${dryRun ? would : `is ${done}`} ${plan.path}; nothing to change.`
   }
+  if (plan.action === "remove")
+    return `${plan.label}: ${dryRun ? would : done} "${SERVER_NAME}" from ${plan.path}${dry}.`
   const where =
     plan.action === "create"
       ? `${plan.path} with "${SERVER_NAME}"`
       : `"${SERVER_NAME}" in ${plan.path}`
-  const lines = [
-    `${plan.label}: ${dryRun ? would : done} ${where}${dryRun ? " (dry run, nothing written)" : ""}:`,
-  ]
+  const lines = [`${plan.label}: ${dryRun ? would : done} ${where}${dry}:`]
   for (const x of plan.entry.split("\n").map((l) => `  ${l}`)) lines.push(x)
   if (!dryRun) lines.push(plan.restart)
   return lines.join("\n")
@@ -71,7 +79,10 @@ const describe = (plan: Plan, dryRun: boolean): string => {
 export const mcpSetup = async (argv: readonly string[]): Promise<number> => {
   const started = start(
     argv,
-    { "dry-run": { type: "boolean", default: false } },
+    {
+      "dry-run": { type: "boolean", default: false },
+      remove: { type: "boolean", default: false },
+    },
     "mcp setup",
     MCP_SETUP_HELP,
   )
@@ -91,12 +102,24 @@ export const mcpSetup = async (argv: readonly string[]): Promise<number> => {
       ),
     )
   }
-  const machine: Machine = { home: homedir(), platform: currentOs().name, env: process.env }
-  const launch = launchFor(client satisfies Client, onPath(machine), selfCommand(thisInstall()))
-  const plan = planSetup(client, launch, machine)
-  if (Result.isFailure(plan)) return report(out, plan.failure)
+  const home = homedir()
+  const platform = currentOs().name
+  const machine: Machine = {
+    home,
+    platform,
+    env: process.env,
+    applications: applicationsOf(home, platform),
+  }
+  const plan =
+    values.remove === true
+      ? planRemove(client satisfies Client, machine)
+      : planSetup(client, launchFor(client, onPath(machine), selfCommand(thisInstall())), machine)
+  if (Result.isFailure(plan)) return report(out, toolFailure(plan.failure))
   const dryRun = values["dry-run"] === true
-  if (!dryRun) applyPlan(plan.success)
+  if (!dryRun) {
+    const applied = applyPlan(plan.success)
+    if (Result.isFailure(applied)) return report(out, toolFailure(applied.failure))
+  }
   const p = plan.success
   out.text(describe(p, dryRun))
   out.result({
@@ -106,7 +129,10 @@ export const mcpSetup = async (argv: readonly string[]): Promise<number> => {
     action: p.action,
     dryRun,
     written: !dryRun && p.action !== "unchanged",
-    server: { name: SERVER_NAME, command: p.launch.command, args: p.launch.args },
+    server:
+      p.launch === null
+        ? null
+        : { name: SERVER_NAME, command: p.launch.command, args: p.launch.args },
   })
   return EXIT.ok
 }

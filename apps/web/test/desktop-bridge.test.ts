@@ -15,7 +15,7 @@ const complete = {
   pathForFile: fn,
   setTheme: fn,
   fullScreen: { get: fn, onChange: fn },
-  agents: { onChange: fn, reconnect: fn },
+  agents: { onChange: fn, reconnect: fn, clients: fn, connect: fn, disconnect: fn },
   updates: { get: fn, onChange: fn, restart: fn, dismiss: fn, download: fn, skip: fn },
 }
 
@@ -60,12 +60,38 @@ describe("parseDesktopBridge", () => {
     expect(parseDesktopBridge({ ...complete, agents: { reconnect: fn } })).toBeNull()
   })
 
+  it("rejects a bridge without Connect and Disconnect (a build from before them)", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(
+      parseDesktopBridge({ ...complete, agents: { onChange: fn, reconnect: fn, clients: fn } }),
+    ).toBeNull()
+  })
+
+  it("passes on Connect's answer only when it decodes", async () => {
+    const answer = { clients: [], ok: true, said: "Start a new Codex session to connect." }
+    const sent: unknown[] = []
+    const bridge = parseDesktopBridge({
+      ...complete,
+      agents: {
+        ...complete.agents,
+        connect: (client: unknown) => {
+          sent.push(client)
+          return Promise.resolve(sent.length === 1 ? answer : { ok: "yes" })
+        },
+      },
+    })
+    expect(await bridge?.agents.connect("codex")).toEqual(answer)
+    expect(sent).toEqual(["codex"])
+    expect(await bridge?.agents.connect("codex")).toBeNull()
+  })
+
   it("passes on agent server changes that decode, and the status Reconnect Agents returns", async () => {
     let push: (value: unknown) => void = fn
     const status = { state: "listening", port: 7878, problem: "Could not write the file." }
     const bridge = parseDesktopBridge({
       ...complete,
       agents: {
+        ...complete.agents,
         onChange: (listen: (value: unknown) => void) => {
           push = listen
           return fn

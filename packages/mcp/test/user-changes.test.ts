@@ -1,4 +1,5 @@
 import { rawIdsIn } from "@loadpath/text"
+import { Schema } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
 import { type Harness, connect, example } from "./harness.ts"
 
@@ -77,9 +78,11 @@ describe("what the user changed since the agent's last command", () => {
     h = await bracket({ app: true })
     await h.session.execute({ cmd: "item.remove", id: "support-1" }, maya)
     const reply = await h.call("study_snapshot", { format: "json" })
-    const structured = reply.structured as { userChanges?: readonly string[] }
-    expect(structured.userChanges).toHaveLength(1)
-    expect(JSON.parse(reply.text)).toMatchObject({ userChanges: structured.userChanges })
+    const changes = Schema.decodeUnknownSync(
+      Schema.Struct({ userChanges: Schema.Array(Schema.String) }),
+    )(reply.structured).userChanges
+    expect(changes).toHaveLength(1)
+    expect(JSON.parse(reply.text)).toMatchObject({ userChanges: changes })
   })
 
   it("has no line headless, where nobody else is in the study", async () => {

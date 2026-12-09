@@ -26,6 +26,7 @@ import { HintLine } from "@/components/viewport/HintLine"
 import { Workspace } from "@/components/shell/Workspace"
 import type { ConnectionStatus } from "@/client/session-client"
 import { SERVER_CAPABILITIES } from "@/client/ws-client"
+import type { AgentClients } from "@loadpath/contracts/desktop"
 import type { DesktopBridge } from "@/client/desktop-bridge"
 import { useDesktop } from "@/state/desktop-store"
 import { useTabClose } from "@/state/tab-close"
@@ -85,6 +86,54 @@ interface Seed {
 type UiPatch = UiSeed
 
 const noop = () => undefined
+
+/** The agents a Mac might have: two connected, one to set up, one broken, one absent. */
+const AGENT_CLIENTS_SEEN: AgentClients = {
+  clients: [
+    {
+      client: "claude",
+      label: "Claude Code",
+      found: true,
+      state: "connected",
+      path: "/Users/maya/.claude.json",
+      problem: null,
+    },
+    {
+      client: "claude-desktop",
+      label: "Claude Desktop",
+      found: true,
+      state: "none",
+      path: "/Users/maya/Library/Application Support/Claude/claude_desktop_config.json",
+      problem: null,
+    },
+    {
+      client: "cursor",
+      label: "Cursor",
+      found: true,
+      state: "broken",
+      path: "/Users/maya/.cursor/mcp.json",
+      problem: null,
+    },
+    {
+      client: "codex",
+      label: "Codex",
+      found: true,
+      state: "connected",
+      path: "/Users/maya/.codex/config.toml",
+      problem: null,
+    },
+    {
+      client: "gemini",
+      label: "Gemini CLI",
+      found: false,
+      state: "none",
+      path: "/Users/maya/.gemini/settings.json",
+      problem: null,
+    },
+  ],
+  repaired: [],
+}
+
 const fakeBridge = (
   platform: DesktopBridge["platform"],
   agentServer: DesktopBridge["agentServer"] = { state: "listening", port: 7878, problem: null },
@@ -97,7 +146,13 @@ const fakeBridge = (
   pathForFile: () => "",
   setTheme: noop,
   fullScreen: { get: () => Promise.resolve(false), onChange: () => noop },
-  agents: { onChange: () => noop, reconnect: () => Promise.resolve(agentServer) },
+  agents: {
+    onChange: () => noop,
+    reconnect: () => Promise.resolve(agentServer),
+    clients: () => Promise.resolve(AGENT_CLIENTS_SEEN),
+    connect: () => Promise.resolve(null),
+    disconnect: () => Promise.resolve(null),
+  },
   updates: {
     get: () => Promise.resolve(null),
     onChange: () => noop,
@@ -724,6 +779,20 @@ export const entries: readonly GalleryEntry[] = [
     width: 1248,
     render: () => (
       <Scene seed={{ ui: { connectAgentOpen: true } }}>
+        <DialogRoom>
+          <ConnectAgentDialog />
+        </DialogRoom>
+      </Scene>
+    ),
+  },
+  {
+    id: "dialog-connect-agent-desktop",
+    area: "chrome",
+    component: "ConnectAgentDialog",
+    state: "in the desktop app",
+    width: 1248,
+    render: () => (
+      <Scene seed={{ platform: "darwin", ui: { connectAgentOpen: true } }}>
         <DialogRoom>
           <ConnectAgentDialog />
         </DialogRoom>

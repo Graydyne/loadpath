@@ -1382,7 +1382,17 @@ an external agent (activity, cursor, author badges, pause, undo).
 - `apps/desktop`: Electron shell that starts the server and loads the web UI. Its main/preload IPC is
   one typed table, `DESKTOP_IPC` in `@loadpath/contracts/desktop`. At every launch it serves the
   session to agents on 127.0.0.1:7878 behind a per-launch token (the bootstrap tells the page
-  whether that worked), and its "Pause Agents" menu sends `agents.pause`.
+  whether that worked), and its "Pause Agents" menu sends `agents.pause`. Connect your agent
+  lists the agents in `AGENT_CLIENTS` (Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI),
+  each found by its config folder or app, and Connect or Disconnect writes the agent's own config
+  over IPC (`agentClientsGet`, `agentClientConnect`, `agentClientDisconnect`;
+  `apps/desktop/src/agent-connections.ts`) with `loadpath mcp setup`'s planner
+  (`apps/cli/src/mcp-clients.ts`, `mcp-config-write.ts`): only the "loadpath" entry changes, the
+  file must still be what was read, the new text must parse and keep every other key and server,
+  and the file is copied to `<file>.loadpath-backup` first. Connect names the app's bundled
+  connector (`Resources/cli/loadpath mcp`). At launch an installed app repairs Loadpath entries
+  whose connector is gone or is another copy of the app, and the page says so in a toast and in
+  the dialog. `loadpath mcp setup <client> [--remove]` does the same from a terminal.
 - `apps/cli`: `loadpath run script.json`, `loadpath check`, `loadpath serve`, `loadpath mcp [--connect]`,
   `loadpath bench`. Exit code ≠ 0 when a script fails or a `--assert "sf>=2"` fails (scenario 4).
   Agents are its main users, so a command whose stdout is not a terminal prints one JSON

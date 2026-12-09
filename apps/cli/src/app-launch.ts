@@ -1,9 +1,9 @@
-import { execFile } from "node:child_process"
 import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, join, resolve } from "node:path"
 import type { AppHello, LoadpathError } from "@loadpath/contracts"
-import { Result } from "effect"
+import { ProcessLayer, runProcess } from "@loadpath/tools"
+import { Effect, Result } from "effect"
 import type { Install } from "./install.ts"
 
 /*
@@ -137,10 +137,17 @@ export const macLauncher = (
       "-a",
       app,
     ]
-    return new Promise((done) => {
-      execFile("/usr/bin/open", args, { timeout: 10_000 }, (error, _stdout, stderr) =>
-        done(error === null ? null : stderr.trim() || error.message),
-      )
-    })
+    return Effect.runPromise(
+      runProcess(
+        { command: "/usr/bin/open", args, cwd: homedir() },
+        { after: "10 seconds", onTimeout: () => "open took over 10 s" },
+      ).pipe(
+        Effect.map((out) =>
+          out.exitCode === 0 ? null : out.stderr.trim() || `open exited ${out.exitCode}`,
+        ),
+        Effect.catch((error) => Effect.succeed(typeof error === "string" ? error : error.reason)),
+        Effect.provide(ProcessLayer),
+      ),
+    )
   },
 })

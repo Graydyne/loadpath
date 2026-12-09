@@ -1,32 +1,24 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs"
-import { dirname, join } from "node:path"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { Result } from "effect"
-import { loadpathError } from "@loadpath/contracts"
+import { type LoadpathError, loadpathError } from "@loadpath/contracts"
+import { AGENT_CLIENTS, type AgentClient } from "@loadpath/contracts/desktop"
 import { errnoCode } from "@loadpath/tools"
-import { type Failure, toolFailure } from "./cli.ts"
 import type { SelfCommand } from "./install.ts"
 
 /*
  * Where each MCP client keeps its user-level server list, and the one edit `loadpath mcp setup`
- * makes there: an entry named "loadpath" that starts the local server. Planning is pure (a file
- * reader goes in, the new file text comes out), so the command can print a dry run, and tests run
- * against temporary folders. Other servers and other keys of the entry are kept; running it again
- * changes nothing.
+ * makes there: an entry named "loadpath" that starts the local server, or its removal. Planning is
+ * pure (a file reader goes in, the new file text comes out), so the command can print a dry run,
+ * the desktop app can show what is set up, and tests run against temporary folders. Other servers
+ * and other keys of the entry are kept; running it again changes nothing. Writing a plan is
+ * mcp-config-write.ts's.
  */
 
 export const SERVER_NAME = "loadpath"
 
-export const CLIENTS = ["claude", "claude-desktop", "cursor", "codex", "gemini"] as const
-export type Client = (typeof CLIENTS)[number]
+export const CLIENTS = AGENT_CLIENTS
+export type Client = AgentClient
 
 export const isClient = (s: string): s is Client => (CLIENTS as readonly string[]).includes(s)
 
@@ -41,13 +33,21 @@ export interface Machine {
   readonly home: string
   readonly platform: NodeJS.Platform
   readonly env: Readonly<Record<string, string | undefined>>
+  /** Where apps are installed, searched for a client's app (macOS: ~/Applications, /Applications). */
+  readonly applications?: readonly string[]
 }
+
+/** The Applications folders of a Mac; elsewhere clients are found by their folders only. */
+export const applicationsOf = (home: string, platform: NodeJS.Platform): readonly string[] =>
+  platform === "darwin" ? [join(home, "Applications"), "/Applications"] : []
 
 interface ClientInfo {
   readonly label: string
   /** Started from the Dock or Start menu: no login-shell PATH, so give absolute paths. */
   readonly gui: boolean
   readonly path: (m: Machine) => string
+  /** Paths whose presence says the client is on this computer: its folders, its app. */
+  readonly markers: (m: Machine) => readonly string[]
   readonly format: "json" | "toml"
   /** JSON clients: the shape of one server entry. */
   readonly entry?: (launch: Launch) => Readonly<Record<string, unknown>>
@@ -62,12 +62,19 @@ const appData = (m: Machine): string => {
   return m.env["XDG_CONFIG_HOME"] ?? join(m.home, ".config")
 }
 
+const apps = (m: Machine, name: string): readonly string[] =>
+  (m.applications ?? []).map((dir) => join(dir, name))
+
+const claudeDir = (m: Machine) => m.env["CLAUDE_CONFIG_DIR"] ?? m.home
+const codexHome = (m: Machine) => m.env["CODEX_HOME"] ?? join(m.home, ".codex")
+
 export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   claude: {
     label: "Claude Code",
     gui: false,
     // User scope: the top-level mcpServers of ~/.claude.json (or of $CLAUDE_CONFIG_DIR/.claude.json).
-    path: (m) => join(m.env["CLAUDE_CONFIG_DIR"] ?? m.home, ".claude.json"),
+    path: (m) => join(claudeDir(m), ".claude.json"),
+    markers: (m) => [join(claudeDir(m), ".claude.json"), join(m.home, ".claude")],
     format: "json",
     entry: (launch) => ({ type: "stdio", ...plain(launch) }),
     restart: "Start a new Claude Code session (or run /mcp) to connect.",
@@ -76,6 +83,7 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
     label: "Claude Desktop",
     gui: true,
     path: (m) => join(appData(m), "Claude", "claude_desktop_config.json"),
+    markers: (m) => [join(appData(m), "Claude"), ...apps(m, "Claude.app")],
     format: "json",
     entry: plain,
     restart: "Quit and reopen Claude Desktop to connect.",
@@ -84,6 +92,7 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
     label: "Cursor",
     gui: true,
     path: (m) => join(m.home, ".cursor", "mcp.json"),
+    markers: (m) => [join(m.home, ".cursor"), ...apps(m, "Cursor.app")],
     format: "json",
     entry: plain,
     restart: "Reload Cursor's MCP servers (Settings > MCP) or restart Cursor to connect.",
@@ -91,7 +100,8 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   codex: {
     label: "Codex",
     gui: false,
-    path: (m) => join(m.env["CODEX_HOME"] ?? join(m.home, ".codex"), "config.toml"),
+    path: (m) => join(codexHome(m), "config.toml"),
+    markers: (m) => [codexHome(m)],
     format: "toml",
     restart: "Start a new Codex session to connect.",
   },
@@ -99,11 +109,19 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
     label: "Gemini CLI",
     gui: false,
     path: (m) => join(m.home, ".gemini", "settings.json"),
+    markers: (m) => [join(m.home, ".gemini")],
     format: "json",
     entry: plain,
     restart: "Start a new Gemini CLI session to connect.",
   },
 }
+
+/** Whether the client is on this computer: its config folder or its app is there. */
+export const clientFound = (
+  client: Client,
+  machine: Machine,
+  exists: (path: string) => boolean = existsSync,
+): boolean => CLIENT_INFO[client].markers(machine).some(exists)
 
 /**
  * The launch for one client. Terminal clients run `loadpath mcp` when `loadpath` is on PATH;
@@ -116,24 +134,28 @@ export const launchFor = (client: Client, onPath: boolean, self: SelfCommand): L
     ? { command: "loadpath", args: ["mcp"] }
     : { command: self.command, args: [...self.args, "mcp"] }
 
-type Action = "create" | "add" | "update" | "unchanged"
+type Action = "create" | "add" | "update" | "remove" | "unchanged"
 
 export interface Plan {
   readonly client: Client
   readonly label: string
+  readonly format: "json" | "toml"
   readonly path: string
   readonly action: Action
-  readonly launch: Launch
+  /** What the entry will start; null when the entry is removed. */
+  readonly launch: Launch | null
+  /** The file as the plan read it (null: there was none). Writing refuses if it has changed. */
+  readonly before: string | null
   /** The whole file after the change (equal to the current text when unchanged). */
   readonly text: string
-  /** The server entry as it will read in the file, for printing. */
+  /** The server entry as it will read in the file, for printing; "" when removed. */
   readonly entry: string
   readonly restart: string
 }
 
-type Read = (path: string) => string | null
+export type Read = (path: string) => string | null
 
-const readIfExists: Read = (path) => {
+export const readIfExists: Read = (path) => {
   try {
     return readFileSync(path, "utf8")
   } catch (error) {
@@ -142,28 +164,32 @@ const readIfExists: Read = (path) => {
   }
 }
 
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
+export const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 
-const refuse = (path: string, problem: string): Failure =>
-  toolFailure(
-    loadpathError(
-      "ClientConfigUnreadable",
-      `${path} ${problem}; nothing was changed.`,
-      "Fix or move the file aside, then run the setup again. `--dry-run` shows the entry to add by hand.",
-    ),
+const refuse = (path: string, problem: string): LoadpathError =>
+  loadpathError(
+    "ClientConfigUnreadable",
+    `${path} ${problem}; nothing was changed.`,
+    "Fix or move the file aside, then run the setup again. `--dry-run` shows the entry to add by hand.",
   )
 
 const sameEntry = (a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>) =>
   Object.keys(b).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]))
 
-const planJson = (
-  info: ClientInfo,
+type Planned = Pick<Plan, "action" | "text" | "entry">
+
+/** A JSON config as an object and its server list, or why it cannot be edited. */
+const readJson = (
   path: string,
   current: string | null,
-  launch: Launch,
-): Result.Result<Omit<Plan, "client" | "label" | "path" | "launch" | "restart">, Failure> => {
-  const wanted = info.entry?.(launch) ?? plain(launch)
+): Result.Result<
+  {
+    readonly doc: Readonly<Record<string, unknown>>
+    readonly servers: Readonly<Record<string, unknown>>
+  },
+  LoadpathError
+> => {
   let doc: Readonly<Record<string, unknown>> = {}
   if (current !== null && current.trim() !== "") {
     let parsed: unknown
@@ -183,31 +209,56 @@ const planJson = (
   const servers = doc["mcpServers"] ?? {}
   if (!isRecord(servers))
     return Result.fail(refuse(path, 'has an "mcpServers" that is not an object'))
-  const existing = servers[SERVER_NAME]
-  const entry = isRecord(existing) ? { ...existing, ...wanted } : wanted
-  const shown = JSON.stringify({ [SERVER_NAME]: entry }, null, 2)
-  if (isRecord(existing) && sameEntry(existing, wanted)) {
-    return Result.succeed({ action: "unchanged", text: current ?? "", entry: shown })
-  }
-  const text = `${JSON.stringify({ ...doc, mcpServers: { ...servers, [SERVER_NAME]: entry } }, null, 2)}\n`
-  const action: Action = current === null ? "create" : existing === undefined ? "add" : "update"
-  return Result.succeed({ action, text, entry: shown })
+  return Result.succeed({ doc, servers })
 }
 
-// TOML: only the [mcp_servers.loadpath] table is touched, line by line, so comments and every
-// other table survive byte for byte. Keys other than command and args (env, cwd) are kept.
+const planJson = (
+  info: ClientInfo,
+  path: string,
+  current: string | null,
+  launch: Launch,
+): Result.Result<Planned, LoadpathError> =>
+  Result.map(readJson(path, current), ({ doc, servers }) => {
+    const wanted = info.entry?.(launch) ?? plain(launch)
+    const existing = servers[SERVER_NAME]
+    const entry = isRecord(existing) ? { ...existing, ...wanted } : wanted
+    const shown = JSON.stringify({ [SERVER_NAME]: entry }, null, 2)
+    if (isRecord(existing) && sameEntry(existing, wanted))
+      return { action: "unchanged", text: current ?? "", entry: shown }
+    const text = `${JSON.stringify({ ...doc, mcpServers: { ...servers, [SERVER_NAME]: entry } }, null, 2)}\n`
+    const action: Action = current === null ? "create" : existing === undefined ? "add" : "update"
+    return { action, text, entry: shown }
+  })
+
+const removeJson = (path: string, current: string | null): Result.Result<Planned, LoadpathError> =>
+  Result.map(readJson(path, current), ({ doc, servers }) => {
+    if (current === null || !(SERVER_NAME in servers))
+      return { action: "unchanged", text: current ?? "", entry: "" }
+    const others = Object.fromEntries(Object.entries(servers).filter(([k]) => k !== SERVER_NAME))
+    return {
+      action: "remove",
+      text: `${JSON.stringify({ ...doc, mcpServers: others }, null, 2)}\n`,
+      entry: "",
+    }
+  })
+
+// TOML: only the [mcp_servers.loadpath] table (and, on removal, the tables under it) is touched,
+// line by line, so comments and every other table survive byte for byte. Keys other than command
+// and args (env, cwd) are kept.
 
 const TABLE_RE = new RegExp(
   `^\\s*\\[\\s*mcp_servers\\s*\\.\\s*"?${SERVER_NAME}"?\\s*\\]\\s*(#.*)?$`,
 )
+/** The loadpath table or one under it ([mcp_servers.loadpath.env]). */
+const OWN_TABLE_RE = new RegExp(
+  `^\\s*\\[\\s*mcp_servers\\s*\\.\\s*"?${SERVER_NAME}"?\\s*(\\.[^\\]]*)?\\]\\s*(#.*)?$`,
+)
 const ANY_TABLE_RE = /^\s*\[/
+const COMMENT_RE = /^\s*#/
 const tomlString = (s: string) => JSON.stringify(s)
 const keyOf = (line: string) => /^\s*([A-Za-z0-9_-]+)\s*=/.exec(line)?.[1]
 
-const planToml = (
-  current: string | null,
-  launch: Launch,
-): Omit<Plan, "client" | "label" | "path" | "launch" | "restart"> => {
+const planToml = (current: string | null, launch: Launch): Planned => {
   const wantedLines = {
     command: `command = ${tomlString(launch.command)}`,
     args: `args = [${launch.args.map(tomlString).join(", ")}]`,
@@ -247,44 +298,89 @@ const planToml = (
   return { action: "update", text, entry: table.join("\n").trimEnd() }
 }
 
+/**
+ * The line numbers of loadpath's own tables: each from its header to the next table, less the
+ * comments right above that next table, which belong to it.
+ */
+const ownTableLines = (lines: readonly string[]): ReadonlySet<number> => {
+  const own = new Set<number>()
+  lines.forEach((line, start) => {
+    if (!OWN_TABLE_RE.test(line)) return
+    const next = lines.findIndex((l, i) => i > start && ANY_TABLE_RE.test(l))
+    let end = next < 0 ? lines.length : next
+    while (end - 1 > start && COMMENT_RE.test(lines[end - 1] ?? "")) end -= 1
+    for (let i = start; i < end; i++) own.add(i)
+  })
+  return own
+}
+
+const removeToml = (current: string | null): Planned => {
+  if (current === null) return { action: "unchanged", text: "", entry: "" }
+  const lines = current.split("\n")
+  const own = ownTableLines(lines)
+  if (own.size === 0) return { action: "unchanged", text: current, entry: "" }
+  return {
+    action: "remove",
+    text: lines.filter((_, i) => !own.has(i)).join("\n"),
+    entry: "",
+  }
+}
+
+/** The lines of a TOML config outside loadpath's own tables, blank lines left out. */
+export const tomlOthers = (text: string): readonly string[] => {
+  const lines = text.split("\n")
+  const own = ownTableLines(lines)
+  return lines.filter((l, i) => !own.has(i) && l.trim() !== "")
+}
+
+const plan = (
+  client: Client,
+  machine: Machine,
+  read: Read,
+  launch: Launch | null,
+  make: (
+    info: ClientInfo,
+    path: string,
+    current: string | null,
+  ) => Result.Result<Planned, LoadpathError>,
+): Result.Result<Plan, LoadpathError> => {
+  const info = CLIENT_INFO[client]
+  const path = info.path(machine)
+  const before = read(path)
+  return Result.map(make(info, path, before), (p) => ({
+    ...p,
+    client,
+    label: info.label,
+    format: info.format,
+    path,
+    launch,
+    before,
+    restart: info.restart,
+  }))
+}
+
 /** What setup would change for one client. Reads only; `applyPlan` writes. */
 export const planSetup = (
   client: Client,
   launch: Launch,
   machine: Machine,
   read: Read = readIfExists,
-): Result.Result<Plan, Failure> => {
-  const info = CLIENT_INFO[client]
-  const path = info.path(machine)
-  const current = read(path)
-  const planned =
+): Result.Result<Plan, LoadpathError> =>
+  plan(client, machine, read, launch, (info, path, current) =>
     info.format === "toml"
       ? Result.succeed(planToml(current, launch))
-      : planJson(info, path, current, launch)
-  return Result.map(planned, (p) => ({
-    ...p,
-    client,
-    label: info.label,
-    path,
-    launch,
-    restart: info.restart,
-  }))
-}
+      : planJson(info, path, current, launch),
+  )
 
-/**
- * Write a plan: replace the file atomically, keeping its permissions and writing through a
- * symlink (dotfile managers link these files). Unchanged plans write nothing.
- */
-export const applyPlan = (plan: Plan): void => {
-  if (plan.action === "unchanged") return
-  const exists = existsSync(plan.path)
-  const target = exists ? realpathSync(plan.path) : plan.path
-  mkdirSync(dirname(target), { recursive: true })
-  const temporary = `${target}.loadpath-${process.pid}.tmp`
-  writeFileSync(temporary, plan.text, { mode: 0o600 })
-  if (exists) chmodSync(temporary, statSync(target).mode & 0o777)
-  renameSync(temporary, target)
-}
+/** What removing the loadpath entry would change for one client. Reads only. */
+export const planRemove = (
+  client: Client,
+  machine: Machine,
+  read: Read = readIfExists,
+): Result.Result<Plan, LoadpathError> =>
+  plan(client, machine, read, null, (info, path, current) =>
+    info.format === "toml" ? Result.succeed(removeToml(current)) : removeJson(path, current),
+  )
 
 const launchOf = (command: unknown, args: unknown): Launch | null =>
   typeof command === "string" &&
