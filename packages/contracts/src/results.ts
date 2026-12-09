@@ -1,5 +1,6 @@
 import { Effect, Result, Schema } from "effect"
 import type { AnalysisType } from "./analysis"
+import { DesignStandingSchema } from "./candidates"
 import { LOOK_COMMANDS } from "./catalog"
 import {
   APP_VIEWS,
@@ -502,6 +503,11 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
    * the run.
    */
   diff: Schema.optionalKey(VerdictDiffSchema),
+  /**
+   * Set by study.run and results.summary while the study has a goal and this run is one of its
+   * candidates: where the run stands against the best, in plain words. Never stored with the run.
+   */
+  design: Schema.optionalKey(DesignStandingSchema),
   units: Schema.Struct({
     length: Schema.Literal("mm"),
     force: Schema.Literal("N"),

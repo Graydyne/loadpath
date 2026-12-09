@@ -2,6 +2,7 @@ import { Schema, Struct } from "effect"
 import { AnalysisInputSchema, CRITERION_FIELDS, CRITERION_KEYS } from "../analysis"
 import { commandText } from "../fix"
 import { ItemIdSchema, UpAxisSchema } from "../geometry"
+import { GoalSchema } from "../goal"
 import { ExpectationsSchema } from "../intent"
 import { OptionalName } from "./shared"
 
@@ -37,6 +38,16 @@ export const StudySetSchema = Schema.Struct({
       `study.set needs at least one of "name", "analysis", ${CRITERION_KEYS.map((k) => `"${k}"`).join(", ")}, "up".`,
   ),
 )
+
+/**
+ * The design goal: one quantity to minimise or maximise across versions of the part, while the
+ * study's criteria hold. Each run of a new version is then a candidate, and the best trusted one
+ * that meets every criterion is named. null clears it. The study's type must produce the quantity.
+ */
+export const StudyGoalSchema = Schema.Struct({
+  cmd: Schema.Literal("study.goal"),
+  goal: Schema.NullOr(GoalSchema),
+})
 
 const ITEM_ID = ItemIdSchema
 
@@ -212,6 +223,7 @@ function stepsOrToMessage(cmd: "history.undo" | "history.redo"): string {
 /** This family's setup commands (after study.new), in the order the command unions list them. */
 export const STUDY_SETUP = [
   StudySetSchema,
+  StudyGoalSchema,
   ItemUpdateSchema,
   ItemRemoveSchema,
   ItemSuppressSchema,
@@ -219,6 +231,7 @@ export const STUDY_SETUP = [
 
 export type StudyNew = typeof StudyNewSchema.Type
 export type StudySet = typeof StudySetSchema.Type
+export type StudyGoal = typeof StudyGoalSchema.Type
 export type ItemUpdate = typeof ItemUpdateSchema.Type
 export type ItemRemove = typeof ItemRemoveSchema.Type
 export type ItemSuppress = typeof ItemSuppressSchema.Type

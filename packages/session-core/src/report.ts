@@ -21,6 +21,7 @@ import { markupsNow } from "./markups.ts"
 import { resolveWrite } from "./paths.ts"
 import { currentResults } from "./results-now.ts"
 
+import { withStanding } from "./candidates.ts"
 import { diffFor, withDiff } from "./run-log.ts"
 import { type Call, type Core, type Outcome, attempt } from "./state.ts"
 import type { Viewers } from "./view.ts"
@@ -42,7 +43,7 @@ export const summary = async (core: Core): Promise<Outcome<ResultSummary>> => {
   // With an earlier run logged, it says how this run's verdict differs (run-log.ts).
   return Result.map(currentResults(core), (r) => {
     const compared = comparedFor(core, r)
-    const diffed = withDiff(core, r, r.solved.summary)
+    const diffed = withStanding(core, r, withDiff(core, r, r.solved.summary))
     return compared === undefined ? diffed : { ...diffed, compared }
   })
 }

@@ -59,6 +59,8 @@ export interface VerdictView {
   readonly title: Headline
   /** The judged numbers, one sentence each: "Displacement 4.94 mm, limit 3 mm.", "Safety factor 1.36, target 2." */
   readonly facts: readonly string[]
+  /** The card's lead: judged numbers only, the safety factor always: "Safety factor 2.07 (target 2)." */
+  readonly brief: readonly string[]
   /** The command that acts on the verdict's notes (e.g. setting a target). */
   readonly fix: SuggestedFix | null
   /** Where it is weakest, without numbers the figures row already gives. */
@@ -117,6 +119,9 @@ export function verdictView(s: ResultSummary): VerdictView {
     facts: refused
       ? [tidyNumbers(capitalise(s.verdict.headline.replace(/^[^:]*:\s*/, "")))]
       : numbers.facts,
+    brief: refused
+      ? [tidyNumbers(capitalise(s.verdict.headline.replace(/^[^:]*:\s*/, "")))]
+      : numbers.brief,
     fix: s.verdict.fix ?? null,
     place: tidyNumbers(placeSentence(s.verdict.detail)),
     badge: s.quality.badge,

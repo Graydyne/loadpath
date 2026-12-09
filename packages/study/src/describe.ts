@@ -4,6 +4,8 @@ import {
   type DirectionSpec,
   type FaceId,
   FaceIdSchema,
+  type Goal,
+  goalText,
   type ItemId,
   type LoadKind,
   type MeshRefineBall,
@@ -529,6 +531,10 @@ export const typeEdit = (to: string, dropped: readonly string[]): TypeEdit => ({
 
 const plainOrNull = (s: string | null): PlainText | null => (s === null ? null : plainText(s))
 
+/** A goal as history says it ("minimise mass"); null when there is none. */
+export const goalWords = (goal: Goal | null | undefined): PlainText | null =>
+  goal === null || goal === undefined ? null : plainText(goalText(goal))
+
 /** The name and criteria a study.set names, `from` the study's values before it (null when unknown). */
 export const criterionEdits = (
   command: StudySet,
@@ -627,6 +633,8 @@ export const describeCommand = (command: MutatingCommand): string => {
             : typeEdit(ANALYSIS_TITLE[command.analysis.type], []),
         edits: criterionEdits(command, null),
       })
+    case "study.goal":
+      return changeText({ kind: "goal-set", from: null, to: goalWords(command.goal) })
     case "item.update":
       return `Updated ${anItem(command.id)}: ${Object.keys(command.patch).join(", ")}`
     case "item.remove":

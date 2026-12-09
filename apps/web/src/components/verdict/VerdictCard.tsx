@@ -6,6 +6,7 @@ import { fixLabel } from "../../lib/suggested-fix"
 import { formatNumber, staticResultsOf, staticSummaryOf } from "@loadpath/contracts"
 import { formatTime } from "@loadpath/contracts"
 import { reactionName } from "../../lib/study-view"
+import { changeBrief } from "../../lib/verdict-brief"
 import {
   BADGE,
   verdictView,
@@ -32,6 +33,8 @@ import {
 import { STALE_CHANGED, STALE_RUNNING } from "@loadpath/study"
 import { Spinner } from "@/components/ui/spinner"
 import { StatusIcon, TrustSteps } from "./Steps"
+import { Candidates } from "./Candidates"
+import { Fold } from "./Fold"
 import { FollowToggle, PartChangedRow, VerdictDiffLine } from "./DesignChange"
 import { cn } from "@/lib/utils"
 
@@ -173,8 +176,7 @@ function Reactions({ snap }: { snap: StudySnapshot }) {
   const s = snap.results ? staticResultsOf(snap.results.summary) : null
   if (s === null || s.reactions.length === 0) return null
   return (
-    <section aria-label="Reaction forces" className="pl-[22px]">
-      <h3 className="mb-1 text-xs font-medium">Reaction forces, N</h3>
+    <Fold title="Reaction forces, N" className="pl-[22px]">
       <Table className="text-xs">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -203,7 +205,7 @@ function Reactions({ snap }: { snap: StudySnapshot }) {
           ))}
         </TableBody>
       </Table>
-    </section>
+    </Fold>
   )
 }
 
@@ -233,6 +235,14 @@ export function VerdictCard({
   const drawable = useSession(resultsDrawable)
   const open = useUi((s) => s.verdictOpen)
   const setOpen = useUi((s) => s.setOpen)
+  // A check that warns or fails opens the checks on its own, once per run: closing them keeps
+  // them closed for that run. All passing, they stay behind the trust word.
+  const [closedRun, setClosedRun] = useState<string | null>(null)
+  const results = snap.results
+  const flagged =
+    results !== null &&
+    results.summary.quality.badge !== "green" &&
+    closedRun !== results.finishedAt
   if (!drawable)
     return (
       <section
@@ -246,8 +256,11 @@ export function VerdictCard({
   return (
     <VerdictPanel
       snap={snap}
-      open={open}
-      onOpenChange={(o) => setOpen("verdict", o)}
+      open={open || flagged}
+      onOpenChange={(o) => {
+        setOpen("verdict", o)
+        if (!o && results !== null) setClosedRun(results.finishedAt)
+      }}
       canFillet={canFillet}
       spotsOpen={spotsOpen}
       running={running}
@@ -276,6 +289,7 @@ export function VerdictPanel({
   const results = snap.results
   if (!results) return null
   const v = verdictView(results.summary)
+  const change = changeBrief(results.summary.diff, results.summary.design)
   const blocked = snap.problems.some((p) => p.severity === "error")
   const stale = results.stale
   // Where the part is weakest: the same point the verdict names and an agent's view.focus shows.
@@ -297,17 +311,28 @@ export function VerdictPanel({
           <h2 data-stable-part="headline" className="text-base font-semibold">
             <VerdictHeadline h={v.title} />
           </h2>
-          {/* Each fact keeps its number with its label; lines break only between facts. */}
+          {/* The judged numbers and where it is weakest. Each fact keeps its number with its
+              label; lines break only between facts. The rest is in the details and the report. */}
           <p className="tnum text-sm text-pretty">
-            {v.facts.map((f) => (
+            {v.brief.map((f) => (
               <Fragment key={f}>
                 <span className="whitespace-nowrap">{f}</span>{" "}
               </Fragment>
             ))}
             {v.place}
           </p>
-          {/* Why this run was made, when there was one before it: how the verdict changed. */}
-          {results.summary.diff ? <VerdictDiffLine diff={results.summary.diff} /> : null}
+          {/* Since the last run, in one short line; the full words one click away. */}
+          {change === null ? null : <p className="tnum text-sm text-pretty">{change}</p>}
+          {results.summary.diff || results.summary.design ? (
+            <Fold title="What changed">
+              <div className="grid gap-1.5">
+                {results.summary.diff ? <VerdictDiffLine diff={results.summary.diff} /> : null}
+                {results.summary.design ? (
+                  <p className="tnum text-sm text-pretty">{results.summary.design.line}</p>
+                ) : null}
+              </div>
+            </Fold>
+          ) : null}
           {/* How far to trust it: a disclosure for the reasons, on its own line. */}
           <Button
             variant="ghost"
@@ -404,6 +429,20 @@ export function VerdictPanel({
               ) : null}
             </div>
           </ScrollArea>
+        </>
+      ) : null}
+      {/* The design goal's candidates, under the goal as their heading; none without a goal. Last, so
+          the details open under their toggle and the table stays at the foot of the card. */}
+      {snap.design ? (
+        <>
+          <Separator />
+          <section
+            aria-label="Candidates"
+            className={cn("grid shrink-0 gap-1.5 px-4 pt-3 pb-3.5", stale && "opacity-60")}
+          >
+            <h3 className="text-sm font-medium text-balance">{snap.design.title}</h3>
+            <Candidates design={snap.design} snap={snap} />
+          </section>
         </>
       ) : null}
     </div>

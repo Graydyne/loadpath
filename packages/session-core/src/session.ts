@@ -38,6 +38,7 @@ import { createSelection, selectionView } from "./selection.ts"
 import { createViewers } from "./view.ts"
 import { generatedMesh } from "./mesh.ts"
 import { DEFAULT_FOLLOW, type Watcher, createWatcher, followState } from "./follow.ts"
+import { designState, withStanding } from "./candidates.ts"
 import { diffFor } from "./run-log.ts"
 import { stopJob } from "./jobs.ts"
 import {
@@ -267,15 +268,27 @@ const sessionOn = (
       proposal: core.proposal === null ? null : proposalSnapshot(core, core.proposal),
     })
     const note = resultsNote(core.results)
-    // The results say how their verdict differs from the run before (run-log.ts).
+    // The results say how their verdict differs from the run before (run-log.ts), and where
+    // they stand against the design goal (candidates.ts).
     const kept = keptResults(core.results)
     const diff = kept === null ? undefined : diffFor(core, kept)
+    const design = designState(core, study)
     cached = {
       ...built,
-      ...(built.results === null || diff === undefined
+      ...(built.results === null || kept === null
         ? {}
-        : { results: { ...built.results, summary: { ...built.results.summary, diff } } }),
+        : {
+            results: {
+              ...built.results,
+              summary: withStanding(
+                core,
+                kept,
+                diff === undefined ? built.results.summary : { ...built.results.summary, diff },
+              ),
+            },
+          }),
       follow: followState(core),
+      ...(design === null ? {} : { design }),
       ...(previousResults === null ? {} : { previousResults }),
       ...(note === null ? {} : { resultsNote: note }),
     }

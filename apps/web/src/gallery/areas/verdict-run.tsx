@@ -11,6 +11,9 @@ import {
   type FollowState,
   type RunRecord,
   type StudySnapshot,
+  type CandidateRecord,
+  judgeCandidates,
+  standingOf,
   verdictDiff,
 } from "@loadpath/contracts"
 import { RunControlView, runActivity } from "@/components/shell/RunControl"
@@ -103,7 +106,7 @@ const slug = (s: string) =>
 
 /** Entries keep `component` and `state` as literals: test/gallery-coverage.test.ts reads them. */
 function entry(e: {
-  component: "VerdictCard" | "RunControl" | "ResultsNote" | "DesignChange"
+  component: "VerdictCard" | "RunControl" | "ResultsNote" | "DesignChange" | "Candidates"
   state: string
   width?: number
   render: () => ReactNode
@@ -112,7 +115,7 @@ function entry(e: {
 }
 
 function verdict(e: {
-  component: "VerdictCard" | "DesignChange"
+  component: "VerdictCard" | "DesignChange" | "Candidates"
   state: string
   snap: StudySnapshot
   open?: boolean
@@ -633,9 +636,81 @@ const designEntries: GalleryEntry[] = [
   }),
 ]
 
+/** One version of the bracket run with a goal: candidate `n`. */
+const candidate = (n: number, over: Partial<CandidateRecord>): CandidateRecord => ({
+  n,
+  file: "bracket.step",
+  sha256: `${String(n).repeat(12)}${"0".repeat(52)}`,
+  finishedAt: `2026-12-01T10:0${n}:00.000Z`,
+  trust: "green",
+  untrusted: [],
+  singularPeak: false,
+  massKg: 0.25,
+  safetyFactor: 2.4,
+  peakStress: 100,
+  displacement: 0.1,
+  probe: null,
+  frequency: null,
+  loadFactor: null,
+  ...over,
+})
+
+const LIMITS = {
+  safetyFactor: { limit: 2, set: true },
+  displacement: null,
+  frequency: null,
+  loadFactor: null,
+} as const
+
+/** The study solved as candidate `last` of `records`, ranked to keep the safety factor at 2. */
+function designed(records: readonly CandidateRecord[], last: number, before: number | null) {
+  const snap = solved({ vonMises: 145.2 })
+  const design = judgeCandidates(records, { minimise: "mass" }, LIMITS)
+  const standing = standingOf(design, last, before)
+  if (!snap.results) return snap
+  const summary =
+    standing === null ? snap.results.summary : { ...snap.results.summary, design: standing }
+  return { ...snap, design, results: { ...snap.results, summary } }
+}
+
+const VERSIONS = [
+  candidate(1, { massKg: 0.25, safetyFactor: 3.1 }),
+  candidate(2, { massKg: 0.233, safetyFactor: 2.41, trust: "amber" }),
+  candidate(3, { massKg: 0.212, safetyFactor: 2.04 }),
+  candidate(4, { massKg: 0.198, safetyFactor: null, singularPeak: true, trust: "amber" }),
+  candidate(5, { massKg: 0.19, safetyFactor: 1.71 }),
+]
+
+const candidateEntries: GalleryEntry[] = [
+  verdict({
+    component: "Candidates",
+    state: "new best, list open",
+    snap: designed(VERSIONS.slice(0, 3), 3, 2),
+    open: true,
+  }),
+  verdict({
+    component: "Candidates",
+    state: "lighter but untrusted at a sharp corner",
+    snap: designed(VERSIONS.slice(0, 4), 4, 3),
+    open: true,
+  }),
+  verdict({
+    component: "Candidates",
+    state: "lighter but misses the target",
+    snap: designed(VERSIONS, 5, 3),
+  }),
+  verdict({
+    component: "Candidates",
+    state: "goal set, no candidates yet",
+    snap: designed([], 1, null),
+    open: true,
+  }),
+]
+
 export const entries: GalleryEntry[] = [
   ...verdictEntries,
   ...designEntries,
+  ...candidateEntries,
   ...runEntries,
   ...noteEntries,
 ]

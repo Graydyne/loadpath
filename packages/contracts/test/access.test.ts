@@ -35,7 +35,7 @@ describe("command access", () => {
         if (inUnion) expect(["setup", "replace"], spec.name).toContain(spec.access)
       }
     }
-    expect(MUTATING_COMMAND_NAMES).toHaveLength(20)
+    expect(MUTATING_COMMAND_NAMES).toHaveLength(21)
     // The source table for mutating commands only takes these two; anything else is a type error.
     expectTypeOf<SetupAccess>().toEqualTypeOf<"setup" | "replace">()
   })

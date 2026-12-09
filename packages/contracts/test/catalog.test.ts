@@ -49,6 +49,7 @@ describe("commandCatalog", () => {
         "study.open",
         "study.copy",
         "study.follow",
+        "study.goal",
         "history.undo",
         "history.redo",
         "view.focus",
@@ -78,7 +79,7 @@ describe("commandCatalog", () => {
         "project.delete",
       ].toSorted(),
     )
-    expect(MUTATING_COMMAND_NAMES).toHaveLength(20)
+    expect(MUTATING_COMMAND_NAMES).toHaveLength(21)
   })
 
   it("gives each command a one-line summary and at least one example", () => {

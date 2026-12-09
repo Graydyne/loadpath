@@ -50,15 +50,16 @@ const hash = (text: string): string => {
 }
 
 /**
- * What the solver sees of a study: everything but its name, its history and where its part file
- * sits (a saved study names it relative to the file; the part is its sha256).
+ * What the solver sees of a study: everything but its name, its history, its design goal and
+ * where its part file sits (a saved study names it relative to the file; the part is its sha256).
  */
 export const setupKey = (study: Study): string => {
   const geometry =
     study.geometry.status === "none"
       ? study.geometry
       : { ...study.geometry, source: { ...study.geometry.source, path: "" } }
-  return hash(serializeStudy({ ...study, name: null, history: [], geometry }))
+  const { goal: _goal, ...analysis } = study.analysis
+  return hash(serializeStudy({ ...study, name: null, history: [], geometry, analysis }))
 }
 
 /** The run to keep after `summary` solved `study`. */

@@ -25,6 +25,7 @@ import {
 } from "@loadpath/study"
 import { Result } from "effect"
 import { batchApplied } from "./applied.ts"
+import { moveTo } from "./present.ts"
 import type { Call, Core, Outcome } from "./state.ts"
 
 /*
@@ -168,7 +169,7 @@ export const acceptProposal = (
     return Result.fail(stepError(error, index, p.commands[index]?.cmd ?? "?"))
   }
   const batch = approvedBatch(p.base, folded.success, author)
-  core.timeline = commit(core.timeline, batch.study)
+  moveTo(core, commit(core.timeline, batch.study))
   settle(core, p, { state: "accepted", by: author }, batch.study)
   core.changed()
   for (const step of batch.steps) core.emit({ type: "command.applied", entry: step.entry }, events)

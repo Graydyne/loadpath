@@ -39,6 +39,13 @@ export function formatNumber(v: number, sig = 4): string {
   return `${signOf(v, body)}${body}`
 }
 
+/** A part's mass as people say it: "182 g", "2.46 kg", "1.23 t". */
+export function massText(kg: number): string {
+  if (kg < 1) return `${formatNumber(kg * 1000, 3)} g`
+  if (kg >= 1000) return `${formatNumber(kg / 1000, 3)} t`
+  return `${formatNumber(kg, 3)} kg`
+}
+
 /** A whole count with thousands grouped: 26001 → "26,001". */
 /**
  * A number in a data file (results.list CSV) that programs read back: `sig` significant digits

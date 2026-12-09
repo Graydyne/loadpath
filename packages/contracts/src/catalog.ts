@@ -42,6 +42,7 @@ import {
   StudyRunSchema,
   StudySaveSchema,
   StudySetSchema,
+  StudyGoalSchema,
   StudySweepSchema,
   StudyConvergeSchema,
   SupportAddSchema,
@@ -359,6 +360,18 @@ const SETUP_SOURCES = {
       },
       { cmd: "study.set", maxDisplacement: null },
       { cmd: "study.set", analysis: { type: "modal", modes: 6 }, minFrequency: "100 Hz" },
+    ],
+  },
+  "study.goal": {
+    summary:
+      "Set the design goal: minimise mass, peakStress or displacement (optionally at a point), or maximise safetyFactor, frequency or loadFactor, as the study's type produces them; the study's criteria are its constraints. Each run of a new part version becomes a candidate; the best is the best trusted one that meets every criterion. null clears it.",
+    doing: "setting the design goal",
+    access: "setup",
+    schema: StudyGoalSchema,
+    examples: [
+      { cmd: "study.goal", goal: { minimise: "mass" } },
+      { cmd: "study.goal", goal: { minimise: "displacement", at: [80, 10, 5] } },
+      { cmd: "study.goal", goal: null },
     ],
   },
   "item.update": {
