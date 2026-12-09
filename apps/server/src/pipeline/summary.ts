@@ -22,6 +22,7 @@ import {
   QUALITY_REFUSAL,
   VERDICT_PASS,
   badgeOf,
+  bodyWords,
   edgeName,
   facesPlace,
   findItem,
@@ -36,6 +37,7 @@ import { nearestNode, regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
 import { tieNotes, tiesCheck } from "./ties.ts"
+import { bodyBalanceCheck } from "./body-balance.ts"
 import type { MeshMaterials } from "./body-materials.ts"
 import type { BodyPeak } from "./body-stress.ts"
 import { bodyRows, governingRow, summaryBodies } from "./body-summary.ts"
@@ -451,20 +453,33 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     misses: result.tieMisses,
     globalSize: solved.globalSize,
   })
-  const tieChecks = ties === null ? [] : [ties]
+  const balanced = bodyBalanceCheck({
+    mesh,
+    bodyCount: mesh.bodies.ids.length,
+    integrationStress: result.integrationStress,
+    nodalLoads: result.nodalLoads,
+    nodalReactions: result.nodalReactions,
+    tieNodes: new Set(
+      solved.ties.flatMap((t) => t.faces.flat().flatMap((f) => mesh.faceNodeSets[f] ?? [])),
+    ),
+    names: mesh.bodies.ids.map((id) => bodyWords(ready.geometry, id)),
+  })
+  const tieChecks = [ties, balanced].filter((c) => c !== null)
   if (ties?.status === "fail") {
     return refusedSummary(
       TIE_REFUSAL,
       ties.message,
       [],
-      [rigidBodyPass, equilibrium, meshQuality, ties, solverCheck(result.warnings)],
+      [rigidBodyPass, equilibrium, meshQuality, ...tieChecks, solverCheck(result.warnings)],
       solved.run,
       result.appliedTotal,
       meshSummary,
       judged,
     )
   }
-  const fatal = [equilibrium, meshQuality].filter((c) => c.status === "fail")
+  const fatal = [equilibrium, meshQuality, ...(balanced === null ? [] : [balanced])].filter(
+    (c) => c.status === "fail",
+  )
   if (fatal.length > 0) {
     return refusedSummary(
       QUALITY_REFUSAL.headline,

@@ -65,6 +65,9 @@ describe("a bar tied across a 0.1 mm gap", () => {
     expect(summary.verdict.notes).toContain(
       "The tip half is bonded to the root half across a 0.1 mm gap.",
     )
+    // Each half on its own balances its load or support against the force the tie passes it.
+    const balance = summary.quality.checks.find((c) => c.id === "bodyBalance")
+    expect(balance?.status, balance?.message).toBe("pass")
     for (const text of textsOf(summary)) expect(text).not.toMatch(FACE_ID)
   }, 120_000)
 })
