@@ -1,7 +1,7 @@
 import { accessSync, constants } from "node:fs"
 import { readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { delimiter, isAbsolute, join } from "node:path"
-import { type UpdateView, isRecord } from "@loadpath/contracts"
+import { type AppHello, type LoadpathError, type UpdateView, isRecord } from "@loadpath/contracts"
 import { withTempDir } from "@loadpath/temp"
 import { formatUpdate } from "@loadpath/text"
 import type { Os, Privacy, ToolPaths } from "@loadpath/tools"
@@ -63,6 +63,11 @@ export interface DoctorEnv {
    * else the desktop app's update (null from `loadpath serve`, which has none).
    */
   readonly health: (port: number, token: string) => Promise<Health | null>
+  /**
+   * What the server on `port` says in `hello` when `loadpath mcp` of this build would drive it,
+   * else why not (AppVersionMismatch: it speaks another protocol).
+   */
+  readonly hello: (port: number, token: string) => Promise<Result.Result<AppHello, LoadpathError>>
   /** The port agents connect to by default (7878, the desktop app's). */
   readonly agentPort: number
   /** The token for 127.0.0.1:`port` as `loadpath mcp` finds it, or what is wrong. */
@@ -308,20 +313,32 @@ const server = async (files: readonly TokenFile[], env: DoctorEnv): Promise<Chec
       "No Loadpath server is running.",
       "Open the desktop app, or run `loadpath serve`.",
     )
-  const answering: TokenFile[] = []
+  const answering: string[] = []
   const pending: string[] = []
+  const refused: LoadpathError[] = []
   for (const file of live) {
     const health = await env.health(file.port, file.token)
     if (health === null) continue
-    answering.push(file)
     // The app has downloaded an update it installs when the person restarts or quits.
     if (health.update?.update.state === "ready") pending.push(formatUpdate(health.update))
+    const hello = await env.hello(file.port, file.token)
+    if (Result.isFailure(hello)) refused.push(hello.failure)
+    else
+      answering.push(
+        `${file.port} (Loadpath ${hello.success.version}, protocol ${hello.success.protocol})`,
+      )
   }
+  const [first] = refused
+  if (first !== undefined)
+    return fail("server", [...refused.map((e) => e.message), ...pending].join(" "), first.fix)
   const ports = (list: readonly TokenFile[]) => list.map((f) => f.port).join(", ")
   return answering.length > 0
     ? pass(
         "server",
-        [`A Loadpath server answers on port ${ports(answering)}.`, ...pending].join(" "),
+        [
+          `A Loadpath server this command can drive answers on port ${answering.join(", ")}.`,
+          ...pending,
+        ].join(" "),
       )
     : fail(
         "server",

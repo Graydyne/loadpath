@@ -1,17 +1,17 @@
 import { request } from "node:http"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { WebSocket } from "ws"
-import { type RunningServer, startServer } from "../src/index.ts"
+import { LOADPATH_VERSION, type RunningServer, startServer } from "../src/index.ts"
 import { workspaceOf } from "@loadpath/session-core"
 import { messageText } from "../src/ws-text.ts"
 import { example, maya, newSession, tempDir, testSession, rpcResult } from "./helpers.ts"
-import { isRecord } from "@loadpath/contracts"
+import { RPC_PROTOCOL, isRecord } from "@loadpath/contracts"
 
 const TOKEN = "s3cret"
 let server: RunningServer
 
 beforeAll(async () => {
-  server = await startServer({ session: newSession(), port: 0, token: TOKEN })
+  server = await startServer({ session: newSession(), port: 0, token: TOKEN, connector: null })
 })
 afterAll(() => server.close())
 
@@ -70,6 +70,25 @@ const get = (
 const auth = { Authorization: `Bearer ${TOKEN}` }
 
 describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
+  it("says its version, protocol and matching connector in hello", async () => {
+    const launcher = "/Applications/Loadpath.app/Contents/Resources/cli/loadpath"
+    const local = await startServer({
+      session: newSession(),
+      port: 0,
+      token: TOKEN,
+      connector: launcher,
+    })
+    try {
+      const rpc = await connect(local.url, auth)
+      expect(await rpc.call("hello")).toMatchObject({
+        result: { version: LOADPATH_VERSION, protocol: RPC_PROTOCOL, connector: launcher },
+      })
+      rpc.close()
+    } finally {
+      await local.close()
+    }
+  })
+
   it("executes a command, pushes its events, and serves the snapshot's blobs", async () => {
     const rpc = await connect(`${server.url}?token=${TOKEN}`, { Origin: "http://localhost:5173" })
     expect(await rpc.call("subscribe")).toMatchObject({ result: { subscribed: true } })
@@ -166,7 +185,13 @@ describe("process mode: WebSocket JSON-RPC and HTTP blobs", () => {
 
   it("refuses to listen on a non-loopback address", async () => {
     await expect(
-      startServer({ session: newSession(), port: 0, host: "0.0.0.0", token: TOKEN }),
+      startServer({
+        session: newSession(),
+        port: 0,
+        host: "0.0.0.0",
+        token: TOKEN,
+        connector: null,
+      }),
     ).rejects.toThrow(/loopback/)
   })
 })
@@ -179,6 +204,7 @@ describe("process mode: connections", () => {
       session,
       port: 0,
       token: TOKEN,
+      connector: null,
       onClientsChanged: (n) => counts.push(n),
     })
     try {
@@ -197,7 +223,12 @@ describe("process mode: connections", () => {
   })
 
   it("closing with a goodbye tells each client why (1012, service restart)", async () => {
-    const local = await startServer({ session: newSession(), port: 0, token: TOKEN })
+    const local = await startServer({
+      session: newSession(),
+      port: 0,
+      token: TOKEN,
+      connector: null,
+    })
     const socket = new WebSocket(local.url, { headers: auth })
     await new Promise((resolve) => socket.once("open", resolve))
     const closed = new Promise<[number, string]>((resolve) =>
@@ -220,7 +251,7 @@ describe("process mode: the RPC table", () => {
 
   it("keeps the app's selection, in target words, until its connection closes", async () => {
     const session = newSession()
-    const local = await startServer({ session, port: 0, token: TOKEN })
+    const local = await startServer({ session, port: 0, token: TOKEN, connector: null })
     try {
       const app = await connect(local.url, auth)
       await app.call("execute", {
@@ -279,7 +310,7 @@ describe("process mode: recovery copies for the restore prompt", () => {
     await earlier.execute({ cmd: "mesh.set", size: "fine" }, maya)
     await earlier.recovery.flush()
 
-    const local = await startServer({ session: launch(), port: 0, token: TOKEN })
+    const local = await startServer({ session: launch(), port: 0, token: TOKEN, connector: null })
     try {
       const app = await connect(local.url, auth)
       const offer = rpcResult("recovery", await app.call("recovery"))
@@ -307,6 +338,7 @@ describe("process mode: a request that fails", () => {
       workspace: { ...workspace, picture: () => Promise.reject(new Error("disk gone")) },
       port: 0,
       token: TOKEN,
+      connector: null,
     })
     try {
       const reply = await new Promise<{ status: number; body: string }>((resolve, reject) => {

@@ -50,6 +50,7 @@ const launch = async (
   const core = await startCore({
     workDir,
     samplesDir: workDir,
+    connector: "/Applications/Loadpath.app/Contents/Resources/cli/loadpath",
     tools: {},
     allowedOrigins: [],
     agentPort: port,

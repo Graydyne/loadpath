@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { createServer } from "node:net"
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { AgentTokenMissing } from "@loadpath/contracts"
+import { AgentTokenMissing, RPC_PROTOCOL, acceptApp } from "@loadpath/contracts"
 import { osFor } from "@loadpath/tools"
 import { tempDir } from "@loadpath/temp/testing"
 import { Result, Schema } from "effect"
@@ -63,6 +63,8 @@ const healthy = (overrides: Partial<DoctorEnv> = {}): DoctorEnv => {
         : { ran: true, exitCode: 0, stdout: "4.15.0\n", stderr: "" },
     isAlive: (pid) => pid === process.pid,
     health: async () => ({ update: null }),
+    hello: async () =>
+      Result.succeed({ version: "0.1.3", protocol: RPC_PROTOCOL, connector: null }),
     agentPort: 7878,
     lookUpToken: async () =>
       Result.succeed({ token: "t", from: join(tokenDir, "agent-token-7878"), via: "file" }),
@@ -90,7 +92,9 @@ describe("loadpath doctor", () => {
       "server pass",
     ])
     expect(byId(checks, "ccx").message).toContain("PaStiX")
-    expect(byId(checks, "server").message).toContain("7878")
+    expect(byId(checks, "server").message).toContain(
+      `7878 (Loadpath 0.1.3, protocol ${RPC_PROTOCOL})`,
+    )
     expect(doctorExit(checks)).toBe(0)
   })
 
@@ -245,6 +249,19 @@ describe("loadpath doctor", () => {
     })
     const deaf = await runDoctor({ ...env, health: async () => null })
     expect(byId(deaf, "server")).toMatchObject({ status: "fail" })
+  })
+
+  it("fails a server of another protocol with both versions and which connector to run", async () => {
+    const app = { version: "0.0.1", protocol: RPC_PROTOCOL - 1, connector: "/Apps/L/cli/loadpath" }
+    const checks = await runDoctor(
+      healthy({ hello: async () => acceptApp(app, { version: "0.1.3", protocol: RPC_PROTOCOL }) }),
+    )
+    expect(byId(checks, "server")).toMatchObject({
+      status: "fail",
+      message: `The Loadpath app is 0.0.1 (protocol ${RPC_PROTOCOL - 1}) and this connector is 0.1.3 (protocol ${RPC_PROTOCOL}).`,
+      fix: expect.stringContaining("/Apps/L/cli/loadpath mcp"),
+    })
+    expect(doctorExit(checks)).toBe(1)
   })
 
   it("says when the desktop app has an update ready, so an agent can tell the user", async () => {

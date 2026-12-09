@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect"
+import { AppVersionMismatch } from "./errors"
 import { FaceIdSchema, ItemIdSchema } from "./geometry"
 import { CommandResultSchema, SessionEventSchema } from "./results"
 import { StudySnapshotSchema } from "./snapshot"
@@ -49,7 +50,32 @@ export type ViewerReport = typeof ViewerReportSchema.Type
 
 const NoParams = Schema.Undefined
 
+/**
+ * The version of everything that crosses the WebSocket: the params and results of RPC_METHODS, the
+ * notifications, and the commands and authors `execute` carries. Bump it by one in the change that
+ * alters any of their shapes. A connector refuses an app with another number before sending it
+ * anything (`hello`); versions alone never decide, so releases that change no shape still work
+ * together. packages/contracts/test/rpc-protocol.test.ts keeps the fingerprint of the shapes this
+ * number stands for and fails until both move together.
+ */
+export const RPC_PROTOCOL = 1
+
+/**
+ * What an app answers `hello` with: its Loadpath version, its RPC_PROTOCOL, and the command that
+ * starts the connector of the same build (the app's Resources/cli/loadpath), null when unknown.
+ * Frozen: two ends of different versions read it to learn that they differ, so its shape never
+ * changes (rpc-protocol.test.ts).
+ */
+export const AppHelloSchema = Schema.Struct({
+  version: Schema.String,
+  protocol: Schema.Finite,
+  connector: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "AppHello" })
+export type AppHello = typeof AppHelloSchema.Type
+
 export const RPC_METHODS = {
+  /** The first call on every connection: which version and protocol the app speaks. */
+  hello: { params: NoParams, result: AppHelloSchema },
   /**
    * Run one command as `author`. Both stay unknown here: the session decodes them, so a bad
    * command is an InvalidCommand reply with its fix, not a JSON-RPC error.
@@ -167,7 +193,10 @@ export const encodeRpcRequest = <M extends RpcMethod>(
     : { jsonrpc: "2.0", id, method, params: encoded }
 }
 
-/** A reply's result for `method`, decoded; a mismatch means the two ends run different versions. */
+/**
+ * A reply's result for `method`, decoded. Both ends said the same RPC_PROTOCOL in `hello`, so a
+ * failure is a shape change that did not bump it: a bug.
+ */
 export const decodeRpcResult = <M extends RpcMethod>(
   method: M,
   result: unknown,
@@ -182,3 +211,49 @@ export const encodeRpcEvent = (event: typeof SessionEventSchema.Type): unknown =
   method: "event",
   params: Schema.encodeSync(SessionEventSchema)(event),
 })
+
+/** One end of a connection: its Loadpath version and RPC_PROTOCOL. */
+export interface ProtocolEnd {
+  readonly version: string
+  readonly protocol: number
+}
+
+const UPDATE_APP =
+  "Update the Loadpath app (it installs a downloaded update when you quit and reopen it)"
+
+/**
+ * The app that answered `hello`, when `connector` may talk to it: the two speak the same
+ * RPC_PROTOCOL, whatever their versions. Otherwise why not, with both versions and the fix. `app`
+ * is null for an app older than the handshake, which does not know `hello`.
+ */
+export const acceptApp = (
+  app: AppHello | null,
+  connector: ProtocolEnd,
+): Result.Result<AppHello, AppVersionMismatch> => {
+  if (app !== null && app.protocol === connector.protocol) return Result.succeed(app)
+  return Result.fail(appVersionMismatch(app, connector))
+}
+
+const appVersionMismatch = (app: AppHello | null, connector: ProtocolEnd): AppVersionMismatch => {
+  const details = { app, connector }
+  const restart = "then restart this MCP server."
+  if (app === null)
+    return new AppVersionMismatch({
+      message: `The Loadpath app is older than this connector (${connector.version}, protocol ${connector.protocol}) and does not say its version.`,
+      fix: `${UPDATE_APP}, or run the connector that came with the app: the \`loadpath\` command inside it (Loadpath.app/Contents/Resources/cli/loadpath on a Mac); ${restart}`,
+      details,
+    })
+  const bundled =
+    app.connector === null
+      ? "the `loadpath` command inside it"
+      : `\`${app.connector} mcp\` (\`${app.connector} mcp setup <client>\` registers it)`
+  const run = `run the connector that came with the app: ${bundled}`
+  return new AppVersionMismatch({
+    message: `The Loadpath app is ${app.version} (protocol ${app.protocol}) and this connector is ${connector.version} (protocol ${connector.protocol}).`,
+    fix:
+      app.protocol < connector.protocol
+        ? `${UPDATE_APP}, or ${run}; ${restart}`
+        : `Use the newer connector: ${run}; ${restart}`,
+    details,
+  })
+}

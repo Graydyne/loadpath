@@ -176,6 +176,7 @@ const run = async (config: LaunchConfig, host: Host) => {
   const core = await startCore({
     workDir: projectsFolder,
     samplesDir: config.samplesDir,
+    connector: config.connector,
     tools,
     allowedOrigins: serverAllowedOrigins(config.renderer),
     agentPort: AGENT_PORT,

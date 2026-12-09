@@ -1,4 +1,5 @@
-import { AgentTokenMissing } from "@loadpath/contracts"
+import { AgentTokenMissing, NO_SELECTION, RPC_PROTOCOL } from "@loadpath/contracts"
+import { LOADPATH_VERSION } from "@loadpath/server"
 import { Result, Schema } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
 import { WebSocketServer } from "ws"
@@ -23,6 +24,51 @@ const readRequest = Schema.decodeSync(
   Schema.fromJsonString(Schema.Struct({ id: Schema.Finite, method: Schema.String })),
 )
 
+const listen = async (wss: WebSocketServer): Promise<string> => {
+  servers.push(wss)
+  await new Promise((resolve) => wss.once("listening", resolve))
+  const address = wss.address()
+  if (address === null || typeof address === "string") throw new Error("not on a TCP port")
+  return `ws://127.0.0.1:${address.port}/`
+}
+
+const SAME_APP = { version: LOADPATH_VERSION, protocol: RPC_PROTOCOL, connector: null }
+
+/**
+ * An app built from other code: it answers `hello` as given ("no hello": an app older than the
+ * handshake, which does not know the method), a snapshot in a shape this connector cannot read,
+ * and every other method as if it worked. Records each method it was sent.
+ */
+const otherApp = async (hello: unknown) => {
+  const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 })
+  const received: string[] = []
+  wss.on("connection", (socket) => {
+    socket.on("message", (data) => {
+      if (!Buffer.isBuffer(data)) throw new Error("expected one text frame")
+      const { id, method } = readRequest(data.toString("utf8"))
+      received.push(method)
+      const answer = (body: object) => socket.send(JSON.stringify({ jsonrpc: "2.0", id, ...body }))
+      if (method === "hello")
+        answer(
+          hello === "no hello"
+            ? { error: { code: -32601, message: 'Unknown method "hello".' } }
+            : { result: hello },
+        )
+      else if (method === "snapshot") answer({ result: { study: "a shape from another version" } })
+      else if (method === "selection") answer({ result: { features: [], ...NO_SELECTION } })
+      else if (method === "subscribe") answer({ result: { subscribed: true } })
+      else answer({ result: { ok: true, value: null, events: [] } })
+    })
+  })
+  return { url: await listen(wss), received }
+}
+
+const bridgeTo = (url: string) =>
+  wsBackend({
+    url,
+    token: () => Promise.resolve(Result.succeed({ token: "t", source: "a test" })),
+  })
+
 /** An app stand-in: the first connection's first call is cut off with 1012; later ones answer. */
 const restartingApp = async () => {
   const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 })
@@ -37,6 +83,10 @@ const restartingApp = async () => {
       if (!Buffer.isBuffer(data)) throw new Error("expected one text frame")
       const request = readRequest(data.toString("utf8"))
       if (request.method === "subscribe") return
+      if (request.method === "hello") {
+        socket.send(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: SAME_APP }))
+        return
+      }
       if (first)
         socket.close(1012, "Loadpath restarted its agent server. Call the tool again to reconnect.")
       else socket.send(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: { ok: true } }))
@@ -60,7 +110,7 @@ describe("the bridge to the app", () => {
       url: "ws://127.0.0.1:7878/",
       token: () => Promise.resolve(Result.fail(missing)),
     })
-    expect(await backend.connect()).toBe(missing)
+    expect(await backend.connect()).toEqual(Result.fail(missing))
     const reply = await backend.snapshot()
     expect(Result.isFailure(reply) && reply.failure).toBe(missing)
   })
@@ -80,6 +130,57 @@ describe("the bridge to the app", () => {
     })
     await backend.selection()
     expect(connections()).toBe(2)
+    await backend.close()
+  })
+
+  it("refuses an app that speaks another protocol before sending it anything, naming both versions and the fix", async () => {
+    const launcher = "/Applications/Loadpath.app/Contents/Resources/cli/loadpath"
+    const app = await otherApp({
+      version: "0.0.1",
+      protocol: RPC_PROTOCOL - 1,
+      connector: launcher,
+    })
+    const backend = bridgeTo(app.url)
+    const refused = {
+      _tag: "AppVersionMismatch",
+      message: `The Loadpath app is 0.0.1 (protocol ${RPC_PROTOCOL - 1}) and this connector is ${LOADPATH_VERSION} (protocol ${RPC_PROTOCOL}).`,
+      fix: expect.stringContaining(`${launcher} mcp`),
+    }
+    const connected = await backend.connect()
+    expect(Result.isFailure(connected) && connected.failure).toMatchObject(refused)
+    // A method whose shape changed, one whose shape did not, and a command: none reaches the app.
+    const replies = [
+      await backend.snapshot(),
+      await backend.selection(),
+      await backend.send({ cmd: "history.undo" }, { kind: "agent", name: "test" }),
+    ]
+    for (const reply of replies)
+      expect(Result.isFailure(reply) && reply.failure).toMatchObject(refused)
+    expect(new Set(app.received)).toEqual(new Set(["hello"]))
+    await backend.close()
+  })
+
+  it("refuses an app older than the version handshake the same way", async () => {
+    const app = await otherApp("no hello")
+    const backend = bridgeTo(app.url)
+    const reply = await backend.selection()
+    expect(Result.isFailure(reply) && reply.failure).toMatchObject({
+      _tag: "AppVersionMismatch",
+      message: expect.stringContaining(
+        `older than this connector (${LOADPATH_VERSION}, protocol ${RPC_PROTOCOL})`,
+      ),
+      fix: expect.stringContaining("Contents/Resources/cli/loadpath"),
+    })
+    expect(new Set(app.received)).toEqual(new Set(["hello"]))
+    await backend.close()
+  })
+
+  it("works with an app of another version that speaks the same protocol", async () => {
+    const patch = { ...SAME_APP, version: "0.0.1" }
+    const app = await otherApp(patch)
+    const backend = bridgeTo(app.url)
+    expect(await backend.connect()).toEqual(Result.succeed(patch))
+    expect(Result.isSuccess(await backend.selection())).toBe(true)
     await backend.close()
   })
 })

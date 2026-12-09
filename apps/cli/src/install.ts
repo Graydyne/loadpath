@@ -54,6 +54,14 @@ export const selfCommand = (install: Install): SelfCommand =>
     ? { command: install.command, args: [] }
     : { command: install.node, args: [install.script] }
 
+/** That command as one line to type; parts with spaces are quoted. */
+export const selfCommandLine = (install: Install): string => {
+  const { command, args } = selfCommand(install)
+  return [command, ...args]
+    .map((part) => (part.includes(" ") ? JSON.stringify(part) : part))
+    .join(" ")
+}
+
 /** Where the native tools are looked up: the app's bundled prefix first, when it is the app's. */
 export const toolsLookup = (install: Install): ToolLookup =>
   nodeLookup({ prefix: install.kind === "app" ? join(install.resources, "tools") : null })

@@ -1,6 +1,8 @@
 import { join, resolve } from "node:path"
 import { ReleaseVersionSchema } from "@loadpath/contracts"
+import { CLI_DIR } from "@loadpath/packaging/cli-launcher"
 import { Schema } from "effect"
+import { LINK_NAME } from "./command-link.ts"
 import type { RendererSource } from "./protocol.ts"
 
 const DEFAULT_DEV_URL = "http://127.0.0.1:5178/"
@@ -23,6 +25,11 @@ export interface LaunchConfig {
   readonly tools: { readonly prefix: string | null; readonly root: string | null }
   /** The bundled samples study.sample copies from: `<resources>/samples`, or the repo's examples. */
   readonly samplesDir: string
+  /**
+   * The command that starts this build's MCP connector, named to connectors of another protocol:
+   * the app's own launcher (`<resources>/cli/loadpath`), or the checkout's CLI run from source.
+   */
+  readonly connector: string
   /** When set, capture the window to this PNG after load and quit (smoke test). */
   readonly screenshot: string | null
   /** A stand-in update feed for trying the update in the title bar (updates/fake.ts). */
@@ -117,6 +124,10 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
           ? { prefix: join(input.resourcesPath, "tools"), root: null }
           : { prefix: null, root: repo },
       samplesDir: repo === null ? join(input.resourcesPath, "samples") : join(repo, "examples"),
+      connector:
+        repo === null
+          ? join(input.resourcesPath, CLI_DIR, LINK_NAME)
+          : `node ${join(repo, "apps", "cli", "bin", "loadpath.js")}`,
       screenshot: screenshot === undefined || screenshot === "" ? null : resolve(screenshot),
       fakeUpdate,
     },

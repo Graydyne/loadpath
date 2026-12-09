@@ -23,6 +23,7 @@ const launch = async (workDir: string, userData: string) => {
   const core = await startCore({
     workDir,
     samplesDir: workDir,
+    connector: "loadpath",
     tools: {},
     allowedOrigins: [],
     agentPort: 0,
