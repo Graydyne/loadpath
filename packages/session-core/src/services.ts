@@ -23,6 +23,7 @@ import {
   type ResultsListed,
   type ResultsSnapshot,
   type RunStage,
+  type VerdictDiff,
   FaceIdSchema,
 } from "@loadpath/contracts"
 import {
@@ -228,6 +229,8 @@ export interface Solved {
     readonly format: ReportFormat
     /** The review notes beside the study, placed as they are now; the open ones are reported. */
     readonly notes: readonly MarkupSnapshot[]
+    /** How this run's verdict differs from the run before it, when one is logged. */
+    readonly diff?: VerdictDiff
   }) => Effect.Effect<
     { readonly bytes: Uint8Array; readonly images: readonly string[] },
     LoadpathError

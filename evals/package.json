@@ -22,7 +22,8 @@
     "tsx": "catalog:"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "catalog:"
+    "@modelcontextprotocol/client": "catalog:",
+    "prettier": "catalog:"
   },
   "license": "MIT OR Apache-2.0"
 }

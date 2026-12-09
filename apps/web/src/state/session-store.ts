@@ -676,6 +676,8 @@ export function attachClient(c: SessionClient) {
       case "proposal.changed":
       // A review note was added or decided: the snapshot carries the notes, kept out of history.
       case "markups.changed":
+      // The part's file changed on disk: the snapshot's `follow` offers the re-import.
+      case "part.changed":
         void refresh()
         break
       // The camera and probe pins are the viewport's (viewer-sync), not the session's.

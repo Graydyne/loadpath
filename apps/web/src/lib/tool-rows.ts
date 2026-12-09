@@ -1,5 +1,6 @@
 import {
   type Author,
+  diffLine,
   type JobKind,
   type Progress,
   RUN_STAGES,
@@ -102,11 +103,19 @@ export function toolRow(item: ActivityItem): ToolRow {
       const s = item.summary
       const word = VERDICT_WORD[s.verdict.outcome]
       const quality = BADGE[s.quality.badge].label.toLowerCase()
+      // A run on a part exported again says so, and how its verdict changed.
+      const ran =
+        s.diff?.partChanged === true ? "Ran the study on the changed part" : "Ran the study"
+      const verdict = `${said(s.verdict.headline)}, ${quality}`
       return {
         ...base,
-        words: word === null ? "Ran the study" : `Ran the study: ${word.toLowerCase()}`,
+        words: word === null ? ran : `${ran}: ${word.toLowerCase()}`,
         status: DONE,
-        call: { tool: "study.run", args: null, result: `${said(s.verdict.headline)}, ${quality}` },
+        call: {
+          tool: "study.run",
+          args: null,
+          result: s.diff === undefined ? verdict : `${verdict}. ${diffLine(s.diff)}`,
+        },
       }
     }
     case "run-failed":

@@ -4,6 +4,7 @@ import { systemLocale } from "@loadpath/contracts"
 import {
   type AppHost,
   DEFAULT_SWEEP_LIMIT,
+  type FollowConfig,
   type Privacy,
   type RecoveryClock,
   type Session,
@@ -102,6 +103,12 @@ export interface SessionOptions {
   }
   /** What a draft issue must not contain. Default: this machine's home, user and token files. */
   readonly privacy?: () => Privacy
+  /**
+   * How the part's file is followed: how long it must stay the same after a change before it is
+   * read again (a CAD export writes in pieces), and how often it is checked for a change the
+   * system's watch missed. Default: session-core DEFAULT_FOLLOW.
+   */
+  readonly follow?: FollowConfig
 }
 
 const RECOVERY_DEBOUNCE_MS = 1000
@@ -234,6 +241,7 @@ const sessionIn = (
               ...(siblings === undefined ? {} : { siblings }),
             },
       privacy: options.privacy ?? machinePrivacy,
+      ...(options.follow === undefined ? {} : { follow: options.follow }),
       ...(options.projects === undefined
         ? {}
         : {

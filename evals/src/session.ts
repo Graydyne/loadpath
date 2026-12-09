@@ -2,6 +2,7 @@ import { appendFile, copyFile, mkdir, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { Client } from "@modelcontextprotocol/client"
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio"
+import { Result, Schema } from "effect"
 import { EXAMPLES_DIR, type Task } from "./task.ts"
 
 /*
@@ -41,7 +42,23 @@ export interface CallRecord {
   readonly tool: string
   readonly isError: boolean
   readonly ms: number
+  /**
+   * The errors study_check reported at this call, for a study_check and for a refused study_run
+   * or study_sweep; null for other calls. The harness asks study_check in JSON, uncounted.
+   */
+  readonly checkErrors: number | null
 }
+
+/** Calls that solve: when one is refused, study_check says whether setup errors refused it. */
+const RUN_TOOLS: ReadonlySet<string> = new Set(["study_run", "study_sweep"])
+
+const decodeChecked = Schema.decodeUnknownResult(
+  Schema.fromJsonString(
+    Schema.Struct({
+      problems: Schema.Array(Schema.Struct({ severity: Schema.Literals(["error", "warning"]) })),
+    }),
+  ),
+)
 
 interface CallReply {
   readonly isError: boolean
@@ -116,6 +133,20 @@ export const openSession = async (
     new StdioClientTransport({ ...server, args: [...server.args], cwd: workDir, stderr: "ignore" }),
   )
   const calls: CallRecord[] = []
+  /** study_check's error count now, asked by the harness and not logged as a call. */
+  const checkErrors = async (args: Readonly<Record<string, unknown>>): Promise<number | null> => {
+    try {
+      const result = await client.callTool({ name: "study_check", arguments: { ...args } })
+      if (result.isError === true) return null
+      const text = result.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("")
+      const checked = decodeChecked(text)
+      return Result.isSuccess(checked)
+        ? checked.success.problems.filter((p) => p.severity === "error").length
+        : null
+    } catch {
+      return null
+    }
+  }
   return {
     workDir,
     calls,
@@ -141,7 +172,18 @@ export const openSession = async (
           images: [],
         }
       }
-      const record = { tool, isError: reply.isError, ms: Math.round(performance.now() - started) }
+      const ms = Math.round(performance.now() - started)
+      const record: CallRecord = {
+        tool,
+        isError: reply.isError,
+        ms,
+        checkErrors:
+          tool === "study_check"
+            ? await checkErrors({ ...args, format: "json" })
+            : RUN_TOOLS.has(tool) && reply.isError
+              ? await checkErrors({ format: "json" })
+              : null,
+      }
       calls.push(record)
       await appendFile(join(workDir, CALLS_FILE), `${JSON.stringify(record)}\n`)
       return reply

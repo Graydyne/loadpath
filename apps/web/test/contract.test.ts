@@ -115,6 +115,8 @@ const eventLine = (e: SessionEvent): string => {
       return `progress ${e.progress.stage}`
     case "run.finished":
       return "run.finished"
+    case "part.changed":
+      return `part.changed ${e.file}, re-run ${e.autoRerun}`
     case "run.failed":
       return `run.failed ${e.error.code}: ${e.error.message}`
     case "run.cancelled":

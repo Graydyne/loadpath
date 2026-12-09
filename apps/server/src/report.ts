@@ -4,6 +4,7 @@ import {
   type Author,
   type HistoryEntry,
   type MarkupSnapshot,
+  type VerdictDiff,
   type MutatingCommandName,
   stressCriteriaOf,
 } from "@loadpath/contracts"
@@ -44,6 +45,8 @@ export interface ReportSources {
   readonly generatedAt: string
   /** The review notes beside the study, as the session places them now. */
   readonly notes: readonly MarkupSnapshot[]
+  /** How this run's verdict differs from the run before it, when one is logged. */
+  readonly diff?: VerdictDiff
 }
 
 const reportMaterial = (material: Material): ReportMaterial => ({
@@ -107,7 +110,8 @@ export const reportInput = (sources: ReportSources): ReportInput => {
   }
   return {
     snapshot,
-    summary: analysis.summary,
+    summary:
+      sources.diff === undefined ? analysis.summary : { ...analysis.summary, diff: sources.diff },
     images: sources.images,
     generatedAt: sources.generatedAt,
     notes: sources.notes,

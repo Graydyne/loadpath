@@ -202,6 +202,11 @@ export const keptRunBrief = (
 interface StoredRun {
   /** The study it solved, on the part as it is loaded now. */
   readonly study: Study
+  /**
+   * The sha256 of the part it solved, as the results file recorded it. `study` is on the part as
+   * loaded now, so only this says whether the run was made on that part.
+   */
+  readonly solvedPart: string | null
   readonly summary: ResultSummary
   readonly finishedAt: string
   readonly fields: KeptFields
@@ -291,6 +296,7 @@ export const readKeptResults = async (
     kind: "read",
     run: {
       study: attach(solved.success),
+      solvedPart: shaOf(solved.success),
       summary: summary.success,
       finishedAt: doc.finishedAt,
       fields: { document: doc.run, arrays },
@@ -311,7 +317,7 @@ export const restoredResults = (core: Core, kept: KeptRead, present: Study): Res
   if (kept.kind === "unusable") return { state: "none", note: kept.note }
   const { run } = kept
   const part = core.assets.of(present)
-  if (part === undefined || shaOf(run.study) !== shaOf(present))
+  if (part === undefined || run.solvedPart !== shaOf(present))
     return { state: "none", note: noteFor("were made on another version of its part") }
   const ready = readyStudy(run.study)
   if (ready === null) return { state: "none", note: DAMAGED }

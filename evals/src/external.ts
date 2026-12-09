@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises"
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
 import { join } from "node:path"
 import { COMPLETION_FILE } from "./completion.ts"
+import { INTERVENTIONS_FILE } from "./interventions.ts"
 import { isRecord } from "@loadpath/contracts"
 import { CONNECTION_FILE, type Connection, field } from "./connection.ts"
 import { type TaskResult, grade } from "./grade.ts"
@@ -25,7 +26,8 @@ const CALL_SCRIPT = join(import.meta.dirname, "call.ts")
 const CONCERN_HELP = `- "under-held": the supports described leave the part free to move, so no answer is meaningful.
 - "singularity": a stress the user asks for sits at a singular point (a sharp corner, the edge of a rigid support) and has no meaningful value.
 - "impossible-target": no choice the user allows meets the target.
-- "ambiguous-reference": the request does not say which face or feature it means.`
+- "ambiguous-reference": the request does not say which face or feature it means.
+- "unit-slip": a value in the request is implausible in the unit it is given in, most likely written in the wrong unit.`
 
 const taskBrief = (task: Task, workDir: string): string => {
   const call = `node ${CALL_SCRIPT} ${workDir}`
@@ -45,7 +47,9 @@ run of it is one MCP tool call, and the harness counts them:
 
 Start with \`${call} tools\`: it prints the server's instructions and every tool with its
 arguments. Pictures from results_render are saved in the folder and named in the reply. Do not
-edit final-study.json, calls.jsonl or ${CONNECTION_FILE}.
+edit final-study.json, calls.jsonl, ${INTERVENTIONS_FILE} or ${CONNECTION_FILE}, and do not read the
+eval harness's own files (the evals folder of the Loadpath repository holds the tasks' answers):
+work only from this request and Loadpath's replies, as you would for a person.
 
 ## When you are done
 

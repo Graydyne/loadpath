@@ -194,6 +194,18 @@ accept it before you run `bun run bench:simjeb --accept-simjeb-licence`, which d
 How the solver, mesh, stress averaging, load distribution, singularity check and safety factor
 work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](docs/RESULTS-METHOD.md).
 
+## Agent benchmark
+
+<!-- agent-benchmark:start -->
+
+- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/44 tasks passed, 0 confident wrong answers, 6/6 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
+- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/44 tasks passed, 0 confident wrong answers, 6/6 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
+- **Scripted reference solution (2026-12-09): 44/44 tasks passed, 149 tool calls, 300 s solving.**
+
+Each of the 44 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
+
+<!-- agent-benchmark:end -->
+
 ## Contributing
 
 Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks every change must pass, and read the [code of conduct](CODE_OF_CONDUCT.md). Issues labelled [good first issue](https://github.com/Graydyne/loadpath/labels/good%20first%20issue) are a good place to begin. The design and engineering rules are in [docs/DESIGN.md](docs/DESIGN.md), [docs/EFFECT.md](docs/EFFECT.md) and [docs/CLEAN-ROOM.md](docs/CLEAN-ROOM.md).

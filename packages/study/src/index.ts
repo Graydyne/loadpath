@@ -12,7 +12,7 @@ export { checkStudy, hasErrors, implausibleInputs } from "./checks"
 export { loadScale } from "./linear-scale"
 export { type PlacedPatch, patchesOverlap, placedPatchOf } from "./patch"
 export { checkAgainst, expectationProblems } from "./expect"
-export { directionWords, intentOf, loadDirectionWords } from "./intent"
+export { directionWords, intentOf, loadDirectionWords, partMassKg } from "./intent"
 export {
   describeCommand,
   describeEntry,

@@ -20,6 +20,8 @@ import { renderMesh } from "./mesh.ts"
 import { markupsNow } from "./markups.ts"
 import { resolveWrite } from "./paths.ts"
 import { currentResults } from "./results-now.ts"
+
+import { diffFor, withDiff } from "./run-log.ts"
 import { type Call, type Core, type Outcome, attempt } from "./state.ts"
 import type { Viewers } from "./view.ts"
 
@@ -37,9 +39,11 @@ export const summary = async (core: Core): Promise<Outcome<ResultSummary>> => {
   if (job.state === "busy" && job.kind === "run") await awaitJob(job)
   if (core.results.state === "failed") return Result.fail(core.results.error)
   // With an earlier run kept, the summary says how this one compares with it.
+  // With an earlier run logged, it says how this run's verdict differs (run-log.ts).
   return Result.map(currentResults(core), (r) => {
     const compared = comparedFor(core, r)
-    return compared === undefined ? r.solved.summary : { ...r.solved.summary, compared }
+    const diffed = withDiff(core, r, r.solved.summary)
+    return compared === undefined ? diffed : { ...diffed, compared }
   })
 }
 
@@ -106,8 +110,10 @@ export const exportReport = async (
   const target = resolveWrite(core, path, author)
   if (Result.isFailure(target)) return Result.fail(target.failure)
   const { study, solved } = results.success
+  const diff = diffFor(core, results.success)
   const report = await attempt(
     solved.report({
+      ...(diff === undefined ? {} : { diff }),
       studyFile: serializeStudy(forFile(core, study, target.success)),
       generatedAt: core.platform.now(),
       format: format.success,

@@ -78,4 +78,24 @@ describe("a run on two bodies of two materials", () => {
     expect(summary.verdict.outcome).toBe("yields")
     for (const text of textsOf(summary)) expect(text).not.toMatch(/\bbody[0-9]+\b|\bb[0-9]+\b/)
   }, 120_000)
+
+  it("says in the verdict diff which body the weakest spot moved to", async () => {
+    const session = newSession()
+    for (const c of bimetal) await ok(session, c)
+    await solve(session)
+    // A stronger aluminium: the steel strip governs now.
+    await ok(session, {
+      cmd: "material.assign",
+      custom: { ...ALUMINIUM, yield: "400 MPa" },
+      target: "body2",
+    })
+    const after = await solve(session)
+    expect(after.peaks.governing?.body).toBe("body1")
+    const text = after.diff?.text ?? ""
+    expect(text).toMatch(
+      /The weakest spot moved from the aluminium strip, at [^.]*, to the steel strip, at /,
+    )
+    expect(text).not.toMatch(/now no verdict/)
+    expect(text).not.toMatch(/\bbody[0-9]+\b/)
+  }, 240_000)
 })

@@ -57,3 +57,4 @@ export {
   meshUnavailableMessage,
   meshValuesText,
 } from "./mesh-study.ts"
+export { formatFollow } from "./follow.ts"

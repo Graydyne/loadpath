@@ -1031,6 +1031,13 @@ History names the cause ("SolidCraft changed Fillet-3").
 
 - Acceptance: a drag triggers one rerun, at its end; a change to a feature that doesn't touch the
   part's shape triggers none; SolidCraft not running is `SolidCraftUnavailable`, not a hang.
+- Status: the file side is built. The session watches the part's STEP file, waits for a finished
+  write, and offers `study.run { reimport: true }` or does it on its own (`study.follow
+{ autoRerun }`, kept beside the study rather than in `study.set`); a target that does not
+  re-match stops the run with its fix. Each run's verdict diff ("Safety factor 2.40 → 1.90
+  (target 2): now fails. …") goes to the app, agents and the report (ARCHITECTURE.md, "The study
+  keeps up with the design"). The SolidCraft change feed, drag lines and feature-named history are
+  still to do.
 
 **WB-motion (after W4-loads and W7-cases).** `load.import {file, instant, hold}` reads a
 SolidCraft motion load case: each interface's wrench mapped to faces by its face names, one

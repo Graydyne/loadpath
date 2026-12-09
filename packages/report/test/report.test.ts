@@ -88,6 +88,40 @@ describe("buildReport", () => {
     )
   })
 
+  it("says with the verdict how it changed since the previous run on a changed part", () => {
+    const record = {
+      finishedAt: "2026-12-01T10:00:00.000Z",
+      outcome: "holds",
+      safetyFactor: 2.4,
+      target: 2,
+      displacement: 0.1,
+      displacementLimit: null,
+      weakest: "the left bolt hole",
+      massKg: 0.182,
+      trust: "green",
+      part: { file: "bracket.step", sha256: "a" },
+      setup: "s",
+    } as const
+    const diffText = "Safety factor 2.40 → 1.90 (target 2): now fails. Mass 182 g → 171 g."
+    const changed = buildReport(
+      input({
+        summary: {
+          ...summary,
+          diff: {
+            text: diffText,
+            previous: record,
+            current: { ...record, outcome: "fails", safetyFactor: 1.9, massKg: 0.171 },
+            partChanged: true,
+            outcomeChanged: true,
+            weakestMoved: false,
+          },
+        },
+      }),
+    )
+    const verdict = text(changed.slice(0, changed.indexOf('id="results"')))
+    expect(verdict).toContain(`Since the previous run (the part changed): ${diffText}`)
+  })
+
   it("lists each result next to its limit and leaves the judgment to the headline", () => {
     const t = text(html)
     expect(t).toContain(

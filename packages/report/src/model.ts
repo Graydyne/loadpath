@@ -13,6 +13,7 @@ import {
   isSameDay,
   plural,
   summaryRunChange,
+  diffLine,
   tidyNumbers,
   toolchainRows,
 } from "@loadpath/contracts"
@@ -402,8 +403,13 @@ function results(input: ReportModelInput, s: ResultSummary): ReportResults {
       quality: QUALITY_WORD[s.quality.badge],
       trust: trust(s.quality.badge, checks),
       badge: s.quality.badge,
-      // What changed since the last run's toolchain belongs with the verdict it qualifies.
-      notes: [...s.verdict.notes.map(tidyNumbers), ...nonNull(summaryRunChange(s))],
+      // What changed since the run before (the part, the setup, the toolchain) belongs with the
+      // verdict it qualifies.
+      notes: [
+        ...s.verdict.notes.map(tidyNumbers),
+        ...(s.diff === undefined ? [] : [diffLine(s.diff)]),
+        ...nonNull(summaryRunChange(s)),
+      ],
     },
     checks,
     toolchain: toolchainRows(s.run.toolchain).map((r) => `${r.label} ${r.value}`),

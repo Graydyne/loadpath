@@ -70,6 +70,9 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "mesh.generate": { cmd: "mesh.generate" },
   "study.run": { cmd: "study.run" },
   "study.converge": { cmd: "study.converge" },
+  // study.run {reimport: true}; study_run {reimport: true} is the agent's one call.
+  "study.reimportRun": { cmd: "study.run" },
+  "study.follow": { cmd: "study.follow" },
   // The title bar's Stop and the Run control's square send it too; study_cancel is the agent's.
   "run.cancel": { cmd: "study.cancel" },
   "run.problems": { cmd: "study.check" },

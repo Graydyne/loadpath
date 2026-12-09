@@ -130,6 +130,18 @@ const loadSentence = (item: LoadItem, geometry: LoadedGeometry | null): string =
   return `${said}${suppressedWords(item)}`
 }
 
+/** The part's mass in kg, each body by its own material; null without a part or a material for each. */
+export const partMassKg = (study: Study): number | null => {
+  const geometry = loadedGeometry(study)
+  if (geometry === null) return null
+  let kg = 0
+  for (const { body, material } of bodyMaterials(study, geometry)) {
+    if (material === null) return null
+    kg += body.volume * material.properties.density * 1000
+  }
+  return kg
+}
+
 /**
  * The part's mass in words, from its bodies' volume and the material's density: a mass a
  * thousand or a million times off shows a size or density slip at a glance (spec 51 §3.3).

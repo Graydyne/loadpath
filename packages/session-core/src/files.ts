@@ -35,6 +35,7 @@ import {
   writeKeptResults,
 } from "./kept-results.ts"
 import { type KeptRun, readLastRun, writeLastRun } from "./last-run.ts"
+import { NO_KEPT_FOLLOW, type KeptFollow, readFollow, writeFollow } from "./follow.ts"
 import { readBook, writeBook } from "./markups.ts"
 import { drawnOf } from "./services.ts"
 import { resolveRead, resolveWrite } from "./paths.ts"
@@ -107,6 +108,8 @@ export const writeStudyAt = async (
     const kept = await writeLastRun(core, target, core.lastRun)
     if (Result.isFailure(kept)) return Result.fail(kept.failure)
   }
+  // The run log and automatic re-runs, like the results, are a copy of what the session holds.
+  if (core.runs.length > 0 || core.follow.autoRerun) await writeFollow(core, target)
   // The results go with the study, so it opens with them again. They are a copy of what the
   // session holds: if they cannot be written, the study is still saved and they stay open here.
   const results = keptResults(core.results)
@@ -144,6 +147,8 @@ export interface Loaded {
   readonly markups: MarkupBook
   /** The last run kept beside the study's file, if any. */
   readonly lastRun: KeptRun | null
+  /** The run log and automatic re-runs kept beside the study's file (follow.ts). */
+  readonly follow: KeptFollow
   /** The results kept beside the study's file, read and checked; published when installed. */
   readonly results: KeptRead
 }
@@ -188,6 +193,7 @@ export const loadStudy = async (
     }
   }
   const lastRun = notesOf === null ? null : await readLastRun(core, notesOf)
+  const follow = notesOf === null ? NO_KEPT_FOLLOW : await readFollow(core, notesOf)
   const results: KeptRead =
     notesOf === null ? { kind: "none" } : await readKeptResults(core, notesOf, attach)
   return Result.succeed({
@@ -197,6 +203,7 @@ export const loadStudy = async (
     geometryNote,
     markups: markups.success,
     lastRun,
+    follow,
     results,
   })
 }
@@ -222,6 +229,13 @@ export const installStudy = (
   core.results = restoredResults(core, loaded.results, study)
   core.markups = loaded.markups
   core.lastRun = loaded.lastRun
+  core.runs = loaded.follow.runs
+  core.follow = {
+    ...core.follow,
+    autoRerun: loaded.follow.autoRerun,
+    by: loaded.follow.by,
+    changed: null,
+  }
   core.changed()
   core.emit({ type: "study.changed", reason: "open" }, events)
   if (study.geometry.status === "loaded") core.emit({ type: "geometry.changed" }, events)
@@ -315,6 +329,7 @@ export const copyStudy = async (
       geometryNote: null,
       markups: emptyBook,
       lastRun: null,
+      follow: NO_KEPT_FOLLOW,
       results: { kind: "none" },
     },
     { type: "opened", file: { path: target.success, chosenBy } },

@@ -83,7 +83,19 @@ export const StudyCheckSchema = Schema.Struct({
   expect: Schema.optionalKey(ExpectationsSchema),
 })
 
-export const StudyRunSchema = Schema.Struct({ cmd: Schema.Literal("study.run") })
+/**
+ * Mesh and solve. With `reimport`, read the part's file again first, as geometry.import does:
+ * supports and loads re-match, and any that do not stop the run with their fix.
+ */
+export const StudyRunSchema = Schema.Struct({
+  cmd: Schema.Literal("study.run"),
+  reimport: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "true: read the part's file again first (after it was re-exported); supports and loads re-match, and any that do not stop the run with their fix.",
+    }),
+  ),
+})
 
 export const SweepParameterSchema = Schema.Union([
   Schema.Struct({
@@ -181,6 +193,18 @@ export const AgentsPauseSchema = Schema.Struct({
  */
 export const StudyCancelSchema = Schema.Struct({ cmd: Schema.Literal("study.cancel") })
 
+/**
+ * Whether the study re-imports its part and runs again on its own when the part's file changes on
+ * disk (true), or only offers to (false). Kept beside the study, never in it or its history.
+ */
+export const StudyFollowSchema = Schema.Struct({
+  cmd: Schema.Literal("study.follow"),
+  autoRerun: Schema.Boolean.annotate({
+    description:
+      "true: when the part's file changes on disk, re-import it and run again on its own; false: only offer to.",
+  }),
+})
+
 function stepsOrToMessage(cmd: "history.undo" | "history.redo"): string {
   return `give "steps" or "to", not both, e.g. ${commandText({ cmd, steps: 2 })}.`
 }
@@ -207,3 +231,5 @@ export type HistoryUndo = typeof HistoryUndoSchema.Type
 export type HistoryRedo = typeof HistoryRedoSchema.Type
 export type AgentsPause = typeof AgentsPauseSchema.Type
 export type StudyCancel = typeof StudyCancelSchema.Type
+export type StudyRun = typeof StudyRunSchema.Type
+export type StudyFollow = typeof StudyFollowSchema.Type
