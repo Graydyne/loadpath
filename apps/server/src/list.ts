@@ -21,6 +21,7 @@ import { locatePoint, sampleAt } from "./pipeline/fields.ts"
 import { nodeAt } from "./pipeline/regions.ts"
 import type { Solution } from "./pipeline/run.ts"
 import { type RunResults, nearestNodeOf, noSolution, safetyFactorAt } from "./results.ts"
+import { pointRead } from "./results/body-reads.ts"
 
 /*
  * results.list: result values as a table, along a straight path through the part (interpolated in
@@ -177,15 +178,16 @@ const listPath = (
       continue
     }
     const sample = (field: Float64Array, width = 1) => sampleAt(mesh, location, field, width)
-    const vonMises = sample(result.vonMises)[0] ?? 0
+    // Read in the body the point is in: either side of a bond keeps its own stress and yield.
+    const read = pointRead(results, solution, location, sample(result.vonMises)[0] ?? 0)
     rows.push({
       lead,
       values: {
-        vonMises,
+        vonMises: read.vonMises,
         principal: sample(result.principal, 3),
         displacement: sample(solution.displacementMagnitude)[0] ?? 0,
         vector: sample(result.displacement, 3),
-        safetyFactor: safetyFactorAt(results, vonMises),
+        safetyFactor: read.safetyFactor,
       },
       trusted: solution.trusted[nearestNodeOf(mesh, location, at)] === 1,
     })

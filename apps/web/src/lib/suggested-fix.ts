@@ -1,4 +1,4 @@
-import { type SuggestedFix, unitWords } from "@loadpath/contracts"
+import { type FaceId, FaceIdSchema, type SuggestedFix, unitWords } from "@loadpath/contracts"
 
 /*
  * A SuggestedFix is a setup command the server attaches to a check, a singular spot or the
@@ -37,6 +37,17 @@ const LABEL: { readonly [K in SuggestedFix["cmd"]]: (fix: Fix<K>) => string } = 
   "shell.set": () => "Model it as a shell",
   "beam.set": () => "Model it as a beam",
   "body.idealise": () => "Idealise the body",
+}
+
+/**
+ * The faces a fix names outright (a `{faces}` target), for showing them on the part while its
+ * check is hovered; none when it names no target or names one by words.
+ */
+export function fixFaces(fix: SuggestedFix): readonly FaceId[] {
+  const target = "target" in fix ? fix.target : undefined
+  return typeof target === "object" && target !== null && "faces" in target
+    ? target.faces.map((f) => FaceIdSchema.make(f))
+    : []
 }
 
 /** "Use a finer mesh", "Refine here", "Set a target". */

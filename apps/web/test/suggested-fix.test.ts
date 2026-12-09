@@ -8,7 +8,7 @@ import {
   THERMAL_KIND,
   type SuggestedFix,
 } from "@loadpath/contracts"
-import { fixLabel } from "../src/lib/suggested-fix"
+import { fixFaces, fixLabel } from "../src/lib/suggested-fix"
 
 // The server attaches a SuggestedFix (a setup command) to checks, singular spots and the verdict.
 // People see it as one verb phrase; they never see the command or its JSON.
@@ -56,5 +56,14 @@ describe("fixLabel", () => {
     expect(fixLabel({ cmd: "mesh.set", size: "coarse" })).toBe("Use a coarser mesh")
     expect(fixLabel({ cmd: "mesh.refine", target: "f12", size: "0.5 mm" })).toBe("Refine here")
     expect(fixLabel({ cmd: "study.set", targetSafetyFactor: 2 })).toBe("Set a target")
+  })
+
+  it("names the faces a fix acts on, so hovering its check shows them on the part", () => {
+    // The ties check: refine the face part of a bond missed.
+    expect(fixFaces({ cmd: "mesh.refine", target: { faces: ["f6"] }, size: "1.5 mm" })).toEqual([
+      "f6",
+    ])
+    expect(fixFaces({ cmd: "mesh.set", size: "fine" })).toEqual([])
+    expect(fixFaces({ cmd: "mesh.refine", target: "face.top", size: "1 mm" })).toEqual([])
   })
 })

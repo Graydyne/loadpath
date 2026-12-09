@@ -12,6 +12,8 @@ export interface ViewportColors {
   readonly selected: string
   /** Mesh controls (refined regions). */
   readonly mesh: string
+  /** Faces and outlines shown before they are picked: a hovered row, chip or body. */
+  readonly preview: string
   readonly agent: string
   readonly grid: string
   readonly gridMajor: string
@@ -45,6 +47,7 @@ export function viewportColors(theme: "dark" | "light"): ViewportColors {
     load: t.load,
     selected: t.selected,
     mesh: t.mesh,
+    preview: t.preview,
     agent: t.agent,
     grid: t.grid,
     gridMajor: t.gridMajor,

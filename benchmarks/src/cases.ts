@@ -28,9 +28,11 @@ export const TOLERANCE = {
   // without stress recovery, so they are held to the displacement tolerance.
   frequency: 0.02,
   loadFactor: 0.02,
+  // The supports' total against the applied resultant: held to the equilibrium check's limit.
+  force: 0.001,
 } as const
 
-export type QuantityKind = "displacement" | "stress" | "frequency" | "loadFactor"
+export type QuantityKind = "displacement" | "stress" | "frequency" | "loadFactor" | "force"
 
 /** PRD tiers: 1 textbook solutions, 2 industry benchmarks, 3 cross-checks against other solvers. */
 export type Tier = 1 | 2 | 3
@@ -58,12 +60,17 @@ const kindOf = (field: Field): QuantityKind =>
 
 /**
  * A number the summary reports for the whole part, read from results.summary, not probed at a
- * point: `f1` the first elastic frequency (Hz), `bf` the first buckling load factor.
+ * point: `f1` the first elastic frequency (Hz), `bf` the first buckling load factor, `reaction`
+ * the magnitude of the supports' total force (N).
  */
-const MetricSchema = Schema.Literals(["f1", "bf"])
+const MetricSchema = Schema.Literals(["f1", "bf", "reaction"])
 export type Metric = typeof MetricSchema.Type
 
-const METRIC_KIND: { readonly [M in Metric]: QuantityKind } = { f1: "frequency", bf: "loadFactor" }
+const METRIC_KIND: { readonly [M in Metric]: QuantityKind } = {
+  f1: "frequency",
+  bf: "loadFactor",
+  reaction: "force",
+}
 
 const ReferenceSchema = Schema.Struct({ formula: Schema.NonEmptyString, args: Schema.Unknown })
 

@@ -168,9 +168,10 @@ const shapeValues = (l: readonly number[]): number[] => [
 
 const POINT_BARYCENTRIC = [0, 1, 2, 3].map((g) => [0, 1, 2, 3].map((i) => (i === g ? B : A)))
 const POINT_SHAPES = POINT_BARYCENTRIC.map(shapeValues)
-const POINT_DERIVATIVES = POINT_BARYCENTRIC.map(shapeDerivatives)
+/** dN/dξ at each integration point: [point][ξ, η, ζ][node]. */
+export const POINT_DERIVATIVES = POINT_BARYCENTRIC.map(shapeDerivatives)
 /** Each point's weight in ccx's rule (they sum to 1/6, the reference tetrahedron's volume). */
-const POINT_WEIGHT = 1 / 24
+export const POINT_WEIGHT = 1 / 24
 
 /** Volume of element `e` by the 4-point rule (exact for straight sides). */
 const elementVolume = (mesh: RecoveryMesh, e: number): number => {

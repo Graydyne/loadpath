@@ -61,7 +61,10 @@ const withDetail = (name: string, detail: string | null | undefined) =>
   detail ? `${name} (${detail})` : name
 
 /** How a node looks: its icon, label and hover text. */
-function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title" | "warn"> & {
+function looks(n: TreeNode): Pick<
+  TreeRowSpec,
+  "icon" | "label" | "cut" | "title" | "warn" | "outline"
+> & {
   readonly author?: Author | null
 } {
   switch (n.kind) {
@@ -86,6 +89,7 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title
         cut: "middle",
         title: `${n.name} (${material})`,
         warn: n.warn,
+        outline: true,
       }
     }
     case "connection":
@@ -316,6 +320,8 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         if (n.kind === "study") openEditor({ kind: "study" })
         else if (n.kind === "part" || n.kind === "body") openEditor({ kind: "material" })
         else if (n.kind === "folder") openEditor({ kind: "mesh" })
+        else if (n.kind === "connection")
+          openEditor({ kind: "contact", interface: n.connection.interface })
         else if (n.kind === "item" && bulk !== null && inBulk(n)) {
           const [first, second, ...rest] = bulk.map((i) => i.id)
           if (

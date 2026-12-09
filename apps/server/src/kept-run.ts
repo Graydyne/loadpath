@@ -95,6 +95,8 @@ const DocumentSchema = Schema.Struct({
       basis: Schema.optionalKey(BasisSchema),
       /** The mesh's bodies, when more than one (their elements are the `elementBody` array). */
       bodies: Schema.optionalKey(Schema.NonEmptyArray(BodyIdSchema)),
+      /** Each body's yield, MPa, when its own stress is kept (`bodyVonMises`, body after body). */
+      bodyYields: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.Finite))),
     }),
   ),
 })
@@ -112,6 +114,7 @@ export const keptFieldsOf = (analysis: Analysis): KeptFields => {
       assessments: solution.assessments,
       ...(solution.basis === null ? {} : { basis: solution.basis }),
       ...(mesh.bodies.ids.length > 1 ? { bodies: mesh.bodies.ids } : {}),
+      ...(solution.bodyStress === null ? {} : { bodyYields: solution.bodyStress.yields }),
     },
   }
   return {
@@ -129,9 +132,25 @@ export const keptFieldsOf = (analysis: Analysis): KeptFields => {
       vonMisesElement: solution.vonMisesElement,
       error: solution.error,
       ...(solution.safetyFactor === null ? {} : { safetyFactor: solution.safetyFactor }),
+      ...(solution.bodyStress === null
+        ? {}
+        : { bodyVonMises: concatenated(solution.bodyStress.vonMises) }),
     },
   }
 }
+
+/** Per-body fields kept as one array, body after body; `split` reads them back. */
+const concatenated = (fields: readonly Float64Array[]): Float64Array => {
+  const out = new Float64Array(fields.reduce((n, f) => n + f.length, 0))
+  let at = 0
+  for (const f of fields) {
+    out.set(f, at)
+    at += f.length
+  }
+  return out
+}
+const split = (all: Float64Array, length: number): Float64Array[] =>
+  Array.from({ length: all.length / length }, (_, i) => all.slice(i * length, (i + 1) * length))
 
 const misfit = (what: string): Result.Result<never, string> =>
   Result.fail(`the kept ${what} does not fit its mesh`)
@@ -204,6 +223,23 @@ export const analysisFrom = (
             // Faces between bodies are for meshing and solving; a kept run needs neither.
             interfaceSides: {},
           }
+    const nodeCount = nodes.length / 3
+    const bodyYields = kept.bodyYields
+    const bodyStress =
+      bodyYields === undefined
+        ? null
+        : {
+            yields: bodyYields,
+            vonMises: split(
+              yield* arrayOf(
+                arrays,
+                "bodyVonMises",
+                Float64Array,
+                (l) => l === bodyYields.length * nodeCount,
+              ),
+              nodeCount,
+            ),
+          }
     const safetyFactor =
       arrays["safetyFactor"] === undefined
         ? null
@@ -226,6 +262,7 @@ export const analysisFrom = (
       trusted,
       displacementMagnitude: magnitude,
       safetyFactor,
+      bodyStress,
       vonMisesElement,
       error,
     })

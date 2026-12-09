@@ -19,6 +19,7 @@ import {
   type TargetReview,
   type TessellationRef,
   encodeCommand,
+  interfaceDistance,
   type MeshPreviewSnapshot,
 } from "@loadpath/contracts"
 import { Result } from "effect"
@@ -173,6 +174,7 @@ const connectionViews = (study: Study): ConnectionView[] => {
     kind: c.kind,
     proposal: c.proposal,
     reason: c.reason,
+    distance: interfaceDistance(c.interface),
     item: c.item,
     faces: c.interface.faces,
   }))

@@ -54,8 +54,8 @@ export type ViewAsk =
   | { readonly kind: "frame"; readonly at: Vec3; readonly radius: number }
   | { readonly kind: "previous" }
 
-/** Who is previewing faces: a hovered tree row, a hovered chip or suggestion, a typed query. */
-type PreviewSource = "tree" | "combo" | "query" | "failure"
+/** Who is previewing faces: a hovered tree row, chip or suggestion, a typed query, an open panel. */
+type PreviewSource = "tree" | "combo" | "query" | "failure" | "panel"
 
 /** One source's previewed faces. The newest source present is the one drawn. */
 export interface FacePreview {
@@ -132,6 +132,8 @@ interface UiData {
   /** Contents of the open PropertiesPanel's selection box. Viewport clicks edit it. */
   pick: Token[]
   hoverFace: FaceId | null
+  /** The faces of the body whose tree row is hovered: the view outlines that body. */
+  outline: readonly FaceId[]
   /** Faces previewed in the viewport, oldest source first; read with `previewFacesOf`. */
   preview: readonly FacePreview[]
   plot: Plot | null
@@ -239,6 +241,8 @@ interface UiActions {
   clearProbes: () => void
   /** Cut the part open with a plane, or close the section (null). */
   setClip: (clip: PlacedClip | null) => void
+  /** Outline a body (its tree row hovered); an empty list takes the outline away. */
+  setOutline: (faces: readonly FaceId[]) => void
   setCompare: (compare: CompareMode | null) => void
   /** A section through a point ("the weakest spot"), its cut face toward the camera. */
   sectionThrough: (at: Vec3, label: string) => void
@@ -312,6 +316,7 @@ export const useUi = create<UiState>()(
       treeSelection: null,
       pick: [],
       hoverFace: null,
+      outline: [],
       preview: [],
       // Results open on the stress plot; the tree's Hide sets null.
       plot: "vonMises",
@@ -459,6 +464,9 @@ export const useUi = create<UiState>()(
         const has = sel.includes(f)
         if (additive) set({ selection: has ? sel.filter((x) => x !== f) : [...sel, f] })
         else set({ selection: has && sel.length === 1 ? [] : [f] })
+      },
+      setOutline: (faces) => {
+        if (faces.length !== 0 || get().outline.length !== 0) set({ outline: faces })
       },
       setHoverFace: (hoverFace) => {
         if (get().hoverFace !== hoverFace) set({ hoverFace })

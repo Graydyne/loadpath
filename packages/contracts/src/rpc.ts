@@ -58,7 +58,7 @@ const NoParams = Schema.Undefined
  * together. packages/contracts/test/rpc-protocol.test.ts keeps the fingerprint of the shapes this
  * number stands for and fails until both move together.
  */
-export const RPC_PROTOCOL = 5
+export const RPC_PROTOCOL = 6
 
 /**
  * What an app answers `hello` with: its Loadpath version, its RPC_PROTOCOL, and the command that

@@ -54,7 +54,7 @@ import {
 } from "./singularity.ts"
 import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
 import { materialOfElement, weakestMaterial } from "./body-materials.ts"
-import { stressOf } from "./body-stress.ts"
+import { type BodyFields, stressOf } from "./body-stress.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 import { LOADPATH_VERSION } from "../version.ts"
@@ -122,6 +122,8 @@ export interface Solution {
   readonly vonMisesElement: Float64Array
   /** The Zienkiewicz–Zhu error indicator per node (stress-recovery.ts). */
   readonly error: Float64Array
+  /** Each body's own stress on a part of two or more materials (body-stress.ts); null otherwise. */
+  readonly bodyStress: BodyFields | null
   /** The outer surface the fields are drawn on. */
   readonly skin: Skin
   /** The one source of every peak, minimum and legend range (see extremes.ts). */
@@ -152,7 +154,7 @@ export type SolutionFields = Omit<Solution, "skin" | "extremes">
 /** The solution with its skin and extremes, worked out the one way a run and a reopen share. */
 export const solutionOf = (fields: SolutionFields): Solution => {
   const { solved } = fields
-  const skin = buildSkin(solved.mesh)
+  const skin = buildSkin(solved.mesh, fields.bodyStress !== null)
   const extremes = resultExtremes({
     mesh: solved.mesh,
     surface: skin.nodes,
@@ -462,6 +464,7 @@ export const runStatic = async (
     trusted,
     displacementMagnitude: magnitude,
     safetyFactor: stress.safetyFactor,
+    bodyStress: stress.bodies,
     vonMisesElement: elementVonMises(final.mesh, final.result.integrationStress),
     error: errorEstimate(final.mesh, final.result.integrationStress, (e) => {
       const { E, nu } = materialOfElement(final.materials)(e).properties

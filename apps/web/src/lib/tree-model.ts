@@ -354,7 +354,7 @@ export function abilitiesOf(n: TreeNode): Abilities {
     case "body":
       return { ...NONE, edit: true }
     case "connection":
-      return { ...NONE, delete: n.connection.item !== null }
+      return { ...NONE, edit: true, delete: n.connection.item !== null }
     case "folder":
       return { ...NONE, toggle: n.expandable, edit: n.id === "mesh" }
     case "item":

@@ -48,7 +48,11 @@ export function surfaceFromPacked(input: {
  * Face outlines as two-point polylines: every triangle edge used once within its face is on the
  * face's boundary. These are the black feature edges SolidWorks users expect.
  */
-export function faceOutlines(s: DrawnSurface): Float32Array[] {
+export function faceOutlines(
+  s: DrawnSurface,
+  /** Only these faces' outlines (a hovered body's); every face's when left out. */
+  only?: ReadonlySet<FaceId>,
+): Float32Array[] {
   const out: Float32Array[] = []
   const p = (i: number, c: number) => s.positions[i * 3 + c] ?? 0
   // Vertices may be duplicated per face (the server packs faces separately), so key by position.
@@ -57,6 +61,8 @@ export function faceOutlines(s: DrawnSurface): Float32Array[] {
   const perFace = new Map<number, Map<string, [number, number, number]>>()
   for (let t = 0; t < s.triangleFace.length; t++) {
     const f = s.triangleFace[t] ?? 0
+    const face = s.faceIds[f]
+    if (only !== undefined && (face === undefined || !only.has(face))) continue
     let edges = perFace.get(f)
     if (!edges) {
       edges = new Map()

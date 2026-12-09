@@ -35,6 +35,7 @@ export const EXEMPT: Readonly<Record<string, string>> = {
   "grid-view": "camera-to-grid helper for GroundGrid, no visuals",
   "view-cube-look": "the ViewCube's colours, seen in the view-cube entry",
   Edges: "scene object inside Viewport",
+  BodyOutline: "scene object inside Viewport, drawn while a body's tree row is hovered",
   UndeformedOutline: "scene object inside Viewport, seen in viewport-undeformed-outline",
   FreeMotionGhost: "scene object inside Viewport, seen in the viewport-free-* entries",
   FrameDemand: "render-loop helper, no visuals",
