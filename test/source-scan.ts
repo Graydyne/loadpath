@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 /* Helpers for the repo-wide source scans in this folder. */
 
-const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".turbo", "coverage"])
+const SKIP_DIRS = new Set(["node_modules", "dist", "build", "out", ".turbo", "coverage"])
 
 /** Every file under `dir`, skipping dependencies and build output; none when it is missing. */
 export const walk = (dir: string): string[] => {
