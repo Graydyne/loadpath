@@ -32,27 +32,41 @@ export interface Skin {
   readonly indices: Uint32Array
   /** Gmsh face tag per linear triangle (f12 → 12); 0 when unknown. */
   readonly faceIds: Uint32Array
+  /**
+   * Per skin vertex, the mesh body its triangles are in, when the skin is split by body: a node
+   * on the line where two bodies meet is then one vertex per body, so a field that jumps there
+   * is drawn as a jump. Null for a skin of one vertex per node.
+   */
+  readonly bodies: Uint16Array | null
 }
 
-export const buildSkin = (mesh: VolumeMesh): Skin => {
-  const faceOf = new Map<string, number>()
+/** The skin of `mesh`; `byBody` splits it so each body's vertices are its own (see Skin.bodies). */
+export const buildSkin = (mesh: VolumeMesh, byBody = false): Skin => {
+  const faceOf = new Map<string, { readonly tag: number; readonly body: number }>()
   for (const [face, pairs] of Object.entries(mesh.faceElementFaces)) {
     const tag = faceTag(face)
     for (const [element, local] of pairs) {
       const corners = LOCAL_FACES[local - 1]
       if (corners === undefined) continue
       const node = (k: number) => mesh.elements[10 * element + k] ?? 0
-      faceOf.set(triangleKey(node(corners[0]), node(corners[1]), node(corners[2])), tag)
+      faceOf.set(triangleKey(node(corners[0]), node(corners[1]), node(corners[2])), {
+        tag,
+        body: mesh.bodies.elementBody[element] ?? 0,
+      })
     }
   }
   const tris = mesh.surfaceTriangles
   const local = new Map<number, number>()
   const nodes: number[] = []
-  const vertex = (global: number): number => {
-    const existing = local.get(global)
+  const vertexBodies: number[] = []
+  const bodyCount = mesh.bodies.ids.length
+  const vertex = (global: number, body: number): number => {
+    const key = byBody ? global * bodyCount + body : global
+    const existing = local.get(key)
     if (existing !== undefined) return existing
-    local.set(global, nodes.length)
+    local.set(key, nodes.length)
     nodes.push(global)
+    vertexBodies.push(body)
     return nodes.length - 1
   }
   const count = tris.length / 6
@@ -60,15 +74,17 @@ export const buildSkin = (mesh: VolumeMesh): Skin => {
   const faceIds = new Uint32Array(count * 4)
   for (let t = 0; t < count; t++) {
     const g = (k: number) => tris[6 * t + k] ?? 0
+    const face = faceOf.get(triangleKey(g(0), g(1), g(2)))
+    const body = face?.body ?? 0
     // In order: vertex() numbers each node the first time it meets it.
-    const a = vertex(g(0))
-    const b = vertex(g(1))
-    const c = vertex(g(2))
-    const ab = vertex(g(3))
-    const bc = vertex(g(4))
-    const ca = vertex(g(5))
+    const a = vertex(g(0), body)
+    const b = vertex(g(1), body)
+    const c = vertex(g(2), body)
+    const ab = vertex(g(3), body)
+    const bc = vertex(g(4), body)
+    const ca = vertex(g(5), body)
     indices.set([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca], 12 * t)
-    faceIds.fill(faceOf.get(triangleKey(g(0), g(1), g(2))) ?? 0, 4 * t, 4 * t + 4)
+    faceIds.fill(face?.tag ?? 0, 4 * t, 4 * t + 4)
   }
   const positions = new Float32Array(nodes.length * 3)
   nodes.forEach((n, i) => {
@@ -76,7 +92,13 @@ export const buildSkin = (mesh: VolumeMesh): Skin => {
     positions[3 * i + 1] = mesh.nodes[3 * n + 1] ?? 0
     positions[3 * i + 2] = mesh.nodes[3 * n + 2] ?? 0
   })
-  return { nodes: Uint32Array.from(nodes), positions, indices, faceIds }
+  return {
+    nodes: Uint32Array.from(nodes),
+    positions,
+    indices,
+    faceIds,
+    bodies: byBody ? Uint16Array.from(vertexBodies) : null,
+  }
 }
 
 /** Gather a per-node field (`width` values per node) onto the skin vertices as float32. */
@@ -84,6 +106,24 @@ export const onSkin = (skin: Skin, field: Float64Array, width = 1): Float32Array
   const out = new Float32Array(skin.nodes.length * width)
   skin.nodes.forEach((n, i) => {
     for (let k = 0; k < width; k++) out[width * i + k] = field[width * n + k] ?? 0
+  })
+  return out
+}
+
+/**
+ * A per-body field onto a skin split by body: each vertex takes its own body's value (`ofBody`
+ * per mesh body, per node). On a skin of one vertex per node, `shared` instead.
+ */
+export const onSkinByBody = (
+  skin: Skin,
+  shared: Float64Array,
+  ofBody: (body: number, node: number) => number,
+): Float32Array => {
+  const bodies = skin.bodies
+  if (bodies === null) return onSkin(skin, shared)
+  const out = new Float32Array(skin.nodes.length)
+  skin.nodes.forEach((n, i) => {
+    out[i] = ofBody(bodies[i] ?? 0, n)
   })
   return out
 }

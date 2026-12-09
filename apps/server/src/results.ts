@@ -9,11 +9,11 @@ import {
   matchSummary,
   staticResultsOf,
 } from "@loadpath/contracts"
-import { type Study, safetyFactorOf } from "@loadpath/study"
+import { SAFETY_FACTOR_CAP, type Study, safetyFactorOf } from "@loadpath/study"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 import { type BlobStore, type TypedArray } from "@loadpath/session-core"
 import type { Span } from "./pipeline/extremes.ts"
-import { type Skin, locatePoint, onSkin } from "./pipeline/fields.ts"
+import { type Skin, locatePoint, onSkin, onSkinByBody } from "./pipeline/fields.ts"
 import type { Analysis } from "./pipeline/run.ts"
 import { nodeAt } from "./pipeline/regions.ts"
 import { type VolumeFields, volumeArrays, volumeOf, volumeRef } from "./volume.ts"
@@ -94,6 +94,7 @@ export const publishResults = (
   }
   const { result } = solution.solved
   const { skin, extremes } = solution
+  const own = solution.bodyStress
   const trusted = new Uint8Array(skin.nodes.length)
   skin.nodes.forEach((n, i) => {
     trusted[i] = solution.trusted[n] ?? 0
@@ -101,11 +102,20 @@ export const publishResults = (
   const volume = volumeOf(solution)
   const fields: SkinFields = {
     skin,
-    vonMises: onSkin(skin, result.vonMises),
+    vonMises: onSkinByBody(skin, result.vonMises, (b, n) => own?.vonMises[b]?.[n] ?? 0),
     displacement: onSkin(skin, result.displacement, 3),
     displacementMagnitude: onSkin(skin, solution.displacementMagnitude),
     principal: onSkin(skin, result.principal, 3),
-    safetyFactor: solution.safetyFactor === null ? null : onSkin(skin, solution.safetyFactor),
+    safetyFactor:
+      solution.safetyFactor === null
+        ? null
+        : onSkinByBody(skin, solution.safetyFactor, (b, n) => {
+            const strength = own?.yields[b] ?? null
+            // A body without a yield is unjudged: the cap, as on a part with no yield at all.
+            return strength === null
+              ? SAFETY_FACTOR_CAP
+              : safetyFactorOf(strength, own?.vonMises[b]?.[n] ?? 0)
+          }),
     vonMisesElement: onSkin(skin, solution.vonMisesElement),
     error: onSkin(skin, solution.error),
     trusted,

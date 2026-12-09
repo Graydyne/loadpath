@@ -154,7 +154,7 @@ export type SolutionFields = Omit<Solution, "skin" | "extremes">
 /** The solution with its skin and extremes, worked out the one way a run and a reopen share. */
 export const solutionOf = (fields: SolutionFields): Solution => {
   const { solved } = fields
-  const skin = buildSkin(solved.mesh)
+  const skin = buildSkin(solved.mesh, fields.bodyStress !== null)
   const extremes = resultExtremes({
     mesh: solved.mesh,
     surface: skin.nodes,

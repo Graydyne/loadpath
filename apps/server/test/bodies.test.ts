@@ -166,3 +166,31 @@ describe("a probe on a part of two materials", () => {
     expectEachBodyItsOwn(await probes(reopened))
   }, 120_000)
 })
+
+describe("the stress drawn on a part of two materials", () => {
+  it("jumps where the strips meet: each side of the line is drawn with its own stress", async () => {
+    const session = newSession()
+    for (const c of bimetal) await ok(session, c)
+    await solve(session)
+    const results = session.snapshot().results
+    const skin = results?.skin
+    const field = results?.fields?.vonMises
+    if (skin === null || skin === undefined || field === undefined) throw new Error("no fields")
+    const floats = (id: string) =>
+      new Float32Array(session.blob(id)?.data.slice().buffer ?? new ArrayBuffer(0))
+    const positions = floats(skin.positions)
+    const vonMises = floats(field.blob)
+    // On the top face's line where the strips meet (y = 10, z = 5), away from the ends.
+    const onLine: number[] = []
+    for (let i = 0; i < skin.vertices; i++) {
+      const [x = 0, y = 0, z = 0] = positions.subarray(3 * i, 3 * i + 3)
+      if (Math.abs(y - 10) < 1e-3 && Math.abs(z - 5) < 1e-3 && x > 20 && x < 80)
+        onLine.push(vonMises[i] ?? 0)
+    }
+    const steelSide = onLine.filter((s) => Math.abs(s / 148.15 - 1) < 0.05)
+    const aluminiumSide = onLine.filter((s) => Math.abs(s / 51.85 - 1) < 0.05)
+    expect(steelSide.length).toBeGreaterThan(0)
+    expect(aluminiumSide.length).toBe(steelSide.length)
+    expect(steelSide.length + aluminiumSide.length).toBe(onLine.length)
+  }, 120_000)
+})
