@@ -1387,7 +1387,11 @@ an external agent (activity, cursor, author badges, pause, undo).
   Agent-authored commands get `author.kind = "agent"` and the client name. Bridged to the app,
   every reply ends with one line naming the user's selection (`Selected in the app: hole1; item
 Force-1 (load-2).`, or `nothing`), or a `selection` field on a `format: "json"` reply, so an
-  agent can resolve "this hole"; headless replies have none.
+  agent can resolve "this hole"; headless replies have none. Before it, when the person changed
+  the study since the agent's last call, one line lists those changes in the history's own words
+  (`Since your last command, the user changed: updated the force on the top of the wall: 500 N →
+200 N; removed fixed support on the left hole in the base.`), at most three then a count, or a
+  `userChanges` field on a JSON reply (`user-changes.ts`). Agents' changes are never listed.
 
 ## Layout
 
