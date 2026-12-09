@@ -83,7 +83,7 @@ function AgentRow({
       <ItemMedia>
         <Icon name={LOGO[client]} size="md" />
       </ItemMedia>
-      <ItemContent className="min-w-0 flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <ItemContent className="min-w-0 flex-row flex-wrap items-baseline gap-x-2 group-data-[size=xs]/item:gap-x-2">
         <ItemTitle className="shrink-0">{LABEL[client]}</ItemTitle>
         {words !== null && (
           <span
