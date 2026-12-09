@@ -35,7 +35,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { StatusIcon, TrustSteps } from "./Steps"
 import { Candidates } from "./Candidates"
 import { Fold } from "./Fold"
-import { FollowToggle, PartChangedRow, VerdictDiffLine } from "./DesignChange"
+import { PartChangedRow, VerdictDiffLine } from "./DesignChange"
 import { cn } from "@/lib/utils"
 
 /** A text action: no box, the verb is the affordance; body ink, underlined on hover. */
@@ -77,36 +77,38 @@ function FixButton({ fix }: { fix: SuggestedFix }) {
   )
 }
 
-function Spot({
-  s,
+/** "the edge of …" from the server's "The edge of …", to sit mid-sentence. */
+const midSentence = (place: string) => place.charAt(0).toLowerCase() + place.slice(1)
+
+/**
+ * The stress peaks left out of the verdict, said once, in one line of the card: what and that it
+ * is not a real stress. The numbers, the why, the advice and the actions wait behind "Why".
+ */
+function LeftOut({
+  spots,
   canFillet,
   defaultOpen = false,
 }: {
-  s: SingularSpot
+  spots: readonly SingularSpot[]
   canFillet: boolean
-  /** Starts with its why and advice shown. */
+  /** Starts with the why shown. */
   defaultOpen?: boolean
 }) {
   const [open, setOpen] = useState(defaultOpen)
-  const focusAt = useUi((u) => u.focusAt)
-  const isolated = useUi((u) => u.isolate)
-  const toggle = useUi((u) => u.toggle)
-  const plot = useUi((u) => u.plot)
-  const showPlot = useUi((u) => u.showPlot)
+  const first = spots[0]
+  if (first === undefined) return null
+  const what =
+    spots.length === 1
+      ? `${midSentence(first.place)}, not a real stress.`
+      : `${spots.length} sharp edges, not real stresses.`
   return (
-    <li className="py-1">
-      <div className="flex items-start gap-2">
-        <span
-          aria-hidden
-          className="mt-1.5 size-2 shrink-0 rotate-45 rounded-[1px] border border-warn bg-[repeating-linear-gradient(45deg,var(--vp-above)_0_1.5px,transparent_1.5px_3px)]"
-        />
-        <p className="min-w-0 flex-1 text-xs">
-          {s.place}, <span className="tnum">{s.evidence}</span>
-        </p>
+    <div className="grid gap-1.5">
+      <p className="text-sm text-pretty">
+        Left out: {what}{" "}
         <Button
           variant="ghost"
           aria-expanded={open}
-          className={cn(TEXT_ACTION, "text-xs")}
+          className={TEXT_ACTION}
           onClick={() => setOpen((o) => !o)}
         >
           Why
@@ -117,48 +119,70 @@ function Spot({
             className={cn("transition-transform duration-150", open && "rotate-90")}
           />
         </Button>
-      </div>
+      </p>
       {open ? (
-        <div className="panel-enter mt-1.5 grid gap-2 pl-4 text-xs" data-side="bottom">
-          <p>{s.why}</p>
-          <p>
-            {s.advice}
-            {s.fix ? (
-              <>
-                {" "}
-                <FixAction fix={s.fix} />
-              </>
-            ) : null}
-          </p>
-          <div className="flex gap-3">
-            <Button variant="ghost" className={TEXT_ACTION} onClick={() => focusAt(s.at)}>
-              Show spot
-            </Button>
-            <Button
-              variant="ghost"
-              aria-pressed={isolated}
-              className={TEXT_ACTION}
-              onClick={() => {
-                // Isolating needs a plot that hatches the corners; displacement does not.
-                if (!isolated && (plot === null || plot === "displacement")) showPlot("vonMises")
-                toggle("isolate")
-              }}
-            >
-              {isolated ? "Show all" : "Isolate"}
-            </Button>
-            {canFillet ? (
-              <Tip
-                label="Add a 2 mm fillet in SolidCraft"
-                detail="Changes the linked part; the study reruns with the same setup."
-              >
-                <Button variant="ghost" className={TEXT_ACTION} onClick={() => void addFillet()}>
-                  Add a fillet
-                </Button>
-              </Tip>
-            ) : null}
-          </div>
-        </div>
+        <ul className="panel-enter grid gap-3" data-side="bottom">
+          {spots.map((s) => (
+            <SpotWhy key={s.key} s={s} canFillet={canFillet} named={spots.length > 1} />
+          ))}
+        </ul>
       ) : null}
+    </div>
+  )
+}
+
+/** One left-out peak's numbers, why and advice, with its actions. */
+function SpotWhy({ s, canFillet, named }: { s: SingularSpot; canFillet: boolean; named: boolean }) {
+  const focusAt = useUi((u) => u.focusAt)
+  const isolated = useUi((u) => u.isolate)
+  const toggle = useUi((u) => u.toggle)
+  const plot = useUi((u) => u.plot)
+  const showPlot = useUi((u) => u.showPlot)
+  return (
+    <li>
+      <div className="grid gap-2 pl-4 text-xs">
+        <p className="tnum">
+          {named ? `${s.place}: ` : ""}
+          {s.evidence}.
+        </p>
+        <p>{s.why}</p>
+        <p>
+          {s.advice}
+          {s.fix ? (
+            <>
+              {" "}
+              <FixAction fix={s.fix} />
+            </>
+          ) : null}
+        </p>
+        <div className="flex gap-3">
+          <Button variant="ghost" className={TEXT_ACTION} onClick={() => focusAt(s.at)}>
+            Show spot
+          </Button>
+          <Button
+            variant="ghost"
+            aria-pressed={isolated}
+            className={TEXT_ACTION}
+            onClick={() => {
+              // Isolating needs a plot that hatches the corners; displacement does not.
+              if (!isolated && (plot === null || plot === "displacement")) showPlot("vonMises")
+              toggle("isolate")
+            }}
+          >
+            {isolated ? "Show all" : "Isolate"}
+          </Button>
+          {canFillet ? (
+            <Tip
+              label="Add a 2 mm fillet in SolidCraft"
+              detail="Changes the linked part; the study reruns with the same setup."
+            >
+              <Button variant="ghost" className={TEXT_ACTION} onClick={() => void addFillet()}>
+                Add a fillet
+              </Button>
+            </Tip>
+          ) : null}
+        </div>
+      </div>
     </li>
   )
 }
@@ -235,13 +259,13 @@ export function VerdictCard({
   const drawable = useSession(resultsDrawable)
   const open = useUi((s) => s.verdictOpen)
   const setOpen = useUi((s) => s.setOpen)
-  // A check that warns or fails opens the checks on its own, once per run: closing them keeps
-  // them closed for that run. All passing, they stay behind the trust word.
+  // Only a failed check opens the checks on its own, once per run: closing them keeps them closed
+  // for that run. Caveats are said in the card ("Left out: …") and the checks stay folded.
   const [closedRun, setClosedRun] = useState<string | null>(null)
   const results = snap.results
   const flagged =
     results !== null &&
-    results.summary.quality.badge !== "green" &&
+    results.summary.quality.checks.some((c) => c.status === "fail") &&
     closedRun !== results.finishedAt
   if (!drawable)
     return (
@@ -337,23 +361,20 @@ export function VerdictPanel({
           </p>
           {/* Since the last run, in one short line; the full words one click away. */}
           {change === null ? null : <p className="tnum text-sm text-pretty">{change}</p>}
-          {results.summary.diff || results.summary.design ? (
-            <Fold title="What changed">
-              <div className="grid gap-1.5">
-                {results.summary.diff ? <VerdictDiffLine diff={results.summary.diff} /> : null}
-                {results.summary.design ? (
-                  <p className="tnum text-sm text-pretty">{results.summary.design.line}</p>
-                ) : null}
-              </div>
-            </Fold>
-          ) : null}
-          {/* How far to trust it: a disclosure for the reasons, on its own line. */}
+          {/* A stress peak left out of the verdict, said once; its numbers behind "Why". */}
+          <LeftOut spots={v.singular} canFillet={canFillet} defaultOpen={spotsOpen} />
+        </div>
+        {/* One row: the trust control, then the actions. When the panel is too narrow for all of
+            them (a long trust word), the actions move down together, never one alone. */}
+        <div data-stable-part="actions" className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
+          {/* How far to trust it, opening everything secondary: checks, mesh, the full change,
+              reactions. Folded by default; a failed check opens it. */}
           <Button
             variant="ghost"
             size="sm"
             aria-expanded={open}
             aria-controls="verdict-details"
-            className="-ml-2 self-start text-sm"
+            className="-ml-2"
             onClick={() => onOpenChange(!open)}
           >
             <QualityWord badge={v.badge} />
@@ -364,17 +385,17 @@ export function VerdictPanel({
               className={cn("transition-transform duration-150", open && "rotate-90")}
             />
           </Button>
-        </div>
-        <div data-stable-part="actions" className="flex flex-wrap items-center gap-2">
-          {weakest ? (
-            <Button variant="outline" size="sm" onClick={() => showWeakestSpot(weakest)}>
-              Show weakest spot
+          <span className="flex flex-wrap items-center gap-1.5">
+            {weakest ? (
+              <Button variant="outline" size="sm" onClick={() => showWeakestSpot(weakest)}>
+                Show weakest spot
+              </Button>
+            ) : null}
+            {v.fix ? <FixButton fix={v.fix} /> : null}
+            <Button variant="outline" size="sm" onClick={() => runCommand("report.open")}>
+              {commandById("report.open").label}
             </Button>
-          ) : null}
-          {v.fix ? <FixButton fix={v.fix} /> : null}
-          <Button variant="outline" size="sm" onClick={() => runCommand("report.open")}>
-            {commandById("report.open").label}
-          </Button>
+          </span>
         </div>
         {/* Out of date: one row says why and offers the run; the result above steps back. It is the
             card's last row, so going stale (often an agent's edit, with nobody touching the card)
@@ -410,24 +431,15 @@ export function VerdictPanel({
               data-side="bottom"
             >
               {/* How far to trust it: each check a step that opens to say what was checked. */}
+              {/* The singularity check is the card's "Left out" line: not said a second time. */}
               <TrustSteps
-                checks={v.checks}
+                checks={
+                  v.singular.length > 0 ? v.checks.filter((c) => c.id !== "singularity") : v.checks
+                }
                 mesh={v.mesh}
                 study={statics?.meshStudy ?? null}
                 converge={converge}
               />
-              {v.singular.length > 0 ? (
-                <section aria-label="Singular edges" className="pl-[22px]">
-                  <h3 className="mb-1.5 text-xs font-medium">
-                    Left out of the peak, not real values
-                  </h3>
-                  <ul className="grid gap-1">
-                    {v.singular.map((s) => (
-                      <Spot key={s.key} s={s} canFillet={canFillet} defaultOpen={spotsOpen} />
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
               {v.notes.length > 0 ? (
                 <ul className="grid gap-1 pl-[22px] text-xs">
                   {v.notes.map((note) => (
@@ -435,12 +447,17 @@ export function VerdictPanel({
                   ))}
                 </ul>
               ) : null}
-              <Reactions snap={snap} />
-              {snap.follow ? (
-                <div className="pl-[22px]">
-                  <FollowToggle follow={snap.follow} />
-                </div>
+              {results.summary.diff || results.summary.design ? (
+                <Fold title="What changed" className="pl-[22px]">
+                  <div className="grid gap-1.5">
+                    {results.summary.diff ? <VerdictDiffLine diff={results.summary.diff} /> : null}
+                    {results.summary.design ? (
+                      <p className="tnum text-sm text-pretty">{results.summary.design.line}</p>
+                    ) : null}
+                  </div>
+                </Fold>
               ) : null}
+              <Reactions snap={snap} />
             </div>
             {candidates}
           </ScrollArea>

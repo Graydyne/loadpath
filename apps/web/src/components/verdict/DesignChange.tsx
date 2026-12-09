@@ -1,12 +1,12 @@
 import { type FollowState, type VerdictDiff, diffLine } from "@loadpath/contracts"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { runCommand } from "../shell/command-context"
 
 /*
  * The study keeps up with the design (session-core follow.ts): how this run's verdict differs from
- * the run before, a part file that changed on disk with the run that reads it, and whether such a
- * change re-runs on its own. The words are the session's, as agents and the report get them.
+ * the run before, and a part file that changed on disk with the run that reads it. Whether such a
+ * change re-runs on its own is a setting on the part's row in the study tree. The words are the
+ * session's, as agents and the report get them.
  */
 
 /** "Since the previous run (the part changed): Safety factor 2.40 → 1.90 (target 2): now fails. …" */
@@ -47,16 +47,5 @@ export function PartChangedRow({
         </Button>
       )}
     </div>
-  )
-}
-
-/** Whether a change to the part's file re-imports and re-runs on its own (study.follow). */
-export function FollowToggle({ follow }: { follow: FollowState }) {
-  if (follow.watching === null) return null
-  return (
-    <label className="flex items-center gap-2 text-xs">
-      <Checkbox checked={follow.autoRerun} onCheckedChange={() => runCommand("study.follow")} />
-      Re-run when the part's file changes
-    </label>
   )
 }

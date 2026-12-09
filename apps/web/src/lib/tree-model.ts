@@ -9,7 +9,7 @@ import type {
   RunStage,
   SupportKind,
 } from "@loadpath/contracts"
-import { formatNumber, plural } from "@loadpath/contracts"
+import { type FollowState, formatNumber, plural } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol"
 import { confirmAll, connectionChoices, connectionLabel, type ConnectionView } from "./connections"
 import type { IconName } from "../components/icon"
@@ -373,6 +373,14 @@ export interface TreeMenuItem {
   readonly danger?: boolean
   readonly separatorBefore?: boolean
   readonly disabled?: boolean
+  /** A switch: shows a check while on. */
+  readonly checked?: boolean
+}
+
+const MATERIAL_ENTRY: TreeMenuItem = {
+  label: "Apply/Edit Material",
+  icon: "material",
+  action: { type: "edit" },
 }
 
 /** A connection's menu: confirm what is proposed, change the kind, or go back to the default. */
@@ -403,11 +411,14 @@ export function menuOf(
     hasMesh,
     plot,
     connections,
+    follow,
   }: {
     readonly hasResults: boolean
     readonly hasMesh: boolean
     readonly plot: Plot | null
     readonly connections: readonly ConnectionView[]
+    /** Whether the part's file is watched; null when there is nothing to watch. */
+    readonly follow: FollowState | null
   },
 ): readonly TreeMenuItem[] {
   switch (n.kind) {
@@ -418,8 +429,24 @@ export function menuOf(
     case "connection":
       return connectionMenu(n.connection)
     case "body":
+      return [MATERIAL_ENTRY]
     case "part":
-      return [{ label: "Apply/Edit Material", icon: "material", action: { type: "edit" } }]
+      // Re-running on a new export is a setting of the part's file, so it lives on its row.
+      return follow === null || follow.watching === null
+        ? [MATERIAL_ENTRY]
+        : [
+            MATERIAL_ENTRY,
+            {
+              label: "Re-run when the file changes",
+              icon: "refresh-cw",
+              checked: follow.autoRerun,
+              separatorBefore: true,
+              action: {
+                type: "apply",
+                command: { cmd: "study.follow", autoRerun: !follow.autoRerun },
+              },
+            },
+          ]
     case "item":
       return [
         { label: "Edit", icon: "square-dashed-mouse-pointer", action: { type: "edit" } },
