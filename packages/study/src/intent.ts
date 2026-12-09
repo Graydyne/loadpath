@@ -17,9 +17,12 @@ import { ITEM_STUDY } from "./kinds/items"
 import { loadEntry } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
 import type { LoadedGeometry } from "./features"
+import { bodyMaterials, soleMaterial, studyMaterials } from "./bodies"
+import { bodyWords } from "./body-words"
 import {
   type Item,
   type LoadItem,
+  type Material,
   type Recorded,
   type Study,
   type SupportItem,
@@ -125,44 +128,63 @@ const loadSentence = (item: LoadItem, geometry: LoadedGeometry | null): string =
   return `${said}${suppressedWords(item)}`
 }
 
+/** The part's mass in kg, each body by its own material; null without a part or a material for each. */
+export const partMassKg = (study: Study): number | null => {
+  const geometry = loadedGeometry(study)
+  if (geometry === null) return null
+  let kg = 0
+  for (const { body, material } of bodyMaterials(study, geometry)) {
+    if (material === null) return null
+    kg += body.volume * material.properties.density * 1000
+  }
+  return kg
+}
+
 /**
  * The part's mass in words, from its bodies' volume and the material's density: a mass a
  * thousand or a million times off shows a size or density slip at a glance (spec 51 §3.3).
  */
-const massKg = (geometry: LoadedGeometry, density: number): number =>
-  geometry.index.bodies.reduce((sum, b) => sum + b.volume, 0) * density * 1000
-
-/** The part's mass in kg; null without a part or a material. */
-export const partMassKg = (study: Study): number | null => {
-  const geometry = loadedGeometry(study)
-  return geometry === null || study.material === null
-    ? null
-    : massKg(geometry, study.material.properties.density)
-}
-
-const massWords = (geometry: LoadedGeometry, density: number): string => {
-  const kg = massKg(geometry, density)
+const massWords = (volume: number, density: number): string => {
+  const kg = volume * density * 1000
   if (kg < 0.01) return `${formatNumber(kg * 1000, 2)} g`
   if (kg >= 1000) return `${formatNumber(kg / 1000, 2)} t`
   return `${formatNumber(kg, 2)} kg`
+}
+
+/** "Aluminium 6061-T6, 0.43 kg, yield 276 MPa": one material over the volume it fills. */
+const materialWords = (material: Material, volume: number | null): string =>
+  `${material.properties.name}${volume === null ? "" : `, ${massWords(volume, material.properties.density)}`}${
+    material.properties.yield === null
+      ? ", with no yield strength (no safety factor)"
+      : `, yield ${formatQuantity(material.properties.yield, "pressure")}`
+  }${material.properties.printed ? ", 3D printed" : ""}`
+
+/** The material line: one material for the whole part, or each body's. */
+const materialSentence = (study: Study, geometry: LoadedGeometry | null): string | null => {
+  const sole = soleMaterial(study)
+  if (sole !== null) {
+    const volume = geometry?.index.bodies.reduce((sum, b) => sum + b.volume, 0) ?? null
+    return `Material: ${materialWords(sole, volume)}.`
+  }
+  if (geometry === null || studyMaterials(study).length === 0) return null
+  const each = bodyMaterials(study, geometry).map(
+    ({ body, material }) =>
+      `${bodyWords(geometry, body.id)} ${material === null ? "has none" : materialWords(material, body.volume)}`,
+  )
+  return `Materials: ${each.join("; ")}.`
 }
 
 /** The setup in words: material, supports, loads, then what the verdict judges by. */
 export const intentOf = (study: Study): readonly IntentLine[] => {
   const geometry = loadedGeometry(study)
   const since = sinceCleared(study.history)
+  const materialSaid = materialSentence(study, geometry)
   const material: IntentLine =
-    study.material === null
+    materialSaid === null
       ? { topic: "material", sentence: "No material.", setBy: null }
       : {
           topic: "material",
-          sentence: `Material: ${study.material.properties.name}${
-            geometry === null ? "" : `, ${massWords(geometry, study.material.properties.density)}`
-          }${
-            study.material.properties.yield === null
-              ? ", with no yield strength (no safety factor)"
-              : `, yield ${formatQuantity(study.material.properties.yield, "pressure")}`
-          }${study.material.properties.printed ? ", 3D printed" : ""}.`,
+          sentence: materialSaid,
           setBy: setByOf(since.findLast((h) => h.cmd.cmd === "material.assign")),
         }
   const itemLine = (topic: "support" | "load", item: Item, sentence: string): IntentLine => ({

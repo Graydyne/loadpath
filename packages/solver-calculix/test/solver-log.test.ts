@@ -61,7 +61,7 @@ describe("reading the CalculiX log", () => {
     const error = await failureOf(
       solveLinearStatic({
         mesh: oneTet({ 4: [-0.4, 0, 0.6] }),
-        material: { E: 1000, nu: 0.3, density: 0 },
+        materials: { all: { E: 1000, nu: 0.3, density: 0 } },
         supports: [{ kind: "fixed", nodes: [0, 1, 2] }],
         loads: [{ kind: "faceForce", faces: [[0, 3]], total: [0, 0, 1] }],
         workDir: workDir(),

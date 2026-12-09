@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-Know whether a part will hold before you make it. Loadpath is free, open-source structural analysis that you or your coding agent can set up and run, and it tells you plainly whether the part holds and how far to trust the answer.
+Know whether a part will hold before you make it. Loadpath is free, open-source structural analysis that you, or an AI assistant like Claude, can set up and run. It tells you plainly whether the part holds and how far to trust the answer.
 
 <p align="center">
   <a href="https://github.com/Graydyne/loadpath/releases/latest/download/Loadpath-arm64.dmg">
@@ -29,7 +29,7 @@ Know whether a part will hold before you make it. Loadpath is free, open-source 
 
 <p align="center">
   <a href="#get-started"><b>Get started</b></a> ·
-  <a href="#connect-an-ai-agent"><b>Connect an AI agent</b></a> ·
+  <a href="#connect-an-ai-assistant"><b>Connect an AI assistant</b></a> ·
   <a href="#verification"><b>See the verification results</b></a> ·
   <a href="examples/"><b>Example parts</b></a>
 </p>
@@ -115,19 +115,25 @@ Piped or captured, the CLI prints one JSON document; `--human` forces text and `
 
 The macOS installer is built with `packaging/`. Windows and Linux installers are scripted but not yet tested.
 
-## Connect an AI agent
+## Connect an AI assistant
 
-Bring your own agent. Loadpath has no built-in chat. First put the `loadpath` command on your PATH: in the app, choose **Loadpath › Install Command Line Tool** (File menu on Linux). It links `~/.local/bin/loadpath` (no password; it tells you if that folder is not on your PATH yet) or `/usr/local/bin/loadpath` (asks for an administrator's password) to the command inside the app, which runs with the app's own runtime and tools, so you need no Node and it keeps working when the app updates. Then register the MCP server with one command:
+The app works on its own: you can set up, run and report every study yourself. If you use an AI assistant such as Claude, it can do the same for you, and you watch it happen in the app. Loadpath has no built-in chat and asks for no keys; it works with the assistant you already have. No code is needed.
+
+In the app, click **Connect an agent** in the title bar, then **Connect** next to Claude Desktop. Quit and reopen Claude Desktop, then ask it about your part, for example "Does this bracket hold 500 N with a safety factor of 2?". The same list connects Claude Code, Cursor, Codex and Gemini CLI, and any other assistant that supports MCP servers can start `loadpath mcp` itself. Every change the assistant makes shows up in the app with its name and can be undone, and **Pause agents** stops it mid-task.
+
+### From a terminal
+
+If you would rather connect from a terminal, first put the `loadpath` command on your PATH: in the app, choose **Loadpath › Install Command Line Tool** (File menu on Linux). It links `~/.local/bin/loadpath` (no password; it tells you if that folder is not on your PATH yet) or `/usr/local/bin/loadpath` (asks for an administrator's password) to the command inside the app, which runs with the app's own runtime and tools, so you need no Node and it keeps working when the app updates. Then register the MCP server with one command:
 
 ```sh
-loadpath mcp setup claude      # also: claude-desktop, cursor, codex, gemini
+loadpath mcp setup claude-desktop   # also: claude (Claude Code), cursor, codex, gemini
 ```
 
-It edits only that client's user config, and running it again changes nothing. Clients started from the Dock get the link's full path, so they need no PATH of their own. While the desktop app is open (it always accepts agents), or `loadpath serve` is running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there (or, if the file went missing, from a socket beside it that only you can open), and nothing without it can connect. If an agent still cannot connect, `loadpath doctor` names what is listening and the fix, usually Reconnect Agents in the app's menu. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. To stop an agent mid-task, use Pause Agents in the app. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+It edits only that client's user config, and running it again changes nothing. Clients started from the Dock get the link's full path, so they need no PATH of their own. While the desktop app is open (it always accepts agents), or `loadpath serve` is running, the agent drives the study you are watching, and every reply names what you have selected, so "fix this hole" works. Each of those servers makes a token at launch and writes it to a file only you can read (`<app data>/agent-token-<port>`, or `~/.loadpath/agent-token-<port>` for `loadpath serve`); `loadpath mcp` reads it from there (or, if the file went missing, from a socket beside it that only you can open), and nothing without it can connect. If an agent still cannot connect, `loadpath doctor` names what is listening and the fix, usually Reconnect Agents in the app's menu. Being always on costs no safety: only processes on this computer can reach the port, only one that can read your token file gets in, and web pages are turned away by the Origin check. Tool behaviour, safety hints and selectors are covered in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Install the skill
 
-The `loadpath-fea` skill teaches an agent how to set up, run and report a study, and what Loadpath can't do yet. It comes as a plugin that also registers the MCP server, so you need no `mcp setup` with it. The plugin starts the server as `loadpath`, so put the command on your PATH first (Install Command Line Tool, above). From a source checkout, link the CLI instead:
+The `loadpath-fea` skill teaches an assistant how to set up, run and report a study, and what Loadpath can't do yet. It comes as a plugin that also registers the MCP server, so you need no `mcp setup` with it. The plugin starts the server as `loadpath`, so put the command on your PATH first (Install Command Line Tool, above). From a source checkout, link the CLI instead:
 
 ```sh
 ln -s "$PWD/apps/cli/bin/loadpath.js" ~/.local/bin/loadpath   # any folder on your PATH
@@ -150,11 +156,12 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 
 <!-- verification:start -->
 
-**19 of 19 cases pass.** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
+**21 of 21 cases pass.** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
 | Case                                                                     | Result |
 | ------------------------------------------------------------------------ | ------ |
 | Bar in axial tension                                                     | pass   |
+| Bonded steel and aluminium strips in axial tension                       | pass   |
 | Cantilever under an end load                                             | pass   |
 | First natural frequency of a cantilever                                  | pass   |
 | Cantilever under its own weight                                          | pass   |
@@ -165,6 +172,7 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 | Slender cantilever under self-weight                                     | pass   |
 | Plate with a central hole in tension (stress concentration)              | pass   |
 | Plate with a central hole in tension, uniform mesh (error estimate peak) | pass   |
+| Bar in axial tension, made of two bonded halves                          | pass   |
 | Simply supported square plate under uniform pressure                     | pass   |
 | Thick-walled sphere under internal pressure                              | pass   |
 | Torsion of a circular shaft                                              | pass   |

@@ -405,7 +405,7 @@ describe("loadpath mcp setup (the command)", () => {
     const r = runSetup(home, "vscode", "--human")
     expect(r.code).toBe(2)
     expect(r.stderr).toContain('"vscode" is not a client loadpath can set up')
-    expect(r.stderr).toContain("claude|claude-desktop|cursor|codex|gemini")
+    expect(r.stderr).toContain("claude-desktop|claude|cursor|codex|gemini")
   })
 
   it("removes the entry with --remove, then reports unchanged", () => {

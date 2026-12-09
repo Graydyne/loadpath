@@ -10,8 +10,10 @@ const FIXTURES = join(import.meta.dirname, "fixtures")
 const V1 = join(FIXTURES, "bracket-v1.loadpath.json")
 /** What saving the v1 fixture wrote in format version 2: now an old file to open. */
 const V2 = join(FIXTURES, "bracket-v2.loadpath.json")
-/** What saving the v1 or v2 fixture writes. Regenerate only for a deliberate format change. */
+/** What saving the v1 fixture wrote in format version 3: now an old file to open. */
 const GOLDEN_V3 = join(FIXTURES, "bracket-v3.loadpath.json")
+/** What saving the v1, v2 or v3 fixture writes. Regenerate only for a deliberate format change. */
+const GOLDEN_V4 = join(FIXTURES, "bracket-v4.loadpath.json")
 
 const Sentences = Schema.Struct({
   history: Schema.Array(Schema.Struct({ sentence: Schema.optionalKey(Schema.String) })),
@@ -40,10 +42,10 @@ describe("study files in the repo", () => {
     expect(files.map((f) => relative(ROOT, f))).toContain(relative(ROOT, V1))
   })
 
-  it.each(files.map((f) => [relative(ROOT, f), f]))("%s loads and resaves as v3", (_, path) => {
+  it.each(files.map((f) => [relative(ROOT, f), f]))("%s loads and resaves as v4", (_, path) => {
     const study = parse(readFileSync(path, "utf8"), path)
     const saved = serializeStudy(study)
-    expect(JSON.parse(saved)).toMatchObject({ format: "loadpath.study", version: 3 })
+    expect(JSON.parse(saved)).toMatchObject({ format: "loadpath.study", version: 4 })
     expect(parse(saved)).toEqual(study)
   })
 })
@@ -61,8 +63,23 @@ describe("version 2 files", () => {
     })
   })
 
-  it("save as the golden v3 file, as the v1 file they came from does", () => {
-    expect(serializeStudy(study)).toBe(readFileSync(GOLDEN_V3, "utf8"))
+  it("save as the golden v4 file, as the v1 file they came from does", () => {
+    expect(serializeStudy(study)).toBe(readFileSync(GOLDEN_V4, "utf8"))
+  })
+})
+
+describe("version 3 files", () => {
+  const v3 = readFileSync(GOLDEN_V3, "utf8")
+  const study = parse(v3, "bracket-v3.loadpath.json")
+
+  it("open with their one material for every body", () => {
+    const old = readJson(Schema.Struct({ material: Schema.Unknown }), v3)
+    expect(study.materials.default?.command).toEqual(old.material)
+    expect(study.materials.bodies).toEqual([])
+  })
+
+  it("save as the golden v4 file", () => {
+    expect(serializeStudy(study)).toBe(readFileSync(GOLDEN_V4, "utf8"))
   })
 })
 
@@ -70,14 +87,14 @@ describe("version 1 files", () => {
   const v1 = readFileSync(V1, "utf8")
   const migrated = parse(v1, "bracket-v1.loadpath.json")
 
-  it("round-trip through v3 to the same study", () => {
+  it("round-trip through v4 to the same study", () => {
     const resaved = serializeStudy(migrated)
     expect(parse(resaved)).toEqual(migrated)
     expect(serializeStudy(parse(resaved))).toBe(resaved)
   })
 
-  it("save as the golden v3 file", () => {
-    expect(serializeStudy(migrated)).toBe(readFileSync(GOLDEN_V3, "utf8"))
+  it("save as the golden v4 file", () => {
+    expect(serializeStudy(migrated)).toBe(readFileSync(GOLDEN_V4, "utf8"))
   })
 
   it("keep the tree's order and labels: supports, loads, then mesh controls", () => {

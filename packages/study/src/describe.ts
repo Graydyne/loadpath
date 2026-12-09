@@ -410,6 +410,10 @@ const itemNoun = (item: Item): string => {
 export const itemCalled = (item: Item): PlainText =>
   plainText(item.command.name ?? `the ${itemNoun(item)}`)
 
+/** Bodies by their words ("the steel strip and the larger body"), for a material set on them. */
+export const bodiesCalled = (target: Target): PlainText =>
+  plainText(listWords(target.members.map((m) => m.label)))
+
 /** "the direction of Push", "the direction of the force", for a confirmed direction. */
 export const directionCalled = (item: Item): PlainText =>
   plainText(`the direction of ${itemCalled(item)}`)

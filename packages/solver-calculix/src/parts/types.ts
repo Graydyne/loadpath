@@ -3,7 +3,7 @@ import type { NodalForces } from "../faces.ts"
 import {
   type ElementFace,
   type Load,
-  type Material,
+  type SolverMaterials,
   type SolverError,
   type SolverMesh,
   type Support,
@@ -53,7 +53,7 @@ export interface DeckPart {
 /** What a check needs to know of the request besides the item. */
 export interface CheckContext {
   readonly elementCount: number
-  readonly material: Material
+  readonly materials: SolverMaterials
 }
 
 export type LoadKind = Load["kind"]

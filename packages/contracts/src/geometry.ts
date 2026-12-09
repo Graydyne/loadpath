@@ -352,13 +352,36 @@ export const GeometrySourceSchema = Schema.Struct({
 })
 export type GeometrySource = typeof GeometrySourceSchema.Type
 
+/** What selectors call a body: "body1" is the largest by volume, then "body2", and so on. */
+export const BodyHandleSchema = Schema.String.check(Schema.isPattern(/^body[1-9][0-9]*$/)).pipe(
+  Schema.brand("BodyHandle"),
+)
+export type BodyHandle = typeof BodyHandleSchema.Type
+
 export const BodySchema = Schema.Struct({
+  /** The Gmsh volume tag ("b3"): stable for one file, never shown to a person. */
   id: BodyIdSchema,
+  handle: BodyHandleSchema,
+  /** The STEP product name when the file gives one ("Bracket"). */
+  name: Schema.NullOr(Schema.String),
   volume: Schema.Finite,
   bbox: BoxSchema,
+  centroid: Vec3Schema,
   faces: Schema.Array(FaceIdSchema),
 })
 export type Body = typeof BodySchema.Type
+
+/**
+ * Two bodies of the file that share volume. They are never fused: import keeps each one's own
+ * shape, and a study with them refuses to run until the overlap is explained.
+ */
+export const OverlapSchema = Schema.Struct({
+  a: BodyIdSchema,
+  b: BodyIdSchema,
+  /** mm³ */
+  volume: Schema.Finite,
+})
+export type Overlap = typeof OverlapSchema.Type
 
 /**
  * The only description of geometry the rest of the system sees. Produced by the mesher adapter;
@@ -369,6 +392,8 @@ export const GeometryIndexSchema = Schema.Struct({
   bodies: Schema.Array(BodySchema),
   faces: Schema.Array(FaceInfoSchema),
   edges: Schema.Array(EdgeInfoSchema),
+  /** Pairs of bodies that share volume (none for one body, or for bodies that only touch). */
+  overlaps: Schema.Array(OverlapSchema),
   /** What import found wrong with the file and what it repaired; absent when it was not checked. */
   report: Schema.optionalKey(ImportReportSchema),
 }).annotate({ identifier: "GeometryIndex" })

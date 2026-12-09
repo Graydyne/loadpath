@@ -34,6 +34,9 @@ import type { Extreme, Extremes } from "./extremes.ts"
 import { nearestNode, regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
+import type { MeshMaterials } from "./body-materials.ts"
+import type { BodyPeak } from "./body-stress.ts"
+import { bodyRows, governingRow, summaryBodies } from "./body-summary.ts"
 import {
   GROWTH_LIMIT,
   type HotSpot,
@@ -151,6 +154,8 @@ export interface Solved {
   readonly globalSize: number
   readonly result: SolveResult
   readonly reactionOwners: readonly ItemId[]
+  /** Each element's material. */
+  readonly materials: MeshMaterials
   /** The tools that meshed and solved this model, against the last run's. */
   readonly run: RunInfo
   /** The curvature floor the mesh was made with (mesher-gmsh). */
@@ -181,6 +186,8 @@ export interface SummaryInput {
   readonly peakBefore: PeakBefore | null
   /** The nodal safety factor (null without a yield strength) and the trusted mask it is read with. */
   readonly fields: { readonly safetyFactor: Float64Array | null; readonly trusted: Uint8Array }
+  /** Each mesh body's own peak, for an assembly; null for a single body. */
+  readonly bodyPeaks: readonly BodyPeak[] | null
 }
 
 const nice = (x: number): number => {
@@ -409,7 +416,13 @@ export const refusedSummary = (
 export const buildSummary = (input: SummaryInput): StaticSummary => {
   const { ready, solved, assessments, unchecked, extremes, peakBefore } = input
   const { mesh, result, quality } = solved
-  const props = ready.material.properties
+  // An assembly's verdict speaks of its governing body: with several materials, the body whose own
+  // stress over its own yield is least.
+  const rows = bodyRows(ready, mesh.bodies.ids, input.bodyPeaks)
+  const ruling = rows === null ? null : governingRow(rows)
+  const multi = solved.materials.table.length > 1
+  const props = (multi && ruling !== null ? ruling.material : solved.materials.table[0]).properties
+  const printed = solved.materials.table.some((m) => m.properties.printed)
   const { criteria } = input
   const judged = judgedBy(criteria, props)
   const target = judged.target
@@ -461,7 +474,12 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     const [face, ...more] = r.faces
     // A surface node always lies on a face of the part.
     if (face === undefined) throw new Error(`the trusted peak at ${p.join(", ")} is on no face`)
-    return { at: p, region: r.name, faces: [face, ...more] }
+    return {
+      at: p,
+      region: r.name,
+      faces: [face, ...more],
+      ...(ruling === null ? {} : { body: ruling.handle }),
+    }
   }
   // A spot inside an excluded region belongs to its singular feature: refining there cannot help.
   const unconverged = assessments.filter(
@@ -473,10 +491,13 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const location = (e: Extreme | undefined) => (e === undefined ? null : placed(e))
   const peak = extremes.vonMises?.max
   const peakValue = peak?.value ?? null
-  const governing = peak === undefined ? null : governingAt(peak.at)
+  // One material: the weakest point is the peak. Several: where the least safety factor is.
+  const weakestAt = multi ? (extremes.safetyFactor?.min.at ?? peak?.at) : peak?.at
+  const governing = peak === undefined || weakestAt === undefined ? null : governingAt(weakestAt)
+  const weakestStress = multi ? (ruling?.peak.vonMises ?? peakValue) : peakValue
   // The reported number on both meshes. One material and one yield, so the minimum safety factor
   // is yield / the trusted peak on each mesh, read at the same exclusion.
-  const yieldStrength = props.yield
+  const yieldStrength = multi ? null : props.yield
   const reported: ComparedNumber | null =
     peakValue === null ||
     !(peakValue > 0) ||
@@ -558,7 +579,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     solverCheck(result.warnings),
   ]
   const badge = badgeOf(checks)
-  const status: Status = badge !== "green" || props.printed ? "warning" : "ok"
+  const status: Status = badge !== "green" || printed ? "warning" : "ok"
 
   // Verdict.
   const verdict = verdictOf({
@@ -573,7 +594,9 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   // and notes hold what is said nowhere else.
   const detail = verdictDetail({
     weakest:
-      peakValue === null || governing === null ? null : { vonMises: peakValue, point: governing },
+      weakestStress === null || governing === null
+        ? null
+        : { vonMises: weakestStress, point: governing },
     displacement: dispValue,
     displacementRegion: region(dispAt),
     material: props,
@@ -641,6 +664,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
       advice: adviceFor(a.cause, solved.globalSize),
     })),
     limits: judged.limits,
+    ...(rows === null ? {} : { bodies: summaryBodies(rows) }),
     units: UNITS,
   }
 }

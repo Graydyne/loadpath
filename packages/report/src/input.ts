@@ -38,6 +38,11 @@ export interface StudyReportInput {
   } | null
   /** Null before a material is assigned. */
   readonly material: ReportMaterial | null
+  /**
+   * Each body's material, when the bodies differ (assemblies spec 01): one row each, in place of
+   * `material`'s. Absent for one material.
+   */
+  readonly bodyMaterials?: readonly { readonly body: string; readonly material: ReportMaterial }[]
   readonly supports: readonly ReportSetupItem[]
   readonly loads: readonly ReportSetupItem[]
   readonly mesh: {

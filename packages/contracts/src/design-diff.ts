@@ -24,9 +24,14 @@ const TRUST_WORDS: { readonly [B in RunRecord["trust"]]: string } = {
 
 const lower = (outcome: VerdictOutcome): string => OUTCOME_WORDS[outcome].toLowerCase()
 
-/** "now fails", "still holds"; "no verdict now" for a run that judged nothing. */
-const outcomePhrase = (from: VerdictOutcome, to: VerdictOutcome): string =>
-  from === to ? `still ${lower(to)}` : `now ${lower(to)}`
+/** Outcomes that are no verdict: there is no verb to say "now" or "still" with. */
+const UNJUDGED: ReadonlySet<VerdictOutcome> = new Set(["unchecked", "refused"])
+
+/** "now fails", "still holds", "no longer yields"; null when neither run gave a verdict. */
+const outcomePhrase = (from: VerdictOutcome, to: VerdictOutcome): string | null => {
+  if (UNJUDGED.has(to)) return UNJUDGED.has(from) ? null : `no longer ${lower(from)}`
+  return from === to ? `still ${lower(to)}` : `now ${lower(to)}`
+}
 
 /** "2 → 3" when the number changed, else "2"; null when neither run has one. */
 const pair = (
@@ -52,7 +57,8 @@ const verdictSentence = (previous: RunRecord, current: RunRecord): string => {
       ? `${formatFactor(c)}, unchanged`
       : `${formatFactor(p)} → ${formatFactor(c)}`
   const target = pair(previous.target, current.target, (v) => formatNumber(v))
-  return `Safety factor ${numbers}${target === null ? "" : ` (target ${target})`}: ${outcomePhrase(previous.outcome, current.outcome)}.`
+  const outcome = outcomePhrase(previous.outcome, current.outcome)
+  return `Safety factor ${numbers}${target === null ? "" : ` (target ${target})`}${outcome === null ? "" : `: ${outcome}`}.`
 }
 
 /** Only when a displacement limit judges the run: otherwise the stress verdict says it all. */
@@ -63,11 +69,22 @@ const displacementSentence = (previous: RunRecord, current: RunRecord): string |
   return `Displacement ${numbers ?? ""} mm (limit ${formatNumber(limit)} mm).`
 }
 
+/** "the steel strip, at the corner of the base" on a part of several bodies, else the place. */
+const placeOf = (run: RunRecord, place: string): string =>
+  run.body === undefined ? place : `${run.body}, at ${place}`
+
+/** The weakest spot and its body, as one key: a move to another body is a move. */
+const weakestKey = (run: RunRecord): string | null =>
+  run.weakest === null ? null : `${run.body ?? ""}|${run.weakest}`
+
 const weakestSentence = (previous: RunRecord, current: RunRecord): string | null => {
   if (previous.weakest === null || current.weakest === null) return null
-  return previous.weakest === current.weakest
-    ? `The weakest spot is still at ${current.weakest}.`
-    : `The weakest spot moved from ${previous.weakest} to ${current.weakest}.`
+  if (weakestKey(previous) === weakestKey(current))
+    return current.body === undefined
+      ? `The weakest spot is still at ${current.weakest}.`
+      : `The weakest spot is still in ${placeOf(current, current.weakest)}.`
+  const pause = previous.body === undefined ? "" : ","
+  return `The weakest spot moved from ${placeOf(previous, previous.weakest)}${pause} to ${placeOf(current, current.weakest)}.`
 }
 
 const massSentence = (previous: RunRecord, current: RunRecord): string | null => {
@@ -102,6 +119,8 @@ export const verdictDiff = (previous: RunRecord, current: RunRecord): VerdictDif
     partChanged: previous.part?.sha256 !== current.part?.sha256,
     outcomeChanged: previous.outcome !== current.outcome,
     weakestMoved:
-      previous.weakest !== null && current.weakest !== null && previous.weakest !== current.weakest,
+      weakestKey(previous) !== null &&
+      weakestKey(current) !== null &&
+      weakestKey(previous) !== weakestKey(current),
   }
 }

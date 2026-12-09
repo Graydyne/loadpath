@@ -75,4 +75,34 @@ describe("massText", () => {
     expect(massText(2.4567)).toBe("2.46 kg")
     expect(massText(1234)).toBe("1.23 t")
   })
+
+  it("names the body the weakest spot is in, on a part of several bodies", () => {
+    const moved = verdictDiff(
+      run({ weakest: "the edge of the tab", body: "the aluminium strip" }),
+      run({ weakest: "the corner of the base", body: "the steel strip" }),
+    )
+    expect(moved.text).toContain(
+      "The weakest spot moved from the aluminium strip, at the edge of the tab, to the steel strip, at the corner of the base.",
+    )
+    const stayed = verdictDiff(
+      run({ weakest: "the edge of the tab", body: "the aluminium strip" }),
+      run({ weakest: "the edge of the tab", body: "the aluminium strip", safetyFactor: 2.6 }),
+    )
+    expect(stayed.text).toContain(
+      "The weakest spot is still in the aluminium strip, at the edge of the tab.",
+    )
+  })
+
+  it("says a verdict that is no longer given without calling it one", () => {
+    const gone = verdictDiff(
+      run({ outcome: "yields", safetyFactor: 0.77, target: null }),
+      run({ outcome: "unchecked", safetyFactor: 1.69, target: null }),
+    )
+    expect(gone.text).toMatch(/^Safety factor 0\.77 → 1\.69: no longer yields\./)
+    const none = verdictDiff(
+      run({ outcome: "unchecked", safetyFactor: 1.5, target: null }),
+      run({ outcome: "unchecked", safetyFactor: 1.6, target: null }),
+    )
+    expect(none.text).toMatch(/^Safety factor 1\.50 → 1\.60\. /)
+  })
 })

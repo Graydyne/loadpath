@@ -3,7 +3,8 @@ import type { CompiledLoads } from "./loads.ts"
 import { num, reactionSetName } from "./cards.ts"
 import type { DeckPart } from "./parts/types.ts"
 import { writeStaticBlock } from "./static-step.ts"
-import type { LinearSolver, Material, SolverMesh } from "./types.ts"
+import { writeMaterials } from "./materials.ts"
+import type { LinearSolver, SolverMaterials, SolverMesh } from "./types.ts"
 
 /** Appends `ids` ten to a line; into `out`, as a set can hold every node of the mesh. */
 const writeIdLines = (out: string[], ids: readonly number[]): void => {
@@ -19,7 +20,7 @@ const writeIdLines = (out: string[], ids: readonly number[]): void => {
 
 export interface DeckInput {
   readonly mesh: SolverMesh
-  readonly material: Material
+  readonly materials: SolverMaterials
   readonly constraints: CompiledConstraints
   readonly loads: CompiledLoads
   /** Per support: the nodes whose reaction it reports (each node in at most one set). */
@@ -48,7 +49,7 @@ export const writeDeck = (input: DeckInput): string =>
 /** The model part of a deck: everything before its `*STEP` block. */
 export type DeckModel = Pick<
   DeckInput,
-  "mesh" | "material" | "constraints" | "reactionSets" | "parts"
+  "mesh" | "materials" | "constraints" | "reactionSets" | "parts"
 >
 
 /**
@@ -56,7 +57,7 @@ export type DeckModel = Pick<
  * (for the reason static-step.ts gives).
  */
 export const writeStepDeck = (
-  { mesh, material, constraints, reactionSets, parts }: DeckModel,
+  { mesh, materials, constraints, reactionSets, parts }: DeckModel,
   heading: string,
   writeBlock: (out: string[]) => void,
 ): string => {
@@ -74,9 +75,7 @@ export const writeStepDeck = (
     const ids = Array.from(mesh.elements.subarray(10 * e, 10 * e + 10), (n) => n + 1)
     out.push(`${e + 1}, ${ids.join(", ")}`)
   }
-  out.push("*MATERIAL, NAME=MAT", "*ELASTIC", `${num(material.E)}, ${num(material.nu)}`)
-  out.push("*DENSITY", num(material.density))
-  out.push("*SOLID SECTION, ELSET=EALL, MATERIAL=MAT")
+  writeMaterials(out, materials)
 
   reactionSets.forEach((nodes, i) => {
     if (nodes.length === 0) return

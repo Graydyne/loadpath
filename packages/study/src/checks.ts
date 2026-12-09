@@ -22,6 +22,7 @@ import {
   slipSentence,
   typedWords,
 } from "@loadpath/contracts"
+import { listWords } from "@loadpath/text"
 import { Result } from "effect"
 import { analysisProblems, requiresItems } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
@@ -38,6 +39,8 @@ import { patchTargetError, patchesOverlap, placedPatchOf } from "./patch"
 import { suggestTargets } from "./suggest"
 import { loadIntoSupportChecks } from "./load-into-support"
 import { materialChecks } from "./material-checks"
+import { bodyWords } from "./body-words"
+import { bodyMaterialChecks, interfaceLoadChecks, overlapChecks, studyMaterials } from "./bodies"
 import { partSizeChecks } from "./part-size-checks"
 
 /** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
@@ -124,9 +127,11 @@ const components = (geometry: LoadedGeometry): readonly (readonly FaceInfo[])[] 
   return [...groups.values()]
 }
 
+/** Words for a group of joined faces: "the part", or the bodies it is ("the bracket"). */
 const bodyLabel = (faces: readonly FaceInfo[], geometry: LoadedGeometry): string => {
-  const body = geometry.index.bodies.find((b) => faces.some((f) => b.faces.includes(f.id)))
-  return body === undefined ? `the body containing ${faces[0]?.id ?? "?"}` : `body ${body.id}`
+  const bodies = geometry.index.bodies.filter((b) => faces.some((f) => b.faces.includes(f.id)))
+  if (bodies.length === 0 || bodies.length === geometry.index.bodies.length) return "the part"
+  return listWords(bodies.map((b) => bodyWords(geometry, b.id)))
 }
 
 const centroidOf = (faces: readonly FaceInfo[]): Vec3 => {
@@ -169,7 +174,7 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
           code: "FreeBody",
           severity: "error",
           message: `${label.charAt(0).toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
-          fix: `Add a support on one of its faces (e.g. ${commandText(command)}). Loadpath cannot bond separate bodies yet, so each body needs its own support.`,
+          fix: `Add a support on one of its faces (e.g. ${commandText(command)}). Bodies that touch are bonded where they touch; this one touches no supported body.`,
           faces: faces.map((f) => f.id),
           command,
         },
@@ -343,8 +348,11 @@ const accelerationCheck = (
 }
 
 const magnitudeChecks = (study: Study, geometry: LoadedGeometry): readonly Problem[] => {
-  const yieldStress = study.material?.properties.yield ?? null
-  const modulus = study.material?.properties.E ?? null
+  // The weakest and most flexible of the study's materials: a slip is a slip on any body.
+  const materials = studyMaterials(study).map((m) => m.properties)
+  const yields = materials.flatMap((m) => (m.yield === null ? [] : [m.yield]))
+  const yieldStress = yields.length === 0 ? null : Math.min(...yields)
+  const modulus = materials.length === 0 ? null : Math.min(...materials.map((m) => m.E))
   return active(itemsOf(study, "load")).flatMap((load): readonly Problem[] => {
     const c = load.command
     const magnitude = LOAD_STUDY[c.kind].magnitude
@@ -494,14 +502,17 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       fix: `Import a part: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
     })
   }
-  if (study.material === null) {
+  if (studyMaterials(study).length === 0) {
     problems.push({
       code: "NoMaterial",
       severity: "error",
       message: "No material is assigned, so stiffness and strength are unknown.",
       fix: `Assign one, e.g. ${commandText({ cmd: "material.assign", material: "al-6061-t6" })} (library: ${MATERIAL_IDS.join(", ")}) or custom values.`,
     })
+  } else {
+    for (const x of bodyMaterialChecks(study)) problems.push(x)
   }
+  for (const x of overlapChecks(study)) problems.push(x)
   for (const x of partSizeChecks(study)) problems.push(x)
   for (const x of materialChecks(study)) problems.push(x)
   if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {
@@ -538,6 +549,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       for (const x of checks) problems.push(x)
   }
   for (const x of loadOnSupportChecks(study)) problems.push(x)
+  for (const x of interfaceLoadChecks(study)) problems.push(x)
   return problems
 }
 

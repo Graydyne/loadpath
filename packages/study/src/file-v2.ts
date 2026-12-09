@@ -1,6 +1,6 @@
 import { ANALYSIS_SCHEMAS, StoredMaterialAssignSchema, MeshSizeSchema } from "@loadpath/contracts"
 import { Schema } from "effect"
-import type { StudyFile } from "./file"
+import type { StudyFileV3 } from "./file-v3"
 import { CountersSchema, ItemSchema, RecordedSchema, TargetSchema } from "./model"
 
 /*
@@ -30,7 +30,7 @@ export const StudyFileV2Schema = Schema.Struct({
 export type StudyFileV2 = typeof StudyFileV2Schema.Type
 
 /** A version 2 file as version 3: its criteria become a static study's. */
-export const migrateV2 = ({ criteria, ...file }: StudyFileV2): StudyFile => ({
+export const migrateV2 = ({ criteria, ...file }: StudyFileV2): StudyFileV3 => ({
   ...file,
   version: 3,
   analysis: { type: "static", criteria },

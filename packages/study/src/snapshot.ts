@@ -19,6 +19,8 @@ import {
   type MeshPreviewSnapshot,
 } from "@loadpath/contracts"
 import { Result } from "effect"
+import { bodyMaterials } from "./bodies"
+import { bodyWords } from "./body-words"
 import { byKind } from "./by-kind"
 import { checkStudy } from "./checks"
 import { meshKey } from "./mesh-key"
@@ -164,10 +166,22 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
             path: g.source.path,
             sha256: g.source.sha256,
             bbox: overallBox(g.geometry.index.bodies.map((b) => b.bbox)),
-            bodies: g.geometry.index.bodies.map((b) => ({
-              id: b.id,
-              volume: b.volume,
-              bbox: b.bbox,
+            bodies: bodyMaterials(study, g.geometry).map(({ body, material }) => ({
+              id: body.id,
+              handle: body.handle,
+              name: body.name,
+              words: bodyWords(g.geometry, body.id),
+              volume: body.volume,
+              bbox: body.bbox,
+              centroid: body.centroid,
+              faces: [...body.faces],
+              material:
+                material === null
+                  ? null
+                  : {
+                      name: material.properties.name,
+                      own: material !== study.materials.default,
+                    },
             })),
             faces: g.geometry.index.faces,
             edges: g.geometry.index.edges,
@@ -184,7 +198,8 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
               : { readAs: g.geometry.index.source.readAs }),
             tessellation: parts.tessellation,
           }
-  const material = study.material
+  // The material every body without its own has; each body's is in `geometry.bodies`.
+  const material = study.materials.default
   return {
     session: parts.session,
     version: parts.version,

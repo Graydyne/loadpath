@@ -1,4 +1,5 @@
 import {
+  BodyIdSchema,
   EdgeIdSchema,
   FaceIdSchema,
   type BucklingSummary,
@@ -10,6 +11,7 @@ import {
   matchSummary,
   staticSummaryOf,
 } from "@loadpath/contracts"
+import { oneBody } from "@loadpath/mesher-gmsh"
 import type { KeptArray, KeptFields, ReadyStudy } from "@loadpath/session-core"
 import { Effect, Result, Schema } from "effect"
 import { type Analysis, solutionOf } from "./pipeline/run.ts"
@@ -90,6 +92,8 @@ const DocumentSchema = Schema.Struct({
       assessments: Schema.Array(AssessmentSchema),
       /** Absent in runs kept before mesh studies: such a run is solved again for one. */
       basis: Schema.optionalKey(BasisSchema),
+      /** The mesh's bodies, when more than one (their elements are the `elementBody` array). */
+      bodies: Schema.optionalKey(Schema.NonEmptyArray(BodyIdSchema)),
     }),
   ),
 })
@@ -106,6 +110,7 @@ export const keptFieldsOf = (analysis: Analysis): KeptFields => {
       faceElementFaces: mesh.faceElementFaces,
       assessments: solution.assessments,
       ...(solution.basis === null ? {} : { basis: solution.basis }),
+      ...(mesh.bodies.ids.length > 1 ? { bodies: mesh.bodies.ids } : {}),
     },
   }
   return {
@@ -113,6 +118,7 @@ export const keptFieldsOf = (analysis: Analysis): KeptFields => {
     arrays: {
       nodes: mesh.nodes,
       elements: mesh.elements,
+      ...(mesh.bodies.ids.length > 1 ? { elementBody: mesh.bodies.elementBody } : {}),
       surfaceTriangles: mesh.surfaceTriangles,
       displacement: result.displacement,
       vonMises: result.vonMises,
@@ -183,6 +189,20 @@ export const analysisFrom = (
     const magnitude = yield* arrayOf(arrays, "displacementMagnitude", Float64Array, perNode(1))
     const vonMisesElement = yield* arrayOf(arrays, "vonMisesElement", Float64Array, perNode(1))
     const error = yield* arrayOf(arrays, "error", Float64Array, perNode(1))
+    const bodies =
+      kept.bodies === undefined
+        ? oneBody(ready.bodies[0].body.id, elements.length / 10)
+        : {
+            ids: kept.bodies,
+            elementBody: yield* arrayOf(
+              arrays,
+              "elementBody",
+              Uint16Array,
+              (l) => l === elements.length / 10,
+            ),
+            // Faces between bodies are for meshing and solving; a kept run needs neither.
+            interfaceSides: {},
+          }
     const safetyFactor =
       arrays["safetyFactor"] === undefined
         ? null
@@ -195,6 +215,7 @@ export const analysisFrom = (
           surfaceTriangles,
           faceNodeSets: kept.faceNodeSets,
           faceElementFaces: kept.faceElementFaces,
+          bodies,
         },
         globalSize: kept.globalSize,
         result: { displacement, vonMises, principal },

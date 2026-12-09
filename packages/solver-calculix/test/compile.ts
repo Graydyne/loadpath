@@ -11,7 +11,7 @@ export const compiledLoads = (
   loads: readonly Load[],
   density: number,
 ): Result.Result<CompiledLoads, SolverError> =>
-  Result.map(loadParts(mesh, loads), (parts) => compileLoads(mesh, parts, density))
+  Result.map(loadParts(mesh, loads), (parts) => compileLoads(mesh, parts, () => density))
 
 /** As compiledLoads, for loads every face can carry. */
 export const compiledOrThrow = (

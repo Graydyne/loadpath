@@ -128,7 +128,7 @@ const sampled = (mesh: RecoveryMesh, field: (p: V3) => number): Float64Array => 
   return out
 }
 
-const elastic = { E: 1000, nu: 0.3 }
+const elastic = () => ({ E: 1000, nu: 0.3 })
 
 /** Barycentric point → position in a straight-sided element with corners `c`. */
 const toX = (c: readonly V3[], l: readonly number[]): V3 => {
@@ -200,7 +200,7 @@ const trueError = (mesh: RecoveryMesh, field: (p: V3) => number): number => {
     for (const l of centroids) {
       const linear = l.reduce((s, x, j) => s + x * (corner[j] ?? 0), 0)
       const diff = field(toX(c, l)) - linear
-      total += ((volume / centroids.length) * diff * diff) / elastic.E
+      total += ((volume / centroids.length) * diff * diff) / elastic().E
     }
   }
   return total
@@ -283,7 +283,7 @@ describe("stress recovery", () => {
         Effect.provide(
           solveLinearStatic({
             mesh,
-            material: { E: 70_000, nu: 0.3, density: 2.7e-9 },
+            materials: { all: { E: 70_000, nu: 0.3, density: 2.7e-9 } },
             supports: [{ kind: "fixed", nodes: atX(0) }],
             loads: [{ kind: "faceForce", faces: tip, total: [0, 50, -100] }],
             workDir: dir,

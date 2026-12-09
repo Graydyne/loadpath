@@ -31,9 +31,10 @@ export type AgentServer = typeof AgentServerSchema.Type
 
 /**
  * The agents Loadpath can connect itself to by writing their MCP config (`loadpath mcp setup`,
- * and the Connect your agent dialog). Each has a documented user-level config file.
+ * and the Connect your agent dialog), in the order the dialog lists them: Claude Desktop first, as it
+ * needs no terminal. Each has a documented user-level config file.
  */
-export const AGENT_CLIENTS = ["claude", "claude-desktop", "cursor", "codex", "gemini"] as const
+export const AGENT_CLIENTS = ["claude-desktop", "claude", "cursor", "codex", "gemini"] as const
 export const AgentClientSchema = Schema.Literals(AGENT_CLIENTS)
 export type AgentClient = typeof AgentClientSchema.Type
 

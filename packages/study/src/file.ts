@@ -17,6 +17,7 @@ import { unsavableError } from "./analysis-kinds"
 import { materialFrom } from "./apply"
 import { StudyFileV1Schema, migrateV1 } from "./file-v1"
 import { StudyFileV2Schema, migrateV2 } from "./file-v2"
+import { StudyFileV3Schema, migrateV3 } from "./file-v3"
 import {
   CountersSchema,
   ItemSchema,
@@ -43,7 +44,13 @@ import {
  */
 
 export const STUDY_FORMAT = "loadpath.study"
-export const STUDY_FORMAT_VERSION = 3
+export const STUDY_FORMAT_VERSION = 4
+
+/** A body's own material: the bodies (one member each) and the command that set it. */
+const BodyMaterialFileSchema = Schema.Struct({
+  target: TargetSchema,
+  material: StoredMaterialAssignSchema,
+})
 
 const StudyFileSchema = Schema.Struct({
   format: Schema.Literal(STUDY_FORMAT),
@@ -59,7 +66,10 @@ const StudyFileSchema = Schema.Struct({
     }),
   ),
   selections: Schema.Array(Schema.Struct({ name: Schema.String, target: TargetSchema })),
-  material: Schema.NullOr(StoredMaterialAssignSchema),
+  materials: Schema.Struct({
+    default: Schema.NullOr(StoredMaterialAssignSchema),
+    bodies: Schema.Array(BodyMaterialFileSchema),
+  }),
   items: Schema.Array(ItemSchema),
   mesh: Schema.Struct({ size: MeshSizeSchema }),
   analysis: AnalysisSettingsSchema,
@@ -77,7 +87,10 @@ const toFile = (study: Study): StudyFile => ({
   name: study.name,
   geometry: study.geometry.status === "none" ? null : fileSource(study.geometry.source),
   selections: study.selections.map((s) => ({ name: s.name, target: s.target })),
-  material: study.material?.command ?? null,
+  materials: {
+    default: study.materials.default?.command ?? null,
+    bodies: study.materials.bodies.map((e) => ({ target: e.target, material: e.material.command })),
+  },
   items: study.items,
   mesh: study.mesh,
   analysis: study.analysis,
@@ -158,13 +171,22 @@ const fromFile = (file: StudyFile): Study => ({
     ...s,
     createdBy: lastAuthor(file.history, (c) => c.cmd === "selection.name" && c.name === s.name),
   })),
-  material:
-    file.material === null
-      ? null
-      : materialFrom(
-          file.material,
-          lastAuthor(file.history, (c) => c.cmd === "material.assign"),
-        ),
+  materials: {
+    default:
+      file.materials.default === null
+        ? null
+        : materialFrom(
+            file.materials.default,
+            lastAuthor(file.history, (c) => c.cmd === "material.assign" && c.target === undefined),
+          ),
+    bodies: file.materials.bodies.map((e) => ({
+      target: e.target,
+      material: materialFrom(
+        e.material,
+        lastAuthor(file.history, (c) => c.cmd === "material.assign" && c.target !== undefined),
+      ),
+    })),
+  },
   items: file.items.reduce(insertItem, []),
   mesh: file.mesh,
   analysis: file.analysis,
@@ -232,9 +254,13 @@ const decodeFile = (raw: unknown, fileName: string): Result.Result<StudyFile, Lo
   const context = { what: fileName, code: "StudyFileInvalid" } as const
   if (version === 1)
     return Result.map(decodeOrError(StudyFileV1Schema, json, context), (v1) =>
-      migrateV2(migrateV1(v1)),
+      migrateV3(migrateV2(migrateV1(v1))),
     )
-  if (version === 2) return Result.map(decodeOrError(StudyFileV2Schema, json, context), migrateV2)
+  if (version === 2)
+    return Result.map(decodeOrError(StudyFileV2Schema, json, context), (v2) =>
+      migrateV3(migrateV2(v2)),
+    )
+  if (version === 3) return Result.map(decodeOrError(StudyFileV3Schema, json, context), migrateV3)
   return decodeOrError(StudyFileSchema, json, context)
 }
 

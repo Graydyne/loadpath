@@ -8,9 +8,12 @@ import {
   type MutatingCommandName,
   stressCriteriaOf,
 } from "@loadpath/contracts"
-import type { ReportInput, StudyReportInput } from "@loadpath/report"
+import type { ReportInput, ReportMaterial, StudyReportInput } from "@loadpath/report"
+import { sharedMaterial } from "@loadpath/session-core"
 import {
   type Item,
+  type Material,
+  bodyWords,
   checkStudy,
   implausibleInputs,
   itemSnapshot,
@@ -46,10 +49,17 @@ export interface ReportSources {
   readonly diff?: VerdictDiff
 }
 
+const reportMaterial = (material: Material): ReportMaterial => ({
+  ...material.properties,
+  source: materialSource(material.id),
+  createdBy: material.createdBy,
+})
+
 export const reportInput = (sources: ReportSources): ReportInput => {
   const { analysis } = sources
   const ready = analysis.ready
-  const { study, material } = ready
+  const { study } = ready
+  const shared = sharedMaterial(ready)
   const source = study.geometry.status === "none" ? null : study.geometry.source
   const meshSize = study.mesh.size
   const row = (item: Item) => setupItem(itemSnapshot(study, item))
@@ -64,14 +74,16 @@ export const reportInput = (sources: ReportSources): ReportInput => {
             sha256: source.sha256,
             createdBy: lastAuthor(study.history, "geometry.import"),
           },
-    material: {
-      ...material.properties,
-      source: materialSource(material.id),
-      createdBy: lastAuthor(study.history, "material.assign") ?? {
-        kind: "human",
-        name: "unknown",
-      },
-    },
+    material: reportMaterial(shared ?? ready.bodies[0].material),
+    // Bodies of different materials: one row each, named in words.
+    ...(shared === null
+      ? {
+          bodyMaterials: ready.bodies.map(({ body, material }) => ({
+            body: bodyWords(ready.geometry, body.id),
+            material: reportMaterial(material),
+          })),
+        }
+      : {}),
     supports: itemsOf(study, "support").map(row),
     loads: itemsOf(study, "load").map(row),
     mesh: {

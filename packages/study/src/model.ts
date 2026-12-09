@@ -233,6 +233,26 @@ export interface Material {
 }
 
 /**
+ * A material for some bodies. `target` has one member per body, each that body's every face, so
+ * it is re-matched like any target and a body leaves it by losing its member.
+ */
+export interface BodyMaterial {
+  readonly target: Target
+  readonly material: Material
+}
+
+/**
+ * The study's materials: one for every body without its own (`default`), and each body's own.
+ * No body is in two entries of `bodies`; `materialOfBody` (bodies.ts) is the one lookup.
+ */
+export interface Materials {
+  readonly default: Material | null
+  readonly bodies: readonly BodyMaterial[]
+}
+
+export const NO_MATERIALS: Materials = { default: null, bodies: [] }
+
+/**
  * A history entry as the study keeps it: always with the sentence written when it was applied
  * (study files from before sentences get one on load).
  */
@@ -323,7 +343,7 @@ export interface Study {
   readonly name: string | null
   readonly geometry: GeometryState
   readonly selections: readonly NamedSet[]
-  readonly material: Material | null
+  readonly materials: Materials
   /** Supports, then loads, then mesh controls, each kind in creation order: the tree's order. */
   readonly items: readonly Item[]
   readonly mesh: { readonly size: MeshSize }
@@ -339,7 +359,7 @@ export const emptyStudy: Study = {
   name: null,
   geometry: { status: "none" },
   selections: [],
-  material: null,
+  materials: NO_MATERIALS,
   items: [],
   mesh: { size: { preset: "auto" } },
   analysis: ANALYSIS_KIND.static.defaults,

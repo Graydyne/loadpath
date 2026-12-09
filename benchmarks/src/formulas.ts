@@ -129,6 +129,33 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
     args: Schema.Struct({ F: Positive, A: Positive }),
     value: ({ F, A }) => F / A,
   }),
+  parallelBarsElongation: define({
+    text: "δ = F L / (E₁ A₁ + E₂ A₂)",
+    source:
+      "Two bonded bars sharing an axial load, statically indeterminate axial members, Timoshenko & Gere, Mechanics of Materials §2.4",
+    args: Schema.Struct({
+      F: Positive,
+      L: Positive,
+      E1: Positive,
+      A1: Positive,
+      E2: Positive,
+      A2: Positive,
+    }),
+    value: ({ F, L, E1, A1, E2, A2 }) => (F * L) / (E1 * A1 + E2 * A2),
+  }),
+  parallelBarsStress: define({
+    text: "σ₁ = E₁ F / (E₁ A₁ + E₂ A₂): each bar's share in proportion to its stiffness",
+    source:
+      "Two bonded bars sharing an axial load, statically indeterminate axial members, Timoshenko & Gere, Mechanics of Materials §2.4",
+    args: Schema.Struct({
+      F: Positive,
+      E1: Positive,
+      A1: Positive,
+      E2: Positive,
+      A2: Positive,
+    }),
+    value: ({ F, E1, A1, E2, A2 }) => (E1 * F) / (E1 * A1 + E2 * A2),
+  }),
   plateHoleMaxStress: define({
     text: "σmax = Ktn σ W / (W − d), Ktn = 3 − 3.13 (d/W) + 3.66 (d/W)² − 1.53 (d/W)³",
     source:

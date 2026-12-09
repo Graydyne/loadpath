@@ -8,6 +8,8 @@
   "bodies": [
     {
       "id": "b1",
+      "handle": "body1",
+      "name": null,
       "volume": 18916.841864,
       "bbox": {
         "min": [
@@ -21,6 +23,11 @@
           30
         ]
       },
+      "centroid": [
+        30,
+        13.206534,
+        8.214578
+      ],
       "faces": [
         "f1",
         "f2",
@@ -712,6 +719,7 @@
       "sharpConcave": false
     }
   ],
+  "overlaps": [],
   "report": {
     "closed": true,
     "repairs": [],

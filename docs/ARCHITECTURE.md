@@ -626,6 +626,7 @@ gap:
 | `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                              |
 | `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                            |
 | `NoBodyMaterial`           | A body has no material.                                                                |
+| `LoadOnInterface`          | A load is on a face two bodies share, inside the part.                                 |
 | `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                                     |
 | `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                         |
 | `NoConductivity`           | The material has no thermal conductivity.                                              |
@@ -998,7 +999,7 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
   run. `study.follow { autoRerun }` (control access, allowed during a job) makes a change do that
   on its own, once per file contents, as the person who turned it on. It is kept beside the study,
   never in it, so turning it on leaves the results current. Every run appends a `RunRecord`
-  (verdict numbers, weakest spot in words, part mass, trust, the part's sha256) to the run log, the
+  (verdict numbers, weakest spot in words and, on a part of several bodies, the body it is in; the mass, each body by its own material; trust, the part's sha256) to the run log, the
   last 10 in `<study>.loadpath.results/follow.json`. `verdictDiff` words the last two: "Safety
   factor 2.40 → 1.90 (target 2): now fails. The weakest spot moved from … to …. Mass 182 g → 171
   g. Trust: unchanged (trusted)." Summaries carry it as `diff` (the snapshot, `results.summary`,
@@ -1404,7 +1405,7 @@ an external agent (activity, cursor, author badges, pause, undo).
   one typed table, `DESKTOP_IPC` in `@loadpath/contracts/desktop`. At every launch it serves the
   session to agents on 127.0.0.1:7878 behind a per-launch token (the bootstrap tells the page
   whether that worked), and its "Pause Agents" menu sends `agents.pause`. Connect your agent
-  lists the agents in `AGENT_CLIENTS` (Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI),
+  lists the agents in `AGENT_CLIENTS` (Claude Desktop, Claude Code, Cursor, Codex, Gemini CLI),
   each found by its config folder or app, and Connect or Disconnect writes the agent's own config
   over IPC (`agentClientsGet`, `agentClientConnect`, `agentClientDisconnect`;
   `apps/desktop/src/agent-connections.ts`) with `loadpath mcp setup`'s planner

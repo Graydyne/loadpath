@@ -86,14 +86,15 @@ describe("applyCommand", () => {
   })
 
   it("assigns library and custom materials in internal units", () => {
-    const lib = apply(emptyStudy, { cmd: "material.assign", material: "pla" }).study.material
+    const lib = apply(emptyStudy, { cmd: "material.assign", material: "pla" }).study.materials
+      .default
     // The library is the source: a data edit there must not break this test.
     expect(lib?.properties).toEqual(materialLibrary.pla)
     expect(lib?.properties.printed).toBe(true)
     const custom = apply(emptyStudy, {
       cmd: "material.assign",
       custom: { name: "Delrin", E: "3.1 GPa", nu: 0.35, density: "1.41 g/cm^3" },
-    }).study.material
+    }).study.materials.default
     expect(custom?.id).toBeNull()
     expect(custom?.properties).toMatchObject({ E: 3100, yield: null, printed: false })
     expect(custom?.properties.density).toBeCloseTo(1.41e-9)
@@ -236,7 +237,7 @@ describe("who set the material and named sets", () => {
       { cmd: "material.assign", material: "petg" },
       { cmd: "selection.name", name: "holes.mount", target: { names: ["hole1", "hole2"] } },
     ])
-    expect(study.material?.createdBy).toEqual(human)
+    expect(study.materials.default?.createdBy).toEqual(human)
     const renamed = apply(
       study,
       { cmd: "selection.name", name: "holes.mount", target: "hole1" },
@@ -301,7 +302,7 @@ describe("study.new", () => {
     const s = cleared.study
     expect(s.geometry).toBe(before.geometry)
     expect([s.selections, s.items]).toEqual([[], []])
-    expect(s.material).toBeNull()
+    expect(s.materials.default).toBeNull()
     expect(s.name).toBeNull()
     expect(s.analysis).toEqual(emptyStudy.analysis)
     expect(s.mesh.size).toEqual({ preset: "auto" })

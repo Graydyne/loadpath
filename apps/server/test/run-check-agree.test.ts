@@ -318,7 +318,10 @@ describe("session: material sanity agrees between check and run", () => {
     const saved = objectAt(JSON.parse(await readFile(file, "utf8")), "the saved study")
     await writeFile(
       file,
-      JSON.stringify({ ...saved, material: { cmd: "material.assign", custom: impossible } }),
+      JSON.stringify({
+        ...saved,
+        materials: { default: { cmd: "material.assign", custom: impossible }, bodies: [] },
+      }),
     )
     const reopened = newSession()
     await ok(reopened, { cmd: "study.open", path: file })

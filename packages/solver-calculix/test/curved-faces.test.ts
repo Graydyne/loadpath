@@ -17,7 +17,7 @@ describe("loads on curved quadratic faces", () => {
     const result = await runLive(
       solveLinearStatic({
         mesh,
-        material,
+        materials: { all: material },
         supports: [{ kind: "fixed", nodes: [0, 1, 2, 3] }],
         loads: [{ kind: "pressure", faces: [[0, 1]], value: 1 }],
         workDir: workDir(),
@@ -31,7 +31,7 @@ describe("loads on curved quadratic faces", () => {
     const error = await failureOf(
       solveLinearStatic({
         mesh: oneTet(),
-        material,
+        materials: { all: material },
         supports: [{ kind: "fixed", nodes: [0, 1, 2, 3] }],
         loads: [
           {

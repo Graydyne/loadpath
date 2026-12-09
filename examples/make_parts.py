@@ -46,6 +46,20 @@ stacked-blocks.step
     20 x 20 x 10 standing on its top (x [10, 30], y [0, 20], z [10, 20]). The file keeps them as
     two solids; import joins them where they touch.
 
+split-bar.step
+    The cantilever bar cut at mid-length into two solids that touch: "Root half" x [0, 50] and
+    "Tip half" x [50, 100], y in [-5, 5], z in [-5, 5]. Import bonds them where they touch, so
+    the bar in axial tension is still PL/AE.
+
+bimetal-bar.step
+    Two strips side by side, each 100 x 10 x 5, touching along their length: "Steel strip"
+    x [0, 100], y [0, 10], z [0, 5] and "Aluminium strip" x [0, 100], y [10, 20], z [0, 5]. Pulled
+    along X they act as parallel bars: delta = F L / (E1 A1 + E2 A2), sigma_i = E_i delta / L.
+
+overlap-blocks.step
+    Two blocks that share volume, as an interference left in CAD: 20 x 20 x 10 at x [0, 20] and
+    x [15, 35] (y [0, 20], z [0, 10]), overlapping by 5 x 20 x 10 = 1000 mm^3. Never fused.
+
 robot-arm-link.step
     The app's default sample: a machined aluminium robot arm link, 200 mm between joint centres,
     lying in the XY plane with both joint axes along Z. The root joint (centre at the origin) is a
@@ -109,6 +123,21 @@ def cantilever() -> None:
 def stacked_blocks() -> None:
     occ.addBox(0, 0, 0, 40, 20, 10)
     occ.addBox(10, 0, 10, 20, 20, 10)
+
+
+def split_bar() -> None:
+    occ.addBox(0, -5, -5, 50, 10, 10)
+    occ.addBox(50, -5, -5, 50, 10, 10)
+
+
+def bimetal_bar() -> None:
+    occ.addBox(0, 0, 0, 100, 10, 5)
+    occ.addBox(0, 10, 0, 100, 10, 5)
+
+
+def overlap_blocks() -> None:
+    occ.addBox(0, 0, 0, 20, 20, 10)
+    occ.addBox(15, 0, 0, 20, 20, 10)
 
 
 def plate_with_hole(
@@ -450,9 +479,18 @@ PARTS = {
     "hook": hook,
     "stacked-blocks": stacked_blocks,
     "robot-arm-link": robot_arm_link,
+    "split-bar": split_bar,
+    "bimetal-bar": bimetal_bar,
+    "overlap-blocks": overlap_blocks,
 }
 # Parts that are more than one solid, with how many; every other part is one.
-SOLIDS = {"stacked-blocks": 2}
+SOLIDS = {"stacked-blocks": 2, "split-bar": 2, "bimetal-bar": 2, "overlap-blocks": 2}
+# The product name each solid of a part carries in its STEP file, in the order it was built. Gmsh
+# writes OpenCASCADE's own label ("Open CASCADE STEP translator 8.0 1.2"), which is replaced.
+NAMES = {
+    "split-bar": ("Root half", "Tip half"),
+    "bimetal-bar": ("Steel strip", "Aluminium strip"),
+}
 
 
 # The re-import benchmark (benchmarks/src/rematch.ts): each sample part edited the way a CAD user
@@ -496,6 +534,8 @@ def write_part(name: str, build, out_dir: pathlib.Path = OUT_DIR) -> None:
     gmsh.write(str(path))
     text = path.read_text()
     text = re.sub(r"(FILE_NAME\('[^']*',')[^']*(')", rf"\g<1>{FIXED_TIMESTAMP}\g<2>", text, count=1)
+    for i, label in enumerate(NAMES.get(name, ()), start=1):
+        text = re.sub(rf"'Open CASCADE STEP translator [0-9.]+ [0-9]+\.{i}'", f"'{label}'", text)
     path.write_text(text)
     volume = sum(occ.getMass(*v) for v in volumes)
     print(f"{path.name}: volume {volume:.1f} mm^3, {len(gmsh.model.getEntities(2))} faces")

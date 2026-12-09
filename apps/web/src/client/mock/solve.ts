@@ -22,6 +22,7 @@ import {
   itemsOf,
   loadDirection,
   loadedGeometry,
+  studyMaterials,
   targetFaces,
   verdictDetail,
   verdictNotes,
@@ -96,7 +97,7 @@ function loadCase(study: Study, model: BracketModel) {
   const F = [0, 0, 0]
   const M = [0, 0, 0]
   let wsum = 0
-  const density = study.material?.properties.density ?? 2.7e-9
+  const density = studyMaterials(study)[0]?.properties.density ?? 2.7e-9
   for (const l of itemsOf(study, "load")) {
     if (l.suppressed) continue
     const c = l.command
@@ -188,7 +189,9 @@ export function solveMock(
   seq: number,
   previous: PreviousRun | null,
 ): MockSolution {
-  const { study, material } = ready
+  const { study } = ready
+  // The mock solves one part: its first body's material.
+  const material = ready.bodies[0].material
   const model = buildBracket(params, 2)
   const lc = loadCase(study, model)
   const h = meshSizeFor(study, params.t)

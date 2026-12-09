@@ -24,6 +24,7 @@ import {
   type StageTimings,
   type Vec3,
 } from "./types.ts"
+import { densityOf, materialsProblem } from "./materials.ts"
 
 /**
  * The solve's stage timings and size, written next to the deck and the solver log (JSON), so a
@@ -104,7 +105,7 @@ export const fallbackWarning = (
 
 /** Check the request once at the boundary; everything after this trusts its indices and numbers. */
 export const validate = (req: SolveRequest): SolverError | undefined => {
-  const { mesh, material } = req
+  const { mesh } = req
   const nodeCount = mesh.nodes.length / 3
   const elementCount = mesh.elements.length / 10
   if (!Number.isInteger(nodeCount) || !Number.isInteger(elementCount) || elementCount === 0) {
@@ -122,10 +123,11 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
       "Re-mesh the part.",
     )
   }
-  if (!(material.E > 0) || !(material.nu > -1 && material.nu < 0.5) || !(material.density >= 0)) {
+  const materialsWrong = materialsProblem(req.materials, elementCount)
+  if (materialsWrong !== null) {
     return badRequest(
-      `Material values are out of range (E ${material.E} MPa, ν ${material.nu}, density ${material.density} t/mm³).`,
-      "Use E > 0 MPa, -1 < ν < 0.5 and density ≥ 0 t/mm³ (steel: 210000 MPa, 0.3, 7.85e-9).",
+      materialsWrong,
+      "Use E > 0 MPa, -1 < ν < 0.5 and density ≥ 0 t/mm³ (steel: 210000 MPa, 0.3, 7.85e-9), and one material index per element.",
     )
   }
   for (const [i, support] of req.supports.entries()) {
@@ -142,7 +144,7 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
     if (invalid !== undefined) return invalid
   }
   for (const [i, load] of req.loads.entries()) {
-    const invalid = checkLoad(load, i, { elementCount, material })
+    const invalid = checkLoad(load, i, { elementCount, materials: req.materials })
     if (invalid !== undefined) return invalid
   }
   return undefined
@@ -211,7 +213,7 @@ export const solveLinearStatic = (
     const loadPartsOrError = loadParts(req.mesh, req.loads)
     if (Result.isFailure(loadPartsOrError)) return yield* Effect.fail(loadPartsOrError.failure)
     const parts = [...supports, ...loadPartsOrError.success]
-    const loads = compileLoads(req.mesh, loadPartsOrError.success, req.material.density)
+    const loads = compileLoads(req.mesh, loadPartsOrError.success, densityOf(req.materials))
 
     const reactionSets = exclusiveSets(req)
     const nodeCount = req.mesh.nodes.length / 3
@@ -237,7 +239,7 @@ export const solveLinearStatic = (
         const formatStart = performance.now()
         const deck = writeDeck({
           mesh: req.mesh,
-          material: req.material,
+          materials: req.materials,
           constraints,
           loads,
           reactionSets,

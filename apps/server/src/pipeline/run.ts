@@ -33,7 +33,7 @@ import { NOT_HELD_HEADLINE } from "@loadpath/study"
 import type { ToolServices } from "@loadpath/tools"
 import { Effect, type Layer, Result } from "effect"
 import { type Extremes, resultExtremes, spanOver, surfaceNodes } from "./extremes.ts"
-import { type Skin, buildSkin, displacementMagnitude, safetyFactorField } from "./fields.ts"
+import { type Skin, buildSkin, displacementMagnitude } from "./fields.ts"
 import { type MeshPlan, type ReadyStudy, boundaryFaces, meshPlan, solveRequest } from "./request.ts"
 import { exclusionDistances } from "./exclusion.ts"
 import { nearestNode } from "./regions.ts"
@@ -53,6 +53,8 @@ import {
   withoutWeakest,
 } from "./singularity.ts"
 import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
+import { materialOfElement, weakestMaterial } from "./body-materials.ts"
+import { stressOf } from "./body-stress.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 import { LOADPATH_VERSION } from "../version.ts"
@@ -266,7 +268,7 @@ const solveMeshed = async (
             elements: meshed.quality.elements,
             size: plan.globalSize,
           },
-          judgedBy(analysis.criteria, input.ready.material.properties),
+          judgedBy(analysis.criteria, weakestMaterial(input.ready).properties),
         ),
       }
     }
@@ -278,6 +280,7 @@ const solveMeshed = async (
     globalSize: plan.globalSize,
     result: solved.success,
     reactionOwners: mapped.success.reactionOwners,
+    materials: mapped.success.materials,
     run: runOf(input, ccx, meshed, solved.success.solver, plan.globalSize),
     curvatureFloor: meshed.curvatureFloor,
   })
@@ -442,16 +445,14 @@ export const runStatic = async (
   input.onProgress("post", 0)
   const trusted = trustedMask(final.mesh, assessments, refinedAnchors)
   const magnitude = displacementMagnitude(final.result.displacement)
-  const yieldStrength = input.ready.material.properties.yield
-  const safetyFactor =
-    yieldStrength === null ? null : safetyFactorField(final.result.vonMises, yieldStrength)
+  const stress = stressOf(final, trusted)
   const solution = solutionOf({
     solved: {
       mesh: final.mesh,
       globalSize: final.globalSize,
       result: {
         displacement: final.result.displacement,
-        vonMises: final.result.vonMises,
+        vonMises: stress.vonMises,
         principal: final.result.principal,
       },
     },
@@ -459,13 +460,12 @@ export const runStatic = async (
     assessments,
     trusted,
     displacementMagnitude: magnitude,
-    safetyFactor,
+    safetyFactor: stress.safetyFactor,
     vonMisesElement: elementVonMises(final.mesh, final.result.integrationStress),
-    error: errorEstimate(
-      final.mesh,
-      final.result.integrationStress,
-      input.ready.material.properties,
-    ).indicator,
+    error: errorEstimate(final.mesh, final.result.integrationStress, (e) => {
+      const { E, nu } = materialOfElement(final.materials)(e).properties
+      return { E, nu }
+    }).indicator,
   })
   const summary = buildSummary({
     ready: input.ready,
@@ -475,7 +475,8 @@ export const runStatic = async (
     unchecked,
     extremes: solution.extremes,
     peakBefore,
-    fields: { safetyFactor, trusted },
+    fields: { safetyFactor: stress.safetyFactor, trusted },
+    bodyPeaks: stress.peaks,
   })
   return Result.succeed({ ready: input.ready, summary, solution })
 }

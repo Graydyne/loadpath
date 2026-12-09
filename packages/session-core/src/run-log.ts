@@ -3,6 +3,7 @@ import {
   type RunRecord,
   type VerdictDiff,
   staticResultsOf,
+  staticSummaryOf,
   verdictDiff,
 } from "@loadpath/contracts"
 import { type Study, partMassKg } from "@loadpath/study"
@@ -22,6 +23,13 @@ export const RUN_LOG_LENGTH = 10
 /** What this module reads and writes of the session. */
 type Logged = Pick<Core, "runs">
 
+/** The body the weakest spot is in, in words, on a part of several bodies; nothing otherwise. */
+const governingBody = (s: ReturnType<typeof staticSummaryOf>): { readonly body?: string } => {
+  const handle = s?.peaks.governing?.body
+  const name = s?.bodies?.find((b) => b.body === handle)?.name
+  return handle === undefined || name === undefined ? {} : { body: name }
+}
+
 /** The record of `summary`, the run of `study` that finished at `finishedAt`. */
 export const runRecordOf = (
   study: Study,
@@ -39,6 +47,7 @@ export const runRecordOf = (
     displacement: r?.peaks.displacement.value ?? null,
     displacementLimit: limit?.value ?? null,
     weakest: r?.peaks.governing?.region ?? null,
+    ...governingBody(staticSummaryOf(summary)),
     massKg: partMassKg(study),
     trust: summary.quality.badge,
     part:

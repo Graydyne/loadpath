@@ -57,8 +57,8 @@ describe("the agents the dialog lists", () => {
     mkdirSync(join(c.machine.home, "Apps", "Cursor.app"))
     const list = clientStatuses(c)
     expect(list.map((s) => s.client)).toEqual([
-      "claude",
       "claude-desktop",
+      "claude",
       "cursor",
       "codex",
       "gemini",

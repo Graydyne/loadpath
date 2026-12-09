@@ -1,4 +1,5 @@
 import {
+  type Body,
   type GeometryIndex,
   type HealedRepair,
   type LengthUnit,
@@ -25,7 +26,13 @@ import {
   type VerdictDiff,
   FaceIdSchema,
 } from "@loadpath/contracts"
-import type { DrawnFaces, LoadedGeometry, Study } from "@loadpath/study"
+import {
+  type DrawnFaces,
+  type LoadedGeometry,
+  type Material,
+  type Study,
+  bodyMaterials,
+} from "@loadpath/study"
 import { Context, type Effect, type FileSystem, type Path, type Result } from "effect"
 import type { Blobs } from "./blobs.ts"
 
@@ -97,17 +104,45 @@ export class Mesher extends Context.Service<
   }
 >()("@loadpath/session-core/Mesher") {}
 
-/** A study that passed `checkStudy`: geometry loaded and a material assigned. */
+/** A body of a ready study and the material it is solved with. */
+export interface ReadyBody {
+  readonly body: Body
+  readonly material: Material
+}
+
+/** A study that passed `checkStudy`: geometry loaded and a material for every body. */
 export interface ReadyStudy {
   readonly study: Study
   readonly geometry: LoadedGeometry
-  readonly material: NonNullable<Study["material"]>
+  /** Every body with its material, in the geometry's body order. */
+  readonly bodies: readonly [ReadyBody, ...ReadyBody[]]
 }
 
-export const readyStudy = (study: Study): ReadyStudy | null =>
-  study.geometry.status === "loaded" && study.material !== null
-    ? { study, geometry: study.geometry.geometry, material: study.material }
-    : null
+export const readyStudy = (study: Study): ReadyStudy | null => {
+  if (study.geometry.status !== "loaded") return null
+  const { geometry } = study.geometry
+  const bodies = bodyMaterials(study, geometry).flatMap(({ body, material }) =>
+    material === null ? [] : [{ body, material }],
+  )
+  const [first, ...rest] = bodies
+  if (first === undefined || bodies.length !== geometry.index.bodies.length) return null
+  return { study, geometry, bodies: [first, ...rest] }
+}
+
+/** The ready study's materials, each once, in body order. */
+export const readyMaterials = (ready: ReadyStudy): readonly [Material, ...Material[]] => {
+  const [first, ...rest] = ready.bodies
+  const others = rest
+    .map((b) => b.material)
+    .filter((m, i, all) => m !== first.material && all.indexOf(m) === i)
+  return [first.material, ...others]
+}
+
+/** The one material every body has, or null when bodies differ. */
+export const sharedMaterial = (ready: ReadyStudy): Material | null => {
+  const [only, ...others] = readyMaterials(ready)
+  return others.length === 0 ? only : null
+}
 
 /** An imported part: where its file is and the triangles the mesher made of it. */
 export interface Part {
@@ -128,7 +163,7 @@ export interface SolveInput {
 }
 
 /** An array of a kept run's fields, as raw bytes on disk (kept-results.ts). */
-export type KeptArray = Float64Array | Float32Array | Uint32Array | Uint8Array
+export type KeptArray = Float64Array | Float32Array | Uint32Array | Uint16Array | Uint8Array
 
 /**
  * A run as data, to keep beside the study and publish again after a relaunch: a JSON-safe
