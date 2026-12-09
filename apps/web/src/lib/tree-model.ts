@@ -1,9 +1,17 @@
 import type { SelectGesture } from "./tree-selection"
 import type { RenameEnd } from "../components/tree/tree-keys"
 import { STALE_CHANGED } from "@loadpath/study"
-import type { Author, FaceId, LoadKind, RunStage, SupportKind } from "@loadpath/contracts"
+import type {
+  Author,
+  FaceId,
+  LoadKind,
+  CommandJson,
+  RunStage,
+  SupportKind,
+} from "@loadpath/contracts"
 import { formatNumber, plural } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol"
+import { confirmAll, connectionChoices, connectionLabel, type ConnectionView } from "./connections"
 import type { IconName } from "../components/icon"
 import { LOAD_KIND_UI, SUPPORT_KIND_UI } from "./item-kinds"
 import type { ResultField as Plot } from "@loadpath/contracts"
@@ -25,7 +33,7 @@ import { rowStatus, type RowStatus, type RunRow } from "./tree-status"
  * its kind (`abilitiesOf`, `menuOf`).
  */
 
-type FolderId = "fixtures" | "loads" | "mesh" | "results"
+type FolderId = "connections" | "fixtures" | "loads" | "mesh" | "results"
 
 export type TreeNode =
   | { readonly kind: "study"; readonly id: "study"; readonly parentId: null; readonly name: string }
@@ -73,6 +81,17 @@ export type TreeNode =
       readonly status: RowStatus
       readonly summary: string | null
       readonly expandable: boolean
+    }
+  | {
+      /** Where two bodies meet, in words: what solves there, or what is proposed. */
+      readonly kind: "connection"
+      readonly id: `connection-${string}`
+      readonly parentId: "connections"
+      readonly connection: ConnectionView
+      readonly label: string
+      readonly faces: readonly FaceId[]
+      /** Unconfirmed: the run is refused until someone says how the pair meets. */
+      readonly warn: string | null
     }
   | {
       readonly kind: "item"
@@ -182,6 +201,16 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
           faces: b.faces as FaceId[],
           warn: b.material === null ? "Has no material." : null,
         }))
+  // How the bodies meet, one row per pair; the folder shows once import found any.
+  const connections: TreeNode[] = snap.connections.map((c) => ({
+    kind: "connection",
+    id: `connection-${c.interface}`,
+    parentId: "connections",
+    connection: c,
+    label: connectionLabel(c),
+    faces: [...c.faces[0], ...c.faces[1]] as FaceId[],
+    warn: c.status === "unconfirmed" ? c.reason : null,
+  }))
   const refinements = ofKind("refine")
   const folder = (
     id: FolderId,
@@ -190,7 +219,7 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
     kind: "folder",
     id,
     parentId: "study",
-    warn: id === "fixtures" || id === "loads" ? problemsAt(snap, id) : null,
+    warn: id === "fixtures" || id === "loads" || id === "connections" ? problemsAt(snap, id) : null,
     status: more.status ?? "idle",
     summary: more.summary ?? null,
     expandable: more.expandable ?? true,
@@ -225,6 +254,7 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
     },
     ...bodies,
     ...named,
+    ...(connections.length === 0 ? [] : [folder("connections"), ...connections]),
     folder("fixtures"),
     ...ofKind("support"),
     folder("loads"),
@@ -300,6 +330,8 @@ export type TreeAction =
   | { readonly type: "createMesh" }
   | { readonly type: "hidePlot" }
   | { readonly type: "copyStudy" }
+  /** Send a setup command as it is: confirm a proposed connection, or change its kind. */
+  | { readonly type: "apply"; readonly command: CommandJson }
 
 /** The keyboard's verbs on a row (Enter, F2, Delete, arrows), by kind. */
 export interface Abilities {
@@ -321,6 +353,8 @@ export function abilitiesOf(n: TreeNode): Abilities {
       return NONE
     case "body":
       return { ...NONE, edit: true }
+    case "connection":
+      return { ...NONE, delete: n.connection.item !== null }
     case "folder":
       return { ...NONE, toggle: n.expandable, edit: n.id === "mesh" }
     case "item":
@@ -341,6 +375,23 @@ export interface TreeMenuItem {
   readonly disabled?: boolean
 }
 
+/** A connection's menu: confirm what is proposed, change the kind, or go back to the default. */
+const connectionMenu = (c: ConnectionView): readonly TreeMenuItem[] =>
+  connectionChoices(c).map((choice, i) => ({
+    label: choice.label,
+    icon: choice.command.cmd === "item.remove" ? "circle-x" : "check",
+    action: { type: "apply", command: choice.command },
+    ...(i > 0 && choice.command.cmd === "item.remove" ? { separatorBefore: true } : {}),
+  }))
+
+/** The Connections folder's menu: every proposal confirmed at once. */
+const confirmAllMenu = (connections: readonly ConnectionView[]): readonly TreeMenuItem[] => {
+  const command = confirmAll(connections)
+  return command === null
+    ? []
+    : [{ label: "Confirm all proposed", icon: "check", action: { type: "apply", command } }]
+}
+
 /**
  * A row's ⋯ and right-click menu, by kind. A run's results or a mesh made on its own (`hasMesh`)
  * enable Show mesh; `plot` is the plot on screen, so a result row offers Show or Hide, never both.
@@ -351,13 +402,21 @@ export function menuOf(
     hasResults,
     hasMesh,
     plot,
-  }: { readonly hasResults: boolean; readonly hasMesh: boolean; readonly plot: Plot | null },
+    connections,
+  }: {
+    readonly hasResults: boolean
+    readonly hasMesh: boolean
+    readonly plot: Plot | null
+    readonly connections: readonly ConnectionView[]
+  },
 ): readonly TreeMenuItem[] {
   switch (n.kind) {
     case "study":
       return [{ label: "Copy study…", icon: "copy", action: { type: "copyStudy" } }]
     case "namedSet":
       return []
+    case "connection":
+      return connectionMenu(n.connection)
     case "body":
     case "part":
       return [{ label: "Apply/Edit Material", icon: "material", action: { type: "edit" } }]
@@ -416,6 +475,8 @@ export function menuOf(
               disabled: !hasResults && !hasMesh,
             },
           ]
+        case "connections":
+          return confirmAllMenu(connections)
         case "results":
           return []
       }

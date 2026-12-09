@@ -21,6 +21,7 @@ import {
   applyCommand,
   applyCommands,
   commit,
+  connectionsFound,
   describeEntry,
   historySnapshot,
   importGeometry,
@@ -131,6 +132,7 @@ const adopt = (
       next.study.geometry.status === "loaded" ? next.study.geometry.geometry.features.length : 0,
     rematch: report,
     declaredUnit: index.source.declaredUnit ?? null,
+    ...connectionsFound(next.study),
   }
   return { imported, study: next.study }
 }

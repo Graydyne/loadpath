@@ -19,7 +19,7 @@ import { apply, applyAll, expectFailure, tryApply, withGeometry } from "./helper
  * words and the saved file out.
  */
 
-const blocks = (overlap = false) => withGeometry(twoBlocks({ overlap }))
+const blocks = (overlap = false) => withGeometry(twoBlocks(overlap ? { meet: "overlap" } : {}))
 
 const geometryOf = (study: ReturnType<typeof blocks>) => {
   const g = loadedGeometry(study)
@@ -108,7 +108,7 @@ describe("checks on bodies", () => {
   it("never put a face id or a body tag in a problem's words", () => {
     const study = applyAll(blocks(true), [
       { cmd: "material.assign", material: "steel-a36", target: "body1" },
-      { cmd: "load.add", kind: "force", target: "s1", value: "100 N", direction: "+X" },
+      { cmd: "load.add", kind: "force", target: "b6", value: "100 N", direction: "+X" },
     ])
     for (const p of checkStudy(study)) expect(p.message).not.toMatch(/\b[abfs][0-9]+\b/)
   })

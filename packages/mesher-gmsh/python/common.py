@@ -139,9 +139,6 @@ class Overlap:
     b: int
     volume: float
 
-    def describe(self) -> dict[str, Any]:
-        return {"a": body_id(self.a), "b": body_id(self.b), "volume": round(self.volume, 6)}
-
 
 @dataclass(frozen=True)
 class LoadedStep:

@@ -1,7 +1,10 @@
 import {
   LOAD_KINDS,
   SUPPORT_KINDS,
+  CONTACT_KIND,
+  CONTACT_KINDS,
   type AgentsState,
+  type ConnectionView,
   type Box,
   type GeometrySnapshot,
   type HistorySnapshot,
@@ -23,6 +26,7 @@ import { bodyMaterials } from "./bodies"
 import { bodyWords } from "./body-words"
 import { byKind } from "./by-kind"
 import { checkStudy } from "./checks"
+import { connectionsOf, handleOf, kindFits } from "./connections"
 import { meshKey } from "./mesh-key"
 import { loadDirection } from "./direction"
 import {
@@ -153,6 +157,27 @@ export interface SnapshotParts {
 export const runOf = (results: ResultsSnapshot | null): FollowContext["results"] =>
   results === null ? null : { run: results.finishedAt, stale: results.stale }
 
+/** How the bodies meet, as the tree and the viewport show it. */
+const connectionViews = (study: Study): ConnectionView[] => {
+  const geometry = loadedGeometry(study)
+  if (geometry === null) return []
+  return connectionsOf(study, geometry).map((c) => ({
+    interface: c.interface.id,
+    between: c.between,
+    handles: [handleOf(geometry, c.interface.bodies[0]), handleOf(geometry, c.interface.bodies[1])],
+    fits: CONTACT_KINDS.filter(
+      (k) => CONTACT_KIND[k].available && kindFits(c.interface, k) === null,
+    ),
+    shape: c.interface.shape,
+    status: c.status,
+    kind: c.kind,
+    proposal: c.proposal,
+    reason: c.reason,
+    item: c.item,
+    faces: c.interface.faces,
+  }))
+}
+
 export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
   const { study } = parts
   const g = study.geometry
@@ -223,6 +248,7 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
             createdBy: material.createdBy,
           },
     items: study.items.map((item) => itemSnapshot(study, item)),
+    connections: connectionViews(study),
     mesh: {
       size: study.mesh.size.preset ?? study.mesh.size.size.text,
       lastGlobalSize: parts.lastGlobalSize,

@@ -618,9 +618,10 @@ gap:
 | `TrussMechanism`           | Truss members alone cannot hold the joints: the frame is a mechanism.                  |
 | `ConnectionProposed`       | Bodies touch and a connection was proposed but not confirmed.                          |
 | `ConnectionUnconfirmed`    | Bodies meet where no connection is safe to assume; one must be chosen.                 |
+| `ConnectionsUnchecked`     | Import ran out of time before checking whether some pairs of bodies meet.              |
 | `BodiesOverlap`            | Two bodies share volume and no fit or bond explains it.                                |
 | `NoInterface`              | A connection's sides neither touch nor come within reach.                              |
-| `TieGapTooLarge`           | A bonded pair's gap is too wide to tie.                                                |
+| `TieGapTooLarge`           | A bonded pair is farther apart than Loadpath would propose; the bond adds stiffness.   |
 | `ContactUnheldBody`        | A body held only by contact may slide or turn away.                                    |
 | `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                              |
 | `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                            |

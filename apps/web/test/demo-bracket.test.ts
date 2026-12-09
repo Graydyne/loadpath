@@ -47,7 +47,7 @@ async function importStep(): Promise<GeometryIndex> {
     })),
     faces: g.faces,
     edges: g.edges,
-    overlaps: [],
+    interfaces: [],
     ...(g.importReport === undefined ? {} : { report: g.importReport }),
   })
 }

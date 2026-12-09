@@ -125,7 +125,9 @@ describe("what a row can do follows from its kind", () => {
     const labels = (id: string) => {
       const n = node(nodes, id)
       return n
-        ? menuOf(n, { hasResults: false, hasMesh: false, plot: null }).map((m) => m.label)
+        ? menuOf(n, { hasResults: false, hasMesh: false, plot: null, connections: [] }).map(
+            (m) => m.label,
+          )
         : []
     }
     expect(labels("fixtures")).toEqual(["Fixed Geometry…", "Roller/Slider…", "Fixed Hinge…"])
@@ -145,7 +147,9 @@ describe("what a row can do follows from its kind", () => {
     const stress = node(nodes, "vonMises")
     if (!stress) throw new Error("no stress row")
     const labels = (plot: "vonMises" | "displacement" | null) =>
-      menuOf(stress, { hasResults: true, hasMesh: false, plot }).map((m) => m.label)
+      menuOf(stress, { hasResults: true, hasMesh: false, plot, connections: [] }).map(
+        (m) => m.label,
+      )
     expect(labels("vonMises")).toEqual(["Hide"])
     expect(labels("displacement")).toEqual(["Show"])
     expect(labels(null)).toEqual(["Show"])

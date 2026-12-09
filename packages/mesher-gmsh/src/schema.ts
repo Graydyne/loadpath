@@ -6,7 +6,7 @@ import {
   FaceDraftSchema,
   FaceIdSchema,
   ImportReportSchema,
-  OverlapSchema,
+  InterfaceSchema,
   Vec3Schema as Vec3,
   VersionSchema,
 } from "@loadpath/contracts"
@@ -21,7 +21,8 @@ export const ImportResponse = Schema.Struct({
     edges: Schema.Array(EdgeInfoSchema),
     report: ImportReportSchema,
     declaredUnit: DeclaredUnitSchema,
-    overlaps: Schema.Array(OverlapSchema),
+    interfaces: Schema.Array(InterfaceSchema),
+    unchecked: Schema.optionalKey(Schema.Array(Schema.Tuple([BodyIdSchema, BodyIdSchema]))),
   }),
   tessellation: Schema.Struct({
     path: Schema.String,

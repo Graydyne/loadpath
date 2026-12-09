@@ -123,6 +123,7 @@ export const PROBLEM_CODES = [
   // Bodies, connections and connectors (docs/specs/assemblies).
   "ConnectionProposed",
   "ConnectionUnconfirmed",
+  "ConnectionsUnchecked",
   "BodiesOverlap",
   "NoInterface",
   "TieGapTooLarge",

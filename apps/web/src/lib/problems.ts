@@ -125,6 +125,7 @@ export function problemText(p: Problem, snap: Labelled): string {
     case "TrussMechanism":
     case "ConnectionProposed":
     case "ConnectionUnconfirmed":
+    case "ConnectionsUnchecked":
     case "BodiesOverlap":
     case "NoInterface":
     case "TieGapTooLarge":
@@ -148,7 +149,7 @@ export function problemText(p: Problem, snap: Labelled): string {
  * that item's row from its own target state, so they map to null here, as does a missing part
  * (the tree is empty then).
  */
-export type ProblemRow = "part" | "fixtures" | "loads"
+export type ProblemRow = "part" | "connections" | "fixtures" | "loads"
 
 const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   AnalysisNotAvailable: null,
@@ -202,8 +203,9 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   TrussMechanism: "fixtures",
   ConnectionProposed: null,
   ConnectionUnconfirmed: null,
+  ConnectionsUnchecked: "connections",
   BodiesOverlap: null,
-  NoInterface: null,
+  NoInterface: "connections",
   TieGapTooLarge: null,
   ContactUnheldBody: "fixtures",
   ConnectorOnSupportedFace: null,

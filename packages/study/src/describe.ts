@@ -212,9 +212,21 @@ const labelWords = (label: string, geometry: LoadedGeometry | null): string => {
   return geometry === null ? "a face" : faceName(geometry.places, face)
 }
 
+/** The two sides of a connection: "the steel block and the larger body". */
+const sidesWords = (item: Item, geometry: LoadedGeometry | null): string =>
+  "targets" in item
+    ? item.targets
+        .map((t) =>
+          t.status === "lost"
+            ? t.was
+            : listWords(t.members.map((m) => labelWords(m.label, geometry))),
+        )
+        .join(" and ")
+    : ""
+
 const targetText = (item: Item, geometry: LoadedGeometry | null): string => {
   const target = item.target
-  if (target === null) return ""
+  if (target === null) return sidesWords(item, geometry)
   const { selector } = target
   const status =
     target.status === "lost"
@@ -298,8 +310,9 @@ const sentenceOf = (item: Item, on: string, direction: (d: DirectionSpec) => str
   }
   if (item.kind === "load")
     return loadEntry(item.command).short(item.command, shortWords(on, direction))
-  // Every other item kind is said by its own entry in the kind registry.
-  return `${capitalise(kindEntryOf(item.command).noun)}${on === "" ? "" : ` on ${on}`}`
+  // Every other item kind is said by its own entry in the kind registry; a connection by its sides.
+  const between = item.kind === "contact" || item.kind === "connector"
+  return `${capitalise(kindEntryOf(item.command).noun)}${on === "" ? "" : ` ${between ? "between" : "on"} ${on}`}`
 }
 
 /** The item's sentence for the tree and reports. */
@@ -392,7 +405,7 @@ const targetPlace = (target: Target, ctx: WordsContext): string => {
 }
 
 const itemPlace = (item: Item, ctx: WordsContext): string =>
-  item.target === null ? "" : targetPlace(item.target, ctx)
+  item.target === null ? sidesWords(item, ctx.geometry) : targetPlace(item.target, ctx)
 
 /** A load's direction in place words: "−Z", "normal to the top of the base, into the part". */
 const plainDirection = (d: DirectionSpec, ctx: WordsContext): string =>
@@ -403,7 +416,7 @@ const itemNoun = (item: Item): string => {
   if (item.kind === "support") return SUPPORT_STUDY[item.command.kind].noun
   if (item.kind === "load") return loadEntry(item.command).noun
   if (item.kind === "refine") return "mesh refinement"
-  return kindEntryOf(item.command).noun
+  return kindEntryOf(item.command).noun.replace(/^an? /, "")
 }
 
 /** An item in a few words: its name, else "the fixed support", for a change that says where. */
@@ -437,7 +450,10 @@ const itemReference = (item: Item, ctx: WordsContext): string => {
   if (item.kind === "refine" && item.command.by === "around")
     return `the mesh refinement within ${ballWords(item.command.around)}`
   const on = itemPlace(item, ctx)
-  return on === "" ? `the ${itemNoun(item)}` : `the ${itemNoun(item)} on ${on}`
+  const joins = item.kind === "contact" || item.kind === "connector"
+  return on === ""
+    ? `the ${itemNoun(item)}`
+    : `the ${itemNoun(item)} ${joins ? "between" : "on"} ${on}`
 }
 
 /** An item as a history line names it. */
@@ -665,3 +681,7 @@ export const noteChangeWords = (anchor: StoredAnchor, change: NoteChange): Plain
   plainText(
     `${NOTE_DID[change.did]} ${anchor.was}${"quote" in change ? `: ${quoteLine(change.quote)}` : ""}`,
   )
+
+/** "in place of the free (unjoined) pair between …": what a connection set again replaced. */
+export const replacingWords = (items: readonly Item[], ctx: WordsContext): PlainText =>
+  plainText(`in place of ${items.map((item) => itemReference(item, ctx)).join(" and ")}`)

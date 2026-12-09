@@ -7,7 +7,7 @@ import { AuthorSchema } from "./results"
  * module so the snapshot (proposals) and the command values can both use it.
  */
 
-export const INTENT_TOPICS = ["material", "support", "load", "criteria"] as const
+export const INTENT_TOPICS = ["material", "connection", "support", "load", "criteria"] as const
 export type IntentTopic = (typeof INTENT_TOPICS)[number]
 
 /** The history entry that last set a line's value: who set it, and how far to undo it. */

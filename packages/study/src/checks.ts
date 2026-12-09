@@ -40,7 +40,8 @@ import { suggestTargets } from "./suggest"
 import { loadIntoSupportChecks } from "./load-into-support"
 import { materialChecks } from "./material-checks"
 import { bodyWords } from "./body-words"
-import { bodyMaterialChecks, interfaceLoadChecks, overlapChecks, studyMaterials } from "./bodies"
+import { bodyMaterialChecks, interfaceLoadChecks, studyMaterials } from "./bodies"
+import { type Connection, connectionChecks, connectionsOf, joinedBodies } from "./connections"
 import { partSizeChecks } from "./part-size-checks"
 
 /** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
@@ -101,8 +102,14 @@ const describeMotion = (m: FreeMotion): string =>
     ? `slide along ${axisName(m.direction)}`
     : `rotate about an axis along ${axisName(m.axis)} through ${formatPoint(m.through)}`
 
-/** Faces grouped into connected bodies: faces of one body, or adjacent faces, belong together. */
-const components = (geometry: LoadedGeometry): readonly (readonly FaceInfo[])[] => {
+/**
+ * Faces grouped into the parts that hold together in the solve: faces of one body, adjacent faces,
+ * and the faces of bodies a bonded connection joins (where they touch, or tied across a gap).
+ */
+const components = (
+  geometry: LoadedGeometry,
+  connections: readonly Connection[],
+): readonly (readonly FaceInfo[])[] => {
   const ids = geometry.index.faces.map((f) => f.id)
   const parent = new Map<FaceId, FaceId>(ids.map((id) => [id, id]))
   const find = (id: FaceId): FaceId => {
@@ -119,12 +126,35 @@ const components = (geometry: LoadedGeometry): readonly (readonly FaceInfo[])[] 
     const [first, ...rest] = body.faces
     if (first !== undefined) for (const other of rest) join(first, other)
   }
+  const firstFace = new Map(geometry.index.bodies.map((b) => [b.id, b.faces[0]]))
+  for (const [body, others] of joinedBodies(connections)) {
+    const a = firstFace.get(body)
+    for (const other of others) {
+      const b = firstFace.get(other)
+      if (a !== undefined && b !== undefined) join(a, b)
+    }
+  }
   const groups = new Map<FaceId, FaceInfo[]>()
   for (const face of geometry.index.faces) {
     const root = find(face.id)
     groups.set(root, [...(groups.get(root) ?? []), face])
   }
   return [...groups.values()]
+}
+
+/** A connection nobody confirmed between these faces' bodies and another part: the missing edge. */
+const missingConnection = (
+  faces: readonly FaceInfo[],
+  connections: readonly Connection[],
+): Connection | undefined => {
+  const ids = new Set(faces.map((f) => f.id))
+  const inside = (side: readonly FaceId[]) => side.some((f) => ids.has(f))
+  return connections.find(
+    (c) =>
+      c.status === "unconfirmed" &&
+      c.proposal !== null &&
+      inside(c.interface.faces[0]) !== inside(c.interface.faces[1]),
+  )
 }
 
 /** Words for a group of joined faces: "the part", or the bodies it is ("the bracket"). */
@@ -160,23 +190,29 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
       heldBy.set(held.face.id, [...(heldBy.get(held.face.id) ?? []), { held, id: s.id }])
     }
   }
-  return components(geometry).flatMap((faces): Problem[] => {
+  const connections = connectionsOf(study, geometry)
+  return components(geometry, connections).flatMap((faces): Problem[] => {
     const label = bodyLabel(faces, geometry)
     const [first] = faces
     if (first !== undefined && !faces.some((face) => touched.has(face.id))) {
-      const command: SuggestedFix = {
+      const support: SuggestedFix = {
         cmd: "support.add",
         kind: "fixed",
         target: { faces: [first.id] },
       }
+      const missing = missingConnection(faces, connections)
+      const proposal = missing?.proposal ?? null
       return [
         {
           code: "FreeBody",
           severity: "error",
           message: `${label.charAt(0).toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
-          fix: `Add a support on one of its faces (e.g. ${commandText(command)}). Bodies that touch are bonded where they touch; this one touches no supported body.`,
+          fix:
+            missing === undefined || proposal === null
+              ? `Add a support on one of its faces (e.g. ${commandText(support)}). Bodies that touch are bonded where they touch; this one touches no supported body.`
+              : `Confirm how ${missing.between[0]} meets ${missing.between[1]} (${commandText(proposal)}), or add a support on one of its faces (e.g. ${commandText(support)}).`,
           faces: faces.map((f) => f.id),
-          command,
+          command: proposal ?? support,
         },
       ]
     }
@@ -512,7 +548,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
   } else {
     for (const x of bodyMaterialChecks(study)) problems.push(x)
   }
-  for (const x of overlapChecks(study)) problems.push(x)
+  for (const x of connectionChecks(study)) problems.push(x)
   for (const x of partSizeChecks(study)) problems.push(x)
   for (const x of materialChecks(study)) problems.push(x)
   if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {

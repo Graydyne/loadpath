@@ -27,11 +27,13 @@ import {
   type Study,
   type SupportItem,
   type Target,
+  findItem,
   itemsOf,
   loadedGeometry,
   targetFaces,
 } from "./model"
 import { facesPlace } from "./places"
+import { connectionsOf } from "./connections"
 
 /*
  * The setup restated in plain words, as `study.check` answers it: what holds the part, what loads
@@ -175,7 +177,11 @@ export const intentOf = (study: Study): readonly IntentLine[] => {
           sentence: materialSaid,
           setBy: setByOf(since.findLast((h) => h.cmd.cmd === "material.assign")),
         }
-  const itemLine = (topic: "support" | "load", item: Item, sentence: string): IntentLine => ({
+  const itemLine = (
+    topic: "support" | "load" | "connection",
+    item: Item,
+    sentence: string,
+  ): IntentLine => ({
     topic,
     sentence,
     item: item.id,
@@ -184,8 +190,18 @@ export const intentOf = (study: Study): readonly IntentLine[] => {
   const supports = itemsOf(study, "support")
   const loads = itemsOf(study, "load")
   const phrases = criteriaPhrases(study.analysis)
+  const connections: readonly IntentLine[] =
+    geometry === null
+      ? []
+      : connectionsOf(study, geometry).map((c): IntentLine => {
+          const item = c.item === null ? undefined : findItem(study, c.item)
+          return item === undefined
+            ? { topic: "connection", sentence: c.reason, setBy: null }
+            : itemLine("connection", item, c.reason)
+        })
   return [
     material,
+    ...connections,
     ...(supports.length === 0
       ? [{ topic: "support", sentence: "Nothing is held.", setBy: null } as const]
       : supports.map((s) => itemLine("support", s, supportSentence(s, geometry)))),

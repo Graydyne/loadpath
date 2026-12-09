@@ -13,7 +13,7 @@ export const ContactFreeSchema = Schema.Struct({
 
 export const FREE_KIND = kindEntry({
   schema: ContactFreeSchema,
-  available: false,
+  available: true,
   noun: "a free (unjoined) pair",
   when: "Two touching sides that are not joined and never press on each other: a clearance, a loose cover.",
   examples: [{ cmd: "contact.set", kind: "free", between: ["body1", "body2"] }],

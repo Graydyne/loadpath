@@ -6,7 +6,6 @@ import {
   type Problem,
   type SuggestedFix,
   commandText,
-  formatNumber,
   loadpathError,
 } from "@loadpath/contracts"
 import { Result } from "effect"
@@ -172,27 +171,6 @@ export const bodyMaterialChecks = (study: Study): readonly Problem[] => {
         command,
       },
     ]
-  })
-}
-
-/**
- * Bodies that share volume: import keeps them apart instead of fusing them, so the run would
- * solve two parts in one place. Refused until the CAD is fixed (connections, spec 02, will offer
- * a press fit or a bond for the overlaps they can explain).
- */
-export const overlapChecks = (study: Study): readonly Problem[] => {
-  const geometry = loadedGeometry(study)
-  if (geometry === null) return []
-  return geometry.index.overlaps.map((o): Problem => {
-    const a = geometry.index.bodies.find((b) => b.id === o.a)
-    const b = geometry.index.bodies.find((x) => x.id === o.b)
-    return {
-      code: "BodiesOverlap",
-      severity: "error",
-      message: `${capital(bodyWords(geometry, o.a))} and ${bodyWords(geometry, o.b)} share ${formatNumber(o.volume, 3)} mm³: the CAD has two parts in one place, and Loadpath does not fuse them.`,
-      fix: "Fix the CAD so the parts only touch (bodies that touch are bonded where they touch), then import it again.",
-      faces: [...(a?.faces ?? []), ...(b?.faces ?? [])],
-    }
   })
 }
 

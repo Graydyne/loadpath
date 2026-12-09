@@ -19,7 +19,7 @@ export const ContactBondedSchema = Schema.Struct({
 
 export const BONDED_KIND = kindEntry({
   schema: ContactBondedSchema,
-  available: false,
+  available: true,
   noun: "a bonded connection",
   when: "Two sides glued together, across a small gap or mismatched meshes: welds, bonded joints, press fits treated as one part.",
   examples: [{ cmd: "contact.set", kind: "bonded", between: ["body1", "body2"] }],
