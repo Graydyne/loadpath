@@ -1,10 +1,12 @@
 import {
+  BodyIdSchema,
   BodySchema,
   DeclaredUnitSchema,
   EdgeInfoSchema,
   FaceDraftSchema,
   FaceIdSchema,
   ImportReportSchema,
+  OverlapSchema,
   Vec3Schema as Vec3,
   VersionSchema,
 } from "@loadpath/contracts"
@@ -19,6 +21,7 @@ export const ImportResponse = Schema.Struct({
     edges: Schema.Array(EdgeInfoSchema),
     report: ImportReportSchema,
     declaredUnit: DeclaredUnitSchema,
+    overlaps: Schema.Array(OverlapSchema),
   }),
   tessellation: Schema.Struct({
     path: Schema.String,
@@ -62,7 +65,16 @@ export const MeshResponse = Schema.Struct({
     faceNodes: ArraySpan,
     faceElementFaces: ArraySpan,
     elementQuality: ArraySpan,
+    /** One body index per element; written only for more than one body. */
+    elementBody: Schema.optionalKey(ArraySpan),
   }),
+  /** The bodies, in the order `elementBody` counts them. */
+  bodies: Schema.NonEmptyArray(BodyIdSchema),
+  /** Each face two bodies share, with its element faces on each side, by body. */
+  interfaceSides: Schema.Record(
+    FaceIdSchema,
+    Schema.Record(BodyIdSchema, Schema.Array(Schema.Tuple([Schema.Int, Schema.Int]))),
+  ),
   faces: Schema.Array(
     Schema.Struct({
       faceId: FaceIdSchema,

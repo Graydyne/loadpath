@@ -153,7 +153,7 @@ for (const part of (values.parts ?? "").split(",")) {
       Effect.provide(
         solveLinearStatic({
           mesh: meshed.mesh,
-          material,
+          materials: { all: material },
           supports,
           loads,
           workDir: dir,

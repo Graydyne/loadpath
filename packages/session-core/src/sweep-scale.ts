@@ -6,7 +6,7 @@ import {
   stressCriteriaOf,
   sweepRow,
 } from "@loadpath/contracts"
-import { SAFETY_FACTOR_CAP, type Study, loadScale, verdictOf } from "@loadpath/study"
+import { SAFETY_FACTOR_CAP, type Study, loadScale, soleMaterial, verdictOf } from "@loadpath/study"
 
 /*
  * A sweep row made without solving: the study's own up-to-date run for the value it already has,
@@ -33,7 +33,9 @@ export const rowFrom = (
   const k = loadScale(solved.study, variant)
   const results = staticResultsOf(solved.summary)
   const criteria = stressCriteriaOf(variant.analysis)
-  if (k === null || results === null || criteria === null || variant.material === null) return null
+  // One material only: with several, the verdict names a body this row cannot see.
+  const material = soleMaterial(variant)
+  if (k === null || results === null || criteria === null || material === null) return null
   if (solved.summary.status === "refused") return null
   const before = results.peaks.safetyFactor.min
   // At the cap the field says "unstressed", not a number that scales.
@@ -49,7 +51,7 @@ export const rowFrom = (
     minSf,
     displacement,
     peakVonMises: peak,
-    material: variant.material.properties,
+    material: material.properties,
   })
   const metrics = metricsOf(solved.summary)
   return {

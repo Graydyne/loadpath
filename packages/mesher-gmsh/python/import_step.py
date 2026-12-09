@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import time
 from typing import Any
 
@@ -378,7 +379,7 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     eps = 1e-4 * diag
 
     # Before triangulating: OpenCASCADE's bounding boxes use a shape's triangulation once it has one.
-    bodies_out = [describe_body(v) for v in volumes]
+    bodies_out = with_handles([describe_body(v, loaded.labels.get(v, "")) for v in volumes])
     log("stage: triangulating the faces")
     triangulate(diag)
     # Testing only: faces to treat as OpenCASCADE leaving them untriangulated, as it does one
@@ -477,19 +478,46 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         fh.write(blob)
     log(f"imported {len(faces_out)} faces, {len(edges_out)} edges, {len(bodies_out)} bodies")
     return {
-        "index": {"bodies": bodies_out, "faces": faces_out, "edges": edges_out, "report": report, "declaredUnit": loaded.declared_unit},
+        "index": {
+            "bodies": bodies_out,
+            "faces": faces_out,
+            "edges": edges_out,
+            "report": report,
+            "declaredUnit": loaded.declared_unit,
+            "overlaps": [o.describe() for o in loaded.overlaps],
+        },
         "tessellation": {"path": tess_path, "faces": tess_faces},
     }
 
 
-def describe_body(v: int) -> dict[str, Any]:
+def describe_body(v: int, label: str) -> dict[str, Any]:
     xmin, ymin, zmin, xmax, ymax, zmax = gmsh.model.occ.getBoundingBox(3, v)
     return {
         "id": body_id(v),
+        "name": body_name(label),
         "volume": round(float(gmsh.model.occ.getMass(3, v)), 6),
         "bbox": {"min": rounded([xmin, ymin, zmin], 6), "max": rounded([xmax, ymax, zmax], 6)},
+        "centroid": rounded(gmsh.model.occ.getCenterOfMass(3, v), 6),
         "faces": [face_id(abs(s)) for _, s in gmsh.model.getBoundary([(3, v)], oriented=False)],
     }
+
+
+# OpenCASCADE names a solid the file gave no name after its own translator ("Open CASCADE STEP
+# translator 8.0 1.2"); that is not a name a person gave.
+TRANSLATOR_LABEL = re.compile(r"^(Open CASCADE STEP translator.*|Solid\s*\d*|Body\s*\d*|)$", re.I)
+
+
+def body_name(path: str) -> str | None:
+    """The STEP product name in a body's XDE label path (its last segment), or None."""
+    label = path.split("/")[-1].strip()
+    return None if TRANSLATOR_LABEL.match(label) else label
+
+
+def with_handles(bodies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each body with its handle, "body1" for the largest by volume: what selectors call it."""
+    order = sorted(range(len(bodies)), key=lambda i: (-bodies[i]["volume"], i))
+    handles = {i: f"body{rank + 1}" for rank, i in enumerate(order)}
+    return [{**body, "handle": handles[i]} for i, body in enumerate(bodies)]
 
 
 def plane_normal(face: FaceSampler) -> np.ndarray:

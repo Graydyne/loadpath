@@ -44,6 +44,7 @@ export {
   type PackedTessellation,
   type Part,
   type PublishedResults,
+  type ReadyBody,
   type ReadyStudy,
   Renderer,
   type SessionServices,
@@ -51,7 +52,9 @@ export {
   type Solution,
   type Solved,
   Solver,
+  readyMaterials,
   readyStudy,
+  sharedMaterial,
 } from "./services.ts"
 export {
   type Workspace,

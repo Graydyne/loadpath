@@ -36,6 +36,7 @@ export type {
   Load,
   Material,
   SolveRequest,
+  SolverMaterials,
   SolveResult,
   SolverError,
   SolverErrorCode,

@@ -10,7 +10,7 @@ describe("writeDeck", () => {
     for (let n = 0; n < nodes; n++) nodalForces.set(n, [1, 2, 3])
     const deck = writeDeck({
       mesh: { nodes: new Float64Array(3 * nodes), elements: new Uint32Array(0) },
-      material: { E: 69_000, nu: 0.33, density: 2.7e-9 },
+      materials: { all: { E: 69_000, nu: 0.33, density: 2.7e-9 } },
       constraints: { spc: [], equations: [], rows: [] },
       loads: {
         nodalForces,

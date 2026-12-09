@@ -15,6 +15,7 @@ import {
   stressCriteriaOf,
   withMessage,
 } from "@loadpath/contracts"
+import { studyMaterials } from "./bodies"
 import { SUPPORT_STUDY } from "./kinds/supports"
 import { Result } from "effect"
 import { checkStudy } from "./checks"
@@ -34,12 +35,14 @@ import { resolveSelector } from "./resolve"
  */
 
 const materialProblems = (study: Study, expected: MaterialId): readonly Problem[] => {
-  if (study.material?.id === expected) return []
+  // In an assembly the request's material is one body's: it matches when some body has it.
+  const materials = studyMaterials(study)
+  if (materials.some((m) => m.id === expected)) return []
   const command: SuggestedFix = { cmd: "material.assign", material: expected }
   const has =
-    study.material === null
+    materials.length === 0
       ? "no material is assigned"
-      : `the study uses ${study.material.properties.name}`
+      : `the study uses ${materials.map((m) => m.properties.name).join(" and ")}`
   return [
     mismatch(
       "MaterialMismatch",

@@ -30,7 +30,7 @@ from typing import Any, Iterable
 import gmsh
 import numpy as np
 
-from common import HelperError, face_id, load_step, log, parse_tag, require, serve, versions
+from common import HelperError, body_id, face_id, load_step, log, parse_tag, require, serve, versions
 from ball_field import ball_field
 from imprint import imprint
 from element_guard import GUARD
@@ -527,6 +527,22 @@ def straighten_poor() -> None:
             gmsh.model.mesh.setNode(int(midside), ((pa + pb) / 2).tolist(), [])
 
 
+def bodies_of(volumes: list[int], centres: dict[int, np.ndarray]) -> dict[int, int]:
+    """The body (a volume as the file was loaded) each volume of the meshed model is.
+
+    Imprinting a patch fragments the volumes with a surface, which may renumber them but leaves
+    each one's mass where it was, so a volume is the body whose centre of mass is nearest its own.
+    """
+    out = {}
+    for v in volumes:
+        if v in centres:
+            out[v] = v
+            continue
+        c = np.asarray(gmsh.model.occ.getCenterOfMass(3, v), dtype=float)
+        out[v] = min(centres, key=lambda b: float(np.linalg.norm(centres[b] - c)))
+    return out
+
+
 def face_keys(corners: np.ndarray, base: int) -> np.ndarray:
     s = np.sort(corners, axis=1).astype(np.int64)
     return (s[:, 0] * base + s[:, 1]) * base + s[:, 2]
@@ -555,8 +571,11 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         float(request.get("elementsPerCell", 0)),
     )
     # Patches (part of a face a support or load acts on) are cut into their faces first.
+    bodies = list(volumes)
+    centres = {v: np.asarray(gmsh.model.occ.getCenterOfMass(3, v), dtype=float) for v in bodies}
     imprinted = imprint(request.get("patches", []), volumes)
     volumes, refinements = imprinted.volumes, imprinted.remap_refinements(refinements)
+    body_of_volume = bodies_of(volumes, centres)
     surfaces = {tag for _, tag in gmsh.model.getEntities(2)}
     mesher = SurfaceMesher(apply_sizing(global_size, refinements, surfaces, scale), fail_below, invalid_below)
     generate(mesher, None if given_floor is None else float(given_floor))
@@ -565,12 +584,14 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     coords = np.asarray(coords, dtype=float).reshape(-1, 3)
     node_tags = np.asarray(node_tags, dtype=np.int64)
 
-    tet_tags_list, tet_nodes_list = [], []
+    tet_tags_list, tet_nodes_list, body_list = [], [], []
     for v in volumes:
         etags, enodes = gmsh.model.mesh.getElementsByType(TET10, v)
         tet_tags_list.append(np.asarray(etags, dtype=np.int64))
         tet_nodes_list.append(np.asarray(enodes, dtype=np.int64).reshape(-1, 10))
+        body_list.append(np.full(len(etags), bodies.index(body_of_volume[v]), dtype=np.uint16))
     tet_tags = np.concatenate(tet_tags_list)
+    element_body = np.concatenate(body_list)
     tets_by_tag = np.concatenate(tet_nodes_list)[:, GMSH_TO_CCX]
     if len(tet_tags) == 0:
         raise HelperError("MeshingFailed", "Gmsh produced no tetrahedra.", "Check that the part is a closed solid.")
@@ -606,6 +627,7 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
     node_offset = 0
     elem_face_offset = 0
     patch_layout = []
+    interface_sides: dict[str, dict[str, list[list[int]]]] = {}
     # Each face of the part once (a patched face as all its pieces), then each patch's own region.
     for s, group, is_patch in imprinted.output_groups(surfaces):
         tri_nodes = np.concatenate(
@@ -622,6 +644,9 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         tri_keys = face_keys(tri[:, :3], base)
         pos = np.searchsorted(sorted_keys, tri_keys)
         pos = np.minimum(pos, len(sorted_keys) - 1)
+        # A face two bodies share (touching bodies, fragmented) is a face of an element on each
+        # side: the second match is the other body's.
+        after = np.searchsorted(sorted_keys, tri_keys, side="right")
         if not np.array_equal(sorted_keys[pos], tri_keys):
             raise HelperError(
                 "MeshingFailed",
@@ -633,9 +658,18 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         elem = flat // 4
         local = flat % 4
         pairs = np.stack([elem, local + 1], axis=1).astype(np.uint32)
-        # Outward-wound skin triangles: reverse the inward CalculiX face ordering.
+        shared = bool(np.all(after - pos == 2))
+        if shared and not is_patch:
+            # Both sides, by body; the face's own element faces stay the first side's.
+            other = order[after - 1]
+            sides: dict[str, list[list[int]]] = {}
+            for e, k in zip(np.concatenate([elem, other // 4]), np.concatenate([local, other % 4])):
+                sides.setdefault(body_id(bodies[int(element_body[e])]), []).append([int(e), int(k) + 1])
+            interface_sides[s] = sides
+        # Outward-wound skin triangles: reverse the inward CalculiX face ordering. A face two
+        # bodies share is inside the part, not on its skin.
         ccx_face_nodes = elements[elem[:, None], CCX_FACES[local]]
-        if not is_patch:
+        if not is_patch and not shared:
             surface_tris.append(ccx_face_nodes[:, [0, 2, 1, 5, 4, 3]])
         face_set = np.unique(tri).astype(np.uint32)
         face_nodes_blob.append(face_set)
@@ -665,6 +699,10 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         # Each element's minimum SICN, in element order: the mesh quality plot.
         ("elementQuality", qualities.astype(np.float32)),
     ]
+    # One body index per element, written only for more than one body: a single-body part's
+    # mesh.bin stays the bytes it always was.
+    if len(bodies) > 1:
+        arrays.append(("elementBody", element_body.astype(np.uint16)))
     os.makedirs(work_dir, exist_ok=True)
     mesh_path = os.path.join(work_dir, "mesh.bin")
     layout = {}
@@ -684,6 +722,8 @@ def build(request: dict[str, Any]) -> dict[str, Any]:
         "layout": layout,
         "faces": face_layout,
         "patches": patch_layout,
+        "bodies": [body_id(b) for b in bodies],
+        "interfaceSides": interface_sides,
         "quality": {
             "elements": int(len(elements)),
             "nodes": int(len(nodes)),

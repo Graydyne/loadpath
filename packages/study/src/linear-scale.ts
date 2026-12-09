@@ -28,7 +28,7 @@ const withoutMagnitude = (item: Item): string =>
 
 /** Everything about a study but its part, its items and its history. */
 const setting = (study: Study): string =>
-  JSON.stringify([study.selections, study.material, study.mesh, study.analysis])
+  JSON.stringify([study.selections, study.materials, study.mesh, study.analysis])
 
 const active = (s: Study): readonly Item[] => s.items.filter((i) => !i.suppressed)
 

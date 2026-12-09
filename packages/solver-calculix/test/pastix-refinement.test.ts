@@ -35,7 +35,7 @@ describe.skipIf(!hasPastix)("PaStiX refinement", () => {
     const result = await runLive(
       solveLinearStatic({
         mesh: part.mesh,
-        material: { E: 210_000, nu: 0.3, density: 7.85e-9 },
+        materials: { all: { E: 210_000, nu: 0.3, density: 7.85e-9 } },
         supports: [{ kind: "fixed", nodes: nodesOf(part, part.face(planeWithNormal([-1, 0, 0]))) }],
         loads: [
           {

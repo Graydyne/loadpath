@@ -16,6 +16,7 @@ import {
   targetWarning,
   type ItemView,
 } from "./study-view"
+import { bodyName } from "./material-target"
 import { rowStatus, type RowStatus, type RunRow } from "./tree-status"
 
 /*
@@ -42,6 +43,17 @@ export type TreeNode =
       readonly warn: string | null
       /** Named sets hang under the part. */
       readonly expandable: boolean
+    }
+  | {
+      /** A body of an assembly, under the part, with its material in one line. */
+      readonly kind: "body"
+      readonly id: `body-${string}`
+      readonly parentId: "part"
+      /** "Steel strip": its CAD name or its words, never its handle. */
+      readonly name: string
+      readonly material: string | null
+      readonly faces: readonly FaceId[]
+      readonly warn: string | null
     }
   | {
       readonly kind: "namedSet"
@@ -156,6 +168,20 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
       warn: sel.status === "lost" ? "Lost its faces after the part changed." : null,
     }
   })
+  const g = snap.geometry
+  // An assembly's bodies, each with its material ("Steel strip · Steel"); none for one part.
+  const bodies: TreeNode[] =
+    g.bodies.length < 2
+      ? []
+      : g.bodies.map((b) => ({
+          kind: "body",
+          id: `body-${b.handle}`,
+          parentId: "part",
+          name: bodyName(b.words),
+          material: b.material?.name ?? null,
+          faces: b.faces as FaceId[],
+          warn: b.material === null ? "Has no material." : null,
+        }))
   const refinements = ofKind("refine")
   const folder = (
     id: FolderId,
@@ -195,8 +221,9 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
       material: snap.material?.name ?? null,
       author: snap.material?.createdBy ?? null,
       warn: problemsAt(snap, "part"),
-      expandable: named.length > 0,
+      expandable: named.length + bodies.length > 0,
     },
+    ...bodies,
     ...named,
     folder("fixtures"),
     ...ofKind("support"),
@@ -292,6 +319,8 @@ export function abilitiesOf(n: TreeNode): Abilities {
       return { ...NONE, toggle: n.expandable, edit: true }
     case "namedSet":
       return NONE
+    case "body":
+      return { ...NONE, edit: true }
     case "folder":
       return { ...NONE, toggle: n.expandable, edit: n.id === "mesh" }
     case "item":
@@ -329,6 +358,7 @@ export function menuOf(
       return [{ label: "Copy study…", icon: "copy", action: { type: "copyStudy" } }]
     case "namedSet":
       return []
+    case "body":
     case "part":
       return [{ label: "Apply/Edit Material", icon: "material", action: { type: "edit" } }]
     case "item":

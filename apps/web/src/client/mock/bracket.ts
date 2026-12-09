@@ -1,5 +1,6 @@
 import {
   type BodyId,
+  BodyHandleSchema,
   type EdgeId,
   type EdgeInfo,
   type FaceId,
@@ -766,10 +767,19 @@ export function meshBracket(params: BracketParams, h: number): BracketModel {
     index: {
       source: { kind: "step", path: "l-bracket.step", sha256: `mock-${t}-${r}`, units: "mm" },
       bodies: [
-        { id: bodyId("b1"), volume, bbox: { min: [0, 0, 0], max: [W, L, H] }, faces: faceIds },
+        {
+          id: bodyId("b1"),
+          handle: BodyHandleSchema.make("body1"),
+          name: null,
+          volume,
+          bbox: { min: [0, 0, 0], max: [W, L, H] },
+          centroid: [W / 2, L / 2, H / 2],
+          faces: faceIds,
+        },
       ],
       faces,
       edges: edgeInfos,
+      overlaps: [],
     },
   }
 }

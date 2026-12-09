@@ -63,14 +63,14 @@ describe("study file", () => {
       "name",
       "geometry",
       "selections",
-      "material",
+      "materials",
       "items",
       "mesh",
       "analysis",
       "counters",
       "history",
     ])
-    expect(text.startsWith('{\n  "format": "loadpath.study",\n  "version": 3,\n')).toBe(true)
+    expect(text.startsWith('{\n  "format": "loadpath.study",\n  "version": 4,\n')).toBe(true)
     expect(text).toContain('"value": "5 kg"')
     expect(text).toContain('"maxDisplacement": "0.5 mm"')
     expect(text).toContain('"geometry": {\n    "kind": "step",\n    "path": "bracket.step"')
@@ -120,7 +120,7 @@ describe("study file", () => {
     )
     const opened = parseStudy(serializeStudy(study))
     if (Result.isFailure(opened)) throw new Error(opened.failure.message)
-    expect(opened.success.material?.createdBy).toEqual(agent)
+    expect(opened.success.materials.default?.createdBy).toEqual(agent)
     expect(opened.success.selections[0]?.createdBy).toEqual(study.selections[0]?.createdBy)
     expect(opened.success.history.at(-1)?.sentence).toBe(
       "Updated the force on the top of the wall: 500 N → 750 N",
@@ -140,7 +140,7 @@ describe("study file", () => {
   })
 
   it("reports a file from a newer version", () => {
-    const text = serializeStudy(bracketStudy()).replace('"version": 3', '"version": 7')
+    const text = serializeStudy(bracketStudy()).replace('"version": 4', '"version": 7')
     const e = expectFailure(parseStudy(text))
     expect(e.message).toContain("format version 7")
     expect(e.fix).toContain("Update Loadpath")

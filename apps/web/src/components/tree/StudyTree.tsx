@@ -78,6 +78,16 @@ function looks(n: TreeNode): Pick<TreeRowSpec, "icon" | "label" | "cut" | "title
         warn: n.warn,
       }
     }
+    case "body": {
+      const material = n.material ?? "No material"
+      return {
+        icon: "part",
+        label: `${n.name} · ${material}`,
+        cut: "middle",
+        title: `${n.name} (${material})`,
+        warn: n.warn,
+      }
+    }
     case "namedSet":
       return {
         icon: "named-set",
@@ -245,6 +255,7 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         return plot === n.plot && !editor
       case "study":
       case "namedSet":
+      case "body":
         return isRowSelected(n.id)
     }
   }
@@ -282,12 +293,13 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
             select(n.id)
             seen(n.id)
           }
-        } else if (n.kind === "item" || n.kind === "namedSet") select(n.id, n.faces)
+        } else if (n.kind === "item" || n.kind === "namedSet" || n.kind === "body")
+          select(n.id, n.faces)
         else select(n.id)
         return
       case "edit":
         if (n.kind === "study") openEditor({ kind: "study" })
-        else if (n.kind === "part") openEditor({ kind: "material" })
+        else if (n.kind === "part" || n.kind === "body") openEditor({ kind: "material" })
         else if (n.kind === "folder") openEditor({ kind: "mesh" })
         else if (n.kind === "item" && bulk !== null && inBulk(n)) {
           const [first, second, ...rest] = bulk.map((i) => i.id)
@@ -372,7 +384,9 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       selected: isSelected(n),
       open: !closed.has(n.id),
       ...(n.kind === "folder" ? { status: n.status } : {}),
-      ...(n.kind === "item" || n.kind === "namedSet" ? { faces: n.faces } : {}),
+      ...(n.kind === "item" || n.kind === "namedSet" || n.kind === "body"
+        ? { faces: n.faces }
+        : {}),
       renaming: renaming === n.id,
       can: abilitiesOf(n),
       menu:

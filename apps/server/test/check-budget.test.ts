@@ -1,4 +1,10 @@
-import { BodyIdSchema, FaceIdSchema, type FaceInfo, fingerprintOf } from "@loadpath/contracts"
+import {
+  BodyHandleSchema,
+  BodyIdSchema,
+  FaceIdSchema,
+  type FaceInfo,
+  fingerprintOf,
+} from "@loadpath/contracts"
 import { loadGeometry } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
 import { type HotSpot, planCheck } from "../src/pipeline/singularity.ts"
@@ -30,6 +36,9 @@ const geometry = loadGeometry({
   bodies: [
     {
       id: BodyIdSchema.make("b1"),
+      handle: BodyHandleSchema.make("body1"),
+      name: null,
+      centroid: [0, 0, 0],
       volume: 256_691,
       bbox: { min: [0, 0, 0], max: [200, 80, 60] },
       faces: [FaceIdSchema.make("f1")],
@@ -37,6 +46,7 @@ const geometry = loadGeometry({
   ],
   faces: [face("f1", 1000)],
   edges: [],
+  overlaps: [],
 })
 
 const spot = (localSize: number): HotSpot => ({

@@ -6,6 +6,7 @@ import { impossibleMaterial } from "../material-sanity"
 import { MATERIAL_FAMILIES, MATERIAL_IDS, searchMaterials } from "../materials"
 import { DensitySchema, StressSchema, rangeSchema } from "../quantities"
 import { issueFromError } from "../schema-util"
+import { target } from "./shared"
 
 /* material.assign: a library material or a custom one. */
 
@@ -16,6 +17,11 @@ const MATERIAL_ID_HINTS: SuggestAnnotations = {
     `Use the id ${commandText({ cmd: "material.search", query: input })} finds, or give "custom" values.`,
 }
 
+/** Which bodies a material is for: whole bodies only; left out, every body without its own. */
+const BodiesTarget = Schema.optionalKey(
+  target('Bodies to give this material, e.g. "body2". Omit for every body without its own.'),
+)
+
 export const MaterialLibrarySchema = Schema.Struct({
   cmd: Schema.Literal("material.assign"),
   material: Schema.Literals(MATERIAL_IDS).annotate({
@@ -23,6 +29,7 @@ export const MaterialLibrarySchema = Schema.Struct({
     expected: 'a library material id such as "al-6061-t6"',
     ...MATERIAL_ID_HINTS,
   }),
+  target: BodiesTarget,
 })
 
 /**
@@ -76,12 +83,14 @@ export const CustomMaterialSchema = StoredCustomMaterialSchema.check(
 export const MaterialCustomSchema = Schema.Struct({
   cmd: Schema.Literal("material.assign"),
   custom: CustomMaterialSchema,
+  target: BodiesTarget,
 })
 
 /** material.assign as study files and history store it (no impossible-value refusal). */
 const StoredMaterialCustomSchema = Schema.Struct({
   cmd: Schema.Literal("material.assign"),
   custom: StoredCustomMaterialSchema,
+  target: BodiesTarget,
 })
 
 export const MaterialAssignSchema = Schema.Union([MaterialLibrarySchema, MaterialCustomSchema])

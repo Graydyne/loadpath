@@ -66,7 +66,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
-          material: steel,
+          materials: { all: steel },
           supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
           loads: [{ kind: "faceForce", faces: elementFacesOf(part, tip), total: [0, 0, -F] }],
           workDir: part.workDir,
@@ -133,7 +133,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
-          material: steel,
+          materials: { all: steel },
           supports: [
             { kind: "sliding", nodes: leftNodes, normal: [-1, 0, 0] },
             { kind: "fixed", nodes: [anchor] },
@@ -185,7 +185,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
         const result = await runLive(
           solveLinearStatic({
             mesh: part.mesh,
-            material: steel,
+            materials: { all: steel },
             // Quarter model: symmetry planes x = 0 and y = 0, axial plane z = 0 (open ends: σz = 0).
             supports: [
               {
@@ -257,7 +257,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
-          material: steel,
+          materials: { all: steel },
           supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
           loads: [
             {
@@ -283,7 +283,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
-          material: steel,
+          materials: { all: steel },
           supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
           loads: [{ kind: "gravity", accel: [0, 0, -9810] }],
           workDir: part.workDir,
@@ -302,7 +302,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
-          material: steel,
+          materials: { all: steel },
           supports: mounts.map((m) => ({
             kind: "pinned" as const,
             nodes: nodesOf(part, m),
@@ -336,7 +336,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const result = await runLive(
         solveLinearStatic({
           mesh: part.mesh,
-          material: steel,
+          materials: { all: steel },
           supports: [{ kind: "fixed", nodes: nodesOf(part, bottom) }],
           loads: [
             {
@@ -386,7 +386,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const error = await failureOf(
         solveLinearStatic({
           mesh: part.mesh,
-          material: steel,
+          materials: { all: steel },
           supports: [],
           loads: [{ kind: "faceForce", faces: elementFacesOf(part, tip), total: [0, 0, -100] }],
           workDir: part.workDir,
@@ -404,7 +404,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
       const error = await failureOf(
         solveLinearStatic({
           mesh: part.mesh,
-          material: steel,
+          materials: { all: steel },
           supports: [
             {
               kind: "pinned",

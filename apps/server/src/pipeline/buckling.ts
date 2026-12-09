@@ -17,6 +17,7 @@ import {
 } from "@loadpath/study"
 import { Result } from "effect"
 import { type Check, UNITS, prepare, shapeWords } from "./eigen.ts"
+import { weakestMaterial } from "./body-materials.ts"
 import { regionAt } from "./regions.ts"
 import { type Analysis, type AnalysisInput, fromAdapter, run, runOf } from "./run.ts"
 import { equilibriumCheck, meshCheck, solverCheck } from "./summary.ts"
@@ -155,7 +156,8 @@ export const runBuckling = async (
     meshed.mesh.nodes[3 * peakNode + 2] ?? 0,
   ] as const
   const peakStress = statics.vonMises[peakNode] ?? 0
-  const strength = input.ready.material.properties.yield
+  // The weakest material over the peak anywhere: conservative for an assembly.
+  const strength = weakestMaterial(input.ready).properties.yield
   const yieldFactor =
     strength === null || !(peakStress > 0) ? null : safetyFactorOf(strength, peakStress)
 

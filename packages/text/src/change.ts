@@ -55,6 +55,8 @@ export type ChangeFact =
   /** selection.confirm: `what` (an item, a named set) settled on `place`. */
   | { readonly kind: "confirmed"; readonly what: PlainText; readonly place: PlainText }
   | { readonly kind: "material-set"; readonly from: PlainText | null; readonly to: PlainText }
+  /** material.assign with a target: `bodies` in words ("the steel strip"). */
+  | { readonly kind: "body-material-set"; readonly bodies: PlainText; readonly to: PlainText }
   | { readonly kind: "mesh-sized"; readonly from: PlainText | null; readonly to: PlainText }
   /** study.set: `type` when the analysis type changed, then each criterion it set. */
   | {
@@ -123,6 +125,8 @@ export const changeText = (fact: ChangeFact): string => {
       return fact.from === null || fact.from === fact.to
         ? `Set material ${fact.to}`
         : `Changed material: ${fact.from} → ${fact.to}`
+    case "body-material-set":
+      return `Set ${fact.bodies} to ${fact.to}`
     case "mesh-sized":
       return fact.from === null || fact.from === fact.to
         ? `Set mesh size ${fact.to}`

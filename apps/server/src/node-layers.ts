@@ -9,6 +9,7 @@ import {
   type SessionServices,
   type Solved,
   Solver,
+  readyMaterials,
 } from "@loadpath/session-core"
 import type {
   LoadpathError,
@@ -219,7 +220,11 @@ const withStudy = (results: RunResults, study: MeshStudy): RunResults => {
   const analysis = results.analysis
   // Only a static run with numbers has a solution, and only such a run is studied.
   if (analysis.solution === null) return results
-  const summary = withMeshStudy(analysis.summary, study, analysis.ready.material.properties.printed)
+  const summary = withMeshStudy(
+    analysis.summary,
+    study,
+    readyMaterials(analysis.ready).some((m) => m.properties.printed),
+  )
   return {
     ...results,
     analysis: { ...analysis, summary },

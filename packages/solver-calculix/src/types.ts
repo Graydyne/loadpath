@@ -31,6 +31,19 @@ export interface Material {
   readonly density: number
 }
 
+/**
+ * What the elements are made of: one material for all of them, or a table and each element's
+ * index into it (two or more materials, an assembly's bodies). There is no single `material`
+ * field, so no code path can give one material to a multi-material mesh by accident.
+ */
+export type SolverMaterials =
+  | { readonly all: Material }
+  | {
+      readonly table: readonly [Material, Material, ...Material[]]
+      /** Per element, its material's index in `table`. */
+      readonly ofElement: Uint16Array
+    }
+
 export type Support =
   /** All displacement components zero. */
   | { readonly kind: "fixed"; readonly nodes: readonly number[] }
@@ -78,7 +91,7 @@ export type LinearSolver = LinearSolverName
 
 export interface SolveRequest {
   readonly mesh: SolverMesh
-  readonly material: Material
+  readonly materials: SolverMaterials
   readonly supports: readonly Support[]
   readonly loads: readonly Load[]
   readonly workDir: string

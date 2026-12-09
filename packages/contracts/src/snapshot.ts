@@ -68,7 +68,21 @@ export const GeometrySnapshotSchema = Schema.Union([
     sha256: Schema.String,
     bbox: BoxSchema,
     bodies: Schema.Array(
-      Schema.Struct({ id: Schema.String, volume: Schema.Finite, bbox: BoxSchema }),
+      Schema.Struct({
+        id: Schema.String,
+        /** What a selector calls it ("body2"); never shown to a person. */
+        handle: Schema.String,
+        /** Its name in the CAD file, when it has one. */
+        name: Schema.NullOr(Schema.String),
+        /** Plain words for it: its CAD name ("the bracket"), or "the larger body". */
+        words: Schema.String,
+        volume: Schema.Finite,
+        bbox: BoxSchema,
+        centroid: Vec3Schema,
+        faces: Schema.Array(Schema.String),
+        /** The material it is solved with: its own (`own`), or the study's default; null for none. */
+        material: Schema.NullOr(Schema.Struct({ name: Schema.String, own: Schema.Boolean })),
+      }),
     ),
     faces: Schema.Array(FaceInfoSchema),
     edges: Schema.Array(EdgeInfoSchema),

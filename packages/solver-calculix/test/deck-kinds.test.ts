@@ -55,9 +55,9 @@ describe("the deck of every kind", () => {
     const pushed = Result.getOrThrow(loadParts(mesh, loads))
     const deck = writeDeck({
       mesh,
-      material,
+      materials: { all: material },
       constraints: compileConstraints(held),
-      loads: compileLoads(mesh, pushed, material.density),
+      loads: compileLoads(mesh, pushed, () => material.density),
       parts: [...held, ...pushed],
       reactionSets: [
         [0, 6],
@@ -72,9 +72,9 @@ describe("the deck of every kind", () => {
   it("puts a part's own cards in their sections, in part order", () => {
     const lines = writeDeck({
       mesh,
-      material,
+      materials: { all: material },
       constraints: compileConstraints(supportParts(mesh, supports)),
-      loads: compileLoads(mesh, [], 0),
+      loads: compileLoads(mesh, [], () => 0),
       parts: [cards("support-1"), cards("load-1")],
       reactionSets: [],
       solver: "spooles",

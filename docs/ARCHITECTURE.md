@@ -625,6 +625,7 @@ gap:
 | `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                              |
 | `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                            |
 | `NoBodyMaterial`           | A body has no material.                                                                |
+| `LoadOnInterface`          | A load is on a face two bodies share, inside the part.                                 |
 | `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                                     |
 | `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                         |
 | `NoConductivity`           | The material has no thermal conductivity.                                              |

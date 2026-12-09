@@ -26,7 +26,7 @@ describe("natural frequencies", () => {
     const result = await runLive(
       solveFrequency({
         mesh: part.mesh,
-        material: steel,
+        materials: { all: steel },
         supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
         workDir: part.workDir,
         modes: 4,
@@ -59,7 +59,7 @@ describe("natural frequencies", () => {
     const result = await runLive(
       solveFrequency({
         mesh: part.mesh,
-        material: steel,
+        materials: { all: steel },
         supports: [],
         workDir: part.workDir,
         modes: 2,
@@ -83,7 +83,7 @@ describe("natural frequencies", () => {
     const failure = await failureOf(
       solveFrequency({
         mesh: part.mesh,
-        material: { ...steel, density: 0 },
+        materials: { all: { ...steel, density: 0 } },
         supports: [],
         workDir: part.workDir,
         modes: 2,
@@ -103,7 +103,7 @@ describe("linear buckling", () => {
     const result = await runLive(
       solveBuckle({
         mesh: part.mesh,
-        material: steel,
+        materials: { all: steel },
         supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
         loads: [{ kind: "faceForce", faces: elementFacesOf(part, tip), total: [-P, 0, 0] }],
         workDir: part.workDir,
@@ -123,7 +123,7 @@ describe("linear buckling", () => {
     const result = await runLive(
       solveBuckle({
         mesh: part.mesh,
-        material: steel,
+        materials: { all: steel },
         supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
         loads: [{ kind: "faceForce", faces: elementFacesOf(part, tip), total: [1000, 0, 0] }],
         workDir: part.workDir,
@@ -139,7 +139,7 @@ describe("linear buckling", () => {
     const failure = await failureOf(
       solveBuckle({
         mesh: part.mesh,
-        material: steel,
+        materials: { all: steel },
         supports: [],
         loads: [{ kind: "faceForce", faces: elementFacesOf(part, tip), total: [-1, 0, 0] }],
         workDir: part.workDir,

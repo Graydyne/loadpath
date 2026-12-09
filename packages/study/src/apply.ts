@@ -19,6 +19,7 @@ import {
   type TargetSelector,
   type SupportAdd,
   closestMatches,
+  formatSelector,
   commandText,
   decodeCommand,
   directionRefParts,
@@ -30,10 +31,12 @@ import {
   quoteList,
 } from "@loadpath/contracts"
 import { type ChangeFact, type PlainText, changeText } from "@loadpath/text"
+import { wholeBodies, withBodyMaterial } from "./bodies"
 import { Result } from "effect"
 import { setAnalysis } from "./analysis-kinds"
 import { confirmTarget } from "./confirm"
 import {
+  bodiesCalled,
   criterionEdits,
   fieldEdit,
   fileWords,
@@ -481,15 +484,36 @@ const change = (
       })
     case "material.assign": {
       const material = materialFrom(command, author)
-      return Result.succeed(
-        quiet(
-          { ...study, material },
-          {
-            kind: "material-set",
-            from: study.material === null ? null : materialWords(study.material),
-            to: materialWords(material),
-          },
-        ),
+      const selector = command.target
+      if (selector === undefined) {
+        const was = study.materials.default
+        return Result.succeed(
+          quiet(
+            { ...study, materials: { ...study.materials, default: material } },
+            {
+              kind: "material-set",
+              from: was === null ? null : materialWords(was),
+              to: materialWords(material),
+            },
+          ),
+        )
+      }
+      return Result.flatMap(
+        resolveOn(study, selector, "give bodies a material"),
+        ({ target, geometry }) =>
+          Result.map(wholeBodies(geometry, target, `"${formatSelector(selector)}"`), (bodies) =>
+            quiet(
+              {
+                ...study,
+                materials: withBodyMaterial(geometry, study.materials, bodies, material),
+              },
+              {
+                kind: "body-material-set",
+                bodies: bodiesCalled(bodies),
+                to: materialWords(material),
+              },
+            ),
+          ),
       )
     }
     case "support.add":
@@ -634,6 +658,7 @@ export const attachGeometry = (
       ...study.items.flatMap((i) =>
         "reference" in i && i.reference !== undefined ? [i.reference] : [],
       ),
+      ...study.materials.bodies.map((e) => e.target),
     ],
     geometry,
     previous,
@@ -662,6 +687,15 @@ export const attachGeometry = (
     ...study,
     geometry: { status: "loaded", source: geometrySource, geometry },
     selections,
+    // A body keeps its own material when its faces are found again; a body lost goes back to
+    // the default (study.check names any body left with none).
+    materials: {
+      ...study.materials,
+      bodies: study.materials.bodies.map((e) => ({
+        ...e,
+        target: rematchTarget(e.target, ctx).target,
+      })),
+    },
     items: study.items.map(retarget),
   }
   return { study: next, report }
