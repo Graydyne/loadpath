@@ -123,6 +123,7 @@ const refine = (command: RefineView["command"], suppressed = false): RefineView 
   name: null,
   label: "Mesh Control-1",
   sentence: "",
+  plain: "",
   suppressed,
   createdBy: you,
   faces: "target" in command ? ["f1"] : [],

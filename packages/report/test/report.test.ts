@@ -51,7 +51,7 @@ describe("buildReport", () => {
   })
 
   it("explains singularities, shows the disclaimer and the study hash", () => {
-    expect(text(html)).toContain("The sharp edge by hole2")
+    expect(text(html)).toContain("The sharp edge by the right hole in the base")
     for (const s of summary.singularities) expect(text(html)).toContain(`${s.why} ${s.advice}`)
     expect(text(html)).toContain(DISCLAIMER)
     expect(html).toContain(snapshot.file?.studyFileSha256 ?? "?")

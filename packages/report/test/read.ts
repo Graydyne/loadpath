@@ -51,3 +51,15 @@ export const missingFacts = (text: string, facts: readonly string[]): string[] =
   const all = squash(text)
   return facts.filter((f) => !all.includes(squash(f)))
 }
+
+/**
+ * Selector syntax a report must never show (AGENTS.md: plain words, never ids): a member index or
+ * wildcard ("holes.mount[*]", "[2]"), a geometry handle ("face.top", "holes.mount"), a feature
+ * handle ("hole1", "bolts2") or a face id ("f12"). Each match, in order.
+ */
+export const selectorSyntax = (text: string): string[] =>
+  [
+    ...text.matchAll(
+      /\[(?:\*|-?\d+)\]|\b(?:faces?|edges?|holes?|bosses|bolts|pockets?)\.[\w+-]+|\b(?:hole|boss|bolts|row|pocket)\d+\b|\bf\d+\b/g,
+    ),
+  ].map((m) => m[0])

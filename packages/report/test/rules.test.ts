@@ -184,7 +184,7 @@ describe("report header", () => {
 
 describe("report places", () => {
   // The server's rule (apps/server/test/helpers.ts FACE_ID) for everything a person reads,
-  // extended to edge ids: places are words ("the sharp edge by hole2"), never "f12" or "e14".
+  // extended to edge ids: places are words ("the sharp edge by the right hole in the base"), never "f12" or "e14".
   it("names places in words, never face or edge ids", () => {
     const readable = text(buildReport(input()).replace(/<span class="hash">[^<]*<\/span>/g, ""))
     expect(readable).not.toMatch(/\bf\d+\b/)

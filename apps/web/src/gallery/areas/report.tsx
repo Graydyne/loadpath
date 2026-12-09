@@ -123,7 +123,7 @@ const SOLVER_WARN: Check = {
   id: "solver",
   status: "warn",
   message:
-    "Trusted with caveats: CalculiX warned that the load on face.top acts on 3 nodes with zero area; and that 12 elements have a Jacobian below 0.000123456.",
+    "Trusted with caveats: CalculiX warned that the load on the top of the base acts on 3 nodes with zero area; and that 12 elements have a Jacobian below 0.000123456.",
   value: 2,
 }
 

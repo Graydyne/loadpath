@@ -67,7 +67,7 @@ export interface ReportReactions {
 }
 
 export interface ReportSingularity {
-  /** "The sharp edge by hole2". */
+  /** "The sharp edge by the right hole in the base". */
   readonly place: string
   /** "stress grew +38% on refinement, so it is left out …". */
   readonly text: string
