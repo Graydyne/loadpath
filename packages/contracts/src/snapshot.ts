@@ -175,6 +175,8 @@ export const ConnectionViewSchema = Schema.Struct({
   fits: Schema.Array(Schema.Literals(CONTACT_KINDS)),
   /** One plain sentence. */
   reason: Schema.String,
+  /** How far apart the two sides are, mm: 0 touching, negative where they overlap. */
+  distance: Schema.Finite,
   /** The contact item that set it. */
   item: Schema.NullOr(ItemIdSchema),
   /** Each side's faces, for the viewport to tint. */

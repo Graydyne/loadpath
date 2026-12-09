@@ -4,6 +4,7 @@ import {
   type ConnectionView,
   confirmAll,
   connectionChoices,
+  connectionDescription,
   connectionLabel,
 } from "../src/lib/connections"
 
@@ -22,6 +23,7 @@ const view = (over: Partial<ConnectionView> = {}): ConnectionView => ({
   proposal: { cmd: "contact.set", kind: "bonded", between: ["body2", "body1"] },
   fits: ["bonded", "free"],
   reason: "The gusset and the flange are 0.1 mm apart over 800 mm²: bond them across the gap?",
+  distance: 0.1,
   item: null,
   faces: [["f1"], ["f2"]],
   ...over,
@@ -67,5 +69,18 @@ describe("a connection in the tree", () => {
       commands: [{ cmd: "contact.set", kind: "bonded", between: ["body2", "body1"] }],
     })
     expect(confirmAll([touching])).toBeNull()
+  })
+})
+
+describe("a connection in the Contact panel", () => {
+  it("says how far apart a bonded pair is and that the faces are tied across it", () => {
+    const bonded = view({ status: "set", kind: "bonded", proposal: null })
+    expect(connectionDescription(bonded)).toBe("0.1 mm apart; the faces are tied across it.")
+  })
+
+  it("keeps the reason for a pair still to confirm, and for a pair that touches", () => {
+    expect(connectionDescription(view())).toBe(view().reason)
+    const touching = view({ status: "default", kind: "bonded", distance: 0, reason: "They touch." })
+    expect(connectionDescription(touching)).toBe("They touch.")
   })
 })

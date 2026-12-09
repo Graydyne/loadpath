@@ -316,6 +316,8 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         if (n.kind === "study") openEditor({ kind: "study" })
         else if (n.kind === "part" || n.kind === "body") openEditor({ kind: "material" })
         else if (n.kind === "folder") openEditor({ kind: "mesh" })
+        else if (n.kind === "connection")
+          openEditor({ kind: "contact", interface: n.connection.interface })
         else if (n.kind === "item" && bulk !== null && inBulk(n)) {
           const [first, second, ...rest] = bulk.map((i) => i.id)
           if (

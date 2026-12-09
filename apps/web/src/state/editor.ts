@@ -2,6 +2,7 @@ import type { Draft } from "../lib/draft-preview"
 import type { PatchEdit } from "../lib/patch"
 import type { Token } from "../lib/selection"
 import type { LoadKind, SupportKind } from "../protocol"
+import type { InterfaceId } from "@loadpath/contracts"
 
 /**
  * What an item editor works on: a new item of a kind, or an existing item by id. Never both, never
@@ -18,6 +19,8 @@ export type Editor =
   | { readonly kind: "mesh" }
   | { readonly kind: "refine"; readonly target: Target<"refine"> }
   | { readonly kind: "study" }
+  /** How one pair of bodies meets (the Contact panel), by its interface. */
+  | { readonly kind: "contact"; readonly interface: InterfaceId }
   /** Several items edited together (lib/shared-fields): at least two, of one kind. */
   | { readonly kind: "items"; readonly ids: readonly [string, string, ...string[]] }
 

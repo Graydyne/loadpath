@@ -54,8 +54,8 @@ export type ViewAsk =
   | { readonly kind: "frame"; readonly at: Vec3; readonly radius: number }
   | { readonly kind: "previous" }
 
-/** Who is previewing faces: a hovered tree row, a hovered chip or suggestion, a typed query. */
-type PreviewSource = "tree" | "combo" | "query" | "failure"
+/** Who is previewing faces: a hovered tree row, chip or suggestion, a typed query, an open panel. */
+type PreviewSource = "tree" | "combo" | "query" | "failure" | "panel"
 
 /** One source's previewed faces. The newest source present is the one drawn. */
 export interface FacePreview {

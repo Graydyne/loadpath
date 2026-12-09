@@ -1,5 +1,6 @@
 import { STALE_CHANGED } from "@loadpath/study"
 import {
+  InterfaceIdSchema,
   progressOf,
   type Author,
   type CommandJson,
@@ -532,6 +533,28 @@ const treeEntries: GalleryEntry[] = [
 
 const setup = () => study({ commands: SETUP })
 
+/** A strap bonded onto a plate across 0.1 mm, as a two-body import would show it. */
+const GAP_BOND = InterfaceIdSchema.make("i1")
+const withGapBond = (s: StudySnapshot): StudySnapshot => ({
+  ...s,
+  connections: [
+    {
+      interface: GAP_BOND,
+      between: ["the base plate", "the strap"],
+      handles: ["body1", "body2"],
+      shape: "parallelGap",
+      status: "set",
+      kind: "bonded",
+      proposal: null,
+      fits: ["bonded", "free"],
+      reason: "The base plate and the strap are 0.1 mm apart over 800 mm².",
+      distance: 0.1,
+      item: null,
+      faces: [["f5"], ["f6"]],
+    },
+  ],
+})
+
 /** A force on the top face with its direction taken from the part. */
 const DIRECTED = (by: "normal" | "along", on: string, reverse = false): CommandJson => ({
   cmd: "load.add",
@@ -855,6 +878,15 @@ const pmEntries: GalleryEntry[] = [
         await frames(1)
       },
     },
+  ),
+  pm(
+    {
+      id: "contact-bonded-gap",
+      component: "ContactPanel",
+      state: "bonded across a gap, both sides shown",
+    },
+    () => study({ patch: withGapBond }),
+    { kind: "contact", interface: GAP_BOND },
   ),
   pm(
     { id: "material-library", component: "MaterialPanel", state: "library, a material chosen" },

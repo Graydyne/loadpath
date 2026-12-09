@@ -1,4 +1,9 @@
-import type { CommandJson, ContactKind, ConnectionView } from "@loadpath/contracts"
+import {
+  type CommandJson,
+  type ContactKind,
+  type ConnectionView,
+  formatNumber,
+} from "@loadpath/contracts"
 import { bodyName } from "./material-target"
 
 export type { ConnectionView } from "@loadpath/contracts"
@@ -42,6 +47,18 @@ export function connectionLabel(c: ConnectionView): string {
       ? `${PROPOSED[proposed]}: ${pair}`
       : `${c.shape === "overlap" ? "Overlap" : "Unconfirmed"}: ${pair}`
   return c.kind === null ? pair : `${KIND[c.kind]}: ${pair}`
+}
+
+/**
+ * The Contact panel's description: for a bonded pair across a gap, how far apart the faces are
+ * and that they are tied across it ("0.1 mm apart; the faces are tied across it."); otherwise
+ * the pair's reason sentence.
+ */
+export function connectionDescription(c: ConnectionView): string {
+  const solves = c.status === "set" || c.status === "default"
+  if (solves && c.kind === "bonded" && c.distance > 0)
+    return `${formatNumber(c.distance)} mm apart; the faces are tied across it.`
+  return c.reason
 }
 
 export interface ConnectionChoice {

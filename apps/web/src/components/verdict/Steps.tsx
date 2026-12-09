@@ -16,7 +16,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { exec } from "@/state/session-store"
-import { fixLabel } from "@/lib/suggested-fix"
+import { fixFaces, fixLabel } from "@/lib/suggested-fix"
+import { useUi } from "@/state/ui-store"
 import { cn } from "@/lib/utils"
 
 /*
@@ -46,9 +47,19 @@ function Steps({
 }
 
 /** One step: its marker on the rail, then what it says. */
-function Step({ marker, children }: { marker: ReactNode; children: ReactNode }) {
+function Step({
+  marker,
+  children,
+  onPointerEnter,
+  onPointerLeave,
+}: {
+  marker: ReactNode
+  children: ReactNode
+  onPointerEnter?: () => void
+  onPointerLeave?: () => void
+}) {
   return (
-    <li className={STEP}>
+    <li className={STEP} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
       <span className="flex h-5 items-center justify-center">{marker}</span>
       <div className="min-w-0">{children}</div>
     </li>
@@ -115,8 +126,18 @@ const TEXT_ACTION =
  */
 function TrustStep({ c, study }: { c: CheckLine; study: MeshStudy | null }) {
   const fix = c.fix
+  const setPreview = useUi((s) => s.setPreview)
+  // A check whose fix names faces (a bond that missed part of its face) shows them while hovered.
+  const faces = fix === null || c.status === "pass" ? [] : fixFaces(fix)
+  const show =
+    faces.length === 0
+      ? {}
+      : {
+          onPointerEnter: () => setPreview("failure", faces),
+          onPointerLeave: () => setPreview("failure", null),
+        }
   return (
-    <Step marker={<StatusIcon s={c.status} />}>
+    <Step marker={<StatusIcon s={c.status} />} {...show}>
       <Collapsible defaultOpen={c.status !== "pass"}>
         <CollapsibleTrigger
           render={
