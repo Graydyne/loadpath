@@ -1,4 +1,4 @@
-import type { Host } from "@loadpath/tools"
+import { type Host, currentOs } from "@loadpath/tools"
 import { writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { type Backend, createMcpServer, sessionBackend, wsBackend, wsUrl } from "@loadpath/mcp"
@@ -15,6 +15,8 @@ import { Result } from "effect"
 import { EXIT, defaultAuthor, output, parse, positiveInt, report, usage } from "../cli.ts"
 import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
 import { hostedSession } from "../study.ts"
+import { APP_START_TIMEOUT_MS, autoBackend, isCi, macLauncher } from "../app-launch.ts"
+import { thisInstall } from "../install.ts"
 import { mcpSetup } from "./mcp-setup.ts"
 
 const MCP_HELP = `Usage: loadpath mcp [--connect [host:port]] [--headless] [options]
@@ -22,8 +24,11 @@ const MCP_HELP = `Usage: loadpath mcp [--connect [host:port]] [--headless] [opti
 
 Serve Loadpath to an AI agent over MCP (stdio). Three modes:
   (default)               Auto: drive the running Loadpath app if one answers, so the user
-                          watches the agent work; otherwise a headless session. The app is the
-                          newest running server with a token file, else 127.0.0.1:7878.
+                          watches the agent work. If none does and the app is installed (macOS),
+                          open it in the background and drive it once it answers (20 s at most).
+                          Headless in CI ($CI set), with no app installed, or when it does not
+                          answer in time; stderr says which. The app is the newest running
+                          server with a token file, else 127.0.0.1:7878.
                           An app that speaks another protocol version is refused: every
                           tool says both versions and which connector to run instead.
   --connect [host:port]   Always drive the app (by default found as above). If it is not running
@@ -175,13 +180,30 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
       out.note(`loadpath mcp: ${connected.failure.message} Tools will say so until it is fixed.`)
     backend = bridged
   } else {
-    const bridged = wsBackend({ ...(await target("")), connectTimeoutMs: 500 })
-    const connected = await bridged.connect()
-    // An app of another version is still the app the user watches: every tool says how to match.
-    const refused = Result.isFailure(connected) ? connected.failure : null
-    const mismatch = refused?._tag === "AppVersionMismatch"
-    if (mismatch) out.note(`loadpath mcp: ${refused.message} ${refused.fix}`)
-    backend = refused === null || mismatch ? bridged : headless()
+    // Each attempt looks for the newest token file again: an app opened here writes its own.
+    const chosen = await autoBackend({
+      attempt: async () => {
+        const bridged = wsBackend({ ...(await target("")), connectTimeoutMs: 500 })
+        return { backend: bridged, connected: await bridged.connect() }
+      },
+      ci: isCi(process.env),
+      launcher: currentOs().name === "darwin" ? macLauncher(thisInstall(), process.env) : null,
+      timeoutMs: APP_START_TIMEOUT_MS,
+      pollMs: 250,
+    })
+    if (chosen.kind === "headless") {
+      out.note(`loadpath mcp: working headless: ${chosen.why}.`)
+      backend = headless()
+    } else {
+      if (chosen.opened !== null)
+        out.note(
+          `loadpath mcp: no Loadpath app was running; opened ${chosen.opened} in the background.`,
+        )
+      // An app of another version is still the app the user watches: every tool says how to match.
+      if (chosen.refused !== null)
+        out.note(`loadpath mcp: ${chosen.refused.message} ${chosen.refused.fix}`)
+      backend = chosen.backend
+    }
   }
   out.note(`loadpath mcp: ${backend.describe()}`)
 

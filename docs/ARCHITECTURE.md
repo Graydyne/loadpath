@@ -1245,6 +1245,15 @@ nothing (`AppNotRunning`). `loadpath doctor` runs the same lookup for `--port` (
 its `agent-port` check. The web app in Electron gets the renderer server's own token through the
 bootstrap IPC; in a browser it is `?token=`.
 
+In auto mode (neither `--connect` nor `--headless`), when no app answers, `loadpath mcp` opens the
+installed app rather than quietly working headless (`apps/cli/src/app-launch.ts`): on macOS,
+`open -g -a` with the app this connector ships in, else `~/Applications/Loadpath.app`, else
+`/Applications/Loadpath.app`, so it stays in the background. It then tries again every 250 ms,
+reading the token file afresh, for up to 20 s; an app of another protocol counts as an answer and
+every tool says how to match. It works headless only in CI (`$CI` set), with no app to open (none
+installed, or not macOS), when `open` fails, or when the app does not answer in time, and says
+which on stderr. Tests pass a fake launcher.
+
 **Tests never touch the real folders.** The root `vitest.config.ts` points `LOADPATH_HOME` and
 `LOADPATH_USER_DATA` at a temp folder for every worker and every process a test starts, and its
 global setup compares the real folders before and after the run (`test/user-folders.ts`): a
