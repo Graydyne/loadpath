@@ -49,6 +49,7 @@ const request = (materials: SolverMaterials): SolveRequest => ({
   mesh: twoTets(),
   materials,
   supports: [],
+  ties: [],
   loads: [],
   workDir: "/nowhere",
 })

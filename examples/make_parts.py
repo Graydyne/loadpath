@@ -85,9 +85,10 @@ cantilever-split-gap.step
     The cantilever cut at mid-length into halves 0.05 mm apart: "Root half" x [0, 50] and "Tip half"
     x [50.05, 100.05], y and z [-5, 5].
 
-tie-narrow-master.step
-    "Base plate" 100 x 40 x 5 (x [0, 100], y [5, 45], z [0, 5]) and "Top plate" 100 x 50 x 5 at
-    z [5.1, 10.1]: the top plate is 20 % wider than the plate it is bonded to.
+tie-offset-plates.step
+    "Base plate" 100 x 40 x 5 (x [0, 100], y [0, 40], z [0, 5]) and "Top plate" the same at
+    y [8, 48], z [5.1, 10.1]: each overhangs the other by 20 %, so a tie across the gap leaves
+    a fifth of either face with nothing opposite.
 
 robot-arm-link.step
     The app's default sample: a machined aluminium robot arm link, 200 mm between joint centres,
@@ -203,9 +204,9 @@ def cantilever_split_gap() -> None:
     occ.addBox(50.05, -5, -5, 50, 10, 10)
 
 
-def tie_narrow_master() -> None:
-    occ.addBox(0, 5, 0, 100, 40, 5)
-    occ.addBox(0, 0, 5.1, 100, 50, 5)
+def tie_offset_plates() -> None:
+    occ.addBox(0, 0, 0, 100, 40, 5)
+    occ.addBox(0, 8, 5.1, 100, 40, 5)
 
 
 def plate_with_hole(
@@ -556,7 +557,7 @@ PARTS = {
     "ball-on-plate": ball_on_plate,
     "split-bar-gap": split_bar_gap,
     "cantilever-split-gap": cantilever_split_gap,
-    "tie-narrow-master": tie_narrow_master,
+    "tie-offset-plates": tie_offset_plates,
 }
 # Parts that are more than one solid, with how many; every other part is one.
 SOLIDS = {
@@ -570,7 +571,7 @@ SOLIDS = {
     "ball-on-plate": 2,
     "split-bar-gap": 2,
     "cantilever-split-gap": 2,
-    "tie-narrow-master": 2,
+    "tie-offset-plates": 2,
 }
 # The product name each solid of a part carries in its STEP file, in the order it was built. Gmsh
 # writes OpenCASCADE's own label ("Open CASCADE STEP translator 8.0 1.2"), which is replaced.
@@ -583,7 +584,7 @@ NAMES = {
     "ball-on-plate": ("Plate", "Ball"),
     "split-bar-gap": ("Root half", "Tip half"),
     "cantilever-split-gap": ("Root half", "Tip half"),
-    "tie-narrow-master": ("Base plate", "Top plate"),
+    "tie-offset-plates": ("Base plate", "Top plate"),
 }
 
 

@@ -91,22 +91,53 @@ def same_axis(p: dict[str, Any], q: dict[str, Any]) -> bool:
     return float(np.linalg.norm(across)) <= AXIS_OFFSET_MM
 
 
+# The facing area is counted on sub-triangles about this share of the face's size across, so an
+# outline that cuts a large display triangle is still measured to within a few percent.
+FACING_DIVISIONS = 40
+FACING_MAX_POINTS = 6_000
+
+
+def sub_triangles(p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Centroids and areas of the triangles `p` (n, 3, 3), each split into a k x k grid."""
+    span = float(np.linalg.norm(p.reshape(-1, 3).max(axis=0) - p.reshape(-1, 3).min(axis=0)))
+    target = max(span / FACING_DIVISIONS, 1e-9)
+    centroids: list[np.ndarray] = []
+    areas: list[np.ndarray] = []
+    for a, b, c in p:
+        longest = max(np.linalg.norm(b - a), np.linalg.norm(c - b), np.linalg.norm(a - c))
+        k = max(1, min(int(np.ceil(longest / target)), int(np.sqrt(FACING_MAX_POINTS / len(p))) or 1))
+        area = float(np.linalg.norm(np.cross(b - a, c - a))) / 2 / (k * k)
+        u, v = b - a, c - a
+        for i in range(k):
+            for j in range(k - i):
+                # The upright sub-triangle at (i, j) and, but on the last row, the inverted one.
+                centroids.append(a + (u * (i + 1 / 3) + v * (j + 1 / 3)) / k)
+                areas.append(np.asarray(area))
+                if i + j < k - 1:
+                    centroids.append(a + (u * (i + 2 / 3) + v * (j + 2 / 3)) / k)
+                    areas.append(np.asarray(area))
+    return np.asarray(centroids), np.asarray(areas, dtype=float)
+
+
 def facing_area(fa: int, fb: int, gap: float, sampler_a: Any, normal_a: np.ndarray) -> float:
     """Area of face `fa` whose points, moved `gap` along its outward normal, land on face `fb`.
 
-    Each triangle of `fa`'s display triangulation counts when its centroid's closest point on
-    `fb` is `gap` away straight along the normal: the overlap of the two outlines on the plane.
+    A piece of `fa` counts when its centroid's closest point on `fb` is `gap` away straight along
+    the normal: the overlap of the two outlines on the plane.
     """
-    p = sampler_a.points[sampler_a.triangles]
-    centroids = p.mean(axis=1)
-    areas = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2
+    centroids, areas = sub_triangles(sampler_a.points[sampler_a.triangles])
     closest, _ = gmsh.model.getClosestPoint(2, fb, centroids.reshape(-1).tolist())
     step = np.asarray(closest, dtype=float).reshape(-1, 3) - centroids
     along = step @ normal_a
     across = np.linalg.norm(step - np.outer(along, normal_a), axis=1)
     slack = 1e-3 * max(gap, 1e-3)
     hits = (np.abs(along - gap) <= slack) & (across <= slack)
-    return float(areas[hits].sum())
+    # The closest point can lie on the surface beyond the face's outline: keep those inside it.
+    points = np.asarray(closest, dtype=float).reshape(-1, 3)
+    inside = np.array(
+        [bool(hit) and gmsh.model.isInside(2, fb, points[k].tolist()) > 0 for k, hit in enumerate(hits)]
+    )
+    return float(areas[inside].sum()) if len(areas) > 0 else 0.0
 
 
 def classify_faces(fa: int, fb: int, distance: float, infos: dict[int, dict[str, Any]], samplers: dict[int, Any]) -> FacePair:

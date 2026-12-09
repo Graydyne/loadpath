@@ -53,7 +53,7 @@ export const nodeAt = (mesh: SolverMesh, i: number): Vec3 => [
 ]
 
 /** Node indices of an element face in CalculiX order (corners, then midsides). */
-const faceNodes = (mesh: SolverMesh, [element, face]: ElementFace): number[] =>
+export const faceNodes = (mesh: SolverMesh, [element, face]: ElementFace): number[] =>
   (CCX_TET10_FACES[face - 1] ?? []).map((slot) => mesh.elements[10 * element + slot] ?? 0)
 
 export interface FacePoint {

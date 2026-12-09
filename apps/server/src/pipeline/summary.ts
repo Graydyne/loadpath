@@ -18,6 +18,7 @@ import { type MeshQuality, type VolumeMesh, surfaceFixSentence } from "@loadpath
 import { type SolveResult, resultBalance } from "@loadpath/solver-calculix"
 import {
   type StaticCriteria,
+  type TiedPair,
   QUALITY_REFUSAL,
   VERDICT_PASS,
   badgeOf,
@@ -34,6 +35,7 @@ import type { Extreme, Extremes } from "./extremes.ts"
 import { nearestNode, regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
+import { tieNotes, tiesCheck } from "./ties.ts"
 import type { MeshMaterials } from "./body-materials.ts"
 import type { BodyPeak } from "./body-stress.ts"
 import { bodyRows, governingRow, summaryBodies } from "./body-summary.ts"
@@ -142,6 +144,9 @@ export const solverCheck = (warnings: readonly string[]): Check => {
       }
 }
 
+/** A run refused because a bond across a gap left part of its face unconnected. */
+const TIE_REFUSAL = "No result: part of a bonded joint is not connected."
+
 const rigidBodyPass: Check = {
   id: "rigidBody",
   status: "pass",
@@ -156,6 +161,8 @@ export interface Solved {
   readonly reactionOwners: readonly ItemId[]
   /** Each element's material. */
   readonly materials: MeshMaterials
+  /** Per solver tie, in order, the bonded pair it ties. */
+  readonly ties: readonly TiedPair[]
   /** The tools that meshed and solved this model, against the last run's. */
   readonly run: RunInfo
   /** The curvature floor the mesh was made with (mesher-gmsh). */
@@ -209,6 +216,8 @@ const whyFor = (cause: SpotCause): string => {
         : `The peak sits where the ${cause.support} support ends and the free surface begins, and it kept growing when the mesh there was halved: it is set by how the part is held, and refining won't settle it.`
     case "loadBoundary":
       return "The peak sits where the load ends abruptly, and it kept growing when the mesh there was halved: it is set by how the load is applied, and refining won't settle it."
+    case "bondBoundary":
+      return "The peak sits at the edge of a bonded joint, where the bond ends abruptly, and it kept growing when the mesh there was halved: it is set by how the joint is modelled, and refining won't settle it."
   }
 }
 
@@ -221,6 +230,8 @@ export const adviceFor = (cause: SpotCause, globalSize: number): string => {
       return "Hold the clamped mating face instead (a fixed or sliding support on the face the part is clamped against), or read the stress away from the hold."
     case "loadBoundary":
       return "Spread the load over the real contact area, or read the stress away from its edge."
+    case "bondBoundary":
+      return "Model the weld or adhesive fillet at the joint's edge, or read the stress away from it."
   }
 }
 
@@ -433,13 +444,33 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   }
   const equilibrium = equilibriumCheck(result, mesh.nodes)
   const meshQuality = meshCheck(quality)
+  const ties = tiesCheck({
+    geometry: ready.geometry,
+    mesh,
+    ties: solved.ties,
+    misses: result.tieMisses,
+    globalSize: solved.globalSize,
+  })
+  const tieChecks = ties === null ? [] : [ties]
+  if (ties?.status === "fail") {
+    return refusedSummary(
+      TIE_REFUSAL,
+      ties.message,
+      [],
+      [rigidBodyPass, equilibrium, meshQuality, ties, solverCheck(result.warnings)],
+      solved.run,
+      result.appliedTotal,
+      meshSummary,
+      judged,
+    )
+  }
   const fatal = [equilibrium, meshQuality].filter((c) => c.status === "fail")
   if (fatal.length > 0) {
     return refusedSummary(
       QUALITY_REFUSAL.headline,
       QUALITY_REFUSAL.detail,
       QUALITY_REFUSAL.notes,
-      [rigidBodyPass, equilibrium, meshQuality, solverCheck(result.warnings)],
+      [rigidBodyPass, equilibrium, meshQuality, ...tieChecks, solverCheck(result.warnings)],
       solved.run,
       result.appliedTotal,
       meshSummary,
@@ -459,9 +490,14 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     const { cause } = a
     if (cause.kind !== "sharpEdge") {
       const held = facesPlace(ready.geometry.places, [cause.face])
-      return cause.kind === "supportBoundary"
-        ? `the edge of the ${cause.support} support on ${held}`
-        : `the edge of the load on ${held}`
+      switch (cause.kind) {
+        case "supportBoundary":
+          return `the edge of the ${cause.support} support on ${held}`
+        case "loadBoundary":
+          return `the edge of the load on ${held}`
+        case "bondBoundary":
+          return `the edge of the bonded joint on ${held}`
+      }
     }
     const id = singularEdge(mesh, ready.geometry, a)
     const edge = id === null ? undefined : ready.geometry.index.edges.find((e) => e.id === id)
@@ -576,6 +612,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     meshQuality,
     singularityCheck,
     convergence,
+    ...tieChecks,
     solverCheck(result.warnings),
   ]
   const badge = badgeOf(checks)
@@ -610,7 +647,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     displacement: dispValue,
     diagonal: ready.geometry.diagonal,
   })
-  const notes = [...responseSaid.notes, ...verdictSaid.notes]
+  const notes = [...responseSaid.notes, ...tieNotes(solved.ties), ...verdictSaid.notes]
   const fix = responseSaid.fix ?? verdictSaid.fix
 
   return {

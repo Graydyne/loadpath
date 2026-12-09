@@ -35,6 +35,7 @@ const solveOneTet = () =>
       mesh: oneTet(),
       materials: { all: { E: 1000, nu: 0.3, density: 0 } },
       supports: [{ kind: "fixed", nodes: [0, 1, 2] }],
+      ties: [],
       loads: [{ kind: "faceForce", faces: [[0, 3]], total: [0, 0, -1] }],
       workDir: workDir(),
       threads: solverCores.total,

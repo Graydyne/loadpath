@@ -1,0 +1,73 @@
+{
+  "id": "split-bar-tied",
+  "tier": 1,
+  "status": "supported",
+  "title": "Bar in axial tension, two halves bonded across a 0.1 mm gap",
+  "summary": "The axial bar (100 x 10 x 10 mm of steel, 10 kN) as two halves 0.1 mm apart, bonded across the gap: the faces are tied, not shared, and the answer is still the one-piece bar's, PL/AE and F/A, with the gap adding no compliance.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/split-bar-gap.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "bonded",
+      "between": ["body1", "body2"],
+      "name": "Across the gap"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [0, 0, 0], "count": 1 } },
+      "name": "Root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Side y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Side z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X", "near": [100.1, 0, 0], "count": 1 } },
+      "value": "10 kN",
+      "direction": "+X",
+      "name": "Pull"
+    }
+  ],
+  "checks": [
+    {
+      "id": "elongation",
+      "quantity": "End displacement (mm)",
+      "at": [100.1, 0, 0],
+      "field": { "displacement": [1, 0, 0] },
+      "reference": {
+        "formula": "axialBarElongation",
+        "args": { "F": 10000, "L": 100, "A": 100, "E": 210000 }
+      }
+    },
+    {
+      "id": "stress-root-half",
+      "quantity": "Axial stress in the root half (MPa)",
+      "at": [25, 0, 0],
+      "field": "principalMax",
+      "reference": { "formula": "axialBarStress", "args": { "F": 10000, "A": 100 } }
+    },
+    {
+      "id": "stress-tip-half",
+      "quantity": "Axial stress in the tip half (MPa)",
+      "at": [75.1, 0, 0],
+      "field": "principalMax",
+      "reference": { "formula": "axialBarStress", "args": { "F": 10000, "A": 100 } }
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import {
   loadedGeometry,
   parseStudy,
   serializeStudy,
+  tiedPairs,
 } from "../src"
 import { type Meeting, agent, twoBlocks } from "./fixtures"
 import { apply, applyAll, expectFailure, tryApply, withGeometry } from "./helpers"
@@ -293,4 +294,42 @@ describe("guard: no connection nobody chose", () => {
       if (c.status !== "unconfirmed") expect(c.kind).not.toBeNull()
     })
   }
+})
+
+const bonded = (meet: Meeting) =>
+  apply(blocks(meet), { cmd: "contact.set", kind: "bonded", between: ["body1", "body2"] }).study
+
+describe("a bond across a gap (assemblies spec 03)", () => {
+  it("is tied across the measured gap, and the run is not refused", () => {
+    const study = bonded("gap")
+    const geometry = loadedGeometry(study)
+    if (geometry === null) throw new Error("no geometry")
+    expect(tiedPairs(study, geometry)).toMatchObject([{ gap: 0.05, item: "contact-1" }])
+    expect(problems(study)).toEqual([])
+  })
+
+  it("warns, without refusing, that a bond farther than Loadpath proposes adds stiffness", () => {
+    const warning = checkStudy(bonded("near")).find((p) => p.code === "TieGapTooLarge")
+    expect(warning).toMatchObject({
+      severity: "warning",
+      message:
+        "The steel block and the larger body are 0.2 mm apart: bonding them adds stiffness the CAD does not have.",
+      items: ["contact-1"],
+    })
+    expect(codes(bonded("near"))).toEqual([])
+  })
+
+  it("needs no tie where the bodies share faces", () => {
+    const study = bonded("touch")
+    const geometry = loadedGeometry(study)
+    if (geometry === null) throw new Error("no geometry")
+    expect(tiedPairs(study, geometry)).toEqual([])
+  })
+
+  it("is refused in a modal or buckling study, which cannot tie yet", () => {
+    const study = apply(bonded("gap"), { cmd: "study.set", analysis: { type: "modal" } }).study
+    expect(problems(study).find((p) => p.code === "KindNotAvailable")?.message).toContain(
+      "only a static study can bond them across the gap",
+    )
+  })
 })

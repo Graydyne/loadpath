@@ -62,9 +62,11 @@ describe("interfaces found on import", () => {
     ])
   })
 
-  it("a narrower plate faces only the area they share", async () => {
-    const [i] = (await interfacesOf("tie-narrow-master")).interfaces
-    expect(i).toMatchObject({ shape: "parallelGap", area: 4000, distance: 0.1 })
+  it("offset plates face each other only over the area they share", async () => {
+    const [i] = (await interfacesOf("tie-offset-plates")).interfaces
+    expect(i).toMatchObject({ shape: "parallelGap", distance: 0.1 })
+    // 100 x 32 mm in common, measured on pieces a fortieth of the face across.
+    expect(Math.abs((i?.area ?? 0) / 3200 - 1)).toBeLessThan(0.03)
   })
 
   it("a shaft in bores with clearance is coaxial with the radial gap, and the cover touches", async () => {

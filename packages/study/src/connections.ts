@@ -15,6 +15,7 @@ import {
 } from "@loadpath/contracts"
 import { listWords } from "@loadpath/text"
 import { bodyWords } from "./body-words"
+import { ANALYSIS_KIND } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
 import { CONTACT_STUDY } from "./kinds/contacts"
 import type { Misfit } from "./kinds/contacts/types"
@@ -244,6 +245,30 @@ export const connectionsFound = (study: Study): { readonly connections?: string 
   }
 }
 
+/** How far apart a tie's two sides are, mm: the gap, or how deep a press fit overlaps. */
+const tieGap = (i: Interface): number => Math.abs(interfaceDistance(i))
+
+/** A bonded pair whose meshes do not share nodes, so the solve ties them. */
+const needsTie = (c: Connection): boolean =>
+  c.kind !== null && CONTACT_STUDY[c.kind].joins && c.interface.shape !== "coincident"
+
+/** A pair the solve ties: its two bodies' faces, the gap between them and the item that set it. */
+export interface TiedPair {
+  readonly between: readonly [string, string]
+  readonly faces: Interface["faces"]
+  /** mm */
+  readonly gap: number
+  readonly item: ItemId | null
+}
+
+/** Every bonded pair whose meshes do not share nodes: what the solve ties across a gap. */
+export const tiedPairs = (study: Study, geometry: LoadedGeometry): readonly TiedPair[] =>
+  connectionsOf(study, geometry).flatMap((c) =>
+    needsTie(c)
+      ? [{ between: c.between, faces: c.interface.faces, gap: tieGap(c.interface), item: c.item }]
+      : [],
+  )
+
 /** The bodies each body is joined to in the solve: bonded where they touch or where a tie holds. */
 export const joinedBodies = (connections: readonly Connection[]): ReadonlyMap<BodyId, BodyId[]> => {
   const joined = new Map<BodyId, BodyId[]>()
@@ -268,6 +293,7 @@ export const connectionChecks = (study: Study): readonly Problem[] => {
   const geometry = loadedGeometry(study)
   if (geometry === null) return []
   const connections = connectionsOf(study, geometry)
+  const reach = proposalReach(geometry)
   const problems: Problem[] = connections.flatMap((c): Problem[] => {
     const faces = [...c.interface.faces[0], ...c.interface.faces[1]]
     if (c.status === "unconfirmed" && c.interface.shape === "overlap" && c.proposal === null)
@@ -294,18 +320,24 @@ export const connectionChecks = (study: Study): readonly Problem[] => {
           ...(c.proposal === null ? {} : { command: c.proposal }),
         },
       ]
-    if (
-      c.status === "set" &&
-      c.kind !== null &&
-      CONTACT_STUDY[c.kind].joins &&
-      c.interface.shape !== "coincident"
-    )
+    if (needsTie(c) && !ANALYSIS_KIND[study.analysis.type].ties)
       return [
         {
           code: "KindNotAvailable",
           severity: "error",
-          message: `${c.reason} This build cannot solve a bond between parts that do not share a face yet.`,
-          fix: "Change the CAD so the parts touch, or leave them free.",
+          message: `${c.reason} Their meshes do not share nodes, and only a static study can bond them across the gap yet.`,
+          fix: "Run a static study, or change the CAD so the parts touch.",
+          faces,
+          ...(c.item === null ? {} : { items: [c.item] }),
+        },
+      ]
+    if (needsTie(c) && c.status === "set" && tieGap(c.interface) > reach)
+      return [
+        {
+          code: "TieGapTooLarge",
+          severity: "warning",
+          message: `${capital(c.between[0])} and ${c.between[1]} are ${mm(tieGap(c.interface))} apart: bonding them adds stiffness the CAD does not have.`,
+          fix: "Close the gap in the CAD if they are joined, or leave them free.",
           faces,
           ...(c.item === null ? {} : { items: [c.item] }),
         },

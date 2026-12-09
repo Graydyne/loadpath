@@ -741,6 +741,7 @@ solveLinearStatic(req: {
          | { kind: "gravity"; accel: Vec3 }
          | { kind: "bearing"; faces: [elem, localFace][]; axis; total: Vec3 }
          | { kind: "remote"; faces: [elem, localFace][]; point: Vec3; force: Vec3; moment?: Vec3 })[]
+  ties: { sides: [[elem, localFace][], [elem, localFace][]]; gap: number }[]   // bonded, nodes not shared
   workDir: string
 }): Effect<SolveResult, SolverError>
 ```
@@ -764,6 +765,14 @@ of failing.
   selected faces do not face, is `BadRequest`. Pressure is written as exact consistent `*CLOAD`
   (ccx's own `*DLOAD` rule splits it differently on curved faces, which skews reactions at
   supported nodes). Remote = distributing coupling to `point`, as `*CLOAD`.
+- Ties (`src/ties.ts`, assemblies spec 03) bond two bodies whose meshes do not share nodes: one
+  `*TIE` per pair with `POSITION TOLERANCE` = gap + 0.25 × the slave side's element size, and
+  `ADJUST=NO` when the gap is above 1% of it. The slave side is the one no load or equation acts
+  on, then the one a support holds (ccx leaves its held nodes out of the tie, so their reactions
+  carry no tie force), then the smaller face, then the finer mesh. Slave nodes ccx could not tie
+  come from the log's "no tied MPC generated" warnings, never from the `.nam` file, into the
+  required `SolveResult.tieMisses`; the server's `ties` check refuses a run that leaves more than
+  1% of a slave face unconnected. The rigid-body check counts tied bodies as one.
 - The ccx log decides success, not the exit code (`src/log.ts`): a card or parameter ccx skipped
   is `SolverFailed` (ccx exits 0 and solves a different model), a nonpositive Jacobian names the
   element and where it is, and every other warning of a good run is returned in

@@ -28,6 +28,8 @@ export interface DeckRun {
 export interface DeckResult extends FrdFields, DatResults {
   /** ccx warnings of a run that otherwise succeeded, one line each. */
   readonly warnings: readonly string[]
+  /** Slave nodes (0-based) no tie could connect, from the log. */
+  readonly untied: readonly number[]
   readonly logTail: string
   /** ms: writing the deck, the ccx process, reading and parsing the results. */
   readonly timings: { readonly writeMs: number; readonly ccxMs: number; readonly readMs: number }
@@ -39,11 +41,11 @@ const tail = (log: string): string => log.trimEnd().split("\n").slice(-LOG_TAIL_
 const classifyLog = (
   log: string,
   locate: ((element: number) => Vec3) | undefined,
-): SolverError | { readonly warnings: readonly string[] } => {
+): SolverError | { readonly warnings: readonly string[]; readonly untied: readonly number[] } => {
   const diagnosis = diagnoseLog(log)
   switch (diagnosis.kind) {
     case "ok":
-      return { warnings: diagnosis.warnings }
+      return { warnings: diagnosis.warnings, untied: diagnosis.untied }
     case "singular":
       return solverError(
         "RigidBodyMotion",
@@ -237,6 +239,8 @@ export interface JobOutput<A> {
   readonly result: A
   /** ccx warnings of a run that otherwise succeeded, one line each. */
   readonly warnings: readonly string[]
+  /** Slave nodes (0-based) no tie could connect, from the log. */
+  readonly untied: readonly number[]
   readonly logTail: string
   readonly timings: { readonly writeMs: number; readonly ccxMs: number; readonly readMs: number }
 }
@@ -317,6 +321,7 @@ const runJob = <A>(
     return {
       result: parsed,
       warnings: classified.warnings,
+      untied: classified.untied,
       logTail: tail(result.log),
       timings: { writeMs, ccxMs, readMs: performance.now() - readStart },
     }

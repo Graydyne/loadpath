@@ -46,6 +46,7 @@ const request = (solver: LinearSolver, dir: string): SolveRequest => {
     mesh: oneTet(),
     materials: { all: { E: 210_000, nu: 0.3, density: 7.85e-9 } },
     supports: [{ kind: "fixed", nodes: [0, 1, 2, 4, 5, 6] }],
+    ties: [],
     loads: [{ kind: "faceForce", faces: [[0, 3]], total: [0, 0, -100] }],
     workDir: dir,
     solver,

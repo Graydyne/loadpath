@@ -19,6 +19,7 @@ describe("loads on curved quadratic faces", () => {
         mesh,
         materials: { all: material },
         supports: [{ kind: "fixed", nodes: [0, 1, 2, 3] }],
+        ties: [],
         loads: [{ kind: "pressure", faces: [[0, 1]], value: 1 }],
         workDir: workDir(),
       }),
@@ -33,6 +34,7 @@ describe("loads on curved quadratic faces", () => {
         mesh: oneTet(),
         materials: { all: material },
         supports: [{ kind: "fixed", nodes: [0, 1, 2, 3] }],
+        ties: [],
         loads: [
           {
             kind: "bearing",

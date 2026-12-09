@@ -63,6 +63,7 @@ describe("reading the CalculiX log", () => {
         mesh: oneTet({ 4: [-0.4, 0, 0.6] }),
         materials: { all: { E: 1000, nu: 0.3, density: 0 } },
         supports: [{ kind: "fixed", nodes: [0, 1, 2] }],
+        ties: [],
         loads: [{ kind: "faceForce", faces: [[0, 3]], total: [0, 0, 1] }],
         workDir: workDir(),
       }),
@@ -99,6 +100,7 @@ describe("reading the CalculiX log", () => {
     expect(diagnoseLog(log)).toEqual({
       kind: "ok",
       warnings: ["*WARNING in gen3dforc: applied moment is not used"],
+      untied: [],
     })
   })
 })

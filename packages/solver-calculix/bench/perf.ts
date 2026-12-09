@@ -53,7 +53,8 @@ const ALUMINIUM = { E: 69_000, nu: 0.33, density: 2.7e-9 }
 interface Setup {
   readonly material: { E: number; nu: number; density: number }
   readonly supports: Support[]
-  readonly loads: Load[]
+  readonly ties: []
+  loads: Load[]
 }
 
 const isPlane = (f: FaceInfo, n: Vec3) =>
@@ -77,6 +78,7 @@ const SETUPS: Record<string, (index: GeometryIndexRaw, m: VolumeMesh) => Setup> 
     return {
       material: PLA,
       supports: [{ kind: "fixed", nodes: [...(m.faceNodeSets[back.id] ?? [])] }],
+      ties: [],
       loads: [
         { kind: "faceForce", faces: [...(m.faceElementFaces[arm.id] ?? [])], total: [0, 0, -50] },
         { kind: "gravity", accel: [0, 0, -9810] },
@@ -93,6 +95,7 @@ const SETUPS: Record<string, (index: GeometryIndexRaw, m: VolumeMesh) => Setup> 
         kind: "fixed" as const,
         nodes: [...(m.faceNodeSets[f.id] ?? [])],
       })),
+      ties: [],
       loads: [
         {
           kind: "bearing",
@@ -154,6 +157,7 @@ for (const part of (values.parts ?? "").split(",")) {
         solveLinearStatic({
           mesh: meshed.mesh,
           materials: { all: material },
+          ties: [],
           supports,
           loads,
           workDir: dir,

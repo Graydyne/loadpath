@@ -39,6 +39,7 @@ const solve = (part: Part, solver: LinearSolver) => {
       mesh: part.mesh,
       materials: { all: aluminium },
       supports: [{ kind: "fixed", nodes: nodesOf(part, bottom) }],
+      ties: [],
       loads: [{ kind: "faceForce", faces: elementFacesOf(part, top), total: [0, 500, 0] }],
       workDir: part.workDir,
       solver,
