@@ -1,0 +1,109 @@
+{
+  "id": "cantilever-buckling",
+  "area": "buckling",
+  "title": "Axial load that buckles a clamped steel bar",
+  "prompt": "cantilever.step is a 100 mm long steel (A36) bar, clamped at its x = 0 end. A 1 kN load pushes along the bar on its free end, toward the clamp. At what load would it buckle?",
+  "fixture": "cantilever.step",
+  "values": [
+    {
+      "key": "bucklingLoad",
+      "dimension": "force",
+      "means": "the end load at which the bar first buckles"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "cantilever.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.+X",
+              "value": "1 kN",
+              "direction": "-X"
+            },
+            {
+              "cmd": "study.set",
+              "analysis": {
+                "type": "buckling"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "results_summary",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "bucklingLoad",
+          "summary": "bucklingLoad"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["face.-X"]
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 1000,
+      "tolerance": 0.01,
+      "direction": [-1, 0, 0],
+      "on": ["face.+X"]
+    },
+    {
+      "kind": "analysis",
+      "type": "buckling"
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "value",
+      "key": "bucklingLoad",
+      "tolerance": 0.05
+    }
+  ],
+  "reference": {
+    "values": {
+      "bucklingLoad": 41010
+    }
+  }
+}

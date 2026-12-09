@@ -1,0 +1,112 @@
+{
+  "id": "bracket-lightest",
+  "area": "targets",
+  "title": "Lightest of PLA, 6061-T6, Ti-6Al-4V and A36 that keeps safety factor 2 at 1.5 kN",
+  "prompt": "I can make l-bracket.step from PLA, aluminium 6061-T6, titanium Ti-6Al-4V or A36 steel. It is bolted to a frame through the two holes in the base, and 1.5 kN pushes straight down on the top face of the upright. Which is the lightest of those that keeps a safety factor of 2? Leave the study set up with that material.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "1.5 kN",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "targetSafetyFactor": 2
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "ti-6al-4v"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "ti-6al-4v"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 1500,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.top"]
+    },
+    {
+      "kind": "criteria",
+      "targetSafetyFactor": 2
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "outcome": "holds"
+    },
+    {
+      "kind": "safetyFactor",
+      "tolerance": 0.2
+    }
+  ],
+  "reference": {
+    "safetyFactor": 5.299
+  }
+}

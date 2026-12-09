@@ -57,6 +57,13 @@ export const captureValue = (capture: Capture, reply: unknown): Result.Result<nu
       ? Result.fail("no swept value passed")
       : Result.succeed(Math.max(...passing))
   }
+  if (capture.summary === "bucklingLoad") {
+    const critical = at(reply, "criticalLoads.0.value")
+    const load = typeof critical === "string" ? parseForceOrMass(critical) : null
+    return load !== null && Result.isSuccess(load)
+      ? Result.succeed(load.success.value as number)
+      : Result.fail("the reply has no critical load")
+  }
   const applied = at(reply, "appliedTotal")
   const sf = finite(at(reply, "peaks.safetyFactor.min"), "the minimum safety factor")
   const target = finite(at(reply, "peaks.safetyFactor.target"), "the target safety factor")

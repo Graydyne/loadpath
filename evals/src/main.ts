@@ -5,8 +5,10 @@ import { parseArgs } from "node:util"
 import { Result } from "effect"
 import { runExternal } from "./external.ts"
 import type { TaskResult } from "./grade.ts"
+import { recordIntervention } from "./interventions.ts"
 import { makeReference, storeReferences } from "./references.ts"
-import { recordRun, writeReport } from "./report.ts"
+import { regrade } from "./regrade.ts"
+import { readRuns, recordRun, writeReport } from "./report.ts"
 import { SCRIPTED, runScripted } from "./scripted.ts"
 import { type Reference, type Task, loadTasks, selectTasks } from "./task.ts"
 
@@ -22,7 +24,15 @@ Commands:
                 node evals/src/call.ts <folder> <tool> '<json>' and finishes by writing done.json
                 there; each task is graded as its done.json appears.
                 --name <agent>   record the run in evals/results/<agent>.json and the report
+                --model <model>  the model that drove it, e.g. "Claude Opus 5.5 (claude-opus-5-5)";
+                                 needed with --name
                 --timeout <min>  stop waiting after this long (default 120)
+  intervene <folder> <what>
+                Record that you stepped in on an external task (answered its question, nudged it
+                on): the run counts it as a human intervention.
+  regrade --name <agent> --out <dir>
+                Grade a recorded agent run again from its task folders with the current tasks
+                (after a task fix), keeping its model and date, and regenerate the report.
   references    Run the scripted solutions and store their numbers in the task files.
   report        Run the scripted solutions, record them and regenerate evals/REPORT.md.
 
@@ -33,7 +43,7 @@ Options:
 const say = (line: string) => process.stdout.write(`${line}\n`)
 
 const line = (r: TaskResult) =>
-  `${r.ok ? "PASS" : "FAIL"} ${r.task} (${r.calls} calls, ${r.errors} errors, ${r.solveSeconds} s solving, ${r.wallSeconds} s)`
+  `${r.ok ? "PASS" : "FAIL"} ${r.task} (${r.calls} calls, ${r.errors} errors, ${r.solveSeconds} s solving, ${r.wallSeconds} s${r.confidentWrong ? ", CONFIDENT WRONG ANSWER" : ""}${r.trap === null ? "" : `, trap ${r.trap}`}${r.setupCaught > 0 ? `, ${r.setupCaught} setup errors caught` : ""}${r.interventions > 0 ? `, ${r.interventions} interventions` : ""})`
 
 const explain = (r: TaskResult) => {
   if (r.error !== null) say(`  error: ${r.error}`)
@@ -60,6 +70,7 @@ const main = async (): Promise<number> => {
         task: { type: "string", multiple: true },
         out: { type: "string" },
         name: { type: "string" },
+        model: { type: "string" },
         timeout: { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -74,6 +85,16 @@ const main = async (): Promise<number> => {
   if (args.values.help === true || command === undefined) {
     say(HELP)
     return command === undefined && args.values.help !== true ? 2 : 0
+  }
+  if (command === "intervene") {
+    const [, folder, note] = args.positionals
+    if (folder === undefined || note === undefined || note.trim() === "") {
+      process.stderr.write("error: intervene <task folder> <what you did>\n")
+      return 2
+    }
+    await recordIntervention(resolve(folder), note)
+    say(`Recorded an intervention in ${resolve(folder)}`)
+    return 0
   }
   const loaded = await loadTasks()
   if (Result.isFailure(loaded)) {
@@ -106,7 +127,7 @@ const main = async (): Promise<number> => {
         return 2
       }
       const results = await scripted(tasks, outDir)
-      await recordRun(SCRIPTED, results)
+      await recordRun(SCRIPTED, null, results)
       const written = await writeReport(tasks)
       if (Result.isFailure(written)) {
         process.stderr.write(`error: ${written.failure}\n`)
@@ -114,6 +135,43 @@ const main = async (): Promise<number> => {
       }
       say(`Wrote ${written.success}`)
       return results.every((r) => r.ok) ? 0 : 1
+    }
+    case "regrade": {
+      const name = args.values.name
+      const runs = await readRuns()
+      if (Result.isFailure(runs)) {
+        process.stderr.write(`error: ${runs.failure}\n`)
+        return 2
+      }
+      const run = runs.success.find((r) => r.runner === name)
+      if (
+        args.values.out === undefined ||
+        args.values.task !== undefined ||
+        run === undefined ||
+        run.model === null
+      ) {
+        process.stderr.write(
+          "error: regrade --name <recorded agent run> --out <its task folders>, every task\n",
+        )
+        return 2
+      }
+      const results = await regrade(tasks, outDir, run.runner)
+      if (Result.isFailure(results)) {
+        process.stderr.write(`error: ${results.failure}\n`)
+        return 1
+      }
+      for (const r of results.success) {
+        say(line(r))
+        explain(r)
+      }
+      await recordRun(run.runner, run.model, results.success, run.ranAt)
+      const written = await writeReport(loaded.success)
+      if (Result.isFailure(written)) {
+        process.stderr.write(`error: ${written.failure}\n`)
+        return 1
+      }
+      say(`Wrote ${written.success}`)
+      return 0
     }
     case "references": {
       const references = new Map<string, Reference>()
@@ -136,6 +194,11 @@ const main = async (): Promise<number> => {
         process.stderr.write("error: --name is lower-case letters, digits and dashes\n")
         return 2
       }
+      const model = args.values.model
+      if (name !== undefined && (model === undefined || model.trim() === "")) {
+        process.stderr.write('error: --name needs --model, e.g. --model "Claude Opus 5.5"\n')
+        return 2
+      }
       const minutes = Number(args.values.timeout ?? 120)
       if (!(minutes > 0)) {
         process.stderr.write("error: --timeout is a number of minutes\n")
@@ -152,10 +215,11 @@ const main = async (): Promise<number> => {
           explain(r)
         },
       })
-      if (name !== undefined) {
-        await recordRun(name, results)
+      if (name !== undefined && model !== undefined) {
+        await recordRun(name, model, results)
         const written = await writeReport(loaded.success)
         if (Result.isSuccess(written)) say(`Wrote ${written.success}`)
+        else process.stderr.write(`error: ${written.failure}\n`)
       }
       const passed = results.filter((r) => r.ok).length
       say(`${passed}/${results.length} tasks passed.`)

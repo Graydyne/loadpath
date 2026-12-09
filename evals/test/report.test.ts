@@ -1,50 +1,119 @@
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { type RecordedRun, renderReport } from "../src/report.ts"
+import {
+  README_FILE,
+  REPORT_FILE,
+  type RecordedRun,
+  headline,
+  published,
+  readRuns,
+  renderReport,
+} from "../src/report.ts"
+import { SCRIPTED } from "../src/scripted.ts"
 import { loadTasks } from "../src/task.ts"
 
-const row = (task: string, ok: boolean) => ({
+const loaded = await loadTasks()
+if (Result.isFailure(loaded)) throw new Error(loaded.failure)
+const all = loaded.success
+
+const row = (task: string, ok: boolean, extra: Partial<RecordedRun["rows"][number]> = {}) => ({
   task,
   ok,
   calls: 3,
   errors: 0,
   solveSeconds: 7.25,
-  wallSeconds: 8,
+  wallSeconds: 40,
+  confidentWrong: false,
+  trap: null,
+  setupCaught: 0,
+  interventions: 0,
   failed: ok ? [] : ["verdict: verdict: fails"],
+  ...extra,
 })
 
-describe("the report", async () => {
-  const loaded = await loadTasks()
-  if (Result.isFailure(loaded)) throw new Error(loaded.failure)
-  const tasks = loaded.success.slice(0, 2)
-  const [first, second] = tasks.map((t) => t.id)
-  if (first === undefined || second === undefined) throw new Error("need two tasks")
+describe("the report", () => {
+  const trap = all.find((t) => t.area === "trap")
+  const plain = all.find((t) => t.area !== "trap")
+  if (trap === undefined || plain === undefined) throw new Error("need a trap and a plain task")
+  const tasks = [plain, trap]
   const scripted: RecordedRun = {
-    runner: "scripted",
+    runner: SCRIPTED,
+    model: null,
     ranAt: "2026-12-04T00:00:00.000Z",
-    rows: [row(first, true), row(second, true)],
+    rows: [row(plain.id, true), row(trap.id, true, { trap: "flagged" })],
+  }
+  const agent: RecordedRun = {
+    runner: "claude",
+    model: "Claude Test 1",
+    ranAt: "2026-12-05T00:00:00.000Z",
+    rows: [
+      row(plain.id, false, { confidentWrong: true, setupCaught: 1, interventions: 1 }),
+      row(trap.id, true, { trap: "flagged", wallSeconds: 60 }),
+    ],
   }
 
-  it("has a row per task and leaves room for agents until one is recorded", () => {
-    const md = renderReport(tasks, [scripted])
-    expect(md).toContain("| Task | Area | Request | scripted | calls | solve s | agent |")
-    expect(md).toContain(`| \`${first}\` |`)
-    expect(md).toContain("| pass | 3 | 7.3 | not run yet |")
-    expect(md).toContain("- No agent runs recorded yet.")
-    expect(md).not.toContain("## Failures")
+  it("leads with each agent's numbers in plain words", () => {
+    expect(headline(tasks, agent)).toBe(
+      "Claude Test 1, run as `claude` (2026-12-05): 1/2 tasks passed, 1 confident wrong answer, 1/1 traps flagged, 1 setup error caught before solving, 1 human intervention, 6 tool calls, 15 s solving, 50 s per task (median).",
+    )
+    expect(headline(tasks, scripted)).toBe(
+      "Scripted reference solution (2026-12-04): 2/2 tasks passed, 6 tool calls, 15 s solving.",
+    )
+    const md = renderReport(tasks, [agent, scripted])
+    expect(md.indexOf(headline(tasks, agent))).toBeLessThan(md.indexOf("## Results per task"))
   })
 
-  it("adds a column per recorded agent and lists its failures", () => {
-    const agent: RecordedRun = {
-      runner: "claude-code",
-      ranAt: "2026-12-05T00:00:00.000Z",
-      rows: [row(first, false)],
-    }
-    const md = renderReport(tasks, [scripted, agent])
-    expect(md).toContain("| scripted | calls | solve s | claude-code | calls | solve s |")
-    expect(md).toContain("| pass | 3 | 7.3 | **fail** | 3 | 7.3 |")
-    expect(md).toContain("| pass | 3 | 7.3 | not run |  |  |")
-    expect(md).toContain(`- claude-code, \`${first}\`: verdict: verdict: fails`)
-    expect(md).toContain("- claude-code (2026-12-05): 0/1 passed")
+  it("counts tasks a run did not reach as not passed", () => {
+    const partial: RecordedRun = { ...agent, rows: [row(trap.id, true, { trap: "flagged" })] }
+    expect(headline(tasks, partial)).toContain("1/2 tasks passed (1 not run)")
+    expect(renderReport(tasks, [partial, scripted])).toContain("| not run |  |  |  |")
+  })
+
+  it("says each task's result in words, with its cost, and lists the failures", () => {
+    const md = renderReport(tasks, [agent, scripted])
+    expect(md).toContain(
+      "| claude | calls | solve s | wall s | scripted | calls | solve s | wall s |",
+    )
+    expect(md).toContain(
+      "| **fail**, **confident wrong answer**, caught 1 setup error, 1 intervention | 3 | 7.3 | 40 |",
+    )
+    expect(md).toContain("| pass, trap flagged | 3 | 7.3 | 60 |")
+    expect(md).toContain(`- claude, \`${plain.id}\`: verdict: verdict: fails`)
+  })
+
+  it("says so when no agent run is recorded", () => {
+    expect(renderReport(tasks, [scripted])).toContain("- No agent runs recorded yet.")
+  })
+
+  it("refuses a recorded run that does not say which model drove the agent", async () => {
+    const dir = tempDir("loadpath-evals-runs-")
+    writeFileSync(join(dir, "claude.json"), JSON.stringify({ ...agent, model: null }))
+    const runs = await readRuns(dir)
+    expect(Result.isFailure(runs) && runs.failure).toContain("names its model")
+  })
+})
+
+describe("the published benchmark", () => {
+  it("is exactly what the recorded runs render: regenerate it with bun run --cwd evals report", async () => {
+    const runs = await readRuns()
+    if (Result.isFailure(runs)) throw new Error(runs.failure)
+    const out = await published(all, runs.success, readFileSync(README_FILE, "utf8"))
+    if (Result.isFailure(out)) throw new Error(out.failure)
+    expect(readFileSync(REPORT_FILE, "utf8")).toBe(out.success.report)
+    expect(readFileSync(README_FILE, "utf8")).toBe(out.success.readme)
+  })
+
+  it("is not stale: the scripted solution passes every current task, and no run names an old one", async () => {
+    const runs = await readRuns()
+    if (Result.isFailure(runs)) throw new Error(runs.failure)
+    const ids = all.map((t) => t.id)
+    const scripted = runs.success.find((r) => r.runner === SCRIPTED)
+    expect(scripted?.rows.map((r) => r.task).toSorted()).toEqual(ids.toSorted())
+    expect(scripted?.rows.filter((r) => !r.ok).map((r) => r.task)).toEqual([])
+    for (const run of runs.success)
+      for (const r of run.rows) expect(ids, `${run.runner} ran ${r.task}`).toContain(r.task)
   })
 })
