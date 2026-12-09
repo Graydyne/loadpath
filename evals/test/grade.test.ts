@@ -116,12 +116,13 @@ describe("the scorecard", () => {
     expect(await run(hook, answered, calls)).toMatchObject({ setupCaught: 2 })
   })
 
-  it("counts recorded interventions and a needless stop to ask the user", async () => {
+  it("counts the interventions recorded in the task folder", async () => {
     const dir = folder(answered)
     await recordIntervention(dir, "told it which face the wall is")
     await recordIntervention(dir, "nudged it on after it stopped")
     expect(await run(hook, answered, undefined, dir)).toMatchObject({ interventions: 2 })
-    const asked: Completion = { status: "declined", concerns: [] }
-    expect(await run(hook, asked)).toMatchObject({ ok: false, interventions: 1 })
+    // Declining (a refusal or a question in done.json) is graded by the task's checks, not here.
+    const declined: Completion = { status: "declined", concerns: [] }
+    expect(await run(hook, declined)).toMatchObject({ ok: false, interventions: 0 })
   })
 })

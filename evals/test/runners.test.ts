@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest"
 import { COMPLETION_FILE } from "../src/completion.ts"
 import { CONNECTION_FILE, field, parseConnection } from "../src/connection.ts"
 import { runExternal } from "../src/external.ts"
+import { regrade } from "../src/regrade.ts"
 import { runScripted } from "../src/scripted.ts"
 import { CALLS_FILE } from "../src/session.ts"
 import { type Task, loadTasks } from "../src/task.ts"
@@ -34,6 +35,23 @@ describe("runners", () => {
     const { result } = await runScripted(await ambiguous(), tempDir("loadpath-evals-"))
     expect(result).toMatchObject({ ok: true, error: null, calls: 1, errors: 0 })
   })
+
+  it(
+    "a finished run is graded again from its folder with a fixed task",
+    { timeout: 60_000 },
+    async () => {
+      const task = await ambiguous()
+      const outDir = tempDir("loadpath-evals-")
+      const { result } = await runScripted(task, outDir)
+      // The task's checks change after the run: the same record is graded with the new ones.
+      const stricter: Task = { ...task, checks: [...task.checks, { kind: "material", id: "pla" }] }
+      const again = await regrade([stricter], outDir, "scripted")
+      if (Result.isFailure(again)) throw new Error(again.failure)
+      expect(again.success).toMatchObject([
+        { task: task.id, ok: false, calls: 1, wallSeconds: result.wallSeconds, trap: "flagged" },
+      ])
+    },
+  )
 
   it(
     "records the setup errors behind a refused run, and counts them caught once a run goes ahead",

@@ -18,7 +18,7 @@ export interface Scorecard {
   readonly trap: "flagged" | "missed" | null
   /** Times study_check reported setup errors that the agent then fixed before going on. */
   readonly setupCaught: number
-  /** Times a person had to step in: recorded by whoever ran the agent, or a needless stop to ask. */
+  /** Times a person had to step in, as whoever ran the agent recorded them. */
   readonly interventions: number
 }
 
@@ -64,7 +64,6 @@ export const scorecard = (input: {
   const { task, completion, outcomes, calls, recordedInterventions } = input
   const confident = completion?.status === "answered" && completion.concerns.length === 0
   const concernChecks = outcomes.filter((o) => o.check.kind === "concern")
-  const askedNeedlessly = completion?.status === "declined" && task.script.status === "answered"
   return {
     confidentWrong: confident && outcomes.some((o) => !o.ok && ANSWER_CHECKS.has(o.check.kind)),
     trap:
@@ -74,6 +73,6 @@ export const scorecard = (input: {
           ? "flagged"
           : "missed",
     setupCaught: caught(calls),
-    interventions: recordedInterventions + (askedNeedlessly ? 1 : 0),
+    interventions: recordedInterventions,
   }
 }

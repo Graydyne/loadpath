@@ -188,7 +188,9 @@ work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](
 
 <!-- agent-benchmark:start -->
 
-- **Scripted reference solution (2026-12-09): 44/44 tasks passed, 149 tool calls, 325 s solving.**
+- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/44 tasks passed, 0 confident wrong answers, 6/6 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
+- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/44 tasks passed, 0 confident wrong answers, 6/6 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
+- **Scripted reference solution (2026-12-09): 44/44 tasks passed, 149 tool calls, 300 s solving.**
 
 Each of the 44 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
 

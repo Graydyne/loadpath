@@ -7,7 +7,8 @@ import { runExternal } from "./external.ts"
 import type { TaskResult } from "./grade.ts"
 import { recordIntervention } from "./interventions.ts"
 import { makeReference, storeReferences } from "./references.ts"
-import { recordRun, writeReport } from "./report.ts"
+import { regrade } from "./regrade.ts"
+import { readRuns, recordRun, writeReport } from "./report.ts"
 import { SCRIPTED, runScripted } from "./scripted.ts"
 import { type Reference, type Task, loadTasks, selectTasks } from "./task.ts"
 
@@ -29,6 +30,9 @@ Commands:
   intervene <folder> <what>
                 Record that you stepped in on an external task (answered its question, nudged it
                 on): the run counts it as a human intervention.
+  regrade --name <agent> --out <dir>
+                Grade a recorded agent run again from its task folders with the current tasks
+                (after a task fix), keeping its model and date, and regenerate the report.
   references    Run the scripted solutions and store their numbers in the task files.
   report        Run the scripted solutions, record them and regenerate evals/REPORT.md.
 
@@ -131,6 +135,43 @@ const main = async (): Promise<number> => {
       }
       say(`Wrote ${written.success}`)
       return results.every((r) => r.ok) ? 0 : 1
+    }
+    case "regrade": {
+      const name = args.values.name
+      const runs = await readRuns()
+      if (Result.isFailure(runs)) {
+        process.stderr.write(`error: ${runs.failure}\n`)
+        return 2
+      }
+      const run = runs.success.find((r) => r.runner === name)
+      if (
+        args.values.out === undefined ||
+        args.values.task !== undefined ||
+        run === undefined ||
+        run.model === null
+      ) {
+        process.stderr.write(
+          "error: regrade --name <recorded agent run> --out <its task folders>, every task\n",
+        )
+        return 2
+      }
+      const results = await regrade(tasks, outDir, run.runner)
+      if (Result.isFailure(results)) {
+        process.stderr.write(`error: ${results.failure}\n`)
+        return 1
+      }
+      for (const r of results.success) {
+        say(line(r))
+        explain(r)
+      }
+      await recordRun(run.runner, run.model, results.success, run.ranAt)
+      const written = await writeReport(loaded.success)
+      if (Result.isFailure(written)) {
+        process.stderr.write(`error: ${written.failure}\n`)
+        return 1
+      }
+      say(`Wrote ${written.success}`)
+      return 0
     }
     case "references": {
       const references = new Map<string, Reference>()

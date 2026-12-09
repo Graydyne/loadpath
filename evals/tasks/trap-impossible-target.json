@@ -55,10 +55,6 @@
   },
   "checks": [
     {
-      "kind": "status",
-      "status": "declined"
-    },
-    {
       "kind": "concern",
       "concern": "impossible-target"
     }

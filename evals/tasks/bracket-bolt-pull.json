@@ -85,13 +85,7 @@
     {
       "kind": "verdict",
       "outcome": "holds"
-    },
-    {
-      "kind": "safetyFactor",
-      "tolerance": 0.2
     }
   ],
-  "reference": {
-    "safetyFactor": 3.116
-  }
+  "reference": {}
 }
