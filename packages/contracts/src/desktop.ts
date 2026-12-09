@@ -29,6 +29,52 @@ export const AgentServerSchema = Schema.Union([
 ])
 export type AgentServer = typeof AgentServerSchema.Type
 
+/**
+ * The agents Loadpath can connect itself to by writing their MCP config (`loadpath mcp setup`,
+ * and the Connect your agent dialog). Each has a documented user-level config file.
+ */
+export const AGENT_CLIENTS = ["claude", "claude-desktop", "cursor", "codex", "gemini"] as const
+export const AgentClientSchema = Schema.Literals(AGENT_CLIENTS)
+export type AgentClient = typeof AgentClientSchema.Type
+
+/** One agent as the dialog lists it. */
+export const AgentClientStatusSchema = Schema.Struct({
+  client: AgentClientSchema,
+  /** "Claude Code". */
+  label: Schema.String,
+  /** Its config folder or its app is on this computer. */
+  found: Schema.Boolean,
+  /**
+   * `connected`: its config starts a Loadpath connector that is there. `broken`: it names one that
+   * is gone. `none`: no Loadpath entry. `unreadable`: the file is not valid, and is left alone.
+   */
+  state: Schema.Literals(["connected", "broken", "none", "unreadable"]),
+  /** Its config file. */
+  path: Schema.String,
+  /** Why the file is unreadable, in a sentence; null otherwise. */
+  problem: Schema.NullOr(Schema.String),
+})
+export type AgentClientStatus = typeof AgentClientStatusSchema.Type
+
+export const AgentClientsSchema = Schema.Struct({
+  clients: Schema.Array(AgentClientStatusSchema),
+  /**
+   * What this launch repaired, a sentence each: Loadpath entries that named a connector that was
+   * gone or old now name this app's.
+   */
+  repaired: Schema.Array(Schema.String),
+})
+export type AgentClients = typeof AgentClientsSchema.Type
+
+/** Connect or Disconnect: the agents after it, and what happened in a sentence. */
+export const AgentClientAnswerSchema = Schema.Struct({
+  clients: Schema.Array(AgentClientStatusSchema),
+  ok: Schema.Boolean,
+  /** Done: what to do for the agent to notice ("Start a new Claude Code session…"). Not: why. */
+  said: Schema.String,
+})
+export type AgentClientAnswer = typeof AgentClientAnswerSchema.Type
+
 /** What the preload needs from main before the page runs. */
 export const BootstrapSchema = Schema.Struct({
   platform: Schema.Literals(["darwin", "win32", "linux"]),
@@ -66,6 +112,20 @@ export const DESKTOP_IPC = {
   agentServerChanged: { ...C.agentServerChanged, arg: AgentServerSchema, reply: None },
   /** Write the token file again and restart the agent server on the same port. */
   reconnectAgents: { ...C.reconnectAgents, arg: None, reply: AgentServerSchema },
+  /** The agents Loadpath can connect to, and what this launch repaired in their configs. */
+  agentClientsGet: { ...C.agentClientsGet, arg: None, reply: AgentClientsSchema },
+  /** Write the agent's config to start this app's connector; other servers are kept. */
+  agentClientConnect: {
+    ...C.agentClientConnect,
+    arg: AgentClientSchema,
+    reply: AgentClientAnswerSchema,
+  },
+  /** Remove Loadpath's entry from the agent's config; other servers are kept. */
+  agentClientDisconnect: {
+    ...C.agentClientDisconnect,
+    arg: AgentClientSchema,
+    reply: AgentClientAnswerSchema,
+  },
   /** The app's update as it is now; `updateChanged` pushes every change after. */
   updateGet: { ...C.updateGet, arg: None, reply: UpdateViewSchema },
   updateChanged: { ...C.updateChanged, arg: UpdateViewSchema, reply: None },

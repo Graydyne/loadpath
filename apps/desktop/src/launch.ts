@@ -30,6 +30,8 @@ export interface LaunchConfig {
    * the app's own launcher (`<resources>/cli/loadpath`), or the checkout's CLI run from source.
    */
   readonly connector: string
+  /** The same connector as an agent's config starts it: what the Connect your agent dialog writes. */
+  readonly connectorLaunch: { readonly command: string; readonly args: readonly string[] }
   /** When set, capture the window to this PNG after load and quit (smoke test). */
   readonly screenshot: string | null
   /** A stand-in update feed for trying the update in the title bar (updates/fake.ts). */
@@ -107,6 +109,8 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
   }
   // Tests and side-by-side runs keep their studies (and copied samples) in a folder of their own.
   const studyDir = input.env["LOADPATH_STUDY_DIR"]
+  const bundled = join(input.resourcesPath, CLI_DIR, LINK_NAME)
+  const script = repo === null ? null : join(repo, "apps", "cli", "bin", "loadpath.js")
   return {
     ok: true,
     config: {
@@ -124,10 +128,11 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
           ? { prefix: join(input.resourcesPath, "tools"), root: null }
           : { prefix: null, root: repo },
       samplesDir: repo === null ? join(input.resourcesPath, "samples") : join(repo, "examples"),
-      connector:
-        repo === null
-          ? join(input.resourcesPath, CLI_DIR, LINK_NAME)
-          : `node ${join(repo, "apps", "cli", "bin", "loadpath.js")}`,
+      connector: script === null ? bundled : `node ${script}`,
+      connectorLaunch:
+        script === null
+          ? { command: bundled, args: ["mcp"] }
+          : { command: "node", args: [script, "mcp"] },
       screenshot: screenshot === undefined || screenshot === "" ? null : resolve(screenshot),
       fakeUpdate,
     },

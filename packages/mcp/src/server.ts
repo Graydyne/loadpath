@@ -12,6 +12,7 @@ import { tabTools } from "./tools/tabs.ts"
 import { viewTools } from "./tools/view.ts"
 import { handleNamer } from "./handles.ts"
 import { withSelection } from "./selection.ts"
+import { followUserChanges } from "./user-changes.ts"
 import { asToolCalls } from "./tool-calls.ts"
 import { type Args, type ToolContext, type ToolDef, type ToolReply, failure } from "./tool.ts"
 
@@ -101,14 +102,16 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
   const appCommands = TOOLS.filter((t) => !tools.includes(t)).flatMap((t) => t.sends)
 
   const named = handleNamer(backend)
+  const userChanges = followUserChanges(backend)
   /**
-   * Bridged, every reply carries the user's selection in the app; headless has none. Then every
-   * feature it names gets its handle.
+   * Bridged, every reply carries what the user changed since the agent's last call and their
+   * selection in the app; headless has neither. Then every feature it names gets its handle.
    */
   const selected = async (reply: ToolReply): Promise<ToolReply> => {
     if (backend.mode === "headless") return named(asCalls(reply))
     const view = await backend.selection()
-    return named(asCalls(Result.isSuccess(view) ? withSelection(reply, view.success) : reply))
+    const changed = userChanges.withChanges(reply)
+    return named(asCalls(Result.isSuccess(view) ? withSelection(changed, view.success) : changed))
   }
   /** Fixes written as commands another tool takes become that tool's call. */
   const asCalls = (reply: ToolReply): ToolReply =>
@@ -132,6 +135,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
   }))
 
   server.setRequestHandler("tools/call", async (request, ctx) => {
+    userChanges.callStarted()
     const name = request.params.name
     const tool = tools.find((t) => t.name === name)
     if (tool === undefined) {

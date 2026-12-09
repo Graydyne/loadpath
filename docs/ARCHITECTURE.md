@@ -1245,6 +1245,15 @@ nothing (`AppNotRunning`). `loadpath doctor` runs the same lookup for `--port` (
 its `agent-port` check. The web app in Electron gets the renderer server's own token through the
 bootstrap IPC; in a browser it is `?token=`.
 
+In auto mode (neither `--connect` nor `--headless`), when no app answers, `loadpath mcp` opens the
+installed app rather than quietly working headless (`apps/cli/src/app-launch.ts`): on macOS,
+`open -g -a` with the app this connector ships in, else `~/Applications/Loadpath.app`, else
+`/Applications/Loadpath.app`, so it stays in the background. It then tries again every 250 ms,
+reading the token file afresh, for up to 20 s; an app of another protocol counts as an answer and
+every tool says how to match. It works headless only in CI (`$CI` set), with no app to open (none
+installed, or not macOS), when `open` fails, or when the app does not answer in time, and says
+which on stderr. Tests pass a fake launcher.
+
 **Tests never touch the real folders.** The root `vitest.config.ts` points `LOADPATH_HOME` and
 `LOADPATH_USER_DATA` at a temp folder for every worker and every process a test starts, and its
 global setup compares the real folders before and after the run (`test/user-folders.ts`): a
@@ -1373,7 +1382,17 @@ an external agent (activity, cursor, author badges, pause, undo).
 - `apps/desktop`: Electron shell that starts the server and loads the web UI. Its main/preload IPC is
   one typed table, `DESKTOP_IPC` in `@loadpath/contracts/desktop`. At every launch it serves the
   session to agents on 127.0.0.1:7878 behind a per-launch token (the bootstrap tells the page
-  whether that worked), and its "Pause Agents" menu sends `agents.pause`.
+  whether that worked), and its "Pause Agents" menu sends `agents.pause`. Connect your agent
+  lists the agents in `AGENT_CLIENTS` (Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI),
+  each found by its config folder or app, and Connect or Disconnect writes the agent's own config
+  over IPC (`agentClientsGet`, `agentClientConnect`, `agentClientDisconnect`;
+  `apps/desktop/src/agent-connections.ts`) with `loadpath mcp setup`'s planner
+  (`apps/cli/src/mcp-clients.ts`, `mcp-config-write.ts`): only the "loadpath" entry changes, the
+  file must still be what was read, the new text must parse and keep every other key and server,
+  and the file is copied to `<file>.loadpath-backup` first. Connect names the app's bundled
+  connector (`Resources/cli/loadpath mcp`). At launch an installed app repairs Loadpath entries
+  whose connector is gone or is another copy of the app, and the page says so in a toast and in
+  the dialog. `loadpath mcp setup <client> [--remove]` does the same from a terminal.
 - `apps/cli`: `loadpath run script.json`, `loadpath check`, `loadpath serve`, `loadpath mcp [--connect]`,
   `loadpath bench`. Exit code ≠ 0 when a script fails or a `--assert "sf>=2"` fails (scenario 4).
   Agents are its main users, so a command whose stdout is not a terminal prints one JSON
@@ -1387,7 +1406,11 @@ an external agent (activity, cursor, author badges, pause, undo).
   Agent-authored commands get `author.kind = "agent"` and the client name. Bridged to the app,
   every reply ends with one line naming the user's selection (`Selected in the app: hole1; item
 Force-1 (load-2).`, or `nothing`), or a `selection` field on a `format: "json"` reply, so an
-  agent can resolve "this hole"; headless replies have none.
+  agent can resolve "this hole"; headless replies have none. Before it, when the person changed
+  the study since the agent's last call, one line lists those changes in the history's own words
+  (`Since your last command, the user changed: updated the force on the top of the wall: 500 N →
+200 N; removed fixed support on the left hole in the base.`), at most three then a count, or a
+  `userChanges` field on a JSON reply (`user-changes.ts`). Agents' changes are never listed.
 
 ## Layout
 

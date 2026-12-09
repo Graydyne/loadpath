@@ -18,10 +18,12 @@ import {
   type Client,
   type Launch,
   type Machine,
-  applyPlan,
+  clientFound,
   launchFor,
+  planRemove,
   planSetup,
 } from "../src/mcp-clients.ts"
+import { applyPlan, backupOf } from "../src/mcp-config-write.ts"
 import { installOf, selfCommand } from "../src/install.ts"
 
 /*
@@ -41,8 +43,9 @@ const machine = (overrides: Partial<Machine> = {}): Machine => ({
 
 const setup = (client: Client, m: Machine, launch: Launch = LAUNCH) => {
   const plan = planSetup(client, launch, m)
-  if (Result.isFailure(plan)) throw new Error(plan.failure.error.message)
-  applyPlan(plan.success)
+  if (Result.isFailure(plan)) throw new Error(plan.failure.message)
+  const applied = applyPlan(plan.success)
+  if (Result.isFailure(applied)) throw new Error(applied.failure.message)
   return plan.success
 }
 
@@ -220,7 +223,7 @@ describe("setup is idempotent and leaves everything else alone", () => {
     const path = CLIENT_INFO.cursor.path(m)
     write(path, "{ not json")
     const plan = planSetup("cursor", LAUNCH, m)
-    expect(Result.isFailure(plan) && plan.failure.error.message).toMatch(
+    expect(Result.isFailure(plan) && plan.failure.message).toMatch(
       /is not valid JSON.*nothing was changed/,
     )
     expect(readFileSync(path, "utf8")).toBe("{ not json")
@@ -238,6 +241,131 @@ describe("setup is idempotent and leaves everything else alone", () => {
     expect(statSync(join(m.home, ".claude.json")).isFile()).toBe(true)
     expect(json(real).mcpServers.loadpath?.command).toBe("loadpath")
     expect(statSync(real).mode & 0o777).toBe(0o600)
+  })
+})
+
+const remove = (client: Client, m: Machine) => {
+  const plan = planRemove(client, m)
+  if (Result.isFailure(plan)) throw new Error(plan.failure.message)
+  const applied = applyPlan(plan.success)
+  if (Result.isFailure(applied)) throw new Error(applied.failure.message)
+  return plan.success
+}
+
+describe("removing the loadpath entry", () => {
+  it.each(["claude", "claude-desktop", "cursor", "gemini"] as const)(
+    "%s: removes only its own entry, keeping every other server and key",
+    (client) => {
+      const m = machine()
+      const path = CLIENT_INFO[client].path(m)
+      write(
+        path,
+        JSON.stringify({ theme: "dark", mcpServers: { other: { command: "other", args: [] } } }),
+      )
+      setup(client, m)
+      expect(remove(client, m).action).toBe("remove")
+      expect(json(path)).toEqual({
+        theme: "dark",
+        mcpServers: { other: { command: "other", args: [] } },
+      })
+      expect(remove(client, m).action).toBe("unchanged")
+    },
+  )
+
+  it("codex: removes its table and the tables under it, byte for byte around them", () => {
+    const m = machine()
+    const path = CLIENT_INFO.codex.path(m)
+    const before = ['model = "gpt-5"', "# my servers", "[mcp_servers.other]", 'command = "other"']
+    const after = ["[profiles.fast]", 'model = "gpt-5-mini"', ""]
+    write(
+      path,
+      [
+        ...before,
+        "",
+        "[mcp_servers.loadpath]",
+        'command = "loadpath"',
+        'args = ["mcp"]',
+        "",
+        "[mcp_servers.loadpath.env]",
+        'LOADPATH_TOKEN = "x"',
+        "",
+        ...after,
+      ].join("\n"),
+    )
+    expect(remove("codex", m).action).toBe("remove")
+    expect(readFileSync(path, "utf8")).toBe([...before, "", ...after].join("\n"))
+    expect(remove("codex", m).action).toBe("unchanged")
+  })
+
+  it("changes nothing when there is no file", () => {
+    const m = machine()
+    expect(remove("cursor", m).action).toBe("unchanged")
+    expect(existsSync(CLIENT_INFO.cursor.path(m))).toBe(false)
+  })
+})
+
+describe("writing a client's config safely", () => {
+  it("backs the file up before it writes", () => {
+    const m = machine()
+    const path = CLIENT_INFO.cursor.path(m)
+    const before = JSON.stringify({ mcpServers: { other: { command: "other" } } })
+    write(path, before)
+    setup("cursor", m)
+    expect(readFileSync(backupOf(path), "utf8")).toBe(before)
+  })
+
+  it("refuses to write when the file changed after the plan was made", () => {
+    const m = machine()
+    const path = CLIENT_INFO.claude.path(m)
+    write(path, "{}")
+    const plan = planSetup("claude", LAUNCH, m)
+    if (Result.isFailure(plan)) throw new Error(plan.failure.message)
+    // Claude Code rewrites ~/.claude.json often: a write between plan and apply must not be lost.
+    write(path, JSON.stringify({ numStartups: 2 }))
+    const applied = applyPlan(plan.success)
+    expect(Result.isFailure(applied) && applied.failure.message).toMatch(/changed/)
+    expect(readFileSync(path, "utf8")).toBe(JSON.stringify({ numStartups: 2 }))
+  })
+
+  it("refuses a plan that would change another server, and writes nothing", () => {
+    const m = machine()
+    const path = CLIENT_INFO.cursor.path(m)
+    const before = JSON.stringify({ mcpServers: { other: { command: "other" } } })
+    write(path, before)
+    const plan = planSetup("cursor", LAUNCH, m)
+    if (Result.isFailure(plan)) throw new Error(plan.failure.message)
+    const tampered = {
+      ...plan.success,
+      text: plan.success.text.replace('"other"', '"elsewhere"'),
+    }
+    const applied = applyPlan(tampered)
+    expect(Result.isFailure(applied) && applied.failure.message).toMatch(/other/)
+    expect(readFileSync(path, "utf8")).toBe(before)
+  })
+})
+
+describe("whether a client is on this computer", () => {
+  it.each<[Client, string]>([
+    ["claude", ".claude"],
+    ["cursor", ".cursor"],
+    ["codex", ".codex"],
+    ["gemini", ".gemini"],
+    ["claude-desktop", "Library/Application Support/Claude"],
+  ])("%s: found by its folder %s", (client, folder) => {
+    const m = machine()
+    expect(clientFound(client, m)).toBe(false)
+    mkdirSync(join(m.home, folder), { recursive: true })
+    expect(clientFound(client, m)).toBe(true)
+  })
+
+  it("finds Cursor and Claude Desktop by their apps", () => {
+    const apps = tempDir("loadpath-apps-")
+    const m = machine({ applications: [apps] })
+    mkdirSync(join(apps, "Cursor.app"))
+    mkdirSync(join(apps, "Claude.app"))
+    expect(clientFound("cursor", m)).toBe(true)
+    expect(clientFound("claude-desktop", m)).toBe(true)
+    expect(clientFound("codex", m)).toBe(false)
   })
 })
 
@@ -278,5 +406,15 @@ describe("loadpath mcp setup (the command)", () => {
     expect(r.code).toBe(2)
     expect(r.stderr).toContain('"vscode" is not a client loadpath can set up')
     expect(r.stderr).toContain("claude|claude-desktop|cursor|codex|gemini")
+  })
+
+  it("removes the entry with --remove, then reports unchanged", () => {
+    const home = tempDir("loadpath-setup-cli-")
+    readReply(runSetup(home, "cursor", "--json").stdout)
+    const removed = readReply(runSetup(home, "cursor", "--remove", "--json").stdout)
+    expect(removed).toMatchObject({ ok: true, action: "remove", written: true })
+    expect(json(join(home, ".cursor", "mcp.json")).mcpServers).toEqual({})
+    const again = readReply(runSetup(home, "cursor", "--remove", "--json").stdout)
+    expect(again).toMatchObject({ action: "unchanged", written: false })
   })
 })

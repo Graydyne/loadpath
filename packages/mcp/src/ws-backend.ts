@@ -272,7 +272,7 @@ export const wsBackend = (options: WsBackendOptions): WsBackend => {
       return () => listeners.delete(listener)
     },
     describe: () =>
-      `bridged to the Loadpath app at ${options.url}: the user watches every change live and may change the study too, so read study_snapshot before assuming the setup is still yours. Each reply ends with the user's selection in the app`,
+      `bridged to the Loadpath app at ${options.url}: the user watches every change live and may change the study too: a reply says what they changed since your last call. Each reply ends with the user's selection in the app`,
     close: async () => {
       const closing = connection
       connection = null

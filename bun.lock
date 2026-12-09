@@ -45,6 +45,7 @@
       "name": "@loadpath/desktop",
       "version": "0.1.5",
       "devDependencies": {
+        "@loadpath/cli": "workspace:*",
         "@loadpath/contracts": "workspace:*",
         "@loadpath/packaging": "workspace:*",
         "@loadpath/server": "workspace:*",

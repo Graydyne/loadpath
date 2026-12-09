@@ -1,6 +1,9 @@
+import { toast } from "sonner"
 import { create } from "zustand"
+import type { AgentClients } from "@loadpath/contracts/desktop"
 import {
   readDesktopBridge,
+  type AgentClient,
   type AgentServer,
   type DesktopBridge,
   type UpdateView,
@@ -19,11 +22,20 @@ interface DesktopState {
   restartRefused: { readonly key: string; readonly reason: string } | null
   /** The key of the update the person put off ("Later"): its pill hides until there is news. */
   updateDismissed: string | null
+  /** The agents Loadpath can connect to, as main last read their configs; null until read. */
+  agentClients: AgentClients | null
+  /** The agent being connected or disconnected now. */
+  agentBusy: AgentClient | null
+  /** What the last Connect or Disconnect did, in main's words. */
+  agentSaid: { readonly client: AgentClient; readonly ok: boolean; readonly said: string } | null
 }
 
 export const useDesktop = create<DesktopState>(() => ({
   bridge: null,
   agentServer: null,
+  agentClients: null,
+  agentBusy: null,
+  agentSaid: null,
   fullScreen: false,
   update: null,
   restartRefused: null,
@@ -75,6 +87,36 @@ export function reconnectAgents(): Promise<void> {
   return bridge === null ? Promise.resolve() : bridge.agents.reconnect().then(applyAgentServer)
 }
 
+/** Read the agents' configs again (the dialog opens, or the person installed one meanwhile). */
+export function loadAgentClients(): Promise<void> {
+  const bridge = useDesktop.getState().bridge
+  if (bridge === null) return Promise.resolve()
+  return bridge.agents.clients().then((agentClients) => {
+    if (agentClients !== null) useDesktop.setState({ agentClients })
+  })
+}
+
+/** Connect or Disconnect one agent; the dialog says what happened. */
+export function setAgentConnected(client: AgentClient, connect: boolean): Promise<void> {
+  const bridge = useDesktop.getState().bridge
+  if (bridge === null) return Promise.resolve()
+  useDesktop.setState({ agentBusy: client, agentSaid: null })
+  const call = connect ? bridge.agents.connect(client) : bridge.agents.disconnect(client)
+  return call.then((answer) => {
+    const { agentClients } = useDesktop.getState()
+    useDesktop.setState({
+      agentBusy: null,
+      agentSaid:
+        answer === null
+          ? { client, ok: false, said: "Loadpath could not change the agent's settings." }
+          : { client, ok: answer.ok, said: answer.said },
+      ...(answer === null
+        ? {}
+        : { agentClients: { clients: answer.clients, repaired: agentClients?.repaired ?? [] } }),
+    })
+  })
+}
+
 /** Read the preload bridge once and follow the agent server, full screen and the update. */
 export function initDesktop(): DesktopBridge | null {
   const bridge = readDesktopBridge()
@@ -85,6 +127,10 @@ export function initDesktop(): DesktopBridge | null {
     void bridge.fullScreen.get().then(applyFullScreen)
     bridge.updates.onChange(applyUpdate)
     void bridge.updates.get().then(applyUpdate)
+    // Entries the app repaired at launch are the person's files: say what changed in them.
+    void loadAgentClients().then(() => {
+      for (const line of useDesktop.getState().agentClients?.repaired ?? []) toast(line)
+    })
   }
   return bridge
 }

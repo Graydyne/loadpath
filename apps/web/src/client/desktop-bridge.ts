@@ -1,4 +1,7 @@
 import {
+  type AgentClient,
+  type AgentClientAnswer,
+  type AgentClients,
   type AgentServer,
   type Bootstrap,
   BootstrapSchema,
@@ -22,7 +25,12 @@ import { Option, Schema } from "effect"
  * else touches `window`.
  */
 
-export { AGENT_PORT, type AgentServer } from "@loadpath/contracts/desktop"
+export {
+  AGENT_PORT,
+  type AgentClient,
+  type AgentClientStatus,
+  type AgentServer,
+} from "@loadpath/contracts/desktop"
 export type { UpdateView } from "@loadpath/contracts"
 
 /** The plain data part of the bridge: the preload passes main's bootstrap through undecoded. */
@@ -49,6 +57,12 @@ export interface DesktopBridge extends Bootstrap {
     readonly onChange: Listen<AgentServer>
     /** Reconnect Agents: the new status, or null when main refused. */
     readonly reconnect: () => Promise<AgentServer | null>
+    /** The agents Loadpath can connect to, and what this launch repaired; null when refused. */
+    readonly clients: () => Promise<AgentClients | null>
+    /** Write the agent's config to start this app; null when main refused. */
+    readonly connect: (client: AgentClient) => Promise<AgentClientAnswer | null>
+    /** Remove Loadpath from the agent's config; null when main refused. */
+    readonly disconnect: (client: AgentClient) => Promise<AgentClientAnswer | null>
   }
   /** The app's own update: offered in the title bar, downloaded on Install, installed on Restart or quit. */
   readonly updates: {
@@ -115,6 +129,9 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     fullScreenOn: fullScreen?.["onChange"],
     agentsOn: agents?.["onChange"],
     agentsReconnect: agents?.["reconnect"],
+    agentsClients: agents?.["clients"],
+    agentsConnect: agents?.["connect"],
+    agentsDisconnect: agents?.["disconnect"],
     updatesGet: updates?.["get"],
     updatesOn: updates?.["onChange"],
     updatesRestart: updates?.["restart"],
@@ -131,6 +148,9 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     !isFn(f.fullScreenOn) ||
     !isFn(f.agentsOn) ||
     !isFn(f.agentsReconnect) ||
+    !isFn(f.agentsClients) ||
+    !isFn(f.agentsConnect) ||
+    !isFn(f.agentsDisconnect) ||
     !isFn(f.updatesGet) ||
     !isFn(f.updatesOn) ||
     !isFn(f.updatesRestart) ||
@@ -161,6 +181,9 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     agents: {
       onChange: listener("agentServerChanged", f.agentsOn),
       reconnect: invoker("reconnectAgents", f.agentsReconnect),
+      clients: invoker("agentClientsGet", f.agentsClients),
+      connect: invoker("agentClientConnect", f.agentsConnect),
+      disconnect: invoker("agentClientDisconnect", f.agentsDisconnect),
     },
     updates: {
       get: invoker("updateGet", f.updatesGet),

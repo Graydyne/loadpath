@@ -29,7 +29,13 @@ async function mountWith(update: UpdateView, width = 1200) {
     pathForFile: () => "",
     setTheme: noop,
     fullScreen: { get: () => Promise.resolve(false), onChange: () => noop },
-    agents: { onChange: () => noop, reconnect: () => Promise.resolve(null) },
+    agents: {
+      onChange: () => noop,
+      reconnect: () => Promise.resolve(null),
+      clients: () => Promise.resolve(null),
+      connect: () => Promise.resolve(null),
+      disconnect: () => Promise.resolve(null),
+    },
     updates: {
       get: () => Promise.resolve(update),
       onChange: () => noop,

@@ -24,6 +24,11 @@ describe("parseLaunch", () => {
         tools: { prefix: null, root: "/repo" },
         samplesDir: join("/repo", "examples"),
         connector: `node ${join("/repo", "apps", "cli", "bin", "loadpath.js")}`,
+        // What Connect writes into an agent's config: the checkout's CLI, run by Node.
+        connectorLaunch: {
+          command: "node",
+          args: [join("/repo", "apps", "cli", "bin", "loadpath.js"), "mcp"],
+        },
         screenshot: null,
         fakeUpdate: null,
       },
@@ -55,6 +60,7 @@ describe("parseLaunch", () => {
         samplesDir: join("/electron/resources", "samples"),
         // The launcher packaging/src/cli-launcher.ts writes, named to agents of another protocol.
         connector: join("/electron/resources", "cli", "loadpath"),
+        connectorLaunch: { command: join("/electron/resources", "cli", "loadpath"), args: ["mcp"] },
       },
     })
   })

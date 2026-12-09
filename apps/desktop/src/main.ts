@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync } from "node:fs"
 import { writeFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import { basename, join } from "node:path"
+import { applicationsOf } from "@loadpath/cli/mcp-clients"
 import { loadpathError } from "@loadpath/contracts"
 import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
 import { paperFor, tabTitle } from "@loadpath/server"
@@ -15,6 +17,13 @@ import {
 import { Result } from "effect"
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, session, shell } from "electron"
 import { enablePressableControls, keepCoveredWindowLive } from "./accessibility.ts"
+import {
+  type Connections,
+  clientStatuses,
+  connectClient,
+  disconnectClient,
+  repairClients,
+} from "./agent-connections.ts"
 import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, parseLaunch } from "./launch.ts"
@@ -283,6 +292,40 @@ const run = async (config: LaunchConfig, host: Host) => {
     agentServer: core.agentServer(),
   }))
   handle("reconnectAgents", () => reconnectAgents())
+
+  // Connect your agent: the agents' own configs, under $HOME (a scratch one when an agent drives
+  // the app). An installed app first repairs Loadpath entries that name a connector that is gone
+  // or another copy of it; a run from source never rewrites them to point into a checkout.
+  const home = homedir()
+  const connections: Connections = {
+    machine: {
+      home,
+      platform: os.name,
+      env: process.env,
+      applications: applicationsOf(home, os.name),
+    },
+    launch: config.connectorLaunch,
+  }
+  let repaired: readonly string[] = []
+  if (app.isPackaged) {
+    try {
+      repaired = repairClients(connections)
+    } catch (error) {
+      log(`agent configs: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    for (const line of repaired) log(`agent configs: ${line}`)
+  }
+  handle("agentClientsGet", () => ({ clients: clientStatuses(connections), repaired }))
+  handle("agentClientConnect", (client) => {
+    const answer = connectClient(connections, client)
+    log(`agent configs: connect ${client}: ${answer.said}`)
+    return answer
+  })
+  handle("agentClientDisconnect", (client) => {
+    const answer = disconnectClient(connections, client)
+    log(`agent configs: disconnect ${client}: ${answer.said}`)
+    return answer
+  })
   handle("showInFolder", (path) => shell.showItemInFolder(path))
   handle("openStepDialog", async (_, event) => {
     const window = BrowserWindow.fromWebContents(event.sender)

@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@loadpath/cli": "workspace:*",
     "@loadpath/contracts": "workspace:*",
     "@loadpath/packaging": "workspace:*",
     "@loadpath/server": "workspace:*",

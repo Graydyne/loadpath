@@ -6,6 +6,10 @@
   "bin": {
     "loadpath": "./bin/loadpath.js"
   },
+  "exports": {
+    "./mcp-clients": "./src/mcp-clients.ts",
+    "./mcp-config-write": "./src/mcp-config-write.ts"
+  },
   "scripts": {
     "build": "tsc -p . --noEmit",
     "typecheck": "effect-tsgo tsc -p . --noEmit",
