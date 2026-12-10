@@ -37,6 +37,16 @@ export interface ExecutableNames {
   readonly executableName: string
 }
 
+/**
+ * Loadpath's own names, as apps/desktop/package.json's build config gives them (productName and
+ * linux.executableName; test/cli-launcher.test.ts holds the two equal). The Linux executable is
+ * not `loadpath`: the .deb puts that name on PATH for this command (deb-scripts.ts).
+ */
+export const APP_EXECUTABLE: ExecutableNames = {
+  productFilename: "Loadpath",
+  executableName: "loadpath-desktop",
+}
+
 /** The app's executable, relative to its resources folder. */
 export const executableFromResources = (os: LauncherOs, names: ExecutableNames): string => {
   if (os === "darwin") return `../MacOS/${names.productFilename}`
@@ -84,10 +94,30 @@ const windowsLauncher = (executable: string): string =>
     "",
   ].join("\r\n")
 
+/** The launcher's file name under CLI_DIR: a batch file on Windows. */
+export const launcherName = (os: LauncherOs): string =>
+  os === "win32" ? "loadpath.cmd" : "loadpath"
+
+/** A program and its arguments, started without a shell. */
+export interface Command {
+  readonly command: string
+  readonly args: readonly string[]
+}
+
+/**
+ * How a program that starts no shell (an MCP client) runs `command`. Windows starts no batch file
+ * that way (Node refuses one outright since CVE-2024-27980), so cmd runs it there; /d skips the
+ * person's cmd AutoRun. `loadpath` without a path is the launcher found on PATH, a batch file too.
+ */
+export const commandFor = (os: LauncherOs, command: string, args: readonly string[]): Command =>
+  os === "win32" && (/\.(cmd|bat)$/i.test(command) || command === "loadpath")
+    ? { command: "cmd", args: ["/d", "/c", command, ...args] }
+    : { command, args }
+
 /** The launcher for one OS: a shell script on macOS and Linux, a batch file on Windows. */
 export const launcherFor = (os: LauncherOs, names: ExecutableNames): LauncherFile => {
   const executable = executableFromResources(os, names)
   return os === "win32"
-    ? { name: "loadpath.cmd", text: windowsLauncher(executable), mode: 0o644 }
-    : { name: "loadpath", text: posixLauncher(executable), mode: 0o755 }
+    ? { name: launcherName(os), text: windowsLauncher(executable), mode: 0o644 }
+    : { name: launcherName(os), text: posixLauncher(executable), mode: 0o755 }
 }

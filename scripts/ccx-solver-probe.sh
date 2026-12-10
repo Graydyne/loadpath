@@ -3,9 +3,11 @@
 # with each one. Prints one line per solver: "<name> ok <apex uz>" or "<name> missing".
 #
 #   scripts/ccx-solver-probe.sh [path/to/ccx]
+#   CCX_RUNNER=wine scripts/ccx-solver-probe.sh path/to/ccx.exe   # a Windows ccx, under Wine
 set -euo pipefail
 CCX=${1:-"$(dirname "$0")/../.tools/env/bin/ccx"}
 CCX="$(cd "$(dirname "$CCX")" && pwd)/$(basename "$CCX")"
+RUNNER=${CCX_RUNNER:-}
 DIR=$(mktemp -d)
 trap 'rm -rf "$DIR"' EXIT
 
@@ -47,7 +49,8 @@ for solver in SPOOLES PASTIX "ITERATIVE SCALING"; do
   job="$DIR/probe"
   rm -f "$job".*
   deck "$solver" >"$job.inp"
-  if (cd "$DIR" && OMP_NUM_THREADS=1 "$CCX" -i probe >probe.log 2>&1) &&
+  # shellcheck disable=SC2086 # the runner is a command and its words, or nothing
+  if (cd "$DIR" && OMP_NUM_THREADS=1 $RUNNER "$CCX" -i probe >probe.log 2>&1) &&
     ! grep -q "\*ERROR" "$DIR/probe.log" && [[ -s "$job.dat" ]]; then
     # The displacement line for node 4: "4  ux  uy  uz".
     uz=$(awk '$1 == 4 && NF == 4 { print $4 }' "$job.dat" | tail -1)

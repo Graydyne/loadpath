@@ -113,7 +113,7 @@ node apps/cli/bin/loadpath.js run study.json --assert "sf>=2"   # exit code 3 if
 
 Piped or captured, the CLI prints one JSON document; `--human` forces text and `--json` forces JSON.
 
-The macOS installer is built with `packaging/`. Windows and Linux installers are scripted but not yet tested.
+Installers are built with `packaging/`: macOS (signed and notarised), and Linux x64 (AppImage, .deb) and Windows x64 (installer and portable app, unsigned for now) from the same Mac. [packaging/PLATFORMS.md](packaging/PLATFORMS.md) says what each has been tested on; the Linux and Windows builds have so far run only in an emulated x86-64 container (Windows under Wine), not on real PCs.
 
 ## Connect an AI assistant
 

@@ -75,17 +75,26 @@ relocatable, and writes `tools/manifest.json` (versions, sizes, sha256 of every 
 [exemplars/freecad-bundle.md](exemplars/freecad-bundle.md).
 
 The Windows bundle builds on any machine (`node packaging/src/build.ts --platform win-64`
-installs the lock into `.tools/win-64`; PE files need no relocation); `bun run dist` on a Windows
-machine packages it. Like every installer it ships the SPOOLES/iterative ccx. PE closures include forwarded exports (conda's `libblas.dll`
+installs the lock into `.tools/win-64`; PE files need no relocation). Its ccx is conda-forge's
+(SPOOLES and the iterative solvers; no PaStiX on Windows). PE closures include forwarded exports (conda's `libblas.dll`
 forwards to `openblas.dll`), and the build fails when a binary names, as a string, a DLL the prefix
 has but the bundle lacks (a run-time `LoadLibrary`, as MKL does; the locks pin OpenBLAS).
 `packaging/WINDOWS-TEST.md` is the manual check on a Windows PC.
+
+The Linux and Windows installers are packaged on Linux x64 (`canPackage` in
+`packaging/src/platform.ts`; Wine makes the NSIS uninstaller). From the Apple-silicon Mac,
+`packaging/src/container.ts` runs `release.ts` in an x86-64 Linux container, and
+`packaging/src/release-all.ts` makes every installer of a release. `packaging/src/smoke.ts` tests
+an installed app through its own `loadpath` command (samples to their pins, report, MCP,
+cancellation, leftover processes). [packaging/PLATFORMS.md](../packaging/PLATFORMS.md) is the
+support matrix: what each build was tested on, emulated or native.
 
 Every bundled file is traced to the conda package (or source build) that installed it, and its
 licence texts, recipe and a source offer go into `tools/licenses` (`packaging/src/licenses.ts`).
 `notices.ts` adds `<resources>/licenses` (THIRD-PARTY-LICENSES.txt with the shipped npm
 packages, SOURCE-OFFER.txt, NOTICE) and refuses copyleft npm packages; `bun run dist` in
-`apps/desktop` runs it with the web and main builds, for this machine's platform and arch only.
+`apps/desktop` runs it with the web and main builds, for one platform: this machine's, or the one
+`--platform=<p>` or a Mac arch flag names.
 The build, `verify.ts` and the installer's afterPack hook fail a bundle with an unlicensed file,
 and the hook fails an app missing the web build, the tools or the notices
 (`packaging/src/app-resources.ts`).

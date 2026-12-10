@@ -27,6 +27,7 @@ Installers are built and checked by hand, one command per platform; no CI runs o
 ```sh
 sh scripts/heavy.sh node packaging/src/release.ts --platform osx-arm64 --verify  # --sign: dist:release
 sh scripts/heavy.sh node packaging/src/release.ts --platform osx-64 --verify     # on Apple silicon too
+sh scripts/heavy.sh node packaging/src/release-all.ts                            # osx-arm64, linux-64, win-64
 ```
 
 It builds the PaStiX ccx where solvers.ts ships it and the one in `.tools/ccx-pastix` is missing
@@ -40,8 +41,14 @@ including a check that could not run here; the report says why.
 | --------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | osx-arm64 | an Apple-silicon Mac                   | every Mach-O arm64; from the mounted DMG, the samples solved with the bundled tools and the window opened; signature (`--sign`) |
 | osx-64    | an Apple-silicon Mac (or an Intel Mac) | the same, x86_64; on Apple silicon the run checks need Rosetta 2, and a real Intel Mac per release (`packaging/MACOS.md`)       |
-| win-64    | a Windows PC                           | not yet: spec 40 waits for a Windows PC and signing                                                                             |
-| linux-64  | Linux x64 (oldest glibc)               | the AppImage extracted and its samples solved; not in the first release                                                         |
+| win-64    | Linux x64 with Wine, or a Windows PC   | the bundle's licences and solvers; under Wine: a silent install, `smoke.ts` through `loadpath.cmd`, a silent uninstall          |
+| linux-64  | Linux x64 (oldest glibc)               | the AppImage extracted: its samples solved, `smoke.ts` through its `loadpath`                                                   |
+
+From the Apple-silicon Mac, the Linux and Windows builds run in an x86-64 Linux container
+(`node packaging/src/container.ts release --platform linux-64 --verify`, `... win-64 ...`, and
+`container.ts test-deb` for the .deb on a clean Debian), and `packaging/src/release-all.ts` makes
+all three platforms' installers in one go. [packaging/PLATFORMS.md](../../packaging/PLATFORMS.md)
+says what each build has been tested on, emulated or native.
 
 The same command runs in `.github/workflows/installers.yml`, which starts only by hand
 (Actions, Installers, Run workflow) with the platforms and whether to sign.
@@ -61,7 +68,11 @@ A packaged app also ships the `loadpath` command (`<resources>/cli`, built by `s
 its launcher written by the afterPack hook). Install Command Line Tool (app menu; File on Linux;
 none on Windows yet) links it into `~/.local/bin` or, with an administrator's password,
 `/usr/local/bin` (`src/command-link.ts`); agents get no command for it, since it writes outside
-the app.
+the app. The .deb links `/usr/bin/loadpath` itself (`packaging/src/deb-scripts.ts`). On Windows
+the command is `resources\cli\loadpath.cmd`, which agents' configs start through
+`cmd /d /c` (`commandFor` in `packaging/src/cli-launcher.ts`). An AppImage or the portable
+Windows .exe runs from a folder that is gone once it quits, so neither links the command nor
+connects agents.
 `LOADPATH_USER_DATA` gives the app another userData folder (the tests use a temp one). `preferences.json` holds
 only the theme; keys from older versions are dropped on read.
 

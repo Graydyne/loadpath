@@ -5,6 +5,7 @@ import { RPC_PROTOCOL } from "@loadpath/contracts"
 import { CLI_DIR, CLI_SCRIPT } from "@loadpath/packaging/cli-launcher"
 import { LOADPATH_VERSION } from "@loadpath/server"
 import { tempDir } from "@loadpath/temp/testing"
+import { currentOs } from "@loadpath/tools"
 import { Schema } from "effect"
 import { build } from "esbuild"
 import { describe, expect, it } from "vitest"
@@ -49,6 +50,7 @@ describe("the app's bundled loadpath command", () => {
       appPath: join(resources, "app.asar"),
       resourcesPath: resources,
       documentsPath: dir,
+      platform: currentOs().name,
     })
     if (!launch.ok) throw new Error(launch.error)
     const userData = tempDir("loadpath-ud-")

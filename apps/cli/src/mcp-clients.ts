@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { posix, win32 } from "node:path"
 import { Result } from "effect"
 import { type LoadpathError, loadpathError } from "@loadpath/contracts"
 import { AGENT_CLIENTS, type AgentClient } from "@loadpath/contracts/desktop"
 import { errnoCode } from "@loadpath/tools"
+import { commandFor } from "@loadpath/packaging/cli-launcher"
 import type { SelfCommand } from "./install.ts"
 
 /*
@@ -39,7 +40,10 @@ export interface Machine {
 
 /** The Applications folders of a Mac; elsewhere clients are found by their folders only. */
 export const applicationsOf = (home: string, platform: NodeJS.Platform): readonly string[] =>
-  platform === "darwin" ? [join(home, "Applications"), "/Applications"] : []
+  platform === "darwin" ? [posix.join(home, "Applications"), "/Applications"] : []
+
+/** Paths of the machine's own OS: a Windows machine's are joined with backslashes. */
+const joinOn = (m: Machine): typeof posix.join => (m.platform === "win32" ? win32 : posix).join
 
 interface ClientInfo {
   readonly label: string
@@ -57,24 +61,24 @@ interface ClientInfo {
 const plain = (launch: Launch) => ({ command: launch.command, args: [...launch.args] })
 
 const appData = (m: Machine): string => {
-  if (m.platform === "darwin") return join(m.home, "Library", "Application Support")
-  if (m.platform === "win32") return m.env["APPDATA"] ?? join(m.home, "AppData", "Roaming")
-  return m.env["XDG_CONFIG_HOME"] ?? join(m.home, ".config")
+  if (m.platform === "darwin") return joinOn(m)(m.home, "Library", "Application Support")
+  if (m.platform === "win32") return m.env["APPDATA"] ?? joinOn(m)(m.home, "AppData", "Roaming")
+  return m.env["XDG_CONFIG_HOME"] ?? joinOn(m)(m.home, ".config")
 }
 
 const apps = (m: Machine, name: string): readonly string[] =>
-  (m.applications ?? []).map((dir) => join(dir, name))
+  (m.applications ?? []).map((dir) => joinOn(m)(dir, name))
 
 const claudeDir = (m: Machine) => m.env["CLAUDE_CONFIG_DIR"] ?? m.home
-const codexHome = (m: Machine) => m.env["CODEX_HOME"] ?? join(m.home, ".codex")
+const codexHome = (m: Machine) => m.env["CODEX_HOME"] ?? joinOn(m)(m.home, ".codex")
 
 export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   claude: {
     label: "Claude Code",
     gui: false,
     // User scope: the top-level mcpServers of ~/.claude.json (or of $CLAUDE_CONFIG_DIR/.claude.json).
-    path: (m) => join(claudeDir(m), ".claude.json"),
-    markers: (m) => [join(claudeDir(m), ".claude.json"), join(m.home, ".claude")],
+    path: (m) => joinOn(m)(claudeDir(m), ".claude.json"),
+    markers: (m) => [joinOn(m)(claudeDir(m), ".claude.json"), joinOn(m)(m.home, ".claude")],
     format: "json",
     entry: (launch) => ({ type: "stdio", ...plain(launch) }),
     restart: "Start a new Claude Code session (or run /mcp) to connect.",
@@ -82,8 +86,8 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   "claude-desktop": {
     label: "Claude Desktop",
     gui: true,
-    path: (m) => join(appData(m), "Claude", "claude_desktop_config.json"),
-    markers: (m) => [join(appData(m), "Claude"), ...apps(m, "Claude.app")],
+    path: (m) => joinOn(m)(appData(m), "Claude", "claude_desktop_config.json"),
+    markers: (m) => [joinOn(m)(appData(m), "Claude"), ...apps(m, "Claude.app")],
     format: "json",
     entry: plain,
     restart: "Quit and reopen Claude Desktop to connect.",
@@ -91,8 +95,8 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   cursor: {
     label: "Cursor",
     gui: true,
-    path: (m) => join(m.home, ".cursor", "mcp.json"),
-    markers: (m) => [join(m.home, ".cursor"), ...apps(m, "Cursor.app")],
+    path: (m) => joinOn(m)(m.home, ".cursor", "mcp.json"),
+    markers: (m) => [joinOn(m)(m.home, ".cursor"), ...apps(m, "Cursor.app")],
     format: "json",
     entry: plain,
     restart: "Reload Cursor's MCP servers (Settings > MCP) or restart Cursor to connect.",
@@ -100,7 +104,7 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   codex: {
     label: "Codex",
     gui: false,
-    path: (m) => join(codexHome(m), "config.toml"),
+    path: (m) => joinOn(m)(codexHome(m), "config.toml"),
     markers: (m) => [codexHome(m)],
     format: "toml",
     restart: "Start a new Codex session to connect.",
@@ -108,8 +112,8 @@ export const CLIENT_INFO: Readonly<Record<Client, ClientInfo>> = {
   gemini: {
     label: "Gemini CLI",
     gui: false,
-    path: (m) => join(m.home, ".gemini", "settings.json"),
-    markers: (m) => [join(m.home, ".gemini")],
+    path: (m) => joinOn(m)(m.home, ".gemini", "settings.json"),
+    markers: (m) => [joinOn(m)(m.home, ".gemini")],
     format: "json",
     entry: plain,
     restart: "Start a new Gemini CLI session to connect.",
@@ -129,10 +133,17 @@ export const clientFound = (
  * path: the app's `loadpath` link or launcher (valid across app updates), or Node and the
  * checkout's script.
  */
-export const launchFor = (client: Client, onPath: boolean, self: SelfCommand): Launch =>
-  onPath && !CLIENT_INFO[client].gui
-    ? { command: "loadpath", args: ["mcp"] }
-    : { command: self.command, args: [...self.args, "mcp"] }
+export const launchFor = (
+  client: Client,
+  onPath: boolean,
+  self: SelfCommand,
+  platform: NodeJS.Platform,
+): Launch => {
+  const os = platform === "win32" ? "win32" : platform === "darwin" ? "darwin" : "linux"
+  return onPath && !CLIENT_INFO[client].gui
+    ? commandFor(os, "loadpath", ["mcp"])
+    : commandFor(os, self.command, [...self.args, "mcp"])
+}
 
 type Action = "create" | "add" | "update" | "remove" | "unchanged"
 
