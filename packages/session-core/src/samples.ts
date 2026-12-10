@@ -59,12 +59,12 @@ const placeCopies = async (
   for (let n = 1; ; n++) {
     const base = n === 1 ? stem : `${stem}-${n}`
     const stepName = `${base}.step`
-    const stepPath = resolveWrite(core, stepName, call.author)
+    const stepPath = await resolveWrite(core, stepName, call.author)
     if (Result.isFailure(stepPath)) return Result.fail(stepPath.failure)
     const copies: Copy[] = [{ name: stepPath.success, bytes: step }]
     let studyPath: string | null = null
     if (study !== null) {
-      const target = resolveWrite(core, `${base}.loadpath.json`, call.author)
+      const target = await resolveWrite(core, `${base}.loadpath.json`, call.author)
       if (Result.isFailure(target)) return Result.fail(target.failure)
       studyPath = target.success
       const text = n === 1 ? Result.succeed(study) : renamePart(study, stepName)
@@ -138,7 +138,7 @@ export const openSample = (
         const problems = checkStudy(imported.success.study)
         return Result.succeed({ sample: command.name, step: stepPath, study: null, problems })
       }
-      const loaded = await loadStudy(core, studyPath)
+      const loaded = await loadStudy(core, studyPath, studyPath, "loadpath")
       if (Result.isFailure(loaded)) return Result.fail(loaded.failure)
       // The part did not load: the sample is broken, so say so rather than open half of it.
       const note = loaded.success.geometryNote

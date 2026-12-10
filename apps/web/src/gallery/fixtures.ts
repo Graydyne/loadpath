@@ -461,6 +461,7 @@ export function snapshotFixture(o: SnapshotFixtureInput = {}): StudySnapshot {
       refine: "Mesh Control-1",
     },
     agents: { paused: false, connected: [] },
+    agentFolders: { read: null, write: [], studyFolder: true, home: null },
     markups: [...(o.markups ?? [])],
     proposal: o.proposal ?? null,
     connections: [],

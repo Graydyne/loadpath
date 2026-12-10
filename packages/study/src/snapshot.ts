@@ -3,6 +3,7 @@ import {
   SUPPORT_KINDS,
   CONTACT_KIND,
   CONTACT_KINDS,
+  type AgentFolders,
   type AgentsState,
   type ConnectionView,
   type Box,
@@ -150,6 +151,8 @@ export interface SnapshotParts {
   } | null
   readonly sweepLimit: number
   readonly agents: AgentsState
+  /** Which folders agents may read from and write to. */
+  readonly agentFolders: AgentFolders
   /** The review notes beside the study; placed on the part and results as they are now. */
   readonly markups: MarkupBook
   /** The latest proposal (session state: it is not part of the study). */
@@ -284,6 +287,7 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
       refine: nextItemLabel(study, { kind: "refine" }),
     },
     agents: parts.agents,
+    agentFolders: parts.agentFolders,
     proposal: parts.proposal,
     standards: parts.standards,
   }

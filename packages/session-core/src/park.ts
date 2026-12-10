@@ -48,7 +48,7 @@ export const unpark = (
     key: parked.copy,
     call: { author, events },
     work: async (): Promise<Outcome<Opened>> => {
-      const loaded = await loadStudy(core, parked.copy, parked.file)
+      const loaded = await loadStudy(core, parked.copy, parked.file, "loadpath")
       if (Result.isFailure(loaded)) return Result.fail(loaded.failure)
       const file = parked.file === null ? null : { path: parked.file, chosenBy: author.kind }
       return Result.succeed(

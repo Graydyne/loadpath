@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest"
 import { claude, example, fail, maya, newSession, ok, tempDir, valueOf } from "./helpers.ts"
 
 /*
- * Anyone may read any file (importing a part or opening a study overwrites nothing). An agent may
- * write only inside the study folder (and folders the host allows); a person may write anywhere.
+ * By default anyone may read any file (importing a part or opening a study overwrites nothing). An
+ * agent may write only inside the study folder (and folders the host allows); a person may write
+ * anywhere. Company limits: agent-folders.test.ts.
  */
 
 describe("files agents write", () => {
@@ -13,7 +14,7 @@ describe("files agents write", () => {
     const session = newSession()
     const error = await fail(session, { cmd: "study.save", path: "../../etc/x" }, claude)
     expect(error.code).toBe("PathOutsideStudy")
-    expect(error.fix).toMatch(/^Save inside .+, or ask the user to allow the folder\.$/)
+    expect(error.fix).toMatch(/^Choose a path inside .+, or ask the user to allow the folder\.$/)
     expect(error.retry).toBe("after-fix")
   })
 

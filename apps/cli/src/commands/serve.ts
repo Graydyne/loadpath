@@ -1,8 +1,11 @@
 import type { Host } from "@loadpath/tools"
-import { join, resolve } from "node:path"
+import { delimiter, join, resolve } from "node:path"
 import {
   DEFAULT_SWEEP_LIMIT,
   cliTokenDir,
+  envFolderLimits,
+  flagFolderLimits,
+  mergeFolderLimits,
   newToken,
   publishAgentToken,
   startServer,
@@ -22,7 +25,7 @@ import {
 import { selfCommandLine, thisInstall } from "../install.ts"
 import { hostedWorkspace } from "../study.ts"
 
-const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>] [--projects]
+const SERVE_HELP = `Usage: loadpath serve [--port 7878] [--workdir .] [--allow <dir>]... [--read-root <dir>]... [--write-root <dir>]... [--sweep-limit ${DEFAULT_SWEEP_LIMIT}] [--web <url>] [--projects]
 
 Serve Loadpath study tabs to the web app and to \`loadpath mcp\`: WebSocket JSON-RPC at
 ws://127.0.0.1:<port>/ and binary blobs over HTTP, on this computer only. Every client must send
@@ -30,6 +33,10 @@ the token made for this launch; it is written to ~/.loadpath/agent-token-<port> 
 $LOADPATH_HOME), readable only by you, where \`loadpath mcp\` finds it. Relative paths
 in commands resolve against --workdir. --sweep-limit caps how many runs one study.sweep may
 start. Agents may write files only in --workdir and each --allow folder (they may read any file).
+--read-root and --write-root (repeatable) limit agents to those folders instead: the only folders
+they may read in, and the only ones they may write in. $LOADPATH_AGENT_READ and
+$LOADPATH_AGENT_WRITE (folders separated by "${delimiter}") win over both flags. Links and ".." are
+resolved first, and no agent may read or write Loadpath's own settings and token folders.
 Unsaved changes are copied to ~/.loadpath/recovery; the app offers to restore them next time.
 --projects keeps every study as a project in --workdir, as the desktop app does: saved after every
 change, listed by project.list, deleted to the Trash.
@@ -54,6 +61,8 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
       port: { type: "string" },
       workdir: { type: "string" },
       allow: { type: "string", multiple: true },
+      "read-root": { type: "string", multiple: true },
+      "write-root": { type: "string", multiple: true },
       "sweep-limit": { type: "string" },
       web: { type: "string" },
       projects: { type: "boolean", default: false },
@@ -95,6 +104,10 @@ export const serve = async (argv: readonly string[], host: Host): Promise<number
     workDir,
     sweepLimit: sweepLimit.success,
     allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),
+    agentFolders: mergeFolderLimits(
+      envFolderLimits(),
+      flagFolderLimits({ read: values["read-root"], write: values["write-root"] }),
+    ),
     recoveryDir: join(tokenDir, "recovery"),
     ...(values.projects === true ? { projects: {} } : {}),
   })

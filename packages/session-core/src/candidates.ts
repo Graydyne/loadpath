@@ -231,6 +231,6 @@ export const writeCandidates = async (core: Core, studyPath: string): Promise<vo
 export const keepCandidates = async (core: Core, author: Author): Promise<void> => {
   const file = fileOf(core.file)
   if (file === null) return
-  if (Result.isFailure(resolveWrite(core, candidatesPathOf(file.path), author))) return
+  if (Result.isFailure(await resolveWrite(core, candidatesPathOf(file.path), author))) return
   await writeCandidates(core, file.path)
 }

@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { tempDir, whenDone } from "@loadpath/temp/testing"
 import type { JsonSchemaObject } from "@loadpath/contracts"
-import { type Session, createSession } from "@loadpath/server"
+import { type Session, type SessionOptions, createSession } from "@loadpath/server"
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client"
 import { fromJsonSchema } from "@modelcontextprotocol/server"
 import { Result } from "effect"
@@ -78,11 +78,16 @@ const CALL_TIMEOUT_MS = 600_000
  * answer passes a `waitMs` shorter than its job.
  */
 export const connect = async (
-  options: { waitMs?: number; agentName?: string; app?: boolean } = {},
+  options: {
+    waitMs?: number
+    agentName?: string
+    app?: boolean
+    /** More session options (folder limits): the study folder is always a fresh one. */
+    session?: Omit<SessionOptions, "workDir">
+  } = {},
 ): Promise<Harness> => {
   const workDir = tempDir("loadpath-mcp-test-")
-  // The examples are imported by absolute path: allow their folder, as a host allows the user's.
-  const session = createSession({ workDir })
+  const session = createSession({ ...options.session, workDir })
   whenDone(session.close)
   const server = createMcpServer({
     backend: options.app === true ? appBackend(session, workDir) : sessionBackend(session, workDir),

@@ -2,12 +2,14 @@ import { mkdir } from "node:fs/promises"
 import type { AgentServer } from "@loadpath/contracts/desktop"
 import {
   type AppHost,
+  type FolderLimits,
   type Paper,
   type PrintPdf,
   type RunningServer,
   type ToolPaths,
   type Trash,
   type Workspace,
+  cliTokenDir,
   createWorkspace,
   newToken,
   publishAgentToken,
@@ -48,6 +50,8 @@ export interface CoreOptions {
   readonly app?: AppHost
   /** The company standards file chosen in Settings (the preferences); null: found per study. */
   readonly standardsFile?: string | null
+  /** The only folders agents may read and write in (environment, else preferences); none: no limit. */
+  readonly agentFolders?: FolderLimits
 }
 
 export interface Core {
@@ -152,6 +156,9 @@ export const startCore = async (options: CoreOptions): Promise<Core> => {
       printPdf: options.printPdf,
       paper: options.paper,
       standardsFile: options.standardsFile ?? null,
+      ...(options.agentFolders === undefined ? {} : { agentFolders: options.agentFolders }),
+      // The app's settings and token files, and the CLI's: never an agent's to read or write.
+      guardedFolders: [options.tokenDir, cliTokenDir()],
       projects: options.trash === undefined ? {} : { trash: options.trash },
     },
     options.app,

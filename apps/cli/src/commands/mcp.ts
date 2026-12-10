@@ -8,6 +8,9 @@ import {
   type StudySnapshot,
   cliTokenDir,
   desktopTokenDir,
+  envFolderLimits,
+  flagFolderLimits,
+  mergeFolderLimits,
   readAgentToken,
 } from "@loadpath/server"
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio"
@@ -39,6 +42,12 @@ Options:
   --workdir <dir>         Study folder for relative paths, headless only (default: current folder)
   --allow <dir>           Another folder the agent may write files in, headless only (repeatable;
                           by default only the study folder)
+  --read-root <dir>       The only folders the agent may read files in, headless only (repeatable;
+                          by default any folder)
+  --write-root <dir>      The only folders the agent may write files in, headless only (repeatable;
+                          replaces the study folder and --allow)
+                          $LOADPATH_AGENT_READ and $LOADPATH_AGENT_WRITE win over both. Bridged to
+                          the app, its own limits apply: Settings, or those variables at its launch
   --token <secret>        Token of the app's server (or LOADPATH_TOKEN). By default it is read,
                           for the port connected to, from the agent-token-<port> file that
                           \`loadpath serve\` and the desktop app write (readable only by you),
@@ -104,6 +113,8 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
       headless: { type: "boolean", default: false },
       workdir: { type: "string" },
       allow: { type: "string", multiple: true },
+      "read-root": { type: "string", multiple: true },
+      "write-root": { type: "string", multiple: true },
       token: { type: "string" },
       wait: { type: "string" },
       "sweep-limit": { type: "string" },
@@ -166,6 +177,10 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
       workDir,
       sweepLimit: sweepLimit.success,
       allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),
+      agentFolders: mergeFolderLimits(
+        envFolderLimits(),
+        flagFolderLimits({ read: values["read-root"], write: values["write-root"] }),
+      ),
     })
     return sessionBackend(session, workDir)
   }

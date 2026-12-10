@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react"
+import { agentFoldersLine } from "@loadpath/contracts"
 import { AGENT_CLIENTS } from "@loadpath/contracts/desktop"
 import { Button } from "@/components/ui/button"
 import {
@@ -23,6 +24,7 @@ import {
   setAgentConnected,
   useDesktop,
 } from "@/state/desktop-store"
+import { useSession } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
 import { cn } from "@/lib/utils"
 import { Icon } from "../icon"
@@ -217,6 +219,7 @@ export function ConnectAgentDialog() {
   const body = useRef<HTMLDivElement>(null)
   const server = useDesktop((s) => s.agentServer)
   const desktop = useDesktop((s) => s.bridge !== null)
+  const folders = useSession((s) => s.snapshot?.agentFolders ?? null)
   // Read the configs afresh each time it opens: the person may have installed an agent since.
   useEffect(() => {
     if (open) void loadAgentClients()
@@ -270,6 +273,9 @@ export function ConnectAgentDialog() {
         <div ref={body} className="flex flex-col gap-3">
           {desktop ? <DesktopAgents first={first} /> : <BrowserAgents />}
           <p className="text-sm text-pretty">{status}</p>
+          {folders === null ? null : (
+            <p className="text-sm text-pretty">{agentFoldersLine(folders)}</p>
+          )}
         </div>
       </DialogContent>
     </Dialog>

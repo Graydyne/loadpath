@@ -42,7 +42,7 @@ import { type Candidates, NO_CANDIDATES } from "./candidate-list.ts"
 import { readCandidates, writeCandidates } from "./candidates.ts"
 import { readBook, writeBook } from "./markups.ts"
 import { drawnOf } from "./services.ts"
-import { resolveRead, resolveWrite } from "./paths.ts"
+import { agentRead, resolveRead, resolveWrite } from "./paths.ts"
 import {
   type Call,
   type Core,
@@ -78,10 +78,11 @@ export const saveStudy = async (
 ): Promise<Outcome<Saved>> => {
   const path = command.path ?? fileOf(core.file)?.path
   if (path === undefined) return Result.fail(noStudyPath())
+  const study = core.timeline.present
   // Saving over the open file is a write too: an agent may not overwrite a file it only opened.
-  const target = resolveWrite(core, path, author)
+  const target = await resolveWrite(core, path, author)
   if (Result.isFailure(target)) return Result.fail(target.failure)
-  const written = await writeStudyAt(core, target.success, { author, results: true })
+  const written = await writeStudyAt(core, target.success, { author, results: true, study })
   if (Result.isFailure(written)) return Result.fail(written.failure)
   return Result.succeed({ path: target.success, bytes: written.success })
 }
@@ -95,10 +96,17 @@ export const saveStudy = async (
 export const writeStudyAt = async (
   core: Core,
   target: string,
-  options: { readonly author: Author; readonly results: boolean },
+  options: {
+    readonly author: Author
+    readonly results: boolean
+    /**
+     * The study to write and mark saved, read by the caller before its first await (the path
+     * check is one): a change landing after it stays unsaved.
+     */
+    readonly study: Study
+  },
 ): Promise<Outcome<number>> => {
-  // The study written is the study marked saved: a change landing during the write stays unsaved.
-  const study = core.timeline.present
+  const { study } = options
   const refused = fileRefusal(study)
   if (refused !== null) return Result.fail(refused)
   // The file records the company standards it is saved under, so reopening it can say they changed.
@@ -173,7 +181,13 @@ export interface Loaded {
 export const loadStudy = async (
   core: Core,
   path: string,
-  notesOf: string | null = path,
+  notesOf: string | null,
+  /**
+   * Who asked: the part the study links to is read for them, so an agent's open is refused when
+   * the part is outside its folders. "loadpath" for the session's own copies (samples, recovery,
+   * a parked tab), which an agent did not choose.
+   */
+  reader: Author | "loadpath",
 ): Promise<Outcome<Loaded>> => {
   const text = await readStudyFile(core, path)
   if (Result.isFailure(text)) return Result.fail(text.failure)
@@ -190,6 +204,10 @@ export const loadStudy = async (
     // The study file names its part; that path is the file's, not the agent's request.
     const paths = core.platform.path
     const stepPath = paths.resolve(paths.dirname(path), study.geometry.source.path)
+    if (reader !== "loadpath") {
+      const allowed = await agentRead(core, stepPath, reader)
+      if (Result.isFailure(allowed)) return Result.fail(allowed.failure)
+    }
     const imported = await attempt(
       core.platform.mesher.importPart(stepPath, await core.scratch("import"), partUnits(study)),
     )
@@ -276,7 +294,9 @@ export const openStudy = (core: Core, command: StudyOpen, { author, events }: Ca
     key: path,
     call: { author, events },
     work: async (): Promise<Outcome<Opened>> => {
-      const loaded = await loadStudy(core, path)
+      const allowed = await agentRead(core, command.path, author)
+      if (Result.isFailure(allowed)) return Result.fail(allowed.failure)
+      const loaded = await loadStudy(core, path, path, author)
       if (Result.isFailure(loaded)) return Result.fail(loaded.failure)
       return Result.succeed(
         installStudy(
@@ -312,14 +332,16 @@ export const copyStudy = async (
   command: StudyCopy,
   { author, events }: Call,
 ): Promise<Outcome<StudyCopied>> => {
-  const target = resolveWrite(core, command.path, author)
-  if (Result.isFailure(target)) return Result.fail(target.failure)
+  // The study as the command found it, before the path check's await.
+  const present = core.timeline.present
   const source = fileOf(core.file)
+  const target = await resolveWrite(core, command.path, author)
+  if (Result.isFailure(target)) return Result.fail(target.failure)
   if (source?.path === target.success) return Result.fail(copyOverOpen(target.success))
   const paths = core.platform.path
   const name = command.name ?? stemOf(core, target.success)
   const copied = copySetup(
-    core.timeline.present,
+    present,
     {
       name,
       from: source === null ? "an unsaved study" : paths.basename(source.path),

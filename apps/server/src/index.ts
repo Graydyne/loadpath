@@ -35,6 +35,12 @@ export {
   writeAgentToken,
 } from "./agent-token.ts"
 export {
+  type FolderLimits,
+  envFolderLimits,
+  flagFolderLimits,
+  mergeFolderLimits,
+} from "./agent-folders.ts"
+export {
   type FoundToken,
   type TokenEndpoint,
   agentTokenPlaces,

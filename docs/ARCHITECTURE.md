@@ -1168,7 +1168,9 @@ createSession(opts: {
   tools?: ToolPaths      // ccx, python, gmsh, gmshHelpers, resolved by the host (resolveTools); any left out are resolved once here
   scratchDir?: string    // meshes and decks; default a fresh OS temp folder
   sweepLimit?: number    // largest study.sweep accepted; default 25
-  allowedRoots?: string[] // folders besides the study folder that agents may read and write
+  allowedRoots?: string[] // folders besides the study folder that agents may write (no write limit set)
+  agentFolders?: { read: string[] | null, write: string[] | null } // the only folders agents may read / write in; null: no limit
+  guardedFolders?: string[] // folders no agent may read or write; default Loadpath's own (~/.loadpath, the app's user data)
 }): Session
 session.connect(): SessionClient   // one live connection: { execute, close }; agents on it count as connected
 session.execute(command: unknown, author: Author): Promise<CommandResult>   // decodes, validates, applies
@@ -1247,15 +1249,41 @@ study is opened. Progress reaches clients only as `run.progress` events and the 
 `run`; no client keeps its own copy of a job (the MCP tools wait a bounded time on the command
 itself, then answer "still running:" from the snapshot).
 
-**Paths.** Relative paths resolve against the study folder. Anyone may read any file:
-`geometry.import` and `study.open` overwrite nothing, so an agent may import a part from the
-user's Downloads or CAD folder. A person may also write anywhere. A file an agent writes
-(`study.save`, including saving over the open file, and `report.export`; `results.render`
-returns its picture and writes nothing) must be inside the session's `workDir`, one of
-`allowedRoots` (`loadpath serve` and `loadpath mcp` take `--allow <dir>`), or the folder of a
-study file a person opened or saved. Opening a study from elsewhere does not let an agent write
-next to it. Otherwise the command fails with `PathOutsideStudy`, whose fix says "Save inside
-<study folder>, or ask the user to allow the folder".
+**Paths.** Relative paths resolve against the study folder. A person's own actions are never
+limited. Every path an agent's command names is checked in session-core `paths.ts`, after links
+and `..` are resolved (`realPath` of the path, or of its nearest existing folder for a new file),
+so a link inside the study folder that points outside it is outside. By default an agent may read
+any file (`geometry.import` and `study.open` overwrite nothing, so it may import a part from the
+user's Downloads) and may write (`study.save`, including over the open file, `study.copy`,
+`report.export`, `results.export`, `geometry.heal`'s healed part, a sample's copy; `results.render`
+returns its picture and writes nothing) only inside the session's `workDir`, an `allowedRoots`
+folder (`--allow <dir>`), or the folder of a study file a person opened or saved. Opening a study
+from elsewhere does not let an agent write next to it.
+
+A company can limit agents further (`agentFolders`): the only folders they may read in, and the
+only ones they may write in, which replace the study-folder rule. For each of read and write the
+first source that sets it wins: `LOADPATH_AGENT_READ` / `LOADPATH_AGENT_WRITE` (folders separated by
+the platform's path-list separator), then `--read-root` / `--write-root` on `loadpath serve` and
+`loadpath mcp --headless`, then the desktop app's `preferences.json` `agentFolders`. A bridged
+`loadpath mcp` is limited by the app's own settings. Loadpath's own folders (`guardedFolders`:
+`~/.loadpath` and the app's user data, where its settings and agent tokens live) are never an
+agent's to read or write, so an agent cannot widen its own limits. The workspace checks project
+renames and duplicates the same way (`Session.agentPath`); `standards.use` and `project.delete`
+are human-only. `apps/server/test/agent-folders.test.ts` lists every command whose schema names a
+file and fails when a new one is not checked. An agent's `study.open` (and so `tab.open` and
+`project.open`) also checks the part the study links to, resolved the same way, so a study inside
+the read folders cannot bring in a part from outside them. The projects folder's autosave is not
+limited: it is the app's own save into the folder the person chose, also for a project an agent
+created.
+
+A refusal is `PathOutsideStudy` in words the agent can act on, with folders written from the home
+folder ("Loadpath may only write inside ~/Studies, so it did not write report.html."; fix "Choose a
+path inside ~/Studies, or ask the user to allow the folder."); the full path, where its links lead
+and the allowed folders are only in `details` (`{ path, resolved, access, allowed }`). An import or
+open checks inside its job, so a refused one leaves the study, its history and undo as they were.
+The snapshot's `agentFolders` carries the limits; `agentFoldersLine` in contracts says them in one
+line, which the Connect dialog shows ("Agents may read any file and write only in the study
+folder.").
 
 **Cancel.** `study.cancel` stops the running `study.run` or `study.sweep`. It is allowed while
 Busy, from people and agents, and is never recorded in history. The session aborts the job's

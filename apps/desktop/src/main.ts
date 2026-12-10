@@ -5,7 +5,7 @@ import { basename, join } from "node:path"
 import { applicationsOf } from "@loadpath/cli/mcp-clients"
 import { loadpathError } from "@loadpath/contracts"
 import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
-import { paperFor, tabTitle } from "@loadpath/server"
+import { envFolderLimits, mergeFolderLimits, paperFor, tabTitle } from "@loadpath/server"
 import {
   type Host,
   currentOs,
@@ -193,6 +193,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     printPdf: electronPrinter,
     paper: paperFor(app.getSystemLocale()),
     standardsFile: prefs.standardsFile,
+    agentFolders: mergeFolderLimits(envFolderLimits(), prefs.agentFolders),
     // Finder's Put Back works on what the lobby moves to the Trash.
     trash: async (path) => {
       try {

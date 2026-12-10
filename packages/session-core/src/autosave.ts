@@ -118,10 +118,14 @@ export const createAutosave = (core: Core, config: AutosaveConfig): Autosave => 
     const target = file?.path ?? (await home(name))
     if (target === null) return null
     const author = writer(file?.chosenBy ?? "human")
-    if (Result.isFailure(resolveWrite(core, target, author))) return null
+    if (Result.isFailure(await resolveWrite(core, target, author))) return null
     // A run keeps its results beside the file as it ends (keepWithStudy); only a study getting
     // its first file brings results that are not there yet.
-    const written = await writeStudyAt(core, target, { author, results: file === null })
+    const written = await writeStudyAt(core, target, {
+      author,
+      results: file === null,
+      study: present,
+    })
     if (Result.isFailure(written)) {
       console.warn(`Could not save ${target}: ${written.failure.message}`)
       return null

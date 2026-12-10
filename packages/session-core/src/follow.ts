@@ -88,7 +88,7 @@ export const writeFollow = (core: Core, studyPath: string): Promise<Outcome<void
 export const keepFollow = async (core: Core, author: Author): Promise<void> => {
   const file = fileOf(core.file)
   if (file === null) return
-  if (Result.isFailure(resolveWrite(core, followPathOf(file.path), author))) return
+  if (Result.isFailure(await resolveWrite(core, followPathOf(file.path), author))) return
   await writeFollow(core, file.path)
 }
 

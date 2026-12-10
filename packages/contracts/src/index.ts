@@ -1,3 +1,4 @@
+export * from "./agent-folders"
 export * from "./analysis"
 export * from "./catalog"
 export * from "./client"
