@@ -57,14 +57,9 @@ describe("connections found on import", () => {
     expect(problemsIn(refused).map((p) => p.code)).toContain("ConnectionUnconfirmed")
   })
 
-  it("refuse leaving touching parts free, since this build meshes them as one", async () => {
+  it("leave touching parts free: the solve unzips their shared nodes (assemblies spec 04)", async () => {
     const session = newSession()
     await ok(session, { cmd: "geometry.import", path: example("cover-housing") })
-    const error = await fail(session, {
-      cmd: "contact.set",
-      kind: "free",
-      between: ["body3", "body1"],
-    })
-    expect(error.code).toBe("KindNotAvailable")
+    await ok(session, { cmd: "contact.set", kind: "free", between: ["body3", "body1"] })
   })
 })

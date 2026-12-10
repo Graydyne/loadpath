@@ -40,7 +40,7 @@ describe("kinds this build cannot apply", () => {
       ...unbuilt(SUPPORT_KINDS, SUPPORT_KIND).map(
         (k) => [SUPPORT_KIND[k].noun, SUPPORT_KIND[k].examples[0]] as const,
       ),
-      [CONTACT_KIND.contact.noun, CONTACT_KIND.contact.examples[0]] as const,
+      [CONTACT_KIND.shrinkFit.noun, CONTACT_KIND.shrinkFit.examples[0]] as const,
       [CONNECTOR_KIND.bolt.noun, CONNECTOR_KIND.bolt.examples[0]] as const,
       [THERMAL_KIND.convection.noun, THERMAL_KIND.convection.examples[0]] as const,
       [SHELL_KIND.noun, SHELL_KIND.examples[0]] as const,

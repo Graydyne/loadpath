@@ -108,6 +108,10 @@
       "friction": 0.3
     },
     {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
       "kind": "ran"
     },
     {

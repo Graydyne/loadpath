@@ -131,12 +131,16 @@ const byDefault = (i: Interface, a: string, b: string, reach: number): Derived =
     case "point":
     case "line": {
       if (near) return { status: "default", kind: "free", proposal: null, reason: tooFar }
-      const where = i.shape === "point" ? "at a point" : "along a line"
+      // A line contact closes under load; a point does not in CalculiX 2.24 (benchmark
+      // hertz-sphere-flat: no contact element ever forms), so a point is proposed free.
+      const line = i.shape === "line" && CONTACT_KIND.contact.available
       return {
         status: "unconfirmed",
         kind: null,
-        proposal: CONTACT_KIND.contact.available ? "contact" : "free",
-        reason: `${pair} touch only ${where}; bonding them there would make a singular joint, so leave them free (not joined)?`,
+        proposal: line ? "contact" : "free",
+        reason: line
+          ? `${pair} touch only along a line; bonding them there would make a singular joint, so set contact (they press but are not glued)?`
+          : `${pair} touch only at a point; bonding them there would make a singular joint, so leave them free (not joined)?`,
       }
     }
     case "overlap":

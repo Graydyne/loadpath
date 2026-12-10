@@ -3,7 +3,7 @@
   "tier": 1,
   "status": "supported",
   "title": "Two touching blocks left free: each carries its own load, and the overlap is reported",
-  "summary": "examples/stacked-blocks.step with the pair set free (assemblies spec 04 §9 stacked-blocks-free): the shared face is unzipped so neither block holds the other. The lower block (steel) has its base fixed; the upper block (a soft polymer, E = 100 MPa, so the overlap is well past round-off) has its top fixed, and 1 kN pushes down on its −X face. Statics: the supports carry the 1 kN (the upper block's own), nothing passes between the blocks, and the upper block moves down into the lower one by more than 1 % of an element, which the summary must report as an overlap with contact as its fix.",
+  "summary": "examples/stacked-blocks.step with the pair set free (assemblies spec 04 §9 stacked-blocks-free): the shared face is unzipped so neither block holds the other. The lower block (steel) has its base fixed; the upper block (a soft polymer, E = 100 MPa, so the overlap is well past round-off) has its top fixed, and 200 N pushes down on its −X face. Statics: the supports carry the 200 N (the upper block's own), nothing passes between the blocks, and the upper block moves down into the lower one by more than 1 % of an element, which the summary must report as an overlap with contact as its fix.",
   "meshSizes": ["2.5 mm"],
   "script": [
     {
@@ -72,7 +72,7 @@
           "count": 1
         }
       },
-      "value": "1000 N",
+      "value": "200 N",
       "direction": "-Z",
       "name": "Push down"
     }
@@ -100,7 +100,7 @@
       "reference": {
         "formula": "appliedForce",
         "args": {
-          "F": 1000
+          "F": 200
         }
       }
     },
