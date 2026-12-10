@@ -278,5 +278,13 @@ stand-ins still pass.
    overlap for a free pair that started apart is not measured (only pairs that touched).
    Cattaneo–Mindlin partial slip is recorded as a pending benchmark: it needs loads applied in
    order (spec 09's steps) and a finer patch than the re-solve's node budget.
-6. **Platform track (PRD A10).** Untouched here: the Windows and Linux packaged contact runs wait
+6. **Hertz sphere on a flat does not pass (PRD §9).** CalculiX 2.24's face-to-face contact never
+   closes from a single point of touch under a force: no contact element forms in any iteration,
+   the sphere is held only by the stabilising springs, and the run is refused (correctly, with
+   "the contact never closed"). The line contact (Hertz cylinder) passes. The sphere case is
+   recorded as pending with its tolerances unchanged; it needs a first step that presses the
+   bodies together, which spec 09's two-step loading brings. **Founder decision needed** if the
+   sphere must pass before M1 closes: build that pressing step now in this lane, or accept the
+   cylinder and the patch test for M1.
+7. **Platform track (PRD A10).** Untouched here: the Windows and Linux packaged contact runs wait
    on the platform lane.

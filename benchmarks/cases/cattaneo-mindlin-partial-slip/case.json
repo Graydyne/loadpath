@@ -1,0 +1,24 @@
+{
+  "id": "cattaneo-mindlin-partial-slip",
+  "tier": 2,
+  "status": "not-supported",
+  "title": "Cattaneo–Mindlin partial slip of a sphere pressed then pushed sideways",
+  "summary": "A sphere pressed on a flat by P and then pushed sideways by Q < μP sticks in a central disc of radius c = a (1 − Q/μP)^(1/3) and slips in the ring around it (Mindlin, Compliance of elastic bodies in contact, J. Appl. Mech. (1949), doi:10.1115/1.4009973; Johnson, Contact Mechanics (1985), ch. 7). Two things keep it out of this release, recorded rather than run with a looser tolerance. The load must be applied in sequence, P first and Q after, and Loadpath's static loads are applied together in proportion (two-step loading arrives with bolt preload, assemblies spec 09). And c is a fraction of a, which is half a millimetre at 1 kN: resolving the stick-slip boundary to a few per cent needs elements near a hundredth of a millimetre across the patch, beyond the node budget of the refined re-solve.",
+  "requires": "Loads applied in sequence (assemblies spec 09 two-step loading) and a contact-patch refinement finer than the re-solve's node budget allows",
+  "checks": [
+    {
+      "quantity": "Stick radius c (mm)",
+      "reference": {
+        "formula": "cattaneoStickRadius",
+        "args": {
+          "F": 1000,
+          "R": 20,
+          "E": 210000,
+          "nu": 0.3,
+          "Q": 100,
+          "mu": 0.2
+        }
+      }
+    }
+  ]
+}

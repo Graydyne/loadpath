@@ -1,0 +1,121 @@
+{
+  "id": "stacked-blocks-free",
+  "tier": 1,
+  "status": "supported",
+  "title": "Two touching blocks left free: each carries its own load, and the overlap is reported",
+  "summary": "examples/stacked-blocks.step with the pair set free (assemblies spec 04 §9 stacked-blocks-free): the shared face is unzipped so neither block holds the other. The lower block (steel) has its base fixed; the upper block (a soft polymer, E = 100 MPa, so the overlap is well past round-off) has its top fixed, and 1 kN pushes down on its −X face. Statics: the supports carry the 1 kN (the upper block's own), nothing passes between the blocks, and the upper block moves down into the lower one by more than 1 % of an element, which the summary must report as an overlap with contact as its fix.",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/stacked-blocks.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body1"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Soft polymer",
+        "E": "100 MPa",
+        "nu": 0.45,
+        "density": "1.2 g/cm^3"
+      },
+      "target": "body2"
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "free",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z",
+          "near": [20, 10, 0],
+          "count": 1
+        }
+      },
+      "name": "Base"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z",
+          "near": [20, 10, 20],
+          "count": 1
+        }
+      },
+      "name": "Top"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [10, 10, 15],
+          "count": 1
+        }
+      },
+      "value": "1000 N",
+      "direction": "-Z",
+      "name": "Push down"
+    }
+  ],
+  "checks": [
+    {
+      "id": "trusted",
+      "quantity": "Result given, not refused (1 = yes)",
+      "field": {
+        "metric": "trusted"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    },
+    {
+      "id": "reaction",
+      "quantity": "Total support reaction (N)",
+      "field": {
+        "metric": "reaction"
+      },
+      "reference": {
+        "formula": "appliedForce",
+        "args": {
+          "F": 1000
+        }
+      }
+    },
+    {
+      "id": "overlap",
+      "quantity": "Overlap reported (1 = yes)",
+      "field": {
+        "metric": "freeOverlap"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}

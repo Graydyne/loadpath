@@ -30,9 +30,23 @@ export const TOLERANCE = {
   loadFactor: 0.02,
   // The supports' total against the applied resultant: held to the equilibrium check's limit.
   force: 0.001,
+  // Contact (assemblies spec 05 §9, PRD bolted assemblies §9). Hertz: contact radius and approach
+  // within 5 %, peak pressure within 10 %. The area goes as the radius squared, so 5 % on the
+  // radius is 10 % on the area the summary reports.
+  contactLength: 0.05,
+  contactArea: 0.1,
+  contactPressure: 0.1,
+  // A patch test passes uniform pressure across non-matching meshes exactly; 0.5 % allows the
+  // round-off of the penalty's overlap only (p / K ≈ 1e-6 of an element at these loads).
+  patchPressure: 0.005,
+  // Whether a run gave numbers or was refused, and whether a pair opened: exact.
+  outcome: 0,
 } as const
 
-export type QuantityKind = "displacement" | "stress" | "frequency" | "loadFactor" | "force"
+export type QuantityKind = keyof typeof TOLERANCE &
+  ("displacement" | "stress" | "frequency" | "loadFactor" | "force" | ContactQuantity)
+type ContactQuantity =
+  "contactLength" | "contactArea" | "contactPressure" | "patchPressure" | "outcome"
 
 /** PRD tiers: 1 textbook solutions, 2 industry benchmarks, 3 cross-checks against other solvers. */
 export type Tier = 1 | 2 | 3
@@ -51,25 +65,51 @@ export type Vec3 = readonly [number, number, number]
  */
 const FieldSchema = Schema.Union([
   Schema.Struct({ displacement: Vec3 }),
+  // A contact approach: the displacement along a direction, held to the Hertz tolerance.
+  Schema.Struct({ approach: Vec3 }),
   Schema.Literals(["principalMax", "principalMin", "vonMises"]),
 ])
 export type Field = typeof FieldSchema.Type
 
 const kindOf = (field: Field): QuantityKind =>
-  typeof field === "string" ? "stress" : "displacement"
+  typeof field === "string" ? "stress" : "approach" in field ? "contactLength" : "displacement"
 
 /**
  * A number the summary reports for the whole part, read from results.summary, not probed at a
  * point: `f1` the first elastic frequency (Hz), `bf` the first buckling load factor, `reaction`
  * the magnitude of the supports' total force (N).
  */
-const MetricSchema = Schema.Literals(["f1", "bf", "reaction"])
+const MetricSchema = Schema.Literals([
+  "f1",
+  "bf",
+  "reaction",
+  // Summed over the summary's contact pairs (interfaces[].contact): N, N, mm², MPa.
+  "contactNormal",
+  "contactShear",
+  "contactArea",
+  "contactPeakPressure",
+  "patchPeakPressure",
+  // 1 or 0: the run gave numbers; it was refused; a contact pair opened; a free pair overlapped.
+  "trusted",
+  "refused",
+  "contactOpen",
+  "freeOverlap",
+])
 export type Metric = typeof MetricSchema.Type
 
 const METRIC_KIND: { readonly [M in Metric]: QuantityKind } = {
   f1: "frequency",
   bf: "loadFactor",
   reaction: "force",
+  contactNormal: "force",
+  contactShear: "force",
+  contactArea: "contactArea",
+  contactPeakPressure: "contactPressure",
+  patchPeakPressure: "patchPressure",
+  trusted: "outcome",
+  refused: "outcome",
+  contactOpen: "outcome",
+  freeOverlap: "outcome",
 }
 
 const ReferenceSchema = Schema.Struct({ formula: Schema.NonEmptyString, args: Schema.Unknown })

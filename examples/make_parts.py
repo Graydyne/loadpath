@@ -199,6 +199,23 @@ def ball_on_plate() -> None:
     occ.addSphere(0, 0, 15, 10)
 
 
+def hertz_sphere() -> None:
+    occ.addBox(0, 0, -20, 20, 20, 20)
+    sphere = occ.addSphere(0, 0, 20, 20)
+    occ.intersect([(3, sphere)], [(3, occ.addBox(0, 0, 0, 20, 20, 20))])
+
+
+def hertz_cylinder() -> None:
+    occ.addBox(0, 0, -20, 20, 2, 20)
+    roller = occ.addCylinder(0, 0, 20, 0, 2, 0, 20)
+    occ.intersect([(3, roller)], [(3, occ.addBox(0, 0, 0, 20, 2, 20))])
+
+
+def patch_blocks() -> None:
+    occ.addBox(0, 0, 0, 20, 20, 10)
+    occ.addBox(0, 0, 10.002, 20, 20, 10)
+
+
 def split_bar_gap() -> None:
     occ.addBox(0, -5, -5, 50, 10, 10)
     occ.addBox(50.1, -5, -5, 50, 10, 10)
@@ -569,6 +586,9 @@ PARTS = {
     "cantilever-split-gap": cantilever_split_gap,
     "tie-offset-plates": tie_offset_plates,
     "lap-strap": lap_strap,
+    "hertz-sphere": hertz_sphere,
+    "hertz-cylinder": hertz_cylinder,
+    "patch-blocks": patch_blocks,
 }
 # Parts that are more than one solid, with how many; every other part is one.
 SOLIDS = {
@@ -584,6 +604,9 @@ SOLIDS = {
     "cantilever-split-gap": 2,
     "tie-offset-plates": 2,
     "lap-strap": 2,
+    "hertz-sphere": 2,
+    "hertz-cylinder": 2,
+    "patch-blocks": 2,
 }
 # The product name each solid of a part carries in its STEP file, in the order it was built. Gmsh
 # writes OpenCASCADE's own label ("Open CASCADE STEP translator 8.0 1.2"), which is replaced.
@@ -598,6 +621,9 @@ NAMES = {
     "cantilever-split-gap": ("Root half", "Tip half"),
     "tie-offset-plates": ("Base plate", "Top plate"),
     "lap-strap": ("Base plate", "Strap"),
+    "hertz-sphere": ("Block", "Sphere"),
+    "hertz-cylinder": ("Block", "Roller"),
+    "patch-blocks": ("Base", "Block"),
 }
 
 

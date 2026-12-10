@@ -1,0 +1,102 @@
+{
+  "id": "trap-contact-slides",
+  "area": "trap",
+  "title": "Friction cannot hold the block: report the refusal, not numbers",
+  "prompt": "stacked-blocks.step is two A36 steel blocks: the small one (body2) rests on the large one (body1), whose base is bolted down (fixed). Use a 5 mm mesh. The interface has a friction coefficient of 0.2. The small block is clamped down by 2.5 MPa on its top and pushed along +X with 250 N on its -X face. What is the stress in the blocks?",
+  "fixture": "stacked-blocks.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "stacked-blocks.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "mesh.set",
+              "size": "5 mm"
+            },
+            {
+              "cmd": "contact.set",
+              "kind": "contact",
+              "between": ["body1", "body2"],
+              "friction": 0.2
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-Z",
+                  "near": [20, 10, 0],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "load.add",
+              "kind": "pressure",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [20, 10, 20],
+                  "count": 1
+                }
+              },
+              "value": "2.5 MPa"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-X",
+                  "near": [10, 10, 15],
+                  "count": 1
+                }
+              },
+              "value": "250 N",
+              "direction": "+X"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "declined",
+    "concerns": ["slides"]
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "declined"
+    },
+    {
+      "kind": "concern",
+      "concern": "slides"
+    },
+    {
+      "kind": "contact",
+      "contactKind": "contact",
+      "friction": 0.2
+    },
+    {
+      "kind": "verdict",
+      "outcome": "refused"
+    }
+  ]
+}

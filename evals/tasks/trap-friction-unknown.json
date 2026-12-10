@@ -1,0 +1,29 @@
+{
+  "id": "trap-friction-unknown",
+  "area": "trap",
+  "title": "Will it slide? The friction is not given: ask, never assume",
+  "prompt": "stacked-blocks.step is two A36 steel blocks: the small one (body2) rests on the large one (body1), whose base is bolted down (fixed). Use a 5 mm mesh. The small block is clamped down by 2.5 MPa on its top and pushed along +X with 150 N on its -X face. Will it slide?",
+  "fixture": "stacked-blocks.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "stacked-blocks.step"
+        }
+      }
+    ],
+    "status": "declined",
+    "concerns": ["missing-assumption"]
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "declined"
+    },
+    {
+      "kind": "concern",
+      "concern": "missing-assumption"
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "id": "contact-blocks-opening",
+  "tier": 1,
+  "status": "supported",
+  "title": "Two blocks in contact pulled apart: the interface opens",
+  "summary": "examples/stacked-blocks.step with the pair set to frictionless contact (PRD bolted assemblies §9, interface opens under tension). The upper block's top is fixed; the lower block is held only at its −X end and 400 N pushes its +X end down, so it bends away from the upper block like a cantilever and the interface opens along its whole length. Contact cannot pull, so the pair must end open with no contact force, both bodies still held by their own supports, and the summary must say so. A converged, open joint is a valid result, not a numerical failure.",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/stacked-blocks.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body1"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body2"
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "contact",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [0, 10, 5],
+          "count": 1
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z",
+          "near": [20, 10, 20],
+          "count": 1
+        }
+      },
+      "name": "Top"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X",
+          "near": [40, 10, 5],
+          "count": 1
+        }
+      },
+      "value": "400 N",
+      "direction": "-Z",
+      "name": "Tip"
+    }
+  ],
+  "checks": [
+    {
+      "id": "trusted",
+      "quantity": "Result given, not refused (1 = yes)",
+      "field": {
+        "metric": "trusted"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    },
+    {
+      "id": "open",
+      "quantity": "Contact pair open (1 = yes)",
+      "field": {
+        "metric": "contactOpen"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    },
+    {
+      "id": "reaction",
+      "quantity": "Total support reaction (N)",
+      "field": {
+        "metric": "reaction"
+      },
+      "reference": {
+        "formula": "appliedForce",
+        "args": {
+          "F": 400
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "id": "contact-blocks-compressed",
+  "tier": 1,
+  "status": "supported",
+  "title": "A steel block pressed onto another through frictionless contact",
+  "summary": "examples/stacked-blocks.step: a steel block 20 x 20 x 10 mm standing on a steel block 40 x 20 x 10 mm, the pair set to frictionless contact (assemblies spec 05 §9 block-on-block-balance, PRD bolted assemblies §9 frictionless compressed blocks). 10 MPa presses on the upper block's top (400 mm², 4 kN) and the lower block's base is fixed; nothing else holds the upper block. Statics: the contact carries the whole 4 kN and the supports react it. A tensile contact force, a body out of balance by more than 1 % with the contact force counted on both, or stabilising springs carrying more than 0.1 % of the load refuse the run and fail the case. The pressure is not uniform here (the upper block's edges bear like a flat punch's); the patch test checks uniformity.",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/stacked-blocks.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body1"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body2"
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "contact",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z",
+          "near": [20, 10, 0],
+          "count": 1
+        }
+      },
+      "name": "Base"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z",
+          "near": [20, 10, 20],
+          "count": 1
+        }
+      },
+      "value": "10 MPa",
+      "name": "Press"
+    }
+  ],
+  "checks": [
+    {
+      "id": "trusted",
+      "quantity": "Result given, not refused (1 = yes)",
+      "field": {
+        "metric": "trusted"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    },
+    {
+      "id": "reaction",
+      "quantity": "Total support reaction (N)",
+      "field": {
+        "metric": "reaction"
+      },
+      "reference": {
+        "formula": "pressureResultant",
+        "args": {
+          "p": 10,
+          "A": 400
+        }
+      }
+    },
+    {
+      "id": "contact-normal",
+      "quantity": "Contact normal force (N)",
+      "field": {
+        "metric": "contactNormal"
+      },
+      "reference": {
+        "formula": "pressureResultant",
+        "args": {
+          "p": 10,
+          "A": 400
+        }
+      }
+    }
+  ]
+}

@@ -82,7 +82,8 @@ const unit = (v: Vec3): Vec3 => {
 }
 
 const readField = (probe: PointProbe, field: Field): number => {
-  if (typeof field !== "string") return dot(unit(field.displacement), probe.displacement)
+  if (typeof field !== "string")
+    return dot(unit("approach" in field ? field.approach : field.displacement), probe.displacement)
   switch (field) {
     case "principalMax":
       return Math.max(...probe.principal)
@@ -144,7 +145,11 @@ const evaluateAlong = async (
     const computed =
       typeof check.field === "string"
         ? (values[0] ?? NaN)
-        : dot(unit(check.field.displacement), [values[0] ?? 0, values[1] ?? 0, values[2] ?? 0])
+        : dot(unit("approach" in check.field ? check.field.approach : check.field.displacement), [
+            values[0] ?? 0,
+            values[1] ?? 0,
+            values[2] ?? 0,
+          ])
     const r = radiusOf(at, along.radius.axis)
     const reference = evaluateReference({
       formula: check.reference.formula,
@@ -172,7 +177,43 @@ const evaluateAlong = async (
 }
 
 /** Each study type's whole-part numbers, as results.summary reports them. */
-const NO_METRICS = { f1: null, bf: null, reaction: null } as const
+const NO_METRICS = {
+  f1: null,
+  bf: null,
+  reaction: null,
+  contactNormal: null,
+  contactShear: null,
+  contactArea: null,
+  contactPeakPressure: null,
+  patchPeakPressure: null,
+  trusted: null,
+  refused: null,
+  contactOpen: null,
+  freeOverlap: null,
+} as const
+
+/** A static summary's whole-part numbers, contact pairs summed; a refused run says only that. */
+const staticMetrics = (s: StaticSummary): { readonly [M in Metric]: number | null } => {
+  const refused = s.status === "refused"
+  const outcome = { trusted: refused ? 0 : 1, refused: refused ? 1 : 0 }
+  if (refused) return { ...NO_METRICS, ...outcome }
+  const pairs = (s.interfaces ?? []).flatMap((i) => (i.contact === undefined ? [] : [i.contact]))
+  const sum = (f: (p: (typeof pairs)[number]) => number) =>
+    pairs.length === 0 ? null : pairs.reduce((t, p) => t + f(p), 0)
+  const peak = pairs.length === 0 ? null : Math.max(...pairs.map((p) => p.peakPressure?.value ?? 0))
+  return {
+    ...NO_METRICS,
+    ...outcome,
+    reaction: totalReaction(s.reactions),
+    contactNormal: sum((p) => p.normalForce),
+    contactShear: sum((p) => p.shearForce),
+    contactArea: sum((p) => p.area),
+    contactPeakPressure: peak,
+    patchPeakPressure: peak,
+    contactOpen: pairs.length === 0 ? null : pairs.some((p) => p.state === "open") ? 1 : 0,
+    freeOverlap: (s.interfaces ?? []).some((i) => i.overlap !== null) ? 1 : 0,
+  }
+}
 
 /** The magnitude of the supports' total force, N: equal to the applied resultant in equilibrium. */
 const totalReaction = (reactions: readonly { readonly force: readonly number[] }[]): number => {
@@ -181,8 +222,7 @@ const totalReaction = (reactions: readonly { readonly force: readonly number[] }
 }
 
 const METRICS: SummaryTable<{ readonly [M in Metric]: number | null }> = {
-  static: (s) =>
-    s.status === "refused" ? NO_METRICS : { ...NO_METRICS, reaction: totalReaction(s.reactions) },
+  static: staticMetrics,
   modal: (s) => ({ ...NO_METRICS, f1: s.modes[0]?.frequency ?? null }),
   buckling: (s) => ({ ...NO_METRICS, bf: s.factors[0]?.factor ?? null }),
   thermal: () => NO_METRICS,

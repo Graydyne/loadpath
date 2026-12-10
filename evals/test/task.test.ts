@@ -7,6 +7,7 @@ import { type Check, CONCERNS, type Task, TASK_AREAS, decodeTask, loadTasks } fr
 
 /* Derived feature names and face ids of the example parts (from geometry.import), so a task cannot check a feature that does not exist. */
 const FEATURES: Readonly<Record<string, readonly string[]>> = {
+  "stacked-blocks.step": [],
   "l-bracket.step": [
     "hole1",
     "hole2",
@@ -67,6 +68,7 @@ const named = (check: Check): readonly string[] => {
     case "criteria":
     case "displacementLimit":
     case "ran":
+    case "contact":
     case "status":
     case "verdict":
     case "safetyFactor":
