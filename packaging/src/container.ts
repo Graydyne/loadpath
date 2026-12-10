@@ -31,7 +31,8 @@ const DOCKERFILE = join(PACKAGING, "container", "Dockerfile")
 /** The caches the build machine keeps between runs. */
 const VOLUME = "loadpath-release-work"
 /** Debian 12 with Node 24, x86-64: the clean machine the .deb is installed on. */
-const CLEAN_LINUX = "node:24-bookworm-slim"
+const CLEAN_LINUX =
+  "node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8"
 
 /** The build machine's image: its tag names the Dockerfile it was built from. */
 export const imageTag = (dockerfile: string): string =>

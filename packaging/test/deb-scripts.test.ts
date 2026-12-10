@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, lstatSync, mkdirSync, readlinkSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
@@ -58,5 +65,20 @@ describe("the .deb's maintainer scripts", () => {
     expect(lstatSync(link).isSymbolicLink()).toBe(false)
     run(scripts.afterRemove, root)
     expect(existsSync(link)).toBe(true)
+  })
+})
+
+// electron-builder's default list leaves out ALSA and GBM, which every desktop has but a clean
+// Debian does not: installed there, the app (and its command, which runs the app's executable)
+// stopped at "libasound.so.2: cannot open shared object file" (container.ts test-deb found it).
+describe("the .deb's dependencies", () => {
+  const desktop = JSON.parse(
+    readFileSync(join(import.meta.dirname, "..", "..", "apps", "desktop", "package.json"), "utf8"),
+  ) as { build: { deb: { depends: readonly string[] } } }
+
+  it("name every library the app's executable links that a clean Debian lacks", () => {
+    expect(desktop.build.deb.depends).toEqual(
+      expect.arrayContaining(["libgtk-3-0", "libnss3", "libgbm1", "libasound2 | libasound2t64"]),
+    )
   })
 })
