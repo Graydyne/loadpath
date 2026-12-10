@@ -9,7 +9,14 @@ export { candidateVersionText, standingOf, versionOf } from "./candidate-line"
 export * from "./goal"
 export * from "./direction"
 export * from "./direction-tolerance"
-export { type DecodeContext, decodeOrError, formatPath, issueToError } from "./decode"
+export {
+  type DecodeContext,
+  MAX_INPUT_TEXT,
+  decodeOrError,
+  formatPath,
+  inputShapeError,
+  issueToError,
+} from "./decode"
 export * from "./errors"
 export { commandText } from "./fix"
 export * from "./format"
@@ -53,7 +60,7 @@ export * from "./standards"
 export * from "./standards-fault"
 export * from "./tabs"
 export * from "./toolchain"
-export { closestMatches, quoteList } from "./text"
+export { closestMatches, quoteInput, quoteList } from "./text"
 export * from "./units"
 export * from "./updates"
 export * from "./values"

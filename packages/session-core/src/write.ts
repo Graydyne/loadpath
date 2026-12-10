@@ -46,17 +46,17 @@ export const writeBytesAtomically = (
     Result.isFailure(written)
       ? written
       : attempt(
-          files
-            .rename(temporary, target)
-            .pipe(
-              Effect.mapError((error) =>
-                loadpathError(
-                  "WriteFailed",
-                  `Could not write ${target}: ${reasonOf(error)}.`,
-                  "Choose a folder you can write to.",
-                ),
+          files.rename(temporary, target).pipe(
+            // Not at all: a rename refused (a folder holds the name) takes its temporary file away.
+            Effect.tapError(() => files.remove(temporary).pipe(Effect.ignore)),
+            Effect.mapError((error) =>
+              loadpathError(
+                "WriteFailed",
+                `Could not write ${target}: ${reasonOf(error)}.`,
+                "Choose a folder you can write to.",
               ),
             ),
+          ),
         ),
   )
 }

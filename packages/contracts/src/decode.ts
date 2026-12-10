@@ -1,6 +1,6 @@
 import { Result, Schema, SchemaAST, SchemaIssue } from "effect"
 import { type LoadpathError, type LoadpathErrorCode, loadpathError } from "./errors"
-import { closestMatches, quoteList } from "./text"
+import { closestMatches, quoteInput, quoteList } from "./text"
 
 /** The single most useful problem in an issue tree, phrased as a sentence fragment. */
 interface Leaf {
@@ -47,12 +47,8 @@ const describeAst = (ast: SchemaAST.AST): string => {
   return annotationString(ast, "description") ?? "a different value"
 }
 
-const inputOf = (issue: SchemaIssue.Issue): string | null => {
-  if (!SchemaIssue.hasInput(issue)) return null
-  const json = JSON.stringify(issue.input)
-  if (json === undefined) return null
-  return json.length > 60 ? `${json.slice(0, 57)}...` : json
-}
+const inputOf = (issue: SchemaIssue.Issue): string | null =>
+  SchemaIssue.hasInput(issue) && issue.input !== undefined ? quoteInput(issue.input) : null
 
 const keysOf = (ast: SchemaAST.AST | null): readonly string[] =>
   ast !== null && SchemaAST.isObjects(ast) ? ast.propertySignatures.map((p) => String(p.name)) : []
@@ -133,7 +129,7 @@ const byTag = (
     const all = [...new Set(tags.flat())]
     const value: unknown = Reflect.get(input, key)
     if (typeof value !== "string" || !all.includes(value)) {
-      const got = JSON.stringify(value)
+      const got = value === undefined ? undefined : quoteInput(value)
       const suggestion = typeof value === "string" ? closestMatches(value, all, 1)[0] : undefined
       return {
         path: [...path, key],
@@ -284,16 +280,83 @@ export const issueToError = (issue: SchemaIssue.Issue, context: DecodeContext): 
   })
 }
 
+/** How deep any decoded input may nest: no command or file Loadpath reads comes near it. */
+const MAX_INPUT_DEPTH = 64
+
+/** The longest text one field of a command may hold: the longest review note fits. */
+export const MAX_INPUT_TEXT = 4096
+
+const count = (n: number): string => n.toLocaleString("en-US")
+
 /**
- * Decode unknown input with a schema, rejecting unknown fields, and turn failures into a
- * LoadpathError. This is the one way external data enters typed code.
+ * Why `input` is too deep (or, with `maxText`, holds too long a text) to decode, or null. It walks
+ * the input without recursion, so a payload nested 10,000 levels deep is refused in words before
+ * anything recursive (the schema, JSON.stringify) can overflow the stack on it.
+ */
+export const inputShapeError = (
+  input: unknown,
+  context: DecodeContext & { readonly maxText?: number },
+): LoadpathError | null => {
+  interface Node {
+    readonly value: unknown
+    readonly key: PropertyKey | null
+    readonly parent: Node | null
+    readonly depth: number
+  }
+  const pathOf = (node: Node): PropertyKey[] => {
+    const path: PropertyKey[] = []
+    for (let at: Node | null = node; at !== null && at.key !== null; at = at.parent)
+      path.unshift(at.key)
+    return path
+  }
+  const stack: Node[] = [{ value: input, key: null, parent: null, depth: 0 }]
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    const { value } = node
+    if (typeof value === "string") {
+      if (context.maxText === undefined || value.length <= context.maxText) continue
+      const field = formatPath(pathOf(node))
+      return loadpathError(
+        context.code,
+        `Invalid ${context.what}: field "${field}" is ${count(value.length)} characters long; Loadpath takes at most ${count(context.maxText)}.`,
+        `Shorten "${field}".`,
+        { path: pathOf(node).map(String) },
+      )
+    }
+    if (typeof value !== "object" || value === null) continue
+    if (node.depth >= MAX_INPUT_DEPTH)
+      return loadpathError(
+        context.code,
+        `Invalid ${context.what}: it is nested more than ${MAX_INPUT_DEPTH} levels deep.`,
+        context.fix ?? "Send the command as its documented fields, without extra nesting.",
+        { path: pathOf(node).slice(0, 8).map(String) },
+      )
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const child: unknown = value[i]
+        if (typeof child === "object" || typeof child === "string")
+          stack.push({ value: child, key: i, parent: node, depth: node.depth + 1 })
+      }
+      continue
+    }
+    for (const key of Object.keys(value))
+      stack.push({ value: Reflect.get(value, key), key, parent: node, depth: node.depth + 1 })
+  }
+  return null
+}
+
+/**
+ * Decode unknown input with a schema, rejecting unknown fields and input nested too deep, and turn
+ * failures into a LoadpathError. This is the one way external data enters typed code.
  */
 export const decodeOrError = <S extends Schema.ConstraintDecoder<unknown>>(
   schema: S,
   input: unknown,
   context: DecodeContext,
-): Result.Result<S["Type"], LoadpathError> =>
-  Result.mapError(
+): Result.Result<S["Type"], LoadpathError> => {
+  const shape = inputShapeError(input, context)
+  if (shape !== null) return Result.fail(shape)
+  return Result.mapError(
     Schema.decodeUnknownResult(schema)(input, { onExcessProperty: "error", reportInput: true }),
     (error) => issueToError(error.issue, context),
   )
+}

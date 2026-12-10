@@ -1,4 +1,4 @@
-import { type CommandName, commandText, loadpathError } from "@loadpath/contracts"
+import { type CommandName, commandText, loadpathError, quoteInput } from "@loadpath/contracts"
 import { formatProjectMade, formatProjects, formatTabs, formatUpdate } from "@loadpath/text"
 import { Result } from "effect"
 import { type ToolDef, annotations, failure, run, text } from "../tool.ts"
@@ -42,7 +42,7 @@ const tabs: ToolDef = {
       return failure(
         loadpathError(
           "InvalidArguments",
-          `"cmd" must be one of ${SENDS.join(", ")}, got ${JSON.stringify(cmd)}.`,
+          `"cmd" must be one of ${SENDS.join(", ")}, got ${quoteInput(cmd)}.`,
           `Send ${commandText({ cmd: "tab.list" })} to see the tabs.`,
         ),
       )

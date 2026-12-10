@@ -425,6 +425,23 @@ schema encoding (`LoadpathErrorReplySchema`: `_tag` goes out as `code`, `retry` 
 `error.retry`, MCP error text ends with a `Retry:` line, and CLI `--json` errors carry
 `error.retry` (usage errors are code `Usage`, `"after-fix"`).
 
+**Hostile input.** Every entry point is swept with hostile payloads from
+`@loadpath/contracts/testing` (`hostileCases`): each catalog command's examples with each field
+replaced by each of about 70 values (nulls and wrong types, NaN, Infinity, 1e308, −0, 100,000-character
+strings, control and right-to-left characters, lone surrogates, objects nested 10,000 deep,
+"constructor" and "\_\_proto\_\_", paths that climb out of the study folder, a link out of it, a
+folder for a file, ids and selectors that point at nothing, empty lists). The commands come from
+the catalog and the tools from `TOOLS`, so a new one is swept with no change to the tests: the
+decoders (`decodeCommand`, `parseCommand`), the session through a workspace as an agent, every MCP
+tool as listed when bridged, and `loadpath run --json`. Each answer is ok or a typed error whose
+message and fix are plain words (no stack, no `undefined`, at most 2,000 characters: input is
+repeated through `quoteInput`, JSON clipped to 60 characters); none throws or hangs; and a
+refusal leaves the snapshot, history, undo and the study folder as they were. Input nested more
+than 64 levels deep or holding a text over 4,096 characters is refused before it is decoded
+(`inputShapeError`, in `decodeOrError` and `decodeCommand`, and on MCP tool arguments as
+`InvalidArguments`), and a path a command writes must name a file, not a folder
+(`writtenFilePath`).
+
 `results.export { format: "viewer" | "vtu" | "gif", path?, field? }` writes the last run's
 results for people without Loadpath, through `Solved.export` (the server's
 `apps/server/src/export/`): `viewer` is one self-contained HTML page (the skin mesh quantised
