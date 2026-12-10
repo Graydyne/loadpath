@@ -19,6 +19,19 @@
             "axial-stress": 99.999
           }
         },
+        "bar-spring-series": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "elongation": 2.0473237768311776,
+            "spring-force": 10000.000088281991
+          }
+        },
         "bimetal-bar": {
           "frozen": "2026-12-10",
           "tools": {
@@ -31,6 +44,59 @@
             "elongation": 0.0740741,
             "steel-stress": 148.147,
             "aluminium-stress": 51.85130000000002
+          }
+        },
+        "bolt-axial-stiffness": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "stretch": 0.0170092997,
+            "tension": 10000.000102000002,
+            "stress": 118.62397488485009
+          }
+        },
+        "bolt-pattern": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "front-right": 3698.702663500002,
+            "back-right": 3697.5883848999997
+          }
+        },
+        "bolted-lap-shear": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "shear": 3999.9997934800026,
+            "bending": 41999.99994210501
+          }
+        },
+        "bolted-tee-pull": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tension-left": 4999.915343400003,
+            "tension-right": 5000.0845429
           }
         },
         "cantilever-end-load": {
@@ -271,6 +337,18 @@
             "stress-tip-half": 99.99900000000011
           }
         },
+        "spring-torsion": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "turn": 0.20011323400253495
+          }
+        },
         "ss-plate-pressure": {
           "frozen": "2026-12-10",
           "tools": {
@@ -321,6 +399,19 @@
           "values": {
             "twist-displacement": 0.039409999999999994,
             "shear-stress": 63.73600050816906
+          }
+        },
+        "two-cantilevers-rigid-link": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-deflection": 0.9529019999999999,
+            "link-force": 499.99439489570017
           }
         }
       },
@@ -707,6 +798,103 @@
           "check": "vonMises",
           "from": null,
           "to": 64.89273530427648
+        }
+      ]
+    },
+    {
+      "at": "2026-12-10",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 07/08",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "bar-spring-series",
+          "check": "elongation",
+          "from": null,
+          "to": 2.0473237768311776
+        },
+        {
+          "id": "bar-spring-series",
+          "check": "spring-force",
+          "from": null,
+          "to": 10000.000088281991
+        },
+        {
+          "id": "bolt-axial-stiffness",
+          "check": "stretch",
+          "from": null,
+          "to": 0.0170092997
+        },
+        {
+          "id": "bolt-axial-stiffness",
+          "check": "tension",
+          "from": null,
+          "to": 10000.000102000002
+        },
+        {
+          "id": "bolt-axial-stiffness",
+          "check": "stress",
+          "from": null,
+          "to": 118.62397488485009
+        },
+        {
+          "id": "bolt-pattern",
+          "check": "front-right",
+          "from": null,
+          "to": 3698.702663500002
+        },
+        {
+          "id": "bolt-pattern",
+          "check": "back-right",
+          "from": null,
+          "to": 3697.5883848999997
+        },
+        {
+          "id": "bolted-lap-shear",
+          "check": "shear",
+          "from": null,
+          "to": 3999.9997934800026
+        },
+        {
+          "id": "bolted-lap-shear",
+          "check": "bending",
+          "from": null,
+          "to": 41999.99994210501
+        },
+        {
+          "id": "bolted-tee-pull",
+          "check": "tension-left",
+          "from": null,
+          "to": 4999.915343400003
+        },
+        {
+          "id": "bolted-tee-pull",
+          "check": "tension-right",
+          "from": null,
+          "to": 5000.0845429
+        },
+        {
+          "id": "spring-torsion",
+          "check": "turn",
+          "from": null,
+          "to": 0.20011323400253495
+        },
+        {
+          "id": "two-cantilevers-rigid-link",
+          "check": "tip-deflection",
+          "from": null,
+          "to": 0.9529019999999999
+        },
+        {
+          "id": "two-cantilevers-rigid-link",
+          "check": "link-force",
+          "from": null,
+          "to": 499.99439489570017
         }
       ]
     }
