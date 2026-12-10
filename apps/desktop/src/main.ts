@@ -28,6 +28,7 @@ import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, parseLaunch } from "./launch.ts"
 import { commandLineTool } from "./command-line-tool.ts"
+import { transientLocation } from "./command-link.ts"
 import { buildMenu } from "./menu.ts"
 import { projectsFolderOf, readPrefs, writePrefs } from "./prefs.ts"
 import { isRendererUrl, serverAllowedOrigins } from "./protocol.ts"
@@ -306,6 +307,7 @@ const run = async (config: LaunchConfig, host: Host) => {
       applications: applicationsOf(home, os.name),
     },
     launch: config.connectorLaunch,
+    transient: app.isPackaged ? transientLocation(process.resourcesPath, process.env) : null,
   }
   let repaired: readonly string[] = []
   if (app.isPackaged) {
@@ -489,6 +491,7 @@ const main = (host: Host): Promise<number> => {
     appPath: app.getAppPath(),
     resourcesPath: process.resourcesPath,
     documentsPath: app.getPath("documents"),
+    platform: os.name,
   })
   if (!launch.ok) {
     console.error(`Loadpath: ${launch.error}`)

@@ -88,8 +88,29 @@ describe("where each client keeps its servers", () => {
     ],
     [
       "claude-desktop",
-      { platform: "win32", env: { APPDATA: "/appdata" } },
-      "/appdata/Claude/claude_desktop_config.json",
+      { platform: "win32", home: "C:\\Users\\maya", env: { APPDATA: "D:\\roaming" } },
+      "D:\\roaming\\Claude\\claude_desktop_config.json",
+    ],
+    [
+      "claude-desktop",
+      { platform: "win32", home: "C:\\Users\\maya" },
+      "C:\\Users\\maya\\AppData\\Roaming\\Claude\\claude_desktop_config.json",
+    ],
+    [
+      "cursor",
+      { platform: "win32", home: "C:\\Users\\maya" },
+      "C:\\Users\\maya\\.cursor\\mcp.json",
+    ],
+    ["claude", { platform: "win32", home: "C:\\Users\\José Ñ" }, "C:\\Users\\José Ñ\\.claude.json"],
+    [
+      "codex",
+      { platform: "win32", home: "C:\\Users\\maya" },
+      "C:\\Users\\maya\\.codex\\config.toml",
+    ],
+    [
+      "gemini",
+      { platform: "win32", home: "C:\\Users\\maya" },
+      "C:\\Users\\maya\\.gemini\\settings.json",
     ],
     ["cursor", {}, "/home/maya/.cursor/mcp.json"],
     ["codex", {}, "/home/maya/.codex/config.toml"],
@@ -103,13 +124,13 @@ describe("where each client keeps its servers", () => {
 
   it("gives GUI clients absolute paths, terminal clients the command on PATH", () => {
     const source = { command: "/bin/node", args: ["/x/loadpath.js"] }
-    expect(launchFor("claude", true, source)).toEqual(LAUNCH)
-    expect(launchFor("codex", false, source)).toEqual({
+    expect(launchFor("claude", true, source, "darwin")).toEqual(LAUNCH)
+    expect(launchFor("codex", false, source, "darwin")).toEqual({
       command: "/bin/node",
       args: ["/x/loadpath.js", "mcp"],
     })
-    expect(launchFor("cursor", true, source).command).toBe("/bin/node")
-    expect(launchFor("claude-desktop", true, source).command).toBe("/bin/node")
+    expect(launchFor("cursor", true, source, "darwin").command).toBe("/bin/node")
+    expect(launchFor("claude-desktop", true, source, "darwin").command).toBe("/bin/node")
   })
 
   // Inside the app the CLI was started by its launcher, through the link on PATH: GUI clients get
@@ -125,14 +146,49 @@ describe("where each client keeps its servers", () => {
         { node: "/bin/node", script: "/x/loadpath.js" },
       ),
     )
-    expect(launchFor("cursor", true, app)).toEqual({
+    expect(launchFor("cursor", true, app, "darwin")).toEqual({
       command: "/Users/maya/.local/bin/loadpath",
       args: ["mcp"],
     })
-    expect(launchFor("codex", false, app)).toEqual({
+    expect(launchFor("codex", false, app, "darwin")).toEqual({
       command: "/Users/maya/.local/bin/loadpath",
       args: ["mcp"],
     })
+  })
+
+  // A Windows app's command is a batch file, loadpath.cmd. MCP clients start servers without a
+  // shell, and Windows starts no batch file that way (Node refuses it outright since CVE-2024-27980):
+  // cmd runs it. /d skips the person's cmd AutoRun.
+  it("runs the app's batch file through cmd on Windows", () => {
+    const app = selfCommand(
+      installOf(
+        {
+          LOADPATH_APP_RESOURCES:
+            "C:\\Users\\José Ñ\\AppData\\Local\\Programs\\Loadpath\\resources",
+          LOADPATH_APP_COMMAND:
+            "C:\\Users\\José Ñ\\AppData\\Local\\Programs\\Loadpath\\resources\\cli\\loadpath.cmd",
+        },
+        "C:\\Users\\José Ñ",
+        { node: "C:\\node\\node.exe", script: "C:\\x\\loadpath.js" },
+      ),
+    )
+    const cmd = app.command
+    expect(launchFor("cursor", true, app, "win32")).toEqual({
+      command: "cmd",
+      args: ["/d", "/c", cmd, "mcp"],
+    })
+    expect(launchFor("claude", true, app, "win32")).toEqual({
+      command: "cmd",
+      args: ["/d", "/c", "loadpath", "mcp"],
+    })
+    // Node from a checkout is a program: started as it is.
+    const source = { command: "C:\\node\\node.exe", args: ["C:\\x\\loadpath.js"] }
+    expect(launchFor("cursor", true, source, "win32")).toEqual({
+      command: "C:\\node\\node.exe",
+      args: ["C:\\x\\loadpath.js", "mcp"],
+    })
+    // Elsewhere nothing is wrapped.
+    expect(launchFor("claude", true, app, "linux")).toEqual(LAUNCH)
   })
 })
 

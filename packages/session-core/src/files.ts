@@ -40,6 +40,7 @@ import { type KeptRun, readLastRun, writeLastRun } from "./last-run.ts"
 import { NO_KEPT_FOLLOW, type KeptFollow, readFollow, writeFollow } from "./follow.ts"
 import { readBook, writeBook } from "./markups.ts"
 import { drawnOf } from "./services.ts"
+import { partPathFromFile } from "./part-path.ts"
 import { resolveRead, resolveWrite } from "./paths.ts"
 import {
   type Call,
@@ -183,8 +184,7 @@ export const loadStudy = async (
   let attach: ((s: Study) => Study) | null = null
   if (study.geometry.status === "detached") {
     // The study file names its part; that path is the file's, not the agent's request.
-    const paths = core.platform.path
-    const stepPath = paths.resolve(paths.dirname(path), study.geometry.source.path)
+    const stepPath = partPathFromFile(core.platform.path, path, study.geometry.source.path)
     const imported = await attempt(
       core.platform.mesher.importPart(stepPath, await core.scratch("import"), partUnits(study)),
     )

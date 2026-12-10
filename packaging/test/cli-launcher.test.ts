@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
 import { describe, expect, it } from "vitest"
-import { CLI_DIR, CLI_SCRIPT, launcherFor } from "../src/cli-launcher.ts"
+import { APP_EXECUTABLE, CLI_DIR, CLI_SCRIPT, launcherFor } from "../src/cli-launcher.ts"
 
 /*
  * The `loadpath` launcher a packaged app ships, run for real against a scratch app whose
@@ -88,11 +88,21 @@ interface BuildConfig {
   readonly extraResources: readonly { readonly from: string; readonly to: string }[]
   readonly electronFuses?: { readonly runAsNode?: boolean }
   readonly mac: { readonly hardenedRuntime: boolean }
+  readonly productName: string
+  readonly linux: { readonly executableName?: string }
 }
 
 const desktop = JSON.parse(
   readFileSync(join(import.meta.dirname, "..", "..", "apps", "desktop", "package.json"), "utf8"),
 ) as { readonly build: BuildConfig }
+
+// The launcher, `loadpath mcp` opening the app, and the .deb's link all name the executable: the
+// build config is what names it.
+it("names the app's executables as the build config does", () => {
+  expect(desktop.build.productName).toBe(APP_EXECUTABLE.productFilename)
+  expect(desktop.build.linux.executableName).toBe(APP_EXECUTABLE.executableName)
+  expect(APP_EXECUTABLE.executableName).not.toBe("loadpath")
+})
 
 describe("the app's build config", () => {
   it("ships the command as a plain resource, outside the asar archive", () => {

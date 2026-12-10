@@ -15,7 +15,7 @@ import { Result } from "effect"
 import { EXIT, defaultAuthor, output, parse, positiveInt, report, usage } from "../cli.ts"
 import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
 import { hostedSession } from "../study.ts"
-import { APP_START_TIMEOUT_MS, autoBackend, isCi, macLauncher } from "../app-launch.ts"
+import { APP_START_TIMEOUT_MS, appLauncher, autoBackend, isCi } from "../app-launch.ts"
 import { thisInstall } from "../install.ts"
 import { mcpSetup } from "./mcp-setup.ts"
 
@@ -24,8 +24,9 @@ const MCP_HELP = `Usage: loadpath mcp [--connect [host:port]] [--headless] [opti
 
 Serve Loadpath to an AI agent over MCP (stdio). Three modes:
   (default)               Auto: drive the running Loadpath app if one answers, so the user
-                          watches the agent work. If none does and the app is installed (macOS),
-                          open it in the background and drive it once it answers (20 s at most).
+                          watches the agent work. If none does and the app is installed, open
+                          it (in the background on macOS) and drive it once it answers (20 s at
+                          most).
                           Headless in CI ($CI set), with no app installed, or when it does not
                           answer in time; stderr says which. The app is the newest running
                           server with a token file, else 127.0.0.1:7878.
@@ -187,7 +188,7 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
         return { backend: bridged, connected: await bridged.connect() }
       },
       ci: isCi(process.env),
-      launcher: currentOs().name === "darwin" ? macLauncher(thisInstall(), process.env) : null,
+      launcher: appLauncher(currentOs(), thisInstall(), process.env),
       timeoutMs: APP_START_TIMEOUT_MS,
       pollMs: 250,
     })
@@ -196,9 +197,7 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
       backend = headless()
     } else {
       if (chosen.opened !== null)
-        out.note(
-          `loadpath mcp: no Loadpath app was running; opened ${chosen.opened} in the background.`,
-        )
+        out.note(`loadpath mcp: no Loadpath app was running; opened ${chosen.opened}.`)
       // An app of another version is still the app the user watches: every tool says how to match.
       if (chosen.refused !== null)
         out.note(`loadpath mcp: ${chosen.refused.message} ${chosen.refused.fix}`)
