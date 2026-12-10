@@ -72,10 +72,10 @@ export function AgentCursorMark({
   return (
     <div ref={ref} className="group pointer-events-none absolute top-0 left-0 z-10" aria-hidden>
       <div
-        className={`relative transition-opacity duration-200 ${visible ? "opacity-100" : "opacity-0"}`}
+        className={`relative transition-opacity duration-(--duration-fade) ${visible ? "opacity-100" : "opacity-0"}`}
       >
         <span key={focus.seq} className="absolute top-0 left-0 block size-0">
-          <span className="absolute top-0 left-0 size-14 animate-[ripple_600ms_var(--ease-out)_forwards] rounded-full border-solid border-agent opacity-0" />
+          <span className="absolute top-0 left-0 size-14 animate-ripple rounded-full border-solid border-agent opacity-0" />
         </span>
         <svg
           width="16"
