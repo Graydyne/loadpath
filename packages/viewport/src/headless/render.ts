@@ -346,7 +346,7 @@ export interface RenderAnnotations {
     /** Tick labels, top of the colour bar first. */
     readonly ticks: readonly string[]
   } | null
-  /** Callouts: "Max 50.98 MPa", "Min 1.44", "Sharp corner, excluded: 118 → 152 MPa when refined". */
+  /** Callouts: "Max 50.98 MPa", "Min 1.44", "The edge of the fixed support, left out: 118 → 152 MPa when refined". */
   readonly callouts: readonly { readonly text: string; readonly at: V3 }[]
   /**
    * Legend footer notes ("Yield 276 above scale", "Hatched: singular, peak 118.8", "Deformation
