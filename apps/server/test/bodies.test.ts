@@ -82,7 +82,7 @@ describe("a run on two bodies of two materials", () => {
     const balance = summary.quality.checks.find((c) => c.id === "bodyBalance")
     expect(balance?.status, balance?.message).toBe("pass")
     for (const text of textsOf(summary)) expect(text).not.toMatch(/\bbody[0-9]+\b|\bb[0-9]+\b/)
-  }, 120_000)
+  })
 
   it("says in the verdict diff which body the weakest spot moved to", async () => {
     const session = newSession()
@@ -167,7 +167,7 @@ describe("a steel block with an aluminium block bonded on top, pressed down", ()
     expect(total[2]).toBeGreaterThan(0)
     const balance = summary.quality.checks.find((c) => c.id === "bodyBalance")
     expect(balance?.status, balance?.message).toBe("pass")
-  }, 120_000)
+  })
 })
 
 describe("a probe on a part of two materials", () => {
@@ -196,7 +196,7 @@ describe("a probe on a part of two materials", () => {
     const reopened = testSession({ workDir: dir })
     await ok(reopened, { cmd: "study.open", path: file })
     expectEachBodyItsOwn(await probes(reopened))
-  }, 120_000)
+  })
 })
 
 describe("the stress drawn on a part of two materials", () => {
@@ -224,5 +224,5 @@ describe("the stress drawn on a part of two materials", () => {
     expect(steelSide.length).toBeGreaterThan(0)
     expect(aluminiumSide.length).toBe(steelSide.length)
     expect(steelSide.length + aluminiumSide.length).toBe(onLine.length)
-  }, 120_000)
+  })
 })

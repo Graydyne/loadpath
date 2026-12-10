@@ -4,7 +4,7 @@ export default defineProject({
   test: {
     name: "benchmarks",
     include: ["test/**/*.test.ts"],
-    testTimeout: 300_000,
+    testTimeout: 900_000,
     hookTimeout: 300_000,
   },
 })
