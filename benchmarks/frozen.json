@@ -206,6 +206,48 @@
             "hoop-stress-b": 40.00140055055936
           }
         },
+        "contact-blocks-compressed": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "reaction": 3999.988000000069,
+            "contact-normal": 3999.988
+          }
+        },
+        "contact-blocks-opening": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "open": 1,
+            "reaction": 400
+          }
+        },
+        "contact-patch-test": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-normal": 3999.95,
+            "contact-pressure": 10.0055
+          }
+        },
         "deep-beam-end-load": {
           "frozen": "2026-12-10",
           "tools": {
@@ -241,6 +283,72 @@
           },
           "values": {
             "load-factor": 6.912917
+          }
+        },
+        "friction-block-hold": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-normal": 999.9971,
+            "contact-shear": 149.9984
+          }
+        },
+        "friction-block-slip": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "refused": 1
+          }
+        },
+        "friction-onset-above": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "refused": 1
+          }
+        },
+        "friction-onset-below": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-normal": 999.9972,
+            "contact-shear": 189.9972
+          }
+        },
+        "hertz-cylinder-flat": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-area": 0.9254623,
+            "peak-pressure": 1357.13
           }
         },
         "lame-cylinder": {
@@ -360,6 +468,20 @@
           "values": {
             "centre-deflection": 0.267549,
             "centre-stress": 45.50808264270627
+          }
+        },
+        "stacked-blocks-free": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "reaction": 200.0000480642347,
+            "overlap": 1
           }
         },
         "stacked-blocks-two-materials": {
@@ -895,6 +1017,170 @@
           "check": "link-force",
           "from": null,
           "to": 499.99439489570017
+        }
+      ]
+    },
+    {
+      "at": "2026-12-10",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 04/05",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "stacked-blocks-free",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "stacked-blocks-free",
+          "check": "reaction",
+          "from": null,
+          "to": 200.0000480642347
+        },
+        {
+          "id": "stacked-blocks-free",
+          "check": "overlap",
+          "from": null,
+          "to": 1
+        }
+      ]
+    },
+    {
+      "at": "2026-12-10",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 04/05",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "contact-blocks-compressed",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "contact-blocks-compressed",
+          "check": "reaction",
+          "from": null,
+          "to": 3999.988000000069
+        },
+        {
+          "id": "contact-blocks-compressed",
+          "check": "contact-normal",
+          "from": null,
+          "to": 3999.988
+        },
+        {
+          "id": "contact-blocks-opening",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "contact-blocks-opening",
+          "check": "open",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "contact-blocks-opening",
+          "check": "reaction",
+          "from": null,
+          "to": 400
+        },
+        {
+          "id": "contact-patch-test",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "contact-patch-test",
+          "check": "contact-normal",
+          "from": null,
+          "to": 3999.95
+        },
+        {
+          "id": "contact-patch-test",
+          "check": "contact-pressure",
+          "from": null,
+          "to": 10.0055
+        },
+        {
+          "id": "friction-block-hold",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "friction-block-hold",
+          "check": "contact-normal",
+          "from": null,
+          "to": 999.9971
+        },
+        {
+          "id": "friction-block-hold",
+          "check": "contact-shear",
+          "from": null,
+          "to": 149.9984
+        },
+        {
+          "id": "friction-block-slip",
+          "check": "refused",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "friction-onset-above",
+          "check": "refused",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "friction-onset-below",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "friction-onset-below",
+          "check": "contact-normal",
+          "from": null,
+          "to": 999.9972
+        },
+        {
+          "id": "friction-onset-below",
+          "check": "contact-shear",
+          "from": null,
+          "to": 189.9972
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "contact-area",
+          "from": null,
+          "to": 0.9254623
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "peak-pressure",
+          "from": null,
+          "to": 1357.13
         }
       ]
     }
