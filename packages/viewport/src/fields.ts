@@ -1,4 +1,4 @@
-import { POOR_ELEMENT_QUALITY, formatRefinement } from "@loadpath/contracts"
+import { POOR_ELEMENT_QUALITY, singularStressText } from "@loadpath/contracts"
 
 /**
  * How each result field is named on screen, in SolidWorks Simulation's words. One table shared by
@@ -229,12 +229,10 @@ export const HATCH_LINE_PX = 1.5
 export const HATCH_INK = 0.35
 
 /**
- * The one wording for a singular spot, on the part (callouts, probes) and in the legend: what it
- * is, then that its value is left out. The same on every plot: the excluded extreme is the max of
- * stress and the min of safety factor, and a plot-specific word was once left at "max".
+ * A probe or section reading inside a hatched region, which no record names: the value is not
+ * real, so no number. Named spots say their own name (`singularLabel`).
  */
-export const SINGULAR_SPOT = "Sharp corner"
-export const SINGULAR_LINE = `${SINGULAR_SPOT}, excluded`
+export const SINGULAR_LINE = "Left out, not a real stress"
 
 /** A singular spot's stress on the two meshes of the convergence check, MPa. */
 export interface SingularStress {
@@ -242,12 +240,35 @@ export interface SingularStress {
   readonly refined: number
 }
 
+const capitalised = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
 /**
- * The evidence for a singular spot, the same on the part, in the verdict and in a PNG:
- * "118 → 152 MPa when refined". Numbers as the verdict prints them.
+ * A singular spot's label on the part and in a PNG, from its record (contracts singularName):
+ * "The edge of the fixed support, left out". Its evidence is formatRefinement, as in the verdict.
  */
-export const singularEvidence = (s: SingularStress | null): string =>
-  s === null ? SINGULAR_LINE : `${SINGULAR_LINE}: ${formatRefinement(s)}`
+export const singularLabel = (name: string): string => `${capitalised(name)}, left out`
+
+/** The stress plots, where the record's refined peak is the hatched region's value. */
+const VON_MISES: ReadonlySet<ResultFieldKey> = new Set(["vonMises", "vonMisesElement"])
+
+/**
+ * The legend's hatch note, from the records, never from the plotted values: "Hatched: the edge of
+ * the fixed support, 90.33 MPa left out". The number only on a von Mises plot, where it is the
+ * record's own; on other plots the name alone.
+ */
+export const hatchNote = (
+  field: ResultFieldKey,
+  spots: readonly { readonly name: string; readonly stress: SingularStress | null }[],
+): string => {
+  const peaks = VON_MISES.has(field)
+    ? spots.flatMap((s) => (s.stress === null ? [] : [s.stress.refined]))
+    : []
+  const first = spots[0]
+  if (first === undefined) return `Hatched: ${SINGULAR_LINE.toLowerCase()}`
+  if (spots.length === 1)
+    return `Hatched: ${first.name}, ${peaks.length === 1 ? `${singularStressText(peaks[0] ?? 0)} ` : ""}left out`
+  return `Hatched: ${spots.length} spots left out${peaks.length > 0 ? `, up to ${singularStressText(Math.max(...peaks))}` : ""}`
+}
 
 /** An isolate view mixes every trusted fragment this far toward the part grey. */
 export const ISOLATE_DIM = 0.8

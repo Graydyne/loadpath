@@ -60,9 +60,9 @@ export function CommandPalette() {
       }}
       title="Command palette"
       description="Search for a command to run"
-      // Anchored 20% from the top, so the input stays put as results shrink. Opens in 150 ms from
-      // scale .98 and 8 px above (opencode); closes at once.
-      className="top-[20dvh] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] data-closed:animate-none data-open:slide-in-from-top-2 data-open:zoom-in-98 sm:max-w-[min(calc(100vw-32px),640px)]"
+      // Anchored 20% from the top, so the input stays put as results shrink. No motion either way:
+      // it is summoned from the keyboard many times a day (CommandDialog).
+      className="top-[20dvh] sm:max-w-[min(calc(100vw-32px),640px)]"
     >
       <Command shouldFilter={false}>
         <CommandInput placeholder="Search commands" value={query} onValueChange={setQuery} />

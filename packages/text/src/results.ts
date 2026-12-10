@@ -70,6 +70,8 @@ export const formatSummary = (s: ResultSummary, options: SummaryOptions = {}): s
   const lines = [verdictLine(s)]
   // What changed since the run before comes right after the verdict: it is why this run was made.
   if (s.diff !== undefined) lines.push(diffLine(s.diff))
+  // Where it stands against the design goal: the other half of why it was made.
+  if (s.design !== undefined) lines.push(s.design.line)
   lines.push("Quality checks:")
   const width = Math.max(...s.quality.checks.map((c) => c.id.length))
   for (const c of s.quality.checks) {

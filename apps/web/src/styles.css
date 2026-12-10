@@ -203,6 +203,36 @@
   --sidebar-ring: var(--brand);
 }
 
+/*
+ * Motion durations (DESIGN.md "Motion", after Emil Kowalski's design-engineering rules). Every
+ * transition in the app takes one of these, through a motion utility below or
+ * `duration-(--duration-*)`; test/motion-tokens.test.ts rejects any other time or curve. Exits
+ * are quicker than entrances, and nothing a person sees many times a minute passes 200ms.
+ */
+:root {
+  /* Colour on hover: seen tens of times a minute, so barely there. */
+  --duration-hover: 100ms;
+  /* A button giving under the pointer. */
+  --duration-press: 160ms;
+  /* Tooltips, after their open delay; a neighbour opens at once (data-instant). */
+  --duration-tooltip: 125ms;
+  /* Menus, selects, comboboxes and popovers growing from their trigger. */
+  --duration-popover: 180ms;
+  --duration-popover-exit: 120ms;
+  /* A disclosure opening to its height, and a chevron turning with it. */
+  --duration-disclosure: 200ms;
+  /* A dialog appearing over the window. */
+  --duration-modal: 200ms;
+  /* Disclosures and dialogs leaving. */
+  --duration-exit: 150ms;
+  /* A dock arriving from the side it lives on. */
+  --duration-panel: 240ms;
+  /* A status fading in or out (the activity pill, the agent's pointer). */
+  --duration-fade: 200ms;
+  /* Something changing size on screen (a progress bar filling, the activity pill settling). */
+  --duration-move: 200ms;
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface-1: var(--surface-1);
@@ -264,9 +294,21 @@
   --shadow-float: var(--shadow-float);
   --shadow-pop: var(--shadow-pop);
   --shadow-selected: var(--shadow-selected);
-  /* Clerk's motion curve and durations (DESIGN.md): 100ms hover in, 150ms out, 200ms feedback. */
-  --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+  /*
+   * Motion curves (DESIGN.md "Motion"). Strong ease-out for anything entering, leaving or
+   * answering a press; ease-in-out for things moving on screen; plain `ease` for colour. No
+   * ease-in: it starts slow, at the moment the eye is on it. Durations are in :root below.
+   */
+  --ease-*: initial;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* A bare `transition-colors` or `transition-opacity` is a hover: quick, plain ease. */
+  --default-transition-duration: var(--duration-hover);
+  --default-transition-timing-function: ease;
+  /* The few keyframe animations, named, so no component writes its own time. */
+  --animate-ripple: ripple 600ms var(--ease-out) forwards;
+  --animate-agent-pulse: agent-pulse 1.2s var(--ease-in-out) infinite;
+  --animate-guide-flash: guide-flash 900ms var(--ease-out);
   /*
    * The one type scale: 11 caption, 12 dense, 13 body (the base), 15 card headline, 20 page title.
    * Components use these names only; test/type-scale.test.ts rejects arbitrary sizes.
@@ -423,12 +465,6 @@
   .tnum {
     font-variant-numeric: tabular-nums;
   }
-  .press {
-    transition: scale 150ms var(--ease-out);
-  }
-  .press:not(:disabled):active {
-    scale: 0.96;
-  }
   /* Pascal's floating chrome: frosted fill, hairline rim, soft drop. Pair with rounded-xl/full. */
   .float {
     background: var(--overlay);
@@ -455,8 +491,8 @@
    */
   .panel-enter {
     transition:
-      opacity 200ms var(--ease-out),
-      translate 240ms var(--ease-out);
+      opacity var(--duration-fade) var(--ease-out),
+      translate var(--duration-panel) var(--ease-out);
     @starting-style {
       opacity: 0;
       translate: var(--enter-from, 0 0);
@@ -484,18 +520,37 @@
 }
 
 /*
- * One motion for every floating surface (popover, menus, select, combobox, tooltip): 170 ms ease-out from
- * scale .96 and 4px towards the trigger, on Base UI's starting/ending styles. Reduced motion keeps
- * the fade only.
+ * Motion utilities: the one way each kind of thing opens, closes or answers a press. Each runs on
+ * Base UI's data-starting-style / data-ending-style with CSS transitions (never keyframes), so
+ * reopening mid-close turns around from where it is. Base UI sets data-instant when a popup was
+ * opened or closed from the keyboard (Enter, Space, Escape) or opens beside one already open (a
+ * neighbouring tooltip, a menubar): those happen many times a day and get no motion at all.
+ * Reduced motion keeps the fades and drops every scale, slide and height change.
+ */
+
+/*
+ * Floating surfaces (popover, menus, combobox, tooltip): grow from the trigger (Base UI's
+ * --transform-origin, set with `origin-(--transform-origin)`) from scale .96 and 4px towards it.
+ * Tooltips are quicker and barely scale.
  */
 @utility popover-motion {
+  --motion-in: var(--duration-popover);
+  --motion-out: var(--duration-popover-exit);
+  --motion-scale: 0.96;
   transition-property: opacity, scale, translate;
-  transition-duration: 170ms;
+  transition-duration: var(--motion-in);
   transition-timing-function: var(--ease-out);
+  &[data-slot="tooltip-content"] {
+    --motion-in: var(--duration-tooltip);
+    --motion-scale: 0.97;
+  }
+  &[data-ending-style] {
+    transition-duration: var(--motion-out);
+  }
   &[data-starting-style],
   &[data-ending-style] {
     opacity: 0;
-    scale: 0.96;
+    scale: var(--motion-scale);
   }
   &[data-side="bottom"]:is([data-starting-style], [data-ending-style]) {
     translate: 0 -4px;
@@ -520,10 +575,111 @@
     scale: 1;
     translate: none;
   }
+  &[data-instant] {
+    transition-duration: 0ms;
+  }
   @media (prefers-reduced-motion: reduce) {
     transition-property: opacity;
-    scale: none;
-    translate: none;
+    &:is([data-starting-style], [data-ending-style]) {
+      scale: none;
+      translate: none;
+    }
+  }
+}
+
+/*
+ * Dialogs: from scale .96 about their own centre (a dialog has no trigger to grow from), quicker
+ * out than in. The backdrop only fades (`fade-motion`).
+ */
+@utility dialog-motion {
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-modal);
+  transition-timing-function: var(--ease-out);
+  &[data-ending-style] {
+    transition-duration: var(--duration-exit);
+  }
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.96;
+  }
+  &[data-instant] {
+    transition-duration: 0ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity;
+    &:is([data-starting-style], [data-ending-style]) {
+      scale: none;
+    }
+  }
+}
+@utility fade-motion {
+  transition-property: opacity;
+  transition-duration: var(--duration-modal);
+  transition-timing-function: var(--ease-out);
+  &[data-ending-style] {
+    transition-duration: var(--duration-exit);
+  }
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+  &[data-instant] {
+    transition-duration: 0ms;
+  }
+}
+
+/*
+ * Disclosures (Collapsible panels): open to Base UI's measured --collapsible-panel-height, which
+ * it sets back to auto once open, so content that grows later is not cut. The panel holds no
+ * padding (CollapsibleContent puts it on an inner box), so 0 is truly closed and nothing jumps at
+ * either end. `overflow: clip` with a margin keeps focus rings at the edges visible.
+ */
+@utility disclosure-motion {
+  height: var(--collapsible-panel-height);
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition-property: height, opacity;
+  transition-duration: var(--duration-disclosure);
+  transition-timing-function: var(--ease-out);
+  &[data-ending-style] {
+    transition-duration: var(--duration-exit);
+  }
+  &[data-starting-style],
+  &[data-ending-style] {
+    height: 0;
+    opacity: 0;
+  }
+  &[hidden]:not([hidden="until-found"]) {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity;
+  }
+}
+
+/* A disclosure's chevron turns with its panel (pair with `rotate-90` when open). */
+@utility chevron-motion {
+  transition-property: rotate;
+  transition-duration: var(--duration-disclosure);
+  transition-timing-function: var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: none;
+  }
+}
+
+/*
+ * Pressable controls: colour eases on hover, and the control gives a little under the pointer
+ * (scale .97) so the press is felt before anything else happens. Pair with an `active:` scale.
+ */
+@utility press-motion {
+  transition-property: color, background-color, border-color, box-shadow, scale;
+  transition-duration:
+    var(--duration-hover), var(--duration-hover), var(--duration-hover), var(--duration-hover),
+    var(--duration-press);
+  transition-timing-function: ease, ease, ease, ease, var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: color, background-color, border-color, box-shadow;
   }
 }
 
@@ -695,5 +851,12 @@
   /* Keep fades (they aid comprehension); drop travel and scale. */
   .panel-enter {
     --enter-from: 0 0 !important;
+  }
+  /*
+   * Sonner turns every toast transition off under reduced motion; keep its fade, so a toast still
+   * arrives and leaves softly, and let it jump to its place instead of sliding.
+   */
+  [data-sonner-toaster] [data-sonner-toast] {
+    transition: opacity var(--duration-fade) ease !important;
   }
 }

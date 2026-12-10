@@ -31,6 +31,7 @@ const ONE_OF_EACH = {
   "mesh.set": { cmd: "mesh.set", size: "fine" },
   "mesh.refine": { cmd: "mesh.refine", target: "f12", size: "0.5 mm" },
   "study.set": { cmd: "study.set", targetSafetyFactor: 2 },
+  "study.goal": { cmd: "study.goal", goal: { minimise: "mass" } },
   "item.update": { cmd: "item.update", id: "load-1", patch: { value: "750 N" } },
   "item.remove": { cmd: "item.remove", id: "load-1" },
   "selection.confirm": { cmd: "selection.confirm", target: { item: "load-1" }, faces: ["f12"] },

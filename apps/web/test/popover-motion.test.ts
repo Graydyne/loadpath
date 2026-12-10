@@ -3,8 +3,9 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 // Every floating surface (anchored to its trigger through Base UI's --transform-origin) opens and
-// closes with the one `popover-motion` transition in styles.css: 170 ms ease-out, retargets when
-// reopened mid-exit, fade only under reduced motion. shadcn's tw-animate keyframes (`animate-in`,
+// closes with the one `popover-motion` transition in styles.css: 180 ms in and 120 ms out on the
+// motion tokens, none when opened from the keyboard, retargets when reopened mid-exit, fade only
+// under reduced motion. shadcn's tw-animate keyframes (`animate-in`,
 // `zoom-in-95`) used to give Select, Combobox and ContextMenu a different, restarting motion.
 const UI = join(import.meta.dirname, "../src/components/ui")
 

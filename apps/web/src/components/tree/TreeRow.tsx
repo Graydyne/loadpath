@@ -134,7 +134,8 @@ export function TreeRow({
             <Icon
               name="chevron-right"
               size="xs"
-              className={`transition-transform duration-150 ${p.open ? "rotate-90" : ""}`}
+              // Turns at once, like the rows it shows: a tree is walked from the keyboard.
+              className={p.open ? "rotate-90" : ""}
             />
           </Button>
         ) : null}

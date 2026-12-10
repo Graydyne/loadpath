@@ -39,6 +39,7 @@ import { type Solution, readyStudy } from "./services.ts"
 import { keepPrevious } from "./compare.ts"
 import { keepFollow, sha256Of } from "./follow.ts"
 import { resolveRead } from "./paths.ts"
+import { keepCandidates, recordCandidate, withStanding } from "./candidates.ts"
 import { logRun, runRecordOf, withDiff } from "./run-log.ts"
 import { importAt } from "./setup.ts"
 import { type SolvedValue, rowFrom } from "./sweep-scale.ts"
@@ -126,7 +127,11 @@ export const runStudy = async (
   )
     return Result.succeed({
       outcome: "alreadyFresh",
-      summary: withDiff(core, results.results, results.results.solved.summary),
+      summary: withStanding(
+        core,
+        results.results,
+        withDiff(core, results.results, results.results.solved.summary),
+      ),
     })
   const solved = await startJob(core, {
     kind: "run",
@@ -232,11 +237,13 @@ const solveWork = async (
   }
   core.results = { state: "fresh", results }
   logRun(core, runRecordOf(study, results.solved.summary, results.solved.snapshot.finishedAt))
+  recordCandidate(core, study, results)
   core.changed()
   await keepWithStudy(core, call.author)
   await keepFollow(core, call.author)
-  // The run as it differs from the one before it: what the reply and the event say.
-  const summary = withDiff(core, results, results.solved.summary)
+  await keepCandidates(core, call.author)
+  // The run as it differs from the one before it, and where it stands against the goal.
+  const summary = withStanding(core, results, withDiff(core, results, results.solved.summary))
   core.emit({ type: "run.finished", author: call.author, summary }, call.events)
   return Result.succeed(summary)
 }
@@ -409,10 +416,17 @@ export const convergeStudy = (
         runRecordOf(study, outcome.success.summary, outcome.success.snapshot.finishedAt),
         true,
       )
+      // Its candidate too: the same version, measured again with its mesh study's verdict.
+      recordCandidate(core, study, converged)
       core.changed()
       await keepWithStudy(core, call.author)
       await keepFollow(core, call.author)
-      const summary = withDiff(core, converged, outcome.success.summary)
+      await keepCandidates(core, call.author)
+      const summary = withStanding(
+        core,
+        converged,
+        withDiff(core, converged, outcome.success.summary),
+      )
       core.emit({ type: "run.finished", author: call.author, summary }, call.events)
       return Result.succeed(summary)
     },

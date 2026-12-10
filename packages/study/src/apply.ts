@@ -34,11 +34,12 @@ import {
 import { type ChangeFact, type PlainText, changeText } from "@loadpath/text"
 import { wholeBodies, withBodyMaterial } from "./bodies"
 import { Result } from "effect"
-import { setAnalysis } from "./analysis-kinds"
+import { setAnalysis, setGoal } from "./analysis-kinds"
 import { confirmTarget } from "./confirm"
 import {
   bodiesCalled,
   criterionEdits,
+  goalWords,
   fieldEdit,
   fileWords,
   itemWords,
@@ -584,6 +585,17 @@ const change = (
         ),
       )
     }
+    case "study.goal":
+      return Result.map(setGoal(study.analysis, command.goal), (analysis) =>
+        quiet(
+          { ...study, analysis },
+          {
+            kind: "goal-set",
+            from: goalWords(study.analysis.goal),
+            to: goalWords(command.goal),
+          },
+        ),
+      )
     case "item.update":
       return updateItem(study, command)
     case "item.remove":

@@ -161,8 +161,7 @@ const root = document.getElementById("root")
 if (root && !gallery) {
   createRoot(root).render(
     <StrictMode>
-      {/* First tooltip after 500 ms, then instant for neighbours (opencode); 120 ms in, 80 ms out. */}
-      <TooltipProvider delay={500} closeDelay={0} timeout={500}>
+      <TooltipProvider>
         <RouterProvider router={router} />
       </TooltipProvider>
     </StrictMode>,

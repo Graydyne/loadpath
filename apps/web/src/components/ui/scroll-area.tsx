@@ -36,7 +36,7 @@ function ScrollBar({
       className={cn(
         // An 8px track with a 2px inset: the thumb reads as a 4px pill, shown only while the
         // area is hovered or scrolling (opencode scrollbar.css).
-        "flex touch-none p-[2px] opacity-0 transition-opacity duration-150 select-none data-horizontal:h-2 data-horizontal:flex-col data-hovering:opacity-100 data-scrolling:opacity-100 data-vertical:h-full data-vertical:w-2",
+        "flex touch-none p-[2px] opacity-0 transition-opacity select-none data-horizontal:h-2 data-horizontal:flex-col data-hovering:opacity-100 data-scrolling:opacity-100 data-vertical:h-full data-vertical:w-2",
         className,
       )}
       {...props}

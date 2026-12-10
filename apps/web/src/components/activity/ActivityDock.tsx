@@ -154,14 +154,14 @@ export function ActivityPill() {
       onClick={() => setOpen("activity", true)}
       className={cn(
         "float corner-smooth mt-auto h-9 max-w-full min-w-0 gap-2 self-end rounded-full pr-3.5 pl-3 font-normal",
-        "transition-[opacity,background-color] duration-200 ease-out motion-reduce:transition-none",
+        "transition-[opacity,background-color] duration-(--duration-fade) ease-out motion-reduce:transition-none",
         "data-[shown=false]:opacity-0 data-[shown=false]:hover:opacity-100 data-[shown=false]:focus-visible:opacity-100",
       )}
     >
       {/* Its least width only grows while the agent is busy, then eases back (usePillFloor). */}
       <span
         ref={sentence}
-        className="flex max-w-full items-center gap-2 data-[settling=true]:transition-[min-width] data-[settling=true]:duration-200 data-[settling=true]:ease-[cubic-bezier(0.33,1,0.68,1)] motion-reduce:transition-none"
+        className="flex max-w-full items-center gap-2 data-[settling=true]:transition-[min-width] data-[settling=true]:duration-(--duration-move) data-[settling=true]:ease-out motion-reduce:transition-none"
       >
         <span className="flex shrink-0" aria-hidden>
           {pill.glyph === "agent" ? <AgentMark working={working} /> : GLYPH[pill.glyph]}
