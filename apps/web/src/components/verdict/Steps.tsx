@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import type { MeshStudy } from "@loadpath/contracts"
 import { meshStudyTable } from "@loadpath/text"
 import type { CheckStatus, CheckLine } from "@/lib/verdict"
@@ -234,11 +234,27 @@ export function TrustSteps({
   study?: MeshStudy | null
   converge?: (() => void) | null
 }) {
+  // A check that warns or fails comes first, alone; the passing ones wait behind one action.
+  const problems = checks.filter((c) => c.status !== "pass")
+  const [allShown, setAllShown] = useState(false)
+  const folded = problems.length > 0 && !allShown
+  const passing = checks.length - problems.length
   return (
     <Steps label="Quality checks">
-      {checks.map((c) => (
-        <TrustStep key={c.id} c={c} study={study} />
-      ))}
+      {(folded ? problems : [...problems, ...checks.filter((c) => c.status === "pass")]).map(
+        (c) => (
+          <TrustStep key={c.id} c={c} study={study} />
+        ),
+      )}
+      {folded ? (
+        <Step marker={<span aria-hidden />}>
+          <Button variant="ghost" className={TEXT_ACTION} onClick={() => setAllShown(true)}>
+            {passing === 1
+              ? "Show the check that passed"
+              : `Show the ${passing} checks that passed`}
+          </Button>
+        </Step>
+      ) : null}
       <Step marker={<Icon name="mesh" size="sm" label="Mesh" className="text-dim" />}>
         <p className="flex min-h-5 items-start gap-2 py-0.5">
           <span className="w-[88px] shrink-0 text-dim">Mesh</span>

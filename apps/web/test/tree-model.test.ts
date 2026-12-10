@@ -125,9 +125,13 @@ describe("what a row can do follows from its kind", () => {
     const labels = (id: string) => {
       const n = node(nodes, id)
       return n
-        ? menuOf(n, { hasResults: false, hasMesh: false, plot: null, connections: [] }).map(
-            (m) => m.label,
-          )
+        ? menuOf(n, {
+            hasResults: false,
+            hasMesh: false,
+            plot: null,
+            connections: [],
+            follow: null,
+          }).map((m) => m.label)
         : []
     }
     expect(labels("fixtures")).toEqual(["Fixed Geometry…", "Roller/Slider…", "Fixed Hinge…"])
@@ -147,11 +151,34 @@ describe("what a row can do follows from its kind", () => {
     const stress = node(nodes, "vonMises")
     if (!stress) throw new Error("no stress row")
     const labels = (plot: "vonMises" | "displacement" | null) =>
-      menuOf(stress, { hasResults: true, hasMesh: false, plot, connections: [] }).map(
+      menuOf(stress, { hasResults: true, hasMesh: false, plot, connections: [], follow: null }).map(
         (m) => m.label,
       )
     expect(labels("vonMises")).toEqual(["Hide"])
     expect(labels("displacement")).toEqual(["Show"])
     expect(labels(null)).toEqual(["Show"])
+  })
+
+  // Re-running on a new export is a setting of the part's file, not of a result: it left the
+  // verdict card for the part row's menu, sending the same study.follow agents use.
+  it("offers re-running on a new export from the part's row, as a switch", async () => {
+    const part = node(treeModel(await studyAfter(SETUP), IDLE), "part")
+    if (!part) throw new Error("no part row")
+    const follow = (autoRerun: boolean) =>
+      menuOf(part, {
+        hasResults: false,
+        hasMesh: false,
+        plot: null,
+        connections: [],
+        follow: { autoRerun, by: null, watching: "l-bracket.step", changed: null },
+      }).find((m) => m.label === "Re-run when the file changes")
+    expect(follow(false)).toMatchObject({
+      checked: false,
+      action: { type: "apply", command: { cmd: "study.follow", autoRerun: true } },
+    })
+    expect(follow(true)).toMatchObject({
+      checked: true,
+      action: { type: "apply", command: { cmd: "study.follow", autoRerun: false } },
+    })
   })
 })

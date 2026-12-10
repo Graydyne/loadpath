@@ -516,6 +516,7 @@ interface CommandValueSchemas {
   readonly "mesh.set": typeof AppliedSchema
   readonly "mesh.refine": typeof AppliedSchema
   readonly "study.set": typeof AppliedSchema
+  readonly "study.goal": typeof AppliedSchema
   readonly "item.update": typeof AppliedSchema
   readonly "item.remove": typeof AppliedSchema
   readonly "item.suppress": typeof AppliedSchema
@@ -590,6 +591,7 @@ export const COMMAND_VALUE_SCHEMAS: CommandValueSchemas = {
   "mesh.set": AppliedSchema,
   "mesh.refine": AppliedSchema,
   "study.set": AppliedSchema,
+  "study.goal": AppliedSchema,
   "item.update": AppliedSchema,
   "item.remove": AppliedSchema,
   "item.suppress": AppliedSchema,

@@ -41,6 +41,13 @@ export function partDisplayName(path: string): PartName {
   return { name, params }
 }
 
+/**
+ * The one way to name a folder in the UI: its last part, never the full path ("/Users/maya/
+ * Loadpath/" → "Loadpath"). Finder shows the rest.
+ */
+export const folderName = (path: string): string =>
+  path.split(/[\\/]/).findLast((part) => part !== "") ?? path
+
 /** Part paths and URIs inside a sentence someone else wrote (a history entry), as part names. */
 export const tidyPartRefs = (text: string): string =>
   text.replace(

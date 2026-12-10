@@ -39,6 +39,19 @@ export function formatNumber(v: number, sig = 4): string {
   return `${signOf(v, body)}${body}`
 }
 
+/** A part's mass as people say it: "182 g", "2.46 kg", "1.23 t". */
+export function massText(kg: number): string {
+  if (kg < 1) return `${formatNumber(kg * 1000, 3)} g`
+  if (kg >= 1000) return `${formatNumber(kg / 1000, 3)} t`
+  return `${formatNumber(kg, 3)} kg`
+}
+
+/** A change in mass, in whole grams once it is a gram or more: "4 g", not "4.26 g". */
+export function massChangeText(kg: number): string {
+  const d = Math.abs(kg)
+  return d >= 0.001 && d < 1 ? `${Math.round(d * 1000)} g` : massText(d)
+}
+
 /** A whole count with thousands grouped: 26001 → "26,001". */
 /**
  * A number in a data file (results.list CSV) that programs read back: `sig` significant digits
@@ -115,7 +128,20 @@ export const formatGrowth = (v: number): string =>
  * text and a PNG.
  */
 export const formatRefinement = (s: { readonly first: number; readonly refined: number }): string =>
-  `${formatNumber(s.first)} → ${formatNumber(s.refined)} MPa when refined`
+  `${formatNumber(s.first)} → ${singularStressText(s.refined)} when refined`
+
+/*
+ * A stress peak left out of the verdict (a singularity), as every surface says it: the viewport's
+ * callout, the legend's hatch note and the verdict card all take the name and the number from the
+ * summary's singularity record through these, never from the plotted field.
+ */
+
+/** What every surface calls it: "the edge of the fixed support". Older runs name its region. */
+export const singularName = (s: { readonly name?: string; readonly region: string }): string =>
+  s.name ?? s.region
+
+/** Its stress, the refined mesh's local peak von Mises, as every surface prints it: "90.33 MPa". */
+export const singularStressText = (refined: number): string => `${formatNumber(refined)} MPa`
 
 /**
  * A number a command's quantity parser reads back: formatNumber's digits without the thousands

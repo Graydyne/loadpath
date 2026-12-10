@@ -24,7 +24,7 @@ const stressInput = (over: Partial<StressPlot> = {}): StressPlot => ({
   values: Float32Array.of(10, 40, 70, 100, 400),
   positions,
   trusted,
-  singularities: [{ at: [12, 0, 0], stress: { first: 118, refined: 152 } }],
+  singularities: [{ at: [12, 0, 0], name: "a sharp corner", stress: { first: 118, refined: 152 } }],
   yieldStrength: 276,
   targetSafetyFactor: 2,
   extremes: [],
@@ -152,7 +152,7 @@ describe("principal stress", () => {
 describe("hot-spot evidence", () => {
   it("labels a singular spot with both meshes' stress", () => {
     expect(plotModel(stressInput()).singularities).toEqual([
-      { at: [12, 0, 0], label: "Sharp corner, excluded: 118 → 152 MPa when refined" },
+      { at: [12, 0, 0], label: "A sharp corner, left out: 118 → 152 MPa when refined" },
     ])
   })
 
@@ -176,7 +176,9 @@ describe("the PNG renderer", () => {
       values: part.vonMises,
       positions: part.surface.positions,
       trusted: corner,
-      singularities: [{ at: [8, 20, 8], stress: { first: 118, refined: 152 } }],
+      singularities: [
+        { at: [8, 20, 8], name: "a sharp corner", stress: { first: 118, refined: 152 } },
+      ],
       yieldStrength: 276,
       targetSafetyFactor: null,
       extremes: [],
@@ -209,7 +211,7 @@ describe("the PNG renderer", () => {
 
   it("prints the evidence beside the hatched spot", () => {
     expect(render({}).annotations.callouts.map((c) => c.text)).toContain(
-      "Sharp corner, excluded: 118 → 152 MPa when refined",
+      "A sharp corner, left out: 118 → 152 MPa when refined",
     )
   })
 })

@@ -7,6 +7,7 @@ import {
   formatFactor,
   formatGrowth,
   formatRefinement,
+  singularName,
   formatNumber,
   matchAnalysis,
   tidyNumbers,
@@ -97,6 +98,30 @@ function factsOf(s: StaticView, order: readonly CriterionState[], limit: Limit):
   return out
 }
 
+/**
+ * The card's lead: the numbers a criterion judges, in the title's order, and the safety factor
+ * always (strength is the question). An unjudged displacement stays in the details and report.
+ * "Safety factor 2.07 (target 2)."
+ */
+function cardFacts(s: StaticView, order: readonly CriterionState[], limit: Limit): string[] {
+  const sf = s.peaks.safetyFactor
+  const disp = s.peaks.displacement.value
+  const out: string[] = []
+  const say = (id: CriterionState["id"]) => {
+    if (id === "displacement" && disp !== null && limit !== null)
+      out.push(`Displacement ${formatNumber(disp, 3)} mm (limit ${tidyNumbers(limit.text)}).`)
+    if (id === "safetyFactor" && sf.min !== null)
+      out.push(
+        `Safety factor ${formatFactor(sf.min)}${sf.target !== null ? ` (target ${formatNumber(sf.target)})` : ""}.`,
+      )
+  }
+  for (const c of order) say(c.id)
+  if (!order.some((c) => c.id === "safetyFactor")) say("safetyFactor")
+  if (sf.min === null && s.peaks.vonMises.value !== null)
+    out.push(`Peak von Mises ${formatNumber(s.peaks.vonMises.value)} MPa.`)
+  return out
+}
+
 function figuresOf(
   s: StaticView,
   limit: { readonly value: number; readonly text: string } | null,
@@ -124,6 +149,8 @@ export interface VerdictNumbers {
   /** The judged criteria, failures first: the card's title names them. */
   readonly order: readonly CriterionState[]
   readonly facts: readonly string[]
+  /** What the card leads with: only the judged numbers, the safety factor always (cardFacts). */
+  readonly brief: readonly string[]
   readonly figures: readonly string[]
   readonly singular: readonly SingularSpot[]
 }
@@ -139,9 +166,11 @@ const staticNumbers = (s: StaticView): VerdictNumbers => {
   return {
     order,
     facts: factsOf(s, order, limit),
+    brief: cardFacts(s, order, limit),
     figures: figuresOf(s, limit),
     singular: s.singularities.map((x, i) => ({
       key: `${x.at.join()}-${i}`,
+      name: singularName(x),
       place: capitalise(x.region),
       evidence:
         x.stress === null
@@ -157,6 +186,7 @@ const staticNumbers = (s: StaticView): VerdictNumbers => {
 
 /** No solver writes these types yet (wave 0): the card shows their lead numbers as facts. */
 const factsOnly = (facts: readonly string[]): VerdictNumbers => ({
+  brief: facts,
   order: [],
   facts,
   figures: [],

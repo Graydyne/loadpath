@@ -3,6 +3,7 @@ import {
   type ResultField,
   type ResultSummary,
   type StressMode,
+  singularName,
   staticResultsOf,
 } from "@loadpath/contracts"
 import {
@@ -100,7 +101,11 @@ export function plotField(
           ...common,
           field: plot,
           trusted: r.trusted,
-          singularities: stat.singularities.map((s) => ({ at: s.at, stress: s.stress })),
+          singularities: stat.singularities.map((s) => ({
+            at: s.at,
+            name: singularName(s),
+            stress: s.stress,
+          })),
         })
   const hatched = model.hatched
   return {
