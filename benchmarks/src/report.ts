@@ -51,8 +51,12 @@ const sig = (x: number | null, digits = 5): string => {
     : x.toExponential(digits - 1)
 }
 
-const pct = (x: number | null, digits = 2): string =>
-  x === null ? "–" : `${x >= 0 ? "+" : "−"}${Math.abs(100 * x).toFixed(digits)} %`
+/** A signed percentage; one that rounds to zero has no minus, so 2e-16 of noise reads as 0. */
+const pct = (x: number | null, digits = 2): string => {
+  if (x === null) return "–"
+  const size = Math.abs(100 * x).toFixed(digits)
+  return `${x < 0 && Number(size) !== 0 ? "−" : "+"}${size} %`
+}
 
 const tol = (x: number) => `±${(100 * x).toFixed(x < 0.01 ? 1 : 0)} %`
 
@@ -102,7 +106,9 @@ const supportedRows = (c: SupportedResult): string[] => {
       "",
       "Equilibrium: reactions balance loads",
       "≤ 0.1 %",
-      eq.value === null ? "–" : `${sig(eq.value, 3)} %`,
+      // A passing residual is solver round-off (about 1e-7 %) that differs from run to run, so
+      // the page says only that it is within the limit; report.json has the number.
+      eq.value === null ? "–" : eq.status === "pass" ? "within" : `${sig(eq.value, 3)} %`,
       "–",
       "≤ 0.1 %",
       "–",
