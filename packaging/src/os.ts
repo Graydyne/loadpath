@@ -3,7 +3,7 @@
  * reads `process.platform` (oxlint's no-restricted-properties enforces it): callers take an `Os`
  * and tests pass `osFor("win32", fakes)` to run the Windows branches on any machine.
  */
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { chmodSync, statSync } from "node:fs"
 import { freemem, totalmem } from "node:os"
@@ -61,6 +61,14 @@ export interface OsEffects {
   readonly totalmem: () => number
   /** Bytes of physical memory the OS calls free. */
   readonly freemem: () => number
+  /**
+   * Start a program that outlives this process (an app), its output ignored: null once it
+   * started, else why it could not.
+   */
+  readonly startDetached: (
+    file: string,
+    env: Readonly<Record<string, string | undefined>>,
+  ) => Promise<string | null>
 }
 
 export interface Os {
@@ -99,6 +107,8 @@ export interface Os {
   readonly footprintProbe: (pid: number) => FootprintProbe
   /** Bytes of physical memory. */
   readonly totalMemory: () => number
+  /** Start a program that outlives this process: null once it started, else why not. */
+  readonly startDetached: OsEffects["startDetached"]
   /**
    * Bytes of physical memory a new program can take without the machine swapping, or null when
    * the OS will not say. macOS: the memory-status level (memory_pressure's "free percentage") of
@@ -127,6 +137,15 @@ const realEffects = (): OsEffects => ({
   mode: (path) => statSync(path).mode & 0o777,
   totalmem,
   freemem,
+  startDetached: (file, env) =>
+    new Promise((done) => {
+      const child = spawn(file, [], { detached: true, stdio: "ignore", env: { ...env } })
+      child.once("error", (error) => done(error.message))
+      child.once("spawn", () => {
+        child.unref()
+        done(null)
+      })
+    }),
 })
 
 const ignoreGone = (kill: () => void): void => {
@@ -249,6 +268,7 @@ const posixOs = (name: "darwin" | "linux", fx: OsEffects): Os => ({
   },
   footprintProbe: name === "darwin" ? darwinFootprint : linuxFootprint,
   totalMemory: fx.totalmem,
+  startDetached: fx.startDetached,
   availableMemory: () => {
     if (name === "darwin") {
       const r = fx.run("sysctl", ["-n", "kern.memorystatus_level"])
@@ -315,6 +335,7 @@ const windowsOs = (fx: OsEffects): Os => {
       parse: (output) => (/^\d+$/.test(output.trim()) ? Number(output.trim()) : null),
     }),
     totalMemory: fx.totalmem,
+    startDetached: fx.startDetached,
     // Windows' free physical memory is what it can hand out without paging (AvailPhys).
     availableMemory: () => fx.freemem(),
   }

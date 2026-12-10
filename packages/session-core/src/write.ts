@@ -1,6 +1,7 @@
 import { loadpathError } from "@loadpath/contracts"
 import type { Study } from "@loadpath/study"
 import { Effect, type PlatformError, Result } from "effect"
+import { partPathForFile } from "./part-path.ts"
 import { studyDir } from "./paths.ts"
 import { type Core, type Outcome, attempt } from "./state.ts"
 
@@ -9,13 +10,13 @@ import { type Core, type Outcome, attempt } from "./state.ts"
  * own words. study.save, report.export, the kept results and the review notes all write here.
  */
 
-/** The study with its geometry path written relative to the file it is saved in. */
+/** The study with its geometry path written relative to the file it is saved in (part-path.ts). */
 export const forFile = (core: Core, study: Study, file: string): Study => {
   if (study.geometry.status === "none") return study
   const paths = core.platform.path
   const absolute =
     core.assets.of(study)?.stepPath ?? paths.resolve(studyDir(core), study.geometry.source.path)
-  const path = paths.relative(paths.dirname(file), absolute) || absolute
+  const path = partPathForFile(paths, file, absolute)
   return { ...study, geometry: { ...study.geometry, source: { ...study.geometry.source, path } } }
 }
 

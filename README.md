@@ -113,7 +113,7 @@ node apps/cli/bin/loadpath.js run study.json --assert "sf>=2"   # exit code 3 if
 
 Piped or captured, the CLI prints one JSON document; `--human` forces text and `--json` forces JSON.
 
-The macOS installer is built with `packaging/`. Windows and Linux installers are scripted but not yet tested.
+Installers are built with `packaging/`: macOS (signed and notarised), and Linux x64 (AppImage, .deb) and Windows x64 (installer and portable app, unsigned for now) from the same Mac. [packaging/PLATFORMS.md](packaging/PLATFORMS.md) says what each has been tested on; the Linux and Windows builds have so far run only in an emulated x86-64 container (Windows under Wine), not on real PCs.
 
 ## Connect an AI assistant
 
@@ -199,11 +199,11 @@ work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](
 
 <!-- agent-benchmark:start -->
 
-- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/44 tasks passed, 0 confident wrong answers, 6/6 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
-- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/44 tasks passed, 0 confident wrong answers, 6/6 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
-- **Scripted reference solution (2026-12-09): 44/44 tasks passed, 149 tool calls, 300 s solving.**
+- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/47 tasks passed (3 not run), 0 confident wrong answers, 6/6 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
+- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/47 tasks passed (3 not run), 0 confident wrong answers, 6/6 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
+- **Scripted reference solution (2026-12-10): 47/47 tasks passed, 158 tool calls, 483 s solving.**
 
-Each of the 44 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
+Each of the 47 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
 
 <!-- agent-benchmark:end -->
 

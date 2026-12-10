@@ -5,7 +5,8 @@ import { AppVersionMismatch } from "@loadpath/contracts"
 import { tempDir } from "@loadpath/temp/testing"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { type AppLauncher, autoBackend, findApp, isCi } from "../src/app-launch.ts"
+import { osFor } from "@loadpath/tools"
+import { type AppLauncher, appLauncher, autoBackend, findApp, isCi } from "../src/app-launch.ts"
 
 /*
  * `loadpath mcp` in auto mode: drive the app when one answers; when none does and the app is
@@ -101,12 +102,6 @@ describe("loadpath mcp in auto mode", () => {
     expect(chosen).toEqual({ kind: "headless", why: expect.stringMatching(/not installed/) })
   })
 
-  it("stays headless where it cannot open the app", async () => {
-    const app = fakeApp(null, Result.succeed(HELLO))
-    const chosen = await autoBackend({ ...FAST, attempt: app.attempt, ci: false, launcher: null })
-    expect(chosen).toEqual({ kind: "headless", why: expect.stringMatching(/macOS/) })
-  })
-
   it("stays headless when the app could not be opened", async () => {
     const app = fakeApp(null, Result.succeed(HELLO))
     const { launcher } = fakeLauncher("/Applications/Loadpath.app", "open: it is damaged")
@@ -165,5 +160,68 @@ describe("which app auto mode opens", () => {
     expect(
       findApp({ install: source, home: tempDir("loadpath-empty-"), applications: [] }),
     ).toBeNull()
+  })
+})
+
+// Windows and Linux have no `open -g`: the app this connector ships in is started directly. The
+// connector runs as Node (its launcher set ELECTRON_RUN_AS_NODE), and the app must not: started
+// with that variable it would run as Node too, with no window and no server.
+describe("opening the app on Windows and Linux", () => {
+  const started: { file: string; env: Readonly<Record<string, string | undefined>> }[] = []
+  const os = (name: "linux" | "win32") =>
+    osFor(name, {
+      startDetached: async (file, env) => {
+        started.push({ file, env })
+        return null
+      },
+    })
+  const env = {
+    PATH: "/usr/bin",
+    ELECTRON_RUN_AS_NODE: "1",
+    LOADPATH_APP_RESOURCES: "/opt/Loadpath/resources",
+    LOADPATH_APP_COMMAND: "/usr/bin/loadpath",
+    LOADPATH_USER_DATA: "/tmp/user data",
+  }
+  const linuxApp = {
+    kind: "app",
+    resources: "/opt/Loadpath/resources",
+    command: "/usr/bin/loadpath",
+  } as const
+
+  it("finds the app beside the connector's resources", () => {
+    const linux = appLauncher(
+      os("linux"),
+      linuxApp,
+      env,
+      (p) => p === "/opt/Loadpath/loadpath-desktop",
+    )
+    expect(linux.find()).toBe("/opt/Loadpath/loadpath-desktop")
+    const programs = "C:\\Users\\José Ñ\\AppData\\Local\\Programs\\Loadpath"
+    const windows = appLauncher(
+      os("win32"),
+      {
+        kind: "app",
+        resources: `${programs}\\resources`,
+        command: `${programs}\\resources\\cli\\loadpath.cmd`,
+      },
+      env,
+      (p) => p === `${programs}\\Loadpath.exe`,
+    )
+    expect(windows.find()).toBe(`${programs}\\Loadpath.exe`)
+    // From a checkout there is no app to open.
+    const source = { kind: "source", node: "node", script: "loadpath.js" } as const
+    expect(appLauncher(os("linux"), source, env, () => true).find()).toBeNull()
+  })
+
+  it("starts it as the app, not as Node, keeping the user-data folder", async () => {
+    started.length = 0
+    const launcher = appLauncher(os("linux"), linuxApp, env, () => true)
+    expect(await launcher.start("/opt/Loadpath/loadpath-desktop")).toBeNull()
+    expect(started).toEqual([
+      {
+        file: "/opt/Loadpath/loadpath-desktop",
+        env: { PATH: "/usr/bin", LOADPATH_USER_DATA: "/tmp/user data" },
+      },
+    ])
   })
 })

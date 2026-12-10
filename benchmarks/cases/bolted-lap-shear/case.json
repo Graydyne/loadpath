@@ -1,0 +1,57 @@
+{
+  "id": "bolted-lap-shear",
+  "tier": 1,
+  "status": "supported",
+  "title": "Lap joint, one M10 bolt in shear",
+  "summary": "Two 10 mm steel plates overlapped 1 mm apart and joined by one M10 bolt; the lower plate is held at its far end and the upper pulled apart in plane by 4 kN acting at mid-grip height. Statics of the upper plate gives the bolt the whole 4 kN as shear and, with the pull at mid-grip, a bending moment of shear times half the 21 mm grip at each end.",
+  "meshSizes": ["5 mm", "3.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/bolted-lap.step" },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "yield": "250 MPa"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [0, 20, 5], "count": 1 } },
+      "name": "Held end"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": { "query": { "kind": "plane", "normal": "+X", "near": [160, 20, 16], "count": 1 } },
+      "value": "4 kN",
+      "direction": "+X",
+      "point": [160, 20, 10.5],
+      "name": "Pull at mid-grip"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": "hole1",
+      "size": "M10",
+      "name": "Lap bolt"
+    }
+  ],
+  "checks": [
+    {
+      "id": "shear",
+      "quantity": "Bolt shear (N)",
+      "field": { "connector": "Lap bolt", "value": "shear" },
+      "reference": { "formula": "boltShare", "args": { "P": 4000, "n": 1 } }
+    },
+    {
+      "id": "bending",
+      "quantity": "Bolt bending moment (N·mm)",
+      "field": { "connector": "Lap bolt", "value": "bending" },
+      "reference": { "formula": "boltLapMoment", "args": { "V": 4000, "g": 21 } }
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import {
+  type ConnectorRow,
   type ItemId,
   type GoverningPoint,
   type ResultSummary,
@@ -37,6 +38,13 @@ import { nearestNode, regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
 import { tieNotes, tiesCheck } from "./ties.ts"
+import {
+  type ConnectorSource,
+  connectorNotes,
+  connectorRows,
+  connectorsCheck,
+  spiderNodes,
+} from "./connectors/connectors.ts"
 import { bodyBalanceCheck } from "./body-balance.ts"
 import type { MeshMaterials } from "./body-materials.ts"
 import type { BodyPeak } from "./body-stress.ts"
@@ -165,6 +173,8 @@ export interface Solved {
   readonly materials: MeshMaterials
   /** Per solver tie, in order, the bonded pair it ties. */
   readonly ties: readonly TiedPair[]
+  /** Per solver connector, in order, the item and row it reads back as. */
+  readonly connectors: readonly ConnectorSource[]
   /** The tools that meshed and solved this model, against the last run's. */
   readonly run: RunInfo
   /** The curvature floor the mesh was made with (mesher-gmsh). */
@@ -220,6 +230,8 @@ const whyFor = (cause: SpotCause): string => {
       return "The peak sits where the load ends abruptly, and it kept growing when the mesh there was halved: it is set by how the load is applied, and refining won't settle it."
     case "bondBoundary":
       return "The peak sits at the edge of a bonded joint, where the bond ends abruptly, and it kept growing when the mesh there was halved: it is set by how the joint is modelled, and refining won't settle it."
+    case "connectorBoundary":
+      return "The peak sits at the edge of faces a connector holds rigid (a bolt's head or nut, a spring's or rigid link's faces): it is set by that simplification, not by the part, and refining won't settle it."
   }
 }
 
@@ -237,6 +249,8 @@ const singularName = (cause: SpotCause): string => {
       return "the edge of the load"
     case "bondBoundary":
       return "the edge of the bonded joint"
+    case "connectorBoundary":
+      return cause.edge
   }
 }
 
@@ -251,6 +265,8 @@ export const adviceFor = (cause: SpotCause, globalSize: number): string => {
       return "Spread the load over the real contact area, or read the stress away from its edge."
     case "bondBoundary":
       return "Model the weld or adhesive fillet at the joint's edge, or read the stress away from it."
+    case "connectorBoundary":
+      return "Read the stress away from it: a simplified connector cannot say what the plate sees right at a bolt head or a rigid face's edge."
   }
 }
 
@@ -476,12 +492,16 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     integrationStress: result.integrationStress,
     nodalLoads: result.nodalLoads,
     nodalReactions: result.nodalReactions,
-    tieNodes: new Set(
-      solved.ties.flatMap((t) => t.faces.flat().flatMap((f) => mesh.faceNodeSets[f] ?? [])),
-    ),
+    tieNodes: new Set([
+      ...solved.ties.flatMap((t) => t.faces.flat().flatMap((f) => mesh.faceNodeSets[f] ?? [])),
+      // A connector's spider passes force to its body there, as a joint does.
+      ...spiderNodes(solved.connectors),
+    ]),
     names: mesh.bodies.ids.map((id) => bodyWords(ready.geometry, id)),
   })
-  const tieChecks = [ties, balanced].filter((c) => c !== null)
+  const connectorRowsOf = connectorRows(solved.connectors, result.connectors)
+  const carried = connectorsCheck(solved.connectors, result.connectors)
+  const tieChecks = [ties, balanced, carried].filter((c) => c !== null)
   if (ties?.status === "fail") {
     return refusedSummary(
       TIE_REFUSAL,
@@ -494,9 +514,12 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
       judged,
     )
   }
-  const fatal = [equilibrium, meshQuality, ...(balanced === null ? [] : [balanced])].filter(
-    (c) => c.status === "fail",
-  )
+  const fatal = [
+    equilibrium,
+    meshQuality,
+    ...(balanced === null ? [] : [balanced]),
+    ...(carried === null ? [] : [carried]),
+  ].filter((c) => c.status === "fail")
   if (fatal.length > 0) {
     return refusedSummary(
       QUALITY_REFUSAL.headline,
@@ -533,6 +556,8 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
             ? `the edge of the bonded joint on ${held}`
             : `the edge of the bond between ${pair.between[0]} and ${pair.between[1]}`
         }
+        case "connectorBoundary":
+          return cause.edge
       }
     }
     const id = singularEdge(mesh, ready.geometry, a)
@@ -654,10 +679,18 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   const badge = badgeOf(checks)
   const status: Status = badge !== "green" || printed ? "warning" : "ok"
 
-  // Verdict.
+  // Verdict. A bolt weaker than the part governs it: its safety factor is judged with the part's.
+  const weakestBolt = connectorRowsOf
+    .filter((r) => r.safetyFactor !== null)
+    .reduce<ConnectorRow | null>(
+      (w, r) => (w === null || (r.safetyFactor ?? Infinity) < (w.safetyFactor ?? Infinity) ? r : w),
+      null,
+    )
+  const boltSf = weakestBolt?.safetyFactor ?? null
+  const boltGoverns = boltSf !== null && (minSf === null || boltSf < minSf)
   const verdict = verdictOf({
     criteria,
-    minSf,
+    minSf: boltGoverns ? boltSf : minSf,
     displacement: dispValue,
     peakVonMises: peakValue,
     material: props,
@@ -665,7 +698,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   // The detail is one sentence: where the part is weakest. Everything else that qualifies the
   // verdict has its own field: singularities explain themselves, checks carry their warnings,
   // and notes hold what is said nowhere else.
-  const detail = verdictDetail({
+  const partDetail = verdictDetail({
     weakest:
       weakestStress === null || governing === null
         ? null
@@ -674,6 +707,10 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     displacementRegion: region(dispAt),
     material: props,
   })
+  const detail =
+    boltGoverns && weakestBolt !== null
+      ? `Weakest is ${weakestBolt.name}: tension ${formatNumber(weakestBolt.axial / 1000, 3)} kN, safety factor ${formatFactor(weakestBolt.safetyFactor ?? 0)} against its ${weakestBolt.bolt === undefined ? "limit" : `${formatNumber(weakestBolt.bolt.limit)} MPa proof stress`}.`
+      : partDetail
   const verdictSaid = verdictNotes({ criteria, material: props })
   // What the response says about the inputs (spec 51 L6, L7) comes first: a unit slip undoes
   // every other reading of the result.
@@ -683,7 +720,12 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     displacement: dispValue,
     diagonal: ready.geometry.diagonal,
   })
-  const notes = [...responseSaid.notes, ...tieNotes(solved.ties), ...verdictSaid.notes]
+  const notes = [
+    ...responseSaid.notes,
+    ...tieNotes(solved.ties),
+    ...connectorNotes(connectorRowsOf),
+    ...verdictSaid.notes,
+  ]
   const fix = responseSaid.fix ?? verdictSaid.fix
 
   return {
@@ -725,6 +767,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     },
     reactions: reactionsByItem(ready, solved),
     appliedTotal: result.appliedTotal,
+    ...(connectorRowsOf.length === 0 ? {} : { connectors: connectorRowsOf }),
     mesh: meshSummary,
     run: solved.run,
     singularities: singular.map((a) => ({

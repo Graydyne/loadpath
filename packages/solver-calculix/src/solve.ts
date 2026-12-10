@@ -4,7 +4,15 @@ import { join } from "node:path"
 import { SOLVER_NAMES, formatPoint, formatVector } from "@loadpath/contracts"
 import { type ToolServices, Tools } from "@loadpath/tools"
 import { Effect, Result } from "effect"
-import { compileConstraints, freeRigidMotions, type FreeMotion } from "./constraints.ts"
+import {
+  compileConstraints,
+  freeRigidMotions,
+  supportEquations,
+  type FreeMotion,
+} from "./constraints.ts"
+import { allocator } from "./connectors/nodes.ts"
+import { compileConnectors, connectorProblem, withoutHeld } from "./connectors/table.ts"
+import { repeatedDependent } from "./dependents.ts"
 import { reactionSetName } from "./cards.ts"
 import { writeDeck } from "./deck.ts"
 import { nodeAt } from "./faces.ts"
@@ -18,6 +26,7 @@ import { solveDeck } from "./runner.ts"
 import { compileTie, heldPart, tieMisses } from "./ties.ts"
 import {
   solverError,
+  type Connector,
   type ElementFace,
   type LinearSolver,
   type SolveRequest,
@@ -149,6 +158,10 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
     const invalid = checkLoad(load, i, { elementCount, materials: req.materials })
     if (invalid !== undefined) return invalid
   }
+  for (const [i, connector] of req.connectors.entries()) {
+    const invalid = connectorProblem(connector, i, nodeCount)
+    if (invalid !== undefined) return invalid
+  }
   for (const [i, tie] of req.ties.entries()) {
     const faceOk = ([e, f]: ElementFace) =>
       Number.isInteger(e) && e >= 0 && e < elementCount && f >= 1 && f <= 4
@@ -223,19 +236,44 @@ export const solveLinearStatic = (
     const constraints = compileConstraints(supports)
     const loadPartsOrError = loadParts(req.mesh, req.loads)
     if (Result.isFailure(loadPartsOrError)) return yield* Effect.fail(loadPartsOrError.failure)
+    const heldBySupports = new Set(constraints.rows.map((r) => r.node))
+    const released: Connector[] = []
+    for (const [i, c] of req.connectors.entries()) {
+      const next = withoutHeld(c, i, heldBySupports)
+      if ("_tag" in next) return yield* Effect.fail(next)
+      released.push(next)
+    }
+    const connectors = compileConnectors(released, req.mesh, allocator(req.mesh))
+    const spiders = new Set(connectors.flatMap((c) => c.dependent))
     const use = {
       held: new Set(constraints.spc.map((c) => c.node)),
       loaded: new Set(loadPartsOrError.success.flatMap((p) => [...(p.nodalForces?.keys() ?? [])])),
-      dependent: new Set(constraints.equations.map((e) => e.node)),
+      dependent: new Set([...constraints.equations.map((e) => e.node), ...spiders]),
     }
     const ties = req.ties.map((tie, i) => compileTie(tie, i, req.mesh, use))
+    const repeated = repeatedDependent({
+      spc: constraints.spc,
+      equations: [
+        ...supportEquations(constraints),
+        ...connectors.flatMap((c) => c.part.equations ?? []),
+      ],
+      tieSlaves: ties.map((t) => [...t.slaveArea.keys()]),
+      spiders,
+    })
+    if (repeated !== undefined) return yield* Effect.fail(repeated)
     const free = freeRigidMotions(
       req.mesh,
       constraints,
-      ties.map((t) => t.joins),
+      [...ties.map((t) => t.joins), ...connectors.flatMap((c) => c.joins)],
+      connectors.flatMap((c) => c.couplings),
     )
     if (free.length > 0) return yield* Effect.fail(notHeldError(free, req.supports.length))
-    const parts = [...supports, ...loadPartsOrError.success, ...ties.map((t) => t.part)]
+    const parts = [
+      ...supports,
+      ...loadPartsOrError.success,
+      ...ties.map((t) => t.part),
+      ...connectors.map((c) => c.part),
+    ]
     const loads = compileLoads(req.mesh, loadPartsOrError.success, densityOf(req.materials))
 
     const reactionSets = exclusiveSets(req)
@@ -379,6 +417,28 @@ export const solveLinearStatic = (
         ),
       )
     }
+    const connectorForces = connectors.map((c) =>
+      c.read({
+        nodeForces: run.nodeForces,
+        nodeDisplacements: run.nodeDisplacements,
+        loads: loads.equivalentNodalForces,
+      }),
+    )
+    const unread = connectorForces.findIndex(
+      (c) =>
+        c.ends.some((e) => !finiteVec(e.force) || !finiteVec(e.moment)) ||
+        (c.relative !== null && !(finiteVec(c.relative.u) && finiteVec(c.relative.theta))),
+    )
+    if (unread >= 0) {
+      return yield* Effect.fail(
+        solverError(
+          "ResultsUnreadable",
+          `CalculiX did not print the forces at connector ${unread + 1}'s faces.`,
+          "Run the study again; if it repeats, report it with the deck in the work directory.",
+          run.logTail,
+        ),
+      )
+    }
     const timings: StageTimings = {
       prepareMs: prepared - started,
       deckWriteMs: formatMs + run.timings.writeMs,
@@ -412,6 +472,7 @@ export const solveLinearStatic = (
       nodalLoads: loads.equivalentNodalForces,
       warnings,
       tieMisses: tieMisses(ties, run.untied),
+      connectors: connectorForces,
       logTail: run.logTail,
       wallTimeMs: performance.now() - started,
       solver: ran,

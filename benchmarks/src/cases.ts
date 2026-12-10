@@ -30,6 +30,16 @@ export const TOLERANCE = {
   loadFactor: 0.02,
   // The supports' total against the applied resultant: held to the equilibrium check's limit.
   force: 0.001,
+  // A connector's force and moment, and a bolt's stress, against statics (assemblies spec 08,
+  // section 9): 0.5% on a force, 5% on a bolt's bending moment, 1% on its stress.
+  connectorForce: 0.005,
+  connectorMoment: 0.05,
+  boltStress: 0.01,
+  // A bolt's stretch between its head and nut against its shank's FL/(EA), 1% (spec 08).
+  connectorStretch: 0.01,
+  // Each bolt's share of a group's load against rigid-plate statics, 2% (spec 08): the bolts'
+  // own bending takes a little of a moment, which rigid-plate statics leaves out.
+  boltGroupForce: 0.02,
 } as const
 
 export type QuantityKind = keyof typeof TOLERANCE
@@ -136,7 +146,41 @@ const MetricCheckSchema = Schema.Struct({
   reference: ReferenceSchema,
 })
 
-const CheckSchema = Schema.Union([PointCheckSchema, MetricCheckSchema])
+/**
+ * A number of one connector's row in results.summary (assemblies specs 07 and 08): `name` is the
+ * row's name ("Bolt-1", "Bolts, 2 of 4"); its tension or shear (N), bending moment (N·mm), a
+ * bolt's stress (MPa) or its stretch (mm). `groupAxial` is the tension of one bolt of a group,
+ * judged as a share of the group's load.
+ */
+const ConnectorValueSchema = Schema.Literals([
+  "axial",
+  "groupAxial",
+  "shear",
+  "bending",
+  "stress",
+  "stretch",
+])
+type ConnectorValue = typeof ConnectorValueSchema.Type
+const CONNECTOR_KIND: { readonly [V in ConnectorValue]: QuantityKind } = {
+  axial: "connectorForce",
+  groupAxial: "boltGroupForce",
+  shear: "connectorForce",
+  bending: "connectorMoment",
+  stress: "boltStress",
+  stretch: "connectorStretch",
+}
+
+const ConnectorCheckSchema = Schema.Struct({
+  id: CheckId,
+  quantity: Schema.NonEmptyString,
+  field: Schema.Struct({ connector: Schema.NonEmptyString, value: ConnectorValueSchema }),
+  reference: ReferenceSchema,
+})
+
+const CheckSchema = Schema.Union([PointCheckSchema, MetricCheckSchema, ConnectorCheckSchema])
+
+const isConnectorCheck = (c: typeof CheckSchema.Type): c is typeof ConnectorCheckSchema.Type =>
+  typeof c.field === "object" && "connector" in c.field
 
 const MeshSize = Schema.String.check(Schema.isPattern(/^\d+(\.\d+)? mm$/))
 
@@ -241,7 +285,12 @@ interface MetricCheck extends CheckBase {
   readonly field: { readonly metric: Metric }
 }
 
-export type Check = PointCheck | MetricCheck
+/** A number of one connector's row in results.summary. */
+interface ConnectorCheck extends CheckBase {
+  readonly field: { readonly connector: string; readonly value: ConnectorValue }
+}
+
+export type Check = PointCheck | MetricCheck | ConnectorCheck
 
 interface CaseBase {
   readonly id: string
@@ -458,6 +507,18 @@ const decodeCase = (
       }
       const checks = collect(
         file.checks.map((c) => {
+          if (isConnectorCheck(c)) {
+            const kind = CONNECTOR_KIND[c.field.value]
+            const field = c.field
+            return Result.map(evaluateReference(c.reference), (reference): Check => ({
+              id: c.id,
+              quantity: c.quantity,
+              field,
+              kind,
+              tolerance: TOLERANCE[kind],
+              reference,
+            }))
+          }
           if (!("at" in c)) {
             const kind = METRIC_KIND[c.field.metric]
             const field = c.field

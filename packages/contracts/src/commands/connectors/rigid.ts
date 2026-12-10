@@ -12,7 +12,7 @@ export const ConnectorRigidSchema = Schema.Struct({
 
 export const RIGID_KIND = kindEntry({
   schema: ConnectorRigidSchema,
-  available: false,
+  available: true,
   noun: "a rigid link",
   when: "Faces that move together as one stiff piece not worth modelling: a thick plate, a dowel.",
   examples: [{ cmd: "connector.add", kind: "rigid", faces: ["hole1", "hole2"] }],

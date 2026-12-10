@@ -68,6 +68,19 @@ export {
   tiedPairs,
 } from "./connections"
 export { bodyWords } from "./body-words"
+export {
+  type PlannedConnector,
+  boltNames,
+  connectorChecks,
+  connectorPlans,
+  heldFaces,
+  planOf,
+  stackWords,
+} from "./kinds/connectors/items"
+export type { ConnectorPlan, PlanOf } from "./kinds/connectors/types"
+export { CONNECTOR_STUDY, connectorStudyOf } from "./kinds/connectors"
+export { PRELOAD_LATER } from "./kinds/connectors/bolt"
+export type { Bearing, BoltStack } from "./bolt-stacks"
 export { signatureSimilarity } from "./rematch"
 export { type ResolveContext, queryGeometry, resolveSelector } from "./resolve"
 export {

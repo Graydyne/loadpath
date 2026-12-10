@@ -31,6 +31,10 @@ export { runCcx, solveDeck, type CcxRun, type DeckResult, type DeckRun } from ".
 export { parseBuckleDat, parseFrequencyDat } from "./readers/eigen.ts"
 export type {
   Axis,
+  Connector,
+  ConnectorEnd,
+  ConnectorForces,
+  SpringStiffness,
   ElementFace,
   LinearSolver,
   Load,

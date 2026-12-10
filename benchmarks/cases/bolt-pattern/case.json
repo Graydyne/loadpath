@@ -1,0 +1,91 @@
+{
+  "id": "bolt-pattern",
+  "tier": 1,
+  "status": "supported",
+  "title": "Four M8 bolts on an 80 mm square under a moment",
+  "summary": "A steel cover 1 mm above a base, joined only by four M8 bolts on an 80 mm square; the base is held at two sides and a 600 N·m couple about Y (5 kN up at one end of the cover, 5 kN down at the other, 120 mm apart) turns the cover. Statics of the bolt group gives each bolt of the row on the lifting side M / (2 × 80) = 3,750 N of tension, and the other row as much compression.",
+  "meshSizes": ["8 mm", "6 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/bolted-square.step" },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "yield": "250 MPa"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-Y", "near": [0, -60, 5], "count": 1 } },
+      "name": "Base front"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "+Y", "near": [0, 60, 5], "count": 1 } },
+      "name": "Base back"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X", "near": [60, 0, 16], "count": 1 } },
+      "value": "5 kN",
+      "direction": "+Z",
+      "name": "Lift"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [-60, 0, 16], "count": 1 } },
+      "value": "5 kN",
+      "direction": "-Z",
+      "name": "Push"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": { "query": { "kind": "hole", "near": [40, -40, 10], "count": 1 } },
+      "size": "M8",
+      "name": "Front right bolt"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": { "query": { "kind": "hole", "near": [40, 40, 10], "count": 1 } },
+      "size": "M8",
+      "name": "Back right bolt"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": { "query": { "kind": "hole", "near": [-40, -40, 10], "count": 1 } },
+      "size": "M8",
+      "name": "Front left bolt"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": { "query": { "kind": "hole", "near": [-40, 40, 10], "count": 1 } },
+      "size": "M8",
+      "name": "Back left bolt"
+    }
+  ],
+  "checks": [
+    {
+      "id": "front-right",
+      "quantity": "Tension in the front right bolt (N)",
+      "field": { "connector": "Front right bolt", "value": "groupAxial" },
+      "reference": { "formula": "boltPatternRowForce", "args": { "M": 600000, "s": 80 } }
+    },
+    {
+      "id": "back-right",
+      "quantity": "Tension in the back right bolt (N)",
+      "field": { "connector": "Back right bolt", "value": "groupAxial" },
+      "reference": { "formula": "boltPatternRowForce", "args": { "M": 600000, "s": 80 } }
+    }
+  ]
+}

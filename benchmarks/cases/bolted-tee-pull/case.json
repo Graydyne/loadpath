@@ -1,0 +1,63 @@
+{
+  "id": "bolted-tee-pull",
+  "tier": 1,
+  "status": "supported",
+  "title": "Tee bolted to a base by two M8 bolts, pulled along their axes",
+  "summary": "A steel tee on a base, 1 mm apart so only the bolts join them, held at the base's ends and pulled 10 kN up its web. The two M8 bolts sit symmetrically about the pull, so statics gives each 5 kN of tension; the bolts are one item over both holes, so each gets its own row.",
+  "meshSizes": ["6 mm", "4 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/bolted-tee.step" },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "yield": "250 MPa"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [-60, 0, 5], "count": 1 } },
+      "name": "Base left end"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "+X", "near": [60, 0, 5], "count": 1 } },
+      "name": "Base right end"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+Z", "near": [0, 0, 61], "count": 1 } },
+      "value": "10 kN",
+      "direction": "+Z",
+      "name": "Pull"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": { "query": { "kind": "hole" } },
+      "size": "M8",
+      "grade": "8.8",
+      "name": "Mount bolts"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tension-left",
+      "quantity": "Tension in the first bolt (N)",
+      "field": { "connector": "Mount bolts, 1 of 2", "value": "axial" },
+      "reference": { "formula": "boltShare", "args": { "P": 10000, "n": 2 } }
+    },
+    {
+      "id": "tension-right",
+      "quantity": "Tension in the second bolt (N)",
+      "field": { "connector": "Mount bolts, 2 of 2", "value": "axial" },
+      "reference": { "formula": "boltShare", "args": { "P": 10000, "n": 2 } }
+    }
+  ]
+}

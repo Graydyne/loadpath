@@ -19,6 +19,8 @@ import {
   errorFromReply,
 } from "./errors"
 import { AxisSchema, EdgeIdSchema, FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
+import { BOLT_GRADES, BOLT_SIZES } from "./bolts"
+import { CONNECTOR_KINDS } from "./commands/connector"
 import { MeshStudySchema } from "./mesh-study"
 import { ProgressSchema } from "./progress"
 import { StandardsStampSchema } from "./standards"
@@ -132,6 +134,8 @@ export const PROBLEM_CODES = [
   "ContactUnheldBody",
   "ConnectorOnSupportedFace",
   "HolesNotCoaxial",
+  // A connector its faces cannot carry now: a bolt larger than its holes, a head off its face.
+  "ConnectorMisfit",
   "NoBodyMaterial",
   "LoadOnInterface",
   // Heat and fatigue (docs/specs/study-types).
@@ -555,6 +559,48 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
   }),
 })
 
+/**
+ * What one connector carried (assemblies specs 07 and 08): one row per spring, rigid link and bolt
+ * (a bolt item over a pattern of holes has a row per stack). Forces are what the connector applies
+ * to the body at its second end (a spring's `to`, a bolt's nut), moments about the connector's
+ * centre.
+ */
+export const ConnectorRowSchema = Schema.Struct({
+  itemId: Schema.String,
+  /** The row in words: "Spring-1", "Bolts ×4, the bolt through the top-left holes". */
+  name: Schema.String,
+  kind: Schema.Literals(CONNECTOR_KINDS),
+  /** Where it is (the bolt's head point, a spring's centre). */
+  at: Vec3Schema,
+  force: Vec3Schema,
+  moment: Vec3Schema,
+  /** N, positive in tension (a spring stretched, a bolt pulled). */
+  axial: Schema.Finite,
+  /** N, magnitude across the axis. */
+  shear: Schema.Finite,
+  /** N·mm, the larger end's bending moment; 0 for a spring and a rigid link. */
+  bending: Schema.Finite,
+  /** N·mm about the axis; reported, never judged. */
+  torsion: Schema.Finite,
+  /** mm, springs and bolts: how far it stretched between its ends (negative: shortened). */
+  stretch: Schema.NullOr(Schema.Finite),
+  /** Bolts: limit over the bolt's stress; null when the bolt is not judged (in compression). */
+  safetyFactor: Schema.NullOr(Schema.Finite),
+  bolt: Schema.optionalKey(
+    Schema.Struct({
+      size: Schema.Literals(BOLT_SIZES),
+      grade: Schema.Literals(BOLT_GRADES),
+      /** MPa: axial force over the stress area plus bending over its section modulus. */
+      stress: Schema.Finite,
+      /** MPa: the class's proof stress (A2-70: its 0.2% stress), what `safetyFactor` is against. */
+      limit: Schema.Finite,
+      /** The plates are pushed together, so a bolt without preload carries nothing in truth. */
+      inCompression: Schema.Boolean,
+    }),
+  ),
+}).annotate({ identifier: "ConnectorRow" })
+export type ConnectorRow = typeof ConnectorRowSchema.Type
+
 /** A place on the part, in coordinates and in words. */
 const PlaceSchema = Schema.Struct({ at: Vec3Schema, region: Schema.String })
 
@@ -631,6 +677,8 @@ const STATIC_RESULTS = {
     }),
   ),
   appliedTotal: Vec3Schema,
+  /** What every spring, rigid link and bolt carried; absent when the study has none. */
+  connectors: Schema.optionalKey(Schema.Array(ConnectorRowSchema)),
   singularities: Schema.Array(
     Schema.Struct({
       at: Vec3Schema,
@@ -883,7 +931,7 @@ export const matchSummary = <R>(summary: ResultSummary, table: SummaryTable<R>):
 /** The numbers of a static solve: its peaks, reactions, applied total and singularities. */
 export type StaticResults = Pick<
   StaticSummary,
-  "peaks" | "reactions" | "appliedTotal" | "singularities" | "limits" | "meshStudy"
+  "peaks" | "reactions" | "appliedTotal" | "connectors" | "singularities" | "limits" | "meshStudy"
 >
 
 const STATIC_RESULTS_OF: SummaryTable<StaticResults | null> = {

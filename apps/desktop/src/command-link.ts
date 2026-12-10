@@ -116,8 +116,9 @@ export const installLinkAsAdmin = async (
 
 /**
  * Why the app cannot link to itself where it runs now, or null. A link must outlive this launch:
- * not a copy macOS made to run a quarantined app (App Translocation), a mounted disk image, or an
- * AppImage (mounted at a new place every launch).
+ * not a copy macOS made to run a quarantined app (App Translocation), a mounted disk image, an
+ * AppImage (mounted at a new place every launch) or the portable Windows .exe (unpacked into a
+ * new temporary folder every launch). An agent's config must outlive it too (agent-connections.ts).
  */
 export const transientLocation = (
   resources: string,
@@ -128,7 +129,10 @@ export const transientLocation = (
   if (resources.startsWith("/Volumes/"))
     return "Loadpath is running from its disk image. Drag it to your Applications folder, open it from there, then install the command."
   if ((env["APPIMAGE"] ?? "") !== "")
-    return "An AppImage is mounted at a new place every time it starts, so a link to it would break. Install the .deb package to get the command."
+    return "An AppImage is mounted at a new place every time it starts, so a link to it would break. Install the .deb package to get the command and connect agents."
+  // electron-builder's portable .exe sets these, and unpacks the app into a new temporary folder.
+  if ((env["PORTABLE_EXECUTABLE_DIR"] ?? "") !== "")
+    return "The portable Loadpath unpacks itself into a new temporary folder every time it starts, so a link to it would break. Install Loadpath with its installer to get the command and connect agents."
   return null
 }
 

@@ -1,0 +1,135 @@
+{
+  "id": "bolt-axial-stiffness",
+  "tier": 1,
+  "status": "supported",
+  "title": "One M12 bolt between stiff blocks, pulled along its axis",
+  "summary": "Two blocks 1 mm apart, made about five times stiffer than steel (1,000 GPa), joined by one M12 bolt through a 40 mm grip; the lower block is held at two sides and the upper pulled 10 kN along the bolt. The bolt carries all 10 kN, its head and nut part by the shank's stretch FL/(E A) with the nominal diameter's area, and its stress is F over the ISO 898-1 stress area, with no bending by symmetry.",
+  "meshSizes": ["6 mm", "4 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/bolted-blocks.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Near-rigid block",
+        "E": "1000 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [-30, 0, 10],
+          "count": 1
+        }
+      },
+      "name": "Lower block, left"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X",
+          "near": [30, 0, 10],
+          "count": 1
+        }
+      },
+      "name": "Lower block, right"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [-30, 0, 30],
+          "count": 1
+        }
+      },
+      "value": "5 kN",
+      "direction": "+Z",
+      "name": "Pull, left"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X",
+          "near": [30, 0, 30],
+          "count": 1
+        }
+      },
+      "value": "5 kN",
+      "direction": "+Z",
+      "name": "Pull, right"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": "hole1",
+      "size": "M12",
+      "name": "Bolt"
+    }
+  ],
+  "checks": [
+    {
+      "id": "stretch",
+      "quantity": "The bolt's stretch between its head and nut (mm)",
+      "field": {
+        "connector": "Bolt",
+        "value": "stretch"
+      },
+      "reference": {
+        "formula": "boltShankStretch",
+        "args": {
+          "F": 10000,
+          "L": 40,
+          "d": 12,
+          "Eb": 210000
+        }
+      }
+    },
+    {
+      "id": "tension",
+      "quantity": "Bolt tension (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "axial"
+      },
+      "reference": {
+        "formula": "boltShare",
+        "args": {
+          "P": 10000,
+          "n": 1
+        }
+      }
+    },
+    {
+      "id": "stress",
+      "quantity": "Bolt stress over the stress area (MPa)",
+      "field": {
+        "connector": "Bolt",
+        "value": "stress"
+      },
+      "reference": {
+        "formula": "axialBarStress",
+        "args": {
+          "F": 10000,
+          "A": 84.3
+        }
+      }
+    }
+  ]
+}

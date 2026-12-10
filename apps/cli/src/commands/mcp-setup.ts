@@ -113,7 +113,11 @@ export const mcpSetup = async (argv: readonly string[]): Promise<number> => {
   const plan =
     values.remove === true
       ? planRemove(client satisfies Client, machine)
-      : planSetup(client, launchFor(client, onPath(machine), selfCommand(thisInstall())), machine)
+      : planSetup(
+          client,
+          launchFor(client, onPath(machine), selfCommand(thisInstall()), platform),
+          machine,
+        )
   if (Result.isFailure(plan)) return report(out, toolFailure(plan.failure))
   const dryRun = values["dry-run"] === true
   if (!dryRun) {

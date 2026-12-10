@@ -1,3 +1,4 @@
+import type { Equation } from "./equations.ts"
 import { nodeAt } from "./faces.ts"
 import { cross, dot, norm, scale, sub, symmetricEigen, unit } from "./math.ts"
 import type { DeckPart } from "./parts/types.ts"
@@ -64,6 +65,13 @@ const reduce = (rows: readonly Row[]): Row[] => {
   }
   return m.slice(0, r).map(([a, b, c]): Row => [tidy(a), tidy(b), tidy(c)])
 }
+
+/** The supports' multi-dof rows as equations, each on its own node. */
+export const supportEquations = (constraints: CompiledConstraints): Equation[] =>
+  constraints.equations.flatMap((eq): Equation[] => {
+    const [first, ...rest] = eq.terms.map((t) => ({ node: eq.node, dof: t.dof, coef: t.coef }))
+    return first === undefined ? [] : [{ terms: [first, ...rest] }]
+  })
 
 /** Every part's rows, reduced per node: rows of two supports on one node are reduced together. */
 export const compileConstraints = (parts: readonly DeckPart[]): CompiledConstraints => {
@@ -153,48 +161,114 @@ export interface FreeMotion {
 
 const NULL_TOLERANCE = 1e-10
 
+const minus = (a: readonly number[]) => a.map((v) => -v)
+
+/**
+ * Two bodies held together in some directions only (a spring without shear, say): at `at`, the
+ * motions of the bodies of `sides` (a node of each) are equal along each of `translations`, and
+ * their rotations about each of `rotations`.
+ */
+export interface PartialCoupling {
+  readonly sides: readonly [number, number]
+  readonly at: Vec3
+  readonly translations: readonly Vec3[]
+  readonly rotations: readonly Vec3[]
+}
+
 /**
  * Rigid-body motions the supports leave free, per connected body: elements sharing nodes, and the
- * node groups in `joins` (each tie's two sides) count as one body. A rigid motion
- * u(x) = t + ω × (x − x0) satisfies a constraint row c at node x when c·t + (r × c)·ω = 0,
- * r = x − x0. The body is held when those rows have rank 6.
+ * node groups in `joins` (each tie's two sides, a bolt's two ends) count as one body. Bodies a
+ * `coupling` holds in some directions only are solved together. A rigid motion of body b,
+ * u(x) = t_b + ω_b × (x − x0), satisfies a constraint row c at node x when
+ * c·t_b + (r × c)·ω_b = 0, r = x − x0; a coupling's direction d at p gives
+ * d·(u_a(p) − u_b(p)) = 0, and a rotational one d·(ω_a − ω_b) = 0. The bodies are held when those
+ * rows have rank 6 per body.
  */
 export const freeRigidMotions = (
   mesh: SolverMesh,
   constraints: CompiledConstraints,
   joins: readonly (readonly number[])[] = [],
+  couplings: readonly PartialCoupling[] = [],
 ): FreeMotion[] => {
   const { of, count } = components(mesh, joins)
   const n = mesh.nodes.length / 3
+  // Bodies a coupling links are solved as one group.
+  const group = Array.from({ length: count }, (_, i) => i)
+  const root = (i: number): number => {
+    let r = i
+    while ((group[r] ?? r) !== r) r = group[r] ?? r
+    return r
+  }
+  const coupled = couplings.flatMap((c) => {
+    const [a, b] = [of[c.sides[0]] ?? -1, of[c.sides[1]] ?? -1]
+    if (a < 0 || b < 0) return []
+    group[root(b)] = root(a)
+    return [{ ...c, bodies: [a, b] as const }]
+  })
   const free: FreeMotion[] = []
-  for (let body = 0; body < count; body++) {
+  for (let g = 0; g < count; g++) {
+    if (root(g) !== g) continue
+    const members = Array.from({ length: count }, (_, i) => i).filter((i) => root(i) === g)
+    const block = new Map(members.map((b, k) => [b, k]))
     let lo: Vec3 = [Infinity, Infinity, Infinity]
     let hi: Vec3 = [-Infinity, -Infinity, -Infinity]
     for (let i = 0; i < n; i++) {
-      if (of[i] !== body) continue
+      if (!block.has(of[i] ?? -1)) continue
       const x = nodeAt(mesh, i)
       lo = [Math.min(lo[0], x[0]), Math.min(lo[1], x[1]), Math.min(lo[2], x[2])]
       hi = [Math.max(hi[0], x[0]), Math.max(hi[1], x[1]), Math.max(hi[2], x[2])]
     }
     const x0 = scale([lo[0] + hi[0], lo[1] + hi[1], lo[2] + hi[2]], 0.5)
     const size = Math.max(norm(sub(hi, lo)), 1e-12)
-    const gram = Array.from({ length: 36 }, () => 0)
+    const m = 6 * members.length
+    const gram = Array.from({ length: m * m }, () => 0)
+    /** Adds the row with these (block, six coefficients) entries. */
+    const addRow = (entries: readonly (readonly [number, readonly number[]])[]) => {
+      const row = new Map<number, number>()
+      for (const [k, a] of entries) a.forEach((v, i) => row.set(6 * k + i, v))
+      for (const [i, vi] of row)
+        for (const [j, vj] of row) gram[m * i + j] = (gram[m * i + j] ?? 0) + vi * vj
+    }
     for (const { node, row } of constraints.rows) {
-      if (of[node] !== body) continue
+      const k = block.get(of[node] ?? -1)
+      if (k === undefined) continue
       const r = scale(sub(nodeAt(mesh, node), x0), 1 / size)
-      const a = [...row, ...cross(r, row)]
-      for (let i = 0; i < 6; i++) {
-        for (let j = 0; j < 6; j++)
-          gram[6 * i + j] = (gram[6 * i + j] ?? 0) + (a[i] ?? 0) * (a[j] ?? 0)
+      addRow([[k, [...row, ...cross(r, row)]]])
+    }
+    for (const c of coupled) {
+      const [ka, kb] = [block.get(c.bodies[0]), block.get(c.bodies[1])]
+      if (ka === undefined || kb === undefined) continue
+      const r = scale(sub(c.at, x0), 1 / size)
+      for (const d of c.translations) {
+        const a = [...d, ...cross(r, d)]
+        if (ka === kb) continue
+        addRow([
+          [ka, a],
+          [kb, minus(a)],
+        ])
+      }
+      for (const d of c.rotations) {
+        if (ka === kb) continue
+        const a = [0, 0, 0, ...d]
+        addRow([
+          [ka, a],
+          [kb, minus(a)],
+        ])
       }
     }
-    const { values, vectors } = symmetricEigen(gram, 6)
+    const { values, vectors } = symmetricEigen(gram, m)
     const largest = Math.max(...values.map(Math.abs))
     values.forEach((value, k) => {
       if (largest > 0 && value > NULL_TOLERANCE * largest) return
       const v = vectors[k] ?? []
-      const t: Vec3 = [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0]
-      const w: Vec3 = scale([v[3] ?? 0, v[4] ?? 0, v[5] ?? 0], 1 / size)
+      // The motion of the first body it moves.
+      const moving = members.findIndex((_, b) =>
+        [0, 1, 2, 3, 4, 5].some((i) => Math.abs(v[6 * b + i] ?? 0) > 1e-6),
+      )
+      const b = Math.max(moving, 0)
+      const t: Vec3 = [v[6 * b] ?? 0, v[6 * b + 1] ?? 0, v[6 * b + 2] ?? 0]
+      const w: Vec3 = scale([v[6 * b + 3] ?? 0, v[6 * b + 4] ?? 0, v[6 * b + 5] ?? 0], 1 / size)
+      const body = members[b] ?? g
       if (norm(w) * size < 1e-6 * norm(t)) {
         free.push({ body, kind: "translation", direction: unit(t) })
       } else {

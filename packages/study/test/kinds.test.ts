@@ -41,7 +41,7 @@ describe("kinds this build cannot apply", () => {
         (k) => [SUPPORT_KIND[k].noun, SUPPORT_KIND[k].examples[0]] as const,
       ),
       [CONTACT_KIND.contact.noun, CONTACT_KIND.contact.examples[0]] as const,
-      [CONNECTOR_KIND.bolt.noun, CONNECTOR_KIND.bolt.examples[0]] as const,
+      [CONNECTOR_KIND.pin.noun, CONNECTOR_KIND.pin.examples[0]] as const,
       [THERMAL_KIND.convection.noun, THERMAL_KIND.convection.examples[0]] as const,
       [SHELL_KIND.noun, SHELL_KIND.examples[0]] as const,
       [BEAM_KIND.noun, BEAM_KIND.examples[0]] as const,

@@ -151,6 +151,20 @@ describe("where the app runs from", () => {
     ).toContain("AppImage")
     expect(transientLocation("/Applications/Loadpath.app/Contents/Resources", env)).toBeNull()
   })
+
+  // The portable .exe unpacks the app into a new temporary folder at every start.
+  it("refuses the portable Windows app, and accepts the installed one", () => {
+    const portable = {
+      PORTABLE_EXECUTABLE_DIR: "C:\\Users\\maya\\Downloads",
+      PORTABLE_EXECUTABLE_FILE: "C:\\Users\\maya\\Downloads\\Loadpath-0.1.8-x64-portable.exe",
+    }
+    expect(
+      transientLocation("C:\\Users\\maya\\AppData\\Local\\Temp\\2abc\\resources", portable),
+    ).toContain("installer")
+    expect(
+      transientLocation("C:\\Users\\maya\\AppData\\Local\\Programs\\Loadpath\\resources", {}),
+    ).toBeNull()
+  })
 })
 
 describe("telling the person what was done", () => {

@@ -34,6 +34,7 @@ export const CONNECTOR_SETUP = [
 
 export const ConnectorAddSchema = Schema.Union(CONNECTOR_SETUP)
 export type ConnectorAdd = typeof ConnectorAddSchema.Type
+export type ConnectorOf<K extends ConnectorKind> = Extract<ConnectorAdd, { readonly kind: K }>
 
 export const isConnectorKind = (k: unknown): k is ConnectorKind =>
   typeof k === "string" && (CONNECTOR_KINDS as readonly string[]).includes(k)

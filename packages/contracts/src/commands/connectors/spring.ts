@@ -20,7 +20,7 @@ export const ConnectorSpringSchema = Schema.Struct({
 
 export const SPRING_KIND = kindEntry({
   schema: ConnectorSpringSchema,
-  available: false,
+  available: true,
   noun: "a spring connector",
   when: "A spring between two sets of faces: a mount, a bushing, a part not modelled but known by its stiffness.",
   examples: [

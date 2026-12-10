@@ -21,6 +21,8 @@ export type Editor =
   | { readonly kind: "study" }
   /** How one pair of bodies meets (the Contact panel), by its interface. */
   | { readonly kind: "contact"; readonly interface: InterfaceId }
+  /** A spring, rigid link or bolt (the Connector panel), by its item id. */
+  | { readonly kind: "connector"; readonly id: string }
   /** Several items edited together (lib/shared-fields): at least two, of one kind. */
   | { readonly kind: "items"; readonly ids: readonly [string, string, ...string[]] }
 

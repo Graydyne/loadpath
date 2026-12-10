@@ -1,0 +1,155 @@
+# Platforms
+
+What each Loadpath build is, where it was built, and what has been run on it. "Verified" here
+means a check ran and passed, and each row says on what: **native** hardware, an **emulated**
+x86-64 CPU, or **Wine**. A check that did not run says "not verified", never "should work".
+
+All builds come from one Apple-silicon Mac (M5 Pro, macOS 27.2). The Linux and Windows ones are
+built and tested in an x86-64 Linux container on it: Docker in OrbStack, which runs x86-64 code
+with QEMU user-mode emulation (`ps` in the container shows every process as `[qemu] ...`), since
+the Mac has no Rosetta. Emulation proves the binaries and the packaging; it does not prove a real
+x86-64 PC (CPU features, GPU drivers, a desktop session), and it is several times slower, so no
+timing here says anything about speed on real hardware.
+
+## The builds
+
+| Platform    | Files                                                                | Built on                                       | CalculiX (linear solvers)                                                    | Signed                                       | Updates itself                     |
+| ----------- | -------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------- |
+| macOS arm64 | `Loadpath-<v>-arm64.dmg`, `.zip`                                     | the Mac, natively                              | 2.24, PaStiX build: PaStiX, SPOOLES, iterative                               | Developer ID, notarised (`--sign`)           | yes, from GitHub releases (signed) |
+| Linux x64   | `Loadpath-<v>-x86_64.AppImage`, `loadpath_<v>_amd64.deb`             | emulated x86-64 Ubuntu 22.04 container         | 2.24, PaStiX build (built in the same container): PaStiX, SPOOLES, iterative | no (Linux packages are not code-signed)      | no: "updates itself on macOS only" |
+| Windows x64 | `Loadpath-Setup-<v>-x64.exe` (NSIS), `Loadpath-<v>-x64-portable.exe` | emulated x86-64 Ubuntu 22.04 container, Wine 6 | 2.24, conda-forge build: SPOOLES, iterative (no PaStiX)                      | no: SmartScreen warns (founder's to arrange) | no: "updates itself on macOS only" |
+
+Every installer carries Gmsh 4.15.2 and Python 3.12 with numpy and the gmsh module, all from the
+platform's conda-forge lock (`packaging/env/locks/<platform>.txt`), run as separate processes,
+never linked into the app. The licences of every bundled file, the GPL and LGPL texts, the
+recipes and a written source offer are in `resources/tools/licenses` and
+`resources/licenses/SOURCE-OFFER.txt`; the PaStiX builds also carry the exact CalculiX and PaStiX
+source tarballs they were built from (`packaging/src/ccx-build.ts`). The afterPack hook refuses
+an installer whose tools differ from their manifest, lack a licence, or ship another solver set
+than `packaging/src/solvers.ts` names for the platform.
+
+## What has run, and on what
+
+The 0.1.8 builds of 2026-12-10: Linux from commit `94f06cd`, Windows and macOS from `aa76fd6`
+(the same packaging, with main merged), each tree holding only uncommitted docs and test scripts
+that no installer carries. Every Linux and Windows result ran under QEMU's x86-64 emulation on
+the Mac; none ran on an x86-64 PC. "Not verified" is a check that could not run there. The
+reports are `packaging/out/<platform>/report.json` and the `smoke-*.json` beside them.
+
+| Check                                                                                                              | macOS arm64 (native)                                                               | Linux x64 (emulated)                                                                                                                | Windows x64 (emulated, Wine 6)                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Installer builds; afterPack: tools match their manifest, every file licensed, the platform's solvers               | pass: DMG and zip, 187 Mach-O files all arm64                                      | pass: AppImage and .deb, PaStiX ccx built in the container                                                                          | pass: NSIS installer (Wine 6 made its uninstaller) and portable .exe                                                                                                                                                                      |
+| The bundle's tools run with an empty environment: ccx, gmsh, Python meshing the L-bracket                          | pass                                                                               | pass                                                                                                                                | ccx.exe solves the solver probe with SPOOLES and the iterative solver to −3.029279E−02, the value the Linux and macOS builds give, and has no PaStiX; gmsh.exe 4.15.2; **Python not verified** (Wine 6 lacks a UCRT function numpy calls) |
+| Installed from the package on a clean system with no network                                                       | n/a (DMG)                                                                          | pass: Debian 12 with only Node, `apt install ./loadpath_0.1.8_amd64.deb` pulled the app's libraries, then every check below offline | **not verified**: the NSIS install aborts in Wine 6 (exit 2)                                                                                                                                                                              |
+| `loadpath --version`; `loadpath doctor` finds ccx (with PaStiX where shipped), gmsh, Python                        | pass                                                                               | pass (AppImage and .deb)                                                                                                            | **not verified**: Electron 45 does not start in Wine 6                                                                                                                                                                                    |
+| Robot arm link solves to its pin, 3.7187 ±1 %                                                                      | pass: 3.7187, PaStiX                                                               | pass: 3.7313 (Ubuntu 22.04), 3.7374 (Debian 12), PaStiX                                                                             | not verified (as above)                                                                                                                                                                                                                   |
+| L-bracket solves to its pin, 4.4434 ±1 %                                                                           | pass: 4.4434, PaStiX                                                               | **fail: 4.3785 (−1.46 %)**, both systems, PaStiX; see below                                                                         | not verified (as above)                                                                                                                                                                                                                   |
+| `loadpath report` writes the HTML report of the saved L-bracket study                                              | pass: 1.89 MB                                                                      | pass (.deb): 1.55 MB                                                                                                                | not verified (as above)                                                                                                                                                                                                                   |
+| `loadpath mcp --headless` lists its 21 tools, opens the saved study by its path, solves it to the CLI's own result | pass                                                                               | pass (.deb)                                                                                                                         | not verified (as above)                                                                                                                                                                                                                   |
+| Ctrl-C mid-solve stops the run, and every ccx, gmsh and Python it started                                          | pass (during Python)                                                               | pass (AppImage: during ccx; .deb: during Python)                                                                                    | not verified (as above)                                                                                                                                                                                                                   |
+| No tool process left at the end                                                                                    | pass                                                                               | pass                                                                                                                                | not verified (as above)                                                                                                                                                                                                                   |
+| Paths with spaces and accents: work in "Loadpath smoke/Pièce José", report "rapport été.html", HOME "home été"     | pass                                                                               | pass (every check above ran there)                                                                                                  | unit tests only (cmd quoting, `Z:\` paths, config paths under `C:\Users\José Ñ`)                                                                                                                                                          |
+| The window opens and draws (smoke-mode screenshot)                                                                 | pass (from the DMG)                                                                | **not verified**: Chromium's renderer does not start under QEMU                                                                     | **not verified**: needs a Windows PC                                                                                                                                                                                                      |
+| Uninstall removes the app and the `loadpath` command                                                               | n/a                                                                                | pass: `apt-get remove loadpath` took the app and `/usr/bin/loadpath` away                                                           | not verified (no install)                                                                                                                                                                                                                 |
+| Signed                                                                                                             | 0.1.8 release: Developer ID, notarised; this build: unsigned (`dist`, never signs) | n/a                                                                                                                                 | no                                                                                                                                                                                                                                        |
+| Updates itself                                                                                                     | signed releases only, from GitHub (MACOS.md)                                       | off, and says so (unit-tested)                                                                                                      | off, and says so (unit-tested)                                                                                                                                                                                                            |
+
+The macOS column is this branch's unsigned build, run natively from its DMG by
+`release.ts --verify`, and `smoke.ts` against the same DMG's command.
+
+### The L-bracket on Linux is 1.46 % off its pin
+
+The robot arm link agrees with macOS to 0.34 %, but the L-bracket's safety factor on Linux x86-64
+is 4.3785 against the pin of 4.4434 (peak von Mises 55.11 against 54.308 MPa), outside the 1 %
+cross-platform tolerance in `benchmarks/sample-verdicts.json`. The tolerance was not loosened.
+Why, from the mesher's own requests and logs on both machines:
+
+1. Gmsh 4.15.2 and OCCT 8.0.2 (the same conda-forge versions on both) mesh the part slightly
+   differently on x86-64 and arm64: 27,878 nodes on Linux against 27,643 on macOS at the same
+   1.95 mm size. The imported geometry is identical to every printed digit.
+2. The singularity check then picks its hot spots from that first solve. The bracket is
+   symmetric, so its hot spots at the two bolt holes are near ties, and `findHotSpots`
+   (`apps/server/src/pipeline/singularity.ts`, at most three spots) picks two on Linux (the two
+   hole bores, faces f10 and f11) and three on macOS (f10, f11 and the top of the base, f5).
+3. The verdict's mesh, refined around those spots, is therefore 19,339 elements on Linux against
+   26,001 on macOS, and the trusted peak moves from beside the right hole to beside the left one.
+
+So the difference is a discrete choice amplifying small floating-point differences between two
+builds of the same mesher, not a packaging fault. Emulation is unlikely to be the cause (QEMU
+does x86-64's IEEE arithmetic in software, bit for bit), but only a run on an x86-64 PC can rule
+it out. The robot arm shows the same effect at a smaller scale: 3.7313 in the Ubuntu 22.04 build
+container and 3.7374 on Debian 12, the same build on two Linux systems (their glibc maths
+libraries differ), both within the pin. "One machine gives these numbers to every digit" holds
+per system, not per build.
+
+It needs a decision, not a wider tolerance slipped in here: make the hot-spot choice treat
+near-equal spots alike (all of them, or none) and re-pin, or state a wider cross-platform
+tolerance for samples whose peak sits by symmetric singular features.
+
+## What needs a real machine
+
+Nothing below has run anywhere yet. Each is a step in a script a person can follow.
+
+**Windows 10 or 11 on an x86-64 PC** ([WINDOWS-TEST.md](WINDOWS-TEST.md), about 15 minutes).
+Under emulation only the bundled ccx.exe and gmsh.exe ran, so everything else is open:
+
+- The installer (per-user, into `%LOCALAPPDATA%\Programs\loadpath`) and the portable app, under
+  SmartScreen, unsigned; the uninstaller.
+- The app itself: the window, title bar, menus, file dialogs; and its `loadpath.cmd` command,
+  which runs `Loadpath.exe` as Node (Electron 45 did not start in Wine 6).
+- The bundled Python with numpy and gmsh (Wine 6 lacks a UCRT function numpy calls), so meshing.
+- The two samples to their pins with SPOOLES, the report, MCP, Stop and quit mid-run with
+  `taskkill /T /F` on the tool tree, and no ccx, gmsh or Python left afterwards. On a PC with Node
+  and this repository, `node packaging/src/smoke.ts --cli "%LOCALAPPDATA%\Programs\loadpath\resources\cli\loadpath.cmd" --platform win-64`
+  runs all but Stop (Node cannot send a console program Ctrl-C).
+- The agent token's ACL (`icacls`).
+- An agent connected through `cmd /d /c "...\loadpath.cmd" mcp`, in Claude Desktop (the download
+  and the Microsoft Store build, whose config may live elsewhere), Cursor and Claude Code.
+- A user profile whose path has spaces and accents (`C:\Users\José Ñ`), and paths over 260
+  characters.
+- Solve times with SPOOLES on a real CPU, against the macOS PaStiX build.
+
+**Linux on an x86-64 PC** (a desktop session, not a container):
+
+- The window, on a real display and GPU with Chromium's sandbox on (it did not start under
+  emulation at all).
+- The L-bracket's verdict on real hardware (above), and the AppImage's and .deb's samples there.
+- The .deb on Ubuntu 22.04 and 24.04 desktops (its script installs AppArmor's profile for the
+  sandbox there), and the AppImage on a desktop with FUSE (the test used extract-and-run).
+- The oldest glibc the build runs on: only Debian 12 (glibc 2.36) and Ubuntu 22.04 (2.35) ran it.
+- Solve times with PaStiX on a real CPU.
+
+The Linux `loadpath` command runs the app's own executable, which links GTK, NSS, ALSA and GBM
+even with no window: the .deb installs them, but the AppImage's command needs them present (a
+desktop has them; a bare server does not).
+
+**An Intel Mac** for the osx-64 build (packaging/MACOS.md, "Intel Macs"); unchanged by this work.
+
+## What the founder needs to arrange
+
+- **Windows code signing**: the certificate or Microsoft Artifact Signing account
+  (docs/specs/DECISIONS.md). Until then SmartScreen warns on every download. No account or
+  credential was made for this.
+- **A Windows PC and a Linux desktop** (or a person with each) for the steps above, once per
+  release until they are automated there.
+- **Updates on Windows and Linux**: electron-updater can update the NSIS install and the
+  AppImage from GitHub releases (`latest.yml`, `latest-linux.yml`), but an unsigned Windows
+  update is not something to ship, so both stay off ("Loadpath updates itself on macOS only,
+  for now", `apps/desktop/src/updates/updates.ts`) until signing is decided.
+
+## Building them
+
+```sh
+sh scripts/heavy.sh node packaging/src/release-all.ts          # all three, into packaging/out/installers
+sh scripts/heavy.sh node packaging/src/container.ts release --platform linux-64 --verify
+sh scripts/heavy.sh node packaging/src/container.ts test-deb   # the .deb on a clean Debian, offline
+sh scripts/heavy.sh node packaging/src/container.ts release --platform win-64 --verify
+```
+
+The container's image is `packaging/container/Dockerfile`: Ubuntu 22.04 pinned by digest, with
+Ubuntu's Wine 6 (WineHQ's Wine 8, 9 and 11 fail to start under QEMU's emulation), and Node, Bun and micromamba
+pinned by version and hash. Its caches (node_modules, the
+conda envs, the Linux PaStiX build, Electron) live in the Docker volume `loadpath-release-work`;
+`docker volume rm loadpath-release-work` frees them. Nothing is published: each run writes
+`packaging/out/<platform>/report.json` (and the smoke reports beside it), and a person uploads
+the release after reading them.

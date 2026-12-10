@@ -91,7 +91,13 @@ export const itemSnapshot = (study: Study, item: Item): ItemSnapshot => ({
   plain: itemWords(item, wordsContext(study)).sentence,
   suppressed: item.suppressed,
   createdBy: item.createdBy,
-  faces: item.target === null ? [] : [...targetFaces(item.target)],
+  faces:
+    item.target !== null
+      ? [...targetFaces(item.target)]
+      : // A connector's faces are its sides' (a bolt's, the holes it goes through).
+        item.kind === "connector"
+        ? item.targets.flatMap((t) => [...targetFaces(t)])
+        : [],
   status: item.target === null ? null : item.target.status,
   review: item.target === null ? null : reviewOf(item.target),
   command: encodeCommand(item.command),

@@ -1,0 +1,178 @@
+{
+  "id": "bolted-square-moment",
+  "area": "connectors",
+  "title": "The most loaded of four bolts under a moment",
+  "prompt": "bolted-square.step is a steel cover (E 210 GPa, yield 250 MPa) 1 mm above a steel base, joined by four M8 grade 8.8 bolts on an 80 mm square. The base is held at its front and back faces (y = -60 and y = +60). A couple turns the cover about Y: 5 kN up on its +X end face and 5 kN down on its -X end face. What is the largest bolt tension?",
+  "fixture": "bolted-square.step",
+  "values": [
+    {
+      "key": "largestTension",
+      "dimension": "force",
+      "means": "the largest tension in any one bolt"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "bolted-square.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "custom": {
+                "name": "Structural steel",
+                "E": "210 GPa",
+                "nu": 0.3,
+                "density": "7.85 g/cm^3",
+                "yield": "250 MPa"
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-Y",
+                  "near": [0, -60, 5],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Y",
+                  "near": [0, 60, 5],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+X",
+                  "near": [60, 0, 16],
+                  "count": 1
+                }
+              },
+              "value": "5 kN",
+              "direction": "+Z"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-X",
+                  "near": [-60, 0, 16],
+                  "count": 1
+                }
+              },
+              "value": "5 kN",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "connector.add",
+              "kind": "bolt",
+              "through": {
+                "query": {
+                  "kind": "hole",
+                  "near": [40, -40, 10],
+                  "count": 1
+                }
+              },
+              "size": "M8"
+            },
+            {
+              "cmd": "connector.add",
+              "kind": "bolt",
+              "through": {
+                "query": {
+                  "kind": "hole",
+                  "near": [40, 40, 10],
+                  "count": 1
+                }
+              },
+              "size": "M8"
+            },
+            {
+              "cmd": "connector.add",
+              "kind": "bolt",
+              "through": {
+                "query": {
+                  "kind": "hole",
+                  "near": [-40, -40, 10],
+                  "count": 1
+                }
+              },
+              "size": "M8"
+            },
+            {
+              "cmd": "connector.add",
+              "kind": "bolt",
+              "through": {
+                "query": {
+                  "kind": "hole",
+                  "near": [-40, 40, 10],
+                  "count": 1
+                }
+              },
+              "size": "M8"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "largestTension",
+          "path": "connectors.0.axial"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "bolts",
+      "through": ["hole1", "hole2", "hole3", "hole4"],
+      "size": "M8",
+      "preload": false
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "value",
+      "key": "largestTension",
+      "tolerance": 0.03
+    }
+  ],
+  "reference": {
+    "values": {
+      "largestTension": 3699
+    }
+  }
+}

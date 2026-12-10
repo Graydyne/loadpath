@@ -32,6 +32,7 @@ const world = (): Connections & { readonly connector: string } => {
   return {
     machine: { home, platform: "darwin", env: {}, applications: [join(home, "Apps")] },
     launch: { command: connector, args: ["mcp"] },
+    transient: null,
     connector,
   }
 }
@@ -183,6 +184,61 @@ describe("repair at launch", () => {
       numStartups: 3,
       mcpServers: { loadpath: { type: "stdio", command: c.connector, args: ["mcp"] } },
     })
+  })
+
+  // On Windows every entry starts cmd, which runs the app's loadpath.cmd: the batch file is the
+  // connector that must be there, and the one a repair replaces. (The machine is this one, so its
+  // files are real; the launch is the Windows app's.)
+  it("looks through cmd at the Windows app's batch file", () => {
+    const home = tempDir("loadpath-connections-")
+    const connector = join(home, "Programs", "Loadpath", "resources", "cli", "loadpath.cmd")
+    write(connector, "@echo off\r\n")
+    const c: Connections = {
+      machine: { home, platform: "linux", env: {} },
+      launch: { command: "cmd", args: ["/d", "/c", connector, "mcp"] },
+      transient: null,
+    }
+    const gone = join(home, "Old", "Loadpath", "resources", "cli", "loadpath.cmd")
+    write(
+      cursorFile(c),
+      JSON.stringify({
+        mcpServers: {
+          loadpath: { command: "cmd", args: ["/d", "/c", gone, "mcp", "--wait", "100"] },
+        },
+      }),
+    )
+    expect(status(c, "cursor")?.state).toBe("broken")
+    expect(repairClients(c)).toEqual([expect.stringMatching(/^Cursor: .*gone.*this app/)])
+    expect(servers(cursorFile(c))).toEqual({
+      loadpath: { command: "cmd", args: ["/d", "/c", connector, "mcp", "--wait", "100"] },
+    })
+    expect(status(c, "cursor")?.state).toBe("connected")
+    expect(repairClients(c)).toEqual([])
+    // Another copy of the app (a portable .exe's unpacked folder) is pointed at this one.
+    const other = join(home, "Downloads", "Loadpath", "resources", "cli", "loadpath.cmd")
+    write(other, "@echo off\r\n")
+    write(
+      cursorFile(c),
+      JSON.stringify({
+        mcpServers: { loadpath: { command: "cmd", args: ["/d", "/c", other, "mcp"] } },
+      }),
+    )
+    expect(repairClients(c)).toEqual([expect.stringMatching(/^Cursor: .*another copy/)])
+  })
+
+  // An AppImage or the portable .exe runs from a folder that is gone once it quits: an agent's
+  // config naming it would break, so nothing is written or repointed there.
+  it("writes nothing while the app runs from a temporary place", () => {
+    const c = { ...world(), transient: "An AppImage is mounted at a new place every time." }
+    const answer = connectClient(c, "cursor")
+    expect(answer.ok).toBe(false)
+    expect(answer.said).toContain("AppImage")
+    expect(existsSync(cursorFile(c))).toBe(false)
+    write(
+      cursorFile(c),
+      JSON.stringify({ mcpServers: { loadpath: { command: "/gone/x/resources/cli/loadpath" } } }),
+    )
+    expect(repairClients(c)).toEqual([])
   })
 
   it("leaves working entries, other programs' commands and unreadable files alone", () => {

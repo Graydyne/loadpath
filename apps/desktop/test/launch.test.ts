@@ -9,6 +9,7 @@ const fromRepo: LaunchInput = {
   appPath: "/repo/apps/desktop",
   resourcesPath: "/electron/resources",
   documentsPath: "/home/me/Documents",
+  platform: "darwin",
 }
 
 describe("parseLaunch", () => {
@@ -61,6 +62,31 @@ describe("parseLaunch", () => {
         // The launcher packaging/src/cli-launcher.ts writes, named to agents of another protocol.
         connector: join("/electron/resources", "cli", "loadpath"),
         connectorLaunch: { command: join("/electron/resources", "cli", "loadpath"), args: ["mcp"] },
+      },
+    })
+  })
+
+  // The Windows launcher is loadpath.cmd, and an MCP client starts it through cmd: a config that
+  // named `<resources>\cli\loadpath` would start nothing (no such file, and no batch file runs
+  // without a shell).
+  it("connects agents to the Windows app's batch file through cmd", () => {
+    const resources = "C:\\Users\\José Ñ\\AppData\\Local\\Programs\\Loadpath\\resources"
+    const launch = parseLaunch({
+      ...fromRepo,
+      platform: "win32",
+      isPackaged: true,
+      resourcesPath: resources,
+      documentsPath: "C:\\Users\\José Ñ\\Documents",
+    })
+    const cmd = `${resources}\\cli\\loadpath.cmd`
+    expect(launch).toMatchObject({
+      ok: true,
+      config: {
+        workDir: "C:\\Users\\José Ñ\\Documents\\Loadpath",
+        tools: { prefix: `${resources}\\tools`, root: null },
+        samplesDir: `${resources}\\samples`,
+        connector: cmd,
+        connectorLaunch: { command: "cmd", args: ["/d", "/c", cmd, "mcp"] },
       },
     })
   })

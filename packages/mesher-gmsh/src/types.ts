@@ -147,6 +147,8 @@ export interface PatchImprint {
   readonly shape:
     | { readonly kind: "disc"; readonly radius: number }
     | { readonly kind: "rectangle"; readonly width: number; readonly height: number }
+    /** Round a hole the face already has (a bolt head's bearing ring): radii in mm. */
+    | { readonly kind: "annulus"; readonly inner: number; readonly outer: number }
 }
 
 /** A patch's faces in the mesh: its nodes and its (element, local face) pairs. */

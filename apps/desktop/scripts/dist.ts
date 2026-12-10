@@ -1,5 +1,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process"
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import { debScripts } from "@loadpath/packaging/deb-scripts"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
@@ -23,8 +25,9 @@ import { createInterface } from "node:readline"
 import { Schema } from "effect"
 
 /*
- * bun run dist [--x64|--arm64] [-- electron-builder flags]: this machine's installer (on a Mac, the
- * arch the flag names), built from scratch, unsigned.
+ * bun run dist [--x64|--arm64|--platform=<p>] [-- electron-builder flags]: this machine's
+ * installer (on a Mac, the arch the flag names; on Linux x64, --platform=win-64 makes the Windows
+ * one with Wine), built from scratch, unsigned.
  * bun run dist:release: the same, signed with the named Developer ID (packaging/MACOS.md) and, when
  * an App Store Connect API key is named too, notarised (the app by electron-builder, then the DMG
  * here, both stapled), with the update feed (packaging/src/update-feed.ts): GitHub releases of Graydyne/loadpath, or with
@@ -117,11 +120,35 @@ const check = (command: string, args: readonly string[]) => {
     throw new Error(`${command} ${args[0] ?? ""} failed (exit ${String(result.status)}).`)
 }
 
+/**
+ * The .deb's maintainer scripts: the electron-builder's own, from the copy this build runs, with
+ * the `loadpath` command's link added (packaging/src/deb-scripts.ts).
+ */
+const debScriptArgs = (): readonly string[] => {
+  const builderLib = createRequire(
+    createRequire(join(root, "package.json")).resolve("electron-builder/package.json"),
+  ).resolve("app-builder-lib/package.json")
+  const templates = join(dirname(builderLib), "templates", "linux")
+  const scripts = debScripts({
+    afterInstall: readFileSync(join(templates, "after-install.tpl"), "utf8"),
+    afterRemove: readFileSync(join(templates, "after-remove.tpl"), "utf8"),
+  })
+  const dir = join(root, "out", "deb")
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, "after-install.sh"), scripts.afterInstall)
+  writeFileSync(join(dir, "after-remove.sh"), scripts.afterRemove)
+  return [
+    `-c.deb.afterInstall=${join(dir, "after-install.sh")}`,
+    `-c.deb.afterRemove=${join(dir, "after-remove.sh")}`,
+  ]
+}
+
 const started = Date.now()
 await builder([
   ...builderArgs(platform),
   ...builderSigningArgs(signing),
   ...builderFeedArgs(feed),
+  ...(platform === "linux-64" ? debScriptArgs() : []),
   ...passThrough,
 ])
 

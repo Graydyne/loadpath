@@ -1,0 +1,63 @@
+{
+  "id": "two-cantilevers-rigid-link",
+  "tier": 1,
+  "status": "supported",
+  "title": "Two cantilevers whose tips a rigid link joins",
+  "summary": "Two identical steel cantilevers (100 x 10 x 10 mm) side by side 10 mm apart, fixed at their roots, their tip faces joined by a rigid link and loaded with 1 kN down at the link's centre, carried in through the front bar's tip. By symmetry each bar carries half, so each tip deflects as a cantilever under 500 N (Euler–Bernoulli plus Timoshenko shear), and the link passes 500 N to the back bar.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/twin-cantilevers.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [0, 0, 0], "count": 1 } },
+      "name": "Front root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [0, 20, 0], "count": 1 } },
+      "name": "Back root"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "rigid",
+      "faces": [
+        { "query": { "kind": "plane", "normal": "+X", "near": [100, 0, 0], "count": 1 } },
+        { "query": { "kind": "plane", "normal": "+X", "near": [100, 20, 0], "count": 1 } }
+      ],
+      "name": "Tip link"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": { "query": { "kind": "plane", "normal": "+X", "near": [100, 0, 0], "count": 1 } },
+      "value": "1 kN",
+      "direction": "-Z",
+      "point": [100, 10, 0],
+      "name": "Load at the link"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-deflection",
+      "quantity": "Tip deflection of each bar (mm)",
+      "at": [100, 20, 0],
+      "field": { "displacement": [0, 0, -1] },
+      "reference": {
+        "formula": "cantileverEndLoadDeflection",
+        "args": { "F": 500, "L": 100, "b": 10, "h": 10, "E": 210000, "nu": 0.3 }
+      }
+    },
+    {
+      "id": "link-force",
+      "quantity": "Force the link passes to the back bar (N)",
+      "field": { "connector": "Tip link", "value": "shear" },
+      "reference": { "formula": "boltShare", "args": { "P": 1000, "n": 2 } }
+    }
+  ]
+}

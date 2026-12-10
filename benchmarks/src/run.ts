@@ -207,6 +207,28 @@ const evaluateCheck = async (
     reference: check.reference.value,
     tolerance: check.tolerance,
   }
+  if (typeof check.field === "object" && "connector" in check.field) {
+    const { connector, value } = check.field
+    const row = staticSummaryOf(summary)?.connectors?.find((r) => r.name === connector)
+    const computed =
+      row === undefined
+        ? null
+        : value === "stress"
+          ? (row.bolt?.stress ?? null)
+          : value === "groupAxial"
+            ? row.axial
+            : row[value]
+    if (computed === null)
+      return {
+        ...base,
+        computed: null,
+        error: null,
+        pass: false,
+        note: `results.summary has no ${value} for a connector named ${connector}`,
+      }
+    const error = relativeError(computed, check.reference.value)
+    return { ...base, computed, error, pass: Math.abs(error) <= check.tolerance, note: null }
+  }
   if (!("at" in check)) {
     const computed = matchSummary(summary, METRICS)[check.field.metric]
     if (computed === null)
