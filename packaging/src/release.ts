@@ -10,9 +10,10 @@
  *    the named Developer ID and notarises, packaging/MACOS.md), into packaging/out/installers/.
  *    Both Mac arches share that folder, so the second one's build merges latest-mac.yml.
  * 3. --verify: the platform's checks (below), each recorded, none stopping the others. macOS: the
- *    DMG's app solves the samples and opens its window. Linux: the AppImage's command passes
- *    smoke.ts. Windows: under Wine, a silent install, smoke.ts through loadpath.cmd, a silent
- *    uninstall (on Windows itself, smoke.ts on the unpacked app).
+ *    DMG's app solves the samples, its command passes smoke.ts and it opens its window. Linux:
+ *    the AppImage's command passes smoke.ts. Windows, under Wine: the bundled ccx.exe solves the
+ *    solver probe, gmsh.exe and Python start, a silent install, smoke.ts through loadpath.cmd, a
+ *    silent uninstall (on Windows itself, smoke.ts on the unpacked app).
  *
  * Then it writes packaging/out/<platform>/report.json and exits non-zero when any step or check
  * failed. A check that cannot run here (an Intel build on a Mac without Rosetta, Windows checks
@@ -174,6 +175,28 @@ const runsHere = (p: Platform, host: Platform): string | null => {
   return `${p} binaries do not run on ${host}`
 }
 
+/** smoke.ts against an installed app's command; its own report beside the release's. */
+const smokeCheck = (
+  name: string,
+  p: Platform,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Check => ({
+  name,
+  ...run(
+    "node",
+    [
+      join(PACKAGING, "src", "smoke.ts"),
+      "--platform",
+      p,
+      "--report",
+      join(PACKAGING, "out", p, `${name.replaceAll(" ", "-")}.json`),
+      ...args,
+    ],
+    { timeoutMs: 7_200_000, env },
+  ),
+})
+
 /** The mounted DMG's app: the tools solve the samples, the arch is right, the app starts. */
 const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => {
   const checks: Check[] = []
@@ -223,6 +246,13 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
         join(mounted, "Contents", "Resources", "tools"),
       ])
       checks.push({ name: "installed tools", ...tools })
+      // The app's own command: report, MCP, cancellation, leftovers, paths with accents.
+      checks.push(
+        smokeCheck("smoke dmg", p, [
+          "--cli",
+          join(mounted, "Contents", "Resources", "cli", "loadpath"),
+        ]),
+      )
       // The app from the DMG opens its window in smoke mode, writes a screenshot and quits; in a
       // folder of its own, never the person's.
       const shot = join(scratch, "window.png")
@@ -247,28 +277,6 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
   })
   return checks
 }
-
-/** smoke.ts against an installed app's command; its own report beside the release's. */
-const smokeCheck = (
-  name: string,
-  p: Platform,
-  args: readonly string[],
-  env: NodeJS.ProcessEnv = process.env,
-): Check => ({
-  name,
-  ...run(
-    "node",
-    [
-      join(PACKAGING, "src", "smoke.ts"),
-      "--platform",
-      p,
-      "--report",
-      join(PACKAGING, "out", p, `${name.replaceAll(" ", "-")}.json`),
-      ...args,
-    ],
-    { timeoutMs: 7_200_000, env },
-  ),
-})
 
 /**
  * The AppImage, extracted: its tools match their manifest and licences and run with an empty
