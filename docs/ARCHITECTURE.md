@@ -708,6 +708,7 @@ gap:
 | `NoInterface`              | A connection's sides neither touch nor come within reach.                                 |
 | `TieGapTooLarge`           | A bonded pair is farther apart than Loadpath would propose; the bond adds stiffness.      |
 | `ContactUnheldBody`        | A body held only by contact may slide or turn away.                                       |
+| `FrictionNotGiven`         | A contact pair has no friction coefficient: it is solved frictionless, never a guess.     |
 | `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                                 |
 | `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                               |
 | `ConnectorMisfit`          | A connector its faces cannot carry now: a bolt larger than its hole, a head off its face. |
