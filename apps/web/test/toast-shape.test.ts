@@ -32,8 +32,20 @@ describe("a toast", () => {
   it("hands sonner the one action and nothing else", () => {
     notify({ tone: "error", message: "Solve failed.", description: "Try again.", action: open })
     expect(toast.error).toHaveBeenCalledWith("Solve failed.", {
+      id: "error:Solve failed.",
       description: "Try again.",
       action: open,
     })
+  })
+
+  // The same notice again (a command failing twice in a row) replaces the toast where it stands,
+  // instead of sliding a copy in on top of it: one thing said once, and no second entrance.
+  it("said twice is one toast, updated in place", () => {
+    toast.mockClear()
+    notify({ message: "Saved." })
+    notify({ message: "Saved." })
+    notify({ message: "Exported." })
+    const ids = toast.mock.calls.map((c) => (c[1] as { id: string }).id)
+    expect(ids).toEqual(["info:Saved.", "info:Saved.", "info:Exported."])
   })
 })
