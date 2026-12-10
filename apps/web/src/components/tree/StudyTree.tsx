@@ -100,6 +100,15 @@ function looks(n: TreeNode): Pick<
         title: n.connection.reason,
         warn: n.warn,
       }
+    case "connector":
+      return {
+        icon: "link",
+        label: n.connector.label,
+        cut: "middle",
+        title: n.connector.sentence,
+        author: n.connector.createdBy,
+        warn: n.warn,
+      }
     case "namedSet":
       return {
         icon: "named-set",
@@ -136,6 +145,7 @@ function looks(n: TreeNode): Pick<
 
 const FOLDER_TITLE = {
   connections: "Connections",
+  connectors: "Connectors",
   fixtures: "Fixtures",
   loads: "External Loads",
   mesh: "Mesh",
@@ -271,6 +281,8 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       case "body":
       case "connection":
         return isRowSelected(n.id)
+      case "connector":
+        return isRowSelected(n.id) || (editor?.kind === "connector" && editor.id === n.id)
     }
   }
 
@@ -311,7 +323,8 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
           n.kind === "item" ||
           n.kind === "namedSet" ||
           n.kind === "body" ||
-          n.kind === "connection"
+          n.kind === "connection" ||
+          n.kind === "connector"
         )
           select(n.id, n.faces)
         else select(n.id)
@@ -322,6 +335,7 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         else if (n.kind === "folder") openEditor({ kind: "mesh" })
         else if (n.kind === "connection")
           openEditor({ kind: "contact", interface: n.connection.interface })
+        else if (n.kind === "connector") openEditor({ kind: "connector", id: n.id })
         else if (n.kind === "item" && bulk !== null && inBulk(n)) {
           const [first, second, ...rest] = bulk.map((i) => i.id)
           if (
@@ -340,7 +354,9 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         const end = a.end
         if (end.kind !== "cancel") {
           const name = end.name.trim()
-          if (n.kind === "item" && name && name !== n.item.label)
+          const label =
+            n.kind === "item" ? n.item.label : n.kind === "connector" ? n.connector.label : null
+          if (label !== null && name && name !== label)
             void exec({ cmd: "item.update", id: n.id, patch: { name } })
         }
         // Tab and Shift+Tab rename the next or previous row that can be, as a list editor does.
@@ -410,10 +426,15 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
       // An item's warning is a lost target, which blocks the run; the rest are notes.
       broken: n.kind === "item" && n.warn !== null,
       ...(n.kind === "item" ? { suppressed: n.item.suppressed } : {}),
+      ...(n.kind === "connector" ? { suppressed: n.connector.suppressed } : {}),
       selected: isSelected(n),
       open: !closed.has(n.id),
       ...(n.kind === "folder" ? { status: n.status } : {}),
-      ...(n.kind === "item" || n.kind === "namedSet" || n.kind === "body" || n.kind === "connection"
+      ...(n.kind === "item" ||
+      n.kind === "namedSet" ||
+      n.kind === "body" ||
+      n.kind === "connection" ||
+      n.kind === "connector"
         ? { faces: n.faces }
         : {}),
       renaming: renaming === n.id,

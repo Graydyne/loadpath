@@ -15,7 +15,8 @@ import { confirmAll, connectionChoices, connectionLabel, type ConnectionView } f
 import type { IconName } from "../components/icon"
 import { LOAD_KIND_UI, SUPPORT_KIND_UI } from "./item-kinds"
 import type { ResultField as Plot } from "@loadpath/contracts"
-import { problemsAt } from "./problems"
+import { problemsAt, problemsOf } from "./problems"
+import { type ConnectorView, connectorFaces, connectorsOf } from "./kinds/connectors"
 import {
   directionText,
   geometryPart,
@@ -33,7 +34,7 @@ import { rowStatus, type RowStatus, type RunRow } from "./tree-status"
  * its kind (`abilitiesOf`, `menuOf`).
  */
 
-type FolderId = "connections" | "fixtures" | "loads" | "mesh" | "results"
+type FolderId = "connections" | "connectors" | "fixtures" | "loads" | "mesh" | "results"
 
 export type TreeNode =
   | { readonly kind: "study"; readonly id: "study"; readonly parentId: null; readonly name: string }
@@ -91,6 +92,16 @@ export type TreeNode =
       readonly label: string
       readonly faces: readonly FaceId[]
       /** Unconfirmed: the run is refused until someone says how the pair meets. */
+      readonly warn: string | null
+    }
+  | {
+      /** A spring, rigid link or bolt, under Connectors. */
+      readonly kind: "connector"
+      readonly id: string
+      readonly parentId: "connectors"
+      readonly connector: ConnectorView
+      readonly faces: readonly FaceId[]
+      /** A connector that cannot run (lost faces, a preload before its build). */
       readonly warn: string | null
     }
   | {
@@ -211,6 +222,15 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
     faces: [...c.faces[0], ...c.faces[1]] as FaceId[],
     warn: c.status === "unconfirmed" ? c.reason : null,
   }))
+  // Springs, rigid links and bolts, after Connections; the folder shows once there is one.
+  const connectors: TreeNode[] = connectorsOf(snap).map((v) => ({
+    kind: "connector",
+    id: v.id,
+    parentId: "connectors",
+    connector: v,
+    faces: connectorFaces(v),
+    warn: problemsOf(snap, v.id),
+  }))
   const refinements = ofKind("refine")
   const folder = (
     id: FolderId,
@@ -255,6 +275,7 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
     ...bodies,
     ...named,
     ...(connections.length === 0 ? [] : [folder("connections"), ...connections]),
+    ...(connectors.length === 0 ? [] : [folder("connectors"), ...connectors]),
     folder("fixtures"),
     ...ofKind("support"),
     folder("loads"),
@@ -358,6 +379,7 @@ export function abilitiesOf(n: TreeNode): Abilities {
     case "folder":
       return { ...NONE, toggle: n.expandable, edit: n.id === "mesh" }
     case "item":
+    case "connector":
       return { toggle: false, edit: true, rename: true, delete: true }
     case "result":
       return { ...NONE, edit: true }
@@ -421,12 +443,14 @@ export function menuOf(
     case "part":
       return [{ label: "Apply/Edit Material", icon: "material", action: { type: "edit" } }]
     case "item":
+    case "connector": {
+      const suppressed = n.kind === "item" ? n.item.suppressed : n.connector.suppressed
       return [
         { label: "Edit", icon: "square-dashed-mouse-pointer", action: { type: "edit" } },
         {
-          label: n.item.suppressed ? "Unsuppress" : "Suppress",
-          icon: n.item.suppressed ? "view" : "square",
-          action: { type: "suppress", suppressed: !n.item.suppressed },
+          label: suppressed ? "Unsuppress" : "Suppress",
+          icon: suppressed ? "view" : "square",
+          action: { type: "suppress", suppressed: !suppressed },
         },
         {
           label: "Rename",
@@ -443,6 +467,7 @@ export function menuOf(
           action: { type: "delete" },
         },
       ]
+    }
     case "result":
       return [
         plot === n.plot
@@ -477,6 +502,8 @@ export function menuOf(
           ]
         case "connections":
           return confirmAllMenu(connections)
+        case "connectors":
+          return []
         case "results":
           return []
       }

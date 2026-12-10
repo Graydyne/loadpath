@@ -1,6 +1,7 @@
 import { STALE_CHANGED } from "@loadpath/study"
 import {
   InterfaceIdSchema,
+  ItemIdSchema,
   progressOf,
   type Author,
   type CommandJson,
@@ -556,6 +557,37 @@ const withGapBond = (s: StudySnapshot): StudySnapshot => ({
   ],
 })
 
+/** Two plates bolted through a pair of holes: one M8 bolt, its preload set before its build. */
+const withBolt =
+  (preload: string | null) =>
+  (s: StudySnapshot): StudySnapshot => ({
+    ...s,
+    items: [
+      ...s.items,
+      {
+        id: ItemIdSchema.make("connector-1"),
+        kind: "connector",
+        type: "bolt",
+        name: null,
+        label: "Bolt-1",
+        sentence: `Bolt M8 8.8${preload === null ? "" : `, preload ${preload}`} through hole1 (the 2 holes in the bracket and the base)`,
+        plain: `Bolt M8 8.8${preload === null ? "" : `, preload ${preload}`} through the 2 holes in the bracket and the base`,
+        suppressed: false,
+        createdBy: YOU,
+        faces: [],
+        status: null,
+        review: null,
+        command: {
+          cmd: "connector.add",
+          kind: "bolt",
+          through: "hole1",
+          size: "M8",
+          ...(preload === null ? {} : { preload }),
+        },
+      },
+    ],
+  })
+
 /** A force on the top face with its direction taken from the part. */
 const DIRECTED = (by: "normal" | "along", on: string, reverse = false): CommandJson => ({
   cmd: "load.add",
@@ -888,6 +920,20 @@ const pmEntries: GalleryEntry[] = [
     },
     () => study({ patch: withGapBond }),
     { kind: "contact", interface: GAP_BOND },
+  ),
+  pm(
+    { id: "connector-bolt", component: "ConnectorPanel", state: "a bolt: size, grade, no preload" },
+    () => study({ patch: withBolt(null) }),
+    { kind: "connector", id: "connector-1" },
+  ),
+  pm(
+    {
+      id: "connector-bolt-preload",
+      component: "ConnectorPanel",
+      state: "a bolt with a preload, which a later build runs",
+    },
+    () => study({ patch: withBolt("10 kN") }),
+    { kind: "connector", id: "connector-1" },
   ),
   pm(
     { id: "material-library", component: "MaterialPanel", state: "library, a material chosen" },

@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/table"
 import { STALE_CHANGED, STALE_RUNNING } from "@loadpath/study"
 import { Spinner } from "@/components/ui/spinner"
+import { ConnectorForces } from "./ConnectorForces"
 import { StatusIcon, TrustSteps } from "./Steps"
 import { FollowToggle, PartChangedRow, VerdictDiffLine } from "./DesignChange"
 import { cn } from "@/lib/utils"
@@ -397,6 +398,7 @@ export function VerdictPanel({
                 </ul>
               ) : null}
               <Reactions snap={snap} />
+              <ConnectorForces snap={snap} />
               {snap.follow ? (
                 <div className="pl-[22px]">
                   <FollowToggle follow={snap.follow} />
