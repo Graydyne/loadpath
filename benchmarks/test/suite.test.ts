@@ -23,6 +23,7 @@ beforeAll(async () => {
       concurrency: 3,
       crossChecks: true,
       calculixTests: null,
+      frozen: null,
       runsDir: tempDir("loadpath-bench-test-"),
     },
   )

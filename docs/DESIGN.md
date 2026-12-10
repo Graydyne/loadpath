@@ -83,8 +83,8 @@ quiet space; the colour comes from the result contour, not the chrome.
   background moved to slate, the view cube, picked against the old background, nearly vanished.
   A background change must re-check every colour drawn on it.
   <!-- 2026-12-07: "why cant we see the grid here in ours?"; "still cant see the grid as much as u can in solidpath"; "u cant see this ?" (the view cube) -->
-- Motion: 120–180 ms ease-out for panels and hovers; respect `prefers-reduced-motion`. Deformed-shape
-  animation loops smoothly.
+- Motion: see **Motion** below; respect `prefers-reduced-motion`. Deformed-shape animation loops
+  smoothly.
 - Density: engineers want information. Compact rows (28px), but never cramped; align numbers right.
 
 ## Design identity: Pascal's Graphite system (decided 2026-12-03)
@@ -179,9 +179,18 @@ Clerk's mono eyebrows and pill badges), the hard rules win.
 - **Charts** (convergence, sweep plots): square bars, zero baseline, direct labels instead of
   legends, thresholds (target SF, yield) as a dashed 1px line in the secondary text colour.
 - **Focus**: 2px solid outline with 2px offset, never removed (selection blue in our case).
-- **Motion** (Clerk values): 100ms hover in, 150ms out, 200ms feedback, ease
-  `cubic-bezier(0.33, 1, 0.68, 1)`; never `transition: all`; still by default; reduced motion
-  respected. Theme change is instant.
+- **Motion** (Emil Kowalski's design-engineering rules, decided 2026-12-10): every transition
+  takes a token from `apps/web/src/styles.css` (`--duration-*`, `--ease-out`
+  `cubic-bezier(0.23, 1, 0.32, 1)`, `--ease-in-out`) through a motion utility, and
+  `test/motion-tokens.test.ts` rejects any other time or curve. Hover colour 100ms `ease`; a press
+  gives to scale .97 in 160ms; tooltips 125ms after a 500ms wait, neighbours at once; menus and
+  popovers 180ms in, 120ms out, growing from their trigger; disclosures open to their height in
+  200ms; dialogs 200ms in from scale .96 about their centre; exits quicker than entrances; toasts
+  keep Sonner's 400ms `ease`. Nothing opened or closed from the keyboard moves (Base UI's
+  `data-instant`), and the command palette and tree never animate: both are used many times a
+  minute. Transitions, never keyframes, for anything that opens and closes, so it turns around
+  mid-way. Never `transition: all`; never `ease-in`. Reduced motion keeps fades and drops every
+  scale, slide, turn and height change. Theme change is instant.
 - **Loading indicators come from loading.dev** (`loading-dev`, MIT, React 19): one spinner family
   app-wide at 14-16px in `currentColor`. A spinner only for waits with no measurable progress
   (connecting, opening a file); the solver run shows its real stage and progress instead

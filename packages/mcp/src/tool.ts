@@ -16,6 +16,7 @@ import {
   errorReply,
   loadpathError,
   withMessage,
+  quoteInput,
 } from "@loadpath/contracts"
 import { Result } from "effect"
 import type { Backend } from "./backend.ts"
@@ -180,7 +181,7 @@ export const splitFormat = (
   return Result.fail(
     loadpathError(
       "InvalidArguments",
-      `"format" must be "text" or "json", got ${JSON.stringify(format)}.`,
+      `"format" must be "text" or "json", got ${quoteInput(format)}.`,
       'Leave "format" out for text, or pass "json".',
     ),
   )

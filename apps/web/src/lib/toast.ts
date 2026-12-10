@@ -26,6 +26,9 @@ export interface Notice {
 
 export const notify = (notice: Notice): void => {
   const options = {
+    // Named by what it says, so the same notice again updates the toast already showing instead
+    // of stacking a copy that slides in on top of it (sonner updates a toast by its id).
+    id: `${notice.tone ?? "info"}:${notice.message}`,
     ...(notice.description === undefined ? {} : { description: notice.description }),
     ...(notice.action === undefined ? {} : { action: notice.action }),
     ...(notice.duration === undefined ? {} : { duration: notice.duration }),

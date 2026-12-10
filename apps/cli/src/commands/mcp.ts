@@ -8,6 +8,9 @@ import {
   type StudySnapshot,
   cliTokenDir,
   desktopTokenDir,
+  envFolderLimits,
+  flagFolderLimits,
+  mergeFolderLimits,
   readAgentToken,
 } from "@loadpath/server"
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio"
@@ -15,7 +18,7 @@ import { Result } from "effect"
 import { EXIT, defaultAuthor, output, parse, positiveInt, report, usage } from "../cli.ts"
 import { lookUpToken, realAgentPortEnv } from "../agent-port.ts"
 import { hostedSession } from "../study.ts"
-import { APP_START_TIMEOUT_MS, autoBackend, isCi, macLauncher } from "../app-launch.ts"
+import { APP_START_TIMEOUT_MS, appLauncher, autoBackend, isCi } from "../app-launch.ts"
 import { thisInstall } from "../install.ts"
 import { mcpSetup } from "./mcp-setup.ts"
 
@@ -24,8 +27,9 @@ const MCP_HELP = `Usage: loadpath mcp [--connect [host:port]] [--headless] [opti
 
 Serve Loadpath to an AI agent over MCP (stdio). Three modes:
   (default)               Auto: drive the running Loadpath app if one answers, so the user
-                          watches the agent work. If none does and the app is installed (macOS),
-                          open it in the background and drive it once it answers (20 s at most).
+                          watches the agent work. If none does and the app is installed, open
+                          it (in the background on macOS) and drive it once it answers (20 s at
+                          most).
                           Headless in CI ($CI set), with no app installed, or when it does not
                           answer in time; stderr says which. The app is the newest running
                           server with a token file, else 127.0.0.1:7878.
@@ -39,6 +43,12 @@ Options:
   --workdir <dir>         Study folder for relative paths, headless only (default: current folder)
   --allow <dir>           Another folder the agent may write files in, headless only (repeatable;
                           by default only the study folder)
+  --read-root <dir>       The only folders the agent may read files in, headless only (repeatable;
+                          by default any folder)
+  --write-root <dir>      The only folders the agent may write files in, headless only (repeatable;
+                          replaces the study folder and --allow)
+                          $LOADPATH_AGENT_READ and $LOADPATH_AGENT_WRITE win over both. Bridged to
+                          the app, its own limits apply: Settings, or those variables at its launch
   --token <secret>        Token of the app's server (or LOADPATH_TOKEN). By default it is read,
                           for the port connected to, from the agent-token-<port> file that
                           \`loadpath serve\` and the desktop app write (readable only by you),
@@ -104,6 +114,8 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
       headless: { type: "boolean", default: false },
       workdir: { type: "string" },
       allow: { type: "string", multiple: true },
+      "read-root": { type: "string", multiple: true },
+      "write-root": { type: "string", multiple: true },
       token: { type: "string" },
       wait: { type: "string" },
       "sweep-limit": { type: "string" },
@@ -166,6 +178,10 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
       workDir,
       sweepLimit: sweepLimit.success,
       allowedRoots: (values.allow ?? []).map((dir) => resolve(dir)),
+      agentFolders: mergeFolderLimits(
+        envFolderLimits(),
+        flagFolderLimits({ read: values["read-root"], write: values["write-root"] }),
+      ),
     })
     return sessionBackend(session, workDir)
   }
@@ -187,7 +203,7 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
         return { backend: bridged, connected: await bridged.connect() }
       },
       ci: isCi(process.env),
-      launcher: currentOs().name === "darwin" ? macLauncher(thisInstall(), process.env) : null,
+      launcher: appLauncher(currentOs(), thisInstall(), process.env),
       timeoutMs: APP_START_TIMEOUT_MS,
       pollMs: 250,
     })
@@ -196,9 +212,7 @@ export const mcp = async (argv: readonly string[], host: Host): Promise<number> 
       backend = headless()
     } else {
       if (chosen.opened !== null)
-        out.note(
-          `loadpath mcp: no Loadpath app was running; opened ${chosen.opened} in the background.`,
-        )
+        out.note(`loadpath mcp: no Loadpath app was running; opened ${chosen.opened}.`)
       // An app of another version is still the app the user watches: every tool says how to match.
       if (chosen.refused !== null)
         out.note(`loadpath mcp: ${chosen.refused.message} ${chosen.refused.fix}`)

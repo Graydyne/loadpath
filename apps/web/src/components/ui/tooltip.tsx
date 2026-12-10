@@ -3,8 +3,26 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "cn"
 
-function TooltipProvider({ delay = 0, ...props }: TooltipPrimitive.Provider.Props) {
-  return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />
+/**
+ * A tooltip waits half a second, so passing over a toolbar shows nothing; once one is open, its
+ * neighbours open at once and without motion (Base UI marks them data-instant) until the pointer
+ * has been away for `timeout`.
+ */
+function TooltipProvider({
+  delay = 500,
+  closeDelay = 0,
+  timeout = 500,
+  ...props
+}: TooltipPrimitive.Provider.Props) {
+  return (
+    <TooltipPrimitive.Provider
+      data-slot="tooltip-provider"
+      delay={delay}
+      closeDelay={closeDelay}
+      timeout={timeout}
+      {...props}
+    />
+  )
 }
 
 function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {

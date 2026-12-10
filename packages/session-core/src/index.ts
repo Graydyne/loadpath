@@ -12,7 +12,7 @@ export {
   makeSession,
   sessionSend,
 } from "./session.ts"
-export type { RecoveryClock, RecoveryConfig, SessionConfig } from "./state.ts"
+export type { AgentLimits, RecoveryClock, RecoveryConfig, SessionConfig } from "./state.ts"
 export type { FollowConfig } from "./follow.ts"
 export {
   type DiscardWhich,

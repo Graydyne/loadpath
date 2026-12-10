@@ -19,6 +19,7 @@ describe("preferences", () => {
       projectsFolder: null,
       skippedUpdate: null,
       standardsFile: null,
+      agentFolders: { read: null, write: null },
     })
   })
 
@@ -30,6 +31,7 @@ describe("preferences", () => {
     ["a relative projects folder", { projectsFolder: "Documents/Loadpath" }],
     ["a skipped update that is not a version", { skippedUpdate: "latest" }],
     ["a relative standards file", { standardsFile: "loadpath.standards.json" }],
+    ["a relative agent folder", { agentFolders: { read: ["Parts"], write: null } }],
   ])("decodes %s as the defaults", (_label, raw) => {
     expect(decodePrefs(raw)).toEqual(DEFAULT_PREFS)
   })
@@ -51,6 +53,7 @@ describe("preferences", () => {
       projectsFolder: "/Users/maya/Work/FEA",
       skippedUpdate: "0.3.0-beta.1",
       standardsFile: "/Users/maya/Work/acme/loadpath.standards.json",
+      agentFolders: { read: ["/Users/maya/Parts"], write: ["/Users/maya/Studies"] },
     } as const
     await writePrefs(file, prefs)
     expect(await readPrefs(file)).toEqual(prefs)
@@ -62,6 +65,7 @@ describe("preferences", () => {
       projectsFolder: "/Users/maya/Work/FEA",
       skippedUpdate: null,
       standardsFile: null,
+      agentFolders: { read: null, write: null },
     } as const
     const launch = { workDir: "/Users/maya/Documents/Loadpath", projectsFixed: false }
     expect(projectsFolderOf(launch, DEFAULT_PREFS)).toBe("/Users/maya/Documents/Loadpath")
@@ -80,6 +84,7 @@ describe("preferences", () => {
       projectsFolder: null,
       skippedUpdate: null,
       standardsFile: null,
+      agentFolders: { read: null, write: null },
     })
     await writePrefs(file, prefs)
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
@@ -87,6 +92,7 @@ describe("preferences", () => {
       projectsFolder: null,
       skippedUpdate: null,
       standardsFile: null,
+      agentFolders: { read: null, write: null },
     })
   })
 })

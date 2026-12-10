@@ -8,6 +8,6 @@ describe("Button disabled look", () => {
     const cls = buttonVariants().split(" ")
     expect(cls).toContain("disabled:opacity-50")
     expect(cls).toContain("aria-disabled:opacity-50")
-    expect(cls.find((c) => c.endsWith("scale-[0.96]"))).toContain("not-aria-disabled:")
+    expect(cls.find((c) => c.endsWith("scale-[0.97]"))).toContain("not-aria-disabled:")
   })
 })

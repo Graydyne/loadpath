@@ -624,4 +624,7 @@ Two correct analyses of the same part can report different peaks. The usual reas
 
 When the numbers differ and you need to know which is right, use a case with a closed-form
 answer. Loadpath's own cases, with sources and tolerances, are in
-[benchmarks/REPORT.md](../benchmarks/REPORT.md).
+[benchmarks/REPORT.md](../benchmarks/REPORT.md). Each is held to two checks: its reference
+tolerance, on every platform, and a tight band around the value frozen for that platform, so an
+upgrade of CalculiX or Gmsh that moves a result by a fraction of a percent fails until someone
+accepts the new value with a reason ([benchmarks/README.md](../benchmarks/README.md)).

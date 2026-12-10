@@ -10,7 +10,8 @@ import {
 import { createSession, resolveTools } from "@loadpath/server"
 import { withTempDir } from "@loadpath/temp"
 import { Result, Schema } from "effect"
-import { BENCH_AUTHOR } from "./run.ts"
+import { type Drift, type FrozenTools, type FrozenView, judgeDrift } from "./frozen.ts"
+import { BENCH_AUTHOR, toolsOf } from "./run.ts"
 import { staticSummaryOf } from "./study-answer.ts"
 
 /*
@@ -22,7 +23,9 @@ import { staticSummaryOf } from "./study-answer.ts"
  *
  * A pin is a regression reference, not an accuracy reference: when a deliberate change moves a
  * verdict (a material's yield, the mesh defaults, how peaks are read), the pin is updated in the
- * same change, and the failure message says which of stress and yield moved.
+ * same change, and the failure message says which of stress and yield moved. The pin's 1 % is the
+ * cross-platform check, as a case's reference tolerance is; on one platform the safety factor and
+ * peak stress are also held to their frozen values (frozen.ts), like every case's quantities.
  */
 
 const SAMPLE_VERDICTS = resolve(import.meta.dirname, "..", "sample-verdicts.json")
@@ -143,6 +146,10 @@ export interface SampleResult {
   readonly pass: boolean
   readonly reasons: readonly string[]
   readonly got: SampleVerdict | null
+  /** The safety factor and peak stress against their frozen values on this platform. */
+  readonly drift: Drift | null
+  /** The solver build and mesher behind the numbers; null when the sample did not solve. */
+  readonly tools: FrozenTools | null
 }
 
 const TOOLS = resolveTools()
@@ -173,15 +180,38 @@ const solveSample = async (
     return answered.ok ? Result.succeed(answered.summary) : Result.fail(answered.failure)
   })
 
-/** Solve one sample on the default mesh and judge it against its pin. */
-export const runSample = async (pin: SamplePin, tolerance: number): Promise<SampleResult> => {
+/**
+ * Solve one sample on the default mesh and judge it against its pin (the cross-platform check,
+ * within `tolerance`) and, when `frozen` has values for this platform, against its frozen values.
+ */
+export const runSample = async (
+  pin: SamplePin,
+  tolerance: number,
+  frozen: FrozenView | null,
+): Promise<SampleResult> => {
   const solved = await solveSample(pin)
   if (Result.isFailure(solved))
-    return { sample: pin.sample, pass: false, reasons: [solved.failure], got: null }
+    return {
+      sample: pin.sample,
+      pass: false,
+      reasons: [solved.failure],
+      got: null,
+      drift: null,
+      tools: null,
+    }
   const got = verdictOf(solved.success)
-  const reasons = judgeSample(pin, got, tolerance)
-  return { sample: pin.sample, pass: reasons.length === 0, reasons, got }
+  const tools = toolsOf(solved.success.run.toolchain)
+  const drift =
+    frozen === null ? null : judgeDrift(frozen, "samples", pin.sample, sampleValues(got), tools)
+  const reasons = [...judgeSample(pin, got, tolerance), ...(drift?.reasons ?? [])]
+  return { sample: pin.sample, pass: reasons.length === 0, reasons, got, drift, tools }
 }
+
+/** What a sample's frozen values are: its safety factor and the peak stress behind it. */
+export const sampleValues = (got: SampleVerdict) => [
+  { check: "safetyFactor", value: got.safetyFactor },
+  { check: "vonMises", value: got.vonMises },
+]
 
 export const sampleLine = (r: SampleResult): string =>
   r.pass

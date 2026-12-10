@@ -5,7 +5,7 @@ import { basename, join } from "node:path"
 import { applicationsOf } from "@loadpath/cli/mcp-clients"
 import { loadpathError } from "@loadpath/contracts"
 import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
-import { paperFor, tabTitle } from "@loadpath/server"
+import { envFolderLimits, mergeFolderLimits, paperFor, tabTitle } from "@loadpath/server"
 import {
   type Host,
   currentOs,
@@ -28,6 +28,7 @@ import { followPaused, pauseAgents } from "./agent-pause.ts"
 import { ipcMainSide, push } from "./ipc.ts"
 import { type LaunchConfig, parseLaunch } from "./launch.ts"
 import { commandLineTool } from "./command-line-tool.ts"
+import { transientLocation } from "./command-link.ts"
 import { buildMenu } from "./menu.ts"
 import { projectsFolderOf, readPrefs, writePrefs } from "./prefs.ts"
 import { isRendererUrl, serverAllowedOrigins } from "./protocol.ts"
@@ -193,6 +194,7 @@ const run = async (config: LaunchConfig, host: Host) => {
     printPdf: electronPrinter,
     paper: paperFor(app.getSystemLocale()),
     standardsFile: prefs.standardsFile,
+    agentFolders: mergeFolderLimits(envFolderLimits(), prefs.agentFolders),
     // Finder's Put Back works on what the lobby moves to the Trash.
     trash: async (path) => {
       try {
@@ -306,6 +308,7 @@ const run = async (config: LaunchConfig, host: Host) => {
       applications: applicationsOf(home, os.name),
     },
     launch: config.connectorLaunch,
+    transient: app.isPackaged ? transientLocation(process.resourcesPath, process.env) : null,
   }
   let repaired: readonly string[] = []
   if (app.isPackaged) {
@@ -489,6 +492,7 @@ const main = (host: Host): Promise<number> => {
     appPath: app.getAppPath(),
     resourcesPath: process.resourcesPath,
     documentsPath: app.getPath("documents"),
+    platform: os.name,
   })
   if (!launch.ok) {
     console.error(`Loadpath: ${launch.error}`)

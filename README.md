@@ -113,7 +113,7 @@ node apps/cli/bin/loadpath.js run study.json --assert "sf>=2"   # exit code 3 if
 
 Piped or captured, the CLI prints one JSON document; `--human` forces text and `--json` forces JSON.
 
-The macOS installer is built with `packaging/`. Windows and Linux installers are scripted but not yet tested.
+Installers are built with `packaging/`: macOS (signed and notarised), and Linux x64 (AppImage, .deb) and Windows x64 (installer and portable app, unsigned for now) from the same Mac. [packaging/PLATFORMS.md](packaging/PLATFORMS.md) says what each has been tested on; the Linux and Windows builds have so far run only in an emulated x86-64 container (Windows under Wine), not on real PCs.
 
 ## Connect an AI assistant
 
@@ -156,7 +156,7 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 
 <!-- verification:start -->
 
-**23 of 23 cases pass.** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
+**24 of 24 cases pass.** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
 | Case                                                                     | Result |
 | ------------------------------------------------------------------------ | ------ |
@@ -176,6 +176,7 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 | Bar in axial tension, made of two bonded halves                          | pass   |
 | Bar in axial tension, two halves bonded across a 0.1 mm gap              | pass   |
 | Simply supported square plate under uniform pressure                     | pass   |
+| A steel block with an aluminium block bonded on top, pressed down        | pass   |
 | Thick-walled sphere under internal pressure                              | pass   |
 | Torsion of a circular shaft                                              | pass   |
 | code_aster SSLV04: hollow cylinder, plane stress                         | pass   |

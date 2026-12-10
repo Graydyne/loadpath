@@ -16,7 +16,9 @@ import {
   isRecord,
   loadpathError,
   metricsOf,
+  isCommandName,
   parseCommand,
+  quoteInput,
   standardsLine,
 } from "@loadpath/contracts"
 import {
@@ -263,9 +265,10 @@ export const run = async (argv: readonly string[], host: Host): Promise<number> 
   let ranAny = false
 
   for (const [index, entry] of script.success.entries()) {
-    // A step's name as written: a cmd that is not text (an object, a number) is shown as JSON.
+    // A step's name as written: a command's name as it is, anything else (an object, a number, a
+    // 100,000-character string) quoted and clipped, as errors quote input.
     const written = entry["cmd"]
-    const cmd = typeof written === "string" ? written : (JSON.stringify(written) ?? "")
+    const cmd = isCommandName(written) ? written : quoteInput(written)
     const command = parseCommand(entry)
     if (Result.isSuccess(command) && command.success.cmd === "study.run") {
       const ran = await runStudy(host, study, out)

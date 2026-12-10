@@ -41,6 +41,7 @@
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
     "bench": "sh scripts/heavy.sh bun run --cwd benchmarks bench",
+    "bench:bless": "sh scripts/heavy.sh bun run --cwd benchmarks bench:bless",
     "bench:import": "bun run --cwd benchmarks bench:import",
     "bench:simjeb": "bun run --cwd benchmarks bench:simjeb",
     "bench:rematch": "bun run --cwd benchmarks bench:rematch",

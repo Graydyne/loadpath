@@ -40,6 +40,25 @@ export interface ProjectTabs {
   readonly listed: () => void
   /** An absolute path: relative ones are in the projects folder. */
   readonly resolve: (path: string) => string
+  /** `path` (absolute) if `author` may read or write it (session-core paths.ts), else why not. */
+  readonly allowed: (
+    access: "read" | "write",
+    path: string,
+    author: Author,
+  ) => Promise<Result.Result<string, LoadpathError>>
+}
+
+/** The first refusal of `checks`, or null when `author` may touch every path. */
+const refusal = async (
+  tabs: ProjectTabs,
+  author: Author,
+  checks: readonly (readonly ["read" | "write", string])[],
+): Promise<LoadpathError | null> => {
+  for (const [access, path] of checks) {
+    const allowed = await tabs.allowed(access, path, author)
+    if (Result.isFailure(allowed)) return allowed.failure
+  }
+  return null
 }
 
 export type ProjectAnswer = ProjectsView | TabsView | ProjectMade
@@ -119,6 +138,11 @@ export const projectCommand = async (
       if (Result.isFailure(target)) return Result.fail(target.failure)
       const made = { path: target.success, name: projectNameOf(target.success) }
       if (target.success === path) return Result.succeed(made)
+      const refused = await refusal(tabs, author, [
+        ["write", path],
+        ["write", target.success],
+      ])
+      if (refused !== null) return Result.fail(refused)
       const open = tabs.withFile(path)
       const running = stillRunning(open)
       if (running !== null) return Result.fail(running)
@@ -132,6 +156,11 @@ export const projectCommand = async (
     }
     case "project.duplicate": {
       const path = tabs.resolve(command.path)
+      const refused = await refusal(tabs, author, [
+        ["read", path],
+        ["write", tabs.resolve(".")],
+      ])
+      if (refused !== null) return Result.fail(refused)
       // An open project is copied as it is now.
       await tabs.withFile(path)?.session.autosave?.flush()
       return library.duplicate(path, command.name)

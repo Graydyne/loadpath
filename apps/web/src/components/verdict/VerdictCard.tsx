@@ -20,6 +20,7 @@ import { useUi } from "../../state/ui-store"
 import { Tip } from "@/components/common/Tip"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -117,17 +118,19 @@ function LeftOut({
             name="chevron-right"
             size="md"
             data-icon="inline-end"
-            className={cn("transition-transform duration-150", open && "rotate-90")}
+            className={cn("chevron-motion", open && "rotate-90")}
           />
         </Button>
       </p>
-      {open ? (
-        <ul className="panel-enter grid gap-3" data-side="bottom">
-          {spots.map((s) => (
-            <SpotWhy key={s.key} s={s} canFillet={canFillet} named={spots.length > 1} />
-          ))}
-        </ul>
-      ) : null}
+      <Collapsible open={open}>
+        <CollapsibleContent>
+          <ul className="grid gap-3">
+            {spots.map((s) => (
+              <SpotWhy key={s.key} s={s} canFillet={canFillet} named={spots.length > 1} />
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   )
 }
@@ -383,7 +386,7 @@ export function VerdictPanel({
               name="chevron-right"
               size="sm"
               data-icon="inline-end"
-              className={cn("transition-transform duration-150", open && "rotate-90")}
+              className={cn("chevron-motion", open && "rotate-90")}
             />
           </Button>
           <span className="flex flex-wrap items-center gap-1.5">

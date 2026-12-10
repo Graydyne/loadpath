@@ -124,7 +124,7 @@ export function SetupGuide({ snap }: { snap: StudySnapshot }) {
             ref={list}
             role="list"
             key={flash}
-            className={cn("mt-2.5 gap-0", flash > 0 && "animate-[guide-flash_900ms_ease-out]")}
+            className={cn("mt-2.5 gap-0", flash > 0 && "animate-guide-flash")}
           >
             <Step
               done={snap.material !== null}

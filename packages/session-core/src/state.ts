@@ -146,8 +146,10 @@ export interface SessionConfig {
   readonly workDir: string
   readonly scratchDir: string
   readonly sweepLimit: number
-  /** Folders besides the study folder that agents may read and write. */
+  /** Folders besides the study folder that agents may write (`--allow`), while no write limit is set. */
   readonly allowedRoots: readonly string[]
+  /** Which folders agents may read and write (paths.ts); absent: no limit beyond the default. */
+  readonly agentLimits?: AgentLimits
   /** The bundled samples (contracts SAMPLES): the repo's examples/, or a packaged app's resources/samples. */
   readonly samplesDir: string
   /** Where unsaved changes are copied, debounced, so a crash or quit cannot lose them; null: off. */
@@ -169,6 +171,24 @@ export interface SessionConfig {
    * first loadpath.standards.json found walking up from the study's folder (standards.ts).
    */
   readonly standardsFile?: string | null
+}
+
+/**
+ * A company's limits on the files agents touch. A person's own actions are never limited. Every
+ * folder is absolute; paths are compared after links and ".." are resolved.
+ */
+export interface AgentLimits {
+  /** The only folders an agent may read files in; null: any folder. */
+  readonly read: readonly string[] | null
+  /**
+   * The only folders an agent may write files in; null: the study folder, the work folder and
+   * `allowedRoots` (the default).
+   */
+  readonly write: readonly string[] | null
+  /** Loadpath's own folders (settings, agent tokens): an agent never reads or writes in them. */
+  readonly guarded: readonly string[]
+  /** The person's home folder, so messages say "~/Studies"; null when unknown. */
+  readonly home: string | null
 }
 
 export interface RecoveryConfig {

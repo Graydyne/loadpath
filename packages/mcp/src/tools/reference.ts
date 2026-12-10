@@ -6,6 +6,7 @@ import {
   isMutatingCommandName,
   kindLinesOf,
   unknownCommandError,
+  quoteInput,
 } from "@loadpath/contracts"
 import { compactSchema, hoistRepeats, objectSchema } from "../schemas.ts"
 import { type ToolDef, annotations, failure, text } from "../tool.ts"
@@ -58,7 +59,7 @@ const commandsDescribe: ToolDef = {
     if (name === undefined) return text(describeAll(ctx.appCommands))
     const spec = commandCatalog.find((c) => c.name === name)
     if (spec === undefined) {
-      return failure(unknownCommandError(typeof name === "string" ? name : JSON.stringify(name)))
+      return failure(unknownCommandError(typeof name === "string" ? name : quoteInput(name)))
     }
     return text(
       [

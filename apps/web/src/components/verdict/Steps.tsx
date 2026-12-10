@@ -152,7 +152,7 @@ function TrustStep({ c, study }: { c: CheckLine; study: MeshStudy | null }) {
           <Icon
             name="chevron-right"
             size="sm"
-            className="mt-0.5 self-start text-dim transition-transform duration-150 group-aria-expanded/trust:rotate-90 motion-reduce:transition-none"
+            className="mt-0.5 self-start text-dim chevron-motion group-aria-expanded/trust:rotate-90"
           />
         </CollapsibleTrigger>
         <CollapsibleContent className="pt-1 pr-1 pb-1 pl-24">

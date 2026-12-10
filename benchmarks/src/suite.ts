@@ -3,14 +3,16 @@ import { type DeckCheckResult, runDeckChecks } from "./calculix-tests.ts"
 import { type BenchCase, type SupportedCase, TOLERANCE, type Tier } from "./cases.ts"
 import { type CrossCheckResult, crossCheck } from "./crosscheck.ts"
 import type { Reference } from "./formulas.ts"
+import { type Drift, type FrozenView, judgeDrift } from "./frozen.ts"
 import { type MeshRun, meshSlug, runCase } from "./run.ts"
 
 /*
  * A suite run: every case at its mesh sizes, in parallel up to a limit, judged against the PRD's
  * pass rules. A supported case passes when its final (finest) run produced a result, the
- * equilibrium check passed, every quantity is within tolerance and, in convergence mode, no
- * quantity moved by more than its tolerance between the last two meshes. Cases that need an analysis
- * Loadpath does not have yet are reported as pending: neither passed nor failed. Alongside the
+ * equilibrium check passed, every quantity is within tolerance, every quantity is within the
+ * drift band of its frozen value on this platform (frozen.ts) and, in convergence mode, no
+ * quantity moved by more than its tolerance between the last two meshes. Pending cases, written
+ * down before the feature they need, are reported: neither passed nor failed. Alongside the
  * cases, the CalculiX test-suite decks are run with our ccx and compared with their references.
  */
 
@@ -29,6 +31,11 @@ export interface SuiteOptions {
   readonly runsDir: string
   /** Run the CalculiX test-suite decks (null: skip them). */
   readonly calculixTests: CalculixTests | null
+  /**
+   * The frozen values the finest mesh is held to, on this platform; null: none (a quick run's
+   * coarse mesh is never held to them).
+   */
+  readonly frozen: FrozenView | null
   readonly onProgress?: (line: string) => void
 }
 
@@ -54,6 +61,8 @@ export interface SupportedResult {
   readonly runs: readonly MeshRun[]
   readonly convergence: readonly ConvergenceRow[] | null
   readonly crossCheck: CrossCheckResult | null
+  /** The final run against its frozen values; null when not held to any (no values, quick run). */
+  readonly drift: Drift | null
 }
 
 interface PendingResult {
@@ -61,9 +70,12 @@ interface PendingResult {
   readonly tier: Tier
   readonly title: string
   readonly summary: string
-  readonly status: "not-supported"
-  readonly requires: string
-  readonly references: readonly (Reference & { readonly quantity: string })[]
+  readonly status: "pending"
+  readonly reason: string
+  readonly references: readonly (Reference & {
+    readonly quantity: string
+    readonly tolerance: number
+  })[]
 }
 
 interface SkippedResult {
@@ -90,6 +102,15 @@ export interface SuiteResult {
   /** CalculiX test-suite decks run with our ccx; null when not run. */
   readonly decks: DeckChecks | null
   readonly crossChecks: { readonly passed: number; readonly total: number }
+  /**
+   * The drift band the finest meshes were held to on `platform`; `held` is false when the
+   * platform has no frozen values yet (only the reference tolerances applied). Null: not judged.
+   */
+  readonly frozen: {
+    readonly platform: string
+    readonly band: number
+    readonly held: boolean
+  } | null
   readonly seconds: number
 }
 
@@ -195,10 +216,25 @@ const runSupported = async (
       ? [`${row.id}: not converged, changed ${pct(row.change)} between the last two meshes`]
       : []
   })
+  const drift =
+    options.frozen === null || options.mode === "quick" || final === undefined
+      ? null
+      : judgeDrift(
+          options.frozen,
+          "cases",
+          bench.id,
+          final.checks.map((c) => ({ check: c.id, value: c.computed })),
+          final.tools,
+        )
   const reasons =
     final === undefined
       ? ["no run"]
-      : [...judge(final), ...unconverged, ...errorProbeReasons(bench.errorProbe, runs)]
+      : [
+          ...judge(final),
+          ...unconverged,
+          ...errorProbeReasons(bench.errorProbe, runs),
+          ...(final.failure === null ? (drift?.reasons ?? []) : []),
+        ]
   return {
     id: bench.id,
     tier: bench.tier,
@@ -211,6 +247,7 @@ const runSupported = async (
     runs,
     convergence,
     crossCheck: cross,
+    drift,
   }
 }
 
@@ -269,9 +306,13 @@ export const runSuite = async (
         ? { ...describe(bench), status: "skipped", reason: bench.reason, references: [] }
         : {
             ...describe(bench),
-            status: "not-supported",
-            requires: bench.requires,
-            references: bench.checks.map((c) => ({ ...c.reference, quantity: c.quantity })),
+            status: "pending",
+            reason: bench.reason,
+            references: bench.checks.map((c) => ({
+              ...c.reference,
+              quantity: c.quantity,
+              tolerance: c.tolerance,
+            })),
           },
   )
   const decks = await runDecks(options)
@@ -282,10 +323,18 @@ export const runSuite = async (
     cases: results,
     passed: supported.filter((r) => r.pass).length,
     supported: supported.length,
-    pending: results.filter((r) => r.status === "not-supported").length,
+    pending: results.filter((r) => r.status === "pending").length,
     skipped: results.filter((r) => r.status === "skipped").length,
     decks,
     crossChecks: { passed: crossChecks.filter((c) => c.pass).length, total: crossChecks.length },
+    frozen:
+      options.frozen === null || options.mode === "quick"
+        ? null
+        : {
+            platform: options.frozen.platform,
+            band: options.frozen.band,
+            held: options.frozen.values !== null,
+          },
     seconds: (performance.now() - started) / 1000,
   }
 }
@@ -306,6 +355,6 @@ export const suiteFailed = (result: SuiteResult): boolean => {
 export const headline = (result: SuiteResult): string =>
   `${result.passed} of ${result.supported} cases pass` +
   (result.pending > 0
-    ? `; ${result.pending} more pending (they need analysis types Loadpath does not have yet)`
+    ? `; ${result.pending} more pending (written down before the features they need)`
     : "") +
   (result.skipped > 0 ? `; ${result.skipped} skipped (reference data not loaded)` : "")

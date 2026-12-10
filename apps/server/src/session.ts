@@ -19,6 +19,12 @@ import { type ToolPaths as ResolvedTools, resolveTools, toolsLayer } from "@load
 import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
 import { type Paper, type PrintPdf, paperFor } from "@loadpath/report"
 import { nodeLayer } from "./node-layers.ts"
+import {
+  type FolderLimits,
+  NO_FOLDER_LIMITS,
+  agentLimitsOf,
+  loadpathFolders,
+} from "./agent-folders.ts"
 import { chromiumPrinter } from "./pdf.ts"
 import { machinePrivacy } from "./privacy.ts"
 import { type Trash, systemTrash } from "./trash.ts"
@@ -68,10 +74,17 @@ export interface SessionOptions {
   /** Largest study.sweep accepted (guardrail against runaway agent sweeps). Default 25. */
   readonly sweepLimit?: number
   /**
-   * Folders besides the study folder that agents may read and write (the user's chosen folders).
-   * People may use any path; agents only these and the study folder (PathOutsideStudy otherwise).
+   * Folders besides the study folder that agents may write (`--allow`), while no write limit is
+   * set. People may use any path (PathOutsideStudy otherwise).
    */
   readonly allowedRoots?: readonly string[]
+  /**
+   * The only folders agents may read and write in (agent-folders.ts: environment, flags,
+   * settings). Default: none, so agents read any file and write in the study folder.
+   */
+  readonly agentFolders?: FolderLimits
+  /** Folders no agent may read or write. Default: Loadpath's own (loadpathFolders). */
+  readonly guardedFolders?: readonly string[]
   /**
    * The bundled samples study.sample copies from. Default: the repo's examples/, which holds them
    * when the server runs from source; a bundled host (the desktop app) passes its own.
@@ -235,6 +248,10 @@ const sessionIn = (
       scratchDir: options.scratchDir,
       sweepLimit: options.sweepLimit ?? DEFAULT_SWEEP_LIMIT,
       allowedRoots: (options.allowedRoots ?? []).map((root) => resolve(root)),
+      agentLimits: agentLimitsOf(
+        options.agentFolders ?? NO_FOLDER_LIMITS,
+        options.guardedFolders ?? loadpathFolders(),
+      ),
       samplesDir: resolve(options.samplesDir ?? REPO_SAMPLES),
       recovery:
         options.recoveryDir === undefined

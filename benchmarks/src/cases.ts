@@ -44,6 +44,9 @@ export const TOLERANCE = {
 
 export type QuantityKind = keyof typeof TOLERANCE
 
+/** Every quantity kind, for a pending case's checks to name the tolerance they will be held to. */
+const QUANTITY_KINDS = Object.keys(TOLERANCE) as [QuantityKind, ...QuantityKind[]]
+
 /** PRD tiers: 1 textbook solutions, 2 industry benchmarks, 3 cross-checks against other solvers. */
 export type Tier = 1 | 2 | 3
 
@@ -238,17 +241,28 @@ const SupportedCaseSchema = Schema.Struct({
   ),
 })
 
-const UnsupportedCaseSchema = Schema.Struct({
+/**
+ * A case written down before the feature it needs exists: its quantities, their references with
+ * citations, and the kind of each quantity, which fixes its tolerance as for any case. The report
+ * lists it as pending with `reason` (the feature it waits on); it neither passes nor fails until
+ * it becomes "supported" with a script.
+ */
+const PendingCaseSchema = Schema.Struct({
   ...CommonFields,
-  status: Schema.Literal("not-supported"),
-  /** The PRD requirement that must ship before this case can run, e.g. "H3 modal analysis". */
-  requires: Schema.NonEmptyString,
+  status: Schema.Literal("pending"),
+  /** What the case waits on, in words: "contact with friction (PRD H7)". */
+  reason: Schema.NonEmptyString,
   checks: Schema.NonEmptyArray(
-    Schema.Struct({ quantity: Schema.NonEmptyString, reference: ReferenceSchema }),
+    Schema.Struct({
+      id: CheckId,
+      quantity: Schema.NonEmptyString,
+      kind: Schema.Literals(QUANTITY_KINDS),
+      reference: Schema.Union([ReferenceSchema, DocumentedReferenceSchema]),
+    }),
   ),
 })
 
-const CaseFileSchema = Schema.Union([SupportedCaseSchema, UnsupportedCaseSchema])
+const CaseFileSchema = Schema.Union([SupportedCaseSchema, PendingCaseSchema])
 
 interface CheckBase {
   readonly id: string
@@ -302,10 +316,18 @@ export interface SupportedCase extends CaseBase {
   readonly errorProbe: { readonly quantity: string; readonly at: Vec3 | "peak" } | null
 }
 
-interface UnsupportedCase extends CaseBase {
-  readonly status: "not-supported"
-  readonly requires: string
-  readonly checks: readonly { readonly quantity: string; readonly reference: Reference }[]
+/** A pending check: its reference and the tolerance it will be held to. */
+interface PendingCheck {
+  readonly id: string
+  readonly quantity: string
+  readonly tolerance: number
+  readonly reference: Reference
+}
+
+interface PendingCase extends CaseBase {
+  readonly status: "pending"
+  readonly reason: string
+  readonly checks: readonly PendingCheck[]
 }
 
 /** A case whose reference data is not available in this run (e.g. offline, --no-exemplars). */
@@ -314,7 +336,7 @@ interface SkippedCase extends CaseBase {
   readonly reason: string
 }
 
-export type BenchCase = SupportedCase | UnsupportedCase | SkippedCase
+export type BenchCase = SupportedCase | PendingCase | SkippedCase
 
 /** Commands the runner sends itself; a case script that contains them is rejected. */
 const RUNNER_COMMANDS = new Set<Command["cmd"]>([
@@ -428,6 +450,17 @@ const calculixReference = (
   }))
 }
 
+/** A value published in another code's validation manual, in Loadpath's units. */
+const documentedReference = (
+  d: (typeof DocumentedReferenceSchema.Type)["documented"],
+): Reference => ({
+  formula: "documented",
+  text: d.text,
+  source: d.source,
+  args: { published: d.published, scale: d.scale },
+  value: d.published * d.scale,
+})
+
 const decodeCase = (
   raw: unknown,
   dir: string,
@@ -443,17 +476,24 @@ const decodeCase = (
         return Result.fail(`id "${file.id}" must match the folder name "${basename(dir)}"`)
       }
       const base = { id: file.id, tier: file.tier, title: file.title, summary: file.summary, dir }
-      if (file.status === "not-supported") {
+      if (file.status === "pending") {
         return Result.map(
           collect(
             file.checks.map((c) =>
-              Result.map(evaluateReference(c.reference), (reference) => ({
-                quantity: c.quantity,
-                reference,
-              })),
+              Result.map(
+                "documented" in c.reference
+                  ? Result.succeed(documentedReference(c.reference.documented))
+                  : evaluateReference(c.reference),
+                (reference): PendingCheck => ({
+                  id: c.id,
+                  quantity: c.quantity,
+                  tolerance: TOLERANCE[c.kind],
+                  reference,
+                }),
+              ),
             ),
           ),
-          (checks) => ({ ...base, status: "not-supported", requires: file.requires, checks }),
+          (checks) => ({ ...base, status: "pending", reason: file.reason, checks }),
         )
       }
       const needsCalculix = file.checks.some((c) => "calculix" in c.reference)
@@ -494,18 +534,11 @@ const decodeCase = (
           const kind = kindOf(c.field)
           const ref = c.reference
           if ("documented" in ref) {
-            const d = ref.documented
             return Result.succeed<Check>({
               ...c,
               kind,
               tolerance: TOLERANCE[kind],
-              reference: {
-                formula: "documented",
-                text: d.text,
-                source: d.source,
-                args: { published: d.published, scale: d.scale },
-                value: d.published * d.scale,
-              },
+              reference: documentedReference(ref.documented),
             })
           }
           return "calculix" in ref

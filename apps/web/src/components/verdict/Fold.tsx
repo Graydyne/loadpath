@@ -34,7 +34,7 @@ export function Fold({
           name="chevron-right"
           size="sm"
           data-icon="inline-end"
-          className="transition-transform duration-150 group-aria-expanded/fold:rotate-90"
+          className="chevron-motion group-aria-expanded/fold:rotate-90"
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-1">{children}</CollapsibleContent>

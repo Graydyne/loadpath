@@ -116,6 +116,61 @@ describe("reference formulas reproduce published tables", () => {
   })
 })
 
+describe("pending cases", () => {
+  // The format benchmarks/README.md documents, for cases written down before their feature.
+  const pending = {
+    id: "bad-case",
+    tier: 2,
+    status: "pending",
+    title: "Lap joint in friction",
+    summary: "Two plates held by friction.",
+    reason: "contact with friction",
+    checks: [
+      {
+        id: "slip-load",
+        quantity: "Load at first slip (N)",
+        kind: "force",
+        reference: {
+          documented: {
+            published: 1.2,
+            scale: 1000,
+            text: "Slip load",
+            source: "A cited manual, test 4",
+          },
+        },
+      },
+      {
+        id: "elongation",
+        quantity: "End displacement (mm)",
+        kind: "displacement",
+        reference: { formula: "axialBarElongation", args: { F: 1, L: 1, A: 1, E: 210000 } },
+      },
+    ],
+  }
+
+  it("decode with their citations and the tolerance of each quantity's kind", () => {
+    const loaded = loadCase(caseDir(pending))
+    if (Result.isFailure(loaded)) throw new Error(loaded.failure)
+    if (loaded.success.status !== "pending") throw new Error("not pending")
+    expect(loaded.success.reason).toBe("contact with friction")
+    expect(loaded.success.checks.map((c) => [c.id, c.tolerance, c.reference.value])).toEqual([
+      ["slip-load", TOLERANCE.force, 1200],
+      [
+        "elongation",
+        TOLERANCE.displacement,
+        value("axialBarElongation", { F: 1, L: 1, A: 1, E: 210000 }),
+      ],
+    ])
+  })
+
+  it("must say what they wait on and what kind each quantity is", () => {
+    const { reason: _, ...noReason } = pending
+    expect(Result.isFailure(loadCase(caseDir(noReason)))).toBe(true)
+    const noKind = { ...pending, checks: [{ ...pending.checks[0], kind: "thickness" }] }
+    expect(Result.isFailure(loadCase(caseDir(noKind)))).toBe(true)
+  })
+})
+
 const reference = (id: string, check: string) => {
   const loaded = loadCase(join(CASES_DIR, id))
   if (Result.isFailure(loaded)) throw new Error(loaded.failure)

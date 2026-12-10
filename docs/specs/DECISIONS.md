@@ -67,7 +67,10 @@ marked **founder** are still open.
   Threads and the iterative route (spec 32) still apply.
 - The 60 s budget is measured on Apple silicon; an 8-core, 16 GB laptop's numbers are reported, not
   gated.
-- Linux installers are not in the first round. The Intel Mac minimum is Electron 45's minimum
+- Windows x64 and Linux x64 builds are approved (2026-12-10, PRD A10): offline installers built
+  from the Apple-silicon Mac in an x86-64 Linux container, unsigned for now; what each build has
+  been tested on is in `packaging/PLATFORMS.md`. The Intel Mac minimum is Electron 45's minimum
   macOS.
-- Windows is on hold (2026-12-07). When it resumes, installers are signed with Microsoft
-  Artifact Signing once Graydyne LLC passes its identity check.
+- Windows installers are signed with Microsoft Artifact Signing once Graydyne LLC passes its
+  identity check; until then they are unsigned and SmartScreen warns. Windows and Linux builds do
+  not update themselves yet.

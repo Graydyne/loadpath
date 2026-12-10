@@ -76,7 +76,7 @@ export const writeBook = async (
   book: MarkupBook,
   call: Pick<Call, "author">,
 ): Promise<Outcome<void>> => {
-  const target = resolveWrite(core, markupsPathOf(studyPath), call.author)
+  const target = await resolveWrite(core, markupsPathOf(studyPath), call.author)
   if (Result.isFailure(target)) return Result.fail(target.failure)
   return writeAtomically(core, target.success, serializeBook(book))
 }

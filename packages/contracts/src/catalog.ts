@@ -99,11 +99,11 @@ import {
   SUPPORT_KIND_LINES,
   THERMAL_KIND_LINES,
 } from "./commands"
-import { decodeOrError } from "./decode"
+import { MAX_INPUT_TEXT, decodeOrError, inputShapeError } from "./decode"
 import { type LoadpathError, type LoadpathErrorOf, loadpathError } from "./errors"
 import { type KindLine, type KindTable, availableKinds } from "./kinds"
 import { isRecord } from "./schema-util"
-import { closestMatches, quoteList } from "./text"
+import { closestMatches, quoteInput, quoteList } from "./text"
 
 /** A schema that decodes `K` commands: read-only in its type, so a narrower variant is one too. */
 type Variant<K extends CommandName> = Schema.Top &
@@ -197,7 +197,7 @@ const kindPick =
         "InvalidCommand",
         kind === undefined
           ? `Invalid ${cmd} command: field "kind" is required.`
-          : `Invalid ${cmd} command: field "kind" is ${JSON.stringify(kind)}, which is not a ${noun} kind${suggestion === undefined ? "" : `; did you mean "${suggestion}"?`}`,
+          : `Invalid ${cmd} command: field "kind" is ${quoteInput(kind)}, which is not a ${noun} kind${suggestion === undefined ? "" : `; did you mean "${suggestion}"?`}`,
         `Set "kind" to one of ${quoteList(kinds)}. Example of a valid ${cmd} command: ${example}`,
         { path: ["kind"] },
       ),
@@ -494,7 +494,9 @@ const applySteps = (commands: unknown): Result.Result<void, LoadpathError> => {
   if (!Array.isArray(commands)) return Result.void
   for (const [index, step] of commands.entries()) {
     const decoded = decodeCommand(step)
-    const cmd = isRecord(step) && typeof step["cmd"] === "string" ? step["cmd"] : "?"
+    // Only a real command's name is repeated as the step's name; anything else is "?".
+    const named = isRecord(step) ? step["cmd"] : undefined
+    const cmd = isCommandName(named) ? named : "?"
     if (Result.isFailure(decoded)) return Result.fail(stepError(decoded.failure, index, cmd))
     if (!isSetupCommandName(decoded.success.cmd)) {
       return Result.fail(
@@ -1137,7 +1139,9 @@ export type HumanOnlyCommandName = (typeof HUMAN_ONLY_COMMANDS)[number]
 export const isHumanOnly = (name: CommandName): name is HumanOnlyCommandName =>
   (HUMAN_ONLY_COMMANDS as readonly CommandName[]).includes(name)
 
-const isCommandName = (s: string): s is CommandName => s in SOURCES
+/** Whether `s` names a command (an own key of the table: "constructor" or "__proto__" never does). */
+export const isCommandName = (s: unknown): s is CommandName =>
+  typeof s === "string" && Object.hasOwn(SOURCES, s)
 
 /** The schema command `name` is decoded with (every variant of a family), or null if none is. */
 export const commandSchema = (name: string): Schema.Top | null =>
@@ -1153,7 +1157,7 @@ const isSetupCommandName = (s: string): boolean => s !== "geometry.import" && s 
 
 /** True for the name of a command that changes the study (what study_apply accepts). */
 export const isMutatingCommandName = (s: unknown): s is MutatingCommandName =>
-  typeof s === "string" && s in SETUP_SOURCES
+  typeof s === "string" && Object.hasOwn(SETUP_SOURCES, s)
 
 export const isMutating = (command: Command): command is MutatingCommand =>
   isMutatingCommandName(command.cmd)
@@ -1217,7 +1221,7 @@ export const unknownCommandError = (name: string): LoadpathErrorOf<"UnknownComma
   const suggestions = closestMatches(name, COMMAND_NAMES)
   return loadpathError(
     "UnknownCommand",
-    `"${name}" is not a Loadpath command${suggestions.length > 0 ? `; did you mean ${quoteList(suggestions)}?` : "."}`,
+    `${quoteInput(name)} is not a Loadpath command${suggestions.length > 0 ? `; did you mean ${quoteList(suggestions)}?` : "."}`,
     `Use one of: ${COMMAND_NAMES.join(", ")}.`,
     { path: ["cmd"], suggestions },
   )
@@ -1229,7 +1233,16 @@ const NOT_AN_OBJECT_FIX = `Send a JSON object with a "cmd" field, e.g. ${JSON.st
  * Decode an untrusted command. Errors name the offending field and include a valid example of
  * that command, so an agent can correct itself in one step.
  */
+/**
+ * Why a command is refused before it is read at all: nested too deep, or a text longer than any
+ * field takes (a 100,000-character name). Null when its shape is fine.
+ */
+export const commandShapeError = (input: unknown): LoadpathError | null =>
+  inputShapeError(input, { what: "command", code: "InvalidCommand", maxText: MAX_INPUT_TEXT })
+
 export const decodeCommand = (input: unknown): Result.Result<Command, LoadpathError> => {
+  const shape = commandShapeError(input)
+  if (shape !== null) return Result.fail(shape)
   if (!isRecord(input)) {
     return Result.fail(
       loadpathError("InvalidCommand", "A command must be a JSON object.", NOT_AN_OBJECT_FIX),

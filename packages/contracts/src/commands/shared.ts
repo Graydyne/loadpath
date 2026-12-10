@@ -10,6 +10,25 @@ export const OptionalName = Schema.optionalKey(
   }),
 )
 
+/** Whether a path's last part names a file: not empty ("out/", "/"), "." or "..". */
+const namesFile = (path: string): boolean => {
+  const last = path.split(/[/\\]/).at(-1) ?? ""
+  return last.trim() !== "" && last !== "." && last !== ".."
+}
+
+/**
+ * A file a command writes (study.save, study.copy, report.export, results.export): a path whose
+ * last part is a file's name. A folder's path ("out/", ".", "/") is refused here, before a write
+ * or a name taken from it.
+ */
+export const writtenFilePath = (description: string) =>
+  Schema.NonEmptyString.check(
+    Schema.makeFilter(
+      (path: string) =>
+        namesFile(path) || 'Name a file, not a folder, e.g. "out/bracket.loadpath.json".',
+    ),
+  ).annotate({ description })
+
 export const target = (description: string) => SelectorSchema.annotate({ description })
 
 /** A support's or load's target: any selector, or a patch on part of one flat face. */

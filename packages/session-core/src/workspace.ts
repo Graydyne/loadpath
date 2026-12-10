@@ -631,6 +631,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
         changed()
       },
       resolve: (path) => resolvePath(library.folder(), path),
+      allowed: (access, path, author) => tabOf(list.shown).session.agentPath(access, path, author),
       listed: () => {
         void library.wanted().then((studies) => {
           for (const study of studies) thumbnails?.request(study)

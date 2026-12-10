@@ -57,9 +57,9 @@ function Glyph({ author }: { author: ToolRow["author"] }) {
 
 /** Fades out while the row is hovered, focused or open, so the chevron can take its place. */
 const SWAP_OUT =
-  "transition-opacity duration-150 ease-out motion-reduce:transition-none group-hover/tool:opacity-0 group-focus-visible/tool:opacity-0 group-aria-expanded/tool:opacity-0"
+  "transition-opacity motion-reduce:transition-none group-hover/tool:opacity-0 group-focus-visible/tool:opacity-0 group-aria-expanded/tool:opacity-0"
 const SWAP_IN =
-  "opacity-0 transition-[opacity,rotate] duration-150 ease-out motion-reduce:transition-none group-hover/tool:opacity-100 group-focus-visible/tool:opacity-100 group-aria-expanded/tool:rotate-90 group-aria-expanded/tool:opacity-100"
+  "opacity-0 transition-[opacity,rotate] duration-(--duration-hover) ease-out motion-reduce:transition-none group-hover/tool:opacity-100 group-focus-visible/tool:opacity-100 group-aria-expanded/tool:rotate-90 group-aria-expanded/tool:opacity-100"
 
 /**
  * How the row's action went, at its end: the run's stage while it goes, a quiet check when done,

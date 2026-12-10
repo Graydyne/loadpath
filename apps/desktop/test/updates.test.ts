@@ -426,9 +426,12 @@ describe("which builds update themselves", () => {
     expect(off({ platform: "darwin", isPackaged: true, hasFeed: false })).toBe(
       "This build is not a signed release, so it does not update itself.",
     )
-    expect(off({ platform: "win32", isPackaged: true, hasFeed: true })).toBe(
-      "Loadpath updates itself on macOS only, for now.",
-    )
+    // Windows and Linux builds are unsigned and carry no feed yet (packaging/PLATFORMS.md): even
+    // one given a feed by hand stays off, so an unsigned update is never offered there.
+    for (const platform of ["win32", "linux"] as const)
+      expect(off({ platform, isPackaged: true, hasFeed: true })).toBe(
+        "Loadpath updates itself on macOS only, for now.",
+      )
   })
 })
 

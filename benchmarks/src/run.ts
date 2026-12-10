@@ -7,6 +7,7 @@ import {
   type ResultsListed,
   type StaticSummary,
   type SummaryTable,
+  type ToolchainStamp,
   matchSummary,
   staticSummaryOf,
 } from "@loadpath/contracts"
@@ -15,6 +16,7 @@ import { Result } from "effect"
 import { evaluateReference } from "./formulas.ts"
 import { type PointProbe, type Session, createSession, resolveTools } from "@loadpath/server"
 import { answeredSummary } from "./study-answer.ts"
+import type { FrozenTools } from "./frozen.ts"
 import type {
   Along,
   Check,
@@ -64,6 +66,8 @@ export interface MeshRun {
   readonly checks: readonly CheckResult[]
   /** The error estimate at the case's errorProbe point; null without one or when the probe failed. */
   readonly errorProbe: number | null
+  /** The solver build and mesher behind the numbers; null when the run failed. */
+  readonly tools: FrozenTools | null
   readonly seconds: number
 }
 
@@ -279,6 +283,14 @@ const readErrorProbe = async (
   return result.ok ? (result.value as PointProbe).error : null
 }
 
+/** The parts of a run's toolchain stamp that can move a number on one machine. */
+export const toolsOf = (t: ToolchainStamp): FrozenTools => ({
+  ccx: t.ccx,
+  linearSolver: t.linearSolver,
+  gmsh: t.gmsh,
+  occ: t.occ,
+})
+
 export const meshSlug = (size: string): string => size.replace(/\s*mm$/, "mm").replace(".", "p")
 
 /**
@@ -307,6 +319,7 @@ export const runCase = async <A = undefined>(
       mesh: null,
       checks: [],
       errorProbe: null,
+      tools: null,
       seconds: seconds(),
     },
     extra: undefined,
@@ -347,6 +360,7 @@ export const runCase = async <A = undefined>(
       mesh: summary.mesh,
       checks,
       errorProbe,
+      tools: toolsOf(summary.run.toolchain),
       seconds: seconds(),
     },
     extra,

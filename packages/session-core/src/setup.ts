@@ -36,7 +36,7 @@ import { appliedStep, batchApplied } from "./applied.ts"
 import { startJob } from "./jobs.ts"
 import { moveTo } from "./present.ts"
 import { propose } from "./proposals.ts"
-import { resolveRead, resolveWrite } from "./paths.ts"
+import { agentRead, resolveRead, resolveWrite } from "./paths.ts"
 import { type ImportedGeometry, drawnOf } from "./services.ts"
 import { type Call, type Core, type Outcome, attempt } from "./state.ts"
 
@@ -159,8 +159,12 @@ export const importPart = (core: Core, command: GeometryImport, call: Call) => {
     key: stepPath,
     answers: Schema.is(ImportedSchema),
     call,
-    work: async (): Promise<Outcome<Imported>> =>
-      Result.map(await importAt(core, command, stepPath, call), (a) => a.imported),
+    work: async (): Promise<Outcome<Imported>> => {
+      // Checked in the job, so the import is Busy for others from the moment it is asked for.
+      const allowed = await agentRead(core, command.path, call.author)
+      if (Result.isFailure(allowed)) return Result.fail(allowed.failure)
+      return Result.map(await importAt(core, command, stepPath, call), (a) => a.imported)
+    },
   })
 }
 
@@ -181,9 +185,7 @@ export const healPart = (
   const paths = core.platform.path
   const source = core.assets.of(study)?.stepPath ?? resolveRead(core, study.geometry.source.path)
   const name = paths.basename(source).replace(/\.(step|stp)$/i, "")
-  const target = resolveWrite(core, `${name.replace(/\.healed$/, "")}.healed.step`, call.author)
-  if (Result.isFailure(target)) return Result.fail(target.failure)
-  const outPath = target.success
+  const outPath = resolveRead(core, `${name.replace(/\.healed$/, "")}.healed.step`)
   const tolerance =
     command.tolerance?.value ?? HEAL_TOLERANCE_FRACTION * study.geometry.geometry.diagonal
   return startJob(core, {
@@ -192,6 +194,8 @@ export const healPart = (
     answers: Schema.is(HealedSchema),
     call,
     work: async (): Promise<Outcome<Healed>> => {
+      const target = await resolveWrite(core, outPath, call.author)
+      if (Result.isFailure(target)) return Result.fail(target.failure)
       const repair = await attempt(
         core.platform.mesher.healPart(source, outPath, tolerance, partUnits(study)),
       )
