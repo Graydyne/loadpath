@@ -9,13 +9,17 @@
  * 2. installer: apps/desktop/scripts/dist.ts for that arch (--sign: dist:release, which signs with
  *    the named Developer ID and notarises, packaging/MACOS.md), into packaging/out/installers/.
  *    Both Mac arches share that folder, so the second one's build merges latest-mac.yml.
- * 3. --verify: the platform's checks (below), each recorded, none stopping the others.
+ * 3. --verify: the platform's checks (below), each recorded, none stopping the others. macOS: the
+ *    DMG's app solves the samples and opens its window. Linux: the AppImage's command passes
+ *    smoke.ts. Windows: under Wine, a silent install, smoke.ts through loadpath.cmd, a silent
+ *    uninstall (on Windows itself, smoke.ts on the unpacked app).
  *
  * Then it writes packaging/out/<platform>/report.json and exits non-zero when any step or check
- * failed. A check that cannot run here (an Intel build on a Mac without Rosetta, Windows before
- * spec 40) fails and says why: "verified" means it ran.
+ * failed. A check that cannot run here (an Intel build on a Mac without Rosetta, Windows checks
+ * without Wine) fails and says why: "verified" means it ran.
  *
- * Where each platform can be built: its own machine, or the Intel Mac build on Apple silicon.
+ * Where each platform can be built: macOS on a Mac (either arch), Linux and Windows on Linux x64
+ * (canPackage in platform.ts; from a Mac, container.ts runs this in an x86-64 Linux container).
  * It is a heavy job: run it as `sh scripts/heavy.sh node packaging/src/release.ts ...`.
  */
 import { execFileSync, spawnSync } from "node:child_process"
@@ -35,7 +39,6 @@ import { fileURLToPath } from "node:url"
 import {
   type MacPlatform,
   type Platform,
-  archFlag,
   builderAppDir,
   hostPlatform,
   installerTarget,
@@ -53,6 +56,8 @@ const REPO = join(PACKAGING, "..")
 const DESKTOP = join(REPO, "apps", "desktop")
 /** Every platform's installers, side by side (the Mac feeds merge here). */
 export const INSTALLERS_DIR = join(PACKAGING, "out", "installers")
+/** The commit container.ts read on the host, for a build from a copy without .git. */
+export const GIT_HASH_ENV = "LOADPATH_RELEASE_GIT_HASH"
 export const reportPath = (p: Platform): string => join(PACKAGING, "out", p, "report.json")
 
 export interface ReleaseArgs {
@@ -243,36 +248,152 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
   return checks
 }
 
-/** The AppImage, extracted: its tools solve the samples. */
+/** smoke.ts against an installed app's command; its own report beside the release's. */
+const smokeCheck = (
+  name: string,
+  p: Platform,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Check => ({
+  name,
+  ...run(
+    "node",
+    [
+      join(PACKAGING, "src", "smoke.ts"),
+      "--platform",
+      p,
+      "--report",
+      join(PACKAGING, "out", p, `${name.replaceAll(" ", "-")}.json`),
+      ...args,
+    ],
+    { timeoutMs: 7_200_000, env },
+  ),
+})
+
+/**
+ * The AppImage, extracted: its tools match their manifest and licences and run with an empty
+ * environment, and its own command passes smoke.ts, which solves the samples to their pins. (The
+ * .deb is installed and tested on a clean Debian by container.ts test-deb.)
+ */
 const verifyLinux = (): Check[] => {
   const image = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith(".AppImage"))
   if (image === undefined) return [{ name: "appimage", ok: false, detail: "no AppImage was built" }]
   return withTempDirSync("loadpath-release-linux-", (scratch): Check[] => {
     const extract = run(join(INSTALLERS_DIR, image), ["--appimage-extract"], { cwd: scratch })
     if (!extract.ok) return [{ name: "appimage", ...extract }]
-    const tools = join(scratch, "squashfs-root", "resources", "tools")
+    const resources = join(scratch, "squashfs-root", "resources")
     return [
       {
         name: "installed tools",
-        ...run("node", [join(PACKAGING, "src", "verify.ts"), "--solve", "--tools", tools]),
+        ...run("node", [join(PACKAGING, "src", "verify.ts"), "--tools", join(resources, "tools")]),
       },
+      smokeCheck("smoke appimage", "linux-64", ["--cli", join(resources, "cli", "loadpath")]),
     ]
   })
+}
+
+const NO_WINE: Check = {
+  name: "windows",
+  ok: false,
+  detail:
+    "not verified: no Wine here (build win-64 in the Linux container, packaging/src/container.ts)",
+}
+
+/**
+ * The NSIS installer under Wine (emulated Windows on Linux, never proof that Windows runs it):
+ * the bundle's licences and solvers, a silent install, smoke.ts through the installed
+ * loadpath.cmd, and a silent uninstall. packaging/PLATFORMS.md lists what still needs a real PC.
+ */
+const verifyWindows = (): Check[] => {
+  if (spawnSync("wine", ["--version"], { stdio: "ignore" }).status !== 0) return [NO_WINE]
+  const setup = readdirSync(INSTALLERS_DIR).find((f) => /-Setup-.*\.exe$/.test(f))
+  if (setup === undefined) return [{ name: "nsis", ok: false, detail: "no installer was built" }]
+  const checks: Check[] = [
+    {
+      name: "bundled tools",
+      ...run("node", [
+        join(PACKAGING, "src", "verify.ts"),
+        "--static",
+        "--tools",
+        join(INSTALLERS_DIR, builderAppDir("win-64"), "resources", "tools"),
+      ]),
+    },
+  ]
+  return withTempDirSync("loadpath-release-win-", (scratch): Check[] => {
+    const env = { ...process.env, WINEPREFIX: join(scratch, "wine"), WINEDEBUG: "-all" }
+    const boot = run("wineboot", ["--init"], { env, timeoutMs: 1_200_000 })
+    if (!boot.ok) return [...checks, { name: "wine", ...boot }]
+    const install = run("wine", [join(INSTALLERS_DIR, setup), "/S"], { env, timeoutMs: 1_200_000 })
+    // The installer returns before its children finish: wait for every Wine process to end.
+    run("wineserver", ["-w"], { env, timeoutMs: 600_000 })
+    const programs = join(env.WINEPREFIX, "drive_c", "users")
+    const installed = readdirSync(programs)
+      .map((user) => join(programs, user, "AppData", "Local", "Programs"))
+      .filter((dir) => existsSync(dir))
+      .flatMap((dir) => readdirSync(dir).map((app) => join(dir, app)))
+      .find((app) => existsSync(join(app, "resources", "cli", "loadpath.cmd")))
+    checks.push({
+      name: "install",
+      ok: install.ok && installed !== undefined,
+      detail: installed === undefined ? `nothing installed: ${install.detail}` : installed,
+    })
+    if (installed === undefined) return checks
+    checks.push(
+      smokeCheck(
+        "smoke wine",
+        "win-64",
+        ["--wine", "--cli", join(installed, "resources", "cli", "loadpath.cmd")],
+        env,
+      ),
+    )
+    const uninstaller = readdirSync(installed).find((f) => /^Uninstall .*\.exe$/.test(f))
+    const removed =
+      uninstaller === undefined
+        ? { ok: false, detail: "no uninstaller" }
+        : run("wine", [join(installed, uninstaller), "/S"], { env, timeoutMs: 600_000 })
+    // An NSIS uninstaller reruns itself from a temporary copy: wait for that one too.
+    run("wineserver", ["-w"], { env, timeoutMs: 600_000 })
+    checks.push({
+      name: "uninstall",
+      ok: removed.ok && !existsSync(join(installed, "Loadpath.exe")),
+      detail: existsSync(join(installed, "Loadpath.exe"))
+        ? `Loadpath.exe is still there: ${removed.detail}`
+        : `${installed} removed`,
+    })
+    return checks
+  })
+}
+
+/** On Windows itself: the unpacked app's tools solve the samples, and its command passes smoke.ts. */
+const verifyWindowsNative = (): Check[] => {
+  const resources = join(INSTALLERS_DIR, builderAppDir("win-64"), "resources")
+  return [
+    {
+      name: "installed tools",
+      ...run("node", [
+        join(PACKAGING, "src", "verify.ts"),
+        "--solve",
+        "--tools",
+        join(resources, "tools"),
+      ]),
+    },
+    smokeCheck("smoke windows", "win-64", ["--cli", join(resources, "cli", "loadpath.cmd")]),
+  ]
 }
 
 const verifyChecks = (p: Platform, host: Platform, signed: boolean): Check[] => {
   if (isMac(p)) return verifyMac(p, host, signed)
   if (p === "linux-64") return verifyLinux()
-  return [
-    {
-      name: "windows",
-      ok: false,
-      detail: "not verified: the Windows checks (spec 40) wait for a Windows PC and signing",
-    },
-  ]
+  return host === "win-64" ? verifyWindowsNative() : verifyWindows()
 }
 
+/**
+ * The commit built, "-dirty" when the tree had changes. The release container builds from a copy
+ * of the checkout without its .git, so container.ts passes the hash it read on the host.
+ */
 const gitHash = (): string => {
+  const given = process.env[GIT_HASH_ENV]
+  if (given !== undefined && given !== "") return given
   const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" })
   const dirty = spawnSync("git", ["status", "--porcelain"], { cwd: REPO, encoding: "utf8" })
   return `${head.stdout.trim()}${dirty.stdout.trim() === "" ? "" : "-dirty"}`
@@ -282,10 +403,8 @@ const main = async () => {
   const args = parseReleaseArgs(process.argv.slice(2))
   const host = hostPlatform()
   if (host === null) throw new Error("Installers are built on macOS, Linux x64 or Windows x64.")
-  if (installerTarget(host, [archFlag(args.platform)]).platform !== args.platform)
-    throw new Error(
-      `A ${host} machine cannot build the ${args.platform} installer: build it on ${args.platform}.`,
-    )
+  // Throws, naming where to build it, when this machine cannot package the platform's installer.
+  installerTarget(host, [`--platform=${args.platform}`])
   const started = Date.now()
   const timings: Record<string, number> = {}
   const checks: Check[] = []
@@ -307,7 +426,7 @@ const main = async () => {
     pastixPrefixProblem(PASTIX_CCX_PREFIX, args.platform, REPO) !== null
   const built =
     (!pastixMissing ||
-      step("pastix ccx", "sh", [
+      step("pastix ccx", "bash", [
         join(REPO, "scripts", "build-ccx-pastix.sh"),
         "--prefix",
         PASTIX_CCX_PREFIX,
@@ -316,7 +435,7 @@ const main = async () => {
     step("installer", "node", [
       join(DESKTOP, "scripts", "dist.ts"),
       ...(args.sign ? ["--release"] : []),
-      archFlag(args.platform),
+      `--platform=${args.platform}`,
       `-c.directories.output=${INSTALLERS_DIR}`,
     ])
   if (built && args.verify)
