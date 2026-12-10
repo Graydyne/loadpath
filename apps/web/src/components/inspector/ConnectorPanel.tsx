@@ -1,4 +1,5 @@
 import {
+  type CommandJson,
   BOLT_GRADE,
   BOLT_GRADES,
   BOLT_SIZE,
@@ -14,12 +15,13 @@ import {
   type BoltEdit,
   boltEditOf,
   boltHole,
-  boltPatch,
+  boltFields,
   boltSizes,
   findConnector,
   isBoltGrade,
   isBoltSize,
 } from "../../lib/kinds/connectors"
+import { changedOnly } from "../../lib/edit-command"
 import { FORCE_QUANTITY } from "../../lib/kinds/types"
 import type { StudySnapshot } from "../../protocol"
 import { exec } from "../../state/session-store"
@@ -44,16 +46,21 @@ export function ConnectorPanel({ snap, id }: { snap: StudySnapshot; id: string }
   }, [faces, setPreview])
   if (v === null) return null
   const kind = CONNECTOR_KIND[v.command.kind]
-  const patch = was === null || edit === null ? null : boltPatch(was, edit)
-  const ok = async () =>
-    patch === null ? null : exec({ cmd: "item.update", id: v.id, patch }, { quiet: true })
+  const update = (e: BoltEdit | null): CommandJson | null =>
+    e === null ? null : { cmd: "item.update", id, patch: boltFields(e) }
+  // OK sends only what differs from the bolt as the panel opened (changedOnly).
+  const send = (() => {
+    const now = update(edit)
+    return now === null ? null : changedOnly(now, update(was))
+  })()
+  const ok = async () => (send === null ? null : exec(send, { quiet: true }))
   const geometryFaces = snap.geometry.status === "loaded" ? snap.geometry.faces : []
   return (
     <PropertiesPanel
       icon="link"
       title={v.label}
       about={kind.when}
-      okDisabled={patch === null}
+      okDisabled={send === null}
       okReason={
         was === null ? "To change a spring or rigid link, remove it and add it again." : null
       }

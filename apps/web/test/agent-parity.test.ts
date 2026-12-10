@@ -22,7 +22,8 @@ import { geometryNames, type ItemView, itemView } from "../src/lib/study-view"
 import { bulkDelete, bulkEdit, sharedFields } from "../src/lib/shared-fields"
 import { type UpdateAction, updatePill } from "../src/lib/update-pill"
 import { partSizeReadings, problemFix } from "../src/lib/problems"
-import { boltPatch } from "../src/lib/kinds/connectors"
+import { type BoltEdit, boltFields } from "../src/lib/kinds/connectors"
+import { changedOnly } from "../src/lib/edit-command"
 
 /*
  * Agent parity: whatever a person can do from the app's commands, an agent can do through the
@@ -484,18 +485,26 @@ describe("a person's unit-slip fix is the command study.check gives an agent", (
   })
 })
 
+/** The bolt edit as the panel's item.update, and what its OK sends (changedOnly). */
+const boltUpdate = (e: BoltEdit) =>
+  ({ cmd: "item.update", id: "connector-1", patch: boltFields(e) }) as const
+const sent = (from: BoltEdit, to: BoltEdit) => changedOnly(boltUpdate(to), boltUpdate(from))
+
 describe("the Connector panel", () => {
-  const was = { size: "M8", grade: "8.8", preload: "" } as const
+  const was: BoltEdit = { size: "M8", grade: "8.8", preload: "" }
 
   it("sends a bolt's edit as the item.update an agent would send, only what changed", () => {
-    const patch = boltPatch(was, { ...was, size: "M6", preload: "10 kN" })
-    expect(patch).toEqual({ size: "M6", preload: "10 kN" })
-    const command = { cmd: "item.update", id: "connector-1", patch }
+    const command = sent(was, { ...was, size: "M6", preload: "10 kN" })
+    expect(command).toEqual({
+      cmd: "item.update",
+      id: "connector-1",
+      patch: { size: "M6", preload: "10 kN" },
+    })
     expect(Result.isSuccess(decodeCommand(command))).toBe(true)
   })
 
   it("takes a preload out with a null, and sends nothing when nothing changed", () => {
-    expect(boltPatch({ ...was, preload: "10 kN" }, was)).toEqual({ preload: null })
-    expect(boltPatch(was, was)).toBeNull()
+    expect(sent({ ...was, preload: "10 kN" }, was)).toMatchObject({ patch: { preload: null } })
+    expect(sent(was, was)).toBeNull()
   })
 })

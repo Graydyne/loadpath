@@ -74,17 +74,10 @@ export const isBoltSize = (s: string): s is BoltSize =>
   (BOLT_SIZES as readonly string[]).includes(s)
 
 /**
- * The item.update that turns `was` into `next`: only the fields that changed; a cleared preload
- * is a null, which takes it out. Null when nothing changed.
+ * A bolt edit as an item.update's patch: every field the panel shows, a cleared preload as null
+ * (which takes it out). The panel sends it through changedOnly, so only what changed goes.
  */
-export const boltPatch = (
-  was: BoltEdit,
-  next: BoltEdit,
-): Readonly<Record<string, string | null>> | null => {
-  const patch: Record<string, string | null> = {}
-  if (next.size !== was.size) patch["size"] = next.size
-  if (next.grade !== was.grade) patch["grade"] = next.grade
-  const preload = next.preload.trim()
-  if (preload !== was.preload.trim()) patch["preload"] = preload === "" ? null : preload
-  return Object.keys(patch).length === 0 ? null : patch
+export const boltFields = (e: BoltEdit): Readonly<Record<string, string | null>> => {
+  const preload = e.preload.trim()
+  return { size: e.size, grade: e.grade, preload: preload === "" ? null : preload }
 }
