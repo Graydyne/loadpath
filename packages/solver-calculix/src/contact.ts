@@ -1,6 +1,12 @@
 import { Brand } from "effect"
 import { num } from "./cards.ts"
-import { components, type CompiledConstraints, freeRigidMotions } from "./constraints.ts"
+import {
+  components,
+  type CompiledConstraints,
+  freeRigidMotions,
+  type PartialCoupling,
+} from "./constraints.ts"
+import type { Allocator } from "./connectors/nodes.ts"
 import { faceArea, faceNodes, nodeAt } from "./faces.ts"
 import { norm, sub } from "./math.ts"
 import type { DeckPart } from "./parts/types.ts"
@@ -224,10 +230,12 @@ export const stabilisers = (
   materials: SolverMaterials,
   constraints: CompiledConstraints,
   joins: readonly (readonly number[])[],
+  /** Connectors' partial couplings: what they hold counts, as in the rigid-body check. */
+  couplings: readonly PartialCoupling[],
   contacts: readonly CompiledContact[],
 ): readonly Stabiliser[] => {
   if (contacts.length === 0) return []
-  const free = new Set(freeRigidMotions(mesh, constraints, joins).map((m) => m.body))
+  const free = new Set(freeRigidMotions(mesh, constraints, joins, couplings).map((m) => m.body))
   if (free.size === 0) return []
   const { of, count } = components(mesh, joins)
   const touching = new Set(contacts.flatMap((c) => c.nodes.map((n) => of[n] ?? -1)))
@@ -261,22 +269,31 @@ export const stabilisers = (
 }
 
 /** Element numbers for the springs start past the solid elements. */
-export const stabiliserPart = (
-  stabilised: readonly Stabiliser[],
-  elementCount: number,
-): DeckPart => ({
-  id: "stabilise",
-  model: (out) => {
-    let id = elementCount
-    stabilised.forEach((s, b) => {
-      for (const dof of [1, 2, 3]) {
-        out.push(`*ELEMENT, TYPE=SPRING1, ELSET=STAB${b + 1}D${dof}`)
-        for (const n of s.nodes) out.push(`${++id}, ${n + 1}`)
-        out.push(`*SPRING, ELSET=STAB${b + 1}D${dof}`, String(dof), num(s.stiffness))
-      }
-    })
-  },
-})
+export const stabiliserPart = (stabilised: readonly Stabiliser[], extra: Allocator): DeckPart => {
+  // Element ids are taken now, once, so every write of the deck numbers them the same.
+  const springs = stabilised.map((s) =>
+    [1, 2, 3].map((dof) => ({
+      dof,
+      ids: s.nodes.map((n) => [extra.element() + 1, n + 1] as const),
+    })),
+  )
+  return {
+    id: "stabilise",
+    model: (out) => {
+      springs.forEach((dofs, b) => {
+        for (const { dof, ids } of dofs) {
+          out.push(`*ELEMENT, TYPE=SPRING1, ELSET=STAB${b + 1}D${dof}`)
+          for (const [id, node] of ids) out.push(`${id}, ${node}`)
+          out.push(
+            `*SPRING, ELSET=STAB${b + 1}D${dof}`,
+            String(dof),
+            num(stabilised[b]?.stiffness ?? 0),
+          )
+        }
+      })
+    },
+  }
+}
 
 /** The pairs, springs and steps of a finished contact solve, from its readings. */
 export const contactOutput = (

@@ -346,7 +346,7 @@ export const keepWithStudy = async (core: Core, author: Author): Promise<void> =
   const file = fileOf(core.file)
   const results = keptResults(core.results)
   if (file === null || results === null) return
-  const dir = resolveWrite(core, resultsDirOf(file.path), author)
+  const dir = await resolveWrite(core, resultsDirOf(file.path), author)
   if (Result.isFailure(dir)) return
   await writeKeptResults(core, file.path, results)
 }

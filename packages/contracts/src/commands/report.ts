@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { writtenFilePath } from "./shared"
 
 /* report.export and its formats. */
 
@@ -22,10 +23,9 @@ export const reportFormatOf = (path: string): ReportFormat | null =>
 export const ReportExportSchema = Schema.Struct({
   cmd: Schema.Literal("report.export"),
   path: Schema.optionalKey(
-    Schema.NonEmptyString.annotate({
-      description:
-        'Output file, e.g. "bracket-report.pdf". Default: "<part>-report.<ext>" in the study folder.',
-    }),
+    writtenFilePath(
+      'Output file, e.g. "bracket-report.pdf". Default: "<part>-report.<ext>" in the study folder.',
+    ),
   ),
   format: Schema.optionalKey(
     Schema.Literals(REPORT_FORMATS).annotate({

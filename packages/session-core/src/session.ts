@@ -35,6 +35,7 @@ import { Clock, Effect, FileSystem, Path, Random, Result } from "effect"
 import { type Blob, type BlobStore, Blobs } from "./blobs.ts"
 import { Mesher, Renderer, type SessionServices, Solver } from "./services.ts"
 import { agentsPaused, createConnections } from "./agents.ts"
+import { agentFoldersOf, agentRead, resolveWrite } from "./paths.ts"
 import { createAssets } from "./assets.ts"
 import { previousSnapshot } from "./compare.ts"
 import { dispatch, handlers } from "./handlers.ts"
@@ -104,6 +105,15 @@ export interface Session {
   readonly park: (copy: string) => Promise<Result.Result<Parked, LoadpathError>>
   /** Open a parked study in place of this one: its file as before, unsaved changes unsaved. */
   readonly unpark: (parked: Parked, author: Author) => Promise<CommandResult>
+  /**
+   * The absolute path of `path` if `author` may read or write it (an agent only inside its
+   * folders, after links and ".." are resolved; paths.ts), else why not.
+   */
+  readonly agentPath: (
+    access: "read" | "write",
+    path: string,
+    author: Author,
+  ) => Promise<Result.Result<string, LoadpathError>>
   /**
    * The session ends: the job in progress (any kind) is stopped and awaited, recovery copies stop,
    * and nothing writes to the scratch folder after this resolves, so the host can remove it.
@@ -301,6 +311,7 @@ const sessionOn = (
       generatedMesh: generatedMesh(core),
       sweepLimit: core.config.sweepLimit,
       agents: connections.state(),
+      agentFolders: agentFoldersOf(core),
       markups: core.markups,
       proposal: core.proposal === null ? null : proposalSnapshot(core, core.proposal),
       standards: standardsSnapshot(core),
@@ -354,6 +365,8 @@ const sessionOn = (
         : drawPictures(core),
     autosave: autosave === null ? null : { flush: autosave.flush, relocate: autosave.relocate },
     park: (copy) => park(core, copy),
+    agentPath: (access, path, author) =>
+      access === "read" ? agentRead(core, path, author) : resolveWrite(core, path, author),
     unpark: async (parked, author) => {
       const events: SessionEvent[] = []
       const outcome = await unpark(core, parked, author, events)

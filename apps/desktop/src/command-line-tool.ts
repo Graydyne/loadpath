@@ -43,9 +43,13 @@ const runFor = (
     ),
   )
 
-/** PATH as the person's login shell sets it: the app, started from the Dock, has a bare one. */
-const loginShellPath = async (): Promise<string | null> => {
-  const ran = await runFor(process.env["SHELL"] ?? "/bin/zsh", ["-ilc", PRINT_PATH], 5)
+/**
+ * PATH as the person's login shell sets it: the app, started from the Dock or a desktop menu, has
+ * a bare one. Without SHELL: macOS's default zsh, or sh, which every Linux has.
+ */
+const loginShellPath = async (platform: OsName): Promise<string | null> => {
+  const shell = process.env["SHELL"] ?? (platform === "darwin" ? "/bin/zsh" : "/bin/sh")
+  const ran = await runFor(shell, ["-ilc", PRINT_PATH], 5)
   return typeof ran === "string" ? null : pathFromShell(ran.stdout)
 }
 
@@ -114,7 +118,7 @@ export const commandLineTool = (options: {
     }
     if (outcome === null) return
     log(`command line tool: ${outcome.kind} ${outcome.link}`)
-    const path = outcome.kind === "refused" ? null : await loginShellPath()
+    const path = outcome.kind === "refused" ? null : await loginShellPath(platform)
     const said = outcomeMessage(outcome, { app, home, onPath: onPath(dir, path) })
     await show({ ...said, buttons: ["OK"] })
   }

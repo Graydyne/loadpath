@@ -49,7 +49,7 @@ type ContactFields = "contacts" | "penaltyScale" | "onIncrement"
 /** Eigenmodes of the held (or free) part: `*FREQUENCY`. */
 export interface FrequencyRequest extends Omit<
   SolveRequest,
-  "loads" | "solver" | "ties" | ContactFields
+  "loads" | "solver" | "ties" | "connectors" | ContactFields
 > {
   /** How many modes beyond the rigid motions the supports leave free, 1..50. */
   readonly modes: number
@@ -81,7 +81,10 @@ export interface FrequencyResult {
 }
 
 /** Linear buckling of the request's loads as the reference load: `*BUCKLE`. */
-export interface BuckleRequest extends Omit<SolveRequest, "solver" | "ties" | ContactFields> {
+export interface BuckleRequest extends Omit<
+  SolveRequest,
+  "solver" | "ties" | "connectors" | ContactFields
+> {
   /** How many factors to find. */
   readonly modes: number
 }
@@ -195,7 +198,7 @@ export const solveFrequency = (
 ): Effect.Effect<FrequencyResult, SolverError, ToolServices> =>
   Effect.gen(function* () {
     const started = performance.now()
-    const invalid = validate({ ...req, loads: [], ties: [], contacts: [] })
+    const invalid = validate({ ...req, loads: [], ties: [], connectors: [], contacts: [] })
     if (invalid !== undefined) return yield* Effect.fail(invalid)
     if (!materialTable(req.materials).every((m) => m.density > 0))
       return yield* Effect.fail(
@@ -263,7 +266,7 @@ export const solveBuckle = (
 ): Effect.Effect<BuckleResult, SolverError, ToolServices> =>
   Effect.gen(function* () {
     const started = performance.now()
-    const invalid = validate({ ...req, ties: [], contacts: [] })
+    const invalid = validate({ ...req, ties: [], connectors: [], contacts: [] })
     if (invalid !== undefined) return yield* Effect.fail(invalid)
     const supports = supportParts(req.mesh, req.supports)
     const constraints = compileConstraints(supports)

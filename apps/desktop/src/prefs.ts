@@ -7,6 +7,8 @@ import { Option, Schema } from "effect"
 /** Preferences kept in `<userData>/preferences.json`. */
 export type Theme = typeof ThemeSchema.Type
 
+const AbsolutePath = Schema.String.check(Schema.makeFilter((p: string) => isAbsolute(p)))
+
 const PrefsSchema = Schema.Struct({
   /** The UI theme, so the window's first paint matches it (no white flash). */
   theme: ThemeSchema,
@@ -20,6 +22,14 @@ const PrefsSchema = Schema.Struct({
   standardsFile: Schema.NullOr(
     Schema.String.check(Schema.makeFilter((p: string) => isAbsolute(p))),
   ),
+  /**
+   * The only folders agents may read in and write in (null: no limit), for a company to set in
+   * preferences.json. LOADPATH_AGENT_READ and LOADPATH_AGENT_WRITE at launch win over them.
+   */
+  agentFolders: Schema.Struct({
+    read: Schema.NullOr(Schema.Array(AbsolutePath)),
+    write: Schema.NullOr(Schema.Array(AbsolutePath)),
+  }),
 })
 export type Prefs = typeof PrefsSchema.Type
 
@@ -28,6 +38,7 @@ export const DEFAULT_PREFS: Prefs = {
   projectsFolder: null,
   skippedUpdate: null,
   standardsFile: null,
+  agentFolders: { read: null, write: null },
 }
 
 /**
@@ -57,6 +68,11 @@ export const decodePrefs = (raw: unknown): Prefs => {
       PrefsSchema.fields.standardsFile,
       "standardsFile",
       DEFAULT_PREFS.standardsFile,
+    ),
+    agentFolders: field(
+      PrefsSchema.fields.agentFolders,
+      "agentFolders",
+      DEFAULT_PREFS.agentFolders,
     ),
   }
 }

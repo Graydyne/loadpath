@@ -156,6 +156,7 @@ describe("a split bar tied across a 0.1 mm gap", () => {
         loads: [{ kind: "faceForce", faces: elementFacesOf(bar, free), total: [1000, 0, 0] }],
         ties: [{ sides, gap: 0.1 }],
         contacts: [],
+        connectors: [],
         workDir: workDir(),
       }),
     )
@@ -177,6 +178,7 @@ describe("a split bar tied across a 0.1 mm gap", () => {
         loads: [],
         ties: [],
         contacts: [],
+        connectors: [],
         workDir: workDir(),
       }),
     )
@@ -205,6 +207,7 @@ describe("a tie between offset plates", () => {
         ],
         ties: [{ sides: [elementFacesOf(plates, base), elementFacesOf(plates, top)], gap: 0.1 }],
         contacts: [],
+        connectors: [],
         workDir: workDir(),
       }),
     )

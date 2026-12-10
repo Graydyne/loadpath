@@ -15,6 +15,7 @@ import {
   loadpathError,
   mcpCategory,
   resultExportFormatOf,
+  quoteInput,
 } from "@loadpath/contracts"
 import { Result, Schema } from "effect"
 import {
@@ -143,7 +144,7 @@ const studyRun: ToolDef = {
       return failure(
         loadpathError(
           "InvalidArguments",
-          `"converge" must be true or false, got ${JSON.stringify(converge)}.`,
+          `"converge" must be true or false, got ${quoteInput(converge)}.`,
           "Pass converge: true to check mesh independence, or leave it out to run.",
         ),
       )
@@ -151,7 +152,7 @@ const studyRun: ToolDef = {
       return failure(
         loadpathError(
           "InvalidArguments",
-          `"mesh" must be true or false, got ${JSON.stringify(mesh)}.`,
+          `"mesh" must be true or false, got ${quoteInput(mesh)}.`,
           "Pass mesh: true to mesh without solving, or leave it out to run.",
         ),
       )
@@ -170,7 +171,7 @@ const studyRun: ToolDef = {
       return failure(
         loadpathError(
           "InvalidArguments",
-          `"reimport" must be true or false, got ${JSON.stringify(reimport)}.`,
+          `"reimport" must be true or false, got ${quoteInput(reimport)}.`,
           "Pass reimport: true after the part's file was exported again, or leave it out to run.",
         ),
       )

@@ -48,6 +48,7 @@ const request = (solver: LinearSolver, dir: string): SolveRequest => {
     supports: [{ kind: "fixed", nodes: [0, 1, 2, 4, 5, 6] }],
     ties: [],
     contacts: [],
+    connectors: [],
     loads: [{ kind: "faceForce", faces: [[0, 3]], total: [0, 0, -100] }],
     workDir: dir,
     solver,

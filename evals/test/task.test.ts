@@ -43,6 +43,9 @@ const FEATURES: Readonly<Record<string, readonly string[]>> = {
     "face.-Y",
     "face.+Y",
   ],
+  "bolted-tee.step": ["hole1", "hole2", "face.top"],
+  "bolted-square.step": ["hole1", "hole2", "hole3", "hole4"],
+  "bolted-lap.step": ["hole1", "face.-X", "face.+X"],
   // f6 is the 100 mm bore, f1 the 200 mm outside.
   "thick-cylinder.step": ["face.top", "face.bottom", "face.-X", "face.-Y", "f1", "f6"],
 }
@@ -51,6 +54,8 @@ const named = (check: Check): readonly string[] => {
   switch (check.kind) {
     case "support":
       return check.covers
+    case "bolts":
+      return check.through
     case "untouched":
       return check.features
     case "selection":

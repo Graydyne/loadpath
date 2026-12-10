@@ -107,11 +107,12 @@ export const exportReport = async (
 ): Promise<Outcome<ReportResult>> => {
   const format = formatOf(command)
   if (Result.isFailure(format)) return Result.fail(format.failure)
+  // The results as they are now; a path the agent may not write is refused before anything else.
   const results = currentResults(core)
-  if (Result.isFailure(results)) return Result.fail(results.failure)
   const path = command.path ?? defaultReportPath(core, format.success)
-  const target = resolveWrite(core, path, author)
+  const target = await resolveWrite(core, path, author)
   if (Result.isFailure(target)) return Result.fail(target.failure)
+  if (Result.isFailure(results)) return Result.fail(results.failure)
   const { study, solved } = results.success
   const diff = diffFor(core, results.success)
   const report = await attempt(

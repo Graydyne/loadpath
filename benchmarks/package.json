@@ -8,6 +8,7 @@
     "typecheck": "effect-tsgo tsc -p . --noEmit",
     "test": "vitest run",
     "bench": "node --import tsx src/main.ts",
+    "bench:bless": "node --import tsx src/bless-main.ts",
     "geometry": "../.tools/env/bin/python geometry/make_geometry.py",
     "bench:simjeb": "node --import tsx src/simjeb-main.ts",
     "bench:import": "node --import tsx src/import-main.ts",

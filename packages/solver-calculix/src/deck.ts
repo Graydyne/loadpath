@@ -1,6 +1,7 @@
-import type { CompiledConstraints } from "./constraints.ts"
 import type { CompiledLoads } from "./loads.ts"
 import { num, reactionSetName } from "./cards.ts"
+import { type CompiledConstraints, supportEquations } from "./constraints.ts"
+import { writeEquations } from "./equations.ts"
 import type { DeckPart } from "./parts/types.ts"
 import { writeStaticBlock } from "./static-step.ts"
 import { writeMaterials } from "./materials.ts"
@@ -91,10 +92,10 @@ export const writeStepDeck = (
 
   for (const part of parts) part.model?.(out)
 
-  for (const eq of constraints.equations) {
-    out.push("*EQUATION", String(eq.terms.length))
-    out.push(eq.terms.map((t) => `${eq.node + 1}, ${t.dof}, ${num(t.coef)}`).join(", "))
-  }
+  writeEquations(out, [
+    ...supportEquations(constraints),
+    ...parts.flatMap((part) => part.equations ?? []),
+  ])
   if (constraints.spc.length > 0) {
     out.push("*BOUNDARY")
     for (const { node, dof } of constraints.spc) out.push(`${node + 1}, ${dof}, ${dof}, 0`)

@@ -95,6 +95,38 @@ tie-offset-plates.step
     y [8, 48], z [5.1, 10.1]: each overhangs the other by 20 %, so a tie across the gap leaves
     a fifth of either face with nothing opposite.
 
+bolted-tee.step
+    Bolted joints (assemblies spec 08); every pair 1 mm apart, so the parts are free and only the
+    bolts join them. "Base" 120 x 40 x 10 (x [-60, 60], y [-20, 20], z [0, 10]) and "Tee": a
+    flange the same size at z [11, 21] with a web 10 x 40 x 40 on it (x [-5, 5], z [21, 61]). Both
+    have two 9 mm holes (M8 medium clearance, ISO 273) at x = -40 and x = 40, y = 0, axis Z.
+
+bolted-lap.step
+    "Lower plate" 100 x 40 x 10 (x [0, 100], y [0, 40], z [0, 10]) and "Upper plate" the same at
+    x [60, 160], z [11, 21], overlapped over x [60, 100], each with an 11 mm hole (M10 medium
+    clearance) at (80, 20), axis Z.
+
+bolted-blocks.step
+    "Lower block" 60 x 60 x 20 (x, y [-30, 30], z [0, 20]) and "Upper block" 60 x 60 x 19 at
+    z [21, 40], each with a 13 mm hole (M12 fine clearance) on the Z axis: a 40 mm grip.
+
+bolted-square.step
+    "Base" 120 x 120 x 10 (x, y [-60, 60], z [0, 10]) and "Cover" the same at z [11, 21], each
+    with four 9 mm holes at (+-40, +-40), axis Z: a square bolt pattern 80 mm on a side.
+
+bolted-offset.step
+    "Lower plate" 60 x 40 x 10 (x [-30, 30], y [-20, 20], z [0, 10]) with a 9 mm hole on the Z
+    axis, and "Upper plate" the same at z [11, 21] with its hole 0.3 mm off, at x = 0.3: holes a
+    bolt cannot pass through, which Loadpath refuses in words.
+
+sprung-blocks.step
+    "Lower block" 40 x 40 x 10 (x, y [-20, 20], z [0, 10]) and "Upper block" the same at
+    z [20, 30]: a spring between the facing faces carries the upper one (assemblies spec 07).
+
+twin-cantilevers.step
+    Two 100 x 10 x 10 bars side by side, 10 mm apart: "Front bar" x [0, 100], y [-5, 5],
+    z [-5, 5] and "Back bar" at y [15, 25]. A rigid link joins their tips (assemblies spec 07).
+
 robot-arm-link.step
     The app's default sample: a machined aluminium robot arm link, 200 mm between joint centres,
     lying in the XY plane with both joint axes along Z. The root joint (centre at the origin) is a
@@ -234,6 +266,52 @@ def lap_strap() -> None:
 def tie_offset_plates() -> None:
     occ.addBox(0, 0, 0, 100, 40, 5)
     occ.addBox(0, 8, 5.1, 100, 40, 5)
+
+
+def drilled_box(x0: float, y0: float, z0: float, dx: float, dy: float, dz: float, holes, d: float) -> int:
+    """A box with through holes of diameter `d` along Z at the (x, y) points `holes`."""
+    box = occ.addBox(x0, y0, z0, dx, dy, dz)
+    cut = [(3, occ.addCylinder(x, y, z0 - 1, 0, 0, dz + 2, d / 2)) for x, y in holes]
+    out, _ = occ.cut([(3, box)], cut)
+    return out[0][1]
+
+
+def bolted_tee() -> None:
+    holes = [(-40, 0), (40, 0)]
+    drilled_box(-60, -20, 0, 120, 40, 10, holes, 9)
+    flange = drilled_box(-60, -20, 11, 120, 40, 10, holes, 9)
+    occ.fuse([(3, flange)], [(3, occ.addBox(-5, -20, 21, 10, 40, 40))])
+
+
+def bolted_lap() -> None:
+    drilled_box(0, 0, 0, 100, 40, 10, [(80, 20)], 11)
+    drilled_box(60, 0, 11, 100, 40, 10, [(80, 20)], 11)
+
+
+def bolted_blocks() -> None:
+    drilled_box(-30, -30, 0, 60, 60, 20, [(0, 0)], 13)
+    drilled_box(-30, -30, 21, 60, 60, 19, [(0, 0)], 13)
+
+
+def bolted_square() -> None:
+    holes = [(-40, -40), (40, -40), (-40, 40), (40, 40)]
+    drilled_box(-60, -60, 0, 120, 120, 10, holes, 9)
+    drilled_box(-60, -60, 11, 120, 120, 10, holes, 9)
+
+
+def bolted_offset() -> None:
+    drilled_box(-30, -20, 0, 60, 40, 10, [(0, 0)], 9)
+    drilled_box(-30, -20, 11, 60, 40, 10, [(0.3, 0)], 9)
+
+
+def sprung_blocks() -> None:
+    occ.addBox(-20, -20, 0, 40, 40, 10)
+    occ.addBox(-20, -20, 20, 40, 40, 10)
+
+
+def twin_cantilevers() -> None:
+    occ.addBox(0, -5, -5, 100, 10, 10)
+    occ.addBox(0, 15, -5, 100, 10, 10)
 
 
 def plate_with_hole(
@@ -589,6 +667,13 @@ PARTS = {
     "hertz-sphere": hertz_sphere,
     "hertz-cylinder": hertz_cylinder,
     "patch-blocks": patch_blocks,
+    "bolted-tee": bolted_tee,
+    "bolted-lap": bolted_lap,
+    "bolted-blocks": bolted_blocks,
+    "bolted-square": bolted_square,
+    "bolted-offset": bolted_offset,
+    "sprung-blocks": sprung_blocks,
+    "twin-cantilevers": twin_cantilevers,
 }
 # Parts that are more than one solid, with how many; every other part is one.
 SOLIDS = {
@@ -607,6 +692,13 @@ SOLIDS = {
     "hertz-sphere": 2,
     "hertz-cylinder": 2,
     "patch-blocks": 2,
+    "bolted-tee": 2,
+    "bolted-lap": 2,
+    "bolted-blocks": 2,
+    "bolted-square": 2,
+    "bolted-offset": 2,
+    "sprung-blocks": 2,
+    "twin-cantilevers": 2,
 }
 # The product name each solid of a part carries in its STEP file, in the order it was built. Gmsh
 # writes OpenCASCADE's own label ("Open CASCADE STEP translator 8.0 1.2"), which is replaced.
@@ -624,6 +716,13 @@ NAMES = {
     "hertz-sphere": ("Block", "Sphere"),
     "hertz-cylinder": ("Block", "Roller"),
     "patch-blocks": ("Base", "Block"),
+    "bolted-tee": ("Base", "Tee"),
+    "bolted-lap": ("Lower plate", "Upper plate"),
+    "bolted-blocks": ("Lower block", "Upper block"),
+    "bolted-square": ("Base", "Cover"),
+    "bolted-offset": ("Lower plate", "Upper plate"),
+    "sprung-blocks": ("Lower block", "Upper block"),
+    "twin-cantilevers": ("Front bar", "Back bar"),
 }
 
 

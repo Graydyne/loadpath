@@ -49,10 +49,11 @@ export const exportResults = async (
 ): Promise<Outcome<ResultsExported>> => {
   const agrees = formatAgrees(command)
   if (Result.isFailure(agrees)) return Result.fail(agrees.failure)
+  // The results as they are now; a path the agent may not write is refused before anything else.
   const results = currentResults(core)
-  if (Result.isFailure(results)) return Result.fail(results.failure)
-  const target = resolveWrite(core, command.path ?? defaultPath(core, command.format), author)
+  const target = await resolveWrite(core, command.path ?? defaultPath(core, command.format), author)
   if (Result.isFailure(target)) return Result.fail(target.failure)
+  if (Result.isFailure(results)) return Result.fail(results.failure)
   const file = await attempt(
     results.success.solved.export({
       format: command.format,

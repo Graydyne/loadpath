@@ -69,6 +69,8 @@ export interface AnalysisKind<K extends AnalysisType> {
    * as bonded without being told (PRD bolted assemblies, decision 4).
    */
   readonly contact: boolean
+  /** Whether its solve carries springs, rigid links and bolts (assemblies specs 07 and 08). */
+  readonly connectors: boolean
   /** A new study of this type: its default settings, with no criteria set. */
   readonly defaults: AnalysisOf<K>
   /**
@@ -137,6 +139,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     linearInLoads: true,
     ties: true,
     contact: true,
+    connectors: true,
     defaults: { type: "static", criteria: noCriteria(ANALYSIS_SCHEMAS.static.fields.criteria) },
     fileFrom: 3,
   },
@@ -159,6 +162,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     linearInLoads: false,
     ties: false,
     contact: false,
+    connectors: false,
     defaults: {
       type: "modal",
       modes: 6,
@@ -185,6 +189,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     linearInLoads: false,
     ties: false,
     contact: false,
+    connectors: false,
     defaults: {
       type: "buckling",
       modes: 4,
@@ -211,6 +216,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     linearInLoads: false,
     ties: false,
     contact: false,
+    connectors: false,
     defaults: { type: "thermal", criteria: noCriteria(ANALYSIS_SCHEMAS.thermal.fields.criteria) },
     fileFrom: 3,
   },
@@ -232,6 +238,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     linearInLoads: false,
     ties: false,
     contact: false,
+    connectors: false,
     defaults: {
       type: "thermalStress",
       referenceTemperature: ROOM_TEMPERATURE,
@@ -258,6 +265,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     linearInLoads: false,
     ties: false,
     contact: false,
+    connectors: false,
     defaults: {
       type: "transientThermal",
       duration: SIX_HUNDRED_S,
@@ -286,6 +294,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     linearInLoads: false,
     ties: false,
     contact: false,
+    connectors: false,
     defaults: {
       type: "fatigue",
       cycle: { kind: "reversed" },

@@ -53,7 +53,7 @@ table, and a test fails when this copy disagrees.
 | osx-arm64 | macOS arm64 DMG         | PaStiX build         | PaStiX, SPOOLES, iterative scaling |                                                                                                                       |
 | osx-64    | macOS x64 DMG           | conda-forge calculix | SPOOLES, iterative scaling         | no x86_64 PaStiX ccx yet: scripts/build-ccx-pastix.sh builds it on an Intel Mac or under Rosetta, and none has run it |
 | linux-64  | Linux x64 AppImage, deb | PaStiX build         | PaStiX, SPOOLES, iterative scaling |                                                                                                                       |
-| win-64    | Windows x64 NSIS, zip   | conda-forge calculix | SPOOLES, iterative scaling         | conda-forge has no libpastix for win-64, and scripts/build-ccx-pastix.sh builds on macOS and Linux only               |
+| win-64    | Windows x64 NSIS, .exe  | conda-forge calculix | SPOOLES, iterative scaling         | conda-forge has no libpastix for win-64, and scripts/build-ccx-pastix.sh builds on macOS and Linux only               |
 
 conda-forge's calculix links SPOOLES 2.2 statically. `packaging/src/licenses.ts` reads the exact
 SPOOLES build from the package's rendered recipe and credits it (public domain, netlib's

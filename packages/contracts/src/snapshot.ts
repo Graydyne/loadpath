@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { AgentFoldersSchema } from "./agent-folders"
 import { AnalysisSettingsSchema } from "./analysis"
 import { DesignStateSchema } from "./candidates"
 import {
@@ -540,6 +541,8 @@ const StudySnapshotStruct = Schema.Struct({
   }),
   /** Whether agents are paused, and the agents on live connections. */
   agents: AgentsStateSchema,
+  /** Which folders agents may read from and write to (agentFoldersLine says it in one line). */
+  agentFolders: AgentFoldersSchema,
   /** Review notes beside the study (never part of it), open first, each placed on the part now. */
   markups: Schema.Array(MarkupSnapshotSchema),
   /** The latest setup change an agent proposed, waiting for the person or how it ended. */

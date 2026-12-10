@@ -6,6 +6,7 @@ import {
   cross,
   dot,
   insidePatch,
+  scale,
   sub,
 } from "@loadpath/contracts"
 import {
@@ -114,10 +115,16 @@ export type SpotCause =
   | { readonly kind: "bondBoundary"; readonly face: FaceId }
   /** The edge of a contact face: like a flat punch's edge (Johnson 1985), singular (spec 05 §7). */
   | { readonly kind: "contactBoundary"; readonly face: FaceId }
+  /**
+   * The edge of faces a connector's spider holds rigid (a spring's or rigid link's faces, a bolt
+   * head's or nut's bearing ring; assemblies specs 07 and 08): `edge` names it in words.
+   */
+  | { readonly kind: "connectorBoundary"; readonly face: FaceId; readonly edge: string }
 
 /** A fixed support holds every translation: its edge, where it meets free surface, is singular. */
 export const isRigidHold = (cause: SpotCause | null): boolean =>
-  cause?.kind === "supportBoundary" && cause.support === "fixed"
+  (cause?.kind === "supportBoundary" && cause.support === "fixed") ||
+  cause?.kind === "connectorBoundary"
 
 export interface BoundaryFaces {
   /** Each held face and how: "fixed" wherever a fixed support holds it. */
@@ -132,6 +139,22 @@ export interface BoundaryFaces {
     | { readonly kind: "support"; readonly support: SupportKind; readonly placed: PlacedPatch }
     | { readonly kind: "load"; readonly placed: PlacedPatch }
   )[]
+  /** Faces connectors hold rigid: a whole face, or a bearing ring round a hole in it. */
+  readonly connectors: readonly ConnectorBoundary[]
+}
+
+/** A face a connector holds rigid, and the words for its edge. */
+export interface ConnectorBoundary {
+  readonly face: FaceId
+  /** "the edge of Bolt-1's head". */
+  readonly edge: string
+  /** A bolt's bearing ring on the face; null when the whole face is held. */
+  readonly ring: {
+    readonly centre: Vec3
+    readonly normal: Vec3
+    readonly inner: number
+    readonly outer: number
+  } | null
 }
 
 /** A place where stress can be unbounded, with the mesh nodes that lie on it. */
@@ -219,7 +242,31 @@ export const featureAnchors = (
     new Map([...boundary.contact].map((face) => [face, { kind: "contactBoundary", face }])),
   ),
   ...patchAnchors(mesh, geometry, boundary.patches),
+  ...connectorAnchors(mesh, geometry, boundary.connectors),
 ]
+
+/** Where a connector's rigid hold ends: a whole face's edges, or a bearing ring's two circles. */
+const connectorAnchors = (
+  mesh: VolumeMesh,
+  geometry: LoadedGeometry,
+  held: readonly ConnectorBoundary[],
+): FeatureAnchor[] =>
+  held.flatMap((c, i) => {
+    const cause: SpotCause = { kind: "connectorBoundary", face: c.face, edge: c.edge }
+    const { ring } = c
+    if (ring === null)
+      return boundaryAnchors(mesh, geometry, new Map([[c.face, cause]])).map((a) => ({
+        ...a,
+        key: `${a.key}:${i}`,
+      }))
+    const tolerance = 1e-4 * geometry.diagonal + 1e-3 * ring.outer
+    const nodes = (mesh.faceNodeSets[c.face] ?? []).filter((n) => {
+      const d = sub(nodeAt(mesh, n), ring.centre)
+      const r = Math.hypot(...sub(d, scale(ring.normal, dot(d, ring.normal))))
+      return Math.abs(r - ring.outer) <= tolerance || Math.abs(r - ring.inner) <= tolerance
+    })
+    return nodes.length === 0 ? [] : [{ cause, key: `${causeKey(cause)}:ring${i}`, nodes }]
+  })
 
 /** The features whose zone holds `p`: within their exclusion distance, or a few elements. */
 const zonesAt = (

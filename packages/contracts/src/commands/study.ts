@@ -4,7 +4,7 @@ import { commandText } from "../fix"
 import { ItemIdSchema, UpAxisSchema } from "../geometry"
 import { GoalSchema } from "../goal"
 import { ExpectationsSchema } from "../intent"
-import { OptionalName } from "./shared"
+import { OptionalName, writtenFilePath } from "./shared"
 
 /*
  * The study as a whole: start over, settings and criteria, item edits, runs, sweeps, files,
@@ -135,9 +135,7 @@ export const StudySweepSchema = Schema.Struct({
 export const StudySaveSchema = Schema.Struct({
   cmd: Schema.Literal("study.save"),
   path: Schema.optionalKey(
-    Schema.NonEmptyString.annotate({
-      description: "Where to write the *.loadpath.json file; omit to save over the current file.",
-    }),
+    writtenFilePath("Where to write the *.loadpath.json file; omit to save over the current file."),
   ),
 })
 
@@ -152,9 +150,7 @@ export const StudyOpenSchema = Schema.Struct({
  */
 export const StudyCopySchema = Schema.Struct({
   cmd: Schema.Literal("study.copy"),
-  path: Schema.NonEmptyString.annotate({
-    description: "Where to write the copy's *.loadpath.json, relative to the study folder.",
-  }),
+  path: writtenFilePath("Where to write the copy's *.loadpath.json, relative to the study folder."),
   name: OptionalName,
   analysis: Schema.optionalKey(AnalysisInputSchema),
 })

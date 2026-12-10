@@ -8,8 +8,9 @@
 #   osx-arm64  2026-12-07, local: every check passed (0.1.0); 0.1.1 shipped signed with PaStiX.
 #   osx-64     2026-12-08, local on Apple silicon: unsigned DMG, every Mach-O x86_64, SPOOLES ccx
 #              (no x86_64 PaStiX build yet); tools and launch not run (no Rosetta, no Intel Mac).
-#   win-64     never (spec 40 waits for the founder: a Windows PC and signing).
-#   linux-64   never (not in the first round, docs/specs/DECISIONS.md).
+#   win-64     2026-12-10, local in the x86-64 Linux container (packaging/src/container.ts) on
+#              Apple silicon: unsigned NSIS and portable, checked under Wine (packaging/PLATFORMS.md).
+#   linux-64   2026-12-10, the same container: AppImage and .deb, PaStiX ccx (packaging/PLATFORMS.md).
 #
 # Signing (sign: true; macOS only, secrets all optional; without them sign fails before building):
 #   MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD   Developer ID Application certificate (.p12, base64)

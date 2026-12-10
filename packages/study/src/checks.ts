@@ -1,4 +1,5 @@
 import {
+  type BodyId,
   type FaceId,
   type FaceInfo,
   type ItemId,
@@ -42,6 +43,7 @@ import { materialChecks } from "./material-checks"
 import { bodyWords } from "./body-words"
 import { bodyMaterialChecks, interfaceLoadChecks, studyMaterials } from "./bodies"
 import { type Connection, connectionChecks, connectionsOf, joinedBodies } from "./connections"
+import { connectorChecks, connectorJoins } from "./kinds/connectors/items"
 import { partSizeChecks } from "./part-size-checks"
 
 /** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
@@ -109,6 +111,7 @@ const describeMotion = (m: FreeMotion): string =>
 const components = (
   geometry: LoadedGeometry,
   connections: readonly Connection[],
+  connectors: readonly (readonly BodyId[])[],
   /** Also join bodies through a contact pair: it holds them in the solve when it presses. */
   throughContact = false,
 ): readonly (readonly FaceInfo[])[] => {
@@ -135,6 +138,11 @@ const components = (
       const b = firstFace.get(other)
       if (a !== undefined && b !== undefined) join(a, b)
     }
+  }
+  // A bolt, a rigid link or a spring joins the bodies it reaches.
+  for (const bodies of connectors) {
+    const [a, ...rest] = bodies.map((b) => firstFace.get(b))
+    for (const b of rest) if (a !== undefined && b !== undefined) join(a, b)
   }
   const groups = new Map<FaceId, FaceInfo[]>()
   for (const face of geometry.index.faces) {
@@ -195,11 +203,12 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
     }
   }
   const connections = connectionsOf(study, geometry)
+  const joins = connectorJoins(study, geometry)
   // A part that only a contact pair holds: the solve adds weak springs, and refuses the result if
   // they carry the load (spec 05 §6); said before the run so nobody is surprised by it.
-  const unheld = components(geometry, connections).flatMap((faces): Problem[] =>
+  const unheld = components(geometry, connections, joins).flatMap((faces): Problem[] =>
     faces.some((face) => touched.has(face.id)) ||
-    !components(geometry, connections, true).some(
+    !components(geometry, connections, joins, true).some(
       (group) => group.some((f) => f.id === faces[0]?.id) && group.some((f) => touched.has(f.id)),
     )
       ? []
@@ -215,7 +224,7 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
   )
   return [
     ...unheld,
-    ...components(geometry, connections, true).flatMap((faces): Problem[] => {
+    ...components(geometry, connections, joins, true).flatMap((faces): Problem[] => {
       const label = bodyLabel(faces, geometry)
       const [first] = faces
       if (first !== undefined && !faces.some((face) => touched.has(face.id))) {
@@ -574,6 +583,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
     for (const x of bodyMaterialChecks(study)) problems.push(x)
   }
   for (const x of connectionChecks(study)) problems.push(x)
+  for (const x of connectorChecks(study)) problems.push(x)
   for (const x of partSizeChecks(study)) problems.push(x)
   for (const x of materialChecks(study)) problems.push(x)
   if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {

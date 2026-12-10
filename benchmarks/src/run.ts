@@ -7,6 +7,7 @@ import {
   type ResultsListed,
   type StaticSummary,
   type SummaryTable,
+  type ToolchainStamp,
   matchSummary,
   staticSummaryOf,
 } from "@loadpath/contracts"
@@ -15,6 +16,7 @@ import { Result } from "effect"
 import { evaluateReference } from "./formulas.ts"
 import { type PointProbe, type Session, createSession, resolveTools } from "@loadpath/server"
 import { answeredSummary } from "./study-answer.ts"
+import type { FrozenTools } from "./frozen.ts"
 import type {
   Along,
   Check,
@@ -64,6 +66,8 @@ export interface MeshRun {
   readonly checks: readonly CheckResult[]
   /** The error estimate at the case's errorProbe point; null without one or when the probe failed. */
   readonly errorProbe: number | null
+  /** The solver build and mesher behind the numbers; null when the run failed. */
+  readonly tools: FrozenTools | null
   readonly seconds: number
 }
 
@@ -243,6 +247,28 @@ const evaluateCheck = async (
     reference: check.reference.value,
     tolerance: check.tolerance,
   }
+  if (typeof check.field === "object" && "connector" in check.field) {
+    const { connector, value } = check.field
+    const row = staticSummaryOf(summary)?.connectors?.find((r) => r.name === connector)
+    const computed =
+      row === undefined
+        ? null
+        : value === "stress"
+          ? (row.bolt?.stress ?? null)
+          : value === "groupAxial"
+            ? row.axial
+            : row[value]
+    if (computed === null)
+      return {
+        ...base,
+        computed: null,
+        error: null,
+        pass: false,
+        note: `results.summary has no ${value} for a connector named ${connector}`,
+      }
+    const error = relativeError(computed, check.reference.value)
+    return { ...base, computed, error, pass: Math.abs(error) <= check.tolerance, note: null }
+  }
   if (!("at" in check)) {
     const computed = matchSummary(summary, METRICS)[check.field.metric]
     if (computed === null)
@@ -297,6 +323,14 @@ const readErrorProbe = async (
   return result.ok ? (result.value as PointProbe).error : null
 }
 
+/** The parts of a run's toolchain stamp that can move a number on one machine. */
+export const toolsOf = (t: ToolchainStamp): FrozenTools => ({
+  ccx: t.ccx,
+  linearSolver: t.linearSolver,
+  gmsh: t.gmsh,
+  occ: t.occ,
+})
+
 export const meshSlug = (size: string): string => size.replace(/\s*mm$/, "mm").replace(".", "p")
 
 /**
@@ -325,6 +359,7 @@ export const runCase = async <A = undefined>(
       mesh: null,
       checks: [],
       errorProbe: null,
+      tools: null,
       seconds: seconds(),
     },
     extra: undefined,
@@ -365,6 +400,7 @@ export const runCase = async <A = undefined>(
       mesh: summary.mesh,
       checks,
       errorProbe,
+      tools: toolsOf(summary.run.toolchain),
       seconds: seconds(),
     },
     extra,

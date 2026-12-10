@@ -1,8 +1,8 @@
-import { join, resolve } from "node:path"
+import { posix, resolve, win32 } from "node:path"
 import { ReleaseVersionSchema } from "@loadpath/contracts"
-import { CLI_DIR } from "@loadpath/packaging/cli-launcher"
+import { CLI_DIR, commandFor, launcherName } from "@loadpath/packaging/cli-launcher"
+import type { OsName } from "@loadpath/tools"
 import { Schema } from "effect"
-import { LINK_NAME } from "./command-link.ts"
 import type { RendererSource } from "./protocol.ts"
 
 const DEFAULT_DEV_URL = "http://127.0.0.1:5178/"
@@ -57,6 +57,8 @@ export interface LaunchInput {
   readonly appPath: string
   readonly resourcesPath: string
   readonly documentsPath: string
+  /** The OS the app runs on: its paths, and its launcher's name (loadpath.cmd on Windows). */
+  readonly platform: OsName
 }
 
 export type LaunchResult =
@@ -79,6 +81,7 @@ const parseDevUrl = (raw: string): URL | null => {
  * LOADPATH_STUDY_DIR puts the studies elsewhere.
  */
 export const parseLaunch = (input: LaunchInput): LaunchResult => {
+  const { join } = input.platform === "win32" ? win32 : posix
   const repo = input.isPackaged ? null : resolve(input.appPath, "..", "..")
   const webUrl = input.env["LOADPATH_WEB_URL"]
   const dev = input.argv.includes("--dev") || (webUrl !== undefined && webUrl !== "")
@@ -109,7 +112,7 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
   }
   // Tests and side-by-side runs keep their studies (and copied samples) in a folder of their own.
   const studyDir = input.env["LOADPATH_STUDY_DIR"]
-  const bundled = join(input.resourcesPath, CLI_DIR, LINK_NAME)
+  const bundled = join(input.resourcesPath, CLI_DIR, launcherName(input.platform))
   const script = repo === null ? null : join(repo, "apps", "cli", "bin", "loadpath.js")
   return {
     ok: true,
@@ -131,7 +134,7 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
       connector: script === null ? bundled : `node ${script}`,
       connectorLaunch:
         script === null
-          ? { command: bundled, args: ["mcp"] }
+          ? commandFor(input.platform, bundled, ["mcp"])
           : { command: "node", args: [script, "mcp"] },
       screenshot: screenshot === undefined || screenshot === "" ? null : resolve(screenshot),
       fakeUpdate,

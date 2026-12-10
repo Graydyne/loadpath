@@ -1,0 +1,71 @@
+{
+  "id": "bar-spring-series",
+  "tier": 1,
+  "status": "supported",
+  "title": "Bar in tension, two halves joined by a spring",
+  "summary": "The axial bar (100 x 10 x 10 mm of steel, 10 kN) as two halves 0.1 mm apart, left free of each other and joined by a spring of 5 kN/mm between the facing ends (stiff across and in turning, so it holds the tip half). The end moves by the spring's stretch plus the steel's, F/k + FL/(AE).",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/split-bar-gap.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    { "cmd": "contact.set", "kind": "free", "between": ["body1", "body2"], "name": "Apart" },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [0, 0, 0], "count": 1 } },
+      "name": "Root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y", "near": [25, -5, 0], "count": 1 } },
+      "name": "Side y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z", "near": [25, 0, -5], "count": 1 } },
+      "name": "Side z"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "spring",
+      "from": { "query": { "kind": "plane", "normal": "+X", "near": [50, 0, 0], "count": 1 } },
+      "to": { "query": { "kind": "plane", "normal": "-X", "near": [50.1, 0, 0], "count": 1 } },
+      "axial": "5 kN/mm",
+      "shear": "5 kN/mm",
+      "bending": "100000 N*m/rad",
+      "torsion": "100000 N*m/rad",
+      "name": "Spring"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X", "near": [100.1, 0, 0], "count": 1 } },
+      "value": "10 kN",
+      "direction": "+X",
+      "name": "Pull"
+    }
+  ],
+  "checks": [
+    {
+      "id": "elongation",
+      "quantity": "End displacement (mm)",
+      "at": [100.1, 0, 0],
+      "field": { "displacement": [1, 0, 0] },
+      "reference": {
+        "formula": "seriesSpringBarElongation",
+        "args": { "F": 10000, "k": 5000, "L": 100, "A": 100, "E": 210000 }
+      }
+    },
+    {
+      "id": "spring-force",
+      "quantity": "Spring force (N)",
+      "field": { "connector": "Spring", "value": "axial" },
+      "reference": { "formula": "boltShare", "args": { "P": 10000, "n": 1 } }
+    }
+  ]
+}

@@ -70,6 +70,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
           ties: [],
           contacts: [],
+          connectors: [],
           loads: [{ kind: "faceForce", faces: elementFacesOf(part, tip), total: [0, 0, -F] }],
           workDir: part.workDir,
           solver,
@@ -143,6 +144,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           ],
           ties: [],
           contacts: [],
+          connectors: [],
           loads: [
             {
               kind: "faceForce",
@@ -210,6 +212,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
             ],
             ties: [],
             contacts: [],
+            connectors: [],
             loads: [{ kind: "pressure", faces: elementFacesOf(part, bore), value: p }],
             workDir: part.workDir,
             solver,
@@ -267,6 +270,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
           ties: [],
           contacts: [],
+          connectors: [],
           loads: [
             {
               kind: "remote",
@@ -295,6 +299,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           supports: [{ kind: "fixed", nodes: nodesOf(part, root) }],
           ties: [],
           contacts: [],
+          connectors: [],
           loads: [{ kind: "gravity", accel: [0, 0, -9810] }],
           workDir: part.workDir,
           solver,
@@ -320,6 +325,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           })),
           ties: [],
           contacts: [],
+          connectors: [],
           loads: [
             {
               kind: "bearing",
@@ -352,6 +358,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           supports: [{ kind: "fixed", nodes: nodesOf(part, bottom) }],
           ties: [],
           contacts: [],
+          connectors: [],
           loads: [
             {
               kind: "remote",
@@ -404,6 +411,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           supports: [],
           ties: [],
           contacts: [],
+          connectors: [],
           loads: [{ kind: "faceForce", faces: elementFacesOf(part, tip), total: [0, 0, -100] }],
           workDir: part.workDir,
           solver,
@@ -430,6 +438,7 @@ describe.each(SOLVERS)("solver %s", (solver) => {
           ],
           ties: [],
           contacts: [],
+          connectors: [],
           loads: [{ kind: "faceForce", faces: elementFacesOf(part, top), total: [0, 0, -100] }],
           workDir: part.workDir,
           solver,

@@ -18,8 +18,8 @@ export const ConnectorBoltSchema = Schema.Struct({
 
 export const BOLT_KIND = kindEntry({
   schema: ConnectorBoltSchema,
-  available: false,
+  available: true,
   noun: "a bolt",
-  when: "A metric bolt through coaxial holes, with a nut or into a tapped hole; optionally preloaded.",
+  when: "A metric bolt with a nut through holes that line up in two or more parts; no preload yet.",
   examples: [{ cmd: "connector.add", kind: "bolt", through: "holes.mount", size: "M8" }],
 })

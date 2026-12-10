@@ -52,6 +52,10 @@ const featureFaces = (
   return Result.succeed(faces)
 }
 
+/** A bolt item's property class; the command's default is 8.8. */
+const grade = (b: Item): string =>
+  typeof b.command["grade"] === "string" ? b.command["grade"] : "8.8"
+
 const active = (snap: EvalSnapshot, kind: Item["kind"]): readonly Item[] =>
   snap.items.filter((i) => i.kind === kind && !i.suppressed)
 
@@ -171,6 +175,31 @@ const CHECKS: {
       missing.length === 0
         ? `${check.type} supports hold ${check.covers.join(", ")}`
         : `faces ${missing.join(", ")} of ${check.covers.join(", ")} have no ${check.type} support`,
+    )
+  },
+  bolts: (check, { snap, out }) => {
+    const wanted = featureFaces(snap, check.through)
+    if (Result.isFailure(wanted)) return out(false, wanted.failure)
+    const bolts = active(snap, "connector").filter((c) => c.type === "bolt")
+    const through = bolts.filter((b) => b.faces.some((f) => wanted.success.has(f)))
+    const covered = new Set(through.flatMap((b) => b.faces))
+    const missing = [...wanted.success].filter((f) => !covered.has(f))
+    if (missing.length > 0)
+      return out(
+        false,
+        `no bolt goes through faces ${missing.join(", ")} of ${check.through.join(", ")}`,
+      )
+    const wrong = through.filter(
+      (b) =>
+        b.command["size"] !== check.size ||
+        (check.grade !== undefined && grade(b) !== check.grade) ||
+        (check.preload === false && b.command["preload"] !== undefined),
+    )
+    return out(
+      wrong.length === 0,
+      wrong.length === 0
+        ? `${check.size} bolts go through ${check.through.join(", ")}`
+        : `${wrong.map((b) => `${b.id} is ${String(b.command["size"])} ${grade(b)}${b.command["preload"] === undefined ? "" : " with a preload"}`).join("; ")}, not ${check.size}${check.grade === undefined ? "" : ` ${check.grade}`}${check.preload === false ? " without preload" : ""}`,
     )
   },
   untouched: (check, { snap, out }) => {

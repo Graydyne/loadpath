@@ -1,10 +1,10 @@
 import { Result, Schema, SchemaAST } from "effect"
-import { commandSchema, decodeCommand } from "./catalog"
+import { commandSchema, commandShapeError, decodeCommand } from "./catalog"
 import { type CommandJson, encodeCommand } from "./commands"
 import { type LoadpathError, loadpathError } from "./errors"
 import { type ItemId, ItemIdSchema } from "./geometry"
 import { isRecord } from "./schema-util"
-import { closestMatches } from "./text"
+import { closestMatches, quoteInput } from "./text"
 
 /*
  * An item's name goes wherever its id goes: {"id": "Payload"} as well as {"id": "load-1"}. The
@@ -77,7 +77,8 @@ const mapRefs = (ast: SchemaAST.AST, value: unknown, f: (ref: string) => string)
 
 /** `input` with `f` on every item reference, if it is a command at all. */
 const mapCommandRefs = (input: unknown, f: (ref: string) => string): unknown => {
-  if (!isRecord(input)) return input
+  // A command too deep or too long to read goes to decodeCommand unchanged, which refuses it.
+  if (!isRecord(input) || commandShapeError(input) !== null) return input
   const cmd = input["cmd"]
   const schema = typeof cmd === "string" ? commandSchema(cmd) : null
   return schema === null ? input : mapRefs(schema.ast, input, f)
@@ -95,7 +96,7 @@ const unknownName = (name: string, items: readonly ItemName[]): LoadpathError =>
   )
   return loadpathError(
     "ItemNotFound",
-    `No item is named "${name}"${items.length === 0 ? "; the study has no supports, loads or refinements yet" : `; the items are ${listed(items)}`}.`,
+    `No item is named ${quoteInput(name)}${items.length === 0 ? "; the study has no supports, loads or refinements yet" : `; the items are ${listed(items)}`}.`,
     suggestions[0] !== undefined
       ? `Did you mean "${suggestions[0]}"?`
       : "Give an item's id or its name as the study tree shows it.",

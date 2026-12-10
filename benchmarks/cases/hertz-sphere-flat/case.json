@@ -1,13 +1,15 @@
 {
   "id": "hertz-sphere-flat",
   "tier": 2,
-  "status": "not-supported",
+  "status": "pending",
   "title": "Hertz contact: a steel sphere pressed on a steel flat",
   "summary": "examples/hertz-sphere.step: a quarter model of a steel hemisphere of radius 20 mm resting on a steel block 40 x 40 x 20 mm (quarter 20 x 20 x 20), touching at one point (assemblies spec 05 §9 hertz-sphere-flat). Sliding supports on both symmetry planes of both bodies, the block's base fixed, 250 N down on the hemisphere's flat top (1 kN on the whole sphere), frictionless contact. Johnson's half-space solution gives the contact radius a = (3FR/4E*)^(1/3) = 0.507 mm, the peak pressure p₀ = 3F/(2πa²) = 1,860 MPa and the approach δ = a²/R. The radius is held to 5 % (so the quarter area to 10 %), the peak pressure to 10 %, the approach to 5 %; the case refines a 1 mm ball around the contact point to 0.08 mm so the patch spans about six elements. The approach is read at the top of the hemisphere against the fixed base: the elastic shortening of the two finite bodies away from the contact adds about 1 % to the half-space value. Pending, not passing (measured 2026-12-10 with ccx 2.24): through the product the run is refused, rightly, because CalculiX never closes the contact. The sphere and the flat touch at one point, so every integration point of the face-to-face pair starts slightly open, and in no iteration of any increment does ccx create a contact element (0 in the log, as well with the slave and master swapped, only the facing faces kept, or a first increment of 0.1 %). Only the stabilising springs hold the sphere, which falls 11.5 mm, and the trust check refuses the run. The line contact (hertz-cylinder-flat) starts with two contact elements and passes. The tolerances stay as Johnson's solution sets them; the case runs again once a point contact can be brought to close (a first step that presses the bodies together, spec 09's two-step loading).",
-  "requires": "Bringing a point contact closed before the load is applied (a first pressing step; assemblies spec 09's two steps)",
+  "reason": "a pressing step to close a point contact (assemblies spec 09)",
   "checks": [
     {
+      "id": "contact-area",
       "quantity": "Contact area of the quarter (mm²), π a²/4",
+      "kind": "contactArea",
       "reference": {
         "formula": "hertzSphereArea",
         "args": {
@@ -20,7 +22,9 @@
       }
     },
     {
+      "id": "peak-pressure",
       "quantity": "Peak contact pressure p₀ (MPa)",
+      "kind": "contactPressure",
       "reference": {
         "formula": "hertzSpherePeakPressure",
         "args": {
@@ -32,7 +36,9 @@
       }
     },
     {
+      "id": "approach",
       "quantity": "Approach δ (mm), the hemisphere's top moving down",
+      "kind": "contactLength",
       "reference": {
         "formula": "hertzSphereApproach",
         "args": {

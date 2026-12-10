@@ -140,7 +140,7 @@ export const draftIssue = async (
   // Session state is read here, before the first await; the rest works on these values.
   const privacy = core.config.privacy()
   const facts = factsOf(core, command)
-  const target = resolveWrite(core, ISSUE_FILE, author)
+  const target = await resolveWrite(core, ISSUE_FILE, author)
   const installed = await Effect.runPromise(core.platform.solver.toolVersions)
   const title = redact(facts.what, privacy)
   const body = redact(draftText(facts, installed), privacy)

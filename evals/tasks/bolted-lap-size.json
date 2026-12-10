@@ -1,0 +1,105 @@
+{
+  "id": "bolted-lap-size",
+  "area": "connectors",
+  "title": "Pick the bolt the holes take, then read its shear",
+  "prompt": "bolted-lap.step is two steel plates (E 210 GPa, yield 250 MPa) overlapped 1 mm apart with an 11 mm hole through both. Bolt them with the largest metric grade 8.8 bolt those holes clear. Hold the lower plate's end at x = 0 and pull the upper plate's end at x = 160 by 4 kN along +X. How much shear does the bolt carry?",
+  "fixture": "bolted-lap.step",
+  "values": [
+    {
+      "key": "boltShear",
+      "dimension": "force",
+      "means": "the shear force the bolt carries"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "bolted-lap.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "custom": {
+                "name": "Structural steel",
+                "E": "210 GPa",
+                "nu": 0.3,
+                "density": "7.85 g/cm^3",
+                "yield": "250 MPa"
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.+X",
+              "value": "4 kN",
+              "direction": "+X"
+            },
+            {
+              "cmd": "connector.add",
+              "kind": "bolt",
+              "through": "hole1",
+              "size": "M10",
+              "grade": "8.8"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "boltShear",
+          "path": "connectors.0.shear"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "bolts",
+      "through": ["hole1"],
+      "size": "M10",
+      "grade": "8.8",
+      "preload": false
+    },
+    {
+      "kind": "load",
+      "type": ["force", "remote"],
+      "newtons": 4000,
+      "tolerance": 0.01,
+      "direction": [1, 0, 0]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "value",
+      "key": "boltShear",
+      "tolerance": 0.02
+    }
+  ],
+  "reference": {
+    "values": {
+      "boltShear": 4000
+    }
+  }
+}

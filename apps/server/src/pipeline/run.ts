@@ -350,6 +350,7 @@ const solveMeshed = async (
     free: mapped.success.free,
     contact,
     penaltyScale,
+    connectors: mapped.success.connectors,
     materials: mapped.success.materials,
     run: runOf(input, ccx, meshed, solved.success.solver, plan.globalSize),
     curvatureFloor: meshed.curvatureFloor,

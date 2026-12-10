@@ -2,14 +2,20 @@ import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, join, resolve } from "node:path"
 import type { AppHello, LoadpathError } from "@loadpath/contracts"
-import { ProcessLayer, runProcess } from "@loadpath/tools"
+import {
+  APP_COMMAND_ENV,
+  APP_EXECUTABLE,
+  APP_RESOURCES_ENV,
+  executableFromResources,
+} from "@loadpath/packaging/cli-launcher"
+import { type Os, ProcessLayer, runProcess } from "@loadpath/tools"
 import { Effect, Result } from "effect"
 import type { Install } from "./install.ts"
 
 /*
  * `loadpath mcp` in auto mode picks its backend here. An app that answers is driven, so the person
- * watches. When none answers and the app is installed, it is opened in the background (it does not
- * take focus) and driven once it answers. Headless only in CI, where no app is installed or can be
+ * watches. When none answers and the app is installed, it is opened (on macOS in the background,
+ * without focus) and driven once it answers. Headless only in CI, where no app is installed or can be
  * opened, or when the app does not answer in time; the caller says which on stderr. An app of
  * another protocol counts as an answer: every tool then says how to match (hello, RPC_PROTOCOL).
  */
@@ -18,7 +24,7 @@ import type { Install } from "./install.ts"
 export interface AppLauncher {
   /** The app to open, or null when none is installed. */
   readonly find: () => string | null
-  /** Open it in the background, without focus: null once asked, else why it could not be. */
+  /** Open it (on macOS without focus): null once asked, else why it could not be. */
   readonly start: (app: string) => Promise<string | null>
 }
 
@@ -58,8 +64,7 @@ export const autoBackend = async <B extends Closable>(options: {
   readonly attempt: () => Promise<Attempt<B>>
   /** CI is set: never open an app. */
   readonly ci: boolean
-  /** Null where this platform opens no app. */
-  readonly launcher: AppLauncher | null
+  readonly launcher: AppLauncher
   /** How long an opened app has to answer. */
   readonly timeoutMs: number
   readonly pollMs: number
@@ -76,8 +81,6 @@ export const autoBackend = async <B extends Closable>(options: {
   const running = await answered(null)
   if (running !== null) return running
   if (options.ci) return { kind: "headless", why: "CI is set, so no Loadpath app is opened" }
-  if (options.launcher === null)
-    return { kind: "headless", why: "no Loadpath app is running, and it is opened only on macOS" }
   const app = options.launcher.find()
   if (app === null)
     return { kind: "headless", why: "no Loadpath app is running and the app is not installed" }
@@ -117,12 +120,44 @@ export const findApp = (where: {
   return candidates.find((path) => existsSync(path)) ?? null
 }
 
+/** What the connector's launcher set to run the CLI as Node: the app must start without it. */
+const CONNECTOR_ONLY = new Set(["ELECTRON_RUN_AS_NODE", APP_RESOURCES_ENV, APP_COMMAND_ENV])
+
+/**
+ * The app to open for `loadpath mcp`: on macOS `open -g`; on Windows and Linux the app this
+ * connector ships in, started directly (it opens its window; neither OS has `open -g`). A source
+ * checkout opens nothing there. LOADPATH_USER_DATA goes along, as with `open --env`.
+ */
+export const appLauncher = (
+  os: Os,
+  install: Install,
+  env: Readonly<Record<string, string | undefined>>,
+  exists: (path: string) => boolean = existsSync,
+): AppLauncher => {
+  if (os.name === "darwin") return macLauncher(install, env)
+  return {
+    find: () => {
+      if (install.kind !== "app") return null
+      const app = os.path.join(
+        install.resources,
+        executableFromResources(os.name === "win32" ? "win32" : "linux", APP_EXECUTABLE),
+      )
+      return exists(app) ? app : null
+    },
+    start: (app) =>
+      os.startDetached(
+        app,
+        Object.fromEntries(Object.entries(env).filter(([name]) => !CONNECTOR_ONLY.has(name))),
+      ),
+  }
+}
+
 /**
  * macOS's launcher: `open -g -a <app>`, which leaves the app in the background. A
  * LOADPATH_USER_DATA given to this process goes to the app too, so it writes its token file where
  * this server looks.
  */
-export const macLauncher = (
+const macLauncher = (
   install: Install,
   env: Readonly<Record<string, string | undefined>>,
 ): AppLauncher => ({

@@ -161,6 +161,7 @@ for (const part of (values.parts ?? "").split(",")) {
           materials: { all: material },
           ties: [],
           contacts: [],
+          connectors: [],
           supports,
           loads,
           workDir: dir,

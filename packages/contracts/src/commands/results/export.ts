@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { writtenFilePath } from "../shared"
 
 /* results.export: the solved run as a file for another program. */
 
@@ -37,9 +38,7 @@ export const ResultsExportSchema = Schema.Struct({
       '"viewer": one HTML file with the mesh, fields, legend and verdict, opened in any browser with no server; "vtu": mesh and fields for ParaView; "gif": the deformation as a looping animation.',
   }),
   path: Schema.optionalKey(
-    Schema.NonEmptyString.annotate({
-      description: 'Output file. Default: "<part>-results.<ext>" in the study folder.',
-    }),
+    writtenFilePath('Output file. Default: "<part>-results.<ext>" in the study folder.'),
   ),
   field: Schema.optionalKey(
     Schema.Literals(EXPORT_PLOTS).annotate({

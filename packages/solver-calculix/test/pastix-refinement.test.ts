@@ -39,6 +39,7 @@ describe.skipIf(!hasPastix)("PaStiX refinement", () => {
         supports: [{ kind: "fixed", nodes: nodesOf(part, part.face(planeWithNormal([-1, 0, 0]))) }],
         ties: [],
         contacts: [],
+        connectors: [],
         loads: [
           {
             kind: "faceForce",

@@ -1,4 +1,4 @@
-import { type CommandName, commandText, loadpathError } from "@loadpath/contracts"
+import { type CommandName, commandText, loadpathError, quoteInput } from "@loadpath/contracts"
 import { formatMarkupChanged, formatMarkups } from "@loadpath/text"
 import { Result } from "effect"
 import { type ToolDef, annotations, failure, run, text } from "../tool.ts"
@@ -35,7 +35,7 @@ const markups: ToolDef = {
       return failure(
         loadpathError(
           "InvalidArguments",
-          `"cmd" must be one of ${SENDS.join(", ")}, got ${JSON.stringify(cmd)}.`,
+          `"cmd" must be one of ${SENDS.join(", ")}, got ${quoteInput(cmd)}.`,
           `Send ${commandText({ cmd: "markup.list" })} to see the notes.`,
         ),
       )

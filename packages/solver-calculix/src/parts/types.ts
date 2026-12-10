@@ -1,4 +1,5 @@
 import type { Result } from "effect"
+import type { Equation } from "../equations.ts"
 import type { NodalForces } from "../faces.ts"
 import {
   type ElementFace,
@@ -42,6 +43,8 @@ export interface DeckPart {
   readonly nodalForces?: NodalForces
   /** A body acceleration, mm/s², written as `*DLOAD` GRAV (summed over every part). */
   readonly acceleration?: Vec3
+  /** Linear constraints of its own (a connector's spiders), written with the supports' rows. */
+  readonly equations?: readonly Equation[]
   /** Model-data cards after the sets, before the constraints and `*STEP`. */
   readonly model?: Cards
   /** Cards inside the step, after the loads. */

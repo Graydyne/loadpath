@@ -35,6 +35,12 @@ import { type ContactInterface, type FreePair, separateBodies } from "./interfac
 import { requestLoad } from "./request/loads.ts"
 import { collect } from "./request/mesh-sets.ts"
 import { SUPPORT_REQUEST } from "./request/supports.ts"
+import {
+  type ConnectorSource,
+  connectorBoundaries,
+  connectorPatches,
+  connectorRequest,
+} from "./connectors/connectors.ts"
 import type { BoundaryFaces } from "./singularity.ts"
 
 export { type ReadyStudy } from "@loadpath/session-core"
@@ -90,7 +96,7 @@ export const meshPlan = ({ study, geometry }: Pick<ReadyStudy, "study" | "geomet
   return {
     globalSize: base.globalSize,
     refinements: [...base.refinements, ...refinements],
-    patches: patchesOf(study, geometry),
+    patches: [...patchesOf(study, geometry), ...connectorPatches(study, geometry)],
   }
 }
 
@@ -108,6 +114,8 @@ export interface MappedRequest {
   readonly free: readonly FreePair[]
   /** Per solver contact pair, in order, the connection it comes from. */
   readonly contacts: readonly ContactInterface[]
+  /** Per solver connector, in order, the item and row it reads back as. */
+  readonly connectors: readonly ConnectorSource[]
 }
 
 /** The support's faces as solver supports: one per hole for a pin, one per normal for sliding. */
@@ -198,6 +206,8 @@ export const solveRequest = (
     if (Result.isFailure(b)) return Result.fail(b.failure)
     ties.push({ sides: [a.success, b.success], gap: pair.gap })
   }
+  const connectors = connectorRequest(study, geometry, mesh, patches)
+  if (Result.isFailure(connectors)) return Result.fail(connectors.failure)
   return Result.succeed({
     request: {
       mesh: { nodes: mesh.nodes, elements: mesh.elements },
@@ -206,6 +216,7 @@ export const solveRequest = (
       loads,
       ties,
       contacts: separated.contacts.map((c) => c.pair),
+      connectors: connectors.success.map((c) => c.connector),
       workDir,
     },
     mesh,
@@ -214,6 +225,7 @@ export const solveRequest = (
     ties: pairs,
     free: separated.free,
     contacts: separated.contacts,
+    connectors: connectors.success,
   })
 }
 
@@ -261,5 +273,6 @@ export const boundaryFaces = (study: Study): BoundaryFaces => {
         ? [{ kind: "support", support: i.command.kind, placed }]
         : [{ kind: "load", placed }]
     }),
+    connectors: geometry === null ? [] : connectorBoundaries(study, geometry),
   }
 }

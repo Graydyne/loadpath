@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./desktop": "./src/desktop.ts",
-    "./desktop-channels": "./src/desktop-channels.ts"
+    "./desktop-channels": "./src/desktop-channels.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "build": "tsc -p . --noEmit",

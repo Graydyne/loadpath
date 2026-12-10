@@ -111,4 +111,75 @@ describe("patch imprint", () => {
     expect(Math.abs(areaOf(result.mesh, whole) / top.area - 1)).toBeLessThan(0.005)
     expect(disc.nodes.every((n) => (result.mesh.faceNodeSets[top.id] ?? []).includes(n))).toBe(true)
   }, 120_000)
+
+  it("cuts a bolt head's bearing ring round the hole a face already has", async () => {
+    const dir = workDir()
+    const { index } = await run(importGeometry(STEP, dir))
+    const top = index.faces.find((f) => f.kind === "plane" && (f.normal?.[2] ?? 0) > 0.9)
+    if (top === undefined) throw new Error("no top face")
+    // The plate's hole is 20 mm across: a ring from its edge out to 18 mm radius.
+    const patches: PatchImprint[] = [
+      {
+        key: "ring",
+        face: top.id,
+        center: [0, 0, 5],
+        u: [1, 0, 0],
+        v: [0, 1, 0],
+        normal: [0, 0, 1],
+        shape: { kind: "annulus", inner: 10, outer: 18 },
+      },
+    ]
+    const result = await run(
+      mesh({ stepPath: STEP, workDir: dir, globalSize: 6, refinements: [], patches, order: 2 }),
+    )
+    const ring = result.patches["ring"]
+    if (ring === undefined) throw new Error("missing ring region")
+    const area = areaOf(result.mesh, ring.elementFaces) / (Math.PI * (18 ** 2 - 10 ** 2))
+    expect(area).toBeGreaterThan(0.9)
+    expect(area).toBeLessThan(1.02)
+    expect(Object.keys(result.mesh.faceNodeSets).toSorted()).toEqual(
+      index.faces.map((f) => f.id).toSorted(),
+    )
+  }, 120_000)
+
+  it("keeps each patch on its own face when two faces share a plane", async () => {
+    // The bolted tee's flange top is two faces either side of its web, at z = 21, each with a hole.
+    const tee = join(import.meta.dirname, "..", "..", "..", "examples", "bolted-tee.step")
+    const dir = workDir()
+    const { index } = await run(importGeometry(tee, dir))
+    const flange = (x: number) =>
+      index.faces.find(
+        (f) =>
+          f.kind === "plane" &&
+          (f.normal?.[2] ?? 0) > 0.9 &&
+          Math.abs(f.centroid[2] - 21) < 1e-6 &&
+          Math.sign(f.centroid[0]) === Math.sign(x),
+      )
+    const patches = [-40, 40].map((x): PatchImprint => {
+      const face = flange(x)
+      if (face === undefined) throw new Error("no flange face")
+      return {
+        key: `ring${x}`,
+        face: face.id,
+        center: [x, 0, 21],
+        u: [1, 0, 0],
+        v: [0, 1, 0],
+        normal: [0, 0, 1],
+        shape: { kind: "annulus", inner: 4.5, outer: 5.85 },
+      }
+    })
+    const result = await run(
+      mesh({ stepPath: tee, workDir: dir, globalSize: 5, refinements: [], patches, order: 2 }),
+    )
+    for (const p of patches) {
+      const ring = result.patches[p.key]
+      if (ring === undefined) throw new Error(`missing ${p.key}`)
+      expect(
+        areaOf(result.mesh, ring.elementFaces) / (Math.PI * (5.85 ** 2 - 4.5 ** 2)),
+      ).toBeGreaterThan(0.85)
+      expect(ring.nodes.every((n) => (result.mesh.faceNodeSets[p.face] ?? []).includes(n))).toBe(
+        true,
+      )
+    }
+  }, 120_000)
 })

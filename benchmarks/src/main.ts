@@ -1,15 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { availableParallelism } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { currentOs, exitOnSignals } from "@loadpath/tools"
+import { exitOnSignals } from "@loadpath/tools"
 import { Result } from "effect"
-import { format, resolveConfig } from "prettier"
 import { ensureCalculixTests } from "./calculix-tests.ts"
+import { writeFormatted } from "./formatted.ts"
 import { loadCases } from "./cases.ts"
 import { acquireRunLock } from "./lock.ts"
+import { loadFrozen, thisPlatform, viewFor } from "./frozen.ts"
 import { type SampleResult, loadSamplePins, runSample, sampleLine } from "./samples.ts"
-import { keepingBlocks, reportJson, reportMarkdown, updateReadme } from "./report.ts"
+import { keepingBlocks, reportFromJson, reportJson, updateReadme } from "./report.ts"
 import {
   type CalculixTests,
   type MeshMode,
@@ -36,8 +37,12 @@ import {
  * Every run but --only also solves the shipped samples and holds their verdicts to
  * benchmarks/sample-verdicts.json (samples.ts).
  *
+ * Every quantity of a run on the finest mesh (not --quick) is also held to its frozen value on this
+ * platform, within the band in benchmarks/frozen.json (frozen.ts). Only `bun run bench:bless`
+ * changes those values.
+ *
  * Exits 1 when a supported tier 1 or 3 case, a cross-check, a CalculiX deck or a sample's verdict
- * fails, 2 when a case or the sample pins file is invalid.
+ * fails, 2 when a case, the sample pins file or the frozen values file is invalid.
  */
 
 const ROOT = resolve(import.meta.dirname, "..")
@@ -64,12 +69,6 @@ process.on("exit", lock.success)
 // Ctrl-C, SIGTERM, SIGHUP: kill the solver and mesher of every case in flight, then exit.
 exitOnSignals()
 
-/** Write through the repo's Prettier config, so generated files pass `bun run fmt:check`. */
-const writeFormatted = async (path: string, text: string) =>
-  writeFileSync(path, await format(text, { ...(await resolveConfig(path)), filepath: path }))
-
-const platform = () => `${currentOs().name}-${process.arch}`
-
 let calculixTests: CalculixTests | null = null
 if (!values["no-cross-check"]) {
   const ensured = await ensureCalculixTests(join(runsDir, "calculix-tests"))
@@ -92,6 +91,14 @@ if (Result.isFailure(pins)) {
   console.error(`Invalid sample pins: ${pins.failure}`)
   process.exit(2)
 }
+const frozenFile = loadFrozen()
+if (Result.isFailure(frozenFile)) {
+  console.error(`Invalid frozen values: ${frozenFile.failure}`)
+  process.exit(2)
+}
+const frozen = viewFor(frozenFile.success, thisPlatform())
+if (frozen.values === null)
+  log(`No frozen values for ${frozen.platform}: only the reference tolerances apply.`)
 const only = values.only?.split(",").map((s) => s.trim())
 const unknown = only?.filter((id) => !loaded.success.some((c) => c.id === id)) ?? []
 if (unknown.length > 0) {
@@ -114,6 +121,7 @@ const result = await runSuite(cases, {
   crossChecks: !values["no-cross-check"],
   runsDir,
   calculixTests: only === undefined ? calculixTests : null,
+  frozen,
   onProgress: log,
 })
 
@@ -121,23 +129,28 @@ const samples: SampleResult[] = []
 if (only === undefined) {
   log(`Solving ${pins.success.samples.length} samples against their pinned verdicts…`)
   for (const pin of pins.success.samples)
-    samples.push(await runSample(pin, pins.success.tolerance.relative))
+    samples.push(await runSample(pin, pins.success.tolerance.relative, frozen))
 }
 
 const env = {
   generatedAt: new Date().toISOString(),
   node: process.versions.node,
-  platform: platform(),
+  platform: thisPlatform(),
 }
 // Only a full run replaces the published report; partial runs write next to their scratch files.
 const published = only === undefined && mode !== "quick"
 const outDir = published ? ROOT : runsDir
 mkdirSync(outDir, { recursive: true })
-await writeFormatted(join(outDir, "report.json"), reportJson(result, env))
+const jsonPath = join(outDir, "report.json")
+await writeFormatted(jsonPath, reportJson(result, env))
+// REPORT.md is made from report.json as written, as the test that checks it does.
 // The SimJEB and timings sections come from other commands; keep them when the suite rewrites.
 const reportPath = join(outDir, "REPORT.md")
 const previous = existsSync(reportPath) ? readFileSync(reportPath, "utf8") : ""
-await writeFormatted(reportPath, keepingBlocks(reportMarkdown(result, env), previous))
+await writeFormatted(
+  reportPath,
+  keepingBlocks(reportFromJson(readFileSync(jsonPath, "utf8")), previous),
+)
 if (published) {
   const readmePath = join(ROOT, "..", "README.md")
   const updated = existsSync(readmePath)
@@ -148,7 +161,7 @@ if (published) {
 }
 
 for (const c of result.cases) {
-  if (c.status === "not-supported") log(`  pending  ${c.id} (needs ${c.requires})`)
+  if (c.status === "pending") log(`  pending  ${c.id} (${c.reason})`)
   else if (c.status === "skipped") log(`  skipped  ${c.id} (${c.reason})`)
   else log(`  ${c.pass ? "pass" : "FAIL"}     ${c.id}${c.pass ? "" : `: ${c.reasons.join("; ")}`}`)
 }

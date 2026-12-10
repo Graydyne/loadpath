@@ -1,4 +1,12 @@
-import { type Author, type CommandName, commandClient, loadpathError } from "@loadpath/contracts"
+import {
+  type Author,
+  type CommandName,
+  commandClient,
+  loadpathError,
+  MAX_INPUT_TEXT,
+  inputShapeError,
+  quoteInput,
+} from "@loadpath/contracts"
 import { CLIENT_INFO_META_KEY, McpServer } from "@modelcontextprotocol/server"
 import { Result } from "effect"
 import type { Backend } from "./backend.ts"
@@ -156,7 +164,7 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
               )
             : loadpathError(
                 "UnknownTool",
-                `There is no tool "${name}".`,
+                `There is no tool ${quoteInput(name)}.`,
                 `Use one of ${tools.map((t) => t.name).join(", ")}.`,
               ),
         ),
@@ -191,6 +199,14 @@ export const createMcpServer = (options: McpServerOptions): McpServer => {
       },
     }
     const args: Args = isRecord(request.params.arguments) ? request.params.arguments : {}
+    // Arguments nested too deep or with a text longer than any field takes are refused before
+    // any tool reads them.
+    const shape = inputShapeError(args, {
+      what: `${tool.name} arguments`,
+      code: "InvalidArguments",
+      maxText: MAX_INPUT_TEXT,
+    })
+    if (shape !== null) return result(await selected(failure(shape)))
     try {
       return result(await selected(await tool.run(args, toolContext)))
     } catch (error) {

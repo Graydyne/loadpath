@@ -127,6 +127,83 @@ export interface IncrementProgress {
 }
 
 /**
+ * Mesh nodes a connector holds rigid together at one end (a rigid spider, connectors/spider.ts):
+ * the nodes of the faces picked, 0-based. No node may also be held by a support, a tie's slave
+ * side or another spider (dependents.ts refuses the request).
+ */
+export interface ConnectorEnd {
+  readonly nodes: readonly number[]
+}
+
+/** Stiffness of a spring connector; 0 means none in that direction. N/mm and N·mm/rad. */
+export interface SpringStiffness {
+  readonly axial: number
+  readonly shear: number
+  readonly bending: number
+  readonly torsion: number
+}
+
+/**
+ * A connector between faces (assemblies specs 07 and 08). Every end is a rigid spider whose
+ * reference sits at `centre` (a bolt's at its head and nut points).
+ */
+export type Connector =
+  /**
+   * Springs between two spiders, both referenced at `centre`, so a shear spring makes no couple.
+   * `axes[0]` is the axial direction, `axes[1]` and `axes[2]` the two shear directions (unit,
+   * orthogonal).
+   */
+  | {
+      readonly kind: "spring"
+      readonly from: ConnectorEnd
+      readonly to: ConnectorEnd
+      readonly centre: Vec3
+      readonly axes: readonly [Vec3, Vec3, Vec3]
+      readonly stiffness: SpringStiffness
+    }
+  /** One spider over every group: the groups move as one rigid piece. */
+  | {
+      readonly kind: "rigid"
+      readonly groups: readonly [ConnectorEnd, ...ConnectorEnd[]]
+      readonly centre: Vec3
+    }
+  /**
+   * A bolt without preload: a B32 shank of circular section from the head spider's reference
+   * `headAt` to the nut spider's `nutAt`, knotted at both ends (spec 08 section 6).
+   */
+  | {
+      readonly kind: "bolt"
+      readonly head: ConnectorEnd
+      readonly nut: ConnectorEnd
+      readonly headAt: Vec3
+      readonly nutAt: Vec3
+      /** Shank diameter, mm. */
+      readonly diameter: number
+      readonly material: { readonly E: number; readonly nu: number }
+    }
+
+/** What a connector passed to the bodies, from the forces ccx printed at its spiders' nodes. */
+export interface ConnectorForces {
+  /**
+   * Per end, in the connector's order (spring: from, to; rigid: each group; bolt: head, nut):
+   * the force the connector applies to the body there, N, and its moment about `centre`, N·mm.
+   */
+  readonly ends: readonly { readonly force: Vec3; readonly moment: Vec3 }[]
+  readonly centre: Vec3
+  /**
+   * Springs and bolts: how far the second spider (a spring's `to`, a bolt's nut) moved and turned
+   * from the first (global axes, mm and rad), from the reference and rotation nodes ccx printed.
+   * Null for a rigid link.
+   */
+  readonly relative: {
+    readonly u: Vec3
+    readonly theta: Vec3
+    /** The largest printed translation and rotation of its plain nodes: how fine `u` and `theta` are. */
+    readonly sizes: { readonly u: number; readonly theta: number }
+  } | null
+}
+
+/**
  * CalculiX linear equation solvers (contracts `LINEAR_SOLVERS`, one list for every package).
  * PaStiX is linked only in the ccx built by scripts/build-ccx-pastix.sh; `ccxSolvers` finds out
  * which ones a binary has. PARDISO needs Intel MKL and is not offered.
@@ -149,6 +226,8 @@ export interface SolveRequest {
   readonly penaltyScale?: number
   /** Called as a contact solve moves through its increments; never for a linear solve. */
   readonly onIncrement?: (progress: IncrementProgress) => void
+  /** Springs, rigid links and bolts between faces. */
+  readonly connectors: readonly Connector[]
   readonly workDir: string
   /** OpenMP threads for ccx; default 8, at most the process's core budget (`solverCores`). */
   readonly threads?: number
@@ -205,6 +284,8 @@ export interface SolveResult {
   readonly tieMisses: readonly TieMiss[]
   /** What the contact pairs did; null exactly when the request had none. */
   readonly contact: ContactOutput | null
+  /** Per request connector, in order, what it passed to the bodies. */
+  readonly connectors: readonly ConnectorForces[]
   readonly logTail: string
   /** Whole call, ms. */
   readonly wallTimeMs: number

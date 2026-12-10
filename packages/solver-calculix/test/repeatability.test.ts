@@ -41,6 +41,7 @@ const solve = (part: Part, solver: LinearSolver) => {
       supports: [{ kind: "fixed", nodes: nodesOf(part, bottom) }],
       ties: [],
       contacts: [],
+      connectors: [],
       loads: [{ kind: "faceForce", faces: elementFacesOf(part, top), total: [0, 500, 0] }],
       workDir: part.workDir,
       solver,

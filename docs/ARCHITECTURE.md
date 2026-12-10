@@ -75,17 +75,26 @@ relocatable, and writes `tools/manifest.json` (versions, sizes, sha256 of every 
 [exemplars/freecad-bundle.md](exemplars/freecad-bundle.md).
 
 The Windows bundle builds on any machine (`node packaging/src/build.ts --platform win-64`
-installs the lock into `.tools/win-64`; PE files need no relocation); `bun run dist` on a Windows
-machine packages it. Like every installer it ships the SPOOLES/iterative ccx. PE closures include forwarded exports (conda's `libblas.dll`
+installs the lock into `.tools/win-64`; PE files need no relocation). Its ccx is conda-forge's
+(SPOOLES and the iterative solvers; no PaStiX on Windows). PE closures include forwarded exports (conda's `libblas.dll`
 forwards to `openblas.dll`), and the build fails when a binary names, as a string, a DLL the prefix
 has but the bundle lacks (a run-time `LoadLibrary`, as MKL does; the locks pin OpenBLAS).
 `packaging/WINDOWS-TEST.md` is the manual check on a Windows PC.
+
+The Linux and Windows installers are packaged on Linux x64 (`canPackage` in
+`packaging/src/platform.ts`; Wine makes the NSIS uninstaller). From the Apple-silicon Mac,
+`packaging/src/container.ts` runs `release.ts` in an x86-64 Linux container, and
+`packaging/src/release-all.ts` makes every installer of a release. `packaging/src/smoke.ts` tests
+an installed app through its own `loadpath` command (samples to their pins, report, MCP,
+cancellation, leftover processes). [packaging/PLATFORMS.md](../packaging/PLATFORMS.md) is the
+support matrix: what each build was tested on, emulated or native.
 
 Every bundled file is traced to the conda package (or source build) that installed it, and its
 licence texts, recipe and a source offer go into `tools/licenses` (`packaging/src/licenses.ts`).
 `notices.ts` adds `<resources>/licenses` (THIRD-PARTY-LICENSES.txt with the shipped npm
 packages, SOURCE-OFFER.txt, NOTICE) and refuses copyleft npm packages; `bun run dist` in
-`apps/desktop` runs it with the web and main builds, for this machine's platform and arch only.
+`apps/desktop` runs it with the web and main builds, for one platform: this machine's, or the one
+`--platform=<p>` or a Mac arch flag names.
 The build, `verify.ts` and the installer's afterPack hook fail a bundle with an unlicensed file,
 and the hook fails an app missing the web build, the tools or the notices
 (`packaging/src/app-resources.ts`).
@@ -425,6 +434,23 @@ schema encoding (`LoadpathErrorReplySchema`: `_tag` goes out as `code`, `retry` 
 `error.retry`, MCP error text ends with a `Retry:` line, and CLI `--json` errors carry
 `error.retry` (usage errors are code `Usage`, `"after-fix"`).
 
+**Hostile input.** Every entry point is swept with hostile payloads from
+`@loadpath/contracts/testing` (`hostileCases`): each catalog command's examples with each field
+replaced by each of about 70 values (nulls and wrong types, NaN, Infinity, 1e308, −0, 100,000-character
+strings, control and right-to-left characters, lone surrogates, objects nested 10,000 deep,
+"constructor" and "\_\_proto\_\_", paths that climb out of the study folder, a link out of it, a
+folder for a file, ids and selectors that point at nothing, empty lists). The commands come from
+the catalog and the tools from `TOOLS`, so a new one is swept with no change to the tests: the
+decoders (`decodeCommand`, `parseCommand`), the session through a workspace as an agent, every MCP
+tool as listed when bridged, and `loadpath run --json`. Each answer is ok or a typed error whose
+message and fix are plain words (no stack, no `undefined`, at most 2,000 characters: input is
+repeated through `quoteInput`, JSON clipped to 60 characters); none throws or hangs; and a
+refusal leaves the snapshot, history, undo and the study folder as they were. Input nested more
+than 64 levels deep or holding a text over 4,096 characters is refused before it is decoded
+(`inputShapeError`, in `decodeOrError` and `decodeCommand`, and on MCP tool arguments as
+`InvalidArguments`), and a path a command writes must name a file, not a folder
+(`writtenFilePath`).
+
 `results.export { format: "viewer" | "vtu" | "gif", path?, field? }` writes the last run's
 results for people without Loadpath, through `Solved.export` (the server's
 `apps/server/src/export/`): `viewer` is one self-contained HTML page (the skin mesh quantised
@@ -624,79 +650,79 @@ gap:
   the request: a sliding support on …"), since it often models a symmetry plane or contact the
   request does not spell out; it is seen but does not block the run. Without `expect` only `intent` is added.
 
-| Problem code               | Raised when                                                                            |
-| -------------------------- | -------------------------------------------------------------------------------------- |
-| `AnalysisNotAvailable`     | The study's type has no solver in this build.                                          |
-| `NoGeometry`               | No part is loaded.                                                                     |
-| `NoMaterial`               | No material is assigned.                                                               |
-| `NoSupports`               | Nothing holds the part.                                                                |
-| `NoLoads`                  | Nothing loads it.                                                                      |
-| `UnderConstrained`         | The supports leave a rigid-body motion free.                                           |
-| `FreeBody`                 | A body touches no support.                                                             |
-| `SelectorUnresolved`       | A target lost its faces or was re-matched uncertainly.                                 |
-| `SuspiciousMagnitude`      | A load is so large or small it is probably a unit slip (names the slip).               |
-| `SuspiciousMaterial`       | A custom material value its kind of material does not have (an error if no solid can). |
-| `SuspiciousPartSize`       | The part is under 1 mm or over 20 m across: the file's length unit is probably wrong.  |
-| `LoadOnSupportedFace`      | A load acts on faces a support holds.                                                  |
-| `LoadIntoSupport`          | A load points straight at a held hole, across its axis (a warning).                    |
-| `SlidingNeedsPlane`        | A sliding support is on curved faces.                                                  |
-| `TargetNotCylindrical`     | A pinned support or bearing load is not on a hole.                                     |
-| `BearingAlongAxis`         | A bearing load has a part along its hole's axis.                                       |
-| `BearingFacesMissLoad`     | A bearing load points away from the part of the bore its faces cover.                  |
-| `PatchOffFace`             | A patch runs over its face's edge or a hole, or its centre is off the face.            |
-| `PatchNeedsFlatFace`       | A patch is on something other than one flat face.                                      |
-| `DirectionNotPlanar`       | A load's direction is normal to faces that are not flat or face several ways.          |
-| `DirectionNoAxis`          | A load's direction is along faces with no one axis and no straight edge.               |
-| `MeshTooLarge`             | The mesh would not fit in memory (estimated before meshing).                           |
-| `LoadMissing`              | `expect`: a load the request names has nothing like it in the setup.                   |
-| `LoadUnexpected`           | `expect`: a load the request does not name.                                            |
-| `LoadKindMismatch`         | `expect`: the request's force is a pressure in the setup, or the reverse.              |
-| `LoadValueMismatch`        | `expect`: the magnitude differs (N for kN says the factor: "1,000× too small").        |
-| `LoadDirectionMismatch`    | `expect`: the direction differs; "the sign is flipped" when it is opposite.            |
-| `LoadPlaceMismatch`        | `expect`: the load is on other faces than the request's (the wrong hole).              |
-| `SupportMissing`           | `expect`: a region the request holds is not held.                                      |
-| `SupportUnexpected`        | `expect`: a support holds faces the request does not (a warning when sliding).         |
-| `SupportKindMismatch`      | `expect`: held, but not the way the request says (pinned for fixed).                   |
-| `MaterialMismatch`         | `expect`: another material, or none.                                                   |
-| `CriterionMismatch`        | `expect`: the safety-factor target or displacement limit differs or is not set.        |
-| `KindNotAvailable`         | An item of a kind this build cannot solve yet (written by a newer build).              |
-| `NoAxis`                   | A torque or spin has no axis given and its faces have none.                            |
-| `RemoteNoRotation`         | A remote point must turn through faces whose nodes lie on one line.                    |
-| `ComponentsNothingHeld`    | A fixture in chosen directions leaves every direction free.                            |
-| `SymmetryNotPlanar`        | A symmetry fixture is on faces that are not one flat plane.                            |
-| `SymmetryMissesPart`       | A symmetry plane does not cut the part.                                                |
-| `SymmetryNotOnBoundary`    | A symmetry fixture is not where the part was cut.                                      |
-| `ElasticNoNormal`          | An elastic support has no face area to spread over.                                    |
-| `MassWithoutBodyLoad`      | A point mass with no gravity or spin: it adds nothing to a static study.               |
-| `SymmetryAvailable`        | The part and its loads are symmetric: half the model would do (a suggestion).          |
-| `SpeedOverspeed`           | A spin speed that is implausibly high for the part.                                    |
-| `ShellThicknessMissing`    | Shell faces have no thickness.                                                         |
-| `ShellNotThin`             | A shell's thickness is large against its span, so a shell is a poor model.             |
-| `BeamSectionInvalid`       | A beam section's dimensions are impossible.                                            |
-| `BeamNoOrientation`        | A beam's up direction lies along its member.                                           |
-| `TrussMechanism`           | Truss members alone cannot hold the joints: the frame is a mechanism.                  |
-| `ConnectionProposed`       | Bodies touch and a connection was proposed but not confirmed.                          |
-| `ConnectionUnconfirmed`    | Bodies meet where no connection is safe to assume; one must be chosen.                 |
-| `ConnectionsUnchecked`     | Import ran out of time before checking whether some pairs of bodies meet.              |
-| `BodiesOverlap`            | Two bodies share volume and no fit or bond explains it.                                |
-| `NoInterface`              | A connection's sides neither touch nor come within reach.                              |
-| `TieGapTooLarge`           | A bonded pair is farther apart than Loadpath would propose; the bond adds stiffness.   |
-| `ContactUnheldBody`        | A body held only by contact may slide or turn away.                                    |
-| `FrictionNotGiven`         | A contact pair has no friction coefficient: it is solved frictionless, never a guess.  |
-| `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                              |
-| `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                            |
-| `NoBodyMaterial`           | A body has no material.                                                                |
-| `LoadOnInterface`          | A load is on a face two bodies share, inside the part.                                 |
-| `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                                     |
-| `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                         |
-| `NoConductivity`           | The material has no thermal conductivity.                                              |
-| `NoExpansion`              | The material has no thermal expansion coefficient.                                     |
-| `NoSpecificHeat`           | The material has no specific heat.                                                     |
-| `NoFatigueData`            | The material has no fatigue (S-N) data.                                                |
-| `StandardsFileInvalid`     | The company standards file has an error, so built-in defaults apply.                   |
-| `BelowCompanyMinimum`      | The target safety factor is below the company standards' minimum.                      |
-| `MaterialNotAllowed`       | The company standards forbid the assigned built-in material.                           |
-| `MeshCoarserThanStandard`  | The mesh size is coarser than the company standards allow.                             |
+| Problem code               | Raised when                                                                               |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `AnalysisNotAvailable`     | The study's type has no solver in this build.                                             |
+| `NoGeometry`               | No part is loaded.                                                                        |
+| `NoMaterial`               | No material is assigned.                                                                  |
+| `NoSupports`               | Nothing holds the part.                                                                   |
+| `NoLoads`                  | Nothing loads it.                                                                         |
+| `UnderConstrained`         | The supports leave a rigid-body motion free.                                              |
+| `FreeBody`                 | A body touches no support.                                                                |
+| `SelectorUnresolved`       | A target lost its faces or was re-matched uncertainly.                                    |
+| `SuspiciousMagnitude`      | A load is so large or small it is probably a unit slip (names the slip).                  |
+| `SuspiciousMaterial`       | A custom material value its kind of material does not have (an error if no solid can).    |
+| `SuspiciousPartSize`       | The part is under 1 mm or over 20 m across: the file's length unit is probably wrong.     |
+| `LoadOnSupportedFace`      | A load acts on faces a support holds.                                                     |
+| `LoadIntoSupport`          | A load points straight at a held hole, across its axis (a warning).                       |
+| `SlidingNeedsPlane`        | A sliding support is on curved faces.                                                     |
+| `TargetNotCylindrical`     | A pinned support or bearing load is not on a hole.                                        |
+| `BearingAlongAxis`         | A bearing load has a part along its hole's axis.                                          |
+| `BearingFacesMissLoad`     | A bearing load points away from the part of the bore its faces cover.                     |
+| `PatchOffFace`             | A patch runs over its face's edge or a hole, or its centre is off the face.               |
+| `PatchNeedsFlatFace`       | A patch is on something other than one flat face.                                         |
+| `DirectionNotPlanar`       | A load's direction is normal to faces that are not flat or face several ways.             |
+| `DirectionNoAxis`          | A load's direction is along faces with no one axis and no straight edge.                  |
+| `MeshTooLarge`             | The mesh would not fit in memory (estimated before meshing).                              |
+| `LoadMissing`              | `expect`: a load the request names has nothing like it in the setup.                      |
+| `LoadUnexpected`           | `expect`: a load the request does not name.                                               |
+| `LoadKindMismatch`         | `expect`: the request's force is a pressure in the setup, or the reverse.                 |
+| `LoadValueMismatch`        | `expect`: the magnitude differs (N for kN says the factor: "1,000× too small").           |
+| `LoadDirectionMismatch`    | `expect`: the direction differs; "the sign is flipped" when it is opposite.               |
+| `LoadPlaceMismatch`        | `expect`: the load is on other faces than the request's (the wrong hole).                 |
+| `SupportMissing`           | `expect`: a region the request holds is not held.                                         |
+| `SupportUnexpected`        | `expect`: a support holds faces the request does not (a warning when sliding).            |
+| `SupportKindMismatch`      | `expect`: held, but not the way the request says (pinned for fixed).                      |
+| `MaterialMismatch`         | `expect`: another material, or none.                                                      |
+| `CriterionMismatch`        | `expect`: the safety-factor target or displacement limit differs or is not set.           |
+| `KindNotAvailable`         | An item of a kind this build cannot solve yet (written by a newer build).                 |
+| `NoAxis`                   | A torque or spin has no axis given and its faces have none.                               |
+| `RemoteNoRotation`         | A remote point must turn through faces whose nodes lie on one line.                       |
+| `ComponentsNothingHeld`    | A fixture in chosen directions leaves every direction free.                               |
+| `SymmetryNotPlanar`        | A symmetry fixture is on faces that are not one flat plane.                               |
+| `SymmetryMissesPart`       | A symmetry plane does not cut the part.                                                   |
+| `SymmetryNotOnBoundary`    | A symmetry fixture is not where the part was cut.                                         |
+| `ElasticNoNormal`          | An elastic support has no face area to spread over.                                       |
+| `MassWithoutBodyLoad`      | A point mass with no gravity or spin: it adds nothing to a static study.                  |
+| `SymmetryAvailable`        | The part and its loads are symmetric: half the model would do (a suggestion).             |
+| `SpeedOverspeed`           | A spin speed that is implausibly high for the part.                                       |
+| `ShellThicknessMissing`    | Shell faces have no thickness.                                                            |
+| `ShellNotThin`             | A shell's thickness is large against its span, so a shell is a poor model.                |
+| `BeamSectionInvalid`       | A beam section's dimensions are impossible.                                               |
+| `BeamNoOrientation`        | A beam's up direction lies along its member.                                              |
+| `TrussMechanism`           | Truss members alone cannot hold the joints: the frame is a mechanism.                     |
+| `ConnectionProposed`       | Bodies touch and a connection was proposed but not confirmed.                             |
+| `ConnectionUnconfirmed`    | Bodies meet where no connection is safe to assume; one must be chosen.                    |
+| `ConnectionsUnchecked`     | Import ran out of time before checking whether some pairs of bodies meet.                 |
+| `BodiesOverlap`            | Two bodies share volume and no fit or bond explains it.                                   |
+| `NoInterface`              | A connection's sides neither touch nor come within reach.                                 |
+| `TieGapTooLarge`           | A bonded pair is farther apart than Loadpath would propose; the bond adds stiffness.      |
+| `ContactUnheldBody`        | A body held only by contact may slide or turn away.                                       |
+| `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                                 |
+| `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                               |
+| `ConnectorMisfit`          | A connector its faces cannot carry now: a bolt larger than its hole, a head off its face. |
+| `NoBodyMaterial`           | A body has no material.                                                                   |
+| `LoadOnInterface`          | A load is on a face two bodies share, inside the part.                                    |
+| `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                                        |
+| `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                            |
+| `NoConductivity`           | The material has no thermal conductivity.                                                 |
+| `NoExpansion`              | The material has no thermal expansion coefficient.                                        |
+| `NoSpecificHeat`           | The material has no specific heat.                                                        |
+| `NoFatigueData`            | The material has no fatigue (S-N) data.                                                   |
+| `StandardsFileInvalid`     | The company standards file has an error, so built-in defaults apply.                      |
+| `BelowCompanyMinimum`      | The target safety factor is below the company standards' minimum.                         |
+| `MaterialNotAllowed`       | The company standards forbid the assigned built-in material.                              |
+| `MeshCoarserThanStandard`  | The mesh size is coarser than the company standards allow.                                |
 
 ### Proposals (WB-propose)
 
@@ -872,6 +898,26 @@ PARAMETERS=CONTACT` `, 0.` (no random removal of contact elements, spike
   `study.check` warns `FrictionNotGiven` for a contact pair without a coefficient (solved
   frictionless, never a guessed value) and `ContactUnheldBody` for a body only contact holds, and
   refuses contact in a type without contact (`ANALYSIS_KIND[type].contact`), naming static.
+- Connectors (`src/connectors/`, assemblies specs 07 and 08): `SolveRequest.connectors` holds
+  springs, rigid links and bolts. Every end is a linear rigid spider (`spider.ts`): for each face
+  node, u_i − u_R − θ × (x_i − x_R) = 0 as `*EQUATION`, with a plain reference node R and a plain
+  rotation node Θ whose translations carry θ, all numbered after the mesh by one allocator
+  (`nodes.ts`). A spring is SPRING2 elements between the two spiders' R (axial, shear) and Θ
+  (torsion, bending) nodes on local axes from `*ORIENTATION`, both spiders referenced at the
+  spring's centre so a shear spring makes no couple. A rigid link is one spider over every face.
+  A bolt is one B32 `SECTION=CIRC` shank (the diameter twice on the data line) from the head
+  spider's R to the nut's, its end nodes tied to each spider (dofs 1 to 3 to R, beam dofs 4 to 6
+  to Θ's translations), with a free 1 mm stub of half the diameter at each end node: ccx keeps a
+  rotational equation term only at a knot (spike `beam-rotation-equation`), so a rotational term
+  takes a `KnottedBeamNode`, which only `shank.ts` makes with its stub. `*EQUATION` text is
+  written only by `src/equations.ts`, and `src/dependents.ts` refuses a dof two constraints make
+  dependent (a support, an equation, a tie's slave that is also a spider node) before the deck is
+  written. A spider leaves out nodes a support already holds (a pad's edge on a held face). What
+  each connector passed is read from ccx's RF at its spiders' nodes (minus any load there), never
+  from RF at a reference node (manual §7.80), into `SolveResult.connectors`; springs and bolts
+  also return the printed motion of their second spider relative to their first. The rigid-body
+  check joins the bodies a bolt or rigid link holds, and solves bodies a spring holds in some
+  directions only together, with the spring's directions as coupling rows.
 - The ccx log decides success, not the exit code (`src/log.ts`): a card or parameter ccx skipped
   is `SolverFailed` (ccx exits 0 and solves a different model), a nonpositive Jacobian names the
   element and where it is, and every other warning of a good run is returned in
@@ -976,6 +1022,18 @@ interface StaticSummary {
   rounding noise for a self-balanced load such as a torque or opposing pressures). The larger
   residual ≤ 0.1% → pass, ≤ 1% → warn, else fail (refused). Scales are a branded `Scale` type, so
   a residual cannot be divided by an unchecked quantity.
+- **Connectors** (`apps/server/src/pipeline/connectors/connectors.ts`, assemblies specs 07 and 08):
+  the summary's `connectors` rows, one per spring, rigid link and bolt (a bolt item over several
+  hole stacks has a row per stack): force and moment on its second end, axial (+ in tension),
+  shear, the larger end's bending moment, torsion, stretch, and for a bolt its size, class,
+  stress F/A_s + 32M/(π d_s³) and safety factor against the class's proof stress (none, and
+  "not judged", for a bolt in compression). The `connectors` check: each connector's ends cancel
+  in force and moment, and a spring's second end carries its stiffness times its printed
+  motion (to the printing's precision), within 0.1% (warn to 1%, refused above). Spider nodes
+  count as joint nodes in `bodyBalance`, so each body balances with what its connectors pass it
+  and nothing is counted twice globally (connector forces are internal to the equilibrium
+  check). A spider's edge is a singular boundary (`connectorBoundary`, a rigid hold): plate
+  stress at a bolt head is excluded and said so. A bolt weaker than the part governs the verdict.
 - **Singularity**: after the main solve, re-solve with local refinement (½ size) around the top
   stress hot spots. A hot spot whose peak grows > 10% and sits on a `sharpConcave` edge or a
   support/load boundary is a singularity: its value is excluded from `peaks.vonMises` (`trusted:
@@ -1187,7 +1245,9 @@ createSession(opts: {
   tools?: ToolPaths      // ccx, python, gmsh, gmshHelpers, resolved by the host (resolveTools); any left out are resolved once here
   scratchDir?: string    // meshes and decks; default a fresh OS temp folder
   sweepLimit?: number    // largest study.sweep accepted; default 25
-  allowedRoots?: string[] // folders besides the study folder that agents may read and write
+  allowedRoots?: string[] // folders besides the study folder that agents may write (no write limit set)
+  agentFolders?: { read: string[] | null, write: string[] | null } // the only folders agents may read / write in; null: no limit
+  guardedFolders?: string[] // folders no agent may read or write; default Loadpath's own (~/.loadpath, the app's user data)
 }): Session
 session.connect(): SessionClient   // one live connection: { execute, close }; agents on it count as connected
 session.execute(command: unknown, author: Author): Promise<CommandResult>   // decodes, validates, applies
@@ -1266,15 +1326,41 @@ study is opened. Progress reaches clients only as `run.progress` events and the 
 `run`; no client keeps its own copy of a job (the MCP tools wait a bounded time on the command
 itself, then answer "still running:" from the snapshot).
 
-**Paths.** Relative paths resolve against the study folder. Anyone may read any file:
-`geometry.import` and `study.open` overwrite nothing, so an agent may import a part from the
-user's Downloads or CAD folder. A person may also write anywhere. A file an agent writes
-(`study.save`, including saving over the open file, and `report.export`; `results.render`
-returns its picture and writes nothing) must be inside the session's `workDir`, one of
-`allowedRoots` (`loadpath serve` and `loadpath mcp` take `--allow <dir>`), or the folder of a
-study file a person opened or saved. Opening a study from elsewhere does not let an agent write
-next to it. Otherwise the command fails with `PathOutsideStudy`, whose fix says "Save inside
-<study folder>, or ask the user to allow the folder".
+**Paths.** Relative paths resolve against the study folder. A person's own actions are never
+limited. Every path an agent's command names is checked in session-core `paths.ts`, after links
+and `..` are resolved (`realPath` of the path, or of its nearest existing folder for a new file),
+so a link inside the study folder that points outside it is outside. By default an agent may read
+any file (`geometry.import` and `study.open` overwrite nothing, so it may import a part from the
+user's Downloads) and may write (`study.save`, including over the open file, `study.copy`,
+`report.export`, `results.export`, `geometry.heal`'s healed part, a sample's copy; `results.render`
+returns its picture and writes nothing) only inside the session's `workDir`, an `allowedRoots`
+folder (`--allow <dir>`), or the folder of a study file a person opened or saved. Opening a study
+from elsewhere does not let an agent write next to it.
+
+A company can limit agents further (`agentFolders`): the only folders they may read in, and the
+only ones they may write in, which replace the study-folder rule. For each of read and write the
+first source that sets it wins: `LOADPATH_AGENT_READ` / `LOADPATH_AGENT_WRITE` (folders separated by
+the platform's path-list separator), then `--read-root` / `--write-root` on `loadpath serve` and
+`loadpath mcp --headless`, then the desktop app's `preferences.json` `agentFolders`. A bridged
+`loadpath mcp` is limited by the app's own settings. Loadpath's own folders (`guardedFolders`:
+`~/.loadpath` and the app's user data, where its settings and agent tokens live) are never an
+agent's to read or write, so an agent cannot widen its own limits. The workspace checks project
+renames and duplicates the same way (`Session.agentPath`); `standards.use` and `project.delete`
+are human-only. `apps/server/test/agent-folders.test.ts` lists every command whose schema names a
+file and fails when a new one is not checked. An agent's `study.open` (and so `tab.open` and
+`project.open`) also checks the part the study links to, resolved the same way, so a study inside
+the read folders cannot bring in a part from outside them. The projects folder's autosave is not
+limited: it is the app's own save into the folder the person chose, also for a project an agent
+created.
+
+A refusal is `PathOutsideStudy` in words the agent can act on, with folders written from the home
+folder ("Loadpath may only write inside ~/Studies, so it did not write report.html."; fix "Choose a
+path inside ~/Studies, or ask the user to allow the folder."); the full path, where its links lead
+and the allowed folders are only in `details` (`{ path, resolved, access, allowed }`). An import or
+open checks inside its job, so a refused one leaves the study, its history and undo as they were.
+The snapshot's `agentFolders` carries the limits; `agentFoldersLine` in contracts says them in one
+line, which the Connect dialog shows ("Agents may read any file and write only in the study
+folder.").
 
 **Cancel.** `study.cancel` stops the running `study.run` or `study.sweep`. It is allowed while
 Busy, from people and agents, and is never recorded in history. The session aborts the job's
@@ -1594,7 +1680,7 @@ packages/viewport        three.js scene pieces (contours, legend, picking) + hea
 packages/mesher-gmsh     Gmsh adapter (+ python helpers)
 packages/solver-calculix CalculiX adapter + .frd/.dat readers
 packages/mcp             MCP tools
-benchmarks/              verification suite (tier 1 analytic cases)
+benchmarks/              verification suite: cases with cited references, frozen values per platform (frozen.json, bench:bless), REPORT.md made from report.json (benchmarks/README.md)
 evals/                   agent task suite
 examples/                sample STEP parts + study files
 ```

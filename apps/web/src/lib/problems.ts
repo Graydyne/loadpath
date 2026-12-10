@@ -133,6 +133,7 @@ export function problemText(p: Problem, snap: Labelled): string {
     case "FrictionNotGiven":
     case "ConnectorOnSupportedFace":
     case "HolesNotCoaxial":
+    case "ConnectorMisfit":
     case "NoBodyMaterial":
     case "LoadOnInterface":
     case "NoHeatPath":
@@ -216,6 +217,7 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   FrictionNotGiven: null,
   ConnectorOnSupportedFace: null,
   HolesNotCoaxial: null,
+  ConnectorMisfit: null,
   NoBodyMaterial: "part",
   LoadOnInterface: "loads",
   NoHeatPath: "loads",
@@ -237,6 +239,17 @@ export function problemsAt(
 ): string | null {
   const texts = snap.problems
     .filter((p) => PROBLEM_ROW[p.code] === row)
+    .map((p) => problemText(p, snap))
+  return texts.length === 0 ? null : texts.join(" ")
+}
+
+/** The warning an item's own row shows: every problem that names it, in problemText's words. */
+export function problemsOf(
+  snap: Pick<StudySnapshot, "items" | "problems">,
+  id: string,
+): string | null {
+  const texts = snap.problems
+    .filter((p) => (p.items ?? []).some((i) => i === id))
     .map((p) => problemText(p, snap))
   return texts.length === 0 ? null : texts.join(" ")
 }

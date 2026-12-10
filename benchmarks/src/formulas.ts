@@ -210,6 +210,43 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
     args: Schema.Struct({ F: Positive, A: Positive }),
     value: ({ F, A }) => F / A,
   }),
+  seriesSpringBarElongation: define({
+    text: "δ = F / k + F L / (A E): a spring and a bar in series",
+    source: "Springs in series; Hooke's law for a prismatic bar, Timoshenko & Gere §2.2",
+    args: Schema.Struct({ F: Positive, k: Positive, L: Positive, A: Positive, E: Positive }),
+    value: ({ F, k, L, A, E }) => F / k + (F * L) / (A * E),
+  }),
+  springTwistDisplacement: define({
+    text: "u = (T / kt) r: a rigid block on a torsion spring, turned θ = T / kt, read at radius r",
+    source: "Linear torsion spring, θ = T / kt (statics of the rigid block)",
+    args: Schema.Struct({ T: Positive, kt: Positive, r: Positive }),
+    value: ({ T, kt, r }) => (T / kt) * r,
+  }),
+  boltShare: define({
+    text: "F_bolt = P / n: n bolts placed symmetrically about the load's line share it equally",
+    source: "Statics of the joint (the plates free, so the bolts carry all of it)",
+    args: Schema.Struct({ P: Positive, n: Positive }),
+    value: ({ P, n }) => P / n,
+  }),
+  boltShankStretch: define({
+    text: "δ = F L / (Eb A_d), A_d = π d² / 4: the shank alone (bolt modulus Eb), between rigid blocks",
+    source: "Hooke's law for the bolt's shank as a prismatic bar, Timoshenko & Gere §2.2",
+    args: Schema.Struct({ F: Positive, L: Positive, d: Positive, Eb: Positive }),
+    value: ({ F, L, d, Eb }) => (F * L) / ((Eb * Math.PI * d ** 2) / 4),
+  }),
+  boltLapMoment: define({
+    text: "M = V g / 2: a shank sheared by V between two clamped ends a grip g apart bends antisymmetrically",
+    source: "Fixed-fixed beam with one end displaced across its axis, Timoshenko & Gere",
+    args: Schema.Struct({ V: Positive, g: Positive }),
+    value: ({ V, g }) => (V * g) / 2,
+  }),
+  boltPatternRowForce: define({
+    text: "F = M / (2 s): a moment M on a square of four bolts, two rows a distance s apart",
+    source:
+      "Statics of the bolt group about its centroid (the plates free and much stiffer than the bolts)",
+    args: Schema.Struct({ M: Positive, s: Positive }),
+    value: ({ M, s }) => M / (2 * s),
+  }),
   parallelBarsElongation: define({
     text: "δ = F L / (E₁ A₁ + E₂ A₂)",
     source:

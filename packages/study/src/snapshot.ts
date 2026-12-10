@@ -3,6 +3,7 @@ import {
   SUPPORT_KINDS,
   CONTACT_KIND,
   CONTACT_KINDS,
+  type AgentFolders,
   type AgentsState,
   type ConnectionView,
   type Box,
@@ -90,7 +91,13 @@ export const itemSnapshot = (study: Study, item: Item): ItemSnapshot => ({
   plain: itemWords(item, wordsContext(study)).sentence,
   suppressed: item.suppressed,
   createdBy: item.createdBy,
-  faces: item.target === null ? [] : [...targetFaces(item.target)],
+  faces:
+    item.target !== null
+      ? [...targetFaces(item.target)]
+      : // A connector's faces are its sides' (a bolt's, the holes it goes through).
+        item.kind === "connector"
+        ? item.targets.flatMap((t) => [...targetFaces(t)])
+        : [],
   status: item.target === null ? null : item.target.status,
   review: item.target === null ? null : reviewOf(item.target),
   command: encodeCommand(item.command),
@@ -150,6 +157,8 @@ export interface SnapshotParts {
   } | null
   readonly sweepLimit: number
   readonly agents: AgentsState
+  /** Which folders agents may read from and write to. */
+  readonly agentFolders: AgentFolders
   /** The review notes beside the study; placed on the part and results as they are now. */
   readonly markups: MarkupBook
   /** The latest proposal (session state: it is not part of the study). */
@@ -285,6 +294,7 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
       refine: nextItemLabel(study, { kind: "refine" }),
     },
     agents: parts.agents,
+    agentFolders: parts.agentFolders,
     proposal: parts.proposal,
     standards: parts.standards,
   }

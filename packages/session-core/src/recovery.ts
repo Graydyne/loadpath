@@ -235,7 +235,7 @@ export const createRecovery = (core: Core, config: RecoveryConfig): Recovery => 
         key: copy,
         call: { author: RESTORER, events },
         work: async ({ study }): Promise<Outcome<Opened>> => {
-          const loaded = await loadStudy(core, copy, newest.record.file)
+          const loaded = await loadStudy(core, copy, newest.record.file, "loadpath")
           if (Result.isFailure(loaded)) return Result.fail(loaded.failure)
           if (dropsGeometry(study, loaded.success.study))
             return Result.fail(
