@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cliFor, near, processesIn, winePath } from "../src/smoke.ts"
+import { cliFor, emulatedX64, near, processesIn, winePath } from "../src/smoke.ts"
 
 // smoke.ts drives an installed app through its own command: here, under Wine, or on Windows.
 // What it hands the app and how it finds the app's tool processes must hold for every path a
@@ -51,6 +51,14 @@ describe("finding the app's tool processes", () => {
     ].join("\n")
     expect(processesIn(listing, "/opt/Loadpath/resources/tools").map((p) => p.pid)).toEqual([101])
     expect(processesIn(listing, "\\resources\\tools\\").map((p) => p.pid)).toEqual([103])
+  })
+
+  // Under QEMU on Apple silicon /proc/cpuinfo is the host's ARM one; a real x86-64 has "flags".
+  it("tells emulated x86-64 from a real one by its cpuinfo", () => {
+    expect(emulatedX64("processor\t: 0\nBogoMIPS\t: 48.00\nCPU implementer\t: 0x61\n")).toBe(true)
+    expect(
+      emulatedX64("processor\t: 0\nvendor_id\t: GenuineIntel\nflags\t\t: fpu vme sse2 avx2\n"),
+    ).toBe(false)
   })
 
   it("compares a result with its pin within the tolerance, never a missing one", () => {

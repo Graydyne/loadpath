@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { RELEASED, releaseSteps } from "../src/release-all.ts"
-import { SYNC, imageTag, runArgs } from "../src/container.ts"
+import { DEB_TEST, SYNC, imageTag, runArgs } from "../src/container.ts"
 
 // One command makes every installer of a release on the Apple-silicon Mac: the Mac's here, the
 // Linux and Windows ones in an x86-64 Linux container. Nothing in it publishes.
@@ -47,6 +47,14 @@ describe("the build container", () => {
     expect(args).toContain("/r/packaging/out:/work/repo/packaging/out")
     expect(args).toContain("OMP_NUM_THREADS=4")
     expect(args).toContain("LOADPATH_RELEASE_GIT_HASH=abc123")
+  })
+
+  // A sample off its pin once stopped the clean-install test before the window and removal ran.
+  it("runs every step of the clean install, failing at the end when any failed", () => {
+    expect(DEB_TEST).not.toMatch(/set -e/)
+    for (const step of ["deb install", "smoke deb", "appimage window", "deb remove"])
+      expect(DEB_TEST).toContain(`step "${step}"`)
+    expect(DEB_TEST.trim().endsWith("exit $fail")).toBe(true)
   })
 
   it("copies the checkout without .git or ignored files, then installs for Linux", () => {

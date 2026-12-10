@@ -299,30 +299,65 @@ const NO_WINE: Check = {
     "not verified: no Wine here (build win-64 in the Linux container, packaging/src/container.ts)",
 }
 
+/** The Windows tools under Wine: ccx solves the probe deck with each solver it has, gmsh and Python start. */
+const windowsToolChecks = (tools: string, env: NodeJS.ProcessEnv): Check[] => {
+  const probe = run(
+    "bash",
+    [join(REPO, "scripts", "ccx-solver-probe.sh"), join(tools, "Library", "bin", "ccx.exe")],
+    {
+      env: { ...env, CCX_RUNNER: "wine" },
+      timeoutMs: 1_200_000,
+    },
+  )
+  const solvers = probe.detail
+  const gmsh = run("wine", [join(tools, "Library", "bin", "gmsh.exe"), "--version"], { env })
+  const python = run(
+    "wine",
+    [
+      join(tools, "python.exe"),
+      "-I",
+      "-c",
+      "import numpy, gmsh; print(gmsh.__version__, numpy.__version__)",
+    ],
+    { env, timeoutMs: 600_000 },
+  )
+  return [
+    {
+      name: "ccx.exe solves",
+      // SPOOLES and the iterative solver; no PaStiX on Windows (solvers.ts).
+      ok:
+        /SPOOLES ok/.test(solvers) &&
+        /PASTIX missing/.test(solvers) &&
+        /ITERATIVE SCALING ok/.test(solvers),
+      detail: solvers,
+    },
+    { name: "gmsh.exe", ...gmsh },
+    { name: "python.exe", ...python },
+  ]
+}
+
 /**
- * The NSIS installer under Wine (emulated Windows on Linux, never proof that Windows runs it):
- * the bundle's licences and solvers, a silent install, smoke.ts through the installed
- * loadpath.cmd, and a silent uninstall. packaging/PLATFORMS.md lists what still needs a real PC.
+ * The Windows build under Wine (emulated Windows on Linux, never proof that Windows runs it): the
+ * bundle's licences and solvers, its tools run, a silent install, smoke.ts through the installed
+ * loadpath.cmd (or the unpacked app's, when nothing installed), and a silent uninstall.
+ * packaging/PLATFORMS.md lists what still needs a real PC.
  */
 const verifyWindows = (): Check[] => {
   if (spawnSync("wine", ["--version"], { stdio: "ignore" }).status !== 0) return [NO_WINE]
   const setup = readdirSync(INSTALLERS_DIR).find((f) => /-Setup-.*\.exe$/.test(f))
   if (setup === undefined) return [{ name: "nsis", ok: false, detail: "no installer was built" }]
+  const tools = join(INSTALLERS_DIR, builderAppDir("win-64"), "resources", "tools")
   const checks: Check[] = [
     {
       name: "bundled tools",
-      ...run("node", [
-        join(PACKAGING, "src", "verify.ts"),
-        "--static",
-        "--tools",
-        join(INSTALLERS_DIR, builderAppDir("win-64"), "resources", "tools"),
-      ]),
+      ...run("node", [join(PACKAGING, "src", "verify.ts"), "--static", "--tools", tools]),
     },
   ]
   return withTempDirSync("loadpath-release-win-", (scratch): Check[] => {
     const env = { ...process.env, WINEPREFIX: join(scratch, "wine"), WINEDEBUG: "-all" }
     const boot = run("wineboot", ["--init"], { env, timeoutMs: 1_200_000 })
     if (!boot.ok) return [...checks, { name: "wine", ...boot }]
+    checks.push(...windowsToolChecks(tools, env))
     const install = run("wine", [join(INSTALLERS_DIR, setup), "/S"], { env, timeoutMs: 1_200_000 })
     // The installer returns before its children finish: wait for every Wine process to end.
     run("wineserver", ["-w"], { env, timeoutMs: 600_000 })
@@ -337,7 +372,21 @@ const verifyWindows = (): Check[] => {
       ok: install.ok && installed !== undefined,
       detail: installed === undefined ? `nothing installed: ${install.detail}` : installed,
     })
-    if (installed === undefined) return checks
+    // Without an install, the app the installer packs (win-unpacked, the same files) is tested.
+    if (installed === undefined)
+      return [
+        ...checks,
+        smokeCheck(
+          "smoke wine unpacked",
+          "win-64",
+          [
+            "--wine",
+            "--cli",
+            join(INSTALLERS_DIR, builderAppDir("win-64"), "resources", "cli", "loadpath.cmd"),
+          ],
+          env,
+        ),
+      ]
     checks.push(
       smokeCheck(
         "smoke wine",

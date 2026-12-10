@@ -51,6 +51,17 @@ interface Check {
   readonly detail: string
 }
 
+/** A sample the CLI solved and saved, and what it gave. */
+interface Saved {
+  readonly study: string
+  readonly pin: SamplePin
+  readonly sf: number
+  readonly vm: number
+}
+
+/** Two runs of one study on one machine agree to the printed digits. */
+const SAME_RUN = 1e-6
+
 interface SamplePin {
   readonly sample: string
   readonly setup: readonly unknown[]
@@ -216,14 +227,12 @@ const mcpCheck = async (
   cli: Cli,
   env: NodeJS.ProcessEnv,
   cwd: string,
-  study: string,
-  pin: SamplePin,
-  tolerance: number,
+  saved: Saved,
 ): Promise<Check> => {
-  // CI keeps `loadpath mcp` headless: it never opens the app (apps/cli/src/app-launch.ts).
-  const child = spawn(cli.command, [...cli.prefix, "mcp"], {
+  // Headless: a session inside the command itself, never a running app (the person's, maybe).
+  const child = spawn(cli.command, [...cli.prefix, "mcp", "--headless"], {
     cwd,
-    env: { ...env, CI: "1" },
+    env,
     stdio: ["pipe", "pipe", "pipe"],
   })
   let stderr = ""
@@ -260,7 +269,7 @@ const mcpCheck = async (
       }
     const opened = await mcp.request("tools/call", {
       name: "study_open",
-      arguments: { path: cli.path(study) },
+      arguments: { path: cli.path(saved.study) },
     })
     if ((opened["result"] as { isError?: boolean } | undefined)?.isError === true)
       return { name: "mcp", ok: false, detail: `study_open: ${toolText(opened).slice(0, 400)}` }
@@ -269,13 +278,14 @@ const mcpCheck = async (
       arguments: { format: "json" },
     })
     const parsed = jsonOf(toolText(ran)) as { summary?: Summary } & Summary
-    const v = verdictLine(parsed.summary ?? parsed, pin)
-    const ok = near(v.sf, pin.safetyFactor, tolerance) && near(v.vm, pin.vonMises, tolerance)
+    const v = verdictLine(parsed.summary ?? parsed, saved.pin)
+    // The same study, mesh and solver on the same machine: MCP must give what the CLI gave.
+    const ok = near(v.sf, saved.sf, SAME_RUN) && near(v.vm, saved.vm, SAME_RUN)
     return {
       name: "mcp",
       ok,
       detail: ok
-        ? `${tools.length} tools; opened the saved study by its path and solved it: ${v.text}`
+        ? `${tools.length} tools; opened the saved ${saved.pin.sample} study by its path and solved it to the CLI's result: ${v.text}`
         : `study_run: ${toolText(ran).slice(0, 600)}`,
     }
   } catch (error) {
@@ -328,7 +338,10 @@ const cancelCheck = async (
     child.kill("SIGKILL")
     return { name: "cancel", ok: false, detail: `no tool process started: ${tail(output)}` }
   }
-  const tool = seen.map((p) => p.command.split(" ")[0]?.split("/").pop()).join(", ")
+  const tool = seen
+    .map((p) => p.command.split(" ").find((part) => part.includes(watch.marker)) ?? p.command)
+    .map((path) => path.split(/[\\/]/).pop())
+    .join(", ")
   child.kill("SIGINT")
   const code = await Promise.race([exited, sleep(120_000).then(() => "timeout" as const)])
   if (code === "timeout") {
@@ -347,12 +360,25 @@ const cancelCheck = async (
   }
 }
 
+/**
+ * Whether this x86-64 Linux is QEMU's user-mode emulation on another CPU: /proc/cpuinfo is then
+ * the host's, which has no x86 "flags" line.
+ */
+export const emulatedX64 = (cpuinfo: string): boolean => !/^flags\s*:/m.test(cpuinfo)
+
+const EMULATED_WINDOW =
+  "not verified: Chromium's renderer does not start under QEMU user-mode emulation (it finds its process not single-threaded); needs a Linux PC"
+
 /** The app opens its window and draws it into a screenshot, then quits (launch.ts smoke mode). */
 const windowCheck = (app: string, scratch: string): Check => {
+  if (existsSync("/proc/cpuinfo") && emulatedX64(readFileSync("/proc/cpuinfo", "utf8")))
+    return { name: "window", ok: false, detail: EMULATED_WINDOW }
   const shot = join(scratch, "window.png")
-  const r = spawnSync("xvfb-run", ["-a", app, "--no-sandbox"], {
+  // Root in a container: Chromium's sandbox off (a person's desktop needs no switch).
+  const r = spawnSync("xvfb-run", ["-a", app, "--no-sandbox", "--disable-gpu"], {
     env: {
       ...process.env,
+      ELECTRON_DISABLE_SANDBOX: "1",
       LOADPATH_SCREENSHOT: shot,
       LOADPATH_USER_DATA: join(scratch, "user data"),
       LOADPATH_STUDY_DIR: join(scratch, "studies"),
@@ -429,7 +455,7 @@ const smoke = async (options: {
     }
     const tolerance = pins.tolerance.relative
     const fastest = bundledSolvers(options.platform)[0] ?? "none"
-    const studies = new Map<string, string>()
+    const studies = new Map<string, Saved>()
     for (const pin of pins.samples) {
       const script = join(scratch, `${pin.sample} script.json`)
       const study = join(scratch, `${pin.sample} étude.loadpath.json`)
@@ -454,7 +480,9 @@ const smoke = async (options: {
         near(v.vm, pin.vonMises, tolerance) &&
         v.solver === fastest &&
         existsSync(study)
-      if (ok) studies.set(pin.sample, study)
+      // The report and MCP checks need a saved, solved study, whether or not it met its pin.
+      if (parsed !== null && v.sf !== undefined && existsSync(study))
+        studies.set(pin.sample, { study, pin, sf: v.sf, vm: v.vm ?? Number.NaN })
       checks.push({
         name: pin.sample,
         ok,
@@ -466,15 +494,14 @@ const smoke = async (options: {
     }
 
     const bracket = studies.get("l-bracket")
-    const bracketPin = pins.samples.find((p) => p.sample === "l-bracket")
-    if (bracket === undefined || bracketPin === undefined) {
+    if (bracket === undefined) {
       checks.push({ name: "report", ok: false, detail: "not run: the L-bracket did not solve" })
       checks.push({ name: "mcp", ok: false, detail: "not run: the L-bracket did not solve" })
     } else {
       const html = join(scratch, "rapport été.html")
       const r = runCli(
         cli,
-        ["report", cli.path(bracket), "--out", cli.path(html), "--json"],
+        ["report", cli.path(bracket.study), "--out", cli.path(html), "--json"],
         env,
         scratch,
       )
@@ -487,7 +514,7 @@ const smoke = async (options: {
             ? `${html}: ${size} bytes`
             : `no report: exit ${String(r.status)} ${tail(`${r.stdout}${r.stderr}`)}`,
       })
-      checks.push(await mcpCheck(cli, env, scratch, bracket, bracketPin, tolerance))
+      checks.push(await mcpCheck(cli, env, scratch, bracket))
     }
 
     if (options.cancel) {
@@ -569,7 +596,8 @@ const main = async () => {
       `${JSON.stringify({ platform, wine: values.wine, checks }, null, 2)}\n`,
     )
   }
-  process.exitCode = checks.every((c) => c.ok) ? 0 : 1
+  // Exit now: a timer or pipe of a check that already ended must not hold the test open.
+  process.exit(checks.every((c) => c.ok) ? 0 : 1)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main()

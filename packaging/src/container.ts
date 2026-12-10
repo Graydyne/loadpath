@@ -136,6 +136,27 @@ const inBuilder = (command: string, interactive = false): number => {
   )
 }
 
+/**
+ * What runs on the clean Debian, each step recorded and none stopping the others (the exit code
+ * says whether all passed). Chromium as root in a container needs its sandbox off, and does not
+ * start at all under QEMU, which the window steps say (smoke.ts windowCheck).
+ */
+export const DEB_TEST = [
+  "fail=0",
+  'step() { name=$1; shift; if "$@"; then echo "pass  $name"; else echo "FAIL  $name"; fail=1; fi; }',
+  // The install itself: the command on PATH, the app where the .deb puts it.
+  'step "deb install" test "$(readlink -f /usr/bin/loadpath)" = /opt/Loadpath/resources/cli/loadpath -a -x /opt/Loadpath/loadpath-desktop',
+  'step "smoke deb" node /src/packaging/src/smoke.ts --cli /usr/bin/loadpath --platform linux-64 --app /opt/Loadpath/loadpath-desktop --report /out/smoke-deb.json',
+  // The AppImage on the same machine: it runs without FUSE (extract and run) and draws.
+  "appimage() { APPIMAGE_EXTRACT_AND_RUN=1 LOADPATH_SCREENSHOT=/tmp/appimage.png LOADPATH_USER_DATA=/tmp/appimage-user LOADPATH_STUDY_DIR=/tmp/appimage-studies ELECTRON_DISABLE_SANDBOX=1 timeout 600 xvfb-run -a /opt/Loadpath.AppImage --no-sandbox --disable-gpu; test -s /tmp/appimage.png; }",
+  // Under QEMU (no x86 "flags" in /proc/cpuinfo) Chromium's renderer does not start: say so.
+  'if grep -q "^flags" /proc/cpuinfo; then step "appimage window" appimage; else echo "FAIL  appimage window   not verified: Chromium does not start under QEMU user-mode emulation"; fail=1; fi',
+  // Removing the package takes the command away with it.
+  "removed() { apt-get remove -y -qq loadpath >/dev/null && test ! -e /usr/bin/loadpath && test ! -L /usr/bin/loadpath && test ! -e /opt/Loadpath/loadpath-desktop; }",
+  'step "deb remove" removed',
+  "exit $fail",
+].join("\n")
+
 /** The .deb on a clean Debian, then smoke.ts with no network (the report in packaging/out). */
 const testDeb = (): number => {
   const deb = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith("_amd64.deb"))
@@ -184,23 +205,7 @@ const testDeb = (): number => {
       tag,
       "bash",
       "-c",
-      [
-        "set -euo pipefail",
-        // The install itself: the command on PATH, the app where the .deb puts it.
-        'test "$(readlink -f /usr/bin/loadpath)" = /opt/Loadpath/resources/cli/loadpath',
-        "test -x /opt/Loadpath/loadpath-desktop",
-        "echo 'pass  deb install       /usr/bin/loadpath -> /opt/Loadpath/resources/cli/loadpath'",
-        `node /src/packaging/src/smoke.ts --cli /usr/bin/loadpath --platform linux-64 --app /opt/Loadpath/loadpath-desktop --report /out/smoke-deb.json`,
-        // The AppImage on the same machine: it runs without FUSE (extract and run) and draws.
-        "export APPIMAGE_EXTRACT_AND_RUN=1 LOADPATH_SCREENSHOT=/tmp/appimage.png LOADPATH_USER_DATA=/tmp/appimage-user LOADPATH_STUDY_DIR=/tmp/appimage-studies",
-        "timeout 600 xvfb-run -a /opt/Loadpath.AppImage --no-sandbox",
-        "test -s /tmp/appimage.png",
-        "echo 'pass  appimage window   the AppImage opened its window and drew'",
-        // Removing the package takes the command away with it.
-        "apt-get remove -y -qq loadpath >/dev/null",
-        "test ! -e /usr/bin/loadpath && test ! -L /usr/bin/loadpath && test ! -e /opt/Loadpath/loadpath-desktop",
-        "echo 'pass  deb remove        the app and /usr/bin/loadpath are gone'",
-      ].join(" && "),
+      DEB_TEST,
     ])
   } finally {
     spawnSync("docker", ["image", "rm", tag], { stdio: "ignore" })
