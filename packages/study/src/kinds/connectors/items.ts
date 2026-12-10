@@ -12,6 +12,7 @@ import {
 } from "@loadpath/contracts"
 import { listWords } from "@loadpath/text"
 import { Result } from "effect"
+import { ANALYSIS_KIND } from "../../analysis-kinds"
 import { bodyWords } from "../../body-words"
 import { tiedPairs } from "../../connections"
 import { itemLabel } from "../../describe"
@@ -171,7 +172,7 @@ export const connectorChecks = (study: Study): readonly Problem[] => {
       supported.set(f, `the bond between ${t.between[0]} and ${t.between[1]} holds it`)
   const problems: Problem[] = []
   const active = itemsOf(study, "connector").filter((i) => !i.suppressed)
-  if (active.length > 0 && study.analysis.type !== "static")
+  if (active.length > 0 && !ANALYSIS_KIND[study.analysis.type].connectors)
     problems.push({
       code: "KindNotAvailable",
       severity: "error",

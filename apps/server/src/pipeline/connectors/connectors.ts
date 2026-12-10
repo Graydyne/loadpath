@@ -252,7 +252,7 @@ export const connectorRequest = (
     const mapped =
       p.plan.kind === "bolt" ? boltConnectors(p, geometry, patches) : facesConnector(p, mesh)
     if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
-    out.push(...mapped.success)
+    for (const source of mapped.success) out.push(source)
   }
   return Result.succeed(out)
 }

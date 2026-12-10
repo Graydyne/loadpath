@@ -76,7 +76,9 @@ export const knottedShank = (
         `*ELEMENT, TYPE=B32, ELSET=${set}B`,
         `${shank + 1}, ${a + 1}, ${mid + 1}, ${b + 1}`,
         `*ELEMENT, TYPE=B32, ELSET=${set}K`,
-        ...stubs.map((s) => `${s.element + 1}, ${s.end + 1}, ${s.mid + 1}, ${s.tip + 1}`),
+      )
+      for (const s of stubs) out.push(`${s.element + 1}, ${s.end + 1}, ${s.mid + 1}, ${s.tip + 1}`)
+      out.push(
         `*BEAM SECTION, ELSET=${set}B, MATERIAL=${material}, SECTION=CIRC`,
         `${num(diameter)}, ${num(diameter)}`,
         vec(side),

@@ -205,10 +205,7 @@ const evaluateCheck = async (
   }
   if (typeof check.field === "object" && "connector" in check.field) {
     const { connector, value } = check.field
-    const row =
-      summary.analysis === "static"
-        ? summary.connectors?.find((r) => r.name === connector)
-        : undefined
+    const row = staticSummaryOf(summary)?.connectors?.find((r) => r.name === connector)
     const computed =
       row === undefined
         ? null

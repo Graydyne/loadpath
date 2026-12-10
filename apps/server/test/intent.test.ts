@@ -465,6 +465,9 @@ describe("study.check expect: no false alarms on the eval tasks", () => {
         ? [{ cmd: "study.apply", commands: setup }]
         : fromScript(task.script.steps)
     for (const command of commands) await ok(s, JSON.parse(JSON.stringify(command)), claude)
+    // A task whose checks state no request fact (a custom material and loads that cancel) has
+    // nothing for expect to compare.
+    if (Object.keys(request).length === 0) return
     const checked = await check(s, request)
     // Warnings (a sliding support for symmetry or contact the checks do not list) are seen but
     // do not block the run; an error would be a false alarm.
