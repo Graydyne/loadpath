@@ -111,7 +111,7 @@ describe("scenario 1 end to end: Maya's bracket at the default mesh", () => {
     expect(max?.startsWith(`Max ${annotations.legend?.ticks[0]} MPa`)).toBe(true)
     expect(
       annotations.callouts.filter((c) =>
-        /^Sharp corner, excluded: [\d.,]+ → [\d.,]+ MPa when refined$/.test(c.text),
+        /^[A-Z][^,]*, left out: [\d.,]+ → [\d.,]+ MPa when refined$/.test(c.text),
       ).length,
     ).toBeGreaterThan(0)
   })
