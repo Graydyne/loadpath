@@ -19,6 +19,7 @@ import { useUi } from "../../state/ui-store"
 import { Tip } from "@/components/common/Tip"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -111,12 +112,12 @@ function Spot({
             name="chevron-right"
             size="md"
             data-icon="inline-end"
-            className={cn("transition-transform duration-150", open && "rotate-90")}
+            className={cn("chevron-motion", open && "rotate-90")}
           />
         </Button>
       </div>
-      {open ? (
-        <div className="panel-enter mt-1.5 grid gap-2 pl-4 text-xs" data-side="bottom">
+      <Collapsible open={open}>
+        <CollapsibleContent className="grid gap-2 pt-1.5 pl-4 text-xs">
           <p>{s.why}</p>
           <p>
             {s.advice}
@@ -154,8 +155,8 @@ function Spot({
               </Tip>
             ) : null}
           </div>
-        </div>
-      ) : null}
+        </CollapsibleContent>
+      </Collapsible>
     </li>
   )
 }
@@ -322,7 +323,7 @@ export function VerdictPanel({
               name="chevron-right"
               size="sm"
               data-icon="inline-end"
-              className={cn("transition-transform duration-150", open && "rotate-90")}
+              className={cn("chevron-motion", open && "rotate-90")}
             />
           </Button>
         </div>

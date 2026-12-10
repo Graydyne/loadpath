@@ -14,12 +14,7 @@ export function AgentMark({
 }) {
   return (
     <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center", className)}>
-      <span
-        className={cn(
-          "size-1.5 rounded-full bg-agent",
-          working && "animate-[agent-pulse_1.2s_ease-in-out_infinite]",
-        )}
-      />
+      <span className={cn("size-1.5 rounded-full bg-agent", working && "animate-agent-pulse")} />
     </span>
   )
 }
