@@ -666,7 +666,7 @@ const LIMITS = {
 function designed(records: readonly CandidateRecord[], last: number, before: number | null) {
   const snap = solved({ vonMises: 145.2 })
   const design = judgeCandidates(records, { minimise: "mass" }, LIMITS)
-  const standing = standingOf(design, last, before)
+  const standing = standingOf(design, last, { before, again: false })
   if (!snap.results) return snap
   const summary =
     standing === null ? snap.results.summary : { ...snap.results.summary, design: standing }

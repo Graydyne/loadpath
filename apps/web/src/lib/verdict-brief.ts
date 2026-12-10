@@ -4,14 +4,16 @@ import {
   type VerdictDiff,
   type VerdictOutcome,
   formatFactor,
+  massChangeText,
   massText,
 } from "@loadpath/contracts"
 
 /*
  * The verdict card's one change line: what moved since the last run and where this version
- * stands, in as few words as say it. "Up from 1.89 last run, now holds. 4 g lighter. New best."
- * The full paragraph (diffLine) and the design line stay behind "What changed", and agents and
- * the CLI print those; only the card says it this short.
+ * stands, in as few words as say it. "Up from 1.89 last run, now holds. New best, 4 g lighter
+ * than candidate 4." With a goal, the mass is said against the best, not the run before (which
+ * may have been a version that could not count). The full paragraph (diffLine) and the design
+ * line stay behind "What changed", and agents and the CLI print those.
  */
 
 /** Outcomes with no verdict to say "now" with. */
@@ -32,23 +34,26 @@ const strengthOf = (diff: VerdictDiff): string | null => {
   return `${c > p ? "Up" : "Down"} from ${formatFactor(p)} last run${now === null ? "" : `, ${now}`}.`
 }
 
-/** "4 g lighter."; null when the mass did not change as shown. */
+/** "4 g lighter." than the run before; null when the mass did not change as shown. */
 const massOf = (diff: VerdictDiff): string | null => {
   const p = diff.previous.massKg
   const c = diff.current.massKg
   if (p === null || c === null || massText(p) === massText(c)) return null
-  // A change is said in whole grams once it is a gram or more: "4 g lighter", not "4.26 g".
-  const kg = Math.abs(c - p)
-  const amount = kg >= 0.001 && kg < 1 ? `${Math.round(kg * 1000)} g` : massText(kg)
-  return `${amount} ${c < p ? "lighter" : "heavier"}.`
+  return `${massChangeText(c - p)} ${c < p ? "lighter" : "heavier"}.`
 }
 
 const STANDING: { readonly [K in DesignStanding["kind"]]: (s: DesignStanding) => string } = {
   first: () => "Best so far.",
-  newBest: () => "New best.",
+  newBest: (s) => (s.gain === null ? "New best." : `New best, ${s.gain}.`),
   behind: (s) => (s.best === null ? "Not the best." : `Candidate ${s.best.n} is still best.`),
   wouldWin: (s) => `Can't count: ${s.candidate.brief ?? "not eligible"}.`,
   ineligible: (s) => `Can't count: ${s.candidate.brief ?? "not eligible"}.`,
+  again: (s) =>
+    s.best?.n === s.candidate.n
+      ? `Back to the best, candidate ${s.candidate.n}.`
+      : s.best === null
+        ? `Same as candidate ${s.candidate.n}.`
+        : `Same as candidate ${s.candidate.n}; candidate ${s.best.n} is still best.`,
 }
 
 /** The card's change line; null on a first run with no goal. */
@@ -58,7 +63,8 @@ export function changeBrief(
 ): string | null {
   const parts = [
     diff === undefined ? null : strengthOf(diff),
-    diff === undefined ? null : massOf(diff),
+    // With a goal the standing says the mass against the best; the run before is not the news.
+    diff === undefined || design !== undefined ? null : massOf(diff),
     design === undefined ? null : STANDING[design.kind](design),
   ].filter((p) => p !== null)
   return parts.length === 0 ? null : parts.join(" ")

@@ -67,9 +67,19 @@ describe("the design loop", () => {
     const kept = reopened.snapshot().design
     expect(kept?.candidates.map((c) => c.n)).toEqual([1, 2, 3, 4])
     expect(kept?.best).toBe(4)
-    // A version run again keeps its number; the next new one carries on from 5.
+    // A version run again keeps its number and is said as itself again, never a new best; the
+    // next new one carries on from 5.
     copyFileSync(variant("thicker"), part)
     await ok(reopened, { cmd: "study.run", reimport: true })
+    expect(reopened.snapshot().design?.candidates.map((c) => c.n)).toEqual([1, 2, 3, 4])
+    expect(reopened.snapshot().results?.summary.design?.line).toBe(
+      "Candidate 1 again (the same version): 320 g, safety factor 2.26 (target ≥ 2). Best is still candidate 4 (263 g).",
+    )
+    copyFileSync(variant("twin-holes"), part)
+    await ok(reopened, { cmd: "study.run", reimport: true })
+    expect(reopened.snapshot().results?.summary.design?.line).toBe(
+      "Candidate 4 again (the same version): 263 g, safety factor 2.07 (target ≥ 2). Back to the best so far.",
+    )
     expect(reopened.snapshot().design?.candidates.map((c) => c.n)).toEqual([1, 2, 3, 4])
     copyFileSync(variant("fillet-added"), part)
     await ok(reopened, { cmd: "study.run", reimport: true })

@@ -7,6 +7,7 @@ import {
   formatFactor,
   formatGrowth,
   formatRefinement,
+  singularName,
   formatNumber,
   matchAnalysis,
   tidyNumbers,
@@ -169,6 +170,7 @@ const staticNumbers = (s: StaticView): VerdictNumbers => {
     figures: figuresOf(s, limit),
     singular: s.singularities.map((x, i) => ({
       key: `${x.at.join()}-${i}`,
+      name: singularName(x),
       place: capitalise(x.region),
       evidence:
         x.stress === null

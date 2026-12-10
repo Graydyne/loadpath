@@ -77,8 +77,8 @@ function FixButton({ fix }: { fix: SuggestedFix }) {
   )
 }
 
-/** "the edge of …" from the server's "The edge of …", to sit mid-sentence. */
-const midSentence = (place: string) => place.charAt(0).toLowerCase() + place.slice(1)
+/** "The edge of the fixed support" from its name, to start a line. */
+const sentenceStart = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
 
 /**
  * The stress peaks left out of the verdict, said once, in one line of the card: what and that it
@@ -99,8 +99,8 @@ function LeftOut({
   if (first === undefined) return null
   const what =
     spots.length === 1
-      ? `${midSentence(first.place)}, not a real stress.`
-      : `${spots.length} sharp edges, not real stresses.`
+      ? `${first.name}, not a real stress.`
+      : `${spots.length} spots, not real stresses.`
   return (
     <div className="grid gap-1.5">
       <p className="text-sm text-pretty">
@@ -142,7 +142,7 @@ function SpotWhy({ s, canFillet, named }: { s: SingularSpot; canFillet: boolean;
     <li>
       <div className="grid gap-2 pl-4 text-xs">
         <p className="tnum">
-          {named ? `${s.place}: ` : ""}
+          {named ? `${sentenceStart(s.name)}: ` : ""}
           {s.evidence}.
         </p>
         <p>{s.why}</p>

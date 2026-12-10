@@ -594,6 +594,12 @@ const STATIC_RESULTS = {
   singularities: Schema.Array(
     Schema.Struct({
       at: Vec3Schema,
+      /**
+       * What every surface calls it: "the edge of the fixed support", "a sharp corner". Absent in
+       * runs saved before it was kept; read it through `singularName`, which falls back to `region`.
+       */
+      name: Schema.optionalKey(Schema.String),
+      /** Where it is: "the edge of the fixed support on the −X end of the plate". */
       region: Schema.String,
       edge: Schema.optionalKey(EdgeIdSchema),
       growthPct: Schema.Finite,

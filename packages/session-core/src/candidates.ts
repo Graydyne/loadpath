@@ -44,6 +44,8 @@ const CandidatesFileSchema = Schema.Struct({
   version: Schema.Literal(1),
   next: Schema.Int,
   lastBest: Schema.NullOr(Schema.Int),
+  /** Absent in files from before it was kept: read as a new version. */
+  lastAgain: Schema.optionalKey(Schema.Boolean),
   records: Schema.Array(CandidateRecordSchema),
 })
 
@@ -158,6 +160,7 @@ export const recordCandidate = (core: Core, study: Study, results: RunResults): 
     next: known === undefined ? core.candidates.next + 1 : core.candidates.next,
     records: withRecord(core.candidates.records, record, lastBest),
     lastBest,
+    lastAgain: known !== undefined,
   }
 }
 
@@ -175,7 +178,10 @@ export const withStanding = (
   const finishedAt = results.solved.snapshot.finishedAt
   const record = core.candidates.records.find((r) => r.finishedAt === finishedAt)
   if (record === undefined) return summary
-  const standing = standingOf(state, record.n, core.candidates.lastBest)
+  const standing = standingOf(state, record.n, {
+    before: core.candidates.lastBest,
+    again: core.candidates.lastAgain,
+  })
   return standing === null ? summary : { ...summary, design: standing }
 }
 
@@ -199,19 +205,20 @@ export const readCandidates = async (core: Core, studyPath: string): Promise<Can
     code: "StudyFileInvalid",
   })
   if (Result.isFailure(file)) return NO_CANDIDATES
-  const { next, lastBest, records } = file.success
-  return { next, lastBest, records }
+  const { next, lastBest, lastAgain = false, records } = file.success
+  return { next, lastBest, lastAgain, records }
 }
 
 /** Write candidates.json beside the study file at `studyPath`; nothing to write, nothing written. */
 export const writeCandidates = async (core: Core, studyPath: string): Promise<void> => {
   if (core.candidates.records.length === 0) return
-  const { next, lastBest, records } = core.candidates
+  const { next, lastBest, lastAgain, records } = core.candidates
   const file = Schema.encodeSync(CandidatesFileSchema)({
     format: FORMAT,
     version: 1,
     next,
     lastBest,
+    lastAgain,
     records: [...records],
   })
   await writeAtomically(core, candidatesPathOf(studyPath), `${JSON.stringify(file, null, 2)}\n`)

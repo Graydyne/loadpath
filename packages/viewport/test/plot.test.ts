@@ -165,7 +165,9 @@ describe("plotModel", () => {
       vonMises({
         values,
         trusted,
-        singularities: [{ at: [100, 30, 0], stress: { first: 300, refined: 400 } }],
+        singularities: [
+          { at: [100, 30, 0], name: "a sharp corner", stress: { first: 300, refined: 400 } },
+        ],
         extremes: [],
       }),
     )
@@ -174,8 +176,8 @@ describe("plotModel", () => {
     expect(m.excluded?.peak).toBeCloseTo(peak, 3)
     expect(m.notes).toContainEqual({
       mark: "hatch",
-      // Short enough for the legend's width: "excluded from max (114.7)" ran past it.
-      text: `Hatched: sharp corner, ${formatNumber(peak)} excluded`,
+      // The record's name and refined peak, not the hatched vertices' own max: one value everywhere.
+      text: "Hatched: a sharp corner, 400 MPa left out",
     })
     expect(m.hatched?.[values.length - 1]).toBe(1)
   })

@@ -107,15 +107,41 @@ describe("ranking candidates", () => {
     const state = judgeCandidates(records, LIGHTER, LIMITS)
     expect(state.best).toBe(2)
     expect(state.candidates.map((c) => c.eligible)).toEqual([true, true, false, false])
-    expect(standingOf(state, 2, 1)?.line).toBe(
+    expect(standingOf(state, 2, { before: 1, again: false })?.line).toBe(
       "Candidate 2: 212 g, safety factor 2.04 (target ≥ 2). New best, 15% lighter than candidate 1.",
     )
-    expect(standingOf(state, 3, 2)?.line).toBe(
+    expect(standingOf(state, 3, { before: 2, again: false })?.line).toBe(
       "Candidate 3 would be lighter (150 g) but isn't trusted: its peak still changed with a finer mesh. Best is still candidate 2 (212 g).",
     )
-    expect(standingOf(state, 4, 2)?.line).toBe(
+    expect(standingOf(state, 4, { before: 2, again: false })?.line).toBe(
       "Candidate 4 would be lighter (198 g) but isn't trusted: its peak sits at a sharp corner, so it has no trusted peak stress. Best is still candidate 2 (212 g).",
     )
+  })
+
+  // The founder's card said "New best" for a version run again that was already the best.
+  it("says a version run again is that candidate again, never a new best", () => {
+    seq = 0
+    const records = [
+      record({ massKg: 0.166, safetyFactor: 2.06 }),
+      record({ massKg: 0.162, safetyFactor: 2.04 }),
+      record({ massKg: 0.156, safetyFactor: 1.94 }),
+    ]
+    const state = judgeCandidates(records, LIGHTER, LIMITS)
+    expect(state.best).toBe(2)
+    const best = standingOf(state, 2, { before: 2, again: true })
+    expect(best?.kind).toBe("again")
+    expect(best?.line).toBe(
+      "Candidate 2 again (the same version): 162 g, safety factor 2.04 (target ≥ 2). Back to the best so far.",
+    )
+    const behind = standingOf(state, 1, { before: 2, again: true })
+    expect(behind?.line).toBe(
+      "Candidate 1 again (the same version): 166 g, safety factor 2.06 (target ≥ 2). Best is still candidate 2 (162 g).",
+    )
+    const missed = standingOf(state, 3, { before: 2, again: true })
+    expect(missed?.line).toBe(
+      "Candidate 3 again (the same version): 156 g; it misses the safety factor target: safety factor 1.94 (target ≥ 2). Best is still candidate 2 (162 g).",
+    )
+    for (const s of [best, behind, missed]) expect(s?.line).not.toContain("New best")
   })
 
   it("holds every candidate to the study's targets as they are now", () => {
@@ -137,7 +163,7 @@ describe("ranking candidates", () => {
     seq = 0
     const state = judgeCandidates([record({ safetyFactor: 1.2 })], LIGHTER, LIMITS)
     expect(state.best).toBeNull()
-    expect(standingOf(state, 1, null)?.line).toBe(
+    expect(standingOf(state, 1, { before: null, again: false })?.line).toBe(
       "Candidate 1: 250 g; it misses the safety factor target: safety factor 1.20 (target ≥ 2). No candidate meets the goal yet.",
     )
   })

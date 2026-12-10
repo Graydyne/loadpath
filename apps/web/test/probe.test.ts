@@ -122,21 +122,31 @@ describe("callout wording", () => {
     expect(real?.text).toBe("100 MPa")
   })
   // The live demo: "Sharp corner: left out" read as a fault. One wording, from the singularity
-  // model (SINGULAR_SPOT), on the part, in the probe and in the legend.
+  // record (its name), on the part, in the legend and in the verdict.
   // Dry run 4: on the safety-factor plot it said "excluded from max", where it is the minimum.
   // The words are the same on every plot.
-  it("calls a singular spot a sharp corner, excluded, with its two meshes' stress", () => {
+  it("calls a singular spot by its record's name, left out, with its two meshes' stress", () => {
     const spot = singularCallouts(
-      [{ at: [0, 0, 0], stress: { first: 118, refined: 152 } }],
+      [
+        {
+          at: [0, 0, 0],
+          name: "a sharp corner",
+          region: "r",
+          stress: { first: 118, refined: 152 },
+        },
+      ],
       mesh,
     )[0]
-    expect(spot && calloutLine(spot)).toBe("Sharp corner, excluded: 118 → 152 MPa when refined")
+    expect(spot && calloutLine(spot)).toBe("A sharp corner, left out: 118 → 152 MPa when refined")
     // A run saved before both stresses were kept says only why there is no number.
-    const old = singularCallouts([{ at: [0, 0, 0], stress: null }], mesh)[0]
-    expect(old && calloutLine(old)).toBe("Sharp corner, excluded")
+    const old = singularCallouts(
+      [{ at: [0, 0, 0], region: "the edge of hole 2", stress: null }],
+      mesh,
+    )[0]
+    expect(old && calloutLine(old)).toBe("The edge of hole 2, left out")
     for (const unit of ["MPa", "mm", ""]) {
       const inside = plotCallouts(field(unit, [900, 200, 100], [0, 1, 1]), [probe], mesh)
-      expect(inside.map(calloutLine), unit).toContain("Probe 1: sharp corner, excluded")
+      expect(inside.map(calloutLine), unit).toContain("Probe 1: left out, not a real stress")
     }
   })
 })

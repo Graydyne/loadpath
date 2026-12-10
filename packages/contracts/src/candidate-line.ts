@@ -5,8 +5,8 @@ import {
   betterThan,
   bestOf,
 } from "./candidates"
-import { formatPercent, formatTime } from "./format"
-import { OBJECTIVE_BETTER, OBJECTIVE_TEXT, objectiveOf } from "./goal"
+import { formatPercent, formatTime, massChangeText } from "./format"
+import { type Goal, OBJECTIVE_BETTER, OBJECTIVE_TEXT, objectiveOf } from "./goal"
 
 /*
  * The design loop's line after a run, one paragraph in plain words: which candidate the run is,
@@ -19,8 +19,8 @@ import { OBJECTIVE_BETTER, OBJECTIVE_TEXT, objectiveOf } from "./goal"
  */
 
 /** "Candidate 6: 212 g, safety factor 2.04 (target ≥ 2)" */
-const head = (c: Candidate, quantity: string): string =>
-  `Candidate ${c.n}: ${[c.value ?? `no ${quantity}`, ...c.constraints.filter((k) => k.set || !k.met).map((k) => k.text)].join(", ")}`
+const head = (c: Candidate, quantity: string, label = `Candidate ${c.n}`): string =>
+  `${label}: ${[c.value ?? `no ${quantity}`, ...c.constraints.filter((k) => k.set || !k.met).map((k) => k.text)].join(", ")}`
 
 /** "9% lighter than candidate 4"; "as light as" rounding hides the difference. */
 const margin = (better: string, c: Candidate, than: Candidate): string => {
@@ -28,6 +28,18 @@ const margin = (better: string, c: Candidate, than: Candidate): string => {
     return `${better} than candidate ${than.n}`
   const pct = (Math.abs(c.objective - than.objective) / Math.abs(than.objective)) * 100
   return `${formatPercent(pct)} ${better} than candidate ${than.n}`
+}
+
+/**
+ * How much a new best improves on the best before it, in the goal's own terms: "4 g lighter than
+ * candidate 4" for mass, "9% stiffer than candidate 4" otherwise.
+ */
+const improvementText = (goal: Goal, c: Candidate, than: Candidate): string => {
+  const objective = objectiveOf(goal)
+  const better = OBJECTIVE_BETTER[objective]
+  return objective === "mass" && c.objective !== null && than.objective !== null
+    ? `${massChangeText(c.objective - than.objective)} ${better} than candidate ${than.n}`
+    : margin(better, c, than)
 }
 
 const bestClause = (best: Candidate | null, before: number | null): string => {
@@ -47,15 +59,35 @@ export const versionOf = (sha256: string): string => sha256.slice(0, 12)
 export const candidateVersionText = (c: Candidate, now: Date = new Date()): string =>
   `Candidate ${c.n} is ${c.file} as exported for the run at ${formatTime(c.finishedAt, now)} (version ${versionOf(c.sha256)}); export that version again to go back to it.`
 
-/**
- * Where candidate `n` stands in `state`. `before` is the best's number before this run was
- * judged, so a best that moved (a version run again, now worse) says "now". Null when the state
- * has no candidate `n`.
- */
+/** What a run is judged against: the best before it, and whether its version was listed already. */
+interface RunContext {
+  /** The best's number before this run was judged; a best that moved says "now". */
+  readonly before: number | null
+  /** The run's part version (fingerprint) was a candidate already: it is that candidate again. */
+  readonly again: boolean
+}
+
+/** A version run again: itself, never a new best. */
+const againLine = (
+  c: Candidate,
+  best: Candidate | null,
+  before: number | null,
+  quantity: string,
+): string => {
+  const label = `Candidate ${c.n} again (the same version)`
+  const said = c.eligible
+    ? head(c, quantity, label)
+    : `${label}: ${c.value ?? `no ${quantity}`}; it ${c.reason ?? ""}`
+  return best?.n === c.n
+    ? `${said}. Back to the best so far.`
+    : `${said}. ${bestClause(best, before)}`
+}
+
+/** Where candidate `n` stands in `state` for the run just judged. Null when there is no candidate `n`. */
 export const standingOf = (
   state: DesignState,
   n: number,
-  before: number | null,
+  { before, again }: RunContext,
 ): DesignStanding | null => {
   const c = state.candidates.find((k) => k.n === n)
   if (c === undefined) return null
@@ -68,6 +100,14 @@ export const standingOf = (
     goal,
     state.candidates.filter((k) => k.n !== n),
   )
+  if (again)
+    return {
+      kind: "again",
+      line: againLine(c, best, before, quantity),
+      candidate: c,
+      best,
+      gain: null,
+    }
   const said = ((): Pick<DesignStanding, "line" | "kind"> => {
     if (c.eligible) {
       if (best?.n !== c.n)
@@ -92,5 +132,6 @@ export const standingOf = (
           line: `Candidate ${c.n}: ${c.value ?? `no ${quantity}`}; it ${why}. ${bestClause(best, before)}`,
         }
   })()
-  return { ...said, candidate: c, best }
+  const gain = said.kind === "newBest" && rival !== null ? improvementText(goal, c, rival) : null
+  return { ...said, candidate: c, best, gain }
 }

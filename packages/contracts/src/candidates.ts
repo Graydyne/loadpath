@@ -109,12 +109,15 @@ export const DesignStandingSchema = Schema.Struct({
   /** "Candidate 6: 212 g, safety factor 2.04 (target ≥ 2). New best, 9% lighter than candidate 4." */
   line: Schema.String,
   /**
-   * The line's case: the first eligible candidate, a new best, behind the best, better but unable
-   * to count, or unable to count. The app says it in a few words from this.
+   * The line's case: the first eligible candidate, a new version that beats the best, behind the
+   * best, better but unable to count, unable to count, or a version already listed run again
+   * (never a new best). The app says it in a few words from this.
    */
-  kind: Schema.Literals(["first", "newBest", "behind", "wouldWin", "ineligible"]),
+  kind: Schema.Literals(["first", "newBest", "behind", "wouldWin", "ineligible", "again"]),
   candidate: CandidateSchema,
   best: Schema.NullOr(CandidateSchema),
+  /** How much a new best improves on the best before it: "4 g lighter than candidate 4". */
+  gain: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "DesignStanding" })
 export type DesignStanding = typeof DesignStandingSchema.Type
 
