@@ -9,6 +9,7 @@ import {
   materialLibrary,
 } from "@loadpath/contracts"
 import { byKind } from "./by-kind"
+import type { Material } from "./model"
 import { ITEM_STUDY } from "./kinds/items"
 import { LOAD_STUDY } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
@@ -69,6 +70,11 @@ export const materialSource = (id: string | null): string =>
   id !== null && isMaterialId(id)
     ? materialLibrary[id].source
     : "Custom values entered in the study."
+
+/** Where a study's material comes from: the library's sources, or a custom material's own note. */
+export const sourceOfMaterial = (material: Material): string =>
+  ("custom" in material.command ? material.command.custom.source : undefined) ??
+  materialSource(material.id)
 
 /** The global mesh setting in words: "auto" → "Automatic", "fine" → "Fine", "2 mm" → "2 mm elements". */
 export const meshDescription = (size: string): string =>

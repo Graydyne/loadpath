@@ -11,6 +11,7 @@ import {
   type StudySave,
   loadpathError,
   OpenedSchema,
+  type StandardsStamp,
 } from "@loadpath/contracts"
 import {
   type MarkupBook,
@@ -24,6 +25,7 @@ import {
   partUnits,
   serializeStudy,
   startTimeline,
+  studyStandardsStamp,
 } from "@loadpath/study"
 import { Effect, Result, Schema } from "effect"
 import { dropRuns } from "./compare.ts"
@@ -55,6 +57,7 @@ import {
   resultsNote,
 } from "./state.ts"
 import { forFile, writeAtomically } from "./write.ts"
+import { stampInForce } from "./standards.ts"
 
 /*
  * study.save, study.open and study.copy. The file writing they share with the rest of the session
@@ -98,7 +101,9 @@ export const writeStudyAt = async (
   const study = core.timeline.present
   const refused = fileRefusal(study)
   if (refused !== null) return Result.fail(refused)
-  const text = serializeStudy(forFile(core, study, target))
+  // The file records the company standards it is saved under, so reopening it can say they changed.
+  const standards = stampInForce(core)
+  const text = serializeStudy(forFile(core, study, target), standards)
   // The notes go first: if they cannot be written, neither is the study, and nothing is saved.
   if (core.markups.markups.length > 0) {
     const notes = await writeBook(core, target, core.markups, { author: options.author })
@@ -119,6 +124,7 @@ export const writeStudyAt = async (
   if (options.results && results !== null) await writeKeptResults(core, target, results)
   const file = { path: target, chosenBy: options.author.kind }
   core.file = reduceFile(core.file, { type: "saved", file, study })
+  core.standardsRecorded = standards
   core.changed()
   return Result.succeed(byteLength(text))
 }
@@ -156,6 +162,8 @@ export interface Loaded {
   readonly candidates: Candidates
   /** The results kept beside the study's file, read and checked; published when installed. */
   readonly results: KeptRead
+  /** The company standards the file was saved under; null when none. */
+  readonly standards: StandardsStamp | null
 }
 
 /**
@@ -212,6 +220,7 @@ export const loadStudy = async (
     follow,
     candidates,
     results,
+    standards: studyStandardsStamp(text.success),
   })
 }
 
@@ -235,6 +244,7 @@ export const installStudy = (
   core.blobs.clear("results")
   core.results = restoredResults(core, loaded.results, study)
   core.markups = loaded.markups
+  core.standardsRecorded = loaded.standards
   core.lastRun = loaded.lastRun
   core.runs = loaded.follow.runs
   core.candidates = loaded.candidates
@@ -340,6 +350,7 @@ export const copyStudy = async (
       follow: NO_KEPT_FOLLOW,
       candidates: NO_CANDIDATES,
       results: { kind: "none" },
+      standards: null,
     },
     { type: "opened", file: { path: target.success, chosenBy } },
     events,

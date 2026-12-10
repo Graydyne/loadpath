@@ -16,10 +16,19 @@ const PrefsSchema = Schema.Struct({
   ),
   /** The update the person chose Skip this version for; null: none. A newer one is offered. */
   skippedUpdate: Schema.NullOr(ReleaseVersionSchema),
+  /** The company standards file chosen in Settings; null: found next to each study. */
+  standardsFile: Schema.NullOr(
+    Schema.String.check(Schema.makeFilter((p: string) => isAbsolute(p))),
+  ),
 })
 export type Prefs = typeof PrefsSchema.Type
 
-export const DEFAULT_PREFS: Prefs = { theme: "dark", projectsFolder: null, skippedUpdate: null }
+export const DEFAULT_PREFS: Prefs = {
+  theme: "dark",
+  projectsFolder: null,
+  skippedUpdate: null,
+  standardsFile: null,
+}
 
 /**
  * Each preference decodes on its own, and anything invalid reads as that preference's default.
@@ -43,6 +52,11 @@ export const decodePrefs = (raw: unknown): Prefs => {
       PrefsSchema.fields.skippedUpdate,
       "skippedUpdate",
       DEFAULT_PREFS.skippedUpdate,
+    ),
+    standardsFile: field(
+      PrefsSchema.fields.standardsFile,
+      "standardsFile",
+      DEFAULT_PREFS.standardsFile,
     ),
   }
 }

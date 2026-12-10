@@ -149,6 +149,7 @@ export const materialFrom = (command: MaterialAssign, createdBy: Author): Materi
       density: c.density.value,
       yield: c.yield?.value ?? null,
       printed: c.printed ?? false,
+      ...(c.ultimate === undefined ? {} : { ultimate: c.ultimate.value }),
     },
   }
 }

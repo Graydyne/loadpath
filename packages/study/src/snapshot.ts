@@ -15,6 +15,7 @@ import {
   type RunSnapshot,
   type SelectionSnapshot,
   type SessionId,
+  type StandardsSnapshot,
   type StudySnapshot,
   type TargetReview,
   type TessellationRef,
@@ -29,6 +30,7 @@ import { byKind } from "./by-kind"
 import { checkStudy } from "./checks"
 import { connectionsOf, handleOf, kindFits } from "./connections"
 import { meshKey } from "./mesh-key"
+import { standardsProblems } from "./standards"
 import { loadDirection } from "./direction"
 import {
   describeEntry,
@@ -152,6 +154,8 @@ export interface SnapshotParts {
   readonly markups: MarkupBook
   /** The latest proposal (session state: it is not part of the study). */
   readonly proposal: ProposalSnapshot | null
+  /** The company standards in force (session state), which add their own problems. */
+  readonly standards: StandardsSnapshot
 }
 
 /** The run results come from, for notes on its spots: null when there are none. */
@@ -263,7 +267,7 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
             },
     },
     analysis: study.analysis,
-    problems: checkStudy(study),
+    problems: [...checkStudy(study), ...standardsProblems(study, parts.standards.inForce)],
     history: study.history.map(historySnapshot),
     // One source for both: Undo is offered exactly when it can name what it would undo.
     canUndo: parts.undoNext !== null,
@@ -281,5 +285,6 @@ export const buildSnapshot = (parts: SnapshotParts): StudySnapshot => {
     },
     agents: parts.agents,
     proposal: parts.proposal,
+    standards: parts.standards,
   }
 }

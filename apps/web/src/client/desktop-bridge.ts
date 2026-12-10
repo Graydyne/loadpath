@@ -47,6 +47,13 @@ export interface DesktopBridge extends Bootstrap {
   readonly setTheme: RendererCall<"setTheme">
   /** Show a study file in Finder; absent from an older preload. */
   readonly showInFolder?: (path: string) => void
+  /** The company standards file: choose one (kept for later launches), or open it to edit. */
+  readonly standards?: {
+    readonly choose: () => Promise<string | null>
+    readonly open: (path: string) => void
+    /** Show the file in Finder. */
+    readonly reveal: (path: string) => void
+  }
   /** Whether the window is in full screen, where macOS hides the traffic lights. */
   readonly fullScreen: {
     readonly get: () => Promise<boolean | null>
@@ -120,11 +127,15 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
   const fullScreen = rec(r?.["fullScreen"])
   const agents = rec(r?.["agents"])
   const updates = rec(r?.["updates"])
+  const standards = rec(r?.["standards"])
   const f = {
     openStepDialog: r?.["openStepDialog"],
     pathForFile: r?.["pathForFile"],
     setTheme: r?.["setTheme"],
     showInFolder: r?.["showInFolder"],
+    standardsChoose: standards?.["choose"],
+    standardsOpen: standards?.["open"],
+    standardsReveal: standards?.["reveal"],
     fullScreenGet: fullScreen?.["get"],
     fullScreenOn: fullScreen?.["onChange"],
     agentsOn: agents?.["onChange"],
@@ -167,8 +178,20 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
   const download = f.updatesDownload
   const skip = f.updatesSkip
   const showInFolder = f.showInFolder
+  const standardsChoose = f.standardsChoose
+  const standardsOpen = f.standardsOpen
+  const standardsReveal = f.standardsReveal
   return {
     ...(isFn(showInFolder) ? { showInFolder: (path: string) => void showInFolder(path) } : {}),
+    ...(isFn(standardsChoose) && isFn(standardsOpen) && isFn(standardsReveal)
+      ? {
+          standards: {
+            choose: async () => (await invoker("standardsChoose", standardsChoose)()) ?? null,
+            open: (path: string) => void standardsOpen(path),
+            reveal: (path: string) => void standardsReveal(path),
+          },
+        }
+      : {}),
     version: data.value.version,
     ...data.value.bootstrap,
     openStepDialog: invoker("openStepDialog", f.openStepDialog),

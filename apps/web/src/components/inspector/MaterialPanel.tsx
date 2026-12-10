@@ -11,7 +11,10 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { allowedMaterialIds } from "@loadpath/study"
 import {
+  type CompanyMaterial,
+  companyMaterialCommand,
   formatNumber,
   isMaterialId,
   MATERIAL_FAMILIES,
@@ -36,8 +39,27 @@ const DENSITY = { dimension: "density", sign: "positive" } as const
 /** How the library's strength is meant: a design minimum or an average. */
 const BASIS: Record<StrengthBasis, string> = { minimum: "design minimum", typical: "typical" }
 
+type Shown = Pick<MaterialProperties, "E" | "nu" | "density" | "yield">
+
+/** A company material's values, in the units the library's are shown in. */
+const companyValues = (m: CompanyMaterial): Shown => ({
+  E: m.E.value,
+  nu: m.nu,
+  density: m.density.value,
+  yield: m.yield.value,
+})
+
+/** The picker's value for a company material, apart from every library id. */
+const COMPANY = "company:"
+
+/** The company's materials from the standards in force; none when no standards apply. */
+const companyOf = (snap: StudySnapshot): readonly CompanyMaterial[] =>
+  snap.standards.inForce.state === "applied"
+    ? (snap.standards.inForce.rules.materials?.company ?? [])
+    : []
+
 /** A material's properties; `basis` says how its yield was measured (library materials only). */
-function Properties({ m, basis }: { m: MaterialProperties; basis: StrengthBasis | null }) {
+function Properties({ m, basis }: { m: Shown; basis: StrengthBasis | null }) {
   const rows: [string, string, string][] = [
     ["Elastic modulus", formatNumber(m.E / 1000, 3), "GPa"],
     ["Poisson's ratio", formatNumber(m.nu, 3), ""],
@@ -68,9 +90,16 @@ function Properties({ m, basis }: { m: MaterialProperties; basis: StrengthBasis 
 
 export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
   const current = snap.material
-  const isCustom = current !== null && current.id === null
+  const company = companyOf(snap)
+  // A company material is assigned as a custom one with its name: shown again as the company's.
+  const companyNow = current?.id === null ? company.find((m) => m.name === current.name) : undefined
+  const isCustom = current !== null && current.id === null && companyNow === undefined
   const [mode, setMode] = useState<"library" | "custom">(isCustom ? "custom" : "library")
-  const [chosen, setChosen] = useState<string>(current?.id ?? "al-6061-t6")
+  const [chosen, setChosen] = useState<string>(
+    companyNow !== undefined
+      ? `${COMPANY}${companyNow.id}`
+      : (current?.id ?? (company[0] === undefined ? "al-6061-t6" : `${COMPANY}${company[0].id}`)),
+  )
   const [query, setQuery] = useState("")
   const [custom, setCustom] = useState({
     name: isCustom ? current.name : "My material",
@@ -81,6 +110,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
   })
   const close = useUi((s) => s.closeEditor)
   const def = isMaterialId(chosen) ? materialLibrary[chosen] : undefined
+  const companyChosen = company.find((m) => `${COMPANY}${m.id}` === chosen)
   const nu = Number(custom.nu)
   const nuOk = custom.nu.trim() !== "" && nu >= 0 && nu < 0.5
   // What material.assign would refuse, said under its field as the person types (spec 51 M1-M3).
@@ -94,7 +124,18 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
     nuOk
   // The library's own search, the one agents use: it also knows the trade names a material is
   // searched by, without ever showing them.
-  const found = searchMaterials(query)
+  // Built-in materials the company standards forbid are left out.
+  const allowed = new Set<string>(
+    allowedMaterialIds(
+      searchMaterials(query).map((m) => m.id),
+      snap.standards.inForce,
+    ),
+  )
+  const found = searchMaterials(query).filter((m) => allowed.has(m.id))
+  const words = query.trim().toLowerCase()
+  const companyFound = company.filter(
+    (m) => words === "" || m.name.toLowerCase().includes(words) || m.id.includes(words),
+  )
   // An assembly's bodies, to give this material to some of them (none ticked: every body without
   // its own).
   const bodies = bodyChoices(snap)
@@ -104,9 +145,11 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
 
   const ok = async () =>
     mode === "library"
-      ? def
-        ? exec({ cmd: "material.assign", material: def.id, ...forBodies }, { quiet: true })
-        : null
+      ? companyChosen
+        ? exec({ ...companyMaterialCommand(companyChosen), ...forBodies }, { quiet: true })
+        : def
+          ? exec({ cmd: "material.assign", material: def.id, ...forBodies }, { quiet: true })
+          : null
       : exec(
           {
             cmd: "material.assign",
@@ -130,7 +173,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
           ? `For ${geometryName(snap)}. Linear elastic, isotropic.`
           : "Linear elastic, isotropic."
       }
-      okDisabled={mode === "library" ? !def : !customOk}
+      okDisabled={mode === "library" ? !def && !companyChosen : !customOk}
       okReason={mode === "library" ? "Choose a material." : "Fix the values."}
       onOk={ok}
       onCancel={close}
@@ -176,6 +219,21 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
             />
             <CommandList ref={fadeEdges} className={`max-h-56 ${FADE_EDGES}`}>
               <CommandEmpty>No match. Try “steel” or use Custom.</CommandEmpty>
+              {companyFound.length === 0 ? null : (
+                <CommandGroup heading="Company">
+                  {companyFound.map((m) => (
+                    <CommandItem
+                      key={m.id}
+                      value={`${COMPANY}${m.id}`}
+                      data-checked={`${COMPANY}${m.id}` === chosen}
+                      onSelect={() => setChosen(`${COMPANY}${m.id}`)}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                      <span className="num text-right text-xs">{`${formatNumber(m.yield.value)} MPa`}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
               {MATERIAL_FAMILIES.map((f) => {
                 const rows = found.filter((m) => m.family === f)
                 return rows.length === 0 ? null : (
@@ -199,7 +257,14 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
             </CommandList>
           </Command>
           {/* The chosen row is ticked in the list above, so the table needs no heading. */}
-          {def ? <Properties m={def} basis={def.yieldBasis} /> : null}
+          {companyChosen ? (
+            <>
+              <Properties m={companyValues(companyChosen)} basis={null} />
+              <p className="text-xs text-pretty">{companyChosen.source}</p>
+            </>
+          ) : def ? (
+            <Properties m={def} basis={def.yieldBasis} />
+          ) : null}
         </TabsContent>
         <TabsContent value="custom" className="flex flex-col gap-3">
           <TextField

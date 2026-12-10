@@ -1,4 +1,4 @@
-import { type Author, stressCriteriaOf } from "@loadpath/contracts"
+import { type Author, reportCompany, stressCriteriaOf } from "@loadpath/contracts"
 import type { ReportModelInput } from "@loadpath/report"
 import { implausibleInputs, materialSource, meshDescription, setupItem } from "@loadpath/study"
 import type { StudySnapshot } from "../protocol"
@@ -47,5 +47,6 @@ export function reportInputOf(snap: StudySnapshot): ReportModelInput {
     images: {},
     generatedAt: snap.results?.finishedAt ?? new Date(0).toISOString(),
     notes: snap.markups,
+    company: reportCompany(snap.standards.inForce),
   }
 }

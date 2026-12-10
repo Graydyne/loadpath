@@ -23,6 +23,9 @@ export const DESKTOP_CHANNELS = {
   updateDownload: { channel: "loadpath:update:download", kind: "send" },
   updateSkip: { channel: "loadpath:update:skip", kind: "send" },
   showInFolder: { channel: "loadpath:show-in-folder", kind: "send" },
+  standardsChoose: { channel: "loadpath:standards:choose", kind: "invoke" },
+  standardsOpen: { channel: "loadpath:standards:open", kind: "send" },
+  standardsReveal: { channel: "loadpath:standards:reveal", kind: "send" },
 } as const satisfies Record<
   string,
   { readonly channel: string; readonly kind: "sync" | "invoke" | "send" | "push" }

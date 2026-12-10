@@ -6,6 +6,7 @@ import {
 } from "../../components/report/ExportReportMenu"
 import type { ExportState } from "../../lib/report-export"
 import type { GalleryEntry } from "../types"
+import { STANDARD_CHECK, underStandards } from "../standards-fixtures"
 import { formatNumber, type Author, type StudySnapshot } from "@loadpath/contracts"
 import { NOT_HELD_HEADLINE, STALE_CHANGED } from "@loadpath/study"
 import {
@@ -163,6 +164,7 @@ export type ReportState =
   | "no-results"
   | "modal-checks"
   | "thermal-checks"
+  | "company-standards"
 
 /** Annotated: the inferred snapshot type is too long for the compiler to write out (TS7056). */
 export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
@@ -241,6 +243,11 @@ export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
     },
   ),
   "no-results": snapshotFixture({ history: HISTORY, criteria: CRITERIA, results: null }),
+  "company-standards": underStandards(solved(), {
+    capped: false,
+    deviations: [],
+    check: STANDARD_CHECK,
+  }),
   "modal-checks": snapshotFixture({
     history: HISTORY,
     analysis: MODAL,
@@ -489,6 +496,14 @@ export const entries: readonly GalleryEntry[] = [
     state: "contact: closed and held",
     width: 820,
     render: doc("declared-checks"),
+  },
+  {
+    id: "report-company-standards",
+    area: "report",
+    component: "ReportPage",
+    state: "standard: a required mesh-convergence study is missing",
+    width: 820,
+    render: doc("company-standards"),
   },
   {
     id: "report-declared-connectors",

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { toast } from "sonner"
+import { dismissToasts } from "@/lib/toast"
 import type { Author, CommandJson } from "@loadpath/contracts"
 import { MockSessionClient } from "../client/mock/mock-session"
 import { attachClient, refresh, useSession } from "../state/session-store"
@@ -96,7 +96,7 @@ export async function mockStudy(
   if (opts.run) await client.execute({ cmd: "study.run" }, YOU)
   await refresh()
   // The run's "Study solved in 0 s" toast belongs to the run, not to the state shown.
-  toast.dismiss()
+  dismissToasts()
   const snap = useSession.getState().snapshot
   if (opts.patch && snap) useSession.setState({ snapshot: opts.patch(snap) })
   return client

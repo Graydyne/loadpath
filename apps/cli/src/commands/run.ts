@@ -17,6 +17,7 @@ import {
   loadpathError,
   metricsOf,
   parseCommand,
+  standardsLine,
 } from "@loadpath/contracts"
 import {
   formatImported,
@@ -186,6 +187,7 @@ const STEP_LINES: {
   "history.undo": done,
   "history.redo": done,
   "agents.pause": done,
+  "standards.use": (value) => standardsLine(value.inForce) ?? "no company standards file found",
   "study.cancel": done,
   "study.follow": formatFollow,
   "view.focus": formatViewFocused,

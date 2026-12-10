@@ -10,6 +10,10 @@ const REFUSALS: { readonly [K in HumanOnlyCommandName]: readonly [string, string
     "Only a person can pause or resume agents.",
     "Ask the user to pause or resume agents in the Loadpath app.",
   ],
+  "standards.use": [
+    "Only a person can choose which company standards apply.",
+    "Ask the user to choose the standards file in the Loadpath app's settings.",
+  ],
   "proposal.accept": [
     "Only a person can accept a proposal.",
     "Wait for the user's answer in the Loadpath app; study_apply with propose waits for it.",

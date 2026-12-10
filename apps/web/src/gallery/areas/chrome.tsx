@@ -18,7 +18,10 @@ import { CommandPalette } from "@/components/palette/CommandPalette"
 import { CommandBar } from "@/components/shell/CommandBar"
 import { ConnectAgentDialog } from "@/components/shell/ConnectAgentDialog"
 import { OpenPartDialog } from "@/components/shell/OpenPartDialog"
+import { RestoreDialog } from "@/components/unsaved/RestoreDialog"
 import { ShortcutSheet } from "@/components/shell/ShortcutSheet"
+import { SettingsDialog } from "@/components/shell/SettingsDialog"
+import { STANDARDS_APPLIED, STANDARDS_BROKEN } from "../standards-fixtures"
 import { TitleBar } from "@/components/shell/TitleBar"
 import { UpdatePillButton } from "@/components/update/UpdatePill"
 import { updatePill } from "@/lib/update-pill"
@@ -81,6 +84,8 @@ interface Seed {
   readonly askClose?: boolean
   /** The app's own update, as main would push it. */
   readonly update?: UpdateView
+  /** The company standards in force; none found unless given. */
+  readonly standards?: StudySnapshot["standards"]
 }
 
 type UiPatch = UiSeed
@@ -145,6 +150,7 @@ const fakeBridge = (
   openStepDialog: () => Promise.resolve(null),
   pathForFile: () => "",
   setTheme: noop,
+  standards: { choose: () => Promise.resolve(null), open: noop, reveal: noop },
   fullScreen: { get: () => Promise.resolve(false), onChange: () => noop },
   agents: {
     onChange: () => noop,
@@ -187,6 +193,7 @@ async function seed(o: Seed) {
           paused: o.paused ?? false,
           connected: (o.agents ?? []).map((name) => ({ name, since: ago(HOUR) })),
         },
+        ...(o.standards === undefined ? {} : { standards: o.standards }),
       },
     })
   useSession.setState({
@@ -414,6 +421,30 @@ const sheet = (e: Named<"ShortcutSheet">, query: string): GalleryEntry => ({
           <ShortcutSheet />
         </DialogRoom>
       </After>
+    </Scene>
+  ),
+})
+
+const settings = (
+  e: Named<"SettingsDialog">,
+  standards: StudySnapshot["standards"],
+  desktop = true,
+): GalleryEntry => ({
+  ...e,
+  id: `settings-${e.id}`,
+  area: "chrome",
+  width: 1248,
+  render: () => (
+    <Scene
+      seed={{
+        ui: { settingsOpen: true },
+        standards,
+        ...(desktop ? { platform: "darwin" as const } : {}),
+      }}
+    >
+      <DialogRoom>
+        <SettingsDialog />
+      </DialogRoom>
     </Scene>
   ),
 })
@@ -657,6 +688,31 @@ export const entries: readonly GalleryEntry[] = [
   sheet({ id: "all", component: "ShortcutSheet", state: "every shortcut" }, ""),
   sheet({ id: "search", component: "ShortcutSheet", state: "searched by keys: mod z" }, "mod z"),
   sheet({ id: "none", component: "ShortcutSheet", state: "no match" }, "zzzz"),
+  settings(
+    {
+      id: "applied",
+      component: "SettingsDialog",
+      state: "applied: found above the study's folder",
+    },
+    STANDARDS_APPLIED,
+  ),
+  settings(
+    { id: "error", component: "SettingsDialog", state: "error: the file has an error" },
+    STANDARDS_BROKEN,
+  ),
+  settings(
+    { id: "none", component: "SettingsDialog", state: "none: no standards file found" },
+    { inForce: { state: "none" }, changed: null },
+  ),
+  settings(
+    {
+      id: "browser",
+      component: "SettingsDialog",
+      state: "in a browser: chosen in the desktop app",
+    },
+    STANDARDS_APPLIED,
+    false,
+  ),
 
   // Hint line at the canvas's foot
   hint({ id: "probing", component: "HintLine", state: "probing" }, { mode: { kind: "probing" } }),
@@ -809,6 +865,24 @@ export const entries: readonly GalleryEntry[] = [
       <Scene seed={{ geometry: false, ui: { openPart: { path: "bracket-v2.step" } } }}>
         <DialogRoom>
           <OpenPartDialog />
+        </DialogRoom>
+      </Scene>
+    ),
+  },
+  {
+    id: "dialog-restore",
+    area: "chrome",
+    component: "RestoreDialog",
+    state: "unsaved changes an earlier launch left behind",
+    width: 1248,
+    render: () => (
+      <Scene seed={{ geometry: false }}>
+        <DialogRoom>
+          <RestoreDialog
+            question="Restore unsaved changes from 9:11 PM?"
+            onRestore={() => undefined}
+            onDiscard={() => undefined}
+          />
         </DialogRoom>
       </Scene>
     ),

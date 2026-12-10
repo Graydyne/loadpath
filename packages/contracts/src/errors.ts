@@ -103,6 +103,11 @@ export class StudyFileInvalid extends Schema.TaggedError<StudyFileInvalid>()(
   "StudyFileInvalid",
   ErrorFields,
 ) {}
+/** A company standards file (loadpath.standards.json) that does not parse or decode. */
+export class StandardsFileInvalid extends Schema.TaggedError<StandardsFileInvalid>()(
+  "StandardsFileInvalid",
+  ErrorFields,
+) {}
 // Session (server)
 export class Busy extends Schema.TaggedError<Busy>()("Busy", ErrorFields) {}
 export class CheckFailed extends Schema.TaggedError<CheckFailed>()("CheckFailed", ErrorFields) {}
@@ -403,6 +408,7 @@ export const LOADPATH_ERRORS = {
   NothingToUndo,
   NothingToRedo,
   StudyFileInvalid,
+  StandardsFileInvalid,
   Busy,
   CheckFailed,
   NoResults,
@@ -537,6 +543,7 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   NothingToUndo: "never",
   NothingToRedo: "never",
   StudyFileInvalid: "after-fix",
+  StandardsFileInvalid: "after-fix",
   Busy: "safe",
   CheckFailed: "after-fix",
   NoResults: "after-fix",

@@ -29,6 +29,7 @@ import {
   hasErrors,
   loadedGeometry,
   partUnits,
+  standardsMoved,
 } from "@loadpath/study"
 import { Effect, Result, Schema } from "effect"
 import { type JobScope, startJob } from "./jobs.ts"
@@ -121,7 +122,8 @@ export const runStudy = async (
     core.job.state === "idle" &&
     results.state === "fresh" &&
     results.results.study === study &&
-    results.results.onTheseTools
+    results.results.onTheseTools &&
+    !standardsMoved(results.results.solved.summary, core.standards)
   )
     return Result.succeed({
       outcome: "alreadyFresh",

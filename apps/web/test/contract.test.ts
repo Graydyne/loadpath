@@ -131,6 +131,8 @@ const eventLine = (e: SessionEvent): string => {
       return `study.changed ${e.reason}`
     case "agents.paused":
       return `agents.paused ${e.paused} by ${e.by.name}`
+    case "standards.changed":
+      return "standards.changed"
     case "agents.connected":
       return `agents.connected ${e.connected.map((a) => a.name).join(", ")}`
     case "view.focus":

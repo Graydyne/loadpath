@@ -1258,6 +1258,15 @@ const COMMANDS = [
     run: (c) => c.app.playAgentDemo(),
   },
   {
+    id: "app.settings",
+    label: "Settings",
+    tab: null,
+    group: "App",
+    icon: "safety-factor",
+    keywords: "company standards preferences safety factor materials",
+    run: (c) => c.ui.setOpen("settings", true),
+  },
+  {
     id: "app.shortcuts",
     label: "Keyboard shortcuts",
     tab: null,

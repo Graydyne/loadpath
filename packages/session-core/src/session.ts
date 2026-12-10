@@ -1,9 +1,12 @@
 import {
+  type Access,
   type Author,
   AuthorSchema,
+  type CommandName,
   type CommandResult,
   type LoadpathError,
   NO_SELECTION,
+  accessOf,
   type RecoveryOffer,
   type SelectionView,
   type Send,
@@ -20,7 +23,14 @@ import {
   outcomeOf,
   resolveItemNames,
 } from "@loadpath/contracts"
-import { buildSnapshot, itemLabel, nextRedo, nextUndo } from "@loadpath/study"
+import {
+  STALE_STANDARDS,
+  buildSnapshot,
+  itemLabel,
+  nextRedo,
+  nextUndo,
+  standardsMoved,
+} from "@loadpath/study"
 import { Clock, Effect, FileSystem, Path, Random, Result } from "effect"
 import { type Blob, type BlobStore, Blobs } from "./blobs.ts"
 import { Mesher, Renderer, type SessionServices, Solver } from "./services.ts"
@@ -41,6 +51,7 @@ import { DEFAULT_FOLLOW, type Watcher, createWatcher, followState } from "./foll
 import { designState, withStanding } from "./candidates.ts"
 import { diffFor } from "./run-log.ts"
 import { stopJob } from "./jobs.ts"
+import { judgedSolver, refreshStandards, standardsSnapshot, watchStandards } from "./standards.ts"
 import {
   type FileState,
   type Platform,
@@ -132,6 +143,16 @@ export interface SessionClient {
 
 export const DEFAULT_SWEEP_LIMIT = 25
 
+/**
+ * After which commands the standards file is looked at again: every one that changes the study,
+ * moves it, runs it or writes a file, and study.check, so an edited file shows in the snapshot
+ * and the next check. Never before a command: waiting there would let a later command overtake
+ * it. A run also looks again as it starts (judgedSolver), once its job holds the session.
+ */
+const LOOK_AGAIN: ReadonlySet<Access> = new Set(["setup", "replace", "job", "file"])
+const looksAgainAfter = (cmd: CommandName): boolean =>
+  cmd === "study.check" || LOOK_AGAIN.has(accessOf(cmd))
+
 const noRecovery = (): LoadpathError =>
   loadpathError(
     "RecoveryRefused",
@@ -179,7 +200,18 @@ const sessionOn = (
     const saved = savedOf(file)
     return saved === null ? null : revisionOf(saved)
   }
-  const core = makeCore(config, platform, blobs, createAssets(blobs), {
+  // Every result is judged against the company standards in force (standards.ts).
+  const judging = {
+    ...platform,
+    solver: judgedSolver(platform.solver, {
+      now: () => core.standards,
+      fresh: async () => {
+        await refreshStandards(core)
+        return core.standards
+      },
+    }),
+  }
+  const core = makeCore(config, judging, blobs, createAssets(blobs), {
     changed: () => {
       version += 1
       cached = null
@@ -214,6 +246,9 @@ const sessionOn = (
   watcher = createWatcher(core, config.follow ?? DEFAULT_FOLLOW, (author) =>
     execute({ cmd: "study.run", reimport: true }, author),
   )
+  // The standards above the study folder (or the chosen file) apply from the start, and a file
+  // the person edits, adds or removes applies within a check, with no command in between.
+  const stopStandards = watchStandards(core, (config.follow ?? DEFAULT_FOLLOW).checkMs)
 
   const execute = async (
     input: unknown,
@@ -234,7 +269,9 @@ const sessionOn = (
     const command = Result.flatMap(resolveItemNames(input, items), decodeCommand)
     if (Result.isFailure(command)) return refused(command.failure)
     const events: SessionEvent[] = []
+    const cmd = command.success.cmd
     const outcome = await dispatch(table, core, command.success, { author: author.success, events })
+    if (looksAgainAfter(cmd)) await refreshStandards(core)
     // The change is on disk before the reply: a crash after it loses nothing.
     await autosave?.flush()
     if (Result.isSuccess(outcome)) return { ok: true, value: outcome.success, events }
@@ -266,6 +303,7 @@ const sessionOn = (
       agents: connections.state(),
       markups: core.markups,
       proposal: core.proposal === null ? null : proposalSnapshot(core, core.proposal),
+      standards: standardsSnapshot(core),
     })
     const note = resultsNote(core.results)
     // The results say how their verdict differs from the run before (run-log.ts), and where
@@ -273,20 +311,26 @@ const sessionOn = (
     const kept = keptResults(core.results)
     const diff = kept === null ? undefined : diffFor(core, kept)
     const design = designState(core, study)
+    // Results judged against other standards than those in force now are out of date.
+    const shown =
+      built.results !== null &&
+      !built.results.stale &&
+      standardsMoved(built.results.summary, core.standards)
+        ? { ...built.results, stale: true, staleReason: STALE_STANDARDS }
+        : built.results
     cached = {
       ...built,
-      ...(built.results === null || kept === null
-        ? {}
-        : {
-            results: {
-              ...built.results,
+      results:
+        shown === null || kept === null
+          ? shown
+          : {
+              ...shown,
               summary: withStanding(
                 core,
                 kept,
-                diff === undefined ? built.results.summary : { ...built.results.summary, diff },
+                diff === undefined ? shown.summary : { ...shown.summary, diff },
               ),
             },
-          }),
       follow: followState(core),
       ...(design === null ? {} : { design }),
       ...(previousResults === null ? {} : { previousResults }),
@@ -333,6 +377,7 @@ const sessionOn = (
     },
     end: async () => {
       core.endScratch()
+      stopStandards()
       await watcher?.stop()
       await stopJob(core)
       await recovery?.stop()

@@ -5,6 +5,7 @@ import { AGENT_ICON, HUMAN_ICON, STATUS_MARK } from "./icons"
 import {
   DISCLAIMER,
   LABELS,
+  NO_DEVIATIONS,
   NO_SINGULARITIES,
   REFUSED_RESULTS,
   STATUS_WORD,
@@ -302,6 +303,15 @@ export function meshStudy(r: ReportResults): Html | null {
     <h2>${LABELS.meshStudy}</h2>
     <p>${study.sentence}</p>
     ${study.rows.length === 0 ? null : plainTable(study, "Mesh study", "mesh-study", (i) => i > 0)}
+  </section>`
+}
+
+export function standards(s: ReportDocument["standards"]): Html | null {
+  if (s === null) return null
+  return html`<section id="standards" aria-label="Company standards">
+    <h2>${LABELS.standards}</h2>
+    <p>${s.sentence}</p>
+    ${s.deviations.length === 0 ? html`<p>${NO_DEVIATIONS}</p>` : s.deviations.map((d) => html`<p>${d}</p>`)}
   </section>`
 }
 

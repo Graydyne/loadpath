@@ -148,6 +148,7 @@ export const UNTRUSTED_BECAUSE: { readonly [K in QualityCheckId]: string } = {
   contact: "its contact didn't settle",
   connectors: "a connector didn't carry its load",
   meshIndependence: "its numbers changed between meshes",
+  standard: "it doesn't meet the company standards' checks",
 }
 
 // ---------------------------------------------------------------------------------------------

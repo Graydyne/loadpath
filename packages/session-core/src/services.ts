@@ -12,6 +12,7 @@ import {
   type MarkupSnapshot,
   type ReportFormat,
   type ResultSummary,
+  type ReportCompany,
   type PlacedProbe,
   type PreviousRun,
   type Problem,
@@ -231,6 +232,10 @@ export interface Solved {
     readonly notes: readonly MarkupSnapshot[]
     /** How this run's verdict differs from the run before it, when one is logged. */
     readonly diff?: VerdictDiff
+    /** The summary as the session shows it: judged against the company standards in force. */
+    readonly summary: ResultSummary
+    /** What the standards in force print in the report; null when none apply. */
+    readonly company: ReportCompany | null
   }) => Effect.Effect<
     { readonly bytes: Uint8Array; readonly images: readonly string[] },
     LoadpathError

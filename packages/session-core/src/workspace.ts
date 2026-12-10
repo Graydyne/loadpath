@@ -219,6 +219,8 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   const attachments = new Set<Attachment>()
   let closed: readonly ClosedTab[] = []
   let paused: { readonly by: Author } | null = null
+  /** The person's standards.use, repeated on every new tab; null: none sent. */
+  let standardsChoice: { readonly command: unknown; readonly by: unknown } | null = null
   let lastSent = ""
 
   const add = (session: Session): Tab => {
@@ -294,6 +296,7 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
     if (ended) return Result.fail(workspaceEnded())
     const session = await host.open()
     if (paused !== null) await session.execute({ cmd: "agents.pause", paused: true }, paused.by)
+    if (standardsChoice !== null) await session.execute(standardsChoice.command, standardsChoice.by)
     return Result.succeed(session)
   }
 
@@ -534,6 +537,16 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
           if (session.snapshot().agents.paused !== decoded.success.paused)
             await session.execute(input, authorInput)
       }
+      return reply
+    }
+    if (cmd === "standards.use") {
+      // The company standards are the person's choice for every study, so every tab follows it.
+      const asked = target()
+      const reply = await asked.execute(input, authorInput)
+      if (!reply.ok) return reply
+      standardsChoice = { command: input, by: authorInput }
+      for (const session of sessions())
+        if (session !== asked) await session.execute(input, authorInput)
       return reply
     }
     return target().execute(input, authorInput)

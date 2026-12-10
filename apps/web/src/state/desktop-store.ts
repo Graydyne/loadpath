@@ -1,4 +1,4 @@
-import { toast } from "sonner"
+import { notify } from "@/lib/toast"
 import { create } from "zustand"
 import type { AgentClients } from "@loadpath/contracts/desktop"
 import {
@@ -129,7 +129,8 @@ export function initDesktop(): DesktopBridge | null {
     void bridge.updates.get().then(applyUpdate)
     // Entries the app repaired at launch are the person's files: say what changed in them.
     void loadAgentClients().then(() => {
-      for (const line of useDesktop.getState().agentClients?.repaired ?? []) toast(line)
+      for (const line of useDesktop.getState().agentClients?.repaired ?? [])
+        notify({ message: line })
     })
   }
   return bridge

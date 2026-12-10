@@ -38,6 +38,7 @@ import {
   type SummaryFixtureInput,
 } from "../fixtures"
 import type { GalleryEntry } from "../types"
+import { underStandards } from "../standards-fixtures"
 import type { ExecError } from "@/protocol/rpc"
 
 /*
@@ -151,6 +152,16 @@ const verdictEntries: GalleryEntry[] = [
     snap: solved({ criteria: WITH_LIMIT }),
   }),
   verdict({ component: "VerdictCard", state: "fails: safety factor only", snap: solved(FAIL_SF) }),
+  verdict({
+    component: "VerdictCard",
+    state: "belowStandard: holds a lower target, below the company minimum",
+    snap: underStandards(solved({ criteria: criteriaOf(1.5) }), {
+      capped: true,
+      deviations: [
+        "The safety factor 1.80 is below the minimum of 2.0 in Northbeam Engineering standards v3; the study's target is 1.5.",
+      ],
+    }),
+  }),
   verdict({
     component: "VerdictCard",
     state: "fails: displacement only",

@@ -78,6 +78,8 @@ describe("command access", () => {
         // Files of the run's results, written beside the study as a report is.
         "results.export",
         "agents.pause",
+        // Choosing the company standards: a run already started is judged by the ones it began with.
+        "standards.use",
         "study.cancel",
         // Whether a change to the part's file re-runs on its own: beside the study, not in it.
         "study.follow",
@@ -133,7 +135,13 @@ describe("command access", () => {
 
   it("names the commands only a person may send, and each one says so", () => {
     expect([...HUMAN_ONLY_COMMANDS].toSorted()).toEqual(
-      ["agents.pause", "project.delete", "proposal.accept", "proposal.reject"].toSorted(),
+      [
+        "agents.pause",
+        "project.delete",
+        "proposal.accept",
+        "proposal.reject",
+        "standards.use",
+      ].toSorted(),
     )
     for (const spec of commandCatalog)
       expect(spec.summary.includes("Only a person can send it."), spec.name).toBe(

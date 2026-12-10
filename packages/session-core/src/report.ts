@@ -9,6 +9,7 @@ import {
   type PlacedRender,
   type ResultsListed,
   loadpathError,
+  reportCompany,
   reportFormatOf,
 } from "@loadpath/contracts"
 import { serializeStudy } from "@loadpath/study"
@@ -20,6 +21,7 @@ import { renderMesh } from "./mesh.ts"
 import { markupsNow } from "./markups.ts"
 import { resolveWrite } from "./paths.ts"
 import { currentResults } from "./results-now.ts"
+import { stampInForce } from "./standards.ts"
 
 import { withStanding } from "./candidates.ts"
 import { diffFor, withDiff } from "./run-log.ts"
@@ -115,10 +117,12 @@ export const exportReport = async (
   const report = await attempt(
     solved.report({
       ...(diff === undefined ? {} : { diff }),
-      studyFile: serializeStudy(forFile(core, study, target.success)),
+      studyFile: serializeStudy(forFile(core, study, target.success), stampInForce(core)),
       generatedAt: core.platform.now(),
       format: format.success,
       notes: markupsNow(core),
+      summary: solved.summary,
+      company: reportCompany(core.standards),
     }),
   )
   if (Result.isFailure(report)) return Result.fail(report.failure)

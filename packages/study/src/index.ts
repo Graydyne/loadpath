@@ -33,7 +33,14 @@ export {
 } from "./features"
 export { type DrawnFace, type DrawnFaces, NO_DRAWN_FACES, drawnFaces } from "./drawn"
 export { STEP_HEADER_BYTES, detectUp, restingUp, stepProducer } from "./up-axis"
-export { STUDY_FORMAT, STUDY_FORMAT_VERSION, fileRefusal, parseStudy, serializeStudy } from "./file"
+export {
+  STUDY_FORMAT,
+  STUDY_FORMAT_VERSION,
+  fileRefusal,
+  parseStudy,
+  serializeStudy,
+  studyStandardsStamp,
+} from "./file"
 export { type FreeMotion, freeMotions } from "./kinematics"
 export {
   type BookChange,
@@ -132,6 +139,7 @@ export {
   badgeOf,
   splitHeadline,
   STALE_CHANGED,
+  STALE_STANDARDS,
   STALE_RUNNING,
   verdictCriteria,
   verdictTitle,
@@ -153,6 +161,7 @@ export {
   SUPPORT_TITLE,
   type SetupItem,
   materialSource,
+  sourceOfMaterial,
   meshDescription,
   setupItem,
 } from "./setup-items"
@@ -177,3 +186,11 @@ export {
   unavailableQuantity,
 } from "./gci"
 export { CONVERGENCE_POINTER, meshIndependenceCheck, withMeshStudy } from "./mesh-study"
+export {
+  allowedMaterialIds,
+  judgeSummary,
+  standardsMoved,
+  standardsProblems,
+  unjudged,
+  withStandardTargets,
+} from "./standards"

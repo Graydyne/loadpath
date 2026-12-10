@@ -140,6 +140,10 @@ export function problemText(p: Problem, snap: Labelled): string {
     case "NoExpansion":
     case "NoSpecificHeat":
     case "NoFatigueData":
+    case "StandardsFileInvalid":
+    case "BelowCompanyMinimum":
+    case "MaterialNotAllowed":
+    case "MeshCoarserThanStandard":
       return p.message
   }
 }
@@ -218,6 +222,10 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   NoExpansion: "part",
   NoSpecificHeat: "part",
   NoFatigueData: "part",
+  StandardsFileInvalid: null,
+  BelowCompanyMinimum: null,
+  MaterialNotAllowed: "part",
+  MeshCoarserThanStandard: null,
 }
 
 /** The warning a tree row shows for the study's problems, in problemText's words; null if none. */

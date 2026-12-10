@@ -9,6 +9,8 @@ import type {
   RunRecord,
   RunSnapshot,
   SessionEvent,
+  StandardsInForce,
+  StandardsStamp,
 } from "@loadpath/contracts"
 import {
   type MarkupBook,
@@ -157,8 +159,16 @@ export interface SessionConfig {
   readonly autosave?: AutosaveConfig
   /** What a draft issue must not contain (redact.ts), asked when a draft is made. */
   readonly privacy: () => Privacy
-  /** How the part's file is watched (follow.ts); absent: follow.ts DEFAULT_FOLLOW. */
+  /**
+   * How the part's file is watched (follow.ts), and how often the standards file is looked at
+   * again (`checkMs`); absent: follow.ts DEFAULT_FOLLOW.
+   */
   readonly follow?: FollowConfig
+  /**
+   * The company standards file the person chose (the desktop's preferences); absent or null: the
+   * first loadpath.standards.json found walking up from the study's folder (standards.ts).
+   */
+  readonly standardsFile?: string | null
 }
 
 export interface RecoveryConfig {
@@ -284,6 +294,12 @@ export interface Core {
   /** The latest proposal (proposals.ts), and how many the session has made. */
   proposal: Proposal | null
   proposalCount: number
+  /** The company standards in force (standards.ts): changed only by `refreshStandards`. */
+  standards: StandardsInForce
+  /** The standards file the person chose (standards.use); null: found next to the study. */
+  standardsChoice: string | null
+  /** The standards the study's file was saved under; null for none, or no file. */
+  standardsRecorded: StandardsStamp | null
   /** Bumps the snapshot version and drops the cached snapshot. */
   readonly changed: () => void
   /** The snapshot version now. */
@@ -327,6 +343,9 @@ export const makeCore = (
     paused: false,
     proposal: null,
     proposalCount: 0,
+    standards: { state: "none" },
+    standardsChoice: config.standardsFile ?? null,
+    standardsRecorded: null,
     ...hooks,
     endScratch: () => {
       ended = true

@@ -198,6 +198,20 @@ export const AgentsPauseSchema = Schema.Struct({
 })
 
 /**
+ * Choose the company standards file every study follows, in place of the one found by walking up
+ * from the study's folder; null goes back to finding it. Only a person can send it: an agent never
+ * picks the rules it is judged by.
+ */
+export const StandardsUseSchema = Schema.Struct({
+  cmd: Schema.Literal("standards.use"),
+  path: Schema.NullOr(
+    Schema.NonEmptyString.annotate({
+      description: "The loadpath.standards.json file to follow; null to find it next to the study.",
+    }),
+  ),
+})
+
+/**
  * Cancel the running mesh or solve (study.run or study.sweep): its child processes are killed,
  * its scratch files removed, and the study and last results stay as they were before it. Allowed
  * while Busy, from people and agents. Never recorded in history.
@@ -243,6 +257,7 @@ export type StudyCopy = typeof StudyCopySchema.Type
 export type HistoryUndo = typeof HistoryUndoSchema.Type
 export type HistoryRedo = typeof HistoryRedoSchema.Type
 export type AgentsPause = typeof AgentsPauseSchema.Type
+export type StandardsUse = typeof StandardsUseSchema.Type
 export type StudyCancel = typeof StudyCancelSchema.Type
 export type StudyRun = typeof StudyRunSchema.Type
 export type StudyFollow = typeof StudyFollowSchema.Type

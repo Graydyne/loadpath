@@ -83,6 +83,7 @@ export function applyViewEvent(event: SessionEvent, now = Date.now()): void {
     case "markups.changed":
     case "agents.connected":
     case "agents.paused":
+    case "standards.changed":
       return
   }
 }

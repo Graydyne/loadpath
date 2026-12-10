@@ -9,7 +9,7 @@ import {
   isHumanOnly,
   loadpathError,
 } from "@loadpath/contracts"
-import { checkAgainst, queryGeometry } from "@loadpath/study"
+import { checkAgainst, queryGeometry, standardsProblems } from "@loadpath/study"
 import { Result } from "effect"
 import {
   type Connections,
@@ -36,6 +36,7 @@ import { noTabs } from "./tab-list.ts"
 import { acceptProposal, rejectProposal } from "./proposals.ts"
 import { exportReport, listResults, renderResults, summary } from "./report.ts"
 import { currentResults } from "./results-now.ts"
+import { useStandards } from "./standards.ts"
 import { applyBatch, healPart, importPart, moveHistory, mutate } from "./setup.ts"
 import type { Call, Core, Outcome } from "./state.ts"
 import {
@@ -111,7 +112,11 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
       const study = core.timeline.present
       const checked = Result.map(checkAgainst(study, c.expect), (found) => ({
         ...found,
-        problems: [...found.problems, ...meshProblems(core, study)],
+        problems: [
+          ...found.problems,
+          ...meshProblems(core, study),
+          ...standardsProblems(study, core.standards),
+        ],
       }))
       return looked(core, c.cmd, call, checked, (found) => problemFaces(found.problems))
     },
@@ -161,6 +166,7 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
     "history.undo": (c, call) => moveHistory(core, c, call),
     "history.redo": (c, call) => moveHistory(core, c, call),
     "agents.pause": (c, call) => pauseAgents(core, connections, c.paused, call),
+    "standards.use": (c, call) => useStandards(core, c, call),
     "study.cancel": (_c, call) => cancelJob(core, call.author),
     "study.follow": (c, call) => setFollow(core, c, call),
     "view.focus": (c, call) => focusView(core, viewers, c, call),

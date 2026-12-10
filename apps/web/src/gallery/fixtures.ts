@@ -406,6 +406,8 @@ export interface SnapshotFixtureInput {
   readonly markups?: SnapshotJson["markups"]
   /** An agent's proposal, as the session reports it; none by default. */
   readonly proposal?: SnapshotJson["proposal"]
+  /** The company standards in force; absent: none found. */
+  readonly standards?: SnapshotJson["standards"]
   /** The mesh mesh.generate made; none by default. */
   readonly generatedMesh?: SnapshotJson["mesh"]["generated"]
 }
@@ -462,6 +464,7 @@ export function snapshotFixture(o: SnapshotFixtureInput = {}): StudySnapshot {
     markups: [...(o.markups ?? [])],
     proposal: o.proposal ?? null,
     connections: [],
+    standards: o.standards ?? { inForce: { state: "none" }, changed: null },
   } satisfies SnapshotJson)
 }
 

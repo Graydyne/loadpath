@@ -40,12 +40,15 @@ export interface Verdict {
 
 /** Why kept results are out of date when the study changed after them: the one wording. */
 export const STALE_CHANGED = "The study changed since this run."
+/** Why results are out of date when the company standards changed after them. */
+export const STALE_STANDARDS = "The company standards changed since this run."
 /** The same, while a new run of the changed study is going. */
 export const STALE_RUNNING = "Running the changed study. This result is from the last run."
 
 /** The verb that opens the headline, and what `pass` is, for each outcome. */
 export const VERDICT_WORD: { readonly [K in VerdictOutcome]: string | null } = {
   holds: "Holds",
+  belowStandard: "Holds, below company standard",
   fails: "Fails",
   yields: "Yields",
   buckles: "Buckles",
@@ -54,6 +57,7 @@ export const VERDICT_WORD: { readonly [K in VerdictOutcome]: string | null } = {
 }
 export const VERDICT_PASS: { readonly [K in VerdictOutcome]: boolean | null } = {
   holds: true,
+  belowStandard: false,
   fails: false,
   yields: false,
   buckles: false,
@@ -183,6 +187,8 @@ export const verdictTitle = (
       return "Buckles under this load"
     case "holds":
       return "Holds"
+    case "belowStandard":
+      return "Holds, below company standard"
     case "unchecked":
       return criteria.some((c) => c.state === "unknown")
         ? "No safety factor"

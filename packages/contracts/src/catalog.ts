@@ -1,6 +1,7 @@
 import { Result, Schema, Struct } from "effect"
 import {
   AgentsPauseSchema,
+  StandardsUseSchema,
   StudyCancelSchema,
   StudyFollowSchema,
   StudyApplySchema,
@@ -774,6 +775,17 @@ const SESSION_SOURCES = {
       { cmd: "agents.pause", paused: false },
     ],
   },
+  "standards.use": {
+    summary:
+      "Choose the company standards file (loadpath.standards.json) every study follows, or null to find it by walking up from the study's folder. Only a person can send it.",
+    doing: "choosing the company standards",
+    access: "control",
+    schema: StandardsUseSchema,
+    examples: [
+      { cmd: "standards.use", path: "/Users/maya/acme/loadpath.standards.json" },
+      { cmd: "standards.use", path: null },
+    ],
+  },
   "study.cancel": {
     summary:
       "Cancel the running study.run or study.sweep: the mesher and solver stop, and the study and its last results stay as they were. Allowed while a run is in progress; fails with NothingToCancel when none is.",
@@ -1115,6 +1127,7 @@ export const accessOf = (name: CommandName): Access => SOURCES[name].access
  */
 export const HUMAN_ONLY_COMMANDS = [
   "agents.pause",
+  "standards.use",
   "proposal.accept",
   "proposal.reject",
   "project.delete",
