@@ -931,7 +931,7 @@ export const matchSummary = <R>(summary: ResultSummary, table: SummaryTable<R>):
 /** The numbers of a static solve: its peaks, reactions, applied total and singularities. */
 export type StaticResults = Pick<
   StaticSummary,
-  "peaks" | "reactions" | "appliedTotal" | "singularities" | "limits" | "meshStudy"
+  "peaks" | "reactions" | "appliedTotal" | "connectors" | "singularities" | "limits" | "meshStudy"
 >
 
 const STATIC_RESULTS_OF: SummaryTable<StaticResults | null> = {

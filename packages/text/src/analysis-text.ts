@@ -83,6 +83,14 @@ const staticLines = (
         .join("; ")}. Applied total ${formatNumber(magnitude(s.appliedTotal))} N.`,
     )
   }
+  const connectors = s.connectors ?? []
+  if (connectors.length > 0) {
+    lines.push("Connectors (tension + pulled, N; bending N·mm):")
+    for (const c of connectors)
+      lines.push(
+        `  ${c.name} [${c.itemId}] axial ${formatNumber(c.axial)}, shear ${formatNumber(c.shear)}, bending ${formatNumber(c.bending)}${c.bolt === undefined ? "" : c.bolt.inCompression ? ", in compression: not judged" : `, stress ${formatNumber(c.bolt.stress)} MPa, safety factor ${c.safetyFactor === null ? "–" : formatFactor(c.safetyFactor)} against ${formatNumber(c.bolt.limit)} MPa`}`,
+      )
+  }
   return lines
 }
 
