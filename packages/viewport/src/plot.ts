@@ -159,7 +159,7 @@ export interface PlotModel {
   readonly notes: readonly PlotNote[]
   /** Excluded singular regions: how many vertices, and their worst (not real) value. */
   readonly excluded: { readonly count: number; readonly peak: number } | null
-  /** Each excluded singularity and its label: "Sharp corner, excluded: 118 → 152 MPa when refined". */
+  /** Each excluded singularity and its label: "The edge of the fixed support, left out: 118 → 152 MPa when refined". */
   readonly singularities: readonly { readonly at: V3; readonly label: string }[]
   /** The drawn deformation, as given; its scale is the one the renderers apply. */
   readonly deformation: PlotInput["deformation"]
