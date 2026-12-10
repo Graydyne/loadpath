@@ -149,7 +149,7 @@ const fieldPaths = (value: unknown, depth = 3, prefix: readonly PropertyKey[] = 
     if (prefix.length === 0 && key === "cmd") continue
     const path = [...prefix, key]
     out.push(path)
-    out.push(...fieldPaths(child, depth - 1, path))
+    for (const inner of fieldPaths(child, depth - 1, path)) out.push(inner)
   }
   return out
 }
