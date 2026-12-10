@@ -1,0 +1,60 @@
+{
+  "id": "spring-torsion",
+  "tier": 1,
+  "status": "supported",
+  "title": "Block on a torsion spring, turned by a couple",
+  "summary": "A steel block (40 x 40 x 10 mm) 10 mm above another that is fixed, joined only by a spring of 1 kN·m/rad in torsion (and stiff along and across its axis and in bending). Two opposite 250 N forces on the upper block's sides make a 10 N·m couple about the axis, so the block turns T / kt = 0.01 rad, and its side 20 mm from the axis moves 0.2 mm.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/sprung-blocks.step" },
+    {
+      "cmd": "material.assign",
+      "custom": { "name": "Structural steel", "E": "210 GPa", "nu": 0.3, "density": "7.85 g/cm^3" }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": { "query": { "kind": "plane", "normal": "-Z", "near": [0, 0, 0], "count": 1 } },
+      "name": "Ground"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "spring",
+      "from": { "query": { "kind": "plane", "normal": "+Z", "near": [0, 0, 10], "count": 1 } },
+      "to": { "query": { "kind": "plane", "normal": "-Z", "near": [0, 0, 20], "count": 1 } },
+      "axial": "1000 kN/mm",
+      "shear": "1000 kN/mm",
+      "bending": "1000000 N*m/rad",
+      "torsion": "1000 N*m/rad",
+      "name": "Torsion spring"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X", "near": [20, 0, 25], "count": 1 } },
+      "value": "250 N",
+      "direction": "+Y",
+      "name": "Couple, +X side"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "-X", "near": [-20, 0, 25], "count": 1 } },
+      "value": "250 N",
+      "direction": "-Y",
+      "name": "Couple, -X side"
+    }
+  ],
+  "checks": [
+    {
+      "id": "turn",
+      "quantity": "Side of the block moved by the turn (mm)",
+      "at": [20, 0, 25],
+      "field": { "displacement": [0, 1, 0] },
+      "reference": {
+        "formula": "springTwistDisplacement",
+        "args": { "T": 10000, "kt": 1000000, "r": 20 }
+      }
+    }
+  ]
+}

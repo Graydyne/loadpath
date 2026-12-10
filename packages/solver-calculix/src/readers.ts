@@ -76,6 +76,8 @@ export interface DatResults {
   readonly totals: ReadonlyMap<string, readonly [number, number, number]>
   /** RF of every printed node (index = id - 1), from all sets. */
   readonly nodeForces: ReadonlyMap<number, readonly [number, number, number]>
+  /** U of every node printed by set (index = id - 1): the connectors' plain nodes. */
+  readonly nodeDisplacements: ReadonlyMap<number, readonly [number, number, number]>
   /** Per element (index = id - 1): the largest von Mises stress over its integration points. */
   readonly elementPeakVonMises: Float64Array
   /**
@@ -90,6 +92,7 @@ const INTEGRATION_POINTS = 4
 
 const TOTAL_RE = /^\s*total force \(fx,fy,fz\) for set (\S+) and time/
 const NODE_FORCES_RE = /^\s*forces \(fx,fy,fz\) for set \S+ and time/
+const NODE_DISPLACEMENTS_RE = /^\s*displacements \(vx,vy,vz\) for set \S+ and time/
 const STRESS_RE = /^\s*stresses \(elem, integ\.pnt\.,sxx,syy,szz,sxy,sxz,syz\) for set/
 
 /**
@@ -100,6 +103,7 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
   const lines = text.split("\n")
   const totals = new Map<string, readonly [number, number, number]>()
   const nodeForces = new Map<number, readonly [number, number, number]>()
+  const nodeDisplacements = new Map<number, readonly [number, number, number]>()
   const peak = new Float64Array(elementCount)
   const integrationStress = new Float64Array(6 * INTEGRATION_POINTS * elementCount)
   // Per element: bit g set when integration point g + 1 was printed.
@@ -107,14 +111,19 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
   let notANumber = false
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? ""
-    if (NODE_FORCES_RE.test(line)) {
+    const byNode = NODE_FORCES_RE.test(line)
+      ? nodeForces
+      : NODE_DISPLACEMENTS_RE.test(line)
+        ? nodeDisplacements
+        : null
+    if (byNode !== null) {
       let j = i + 1
       while (j < lines.length && (lines[j] ?? "").trim() === "") j++
       for (; j < lines.length; j++) {
         const parts = (lines[j] ?? "").trim().split(/\s+/)
         if (parts.length !== 4) break
-        const [id = NaN, fx = NaN, fy = NaN, fz = NaN] = parts.map(fortranNumber)
-        nodeForces.set(id - 1, [fx, fy, fz])
+        const [id = NaN, x = NaN, y = NaN, z = NaN] = parts.map(fortranNumber)
+        byNode.set(id - 1, [x, y, z])
       }
       i = j - 1
       continue
@@ -161,5 +170,5 @@ export const parseDat = (text: string, elementCount: number): DatResults | strin
     const point = [0, 1, 2, 3].find((g) => (bits & (1 << g)) === 0) ?? 0
     return `the .dat file has no stress for integration point ${point + 1} of element ${partial + 1}`
   }
-  return { totals, nodeForces, elementPeakVonMises: peak, integrationStress }
+  return { totals, nodeForces, nodeDisplacements, elementPeakVonMises: peak, integrationStress }
 }

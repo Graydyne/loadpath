@@ -50,6 +50,7 @@ const request = (materials: SolverMaterials): SolveRequest => ({
   materials,
   supports: [],
   ties: [],
+  connectors: [],
   loads: [],
   workDir: "/nowhere",
 })

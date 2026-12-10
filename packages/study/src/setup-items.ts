@@ -10,6 +10,7 @@ import {
 } from "@loadpath/contracts"
 import { byKind } from "./by-kind"
 import type { Material } from "./model"
+import { CONNECTOR_STUDY } from "./kinds/connectors"
 import { ITEM_STUDY } from "./kinds/items"
 import { LOAD_STUDY } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
@@ -52,6 +53,7 @@ const titleOf = (item: ItemSnapshot): string => {
   if (c.cmd === "support.add") return SUPPORT_TITLE[c.kind]
   if (c.cmd === "load.add") return LOAD_TITLE[c.kind]
   if (c.cmd === "mesh.refine") return REFINE_TITLE
+  if (c.cmd === "connector.add") return CONNECTOR_STUDY[c.kind].label
   // Every other item kind is titled by its own entry in the item table.
   return ITEM_STUDY[item.kind].label
 }

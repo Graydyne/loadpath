@@ -168,6 +168,34 @@ export const patchFit = (placed: PlacedPatch, geometry: LoadedGeometry): Loadpat
   )
 }
 
+/**
+ * Whether a circle of `radius` about `center` lies on the flat face `host` (a bolt head's outline
+ * round its hole): every sampled point of it inside the face's drawn triangles, or its box when
+ * none are known. The inside of the circle may hold the hole; only the outline is tested.
+ */
+export const circleOnFace = (
+  geometry: LoadedGeometry,
+  host: FaceInfo,
+  center: Vec3,
+  radius: number,
+): boolean => {
+  if (host.kind !== "plane") return false
+  const frame = patchFrame(host.normal)
+  if (frame === null) return false
+  const placed: PlacedPatch = { host, frame, center, shape: { kind: "disc", radius } }
+  const tolerance = 1e-4 * geometry.diagonal
+  const triangles = trianglesUv(geometry, placed)
+  return patchOutline(center, placed.shape, frame, 64).every((p) => {
+    const d = sub(p, center)
+    const q: Uv = [dot(d, frame.u), dot(d, frame.v)]
+    if (triangles.length === 0) {
+      const { min, max } = host.bbox
+      return p.every((x, k) => x >= (min[k] ?? 0) - tolerance && x <= (max[k] ?? 0) + tolerance)
+    }
+    return triangles.some(([a, b, c]) => inTriangle(q, a, b, c, tolerance))
+  })
+}
+
 /** Whether two patches on the same face overlap (by their outlines, sampled). */
 export const patchesOverlap = (a: PlacedPatch, b: PlacedPatch): boolean =>
   insidePatch(a.center, b.center, b.shape, b.frame) ||

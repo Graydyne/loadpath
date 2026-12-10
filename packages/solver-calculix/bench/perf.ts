@@ -158,6 +158,7 @@ for (const part of (values.parts ?? "").split(",")) {
           mesh: meshed.mesh,
           materials: { all: material },
           ties: [],
+          connectors: [],
           supports,
           loads,
           workDir: dir,

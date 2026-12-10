@@ -1,4 +1,5 @@
 import {
+  type BodyId,
   type FaceId,
   type FaceInfo,
   type ItemId,
@@ -42,6 +43,7 @@ import { materialChecks } from "./material-checks"
 import { bodyWords } from "./body-words"
 import { bodyMaterialChecks, interfaceLoadChecks, studyMaterials } from "./bodies"
 import { type Connection, connectionChecks, connectionsOf, joinedBodies } from "./connections"
+import { connectorChecks, connectorJoins } from "./kinds/connectors/items"
 import { partSizeChecks } from "./part-size-checks"
 
 /** What the app's Fixtures or External Loads Advisor suggests for this study, by selector. */
@@ -109,6 +111,7 @@ const describeMotion = (m: FreeMotion): string =>
 const components = (
   geometry: LoadedGeometry,
   connections: readonly Connection[],
+  connectors: readonly (readonly BodyId[])[],
 ): readonly (readonly FaceInfo[])[] => {
   const ids = geometry.index.faces.map((f) => f.id)
   const parent = new Map<FaceId, FaceId>(ids.map((id) => [id, id]))
@@ -133,6 +136,11 @@ const components = (
       const b = firstFace.get(other)
       if (a !== undefined && b !== undefined) join(a, b)
     }
+  }
+  // A bolt, a rigid link or a spring joins the bodies it reaches.
+  for (const bodies of connectors) {
+    const [a, ...rest] = bodies.map((b) => firstFace.get(b))
+    for (const b of rest) if (a !== undefined && b !== undefined) join(a, b)
   }
   const groups = new Map<FaceId, FaceInfo[]>()
   for (const face of geometry.index.faces) {
@@ -191,52 +199,54 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
     }
   }
   const connections = connectionsOf(study, geometry)
-  return components(geometry, connections).flatMap((faces): Problem[] => {
-    const label = bodyLabel(faces, geometry)
-    const [first] = faces
-    if (first !== undefined && !faces.some((face) => touched.has(face.id))) {
-      const support: SuggestedFix = {
-        cmd: "support.add",
-        kind: "fixed",
-        target: { faces: [first.id] },
+  return components(geometry, connections, connectorJoins(study, geometry)).flatMap(
+    (faces): Problem[] => {
+      const label = bodyLabel(faces, geometry)
+      const [first] = faces
+      if (first !== undefined && !faces.some((face) => touched.has(face.id))) {
+        const support: SuggestedFix = {
+          cmd: "support.add",
+          kind: "fixed",
+          target: { faces: [first.id] },
+        }
+        const missing = missingConnection(faces, connections)
+        const proposal = missing?.proposal ?? null
+        return [
+          {
+            code: "FreeBody",
+            severity: "error",
+            message: `${label.charAt(0).toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
+            fix:
+              missing === undefined || proposal === null
+                ? `Add a support on one of its faces (e.g. ${commandText(support)}). Bodies that touch are bonded where they touch; this one touches no supported body.`
+                : `Confirm how ${missing.between[0]} meets ${missing.between[1]} (${commandText(proposal)}), or add a support on one of its faces (e.g. ${commandText(support)}).`,
+            faces: faces.map((f) => f.id),
+            command: proposal ?? support,
+          },
+        ]
       }
-      const missing = missingConnection(faces, connections)
-      const proposal = missing?.proposal ?? null
+      // A support on faces it does not fit has its own error; its motions would mislead.
+      if (faces.some((face) => misfit.has(face.id))) return []
+      const held = faces.flatMap((face) => heldBy.get(face.id) ?? [])
+      const motions = freeMotions(
+        held.map((h) => h.held),
+        centroidOf(faces),
+        geometry.diagonal,
+      )
+      if (motions.length === 0) return []
+      const ids = [...new Set(held.map((h) => h.id))]
       return [
         {
-          code: "FreeBody",
+          code: "UnderConstrained",
           severity: "error",
-          message: `${label.charAt(0).toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
-          fix:
-            missing === undefined || proposal === null
-              ? `Add a support on one of its faces (e.g. ${commandText(support)}). Bodies that touch are bonded where they touch; this one touches no supported body.`
-              : `Confirm how ${missing.between[0]} meets ${missing.between[1]} (${commandText(proposal)}), or add a support on one of its faces (e.g. ${commandText(support)}).`,
-          faces: faces.map((f) => f.id),
-          command: proposal ?? support,
+          message: `The supports on ${label} leave ${motions.length} rigid-body motion${motions.length === 1 ? "" : "s"} free: it can ${motions.map(describeMotion).join(" and ")}. The solve would fail or give meaningless numbers.`,
+          fix: 'Add or change a support to stop that motion: make one support "fixed", add a sliding support on a face normal to the free direction, or pin a second, non-coaxial hole.',
+          items: ids,
+          motions: motions.map(motionData),
         },
       ]
-    }
-    // A support on faces it does not fit has its own error; its motions would mislead.
-    if (faces.some((face) => misfit.has(face.id))) return []
-    const held = faces.flatMap((face) => heldBy.get(face.id) ?? [])
-    const motions = freeMotions(
-      held.map((h) => h.held),
-      centroidOf(faces),
-      geometry.diagonal,
-    )
-    if (motions.length === 0) return []
-    const ids = [...new Set(held.map((h) => h.id))]
-    return [
-      {
-        code: "UnderConstrained",
-        severity: "error",
-        message: `The supports on ${label} leave ${motions.length} rigid-body motion${motions.length === 1 ? "" : "s"} free: it can ${motions.map(describeMotion).join(" and ")}. The solve would fail or give meaningless numbers.`,
-        fix: 'Add or change a support to stop that motion: make one support "fixed", add a sliding support on a face normal to the free direction, or pin a second, non-coaxial hole.',
-        items: ids,
-        motions: motions.map(motionData),
-      },
-    ]
-  })
+    },
+  )
 }
 
 const shapeProblem = (id: ItemId, target: Target, e: ShapeError): Problem => ({
@@ -549,6 +559,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
     for (const x of bodyMaterialChecks(study)) problems.push(x)
   }
   for (const x of connectionChecks(study)) problems.push(x)
+  for (const x of connectorChecks(study)) problems.push(x)
   for (const x of partSizeChecks(study)) problems.push(x)
   for (const x of materialChecks(study)) problems.push(x)
   if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {

@@ -227,3 +227,41 @@ and 10. Blocks 09. Effort **M**.
 - Imperial sizes (#10, 1/4", 3/8" UNC, SAE grades): add in this spec or later?
 - Should a bolt's shank also be in contact with its hole (fitted bolts), using spec 05? That
   turns every bolted study into a contact study; this plan leaves it as a later option.
+
+## Built (M2, 2026-12-10)
+
+Built without preload (a preload is kept on the item, and study.check and study.run refuse it in
+plain words until spec 09 lands), with these differences:
+
+- **Tables** (`packages/contracts/src/bolts.ts`): ISO 261 pitch, ISO 898-1:2013 Table 4 stress
+  areas and Table 3 proof stresses (8.8 changes above 16 mm), ISO 4017/4032 across-flats, ISO 273
+  clearance holes, ISO 3506-1 for A2-70 (whose limit is R_p0.2, as the standard gives no proof
+  stress), E and ν from EN 1993-1-1 §3.2.6 and EN 1993-1-4. The rows were checked against
+  secondary sources; nobody on this lane holds the paid standards, so a check against them is
+  still owed.
+- **A size fits a hole** when the hole is larger than the bolt and no larger than ISO 273's coarse
+  clearance for it (a larger hole needs a washer, refused in words).
+- **Bolt forces come from ccx's RF at the head and nut spiders' nodes**, not from the beam's
+  stiffness times its end motions; the stretch (head to nut) comes from the spiders' printed
+  motion. `*SECTION PRINT` stays untried.
+- **Bearing rings are imprinted at mesh time** from the bolt items, as supports' patches are, not
+  at import; the mesher's imprint gained an annulus shape, and pieces of two coplanar faces (a
+  flange top split by a web) are now told apart by each face's box.
+- **`into` (a tapped hole) is refused** in words for now.
+- **Benchmarks**, all through the product path: `bolted-tee-pull` 0.002% on each bolt's tension;
+  `bolted-lap-shear` 0.000% shear, 0.000% bending, with the pull applied at mid-grip height so
+  statics fixes the antisymmetric moment; `bolt-axial-stiffness` +0.99% stretch against FL/(EA_d)
+  (the expanded section's known softness, at the edge of the 1% gate), tension and stress
+  0.000%; `bolt-pattern` −1.4% within 2% (the bolts' own bending takes a little of the moment).
+  The 137 MPa stress of the tee case moved to the axial case: the tee's flange rotates and bends
+  its bolts, which the spec's pure-tension stress leaves out. The blocks of the axial case are
+  1,000 GPa, the stiffest a material Loadpath accepts.
+- **Pending reference case** `kim-yoon-kang-2007`: Kim, Yoon and Kang, "Finite element analysis
+  and modeling of structure with bolted joints", _Applied Mathematical Modelling_ 31 (2007)
+  895–911, doi:10.1016/j.apm.2006.03.020, compare a solid, a coupled, a spider and a no-bolt
+  model of bolted structures against tests, with pretension and contact between the parts. Its
+  setup needs specs 05 and 09, so it is pending, and its reference values are not written here:
+  the paper's tables could not be read on this lane (the publisher's copy is paywalled), and no
+  number is quoted from memory. Whoever builds it transcribes the setup and values from the paper
+  and records where the simplified B32-and-spider bolt is expected to differ: stresses at and
+  under the head, which no simplified bolt reproduces (section 2 above), while joint stiffness and bolt force should agree within a few percent.

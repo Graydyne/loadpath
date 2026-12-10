@@ -9,7 +9,8 @@ gets its own region, keyed by the patch's key.
 
 Request entry: {"key": str, "face": "f12", "center": [x, y, z], "u": [...], "v": [...],
                 "normal": [...], "shape": {"kind": "disc", "radius": r}
-                                        | {"kind": "rectangle", "width": w, "height": h}}
+                                        | {"kind": "rectangle", "width": w, "height": h}
+                                        | {"kind": "annulus", "inner": r1, "outer": r2}}
 """
 
 from __future__ import annotations
@@ -32,14 +33,16 @@ class Patch:
     v: np.ndarray
     normal: np.ndarray
     kind: str
-    a: float  # radius, or half the width
-    b: float  # radius, or half the height
+    a: float  # radius, half the width, or an annulus's outer radius
+    b: float  # radius, half the height, or an annulus's inner radius
 
     def inside(self, p: np.ndarray, tolerance: float) -> bool:
         d = p - self.center
         x, y = float(d @ self.u), float(d @ self.v)
         if self.kind == "disc":
             return float(np.hypot(x, y)) <= self.a + tolerance
+        if self.kind == "annulus":
+            return self.b - tolerance <= float(np.hypot(x, y)) <= self.a + tolerance
         return abs(x) <= self.a + tolerance and abs(y) <= self.b + tolerance
 
     def on_plane(self, p: np.ndarray, tolerance: float) -> bool:
@@ -53,6 +56,11 @@ def parse_patch(entry: dict[str, Any]) -> Patch:
         a = b = float(shape["radius"])
     elif kind == "rectangle":
         a, b = float(shape["width"]) / 2, float(shape["height"]) / 2
+    elif kind == "annulus":
+        # Round a hole already in the face (a bolt head's bearing ring): the hole is its inside.
+        a, b = float(shape["outer"]), float(shape["inner"])
+        if not a > b:
+            raise HelperError("BadRequest", "An annulus needs an outer radius larger than its inner one.", "Give inner < outer in mm.")
     else:
         raise HelperError("BadRequest", f"Unknown patch shape '{kind}'.", "Use a disc or a rectangle.")
     if not (a > 0 and b > 0):
@@ -113,6 +121,12 @@ def tool_surface(p: Patch) -> int:
     occ = gmsh.model.occ
     if p.kind == "disc":
         return occ.addDisk(*p.center, p.a, p.a, zAxis=p.normal.tolist(), xAxis=p.u.tolist())
+    if p.kind == "annulus":
+        loops = [
+            occ.addCurveLoop([occ.addCircle(*p.center, r, zAxis=p.normal.tolist(), xAxis=p.u.tolist())])
+            for r in (p.a, p.b)
+        ]
+        return occ.addPlaneSurface(loops)
     corners = [p.center + sx * p.a * p.u + sy * p.b * p.v for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     points = [occ.addPoint(*c) for c in corners]
     lines = [occ.addLine(points[i], points[(i + 1) % 4]) for i in range(4)]
@@ -149,6 +163,39 @@ class Imprinted:
         faces = sorted([s for s in surfaces if s not in piece_of] + list(self.pieces))
         groups = [(face_id(s), sorted(self.pieces.get(s, [s])), False) for s in faces]
         return groups + [(key, sorted(tags), True) for key, tags in self.regions.items()]
+
+
+def piece_owner(
+    patches: list[Patch],
+    split: set[int],
+    signatures: dict[int, np.ndarray],
+    samples: np.ndarray,
+    tolerance: float,
+) -> int | None:
+    """The patched face a new piece came from.
+
+    A piece inside a patch is that patch's host's. Any other piece lies on a host's plane and
+    inside that host's old box: two coplanar faces (a flange top split by a web) each hold patches
+    of their own, and the plane alone cannot tell them apart.
+    """
+    centre = samples.mean(axis=0)
+    inside = next(
+        (
+            p.host
+            for p in patches
+            if p.host in split and p.on_plane(centre, tolerance) and all(p.inside(q, tolerance) for q in samples)
+        ),
+        None,
+    )
+    if inside is not None:
+        return inside
+    for p in patches:
+        if p.host not in split or not p.on_plane(centre, tolerance):
+            continue
+        lo, hi = signatures[p.host][4:7], signatures[p.host][7:10]
+        if np.all(samples >= lo - tolerance) and np.all(samples <= hi + tolerance):
+            return p.host
+    return None
 
 
 def imprint(entries: list[dict[str, Any]], volumes: list[int]) -> Imprinted:
@@ -194,7 +241,7 @@ def imprint(entries: list[dict[str, Any]], volumes: list[int]) -> Imprinted:
         # Model calls only from here on: setTag renumbered the model, not OpenCASCADE's own tags.
         samples = boundary_samples(s)
         centre = samples.mean(axis=0)
-        owner = next((p.host for p in patches if p.on_plane(centre, 1e3 * tolerance) and p.host in split), None)
+        owner = piece_owner(patches, split, signatures, samples, 1e3 * tolerance)
         if owner is None:
             raise HelperError(
                 "MeshingFailed",

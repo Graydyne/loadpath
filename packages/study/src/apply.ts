@@ -1,5 +1,6 @@
 import {
   type Author,
+  type ConnectorAdd,
   type ContactSet,
   type Direction,
   type DirectionSpec,
@@ -55,6 +56,7 @@ import { type DrawnFaces, NO_DRAWN_FACES } from "./drawn"
 import { type LoadedGeometry, loadGeometry } from "./features"
 import {
   type Item,
+  type ItemOf,
   type LoadItem,
   type Material,
   type NamedSet,
@@ -74,6 +76,7 @@ import { detectUp } from "./up-axis"
 import { addToReport, emptyReport, matcherFor, rematchTarget } from "./rematch"
 import { resolveSelector } from "./resolve"
 import { kindEntryOf, kindRefusal } from "./kinds/available"
+import { connectorStudyOf } from "./kinds/connectors"
 import { loadFits } from "./kinds/loads"
 import { supportFits } from "./kinds/supports"
 import { readAgain } from "./read-again"
@@ -349,6 +352,33 @@ const setConnection = (
   )
 }
 
+/**
+ * connector.add: each of its kind's selectors resolved, and what it solves as worked out once, so
+ * holes that do not line up or a bolt larger than its hole are refused now, not at the run. A
+ * preload is kept as given; until its build lands, study.check and study.run say so.
+ */
+const buildConnector = (
+  study: Study,
+  command: ConnectorAdd,
+  base: ItemBase,
+): Result.Result<ItemOf<"connector">, LoadpathError> => {
+  const refused = kindRefusal(command)
+  if (refused !== null) return Result.fail(refused)
+  const entry = connectorStudyOf(command)
+  const what = `add ${kindEntryOf(command).noun}`
+  return Result.flatMap(requireGeometry(study, what), (geometry) => {
+    const targets: Target[] = []
+    for (const selector of entry.selectors(command)) {
+      const target = resolveTarget(study, selector, what)
+      if (Result.isFailure(target)) return Result.fail(target.failure)
+      targets.push(target.success)
+    }
+    const plan = entry.plan?.(command, targets, geometry)
+    if (plan !== undefined && Result.isFailure(plan)) return Result.fail(plan.failure)
+    return Result.succeed({ ...base, kind: "connector" as const, command, target: null, targets })
+  })
+}
+
 const itemNotFound = (study: Study, id: string): LoadpathError => {
   const ids = study.items.map((i) => i.id)
   const suggestions = closestMatches(id, ids)
@@ -375,7 +405,13 @@ const withItem = (
 const updateItem = (study: Study, command: ItemUpdate): Result.Result<Change, LoadpathError> => {
   const item = findItem(study, command.id)
   if (item === undefined) return Result.fail(itemNotFound(study, command.id))
-  const merged = { ...(encodeCommand(item.command) as Record<string, unknown>), ...command.patch }
+  // A null in the patch takes an optional field out (a bolt's preload).
+  const merged = Object.fromEntries(
+    Object.entries({
+      ...(encodeCommand(item.command) as Record<string, unknown>),
+      ...command.patch,
+    }).filter(([, v]) => v !== null),
+  )
   const wrap = (e: LoadpathError) =>
     loadpathError(e._tag, `Cannot update ${item.id}: ${e.message}`, e.fix, e.details)
   return Result.flatMap(Result.mapError(decodeCommand(merged), wrap), (decoded) => {
@@ -393,13 +429,15 @@ const updateItem = (study: Study, command: ItemUpdate): Result.Result<Change, Lo
           )
         : item.kind === "refine" && decoded.cmd === "mesh.refine"
           ? built(buildRefinement(study, decoded, base))
-          : Result.fail(
-              loadpathError(
-                "InvalidCommand",
-                `Cannot update ${item.id}: its command cannot change.`,
-                "Remove the item and add a new one.",
-              ),
-            )
+          : item.kind === "connector" && decoded.cmd === "connector.add"
+            ? built(buildConnector(study, decoded, base))
+            : Result.fail(
+                loadpathError(
+                  "InvalidCommand",
+                  `Cannot update ${item.id}: its command cannot change.`,
+                  "Remove the item and add a new one.",
+                ),
+              )
     return Result.map(Result.mapError(rebuilt, wrap), ({ item: next, note }): Change => {
       const words = wordsContext(study)
       return quiet(replaceItem(study, next), {
@@ -603,8 +641,11 @@ const change = (
       )
     case "contact.set":
       return setConnection(study, command, author)
-    // Declared ahead of their builds: each spec that builds one replaces its refusal here.
     case "connector.add":
+      return addItem(study, "connector", author, (base) =>
+        built(buildConnector(study, command, base)),
+      )
+    // Declared ahead of their builds: each spec that builds one replaces its refusal here.
     case "thermal.add":
     case "shell.set":
     case "beam.set":
@@ -694,6 +735,7 @@ export const attachGeometry = (
       ...study.items.flatMap((i) =>
         "reference" in i && i.reference !== undefined ? [i.reference] : [],
       ),
+      ...study.items.flatMap((i) => ("targets" in i ? i.targets : [])),
       ...study.materials.bodies.map((e) => e.target),
     ],
     geometry,
@@ -709,7 +751,12 @@ export const attachGeometry = (
   }
   const ctx = { geometry, selections, matcher, previous }
   const retarget = <I extends Item>(item: I): I => {
-    if (item.target === null) return item
+    if (item.target === null) {
+      // A connection or a connector: each of its sides follows its faces. A side left waiting is
+      // said by study.check (connectorChecks), which a target reference cannot name yet.
+      if (!("targets" in item)) return item
+      return { ...item, targets: item.targets.map((t) => rematchTarget(t, ctx).target) }
+    }
     const rematch = rematchTarget(item.target, ctx)
     report = addToReport(report, { item: item.id }, rematch)
     if (!("reference" in item) || item.reference === undefined)

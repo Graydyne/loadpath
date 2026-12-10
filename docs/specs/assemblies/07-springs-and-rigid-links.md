@@ -218,3 +218,27 @@ Effort **M**.
   about 50 nodes. Is a rigid spider on a picked pad acceptable for every connector in the first
   release, with the stiffening note, or should flexible ends be built as Loadpath equations over
   a sampled subset of nodes?
+
+## Built (M2, 2026-12-10)
+
+Built as specified, with these differences:
+
+- **Both spring spiders are referenced at the spring's centre** (the midpoint of the two ends'
+  centroids), not each at its own face: a SPRING2 across two points apart makes an unbalanced
+  couple under shear, which the equilibrium check would catch. A spider is rigid, so where its
+  reference sits changes nothing else.
+- **Connector forces for every kind come from ccx's RF at the spider's face nodes** (less any
+  load there), the force each body actually receives. A spring's stiffness times its printed
+  motion is the cross-check inside the `connectors` check (to the 7 digits ccx prints), not the
+  reported force.
+- **A spider leaves out nodes a support already holds** (a pad's edge on a held face), instead of
+  refusing; `ConnectorOnSupportedFace` is for whole faces, and `dependents.ts` refuses whatever is
+  left over.
+- **Rigid-body check**: bodies a spring holds in only some directions are solved together with the
+  spring's directions as coupling rows, so a spring without shear stiffness is refused before ccx
+  runs, naming the free motion.
+- **Connectors solve in static studies only** in this build; any other type is a study.check error.
+- Viewport glyphs and the `--connector` token are not built; the tree, panel and result rows are.
+
+Benchmarks (product path, `bun run bench`): `bar-spring-series` −0.01% (spring force exact),
+`two-cantilevers-rigid-link` −0.71% tip deflection, link force −0.001%, `spring-torsion` +0.06%.

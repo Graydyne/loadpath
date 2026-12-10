@@ -5,6 +5,7 @@ import {
   type FaceId,
   FaceIdSchema,
   type ItemId,
+  type ConnectorKind,
   type LoadKind,
   type MeshRefineBall,
   type MeshSize,
@@ -41,6 +42,7 @@ import {
 import { Result } from "effect"
 import { criterionChanges } from "./analysis-kinds"
 import { kindEntryOf } from "./kinds/available"
+import { CONNECTOR_STUDY, connectorStudyOf } from "./kinds/connectors"
 import { ITEM_STUDY } from "./kinds/items"
 import { LOAD_STUDY, loadEntry } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
@@ -84,12 +86,14 @@ const capitalise = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice
 export type LabelKind =
   | { readonly kind: "support"; readonly type: SupportKind }
   | { readonly kind: "load"; readonly type: LoadKind }
-  | { readonly kind: Exclude<Item["kind"], "support" | "load"> }
+  | { readonly kind: "connector"; readonly type: ConnectorKind }
+  | { readonly kind: Exclude<Item["kind"], "support" | "load" | "connector"> }
 
 /** "Fixed-1", "Force-2", "Mesh Control-3" for item number `n`. */
 const defaultLabel = (k: LabelKind, n: number | string): string => {
   if (k.kind === "support") return `${SUPPORT_STUDY[k.type].label}-${n}`
   if (k.kind === "load") return `${LOAD_STUDY[k.type].label}-${n}`
+  if (k.kind === "connector") return `${CONNECTOR_STUDY[k.type].label}-${n}`
   // Every other item kind is labelled by its own entry in the item table.
   return `${ITEM_STUDY[k.kind].label}-${n}`
 }
@@ -97,6 +101,7 @@ const defaultLabel = (k: LabelKind, n: number | string): string => {
 const labelKindOf = (item: Item): LabelKind => {
   if (item.kind === "support") return { kind: "support", type: item.command.kind }
   if (item.kind === "load") return { kind: "load", type: item.command.kind }
+  if (item.kind === "connector") return { kind: "connector", type: item.command.kind }
   return { kind: item.kind }
 }
 
@@ -310,8 +315,9 @@ const sentenceOf = (item: Item, on: string, direction: (d: DirectionSpec) => str
   }
   if (item.kind === "load")
     return loadEntry(item.command).short(item.command, shortWords(on, direction))
+  if (item.kind === "connector") return connectorStudyOf(item.command).short(item.command, on)
   // Every other item kind is said by its own entry in the kind registry; a connection by its sides.
-  const between = item.kind === "contact" || item.kind === "connector"
+  const between = item.kind === "contact"
   return `${capitalise(kindEntryOf(item.command).noun)}${on === "" ? "" : ` ${between ? "between" : "on"} ${on}`}`
 }
 
