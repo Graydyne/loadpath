@@ -46,6 +46,12 @@ export interface DeckPart {
   readonly model?: Cards
   /** Cards inside the step, after the loads. */
   readonly step?: Cards
+  /**
+   * Cards of a first step that closes the contact pairs before the loads (a bolt preload, a
+   * shrink fit). Any part with them makes the deck two steps; the loads and outputs go in the
+   * second (docs/specs/assemblies/05-contact.md §6, two steps).
+   */
+  readonly firstStep?: Cards
   /** Output requests inside the step, after the ones the result readers need. */
   readonly output?: Cards
 }

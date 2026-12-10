@@ -109,6 +109,8 @@ const describeMotion = (m: FreeMotion): string =>
 const components = (
   geometry: LoadedGeometry,
   connections: readonly Connection[],
+  /** Also join bodies through a contact pair: it holds them in the solve when it presses. */
+  throughContact = false,
 ): readonly (readonly FaceInfo[])[] => {
   const ids = geometry.index.faces.map((f) => f.id)
   const parent = new Map<FaceId, FaceId>(ids.map((id) => [id, id]))
@@ -127,7 +129,7 @@ const components = (
     if (first !== undefined) for (const other of rest) join(first, other)
   }
   const firstFace = new Map(geometry.index.bodies.map((b) => [b.id, b.faces[0]]))
-  for (const [body, others] of joinedBodies(connections)) {
+  for (const [body, others] of joinedBodies(connections, throughContact)) {
     const a = firstFace.get(body)
     for (const other of others) {
       const b = firstFace.get(other)
@@ -141,6 +143,8 @@ const components = (
   }
   return [...groups.values()]
 }
+
+const capitalFirst = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
 
 /** A connection nobody confirmed between these faces' bodies and another part: the missing edge. */
 const missingConnection = (
@@ -191,52 +195,73 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
     }
   }
   const connections = connectionsOf(study, geometry)
-  return components(geometry, connections).flatMap((faces): Problem[] => {
-    const label = bodyLabel(faces, geometry)
-    const [first] = faces
-    if (first !== undefined && !faces.some((face) => touched.has(face.id))) {
-      const support: SuggestedFix = {
-        cmd: "support.add",
-        kind: "fixed",
-        target: { faces: [first.id] },
+  // A part that only a contact pair holds: the solve adds weak springs, and refuses the result if
+  // they carry the load (spec 05 §6); said before the run so nobody is surprised by it.
+  const unheld = components(geometry, connections).flatMap((faces): Problem[] =>
+    faces.some((face) => touched.has(face.id)) ||
+    !components(geometry, connections, true).some(
+      (group) => group.some((f) => f.id === faces[0]?.id) && group.some((f) => touched.has(f.id)),
+    )
+      ? []
+      : [
+          {
+            code: "ContactUnheldBody",
+            severity: "warning",
+            message: `${capitalFirst(bodyLabel(faces, geometry))} is held only by contact: if the contact does not hold it (it slides off or lifts away), the run is refused rather than solved with something else holding it.`,
+            fix: "Add a support that holds it, or give the contact's friction coefficient if the surfaces grip.",
+            faces: faces.map((f) => f.id),
+          },
+        ],
+  )
+  return [
+    ...unheld,
+    ...components(geometry, connections, true).flatMap((faces): Problem[] => {
+      const label = bodyLabel(faces, geometry)
+      const [first] = faces
+      if (first !== undefined && !faces.some((face) => touched.has(face.id))) {
+        const support: SuggestedFix = {
+          cmd: "support.add",
+          kind: "fixed",
+          target: { faces: [first.id] },
+        }
+        const missing = missingConnection(faces, connections)
+        const proposal = missing?.proposal ?? null
+        return [
+          {
+            code: "FreeBody",
+            severity: "error",
+            message: `${label.charAt(0).toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
+            fix:
+              missing === undefined || proposal === null
+                ? `Add a support on one of its faces (e.g. ${commandText(support)}). Bodies that touch are bonded where they touch; this one touches no supported body.`
+                : `Confirm how ${missing.between[0]} meets ${missing.between[1]} (${commandText(proposal)}), or add a support on one of its faces (e.g. ${commandText(support)}).`,
+            faces: faces.map((f) => f.id),
+            command: proposal ?? support,
+          },
+        ]
       }
-      const missing = missingConnection(faces, connections)
-      const proposal = missing?.proposal ?? null
+      // A support on faces it does not fit has its own error; its motions would mislead.
+      if (faces.some((face) => misfit.has(face.id))) return []
+      const held = faces.flatMap((face) => heldBy.get(face.id) ?? [])
+      const motions = freeMotions(
+        held.map((h) => h.held),
+        centroidOf(faces),
+        geometry.diagonal,
+      )
+      if (motions.length === 0) return []
+      const ids = [...new Set(held.map((h) => h.id))]
       return [
         {
-          code: "FreeBody",
+          code: "UnderConstrained",
           severity: "error",
-          message: `${label.charAt(0).toUpperCase()}${label.slice(1)} (${faces.length} faces) is not connected to any support, so nothing stops it from flying away.`,
-          fix:
-            missing === undefined || proposal === null
-              ? `Add a support on one of its faces (e.g. ${commandText(support)}). Bodies that touch are bonded where they touch; this one touches no supported body.`
-              : `Confirm how ${missing.between[0]} meets ${missing.between[1]} (${commandText(proposal)}), or add a support on one of its faces (e.g. ${commandText(support)}).`,
-          faces: faces.map((f) => f.id),
-          command: proposal ?? support,
+          message: `The supports on ${label} leave ${motions.length} rigid-body motion${motions.length === 1 ? "" : "s"} free: it can ${motions.map(describeMotion).join(" and ")}. The solve would fail or give meaningless numbers.`,
+          fix: 'Add or change a support to stop that motion: make one support "fixed", add a sliding support on a face normal to the free direction, or pin a second, non-coaxial hole.',
+          items: ids,
+          motions: motions.map(motionData),
         },
       ]
-    }
-    // A support on faces it does not fit has its own error; its motions would mislead.
-    if (faces.some((face) => misfit.has(face.id))) return []
-    const held = faces.flatMap((face) => heldBy.get(face.id) ?? [])
-    const motions = freeMotions(
-      held.map((h) => h.held),
-      centroidOf(faces),
-      geometry.diagonal,
-    )
-    if (motions.length === 0) return []
-    const ids = [...new Set(held.map((h) => h.id))]
-    return [
-      {
-        code: "UnderConstrained",
-        severity: "error",
-        message: `The supports on ${label} leave ${motions.length} rigid-body motion${motions.length === 1 ? "" : "s"} free: it can ${motions.map(describeMotion).join(" and ")}. The solve would fail or give meaningless numbers.`,
-        fix: 'Add or change a support to stop that motion: make one support "fixed", add a sliding support on a face normal to the free direction, or pin a second, non-coaxial hole.',
-        items: ids,
-        motions: motions.map(motionData),
-      },
-    ]
-  })
+    }),
+  ]
 }
 
 const shapeProblem = (id: ItemId, target: Target, e: ShapeError): Problem => ({

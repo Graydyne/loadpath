@@ -37,6 +37,7 @@ const SpotCauseSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("loadBoundary"), face: FaceIdSchema }),
   Schema.Struct({ kind: Schema.Literal("bondBoundary"), face: FaceIdSchema }),
+  Schema.Struct({ kind: Schema.Literal("contactBoundary"), face: FaceIdSchema }),
 ])
 
 const Assessed = {

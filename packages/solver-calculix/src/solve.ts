@@ -16,9 +16,12 @@ import { badRequest, finiteVec } from "./parts/types.ts"
 import { ccxSolvers } from "./capabilities.ts"
 import { solveDeck } from "./runner.ts"
 import { compileTie, heldPart, tieMisses } from "./ties.ts"
+import { compileContact, contactOutput, stabiliserPart, stabilisers } from "./contact.ts"
+import { staticSteps } from "./static-step.ts"
 import {
   solverError,
   type ElementFace,
+  type IncrementProgress,
   type LinearSolver,
   type SolveRequest,
   type SolveResult,
@@ -83,6 +86,15 @@ export const chooseSolver = (
   if (available.has("spooles") && fits(estimateSpoolesBytes(nodeCount))) return "spooles"
   return "iterative-scaling"
 }
+
+/**
+ * Whether the request is a contact solve, which factorises once per iteration. PaStiX is not used
+ * for one: ccx 2.24 with PaStiX 6.4 kept growing over the iterations until it was stopped at the
+ * 19.3 GB memory cap, on a 4,700-element frictional block after 120 iterations
+ * (friction-block-hold) and on a frictionless line contact after 30 (hertz-cylinder-flat,
+ * 2026-12-10), while SPOOLES solved the same decks to the end.
+ */
+const iterates = (req: Pick<SolveRequest, "contacts">): boolean => req.contacts.length > 0
 
 /**
  * The solver to run again with after `solver` failed with `error`: SPOOLES, once, when the failure
@@ -161,7 +173,52 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
         "Resolve both sides of the bonded pair to element faces of this mesh, and pass the measured gap.",
       )
   }
+  for (const [i, pair] of req.contacts.entries()) {
+    const faceOk = ([e, f]: ElementFace) =>
+      Number.isInteger(e) && e >= 0 && e < elementCount && f >= 1 && f <= 4
+    if (
+      pair.sides.some((side) => side.length === 0 || !side.every(faceOk)) ||
+      (pair.friction !== null && !(Number.isFinite(pair.friction) && pair.friction > 0))
+    )
+      return badRequest(
+        `Contact ${i} has a side with no element faces, a face out of range, or a friction coefficient that is not a number above 0.`,
+        "Resolve both sides of the contact pair to element faces of this mesh; pass null for frictionless.",
+      )
+  }
+  if (req.penaltyScale !== undefined && !(req.penaltyScale > 0))
+    return badRequest("The penalty scale must be above 0.", "Leave it out, or pass 10.")
   return undefined
+}
+
+/**
+ * Reads a contact solve's log as it is printed and says how far it has got: the step (a new one
+ * starts when increment 1 starts again) and the share of its load being applied.
+ */
+export const incrementWatcher = (
+  steps: number,
+  report: (p: IncrementProgress) => void,
+): ((chunk: string) => void) => {
+  let pending = ""
+  let step = 0
+  let increment = 0
+  return (chunk) => {
+    const lines = (pending + chunk).split("\n")
+    pending = lines.pop() ?? ""
+    for (const line of lines) {
+      const inc = /^\s*increment\s+(\d+)\s+attempt\s+(\d+)/.exec(line)
+      if (inc !== null) {
+        const n = Number(inc[1])
+        if (n === 1 && Number(inc[2]) === 1) step = Math.min(steps, step + 1)
+        increment = n
+        continue
+      }
+      const time = /^\s*actual step time=\s*(\S+)/.exec(line)
+      if (time !== null && step > 0) {
+        const stepTime = Math.min(1, Math.max(0, Number(time[1])))
+        if (Number.isFinite(stepTime)) report({ step, steps, increment, stepTime })
+      }
+    }
+  }
 }
 
 /** The free motions in words: "slide along +X; rotate about the axis +Z through (0, 0, 0)". */
@@ -229,13 +286,37 @@ export const solveLinearStatic = (
       dependent: new Set(constraints.equations.map((e) => e.node)),
     }
     const ties = req.ties.map((tie, i) => compileTie(tie, i, req.mesh, use))
-    const free = freeRigidMotions(
-      req.mesh,
-      constraints,
-      ties.map((t) => t.joins),
+    const joins = ties.map((t) => t.joins)
+    const contacts = req.contacts.map((pair, i) =>
+      compileContact(pair, i, req.mesh, req.materials, use.held, req.penaltyScale ?? 1),
+    )
+    // A body only contact holds gets grounded springs; the summary judges whether they carried it.
+    const stabilised = stabilisers(req.mesh, req.materials, constraints, joins, contacts)
+    const springHeld = new Set(stabilised.map((s) => s.component))
+    const free = freeRigidMotions(req.mesh, constraints, joins).filter(
+      (m) => !springHeld.has(m.body),
     )
     if (free.length > 0) return yield* Effect.fail(notHeldError(free, req.supports.length))
-    const parts = [...supports, ...loadPartsOrError.success, ...ties.map((t) => t.part)]
+    const elementTotal = req.mesh.elements.length / 10
+    const parts = [
+      ...supports,
+      ...loadPartsOrError.success,
+      ...ties.map((t) => t.part),
+      ...contacts.map((c) => c.part),
+      ...(stabilised.length === 0 ? [] : [stabiliserPart(stabilised, elementTotal)]),
+    ]
+    const steps = staticSteps(parts)
+    const contactReading =
+      contacts.length === 0
+        ? undefined
+        : {
+            pairs: contacts.map((c) => ({ slave: c.slaveName, master: c.masterName })),
+            steps,
+          }
+    const onLog =
+      contacts.length === 0 || req.onIncrement === undefined
+        ? undefined
+        : incrementWatcher(steps, req.onIncrement)
     const loads = compileLoads(req.mesh, loadPartsOrError.success, densityOf(req.materials))
 
     const reactionSets = exclusiveSets(req)
@@ -243,7 +324,9 @@ export const solveLinearStatic = (
     const elementCount = req.mesh.elements.length / 10
     const { ccx } = yield* Tools
     const available = ccx === null ? new Set<LinearSolver>() : yield* ccxSolvers(ccx)
-    const solver = req.solver ?? chooseSolver(nodeCount, available)
+    const solver =
+      req.solver ??
+      (iterates(req) && available.has("spooles") ? "spooles" : chooseSolver(nodeCount, available))
     if (ccx !== null && !available.has(solver)) {
       return yield* Effect.fail(
         solverError(
@@ -268,6 +351,7 @@ export const solveLinearStatic = (
           reactionSets,
           solver: with_,
           parts,
+          contact: contacts.length > 0,
         })
         formatMs += performance.now() - formatStart
         return solveDeck({
@@ -277,6 +361,8 @@ export const solveLinearStatic = (
           elementCount,
           ...(req.threads === undefined ? {} : { threads: req.threads }),
           ...(req.timeoutMs === undefined ? {} : { timeoutMs: req.timeoutMs }),
+          ...(contactReading === undefined ? {} : { contact: contactReading }),
+          ...(onLog === undefined ? {} : { onLog }),
           locateElement: (e) => {
             let c: Vec3 = [0, 0, 0]
             for (let k = 0; k < 4; k++) {
@@ -412,6 +498,10 @@ export const solveLinearStatic = (
       nodalLoads: loads.equivalentNodalForces,
       warnings,
       tieMisses: tieMisses(ties, run.untied),
+      contact:
+        run.contact === null
+          ? null
+          : contactOutput(contacts, stabilised, run.contact, run.displacement),
       logTail: run.logTail,
       wallTimeMs: performance.now() - started,
       solver: ran,

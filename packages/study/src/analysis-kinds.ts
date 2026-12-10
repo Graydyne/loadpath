@@ -57,6 +57,12 @@ export interface AnalysisKind<K extends AnalysisType> {
   readonly linearInLoads: boolean
   /** Whether its solve ties bonded bodies whose meshes do not share nodes (assemblies spec 03). */
   readonly ties: boolean
+  /**
+   * Whether it solves contact pairs (push but not pull, assemblies spec 05). A type that does not
+   * refuses a contact pair before the run and names the type that can; it never solves the pair
+   * as bonded without being told (PRD bolted assemblies, decision 4).
+   */
+  readonly contact: boolean
   /** A new study of this type: its default settings, with no criteria set. */
   readonly defaults: AnalysisOf<K>
   /**
@@ -124,6 +130,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     checks: STRESS_CHECKS,
     linearInLoads: true,
     ties: true,
+    contact: true,
     defaults: { type: "static", criteria: noCriteria(ANALYSIS_SCHEMAS.static.fields.criteria) },
     fileFrom: 3,
   },
@@ -145,6 +152,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     checks: ["mesh", "solver", "modesFound", "rigidModes", "massParticipation"],
     linearInLoads: false,
     ties: false,
+    contact: false,
     defaults: {
       type: "modal",
       modes: 6,
@@ -170,6 +178,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     checks: ["mesh", "solver", "equilibrium"],
     linearInLoads: false,
     ties: false,
+    contact: false,
     defaults: {
       type: "buckling",
       modes: 4,
@@ -195,6 +204,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     checks: ["mesh", "solver", "heatBalance", "convergence"],
     linearInLoads: false,
     ties: false,
+    contact: false,
     defaults: { type: "thermal", criteria: noCriteria(ANALYSIS_SCHEMAS.thermal.fields.criteria) },
     fileFrom: 3,
   },
@@ -215,6 +225,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     checks: ["heatBalance", ...STRESS_CHECKS],
     linearInLoads: false,
     ties: false,
+    contact: false,
     defaults: {
       type: "thermalStress",
       referenceTemperature: ROOM_TEMPERATURE,
@@ -240,6 +251,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     checks: ["mesh", "solver", "heatBalance", "timeStep"],
     linearInLoads: false,
     ties: false,
+    contact: false,
     defaults: {
       type: "transientThermal",
       duration: SIX_HUNDRED_S,
@@ -267,6 +279,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     checks: [...STRESS_CHECKS, "notch"],
     linearInLoads: false,
     ties: false,
+    contact: false,
     defaults: {
       type: "fatigue",
       cycle: { kind: "reversed" },

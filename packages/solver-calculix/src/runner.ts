@@ -6,7 +6,21 @@ import { Effect, Result, Semaphore } from "effect"
 import { parseDat, parseFrd, type DatResults, type FrdFields } from "./readers.ts"
 import { solverCores } from "./cores.ts"
 import { diagnoseLog } from "./log.ts"
-import { linearSolverFault, solverError, type SolverError, type Vec3 } from "./types.ts"
+import {
+  type FrdContact,
+  type PrintedContactForce,
+  parseContactForces,
+  parseContactFrd,
+  parseCvgCounts,
+  parseSta,
+} from "./readers/contact.ts"
+import {
+  type ContactStep,
+  linearSolverFault,
+  solverError,
+  type SolverError,
+  type Vec3,
+} from "./types.ts"
 
 const DEFAULT_TIMEOUT_MS = 30 * 60_000
 const LOG_TAIL_LINES = 40
@@ -23,9 +37,15 @@ export interface DeckRun {
   readonly timeoutMs?: number
   /** Where an element (0-based) is, to say where a mesh problem ccx reports lies. */
   readonly locateElement?: (element: number) => Vec3
+  /** Each piece of the log as ccx prints it (a contact solve's increments). */
+  readonly onLog?: (chunk: string) => void
+  /** The contact pairs and steps to read back; absent for a linear deck. */
+  readonly contact?: ContactReading
 }
 
 export interface DeckResult extends FrdFields, DatResults {
+  /** The contact readings; null when the deck asked for none. */
+  readonly contact: ContactFiles | null
   /** ccx warnings of a run that otherwise succeeded, one line each. */
   readonly warnings: readonly string[]
   /** Slave nodes (0-based) no tie could connect, from the log. */
@@ -76,6 +96,14 @@ const classifyLog = (
           tail(log),
         ),
       )
+    case "incrementsStopped":
+      // The model's doing, not the linear solver's: another solver would stop the same way.
+      return solverError(
+        "ContactNotConverged",
+        `The contact solve stopped before all the load was applied: CalculiX said "${diagnosis.line.replace(/^\*ERROR:?\s*/, "")}".`,
+        "Start the bodies touching, hold every body so it cannot slide off, or refine the mesh where they touch.",
+        tail(log),
+      )
     case "inputIgnored":
       return solverError(
         "SolverFailed",
@@ -112,9 +140,17 @@ const findCcx = Effect.gen(function* () {
  * Run `ccx -i <job>` in `cwd` with `threads` cores of the process's pool (`solverCores`), waiting
  * until they are free; its log is stdout then stderr. The timeout starts when ccx does.
  */
-const exec = (ccx: string, job: string, cwd: string, threads: number, timeoutMs: number) =>
+const exec = (
+  ccx: string,
+  job: string,
+  cwd: string,
+  threads: number,
+  timeoutMs: number,
+  onLog?: (chunk: string) => void,
+) =>
   runProcess(
     {
+      ...(onLog === undefined ? {} : { onStdout: onLog }),
       command: ccx,
       args: ["-i", job],
       cwd,
@@ -222,14 +258,48 @@ const lockFor = (dir: string): Semaphore.Semaphore => {
 /** Run a CalculiX deck in `workDir` and parse displacement, stress and printed reaction totals. */
 export const solveDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServices> =>
   Effect.map(
-    solveJob(run, ({ frd, dat }) => {
-      const fields = parseFrd(frd, run.nodeCount)
+    solveJob(run, (files) => {
+      const fields = parseFrd(files.frd, run.nodeCount)
       if (typeof fields === "string") return fields
-      const printed = parseDat(dat, run.elementCount)
-      return typeof printed === "string" ? printed : { ...fields, ...printed }
+      const printed = parseDat(files.dat, run.elementCount)
+      if (typeof printed === "string") return printed
+      const contact =
+        run.contact === undefined ? null : readContact(files, run.contact, run.nodeCount)
+      return typeof contact === "string" ? contact : { ...fields, ...printed, contact }
     }),
     ({ result, ...rest }) => ({ ...result, ...rest }),
   )
+
+/** What a contact deck asks the readers for: its pairs' surface names and how many steps it has. */
+interface ContactReading {
+  readonly pairs: readonly { readonly slave: string; readonly master: string }[]
+  readonly steps: number
+}
+
+/** A contact run's raw readings, every one present and a number, or why not. */
+export interface ContactFiles {
+  readonly forces: ReadonlyMap<string, PrintedContactForce>
+  readonly frd: FrdContact
+  readonly steps: readonly ContactStep[]
+  readonly lastCounts: readonly number[]
+}
+
+const readContact = (
+  files: JobFiles,
+  reading: ContactReading,
+  nodeCount: number,
+): ContactFiles | string => {
+  const steps = parseSta(files.sta, reading.steps)
+  if (typeof steps === "string") return steps
+  const short = steps.findIndex((s) => s.reached < 1)
+  if (short >= 0)
+    return `contact step ${short + 1} of ${reading.steps} reached only ${Math.round((steps[short]?.reached ?? 0) * 100)}% of its load`
+  const forces = parseContactForces(files.dat, reading.pairs)
+  if (typeof forces === "string") return forces
+  const frd = parseContactFrd(files.frd, nodeCount)
+  if (typeof frd === "string") return frd
+  return { forces, frd, steps, lastCounts: parseCvgCounts(files.cvg) }
+}
 
 /** A deck whose result files the caller reads itself (an eigenvalue step). */
 export type JobRun = Omit<DeckRun, "nodeCount" | "elementCount">
@@ -246,7 +316,15 @@ export interface JobOutput<A> {
 }
 
 /** Reads a run's .frd and .dat text into a result, or says why it cannot. */
-export type JobReader<A> = (files: { readonly frd: string; readonly dat: string }) => A | string
+export type JobReader<A> = (files: JobFiles) => A | string
+
+/** A run's result files; `.sta` and `.cvg` are empty when ccx wrote none (a linear step). */
+interface JobFiles {
+  readonly frd: string
+  readonly dat: string
+  readonly sta: string
+  readonly cvg: string
+}
 
 /**
  * Run a deck in `workDir`, one run at a time per directory, and read its .frd and .dat with
@@ -279,7 +357,7 @@ const runJob = <A>(
     const writeMs = performance.now() - writeStart
 
     const started = performance.now()
-    const result = yield* exec(ccx, job, dir, threads, timeoutMs)
+    const result = yield* exec(ccx, job, dir, threads, timeoutMs, run.onLog)
     const ccxMs = performance.now() - started
     yield* io("write the solver log", () => writeFile(join(dir, `${job}.log`), result.log))
 
@@ -316,7 +394,11 @@ const runJob = <A>(
       io("read the .dat file", () => readFile(join(dir, `${job}.dat`), "utf8")),
       () => unreadable("no .dat file was written"),
     )
-    const parsed = read({ frd, dat })
+    const optional = (ext: string) =>
+      Effect.promise(() => readFile(join(dir, `${job}.${ext}`), "utf8").catch(() => ""))
+    const sta = yield* optional("sta")
+    const cvg = yield* optional("cvg")
+    const parsed = read({ frd, dat, sta, cvg })
     if (typeof parsed === "string") return yield* Effect.fail(unreadable(parsed))
     return {
       result: parsed,

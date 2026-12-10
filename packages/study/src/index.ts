@@ -64,6 +64,7 @@ export {
   connectionWords,
   connectionsFound,
   connectionsOf,
+  handleOf,
   proposalReach,
   tiedPairs,
 } from "./connections"
@@ -100,6 +101,7 @@ export {
 export { type HeldFace } from "./kinematics"
 export { kindRefusal, itemRefusal } from "./kinds/available"
 export { ITEM_STUDY } from "./kinds/items"
+export { CONTACT_STUDY } from "./kinds/contacts"
 export { LOAD_STUDY } from "./kinds/loads"
 export { SUPPORT_STUDY, faceFits } from "./kinds/supports"
 export type { LoadStudy, LoadWords, SupportStudy } from "./kinds/types"

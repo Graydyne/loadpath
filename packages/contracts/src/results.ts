@@ -1,6 +1,7 @@
 import { Effect, Result, Schema } from "effect"
 import type { AnalysisType } from "./analysis"
 import { LOOK_COMMANDS } from "./catalog"
+import { CONTACT_KINDS } from "./commands/contact"
 import {
   APP_VIEWS,
   MarkupIdSchema,
@@ -129,6 +130,8 @@ export const PROBLEM_CODES = [
   "NoInterface",
   "TieGapTooLarge",
   "ContactUnheldBody",
+  // A contact pair with no friction coefficient: solved frictionless, never a guessed one.
+  "FrictionNotGiven",
   "ConnectorOnSupportedFace",
   "HolesNotCoaxial",
   "NoBodyMaterial",
@@ -552,6 +555,67 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
 /** A place on the part, in coordinates and in words. */
 const PlaceSchema = Schema.Struct({ at: Vec3Schema, region: Schema.String })
 
+/** A share from 0 to 1. */
+const ShareSchema = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))
+
+/**
+ * How a contact pair ended, in the physical sense: pressed together and holding (closed), pressed
+ * with some of it at the friction limit or frictionless and pressed (sliding is only said with
+ * friction), or apart everywhere (open). Physical, not numerical: an open joint is a valid result.
+ */
+export const CONTACT_STATES = ["closed", "sliding", "open"] as const
+export type ContactState = (typeof CONTACT_STATES)[number]
+
+/** One contact pair's forces and state (assemblies spec 05 §3). */
+export const ContactPairResultSchema = Schema.Struct({
+  /** The Coulomb coefficient it was solved with; null for frictionless. */
+  friction: Schema.NullOr(Schema.Finite),
+  state: Schema.Literals(CONTACT_STATES),
+  /** N, ≥ 0: the force pressing the two together. */
+  normalForce: Schema.Finite,
+  /** N: the tangential force across the pair. */
+  shearForce: Schema.Finite,
+  /** mm² in contact. */
+  area: Schema.Finite,
+  /** Share of the contact's nodes that are pressed, and of those at the friction limit. */
+  closedShare: ShareSchema,
+  slidingShare: ShareSchema,
+  /** The largest contact pressure, MPa; null when the pair is open. */
+  peakPressure: Schema.NullOr(ResultLocationSchema),
+  /** How far the faces sink into each other at the deepest point, as a share of the element size. */
+  maxOverlap: Schema.Struct({ fraction: Schema.Finite, at: Vec3Schema, region: Schema.String }),
+  /** The penalty slope Loadpath derived and wrote, MPa/mm (stated, never a setting). */
+  slope: Schema.Finite,
+})
+export type ContactPairResult = typeof ContactPairResultSchema.Type
+
+export const InterfaceResultSchema = Schema.Struct({
+  /** The two bodies in words. */
+  between: Schema.Tuple([Schema.String, Schema.String]),
+  kind: Schema.Literals(CONTACT_KINDS),
+  /**
+   * A free pair: how far one body moved into the other after loading, where it is deepest; null
+   * when no point passes 1% of an element (spec 04 §7). Null for contact pairs.
+   */
+  overlap: Schema.NullOr(
+    Schema.Struct({ depth: Schema.Finite, at: Vec3Schema, region: Schema.String }),
+  ),
+  /** A contact pair's forces and state; absent for a free pair. */
+  contact: Schema.optionalKey(ContactPairResultSchema),
+}).annotate({ identifier: "InterfaceResult" })
+export type InterfaceResult = typeof InterfaceResultSchema.Type
+
+export const IncrementsSchema = Schema.Struct({
+  /** Converged increments over every step. */
+  taken: Schema.Int,
+  /** Increments that failed and were tried again smaller. */
+  cutbacks: Schema.Int,
+  /** `*STEP`s solved, each to its whole load. */
+  steps: Schema.Int,
+  /** Whether the overlap check stiffened the contact and solved again (spec 05 §7). */
+  penaltyRaised: Schema.Boolean,
+})
+
 /** A linear static solve's own numbers: peaks, reactions, the applied total and singularities. */
 const STATIC_RESULTS = {
   peaks: Schema.Struct({
@@ -676,6 +740,13 @@ const STATIC_RESULTS = {
       }),
     ),
   ),
+  /**
+   * Each pair of bodies kept apart in the solve (free and contact pairs, assemblies specs 04 and
+   * 05), in the order the study lists them; absent when there is none.
+   */
+  interfaces: Schema.optionalKey(Schema.Array(InterfaceResultSchema)),
+  /** How a contact solve went: its increments; absent for a linear solve. */
+  increments: Schema.optionalKey(IncrementsSchema),
 }
 
 export const StaticSummarySchema = Schema.Struct({
@@ -871,7 +942,7 @@ export const matchSummary = <R>(summary: ResultSummary, table: SummaryTable<R>):
 /** The numbers of a static solve: its peaks, reactions, applied total and singularities. */
 export type StaticResults = Pick<
   StaticSummary,
-  "peaks" | "reactions" | "appliedTotal" | "singularities" | "limits" | "meshStudy"
+  "peaks" | "reactions" | "appliedTotal" | "singularities" | "limits" | "meshStudy" | "interfaces"
 >
 
 const STATIC_RESULTS_OF: SummaryTable<StaticResults | null> = {

@@ -22,6 +22,8 @@ import {
   type TiedPair,
   itemsOf,
   loadedGeometry,
+  CONTACT_STUDY,
+  connectionsOf,
   placedPatchOf,
   targetFaces,
   tiedPairs,
@@ -29,6 +31,7 @@ import {
 import type { ReadyStudy } from "@loadpath/session-core"
 import { Result } from "effect"
 import { type MeshMaterials, meshMaterials, solverMaterials } from "./body-materials.ts"
+import { type ContactInterface, type FreePair, separateBodies } from "./interfaces.ts"
 import { requestLoad } from "./request/loads.ts"
 import { collect } from "./request/mesh-sets.ts"
 import { SUPPORT_REQUEST } from "./request/supports.ts"
@@ -99,6 +102,12 @@ export interface MappedRequest {
   readonly materials: MeshMaterials
   /** Per solver tie, in order, the bonded pair it ties. */
   readonly ties: readonly TiedPair[]
+  /** The mesh the request is on: the meshed one with free and contact pairs unzipped. */
+  readonly mesh: VolumeMesh
+  /** Free pairs that were unzipped, to measure their overlap after loading. */
+  readonly free: readonly FreePair[]
+  /** Per solver contact pair, in order, the connection it comes from. */
+  readonly contacts: readonly ContactInterface[]
 }
 
 /** The support's faces as solver supports: one per hole for a pin, one per normal for sliding. */
@@ -146,11 +155,14 @@ const meshFor = (
 /** Map the study's active supports and loads onto a mesh of its geometry. */
 export const solveRequest = (
   ready: ReadyStudy,
-  mesh: VolumeMesh,
+  meshed: VolumeMesh,
   workDir: string,
   patches: Readonly<Record<string, PatchRegion>>,
 ): Result.Result<MappedRequest, LoadpathError> => {
   const { study, geometry } = ready
+  // Free and contact pairs get their own nodes first; every item then maps onto that mesh.
+  const separated = separateBodies(study, geometry, meshed)
+  const { mesh } = separated
   const materials = meshMaterials(ready, mesh.bodies)
   if (Result.isFailure(materials)) return Result.fail(materials.failure)
   const supports: Support[] = []
@@ -193,11 +205,15 @@ export const solveRequest = (
       supports,
       loads,
       ties,
+      contacts: separated.contacts.map((c) => c.pair),
       workDir,
     },
+    mesh,
     reactionOwners,
     materials: materials.success,
     ties: pairs,
+    free: separated.free,
+    contacts: separated.contacts,
   })
 }
 
@@ -228,6 +244,15 @@ export const boundaryFaces = (study: Study): BoundaryFaces => {
       geometry === null
         ? []
         : tiedPairs(study, geometry).flatMap((t) => [...t.faces[0], ...t.faces[1]]),
+    ),
+    contact: new Set(
+      geometry === null
+        ? []
+        : connectionsOf(study, geometry).flatMap((c) =>
+            c.kind !== null && CONTACT_STUDY[c.kind].oneSided
+              ? [...c.interface.faces[0], ...c.interface.faces[1]]
+              : [],
+          ),
     ),
     patches: active.flatMap((i): BoundaryFaces["patches"] => {
       const placed = patchOf(i.target)

@@ -33,5 +33,6 @@ export const BONDED_STUDY: ContactStudy = {
     }
   },
   joins: true,
+  oneSided: false,
   tally: "bonded",
 }

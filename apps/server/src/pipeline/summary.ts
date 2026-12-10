@@ -1,5 +1,6 @@
 import {
   type ItemId,
+  type InterfaceResult,
   type GoverningPoint,
   type ResultSummary,
   type RunInfo,
@@ -37,6 +38,8 @@ import { nearestNode, regionAt } from "./regions.ts"
 import type { ReadyStudy } from "./request.ts"
 import { belowTargetShare } from "./below-target.ts"
 import { tieNotes, tiesCheck } from "./ties.ts"
+import type { ContactOutcome } from "./contact-checks.ts"
+import { type FreeOverlap, type FreePair, freeOverlaps } from "./interfaces.ts"
 import { bodyBalanceCheck } from "./body-balance.ts"
 import type { MeshMaterials } from "./body-materials.ts"
 import type { BodyPeak } from "./body-stress.ts"
@@ -146,6 +149,39 @@ export const solverCheck = (warnings: readonly string[]): Check => {
       }
 }
 
+/**
+ * Body balance with the free pairs that moved into each other said in its message (spec 04 §7):
+ * a warning, not a failure, because free is what was asked for; its fix sets the pair to contact.
+ */
+const withOverlap = (
+  balanced: Check | null,
+  overlaps: readonly FreeOverlap[],
+  region: (p: Vec3) => string,
+): Check | null => {
+  const [deepest] = overlaps.toSorted((a, b) => b.fraction - a.fraction)
+  if (deepest === undefined) return balanced
+  const said = overlaps
+    .map(
+      (o) =>
+        `${o.pair.between[1]} moves into ${o.pair.between[0]} by ${formatNumber(o.depth, 3)} mm at ${region(o.at)} (${formatPercent(o.fraction * 100)} of an element)`,
+    )
+    .join("; ")
+  const message = `${said}: they would touch there, so contact would carry load the free pair does not. Set them to contact for an answer that does.`
+  const fix: SuggestedFix = {
+    cmd: "contact.set",
+    kind: "contact",
+    between: [deepest.pair.handles[0], deepest.pair.handles[1]],
+  }
+  if (balanced === null)
+    return { id: "bodyBalance", status: "warn", message, value: deepest.fraction * 100, fix }
+  return {
+    ...balanced,
+    status: balanced.status === "fail" ? "fail" : "warn",
+    message: `${balanced.message} ${message}`,
+    fix,
+  }
+}
+
 /** A run refused because a bond across a gap left part of its face unconnected. */
 const TIE_REFUSAL = "No result: part of a bonded joint is not connected."
 
@@ -165,6 +201,12 @@ export interface Solved {
   readonly materials: MeshMaterials
   /** Per solver tie, in order, the bonded pair it ties. */
   readonly ties: readonly TiedPair[]
+  /** Free pairs unzipped for the solve, to measure how far they moved into each other. */
+  readonly free: readonly FreePair[]
+  /** The judged contact pairs; null when the study has none. Only `judgeContact` makes one. */
+  readonly contact: ContactOutcome | null
+  /** The contact slope multiplier it was solved with: 1, or 10 after the stiffened re-solve. */
+  readonly penaltyScale: number
   /** The tools that meshed and solved this model, against the last run's. */
   readonly run: RunInfo
   /** The curvature floor the mesh was made with (mesher-gmsh). */
@@ -220,6 +262,8 @@ const whyFor = (cause: SpotCause): string => {
       return "The peak sits where the load ends abruptly, and it kept growing when the mesh there was halved: it is set by how the load is applied, and refining won't settle it."
     case "bondBoundary":
       return "The peak sits at the edge of a bonded joint, where the bond ends abruptly, and it kept growing when the mesh there was halved: it is set by how the joint is modelled, and refining won't settle it."
+    case "contactBoundary":
+      return "The peak sits at the edge of a contact face, where the pressure stops abruptly like at the edge of a flat punch, and it kept growing when the mesh there was halved: it is set by the sharp edge of the pressing body, and refining won't settle it."
   }
 }
 
@@ -234,6 +278,8 @@ export const adviceFor = (cause: SpotCause, globalSize: number): string => {
       return "Spread the load over the real contact area, or read the stress away from its edge."
     case "bondBoundary":
       return "Model the weld or adhesive fillet at the joint's edge, or read the stress away from it."
+    case "contactBoundary":
+      return "Round the edge of the pressing body in the CAD, or read the stress away from the edge of the contact."
   }
 }
 
@@ -462,11 +508,50 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     tieNodes: new Set(
       solved.ties.flatMap((t) => t.faces.flat().flatMap((f) => mesh.faceNodeSets[f] ?? [])),
     ),
+    contactForces: solved.contact?.bodyForces ?? [],
     names: mesh.bodies.ids.map((id) => bodyWords(ready.geometry, id)),
   })
-  const tieChecks = [ties, balanced].filter((c) => c !== null)
+  const tolerance = solved.globalSize
+  const region = (p: Vec3) => regionAt(ready.geometry, mesh, p, tolerance).name
+  const overlaps = freeOverlaps(mesh, solved.free, result.displacement)
+  const balancedWithOverlap = withOverlap(balanced, overlaps, region)
+  const contactCheck = solved.contact?.check ?? null
+  const tieChecks = [ties, balancedWithOverlap, contactCheck].filter((c) => c !== null)
+  const interfaces: InterfaceResult[] = [
+    ...solved.free.map((pair): InterfaceResult => {
+      const o = overlaps.find((x) => x.pair === pair)
+      return {
+        between: [pair.between[0], pair.between[1]],
+        kind: "free",
+        overlap: o === undefined ? null : { depth: o.depth, at: o.at, region: region(o.at) },
+      }
+    }),
+    ...(solved.contact?.interfaces ?? []),
+  ]
+  const assemblyFields = {
+    ...(interfaces.length === 0 ? {} : { interfaces }),
+    ...(solved.contact === null ? {} : { increments: solved.contact.increments }),
+  }
+  // A refused run still says how its pairs ended and how the contact solve went.
+  const refuse = (...args: Parameters<typeof refusedSummary>): StaticSummary => ({
+    ...refusedSummary(...args),
+    ...assemblyFields,
+  })
+  const refusal = solved.contact?.refusal ?? null
+  if (refusal !== null) {
+    return refuse(
+      refusal.headline,
+      refusal.detail,
+      [],
+      [rigidBodyPass, equilibrium, meshQuality, ...tieChecks, solverCheck(result.warnings)],
+      solved.run,
+      result.appliedTotal,
+      meshSummary,
+      judged,
+    )
+  }
   if (ties?.status === "fail") {
-    return refusedSummary(
+    return refuse(
       TIE_REFUSAL,
       ties.message,
       [],
@@ -477,11 +562,13 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
       judged,
     )
   }
-  const fatal = [equilibrium, meshQuality, ...(balanced === null ? [] : [balanced])].filter(
-    (c) => c.status === "fail",
-  )
+  const fatal = [
+    equilibrium,
+    meshQuality,
+    ...(balancedWithOverlap === null ? [] : [balancedWithOverlap]),
+  ].filter((c) => c.status === "fail")
   if (fatal.length > 0) {
-    return refusedSummary(
+    return refuse(
       QUALITY_REFUSAL.headline,
       QUALITY_REFUSAL.detail,
       QUALITY_REFUSAL.notes,
@@ -493,8 +580,6 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     )
   }
 
-  const tolerance = solved.globalSize
-  const region = (p: Vec3) => regionAt(ready.geometry, mesh, p, tolerance).name
   const singular = distinctSingular(assessments)
   /**
    * A singularity is named by its feature, apart from any point near it: a sharp edge by the edge,
@@ -516,6 +601,8 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
             ? `the edge of the bonded joint on ${held}`
             : `the edge of the bond between ${pair.between[0]} and ${pair.between[1]}`
         }
+        case "contactBoundary":
+          return `the edge of the contact on ${held}`
       }
     }
     const id = singularEdge(mesh, ready.geometry, a)
@@ -666,7 +753,12 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     displacement: dispValue,
     diagonal: ready.geometry.diagonal,
   })
-  const notes = [...responseSaid.notes, ...tieNotes(solved.ties), ...verdictSaid.notes]
+  const notes = [
+    ...responseSaid.notes,
+    ...tieNotes(solved.ties),
+    ...(solved.contact?.notes ?? []),
+    ...verdictSaid.notes,
+  ]
   const fix = responseSaid.fix ?? verdictSaid.fix
 
   return {
@@ -721,6 +813,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     })),
     limits: judged.limits,
     ...(rows === null ? {} : { bodies: summaryBodies(rows) }),
+    ...assemblyFields,
     units: UNITS,
   }
 }

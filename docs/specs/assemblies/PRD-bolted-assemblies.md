@@ -267,9 +267,10 @@ stand-ins still pass.
    increment) where the loaded step takes 6 and 12. So the deck writes a first step only when a
    part has cards for it (`DeckPart.firstStep`: preload, spec 09; fit, spec 06), every step must
    reach its full load, and the run reports the step it is in.
-4. **Friction and PaStiX.** On a frictional block, PaStiX grew to 19.5 GB over 120 iterations of
-   one hard increment and was stopped at the memory cap; SPOOLES solved the same deck. A
-   frictional solve uses SPOOLES. Not in any spec; worth a look at the Windows and Linux builds.
+4. **Contact and PaStiX.** With PaStiX, ccx 2.24 kept growing over a contact solve's iterations
+   until the 19.3 GB memory cap stopped it: a frictional block after 120 iterations, a
+   frictionless line contact after 30. SPOOLES solved both decks. Every contact solve uses
+   SPOOLES. Not in any spec; worth a look at the Windows and Linux builds.
 5. **Specs not met in this lane.** Spec 05's derived slave refinement (0.75 × the master's size;
    a ball of R/10 for point contacts) is not built: the Hertz cases refine with `mesh.refine`. The
    contact pressure plot (`contactPressure` in the field catalogue) waits for a public source for

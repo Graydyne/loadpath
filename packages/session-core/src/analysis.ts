@@ -8,6 +8,7 @@ import {
   type ResultSummary,
   type RunAnswered,
   type RunStage,
+  type SolveIncrement,
   type StudyConverge,
   type StudyRun,
   type StudySweep,
@@ -89,8 +90,8 @@ const analyse = async (
     )
   }
   const workDir = await scope.dir()
-  const onProgress = (stage: RunStage, withinStage: number) =>
-    scope.progress(progressOf(stage, withinStage, part))
+  const onProgress = (stage: RunStage, withinStage: number, increment?: SolveIncrement) =>
+    scope.progress(progressOf(stage, withinStage, part, increment))
   return attempt(
     core.platform.solver.solve({ ready, part: asset, workDir, onProgress, previous }),
     scope.signal,

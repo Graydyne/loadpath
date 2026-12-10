@@ -43,8 +43,14 @@ export interface ModeShape {
   readonly shape: Float64Array
 }
 
+/** A linear perturbation step cannot hold a one-sided contact: eigen requests carry none. */
+type ContactFields = "contacts" | "penaltyScale" | "onIncrement"
+
 /** Eigenmodes of the held (or free) part: `*FREQUENCY`. */
-export interface FrequencyRequest extends Omit<SolveRequest, "loads" | "solver" | "ties"> {
+export interface FrequencyRequest extends Omit<
+  SolveRequest,
+  "loads" | "solver" | "ties" | ContactFields
+> {
   /** How many modes beyond the rigid motions the supports leave free, 1..50. */
   readonly modes: number
   /** Search only this band, Hz; null from 0 Hz up. */
@@ -75,7 +81,7 @@ export interface FrequencyResult {
 }
 
 /** Linear buckling of the request's loads as the reference load: `*BUCKLE`. */
-export interface BuckleRequest extends Omit<SolveRequest, "solver" | "ties"> {
+export interface BuckleRequest extends Omit<SolveRequest, "solver" | "ties" | ContactFields> {
   /** How many factors to find. */
   readonly modes: number
 }
@@ -189,7 +195,7 @@ export const solveFrequency = (
 ): Effect.Effect<FrequencyResult, SolverError, ToolServices> =>
   Effect.gen(function* () {
     const started = performance.now()
-    const invalid = validate({ ...req, loads: [], ties: [] })
+    const invalid = validate({ ...req, loads: [], ties: [], contacts: [] })
     if (invalid !== undefined) return yield* Effect.fail(invalid)
     if (!materialTable(req.materials).every((m) => m.density > 0))
       return yield* Effect.fail(
@@ -257,7 +263,7 @@ export const solveBuckle = (
 ): Effect.Effect<BuckleResult, SolverError, ToolServices> =>
   Effect.gen(function* () {
     const started = performance.now()
-    const invalid = validate({ ...req, ties: [] })
+    const invalid = validate({ ...req, ties: [], contacts: [] })
     if (invalid !== undefined) return yield* Effect.fail(invalid)
     const supports = supportParts(req.mesh, req.supports)
     const constraints = compileConstraints(supports)

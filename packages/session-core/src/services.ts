@@ -24,6 +24,7 @@ import {
   type ResultsListed,
   type ResultsSnapshot,
   type RunStage,
+  type SolveIncrement,
   type VerdictDiff,
   FaceIdSchema,
 } from "@loadpath/contracts"
@@ -158,7 +159,7 @@ export interface SolveInput {
   /** Scratch folder for this solve. */
   readonly workDir: string
   /** The stage the solve is in and how far into it, 0 to 1 (contracts `progressOf` places it). */
-  readonly onProgress: (stage: RunStage, withinStage: number) => void
+  readonly onProgress: (stage: RunStage, withinStage: number, increment?: SolveIncrement) => void
   /** The last run kept with the study, which the summary's `run.change` compares with. */
   readonly previous: PreviousRun | null
 }

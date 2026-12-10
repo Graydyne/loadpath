@@ -1,4 +1,4 @@
-import { type PointForce, balance } from "@loadpath/solver-calculix"
+import { type PointForce, balance, forceScale } from "@loadpath/solver-calculix"
 import type { ResultSummary, Vec3 } from "@loadpath/contracts"
 import { formatPercent } from "@loadpath/contracts"
 import { POINT_DERIVATIVES, POINT_WEIGHT, type RecoveryMesh } from "./stress-recovery.ts"
@@ -117,6 +117,11 @@ interface BalanceInput {
   readonly nodalReactions: ReadonlyMap<number, Vec3>
   /** Nodes on a tie's faces, either side: the joint passes force there. */
   readonly tieNodes: ReadonlySet<number>
+  /**
+   * The force each contact pair passes to each of its two bodies, as CalculiX printed it (CF):
+   * the slave's, and the opposite on the master. Spec 05 §7: every body balances with it.
+   */
+  readonly contactForces: readonly { readonly body: number; readonly force: PointForce }[]
   /** Each mesh body in words, for the message. */
   readonly names: readonly string[]
 }
@@ -141,6 +146,11 @@ const bodyResiduals = (input: BalanceInput): number[] => {
     mesh.nodes[3 * n + 1] ?? 0,
     mesh.nodes[3 * n + 2] ?? 0,
   ]
+  const total = [...nodalLoads.values(), ...nodalReactions.values()].reduce(
+    (sum, f) => sum + Math.hypot(f[0], f[1], f[2]),
+    0,
+  )
+  const floor = PASS * total
   return Array.from({ length: bodyCount }, (_, body) => {
     const own = internalForces(mesh, integrationStress, (e) => elementBody[e] === body)
     const applied: PointForce[] = []
@@ -158,9 +168,14 @@ const bodyResiduals = (input: BalanceInput): number[] => {
       if (load !== undefined) applied.push({ at: at(n), force: load })
       if (reaction !== undefined) reactions.push({ at: at(n), force: reaction })
     }
+    for (const c of input.contactForces) if (c.body === body) applied.push(c.force)
     const coordinates = new Float64Array(bodyNodes.flatMap(at))
     const residual = balance(coordinates, applied, reactions)
-    return Math.max(residual.force, residual.moment)
+    // A body that carries next to nothing (an opened contact, a free part with no load) is judged
+    // against a floor of 0.1% of the whole model's forces, not against its own round-off.
+    const scale = forceScale(applied, reactions)
+    const floored = scale >= floor ? 1 : scale / floor
+    return Math.max(residual.force, residual.moment) * floored
   })
 }
 

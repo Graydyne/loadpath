@@ -43,6 +43,17 @@ export interface Connection {
   readonly reason: string
   /** The contact item that set it; null for a default or a proposal. */
   readonly item: ItemId | null
+  /** The Coulomb coefficient its item gave; null when none was given (frictionless) or no item. */
+  readonly friction: number | null
+}
+
+/**
+ * The friction coefficient a contact item gave, null for none. A coefficient of 0 is frictionless
+ * too: CalculiX takes no `*FRICTION` with μ = 0 (spec 05 §3).
+ */
+const frictionOf = (item: ItemOf<"contact">): number | null => {
+  const mu = "friction" in item.command ? item.command.friction : undefined
+  return mu === undefined || mu === 0 ? null : mu
 }
 
 /** How far apart two bodies can be for Loadpath to propose joining them, mm (DECISIONS.md). */
@@ -206,8 +217,13 @@ export const connectionsOf = (study: Study, geometry: LoadedGeometry): readonly 
         status: "set",
         kind: item.command.kind,
         proposal: null,
-        reason: CONTACT_STUDY[item.command.kind].sentence(i, `${capital(a)} and ${b}`),
+        reason: CONTACT_STUDY[item.command.kind].sentence(
+          i,
+          `${capital(a)} and ${b}`,
+          frictionOf(item),
+        ),
         item: item.id,
+        friction: frictionOf(item),
       }
     const d = byDefault(i, a, b, reach)
     return {
@@ -218,6 +234,7 @@ export const connectionsOf = (study: Study, geometry: LoadedGeometry): readonly 
       proposal: d.proposal === null ? null : setCommand(geometry, i, d.proposal),
       reason: d.reason,
       item: null,
+      friction: null,
     }
   })
 }
@@ -288,10 +305,16 @@ export const tiedPairs = (study: Study, geometry: LoadedGeometry): readonly Tied
   )
 
 /** The bodies each body is joined to in the solve: bonded where they touch or where a tie holds. */
-export const joinedBodies = (connections: readonly Connection[]): ReadonlyMap<BodyId, BodyId[]> => {
+export const joinedBodies = (
+  connections: readonly Connection[],
+  /** Count contact pairs as joining too: they hold a body when they press (spec 05). */
+  throughContact = false,
+): ReadonlyMap<BodyId, BodyId[]> => {
   const joined = new Map<BodyId, BodyId[]>()
   for (const c of connections) {
-    if (c.kind === null || !CONTACT_STUDY[c.kind].joins) continue
+    if (c.kind === null) continue
+    const study = CONTACT_STUDY[c.kind]
+    if (!study.joins && !(throughContact && study.oneSided)) continue
     const [a, b] = c.interface.bodies
     joined.set(a, [...(joined.get(a) ?? []), b])
     joined.set(b, [...(joined.get(b) ?? []), a])
@@ -336,6 +359,30 @@ export const connectionChecks = (study: Study): readonly Problem[] => {
               : `Confirm with ${commandText(c.proposal)}, or set another kind with contact.set.`,
           faces,
           ...(c.proposal === null ? {} : { command: c.proposal }),
+        },
+      ]
+    const kind = c.kind === null ? null : CONTACT_STUDY[c.kind]
+    const itemOf = c.item === null ? {} : { items: [c.item] }
+    if (kind?.oneSided === true && !ANALYSIS_KIND[study.analysis.type].contact)
+      return [
+        {
+          code: "KindNotAvailable",
+          severity: "error",
+          message: `${c.reason} A ${ANALYSIS_KIND[study.analysis.type].title.toLowerCase()} study cannot model contact, and Loadpath does not quietly glue the pair instead.`,
+          fix: `Run a ${ANALYSIS_KIND.static.title.toLowerCase()} study for contact, or set the pair to bonded if glued is what you mean.`,
+          faces,
+          ...itemOf,
+        },
+      ]
+    if (c.status === "set" && kind?.oneSided === true && c.friction === null)
+      return [
+        {
+          code: "FrictionNotGiven",
+          severity: "warning",
+          message: `${capital(c.between[0])} and ${c.between[1]} are solved frictionless, because no friction coefficient was given: nothing but the supports stops them sliding over each other.`,
+          fix: "If the surfaces grip, give their friction coefficient with contact.set (friction, 0 to 1). Loadpath never guesses one.",
+          faces,
+          ...itemOf,
         },
       ]
     if (needsTie(c) && !ANALYSIS_KIND[study.analysis.type].ties)

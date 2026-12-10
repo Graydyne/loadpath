@@ -180,6 +180,7 @@ const connectionViews = (study: Study): ConnectionView[] => {
     reason: c.reason,
     distance: interfaceDistance(c.interface),
     item: c.item,
+    friction: c.friction,
     faces: c.interface.faces,
   }))
 }

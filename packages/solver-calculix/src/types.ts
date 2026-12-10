@@ -104,6 +104,29 @@ export interface TieMiss {
 }
 
 /**
+ * Two bodies that push on each other but may separate or slide: a CalculiX face-to-face penalty
+ * contact pair (docs/specs/assemblies/05-contact.md). The adapter picks the slave side and derives
+ * the penalty slope from the softer side's modulus and the slave's element size (contact.ts).
+ */
+export interface ContactPair {
+  /** Each body's element faces on the interface. */
+  readonly sides: readonly [readonly ElementFace[], readonly ElementFace[]]
+  /** Coulomb coefficient, > 0; null for frictionless (no `*FRICTION` card is written). */
+  readonly friction: number | null
+}
+
+/** How far a contact solve has got: its step (stage) and the share of that step's load. */
+export interface IncrementProgress {
+  /** 1-based step of `steps`. */
+  readonly step: number
+  readonly steps: number
+  /** The increment being tried in this step, 1-based. */
+  readonly increment: number
+  /** Step time reached, 0 to 1: the share of this step's load applied. */
+  readonly stepTime: number
+}
+
+/**
  * CalculiX linear equation solvers (contracts `LINEAR_SOLVERS`, one list for every package).
  * PaStiX is linked only in the ccx built by scripts/build-ccx-pastix.sh; `ccxSolvers` finds out
  * which ones a binary has. PARDISO needs Intel MKL and is not offered.
@@ -117,6 +140,15 @@ export interface SolveRequest {
   readonly loads: readonly Load[]
   /** Bodies bonded where their meshes do not share nodes. */
   readonly ties: readonly Tie[]
+  /** Pairs that push but do not pull. Any pair makes the step nonlinear (increments). */
+  readonly contacts: readonly ContactPair[]
+  /**
+   * Multiplies every contact pair's derived penalty slope: 1 normally, 10 for the stiffened
+   * re-solve after too much overlap (spec 05 §7). Default 1.
+   */
+  readonly penaltyScale?: number
+  /** Called as a contact solve moves through its increments; never for a linear solve. */
+  readonly onIncrement?: (progress: IncrementProgress) => void
   readonly workDir: string
   /** OpenMP threads for ccx; default 8, at most the process's core budget (`solverCores`). */
   readonly threads?: number
@@ -171,6 +203,8 @@ export interface SolveResult {
    * ties cannot be read without saying whether they held (the summary's `ties` check).
    */
   readonly tieMisses: readonly TieMiss[]
+  /** What the contact pairs did; null exactly when the request had none. */
+  readonly contact: ContactOutput | null
   readonly logTail: string
   /** Whole call, ms. */
   readonly wallTimeMs: number
@@ -181,6 +215,69 @@ export interface SolveResult {
   readonly fallback: { readonly from: LinearSolver; readonly reason: string } | null
 }
 
+/** One slave node of a contact pair at the end of the solve, from the `.frd` CONTACT block. */
+export interface ContactNode {
+  readonly node: number
+  /** Its local element size, mm: the mean of the slave faces it is on. */
+  readonly size: number
+  /** Overclosure, mm: negative where the slave sinks into the master (COPEN). */
+  readonly opening: number
+  /** Contact pressure, MPa, ≥ 0 (CPRESS). */
+  readonly pressure: number
+  /** Tangential traction, MPa, its magnitude (CSHEAR1, CSHEAR2). */
+  readonly shear: number
+  /** Relative slip, mm, its magnitude (CSLIP1, CSLIP2). */
+  readonly slip: number
+}
+
+/** One contact pair's result: the force CalculiX printed (CF) and its slave nodes. */
+export interface ContactPairResult {
+  /** Which request side was the slave. */
+  readonly slave: 0 | 1
+  /** The force the master puts on the slave, N, and where it acts (CF's centre of the force). */
+  readonly force: Vec3
+  readonly at: Vec3
+  /** Its moment about the origin, N·mm, as CalculiX printed it. */
+  readonly moment: Vec3
+  /** Pressing force, N, ≥ 0 (CalculiX prints it negative in compression). */
+  readonly normalForce: number
+  /** Tangential force magnitude, N. */
+  readonly shearForce: number
+  /** Area in contact, mm²; 0 when the pair is open everywhere. */
+  readonly area: number
+  /** The penalty slope written, MPa/mm, and the slave's finest element size it came from, mm. */
+  readonly slope: number
+  readonly elementSize: number
+  readonly nodes: readonly ContactNode[]
+}
+
+/** One `*STEP` of a contact solve, as its `.sta` file records it. */
+export interface ContactStep {
+  /** Increments that converged. */
+  readonly increments: number
+  /** Attempts that failed and were retried with a smaller increment. */
+  readonly cutbacks: number
+  /** Step time reached: 1 when the step finished. */
+  readonly reached: number
+}
+
+/** A body held only by contact, and the grounded springs that kept its stiffness from being singular. */
+export interface StabilisedBody {
+  /** Its nodes (any one names the body to the caller). */
+  readonly nodes: readonly number[]
+  /** Total force the springs carry at the end, N (Σ |k u| over them). */
+  readonly springForce: number
+}
+
+export interface ContactOutput {
+  /** Per request pair, in order. */
+  readonly pairs: readonly ContactPairResult[]
+  readonly steps: readonly ContactStep[]
+  /** Contact elements in the last increment's last iterations (from the `.cvg`), oldest first. */
+  readonly lastCounts: readonly number[]
+  readonly stabilised: readonly StabilisedBody[]
+}
+
 export type SolverErrorCode =
   | "ToolMissing"
   | "BadRequest"
@@ -189,6 +286,8 @@ export type SolverErrorCode =
   | "SolverTimeout"
   | "OutOfMemory"
   | "ResultsUnreadable"
+  /** A contact step stopped before its load was all applied (too many cut-backs). */
+  | "ContactNotConverged"
 
 export interface SolverError {
   readonly _tag: "SolverError"

@@ -180,6 +180,8 @@ export const ConnectionViewSchema = Schema.Struct({
   distance: Schema.Finite,
   /** The contact item that set it. */
   item: Schema.NullOr(ItemIdSchema),
+  /** The friction coefficient its contact item gave; null for none (frictionless) or no item. */
+  friction: Schema.NullOr(Schema.Finite),
   /** Each side's faces, for the viewport to tint. */
   faces: Schema.Tuple([Schema.Array(Schema.String), Schema.Array(Schema.String)]),
 }).annotate({ identifier: "ConnectionView" })
