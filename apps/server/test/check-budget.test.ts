@@ -7,7 +7,12 @@ import {
 } from "@loadpath/contracts"
 import { loadGeometry } from "@loadpath/study"
 import { describe, expect, it } from "vitest"
-import { type HotSpot, planCheck } from "../src/pipeline/singularity.ts"
+import {
+  type HotSpot,
+  planCheck,
+  refinementNodes,
+  withoutWeakest,
+} from "../src/pipeline/singularity.ts"
 
 /*
  * The singularity check refines each hot spot's face to half the element size there, within
@@ -41,19 +46,19 @@ const geometry = loadGeometry({
       centroid: [0, 0, 0],
       volume: 256_691,
       bbox: { min: [0, 0, 0], max: [200, 80, 60] },
-      faces: [FaceIdSchema.make("f1")],
+      faces: [FaceIdSchema.make("f1"), FaceIdSchema.make("f2")],
     },
   ],
-  faces: [face("f1", 1000)],
+  faces: [face("f1", 1000), face("f2", 1000)],
   edges: [],
   interfaces: [],
 })
 
-const spot = (localSize: number): HotSpot => ({
+const spot = (localSize: number, vonMises = 100, on = "f1"): HotSpot => ({
   at: [0, 0, 0],
-  vonMises: 100,
+  vonMises,
   localSize,
-  faces: [FaceIdSchema.make("f1")],
+  faces: [FaceIdSchema.make(on)],
   cause: null,
 })
 
@@ -77,5 +82,39 @@ describe("the singularity check's node budget", () => {
       geometry,
     )
     expect(check.unchecked).toHaveLength(1)
+  })
+})
+
+/*
+ * A symmetric part has hot spots in mirror-image pairs that read a few percent apart, and which
+ * reads higher is mesh noise: the L-bracket's two bolt holes read 91.9 and 88.4 MPa on macOS and
+ * 92.66 and 92.65 on Linux. A budget that fits one of a pair but not both checked whichever the
+ * mesh read higher, so the refined mesh, and the safety factor read on it, depended on the mesh's
+ * rounding (4.4434 on macOS, 4.3785 on Linux). Tied spots share one fate.
+ */
+describe("the node budget with two tied spots", () => {
+  const plan = { globalSize: 5.6, refinements: [], patches: [] }
+  const oneFace = refinementNodes({ area: 1000, perimeter: 0 }, 1.5, 19)
+  /** A first mesh whose budget fits one face's refinement but not two. */
+  const first = { nodes: 1.5 * oneFace, density: 19 }
+  const checkedFaces = (higher: string, lower: string) =>
+    planCheck(plan, [spot(1.5, 100, higher), spot(1.5, 99, lower)], first, geometry)
+      .checked.flatMap((s) => s.faces)
+      .toSorted()
+
+  it("checks the same faces whichever of the pair the mesh read higher", () => {
+    expect(checkedFaces("f1", "f2")).toEqual(checkedFaces("f2", "f1"))
+  })
+
+  it("does not tie a clearly lower spot to the pair", () => {
+    const check = planCheck(plan, [spot(1.5, 100, "f1"), spot(1.5, 60, "f2")], first, geometry)
+    expect(check.checked.map((s) => s.vonMises)).toEqual([100])
+  })
+
+  it("drops a tied pair whole when the refined mesh comes out too big", () => {
+    const roomy = { nodes: 10 * oneFace, density: 19 }
+    const check = planCheck(plan, [spot(1.5, 100, "f1"), spot(1.5, 99, "f2")], roomy, geometry)
+    expect(check.checked).toHaveLength(2)
+    expect(withoutWeakest(plan, check).checked).toEqual([])
   })
 })
