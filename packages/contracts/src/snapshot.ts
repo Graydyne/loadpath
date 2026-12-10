@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { AnalysisSettingsSchema } from "./analysis"
+import { DesignStateSchema } from "./candidates"
 import {
   CONTACT_KINDS,
   CommandSchema,
@@ -519,6 +520,11 @@ const StudySnapshotStruct = Schema.Struct({
    * offered as "re-import and re-run". Absent from a snapshot built outside a session.
    */
   follow: Schema.optionalKey(FollowStateSchema),
+  /**
+   * The design loop (study.goal): the goal, every candidate judged against it and the study's
+   * criteria now, and the best eligible one. Absent while the study has no goal.
+   */
+  design: Schema.optionalKey(DesignStateSchema),
   /** Largest study.sweep the session accepts. */
   sweepLimit: Schema.Finite,
   /**

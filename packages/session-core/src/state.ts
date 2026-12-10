@@ -31,6 +31,7 @@ import {
   type Result,
 } from "effect"
 import type { Assets } from "./assets.ts"
+import { type Candidates, NO_CANDIDATES } from "./candidate-list.ts"
 import type { AutosaveConfig } from "./autosave.ts"
 import type { Failure } from "./diagnostics.ts"
 import type { FollowConfig } from "./follow.ts"
@@ -278,6 +279,8 @@ export interface Core {
   lastRun: KeptRun | null
   /** The study's last runs, newest last (run-log.ts): what the verdict diff reads. */
   runs: readonly RunRecord[]
+  /** The design loop's candidates, newest last (candidates.ts): kept while the study has a goal. */
+  candidates: Candidates
   /**
    * How the study keeps up with its part's file (follow.ts): automatic re-runs, the file watched,
    * and a change not yet read with the sha256 it was seen with.
@@ -333,6 +336,7 @@ export const makeCore = (
     markups: emptyBook,
     lastRun: null,
     runs: [],
+    candidates: NO_CANDIDATES,
     follow: NOT_FOLLOWING,
     mesh: null,
     lastFailure: null,

@@ -249,6 +249,7 @@ report); `commands.ts` only composes the unions.
 { "cmd": "mesh.refine", "target": "hole1", "size": "0.5 mm" }
 { "cmd": "study.set", "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm", "name": "Bracket static" }
 { "cmd": "study.set", "maxDisplacement": null }       // null clears a criterion; an absent key keeps it
+{ "cmd": "study.goal", "goal": { "minimise": "mass" } }  // rank each new version of the part; null clears it
 { "cmd": "study.check" }                              // problems, and the setup in words
 { "cmd": "study.check", "expect": { "loads": [{ "kind": "force", "value": "1 kN", "direction": "+Y", "on": "hole2" }],
   "held": [{ "on": "hole1" }, { "on": "hole3" }], "material": "al-6061-t6", "targetSafetyFactor": 2 } }  // also every mismatch with the request
@@ -542,6 +543,10 @@ Format version 3 stores the study type and its criteria as `analysis`:
 `{ "type": "static", "criteria": { "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm" } }`.
 Version 2 files (top-level `criteria`) open as static studies with those criteria, and version 1
 files migrate through version 2 (`file-v1.ts`, `file-v2.ts`); both save as version 3.
+
+A design goal is an optional `goal` inside `analysis` (`{ "minimise": "mass" }`), written only
+when set, so it needs no new format version; its candidates are kept results, beside the study
+(the design loop, below).
 
 ### Analysis types
 
@@ -1110,6 +1115,33 @@ false` if the global peak is one) and the verdict explains it and suggests a fil
   verdict card and activity rows say it as `diffLine` ("Since the previous run (the part
   changed): …"). The MCP server adds a change to the part's file, and a run it caused, to the
   agent's next reply (`part-changes.ts`).
+- **The design loop** (contracts `goal.ts`, `candidates.ts`, `candidate-line.ts`; session-core
+  `candidates.ts`). A study may have a goal, `analysis.goal`: minimise or maximise one quantity
+  the study type produces (`GOAL_OBJECTIVES`: mass, peak stress, displacement (optionally at a
+  point), safety factor, first frequency, buckling load factor). Each type's schema admits only
+  its own objectives, so a frequency study cannot store "minimise peak stress"; `study.goal
+{ goal | null }` (setup access, so it goes through `study_apply`) refuses one the type does not
+  produce, and a type change keeps the goal when the new type has it and otherwise says it was
+  dropped. The constraints are the study's own criteria (`goalLimitsOf`: target safety factor,
+  displacement limit, minimum frequency, minimum load factor, plus the floor of 1 every stress or
+  buckling verdict holds unasked), so a goal never disagrees with the verdict. While the study has
+  a goal, every run of a new version of the part (not a sweep variant) is measured once into a
+  `CandidateRecord`, keyed by the part's sha256 (the same version run again keeps its number): mass,
+  safety factor, peak, displacement, the probe value for a goal at a point, first frequency or load
+  factor, the trust badge and the failed checks in words. `judgeCandidates` judges the records
+  when read, against the goal and criteria as they are now, so a new goal re-ranks without a run:
+  a candidate is eligible when it is trusted or trusted with caveats and meets every constraint,
+  and the best is the best eligible one. A run whose every hot spot is a sharp corner has no
+  trusted peak and so no safety factor, and cannot count. The list is kept beside the study in
+  `<study>.loadpath.results/candidates.json` (written after each run and on save, read on open,
+  at most 200, the best never dropped). Summaries carry `design` (`standingOf`: "Candidate 6:
+  212 g, safety factor 2.04 (target ≥ 2). New best, 9% lighter than candidate 4." or "Candidate 7
+  would be lighter (198 g) but isn't trusted: its peak sits at a sharp corner, …"), which the CLI
+  and MCP text print under the verdict diff and the app's verdict card shows; the snapshot's
+  `design` is the whole list, printed by `study_snapshot` and shown as a table in the verdict's
+  details. Loadpath never rewrites the CAD: the best is named by its file, run time and the first
+  12 digits of its sha256 to export again, and when its results are the kept previous run the app
+  offers Compare. A goal is left out of `setupKey`, so setting one leaves the results current.
 - `results.list { target | path: { from, to, points? }, fields?, format?: "json" | "csv" }` →
   a table (`ResultsListed`): along a straight path, `points` evenly spaced (21 unless given, at
   most 501) and read inside the element each falls in, as `results.probe` reads a point; or at
@@ -1312,7 +1344,11 @@ results, the notifications, and the commands and authors `execute` carries);
 `packages/contracts/test/rpc-protocol.test.ts` keeps a fingerprint of those shapes for the
 current number and fails until both move together. `hello`'s own answer is frozen. A decode
 failure after a matching `hello` is a bug (`BridgeError`). `loadpath doctor` makes the same
-check in its `server` line.
+check in its `server` line. The web app asks `hello` too, once per socket before its first
+snapshot, so a server of another protocol (an older build left running) is said as a version
+mismatch in plain words. A snapshot whose results alone cannot be read (results another build
+kept) opens without them and says to run again (`apps/web/src/protocol/snapshot-decode.ts`); no
+message a person sees carries the decoder's key path, which goes to the console.
 
 **Token.** Every server has a bearer token made at launch (`startServer` requires one): requests
 without it, or with a wrong one, get 401 with a message saying where agents find it. The desktop

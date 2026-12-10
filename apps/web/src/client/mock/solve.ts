@@ -275,6 +275,7 @@ export function solveMock(
     const growth = (refined / Math.max(1e-9, first) - 1) * 100
     singularities.push({
       at,
+      name: "a sharp corner",
       region: "the inside corner between the base and the upright",
       growthPct: Math.round(growth),
       stress: { first, refined },

@@ -1,4 +1,10 @@
 import {
+  GOAL_OBJECTIVES,
+  type Goal,
+  type Objective,
+  goalFor,
+  goalText,
+  objectiveOf,
   type StandardsInForce,
   companyMinimum,
   minimumWords,
@@ -15,11 +21,57 @@ import { useUi } from "../../state/ui-store"
 import { Icon } from "../icon"
 import { UnitInput } from "@/components/common/UnitInput"
 import { Button } from "@/components/ui/button"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { StandardsNotApplied } from "@/components/shell/SettingsDialog"
-import { PropertiesPanel, TextField } from "./PropertiesPanel"
+import { PropertiesPanel, Section, TextField } from "./PropertiesPanel"
 
 const LENGTH = { dimension: "length", sign: "positive" } as const
 const NO_TARGETS = { targetSafetyFactor: null, maxDisplacement: null } as const
+const NO_GOAL = "none"
+
+/** "Minimise mass", "Maximise first natural frequency". */
+const goalTitle = (goal: Goal): string => {
+  const words = goalText(goal)
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+}
+
+/**
+ * The design goal: no goal, or one quantity this type of study produces to minimise or maximise.
+ * A goal at a point (displacement at a probe) is kept as it is unless another choice is made.
+ */
+function GoalChoice({
+  objectives,
+  value,
+  onChange,
+}: {
+  objectives: readonly Objective[]
+  value: Objective | null
+  onChange: (o: Objective | null) => void
+}) {
+  return (
+    <Section title="Goal">
+      <RadioGroup
+        aria-label="Design goal"
+        value={value ?? NO_GOAL}
+        onValueChange={(v) => onChange(objectives.find((o) => o === v) ?? null)}
+        className="gap-0"
+      >
+        {[null, ...objectives].map((o) => {
+          const title = o === null ? "No goal" : goalTitle(goalFor(o))
+          return (
+            <label
+              key={o ?? NO_GOAL}
+              className="flex h-7 cursor-default items-center gap-2 rounded-md px-1.5 text-xs hover:bg-hover has-[[data-checked]]:bg-selected"
+            >
+              <span className="min-w-0 flex-1 truncate">{title}</span>
+              <RadioGroupItem value={o ?? NO_GOAL} aria-label={title} />
+            </label>
+          )
+        })}
+      </RadioGroup>
+    </Section>
+  )
+}
 
 /**
  * The one line naming the company standards: with the minimum the study is judged by while it
@@ -38,13 +90,15 @@ const standardsWords = (
 }
 
 /**
- * Study name and the targets the verdict judges against. A target that is not set is a button
- * that adds it; study.set cannot clear a target, so a set one has no remove control.
+ * Study name, the targets the verdict judges against, and the design goal each new version of
+ * the part is ranked by. A target that is not set is a button that adds it; study.set cannot
+ * clear a target, so a set one has no remove control.
  */
 export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   // Safety-factor and displacement targets are a stress study's; other types set theirs by command.
   const s = stressCriteriaOf(snap.analysis) ?? NO_TARGETS
   const stress = stressCriteriaOf(snap.analysis) !== null
+  const current = snap.analysis.goal ?? null
   const [name, setName] = useState(studyName(snap))
   const [hasTarget, setHasTarget] = useState(s.targetSafetyFactor !== null)
   const inForce = snap.standards.inForce
@@ -53,6 +107,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const [target, setTarget] = useState(String(s.targetSafetyFactor ?? companyMin ?? 2))
   const [hasDisp, setHasDisp] = useState(s.maxDisplacement !== null)
   const [disp, setDisp] = useState(s.maxDisplacement?.text ?? "0.5 mm")
+  const [objective, setObjective] = useState(current === null ? null : objectiveOf(current))
   const close = useUi((st) => st.closeEditor)
   const setOpen = useUi((st) => st.setOpen)
   const line = standardsWords(inForce, snap.analysis.type, hasTarget)
@@ -62,13 +117,18 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const dispOk = !hasDisp || dispParsed.ok
   const ok = async () => {
     if (!targetOk || !dispOk) return null
+    const set = {
+      cmd: "study.set" as const,
+      ...(name.trim() && name.trim() !== studyName(snap) ? { name: name.trim() } : {}),
+      ...(hasTarget ? { targetSafetyFactor: t } : {}),
+      ...(hasDisp && dispParsed.ok ? { maxDisplacement: dispParsed.text } : {}),
+    }
+    const was = current === null ? null : objectiveOf(current)
+    if (objective === was) return exec(set, { quiet: true })
+    const goal = objective === null ? null : goalFor(objective)
+    // One step to undo: the targets and the goal together.
     return exec(
-      {
-        cmd: "study.set",
-        ...(name.trim() && name.trim() !== studyName(snap) ? { name: name.trim() } : {}),
-        ...(hasTarget ? { targetSafetyFactor: t } : {}),
-        ...(hasDisp && dispParsed.ok ? { maxDisplacement: dispParsed.text } : {}),
-      },
+      { cmd: "study.apply", commands: [set, { cmd: "study.goal", goal }] },
       { quiet: true },
     )
   }
@@ -76,7 +136,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
     <PropertiesPanel
       icon="targets"
       title="Targets"
-      about="What the part must survive. The verdict judges results against these."
+      about="What the part must survive, and what each new version of it is ranked by."
       okDisabled={!targetOk || !dispOk}
       okReason="Fix the targets."
       onOk={ok}
@@ -135,6 +195,11 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
           )}
         </div>
       )}
+      <GoalChoice
+        objectives={GOAL_OBJECTIVES[snap.analysis.type]}
+        value={objective}
+        onChange={setObjective}
+      />
     </PropertiesPanel>
   )
 }

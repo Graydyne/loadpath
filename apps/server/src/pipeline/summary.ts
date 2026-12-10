@@ -235,6 +235,25 @@ const whyFor = (cause: SpotCause): string => {
   }
 }
 
+/**
+ * What every surface calls a singularity, from its cause: "the edge of the fixed support", "a
+ * sharp corner". The callout, the legend and the verdict all say this; `region` says where.
+ */
+const singularName = (cause: SpotCause): string => {
+  switch (cause.kind) {
+    case "sharpEdge":
+      return "a sharp corner"
+    case "supportBoundary":
+      return `the edge of the ${cause.support} support`
+    case "loadBoundary":
+      return "the edge of the load"
+    case "bondBoundary":
+      return "the edge of the bonded joint"
+    case "connectorBoundary":
+      return cause.edge
+  }
+}
+
 /** One short sentence for people: the modelling change a singularity asks for, never a refinement. */
 export const adviceFor = (cause: SpotCause, globalSize: number): string => {
   switch (cause.kind) {
@@ -753,6 +772,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     run: solved.run,
     singularities: singular.map((a) => ({
       at: a.spot.at,
+      name: singularName(a.cause),
       region: singularRegion(a),
       ...(a.cause.kind === "sharpEdge" ? { edge: a.cause.edge } : {}),
       growthPct: a.growthPct,

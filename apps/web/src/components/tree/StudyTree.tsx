@@ -447,6 +447,7 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
               hasMesh: snap.mesh.generated !== null,
               plot,
               connections: snap.connections,
+              follow: snap.follow ?? null,
             }),
     }
   }

@@ -14,6 +14,7 @@ export {
   geometryText,
   problemLine,
 } from "./study.ts"
+export { formatDesign } from "./candidates.ts"
 export { formatMaterialsFound } from "./materials.ts"
 export { formatProposal } from "./proposal.ts"
 export { formatProjectMade, formatProjects } from "./projects.ts"

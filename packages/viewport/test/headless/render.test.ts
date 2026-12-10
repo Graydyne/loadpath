@@ -86,7 +86,9 @@ const singular: RenderOptions = {
   ...still,
   plot: stress({
     trusted: corner.trusted,
-    singularities: [{ at: [8, 20, 8], stress: { first: 118, refined: 152 } }],
+    singularities: [
+      { at: [8, 20, 8], name: "a sharp corner", stress: { first: 118, refined: 152 } },
+    ],
     yieldStrength: 276,
   }),
 }
@@ -336,11 +338,9 @@ describe("renderPng", () => {
     expect(Math.hypot((max?.at[0] ?? 8) - 8, (max?.at[2] ?? 8) - 8)).toBeGreaterThanOrEqual(6)
     // Same words as the app's callouts and legend footer.
     expect(annotations.callouts.map((c) => c.text)).toContain(
-      "Sharp corner, excluded: 118 → 152 MPa when refined",
+      "A sharp corner, left out: 118 → 152 MPa when refined",
     )
-    expect(
-      annotations.notes.some((n) => /^Hatched: sharp corner, \d[\d.]* excluded$/.test(n)),
-    ).toBe(true)
+    expect(annotations.notes.includes("Hatched: a sharp corner, 152 MPa left out")).toBe(true)
     const hatched = count(decode(png), stripes)
     const plain = count(decode(renderPng(results)), stripes)
     expect(hatched - plain).toBeGreaterThan(1500)

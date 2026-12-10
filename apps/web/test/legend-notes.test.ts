@@ -15,7 +15,13 @@ const hatched = (peak: number) =>
     values: Float32Array.of(6.1, 96.2, peak),
     positions: new Float32Array(9),
     trusted: Uint8Array.of(1, 1, 0),
-    singularities: [],
+    singularities: [
+      {
+        at: [0, 0, 0],
+        name: "the edge of the fixed support",
+        stress: { first: 90, refined: peak },
+      },
+    ],
     yieldStrength: 276,
     targetSafetyFactor: 2,
     extremes: [],
@@ -26,7 +32,7 @@ describe("legend notes", () => {
   it("say the hatched peak briefly", () => {
     expect(hatched(114.7).notes).toContainEqual({
       mark: "hatch",
-      text: "Hatched: sharp corner, 114.7 excluded",
+      text: "Hatched: the edge of the fixed support, 114.7 MPa left out",
     })
   })
 
@@ -39,7 +45,7 @@ describe("legend notes", () => {
         stale: false,
       }),
     )
-    expect(html).toContain("123,457 excluded")
+    expect(html).toContain("123,457 MPa left out")
     expect(html).not.toContain("whitespace-nowrap")
   })
 })

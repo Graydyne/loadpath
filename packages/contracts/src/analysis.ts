@@ -1,6 +1,7 @@
 import { Schema, Struct } from "effect"
 import { CycleSchema, CyclesSchema } from "./analysis/fatigue"
 import { ExcitationSchema } from "./analysis/modal"
+import { type Objective, goalSchemaOf } from "./goal"
 import { DurationSchema, FrequencySchema, LengthSchema, TemperatureSchema } from "./quantities"
 
 export {
@@ -127,6 +128,23 @@ export const CRITERION_TEXT: { readonly [K in CriterionKey]: string } = {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Goals: what each type's runs can be made better in (goal.ts)
+
+/** The quantities each type's runs produce, so the objectives a goal of that type may name. */
+export const GOAL_OBJECTIVES: { readonly [K in AnalysisType]: readonly Objective[] } = {
+  static: ["mass", "peakStress", "displacement", "safetyFactor"],
+  modal: ["mass", "frequency"],
+  buckling: ["mass", "loadFactor"],
+  thermal: ["mass"],
+  thermalStress: ["mass", "peakStress", "displacement", "safetyFactor"],
+  transientThermal: ["mass"],
+  fatigue: ["mass"],
+}
+
+/** A type's goal, absent while none is set (the design loop is opt-in). */
+const goal = (type: AnalysisType) => Schema.optionalKey(goalSchemaOf(GOAL_OBJECTIVES[type]))
+
+// ---------------------------------------------------------------------------------------------
 // Settings per type
 
 const Modes = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })).annotate({
@@ -138,6 +156,7 @@ export const ANALYSIS_SCHEMAS = {
   static: Schema.Struct({
     type: Schema.Literal("static"),
     criteria: criteria(["targetSafetyFactor", "maxDisplacement"]),
+    goal: goal("static"),
   }),
   modal: Schema.Struct({
     type: Schema.Literal("modal"),
@@ -145,21 +164,25 @@ export const ANALYSIS_SCHEMAS = {
     /** Search only this band; null searches from 0 Hz up. */
     range: Schema.NullOr(FrequencyBandSchema),
     criteria: criteria(["minFrequency", "avoid"]),
+    goal: goal("modal"),
   }),
   buckling: Schema.Struct({
     type: Schema.Literal("buckling"),
     modes: Modes,
     criteria: criteria(["minLoadFactor"]),
+    goal: goal("buckling"),
   }),
   thermal: Schema.Struct({
     type: Schema.Literal("thermal"),
     criteria: criteria(["maxTemperature"]),
+    goal: goal("thermal"),
   }),
   thermalStress: Schema.Struct({
     type: Schema.Literal("thermalStress"),
     /** The temperature at which the part is stress-free. */
     referenceTemperature: TemperatureSchema,
     criteria: criteria(["targetSafetyFactor", "maxDisplacement", "maxTemperature"]),
+    goal: goal("thermalStress"),
   }),
   transientThermal: Schema.Struct({
     type: Schema.Literal("transientThermal"),
@@ -168,11 +191,13 @@ export const ANALYSIS_SCHEMAS = {
     /** The part's temperature when the heating starts. */
     initialTemperature: TemperatureSchema,
     criteria: criteria(["maxTemperature"]),
+    goal: goal("transientThermal"),
   }),
   fatigue: Schema.Struct({
     type: Schema.Literal("fatigue"),
     cycle: CycleSchema,
     criteria: criteria(["minLife"]),
+    goal: goal("fatigue"),
   }),
 } as const satisfies { readonly [K in AnalysisType]: Schema.Top }
 
@@ -307,6 +332,74 @@ const STRESS_CRITERIA: AnalysisTable<StressCriteria | null> = {
  */
 export const stressCriteriaOf = (analysis: AnalysisSettings): StressCriteria | null =>
   matchAnalysis(analysis, STRESS_CRITERIA)
+
+/** A lower bound a design must reach; `set: false` is the one every verdict holds unasked (1). */
+export interface GoalFloor {
+  readonly limit: number
+  readonly set: boolean
+}
+
+/** A limit a criterion sets, with its value in the internal unit and as written. */
+export interface GoalLimit {
+  readonly limit: number
+  readonly text: string
+}
+
+/**
+ * The constraints a goal is held to: the study's own criteria with a number to compare (a goal
+ * never disagrees with the verdict), plus the floors every verdict keeps without a criterion: a
+ * stress study fails below a safety factor of 1, a buckling study below a load factor of 1. Bands
+ * to avoid and an excitation are judged by the verdict alone.
+ */
+export interface GoalLimits {
+  readonly safetyFactor: GoalFloor | null
+  readonly displacement: GoalLimit | null
+  readonly frequency: GoalLimit | null
+  readonly loadFactor: GoalFloor | null
+}
+
+const NO_LIMITS: GoalLimits = {
+  safetyFactor: null,
+  displacement: null,
+  frequency: null,
+  loadFactor: null,
+}
+
+const floor = (value: number | null): GoalFloor =>
+  value === null ? { limit: 1, set: false } : { limit: value, set: true }
+
+const stressLimits = (c: StressCriteria): GoalLimits => ({
+  ...NO_LIMITS,
+  safetyFactor: floor(c.targetSafetyFactor),
+  displacement:
+    c.maxDisplacement === null
+      ? null
+      : { limit: c.maxDisplacement.value, text: c.maxDisplacement.text },
+})
+
+const GOAL_LIMITS: AnalysisTable<GoalLimits> = {
+  static: (a) => stressLimits(a.criteria),
+  modal: (a) => ({
+    ...NO_LIMITS,
+    frequency:
+      a.criteria.minFrequency === null
+        ? null
+        : { limit: a.criteria.minFrequency.value, text: a.criteria.minFrequency.text },
+  }),
+  buckling: (a) => ({ ...NO_LIMITS, loadFactor: floor(a.criteria.minLoadFactor) }),
+  thermal: () => NO_LIMITS,
+  thermalStress: (a) =>
+    stressLimits({
+      targetSafetyFactor: a.criteria.targetSafetyFactor,
+      maxDisplacement: a.criteria.maxDisplacement,
+    }),
+  transientThermal: () => NO_LIMITS,
+  fatigue: () => NO_LIMITS,
+}
+
+/** The constraints a goal of this study is held to (GoalLimits). */
+export const goalLimitsOf = (analysis: AnalysisSettings): GoalLimits =>
+  matchAnalysis(analysis, GOAL_LIMITS)
 
 // ---------------------------------------------------------------------------------------------
 // What each type publishes

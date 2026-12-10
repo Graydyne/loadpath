@@ -149,6 +149,7 @@ const STEP_LINES: {
   "mesh.set": change,
   "mesh.refine": change,
   "study.set": change,
+  "study.goal": change,
   "item.update": change,
   "item.remove": change,
   "item.suppress": change,

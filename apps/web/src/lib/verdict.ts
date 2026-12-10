@@ -39,7 +39,9 @@ export interface CheckLine extends ReportCheck {
 
 export interface SingularSpot {
   readonly key: string
-  /** "Edge of hole3 on the underside of the base". */
+  /** What every surface calls it: "the edge of the fixed support" (contracts singularName). */
+  readonly name: string
+  /** Where it is: "Edge of hole3 on the underside of the base". */
   readonly place: string
   /** "118 → 152 MPa when refined, +29%"; the growth alone for a run that kept no stresses. */
   readonly evidence: string
@@ -59,6 +61,8 @@ export interface VerdictView {
   readonly title: Headline
   /** The judged numbers, one sentence each: "Displacement 4.94 mm, limit 3 mm.", "Safety factor 1.36, target 2." */
   readonly facts: readonly string[]
+  /** The card's lead: judged numbers only, the safety factor always: "Safety factor 2.07 (target 2)." */
+  readonly brief: readonly string[]
   /** The command that acts on the verdict's notes (e.g. setting a target). */
   readonly fix: SuggestedFix | null
   /** Where it is weakest, without numbers the figures row already gives. */
@@ -117,6 +121,9 @@ export function verdictView(s: ResultSummary): VerdictView {
     facts: refused
       ? [tidyNumbers(capitalise(s.verdict.headline.replace(/^[^:]*:\s*/, "")))]
       : numbers.facts,
+    brief: refused
+      ? [tidyNumbers(capitalise(s.verdict.headline.replace(/^[^:]*:\s*/, "")))]
+      : numbers.brief,
     fix: s.verdict.fix ?? null,
     place: tidyNumbers(placeSentence(s.verdict.detail)),
     badge: s.quality.badge,

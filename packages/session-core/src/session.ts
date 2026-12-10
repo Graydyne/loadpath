@@ -48,6 +48,7 @@ import { createSelection, selectionView } from "./selection.ts"
 import { createViewers } from "./view.ts"
 import { generatedMesh } from "./mesh.ts"
 import { DEFAULT_FOLLOW, type Watcher, createWatcher, followState } from "./follow.ts"
+import { designState, withStanding } from "./candidates.ts"
 import { diffFor } from "./run-log.ts"
 import { stopJob } from "./jobs.ts"
 import { judgedSolver, refreshStandards, standardsSnapshot, watchStandards } from "./standards.ts"
@@ -305,9 +306,11 @@ const sessionOn = (
       standards: standardsSnapshot(core),
     })
     const note = resultsNote(core.results)
-    // The results say how their verdict differs from the run before (run-log.ts).
+    // The results say how their verdict differs from the run before (run-log.ts), and where
+    // they stand against the design goal (candidates.ts).
     const kept = keptResults(core.results)
     const diff = kept === null ? undefined : diffFor(core, kept)
+    const design = designState(core, study)
     // Results judged against other standards than those in force now are out of date.
     const shown =
       built.results !== null &&
@@ -317,11 +320,19 @@ const sessionOn = (
         : built.results
     cached = {
       ...built,
-      results: shown,
-      ...(shown === null || diff === undefined
-        ? {}
-        : { results: { ...shown, summary: { ...shown.summary, diff } } }),
+      results:
+        shown === null || kept === null
+          ? shown
+          : {
+              ...shown,
+              summary: withStanding(
+                core,
+                kept,
+                diff === undefined ? shown.summary : { ...shown.summary, diff },
+              ),
+            },
       follow: followState(core),
+      ...(design === null ? {} : { design }),
       ...(previousResults === null ? {} : { previousResults }),
       ...(note === null ? {} : { resultsNote: note }),
     }

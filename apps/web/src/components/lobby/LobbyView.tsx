@@ -14,6 +14,7 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
+import { folderName } from "@/lib/format"
 import { gridStep } from "@/lib/projects"
 import { cn } from "@/lib/utils"
 import { type ProjectActions, ProjectCard } from "./ProjectCard"
@@ -45,6 +46,7 @@ export function LobbyView({
   start,
   importing,
   dragging,
+  revealFolder,
 }: {
   view: ProjectsView
   query: string
@@ -54,6 +56,8 @@ export function LobbyView({
   start: StartActions
   importing: boolean
   dragging: boolean
+  /** Show the projects folder in Finder; absent where there is no Finder (the browser). */
+  revealFolder?: ((folder: string) => void) | undefined
 }) {
   // Two hundred projects draw a page at a time, so the lobby opens at once.
   const [drawn, setDrawn] = useState(PAGE)
@@ -116,10 +120,23 @@ export function LobbyView({
           <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="mr-auto flex min-w-0 flex-col gap-0.5">
               <h1 className="text-lg font-semibold">Projects</h1>
-              <p className="truncate" title={view.folder}>
-                {dragging
-                  ? "Drop the STEP file to start a project."
-                  : `Every change is saved as you go, in ${view.folder}.`}
+              {/* The folder by its name only: a full path is noise, and Finder shows the rest. */}
+              <p className="flex min-w-0 items-baseline gap-2">
+                <span className="truncate">
+                  {dragging
+                    ? "Drop the STEP file to start a project."
+                    : `Every change is saved as you go, in ${folderName(view.folder)}.`}
+                </span>
+                {dragging || revealFolder === undefined ? null : (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto shrink-0 p-0"
+                    onClick={() => revealFolder(view.folder)}
+                  >
+                    Show in Finder
+                  </Button>
+                )}
               </p>
             </div>
             <InputGroup className="w-64">

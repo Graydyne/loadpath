@@ -1,5 +1,5 @@
 import { OUTCOME_WORDS } from "./compare"
-import { formatFactor, formatNumber } from "./format"
+import { formatFactor, formatNumber, massText } from "./format"
 import type { RunRecord, VerdictDiff, VerdictOutcome } from "./results"
 
 /*
@@ -7,13 +7,6 @@ import type { RunRecord, VerdictDiff, VerdictOutcome } from "./results"
  * study_run and results_summary replies, the app's results panel and activity feed, and the
  * report all print the text this builds, so they say it the same way.
  */
-
-/** A part's mass as people say it: "182 g", "2.46 kg", "1.23 t". */
-export const massText = (kg: number): string => {
-  if (kg < 1) return `${formatNumber(kg * 1000, 3)} g`
-  if (kg >= 1000) return `${formatNumber(kg / 1000, 3)} t`
-  return `${formatNumber(kg, 3)} kg`
-}
 
 /** The quality badge as the trust it gives, lower case for the middle of a sentence. */
 const TRUST_WORDS: { readonly [B in RunRecord["trust"]]: string } = {

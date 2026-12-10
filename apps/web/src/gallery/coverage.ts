@@ -28,6 +28,8 @@ import type { CheckStatus, QualityBadge } from "../lib/verdict"
 export const EXEMPT: Readonly<Record<string, string>> = {
   // Three.js scene objects: they draw into the canvas, seen in the Viewport entries.
   AgentCursor: "scene object inside Viewport",
+  // The results panel's disclosure: seen in the VerdictCard and Candidates entries.
+  Fold: "disclosure inside VerdictCard (What changed, Reaction forces)",
   CameraRig: "camera control inside Viewport, no visuals",
   LookTracker: "reads the camera's direction inside Viewport, no visuals",
   GroundGrid: "scene object inside Viewport",

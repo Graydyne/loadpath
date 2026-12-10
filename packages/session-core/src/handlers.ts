@@ -88,6 +88,7 @@ export const handlers = (core: Core, connections: Connections, viewers: Viewers)
     "mesh.set": (c, call) => mutate(core, c, call),
     "mesh.refine": (c, call) => mutate(core, c, call),
     "study.set": (c, call) => mutate(core, c, call),
+    "study.goal": (c, call) => mutate(core, c, call),
     "item.update": (c, call) => mutate(core, c, call),
     "item.remove": (c, call) => mutate(core, c, call),
     "item.suppress": (c, call) => mutate(core, c, call),

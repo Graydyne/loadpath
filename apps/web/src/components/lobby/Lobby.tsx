@@ -120,6 +120,7 @@ export function Lobby({ dragging }: { dragging: boolean }) {
         start={START}
         importing={importing}
         dragging={dragging}
+        revealFolder={reveal}
       />
     </PictureSourceContext.Provider>
   )
