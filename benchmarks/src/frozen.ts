@@ -46,7 +46,6 @@ const EntrySchema = Schema.Struct({
   /** Check id (or a sample's `safetyFactor` and `vonMises`) to its frozen value. */
   values: Schema.Record(Schema.String, FrozenNumber),
 })
-type FrozenEntry = typeof EntrySchema.Type
 
 const PlatformValuesSchema = Schema.Struct({
   cases: Schema.Record(Schema.String, EntrySchema),
@@ -68,7 +67,6 @@ const HistorySchema = Schema.Struct({
   tools: ToolsSchema,
   changes: Schema.Array(ChangeSchema),
 })
-type BlessEntry = typeof HistorySchema.Type
 
 const FrozenFileSchema = Schema.Struct({
   /**
