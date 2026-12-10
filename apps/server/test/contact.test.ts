@@ -100,6 +100,12 @@ describe("the contact checks", () => {
     expect(slides.refusal?.detail).toMatch(/friction of 0\.2 cannot hold the load/)
     const unheld = judgeContact(input(leaning))
     expect(unheld.refusal?.headline).toBe("No result: nothing holds the block.")
+    const neverClosed = judgeContact(
+      input({ ...leaning, pairs: [pairOutput({ pressure: 0, area: 0 })] }),
+    )
+    expect(neverClosed.refusal?.headline).toBe(
+      "No result: the contact with the block never closed.",
+    )
     // At or below 0.1% of the load the springs are harmless.
     expect(
       judgeContact(input({ stabilised: [{ nodes: [1], springForce: 0.5 }] })).refusal,

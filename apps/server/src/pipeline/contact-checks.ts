@@ -268,6 +268,16 @@ export const judgeContact = (input: ContactInput): ContactOutcome => {
       const held = pairs.filter((p) => p.slaveBody === b || p.masterBody === b)
       const frictional = held.find((p) => p.mu !== null)
       const share = formatPercent(lean.share * 100)
+      const other = (p: (typeof pairs)[number]) =>
+        nameOf(p.slaveBody === b ? p.masterBody : p.slaveBody)
+      // Every pair of the body stayed open: the contact never formed, so nothing but the springs
+      // ever held it (measured: a sphere resting on a flat at one point, hertz-sphere-flat).
+      const [first] = held
+      if (first !== undefined && held.every((p) => p.state === "open"))
+        return {
+          headline: `No result: the contact with ${name} never closed.`,
+          detail: `${capital(name)} never came into contact with ${other(first)}: it is held only by the stabilising springs Loadpath added (they carry ${share} of the load; limit 0.1%). CalculiX's contact does not close from a single point of touch under a force; start the bodies touching over an area, or hold ${name} with a support.`,
+        }
       return frictional !== undefined
         ? {
             headline: `No result: ${name} slides.`,
