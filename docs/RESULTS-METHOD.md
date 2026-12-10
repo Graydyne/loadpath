@@ -464,6 +464,45 @@ CalculiX's own `beamf` (frequency) and `beamb` (buckling) test decks run in the 
 ccx binary's eigenvalue and buckling factor tables, read by the product's readers, must match the
 shipped reference within 3 %.
 
+## Springs, rigid links and bolts
+
+A connector joins faces without modelling the part between them
+(`packages/solver-calculix/src/connectors/`). Each of its ends holds the faces it is on rigid: for
+every node there, u = u_R + θ × (x − x_R), written as linear equations on a reference point R
+and a rotation θ. That stiffens those faces, so the stress at the edge of a held face is a
+singularity of the model, excluded from the peak and named ("the edge of Bolt-1's head").
+
+- **Spring**: an axial, shear, bending and torsion stiffness between the two ends, acting at the
+  midpoint of their centres, so a shear spring makes no stray couple.
+- **Rigid link**: its faces move as one rigid piece.
+- **Bolt** (metric, ISO property classes 8.8, 10.9, 12.9 and A2-70, without preload): one per
+  stack of holes that line up, a beam of the bolt's nominal diameter from the head's bearing ring
+  to the nut's (each out to 0.45 × the hex's width across flats). CalculiX keeps a beam end's
+  rotations only at a "knot", so each end has a short free stub that makes it one (without it, a
+  bolt in bending would be held by nothing and nothing would say so). The shank does not touch
+  its hole: shear reaches the plates through the head and nut, as a clearance bolt's would only
+  after it slipped.
+
+What a connector carries is read from the forces CalculiX reports at its faces' nodes, the force
+each body actually receives. A bolt's tension is the head's force along the axis (positive
+pulled), its bending moment the larger of the two ends', and its stress σ = F / A_s + 32 M / (π
+d_s³), with A_s the ISO 898-1 stress area and d_s the diameter of a bar of that area. Its safety
+factor is the class's proof stress over σ (A2-70: its 0.2% stress, as ISO 3506-1 gives no proof
+stress). A bolt pushed instead of pulled is not judged: a real joint's plates carry that. A bolt
+weaker than the part governs the verdict.
+
+The `connectors` check holds each connector to passing on what it takes: its ends' forces and
+moments must cancel within 0.1%, and a spring's force must equal its stiffness times its
+stretch, to the precision the solver prints. Each body's balance counts the forces its connectors
+pass it.
+
+What a simplified bolt cannot tell you: the stress in the plates right under the head or nut,
+thread stresses and stripping, fatigue, bearing on the hole after slip, and anything that depends
+on preload (separation, slip, the joint's load factor), which comes with preload in a later build.
+The benchmarks `bolted-tee-pull`, `bolted-lap-shear`, `bolt-axial-stiffness` and `bolt-pattern`
+check its forces against statics and its stretch against FL/(EA); `bar-spring-series`,
+`spring-torsion` and `two-cantilevers-rigid-link` check springs and rigid links.
+
 ## Result plots
 
 Every plot is one model (`plotModel`, `packages/viewport/src/plot.ts`) that the app and the
