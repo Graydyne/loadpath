@@ -1,4 +1,4 @@
-import type { StaticSummary } from "@loadpath/contracts"
+import { type StaticSummary, singularName } from "@loadpath/contracts"
 import { plotModel, summaryExtremes } from "@loadpath/viewport"
 import { renderPng } from "@loadpath/viewport/headless"
 import { bracket } from "../../viewport/test/headless/fixtures"
@@ -86,7 +86,11 @@ export function fixtureImages(
         field: "vonMises",
         values: vonMises,
         trusted,
-        singularities: summary.singularities.map((s) => ({ at: s.at, stress: s.stress })),
+        singularities: summary.singularities.map((s) => ({
+          at: s.at,
+          name: singularName(s),
+          stress: s.stress,
+        })),
         extremes: summaryExtremes("vonMises", summary.peaks),
       }),
       title,

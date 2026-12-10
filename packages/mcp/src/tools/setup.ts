@@ -274,7 +274,7 @@ const STALE_RESULTS =
 const studyApply: ToolDef = {
   name: "study_apply",
   sends: ["study.apply", ...SETUP_COMMAND_NAMES],
-  description: `Apply setup commands (material, named sets, supports, loads, mesh, criteria, edits) in one all-or-nothing step: if any command fails, the ones already applied are undone and the reply names the failing commands[i], its error and the fix. History records each as yours. The reply says what each command did (the faces a target resolved to, new item ids) and the study_check result; call study_check only to pass expect. Values need units ("500 N", "5 kg", "2 MPa", "0.5 mm").
+  description: `Apply setup commands (material, named sets, supports, loads, mesh, criteria, goal, edits) in one all-or-nothing step: if any command fails, none stay applied and the reply names the failing commands[i], its error and the fix. History records each as yours. The reply says what each command did (the faces a target resolved to, new item ids) and the study_check result; call study_check only to pass expect. Values need units ("500 N", "5 kg", "2 MPa", "0.5 mm").
 Kinds of support.add and load.add, and when to use each: commands_describe {"name": "load.add"}.
 Examples:
 ${setupExamples()}`,
@@ -476,7 +476,7 @@ const studySnapshot: ToolDef = {
   name: "study_snapshot",
   sends: [],
   description:
-    "Show the current study as a compact tree: geometry, named sets, material, supports, loads and refinements (with item ids, the faces they resolved to, and who set up each one), criteria, mesh, open problems, whether a run is in progress, the last verdict and the recent history. Call it first in a session bridged to the app, and whenever the user may have changed something. Read-only.",
+    "Show the current study as a compact tree: geometry, named sets, material, supports, loads and refinements (with item ids, the faces they resolved to, and who set up each one), criteria, design goal and candidates, mesh, open problems, a run in progress, the last verdict and recent history. Call it first in a session bridged to the app, and whenever the user may have changed something. Read-only.",
   inputSchema: objectSchema({ format: FORMAT_PROPERTY }),
   annotations: annotations("Show the study", "read"),
   run: async (args, ctx) => {

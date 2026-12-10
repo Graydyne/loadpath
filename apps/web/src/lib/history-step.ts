@@ -89,6 +89,7 @@ export function affectedRow(
     case "geometry.import":
     case "study.new":
     case "study.set":
+    case "study.goal":
     case "mesh.set":
     case "selection.name":
     case "selection.confirm":

@@ -28,6 +28,7 @@ const LABEL: { readonly [K in SuggestedFix["cmd"]]: (fix: Fix<K>) => string } = 
   "mesh.refine": () => "Refine here",
   "study.set": (f) =>
     "targetSafetyFactor" in f || "maxDisplacement" in f ? "Set a target" : "Rename the study",
+  "study.goal": (f) => (f.goal === null ? "Clear the goal" : "Set the goal"),
   "item.update": () => "Edit the item",
   "item.remove": () => "Remove the item",
   "item.suppress": () => "Suppress the item",

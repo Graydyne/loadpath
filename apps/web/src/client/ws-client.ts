@@ -12,12 +12,19 @@ import {
   type UserSelection,
   type ViewerReport,
   NO_SELECTION,
+  RPC_PROTOCOL,
   decodeRpcResult,
   encodeRpcRequest,
 } from "@loadpath/contracts"
 import { Option, Result, Schema } from "effect"
 import { BlobMetaSchema, decodeBlob, type BlobArrays, type BlobDType } from "../protocol/blobs"
-import { protocolViolation, type ClientError, type ExecResult } from "../protocol/rpc"
+import {
+  protocolViolation,
+  versionMismatch,
+  type ClientError,
+  type ExecResult,
+} from "../protocol/rpc"
+import { decodeSnapshot } from "../protocol/snapshot-decode"
 import { abortError, createBlobCache } from "./blob-cache"
 import type {
   ClientCapabilities,
@@ -235,18 +242,43 @@ export class WsSessionClient implements SelectingClient {
     else p.resolve(result)
   }
 
-  /** One method of the RPC table: params encoded, the result decoded with its schema. */
-  private async call<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> {
+  /** One method of the RPC table: params encoded, the result as it came, not yet decoded. */
+  private async send<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<unknown> {
     const ws = this.socket
     if (!ws || ws.readyState !== this.WS.OPEN) throw disconnected(this.url)
     const id = this.nextId++
-    const raw = await new Promise<unknown>((resolve, reject) => {
+    return new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
       ws.send(JSON.stringify(encodeRpcRequest(id, method, params)))
     })
-    const decoded = decodeRpcResult(method, raw)
+  }
+
+  /** One method of the RPC table: params encoded, the result decoded with its schema. */
+  private async call<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> {
+    const decoded = decodeRpcResult(method, await this.send(method, params))
     if (Result.isFailure(decoded)) throw protocolViolation(method, decoded.failure.message)
     return decoded.success
+  }
+
+  /**
+   * The server's hello, once per socket, before its first snapshot: a server of another protocol
+   * (an older build left running) is said as such, before any of its messages are decoded.
+   */
+  private helloChecked: {
+    readonly socket: WebSocket
+    readonly ok: Promise<ClientError | null>
+  } | null = null
+
+  private checkHello(): Promise<ClientError | null> {
+    const socket = this.socket
+    if (socket === null) return Promise.resolve(disconnected(this.url))
+    if (this.helloChecked?.socket === socket) return this.helloChecked.ok
+    const ok = this.call("hello", undefined).then(
+      (server) => (server.protocol === RPC_PROTOCOL ? null : versionMismatch(server)),
+      (e: unknown) => e as ClientError,
+    )
+    this.helloChecked = { socket, ok }
+    return ok
   }
 
   readonly recovery: RecoveryClient = {
@@ -293,7 +325,9 @@ export class WsSessionClient implements SelectingClient {
 
   async snapshot(): Promise<SnapshotResult> {
     try {
-      return { ok: true, snapshot: await this.call("snapshot", undefined) }
+      const mismatch = await this.checkHello()
+      if (mismatch !== null) return { ok: false, error: mismatch }
+      return { ok: true, snapshot: decodeSnapshot(await this.send("snapshot", undefined)) }
     } catch (e) {
       return { ok: false, error: e as ClientError }
     }

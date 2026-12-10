@@ -1,5 +1,5 @@
-import { SINGULAR_LINE } from "@loadpath/viewport"
-import { formatRefinement, type Vec3 } from "@loadpath/contracts"
+import { SINGULAR_LINE, singularLabel } from "@loadpath/viewport"
+import { formatRefinement, singularName, type Vec3 } from "@loadpath/contracts"
 import type { PlotField } from "./plot"
 
 type Three<T> = readonly [T, T, T]
@@ -167,19 +167,22 @@ export function plotCallouts(
 }
 
 /**
- * Excluded singular spots as callouts with the hatched dot: "Sharp corner, excluded: 118 → 152 MPa
- * when refined", the evidence that the peak is not a real number (the PNG prints the same).
+ * Excluded singular spots as callouts with the hatched dot, from their records: "The edge of the
+ * fixed support, left out: 62.62 → 90.33 MPa when refined", the same name and numbers as the
+ * legend and the verdict (the PNG prints the same).
  */
 export function singularCallouts(
   spots: readonly {
     readonly at: Vec3
+    readonly name?: string
+    readonly region: string
     readonly stress: { readonly first: number; readonly refined: number } | null
   }[],
   mesh: ResultMesh,
 ): Callout[] {
   return spots.map((s, i) => ({
     key: `singular${i}`,
-    label: SINGULAR_LINE,
+    label: singularLabel(singularName(s)),
     at: s.at,
     shift: vertexShift(mesh.positions, mesh.displacement, s.at),
     text: s.stress === null ? "" : formatRefinement(s.stress),

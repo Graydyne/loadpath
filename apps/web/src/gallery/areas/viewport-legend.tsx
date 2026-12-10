@@ -93,7 +93,13 @@ function field(
         singularities:
           s.excludedPeak === undefined
             ? []
-            : [{ at: [0, 0, 0] as const, stress: { first: 118, refined: s.excludedPeak } }],
+            : [
+                {
+                  at: [0, 0, 0] as const,
+                  name: "a sharp corner",
+                  stress: { first: 118, refined: s.excludedPeak },
+                },
+              ],
       })
 }
 

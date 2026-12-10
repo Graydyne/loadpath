@@ -10,7 +10,7 @@ import {
   plural,
   tidyNumbers,
 } from "@loadpath/contracts"
-import { formatDuration, partDisplayName, tidyPartRefs } from "../src/lib/format"
+import { folderName, formatDuration, partDisplayName, tidyPartRefs } from "../src/lib/format"
 
 const ITEM = { one: "item", other: "items" }
 
@@ -175,6 +175,14 @@ describe("formatDuration", () => {
 
 // Audit #5: after an agent replaced the geometry from SolidCraft, the title bar, the tree root and
 // the activity feed all named the part "l-bracket?t=6&fillet=5" (or the whole solidcraft:// URI).
+describe("folderName", () => {
+  it("names a folder by its last part, never the full path", () => {
+    expect(folderName("/private/tmp/scratch/study")).toBe("study")
+    expect(folderName("/Users/maya/Loadpath/")).toBe("Loadpath")
+    expect(folderName("C:\\Users\\maya\\Loadpath")).toBe("Loadpath")
+  })
+})
+
 describe("partDisplayName", () => {
   it("names a file by its file name, without folders", () => {
     expect(partDisplayName("/demo/parts/l-bracket.step")).toEqual({

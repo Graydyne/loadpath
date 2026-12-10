@@ -8,6 +8,7 @@ import {
   formatFactor,
   formatNumber,
   formatPercent,
+  formatRefinement,
   type LegendRangeSetting,
   type StaticResults,
 } from "@loadpath/contracts"
@@ -26,10 +27,10 @@ import {
   unit,
 } from "./colormap"
 import {
-  SINGULAR_SPOT,
+  hatchNote,
   type SingularStress,
   legendTitle,
-  singularEvidence,
+  singularLabel,
   RESULT_FIELD_PRESENTATION,
   type FieldPresentation,
   type ResultFieldKey,
@@ -74,6 +75,8 @@ interface PlotInputBase {
 /** An excluded singularity: where it is and its stress on the check's two meshes. */
 export interface SingularSpotInput {
   readonly at: V3
+  /** What every surface calls it, from its record (contracts singularName). */
+  readonly name: string
   /** Null for a run saved before both meshes' stresses were kept. */
   readonly stress: SingularStress | null
 }
@@ -397,7 +400,9 @@ export function plotModel(input: PlotInput): PlotModel {
       : [
           {
             mark: "hatch" as const,
-            text: `Hatched: ${SINGULAR_SPOT.toLowerCase()}, ${value(excluded.peak)} excluded`,
+            // From the singularity records, never the hatched vertices' own extreme: the legend,
+            // the callouts and the verdict say one name and one number.
+            text: hatchNote(input.field, input.trusted === null ? [] : input.singularities),
           },
         ]),
     ...(!above || p.scheme === "twoTone"
@@ -456,7 +461,10 @@ export function plotModel(input: PlotInput): PlotModel {
         ? []
         : input.singularities.map((x) => ({
             at: x.at,
-            label: singularEvidence(x.stress),
+            label:
+              x.stress === null
+                ? singularLabel(x.name)
+                : `${singularLabel(x.name)}: ${formatRefinement(x.stress)}`,
           })),
     deformation: input.deformation,
     undeformed: input.deformation !== null && input.undeformed === true,

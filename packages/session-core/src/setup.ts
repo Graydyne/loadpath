@@ -34,6 +34,7 @@ import {
 import { Result, Schema } from "effect"
 import { appliedStep, batchApplied } from "./applied.ts"
 import { startJob } from "./jobs.ts"
+import { moveTo } from "./present.ts"
 import { propose } from "./proposals.ts"
 import { resolveRead, resolveWrite } from "./paths.ts"
 import { type ImportedGeometry, drawnOf } from "./services.ts"
@@ -63,7 +64,7 @@ const EMPTY_REPORT = {
 
 export const mutate = (core: Core, command: SetupCommand, { author, events }: Call) =>
   Result.map(applyCommand(core.timeline.present, command, author), ({ study, entry, created }) => {
-    core.timeline = commit(core.timeline, study)
+    moveTo(core, commit(core.timeline, study))
     core.changed()
     core.emit({ type: "command.applied", entry }, events)
     return appliedStep(entry, created)
@@ -87,7 +88,7 @@ export const applyBatch = (core: Core, command: StudyApply, call: Call): Outcome
   }
   const dryRun = command.dryRun ?? false
   if (!dryRun) {
-    core.timeline = commit(core.timeline, batch.study)
+    moveTo(core, commit(core.timeline, batch.study))
     core.changed()
     for (const step of batch.steps)
       core.emit({ type: "command.applied", entry: step.entry }, call.events)
@@ -233,7 +234,7 @@ export const moveHistory = (
       ? undoMove(core.timeline, moveOf(command))
       : redoMove(core.timeline, moveOf(command))
   return Result.map(moved, ({ timeline: next, entries }) => {
-    core.timeline = next
+    moveTo(core, next)
     core.changed()
     // One event however many changes moved: clients re-read the snapshot once, and say who
     // moved which changes ("You undid Claude's change: added force 500 N on …").

@@ -188,14 +188,17 @@ User: "Make this bracket as light as possible with a safety factor of at least 2
 under 0.5 mm." Loadpath does not change geometry; SolidCraft does (its own MCP server).
 
 1. Set up and run the study once as in example 1, with
-   `{"cmd": "study.set", "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm"}`.
+   `{"cmd": "study.set", "targetSafetyFactor": 2, "maxDisplacement": "0.5 mm"}` and the goal
+   `{"cmd": "study.goal", "goal": {"minimise": "mass"}}` in the same `study_apply`.
 2. Loop: in SolidCraft change a parameter (thickness, fillet radius) and export STEP over the
-   same file; then `geometry_import` the same path. Supports and loads re-match to the new faces;
-   read the re-match lines (an AMBIGUOUS or LOST target must be fixed before running).
-   `study_run`, and record mass (volume from the import reply × density), safety factor,
-   deflection and quality per variant.
-3. Stop when the lightest variant that PASSes with a non-red badge is found. Return a table of
-   variants and recommend one, with its quality status.
+   same file; then `study_run {"reimport": true}`. Supports and loads re-match to the new faces
+   (an AMBIGUOUS or LOST target stops the run with its fix). Each run of a new version is a
+   candidate; the reply's line says where it stands ("Candidate 6: 212 g, safety factor 2.04
+   (target ≥ 2). New best, 9% lighter than candidate 4."). Only a trusted candidate that keeps
+   every target can be best; a lighter one that cannot count says why.
+3. Stop when lighter versions stop counting. `study_snapshot` lists every candidate and names the
+   best's file version and run time: Loadpath never rewrites the CAD, so go back to that version
+   in SolidCraft. Recommend it with its quality status.
 
 For a pure load or criteria sweep without geometry changes, `study_sweep` does the loop in one
 call. It and `item.update` take the item's id (`load-1`), not the name you gave it;

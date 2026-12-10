@@ -11,6 +11,12 @@ import {
   CRITERION_KEYS,
   CRITERION_TEXT,
   type CriterionKey,
+  GOAL_OBJECTIVES,
+  type Goal,
+  OBJECTIVE_TEXT,
+  goalFor,
+  goalText,
+  objectiveOf,
   type ItemKind,
   type LoadpathError,
   type Problem,
@@ -389,15 +395,45 @@ const changeType = (current: AnalysisSettings, input: AnalysisInput): AnalysisCh
     const words = keep.includes(k) ? null : criterionWords(old[k])
     return words === null ? [] : [`the ${words} ${CRITERION_TEXT[k]}`]
   })
+  // The goal stays when the new type produces its quantity (mass, always), else it goes.
+  const goal = current.goal
+  const keepsGoal = goal !== undefined && GOAL_OBJECTIVES[input.type].includes(objectiveOf(goal))
   return {
     analysis: checkedSettings({
       ...kind.defaults,
       ...given(input),
       criteria: { ...kind.defaults.criteria, ...carried },
+      ...(keepsGoal ? { goal } : {}),
     }),
     changedTo: kind.title,
-    dropped,
+    dropped:
+      goal === undefined || keepsGoal ? dropped : [...dropped, `the goal to ${goalText(goal)}`],
   }
+}
+
+/** A goal whose quantity the study's type does not produce. */
+const notAnObjective = (analysis: AnalysisSettings, goal: Goal): LoadpathError => {
+  const allowed = GOAL_OBJECTIVES[analysis.type]
+  const title = ANALYSIS_KIND[analysis.type].title.toLowerCase()
+  const goals = allowed.map((q) => goalText(goalFor(q)))
+  return loadpathError(
+    "InvalidCommand",
+    `A ${title} study has no ${OBJECTIVE_TEXT[objectiveOf(goal)]} to ${"minimise" in goal ? "minimise" : "maximise"}; its goal can be to ${listWords(goals, "or")}.`,
+    `Send one of those, e.g. ${commandText({ cmd: "study.goal", goal: { minimise: "mass" } })}, or change the study type first.`,
+    { path: ["goal"] },
+  )
+}
+
+/** study.goal applied to the study's settings: the goal set or cleared, or why it cannot be. */
+export const setGoal = (
+  current: AnalysisSettings,
+  goal: Goal | null,
+): Result.Result<AnalysisSettings, LoadpathError> => {
+  const { goal: _was, ...rest } = current
+  if (goal === null) return Result.succeed(checkedSettings(rest))
+  if (!GOAL_OBJECTIVES[current.type].includes(objectiveOf(goal)))
+    return Result.fail(notAnObjective(current, goal))
+  return Result.succeed(checkedSettings({ ...rest, goal }))
 }
 
 const typeFix = (type: AnalysisType): SuggestedFix => ({

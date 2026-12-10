@@ -64,6 +64,8 @@ export type ChangeFact =
       readonly type: TypeEdit | null
       readonly edits: readonly CriterionEdit[]
     }
+  /** study.goal: the goal before and after ("minimise mass"), null when none. */
+  | { readonly kind: "goal-set"; readonly from: PlainText | null; readonly to: PlainText | null }
   /** `note`: what the study changed in what it was given, e.g. a direction turned square. */
   | { readonly kind: "added"; readonly item: ItemWords; readonly note?: PlainText }
   | {
@@ -138,6 +140,12 @@ export const changeText = (fact: ChangeFact): string => {
           ...fact.edits.map(criterionText),
         ].join("; "),
       )
+    case "goal-set":
+      if (fact.to === null)
+        return fact.from === null ? "Cleared the goal" : `Cleared the goal (was ${fact.from})`
+      return fact.from === null || fact.from === fact.to
+        ? `Set the goal: ${fact.to}`
+        : `Changed the goal: ${fact.from} → ${fact.to}`
     case "added":
       return `Added ${itemText(fact.item)}${noteText(fact.note)}`
     case "edited":

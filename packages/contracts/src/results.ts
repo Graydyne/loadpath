@@ -1,5 +1,6 @@
 import { Effect, Result, Schema } from "effect"
 import type { AnalysisType } from "./analysis"
+import { DesignStandingSchema } from "./candidates"
 import { LOOK_COMMANDS } from "./catalog"
 import { CONTACT_KINDS } from "./commands/contact"
 import {
@@ -543,6 +544,11 @@ const summaryCommon = <K extends AnalysisType>(analysis: K) => ({
    * the run.
    */
   diff: Schema.optionalKey(VerdictDiffSchema),
+  /**
+   * Set by study.run and results.summary while the study has a goal and this run is one of its
+   * candidates: where the run stands against the best, in plain words. Never stored with the run.
+   */
+  design: Schema.optionalKey(DesignStandingSchema),
   /** The company standards this result was judged against; absent when none were found. */
   standards: Schema.optionalKey(SummaryStandardsSchema),
   units: Schema.Struct({
@@ -692,6 +698,12 @@ const STATIC_RESULTS = {
   singularities: Schema.Array(
     Schema.Struct({
       at: Vec3Schema,
+      /**
+       * What every surface calls it: "the edge of the fixed support", "a sharp corner". Absent in
+       * runs saved before it was kept; read it through `singularName`, which falls back to `region`.
+       */
+      name: Schema.optionalKey(Schema.String),
+      /** Where it is: "the edge of the fixed support on the −X end of the plate". */
       region: Schema.String,
       edge: Schema.optionalKey(EdgeIdSchema),
       growthPct: Schema.Finite,

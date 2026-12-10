@@ -7,6 +7,7 @@ import {
   type ResultsRender,
   type Vec3,
   loadpathError,
+  singularName,
   staticResultsOf,
 } from "@loadpath/contracts"
 import {
@@ -252,7 +253,11 @@ const renderWith = (
   // kept out of the legend and the Max/Min callouts, and labelled (principle 1).
   const singular = {
     trusted: skin.trusted,
-    singularities: summary.singularities.map((s) => ({ at: s.at, stress: s.stress })),
+    singularities: summary.singularities.map((s) => ({
+      at: s.at,
+      name: singularName(s),
+      stress: s.stress,
+    })),
   }
   const plotted = (plot: PlotModel, field: SectionField) =>
     Result.succeed({ ...base, ...displaced, ...sectioned(field), surface, plot })
