@@ -20,9 +20,9 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withTempDirSync } from "@loadpath/temp"
 import { GIT_HASH_ENV, INSTALLERS_DIR } from "./release.ts"
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -158,15 +158,15 @@ export const DEB_TEST = [
 ].join("\n")
 
 /** The .deb on a clean Debian, then smoke.ts with no network (the report in packaging/out). */
-const testDeb = (): number => {
+const testDeb = (): number => withTempDirSync("loadpath-deb-test-", (context) => testDebIn(context))
+
+const testDebIn = (context: string): number => {
   const deb = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith("_amd64.deb"))
   const image = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith(".AppImage"))
   if (deb === undefined || image === undefined)
     throw new Error(
       `No .deb or AppImage in ${INSTALLERS_DIR}: run release --platform linux-64 first.`,
     )
-  const context = join(tmpdir(), `loadpath-deb-test-${process.pid}`)
-  mkdirSync(context, { recursive: true })
   execFileSync("cp", [join(INSTALLERS_DIR, deb), join(context, "loadpath.deb")])
   execFileSync("cp", [join(INSTALLERS_DIR, image), join(context, "Loadpath.AppImage")])
   writeFileSync(
@@ -209,7 +209,6 @@ const testDeb = (): number => {
     ])
   } finally {
     spawnSync("docker", ["image", "rm", tag], { stdio: "ignore" })
-    spawnSync("rm", ["-rf", context])
   }
 }
 

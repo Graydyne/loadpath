@@ -26,16 +26,8 @@
  * (packaging/PLATFORMS.md lists it for a real Windows PC).
  */
 import { type ChildProcess, spawn, spawnSync } from "node:child_process"
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { withTempDir } from "@loadpath/temp"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
@@ -396,17 +388,22 @@ const windowCheck = (app: string, scratch: string): Check => {
   }
 }
 
-const smoke = async (options: {
+interface SmokeOptions {
   readonly cli: Cli
   readonly platform: Platform
   readonly app: string | null
   readonly cancel: boolean
   /** Part of every tool process's command line: the app's tools folder. */
   readonly watch: Watch
-}): Promise<Check[]> => {
+}
+
+/** Every check, in a temp folder removed when they end. */
+const smoke = (options: SmokeOptions): Promise<Check[]> =>
+  withTempDir("loadpath-smoke-", (root) => smokeIn(root, options))
+
+const smokeIn = async (root: string, options: SmokeOptions): Promise<Check[]> => {
   const { cli } = options
   const checks: Check[] = []
-  const root = mkdtempSync(join(tmpdir(), "loadpath-smoke-"))
   const scratch = join(root, "Loadpath smoke", "Pièce José")
   mkdirSync(scratch, { recursive: true })
   const env: NodeJS.ProcessEnv = {
@@ -415,139 +412,135 @@ const smoke = async (options: {
     LOADPATH_USER_DATA: join(scratch, "user data"),
   }
   mkdirSync(env["HOME"] ?? "", { recursive: true })
-  try {
-    const expected = (
-      JSON.parse(readFileSync(join(REPO, "apps", "desktop", "package.json"), "utf8")) as {
-        version: string
-      }
-    ).version
-    const version = runCli(cli, ["--version"], env, scratch)
-    checks.push({
-      name: "version",
-      ok: version.stdout.trim() === expected,
-      detail: `${version.stdout.trim() || tail(version.stderr)} (release ${expected})`,
-    })
+  const expected = (
+    JSON.parse(readFileSync(join(REPO, "apps", "desktop", "package.json"), "utf8")) as {
+      version: string
+    }
+  ).version
+  const version = runCli(cli, ["--version"], env, scratch)
+  checks.push({
+    name: "version",
+    ok: version.stdout.trim() === expected,
+    detail: `${version.stdout.trim() || tail(version.stderr)} (release ${expected})`,
+  })
 
-    const doctor = runCli(cli, ["doctor", "--json"], env, scratch)
-    const found = (
-      jsonOf(doctor.stdout) as { checks?: { id: string; status: string; message: string }[] } | null
-    )?.checks
-    const tools = ["ccx", "gmsh", "python"].map((id) => found?.find((c) => c.id === id))
-    checks.push({
-      name: "doctor",
-      ok: tools.every((c) => c?.status === "pass"),
-      detail:
-        found === undefined
-          ? tail(`${doctor.stdout}${doctor.stderr}`)
-          : tools
-              .map(
-                (c, i) =>
-                  `${["ccx", "gmsh", "python"][i]}: ${c?.status ?? "missing"} ${c?.message ?? ""}`,
-              )
-              .join("; "),
-    })
+  const doctor = runCli(cli, ["doctor", "--json"], env, scratch)
+  const found = (
+    jsonOf(doctor.stdout) as { checks?: { id: string; status: string; message: string }[] } | null
+  )?.checks
+  const tools = ["ccx", "gmsh", "python"].map((id) => found?.find((c) => c.id === id))
+  checks.push({
+    name: "doctor",
+    ok: tools.every((c) => c?.status === "pass"),
+    detail:
+      found === undefined
+        ? tail(`${doctor.stdout}${doctor.stderr}`)
+        : tools
+            .map(
+              (c, i) =>
+                `${["ccx", "gmsh", "python"][i]}: ${c?.status ?? "missing"} ${c?.message ?? ""}`,
+            )
+            .join("; "),
+  })
 
-    const pins = JSON.parse(
-      readFileSync(join(REPO, "benchmarks", "sample-verdicts.json"), "utf8"),
-    ) as {
-      tolerance: { relative: number }
-      samples: SamplePin[]
-    }
-    const tolerance = pins.tolerance.relative
-    const fastest = bundledSolvers(options.platform)[0] ?? "none"
-    const studies = new Map<string, Saved>()
-    for (const pin of pins.samples) {
-      const script = join(scratch, `${pin.sample} script.json`)
-      const study = join(scratch, `${pin.sample} étude.loadpath.json`)
-      writeFileSync(
-        script,
-        JSON.stringify([
-          { cmd: "study.sample", name: pin.sample },
-          ...pin.setup,
-          { cmd: "study.run" },
-        ]),
-      )
-      const ran = runCli(
-        cli,
-        ["run", cli.path(script), "--json", "--out", cli.path(study)],
-        env,
-        scratch,
-      )
-      const parsed = jsonOf(ran.stdout) as { summary?: Summary } | null
-      const v = verdictLine(parsed?.summary, pin)
-      const ok =
-        near(v.sf, pin.safetyFactor, tolerance) &&
-        near(v.vm, pin.vonMises, tolerance) &&
-        v.solver === fastest &&
-        existsSync(study)
-      // The report and MCP checks need a saved, solved study, whether or not it met its pin.
-      if (parsed !== null && v.sf !== undefined && existsSync(study))
-        studies.set(pin.sample, { study, pin, sf: v.sf, vm: v.vm ?? Number.NaN })
-      checks.push({
-        name: pin.sample,
-        ok,
-        detail:
-          parsed === null
-            ? `exit ${String(ran.status)}: ${tail(ran.stderr)}`
-            : `${v.text} (expected ${fastest})`,
-      })
-    }
-
-    const bracket = studies.get("l-bracket")
-    if (bracket === undefined) {
-      checks.push({ name: "report", ok: false, detail: "not run: the L-bracket did not solve" })
-      checks.push({ name: "mcp", ok: false, detail: "not run: the L-bracket did not solve" })
-    } else {
-      const html = join(scratch, "rapport été.html")
-      const r = runCli(
-        cli,
-        ["report", cli.path(bracket.study), "--out", cli.path(html), "--json"],
-        env,
-        scratch,
-      )
-      const size = existsSync(html) ? statSync(html).size : 0
-      checks.push({
-        name: "report",
-        ok: r.status === 0 && size > 10_000,
-        detail:
-          size > 0
-            ? `${html}: ${size} bytes`
-            : `no report: exit ${String(r.status)} ${tail(`${r.stdout}${r.stderr}`)}`,
-      })
-      checks.push(await mcpCheck(cli, env, scratch, bracket))
-    }
-
-    if (options.cancel) {
-      const robot = pins.samples.find((p) => p.sample === "robot-arm-link")
-      const script = join(scratch, "cancel script.json")
-      // A fine mesh, so the tools are still busy when Ctrl-C comes.
-      writeFileSync(
-        script,
-        JSON.stringify([
-          { cmd: "study.sample", name: "robot-arm-link" },
-          ...(robot?.setup ?? []),
-          { cmd: "mesh.set", size: "fine" },
-          { cmd: "study.run" },
-        ]),
-      )
-      checks.push(await cancelCheck(cli, env, scratch, script, options.watch))
-    }
-    {
-      const left = toolProcesses(options.watch)
-      checks.push({
-        name: "leftovers",
-        ok: left.length === 0,
-        detail:
-          left.length === 0
-            ? "no tool process is running"
-            : left.map((p) => `${p.pid} ${p.command}`).join("; "),
-      })
-    }
-    if (options.app !== null) checks.push(windowCheck(options.app, scratch))
-    return checks
-  } finally {
-    rmSync(root, { recursive: true, force: true })
+  const pins = JSON.parse(
+    readFileSync(join(REPO, "benchmarks", "sample-verdicts.json"), "utf8"),
+  ) as {
+    tolerance: { relative: number }
+    samples: SamplePin[]
   }
+  const tolerance = pins.tolerance.relative
+  const fastest = bundledSolvers(options.platform)[0] ?? "none"
+  const studies = new Map<string, Saved>()
+  for (const pin of pins.samples) {
+    const script = join(scratch, `${pin.sample} script.json`)
+    const study = join(scratch, `${pin.sample} étude.loadpath.json`)
+    writeFileSync(
+      script,
+      JSON.stringify([
+        { cmd: "study.sample", name: pin.sample },
+        ...pin.setup,
+        { cmd: "study.run" },
+      ]),
+    )
+    const ran = runCli(
+      cli,
+      ["run", cli.path(script), "--json", "--out", cli.path(study)],
+      env,
+      scratch,
+    )
+    const parsed = jsonOf(ran.stdout) as { summary?: Summary } | null
+    const v = verdictLine(parsed?.summary, pin)
+    const ok =
+      near(v.sf, pin.safetyFactor, tolerance) &&
+      near(v.vm, pin.vonMises, tolerance) &&
+      v.solver === fastest &&
+      existsSync(study)
+    // The report and MCP checks need a saved, solved study, whether or not it met its pin.
+    if (parsed !== null && v.sf !== undefined && existsSync(study))
+      studies.set(pin.sample, { study, pin, sf: v.sf, vm: v.vm ?? Number.NaN })
+    checks.push({
+      name: pin.sample,
+      ok,
+      detail:
+        parsed === null
+          ? `exit ${String(ran.status)}: ${tail(ran.stderr)}`
+          : `${v.text} (expected ${fastest})`,
+    })
+  }
+
+  const bracket = studies.get("l-bracket")
+  if (bracket === undefined) {
+    checks.push({ name: "report", ok: false, detail: "not run: the L-bracket did not solve" })
+    checks.push({ name: "mcp", ok: false, detail: "not run: the L-bracket did not solve" })
+  } else {
+    const html = join(scratch, "rapport été.html")
+    const r = runCli(
+      cli,
+      ["report", cli.path(bracket.study), "--out", cli.path(html), "--json"],
+      env,
+      scratch,
+    )
+    const size = existsSync(html) ? statSync(html).size : 0
+    checks.push({
+      name: "report",
+      ok: r.status === 0 && size > 10_000,
+      detail:
+        size > 0
+          ? `${html}: ${size} bytes`
+          : `no report: exit ${String(r.status)} ${tail(`${r.stdout}${r.stderr}`)}`,
+    })
+    checks.push(await mcpCheck(cli, env, scratch, bracket))
+  }
+
+  if (options.cancel) {
+    const robot = pins.samples.find((p) => p.sample === "robot-arm-link")
+    const script = join(scratch, "cancel script.json")
+    // A fine mesh, so the tools are still busy when Ctrl-C comes.
+    writeFileSync(
+      script,
+      JSON.stringify([
+        { cmd: "study.sample", name: "robot-arm-link" },
+        ...(robot?.setup ?? []),
+        { cmd: "mesh.set", size: "fine" },
+        { cmd: "study.run" },
+      ]),
+    )
+    checks.push(await cancelCheck(cli, env, scratch, script, options.watch))
+  }
+  {
+    const left = toolProcesses(options.watch)
+    checks.push({
+      name: "leftovers",
+      ok: left.length === 0,
+      detail:
+        left.length === 0
+          ? "no tool process is running"
+          : left.map((p) => `${p.pid} ${p.command}`).join("; "),
+    })
+  }
+  if (options.app !== null) checks.push(windowCheck(options.app, scratch))
+  return checks
 }
 
 const main = async () => {
