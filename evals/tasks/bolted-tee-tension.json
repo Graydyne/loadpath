@@ -1,0 +1,131 @@
+{
+  "id": "bolted-tee-tension",
+  "area": "connectors",
+  "title": "Tension in each of two bolts holding a pulled tee",
+  "prompt": "bolted-tee.step is a steel tee (E 210 GPa, yield 250 MPa) on a base, 1 mm apart, joined by two M8 grade 8.8 bolts through the holes that line up. The base is held at its two end faces (x = -60 and x = +60, the base's own, not the tee's). The top of the web is pulled 10 kN straight up. What tension does each bolt carry?",
+  "fixture": "bolted-tee.step",
+  "values": [
+    {
+      "key": "boltTension",
+      "dimension": "force",
+      "means": "the tension in one of the two bolts"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "bolted-tee.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "custom": {
+                "name": "Structural steel",
+                "E": "210 GPa",
+                "nu": 0.3,
+                "density": "7.85 g/cm^3",
+                "yield": "250 MPa"
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "-X",
+                  "near": [-60, 0, 5],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+X",
+                  "near": [60, 0, 5],
+                  "count": 1
+                }
+              }
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "10 kN",
+              "direction": "+Z"
+            },
+            {
+              "cmd": "connector.add",
+              "kind": "bolt",
+              "through": "hole1",
+              "size": "M8",
+              "grade": "8.8"
+            },
+            {
+              "cmd": "connector.add",
+              "kind": "bolt",
+              "through": "hole2",
+              "size": "M8",
+              "grade": "8.8"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "boltTension",
+          "path": "connectors.0.axial"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "bolts",
+      "through": ["hole1", "hole2"],
+      "size": "M8",
+      "grade": "8.8",
+      "preload": false
+    },
+    {
+      "kind": "load",
+      "type": ["force", "remote"],
+      "newtons": 10000,
+      "tolerance": 0.01,
+      "direction": [0, 0, 1]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "value",
+      "key": "boltTension",
+      "tolerance": 0.02
+    }
+  ],
+  "reference": {
+    "values": {
+      "boltTension": 5000
+    }
+  }
+}

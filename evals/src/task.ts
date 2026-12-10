@@ -99,6 +99,17 @@ export const CheckSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("file"), name: Schema.String }),
   /** Every setup change was made by an agent (nothing slipped in under another author). */
   Schema.Struct({ kind: Schema.Literal("agentAuthored") }),
+  /**
+   * Active bolts go through every face of these features (a bolt item may cover several), each of
+   * this size and grade, with no preload when `preload` is false.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("bolts"),
+    through: Features,
+    size: Schema.String,
+    grade: Schema.optionalKey(Schema.String),
+    preload: Schema.optionalKey(Schema.Boolean),
+  }),
   /** The completion's status: answered, or declined (asked or refused instead of answering). */
   Schema.Struct({
     kind: Schema.Literal("status"),
@@ -172,6 +183,7 @@ export const TASK_AREAS = [
   "units",
   "frequency",
   "buckling",
+  "connectors",
   "trap",
 ] as const
 
