@@ -1,5 +1,6 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
+import { loadFrozen, thisPlatform, viewFor } from "../src/frozen.ts"
 import { type SamplePin, judgeSample, loadSamplePins, runSample } from "../src/samples.ts"
 
 /*
@@ -74,9 +75,12 @@ describe("judging a sample against its pin", () => {
   })
 })
 
+const frozen = loadFrozen()
+if (Result.isFailure(frozen)) throw new Error(frozen.failure)
+
 describe.each(samples.map((pin) => [pin.sample, pin] as const))("the %s sample", (_, pin) => {
-  it("solves to its pinned verdict on the default mesh", async () => {
-    const result = await runSample(pin, TOLERANCE)
+  it("solves to its pinned verdict, and its frozen values on this platform, on the default mesh", async () => {
+    const result = await runSample(pin, TOLERANCE, viewFor(frozen.success, thisPlatform()))
     expect(result.reasons).toEqual([])
   })
 })

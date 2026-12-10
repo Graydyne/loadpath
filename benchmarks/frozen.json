@@ -1,0 +1,714 @@
+{
+  "band": {
+    "relative": 0.000001,
+    "why": "Measured on darwin-arm64 on 2026-12-10: five full runs of every case and both samples, three with four cases solving at once and two one at a time (so CalculiX's PaStiX ran on different thread counts), with the machine's load average between 10 and 30. Every mesh had the same element count in every run, 90 of the 93 quantities were bit-identical, and the largest spread was 1.5e-12 relative (the elliptic shaft's shear stress; two others differed by 2e-16). 1e-6 is six orders of magnitude above that noise and more than three below a 0.5 % change, so it catches any toolchain change that moves a number and never fails on noise. CalculiX prints its results to about six digits, so in practice the band means that no printed digit may move."
+  },
+  "platforms": {
+    "darwin-arm64": {
+      "cases": {
+        "axial-bar": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "elongation": 0.047618999999999995,
+            "axial-stress": 99.999
+          }
+        },
+        "bimetal-bar": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "elongation": 0.0740741,
+            "steel-stress": 148.147,
+            "aluminium-stress": 51.85130000000002
+          }
+        },
+        "cantilever-end-load": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-deflection": 0.19063598948557645,
+            "bending-stress": 45.028345248674306
+          }
+        },
+        "cantilever-natural-frequency": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "first-frequency": 832.9116629323796
+          }
+        },
+        "cantilever-self-weight": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-deflection": 0.000550784,
+            "bending-stress": 0.12992916572783902
+          }
+        },
+        "cantilever-tied-incompatible": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-deflection": 0.19063499503054587,
+            "bending-stress": 45.00325102925898
+          }
+        },
+        "ccx-beam-shear": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-deflection-c3d20": 0.08807937047598138,
+            "tip-deflection-c3d20r": 0.08807937047598138
+          }
+        },
+        "ccx-beam-tension": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "elongation-beamd": 0.0000379533,
+            "elongation-beamd3": 0.0000379533
+          }
+        },
+        "code-aster-sslv04": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "radial-displacement-a": 0.05899999999999999,
+            "hoop-stress-a": 99.99812707726353,
+            "radial-displacement-b": 0.039999999999999994,
+            "hoop-stress-b": 40.00140055040271
+          }
+        },
+        "code-aster-sslv100": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "radial-displacement-a": 0.057199999999999994,
+            "hoop-stress-a": 99.9982698421323,
+            "radial-displacement-b": 0.036399999999999995,
+            "hoop-stress-b": 40.00140055055936
+          }
+        },
+        "deep-beam-end-load": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-deflection": 88.07829468649943,
+            "bending-stress": 297.00265536299344
+          }
+        },
+        "elliptic-shaft-torsion": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "minor-axis-shear": 2.2919038573449093
+          }
+        },
+        "euler-buckling": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "load-factor": 6.912917
+          }
+        },
+        "lame-cylinder": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "hoop-stress-bore": 166.64807313365085,
+            "hoop-stress-outer": 66.66050371109964,
+            "hoop-stress-through-wall": 92.62990601964142,
+            "radial-displacement-bore": 0.0468253
+          }
+        },
+        "long-beam-self-weight": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-deflection": 579.3959999999998,
+            "bending-stress": 202.3100753162309
+          }
+        },
+        "nafems-le1": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "stress-d": 92.71674024510244
+          }
+        },
+        "plate-hole-kt": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "peak-stress-midplane": 31.907001314017357,
+            "peak-stress-surface": 30.9890015342679
+          }
+        },
+        "plate-hole-kt-peak": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "peak-stress-midplane": 31.865912596983875,
+            "peak-stress-surface": 30.976933332079064
+          }
+        },
+        "split-bar-bonded": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "elongation": 0.04761900000000001,
+            "stress-root-half": 99.999,
+            "stress-tip-half": 99.99899999999998
+          }
+        },
+        "split-bar-tied": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "elongation": 0.0476191,
+            "stress-root-half": 99.99900000000001,
+            "stress-tip-half": 99.99900000000011
+          }
+        },
+        "ss-plate-pressure": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "centre-deflection": 0.267549,
+            "centre-stress": 45.50808264270627
+          }
+        },
+        "stacked-blocks-two-materials": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "reaction": 4000
+          }
+        },
+        "thick-sphere": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "hoop-stress-inner": 71.42351251239516,
+            "hoop-stress-outer": 21.428537660538417,
+            "radial-displacement-inner": 0.019047699999999983
+          }
+        },
+        "torsion-shaft": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "twist-displacement": 0.039409999999999994,
+            "shear-stress": 63.73600050816906
+          }
+        }
+      },
+      "samples": {
+        "l-bracket": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "safetyFactor": 4.443439131936416,
+            "vonMises": 54.30849801147806
+          }
+        },
+        "robot-arm-link": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "safetyFactor": 3.7186983123670188,
+            "vonMises": 64.89273530427648
+          }
+        }
+      }
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-10",
+      "platform": "darwin-arm64",
+      "reason": "First frozen values on darwin-arm64, from the commit that added freezing",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "axial-bar",
+          "check": "elongation",
+          "from": null,
+          "to": 0.047618999999999995
+        },
+        {
+          "id": "axial-bar",
+          "check": "axial-stress",
+          "from": null,
+          "to": 99.999
+        },
+        {
+          "id": "bimetal-bar",
+          "check": "elongation",
+          "from": null,
+          "to": 0.0740741
+        },
+        {
+          "id": "bimetal-bar",
+          "check": "steel-stress",
+          "from": null,
+          "to": 148.147
+        },
+        {
+          "id": "bimetal-bar",
+          "check": "aluminium-stress",
+          "from": null,
+          "to": 51.85130000000002
+        },
+        {
+          "id": "cantilever-end-load",
+          "check": "tip-deflection",
+          "from": null,
+          "to": 0.19063598948557645
+        },
+        {
+          "id": "cantilever-end-load",
+          "check": "bending-stress",
+          "from": null,
+          "to": 45.028345248674306
+        },
+        {
+          "id": "cantilever-natural-frequency",
+          "check": "first-frequency",
+          "from": null,
+          "to": 832.9116629323796
+        },
+        {
+          "id": "cantilever-self-weight",
+          "check": "tip-deflection",
+          "from": null,
+          "to": 0.000550784
+        },
+        {
+          "id": "cantilever-self-weight",
+          "check": "bending-stress",
+          "from": null,
+          "to": 0.12992916572783902
+        },
+        {
+          "id": "cantilever-tied-incompatible",
+          "check": "tip-deflection",
+          "from": null,
+          "to": 0.19063499503054587
+        },
+        {
+          "id": "cantilever-tied-incompatible",
+          "check": "bending-stress",
+          "from": null,
+          "to": 45.00325102925898
+        },
+        {
+          "id": "deep-beam-end-load",
+          "check": "tip-deflection",
+          "from": null,
+          "to": 88.07829468649943
+        },
+        {
+          "id": "deep-beam-end-load",
+          "check": "bending-stress",
+          "from": null,
+          "to": 297.00265536299344
+        },
+        {
+          "id": "elliptic-shaft-torsion",
+          "check": "minor-axis-shear",
+          "from": null,
+          "to": 2.2919038573449093
+        },
+        {
+          "id": "euler-buckling",
+          "check": "load-factor",
+          "from": null,
+          "to": 6.912917
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "hoop-stress-bore",
+          "from": null,
+          "to": 166.64807313365085
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "hoop-stress-outer",
+          "from": null,
+          "to": 66.66050371109964
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall",
+          "from": null,
+          "to": 92.62990601964142
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "radial-displacement-bore",
+          "from": null,
+          "to": 0.0468253
+        },
+        {
+          "id": "long-beam-self-weight",
+          "check": "tip-deflection",
+          "from": null,
+          "to": 579.3959999999998
+        },
+        {
+          "id": "long-beam-self-weight",
+          "check": "bending-stress",
+          "from": null,
+          "to": 202.3100753162309
+        },
+        {
+          "id": "plate-hole-kt",
+          "check": "peak-stress-midplane",
+          "from": null,
+          "to": 31.907001314017357
+        },
+        {
+          "id": "plate-hole-kt",
+          "check": "peak-stress-surface",
+          "from": null,
+          "to": 30.9890015342679
+        },
+        {
+          "id": "plate-hole-kt-peak",
+          "check": "peak-stress-midplane",
+          "from": null,
+          "to": 31.865912596983875
+        },
+        {
+          "id": "plate-hole-kt-peak",
+          "check": "peak-stress-surface",
+          "from": null,
+          "to": 30.976933332079064
+        },
+        {
+          "id": "split-bar-bonded",
+          "check": "elongation",
+          "from": null,
+          "to": 0.04761900000000001
+        },
+        {
+          "id": "split-bar-bonded",
+          "check": "stress-root-half",
+          "from": null,
+          "to": 99.999
+        },
+        {
+          "id": "split-bar-bonded",
+          "check": "stress-tip-half",
+          "from": null,
+          "to": 99.99899999999998
+        },
+        {
+          "id": "split-bar-tied",
+          "check": "elongation",
+          "from": null,
+          "to": 0.0476191
+        },
+        {
+          "id": "split-bar-tied",
+          "check": "stress-root-half",
+          "from": null,
+          "to": 99.99900000000001
+        },
+        {
+          "id": "split-bar-tied",
+          "check": "stress-tip-half",
+          "from": null,
+          "to": 99.99900000000011
+        },
+        {
+          "id": "ss-plate-pressure",
+          "check": "centre-deflection",
+          "from": null,
+          "to": 0.267549
+        },
+        {
+          "id": "ss-plate-pressure",
+          "check": "centre-stress",
+          "from": null,
+          "to": 45.50808264270627
+        },
+        {
+          "id": "stacked-blocks-two-materials",
+          "check": "reaction",
+          "from": null,
+          "to": 4000
+        },
+        {
+          "id": "thick-sphere",
+          "check": "hoop-stress-inner",
+          "from": null,
+          "to": 71.42351251239516
+        },
+        {
+          "id": "thick-sphere",
+          "check": "hoop-stress-outer",
+          "from": null,
+          "to": 21.428537660538417
+        },
+        {
+          "id": "thick-sphere",
+          "check": "radial-displacement-inner",
+          "from": null,
+          "to": 0.019047699999999983
+        },
+        {
+          "id": "torsion-shaft",
+          "check": "twist-displacement",
+          "from": null,
+          "to": 0.039409999999999994
+        },
+        {
+          "id": "torsion-shaft",
+          "check": "shear-stress",
+          "from": null,
+          "to": 63.73600050816906
+        },
+        {
+          "id": "code-aster-sslv04",
+          "check": "radial-displacement-a",
+          "from": null,
+          "to": 0.05899999999999999
+        },
+        {
+          "id": "code-aster-sslv04",
+          "check": "hoop-stress-a",
+          "from": null,
+          "to": 99.99812707726353
+        },
+        {
+          "id": "code-aster-sslv04",
+          "check": "radial-displacement-b",
+          "from": null,
+          "to": 0.039999999999999994
+        },
+        {
+          "id": "code-aster-sslv04",
+          "check": "hoop-stress-b",
+          "from": null,
+          "to": 40.00140055040271
+        },
+        {
+          "id": "code-aster-sslv100",
+          "check": "radial-displacement-a",
+          "from": null,
+          "to": 0.057199999999999994
+        },
+        {
+          "id": "code-aster-sslv100",
+          "check": "hoop-stress-a",
+          "from": null,
+          "to": 99.9982698421323
+        },
+        {
+          "id": "code-aster-sslv100",
+          "check": "radial-displacement-b",
+          "from": null,
+          "to": 0.036399999999999995
+        },
+        {
+          "id": "code-aster-sslv100",
+          "check": "hoop-stress-b",
+          "from": null,
+          "to": 40.00140055055936
+        },
+        {
+          "id": "nafems-le1",
+          "check": "stress-d",
+          "from": null,
+          "to": 92.71674024510244
+        },
+        {
+          "id": "ccx-beam-shear",
+          "check": "tip-deflection-c3d20",
+          "from": null,
+          "to": 0.08807937047598138
+        },
+        {
+          "id": "ccx-beam-shear",
+          "check": "tip-deflection-c3d20r",
+          "from": null,
+          "to": 0.08807937047598138
+        },
+        {
+          "id": "ccx-beam-tension",
+          "check": "elongation-beamd",
+          "from": null,
+          "to": 0.0000379533
+        },
+        {
+          "id": "ccx-beam-tension",
+          "check": "elongation-beamd3",
+          "from": null,
+          "to": 0.0000379533
+        },
+        {
+          "id": "l-bracket",
+          "check": "safetyFactor",
+          "from": null,
+          "to": 4.443439131936416
+        },
+        {
+          "id": "l-bracket",
+          "check": "vonMises",
+          "from": null,
+          "to": 54.30849801147806
+        },
+        {
+          "id": "robot-arm-link",
+          "check": "safetyFactor",
+          "from": null,
+          "to": 3.7186983123670188
+        },
+        {
+          "id": "robot-arm-link",
+          "check": "vonMises",
+          "from": null,
+          "to": 64.89273530427648
+        }
+      ]
+    }
+  ]
+}

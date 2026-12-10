@@ -5,7 +5,10 @@ import { TIMINGS_END, TIMINGS_START } from "./timings.ts"
 
 /*
  * The published verification report: `report.json` (everything, for tools) and `REPORT.md` (the
- * tables people read, linked from the README).
+ * tables people read, linked from the README). REPORT.md is made from report.json alone and
+ * leaves out what changes from run to run without the numbers changing (dates, times, Node's
+ * version), so the same results always give the same page, and a test regenerates it from the
+ * committed report.json and compares (test/report-matches.test.ts).
  */
 
 export interface ReportEnvironment {
@@ -14,8 +17,30 @@ export interface ReportEnvironment {
   readonly platform: string
 }
 
+/** What report.json holds: the suite's result and where and when it ran. */
+type ReportFile = SuiteResult & {
+  readonly headline: string
+  readonly environment: ReportEnvironment
+}
+
 export const reportJson = (result: SuiteResult, env: ReportEnvironment): string =>
   `${JSON.stringify({ headline: headline(result), environment: env, ...result }, null, 2)}\n`
+
+/**
+ * report.json read back. It is this module's own output, so only its outline is checked: a file
+ * of another shape fails here rather than rendering a wrong page.
+ */
+const readReportJson = (text: string): ReportFile => {
+  const raw: unknown = JSON.parse(text)
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    !Array.isArray(Reflect.get(raw, "cases")) ||
+    typeof Reflect.get(raw, "environment") !== "object"
+  )
+    throw new Error("report.json is not a verification report: run bun run bench")
+  return raw as ReportFile
+}
 
 const sig = (x: number | null, digits = 5): string => {
   if (x === null) return "–"
@@ -35,17 +60,25 @@ const cell = (s: string) => s.replace(/\|/g, "\\|")
 
 const row = (cells: readonly string[]) => `| ${cells.map(cell).join(" | ")} |`
 
+/** A quantity's drift from its frozen value: bold when it is outside the band. */
+const driftCell = (c: SupportedResult, check: string): string => {
+  const d = c.drift?.rows.find((r) => r.check === check)
+  if (d === undefined) return "–"
+  if (d.frozen === null) return "**not frozen**"
+  const text = pct(d.drift, 3)
+  return d.pass ? text : `**${text}**`
+}
+
 const supportedRows = (c: SupportedResult): string[] => {
   const final = c.runs[c.runs.length - 1]
   if (final === undefined) return []
   const mesh =
     final.mesh === null ? final.meshSize : `${final.meshSize} (${final.mesh.elements} el.)`
-  const time = `${final.seconds.toFixed(1)} s`
   const label = `[${c.id}](cases/${c.id}/case.json)`
   if (final.failure !== null || final.checks.length === 0) {
     return [
-      row([label, "all", "–", "–", "–", "–", "**fail**", mesh, time]),
-      ...c.references.map((r) => row(["", r.check, sig(r.value), "–", "–", "–", "fail", "", ""])),
+      row([label, "all", "–", "–", "–", "–", "–", "**fail**", mesh]),
+      ...c.references.map((r) => row(["", r.check, sig(r.value), "–", "–", "–", "–", "fail", ""])),
     ]
   }
   const rows = final.checks.map((k, i) =>
@@ -56,9 +89,9 @@ const supportedRows = (c: SupportedResult): string[] => {
       sig(k.computed),
       pct(k.error),
       tol(k.tolerance),
-      k.pass ? "pass" : "**fail**",
+      driftCell(c, k.id),
+      k.pass && (c.drift?.rows.find((r) => r.check === k.id)?.pass ?? true) ? "pass" : "**fail**",
       i === 0 ? mesh : "",
-      i === 0 ? time : "",
     ]),
   )
   const eq = final.equilibrium
@@ -72,8 +105,8 @@ const supportedRows = (c: SupportedResult): string[] => {
       eq.value === null ? "–" : `${sig(eq.value, 3)} %`,
       "–",
       "≤ 0.1 %",
+      "–",
       eq.status === "pass" ? "pass" : `**${eq.status}**`,
-      "",
       "",
     ]),
   )
@@ -88,11 +121,11 @@ const casesTable = (cases: readonly CaseResult[]): string[] => [
     "Computed",
     "Error",
     "Tolerance",
+    "Drift from frozen",
     "Result",
     "Mesh",
-    "Time",
   ]),
-  row(["---", "---", "---:", "---:", "---:", "---:", "---", "---", "---:"]),
+  row(["---", "---", "---:", "---:", "---:", "---:", "---:", "---", "---"]),
   ...cases.flatMap((c) =>
     c.status === "supported"
       ? supportedRows(c)
@@ -105,8 +138,8 @@ const casesTable = (cases: readonly CaseResult[]): string[] => [
               "–",
               "–",
               "–",
-              `skipped: ${c.reason}`,
               "–",
+              `skipped: ${c.reason}`,
               "–",
             ]),
           ]
@@ -117,9 +150,9 @@ const casesTable = (cases: readonly CaseResult[]): string[] => [
               sig(r.value),
               "–",
               "–",
+              tol(r.tolerance),
               "–",
-              `pending: ${c.requires}`,
-              "–",
+              `pending: ${c.reason}`,
               "–",
             ]),
           ),
@@ -142,8 +175,8 @@ const decksSection = (result: SuiteResult): string[] => {
     "",
     `The linear static solid decks of CalculiX's test suite whose loads and supports Loadpath also has, run unchanged with the \`ccx\` binary Loadpath ships and read back by \`benchmarks/src/calculix-tests.ts\`. Every printed value (displacements, reaction forces, stresses at integration points) is compared with the \`.dat.ref\` file shipped with the deck; the difference is relative to the largest reference value of its column. This checks the binary and the \`.dat\` reading, not Loadpath's model setup: that is what the \`ccx-*\` cases above do, with the same models built through Loadpath commands. The decks are not copied into this repository: \`bun run bench\` downloads [the official archive](${CALCULIX_TESTS.url}) and checks its SHA-256 (\`${CALCULIX_TESTS.sha256}\`). Tolerance ±3 %.`,
     "",
-    row(["Deck", "Model", "Values compared", "Largest difference", "Result", "Time"]),
-    row(["---", "---", "---:", "---:", "---", "---:"]),
+    row(["Deck", "Model", "Values compared", "Largest difference", "Result"]),
+    row(["---", "---", "---:", "---:", "---"]),
     ...result.decks.rows.map((r) =>
       row([
         `\`${r.deck}\``,
@@ -151,14 +184,37 @@ const decksSection = (result: SuiteResult): string[] => {
         String(r.values),
         r.failure === null ? sig(r.maxError, 3) : "–",
         r.pass ? "pass" : `**fail**${r.failure === null ? ` (${r.worst})` : `: ${r.failure}`}`,
-        `${r.seconds.toFixed(1)} s`,
       ]),
     ),
     "",
   ]
 }
 
-export const reportMarkdown = (result: SuiteResult, env: ReportEnvironment): string => {
+/** The tools behind the numbers, as one phrase: "CalculiX 2.22 with pastix, Gmsh 4.13.1". */
+const toolsPhrase = (result: SuiteResult): string => {
+  const tools = result.cases.flatMap((c) =>
+    c.status === "supported" ? c.runs.flatMap((r) => (r.tools === null ? [] : [r.tools])) : [],
+  )
+  const phrases = [
+    ...new Set(
+      tools.map(
+        (t) =>
+          `CalculiX ${t.ccx ?? "(version unknown)"}${t.linearSolver === null ? "" : ` with ${t.linearSolver}`}, Gmsh ${t.gmsh} (OpenCASCADE ${t.occ})`,
+      ),
+    ),
+  ].toSorted()
+  return phrases.length === 0 ? "" : ` with ${phrases.join("; ")}`
+}
+
+const frozenLine = (result: SuiteResult): string => {
+  const f = result.frozen
+  if (f === null) return "These numbers were not held to frozen values."
+  return f.held
+    ? `On ${f.platform} every quantity must also stay within ±${Number((100 * f.band).toPrecision(2))} % of its frozen value (\`benchmarks/frozen.json\`), so a toolchain change that moves a result is caught even inside its reference tolerance; the drift column shows how far each moved.`
+    : `${f.platform} has no frozen values yet, so only the reference tolerances applied; freeze them with \`bun run bench:bless\`.`
+}
+
+const reportMarkdown = (result: SuiteResult, env: ReportEnvironment): string => {
   const supported = result.cases.filter((c): c is SupportedResult => c.status === "supported")
   const failed = supported.filter((c) => !c.pass)
   const out: string[] = [
@@ -166,9 +222,9 @@ export const reportMarkdown = (result: SuiteResult, env: ReportEnvironment): str
     "",
     `**${headline(result)}.** Tier 3 cross-checks against CalculiX: ${result.crossChecks.passed} of ${result.crossChecks.total} pass. ${decksLine(result)}`,
     "",
-    `Generated by \`bun run bench${result.mode === "convergence" ? " --convergence" : ""}\` on ${env.generatedAt.slice(0, 10)} (${env.platform}, Node ${env.node}); the suite took ${result.seconds.toFixed(0)} s.`,
+    `Generated by \`bun run bench${result.mode === "convergence" ? " --convergence" : ""}\` on ${env.platform}${toolsPhrase(result)}. Dates and timings are in \`report.json\`.`,
     "",
-    "Every case runs through the product exactly as a user or agent would: a STEP file, `geometry.import`, geometry queries to pick faces, material, supports and loads as commands, `study.run`, then `results.summary` and `results.probe` (`benchmarks/src/run.ts`). Reference values come from the cited closed-form solutions (`benchmarks/src/formulas.ts`), or, for the tier 3 `ccx-*` cases, from the reference results shipped with CalculiX's own test decks (those cases use the cross-check tolerance, 3 %). A case passes when every quantity is within tolerance on the finest mesh (displacement 2 %, stress 5 %, from the PRD; a natural frequency or buckling factor, read from `results.summary`, 2 %; the supports' total reaction against the applied resultant, 0.1 %) and, for a study with a static solve, the solution passes the equilibrium check (reactions balance applied loads within 0.1 %); with `--convergence`, no quantity may move by more than its tolerance between the two mesh sizes. Cases that need an analysis type Loadpath does not have yet are listed as pending: they count neither as passed nor as failed.",
+    `Every case runs through the product exactly as a user or agent would: a STEP file, \`geometry.import\`, geometry queries to pick faces, material, supports and loads as commands, \`study.run\`, then \`results.summary\` and \`results.probe\` (\`benchmarks/src/run.ts\`). Reference values come from the cited closed-form solutions (\`benchmarks/src/formulas.ts\`), or, for the tier 3 \`ccx-*\` cases, from the reference results shipped with CalculiX's own test decks (those cases use the cross-check tolerance, 3 %). A case passes when every quantity is within tolerance on the finest mesh (displacement 2 %, stress 5 %, from the PRD; a natural frequency or buckling factor, read from \`results.summary\`, 2 %; the supports' total reaction against the applied resultant, 0.1 %) and, for a study with a static solve, the solution passes the equilibrium check (reactions balance applied loads within 0.1 %); with \`--convergence\`, no quantity may move by more than its tolerance between the two mesh sizes. The reference tolerance is the check across platforms. ${frozenLine(result)} Pending cases are written down, references and tolerances included, before the feature they need exists: they count neither as passed nor as failed.`,
     "",
     "## Results",
     "",
@@ -284,6 +340,12 @@ export const reportMarkdown = (result: SuiteResult, env: ReportEnvironment): str
   return out.join("\n")
 }
 
+/** REPORT.md's own sections (before the blocks other commands keep), from report.json's text. */
+export const reportFromJson = (json: string): string => {
+  const file = readReportJson(json)
+  return reportMarkdown(file, file.environment)
+}
+
 export const SIMJEB_START = "<!-- simjeb:start -->"
 export const SIMJEB_END = "<!-- simjeb:end -->"
 
@@ -341,8 +403,8 @@ const readmeSection = (result: SuiteResult): string => {
     "| --- | --- |",
     ...result.cases.map((c) => {
       const outcome =
-        c.status === "not-supported"
-          ? `pending (needs ${c.requires})`
+        c.status === "pending"
+          ? `pending (${c.reason})`
           : c.status === "skipped"
             ? `skipped (${c.reason})`
             : c.pass

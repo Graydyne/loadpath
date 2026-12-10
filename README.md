@@ -156,7 +156,7 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 
 <!-- verification:start -->
 
-**23 of 23 cases pass.** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
+**24 of 24 cases pass.** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
 | Case                                                                     | Result |
 | ------------------------------------------------------------------------ | ------ |
@@ -176,6 +176,7 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 | Bar in axial tension, made of two bonded halves                          | pass   |
 | Bar in axial tension, two halves bonded across a 0.1 mm gap              | pass   |
 | Simply supported square plate under uniform pressure                     | pass   |
+| A steel block with an aluminium block bonded on top, pressed down        | pass   |
 | Thick-walled sphere under internal pressure                              | pass   |
 | Torsion of a circular shaft                                              | pass   |
 | code_aster SSLV04: hollow cylinder, plane stress                         | pass   |

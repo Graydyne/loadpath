@@ -1558,7 +1558,7 @@ packages/viewport        three.js scene pieces (contours, legend, picking) + hea
 packages/mesher-gmsh     Gmsh adapter (+ python helpers)
 packages/solver-calculix CalculiX adapter + .frd/.dat readers
 packages/mcp             MCP tools
-benchmarks/              verification suite (tier 1 analytic cases)
+benchmarks/              verification suite: cases with cited references, frozen values per platform (frozen.json, bench:bless), REPORT.md made from report.json (benchmarks/README.md)
 evals/                   agent task suite
 examples/                sample STEP parts + study files
 ```
