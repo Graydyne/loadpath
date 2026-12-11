@@ -105,13 +105,23 @@ describe("the contact deck", () => {
       loads: NO_LOADS,
       reactionSets: [],
       solver: "spooles",
-      parts: [{ id: "preload", firstStep: (o) => o.push("** close") }],
+      parts: [
+        {
+          id: "preload",
+          twoStep: { first: (o) => o.push("** close"), hold: (o) => o.push("** hold") },
+          firstOutput: (o) => o.push("** read the close"),
+        },
+      ],
       contact: true,
     })
     const steps = out.flatMap((l, i) => (l.startsWith("*STEP") ? [i] : []))
     expect(steps).toHaveLength(2)
     expect(out.indexOf("** close")).toBeLessThan(steps[1] ?? 0)
+    expect(out.indexOf("** read the close")).toBeLessThan(steps[1] ?? 0)
+    expect(out.indexOf("** hold")).toBeGreaterThan(steps[1] ?? 0)
     expect(out.indexOf("*NODE FILE, FREQUENCY=1000")).toBeGreaterThan(steps[1] ?? 0)
+    // The first step's end is read too: the pairs' state when the bolts are tight.
+    expect(out.indexOf("*CONTACT FILE, FREQUENCY=1000")).toBeLessThan(steps[1] ?? 0)
   })
 })
 

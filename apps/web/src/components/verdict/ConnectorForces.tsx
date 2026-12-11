@@ -1,4 +1,10 @@
-import { FaceIdSchema, formatFactor, formatNumber, staticSummaryOf } from "@loadpath/contracts"
+import {
+  convert,
+  FaceIdSchema,
+  formatFactor,
+  formatNumber,
+  staticSummaryOf,
+} from "@loadpath/contracts"
 import type { StudySnapshot } from "../../protocol"
 import { useUi } from "../../state/ui-store"
 import {
@@ -11,7 +17,7 @@ import {
 } from "@/components/ui/table"
 
 /** kN to 3 significant digits, solver noise as 0. */
-const kN = (n: number) => formatNumber(Math.abs(n) < 1e-6 ? 0 : n / 1000, 3)
+const kN = (n: number) => formatNumber(Math.abs(n) < 1e-6 ? 0 : convert("force", n, "N", "kN"), 3)
 
 /**
  * What each spring, rigid link and bolt carried (assemblies specs 07 and 08): one row per
@@ -55,7 +61,7 @@ export function ConnectorForces({ snap }: { snap: StudySnapshot }) {
                 {kN(r.shear)}
               </TableCell>
               <TableCell numeric className="num py-1.5">
-                {formatNumber(r.bending / 1000, 3)}
+                {formatNumber(convert("moment", r.bending, "N*mm", "N*m"), 3)}
               </TableCell>
               <TableCell numeric className="num py-1.5 pr-0">
                 {r.bolt?.inCompression === true

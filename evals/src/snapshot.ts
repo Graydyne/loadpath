@@ -57,6 +57,7 @@ const EvalSnapshotSchema = Schema.Struct({
       minLife: Schema.optionalKey(
         Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),
       ),
+      noSeparation: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
     }),
   }),
   history: Schema.Array(Schema.Struct({ author: AuthorSchema })),

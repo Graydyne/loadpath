@@ -22,9 +22,15 @@ import { checkLoad, loadParts } from "./parts/loads.ts"
 import { checkSupport, supportParts } from "./parts/supports.ts"
 import { badRequest, finiteVec } from "./parts/types.ts"
 import { ccxSolvers } from "./capabilities.ts"
-import { solveDeck } from "./runner.ts"
+import { type DeckResult, solveDeck } from "./runner.ts"
 import { compileTie, heldPart, tieMisses } from "./ties.ts"
-import { compileContact, contactOutput, stabiliserPart, stabilisers } from "./contact.ts"
+import {
+  compileContact,
+  contactOutput,
+  pairResults,
+  stabiliserPart,
+  stabilisers,
+} from "./contact.ts"
 import { staticSteps } from "./static-step.ts"
 import {
   solverError,
@@ -204,8 +210,9 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
 }
 
 /**
- * Reads a contact solve's log as it is printed and says how far it has got: the step (a new one
- * starts when increment 1 starts again) and the share of its load being applied.
+ * Reads a solve's log as it is printed and says how far it has got: the step (ccx's " STEP 2"
+ * line, or for a log without one a new step when increment 1 starts again) and, for a contact
+ * solve, the increment and the share of its load being applied.
  */
 export const incrementWatcher = (
   steps: number,
@@ -214,14 +221,23 @@ export const incrementWatcher = (
   let pending = ""
   let step = 0
   let increment = 0
+  let headed = false
   return (chunk) => {
     const lines = (pending + chunk).split("\n")
     pending = lines.pop() ?? ""
     for (const line of lines) {
+      const header = /^\s*STEP\s+(\d+)\s*$/.exec(line)
+      if (header !== null) {
+        headed = true
+        step = Math.min(steps, Math.max(1, Number(header[1])))
+        increment = 0
+        report({ step, steps, increment: null, stepTime: null })
+        continue
+      }
       const inc = /^\s*increment\s+(\d+)\s+attempt\s+(\d+)/.exec(line)
       if (inc !== null) {
         const n = Number(inc[1])
-        if (n === 1 && Number(inc[2]) === 1) step = Math.min(steps, step + 1)
+        if (!headed && n === 1 && Number(inc[2]) === 1) step = Math.min(steps, step + 1)
         increment = n
         continue
       }
@@ -349,7 +365,7 @@ export const solveLinearStatic = (
             steps,
           }
     const onLog =
-      contacts.length === 0 || req.onIncrement === undefined
+      (contacts.length === 0 && steps === 1) || req.onIncrement === undefined
         ? undefined
         : incrementWatcher(steps, req.onIncrement)
     const loads = compileLoads(req.mesh, loadPartsOrError.success, densityOf(req.materials))
@@ -397,6 +413,7 @@ export const solveLinearStatic = (
           ...(req.threads === undefined ? {} : { threads: req.threads }),
           ...(req.timeoutMs === undefined ? {} : { timeoutMs: req.timeoutMs }),
           ...(contactReading === undefined ? {} : { contact: contactReading }),
+          steps,
           ...(onLog === undefined ? {} : { onLog }),
           locateElement: (e) => {
             let c: Vec3 = [0, 0, 0]
@@ -467,28 +484,41 @@ export const solveLinearStatic = (
     const rowsAt = new Map<number, Vec3[]>()
     for (const { node, row } of constraints.rows)
       if (tied.has(node)) rowsAt.set(node, [...(rowsAt.get(node) ?? []), row])
-    const tieShare = (n: number): Vec3 => {
-      const rows = rowsAt.get(n)
-      const rf = run.nodeForces.get(n) ?? [NaN, NaN, NaN]
-      return rows === undefined ? [0, 0, 0] : sub(rf, heldPart(rows, rf))
+    // The first step of a two-step deck carries no applied loads: its RF is the reaction alone.
+    const noLoads: ReadonlyMap<number, Vec3> = new Map()
+    const reactionsOf = (
+      printed: Pick<DeckResult, "totals" | "nodeForces">,
+      applied: ReadonlyMap<number, Vec3>,
+    ) => {
+      const tieShare = (n: number): Vec3 => {
+        const rows = rowsAt.get(n)
+        const rf = printed.nodeForces.get(n) ?? [NaN, NaN, NaN]
+        return rows === undefined ? [0, 0, 0] : sub(rf, heldPart(rows, rf))
+      }
+      const totals = reactionSets.map((nodes, i): Vec3 => {
+        if (nodes.length === 0) return [0, 0, 0]
+        let r: Vec3 = printed.totals.get(reactionSetName(i)) ?? [NaN, NaN, NaN]
+        for (const n of nodes) r = sub(r, applied.get(n) ?? [0, 0, 0])
+        for (const n of nodes) if (tied.has(n)) r = sub(r, tieShare(n))
+        return r
+      })
+      const nodal = new Map<number, Vec3>()
+      for (const n of reactionSets.flat()) {
+        const rf = sub(
+          printed.nodeForces.get(n) ?? [NaN, NaN, NaN],
+          tied.has(n) ? tieShare(n) : [0, 0, 0],
+        )
+        nodal.set(n, sub(rf, applied.get(n) ?? [0, 0, 0]))
+      }
+      return { totals, nodal }
     }
-    const reactions = reactionSets.map((nodes, i): Vec3 => {
-      if (nodes.length === 0) return [0, 0, 0]
-      let r: Vec3 = run.totals.get(reactionSetName(i)) ?? [NaN, NaN, NaN]
-      for (const n of nodes) r = sub(r, loads.equivalentNodalForces.get(n) ?? [0, 0, 0])
-      for (const n of nodes) if (tied.has(n)) r = sub(r, tieShare(n))
-      return r
-    })
-    const nodalReactions = new Map<number, Vec3>()
-    for (const n of reactionSets.flat()) {
-      const rf = sub(
-        run.nodeForces.get(n) ?? [NaN, NaN, NaN],
-        tied.has(n) ? tieShare(n) : [0, 0, 0],
-      )
-      nodalReactions.set(n, sub(rf, loads.equivalentNodalForces.get(n) ?? [0, 0, 0]))
-    }
+    const { totals: reactions, nodal: nodalReactions } = reactionsOf(
+      run,
+      loads.equivalentNodalForces,
+    )
+    const firstReactions = run.first === null ? null : reactionsOf(run.first.printed, noLoads)
     if (
-      reactions.some((r) => !finiteVec(r)) ||
+      [...reactions, ...(firstReactions?.totals ?? [])].some((r) => !finiteVec(r)) ||
       [...nodalReactions.values()].some((r) => !finiteVec(r))
     ) {
       return yield* Effect.fail(
@@ -507,16 +537,27 @@ export const solveLinearStatic = (
         loads: loads.equivalentNodalForces,
       }),
     )
-    const unread = connectorForces.findIndex(
+    const firstConnectors =
+      run.first === null
+        ? null
+        : connectors.map((c) =>
+            c.read({
+              nodeForces: run.first?.printed.nodeForces ?? new Map(),
+              nodeDisplacements: run.first?.printed.nodeDisplacements ?? new Map(),
+              loads: noLoads,
+            }),
+          )
+    const unread = [...connectorForces, ...(firstConnectors ?? [])].findIndex(
       (c) =>
         c.ends.some((e) => !finiteVec(e.force) || !finiteVec(e.moment)) ||
-        (c.relative !== null && !(finiteVec(c.relative.u) && finiteVec(c.relative.theta))),
+        (c.relative !== null && !(finiteVec(c.relative.u) && finiteVec(c.relative.theta))) ||
+        (c.pretension !== null && !Number.isFinite(c.pretension)),
     )
     if (unread >= 0) {
       return yield* Effect.fail(
         solverError(
           "ResultsUnreadable",
-          `CalculiX did not print the forces at connector ${unread + 1}'s faces.`,
+          `CalculiX did not print the forces at connector ${(unread % connectors.length) + 1}'s faces${unread >= connectors.length ? " at the end of the first step" : ""}.`,
           "Run the study again; if it repeats, report it with the deck in the work directory.",
           run.logTail,
         ),
@@ -556,6 +597,14 @@ export const solveLinearStatic = (
       warnings,
       tieMisses: tieMisses(ties, run.untied),
       connectors: connectorForces,
+      firstStep:
+        run.first === null || firstConnectors === null || firstReactions === null
+          ? null
+          : {
+              connectors: firstConnectors,
+              reactions: firstReactions.totals,
+              contacts: run.first.contact === null ? [] : pairResults(contacts, run.first.contact),
+            },
       contact:
         run.contact === null
           ? null

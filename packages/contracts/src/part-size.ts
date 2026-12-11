@@ -1,6 +1,7 @@
 import { formatNumber } from "./format"
 import { type DeclaredUnit, LENGTH_UNITS, type LengthUnit, MM_PER_UNIT } from "./length-units"
 import { SLIPS } from "./material-ranges"
+import { convert } from "./unit-table"
 
 /**
  * The bounding-box diagonals, mm, outside which a part's size is more likely a units mistake than
@@ -19,8 +20,11 @@ const UNIT_WORDS: Readonly<Record<LengthUnit, string>> = {
 
 export const unitWords = (unit: LengthUnit): string => UNIT_WORDS[unit]
 
-const lengthText = (mm: number): string =>
-  mm >= 1000 ? `${formatNumber(mm / 1000, 3)} m` : `${formatNumber(mm, 3)} mm`
+/** A length as people say it: "182 mm", "1.25 m". */
+export const lengthText = (mm: number): string =>
+  mm >= 1000
+    ? `${formatNumber(convert("length", mm, "mm", "m"), 3)} m`
+    : `${formatNumber(mm, 3)} mm`
 
 const plausible = (diagonal: number): boolean =>
   diagonal >= PLAUSIBLE_PART_DIAGONAL.min && diagonal <= PLAUSIBLE_PART_DIAGONAL.max

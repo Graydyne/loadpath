@@ -36,7 +36,7 @@ const LAST_INCREMENT_ONLY = ", FREQUENCY=1000"
 
 /** The number of `*STEP`s a static deck with these parts writes. */
 export const staticSteps = (parts: readonly DeckPart[]): 1 | 2 =>
-  parts.some((p) => p.firstStep !== undefined) ? 2 : 1
+  parts.some((p) => p.twoStep !== undefined) ? 2 : 1
 
 export const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
   pastix: "PASTIX",
@@ -62,22 +62,32 @@ export const writeStaticBlock = (
     out.push(CONTACT_STATIC)
     for (const line of CONTACT_CONTROLS) out.push(line)
   }
-  if (staticSteps(parts) === 2) {
+  const every = contact ? LAST_INCREMENT_ONLY : ""
+  const reactions = () =>
+    reactionSets.forEach((nodes, i) => {
+      if (nodes.length > 0)
+        out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES${every}`, "RF")
+    })
+  const twoSteps = staticSteps(parts) === 2
+  if (twoSteps) {
+    // The first step: each part's own cards (a bolt's tightening), then what its end is read
+    // from: the supports' totals, which balance an internal preload, and each part's outputs.
     open()
-    for (const part of parts) part.firstStep?.(out)
+    for (const part of parts) part.twoStep?.first(out)
+    reactions()
+    if (contact) out.push(`*CONTACT FILE${every}`, "CSTR, CDIS")
+    for (const part of parts) part.firstOutput?.(out)
     out.push("*END STEP")
   }
   open()
+  // Every step after the first holds what it ended with (a tightened bolt stays tight).
+  if (twoSteps) for (const part of parts) part.twoStep?.hold(out)
   writeStepLoads(out, loads, parts)
-  const every = contact ? LAST_INCREMENT_ONLY : ""
   // NOE: since 2.14 asking for S also writes ccx's ERR field, a heuristic (30 × the spread of the
   // worst principal stress inside each element, in %), not an energy-norm estimate. Loadpath
   // computes its own error from the integration-point stresses (server recovery.ts).
   out.push(`*NODE FILE${every}`, "U", `*EL FILE${every}`, "S, NOE")
-  reactionSets.forEach((nodes, i) => {
-    if (nodes.length > 0)
-      out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES${every}`, "RF")
-  })
+  reactions()
   out.push(`*EL PRINT, ELSET=EALL${every}`, "S")
   if (contact) out.push(`*CONTACT FILE${every}`, "CSTR, CDIS")
   for (const part of parts) part.output?.(out)

@@ -103,6 +103,10 @@ export const CRITERION_FIELDS = {
     description:
       'Static and thermal stress: pass/fail threshold on peak displacement, e.g. "0.5 mm"; null clears it.',
   }),
+  noSeparation: Schema.NullOr(Schema.Boolean).annotate({
+    description:
+      "Static: true fails the verdict if a preloaded bolted joint separates; null clears it.",
+  }),
   minFrequency: Schema.NullOr(FrequencySchema).annotate({
     description: 'Frequency: the first mode must be above this, e.g. "100 Hz"; null clears it.',
   }),
@@ -130,10 +134,15 @@ export const CRITERION_FIELDS = {
 export type CriterionKey = keyof typeof CRITERION_FIELDS
 export const CRITERION_KEYS: readonly CriterionKey[] = Struct.keys(CRITERION_FIELDS)
 
-/** Stored criteria: as the command takes them, except a stored safety target is any number. */
+/**
+ * Stored criteria: as the command takes them, except a stored safety target is any number, and the
+ * no-separation requirement is written only once someone set it, so a study that never used it
+ * saves as it did before the requirement existed.
+ */
 const STORED_CRITERIA = {
   ...CRITERION_FIELDS,
   targetSafetyFactor: Schema.NullOr(Schema.Finite),
+  noSeparation: Schema.optionalKey(CRITERION_FIELDS.noSeparation),
 } as const
 
 const criteria = <const Keys extends readonly CriterionKey[]>(keys: Keys) =>
@@ -143,6 +152,7 @@ const criteria = <const Keys extends readonly CriterionKey[]>(keys: Keys) =>
 export const CRITERION_TEXT: { readonly [K in CriterionKey]: string } = {
   targetSafetyFactor: "safety factor target",
   maxDisplacement: "displacement limit",
+  noSeparation: "no-separation requirement",
   minFrequency: "minimum frequency",
   avoid: "frequency bands to avoid",
   minLoadFactor: "minimum load factor",
@@ -179,7 +189,7 @@ const Modes = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })).an
 export const ANALYSIS_SCHEMAS = {
   static: Schema.Struct({
     type: Schema.Literal("static"),
-    criteria: criteria(["targetSafetyFactor", "maxDisplacement"]),
+    criteria: criteria(["targetSafetyFactor", "maxDisplacement", "noSeparation"]),
     goal: goal("static"),
   }),
   modal: Schema.Struct({
@@ -406,6 +416,7 @@ const STRESS_CRITERIA: AnalysisTable<StressCriteria | null> = {
   thermalStress: ({ criteria: { targetSafetyFactor, maxDisplacement } }) => ({
     targetSafetyFactor,
     maxDisplacement,
+    noSeparation: null,
   }),
   transientThermal: () => null,
   // Fatigue judges life, not a safety factor on yield (09-fatigue).
@@ -478,6 +489,7 @@ const GOAL_LIMITS: AnalysisTable<GoalLimits> = {
     stressLimits({
       targetSafetyFactor: a.criteria.targetSafetyFactor,
       maxDisplacement: a.criteria.maxDisplacement,
+      noSeparation: null,
     }),
   transientThermal: () => NO_LIMITS,
   fatigue: () => NO_LIMITS,

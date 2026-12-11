@@ -152,4 +152,44 @@ pinned by version and hash. Its caches (node_modules, the
 conda envs, the Linux PaStiX build, Electron) live in the Docker volume `loadpath-release-work`;
 `docker volume rm loadpath-release-work` frees them. Nothing is published: each run writes
 `packaging/out/<platform>/report.json` (and the smoke reports beside it), and a person uploads
-the release after reading them.
+the release after reading them, with `packaging/out/installers/SHA256SUMS`.
+
+## Licences in each package
+
+Every package (the macOS DMG and zip, the Linux AppImage and .deb, the Windows installer and
+portable exe) carries the same licence files, from the same build steps:
+
+- `resources/licenses/`: Loadpath's `LICENSE-MIT`, `LICENSE-APACHE` and `NOTICE`;
+  `THIRD-PARTY-LICENSES.txt` (every native component and npm package, with licence texts);
+  `SOURCE-OFFER.txt` (the written offer and where each copyleft component's source is); and
+  `Geist-OFL.txt`.
+- `resources/tools/licenses/<component>/`: each native component's licence texts, and for the
+  copyleft ones its build recipe. CalculiX's folder holds its complete corresponding source on
+  macOS and Linux (the CalculiX and PaStiX tarballs, the build script, both patches and the lock
+  files); conda-forge components carry their recipe, which names the exact source tarball and its
+  hash. `index.json` says which files each component covers.
+- Electron's `LICENSE.electron.txt` and Chromium's `LICENSES.chromium.html`: in
+  `Contents/Resources` on macOS, beside the executable elsewhere (electron-builder puts them
+  there).
+
+`packaging/src/package-notices.ts` names what must be there: those files, and licence entries
+with their texts for CalculiX, Gmsh and its Python API, OpenCASCADE, OpenBLAS, SPOOLES and Python,
+plus PaStiX, SPM and Scotch where the PaStiX ccx ships. The afterPack hook checks the app folder
+before it is packed, and `release.ts --verify` checks every finished package again: the mounted
+DMG and the zip, the extracted AppImage and the unpacked .deb (`dpkg-deb`), the installed app
+under Wine and the unpacked portable exe (`7z`, in the container image). A package that cannot be
+opened here fails its check and says so.
+
+What the licences ask, as read by engineers, not lawyers (to be reviewed by one):
+
+| Component                                      | Licence                                   | Asks for                                                                          |
+| ---------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
+| CalculiX 2.24                                  | GPL-2.0-only (its headers)                | the GPL text; the complete source with the binary, or a written offer for 3 years |
+| Gmsh 4.15 and its Python API                   | GPL-2.0-or-later with a linking exception | the same as CalculiX                                                              |
+| PaStiX 6.4 (macOS, Linux)                      | LGPL-3.0-or-later                         | the LGPL and GPL-3 texts; its source; a way to relink ccx with another PaStiX     |
+| SPM (macOS, Linux), Scotch                     | CeCILL-2.0, CeCILL-C                      | the licence text; source, as the GPL asks                                         |
+| OpenCASCADE, libquadmath, FLTK, cairo and more | LGPL                                      | the text; the source or an offer; replaceable shared libraries                    |
+| GCC runtime libraries                          | GPL-3.0 with the runtime exception        | the text                                                                          |
+| SPOOLES                                        | public domain                             | nothing; credited anyway                                                          |
+| OpenBLAS, ARPACK, hwloc, HDF5, Python, numpy   | BSD, PSF and similar                      | the licence text and copyright notices                                            |
+| Electron and Chromium                          | MIT, BSD and others (ffmpeg LGPL-2.1)     | their notices, which electron-builder ships                                       |

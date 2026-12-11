@@ -112,6 +112,21 @@ export const integrateTraction = (
   return forces
 }
 
+/**
+ * Each node's consistent share of the faces' area, ∫ N_i dA, mm²: Σ p_i a_i over the nodes is the
+ * force of a pressure p given at the nodes (a 6-node face's corners get none, its midsides a third).
+ */
+export const nodalAreas = (
+  mesh: SolverMesh,
+  faces: readonly ElementFace[],
+): ReadonlyMap<number, number> => {
+  const out = new Map<number, number>()
+  forEachFacePoint(mesh, faces, (nodes, p) =>
+    nodes.forEach((node, k) => out.set(node, (out.get(node) ?? 0) + (p.n[k] ?? 0) * p.dA)),
+  )
+  return out
+}
+
 export const faceArea = (mesh: SolverMesh, faces: readonly ElementFace[]): number => {
   let area = 0
   forEachFacePoint(mesh, faces, (_, p) => (area += p.dA))

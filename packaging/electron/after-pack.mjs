@@ -21,6 +21,7 @@ import {
 } from "../src/licenses.ts"
 import { checkFiles } from "../src/manifest.ts"
 import { osFor } from "../src/os.ts"
+import { dirReader, packageNoticeProblems } from "../src/package-notices.ts"
 import { bundledSolvers, pastixBundleRefusal } from "../src/solvers.ts"
 import { checkArches } from "../src/verify-arch.ts"
 
@@ -121,6 +122,11 @@ export default async function afterPack(context) {
   ]
   if (wrong.length > 0)
     throw new Error(`The installer's licences are incomplete: ${wrong.slice(0, 10).join("; ")}`)
+  // ...and the named ones every package must carry (CalculiX, Gmsh, OCCT, PaStiX, ...), with
+  // Electron's and Chromium's notices; release.ts --verify checks each finished package again.
+  const absent = packageNoticeProblems(platform, dirReader(resources))
+  if (absent.length > 0)
+    throw new Error(`The installer's licence files are incomplete: ${absent.join("; ")}`)
   console.warn(
     `after-pack: ${manifest.files.length} tool files and ${index.components.length} licences verified for ${platform}; linear solvers ${solvers}`,
   )

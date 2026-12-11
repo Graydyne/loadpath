@@ -64,6 +64,7 @@ const input = (
     ...output,
   },
   nodalLoads: new Map([[7, [0, 0, -1000]]]),
+  preloads: 0,
   penaltyRaised: false,
   coarser: null,
   ...over,

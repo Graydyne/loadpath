@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { toolLayout, toolPaths } from "../../../packaging/src/layout.ts"
+import { toolLayout, toolPaths } from "@loadpath/packaging/layout"
 import {
   type Disk,
   TOOLS_ROOT_ENV,

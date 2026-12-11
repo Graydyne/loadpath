@@ -87,11 +87,19 @@ export interface FrdContact {
   readonly written: Uint8Array
 }
 
-/** The last CONTACT block of an ASCII .frd; a reason when there is none or a value is not a number. */
-export const parseContactFrd = (frd: string, nodeCount: number): FrdContact | string => {
+/**
+ * The last CONTACT block of an ASCII .frd, or with `which: "first"` the first (a two-step deck's
+ * first step's end); a reason when there is none or a value is not a number.
+ */
+export const parseContactFrd = (
+  frd: string,
+  nodeCount: number,
+  which: "first" | "last" = "last",
+): FrdContact | string => {
   let values: Float64Array | null = null
   let written: Uint8Array | null = null
   let inside = false
+  let blocks = 0
   let start = 0
   while (start < frd.length) {
     let end = frd.indexOf("\n", start)
@@ -100,7 +108,9 @@ export const parseContactFrd = (frd: string, nodeCount: number): FrdContact | st
     start = end + 1
     if (line.startsWith(" -4")) {
       inside = (line.slice(3).trim().split(/\s+/)[0] ?? "") === "CONTACT"
+      if (inside && which === "first" && blocks > 0) break
       if (inside) {
+        blocks++
         values = new Float64Array(6 * nodeCount)
         written = new Uint8Array(nodeCount)
       }

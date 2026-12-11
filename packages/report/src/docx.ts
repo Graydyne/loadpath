@@ -1,4 +1,4 @@
-import type { Author } from "@loadpath/contracts"
+import { type Author, unitRatio } from "@loadpath/contracts"
 import {
   AlignmentType,
   BorderStyle,
@@ -61,7 +61,7 @@ const MONO = "Consolas"
 const MARGIN_MM = PAGE_MARGIN_MM
 
 /** Word sizes images in pixels at 96 to the inch. */
-const PX_PER_MM = 96 / 25.4
+const PX_PER_MM = 96 / unitRatio("length", "in", "mm")
 /** The tallest a picture is drawn, as in the HTML (100 mm). */
 const FIGURE_MAX_MM = 100
 

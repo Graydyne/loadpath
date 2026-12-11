@@ -1,3 +1,4 @@
+import { convert } from "./unit-table"
 /*
  * The one place Loadpath turns a number into text: the app, the exported report, the server's
  * sentences, the solver's errors and the study's descriptions all print through here, so a value
@@ -68,15 +69,23 @@ export function lifeText(life: {
 
 /** A part's mass as people say it: "182 g", "2.46 kg", "1.23 t". */
 export function massText(kg: number): string {
-  if (kg < 1) return `${formatNumber(kg * 1000, 3)} g`
-  if (kg >= 1000) return `${formatNumber(kg / 1000, 3)} t`
+  if (kg < 1) return `${formatNumber(convert("mass", kg, "kg", "g"), 3)} g`
+  if (kg >= 1000) return `${formatNumber(convert("mass", kg, "kg", "t"), 3)} t`
   return `${formatNumber(kg, 3)} kg`
+}
+
+/** A force as people say it: "350 N", "2.4 kN". */
+export function forceText(n: number): string {
+  return Math.abs(n) >= 1000
+    ? `${formatNumber(convert("force", n, "N", "kN"), 3)} kN`
+    : `${formatNumber(n, 3)} N`
 }
 
 /** A change in mass, in whole grams once it is a gram or more: "4 g", not "4.26 g". */
 export function massChangeText(kg: number): string {
   const d = Math.abs(kg)
-  return d >= 0.001 && d < 1 ? `${Math.round(d * 1000)} g` : massText(d)
+  const g = convert("mass", d, "kg", "g")
+  return g >= 1 && d < 1 ? `${Math.round(g)} g` : massText(d)
 }
 
 /** A whole count with thousands grouped: 26001 → "26,001". */

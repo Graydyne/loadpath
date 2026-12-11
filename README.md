@@ -60,8 +60,6 @@ An unedited run, with Claude Code driving the app through the MCP server (the so
 
 <img src="docs/images/features/trust.svg" width="18" height="18" align="top" alt=""> **Results you can trust, or a clear reason not to.** Every run checks force equilibrium, whether the peak stress converges on refinement, and mesh quality. It also finds stress singularities at sharp corners, hatches them, and leaves them out of the verdict.
 
-<img src="docs/images/features/verdict.svg" width="18" height="18" align="top" alt=""> **Will it last a million cycles?** A fatigue study reads life from the static run's trusted stress and the material's cited S-N data, with Marin's factors, a Goodman, Gerber or Soderberg mean-stress line, and Miner's rule over a load spectrum. It never reads a curve past its data, and it refuses a material that has none instead of guessing.
-
 <img src="docs/images/features/setup.svg" width="18" height="18" align="top" alt=""> **Familiar terms.** The study tree, fixtures (Fixed Geometry, Roller/Slider, Fixed Hinge), loads (Force, Pressure, Gravity, Bearing, Remote) and plots use the terms engineers already know. Coming from SolidWorks Simulation? The study tree, fixtures, loads and plots work the way you expect.
 
 <img src="docs/images/features/agents.svg" width="18" height="18" align="top" alt=""> **Built for agents.** Loadpath has an MCP server with 25 tools (21 without the app) and a CLI with JSON output. Agents pick faces by name, or by a CadQuery-style selector such as `>Z` or `%CYLINDER and |Z`. Their edits appear live in the app, with an agent cursor, and can be undone like yours.
@@ -201,11 +199,11 @@ work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](
 
 <!-- agent-benchmark:start -->
 
-- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/53 tasks passed (9 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
-- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/53 tasks passed (9 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
-- **Scripted reference solution (2026-12-11): 53/53 tasks passed, 176 tool calls, 471 s solving.**
+- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/54 tasks passed (10 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
+- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/54 tasks passed (10 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
+- **Scripted reference solution (2026-12-11): 54/54 tasks passed, 177 tool calls, 366 s solving.**
 
-Each of the 53 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
+Each of the 54 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
 
 <!-- agent-benchmark:end -->
 

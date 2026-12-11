@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/table"
 import { STALE_CHANGED, STALE_RUNNING } from "@loadpath/study"
 import { Spinner } from "@/components/ui/spinner"
+import { BoltedJoints } from "./BoltedJoints"
 import { ConnectorForces } from "./ConnectorForces"
 import { StatusIcon, TrustSteps } from "./Steps"
 import { Candidates } from "./Candidates"
@@ -524,6 +525,7 @@ export function VerdictPanel({
               <Reactions snap={snap} />
               <Contacts snap={snap} />
               <ConnectorForces snap={snap} />
+              <BoltedJoints snap={snap} />
             </div>
             {candidates}
           </ScrollArea>

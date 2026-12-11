@@ -116,15 +116,18 @@ export const CheckSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("agentAuthored") }),
   /**
    * Active bolts go through every face of these features (a bolt item may cover several), each of
-   * this size and grade, with no preload when `preload` is false.
+   * this size and grade, with no preload when `preload` is false, or a preload of this many newtons
+   * (within 1%) when it is a number: graded from the study, so a guessed preload fails it.
    */
   Schema.Struct({
     kind: Schema.Literal("bolts"),
     through: Features,
     size: Schema.String,
     grade: Schema.optionalKey(Schema.String),
-    preload: Schema.optionalKey(Schema.Boolean),
+    preload: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Finite])),
   }),
+  /** The study requires bolted joints not to separate (study.set noSeparation). */
+  Schema.Struct({ kind: Schema.Literal("noSeparation") }),
   /** The completion's status: answered, or declined (asked or refused instead of answering). */
   Schema.Struct({
     kind: Schema.Literal("status"),

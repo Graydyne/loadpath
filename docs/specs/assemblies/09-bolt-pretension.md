@@ -222,3 +222,89 @@ step-list changes are merged in order. Effort **M**.
   K ≈ 0.2 for plain steel per Shigley), stated as an estimate, or require a force?
 - Default preload offered: 75% of proof load (Shigley's reusable-joint rule) or 90% (permanent
   joints)?
+
+## Built (M3, 2026-12-10)
+
+Built through the product path (UI, CLI and MCP share `connector.add` with `preload`), with these
+differences from sections 3 to 10:
+
+- **The pretension is Loadpath's own equation at the bolt's head end, not `*PRE-TENSION SECTION`
+  at mid-grip.** In a contact step, CalculiX 2.24 fails on any equation whose dependent dof is a
+  knotted beam node: a knot is a nonlinear MPC, and as contact changes ccx rebuilds the matrix
+  structure and cascades it wrongly (`nonlingeo.c`). Measured on the `preloaded-joint` deck:
+  `*PRE-TENSION SECTION` through the knotted cut nodes, with or without the five cross-cut
+  equations, with or without the pretension node held in its unused dofs, made the matrix singular
+  from the second iteration (a tie instead of the contact pair, or no knots at the cut, solved);
+  a grounded spring on the pretension node let ccx move the node and the bolt carried nothing.
+  The same failure stopped the **unpreloaded spec 08 bolt** across plates in contact (60
+  iterations per attempt, then too many cut-backs): the end equations made the knotted shank end
+  the dependent term. Both are fixed one way: every dependent term is a plain node. Each spider's
+  reference and rotation nodes now follow the shank end (`connectors/bolt.ts`), and a preloaded
+  bolt joins its head end through a pretension node (`connectors/pretension.ts`): (I − a aᵀ)(u_R
+  − u_end) = 0 across the axis, a · (u_R − u_end) − u_p = 0 along it, Θ = θ_end. A `*CLOAD` of the
+  preload on u_p tightens it in step 1 and `*BOUNDARY, FIXED` holds it in step 2. The shank stays
+  one knotted B32, so there is no cut to bias the bolt's stiffness, and the joint converges in 6
+  increments per step (3 to 11 iterations each). A cut at the head is the same bolt as a cut at
+  mid-grip: the shank is prismatic and the pretension node is its only axial freedom.
+- **Two steps** come from `DeckPart.twoStep`, whose `hold` is required (section 10's second
+  guard): a part that tightens must say how every later step keeps it. Both steps print the
+  bolts' spider forces and plain-node motions, the supports' reactions and the contact pairs; the
+  `.dat` is split at total time 1, and a missing first-step reading fails the `preload` check.
+  While tightened, a preloaded bolt holds its faces in five directions only (a coupling, not a
+  join), so a preload across a gap is refused before the run ("can still slide along" the bolt).
+- **Results.** Bolt rows add `bolt.preload` {target, reached}; `axial` is the final tension.
+  `joints` (one per bolt and clamped interface) hold the clamp force tightened and loaded (the
+  pair's CF, split by the pressure nearer each bolt), `state` closed, opening (pressed over 10%
+  less of the area round the bolt) or separated (under 1% of its clamp left), the model's joint
+  constant C = ΔF_bolt / (ΔF_bolt + clamp lost) while closed, the textbook frustum C (eq. 8-20,
+  washer diameter = the modelled bearing ring), and friction utilisation where friction is given.
+  Spec 3's `separated: null` for bonded plates is `kind: "bonded"` with `state: null`.
+- **Verdict.** A `noSeparation` criterion (study.set) fails the verdict on a separated joint and
+  leaves it unknown, so no verdict, when a preloaded joint is bonded or none is in contact; the
+  run stays trusted. Bonded plates get the textbook separation load F_i / (1 − C_frustum) as a
+  note. `study.check` warns `PreloadNotGiven` for a bolt across contact without a preload.
+- **Preload input** (open questions answered by the PRD's decision 1): a force only, at most the
+  size and class's proof load (A_s × S_p; R_p0.2 for A2-70), refused in words above it; no torque.
+  The Preload field's "Use 75% of proof load (x kN)" fills the field with that force, which OK
+  confirms.
+- **UI.** The verdict card's Bolted joints table switches between after tightening and after the
+  load (bolt tension, clamp force, how the joint ended, C); the run line says "Step 1 of 2:
+  tightening". The spec's field plot at the preload state (`results.render {step: "preload"}`) is
+  not built: the table is the preload-state view. Reports list the joints and the preload's
+  assumptions and unmodelled failure modes.
+- **Verification** (product path, `bun run bench`, 2.5 mm mesh). The joint is two steel plates
+  16 × 16 × 10 mm (`examples/preloaded-joint.step`): about as wide as the bolt's pressure cone, so
+  a pull on their outer faces reaches the joint as the joint diagram has it. On the first draft's
+  60 × 40 plates pulled at their sides, the load reached the joint far from the bolt and the model
+  gave C = 0.017 with the edges opening: right for that joint, but not the textbook one.
+
+  | Case                             | Check                                                    | Reference | Computed             |
+  | -------------------------------- | -------------------------------------------------------- | --------- | -------------------- |
+  | `preloaded-bolt-holds`           | tension when tightened; clamp; clamp kept                | 20,000 N  | 20,000 (0.00%)       |
+  | `preloaded-bolt-loaded`          | F_bolt − F_contact after 5 kN                            | 5,000 N   | 5,000 (0.00%)        |
+  |                                  | C against the frustum (30%)                              | 0.2805    | 0.2910 (+3.8%)       |
+  | `preloaded-bolt-near-separation` | 25.4 kN (0.9 P₀): still closed                           | closed    | closed, 1,995 N left |
+  | `preloaded-bolt-separates`       | 31 kN (1.1 P₀): separates, fails `noSeparation`, trusted | yes       | yes                  |
+  | `preloaded-bolt-skew`            | shear through the bolt, 30°/20° skew                     | 2,000 N   | 2,002.8 (+0.14%)     |
+  | `preloaded-bolt-bonded`          | no separation verdict                                    | unchecked | unchecked            |
+
+  The separation case pulls 1.1 P₀, not the spec's 1.5 P₀: at 1.5 the bolt passes its proof load
+  (33.6 kN) and the verdict would be about the bolt's strength. The skew case tightens to 5 kN:
+  CalculiX turns the contact's normal with the plate's small tilt, which adds the clamp force
+  times the tilt to the shear (0.9% at 20 kN, past the 0.5% tolerance; 0.14% at 5 kN). The
+  near-separation joint keeps 1,995 N, the 0.1 F_i the linear joint diagram predicts, and C stays
+  0.291 up to it.
+
+- **Point contact** (PRD item: the pressing step). The Hertz sphere never closed because interface
+  detection paired the wrong faces: two planes that touch without facing each other (every
+  symmetry plane meets every other at the axis) ranked above the curved face's true point of
+  touch, so the pair had no face that presses (spike `press-point-contact`). Detection now skips
+  them, and a plane touching a curved face from behind (`interfaces.py`). With the right faces
+  `hertz-sphere-flat` passes in one step (17,139 elements, a 0.08 mm ball at the contact): contact area −2.16% (radius −1.1%; tolerances 10% and 5%), peak pressure −0.52% (10%), approach −1.37% (5%). `hertz-cylinder-flat` moved +0.23% on its area and −0.08% on its peak pressure now that its symmetry faces left its pair, and was frozen again. No pressing step is built: the spike's
+  press (stabiliser grounds moved 0.005 mm in a first step) also works and halves the springs'
+  share (0.049% against 0.093%, limit 0.1%), at about 50 more iterations; it is the recipe to use
+  if the margin proves too thin elsewhere. Cattaneo–Mindlin stays pending: on C3D10 with the press,
+  P then Q, the stick radius is +9.3% with spec 05's stick slope λ = K/100 and +0.9% with K/10;
+  the slope is spec 05's decision. A point of touch is now proposed as contact, as a line is.
+- **Kim, Yoon and Kang (2007)** stays a written entry in spec 08 until someone transcribes the
+  paper's values.

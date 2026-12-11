@@ -137,7 +137,8 @@ describe("results kept with the study", () => {
     expect(snap.resultsNote).toBe(note)
     const error = await fail(second, { cmd: "results.summary" }, claude)
     expect(error.code).toBe("NoResults")
-    expect(error.message).toBe(note)
+    expect(error.message).toBe(`No results yet: ${note}`)
+    expect(error.fix).toContain("study.run")
   }, 300_000)
 
   it("are ignored with a plain notice when the results document is cut short", async () => {

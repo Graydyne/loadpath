@@ -80,7 +80,6 @@ export {
 } from "./kinds/connectors/items"
 export type { ConnectorPlan, PlanOf } from "./kinds/connectors/types"
 export { CONNECTOR_STUDY, connectorStudyOf } from "./kinds/connectors"
-export { PRELOAD_LATER } from "./kinds/connectors/bolt"
 export type { Bearing, BoltStack } from "./bolt-stacks"
 export { signatureSimilarity } from "./rematch"
 export { type ResolveContext, queryGeometry, resolveSelector } from "./resolve"
@@ -162,6 +161,7 @@ export {
   verdictDetail,
   verdictNotes,
   verdictOf,
+  type JointSeparation,
 } from "./verdict"
 export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
 export { type ResponseInput, responseNotes } from "./response-notes"

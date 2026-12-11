@@ -61,7 +61,7 @@
           }
         },
         "bolt-pattern": {
-          "frozen": "2026-12-10",
+          "frozen": "2026-12-11",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
@@ -69,8 +69,8 @@
             "occ": "8.0.2"
           },
           "values": {
-            "front-right": 3698.702663500002,
-            "back-right": 3697.5883848999997
+            "front-right": 3698.1430365000006,
+            "back-right": 3698.009718899999
           }
         },
         "bolted-lap-shear": {
@@ -87,7 +87,7 @@
           }
         },
         "bolted-tee-pull": {
-          "frozen": "2026-12-10",
+          "frozen": "2026-12-11",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
@@ -95,8 +95,8 @@
             "occ": "8.0.2"
           },
           "values": {
-            "tension-left": 4999.915343400003,
-            "tension-right": 5000.0845429
+            "tension-left": 4999.344978100003,
+            "tension-right": 5000.654903000002
           }
         },
         "cantilever-end-load": {
@@ -285,56 +285,6 @@
             "load-factor": 6.912917
           }
         },
-        "fatigue-goodman-mean-stress": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "goodman-factor": 5.594033687717416
-          }
-        },
-        "fatigue-handbook-mean-stress": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "life": 1396890.5029401025
-          }
-        },
-        "fatigue-miner-spectrum": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "spectrum-life": 83593.92951600172,
-            "spectrum-damage": 1.1962591132991038
-          }
-        },
-        "fatigue-reversed-specimen": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "life": 439586.07120472135,
-            "fatigue-factor": 1.1232722901895047
-          }
-        },
         "friction-block-hold": {
           "frozen": "2026-12-10",
           "tools": {
@@ -388,7 +338,7 @@
           }
         },
         "hertz-cylinder-flat": {
-          "frozen": "2026-12-10",
+          "frozen": "2026-12-11",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "spooles",
@@ -397,8 +347,23 @@
           },
           "values": {
             "trusted": 1,
-            "contact-area": 0.9254623,
-            "peak-pressure": 1357.13
+            "contact-area": 0.9276041,
+            "peak-pressure": 1356.05
+          }
+        },
+        "hertz-sphere-flat": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-area": 0.1971951,
+            "peak-pressure": 1850.84,
+            "approach": 0.012654723501356425
           }
         },
         "lame-cylinder": {
@@ -465,6 +430,91 @@
           "values": {
             "peak-stress-midplane": 31.865912596983875,
             "peak-stress-surface": 30.976933332079064
+          }
+        },
+        "preloaded-bolt-bonded": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 20000.000484999997,
+            "not-judged": 1
+          }
+        },
+        "preloaded-bolt-holds": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 20000.000016820002,
+            "clamp-tightened": 19999.94,
+            "clamp-kept": 20000.09,
+            "closed": 1
+          }
+        },
+        "preloaded-bolt-loaded": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 20000.000016820002,
+            "statics-identity": 5000.039623191657,
+            "joint-constant": 0.29107510848984797,
+            "closed": 1
+          }
+        },
+        "preloaded-bolt-near-separation": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 20000.000016820002,
+            "closed": 1
+          }
+        },
+        "preloaded-bolt-separates": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 19999.999813000013,
+            "separated": 1,
+            "verdict-fails": 1,
+            "trusted": 1
+          }
+        },
+        "preloaded-bolt-skew": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 4999.999964288573,
+            "clamp-tightened": 4999.978,
+            "shear": 2002.7706707249383
           }
         },
         "split-bar-bonded": {
@@ -1237,7 +1287,171 @@
     {
       "at": "2026-12-11",
       "platform": "darwin-arm64",
-      "reason": "First frozen values for the fatigue cases (study-types spec 09)",
+      "reason": "Interface detection no longer pairs the symmetry planes that touch at the contact line (assemblies spec 09, point contact fix); the pair holds only the roller and the block's top",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "contact-area",
+          "from": 0.9254623,
+          "to": 0.9276041
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "peak-pressure",
+          "from": 1357.13,
+          "to": 1356.05
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 09",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "preloaded-bolt-holds",
+          "check": "preload-reached",
+          "from": null,
+          "to": 20000.000016820002
+        },
+        {
+          "id": "preloaded-bolt-holds",
+          "check": "clamp-tightened",
+          "from": null,
+          "to": 19999.94
+        },
+        {
+          "id": "preloaded-bolt-holds",
+          "check": "clamp-kept",
+          "from": null,
+          "to": 20000.09
+        },
+        {
+          "id": "preloaded-bolt-holds",
+          "check": "closed",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-loaded",
+          "check": "preload-reached",
+          "from": null,
+          "to": 20000.000016820002
+        },
+        {
+          "id": "preloaded-bolt-loaded",
+          "check": "statics-identity",
+          "from": null,
+          "to": 5000.039623191657
+        },
+        {
+          "id": "preloaded-bolt-loaded",
+          "check": "joint-constant",
+          "from": null,
+          "to": 0.29107510848984797
+        },
+        {
+          "id": "preloaded-bolt-loaded",
+          "check": "closed",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-near-separation",
+          "check": "preload-reached",
+          "from": null,
+          "to": 20000.000016820002
+        },
+        {
+          "id": "preloaded-bolt-near-separation",
+          "check": "closed",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-separates",
+          "check": "preload-reached",
+          "from": null,
+          "to": 19999.999813000013
+        },
+        {
+          "id": "preloaded-bolt-separates",
+          "check": "separated",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-separates",
+          "check": "verdict-fails",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-separates",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-skew",
+          "check": "preload-reached",
+          "from": null,
+          "to": 4999.999964288573
+        },
+        {
+          "id": "preloaded-bolt-skew",
+          "check": "clamp-tightened",
+          "from": null,
+          "to": 4999.978
+        },
+        {
+          "id": "preloaded-bolt-skew",
+          "check": "shear",
+          "from": null,
+          "to": 2002.7706707249383
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "contact-area",
+          "from": null,
+          "to": 0.1971951
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "peak-pressure",
+          "from": null,
+          "to": 1850.84
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "approach",
+          "from": null,
+          "to": 0.012654723501356425
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 09",
       "tools": {
         "ccx": "2.24",
         "linearSolver": "pastix",
@@ -1246,40 +1460,53 @@
       },
       "changes": [
         {
-          "id": "fatigue-goodman-mean-stress",
-          "check": "goodman-factor",
+          "id": "preloaded-bolt-bonded",
+          "check": "preload-reached",
           "from": null,
-          "to": 5.594033687717416
+          "to": 20000.000484999997
         },
         {
-          "id": "fatigue-handbook-mean-stress",
-          "check": "life",
+          "id": "preloaded-bolt-bonded",
+          "check": "not-judged",
           "from": null,
-          "to": 1396890.5029401025
+          "to": 1
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "A bolt's end equations now make the spider's plain nodes the dependent terms, not the knotted shank end (assemblies spec 09: an equation with a knot as its dependent fails in a contact step); the symmetric bolts' shares moved by 0.015% at most",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "bolt-pattern",
+          "check": "front-right",
+          "from": 3698.702663500002,
+          "to": 3698.1430365000006
         },
         {
-          "id": "fatigue-miner-spectrum",
-          "check": "spectrum-life",
-          "from": null,
-          "to": 83593.92951600172
+          "id": "bolt-pattern",
+          "check": "back-right",
+          "from": 3697.5883848999997,
+          "to": 3698.009718899999
         },
         {
-          "id": "fatigue-miner-spectrum",
-          "check": "spectrum-damage",
-          "from": null,
-          "to": 1.1962591132991038
+          "id": "bolted-tee-pull",
+          "check": "tension-left",
+          "from": 4999.915343400003,
+          "to": 4999.344978100003
         },
         {
-          "id": "fatigue-reversed-specimen",
-          "check": "life",
-          "from": null,
-          "to": 439586.07120472135
-        },
-        {
-          "id": "fatigue-reversed-specimen",
-          "check": "fatigue-factor",
-          "from": null,
-          "to": 1.1232722901895047
+          "id": "bolted-tee-pull",
+          "check": "tension-right",
+          "from": 5000.0845429,
+          "to": 5000.654903000002
         }
       ]
     }

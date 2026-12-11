@@ -1,0 +1,113 @@
+{
+  "id": "preloaded-bolt-bonded",
+  "tier": 1,
+  "status": "supported",
+  "title": "Preloaded bolt through bonded plates: separation is not judged",
+  "summary": "examples/preloaded-joint.step: two steel plates 16 x 16 x 10 mm bonded where they touch (about as wide as the bolt's pressure cone, so a pull on their outer faces reaches the joint as the textbook joint diagram has it), one M10 8.8 bolt through 11 mm holes, a 20 mm grip, the lower plate held at one end face. Tightened to 20 kN, pulled apart by 31 kN, with a no-separation requirement set. Bonded faces cannot open in this model, so the run never says the joint stays closed: the verdict is not given, and a note gives the textbook separation load instead (PRD §9, bonded-vs-contact mismatch).",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/preloaded-joint.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "bonded",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [-8, 0, 5],
+          "count": 1
+        }
+      },
+      "name": "Lower plate end"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": "hole1",
+      "size": "M10",
+      "grade": "8.8",
+      "preload": "20 kN",
+      "name": "Bolt"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z",
+          "near": [0, 0, 20],
+          "count": 1
+        }
+      },
+      "value": "31 kN",
+      "direction": "+Z",
+      "name": "Pull on the upper plate"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z",
+          "near": [0, 0, 0],
+          "count": 1
+        }
+      },
+      "value": "31 kN",
+      "direction": "-Z",
+      "name": "Pull on the lower plate"
+    },
+    {
+      "cmd": "study.set",
+      "noSeparation": true
+    }
+  ],
+  "checks": [
+    {
+      "id": "preload-reached",
+      "quantity": "Bolt tension when tightened (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "preloadReached"
+      },
+      "reference": {
+        "formula": "preloadReached",
+        "args": {
+          "F": 20000.0
+        }
+      }
+    },
+    {
+      "id": "not-judged",
+      "quantity": "No verdict on separation (1 = yes)",
+      "field": {
+        "metric": "verdictUnchecked"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}

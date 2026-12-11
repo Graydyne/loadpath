@@ -3,7 +3,7 @@ import { join, resolve } from "node:path"
 import { formatPoint } from "@loadpath/contracts"
 import { type ToolServices, Tools, ToolsLive, runProcess } from "@loadpath/tools"
 import { Effect, Result, Semaphore } from "effect"
-import { parseDat, parseFrd, type DatResults, type FrdFields } from "./readers.ts"
+import { parseDat, parseFrd, splitDatSteps, type DatResults, type FrdFields } from "./readers.ts"
 import { solverCores } from "./cores.ts"
 import { diagnoseLog } from "./log.ts"
 import {
@@ -41,11 +41,22 @@ export interface DeckRun {
   readonly onLog?: (chunk: string) => void
   /** The contact pairs and steps to read back; absent for a linear deck. */
   readonly contact?: ContactReading
+  /** How many `*STEP`s the deck has; with 2 the first step's end is read too. Default 1. */
+  readonly steps?: 1 | 2
+}
+
+/** What a two-step deck printed at its first step's end: nodes and totals, and its contact. */
+interface FirstStepPrinted {
+  readonly printed: Pick<DatResults, "totals" | "nodeForces" | "nodeDisplacements">
+  /** The pairs' CF and CONTACT block at the first step's end; null without contact. */
+  readonly contact: Pick<ContactFiles, "forces" | "frd"> | null
 }
 
 export interface DeckResult extends FrdFields, DatResults {
   /** The contact readings; null when the deck asked for none. */
   readonly contact: ContactFiles | null
+  /** A two-step deck's first step; null for one step. */
+  readonly first: FirstStepPrinted | null
   /** ccx warnings of a run that otherwise succeeded, one line each. */
   readonly warnings: readonly string[]
   /** Slave nodes (0-based) no tie could connect, from the log. */
@@ -265,7 +276,9 @@ export const solveDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, 
       if (typeof printed === "string") return printed
       const contact =
         run.contact === undefined ? null : readContact(files, run.contact, run.nodeCount)
-      return typeof contact === "string" ? contact : { ...fields, ...printed, contact }
+      if (typeof contact === "string") return contact
+      const first = (run.steps ?? 1) === 2 ? readFirstStep(files, run) : null
+      return typeof first === "string" ? first : { ...fields, ...printed, contact, first }
     }),
     ({ result, ...rest }) => ({ ...result, ...rest }),
   )
@@ -299,6 +312,23 @@ const readContact = (
   const frd = parseContactFrd(files.frd, nodeCount)
   if (typeof frd === "string") return frd
   return { forces, frd, steps, lastCounts: parseCvgCounts(files.cvg) }
+}
+
+/**
+ * The first step's end of a two-step deck, from the `.dat` blocks printed up to its end and the
+ * first CONTACT block; a reason when either is missing, never an empty reading.
+ */
+const readFirstStep = (files: JobFiles, run: DeckRun): FirstStepPrinted | string => {
+  const split = splitDatSteps(files.dat)
+  if (split === null) return "the .dat file has nothing printed at the end of the first step"
+  const printed = parseDat(split.first, 0)
+  if (typeof printed === "string") return printed
+  if (run.contact === undefined) return { printed, contact: null }
+  const forces = parseContactForces(split.first, run.contact.pairs)
+  if (typeof forces === "string") return `at the end of the first step, ${forces}`
+  const frd = parseContactFrd(files.frd, run.nodeCount, "first")
+  if (typeof frd === "string") return `at the end of the first step, ${frd}`
+  return { printed, contact: { forces, frd } }
 }
 
 /** A deck whose result files the caller reads itself (an eigenvalue step). */

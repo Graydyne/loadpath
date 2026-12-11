@@ -93,9 +93,15 @@ const GPL2 = "GNU GENERAL PUBLIC LICENSE\n  Version 2, June 1991\n"
 const CECILL2 = "CeCILL FREE SOFTWARE LICENSE AGREEMENT\n...\nVersion 2.0 dated 2006-09-05.\n"
 
 /** An index entry covering `files` under `license`. */
-const component = (id: string, license: string, texts: string[], files: string[]) => ({
+const component = (
+  id: string,
+  license: string,
+  texts: string[],
+  files: string[],
+  name: string = id,
+) => ({
   id,
-  name: id,
+  name,
   version: "1",
   license,
   home: null,
@@ -122,20 +128,61 @@ const packedPastixApp = (change: (files: Map<string, string>) => void = () => {}
     ["licenses/spm/LICENSE.txt", CECILL2],
     ["licenses/scotch/LICENSE", "CeCILL-C FREE SOFTWARE LICENSE AGREEMENT"],
     ["licenses/tools/LICENSE", "BSD"],
+    ["licenses/gmsh/LICENSE", GPL2],
+    ["licenses/occt/LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE\n  Version 2.1, February 1999\n"],
+    ["licenses/python/LICENSE", "PSF"],
+    ["licenses/spooles/LICENSE", "public domain"],
+    ["licenses/SOURCE-OFFER.txt", "offer"],
   ])
   const index: LicenseIndex = {
     schema: 1,
     components: [
-      component("calculix", "GPL-2.0-only", ["licenses/calculix/gpl-2.0.txt"], ["bin/ccx"]),
       component(
-        "pastix",
+        "calculix-2.24-pastix",
+        "GPL-2.0-only",
+        ["licenses/calculix/gpl-2.0.txt"],
+        ["bin/ccx"],
+        "calculix",
+      ),
+      component(
+        "pastix-6.4.0",
         "LGPL-3.0-or-later",
         ["licenses/pastix/LICENSE.txt", "licenses/pastix/GPL-3.0-only.txt"],
         ["bin/ccx"],
+        "pastix",
       ),
-      component("spm", "CECILL-2.0", ["licenses/spm/LICENSE.txt"], ["bin/ccx"]),
-      component("scotch", "CECILL-C", ["licenses/scotch/LICENSE"], ["lib/libscotch.dylib"]),
-      component("tools", "BSD-3-Clause", ["licenses/tools/LICENSE"], ["bin/python", "bin/gmsh"]),
+      component("spm-6.4.0", "CECILL-2.0", ["licenses/spm/LICENSE.txt"], ["bin/ccx"], "spm"),
+      component(
+        "libscotch-7.0",
+        "CECILL-C",
+        ["licenses/scotch/LICENSE"],
+        ["lib/libscotch.dylib"],
+        "scotch",
+      ),
+      component(
+        "spooles-2.2",
+        "Public Domain",
+        ["licenses/spooles/LICENSE"],
+        ["bin/ccx"],
+        "spooles",
+      ),
+      component(
+        "libopenblas-0.3",
+        "BSD-3-Clause",
+        ["licenses/tools/LICENSE"],
+        ["bin/ccx"],
+        "openblas",
+      ),
+      component("gmsh-4.15", "GPL-2.0-or-later", ["licenses/gmsh/LICENSE"], ["bin/gmsh"], "gmsh"),
+      component(
+        "python-gmsh-4.15",
+        "GPL-2.0-or-later",
+        ["licenses/gmsh/LICENSE"],
+        ["bin/python"],
+        "python-gmsh",
+      ),
+      component("occt-8.0", "LGPL-2.1-only", ["licenses/occt/LICENSE"], ["bin/gmsh"], "occt"),
+      component("python-3.12", "Python-2.0", ["licenses/python/LICENSE"], ["bin/python"], "python"),
     ],
   }
   change(tools)
@@ -144,6 +191,11 @@ const packedPastixApp = (change: (files: Map<string, string>) => void = () => {}
     ["licenses/THIRD-PARTY-LICENSES.txt", thirdPartyText(index, [])],
     ["licenses/SOURCE-OFFER.txt", sourceOffer(index)],
     ["licenses/NOTICE", "Loadpath"],
+    ["licenses/LICENSE-MIT", "MIT"],
+    ["licenses/LICENSE-APACHE", "Apache"],
+    ["licenses/Geist-OFL.txt", "OFL"],
+    ["LICENSE.electron.txt", "Electron"],
+    ["LICENSES.chromium.html", "Chromium"],
   ])
   change(notices)
   const manifest = {
@@ -217,7 +269,7 @@ describe("afterPack, on the licences of a PaStiX ccx", () => {
       if (files.has("licenses/spm/LICENSE.txt")) files.set("licenses/spm/LICENSE.txt", "SPM")
     })
     await expect(afterPack(context)).rejects.toThrow(
-      "spm (CECILL-2.0) ships no text of the CeCILL 2.0 licence",
+      "spm-6.4.0 (CECILL-2.0) ships no text of the CeCILL 2.0 licence",
     )
   })
 

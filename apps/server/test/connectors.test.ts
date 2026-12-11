@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { FACE_ID, example, fail, newSession, ok, problemsIn, solve, textsOf } from "./helpers.ts"
+import { FACE_ID, example, fail, newSession, ok, solve, textsOf } from "./helpers.ts"
 
 /*
  * Bolts through a real run (assemblies spec 08): a tee bolted to a base by two M8 bolts, the plates
@@ -94,21 +94,33 @@ describe("a tee bolted to a base by two M8 bolts", () => {
     expect(error.message).toMatch(/a bolt joins two or more parts/)
   })
 
-  it("keeps a preload but refuses to run with it until preload is built", async () => {
+  it("refuses preloaded bolts across a gap: nothing pushes back, so the tee would move along them", async () => {
     const session = newSession()
     for (const c of tee) await ok(session, c)
-    await ok(session, {
+    for (const hole of ["hole1", "hole2"])
+      await ok(session, {
+        cmd: "connector.add",
+        kind: "bolt",
+        through: hole,
+        size: "M8",
+        preload: "10 kN",
+      })
+    const summary = await solve(session)
+    expect(summary.status).toBe("refused")
+    const held = summary.quality.checks.find((c) => c.id === "rigidBody")
+    expect(held?.message).toMatch(/slide along \(0, 0, 1\)/)
+  }, 180_000)
+
+  it("refuses a preload above the bolt's proof load, saying the bound", async () => {
+    const session = newSession()
+    for (const c of tee) await ok(session, c)
+    const error = await fail(session, {
       cmd: "connector.add",
       kind: "bolt",
       through: "hole1",
       size: "M8",
-      preload: "10 kN",
+      preload: "30 kN",
     })
-    const error = await fail(session, { cmd: "study.run" })
-    expect(
-      problemsIn(error)
-        .map((p) => p.message)
-        .join(" "),
-    ).toMatch(/Preload arrives in a later step; remove it to run without preload\./)
+    expect(error.message).toMatch(/30 kN is above the M8 8\.8 proof load of 21\.2 kN/)
   })
 })
