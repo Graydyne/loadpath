@@ -11,6 +11,7 @@ import { runBuckling } from "./buckling.ts"
 import { runModal } from "./modal.ts"
 import { runThermal } from "./thermal.ts"
 import { runThermalStress } from "./thermal-stress.ts"
+import { runTransientThermal } from "./transient-thermal.ts"
 import { type Analysis, type AnalysisInput, runStatic } from "./run.ts"
 
 /*
@@ -47,7 +48,7 @@ const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   // The heat step's temperatures load the static step on the same mesh.
   thermalStress: { steps: ["heat", "static"], singularityCheck: true, run: runThermalStress },
   // Transient heat is the heat step over a time period (08).
-  transientThermal: { steps: ["heat"], singularityCheck: false, run: notAvailable },
+  transientThermal: { steps: ["heat"], singularityCheck: false, run: runTransientThermal },
   // Fatigue post-processes a static solve's trusted stress (09).
   fatigue: { steps: ["static"], singularityCheck: true, run: notAvailable },
 }

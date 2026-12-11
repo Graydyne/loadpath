@@ -161,3 +161,66 @@ describe("a thermal stress study", () => {
     expect(JSON.stringify(await answer(session, { cmd: "study.check" }))).toContain("NoThermal")
   })
 })
+
+describe("a transient thermal study", () => {
+  it("cools the bar as a lumped body, balances the energy and checks the time step", async () => {
+    const all = { query: { kind: "plane" } }
+    const session = await bar([
+      {
+        cmd: "study.set",
+        analysis: { type: "transientThermal", duration: "10 min", initialTemperature: "200 °C" },
+        maxTemperature: "250 °C",
+      },
+      {
+        cmd: "thermal.add",
+        kind: "convection",
+        target: all,
+        ambient: "20 °C",
+        coefficient: "25 W/(m^2*K)",
+      },
+    ])
+    const s = summaryOf("transientThermal", await answer(session, { cmd: "results.summary" }))
+    expect(s.status).not.toBe("refused")
+    // τ = ρ c V / (h A) = 7.85e-9 × 5e8 × 1e4 / (0.025 × 4200) ≈ 374 s (Incropera §5.2).
+    const tau = (7.85e-9 * 5e8 * 1e4) / (0.025 * 4200)
+    const last = s.history.at(-1)
+    expect(last?.time).toBeCloseTo(600, 6)
+    expect(Math.abs((last?.max ?? 0) - (20 + 180 * Math.exp(-600 / tau)))).toBeLessThan(1.8)
+    expect(s.energy.residualPct).toBeLessThan(1)
+    expect(s.quality.checks.map((c) => [c.id, c.status])).toEqual([
+      ["mesh", "pass"],
+      ["solver", "pass"],
+      ["heatBalance", "pass"],
+      ["timeStep", "pass"],
+    ])
+    // It cools towards 20 °C: the time constant is the time to 63% of the fall.
+    expect(Math.abs((s.timeConstant ?? 0) / tau - 1)).toBeLessThan(0.05)
+    expect(s.settled?.max).toBeCloseTo(20, 2)
+    expect(s.verdict.outcome).toBe("holds")
+    expect(s.firstExceeds).toBeNull()
+  })
+
+  it("says when a heated part first passes its limit", async () => {
+    const session = await bar([
+      {
+        cmd: "study.set",
+        analysis: { type: "transientThermal", duration: "20 min", initialTemperature: "20 °C" },
+        maxTemperature: "60 °C",
+      },
+      { cmd: "thermal.add", kind: "heatPower", target: plane("-X"), value: "5 W" },
+      {
+        cmd: "thermal.add",
+        kind: "convection",
+        target: plane("+X"),
+        ambient: "20 °C",
+        coefficient: "25 W/(m^2*K)",
+      },
+    ])
+    const s = summaryOf("transientThermal", await answer(session, { cmd: "results.summary" }))
+    expect(s.verdict.outcome).toBe("fails")
+    expect(s.firstExceeds?.time).toBeGreaterThan(0)
+    expect(s.firstExceeds?.time).toBeLessThan(1200)
+    expect(s.verdict.headline).toMatch(/^Fails: reaches the 60 °C limit after /)
+    expect(s.energy.residualPct).toBeLessThan(1)
+  })
+})

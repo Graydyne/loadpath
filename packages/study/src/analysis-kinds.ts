@@ -248,7 +248,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   transientThermal: {
     title: ANALYSIS_TITLE.transientThermal,
-    available: false,
+    available: true,
     // As steady thermal: thermal boundaries, no supports or loads.
     items: {
       support: "ignored",
