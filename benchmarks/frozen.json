@@ -188,6 +188,18 @@
             "elongation-beamd3": 0.0000379533
           }
         },
+        "clamped-plate-frequency": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "first-frequency": 893.6101490017496
+          }
+        },
         "code-aster-sslv04": {
           "frozen": "2026-12-11",
           "tools": {
@@ -258,6 +270,19 @@
             "trusted": 1,
             "contact-normal": 3999.95,
             "contact-pressure": 10.0055
+          }
+        },
+        "curved-bar-bending": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "inner-fibre": -46.77995532114769,
+            "outer-fibre": 29.271122480197874
           }
         },
         "cylinder-radial-gradient": {
@@ -335,6 +360,18 @@
             "fin-heat": 5.063662430026012,
             "tip-temperature": 55.5684,
             "mid-temperature": 65.7943
+          }
+        },
+        "free-free-beam": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "first-frequency": 588.3975681232189
           }
         },
         "friction-block-hold": {
@@ -469,6 +506,83 @@
             "at-three-tau": 30.048757142857145
           }
         },
+        "mh-curved-beam": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "in-plane-shear": 0.08851298300354715,
+            "out-of-plane-shear": 0.49796077668774164
+          }
+        },
+        "mh-straight-beam": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "extension": 0.000029978943590471766,
+            "in-plane-shear": 0.107937,
+            "out-of-plane-shear": 0.431128
+          }
+        },
+        "mh-thick-cylinder-49": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "radial-displacement-inner": 0.05039900008143951,
+            "hoop-stress-inner": 1.24927079606747
+          }
+        },
+        "mh-thick-cylinder-4999": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "radial-displacement-inner": 0.050620799938965975,
+            "hoop-stress-inner": 1.2503742323636444
+          }
+        },
+        "mh-twisted-beam-y": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-displacement": 0.0017533800000000001
+          }
+        },
+        "mh-twisted-beam-z": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-displacement": 0.0054247
+          }
+        },
         "nafems-le1": {
           "frozen": "2026-12-11",
           "tools": {
@@ -479,6 +593,21 @@
           },
           "values": {
             "stress-d": 92.76486940159997
+          }
+        },
+        "patch-test-block": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "stress-x": -29.9997,
+            "stress-z": -9.999899999999997,
+            "corner-x": -0.001,
+            "corner-z": 0.000142857
           }
         },
         "plane-wall-conduction": {
@@ -736,135 +865,6 @@
           "values": {
             "tip-deflection": 0.9528286734792442,
             "link-force": 500.1590699988355
-          }
-        },
-        "clamped-plate-frequency": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "first-frequency": 893.6101490017496
-          }
-        },
-        "curved-bar-bending": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "inner-fibre": -46.78373448822421,
-            "outer-fibre": 29.268801840872154
-          }
-        },
-        "free-free-beam": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "spooles",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "first-frequency": 588.3975681232189
-          }
-        },
-        "mh-curved-beam": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "in-plane-shear": 0.0885111593274035,
-            "out-of-plane-shear": 0.49795027383035706
-          }
-        },
-        "mh-straight-beam": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "extension": 0.000029978943590471766,
-            "in-plane-shear": 0.107937,
-            "out-of-plane-shear": 0.431128
-          }
-        },
-        "mh-thick-cylinder-49": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "radial-displacement-inner": 0.05039969987781585,
-            "hoop-stress-inner": 1.2495295059603118
-          }
-        },
-        "mh-thick-cylinder-4999": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "radial-displacement-inner": 0.05062570057015959,
-            "hoop-stress-inner": 1.2474095180017843
-          }
-        },
-        "mh-twisted-beam-y": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "tip-displacement": 0.0017533800000000001
-          }
-        },
-        "mh-twisted-beam-z": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "tip-displacement": 0.0054247
-          }
-        },
-        "patch-test-block": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "stress-x": -29.9997,
-            "stress-z": -9.999899999999997,
-            "corner-x": -0.001,
-            "corner-z": 0.000142857
           }
         }
       },
@@ -2522,6 +2522,67 @@
           "check": "first-frequency",
           "from": null,
           "to": 893.6101490017496
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "The singularity tie fix (main 051fe2c) moved these by at most 0.24 % (the nu = 0.4999 bore hoop stress), all well inside their references",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "curved-bar-bending",
+          "check": "inner-fibre",
+          "from": -46.78373448822421,
+          "to": -46.77995532114769
+        },
+        {
+          "id": "curved-bar-bending",
+          "check": "outer-fibre",
+          "from": 29.268801840872154,
+          "to": 29.271122480197874
+        },
+        {
+          "id": "mh-curved-beam",
+          "check": "in-plane-shear",
+          "from": 0.0885111593274035,
+          "to": 0.08851298300354715
+        },
+        {
+          "id": "mh-curved-beam",
+          "check": "out-of-plane-shear",
+          "from": 0.49795027383035706,
+          "to": 0.49796077668774164
+        },
+        {
+          "id": "mh-thick-cylinder-49",
+          "check": "radial-displacement-inner",
+          "from": 0.05039969987781585,
+          "to": 0.05039900008143951
+        },
+        {
+          "id": "mh-thick-cylinder-49",
+          "check": "hoop-stress-inner",
+          "from": 1.2495295059603118,
+          "to": 1.24927079606747
+        },
+        {
+          "id": "mh-thick-cylinder-4999",
+          "check": "radial-displacement-inner",
+          "from": 0.05062570057015959,
+          "to": 0.050620799938965975
+        },
+        {
+          "id": "mh-thick-cylinder-4999",
+          "check": "hoop-stress-inner",
+          "from": 1.2474095180017843,
+          "to": 1.2503742323636444
         }
       ]
     }
