@@ -279,10 +279,8 @@
       "dependencies": {
         "@effect/platform-node": "catalog:",
         "@loadpath/packaging": "workspace:*",
-        "effect": "catalog:",
-      },
-      "devDependencies": {
         "@loadpath/temp": "workspace:*",
+        "effect": "catalog:",
       },
     },
     "packages/viewport": {
