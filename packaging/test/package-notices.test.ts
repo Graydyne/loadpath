@@ -92,15 +92,35 @@ describe("the licence files in a finished package", () => {
 const sha = (text: string) => createHash("sha256").update(text).digest("hex")
 
 describe("SHA256SUMS", () => {
+  it("copies this version's DMGs to the fixed names the download button links to, and sums them", async () => {
+    const dir = tempDir("loadpath-checksums-")
+    writeFileSync(join(dir, "Loadpath-0.9-arm64.dmg"), "old")
+    writeFileSync(join(dir, "Loadpath-arm64.dmg"), "old")
+    writeFileSync(join(dir, "Loadpath-1.0-arm64.dmg"), "arm")
+    writeFileSync(join(dir, "Loadpath-1.0-x64.dmg"), "intel")
+    writeFileSync(join(dir, "Loadpath-1.0-arm64.zip"), "zip")
+    await writeChecksums(dir, "1.0")
+    expect(readFileSync(join(dir, "Loadpath-arm64.dmg"), "utf8")).toBe("arm")
+    expect(readFileSync(join(dir, "Loadpath-x64.dmg"), "utf8")).toBe("intel")
+    const sums = readFileSync(join(dir, SHA256SUMS), "utf8")
+    expect(sums).toContain(`${sha("arm")}  Loadpath-arm64.dmg\n`)
+    expect(sums).toContain(`${sha("intel")}  Loadpath-x64.dmg\n`)
+    expect(sums).not.toContain("Loadpath-arm64.zip")
+  })
+
   it("lists every release file in sha256sum's format, and leaves out the build logs", async () => {
     const dir = tempDir("loadpath-checksums-")
     writeFileSync(join(dir, "Loadpath-1.0-arm64.dmg"), "dmg")
     writeFileSync(join(dir, "latest-mac.yml"), "feed")
     writeFileSync(join(dir, "builder-debug.yml"), "log")
     mkdirSync(join(dir, "mac-arm64"))
-    expect(await writeChecksums(dir)).toEqual(["Loadpath-1.0-arm64.dmg", "latest-mac.yml"])
+    expect(await writeChecksums(dir, "1.0")).toEqual([
+      "Loadpath-1.0-arm64.dmg",
+      "Loadpath-arm64.dmg",
+      "latest-mac.yml",
+    ])
     expect(readFileSync(join(dir, SHA256SUMS), "utf8")).toBe(
-      `${sha("dmg")}  Loadpath-1.0-arm64.dmg\n${sha("feed")}  latest-mac.yml\n`,
+      `${sha("dmg")}  Loadpath-1.0-arm64.dmg\n${sha("dmg")}  Loadpath-arm64.dmg\n${sha("feed")}  latest-mac.yml\n`,
     )
     expect(releaseFiles(dir)).not.toContain(SHA256SUMS)
     expect(
