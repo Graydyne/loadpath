@@ -196,15 +196,19 @@ const judge = (final: MeshRun, refusalExpected: boolean): string[] => {
 
 /**
  * The grade a failing run earns: its worst quantity's error in tolerances (grade.ts); D when the
- * run failed, a quantity has no value or the equilibrium check did not pass. Null: it passed.
+ * run failed, a quantity has no value or the equilibrium check did not pass. A run whose refusal
+ * is its answer (`refusalExpected`, as `judge` reads it) is not asked for equilibrium: a refused
+ * run has none. Null: it passed.
  */
 export const measuredGrade = (
   final: Pick<MeshRun, "failure" | "equilibrium" | "checks">,
   reasons: readonly string[],
+  refusalExpected = false,
 ): Grade | null => {
   if (reasons.length === 0) return null
   if (final.failure !== null) return "D"
-  if (final.equilibrium !== null && final.equilibrium.status !== "pass") return "D"
+  if (!refusalExpected && final.equilibrium !== null && final.equilibrium.status !== "pass")
+    return "D"
   let worst = 0
   for (const c of final.checks) {
     if (c.error === null) return "D"
@@ -305,7 +309,7 @@ const runSupported = async (
       ? null
       : judgeKnownFailure(
           bench.knownFailure,
-          final === undefined ? "D" : measuredGrade(final, reasons),
+          final === undefined ? "D" : measuredGrade(final, reasons, expectsRefusal(bench)),
         )
   return {
     id: bench.id,

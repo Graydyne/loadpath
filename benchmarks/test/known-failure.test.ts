@@ -45,6 +45,12 @@ describe("grades", () => {
     expect(measuredGrade({ ...run([0.01]), failure: { code: "X", message: "m" } }, ["x"])).toBe("D")
     expect(measuredGrade(run([0.01]), [])).toBeNull()
   })
+
+  it("asks no equilibrium of a run whose refusal is its answer (a limit load)", () => {
+    const refused = { ...run([0.1286]), equilibrium: { status: "missing" as const, value: null } }
+    expect(measuredGrade(refused, ["off"])).toBe("D")
+    expect(measuredGrade(refused, ["off"], true)).toBe("B")
+  })
 })
 
 describe("a known failure", () => {
