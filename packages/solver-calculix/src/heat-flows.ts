@@ -123,6 +123,8 @@ export const storedHeat = (
   materials: SolverMaterials,
   temperature: Float64Array,
   initial: number,
+  /** Only the share these nodes' shape functions weigh, ∫ ρ c (Σ Nᵢ) (T − T₀) dV; absent: all. */
+  nodes?: ReadonlySet<number>,
 ): number => {
   const table = materialTable(materials)
   const capacity = table.map((m) => m.density * (m.specificHeat ?? NaN))
@@ -133,8 +135,12 @@ export const storedHeat = (
   let stored = 0
   forEachVolumePoint(mesh, (e, ids, n, dV) => {
     let t = 0
-    ids.forEach((node, k) => (t += (n[k] ?? 0) * (temperature[node] ?? NaN)))
-    stored += of(e) * (t - initial) * dV
+    let weight = nodes === undefined ? 1 : 0
+    ids.forEach((node, k) => {
+      t += (n[k] ?? 0) * (temperature[node] ?? NaN)
+      if (nodes?.has(node) === true) weight += n[k] ?? 0
+    })
+    stored += of(e) * weight * (t - initial) * dV
   })
   return stored
 }

@@ -325,6 +325,20 @@ export const solveHeat = (req: HeatRequest): Effect.Effect<HeatResult, SolverErr
         previous = frame.time
         heat[n]?.forEach((q, b) => (boundaries[b] = (boundaries[b] ?? 0) + q * dt))
       })
+      // ccx's printed heat at a held node leaves out the heat that node's row stores, as it leaves
+      // out the film (heat-flows.ts): over the run that is the held nodes' share of the heat
+      // stored, ∫ ρ c (Σ Nᵢ) (T_end − T₀) dV, which the boundary holding them supplied.
+      const heldBy = new Map<number, Set<number>>()
+      for (const [node, { boundary }] of compiled.held) {
+        const set = heldBy.get(boundary) ?? new Set<number>()
+        set.add(node)
+        heldBy.set(boundary, set)
+      }
+      if (last !== undefined)
+        for (const [b, nodes] of heldBy)
+          boundaries[b] =
+            (boundaries[b] ?? 0) +
+            storedHeat(req.mesh, req.materials, last.temperature, req.initial, nodes)
       energy = {
         stored:
           last === undefined

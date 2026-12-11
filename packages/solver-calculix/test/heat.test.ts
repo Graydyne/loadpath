@@ -258,4 +258,26 @@ describe("transient heat", () => {
     expect(hottest?.time).toBeGreaterThan(195)
     expect(hottest?.time).toBeLessThan(210)
   })
+
+  it("balances the energy of a face stepped to a new temperature", async () => {
+    // ccx's printed heat at a held node leaves out the heat its row stores; counted back in, a
+    // sudden surface temperature reads 0.4% apart on this mesh (1.3% without it), inside the 1%
+    // the energy check passes. The rest is the step's first increments, where the capacity
+    // CalculiX stores and the consistent integral here differ most.
+    const part = await meshPart("cantilever", 3)
+    const end = part.face(planeWithNormal([-1, 0, 0]))
+    const result = await runLive(
+      solveHeat({
+        mesh: part.mesh,
+        materials: { all: steel },
+        boundaries: [{ kind: "temperature", nodes: nodesOf(part, end), value: 100 }],
+        initial: 20,
+        transient: { duration: 20, refine: 1 },
+        workDir: part.workDir,
+      }),
+    )
+    const energy = result.energy
+    if (energy === null) throw new Error("no energy")
+    expect(Math.abs(energy.stored - sum(energy.boundaries)) / energy.stored).toBeLessThan(0.006)
+  })
 })
