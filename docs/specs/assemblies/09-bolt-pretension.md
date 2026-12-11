@@ -318,7 +318,11 @@ differences from sections 3 to 10:
   cylinder's area −1.27% → −1.26% and peak pressure +0.07% → +0.06%. Both were frozen again.
   Cattaneo–Mindlin stays pending: on C3D10 with the press,
   P then Q, the stick radius is +9.3% with spec 05's stick slope λ = K/100 and +0.9% with K/10;
-  the slope is spec 05's decision. A point of touch is now proposed as contact, as a line is.
+  the slope is spec 05's decision. K/10 was tried on every friction case on 2026-12-11 and not
+  adopted: it helps the block held at 0.75 μN (no cut-backs instead of 2) but the block at
+  0.95 μN (`friction-onset-below`) no longer converges (6 cut-backs in its second increment, then
+  refused), so Loadpath would refuse a joint that holds. Spec 05 §6 has the numbers. A point of
+  touch is now proposed as contact, as a line is.
 
 - **Kim, Yoon and Kang (2007)** stays a written entry in spec 08 until someone transcribes the
   paper's values.

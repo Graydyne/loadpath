@@ -130,6 +130,25 @@ export interface ContactControls {
   p·h/(10·E): 1e-4 of an element at p = E/1000. The c, and the reason, are a constant with a
   comment citing this spec, not a setting. Stick slope λ = K / 100 (manual §6.7.6: "about 100
   times smaller than the spring constant").
+
+  **Stick slope K/10, tried and not adopted (2026-12-11).** Spike `press-point-contact` found
+  Cattaneo–Mindlin's stick radius +9.3% with K/100 and +0.9% with K/10 (tolerance 5%). Every
+  friction case was then run at both slopes through the product (one run each, load average 9 to 22):
+
+  | Case                                   | K/100                                        | K/10                                          |
+  | -------------------------------------- | -------------------------------------------- | --------------------------------------------- |
+  | `friction-block-hold` (150 N, 0.75 μN) | passes; 9 increments, 2 cut-backs            | passes; 6 increments, 0 cut-backs             |
+  | `friction-onset-below` (0.95 μN)       | passes; 7 increments, 1 cut-back, 190.00 N   | **refused**: 6 cut-backs in increment 2       |
+  | `friction-block-slip`, `-onset-above`  | refused as they should be (springs 5.4%, 1%) | the same                                      |
+  | preloaded bolt with μ = 0.2, pulled    | 6 + 6 increments, 0 cut-backs, C = 0.2905    | 6 + 6, 0 cut-backs, C = 0.2902; 6 more iters. |
+  | preloaded skew bolt with μ = 0.2       | 6 + 6 increments, 0 cut-backs                | 6 + 6, 0 cut-backs; 14 more iterations        |
+
+  (The two bolted rows are `preloaded-bolt-loaded` and `-skew` with friction added for the
+  trial; no committed case has a bolted joint with friction.) With the stiffer stick slope a
+  block held just below μN does not converge from its second increment on, so Loadpath would
+  refuse a joint that holds. K/100 stays, and `cattaneo-mindlin-partial-slip` stays pending; its
+  load sequence (P, then Q) is not in the product either.
+
 - `PRESSURE-OVERCLOSURE=LINEAR`, never HARD (CalculiX reduces HARD to LINEAR with a warning,
   `surfacebehaviors.f`; Loadpath's log reader would rightly treat that warning as a changed
   model). Spike `hard-is-linear` confirmed the warning, "*WARNING reading *SURFACE BEHAVIOR:
