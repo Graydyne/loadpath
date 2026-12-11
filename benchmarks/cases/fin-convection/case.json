@@ -1,0 +1,171 @@
+{
+  "id": "fin-convection",
+  "tier": 1,
+  "status": "supported",
+  "title": "Pin fin with convection",
+  "summary": "Steel bar 100 x 10 x 10 mm (k = 50 W/(m·K)) as a fin: its root held at 100 °C, every other face cooled at h = 25 W/(m²·K) to 20 °C, the tip included. Biot number h t / k = 0.0025, so the one-dimensional fin solution with a convective tip holds: the tip temperature and the heat the fin sheds.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "conductivity": "50 W/(m*K)",
+        "expansion": "12e-6 /K",
+        "specificHeat": "500 J/(kg*K)"
+      }
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "thermal"
+      }
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "temperature",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "value": "100 °C",
+      "name": "Root"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)",
+      "name": "Tip"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Y"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)",
+      "name": "Side +Y"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)",
+      "name": "Side -Y"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)",
+      "name": "Side +Z"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)",
+      "name": "Side -Z"
+    }
+  ],
+  "checks": [
+    {
+      "id": "fin-heat",
+      "quantity": "Heat the fin sheds (W)",
+      "field": {
+        "metric": "heatIn"
+      },
+      "reference": {
+        "formula": "finHeat",
+        "args": {
+          "h": 25,
+          "k": 50,
+          "P": 40,
+          "A": 100,
+          "L": 100,
+          "Tb": 100,
+          "Tinf": 20
+        }
+      }
+    },
+    {
+      "id": "tip-temperature",
+      "quantity": "Coldest temperature, at the tip (°C)",
+      "field": {
+        "metric": "tmin"
+      },
+      "span": 80,
+      "reference": {
+        "formula": "finTemperature",
+        "args": {
+          "h": 25,
+          "k": 50,
+          "P": 40,
+          "A": 100,
+          "L": 100,
+          "Tb": 100,
+          "Tinf": 20,
+          "x": 100
+        }
+      }
+    },
+    {
+      "id": "mid-temperature",
+      "quantity": "Temperature halfway along the fin (°C)",
+      "at": [50, 5, 5],
+      "field": "temperature",
+      "span": 80,
+      "reference": {
+        "formula": "finTemperature",
+        "args": {
+          "h": 25,
+          "k": 50,
+          "P": 40,
+          "A": 100,
+          "L": 100,
+          "Tb": 100,
+          "Tinf": 20,
+          "x": 50
+        }
+      }
+    }
+  ]
+}
