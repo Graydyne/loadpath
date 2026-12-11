@@ -528,7 +528,7 @@ written, so:
 - **Energy balance.** CalculiX's heat step is implicit Euler, so over a run the heat stored,
   ∫ ρ c (T_end − T₀) dV (exact for the quadratic field with the 4-point rule), equals the sum of
   each increment's boundary heat times its length. Loadpath sums both from the field: within 1%
-  passes, 3% warns, beyond refuses. On the lumped bar of `heat.test.ts` the two agree to 2e-8.
+  passes, 3% warns, beyond refuses. On the lumped bar of `heat.test.ts` the two agree to 2e-8. CalculiX's printed heat at a held node leaves out the heat that node's row stores (and the film there), so those are counted back into the boundary holding it; a face stepped suddenly to a new temperature still reads about 0.4% apart on a coarse mesh, from its first increments.
 - **Time step.** The run is solved again with every increment halved, and the hottest point's
   history is compared at the first run's instants. The largest difference, as a share of how far
   the hottest point moved from the start, must be at most 1% (3% warns). A part that cools is
