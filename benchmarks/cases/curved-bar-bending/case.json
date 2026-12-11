@@ -1,0 +1,102 @@
+{
+  "id": "curved-bar-bending",
+  "tier": 1,
+  "status": "supported",
+  "title": "Thick curved bar in pure bending (Winkler)",
+  "summary": "Half of a thick steel ring, inner radius 50 mm, outer 100 mm, 20 mm thick (ro/ri = 2, strongly curved). One end face is fixed; the other carries a couple of 300 N·m that tightens the curve, as two opposite 10 kN remote forces 30 mm apart. Statics makes the moment the same at every section; the hoop stress at the inner fibre and just inside the outer one (0.2 mm in, so the probe is inside the meshed facets of the convex face) of the section half way round (90° from both ends, far from where the loads go in) against Winkler–Bach curved-beam theory, whose hyperbolic stress puts the inner fibre well above the straight-beam value.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y",
+          "near": [75, 0, 10],
+          "count": 1
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y",
+          "near": [-75, 0, 10],
+          "count": 1
+        }
+      },
+      "value": "10 kN",
+      "direction": "+Y",
+      "point": [-60, 0, 10],
+      "name": "Couple, first force"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y",
+          "near": [-75, 0, 10],
+          "count": 1
+        }
+      },
+      "value": "10 kN",
+      "direction": "-Y",
+      "point": [-90, 0, 10],
+      "name": "Couple, second force"
+    }
+  ],
+  "checks": [
+    {
+      "id": "inner-fibre",
+      "quantity": "Hoop stress at the inner fibre, 90° round (MPa)",
+      "at": [0, 50, 10],
+      "field": "principalMin",
+      "reference": {
+        "formula": "winklerCurvedBarStress",
+        "args": {
+          "M": 300000,
+          "ri": 50,
+          "ro": 100,
+          "t": 20,
+          "r": 50
+        }
+      }
+    },
+    {
+      "id": "outer-fibre",
+      "quantity": "Hoop stress just inside the outer fibre (r = 99.8 mm), 90° round (MPa)",
+      "at": [0, 99.8, 10],
+      "field": "principalMax",
+      "reference": {
+        "formula": "winklerCurvedBarStress",
+        "args": {
+          "M": 300000,
+          "ri": 50,
+          "ro": 100,
+          "t": 20,
+          "r": 99.8
+        }
+      }
+    }
+  ]
+}

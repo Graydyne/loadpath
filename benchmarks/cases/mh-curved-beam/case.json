@@ -1,0 +1,94 @@
+{
+  "id": "mh-curved-beam",
+  "tier": 2,
+  "status": "supported",
+  "title": "MacNeal–Harder curved cantilever",
+  "summary": "MacNeal and Harder's curved cantilever (a 90° arc, inner radius 4.12, outer 4.32, 0.1 thick, E = 1.0E7, ν = 0.25, unit tip loads), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: inner radius 412 mm, outer 432 mm, 10 mm thick, E = 100 GPa. The root face (on y = 0) is fixed; a 1 N in-plane shear (along Y, in the plane of the ring) and a 1 N out-of-plane shear (along Z) act together on the tip face (on x = 0). The ring is symmetric about its mid-plane, so the two loads do not couple. The tip centre's displacement along each load against the published values.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "MacNeal–Harder beam",
+        "E": "100 GPa",
+        "nu": 0.25,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "value": "1 N",
+      "direction": "+Y",
+      "name": "In-plane shear"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "value": "1 N",
+      "direction": "+Z",
+      "name": "Out-of-plane shear"
+    }
+  ],
+  "checks": [
+    {
+      "id": "in-plane-shear",
+      "quantity": "Tip displacement under in-plane shear (mm)",
+      "at": [0, 422, 0],
+      "field": {
+        "displacement": [0, 1, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 0.08734,
+          "scale": 1,
+          "text": "Tip displacement 0.08734 under a unit in-plane load",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, curved beam"
+        }
+      }
+    },
+    {
+      "id": "out-of-plane-shear",
+      "quantity": "Tip displacement under out-of-plane shear (mm)",
+      "at": [0, 422, 0],
+      "field": {
+        "displacement": [0, 0, 1]
+      },
+      "reference": {
+        "documented": {
+          "published": 0.5022,
+          "scale": 1,
+          "text": "Tip displacement 0.5022 under a unit out-of-plane load",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, curved beam"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "mh-patch-test",
+  "tier": 2,
+  "status": "pending",
+  "title": "MacNeal–Harder patch test for solids",
+  "summary": "A unit cube cut into irregular elements, E = 1.0E6, ν = 0.25, with every boundary node moved to u = 10⁻³ (2x + y + z)/2, v = 10⁻³ (x + 2y + z)/2, w = 10⁻³ (x + y + 2z)/2. The exact strain is constant, so every element must return σx = σy = σz = 2000 and τxy = τyz = τzx = 400. patch-test-block runs the same idea with pressures; this, the original displacement form, needs a support that moves faces by a prescribed amount.",
+  "reason": "a support that prescribes a displacement",
+  "checks": [
+    {
+      "id": "stress-x",
+      "quantity": "σx anywhere inside",
+      "kind": "stress",
+      "reference": {
+        "documented": {
+          "published": 2000,
+          "scale": 1,
+          "text": "σx = σy = σz = 2000 everywhere (with τ = 400)",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, patch test for solids"
+        }
+      }
+    }
+  ]
+}

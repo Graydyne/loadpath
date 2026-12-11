@@ -1,0 +1,65 @@
+{
+  "id": "mh-twisted-beam-y",
+  "tier": 2,
+  "status": "supported",
+  "title": "MacNeal–Harder twisted cantilever, tip load along the root's width",
+  "summary": "MacNeal and Harder's twisted cantilever (12 long, 1.1 wide, 0.32 thick, twisted 90° from root to tip, E = 29.0E6, ν = 0.22), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: 1200 mm long, 110 x 32 mm, E = 290 GPa. Root face fixed (width along Y there), a 1 N load along the root's width (Y) on the tip face. The tip centre's displacement along the load against the published value. The paper names the loads by the tip's plane; here they are named by the root, where the bending moment is largest: the beam is stiffest along the root's width, so that load gives the smaller value.",
+  "meshSizes": ["16 mm", "8 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../mh-twisted-beam/part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "MacNeal–Harder twisted beam",
+        "E": "290 GPa",
+        "nu": 0.22,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "1 N",
+      "direction": "+Y",
+      "name": "Tip load"
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-displacement",
+      "quantity": "Tip displacement along the load (mm)",
+      "at": [1200, 0, 0],
+      "field": {
+        "displacement": [0, 1, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 0.001754,
+          "scale": 1,
+          "text": "Tip displacement 0.001754 under a unit load along the root's width (Y) (the 0.32 thick twisted beam)",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, twisted beam"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "id": "patch-test-block",
+  "tier": 1,
+  "status": "supported",
+  "title": "Constant-stress patch test, three pressures",
+  "summary": "A steel block 10 x 8 x 6 mm meshed with irregular tets, sliding on its three faces through the origin and pressed by 30, 20 and 10 MPa on the three opposite faces. The exact answer is a uniform stress (−30, −20, −10) MPa and a linear displacement, which every element that passes the patch test reproduces whatever the mesh: the stress at an inside point and the displacement of the far corner against Hooke's law.",
+  "meshSizes": ["2 mm", "1 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "z = 0"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "30 MPa",
+      "name": "Pressure on x = 10"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Y"
+        }
+      },
+      "value": "20 MPa",
+      "name": "Pressure on y = 8"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "value": "10 MPa",
+      "name": "Pressure on z = 6"
+    }
+  ],
+  "checks": [
+    {
+      "id": "stress-x",
+      "quantity": "Most compressive principal stress inside (MPa)",
+      "at": [3.7, 2.9, 2.3],
+      "field": "principalMin",
+      "reference": {
+        "formula": "patchStress",
+        "args": {
+          "p": 30
+        }
+      }
+    },
+    {
+      "id": "stress-z",
+      "quantity": "Least compressive principal stress inside (MPa)",
+      "at": [3.7, 2.9, 2.3],
+      "field": "principalMax",
+      "reference": {
+        "formula": "patchStress",
+        "args": {
+          "p": 10
+        }
+      }
+    },
+    {
+      "id": "corner-x",
+      "quantity": "Far corner's displacement along X (mm)",
+      "at": [10, 8, 6],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "formula": "triaxialPatchDisplacement",
+        "args": {
+          "L": 10,
+          "sa": -30,
+          "sb": -20,
+          "sc": -10,
+          "E": 210000,
+          "nu": 0.3
+        }
+      }
+    },
+    {
+      "id": "corner-z",
+      "quantity": "Far corner's displacement along Z (mm)",
+      "at": [10, 8, 6],
+      "field": {
+        "displacement": [0, 0, 1]
+      },
+      "reference": {
+        "formula": "triaxialPatchDisplacement",
+        "args": {
+          "L": 6,
+          "sa": -10,
+          "sb": -30,
+          "sc": -20,
+          "E": 210000,
+          "nu": 0.3
+        }
+      }
+    }
+  ]
+}

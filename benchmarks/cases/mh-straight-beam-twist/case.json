@@ -1,0 +1,102 @@
+{
+  "id": "mh-straight-beam-twist",
+  "tier": 2,
+  "status": "known-failure",
+  "reason": "MacNeal and Harder's published twist, 0.03208 rad, is 6 % below Saint-Venant's θ = TL/(GJ) = 0.0341 rad for this 2 : 1 section; Loadpath agrees with Saint-Venant to 0.2 % on the finer mesh (1 % on the coarser), so the published number, not the solver, looks to be off. It stays as published rather than be replaced with the value we get.",
+  "grade": "B",
+  "title": "MacNeal–Harder straight cantilever: twist",
+  "summary": "The beam of mh-straight-beam (every length x 100, E x 1/100) twisted by a tip torque. MacNeal and Harder's unit torque scales to 10 000 N·mm here (torque goes as E times length cubed), applied as two opposite 100 N remote forces along Z, 50 mm either side of the axis, on the tip face. The published twist is a rotation, 0.03208 rad; it is read as the displacement along Z of the point on the side face's centre line at the tip, 10 mm from the axis (warping moves points along X only). The same displacement is checked against Saint-Venant's rectangular-bar solution, which it matches.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../mh-straight-beam/part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "MacNeal–Harder beam",
+        "E": "100 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "100 N",
+      "direction": "+Z",
+      "point": [600, 50, 0],
+      "name": "Torque, first force"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "remote",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "100 N",
+      "direction": "-Z",
+      "point": [600, -50, 0],
+      "name": "Torque, second force"
+    }
+  ],
+  "checks": [
+    {
+      "id": "twist",
+      "quantity": "Tip twist, as the displacement 10 mm from the axis (mm)",
+      "at": [600, 10, 0],
+      "field": {
+        "displacement": [0, 0, 1]
+      },
+      "reference": {
+        "documented": {
+          "published": 0.03208,
+          "scale": 10,
+          "text": "Tip rotation 0.03208 rad under a unit twisting moment, times the 10 mm radius of the probe",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam"
+        }
+      }
+    },
+    {
+      "id": "twist-saint-venant",
+      "quantity": "Tip twist against Saint-Venant, 10 mm from the axis (mm)",
+      "at": [600, 10, 0],
+      "field": {
+        "displacement": [0, 0, 1]
+      },
+      "reference": {
+        "formula": "rectangleTwistDisplacement",
+        "args": {
+          "T": 10000,
+          "L": 600,
+          "b": 20,
+          "t": 10,
+          "r": 10,
+          "E": 100000,
+          "nu": 0.3
+        }
+      }
+    }
+  ]
+}

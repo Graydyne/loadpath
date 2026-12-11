@@ -1,0 +1,23 @@
+{
+  "id": "nafems-le2",
+  "tier": 2,
+  "status": "pending",
+  "title": "NAFEMS LE2: cylindrical shell patch test",
+  "summary": "A 30° sector of a thin cylindrical shell (10 mm thick, E = 210 GPa, ν = 0.3), clamped on one curved edge, with axial displacement held on the straight edges and a uniform normal edge moment of 1000 per unit length on the other curved edge. The tangential stress on the outer surface at point E against the NAFEMS target. A 10 mm wall needs shell elements to model honestly, and Loadpath has no edge moment load.",
+  "reason": "shell elements and an edge moment load",
+  "checks": [
+    {
+      "id": "stress-e",
+      "quantity": "Outer surface tangential stress at E (MPa)",
+      "kind": "stress",
+      "reference": {
+        "documented": {
+          "published": 60,
+          "scale": 1,
+          "text": "Tangential stress 60 MPa on the outer surface at point E",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE2; as reproduced in the Abaqus Benchmarks Guide §4.2.2 (LE2: Cylindrical shell patch test)"
+        }
+      }
+    }
+  ]
+}
