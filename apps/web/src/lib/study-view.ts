@@ -8,7 +8,7 @@ import type {
   SupportAddSchema,
   ThermalAddSchema,
 } from "@loadpath/contracts"
-import { formatCount, formatNumber, formatVector } from "@loadpath/contracts"
+import { ANALYSIS_TITLE, formatCount, formatNumber, formatVector } from "@loadpath/contracts"
 import type { ItemSnapshot, StudySnapshot } from "../protocol/snapshot"
 
 /*
@@ -101,7 +101,9 @@ export function geometryPart(snap: StudySnapshot | null): PartName | null {
 export const geometryName = (snap: StudySnapshot | null): string | null =>
   geometryPart(snap)?.name ?? null
 
-export const studyName = (snap: StudySnapshot): string => snap.name ?? "Static study"
+/** The study's name, else its type's: "Thermal study". */
+export const studyName = (snap: StudySnapshot): string =>
+  snap.name ?? `${ANALYSIS_TITLE[snap.analysis.type]} study`
 
 /** A name the selection box can offer: a derived feature, a named set, or one of its members. */
 export interface GeometryName {

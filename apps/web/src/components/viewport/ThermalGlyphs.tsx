@@ -14,8 +14,8 @@ import type { ThermalView } from "../../lib/study-view"
 import { glyphAnchors, type DrawnSurface } from "./scene-data"
 
 /** Arrow length as a share of the part's diagonal: shorter than a load's, so the two read apart. */
-const ARROW = 0.09
-const HEAD = 0.3 * 0.045
+const ARROW = 0.11
+const HEAD = 0.3 * 0.045 * 1.6
 const GHOST_OPACITY = 0.38
 
 /** Which way heat crosses the faces: into the part, out of it, or neither (a held temperature). */
@@ -25,6 +25,14 @@ function heatWay(t: ThermalView): "in" | "out" | null {
   if (arrows === "out") return "out"
   const value = "value" in t.command ? String(t.command.value).trim() : ""
   return value.startsWith("-") ? "out" : "in"
+}
+
+/** The highest point of the part along Z. */
+function topOf(surface: DrawnSurface): number {
+  let top = -Infinity
+  for (let i = 2; i < surface.positions.length; i += 3)
+    top = Math.max(top, surface.positions[i] ?? 0)
+  return Number.isFinite(top) ? top : 0
 }
 
 /** The item's faces as one see-through overlay just off the part. */
@@ -111,12 +119,12 @@ export function ThermalGlyphs({
       const faces = t.faces as readonly FaceId[]
       const way = heatWay(t)
       if (faces.length === 0) {
-        // Heat made in the part points into its centre; heat drawn out points away from it.
-        if (way === "in") arrows.push(glyphMatrix(centroid, [0, 0, -1], len * 1.3))
-        if (way === "out")
-          arrows.push(
-            glyphMatrix([centroid[0], centroid[1], centroid[2] + len * 1.3], [0, 0, 1], len * 1.3),
-          )
+        // Heat made in the whole part: one arrow onto the top of the part above its centre, down
+        // for heat made, up and away for heat drawn out.
+        const top: Vec3 = [centroid[0], centroid[1], topOf(surface)]
+        const up: Vec3 = [top[0], top[1], top[2] + len * 1.3]
+        if (way === "in") arrows.push(glyphMatrix(top, [0, 0, -1], len * 1.3))
+        if (way === "out") arrows.push(glyphMatrix(up, [0, 0, 1], len * 1.3))
         continue
       }
       const triangles = faces.map((f) => byFace.get(f) ?? [])

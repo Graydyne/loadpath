@@ -55,7 +55,7 @@ const scaled = (v: number | null | undefined, k: number): number | null =>
 
 export const NEED_ROW: { readonly [N in MaterialNeed]: NeedRow } = {
   conductivity: {
-    label: "Thermal conductivity",
+    label: "Conductivity",
     of: (m) => shown(m.thermalConductivity, "W/(m·K)"),
     cited: "thermalConductivity",
     help: "How easily heat flows through it: aluminium about 170, steel about 50 W/(m·K).",
@@ -78,7 +78,7 @@ export const NEED_ROW: { readonly [N in MaterialNeed]: NeedRow } = {
     },
   },
   expansion: {
-    label: "Thermal expansion",
+    label: "Expansion",
     of: (m) => shown(scaled(m.thermalExpansion, 1e6), "µm/(m·K)"),
     cited: "thermalExpansion",
     help: "How much it grows per kelvin: aluminium about 23, steel about 12 µm/(m·K).",
