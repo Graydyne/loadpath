@@ -1,7 +1,7 @@
 {
-  "headline": "24 of 24 cases pass",
+  "headline": "50 of 50 cases pass; 2 known failures (run, graded and explained); 9 more pending (written down before the features they need)",
   "environment": {
-    "generatedAt": "2026-12-10T22:06:19.416Z",
+    "generatedAt": "2026-12-11T06:58:37.380Z",
     "node": "24.22.1",
     "platform": "darwin-arm64"
   },
@@ -49,7 +49,7 @@
           "headline": "Peak stress 100 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000030889251969261404
+            "value": 0.00000308892634924807
           },
           "mesh": {
             "nodes": 7708,
@@ -87,7 +87,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 1.2635384589999998
+          "seconds": 1.1088028330000002
         }
       ],
       "convergence": null,
@@ -110,7 +110,115 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "bar-spring-series",
+      "tier": 1,
+      "title": "Bar in tension, two halves joined by a spring",
+      "summary": "The axial bar (100 x 10 x 10 mm of steel, 10 kN) as two halves 0.1 mm apart, left free of each other and joined by a spring of 5 kN/mm between the facing ends (stiff across and in turning, so it holds the tip half). The end moves by the spring's stretch plus the steel's, F/k + FL/(AE).",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "seriesSpringBarElongation",
+          "text": "δ = F / k + F L / (A E): a spring and a bar in series",
+          "source": "Springs in series; Hooke's law for a prismatic bar, Timoshenko & Gere §2.2",
+          "args": {
+            "F": 10000,
+            "k": 5000,
+            "L": 100,
+            "A": 100,
+            "E": 210000
+          },
+          "value": 2.0476190476190474,
+          "check": "elongation"
+        },
+        {
+          "formula": "boltShare",
+          "text": "F_bolt = P / n: n bolts placed symmetrically about the load's line share it equally",
+          "source": "Statics of the joint (the plates free, so the bolts carry all of it)",
+          "args": {
+            "P": 10000,
+            "n": 1
+          },
+          "value": 10000,
+          "check": "spring-force"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 204.8 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 5.023432993823856e-7
+          },
+          "mesh": {
+            "nodes": 11617,
+            "elements": 6583,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "elongation",
+              "quantity": "End displacement (mm)",
+              "kind": "displacement",
+              "reference": 2.0476190476190474,
+              "tolerance": 0.02,
+              "computed": 2.0473237768311776,
+              "error": -0.0001442020126806191,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "spring-force",
+              "quantity": "Spring force (N)",
+              "kind": "connectorForce",
+              "reference": 10000,
+              "tolerance": 0.005,
+              "computed": 10000.000088281991,
+              "error": 8.828199133859016e-9,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 2.4806405
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "elongation",
+            "frozen": 2.0473237768311776,
+            "computed": 2.0473237768311776,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "spring-force",
+            "frozen": 10000.000088281991,
+            "computed": 10000.000088281991,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
     },
     {
       "id": "bimetal-bar",
@@ -173,7 +281,7 @@
           "headline": "Peak stress 148.1 MPa; no safety factor because Steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.809112066155969e-7
+            "value": 3.8091065594563053e-7
           },
           "mesh": {
             "nodes": 63512,
@@ -209,8 +317,8 @@
               "kind": "stress",
               "reference": 51.851851851851855,
               "tolerance": 0.05,
-              "computed": 51.851300000000016,
-              "error": -0.000010642857142601412,
+              "computed": 51.85130000000001,
+              "error": -0.000010642857142738445,
               "pass": true,
               "note": null
             }
@@ -222,7 +330,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 12.069024291000002
+          "seconds": 11.884643040999999
         }
       ],
       "convergence": null,
@@ -246,13 +354,461 @@
           {
             "check": "aluminium-stress",
             "frozen": 51.85130000000002,
-            "computed": 51.851300000000016,
-            "drift": -1.3703470033732999e-16,
+            "computed": 51.85130000000001,
+            "drift": -2.7406940067465997e-16,
             "pass": true
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "bolt-axial-stiffness",
+      "tier": 1,
+      "title": "One M12 bolt between stiff blocks, pulled along its axis",
+      "summary": "Two blocks 1 mm apart, made about five times stiffer than steel (1,000 GPa), joined by one M12 bolt through a 40 mm grip; the lower block is held at two sides and the upper pulled 10 kN along the bolt. The bolt carries all 10 kN, its head and nut part by the shank's stretch FL/(E A) with the nominal diameter's area, and its stress is F over the ISO 898-1 stress area, with no bending by symmetry.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "boltShankStretch",
+          "text": "δ = F L / (Eb A_d), A_d = π d² / 4: the shank alone (bolt modulus Eb), between rigid blocks",
+          "source": "Hooke's law for the bolt's shank as a prismatic bar, Timoshenko & Gere §2.2",
+          "args": {
+            "F": 10000,
+            "L": 40,
+            "d": 12,
+            "Eb": 210000
+          },
+          "value": 0.016841792919777283,
+          "check": "stretch"
+        },
+        {
+          "formula": "boltShare",
+          "text": "F_bolt = P / n: n bolts placed symmetrically about the load's line share it equally",
+          "source": "Statics of the joint (the plates free, so the bolts carry all of it)",
+          "args": {
+            "P": 10000,
+            "n": 1
+          },
+          "value": 10000,
+          "check": "tension"
+        },
+        {
+          "formula": "axialBarStress",
+          "text": "σ = F / A",
+          "source": "Timoshenko & Gere, Mechanics of Materials §1.2",
+          "args": {
+            "F": 10000,
+            "A": 84.3
+          },
+          "value": 118.62396204033215,
+          "check": "stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "4 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "No pass/fail criteria set: minimum safety factor 4.89.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 2.79357153601567e-7
+          },
+          "mesh": {
+            "nodes": 20386,
+            "elements": 12025,
+            "size": 4
+          },
+          "checks": [
+            {
+              "id": "stretch",
+              "quantity": "The bolt's stretch between its head and nut (mm)",
+              "kind": "connectorStretch",
+              "reference": 0.016841792919777283,
+              "tolerance": 0.01,
+              "computed": 0.0170092997,
+              "error": 0.009945899526291806,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "tension",
+              "quantity": "Bolt tension (N)",
+              "kind": "connectorForce",
+              "reference": 10000,
+              "tolerance": 0.005,
+              "computed": 10000.000102000002,
+              "error": 1.0200000178883783e-8,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "stress",
+              "quantity": "Bolt stress over the stress area (MPa)",
+              "kind": "boltStress",
+              "reference": 118.62396204033215,
+              "tolerance": 0.01,
+              "computed": 118.62397488485009,
+              "error": 1.0827928623356798e-7,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 3.666835875
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "stretch",
+            "frozen": 0.0170092997,
+            "computed": 0.0170092997,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "tension",
+            "frozen": 10000.000102000002,
+            "computed": 10000.000102000002,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "stress",
+            "frozen": 118.62397488485009,
+            "computed": 118.62397488485009,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "bolt-pattern",
+      "tier": 1,
+      "title": "Four M8 bolts on an 80 mm square under a moment",
+      "summary": "A steel cover 1 mm above a base, joined only by four M8 bolts on an 80 mm square; the base is held at two sides and a 600 N·m couple about Y (5 kN up at one end of the cover, 5 kN down at the other, 120 mm apart) turns the cover. Statics of the bolt group gives each bolt of the row on the lifting side M / (2 × 80) = 3,750 N of tension, and the other row as much compression.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "boltPatternRowForce",
+          "text": "F = M / (2 s): a moment M on a square of four bolts, two rows a distance s apart",
+          "source": "Statics of the bolt group about its centroid (the plates free and much stiffer than the bolts)",
+          "args": {
+            "M": 600000,
+            "s": 80
+          },
+          "value": 3750,
+          "check": "front-right"
+        },
+        {
+          "formula": "boltPatternRowForce",
+          "text": "F = M / (2 s): a moment M on a square of four bolts, two rows a distance s apart",
+          "source": "Statics of the bolt group about its centroid (the plates free and much stiffer than the bolts)",
+          "args": {
+            "M": 600000,
+            "s": 80
+          },
+          "value": 3750,
+          "check": "back-right"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "6 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "No pass/fail criteria set: minimum safety factor 1.45.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 4.328797531303901e-7
+          },
+          "mesh": {
+            "nodes": 52229,
+            "elements": 30292,
+            "size": 6
+          },
+          "checks": [
+            {
+              "id": "front-right",
+              "quantity": "Tension in the front right bolt (N)",
+              "kind": "boltGroupForce",
+              "reference": 3750,
+              "tolerance": 0.02,
+              "computed": 3698.702663500002,
+              "error": -0.013679289733332795,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "back-right",
+              "quantity": "Tension in the back right bolt (N)",
+              "kind": "boltGroupForce",
+              "reference": 3750,
+              "tolerance": 0.02,
+              "computed": 3697.5883848999997,
+              "error": -0.013976430693333411,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 6.2210895
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "front-right",
+            "frozen": 3698.702663500002,
+            "computed": 3698.702663500002,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "back-right",
+            "frozen": 3697.5883848999997,
+            "computed": 3697.5883848999997,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "bolted-lap-shear",
+      "tier": 1,
+      "title": "Lap joint, one M10 bolt in shear",
+      "summary": "Two 10 mm steel plates overlapped 1 mm apart and joined by one M10 bolt; the lower plate is held at its far end and the upper pulled apart in plane by 4 kN acting at mid-grip height. Statics of the upper plate gives the bolt the whole 4 kN as shear and, with the pull at mid-grip, a bending moment of shear times half the 21 mm grip at each end.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "boltShare",
+          "text": "F_bolt = P / n: n bolts placed symmetrically about the load's line share it equally",
+          "source": "Statics of the joint (the plates free, so the bolts carry all of it)",
+          "args": {
+            "P": 4000,
+            "n": 1
+          },
+          "value": 4000,
+          "check": "shear"
+        },
+        {
+          "formula": "boltLapMoment",
+          "text": "M = V g / 2: a shank sheared by V between two clamped ends a grip g apart bends antisymmetrically",
+          "source": "Fixed-fixed beam with one end displaced across its axis, Timoshenko & Gere",
+          "args": {
+            "V": 4000,
+            "g": 21
+          },
+          "value": 42000,
+          "check": "bending"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "3.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Yields: safety factor 0.94, below 1.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.000002124252085045261
+          },
+          "mesh": {
+            "nodes": 24592,
+            "elements": 14157,
+            "size": 3.5
+          },
+          "checks": [
+            {
+              "id": "shear",
+              "quantity": "Bolt shear (N)",
+              "kind": "connectorForce",
+              "reference": 4000,
+              "tolerance": 0.005,
+              "computed": 3999.9997934800026,
+              "error": -5.1629999347824196e-8,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "bending",
+              "quantity": "Bolt bending moment (N·mm)",
+              "kind": "connectorMoment",
+              "reference": 42000,
+              "tolerance": 0.05,
+              "computed": 41999.99994210501,
+              "error": -1.3784521711169787e-9,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 5.566095708000001
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "shear",
+            "frozen": 3999.9997934800026,
+            "computed": 3999.9997934800026,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "bending",
+            "frozen": 41999.99994210501,
+            "computed": 41999.99994210501,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "bolted-tee-pull",
+      "tier": 1,
+      "title": "Tee bolted to a base by two M8 bolts, pulled along their axes",
+      "summary": "A steel tee on a base, 1 mm apart so only the bolts join them, held at the base's ends and pulled 10 kN up its web. The two M8 bolts sit symmetrically about the pull, so statics gives each 5 kN of tension; the bolts are one item over both holes, so each gets its own row.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "boltShare",
+          "text": "F_bolt = P / n: n bolts placed symmetrically about the load's line share it equally",
+          "source": "Statics of the joint (the plates free, so the bolts carry all of it)",
+          "args": {
+            "P": 10000,
+            "n": 2
+          },
+          "value": 5000,
+          "check": "tension-left"
+        },
+        {
+          "formula": "boltShare",
+          "text": "F_bolt = P / n: n bolts placed symmetrically about the load's line share it equally",
+          "source": "Statics of the joint (the plates free, so the bolts carry all of it)",
+          "args": {
+            "P": 10000,
+            "n": 2
+          },
+          "value": 5000,
+          "check": "tension-right"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "4 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Yields: safety factor 0.64, below 1.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 9.55203825032106e-7
+          },
+          "mesh": {
+            "nodes": 42305,
+            "elements": 24936,
+            "size": 4
+          },
+          "checks": [
+            {
+              "id": "tension-left",
+              "quantity": "Tension in the first bolt (N)",
+              "kind": "connectorForce",
+              "reference": 5000,
+              "tolerance": 0.005,
+              "computed": 4999.915343400003,
+              "error": -0.000016931319999457628,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "tension-right",
+              "quantity": "Tension in the second bolt (N)",
+              "kind": "connectorForce",
+              "reference": 5000,
+              "tolerance": 0.005,
+              "computed": 5000.0845429,
+              "error": 0.00001690858000001754,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 11.442783749999998
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "tension-left",
+            "frozen": 4999.915343400003,
+            "computed": 4999.915343400003,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "tension-right",
+            "frozen": 5000.0845429,
+            "computed": 5000.0845429,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
     },
     {
       "id": "cantilever-end-load",
@@ -301,7 +857,7 @@
           "headline": "Peak stress 56.95 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.377168406679495e-7
+            "value": 3.3772336897685935e-7
           },
           "mesh": {
             "nodes": 13998,
@@ -339,7 +895,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.4058735829999995
+          "seconds": 4.7885205829999995
         }
       ],
       "convergence": null,
@@ -362,7 +918,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "cantilever-natural-frequency",
@@ -420,7 +977,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 1.583311375
+          "seconds": 1.830689708
         }
       ],
       "convergence": null,
@@ -436,7 +993,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "cantilever-self-weight",
@@ -487,7 +1045,7 @@
           "headline": "Peak stress 0.2102 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 6.903755492949475e-7
+            "value": 6.895477338381202e-7
           },
           "mesh": {
             "nodes": 13998,
@@ -525,7 +1083,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.7969002499999998
+          "seconds": 5.230191375
         }
       ],
       "convergence": null,
@@ -575,7 +1133,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "cantilever-tied-incompatible",
@@ -662,7 +1221,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.482542125
+          "seconds": 3.476308583
         }
       ],
       "convergence": null,
@@ -685,7 +1244,587 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "clamped-plate-frequency",
+      "tier": 1,
+      "title": "First natural frequency of a clamped square plate",
+      "summary": "Steel plate 200 x 200 x 4 mm (a/h = 50) clamped on all four edges, frequency study. Modelled as one quarter: the two cut faces slide (symmetry), which keeps the first mode, symmetric about both centre lines, exactly. The first frequency against Kirchhoff plate theory (λ² = 35.99); at a/h = 50 shear deformation lowers it by a few tenths of a per cent.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "clampedSquarePlateFrequency",
+          "text": "f1 = (35.99 / (2π a²)) √(D / (ρ h)), D = E h³ / (12 (1 − ν²)): a square plate clamped on every edge",
+          "source": "Kirchhoff plate vibration, A. W. Leissa, Vibration of Plates, NASA SP-160 (1969), ch. 4 (clamped square plate, λ² = ω a² √(ρh/D) = 35.99); Blevins, Formulas for Natural Frequency and Mode Shape, Table 11-4",
+          "args": {
+            "E": 210000,
+            "nu": 0.3,
+            "rho": 7.85e-9,
+            "a": 200,
+            "h": 4
+          },
+          "value": 896.5313448126278,
+          "check": "first-frequency"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "The first mode is 893.6 Hz. Set a minimum frequency or a band to avoid to judge it.",
+          "equilibrium": null,
+          "mesh": {
+            "nodes": 51007,
+            "elements": 28675,
+            "size": 2
+          },
+          "checks": [
+            {
+              "id": "first-frequency",
+              "quantity": "First frequency (Hz)",
+              "kind": "frequency",
+              "reference": 896.5313448126278,
+              "tolerance": 0.02,
+              "computed": 893.6101490017496,
+              "error": -0.0032583309304023535,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 4.624236542000002
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "first-frequency",
+            "frozen": 893.6101490017496,
+            "computed": 893.6101490017496,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "contact-blocks-compressed",
+      "tier": 1,
+      "title": "A steel block pressed onto another through frictionless contact",
+      "summary": "examples/stacked-blocks.step: a steel block 20 x 20 x 10 mm standing on a steel block 40 x 20 x 10 mm, the pair set to frictionless contact (assemblies spec 05 §9 block-on-block-balance, PRD bolted assemblies §9 frictionless compressed blocks). 10 MPa presses on the upper block's top (400 mm², 4 kN) and the lower block's base is fixed; nothing else holds the upper block. Statics: the contact carries the whole 4 kN and the supports react it. A tensile contact force, a body out of balance by more than 1 % with the contact force counted on both, or stabilising springs carrying more than 0.1 % of the load refuse the run and fail the case. The pressure is not uniform here (the upper block's edges bear like a flat punch's); the patch test checks uniformity.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "trusted"
+        },
+        {
+          "formula": "pressureResultant",
+          "text": "R = p A",
+          "source": "Static equilibrium of the whole part: the supports carry the resultant of a uniform pressure",
+          "args": {
+            "p": 10,
+            "A": 400
+          },
+          "value": 4000,
+          "check": "reaction"
+        },
+        {
+          "formula": "pressureResultant",
+          "text": "R = p A",
+          "source": "Static equilibrium of the whole part: the supports carry the resultant of a uniform pressure",
+          "args": {
+            "p": 10,
+            "A": 400
+          },
+          "value": 4000,
+          "check": "contact-normal"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 11.92 MPa; no safety factor because Steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0002799263441898709
+          },
+          "mesh": {
+            "nodes": 12077,
+            "elements": 7346,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "trusted",
+              "quantity": "Result given, not refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "reaction",
+              "quantity": "Total support reaction (N)",
+              "kind": "force",
+              "reference": 4000,
+              "tolerance": 0.001,
+              "computed": 3999.988000000069,
+              "error": -0.000002999999982762347,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "contact-normal",
+              "quantity": "Contact normal force (N)",
+              "kind": "force",
+              "reference": 4000,
+              "tolerance": 0.001,
+              "computed": 3999.988,
+              "error": -0.0000030000000000427464,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 23.778069916
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "trusted",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "reaction",
+            "frozen": 3999.988000000069,
+            "computed": 3999.988000000069,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "contact-normal",
+            "frozen": 3999.988,
+            "computed": 3999.988,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "contact-blocks-opening",
+      "tier": 1,
+      "title": "Two blocks in contact pulled apart: the interface opens",
+      "summary": "examples/stacked-blocks.step with the pair set to frictionless contact (PRD bolted assemblies §9, interface opens under tension). The upper block's top is fixed; the lower block is held only at its −X end and 400 N pushes its +X end down, so it bends away from the upper block like a cantilever and the interface opens along its whole length. Contact cannot pull, so the pair must end open with no contact force, both bodies still held by their own supports, and the summary must say so. A converged, open joint is a valid result, not a numerical failure.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "trusted"
+        },
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "open"
+        },
+        {
+          "formula": "appliedForce",
+          "text": "F",
+          "source": "Static equilibrium: the contact carries the whole force applied across it",
+          "args": {
+            "F": 400
+          },
+          "value": 400,
+          "check": "reaction"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 41.89 MPa; no safety factor because Steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 6.116135487247268e-7
+          },
+          "mesh": {
+            "nodes": 12588,
+            "elements": 7576,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "trusted",
+              "quantity": "Result given, not refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "open",
+              "quantity": "Contact pair open (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "reaction",
+              "quantity": "Total support reaction (N)",
+              "kind": "force",
+              "reference": 400,
+              "tolerance": 0.001,
+              "computed": 400,
+              "error": 0,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 32.19580325
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "trusted",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "open",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "reaction",
+            "frozen": 400,
+            "computed": 400,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "contact-patch-test",
+      "tier": 1,
+      "title": "Contact patch test: uniform pressure across two meshes that do not match",
+      "summary": "examples/patch-blocks.step: two steel blocks 20 x 20 x 10 mm, one above the other 0.002 mm apart and meshed apart, the upper one's bottom face meshed at 1.3 mm against 2.5 mm below, so no node of one side lies on a node of the other. The pair is set to frictionless contact. 10 MPa presses on the upper block's top; the lower block rests on a roller (sliding support) and both blocks are held on the planes x = 0 and y = 0 by rollers only, so neither is stopped from spreading sideways and both are in a uniform state of stress, so the contact pressure must be 10 MPa everywhere on the 400 mm² interface and the contact force 4 kN: the peak pressure is held to 0.5 %, the penalty's own overlap being about 1e-6 of an element at this load.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "trusted"
+        },
+        {
+          "formula": "pressureResultant",
+          "text": "R = p A",
+          "source": "Static equilibrium of the whole part: the supports carry the resultant of a uniform pressure",
+          "args": {
+            "p": 10,
+            "A": 400
+          },
+          "value": 4000,
+          "check": "contact-normal"
+        },
+        {
+          "formula": "uniformPressure",
+          "text": "p = F / A",
+          "source": "Contact patch test: two prisms pressed by a uniform pressure are in a uniform state of stress, so the exact contact pressure is p everywhere on the flat interface, whatever the two meshes",
+          "args": {
+            "F": 4000,
+            "A": 400
+          },
+          "value": 10,
+          "check": "contact-pressure"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 10.06 MPa; no safety factor because Steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0012518194619135351
+          },
+          "mesh": {
+            "nodes": 12945,
+            "elements": 7615,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "trusted",
+              "quantity": "Result given, not refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "contact-normal",
+              "quantity": "Contact normal force (N)",
+              "kind": "force",
+              "reference": 4000,
+              "tolerance": 0.001,
+              "computed": 3999.95,
+              "error": -0.000012500000000045474,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "contact-pressure",
+              "quantity": "Peak contact pressure (MPa)",
+              "kind": "patchPressure",
+              "reference": 10,
+              "tolerance": 0.005,
+              "computed": 10.0055,
+              "error": 0.0005499999999999617,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 18.648084791000002
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "trusted",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "contact-normal",
+            "frozen": 3999.95,
+            "computed": 3999.95,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "contact-pressure",
+            "frozen": 10.0055,
+            "computed": 10.0055,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "curved-bar-bending",
+      "tier": 1,
+      "title": "Thick curved bar in pure bending (Winkler)",
+      "summary": "Half of a thick steel ring, inner radius 50 mm, outer 100 mm, 20 mm thick (ro/ri = 2, strongly curved). One end face is fixed; the other carries a couple of 300 N·m that tightens the curve, as two opposite 10 kN remote forces 30 mm apart. Statics makes the moment the same at every section; the hoop stress at the inner fibre and just inside the outer one (0.2 mm in, so the probe is inside the meshed facets of the convex face) of the section half way round (90° from both ends, far from where the loads go in) against Winkler–Bach curved-beam theory, whose hyperbolic stress puts the inner fibre well above the straight-beam value.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "winklerCurvedBarStress",
+          "text": "σθ(r) = M (r − rₙ) / (A e r), rₙ = h / ln(ro / ri), e = (ri + ro)/2 − rₙ, A = h t: a curved bar of rectangular section under a moment M that tightens its curvature",
+          "source": "Winkler–Bach curved-beam theory, A. P. Boresi and R. J. Schmidt, Advanced Mechanics of Materials, 6th ed., ch. 9 (curved beams); it agrees with the exact plane-stress solution of Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §29, to well under 1 % for ro/ri = 2",
+          "args": {
+            "M": 300000,
+            "ri": 50,
+            "ro": 100,
+            "t": 20,
+            "r": 50
+          },
+          "value": -46.351490107288555,
+          "check": "inner-fibre"
+        },
+        {
+          "formula": "winklerCurvedBarStress",
+          "text": "σθ(r) = M (r − rₙ) / (A e r), rₙ = h / ln(ro / ri), e = (ri + ro)/2 − rₙ, A = h t: a curved bar of rectangular section under a moment M that tightens its curvature",
+          "source": "Winkler–Bach curved-beam theory, A. P. Boresi and R. J. Schmidt, Advanced Mechanics of Materials, 6th ed., ch. 9 (curved beams); it agrees with the exact plane-stress solution of Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §29, to well under 1 % for ro/ri = 2",
+          "args": {
+            "M": 300000,
+            "ri": 50,
+            "ro": 100,
+            "t": 20,
+            "r": 99.8
+          },
+          "value": 29.024387868953028,
+          "check": "outer-fibre"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 48.1 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.9624435203703432e-7
+          },
+          "mesh": {
+            "nodes": 135357,
+            "elements": 86764,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "inner-fibre",
+              "quantity": "Hoop stress at the inner fibre, 90° round (MPa)",
+              "kind": "stress",
+              "reference": -46.351490107288555,
+              "tolerance": 0.05,
+              "computed": -46.78373448822421,
+              "error": -0.009325361060348925,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "outer-fibre",
+              "quantity": "Hoop stress just inside the outer fibre (r = 99.8 mm), 90° round (MPa)",
+              "kind": "stress",
+              "reference": 29.024387868953028,
+              "tolerance": 0.05,
+              "computed": 29.268801840872154,
+              "error": 0.008420986276185084,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 33.071189749999995
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "inner-fibre",
+            "frozen": -46.78373448822421,
+            "computed": -46.78373448822421,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "outer-fibre",
+            "frozen": 29.268801840872154,
+            "computed": 29.268801840872154,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
     },
     {
       "id": "deep-beam-end-load",
@@ -734,7 +1873,7 @@
           "headline": "Peak stress 404.9 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.4168041156300413e-7
+            "value": 1.4158935997407168e-7
           },
           "mesh": {
             "nodes": 29765,
@@ -772,7 +1911,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 4.693888083
+          "seconds": 16.311168209
         }
       ],
       "convergence": null,
@@ -795,7 +1934,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "elliptic-shaft-torsion",
@@ -828,7 +1968,7 @@
           "headline": "Peak stress 5.008 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.2737478942392147e-7
+            "value": 3.273748579794979e-7
           },
           "mesh": {
             "nodes": 101456,
@@ -842,8 +1982,8 @@
               "kind": "stress",
               "reference": 2.2918311805232925,
               "tolerance": 0.05,
-              "computed": 2.2919038573417323,
-              "error": 0.00003171124429122018,
+              "computed": 2.2919038573449093,
+              "error": 0.00003171124567745414,
               "pass": true,
               "note": null
             }
@@ -855,7 +1995,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 12.925132542
+          "seconds": 16.329172500000002
         }
       ],
       "convergence": null,
@@ -865,13 +2005,14 @@
           {
             "check": "minor-axis-shear",
             "frozen": 2.2919038573449093,
-            "computed": 2.2919038573417323,
-            "drift": -1.3861899996746845e-12,
+            "computed": 2.2919038573449093,
+            "drift": 0,
             "pass": true
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "euler-buckling",
@@ -933,7 +2074,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 4.6363460000000005
+          "seconds": 8.192948459
         }
       ],
       "convergence": null,
@@ -949,7 +2090,491 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "free-free-beam",
+      "tier": 1,
+      "title": "First natural frequency of a free beam",
+      "summary": "Steel bar 300 x 10 x 10 mm with no supports at all, frequency study. Its six rigid-body modes are found and skipped; the first bending frequency against Euler–Bernoulli theory for a free-free beam. At L/h = 30 shear and rotary inertia lower it by about 0.4 %. The square section bends the same both ways, so modes 1 and 2 are a pair.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "freeFreeFirstFrequency",
+          "text": "f1 = (4.73004² / (2π)) √(E I / (ρ A L⁴)), the first bending mode of a free beam",
+          "source": "Euler–Bernoulli beam vibration, Blevins, Formulas for Natural Frequency and Mode Shape, Table 8-1 (free-free, λ₁ = 4.73004)",
+          "args": {
+            "E": 210000,
+            "rho": 7.85e-9,
+            "b": 10,
+            "h": 10,
+            "L": 300
+          },
+          "value": 590.7334751473298,
+          "check": "first-frequency"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "The first mode is 588.4 Hz. Set a minimum frequency or a band to avoid to judge it.",
+          "equilibrium": null,
+          "mesh": {
+            "nodes": 22642,
+            "elements": 12892,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "first-frequency",
+              "quantity": "First bending frequency (Hz)",
+              "kind": "frequency",
+              "reference": 590.7334751473298,
+              "tolerance": 0.02,
+              "computed": 588.3975681232189,
+              "error": -0.003954248611911443,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 8.219854334000003
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "first-frequency",
+            "frozen": 588.3975681232189,
+            "computed": 588.3975681232189,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "friction-block-hold",
+      "tier": 1,
+      "title": "A clamped block held by friction below the slip limit",
+      "summary": "examples/stacked-blocks.step with the pair set to contact with friction 0.2 (assemblies spec 05 §9, PRD bolted assemblies §9 friction below and above the threshold). 2.5 MPa presses the upper block onto the lower (400 mm², 1 kN) and 150 N pushes the upper block sideways along +X on its −X face; the lower block's base is fixed and nothing else holds the upper block. Coulomb: friction holds up to μN = 0.2 x 1,000 N = 200 N. At 150 N it sticks: the contact carries the whole push as shear (spec 05 block-friction-hold), with no help from the stabilising springs. Statics alone fixes these forces, so a 5 mm mesh is enough.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "trusted"
+        },
+        {
+          "formula": "appliedForce",
+          "text": "F",
+          "source": "Static equilibrium: the contact carries the whole force applied across it",
+          "args": {
+            "F": 1000
+          },
+          "value": 1000,
+          "check": "contact-normal"
+        },
+        {
+          "formula": "appliedForce",
+          "text": "F",
+          "source": "Static equilibrium: the contact carries the whole force applied across it",
+          "args": {
+            "F": 150
+          },
+          "value": 150,
+          "check": "contact-shear"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 4.591 MPa; no safety factor because Steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.00034132048234176396
+          },
+          "mesh": {
+            "nodes": 1779,
+            "elements": 1019,
+            "size": 5
+          },
+          "checks": [
+            {
+              "id": "trusted",
+              "quantity": "Result given, not refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "contact-normal",
+              "quantity": "Contact normal force (N)",
+              "kind": "force",
+              "reference": 1000,
+              "tolerance": 0.001,
+              "computed": 999.9971,
+              "error": -0.0000028999999999541613,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "contact-shear",
+              "quantity": "Contact shear force (N)",
+              "kind": "force",
+              "reference": 150,
+              "tolerance": 0.001,
+              "computed": 149.9984,
+              "error": -0.000010666666666641807,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 22.790922291999994
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "trusted",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "contact-normal",
+            "frozen": 999.9971,
+            "computed": 999.9971,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "contact-shear",
+            "frozen": 149.9984,
+            "computed": 149.9984,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "friction-block-slip",
+      "tier": 1,
+      "title": "A clamped block pushed past the friction limit slides, and the run says so",
+      "summary": "examples/stacked-blocks.step with the pair set to contact with friction 0.2 (assemblies spec 05 §9, PRD bolted assemblies §9 friction below and above the threshold). 2.5 MPa presses the upper block onto the lower (400 mm², 1 kN) and 250 N pushes the upper block sideways along +X on its −X face; the lower block's base is fixed and nothing else holds the upper block. Coulomb: friction holds up to μN = 0.2 x 1,000 N = 200 N. At 250 N friction cannot hold it: the run must be refused because only the stabilising springs Loadpath added would keep it in place (spec 05 block-friction-slip), never reported as held. Statics alone fixes these forces, so a 5 mm mesh is enough.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "refused"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "5 mm",
+          "failure": null,
+          "status": "refused",
+          "headline": "No result: the smaller body slides.",
+          "equilibrium": {
+            "status": "fail",
+            "value": 4.078482120281477
+          },
+          "mesh": {
+            "nodes": 1779,
+            "elements": 1019,
+            "size": 5
+          },
+          "checks": [
+            {
+              "id": "refused",
+              "quantity": "Run refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 8.020909207999997
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "refused",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "friction-onset-above",
+      "tier": 1,
+      "title": "Slip onset: 5 % above the friction limit the block slides",
+      "summary": "examples/stacked-blocks.step with the pair set to contact with friction 0.2 (assemblies spec 05 §9, PRD bolted assemblies §9 friction below and above the threshold). 2.5 MPa presses the upper block onto the lower (400 mm², 1 kN) and 210 N pushes the upper block sideways along +X on its −X face; the lower block's base is fixed and nothing else holds the upper block. Coulomb: friction holds up to μN = 0.2 x 1,000 N = 200 N. At 210 N, 5 % above the limit, it slides and the run is refused; with friction-onset-below this places the onset of sliding between 0.95 and 1.05 μN. Statics alone fixes these forces, so a 5 mm mesh is enough.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "refused"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "5 mm",
+          "failure": null,
+          "status": "refused",
+          "headline": "No result: the smaller body slides.",
+          "equilibrium": {
+            "status": "warn",
+            "value": 0.8388451488895795
+          },
+          "mesh": {
+            "nodes": 1779,
+            "elements": 1019,
+            "size": 5
+          },
+          "checks": [
+            {
+              "id": "refused",
+              "quantity": "Run refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 10.944681499999998
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "refused",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "friction-onset-below",
+      "tier": 1,
+      "title": "Slip onset: 5 % below the friction limit the block holds",
+      "summary": "examples/stacked-blocks.step with the pair set to contact with friction 0.2 (assemblies spec 05 §9, PRD bolted assemblies §9 friction below and above the threshold). 2.5 MPa presses the upper block onto the lower (400 mm², 1 kN) and 190 N pushes the upper block sideways along +X on its −X face; the lower block's base is fixed and nothing else holds the upper block. Coulomb: friction holds up to μN = 0.2 x 1,000 N = 200 N. At 190 N, 5 % below the limit, it still sticks and the contact carries all 190 N; with friction-onset-above this places the onset of sliding between 0.95 and 1.05 μN. Statics alone fixes these forces, so a 5 mm mesh is enough.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "trusted"
+        },
+        {
+          "formula": "appliedForce",
+          "text": "F",
+          "source": "Static equilibrium: the contact carries the whole force applied across it",
+          "args": {
+            "F": 1000
+          },
+          "value": 1000,
+          "check": "contact-normal"
+        },
+        {
+          "formula": "appliedForce",
+          "text": "F",
+          "source": "Static equilibrium: the contact carries the whole force applied across it",
+          "args": {
+            "F": 190
+          },
+          "value": 190,
+          "check": "contact-shear"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 4.788 MPa; no safety factor because Steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0003810703729655987
+          },
+          "mesh": {
+            "nodes": 1779,
+            "elements": 1019,
+            "size": 5
+          },
+          "checks": [
+            {
+              "id": "trusted",
+              "quantity": "Result given, not refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "contact-normal",
+              "quantity": "Contact normal force (N)",
+              "kind": "force",
+              "reference": 1000,
+              "tolerance": 0.001,
+              "computed": 999.9972,
+              "error": -0.0000027999999999792637,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "contact-shear",
+              "quantity": "Contact shear force (N)",
+              "kind": "force",
+              "reference": 190,
+              "tolerance": 0.001,
+              "computed": 189.9972,
+              "error": -0.000014736842105303606,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 21.303350083000005
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "trusted",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "contact-normal",
+            "frozen": 999.9972,
+            "computed": 999.9972,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "contact-shear",
+            "frozen": 189.9972,
+            "computed": 189.9972,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
     },
     {
       "id": "lame-cylinder",
@@ -1023,7 +2648,7 @@
           "headline": "Peak stress 233.4 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.7776705544840975e-7
+            "value": 3.777675745315658e-7
           },
           "mesh": {
             "nodes": 20473,
@@ -1083,7 +2708,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 9.878198499999998
+          "seconds": 15.095303290999997
         }
       ],
       "convergence": null,
@@ -1147,7 +2772,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "long-beam-self-weight",
@@ -1198,7 +2824,7 @@
           "headline": "Peak stress 229.7 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.1298529678853345e-7
+            "value": 3.3232520269332587e-7
           },
           "mesh": {
             "nodes": 79344,
@@ -1236,7 +2862,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 14.725867667000001
+          "seconds": 18.973990583000006
         }
       ],
       "convergence": null,
@@ -1259,7 +2885,176 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "patch-test-block",
+      "tier": 1,
+      "title": "Constant-stress patch test, three pressures",
+      "summary": "A steel block 10 x 8 x 6 mm meshed with irregular tets, sliding on its three faces through the origin and pressed by 30, 20 and 10 MPa on the three opposite faces. The exact answer is a uniform stress (−30, −20, −10) MPa and a linear displacement, which every element that passes the patch test reproduces whatever the mesh: the stress at an inside point and the displacement of the far corner against Hooke's law.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "patchStress",
+          "text": "σ = −p, the pressure on the faces normal to it",
+          "source": "Constant-stress patch test (O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): the stress is uniform and equal to the applied tractions everywhere",
+          "args": {
+            "p": 30
+          },
+          "value": -30,
+          "check": "stress-x"
+        },
+        {
+          "formula": "patchStress",
+          "text": "σ = −p, the pressure on the faces normal to it",
+          "source": "Constant-stress patch test (O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): the stress is uniform and equal to the applied tractions everywhere",
+          "args": {
+            "p": 10
+          },
+          "value": -10,
+          "check": "stress-z"
+        },
+        {
+          "formula": "triaxialPatchDisplacement",
+          "text": "u = L (σa − ν (σb + σc)) / E: the stretch of a block of length L in a uniform stress state",
+          "source": "Constant-stress patch test (B. M. Irons; O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): under uniform face pressures the exact solution is a uniform stress, which any element that passes the patch test reproduces; Hooke's law in three dimensions",
+          "args": {
+            "L": 10,
+            "sa": -30,
+            "sb": -20,
+            "sc": -10,
+            "E": 210000,
+            "nu": 0.3
+          },
+          "value": -0.001,
+          "check": "corner-x"
+        },
+        {
+          "formula": "triaxialPatchDisplacement",
+          "text": "u = L (σa − ν (σb + σc)) / E: the stretch of a block of length L in a uniform stress state",
+          "source": "Constant-stress patch test (B. M. Irons; O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): under uniform face pressures the exact solution is a uniform stress, which any element that passes the patch test reproduces; Hooke's law in three dimensions",
+          "args": {
+            "L": 6,
+            "sa": -10,
+            "sb": -30,
+            "sc": -20,
+            "E": 210000,
+            "nu": 0.3
+          },
+          "value": 0.00014285714285714287,
+          "check": "corner-z"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "1 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 17.32 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.9572174597812862e-7
+          },
+          "mesh": {
+            "nodes": 4602,
+            "elements": 2705,
+            "size": 1
+          },
+          "checks": [
+            {
+              "id": "stress-x",
+              "quantity": "Most compressive principal stress inside (MPa)",
+              "kind": "stress",
+              "reference": -30,
+              "tolerance": 0.05,
+              "computed": -29.9997,
+              "error": 0.000009999999999976694,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "stress-z",
+              "quantity": "Least compressive principal stress inside (MPa)",
+              "kind": "stress",
+              "reference": -10,
+              "tolerance": 0.05,
+              "computed": -9.999899999999997,
+              "error": 0.000010000000000331965,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "corner-x",
+              "quantity": "Far corner's displacement along X (mm)",
+              "kind": "displacement",
+              "reference": -0.001,
+              "tolerance": 0.02,
+              "computed": -0.001,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "corner-z",
+              "quantity": "Far corner's displacement along Z (mm)",
+              "kind": "displacement",
+              "reference": 0.00014285714285714287,
+              "tolerance": 0.02,
+              "computed": 0.000142857,
+              "error": -0.0000010000000000428503,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 2.916083500000008
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "stress-x",
+            "frozen": -29.9997,
+            "computed": -29.9997,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "stress-z",
+            "frozen": -9.999899999999997,
+            "computed": -9.999899999999997,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "corner-x",
+            "frozen": -0.001,
+            "computed": -0.001,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "corner-z",
+            "frozen": 0.000142857,
+            "computed": 0.000142857,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
     },
     {
       "id": "plate-hole-kt",
@@ -1303,7 +3098,7 @@
           "headline": "Peak stress 31.71 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.000001124094001614198
+            "value": 0.0000011240945539412694
           },
           "mesh": {
             "nodes": 33213,
@@ -1334,14 +3129,14 @@
               "note": null
             }
           ],
-          "errorProbe": 0.0010783932243324924,
+          "errorProbe": 0.0010783932243253794,
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 9.109856040999999
+          "seconds": 4.934296667000003
         },
         {
           "meshSize": "1.25 mm",
@@ -1350,7 +3145,7 @@
           "headline": "Peak stress 31.71 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.1406202181689439e-7
+            "value": 1.1406374514280432e-7
           },
           "mesh": {
             "nodes": 86915,
@@ -1381,14 +3176,14 @@
               "note": null
             }
           ],
-          "errorProbe": 0.0005479423892936139,
+          "errorProbe": 0.0005479423892936177,
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 20.369625208000002
+          "seconds": 20.282086874999994
         }
       ],
       "convergence": null,
@@ -1438,7 +3233,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "plate-hole-kt-peak",
@@ -1482,7 +3278,7 @@
           "headline": "Peak stress 31.64 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.000002350733503421948
+            "value": 0.0000023507290907642084
           },
           "mesh": {
             "nodes": 14854,
@@ -1513,14 +3309,14 @@
               "note": null
             }
           ],
-          "errorProbe": 0.019813327599058204,
+          "errorProbe": 0.019813327599057965,
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.4346460000000008
+          "seconds": 3.4171679999999904
         },
         {
           "meshSize": "1.25 mm",
@@ -1529,7 +3325,7 @@
           "headline": "Peak stress 31.69 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 8.442190466233885e-7
+            "value": 8.442205472328641e-7
           },
           "mesh": {
             "nodes": 68240,
@@ -1560,14 +3356,14 @@
               "note": null
             }
           ],
-          "errorProbe": 0.009114307593265798,
+          "errorProbe": 0.0091143075932658,
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 12.871304084
+          "seconds": 11.009462167000006
         }
       ],
       "convergence": null,
@@ -1590,6 +3386,129 @@
           }
         ],
         "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "rotating-disc",
+      "tier": 1,
+      "title": "Rotating annular disc",
+      "summary": "A thin steel annulus, inner radius 20 mm, outer 100 mm, spinning at 1000 rad/s (about 9550 rpm) about its axis. The hoop stress at the bore, where it is largest, against Timoshenko and Goodier's rotating-disc solution. It needs a centrifugal (angular velocity) load.",
+      "status": "pending",
+      "reason": "a centrifugal load",
+      "references": [
+        {
+          "formula": "rotatingDiscHoopStress",
+          "text": "σθ(r) = ((3 + ν)/8) ρ ω² (ri² + ro² + ri² ro² / r² − (1 + 3ν)/(3 + ν) r²): a thin annular disc spinning at ω",
+          "source": "Rotating disc of uniform thickness, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §32",
+          "args": {
+            "rho": 7.85e-9,
+            "omega": 1000,
+            "nu": 0.3,
+            "ri": 20,
+            "ro": 100,
+            "r": 20
+          },
+          "value": 65.312,
+          "quantity": "Hoop stress at the bore (MPa)",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "shoulder-fillet-kt",
+      "tier": 1,
+      "title": "Stepped round bar in tension, shoulder fillet (Peterson)",
+      "summary": "A steel bar stepping from 20 mm to 24 mm diameter through a 2 mm fillet (r/d = 0.1, D/d = 1.2), pulled with 100 MPa nominal stress in the small shaft. One quarter: the two cut planes slide, as does the large end; the pressure pulls the small end. The peak of the largest principal stress over the fillet (one results.list over its nodes) against Peterson's chart, read through Pilkey's curve fit and held to the chart tolerance of 10 %, because the chart itself is good to about that; the far-field stress in the small shaft against P/A.",
+      "status": "supported",
+      "pass": false,
+      "reasons": [
+        "Peak principal stress on the fillet (MPa): error 12.13 % exceeds 10.00 % (peak of 15317 nodes)"
+      ],
+      "references": [
+        {
+          "formula": "steppedBarTensionPeak",
+          "text": "σmax = Kt · 4 P / (π d²) = Kt σnom, Kt = C1 + C2 (2h/D) + C3 (2h/D)² + C4 (2h/D)³ with, for 0.1 ≤ h/r ≤ 2, C1 = 0.926 + 1.157 √(h/r) − 0.099 h/r, C2 = 0.012 − 3.036 √(h/r) + 0.961 h/r, C3 = −0.302 + 3.977 √(h/r) − 1.744 h/r, C4 = 0.365 − 2.098 √(h/r) + 0.878 h/r; h = (D − d)/2",
+          "source": "Stepped round bar with a shoulder fillet in tension: W. D. Pilkey and D. F. Pilkey, Peterson's Stress Concentration Factors, 3rd ed., ch. 3, and the curve fit to that chart in W. D. Pilkey, Formulas for Stress, Strain, and Structural Matrices, 2nd ed. (2005). S. M. Tipton, J. R. Sorem and R. D. Rolovic (Updated stress concentration factors for filleted shafts in bending and tension, J. Mech. Des. 118, 1996) found Peterson's shoulder-fillet values low at some proportions",
+          "args": {
+            "sigma": 100,
+            "D": 24,
+            "d": 20,
+            "r": 2
+          },
+          "value": 168.98472222222225,
+          "chart": true,
+          "check": "fillet-peak"
+        },
+        {
+          "formula": "axialBarStress",
+          "text": "σ = F / A",
+          "source": "Timoshenko & Gere, Mechanics of Materials §1.2",
+          "args": {
+            "F": 7853.981633974483,
+            "A": 78.53981633974483
+          },
+          "value": 100,
+          "check": "nominal-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "1 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 173.8 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 7.635339634820546e-7
+          },
+          "mesh": {
+            "nodes": 147718,
+            "elements": 94285,
+            "size": 1
+          },
+          "checks": [
+            {
+              "id": "fillet-peak",
+              "quantity": "Peak principal stress on the fillet (MPa)",
+              "kind": "chartStress",
+              "reference": 168.98472222222225,
+              "tolerance": 0.1,
+              "computed": 189.48822681113876,
+              "error": 0.12133348103477375,
+              "pass": false,
+              "note": "peak of 15317 nodes"
+            },
+            {
+              "id": "nominal-stress",
+              "quantity": "Axial stress in the small shaft, 20 mm from its end (MPa)",
+              "kind": "stress",
+              "reference": 100,
+              "tolerance": 0.05,
+              "computed": 99.99877971658897,
+              "error": -0.000012202834110297545,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 28.504509458
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": null,
+      "knownFailure": {
+        "reason": "The fillet's peak stress converges about 12 % above Peterson's chart (Kt 1.89 against 1.69), within 0.3 % of that at both meshes, while the far-field stress is exact. Peterson's tension values for shoulder fillets were drawn from early photoelastic work, and later finite-element studies (Tipton, Sorem and Rolovic, 1996) found them low at some proportions, so the chart is the likely fault; an independent value for r/d = 0.1, D/d = 1.2 would settle it.",
+        "grade": "A",
+        "measured": "A",
+        "holds": true
       }
     },
     {
@@ -1645,7 +3564,7 @@
           "headline": "Peak stress 100 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000015110741204665618
+            "value": 0.0000015110767040139885
           },
           "mesh": {
             "nodes": 7920,
@@ -1694,7 +3613,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 1.4117209589999984
+          "seconds": 1.473263957999996
         }
       ],
       "convergence": null,
@@ -1724,7 +3643,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "split-bar-tied",
@@ -1779,7 +3699,7 @@
           "headline": "Peak stress 101.4 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.00004180698755183651
+            "value": 0.0000418069875149063
           },
           "mesh": {
             "nodes": 10261,
@@ -1828,7 +3748,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.451569083000002
+          "seconds": 2.217903124999997
         }
       ],
       "convergence": null,
@@ -1858,7 +3778,109 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "spring-torsion",
+      "tier": 1,
+      "title": "Block on a torsion spring, turned by a couple",
+      "summary": "A steel block (40 x 40 x 10 mm) 10 mm above another that is fixed, joined only by a spring of 1 kN·m/rad in torsion (and stiff along and across its axis and in bending). Two opposite 250 N forces on the upper block's sides make a 10 N·m couple about the axis, so the block turns T / kt = 0.01 rad, and its side 20 mm from the axis moves 0.2 mm.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "springTwistDisplacement",
+          "text": "u = (T / kt) r: a rigid block on a torsion spring, turned θ = T / kt, read at radius r",
+          "source": "Linear torsion spring, θ = T / kt (statics of the rigid block)",
+          "args": {
+            "T": 10000,
+            "kt": 1000000,
+            "r": 20
+          },
+          "value": 0.2,
+          "check": "turn"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 1.912 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 2.6617634884758824e-7
+          },
+          "mesh": {
+            "nodes": 31023,
+            "elements": 18455,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "turn",
+              "quantity": "Side of the block moved by the turn (mm)",
+              "kind": "displacement",
+              "reference": 0.2,
+              "tolerance": 0.02,
+              "computed": 0.20011323400253495,
+              "error": 0.0005661700126746716,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 7.602642999999996
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "turn",
+            "frozen": 0.20011323400253495,
+            "computed": 0.20011323400253495,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "ss-plate-buckling",
+      "tier": 1,
+      "title": "Buckling of a simply supported plate in compression",
+      "summary": "A steel plate 200 mm wide and 4 mm thick, its length a whole number of widths, simply supported on all four edges and compressed by 10 MPa across two of them. The first buckling load factor against k = 4. A solid plate's edges are simply supported along a line at mid-thickness that must still move in the plane as the plate shortens; Loadpath's supports act on whole faces, so it needs a support on an edge line (or shell elements).",
+      "status": "pending",
+      "reason": "a support on an edge line, or shell elements",
+      "references": [
+        {
+          "formula": "ssPlateBucklingFactor",
+          "text": "λ = σcr / σ, σcr = 4 π² E / (12 (1 − ν²)) (h / b)²: a long simply supported plate in uniaxial compression (k = 4)",
+          "source": "Buckling of a simply supported rectangular plate, Timoshenko & Gere, Theory of Elastic Stability, 2nd ed., §9.2 (k = 4 for a/b a whole number)",
+          "args": {
+            "E": 210000,
+            "nu": 0.3,
+            "h": 4,
+            "b": 200,
+            "sigma": 10
+          },
+          "value": 30.36801354181341,
+          "quantity": "First buckling load factor",
+          "tolerance": 0.02
+        }
+      ]
     },
     {
       "id": "ss-plate-pressure",
@@ -1905,7 +3927,7 @@
           "headline": "Peak stress 45.51 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.631086747934965e-7
+            "value": 1.6467386836634554e-7
           },
           "mesh": {
             "nodes": 280598,
@@ -1943,7 +3965,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 63.716087375
+          "seconds": 59.224792791999995
         }
       ],
       "convergence": null,
@@ -1966,7 +3988,138 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "stacked-blocks-free",
+      "tier": 1,
+      "title": "Two touching blocks left free: each carries its own load, and the overlap is reported",
+      "summary": "examples/stacked-blocks.step with the pair set free (assemblies spec 04 §9 stacked-blocks-free): the shared face is unzipped so neither block holds the other. The lower block (steel) has its base fixed; the upper block (a soft polymer, E = 100 MPa, so the overlap is well past round-off) has its top fixed, and 200 N pushes down on its −X face. Statics: the supports carry the 200 N (the upper block's own), nothing passes between the blocks, and the upper block moves down into the lower one by more than 1 % of an element, which the summary must report as an overlap with contact as its fix.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "trusted"
+        },
+        {
+          "formula": "appliedForce",
+          "text": "F",
+          "source": "Static equilibrium: the contact carries the whole force applied across it",
+          "args": {
+            "F": 200
+          },
+          "value": 200,
+          "check": "reaction"
+        },
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "overlap"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 2.45 MPa; no safety factor because Soft polymer has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 9.274180684378115e-7
+          },
+          "mesh": {
+            "nodes": 11892,
+            "elements": 7201,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "trusted",
+              "quantity": "Result given, not refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "reaction",
+              "quantity": "Total support reaction (N)",
+              "kind": "force",
+              "reference": 200,
+              "tolerance": 0.001,
+              "computed": 200.0000480642347,
+              "error": 2.4032117352135173e-7,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "overlap",
+              "quantity": "Overlap reported (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 2.766697250000012
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "trusted",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "reaction",
+            "frozen": 200.0000480642347,
+            "computed": 200.0000480642347,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "overlap",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
     },
     {
       "id": "stacked-blocks-two-materials",
@@ -2024,7 +4177,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 14.693924458000005
+          "seconds": 14.334194875000001
         }
       ],
       "convergence": null,
@@ -2040,7 +4193,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "thick-sphere",
@@ -2101,7 +4255,7 @@
           "headline": "Peak stress 171.5 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.642226465532204e-7
+            "value": 3.6422265572185753e-7
           },
           "mesh": {
             "nodes": 35705,
@@ -2150,7 +4304,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 13.488337167000005
+          "seconds": 17.845352459
         }
       ],
       "convergence": null,
@@ -2207,7 +4361,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "torsion-shaft",
@@ -2252,7 +4407,7 @@
           "headline": "Peak stress 110.9 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 2.2588234389262083e-7
+            "value": 2.2588234743051071e-7
           },
           "mesh": {
             "nodes": 27867,
@@ -2290,7 +4445,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.4862947500000008
+          "seconds": 6.355969500000007
         }
       ],
       "convergence": null,
@@ -2313,7 +4468,142 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "two-cantilevers-rigid-link",
+      "tier": 1,
+      "title": "Two cantilevers whose tips a rigid link joins",
+      "summary": "Two identical steel cantilevers (100 x 10 x 10 mm) side by side 10 mm apart, fixed at their roots, their tip faces joined by a rigid link and loaded with 1 kN down at the link's centre, carried in through the front bar's tip. By symmetry each bar carries half, so each tip deflects as a cantilever under 500 N (Euler–Bernoulli plus Timoshenko shear), and the link passes 500 N to the back bar.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "cantileverEndLoadDeflection",
+          "text": "δ = F L³ / (3 E I) + F L / (κ G A), I = b h³/12",
+          "source": "Timoshenko & Gere, Mechanics of Materials (beam deflection tables); shear term with Cowper's coefficient κ = 10(1+ν)/(12+11ν), J. Appl. Mech. 33 (1966) 335",
+          "args": {
+            "L": 100,
+            "b": 10,
+            "h": 10,
+            "E": 210000,
+            "nu": 0.3,
+            "F": 500
+          },
+          "value": 0.9596666666666667,
+          "check": "tip-deflection"
+        },
+        {
+          "formula": "boltShare",
+          "text": "F_bolt = P / n: n bolts placed symmetrically about the load's line share it equally",
+          "source": "Statics of the joint (the plates free, so the bolts carry all of it)",
+          "args": {
+            "P": 1000,
+            "n": 2
+          },
+          "value": 500,
+          "check": "link-force"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 359.5 MPa; no safety factor because Structural steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0000011034536698227232
+          },
+          "mesh": {
+            "nodes": 30353,
+            "elements": 17726,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "tip-deflection",
+              "quantity": "Tip deflection of each bar (mm)",
+              "kind": "displacement",
+              "reference": 0.9596666666666667,
+              "tolerance": 0.02,
+              "computed": 0.9529019999999999,
+              "error": -0.007048975338659346,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "link-force",
+              "quantity": "Force the link passes to the back bar (N)",
+              "kind": "connectorForce",
+              "reference": 500,
+              "tolerance": 0.005,
+              "computed": 499.99439489570017,
+              "error": -0.00001121020859966393,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 4.806125333999996
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "tip-deflection",
+            "frozen": 0.9529019999999999,
+            "computed": 0.9529019999999999,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "link-force",
+            "frozen": 499.99439489570017,
+            "computed": 499.99439489570017,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "cattaneo-mindlin-partial-slip",
+      "tier": 2,
+      "title": "Cattaneo–Mindlin partial slip of a sphere pressed then pushed sideways",
+      "summary": "A sphere pressed on a flat by P and then pushed sideways by Q < μP sticks in a central disc of radius c = a (1 − Q/μP)^(1/3) and slips in the ring around it (Mindlin, Compliance of elastic bodies in contact, J. Appl. Mech. (1949), doi:10.1115/1.4009973; Johnson, Contact Mechanics (1985), ch. 7). Two things keep it out of this release, recorded rather than run with a looser tolerance. The load must be applied in sequence, P first and Q after, and Loadpath's static loads are applied together in proportion (two-step loading arrives with bolt preload, assemblies spec 09). And c is a fraction of a, which is half a millimetre at 1 kN: resolving the stick-slip boundary to a few per cent needs elements near a hundredth of a millimetre across the patch, beyond the node budget of the refined re-solve.",
+      "status": "pending",
+      "reason": "loads applied in sequence (assemblies spec 09)",
+      "references": [
+        {
+          "formula": "cattaneoStickRadius",
+          "text": "c = a (1 − Q / (μ F))^(1/3), a the Hertz contact radius",
+          "source": "Cattaneo–Mindlin partial slip: R. D. Mindlin, Compliance of elastic bodies in contact, J. Appl. Mech. (1949), doi:10.1115/1.4009973; K. L. Johnson, Contact Mechanics (1985), ch. 7",
+          "args": {
+            "F": 1000,
+            "R": 20,
+            "E": 210000,
+            "nu": 0.3,
+            "Q": 100,
+            "mu": 0.2
+          },
+          "value": 0.4020725758589058,
+          "quantity": "Stick radius c (mm)",
+          "tolerance": 0.05
+        }
+      ]
     },
     {
       "id": "code-aster-sslv04",
@@ -2377,7 +4667,7 @@
           "headline": "Peak stress 140 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.9368808001864325e-7
+            "value": 3.9368809680553575e-7
           },
           "mesh": {
             "nodes": 39767,
@@ -2437,7 +4727,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 8.585600625
+          "seconds": 7.268092125000011
         }
       ],
       "convergence": null,
@@ -2474,7 +4764,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "code-aster-sslv100",
@@ -2538,7 +4829,7 @@
           "headline": "Peak stress 138.8 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 9.148217898054165e-8
+            "value": 9.148258268135053e-8
           },
           "mesh": {
             "nodes": 39767,
@@ -2598,7 +4889,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 8.208450958000002
+          "seconds": 6.800062124999997
         }
       ],
       "convergence": null,
@@ -2635,7 +4926,919 @@
           }
         ],
         "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "hertz-cylinder-flat",
+      "tier": 2,
+      "title": "Hertz contact: a steel cylinder pressed on a steel flat in plane strain",
+      "summary": "examples/hertz-cylinder.step: half of a 2 mm slice of a steel half-cylinder of radius 20 mm (axis along y) resting on a steel block 40 x 2 x 20 mm (half 20 x 2 x 20), touching along a line. Sliding supports on both faces of the slice (y = 0 and y = 2) hold it in plane strain, on the symmetry plane x = 0 of both bodies, the block's base fixed, 1 kN down on the half roller's flat top (2 kN on the whole slice, P = 1,000 N per mm), frictionless contact. Johnson's line-contact solution gives the half-width b = (4PR/πE*)^(1/2) = 0.47 mm and the peak pressure p₀ = 2P/(πb) = 1,355 MPa. The half model's contact area b t is held to 10 % (5 % on b) and the peak pressure to 10 %; the case refines a 0.8 mm ball along the contact line to 0.1 mm. The approach of a line contact depends on the bodies' size (it has no half-space value), so it is not checked.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "outcome",
+          "text": "1 when it happens",
+          "source": "The expected outcome, from statics or the case's own design (see the case summary)",
+          "args": {
+            "expected": 1
+          },
+          "value": 1,
+          "check": "trusted"
+        },
+        {
+          "formula": "hertzCylinderArea",
+          "text": "share · 2 b t, b = (4 P R / (π E*))^(1/2), P = F / t per unit length",
+          "source": "Hertz, cylinder on a half-space in plane strain: K. L. Johnson, Contact Mechanics, Cambridge University Press (1985), ch. 4 §4.3 (doi:10.1017/CBO9781139171731)",
+          "args": {
+            "F": 2000,
+            "R": 20,
+            "E": 210000,
+            "nu": 0.3,
+            "t": 2,
+            "share": 0.5
+          },
+          "value": 0.9395634186594571,
+          "check": "contact-area"
+        },
+        {
+          "formula": "hertzCylinderPeakPressure",
+          "text": "p₀ = 2 P / (π b), P = F / t per unit length",
+          "source": "Hertz, cylinder on a half-space in plane strain: K. L. Johnson, Contact Mechanics, Cambridge University Press (1985), ch. 4 §4.3 (doi:10.1017/CBO9781139171731)",
+          "args": {
+            "F": 2000,
+            "R": 20,
+            "E": 210000,
+            "nu": 0.3,
+            "t": 2
+          },
+          "value": 1355.1395461434477,
+          "check": "peak-pressure"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 779.2 MPa; no safety factor because Steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0022641018884056487
+          },
+          "mesh": {
+            "nodes": 35806,
+            "elements": 23206,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "trusted",
+              "quantity": "Result given, not refused (1 = yes)",
+              "kind": "outcome",
+              "reference": 1,
+              "tolerance": 0,
+              "computed": 1,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "contact-area",
+              "quantity": "Contact area of the half model (mm²), b t",
+              "kind": "contactArea",
+              "reference": 0.9395634186594571,
+              "tolerance": 0.1,
+              "computed": 0.9254623,
+              "error": -0.015008160576937171,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "peak-pressure",
+              "quantity": "Peak contact pressure p₀ (MPa)",
+              "kind": "contactPressure",
+              "reference": 1355.1395461434477,
+              "tolerance": 0.1,
+              "computed": 1357.13,
+              "error": 0.0014688183679806438,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 371.269104583
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "trusted",
+            "frozen": 1,
+            "computed": 1,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "contact-area",
+            "frozen": 0.9254623,
+            "computed": 0.9254623,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "peak-pressure",
+            "frozen": 1357.13,
+            "computed": 1357.13,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "hertz-sphere-flat",
+      "tier": 2,
+      "title": "Hertz contact: a steel sphere pressed on a steel flat",
+      "summary": "examples/hertz-sphere.step: a quarter model of a steel hemisphere of radius 20 mm resting on a steel block 40 x 40 x 20 mm (quarter 20 x 20 x 20), touching at one point (assemblies spec 05 §9 hertz-sphere-flat). Sliding supports on both symmetry planes of both bodies, the block's base fixed, 250 N down on the hemisphere's flat top (1 kN on the whole sphere), frictionless contact. Johnson's half-space solution gives the contact radius a = (3FR/4E*)^(1/3) = 0.507 mm, the peak pressure p₀ = 3F/(2πa²) = 1,860 MPa and the approach δ = a²/R. The radius is held to 5 % (so the quarter area to 10 %), the peak pressure to 10 %, the approach to 5 %; the case refines a 1 mm ball around the contact point to 0.08 mm so the patch spans about six elements. The approach is read at the top of the hemisphere against the fixed base: the elastic shortening of the two finite bodies away from the contact adds about 1 % to the half-space value. Pending, not passing (measured 2026-12-10 with ccx 2.24): through the product the run is refused, rightly, because CalculiX never closes the contact. The sphere and the flat touch at one point, so every integration point of the face-to-face pair starts slightly open, and in no iteration of any increment does ccx create a contact element (0 in the log, as well with the slave and master swapped, only the facing faces kept, or a first increment of 0.1 %). Only the stabilising springs hold the sphere, which falls 11.5 mm, and the trust check refuses the run. The line contact (hertz-cylinder-flat) starts with two contact elements and passes. The tolerances stay as Johnson's solution sets them; the case runs again once a point contact can be brought to close (a first step that presses the bodies together, spec 09's two-step loading).",
+      "status": "pending",
+      "reason": "a pressing step to close a point contact (assemblies spec 09)",
+      "references": [
+        {
+          "formula": "hertzSphereArea",
+          "text": "share · π a², a = (3 F R / (4 E*))^(1/3)",
+          "source": "Hertz, sphere on a half-space: K. L. Johnson, Contact Mechanics, Cambridge University Press (1985), ch. 4 §4.2 (doi:10.1017/CBO9781139171731); 1/E* = (1 − ν₁²)/E₁ + (1 − ν₂²)/E₂",
+          "args": {
+            "F": 1000,
+            "R": 20,
+            "E": 210000,
+            "nu": 0.3,
+            "share": 0.25
+          },
+          "value": 0.20155122847735027,
+          "quantity": "Contact area of the quarter (mm²), π a²/4",
+          "tolerance": 0.1
+        },
+        {
+          "formula": "hertzSpherePeakPressure",
+          "text": "p₀ = 3 F / (2 π a²)",
+          "source": "Hertz, sphere on a half-space: K. L. Johnson, Contact Mechanics, Cambridge University Press (1985), ch. 4 §4.2 (doi:10.1017/CBO9781139171731); 1/E* = (1 − ν₁²)/E₁ + (1 − ν₂²)/E₂",
+          "args": {
+            "F": 1000,
+            "R": 20,
+            "E": 210000,
+            "nu": 0.3
+          },
+          "value": 1860.5691606694493,
+          "quantity": "Peak contact pressure p₀ (MPa)",
+          "tolerance": 0.1
+        },
+        {
+          "formula": "hertzSphereApproach",
+          "text": "δ = a² / R",
+          "source": "Hertz, sphere on a half-space: K. L. Johnson, Contact Mechanics, Cambridge University Press (1985), ch. 4 §4.2 (doi:10.1017/CBO9781139171731); 1/E* = (1 − ν₁²)/E₁ + (1 − ν₂²)/E₂",
+          "args": {
+            "F": 1000,
+            "R": 20,
+            "E": 210000,
+            "nu": 0.3
+          },
+          "value": 0.012831149719365711,
+          "quantity": "Approach δ (mm), the hemisphere's top moving down",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "mh-curved-beam",
+      "tier": 2,
+      "title": "MacNeal–Harder curved cantilever",
+      "summary": "MacNeal and Harder's curved cantilever (a 90° arc, inner radius 4.12, outer 4.32, 0.1 thick, E = 1.0E7, ν = 0.25, unit tip loads), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: inner radius 412 mm, outer 432 mm, 10 mm thick, E = 100 GPa. The root face (on y = 0) is fixed; a 1 N in-plane shear (along Y, in the plane of the ring) and a 1 N out-of-plane shear (along Z) act together on the tip face (on x = 0). The ring is symmetric about its mid-plane, so the two loads do not couple. The tip centre's displacement along each load against the published values.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Tip displacement 0.08734 under a unit in-plane load",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, curved beam",
+          "args": {
+            "published": 0.08734,
+            "scale": 1
+          },
+          "value": 0.08734,
+          "check": "in-plane-shear"
+        },
+        {
+          "formula": "documented",
+          "text": "Tip displacement 0.5022 under a unit out-of-plane load",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, curved beam",
+          "args": {
+            "published": 0.5022,
+            "scale": 1
+          },
+          "value": 0.5022,
+          "check": "out-of-plane-shear"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 2.898 MPa; no safety factor because MacNeal–Harder beam has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0000010349890024785374
+          },
+          "mesh": {
+            "nodes": 78130,
+            "elements": 46055,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "in-plane-shear",
+              "quantity": "Tip displacement under in-plane shear (mm)",
+              "kind": "displacement",
+              "reference": 0.08734,
+              "tolerance": 0.02,
+              "computed": 0.0885111593274035,
+              "error": 0.013409197703268812,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "out-of-plane-shear",
+              "quantity": "Tip displacement under out-of-plane shear (mm)",
+              "kind": "displacement",
+              "reference": 0.5022,
+              "tolerance": 0.02,
+              "computed": 0.49795027383035706,
+              "error": -0.008462218577544645,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 8.116169999999999
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "in-plane-shear",
+            "frozen": 0.0885111593274035,
+            "computed": 0.0885111593274035,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "out-of-plane-shear",
+            "frozen": 0.49795027383035706,
+            "computed": 0.49795027383035706,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "mh-patch-test",
+      "tier": 2,
+      "title": "MacNeal–Harder patch test for solids",
+      "summary": "A unit cube cut into irregular elements, E = 1.0E6, ν = 0.25, with every boundary node moved to u = 10⁻³ (2x + y + z)/2, v = 10⁻³ (x + 2y + z)/2, w = 10⁻³ (x + y + 2z)/2. The exact strain is constant, so every element must return σx = σy = σz = 2000 and τxy = τyz = τzx = 400. patch-test-block runs the same idea with pressures; this, the original displacement form, needs a support that moves faces by a prescribed amount.",
+      "status": "pending",
+      "reason": "a support that prescribes a displacement",
+      "references": [
+        {
+          "formula": "documented",
+          "text": "σx = σy = σz = 2000 everywhere (with τ = 400)",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, patch test for solids",
+          "args": {
+            "published": 2000,
+            "scale": 1
+          },
+          "value": 2000,
+          "quantity": "σx anywhere inside",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "mh-straight-beam",
+      "tier": 2,
+      "title": "MacNeal–Harder straight cantilever: extension and bending",
+      "summary": "MacNeal and Harder's straight cantilever (6 x 0.2 x 0.1, E = 1.0E7, ν = 0.3, unit tip loads), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: 600 mm long, 20 mm wide (Y), 10 mm deep (Z), E = 100 GPa, root face fixed. A 1 N extension, a 1 N in-plane shear (along the width) and a 1 N out-of-plane shear (along the depth) act together on the tip face; the section is symmetric both ways, so each tip displacement comes from its own load alone. The tip centre's displacement along each load against the published values, which come from beam theory.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Tip displacement 3.0E-5 under a unit extension load",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam",
+          "args": {
+            "published": 0.00003,
+            "scale": 1
+          },
+          "value": 0.00003,
+          "check": "extension"
+        },
+        {
+          "formula": "documented",
+          "text": "Tip displacement 0.1081 under a unit in-plane shear",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam",
+          "args": {
+            "published": 0.1081,
+            "scale": 1
+          },
+          "value": 0.1081,
+          "check": "in-plane-shear"
+        },
+        {
+          "formula": "documented",
+          "text": "Tip displacement 0.4321 under a unit out-of-plane shear",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam",
+          "args": {
+            "published": 0.4321,
+            "scale": 1
+          },
+          "value": 0.4321,
+          "check": "out-of-plane-shear"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 2.633 MPa; no safety factor because MacNeal–Harder beam has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.1113445055797836e-7
+          },
+          "mesh": {
+            "nodes": 93868,
+            "elements": 55306,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "extension",
+              "quantity": "Tip displacement under extension (mm)",
+              "kind": "displacement",
+              "reference": 0.00003,
+              "tolerance": 0.02,
+              "computed": 0.000029978943590471766,
+              "error": -0.0007018803176078192,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "in-plane-shear",
+              "quantity": "Tip displacement under in-plane shear (mm)",
+              "kind": "displacement",
+              "reference": 0.1081,
+              "tolerance": 0.02,
+              "computed": 0.107937,
+              "error": -0.0015078630897316972,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "out-of-plane-shear",
+              "quantity": "Tip displacement under out-of-plane shear (mm)",
+              "kind": "displacement",
+              "reference": 0.4321,
+              "tolerance": 0.02,
+              "computed": 0.431128,
+              "error": -0.002249479287201974,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 32.290051957999985
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "extension",
+            "frozen": 0.000029978943590471766,
+            "computed": 0.000029978943590471766,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "in-plane-shear",
+            "frozen": 0.107937,
+            "computed": 0.107937,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "out-of-plane-shear",
+            "frozen": 0.431128,
+            "computed": 0.431128,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "mh-straight-beam-twist",
+      "tier": 2,
+      "title": "MacNeal–Harder straight cantilever: twist",
+      "summary": "The beam of mh-straight-beam (every length x 100, E x 1/100) twisted by a tip torque. MacNeal and Harder's unit torque scales to 10 000 N·mm here (torque goes as E times length cubed), applied as two opposite 100 N remote forces along Z, 50 mm either side of the axis, on the tip face. The published twist is a rotation, 0.03208 rad; it is read as the displacement along Z of the point on the side face's centre line at the tip, 10 mm from the axis (warping moves points along X only). The same displacement is checked against Saint-Venant's rectangular-bar solution, which it matches.",
+      "status": "supported",
+      "pass": false,
+      "reasons": [
+        "Tip twist, as the displacement 10 mm from the axis (mm): error 6.12 % exceeds 2.00 %"
+      ],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Tip rotation 0.03208 rad under a unit twisting moment, times the 10 mm radius of the probe",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam",
+          "args": {
+            "published": 0.03208,
+            "scale": 10
+          },
+          "value": 0.3208,
+          "check": "twist"
+        },
+        {
+          "formula": "rectangleTwistDisplacement",
+          "text": "u = r T L / (G k b t³), k = (1/3) (1 − (192/π⁵) (t/b) Σ tanh(n π b / (2t)) / n⁵, n odd), b ≥ t: the twist of a rectangular bar at length L, read at radius r",
+          "source": "Saint-Venant torsion of a bar of rectangular cross section, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §109 (k = 0.229 for b/t = 2)",
+          "args": {
+            "T": 10000,
+            "L": 600,
+            "b": 20,
+            "t": 10,
+            "r": 10,
+            "E": 100000,
+            "nu": 0.3
+          },
+          "value": 0.3410854817040279,
+          "check": "twist-saint-venant"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 39.92 MPa; no safety factor because MacNeal–Harder beam has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0000022315548008971408
+          },
+          "mesh": {
+            "nodes": 70675,
+            "elements": 41736,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "twist",
+              "quantity": "Tip twist, as the displacement 10 mm from the axis (mm)",
+              "kind": "displacement",
+              "reference": 0.3208,
+              "tolerance": 0.02,
+              "computed": 0.340421,
+              "error": 0.061162718204488785,
+              "pass": false,
+              "note": null
+            },
+            {
+              "id": "twist-saint-venant",
+              "quantity": "Tip twist against Saint-Venant, 10 mm from the axis (mm)",
+              "kind": "displacement",
+              "reference": 0.3410854817040279,
+              "tolerance": 0.02,
+              "computed": 0.340421,
+              "error": -0.0019481383397154856,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 23.548531917000002
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": null,
+      "knownFailure": {
+        "reason": "MacNeal and Harder's published twist, 0.03208 rad, is 6 % below Saint-Venant's θ = TL/(GJ) = 0.0341 rad for this 2 : 1 section; Loadpath agrees with Saint-Venant to 0.2 % on the finer mesh (1 % on the coarser), so the published number, not the solver, looks to be off. It stays as published rather than be replaced with the value we get.",
+        "grade": "B",
+        "measured": "B",
+        "holds": true
       }
+    },
+    {
+      "id": "mh-thick-cylinder-49",
+      "tier": 2,
+      "title": "MacNeal–Harder thick-walled cylinder, ν = 0.49",
+      "summary": "MacNeal and Harder's nearly incompressible thick cylinder in plane strain (inner radius 3, outer 9, unit internal pressure, E = 1000, ν = 0.49), built with every length x 10: inner radius 30 mm, outer 90 mm, a 10 mm slice held between two sliding faces (plane strain), a quarter with sliding symmetry planes, E = 1 GPa, 1 MPa inside. The radial displacement of the bore (published for radius 3, so x 10 here) and the hoop stress at the bore against Lamé. As ν approaches 0.5 the volume barely changes, which locks elements that cannot represent that.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Radial displacement 0.0050399 of the inner surface for ν = 0.49 (radius 3 in the paper, 30 mm here)",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, thick-walled cylinder",
+          "args": {
+            "published": 0.0050399,
+            "scale": 10
+          },
+          "value": 0.050399,
+          "check": "radial-displacement-inner"
+        },
+        {
+          "formula": "lameHoopStress",
+          "text": "σθ(r) = p ri² / (ro² − ri²) · (1 + ro² / r²)",
+          "source": "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
+          "args": {
+            "p": 1,
+            "ri": 30,
+            "ro": 90,
+            "r": 30
+          },
+          "value": 1.25,
+          "check": "hoop-stress-inner"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 1.951 MPa; no safety factor because Nearly incompressible has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 2.694668554654772e-7
+          },
+          "mesh": {
+            "nodes": 37191,
+            "elements": 22517,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "radial-displacement-inner",
+              "quantity": "Radial displacement of the bore (mm)",
+              "kind": "displacement",
+              "reference": 0.050399,
+              "tolerance": 0.02,
+              "computed": 0.05039969987781585,
+              "error": 0.00001388674013070948,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "hoop-stress-inner",
+              "quantity": "Hoop stress at the bore (MPa)",
+              "kind": "stress",
+              "reference": 1.25,
+              "tolerance": 0.05,
+              "computed": 1.2495295059603118,
+              "error": -0.00037639523175059253,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 10.028184333000011
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "radial-displacement-inner",
+            "frozen": 0.05039969987781585,
+            "computed": 0.05039969987781585,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "hoop-stress-inner",
+            "frozen": 1.2495295059603118,
+            "computed": 1.2495295059603118,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "mh-thick-cylinder-4999",
+      "tier": 2,
+      "title": "MacNeal–Harder thick-walled cylinder, ν = 0.4999",
+      "summary": "MacNeal and Harder's nearly incompressible thick cylinder in plane strain (inner radius 3, outer 9, unit internal pressure, E = 1000, ν = 0.4999), built with every length x 10: inner radius 30 mm, outer 90 mm, a 10 mm slice held between two sliding faces (plane strain), a quarter with sliding symmetry planes, E = 1 GPa, 1 MPa inside. The radial displacement of the bore (published for radius 3, so x 10 here) and the hoop stress at the bore against Lamé. As ν approaches 0.5 the volume barely changes, which locks elements that cannot represent that.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Radial displacement 0.0050623 of the inner surface for ν = 0.4999 (radius 3 in the paper, 30 mm here)",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, thick-walled cylinder",
+          "args": {
+            "published": 0.0050623,
+            "scale": 10
+          },
+          "value": 0.050622999999999994,
+          "check": "radial-displacement-inner"
+        },
+        {
+          "formula": "lameHoopStress",
+          "text": "σθ(r) = p ri² / (ro² − ri²) · (1 + ro² / r²)",
+          "source": "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
+          "args": {
+            "p": 1,
+            "ri": 30,
+            "ro": 90,
+            "r": 30
+          },
+          "value": 1.25,
+          "check": "hoop-stress-inner"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 1.96 MPa; no safety factor because Nearly incompressible has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.4454141568355095e-7
+          },
+          "mesh": {
+            "nodes": 37191,
+            "elements": 22517,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "radial-displacement-inner",
+              "quantity": "Radial displacement of the bore (mm)",
+              "kind": "displacement",
+              "reference": 0.050622999999999994,
+              "tolerance": 0.02,
+              "computed": 0.05062570057015959,
+              "error": 0.000053346703269155565,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "hoop-stress-inner",
+              "quantity": "Hoop stress at the bore (MPa)",
+              "kind": "stress",
+              "reference": 1.25,
+              "tolerance": 0.05,
+              "computed": 1.24740951800197,
+              "error": -0.0020723855984240203,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 10.416664208000002
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "radial-displacement-inner",
+            "frozen": 0.05062570057015959,
+            "computed": 0.05062570057015959,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "hoop-stress-inner",
+            "frozen": 1.2474095180017843,
+            "computed": 1.24740951800197,
+            "drift": 1.488118272615751e-13,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "mh-twisted-beam-y",
+      "tier": 2,
+      "title": "MacNeal–Harder twisted cantilever, tip load along the root's width",
+      "summary": "MacNeal and Harder's twisted cantilever (12 long, 1.1 wide, 0.32 thick, twisted 90° from root to tip, E = 29.0E6, ν = 0.22), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: 1200 mm long, 110 x 32 mm, E = 290 GPa. Root face fixed (width along Y there), a 1 N load along the root's width (Y) on the tip face. The tip centre's displacement along the load against the published value. The paper names the loads by the tip's plane; here they are named by the root, where the bending moment is largest: the beam is stiffest along the root's width, so that load gives the smaller value.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Tip displacement 0.001754 under a unit load along the root's width (Y) (the 0.32 thick twisted beam)",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, twisted beam",
+          "args": {
+            "published": 0.001754,
+            "scale": 1
+          },
+          "value": 0.001754,
+          "check": "tip-displacement"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "8 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 0.03196 MPa; no safety factor because MacNeal–Harder twisted beam has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.151953640230869e-7
+          },
+          "mesh": {
+            "nodes": 105173,
+            "elements": 62980,
+            "size": 8
+          },
+          "checks": [
+            {
+              "id": "tip-displacement",
+              "quantity": "Tip displacement along the load (mm)",
+              "kind": "displacement",
+              "reference": 0.001754,
+              "tolerance": 0.02,
+              "computed": 0.0017533800000000001,
+              "error": -0.00035347776510820264,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 22.676939125000004
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "tip-displacement",
+            "frozen": 0.0017533800000000001,
+            "computed": 0.0017533800000000001,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "mh-twisted-beam-z",
+      "tier": 2,
+      "title": "MacNeal–Harder twisted cantilever, tip load across the root's width",
+      "summary": "MacNeal and Harder's twisted cantilever (12 long, 1.1 wide, 0.32 thick, twisted 90° from root to tip, E = 29.0E6, ν = 0.22), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: 1200 mm long, 110 x 32 mm, E = 290 GPa. Root face fixed (width along Y there), a 1 N load along the root's thickness (Z), which is the tip's width on the tip face. The tip centre's displacement along the load against the published value. The paper names the loads by the tip's plane; here they are named by the root, where the bending moment is largest: the beam is stiffest along the root's width, so that load gives the smaller value.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Tip displacement 0.005424 under a unit load along the root's thickness (Z), which is the tip's width (the 0.32 thick twisted beam)",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, twisted beam",
+          "args": {
+            "published": 0.005424,
+            "scale": 1
+          },
+          "value": 0.005424,
+          "check": "tip-displacement"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "8 mm",
+          "failure": null,
+          "status": "warning",
+          "headline": "Peak stress 0.0374 MPa; no safety factor because MacNeal–Harder twisted beam has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.0000012749084125490803
+          },
+          "mesh": {
+            "nodes": 110284,
+            "elements": 65701,
+            "size": 8
+          },
+          "checks": [
+            {
+              "id": "tip-displacement",
+              "quantity": "Tip displacement along the load (mm)",
+              "kind": "displacement",
+              "reference": 0.005424,
+              "tolerance": 0.02,
+              "computed": 0.0054247,
+              "error": 0.00012905604719767324,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 25.39493075000003
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "tip-displacement",
+            "frozen": 0.0054247,
+            "computed": 0.0054247,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      },
+      "knownFailure": null
     },
     {
       "id": "nafems-le1",
@@ -2666,7 +5869,7 @@
           "headline": "Peak stress 92.67 MPa; no safety factor because Steel (NAFEMS) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.8375781355800423e-7
+            "value": 3.837593855281153e-7
           },
           "mesh": {
             "nodes": 31350,
@@ -2693,7 +5896,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 6.920145292000001
+          "seconds": 8.131752458000003
         }
       ],
       "convergence": null,
@@ -2709,7 +5912,96 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
+    },
+    {
+      "id": "nafems-le10",
+      "tier": 2,
+      "title": "NAFEMS LE10: thick plate under pressure",
+      "summary": "The elliptic plate of LE1 made 600 mm thick (inner semi-axes 2 m and 1 m, outer 3.25 m and 2.75 m), E = 210 GPa, ν = 0.3, 1 MPa pressure on the upper face. The outer curved face is held in x and y but free in z, and only the line round its mid-thickness is held in z. σyy on the upper face at point D (2 m, 0) against the NAFEMS target. The geometry and load are easy; the supports are not: Loadpath has no support that holds chosen displacement components of a face, nor one on an edge.",
+      "status": "pending",
+      "reason": "a support that holds chosen displacement components, and a support on an edge",
+      "references": [
+        {
+          "formula": "documented",
+          "text": "σyy = −5.38 MPa at point D (2, 0, 0.3) m, on the upper face",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE10 (target as corrected in Rev. 3); as reproduced in the Abaqus Benchmarks Guide §4.2.10 (LE10: Thick plate under pressure)",
+          "args": {
+            "published": -5.38,
+            "scale": 1
+          },
+          "value": -5.38,
+          "quantity": "σyy at D (2000, 0), upper face (MPa)",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "nafems-le11",
+      "tier": 2,
+      "title": "NAFEMS LE11: solid cylinder, taper and sphere under temperature",
+      "summary": "An axisymmetric solid of a cylinder, a taper and a sphere (E = 210 GPa, ν = 0.3, α = 2.3E-4 /°C) heated by a temperature field linear in radius and height, T = (x² + y²)^½ + z °C (x, y, z in m). σzz at point A against the NAFEMS target. It needs a thermal stress study: a temperature field put into a static solve.",
+      "status": "pending",
+      "reason": "thermal stress (a temperature field in a static study)",
+      "references": [
+        {
+          "formula": "documented",
+          "text": "σzz = −105 MPa at point A",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE11; as reproduced in the Abaqus Benchmarks Guide §4.2.11 (LE11: Solid cylinder/taper/sphere—temperature loading)",
+          "args": {
+            "published": -105,
+            "scale": 1
+          },
+          "value": -105,
+          "quantity": "σzz at point A (MPa)",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "nafems-le2",
+      "tier": 2,
+      "title": "NAFEMS LE2: cylindrical shell patch test",
+      "summary": "A 30° sector of a thin cylindrical shell (10 mm thick, E = 210 GPa, ν = 0.3), clamped on one curved edge, with axial displacement held on the straight edges and a uniform normal edge moment of 1000 per unit length on the other curved edge. The tangential stress on the outer surface at point E against the NAFEMS target. A 10 mm wall needs shell elements to model honestly, and Loadpath has no edge moment load.",
+      "status": "pending",
+      "reason": "shell elements and an edge moment load",
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Tangential stress 60 MPa on the outer surface at point E",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE2; as reproduced in the Abaqus Benchmarks Guide §4.2.2 (LE2: Cylindrical shell patch test)",
+          "args": {
+            "published": 60,
+            "scale": 1
+          },
+          "value": 60,
+          "quantity": "Outer surface tangential stress at E (MPa)",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "nafems-le3",
+      "tier": 2,
+      "title": "NAFEMS LE3: hemisphere under point loads",
+      "summary": "A hemisphere of radius 10 m and wall 40 mm (R/t = 250) with an 18° hole at the top, E = 68.25 GPa, ν = 0.3, loaded by four 2 kN radial point loads round its equator, alternately in and out, modelled as a quarter. The displacement at a loaded point against the NAFEMS target. At R/t = 250 a solid model needs shell elements (or an impractical number of tets through 40 mm over a 10 m sphere), and point loads on solids are singular.",
+      "status": "pending",
+      "reason": "shell elements and point loads",
+      "references": [
+        {
+          "formula": "documented",
+          "text": "Displacement 0.185 m at point A, along the load",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE3; as reproduced in the Abaqus Benchmarks Guide §4.2.3 (LE3: Hemispherical shell with point loads)",
+          "args": {
+            "published": 0.185,
+            "scale": 1000
+          },
+          "value": 185,
+          "quantity": "Displacement at the loaded point A, along the load (mm)",
+          "tolerance": 0.02
+        }
+      ]
     },
     {
       "id": "ccx-beam-shear",
@@ -2745,7 +6037,7 @@
           "headline": "Peak stress 404.7 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.6436203505608313e-7
+            "value": 1.7244331569439749e-7
           },
           "mesh": {
             "nodes": 30144,
@@ -2783,7 +6075,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 5.889807957999998
+          "seconds": 9.184512541999982
         }
       ],
       "convergence": null,
@@ -2806,7 +6098,8 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     },
     {
       "id": "ccx-beam-tension",
@@ -2880,7 +6173,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 4.203225208000004
+          "seconds": 9.175483959000005
         }
       ],
       "convergence": null,
@@ -2903,12 +6196,14 @@
           }
         ],
         "reasons": []
-      }
+      },
+      "knownFailure": null
     }
   ],
-  "passed": 24,
-  "supported": 24,
-  "pending": 0,
+  "passed": 50,
+  "supported": 50,
+  "knownFailures": 2,
+  "pending": 9,
   "skipped": 0,
   "decks": {
     "rows": [
@@ -2922,7 +6217,7 @@
         "what": "C3D8 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.0867604999999894
+        "seconds": 0.0761226659999811
       },
       {
         "maxError": 3.181896444444444e-12,
@@ -2934,7 +6229,7 @@
         "what": "C3D10 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.06906633300000976
+        "seconds": 0.05614570799999637
       },
       {
         "maxError": 7.836403410329108e-11,
@@ -2946,7 +6241,7 @@
         "what": "C3D20 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.0814568750000035
+        "seconds": 0.0731323750000447
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -2958,7 +6253,7 @@
         "what": "C3D20R cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07859383300000627
+        "seconds": 0.061939833000011275
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -2970,7 +6265,7 @@
         "what": "C3D20R cantilever, tip shear (set names)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07434158300000127
+        "seconds": 0.06385037499997998
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -2982,7 +6277,7 @@
         "what": "C3D20R cantilever, tip shear (two-card set)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.08034750000000349
+        "seconds": 0.0686363329999731
       },
       {
         "maxError": 0.00004112121949918271,
@@ -2994,7 +6289,7 @@
         "what": "C3D20R cantilever, iterative Cholesky solver",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.0945129159999924
+        "seconds": 0.09113429100002395
       },
       {
         "maxError": 0.000023359272167678532,
@@ -3006,7 +6301,7 @@
         "what": "C3D20R cantilever, iterative scaling solver",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.079080375000005
+        "seconds": 0.07363070800004061
       },
       {
         "maxError": 1.2122447621485522e-10,
@@ -3018,7 +6313,7 @@
         "what": "C3D20R cantilever, end tension (element face pressure)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07543329200000153
+        "seconds": 0.06902504199999385
       },
       {
         "maxError": 1.2122447621485522e-10,
@@ -3030,7 +6325,7 @@
         "what": "C3D20R cantilever, end tension (surface pressure)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07951645799999824
+        "seconds": 0.0673746669999673
       },
       {
         "maxError": 0,
@@ -3042,7 +6337,7 @@
         "what": "C3D20R cube, nodal forces",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.06984212499999558
+        "seconds": 0.05771474999998463
       },
       {
         "maxError": 0,
@@ -3054,7 +6349,7 @@
         "what": "C3D20R cube, gravity",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.06935683400000561
+        "seconds": 0.058135833000007554
       },
       {
         "maxError": 4.536129506371994e-25,
@@ -3066,7 +6361,7 @@
         "what": "C3D20R cantilever, natural frequencies",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.10449587499999324
+        "seconds": 0.09241991699999198
       },
       {
         "maxError": 0,
@@ -3078,7 +6373,7 @@
         "what": "C3D20R cantilever, buckling factors",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.10443162500001199
+        "seconds": 0.09291829099995084
       }
     ]
   },
@@ -3091,5 +6386,5 @@
     "band": 0.000001,
     "held": true
   },
-  "seconds": 86.67081175
+  "seconds": 490.452339333
 }
