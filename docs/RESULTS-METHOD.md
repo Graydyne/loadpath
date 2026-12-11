@@ -538,9 +538,13 @@ crack growth, and no new solver step.
   estimated curve.
 - **Never past the data.** Below a curve's lowest stress or past its last cycle count, the life
   is capped there and said to be "more than"; a life below its first count (10³ for the endurance
-  line) is low-cycle fatigue and fails or is left unjudged with that reason. Loadpath reads the
-  handbook fits only between 10³ and 10⁷ cycles, because the library does not record the data
-  range behind each fit. A required life past the end of the data leaves the verdict unchecked.
+  line) is low-cycle fatigue and fails or is left unjudged with that reason. Each handbook fit
+  carries the cycles its data cover and, for an equivalent-stress fit, the stress ratios it was
+  tested at, both read off its MIL-HDBK-5J figure (the best-fit curves are drawn only over the
+  data; the reading is rounded inward): 6061-T6 2 × 10³ to 10⁸, Ti-6Al-4V 10⁴ to 4 × 10⁶, 4130
+  5 × 10⁴ to 3 × 10⁶ at R = −0.60 to 0.02, and so on (`material-rows.ts`, checked by
+  `materials.test.ts`). A cycle at a stress ratio the fit was not tested at is refused before the
+  run. A required life past the end of the data leaves the verdict unchecked.
 - **Mean stress.** For a curve at zero mean stress, the equivalent fully reversed amplitude is
   σa / (1 − σm/Su) (modified Goodman, the default, Shigley eq. 6-41), σa / (1 − (σm/Su)²)
   (Gerber, eq. 6-42) or σa / (1 − σm/Sy) (Soderberg, eq. 6-40).

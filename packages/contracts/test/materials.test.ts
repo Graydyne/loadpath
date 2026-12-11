@@ -313,3 +313,52 @@ describe("fatigue curves", () => {
     }
   })
 })
+
+describe("the data behind each handbook S-N fit", () => {
+  // Read off each figure of MIL-HDBK-5J (31 January 2003, Distribution Statement A): the cycles
+  // the best-fit curves are drawn over, rounded inward, and the stress ratios in the legend.
+  const READINGS = {
+    "al-2024-t3": { figure: "3.2.3.1.8(e)", cycles: [5e3, 1e7], ratios: [-1, 0.5] },
+    "al-6061-t6": { figure: "3.6.2.2.8", cycles: [2e3, 1e8], ratios: [-1, 0.5] },
+    "al-7075-t6": { figure: "3.7.6.1.8(a)", cycles: [3e3, 1e8], ratios: [-1, 0.5] },
+    "al-7075-t651": { figure: "3.7.6.1.8(a)", cycles: [3e3, 1e8], ratios: [-1, 0.5] },
+    // 7075-T7351 has no curve: the handbook's 7075 figures are of T6 specimens.
+    "ti-6al-4v": { figure: "5.4.1.1.8(a)", cycles: [1e4, 4e6], ratios: null },
+    "steel-4130-n": { figure: "2.3.1.2.8(a)", cycles: [5e4, 3e6], ratios: [-0.6, 0.02] },
+    "steel-4340-qt": { figure: "2.3.1.3.8(c)", cycles: [2e4, 1e7], ratios: [-1, 0] },
+    "stainless-17-4ph-h900": { figure: "2.6.9.1.8(a)", cycles: [1e4, 1e6], ratios: [-1, 0.1] },
+  } as const
+
+  it("records every library curve's range, with the figure it was read from", () => {
+    const withCurves = MATERIAL_IDS.filter((id) => materialLibrary[id].fatigue !== undefined)
+    expect(withCurves.toSorted()).toEqual(Object.keys(READINGS).toSorted())
+    const readings: Readonly<
+      Record<
+        string,
+        { figure: string; cycles: readonly number[]; ratios: readonly number[] | null }
+      >
+    > = READINGS
+    for (const id of withCurves) {
+      const m = materialLibrary[id]
+      const r = readings[id]
+      if (r === undefined) throw new Error(`${id} has no reading`)
+      const curve = m.fatigue?.curve
+      expect(m.fatigueCitation?.at, id).toContain(`Figure ${r.figure}`)
+      expect([curve?.range.from, curve?.range.to], id).toEqual(r.cycles)
+      expect(
+        curve?.kind === "equivalent-stress" ? [curve.ratios.min, curve.ratios.max] : null,
+        id,
+      ).toEqual(r.ratios)
+    }
+  })
+
+  it("keeps every range inside the figures' axes, 10³ to 10⁹ cycles", () => {
+    for (const m of LIBRARY) {
+      const range = m.fatigue?.curve.range
+      if (range === undefined) continue
+      expect(range.from, m.id).toBeGreaterThanOrEqual(1e3)
+      expect(range.to, m.id).toBeLessThanOrEqual(1e9)
+      expect(range.from, m.id).toBeLessThan(range.to)
+    }
+  })
+})

@@ -1,5 +1,10 @@
-import { STRESS_MEASURE_WORDS, type StressMeasure, cyclesText } from "@loadpath/contracts"
-import { type CurveUse, HANDBOOK_RANGE } from "./curve"
+import {
+  STRESS_MEASURE_WORDS,
+  type StressMeasure,
+  cyclesText,
+  formatNumber,
+} from "@loadpath/contracts"
+import type { CurveUse } from "./curve"
 import type { Life } from "./evaluate"
 import type { FatigueMaterial } from "./material"
 
@@ -26,7 +31,6 @@ export const ESTIMATE =
   "A fatigue life is an estimate from specimen data with wide scatter; test the part before relying on it for safety."
 
 export const fatigueNotes = (n: FatigueNotesInput): readonly string[] => {
-  const handbook = n.curve.range.to === HANDBOOK_RANGE.to && n.curve.test === "axial"
   return [
     `S-N curve for ${n.material.name}: ${n.material.data.conditions} Source: ${n.material.source}.`,
     `Stress measure: the ${STRESS_MEASURE_WORDS[n.measure]}, read at trusted surface nodes outside the static run's excluded singular regions.`,
@@ -35,9 +39,9 @@ export const fatigueNotes = (n: FatigueNotesInput): readonly string[] => {
     n.blocks > 1
       ? "Load spectrum by Miner's rule: damage adds linearly whatever the order of the blocks, which can be unconservative when the high loads come first."
       : "Constant-amplitude cycles of the study's loads, scaled between peak and valley; loads that change direction need load cases, which this build does not have.",
-    ...(handbook
+    ...(n.curve.handbook
       ? [
-          `Loadpath reads this handbook fit only between ${cyclesText(HANDBOOK_RANGE.from)} and ${cyclesText(HANDBOOK_RANGE.to)} cycles.`,
+          `The fit's data run from ${cyclesText(n.curve.range.from)} to ${cyclesText(n.curve.range.to)} cycles${n.curve.ratios === null ? "" : ` at stress ratios ${formatNumber(n.curve.ratios.min)} to ${formatNumber(n.curve.ratios.max)}`} (read off its figure); Loadpath reads no life outside them.`,
         ]
       : []),
     ...(n.life.kind === "beyond" || (n.life.kind === "life" && n.life.capped)

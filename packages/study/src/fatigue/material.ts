@@ -5,12 +5,15 @@ import {
   MATERIAL_IDS,
   type Problem,
   commandText,
+  formatNumber,
   materialLibrary,
   matchAnalysis,
 } from "@loadpath/contracts"
 import { listWords } from "@loadpath/text"
 import { Result } from "effect"
 import type { Material } from "../model"
+import { dutyOf } from "./evaluate"
+import { fitRatios } from "./curve"
 
 /*
  * What a fatigue study needs from its material: a stress-life curve with a source, and the
@@ -91,6 +94,19 @@ const fatigueProblems = (
   const [first] = materials
   const found = first === undefined ? null : fatigueMaterialOf(first)
   if (found !== null && Result.isFailure(found)) problems.push(found.failure)
+  const fit = found !== null && Result.isSuccess(found) ? fitRatios(found.success.data.curve) : null
+  const outside =
+    fit === null
+      ? []
+      : dutyOf(analysis).blocks.filter((b) => b.ratio < fit.min || b.ratio > fit.max)
+  const [beyond] = outside
+  if (fit !== null && beyond !== undefined && found !== null && Result.isSuccess(found))
+    problems.push({
+      code: "NoFatigueData",
+      severity: "error",
+      message: `${found.success.name}'s S-N fit was made from tests at stress ratios ${formatNumber(fit.min)} to ${formatNumber(fit.max)}, and this study cycles at R = ${formatNumber(beyond.ratio)}: the fit says nothing there, and Loadpath does not stretch it.`,
+      fix: `Cycle the load within those ratios (study.set analysis {"type": "fatigue", "cycle": {"kind": "ratio", "ratio": ${formatNumber(fit.min)}}}), or use a material whose data cover R = ${formatNumber(beyond.ratio)}.`,
+    })
   if (
     analysis.meanStress === "soderberg" &&
     found !== null &&

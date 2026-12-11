@@ -3,7 +3,6 @@ import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import {
   type CurveUse,
-  HANDBOOK_RANGE,
   curveUse,
   dutyFactor,
   evaluateFatigue,
@@ -11,7 +10,9 @@ import {
   marinFactors,
   marinProduct,
   signedEquivalent,
+  checkStudy,
 } from "../src"
+import { apply, bracketStudy } from "./helpers"
 
 /*
  * Stress-life fatigue at the study's boundary (packages/study/src/fatigue): the curve, Marin's
@@ -232,12 +233,15 @@ describe("data limits", () => {
     expect(lifeOf(points, Math.sqrt(500 * 250))).toBeCloseTo(Math.sqrt(1e3 * 1e6), -1)
   })
 
-  it("reads a handbook fit only up to 10⁷ cycles", () => {
+  it("reads a handbook fit only over the cycles its figure's data cover", () => {
+    // Ti-6Al-4V, MIL-HDBK-5J Figure 5.4.1.1.8(a): the Sm = 0 curve runs from 10⁴ to 4 × 10⁶.
     const ti = materialLibrary["ti-6al-4v"].fatigue
     if (ti === undefined) throw new Error("Ti-6Al-4V has a curve")
     const use = useOf(ti, materialLibrary["ti-6al-4v"].ultimate)
-    expect(use.range).toEqual(HANDBOOK_RANGE)
-    expect(use.life(1, 0)).toEqual({ kind: "beyond", cycles: 1e7 })
+    expect(use.range).toEqual({ from: 1e4, to: 4e6 })
+    expect(use.life(1, 0)).toEqual({ kind: "beyond", cycles: 4e6 })
+    expect(use.life(ksi(120), 0)).toEqual({ kind: "short", cycles: 1e4 })
+    expect(use.handbook).toBe(true)
   })
 })
 
@@ -330,5 +334,28 @@ describe("the verdict", () => {
     })
     expect(v.outcome).toBe("fails")
     expect(v.headline).toContain("yields on the first cycle")
+  })
+})
+
+// 4130's fit (MIL-HDBK-5J Figure 2.3.1.2.8(a)) was made from R = −0.60 to +0.02 only.
+const fatigueStudy = (cycle: unknown) =>
+  apply(apply(bracketStudy(), { cmd: "material.assign", material: "steel-4130-n" }).study, {
+    cmd: "study.set",
+    analysis: { type: "fatigue", cycle },
+    minLife: "1e5",
+  }).study
+
+describe("a handbook fit's stress ratios", () => {
+  it("refuses a cycle outside them before the run, naming the ratios the data cover", () => {
+    const problem = checkStudy(fatigueStudy({ kind: "reversed" })).find(
+      (p) => p.code === "NoFatigueData",
+    )
+    expect(problem?.severity).toBe("error")
+    expect(problem?.message).toContain("stress ratios −0.6 to 0.02")
+  })
+
+  it("takes a cycle within them", () => {
+    const codes = checkStudy(fatigueStudy({ kind: "zeroBased" })).map((p) => p.code)
+    expect(codes).not.toContain("NoFatigueData")
   })
 })

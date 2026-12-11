@@ -265,8 +265,10 @@ Where the build departs from the sections above (DECISIONS.md wins where they di
   (DECISIONS.md).
 - **Curves.** Besides the library's MIL-HDBK-5J fits, a custom or company material carries an
   endurance limit (Shigley's S-N line), a Basquin fit over its cycles, or fully reversed points;
-  points at other stress ratios are not taken. The handbook fits are read only between 10³ and
-  10⁷ cycles, since the library does not record each fit's data range.
+  points at other stress ratios are not taken. Each handbook fit records the cycles its data cover
+  and the stress ratios tested, read off its MIL-HDBK-5J figure; cycles outside them are capped
+  or refused, and a stress ratio outside them is refused before the run. 7075-T7351 no longer
+  borrows the 7075-T6 curve: the handbook has no figure for the overaged temper.
 - **Spectrum before load cases.** `blocks` is implemented (scales of the one load state, each
   with its own cycle and count), not reserved; load states that change direction still wait for
   LC-1.

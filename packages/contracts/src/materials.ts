@@ -164,10 +164,11 @@ const fatigueFrom = (
   const k = parse(id, "fatigue.unit", { value: `1 ${f.unit}`, ref: f.ref }, "pressure")
   const a = f.a + f.b * Math.log10(k)
   const c = inUnits("pressure", f.c * k)
+  const range = f.data.cycles
   const curve: HandbookCurve =
     f.kind === "equivalent-stress"
-      ? { kind: f.kind, a, b: f.b, c, m: f.m }
-      : { kind: f.kind, a, b: f.b, c }
+      ? { kind: f.kind, a, b: f.b, c, m: f.m, range, ratios: f.ratios }
+      : { kind: f.kind, a, b: f.b, c, range }
   return { curve, conditions: f.conditions }
 }
 

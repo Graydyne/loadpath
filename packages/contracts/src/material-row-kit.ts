@@ -56,7 +56,18 @@ export interface Missing {
   readonly why: string
 }
 
+/**
+ * What the data behind a handbook fit cover, read off its figure in MIL-HDBK-5J: the cycles its
+ * best-fit curves are drawn over (the handbook draws them only over the data), rounded inward to
+ * a figure a person can read on the log axis.
+ */
+interface FitData {
+  readonly cycles: { readonly from: number; readonly to: number }
+}
+
 interface FatigueRowBase {
+  /** The cycles the fit's data cover; no life is read outside them. */
+  readonly data: FitData
   readonly a: number
   readonly b: number
   /** The fit's threshold stress, in `unit`. */
@@ -68,7 +79,12 @@ interface FatigueRowBase {
 }
 
 type FatigueRow =
-  | (FatigueRowBase & { readonly kind: "equivalent-stress"; readonly m: number })
+  | (FatigueRowBase & {
+      readonly kind: "equivalent-stress"
+      readonly m: number
+      /** The stress ratios R tested (the figure's legend): the fit says nothing outside them. */
+      readonly ratios: { readonly min: number; readonly max: number }
+    })
   | (FatigueRowBase & { readonly kind: "fully-reversed" })
 
 export interface MaterialRow {

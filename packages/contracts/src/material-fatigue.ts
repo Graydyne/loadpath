@@ -20,6 +20,16 @@ interface EquivalentStressCurve {
   readonly c: Megapascals
   /** The mean-stress exponent m. */
   readonly m: number
+  /** The cycles the fit's data cover (read off its figure). */
+  readonly range: CycleRange
+  /** The stress ratios R the data were tested at: outside them the fit says nothing. */
+  readonly ratios: { readonly min: number; readonly max: number }
+}
+
+/** The cycle counts a fit's data cover. */
+interface CycleRange {
+  readonly from: number
+  readonly to: number
 }
 
 /**
@@ -31,6 +41,8 @@ interface FullyReversedCurve {
   readonly a: number
   readonly b: number
   readonly c: Megapascals
+  /** The cycles the fit's data cover (read off its figure). */
+  readonly range: CycleRange
 }
 
 /**

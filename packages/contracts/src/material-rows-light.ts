@@ -12,6 +12,10 @@ import {
 } from "./material-row-kit"
 import { al6061, al7075, ti64 } from "./material-rows"
 
+// MIL-HDBK-5J's S-N figures for 7075 (3.7.6.1.8) are of T6 specimens: an overaged temper takes
+// 7075's physical values but not its fatigue curve.
+const { fatigue: _t6Curve, ...al7075Physical } = al7075
+
 /*
  * Aluminium, magnesium and titanium rows added for breadth (spec 50). Every value is a
  * MIL-HDBK-5J design allowable unless its reference says otherwise. Where the L and LT columns
@@ -229,7 +233,7 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["7075", "7075-T73", "7075-T7351", "overaged aluminium"],
     printed: false,
-    ...al7075,
+    ...al7075Physical,
     yield: {
       value: "57 ksi",
       basis: "minimum",

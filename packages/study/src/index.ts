@@ -172,7 +172,6 @@ export {
   type CurveRefusal,
   type CurveUse,
   type LifeReading,
-  HANDBOOK_RANGE,
   curveTest,
   curveUse,
 } from "./fatigue/curve"

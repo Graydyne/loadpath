@@ -28,12 +28,6 @@ export type LifeReading =
   /** Fewer than `cycles`, where the data start: low-cycle fatigue, which stress-life does not cover. */
   | { readonly kind: "short"; readonly cycles: number }
 
-/**
- * Loadpath reads a handbook fit only between these counts. The library does not record the data
- * range behind each fit, so it holds to the span that its axial fatigue tests cover in common.
- */
-export const HANDBOOK_RANGE = { from: 1e3, to: 1e7 } as const
-
 /** Shigley's S-N line for an endurance limit runs from 10³ to 10⁶ cycles (§6-8). */
 const ENDURANCE_FROM = 1e3
 const ENDURANCE_AT = 1e6
@@ -48,6 +42,13 @@ export interface CurveUse {
   readonly equivalent: (amplitude: number, mean: number) => number
   /** The cycle counts the data cover; `to` is Infinity under a documented endurance limit. */
   readonly range: { readonly from: number; readonly to: number }
+  /**
+   * The stress ratios R a fit with its own mean-stress model was tested at; null for a curve at
+   * zero mean stress, which the study's mean-stress line carries to any R.
+   */
+  readonly ratios: { readonly min: number; readonly max: number } | null
+  /** True for a handbook fit, whose range is read off its MIL-HDBK-5J figure. */
+  readonly handbook: boolean
   /** True when the curve fits mean stress itself (the study's model is not applied). */
   readonly ownMeanStress: boolean
   /** How mean stress is taken into account, in one sentence. */
@@ -132,11 +133,13 @@ export const curveUse = (
         life: (amplitude, mean) => {
           const s = equivalent(amplitude, mean)
           return s <= curve.c
-            ? { kind: "beyond", cycles: HANDBOOK_RANGE.to }
-            : within(10 ** (curve.a - curve.b * Math.log10(s - curve.c)), HANDBOOK_RANGE)
+            ? { kind: "beyond", cycles: curve.range.to }
+            : within(10 ** (curve.a - curve.b * Math.log10(s - curve.c)), curve.range)
         },
-        range: HANDBOOK_RANGE,
+        range: curve.range,
         ownMeanStress: true,
+        ratios: curve.ratios,
+        handbook: true,
         meanStressWords: `Mean stress by the curve's own fit (equivalent stress Smax·(1 − R)^${formatNumber(curve.m)}); the ${MEAN_STRESS_WORDS[ctx.meanStress]} setting does not apply to it.`,
         test: "axial",
       })
@@ -148,11 +151,13 @@ export const curveUse = (
         life: (amplitude, mean) => {
           const s = equivalent(amplitude, mean)
           return s <= curve.c
-            ? { kind: "beyond", cycles: HANDBOOK_RANGE.to }
-            : within(10 ** (curve.a - curve.b * Math.log10(s - curve.c)), HANDBOOK_RANGE)
+            ? { kind: "beyond", cycles: curve.range.to }
+            : within(10 ** (curve.a - curve.b * Math.log10(s - curve.c)), curve.range)
         },
-        range: HANDBOOK_RANGE,
+        range: curve.range,
         ownMeanStress: false,
+        ratios: null,
+        handbook: true,
         meanStressWords: studyModel,
         test: "axial",
       })
@@ -178,6 +183,8 @@ export const curveUse = (
         },
         range: { from: ENDURANCE_FROM, to: Number.POSITIVE_INFINITY },
         ownMeanStress: false,
+        ratios: null,
+        handbook: false,
         meanStressWords: studyModel,
         test: "rotatingBending",
       })
@@ -191,6 +198,8 @@ export const curveUse = (
           within((equivalent(amplitude, mean) / curve.coefficient) ** (1 / curve.exponent), range),
         range,
         ownMeanStress: false,
+        ratios: null,
+        handbook: false,
         meanStressWords: studyModel,
         test: curve.test,
       })
@@ -228,12 +237,21 @@ export const curveUse = (
         },
         range,
         ownMeanStress: false,
+        ratios: null,
+        handbook: false,
         meanStressWords: studyModel,
         test: curve.test,
       })
     }
   }
 }
+
+/**
+ * The stress ratios a curve's own mean-stress fit was tested at, or null when the study's
+ * mean-stress line carries it to any R.
+ */
+export const fitRatios = (curve: SNCurve): { readonly min: number; readonly max: number } | null =>
+  curve.kind === "equivalent-stress" ? curve.ratios : null
 
 /** The test behind a curve, before it is used: what Marin's load and size factors need. */
 export const curveTest = (curve: SNCurve): FatigueTest =>
