@@ -56,6 +56,11 @@ export const TOLERANCE = {
   // textbook frustum estimate within 30%, stated as a cross-check.
   jointForce: 0.005,
   jointConstant: 0.3,
+  // Nonlinear static (PRD H10). A peak plastic strain follows from the stress through the curve,
+  // so it is held to the stress tolerance; a limit load is the yield stress carried over a whole
+  // section, a stress resultant, held to the same 5%.
+  plasticStrain: 0.05,
+  limitLoad: 0.05,
 } as const
 
 export type QuantityKind = keyof typeof TOLERANCE
@@ -114,6 +119,14 @@ const MetricSchema = Schema.Literals([
   "jointClosed",
   "verdictFails",
   "verdictUnchecked",
+  // Nonlinear static: the share of the load applied when the solve ended (a limit load over the
+  // load asked for), the peak plastic strain, the permanent set after unloading (mm), whether a
+  // linear run was flagged for large rotation, and whether the verdict was Yields locally.
+  "loadReached",
+  "plasticStrainPeak",
+  "permanentSet",
+  "rotationFlagged",
+  "verdictYieldsLocally",
 ])
 export type Metric = typeof MetricSchema.Type
 
@@ -134,6 +147,11 @@ const METRIC_KIND: { readonly [M in Metric]: QuantityKind } = {
   jointClosed: "outcome",
   verdictFails: "outcome",
   verdictUnchecked: "outcome",
+  loadReached: "limitLoad",
+  plasticStrainPeak: "plasticStrain",
+  permanentSet: "displacement",
+  rotationFlagged: "outcome",
+  verdictYieldsLocally: "outcome",
 }
 
 const ReferenceSchema = Schema.Struct({ formula: Schema.NonEmptyString, args: Schema.Unknown })

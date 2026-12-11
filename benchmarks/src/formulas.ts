@@ -94,7 +94,131 @@ const sphereRadius = (F: number, R: number, E: number, nu: number) =>
 const cylinderHalfWidth = (P: number, R: number, E: number, nu: number) =>
   Math.sqrt((4 * P * R) / (Math.PI * contactModulus(E, nu)))
 
+// ---------------------------------------------------------------------------------------------
+// Nonlinear static (PRD H10): plasticity and large deflection.
+
+const LUBLINER =
+  "Uniaxial elastic-plastic bar on a bilinear (linear-hardening) curve, ε = σ/E + (σ − σy)/H, plastic flow without change of volume: J. Lubliner, Plasticity Theory (Macmillan 1990; revised Dover 2008), §1.2 and §3.3"
+const NEAL =
+  "Fully plastic moment of a rectangle Mp = σy b h²/4 (plastic section modulus Z = b h²/4), the cantilever's collapse load Mp/L: B. G. Neal, The Plastic Methods of Structural Analysis, 3rd ed. (Chapman & Hall 1977), ch. 1"
+const HILL_CYLINDER =
+  "Thick cylinder in plane strain, von Mises, fully plastic: p = (2/√3) σy ln(b/a). R. Hill, The Mathematical Theory of Plasticity (Oxford 1950), ch. V §2; W. Prager and P. G. Hodge, Theory of Perfectly Plastic Solids (Wiley 1951)"
+const BISSHOPP_DRUCKER =
+  "Elastica of a cantilever under a vertical dead tip load, α = P L²/(E I): K. E. Bisshopp and D. C. Drucker, Large deflection of cantilever beams, Quart. Appl. Math. 3 (1945) 272–275, doi:10.1090/qam/13360; tabulated by K. Mattiasson, Int. J. Numer. Meth. Engng 17 (1981) 145–153, doi:10.1002/nme.1620170113. Solved here by shooting on θ'' = −α cos θ (θ(0) = 0, θ'(1) = 0); α = 1 gives w/L = 0.30172, u/L = 0.05643, as tabulated"
+
+const BilinearBar = Schema.Struct({
+  F: Positive,
+  A: Positive,
+  E: Positive,
+  sy: Positive,
+  H: Positive,
+})
+/** The plastic strain of a bar at σ = F/A on a bilinear curve of slope H past yield. */
+const bilinearStrain = ({ F, A, sy, H }: typeof BilinearBar.Type): number =>
+  Math.max(0, F / A - sy) / H
+
+/**
+ * The cantilever's tip under a vertical dead load, by the elastica: the horizontal shortening u
+ * and the vertical deflection w, as shares of the length. Shooting on the root curvature k0:
+ * θ'' = −α cos θ from θ(0) = 0, θ'(0) = k0 until θ'(1) = 0 (no moment at the free tip), fourth
+ * order Runge–Kutta, bisected to round-off.
+ */
+/** θ' , θ'' = −α cos θ, x' = cos θ, y' = sin θ for the state (θ, θ', x, y). */
+const slope = (alpha: number, s: readonly number[]): number[] => [
+  s[1] ?? 0,
+  -alpha * Math.cos(s[0] ?? 0),
+  Math.cos(s[0] ?? 0),
+  Math.sin(s[0] ?? 0),
+]
+const add = (a: readonly number[], b: readonly number[], k: number): number[] =>
+  a.map((v, i) => v + k * (b[i] ?? 0))
+
+export const elasticaTip = (alpha: number): { readonly u: number; readonly w: number } => {
+  const f = (s: readonly number[]) => slope(alpha, s)
+  const run = (k0: number, steps: number) => {
+    const h = 1 / steps
+    let st = [0, k0, 0, 0] // θ, θ', x, y
+    for (let i = 0; i < steps; i++) {
+      const k1 = f(st)
+      const k2 = f(add(st, k1, h / 2))
+      const k3 = f(add(st, k2, h / 2))
+      const k4 = f(add(st, k3, h))
+      st = st.map(
+        (v, j) => v + (h / 6) * ((k1[j] ?? 0) + 2 * (k2[j] ?? 0) + 2 * (k3[j] ?? 0) + (k4[j] ?? 0)),
+      )
+    }
+    return st
+  }
+  // The root curvature lies in (0, α]: the tip moment is zero, the root's at most P L.
+  let lo = 0
+  let hi = alpha
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2
+    if ((run(mid, 2000)[1] ?? 0) > 0) hi = mid
+    else lo = mid
+  }
+  const end = run((lo + hi) / 2, 8000)
+  return { u: 1 - (end[2] ?? 0), w: end[3] ?? 0 }
+}
+
+const Elastica = Schema.Struct({
+  P: Positive,
+  L: Positive,
+  E: Positive,
+  b: Positive,
+  h: Positive,
+})
+const alphaOf = ({ P, L, E, b, h }: typeof Elastica.Type) => (P * L ** 2) / (E * rectI(b, h))
+
 const FORMULAS: Readonly<Record<string, Formula>> = {
+  plasticBarElongation: define({
+    text: "δ = L (σ/E + (σ − σy)/H), σ = F/A",
+    source: LUBLINER,
+    args: Schema.Struct({ ...BilinearBar.fields, L: Positive }),
+    value: (a) => a.L * (a.F / a.A / a.E + bilinearStrain(a)),
+  }),
+  plasticBarStrain: define({
+    text: "εp = (σ − σy)/H, σ = F/A",
+    source: LUBLINER,
+    args: BilinearBar,
+    value: bilinearStrain,
+  }),
+  plasticBarSet: define({
+    text: "εp √(L² + (b/2)² + (h/2)²): the free corner keeps L εp along and b εp/2, h εp/2 across",
+    source: LUBLINER,
+    args: Schema.Struct({ ...BilinearBar.fields, L: Positive, b: Positive, h: Positive }),
+    value: (a) => bilinearStrain(a) * Math.hypot(a.L, a.b / 2, a.h / 2),
+  }),
+  barLimitShare: define({
+    text: "σy A / F: the share of F a perfectly plastic bar carries",
+    source: LUBLINER,
+    args: Schema.Struct({ F: Positive, A: Positive, sy: Positive }),
+    value: ({ F, A, sy }) => (sy * A) / F,
+  }),
+  cantileverCollapseShare: define({
+    text: "σy b h² / (4 L P): the share of the tip load P at which the root hinges",
+    source: NEAL,
+    args: Schema.Struct({ P: Positive, L: Positive, b: Positive, h: Positive, sy: Positive }),
+    value: ({ P, L, b, h, sy }) => (sy * b * h ** 2) / (4 * L * P),
+  }),
+  thickCylinderLimitShare: define({
+    text: "(2/√3) σy ln(b/a) / p: the share of the bore pressure p at which the wall is fully plastic",
+    source: HILL_CYLINDER,
+    args: Schema.Struct({ p: Positive, a: Positive, b: Positive, sy: Positive }),
+    value: ({ p, a, b, sy }) => ((2 / Math.sqrt(3)) * sy * Math.log(b / a)) / p,
+  }),
+  elasticaTipDeflection: define({
+    text: "w = L · w/L(α), α = P L²/(E I), I = b h³/12 (the elastica)",
+    source: BISSHOPP_DRUCKER,
+    args: Elastica,
+    value: (a) => a.L * elasticaTip(alphaOf(a)).w,
+  }),
+  elasticaTipShortening: define({
+    text: "u = L · u/L(α), α = P L²/(E I), I = b h³/12 (the elastica)",
+    source: BISSHOPP_DRUCKER,
+    args: Elastica,
+    value: (a) => a.L * elasticaTip(alphaOf(a)).u,
+  }),
   hertzSphereArea: define({
     text: "share · π a², a = (3 F R / (4 E*))^(1/3)",
     source: JOHNSON_SPHERE,

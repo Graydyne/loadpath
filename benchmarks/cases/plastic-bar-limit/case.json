@@ -1,0 +1,116 @@
+{
+  "id": "plastic-bar-limit",
+  "tier": 1,
+  "status": "supported",
+  "title": "Perfectly plastic bar loaded past its limit load",
+  "summary": "The same bar on an elastic-perfectly-plastic curve (flat at 250 MPa) pulled with 27.5 kN, 10% more than σy A = 25 kN. Force-controlled, it cannot carry the load: the run is refused, and the share of the load it reached is the limit load, 25/27.5 = 0.909.",
+  "meshSizes": ["5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Ideal steel (stated curve)",
+        "E": "200 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "yield": "250 MPa",
+        "plastic": {
+          "points": [
+            {
+              "stress": "250 MPa",
+              "strain": 0
+            }
+          ],
+          "source": "The benchmark's stated idealised curve (Lubliner, Plasticity Theory, §1.2): not a real material's data"
+        }
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Sliding -X"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Sliding -Y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Sliding -Z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "27.5 kN",
+      "direction": "+X",
+      "name": "Pull"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "static",
+        "plasticity": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "limit-load",
+      "quantity": "Share of the load carried (limit load / load)",
+      "field": {
+        "metric": "loadReached"
+      },
+      "reference": {
+        "formula": "barLimitShare",
+        "args": {
+          "F": 27500,
+          "A": 100,
+          "sy": 250
+        }
+      }
+    },
+    {
+      "id": "refused",
+      "quantity": "Refused, no numbers (1 = yes)",
+      "field": {
+        "metric": "refused"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}

@@ -14,6 +14,11 @@ cantilever.step
     Bar 100 x 10 x 10. x in [0, 100], y in [-5, 5], z in [-5, 5]. The root face is x = 0, the tip
     face is x = 100. Used for the Euler-Bernoulli / Timoshenko deflection check.
 
+flexure.step
+    Square strip 100 x 2 x 2: x in [0, 100], y in [-1, 1], z in [-1, 1]. Slender (L/h = 50) and
+    square, so a tip load bends it as a beam (no plate stiffening across it) far enough to turn
+    0.46 rad: the large-deflection cantilever (Bisshopp-Drucker elastica) check.
+
 plate-with-hole.step
     Plate 200 x 100 x 5 with a central hole of diameter 20. x in [-100, 100], y in [-50, 50],
     z in [0, 5], hole axis = Z through the origin. d/W = 0.2, so the finite-width stress
@@ -197,6 +202,10 @@ def extruded_profile(profile: list[tuple[float, float]], length: float) -> list[
 
 def cantilever() -> None:
     occ.addBox(0, -5, -5, 100, 10, 10)
+
+
+def flexure() -> None:
+    occ.addBox(0, -1, -1, 100, 2, 2)
 
 
 def stacked_blocks() -> None:
@@ -670,6 +679,7 @@ def robot_arm_link() -> None:
 
 PARTS = {
     "cantilever": cantilever,
+    "flexure": flexure,
     "plate-with-hole": plate_with_hole,
     "l-bracket": l_bracket,
     "l-bracket-fillet": l_bracket_fillet,

@@ -198,6 +198,11 @@ const NO_METRICS = {
   jointClosed: null,
   verdictFails: null,
   verdictUnchecked: null,
+  loadReached: null,
+  plasticStrainPeak: null,
+  permanentSet: null,
+  rotationFlagged: null,
+  verdictYieldsLocally: null,
 } as const
 
 /** A static summary's whole-part numbers, contact pairs summed; a refused run says only that. */
@@ -208,6 +213,9 @@ const staticMetrics = (s: StaticSummary): { readonly [M in Metric]: number | nul
     refused: refused ? 1 : 0,
     verdictFails: s.verdict.pass === false ? 1 : 0,
     verdictUnchecked: s.verdict.outcome === "unchecked" ? 1 : 0,
+    verdictYieldsLocally: s.verdict.outcome === "yieldsLocally" ? 1 : 0,
+    // How far a nonlinear solve's load got: also, and mostly, on a refused run.
+    loadReached: s.nonlinear?.reached ?? null,
   }
   if (refused) return { ...NO_METRICS, ...outcome }
   const pairs = (s.interfaces ?? []).flatMap((i) => (i.contact === undefined ? [] : [i.contact]))
@@ -225,6 +233,12 @@ const staticMetrics = (s: StaticSummary): { readonly [M in Metric]: number | nul
     patchPeakPressure: peak,
     contactOpen: pairs.length === 0 ? null : pairs.some((p) => p.state === "open") ? 1 : 0,
     freeOverlap: (s.interfaces ?? []).some((i) => i.overlap !== null) ? 1 : 0,
+    plasticStrainPeak:
+      s.nonlinear?.plasticStrain === undefined || s.nonlinear.plasticStrain === null
+        ? null
+        : (s.nonlinear.plasticStrain.peak?.value ?? 0),
+    permanentSet: s.nonlinear?.unloaded?.permanentSet.value ?? null,
+    rotationFlagged: s.largeRotation === undefined ? 0 : 1,
     ...(s.joints === undefined
       ? {}
       : {

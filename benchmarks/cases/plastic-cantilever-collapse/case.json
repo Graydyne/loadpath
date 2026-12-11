@@ -1,0 +1,25 @@
+{
+  "id": "plastic-cantilever-collapse",
+  "tier": 1,
+  "status": "pending",
+  "title": "Cantilever's fully plastic moment (Mp = σy Z)",
+  "summary": "The 100 x 10 x 10 mm cantilever, root fixed, on an elastic-perfectly-plastic curve (250 MPa), 750 N down on its tip face: 1.2 times the load at which the root becomes fully plastic, P = σy b h²/(4L) = 625 N. The solve stops at the collapse load. Beam theory leaves out shear and the root's restraint of the section's Poisson narrowing.",
+  "reason": "a hinge away from a fixed face: the run misses Mp/L by +12.9% at 2.5 mm and +11.9% at 1.25 mm, so the gap is the model, not the mesh (the fixed root restrains the section where the hinge forms); it needs a rigid remote moment (LD-8) or a four-point bend",
+  "checks": [
+    {
+      "id": "collapse-load",
+      "quantity": "Share of the load carried (collapse load / load)",
+      "kind": "limitLoad",
+      "reference": {
+        "formula": "cantileverCollapseShare",
+        "args": {
+          "P": 750,
+          "L": 100,
+          "b": 10,
+          "h": 10,
+          "sy": 250
+        }
+      }
+    }
+  ]
+}

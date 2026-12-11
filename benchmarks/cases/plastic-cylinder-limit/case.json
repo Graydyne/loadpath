@@ -1,0 +1,127 @@
+{
+  "id": "plastic-cylinder-limit",
+  "tier": 1,
+  "status": "supported",
+  "title": "Thick cylinder under internal pressure, fully plastic (Hill, Prager–Hodge)",
+  "summary": "The quarter cylinder of examples/thick-cylinder.step (bore 50 mm, outside 100 mm), symmetry planes and both ends sliding so it is in plane strain, on an elastic-perfectly-plastic curve (250 MPa), 220 MPa in the bore: 1.1 times the pressure at which the whole wall is plastic, (2/√3) σy ln 2 = 200.1 MPa (von Mises). The solve stops there.",
+  "meshSizes": ["8 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/thick-cylinder.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Ideal steel (stated curve)",
+        "E": "200 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "yield": "250 MPa",
+        "plastic": {
+          "points": [
+            {
+              "stress": "250 MPa",
+              "strain": 0
+            }
+          ],
+          "source": "The benchmark's stated idealised curve (Lubliner, Plasticity Theory, §1.2): not a real material's data"
+        }
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Sliding -X"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Sliding -Y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Sliding -Z"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "name": "Sliding +Z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "cylinder",
+          "radius": "50 mm"
+        }
+      },
+      "value": "220 MPa",
+      "name": "Bore pressure"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "static",
+        "plasticity": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "limit-pressure",
+      "quantity": "Share of the pressure carried (limit pressure / pressure)",
+      "field": {
+        "metric": "loadReached"
+      },
+      "reference": {
+        "formula": "thickCylinderLimitShare",
+        "args": {
+          "p": 220,
+          "a": 50,
+          "b": 100,
+          "sy": 250
+        }
+      }
+    },
+    {
+      "id": "refused",
+      "quantity": "Refused, no numbers (1 = yes)",
+      "field": {
+        "metric": "refused"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}

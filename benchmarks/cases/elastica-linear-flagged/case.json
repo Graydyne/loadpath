@@ -1,0 +1,62 @@
+{
+  "id": "elastica-linear-flagged",
+  "tier": 1,
+  "status": "supported",
+  "title": "A linear run that turns far is told to use large deformation",
+  "summary": "The same strip and load solved linearly: its tip turns 0.5 rad, five times the 0.1 rad a small-deflection answer allows (at 0.1 rad the elastica's tip deflection is 0.5% below the linear one). The run must flag it and suggest large deformation.",
+  "meshSizes": ["0.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/flexure.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "28 N",
+      "direction": "-Z",
+      "name": "Tip load"
+    }
+  ],
+  "checks": [
+    {
+      "id": "flagged",
+      "quantity": "Large rotation flagged (1 = yes)",
+      "field": {
+        "metric": "rotationFlagged"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "id": "elastica-cantilever",
+  "tier": 1,
+  "status": "supported",
+  "title": "Large-deflection cantilever (Bisshopp–Drucker elastica)",
+  "summary": "examples/flexure.step, a 100 x 2 x 2 mm steel strip, root fixed, 28 N down on its tip face (a dead load): α = P L²/(E I) = 1, so the tip turns 0.46 rad. With large deformation on, the tip drops 30.17 mm and draws in 5.64 mm (the elastica); a linear answer would say 33.3 mm and no draw-in.",
+  "meshSizes": ["0.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/flexure.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "28 N",
+      "direction": "-Z",
+      "name": "Tip load"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "static",
+        "largeDeformation": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "tip-deflection",
+      "quantity": "Tip deflection (mm)",
+      "at": [100, 0, 0],
+      "field": {
+        "displacement": [0, 0, -1]
+      },
+      "reference": {
+        "formula": "elasticaTipDeflection",
+        "args": {
+          "P": 28,
+          "L": 100,
+          "E": 210000,
+          "b": 2,
+          "h": 2
+        }
+      }
+    },
+    {
+      "id": "tip-shortening",
+      "quantity": "Tip draw-in along the strip (mm)",
+      "at": [100, 0, 0],
+      "field": {
+        "displacement": [-1, 0, 0]
+      },
+      "reference": {
+        "formula": "elasticaTipShortening",
+        "args": {
+          "P": 28,
+          "L": 100,
+          "E": 210000,
+          "b": 2,
+          "h": 2
+        }
+      }
+    }
+  ]
+}

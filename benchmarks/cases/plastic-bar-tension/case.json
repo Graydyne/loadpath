@@ -1,0 +1,162 @@
+{
+  "id": "plastic-bar-tension",
+  "tier": 1,
+  "status": "supported",
+  "title": "Bar pulled past yield and let go (bilinear hardening)",
+  "summary": "The 100 x 10 x 10 mm bar of examples/cantilever.step, held by sliding supports on its root and two sides so it narrows freely, pulled with 27 kN (270 MPa) on a stated bilinear curve: 250 MPa at first yield, 300 MPa at 10% plastic strain (H = 500 MPa), E = 200 GPa. The stress is uniform, so the plastic strain is the curve's, εp = (270 − 250)/500 = 4%; under load the end moves L(σ/E + εp) = 4.135 mm, and once the load is off the free corner keeps εp along the bar and εp/2 across it (plastic flow keeps the volume).",
+  "meshSizes": ["5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Ideal steel (stated curve)",
+        "E": "200 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "yield": "250 MPa",
+        "plastic": {
+          "points": [
+            {
+              "stress": "250 MPa",
+              "strain": 0
+            },
+            {
+              "stress": "300 MPa",
+              "strain": 0.1
+            }
+          ],
+          "source": "The benchmark's stated idealised curve (Lubliner, Plasticity Theory, §1.2): not a real material's data"
+        }
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Sliding -X"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Sliding -Y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Sliding -Z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "27 kN",
+      "direction": "+X",
+      "name": "Pull"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "static",
+        "plasticity": true,
+        "unload": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "elongation",
+      "quantity": "End displacement under load (mm)",
+      "at": [100, 0, 0],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "formula": "plasticBarElongation",
+        "args": {
+          "F": 27000,
+          "A": 100,
+          "E": 200000,
+          "sy": 250,
+          "H": 500,
+          "L": 100
+        }
+      }
+    },
+    {
+      "id": "plastic-strain",
+      "quantity": "Peak equivalent plastic strain",
+      "field": {
+        "metric": "plasticStrainPeak"
+      },
+      "reference": {
+        "formula": "plasticBarStrain",
+        "args": {
+          "F": 27000,
+          "A": 100,
+          "E": 200000,
+          "sy": 250,
+          "H": 500
+        }
+      }
+    },
+    {
+      "id": "permanent-set",
+      "quantity": "Largest displacement left after unloading (mm)",
+      "field": {
+        "metric": "permanentSet"
+      },
+      "reference": {
+        "formula": "plasticBarSet",
+        "args": {
+          "F": 27000,
+          "A": 100,
+          "E": 200000,
+          "sy": 250,
+          "H": 500,
+          "L": 100,
+          "b": 10,
+          "h": 10
+        }
+      }
+    },
+    {
+      "id": "yields-locally",
+      "quantity": "Verdict is Yields locally (1 = yes)",
+      "field": {
+        "metric": "verdictYieldsLocally"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}
