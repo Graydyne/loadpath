@@ -5,7 +5,6 @@ import {
   matchAnalysis,
 } from "@loadpath/contracts"
 import type { StepKind } from "@loadpath/solver-calculix"
-import { notAvailableError } from "@loadpath/study"
 import { Result } from "effect"
 import { runBuckling } from "./buckling.ts"
 import { runFatigue } from "./fatigue.ts"
@@ -32,13 +31,6 @@ interface Pipeline<K extends AnalysisType> {
     analysis: AnalysisOf<K>,
   ) => Promise<Result.Result<Analysis, LoadpathError>>
 }
-
-/** A type this build has no pipeline for: the study check refuses it first, so this is a backstop. */
-const notAvailable = (
-  _input: AnalysisInput,
-  analysis: AnalysisOf<AnalysisType>,
-): Promise<Result.Result<Analysis, LoadpathError>> =>
-  Promise.resolve(Result.fail(notAvailableError(analysis)))
 
 const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   static: { steps: ["static"], singularityCheck: true, run: runStatic },
