@@ -249,11 +249,11 @@ export const STEEL_ROWS = {
       value: "14.3 Btu/hr/ft/F",
       ref: h5j(`Figure 2.5.1.0, p. 2-96, K (250 and 280) ${READ_OFF}`),
     },
+    // The figure's C curve reads 0.086 Btu/(lb·°F) at 70 °F, about 20% below every other steel's;
+    // a reading off a printed graph that far out stays out until a second source agrees.
     specificHeat: {
-      value: "0.086 Btu/(lb*F)",
-      ref: h5j(
-        `Figure 2.5.1.0, p. 2-96, C (250) ${READ_OFF}; the curve sits about 20% below other steels' and climbs steeply with temperature`,
-      ),
+      value: null,
+      why: "MIL-HDBK-5J Figure 2.5.1.0 (p. 2-96) reads about 20% below every other steel at 70 °F; left out until a second public source confirms it.",
     },
     thermalReference: from70F("Figure 2.5.1.0, p. 2-96"),
     notes: [

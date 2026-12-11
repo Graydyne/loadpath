@@ -51,14 +51,13 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     specificHeat: { min: 950, max: 1100 },
     nu: { min: 0.27, max: 0.37 },
   },
-  // Maraging steel is the outlier: E 183 GPa, α 8.8e-6/K, k 25 W/(m·K), and MIL-HDBK-5J's
-  // specific heat curve for it reads 360 J/(kg·K) at 70 °F, against about 450 for other steels.
+  // Maraging steel is the outlier: E 183 GPa, α 8.8e-6/K, k 25 W/(m·K).
   Steel: {
     E: { min: 180, max: 215 },
     density: { min: 7.75, max: 7.95 },
     expansion: { min: 8.5, max: 14 },
     conductivity: { min: 20, max: 65 },
-    specificHeat: { min: 340, max: 560 },
+    specificHeat: { min: 420, max: 560 },
     nu: { min: 0.27, max: 0.33 },
   },
   "Stainless steel": {

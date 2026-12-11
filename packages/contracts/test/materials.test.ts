@@ -49,6 +49,7 @@ const THERMAL_GAPS: readonly string[] = [
 /** Materials with no public primary source for specific heat; each says why in its citation. */
 const SPECIFIC_HEAT_GAPS: readonly string[] = [
   "al-6063-t6",
+  "steel-maraging-250",
   "mg-zk60a-t5",
   "stainless-15-5-h1025",
   "cast-iron-gray-30",
