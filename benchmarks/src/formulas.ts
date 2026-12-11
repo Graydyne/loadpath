@@ -133,7 +133,7 @@ const slope = (alpha: number, s: readonly number[]): number[] => [
 const add = (a: readonly number[], b: readonly number[], k: number): number[] =>
   a.map((v, i) => v + k * (b[i] ?? 0))
 
-export const elasticaTip = (alpha: number): { readonly u: number; readonly w: number } => {
+const elasticaTip = (alpha: number): { readonly u: number; readonly w: number } => {
   const f = (s: readonly number[]) => slope(alpha, s)
   const run = (k0: number, steps: number) => {
     const h = 1 / steps

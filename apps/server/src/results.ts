@@ -365,7 +365,7 @@ export const nearestNodeOf = (
 }
 
 /** A plastic strain field (fractions) in percent, as the plot and its legend show it. */
-export const percent = (strain: Float64Array): Float64Array => strain.map((v) => v * 100)
+const percent = (strain: Float64Array): Float64Array => strain.map((v) => v * 100)
 
 const percentRange = ([lo, hi]: readonly [number, number]): readonly [number, number] => [
   lo * 100,

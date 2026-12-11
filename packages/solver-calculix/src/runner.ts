@@ -53,7 +53,7 @@ export interface DeckRun {
 }
 
 /** Which of a static deck's `*STEP`s hold what (static-step.ts writes them in this order). */
-export interface StepReading {
+interface StepReading {
   /** How many `*STEP`s the deck has. */
   readonly count: number
   /** Whether a first step tightens or presses (a part's `twoStep`): its end is read too. */
