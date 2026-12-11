@@ -46,6 +46,9 @@ async function mountWith(update: UpdateView, width = 1200) {
       dismiss: () => pressed.push("dismiss"),
       download: () => pressed.push("download"),
       skip: () => pressed.push("skip"),
+      check: () => Promise.resolve(null),
+      onCheckRequested: () => noop,
+      checkHere: noop,
     },
   }
   const client = await mockStudy({ commands: [] })

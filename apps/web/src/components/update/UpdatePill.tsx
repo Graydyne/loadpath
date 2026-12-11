@@ -13,13 +13,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { type UpdateAction, type UpdatePillView, actionLabel, updatePill } from "@/lib/update-pill"
 import { cn } from "@/lib/utils"
 import { NARROW } from "@/lib/window-chrome"
-import {
-  dismissUpdate,
-  installUpdate,
-  restartToUpdate,
-  skipUpdate,
-  useDesktop,
-} from "@/state/desktop-store"
+import { actOnUpdate, useDesktop } from "@/state/desktop-store"
 
 /*
  * The app's own update, in the title bar: nothing while Loadpath is up to date; otherwise one quiet
@@ -125,17 +119,5 @@ export function UpdatePill() {
       ? updatePill(update, refused.reason)
       : plain
   if (pill === null || pill.key === dismissed) return null
-  const act = (action: UpdateAction) => {
-    switch (action) {
-      case "install":
-        return installUpdate()
-      case "restart":
-        return void restartToUpdate(pill.key)
-      case "skip":
-        return skipUpdate()
-      case "later":
-        return dismissUpdate(pill.key)
-    }
-  }
-  return <UpdatePillButton pill={pill} act={act} />
+  return <UpdatePillButton pill={pill} act={actOnUpdate} />
 }

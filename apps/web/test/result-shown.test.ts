@@ -44,6 +44,7 @@ const stubCtx: Ctx = {
     playAgentDemo: () => undefined,
     openViewMenu: () => undefined,
     closeTab: () => undefined,
+    checkForUpdates: null,
   },
 }
 

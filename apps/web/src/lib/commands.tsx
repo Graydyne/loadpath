@@ -57,6 +57,8 @@ export interface AppActions {
   readonly openViewMenu: () => void
   /** Close a study tab, asking first when it has unsaved changes or a run going. */
   readonly closeTab: (tab: TabId) => void
+  /** Check for Updates, answered in a notice; null outside the desktop app. */
+  readonly checkForUpdates: (() => void) | null
 }
 
 /**
@@ -1277,6 +1279,16 @@ const COMMANDS = [
     icon: "safety-factor",
     keywords: "company standards preferences safety factor materials",
     run: (c) => c.ui.setOpen("settings", true),
+  },
+  {
+    id: "app.checkUpdates",
+    label: "Check for updates",
+    tab: null,
+    group: "App",
+    icon: "circle-arrow-down",
+    keywords: "update upgrade version new release latest download",
+    offered: (c) => c.app.checkForUpdates !== null,
+    run: (c) => c.app.checkForUpdates?.(),
   },
   {
     id: "app.shortcuts",
