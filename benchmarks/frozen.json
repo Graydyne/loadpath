@@ -348,6 +348,56 @@
             "load-factor": 6.912917
           }
         },
+        "fatigue-goodman-mean-stress": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "goodman-factor": 5.594033687717166
+          }
+        },
+        "fatigue-handbook-mean-stress": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "life": 1396890.5029401025
+          }
+        },
+        "fatigue-miner-spectrum": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "spectrum-life": 83593.92951599717,
+            "spectrum-damage": 1.196259113299169
+          }
+        },
+        "fatigue-reversed-specimen": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "life": 439586.0712046645,
+            "fatigue-factor": 1.1232722901894934
+          }
+        },
         "fin-convection": {
           "frozen": "2026-12-11",
           "tools": {
@@ -2583,6 +2633,55 @@
           "check": "hoop-stress-inner",
           "from": 1.2474095180017843,
           "to": 1.2503742323636444
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "First frozen values for the fatigue cases (study-types spec 09)",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "fatigue-goodman-mean-stress",
+          "check": "goodman-factor",
+          "from": null,
+          "to": 5.594033687717166
+        },
+        {
+          "id": "fatigue-handbook-mean-stress",
+          "check": "life",
+          "from": null,
+          "to": 1396890.5029401025
+        },
+        {
+          "id": "fatigue-miner-spectrum",
+          "check": "spectrum-life",
+          "from": null,
+          "to": 83593.92951599717
+        },
+        {
+          "id": "fatigue-miner-spectrum",
+          "check": "spectrum-damage",
+          "from": null,
+          "to": 1.196259113299169
+        },
+        {
+          "id": "fatigue-reversed-specimen",
+          "check": "life",
+          "from": null,
+          "to": 439586.0712046645
+        },
+        {
+          "id": "fatigue-reversed-specimen",
+          "check": "fatigue-factor",
+          "from": null,
+          "to": 1.1232722901894934
         }
       ]
     }
