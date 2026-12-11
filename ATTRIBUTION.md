@@ -144,14 +144,18 @@ folder, `**` across folders and `{a,b}` for alternatives.
   `benchmarks/cases/{two-cantilevers-rigid-link}/case.json`,
   `benchmarks/cases/{preloaded-bolt-bonded,preloaded-bolt-holds,preloaded-bolt-loaded}/case.json`,
   `benchmarks/cases/{preloaded-bolt-near-separation,preloaded-bolt-separates}/case.json`,
-  `benchmarks/cases/{preloaded-bolt-skew}/case.json`
+  `benchmarks/cases/{preloaded-bolt-skew}/case.json`,
+  `benchmarks/cases/{plane-wall-conduction,cylinder-wall-conduction,fin-convection}/case.json`,
+  `benchmarks/cases/{lumped-cooling,semi-infinite-step}/case.json`,
+  `benchmarks/cases/{bar-fixed-ends-thermal,cylinder-radial-gradient}/case.json`
   - Source: Closed forms in `benchmarks/src/formulas.ts`, each naming where it comes from:
     Timoshenko & Gere (Mechanics of Materials; Theory of Elastic Stability), Timoshenko & Goodier
     (Theory of Elasticity), Timoshenko & Woinowsky-Krieger (Theory of Plates and Shells), K. L.
     Johnson (Contact Mechanics), Budynas and Nisbett (Shigley's Mechanical Engineering Design, the
     joint constant), R. D. Mindlin (1949), Blevins (Formulas for Natural Frequency and
     Mode Shape), Pilkey & Pilkey (Peterson's Stress Concentration Factors), Roark's Formulas for
-    Stress and Strain, or plain statics
+    Stress and Strain, Incropera, DeWitt, Bergman and Lavine (Fundamentals of Heat and Mass
+    Transfer), or plain statics
   - Licence: formulas are facts, cited; no text, table or figure copied
   - Author: the authors named
 - `material-source:mil-hdbk-5j`, `material-source:qq-a-200-9d`, `material-source:nist-cryo`
@@ -176,6 +180,11 @@ folder, `**` across folders and `{a,b}` for alternatives.
   - Source: Producers' published datasheets: Alcoa's 6063 (2002) and Rolled Alloys' 410 and 2205
   - Licence: values cited as facts; the datasheets are not redistributed
   - Author: Alcoa, Rolled Alloys
+- `material-source:upmet-410`, `material-source:alleima-saf-2205`
+  - Source: Producers' and suppliers' published datasheets: United Performance Metals' 410 and
+    Alleima's SAF 2205 (specific heat)
+  - Licence: values cited as facts; the datasheets are not redistributed
+  - Author: United Performance Metals, Alleima
 - `material-source:ductile-iron-data`, `material-source:copper-org`
   - Source: Ductile Iron Data for Design Engineers (Rio Tinto Iron & Titanium, 1990, published free
     by the Ductile Iron Society) and the Copper Development Association's alloy pages

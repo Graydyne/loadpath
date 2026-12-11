@@ -48,7 +48,8 @@ function faceTint(surface: DrawnSurface, triangles: readonly number[], lift: num
       u[0] * w[1] - u[1] * w[0],
     ]
     const len = Math.hypot(...n) || 1
-    for (const p of [a, b, c]) out.push(...p.map((x, i) => x + ((n[i] ?? 0) / len) * lift))
+    for (const p of [a, b, c])
+      for (const [i, x] of p.entries()) out.push(x + ((n[i] ?? 0) / len) * lift)
   }
   const g = new BufferGeometry()
   g.setAttribute("position", new Float32BufferAttribute(out, 3))
