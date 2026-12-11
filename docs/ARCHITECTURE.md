@@ -969,6 +969,38 @@ PARAMETERS=CONTACT` `, 0.` (no random removal of contact elements, spike
   where friction is given. Bonded faces have no clamp of their own and cannot open. The joint's
   state is physical: only the `noSeparation` criterion turns separation into a failed verdict,
   and bonded faces leave it unknown, so the verdict is not given.
+- Nonlinear static (PRD H10, `docs/PARITY.md` ST-12). A static study's optional `nonlinear`
+  settings (`plasticity`, `largeDeformation`, `unload`; absent on a linear study, so its file
+  reads as before) become `SolveRequest.nonlinear` (`NonlinearControls`): a material with a
+  `plastic` curve writes `*PLASTIC` (isotropic hardening: true stress against true equivalent
+  plastic strain, the first point at zero), large deformation writes `*STEP, NLGEOM`, and every
+  such step ramps its load in increments of at most 10% (`MAX_INCREMENT`, at most 500, cut back
+  by ccx where one does not converge), with contact's controls too when there are pairs. Unloading
+  is a last step with `*CLOAD, OP=NEW` (and `*DLOAD, OP=NEW` for gravity), supports and tightened
+  bolts kept: ccx ramps the loads down over it. ccx keeps a step's print requests in the steps
+  after it, so the loaded step's reactions, integration-point stresses and contact forces are read
+  from the `.dat` up to its end (`datUpTo`) and its fields from its own `.frd` blocks
+  (`parseFrd(…, step)`); the unload step gives the permanent set and residual stress
+  (`SolveResult.nonlinear.unloaded`). PEEQ is the `.frd` PE block, read at the end (after
+  unloading, it never falls). A request with a curve but no stepping is `BadRequest`; a step that
+  stops short is `LoadNotReached` (contact's stays `ContactNotConverged`) with `stopped`, the step
+  and the share of its load reached, from the `.sta`. An incremental solve uses SPOOLES (see the
+  PaStiX note above). Plasticity needs a curve with its source for every material
+  (`PlasticCurveSchema` on custom and company materials; study.check's `PlasticCurveMissing`
+  refuses one without, never an invented curve). On the server (`pipeline/nonlinear.ts`): hot
+  spots are found and compared on the plastic strain once the part yields (`hotField`), so a
+  singular edge's plastic strain is excluded as its stress is; the convergence check compares the
+  peak plastic strain (a change under 0.02% strain is noise); the final model is solved again with
+  the largest increment halved (`incrementSize`: 5% on the peak plastic strain, 2% on the largest
+  displacement, else a warning); `increments` states the load applied in full; `curveRange` warns
+  when the plastic strain passes the curve's last point (ccx holds the stress flat past it); with
+  `NLGEOM` the equilibrium and body balance are read on the deformed part. A refused
+  `LoadNotReached` run keeps `nonlinear.reached`, the share of the load carried: the limit load.
+  A linear run whose element rotation passes 0.1 rad (`ROTATION_LIMIT`, where the elastica's tip
+  deflection is 0.5% below the linear one) gets a `rotation` warning, `largeRotation`, and the fix
+  `study.set` with large deformation. The verdict with plasticity judges plastic strain, not yield
+  (`verdictOf`'s `plastic`): within the limit (`maxPlasticStrain`, default 5%, EN 1993-1-5 Annex C)
+  a yielded part is `yieldsLocally` with its permanent set in the headline, past it `fails`.
 - The ccx log decides success, not the exit code (`src/log.ts`): a card or parameter ccx skipped
   is `SolverFailed` (ccx exits 0 and solves a different model), a nonpositive Jacobian names the
   element and where it is, and every other warning of a good run is returned in
