@@ -274,9 +274,11 @@ export const solveHeat = (req: HeatRequest): Effect.Effect<HeatResult, SolverErr
             if (typeof frames === "string") return frames
             const prints = parseHeatDat(dat)
             if (typeof prints === "string") return prints
+            // The .frd and .dat files print times to different digits: the nearest print within
+            // a ten-thousandth of the time is the same instant (increments are at least 2% apart).
             const printedAt = (time: number) =>
-              prints.find((p) => Math.abs(p.time - time) <= 1e-9 * Math.max(1, Math.abs(time)))
-                ?.heat ?? new Map<string, number>()
+              prints.find((p) => Math.abs(p.time - time) <= 1e-4 * Math.abs(time))?.heat ??
+              new Map<string, number>()
             const needsPrint = compiled.owned.some((nodes) => nodes.length > 0)
             const heat: number[][] = []
             for (const frame of frames) {

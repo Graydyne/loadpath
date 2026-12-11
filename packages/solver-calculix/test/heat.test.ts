@@ -135,6 +135,33 @@ describe("steady heat", () => {
       expect(balanceOf(result.heat[0] ?? []), `face ${face}`).toBeLessThan(1e-3)
     }
   })
+
+  it("balances a fin whose temperature falls steeply along its convecting faces", async () => {
+    // The film heat is integrated with ccx's own face rule: with the exact rule a coarse fin read
+    // 0.3% apart, the gap between two quadratures, not heat lost.
+    const part = await meshPart("cantilever", 5)
+    const root = part.face(planeWithNormal([-1, 0, 0]))
+    const others = part.index.faces.filter((f) => f.id !== root.id)
+    const result = await runLive(
+      solveHeat({
+        mesh: part.mesh,
+        materials: { all: steel },
+        boundaries: [
+          { kind: "temperature", nodes: nodesOf(part, root), value: 100 },
+          {
+            kind: "convection",
+            faces: others.flatMap((f) => elementFacesOf(part, f)),
+            h: 0.025,
+            ambient: 20,
+          },
+        ],
+        initial: 20,
+        transient: null,
+        workDir: part.workDir,
+      }),
+    )
+    expect(balanceOf(result.heat[0] ?? [])).toBeLessThan(1e-4)
+  })
 })
 
 describe("transient heat", () => {

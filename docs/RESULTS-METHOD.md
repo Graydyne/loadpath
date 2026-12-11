@@ -490,7 +490,8 @@ not read from the solver's claim (`packages/solver-calculix/src/heat-flows.ts`):
 ∫ h (T − T∞) dA and radiation ∫ εσ(θ⁴ − θ∞⁴) dA over the faces with the same 7-point rule; a fixed
 temperature's heat from the heat CalculiX prints for its nodes (`*NODE PRINT … RFL`), less any heat
 applied on those nodes (ccx prints a held node's internal heat, as it prints RF for a supported
-node); heat in as applied. In a steady state the heat in equals the heat out. The mismatch, as a
+node) and plus the film and radiation heat at those nodes, which the printed heat leaves out (a
+fin read 0.8% apart without it); heat in as applied. In a steady state the heat in equals the heat out. The mismatch, as a
 share of the larger, must be at most 0.1% to pass; up to 1% warns; beyond, the run is refused and
 no temperatures are shown. A boundary written on the wrong faces shows up here, because the
 integral runs over the faces the study names and CalculiX solved the faces the deck named.

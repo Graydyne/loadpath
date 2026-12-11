@@ -16,7 +16,7 @@ import type { SolverMaterials, SolverMesh } from "./types.ts"
  * The heat through each boundary, worked out by Loadpath from the solved temperatures, never
  * read from the solver's own claim (docs/specs/study-types/05 §7): convection ∫ h (T − T∞) dA
  * and radiation ∫ εσ(θ⁴ − θ∞⁴) dA over the faces with the 7-point rule loads use, a fixed
- * temperature's heat from the reaction ccx printed less any heat applied on its nodes, and heat
+ * temperature's heat from the reaction ccx printed, less heat applied and plus film and radiation at its nodes (the print leaves those out), and heat
  * as applied. The thermal analogue of equilibrium: in a steady state they sum to zero, and a
  * deck that wrote a boundary on the wrong faces shows up as a residual.
  */
@@ -78,6 +78,25 @@ export const boundaryHeat = (
       (sum, b, i) => sum + (compiled.nodalHeat[i]?.get(node) ?? 0) * heatFactor(b, time),
       0,
     )
+  // Heat the faces' film and radiation carry away at each node, ∫ Nᵢ q dA, for the held nodes:
+  // ccx's printed heat at a held node leaves it out (measured: a fin read 0.8% apart without it).
+  const surfaceAt = new Map<number, number>()
+  for (const b of boundaries) {
+    if (b.kind !== "convection" && b.kind !== "radiation") continue
+    const ambient = (b.ambient - ABSOLUTE_ZERO) ** 4
+    forEachFacePoint(mesh, b.faces, (nodes, p) => {
+      let t = 0
+      nodes.forEach((node, n) => (t += (p.n[n] ?? 0) * (temperature[node] ?? NaN)))
+      const q =
+        b.kind === "convection"
+          ? b.h * (t - b.ambient)
+          : b.emissivity * STEFAN_BOLTZMANN * ((t - ABSOLUTE_ZERO) ** 4 - ambient)
+      nodes.forEach((node, n) => {
+        if (compiled.held.has(node))
+          surfaceAt.set(node, (surfaceAt.get(node) ?? 0) + q * (p.n[n] ?? 0) * p.dA)
+      })
+    })
+  }
   let k = -1
   return boundaries.map((b, i) => {
     switch (b.kind) {
@@ -86,7 +105,10 @@ export const boundaryHeat = (
         const owned = compiled.owned[k] ?? []
         if (owned.length === 0) return 0
         const reaction = printed.get(temperatureSetName(k)) ?? NaN
-        return reaction - owned.reduce((sum, node) => sum + appliedAt(node), 0)
+        return owned.reduce(
+          (sum, node) => sum - appliedAt(node) + (surfaceAt.get(node) ?? 0),
+          reaction,
+        )
       }
       case "convection":
         return -integrateFaces(mesh, b.faces, temperature, (t) => b.h * (t - b.ambient))
