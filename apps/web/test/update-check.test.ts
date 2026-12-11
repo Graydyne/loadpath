@@ -119,8 +119,10 @@ describe("pressing Check for updates", () => {
     const second = checkForUpdates()
     expect(checks).toBe(1)
     expect(useDesktop.getState().updateCheck).toEqual({ state: "checking" })
+    // The second press starts nothing; the first shows the answer.
+    expect(await second).toBeNull()
     answer?.({ state: "available", version: "0.2.0" })
-    expect(await first).toEqual(await second)
+    expect(await first).toEqual({ state: "available", version: "0.2.0" })
     expect(useDesktop.getState().updateCheck).toEqual(
       answered({ state: "available", version: "0.2.0" }),
     )

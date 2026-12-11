@@ -79,29 +79,24 @@ function skipUpdate(): void {
   useDesktop.getState().bridge?.updates.skip()
 }
 
-/** The person's check running now, which a second press joins. */
-let checking: Promise<CheckAnswer | null> | null = null
-
 /**
  * Check for Updates: check now and keep the answer for where the person asked. A press while a
- * check runs gets the same answer. An update found brings back the title bar's button even if it
- * was put off: the person asked.
+ * check runs starts nothing and answers null: the first press shows the answer. An update found
+ * brings back the title bar's button even if it was put off: the person asked.
  */
-export function checkForUpdates(): Promise<CheckAnswer | null> {
-  const bridge = useDesktop.getState().bridge
-  if (bridge === null) return Promise.resolve(null)
-  checking ??= (async () => {
-    useDesktop.setState({ updateCheck: { state: "checking" } })
-    const answer = (await bridge.updates.check()) ?? { state: "failed", error: CHECK_REFUSED }
-    useDesktop.setState({
-      updateCheck: { state: "answered", answer },
-      ...(answer.state === "available" ? { updateDismissed: null } : {}),
-    })
-    return answer
-  })().finally(() => {
-    checking = null
+export async function checkForUpdates(): Promise<CheckAnswer | null> {
+  const { bridge, updateCheck } = useDesktop.getState()
+  if (bridge === null || updateCheck.state === "checking") return null
+  useDesktop.setState({ updateCheck: { state: "checking" } })
+  const answer = (await bridge.updates.check().catch(() => null)) ?? {
+    state: "failed",
+    error: CHECK_REFUSED,
+  }
+  useDesktop.setState({
+    updateCheck: { state: "answered", answer },
+    ...(answer.state === "available" ? { updateDismissed: null } : {}),
   })
-  return checking
+  return answer
 }
 
 const CHECK_REFUSED = "Loadpath could not check for updates. Try again."

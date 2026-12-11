@@ -16,7 +16,17 @@ const complete = {
   setTheme: fn,
   fullScreen: { get: fn, onChange: fn },
   agents: { onChange: fn, reconnect: fn, clients: fn, connect: fn, disconnect: fn },
-  updates: { get: fn, onChange: fn, restart: fn, dismiss: fn, download: fn, skip: fn },
+  updates: {
+    get: fn,
+    onChange: fn,
+    restart: fn,
+    dismiss: fn,
+    download: fn,
+    skip: fn,
+    check: fn,
+    onCheckRequested: fn,
+    checkHere: fn,
+  },
 }
 
 describe("parseDesktopBridge", () => {
