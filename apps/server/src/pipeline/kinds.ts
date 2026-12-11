@@ -9,6 +9,7 @@ import { notAvailableError } from "@loadpath/study"
 import { Result } from "effect"
 import { runBuckling } from "./buckling.ts"
 import { runModal } from "./modal.ts"
+import { runThermal } from "./thermal.ts"
 import { type Analysis, type AnalysisInput, runStatic } from "./run.ts"
 
 /*
@@ -41,7 +42,7 @@ const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   modal: { steps: ["frequency"], singularityCheck: false, run: runModal },
   // The static loads are the reference load the buckling factors multiply.
   buckling: { steps: ["static", "buckle"], singularityCheck: false, run: runBuckling },
-  thermal: { steps: ["heat"], singularityCheck: false, run: notAvailable },
+  thermal: { steps: ["heat"], singularityCheck: false, run: runThermal },
   // The heat step's temperatures load the static step on the same mesh.
   thermalStress: { steps: ["heat", "static"], singularityCheck: true, run: notAvailable },
   // Transient heat is the heat step over a time period (08).

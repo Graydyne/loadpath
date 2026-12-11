@@ -199,7 +199,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   thermal: {
     title: ANALYSIS_TITLE.thermal,
-    available: false,
+    available: true,
     // Thermal boundaries are their own item kind; supports and loads do not apply.
     items: {
       support: "ignored",

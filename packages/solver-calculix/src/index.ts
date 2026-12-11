@@ -28,6 +28,16 @@ export {
   solve,
 } from "./steps.ts"
 export { penaltySlope, type PenaltySlope } from "./contact.ts"
+export { transientSchedule } from "./heat.ts"
+export { profileAt } from "./heat-flows.ts"
+export type { HeatFrame } from "./readers/heat.ts"
+export {
+  ABSOLUTE_ZERO,
+  STEFAN_BOLTZMANN,
+  type HeatBoundary,
+  type HeatBoundaryKind,
+  type TimeProfile,
+} from "./thermal-loads.ts"
 export { runCcx, solveDeck, type CcxRun, type DeckResult, type DeckRun } from "./runner.ts"
 export { parseBuckleDat, parseFrequencyDat } from "./readers/eigen.ts"
 export type {

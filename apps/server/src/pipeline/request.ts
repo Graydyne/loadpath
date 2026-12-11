@@ -64,7 +64,11 @@ const imprintOf = (target: Target | null, geometry: LoadedGeometry): PatchImprin
 
 /** The study's patches, each once: two items on the same patch share its region. */
 const patchesOf = (study: Study, geometry: LoadedGeometry): readonly PatchImprint[] => {
-  const targets = [...itemsOf(study, "support"), ...itemsOf(study, "load")]
+  const targets = [
+    ...itemsOf(study, "support"),
+    ...itemsOf(study, "load"),
+    ...itemsOf(study, "thermal"),
+  ]
     .filter((i) => !i.suppressed)
     .map((i) => imprintOf(i.target, geometry))
   const byKey = new Map(targets.flatMap((p) => (p === null ? [] : [[p.key, p] as const])))
@@ -136,7 +140,7 @@ const loadsOf = (
  * The mesh as an item sees it: for a patch target, its host face's nodes and element faces are
  * the patch's region alone, so supports and loads map onto the patch exactly as onto a face.
  */
-const meshFor = (
+export const meshFor = (
   target: Target | null,
   geometry: LoadedGeometry,
   mesh: VolumeMesh,

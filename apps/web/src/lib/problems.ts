@@ -137,6 +137,7 @@ export function problemText(p: Problem, snap: Labelled): string {
     case "NoBodyMaterial":
     case "LoadOnInterface":
     case "NoHeatPath":
+    case "NoThermal":
     case "ThermalConflict":
     case "NoConductivity":
     case "NoExpansion":
@@ -221,6 +222,7 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   NoBodyMaterial: "part",
   LoadOnInterface: "loads",
   NoHeatPath: "loads",
+  NoThermal: "loads",
   ThermalConflict: null,
   NoConductivity: "part",
   NoExpansion: "part",

@@ -10,6 +10,9 @@ import {
   type BucklingSummary,
   type ModalSummary,
   type StaticSummary,
+  type ThermalStressSummary,
+  type ThermalSummary,
+  type TransientThermalSummary,
   type Version,
   loadpathError,
   runInfo,
@@ -61,6 +64,7 @@ import { type BodyFields, stressOf } from "./body-stress.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 import { LOADPATH_VERSION } from "../version.ts"
+import type { HeatSolution } from "./heat-core.ts"
 
 /*
  * The static results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) →
@@ -144,11 +148,27 @@ export type Analysis =
       readonly summary: StaticSummary
       /** Null when the summary is refused before any numbers exist (e.g. rigid-body motion). */
       readonly solution: Solution | null
+      readonly heat?: null
     }
   | {
       readonly ready: ReadyStudy
       readonly summary: ModalSummary | BucklingSummary
       readonly solution: null
+      readonly heat?: null
+    }
+  | {
+      readonly ready: ReadyStudy
+      readonly summary: ThermalSummary | TransientThermalSummary
+      readonly solution: null
+      /** The temperatures and heat flux; null when the run was refused. */
+      readonly heat: HeatSolution | null
+    }
+  | {
+      readonly ready: ReadyStudy
+      readonly summary: ThermalStressSummary
+      readonly solution: Solution | null
+      /** The heat solve's field; null for a uniform temperature or a refused run. */
+      readonly heat: HeatSolution | null
     }
 
 /** A solution's own fields, from which its skin and extremes follow. */

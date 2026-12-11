@@ -1,6 +1,7 @@
 import {
   type Author,
   type ConnectorAdd,
+  type ThermalAdd,
   type ContactSet,
   type Direction,
   type DirectionSpec,
@@ -384,6 +385,37 @@ const buildConnector = (
   })
 }
 
+/**
+ * thermal.add: a boundary on faces, or a heat power in the whole part when it names none. A
+ * convection given "air" instead of a film coefficient waits for the correlations of spec 04.
+ */
+const buildThermal = (
+  study: Study,
+  command: ThermalAdd,
+  base: ItemBase,
+): Result.Result<ItemOf<"thermal">, LoadpathError> => {
+  const refused = kindRefusal(command)
+  if (refused !== null) return Result.fail(refused)
+  if ("air" in command && command.air !== undefined)
+    return Result.fail(
+      loadpathError(
+        "InvalidCommand",
+        "This build cannot work the film coefficient out from the air yet; give the coefficient itself.",
+        'Send the same command with "coefficient" in place of "air", e.g. "coefficient": "10 W/(m^2*K)": free convection in air is about 2 to 25 W/(m²·K), forced 25 to 250 (Incropera, Table 1.1).',
+        { path: ["air"] },
+      ),
+    )
+  if (!("target" in command) || command.target === undefined)
+    return Result.map(
+      requireGeometry(study, `add ${kindEntryOf(command).noun}`),
+      (): ItemOf<"thermal"> => ({ ...base, kind: "thermal", command, target: null }),
+    )
+  return Result.map(
+    resolveTarget(study, command.target, `add ${kindEntryOf(command).noun}`),
+    (target): ItemOf<"thermal"> => ({ ...base, kind: "thermal", command, target }),
+  )
+}
+
 const itemNotFound = (study: Study, id: string): LoadpathError => {
   const ids = study.items.map((i) => i.id)
   const suggestions = closestMatches(id, ids)
@@ -661,8 +693,9 @@ const change = (
       return addItem(study, "connector", author, (base) =>
         built(buildConnector(study, command, base)),
       )
-    // Declared ahead of their builds: each spec that builds one replaces its refusal here.
     case "thermal.add":
+      return addItem(study, "thermal", author, (base) => built(buildThermal(study, command, base)))
+    // Declared ahead of their builds: each spec that builds one replaces its refusal here.
     case "shell.set":
     case "beam.set":
     case "body.idealise":

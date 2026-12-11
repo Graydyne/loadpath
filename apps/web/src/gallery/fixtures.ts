@@ -549,8 +549,8 @@ export function thermalFixture(checks: readonly Check[] = []): ThermalSummary {
     status: badge === "green" ? "ok" : "warning",
     verdict: typeVerdict(
       "holds",
-      "Holds: temperature 84 °C, below the 120 °C maximum.",
-      "Hottest at the top of the upright.",
+      "Holds: the hottest point is 84 °C, under the 120 °C limit.",
+      "Hottest at the top of the upright. 12.0 W in; 12.0 W leaves by convection.",
     ),
     quality: { badge, checks: [...checks] },
     mesh: MESH,
@@ -562,7 +562,12 @@ export function thermalFixture(checks: readonly Check[] = []): ThermalSummary {
       unit: "°C",
     },
     heatFlux: { max: { value: 1820, ...WEAKEST }, unit: "W/m^2" },
-    boundaries: [],
+    boundaries: [
+      { itemId: "thermal-1", name: "Heat Power-1", kind: "heatPower", heat: 12 },
+      { itemId: "thermal-2", name: "Convection-2", kind: "convection", heat: -11.999 },
+    ],
+    balance: { in: 12, out: 11.999, residualPct: 0.008 },
+    convergence: { first: 84.0, refined: 84.2, risePct: 0.3, heatPct: 0.01 },
   }
 }
 

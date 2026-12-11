@@ -715,6 +715,7 @@ gap:
 | `NoBodyMaterial`           | A body has no material.                                                                   |
 | `LoadOnInterface`          | A load is on a face two bodies share, inside the part.                                    |
 | `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                                        |
+| `NoThermal`                | A study type that needs temperatures has no thermal loads (nor a temperature load).       |
 | `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                            |
 | `NoConductivity`           | The material has no thermal conductivity.                                                 |
 | `NoExpansion`              | The material has no thermal expansion coefficient.                                        |

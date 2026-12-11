@@ -16,6 +16,8 @@ import { loadDirection } from "./direction"
 import { ITEM_STUDY } from "./kinds/items"
 import { loadEntry } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
+import { thermalStudyOf } from "./kinds/thermals"
+import { ANALYSIS_KIND } from "./analysis-kinds"
 import type { LoadedGeometry } from "./features"
 import { bodyMaterials, soleMaterial, studyMaterials } from "./bodies"
 import { bodyWords } from "./body-words"
@@ -130,6 +132,12 @@ const loadSentence = (item: LoadItem, geometry: LoadedGeometry | null): string =
   return `${said}${suppressedWords(item)}`
 }
 
+const thermalSentence = (item: Item & { kind: "thermal" }, geometry: LoadedGeometry | null) => {
+  const c = item.command
+  const at = item.target === null ? "" : targetWords(item.target, geometry)
+  return `${thermalStudyOf(c).sentence(c, at, quantityWords)}${suppressedWords(item)}`
+}
+
 /** The part's mass in kg, each body by its own material; null without a part or a material for each. */
 export const partMassKg = (study: Study): number | null => {
   const geometry = loadedGeometry(study)
@@ -190,7 +198,7 @@ export const intentOf = (study: Study): readonly IntentLine[] => {
           setBy: setByOf(since.findLast((h) => h.cmd.cmd === "material.assign")),
         }
   const itemLine = (
-    topic: "support" | "load" | "connection",
+    topic: "support" | "load" | "thermal" | "connection",
     item: Item,
     sentence: string,
   ): IntentLine => ({
@@ -201,6 +209,9 @@ export const intentOf = (study: Study): readonly IntentLine[] => {
   })
   const supports = itemsOf(study, "support")
   const loads = itemsOf(study, "load")
+  const thermals = itemsOf(study, "thermal")
+  // Each type restates only the items it solves with: a thermal study has no supports to name.
+  const uses = ANALYSIS_KIND[study.analysis.type].items
   const phrases = criteriaPhrases(study.analysis)
   const connections: readonly IntentLine[] =
     geometry === null
@@ -214,12 +225,31 @@ export const intentOf = (study: Study): readonly IntentLine[] => {
   return [
     material,
     ...connections,
-    ...(supports.length === 0
-      ? [{ topic: "support", sentence: "Nothing is held.", setBy: null } as const]
-      : supports.map((s) => itemLine("support", s, supportSentence(s, geometry)))),
-    ...(loads.length === 0
-      ? [{ topic: "load", sentence: "Nothing is loaded.", setBy: null } as const]
-      : loads.map((l) => itemLine("load", l, loadSentence(l, geometry)))),
+    ...(uses.support === "ignored"
+      ? []
+      : supports.length === 0
+        ? [{ topic: "support", sentence: "Nothing is held.", setBy: null } as const]
+        : supports.map((s) => itemLine("support", s, supportSentence(s, geometry)))),
+    ...(uses.load === "ignored"
+      ? []
+      : loads.length === 0
+        ? uses.load === "required"
+          ? [{ topic: "load", sentence: "Nothing is loaded.", setBy: null } as const]
+          : []
+        : loads.map((l) => itemLine("load", l, loadSentence(l, geometry)))),
+    ...(uses.thermal === "ignored"
+      ? []
+      : thermals.length === 0
+        ? uses.thermal === "required"
+          ? [
+              {
+                topic: "thermal",
+                sentence: "Nothing heats or cools the part.",
+                setBy: null,
+              } as const,
+            ]
+          : []
+        : thermals.map((t) => itemLine("thermal", t, thermalSentence(t, geometry)))),
     phrases.length === 0
       ? {
           topic: "criteria",

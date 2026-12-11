@@ -207,7 +207,8 @@ const renderWith = (
     indices: skin.skin.indices,
     faceIds: skin.skin.faceIds,
   }
-  const summary = results.analysis.summary
+  const summary = staticResultsOf(results.analysis.summary)
+  if (summary === null) return Result.fail(noSolution(results.analysis.summary))
   // "auto" reads the part's size from its CAD tessellation, as the app's automatic scale does.
   const deformation =
     command.deformed === "auto"
