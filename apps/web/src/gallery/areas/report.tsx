@@ -203,6 +203,12 @@ export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
       { id: "contact", status: "pass", message: "Every contact closed and held." },
       { id: "connectors", status: "pass", message: "Each connector carries its load." },
       {
+        id: "preload",
+        status: "pass",
+        message:
+          "The bolt reached its preload within < 0.01% when tightened (limit 1%), and the service step kept it tight.",
+      },
+      {
         id: "meshIndependence",
         status: "pass",
         message: "Peak stress is 31.7 MPa within 0.1% on three meshes.",
@@ -510,6 +516,14 @@ export const entries: readonly GalleryEntry[] = [
     area: "report",
     component: "ReportPage",
     state: "connectors: each carries its load",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-preload",
+    area: "report",
+    component: "ReportPage",
+    state: "preload: each bolt reached its preload and kept it",
     width: 820,
     render: doc("declared-checks"),
   },

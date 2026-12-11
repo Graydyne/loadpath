@@ -1,3 +1,4 @@
+import { formatNumber } from "./format"
 /*
  * Metric bolt sizes and property classes a bolt connector takes
  * (docs/specs/assemblies/08-bolt-connector.md). Every number is a value of a public standard, and
@@ -167,7 +168,7 @@ export const proofLoadWords = (bolt: BoltSize, grade: BoltGrade): string => {
   const strength = BOLT_GRADE[grade].at(BOLT_SIZE[bolt].d)
   const kN = proofLoad(bolt, grade) / 1000
   const name = strength.limitIs === PROOF ? "proof load" : "load at its 0.2% stress"
-  return `the ${bolt} ${grade} ${name} of ${kN.toFixed(kN < 10 ? 2 : 1)} kN`
+  return `the ${bolt} ${grade} ${name} of ${formatNumber(kN, 3)} kN`
 }
 
 /** What the head and nut bear on: an annulus out to this share of the width across flats. */
