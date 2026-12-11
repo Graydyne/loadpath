@@ -172,8 +172,8 @@ export type Connector =
     }
   /**
    * A bolt: a B32 shank of circular section from the head spider's reference `headAt` to the nut
-   * spider's `nutAt`, knotted at both ends (spec 08 section 6). With a preload it is cut at
-   * mid-grip and tightened in a first step, then held there (spec 09 section 6).
+   * spider's `nutAt`, knotted at both ends (spec 08 section 6). With a preload its head end is
+   * joined through a pretension node, tightened in a first step and held there (spec 09).
    */
   | {
       readonly kind: "bolt"
@@ -208,8 +208,8 @@ export interface ConnectorForces {
     readonly sizes: { readonly u: number; readonly theta: number }
   } | null
   /**
-   * A preloaded bolt: how far its cut has closed, mm (the pretension node's dof 1 as ccx printed
-   * it), so a later step shows the cut held where tightening left it. Null for any other.
+   * A preloaded bolt: how far tightening drew its head end in, mm (the pretension node's dof 1 as
+   * ccx printed it), so a later step shows it held where tightening left it. Null for any other.
    */
   readonly pretension: number | null
 }

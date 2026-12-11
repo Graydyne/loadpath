@@ -24,9 +24,9 @@ import type { ConnectorSource } from "./connectors.ts"
 
 /*
  * A preloaded bolt's two steps read back (assemblies spec 09 §7): the tension it reached when
- * tightened, whether its cut stayed locked in the service step, and per interface it clamps the
+ * tightened, whether its tightening stayed locked in the service step, and per interface it clamps the
  * clamp force before and after, the joint constant C, and whether the joint stayed closed. The
- * `preload` check gates the numbers (each bolt within 1% of its preload, its cut held, the
+ * `preload` check gates the numbers (each bolt within 1% of its preload, its tightening held, the
  * tightening internal to the model); the joint's state is a physical outcome, never a trust
  * failure: a converged joint that separates is a valid result.
  */
@@ -36,7 +36,7 @@ type Check = ResultSummary["quality"]["checks"][number]
 /** Each bolt reaches its preload within this share at the end of tightening (PRD §8). */
 const REACHED = 0.01
 /**
- * ccx prints a displacement to 7 significant digits: a locked cut that moved by less than this
+ * ccx prints a displacement to 7 significant digits: a held tightening that moved by less than this
  * share of its closing between the steps has not moved.
  */
 const LOCKED = 2e-6
@@ -198,7 +198,7 @@ export const judgePreload = (input: PreloadInput): PreloadOutcome => {
       "The tightening step's end could not be read, so the preloads cannot be shown to have been reached.",
     )
 
-  // Reached, and held: each bolt's tension when tightened, and its cut's closing in both steps.
+  // Reached, and held: each bolt's tension when tightened, and how far it was drawn in, both steps.
   const reached = preloaded.map(({ s, i, target }) => {
     const tension = tensionOf(s, first.connectors[i])
     const before = first.connectors[i]?.pretension ?? Number.NaN
@@ -217,7 +217,7 @@ export const judgePreload = (input: PreloadInput): PreloadOutcome => {
   const unread = reached.find((r) => !Number.isFinite(r.tension) || !Number.isFinite(r.moved))
   if (unread !== undefined)
     return fail(
-      `${unread.s.name}'s force or its cut's closing was not printed for both steps, so its preload is not shown.`,
+      `${unread.s.name}'s force or its tightening was not printed for both steps, so its preload is not shown.`,
     )
   const short = reached.filter((r) => r.off > REACHED)
   const loose = reached.filter((r) => !r.locked)
@@ -233,7 +233,7 @@ export const judgePreload = (input: PreloadInput): PreloadOutcome => {
     ),
     ...loose.map(
       (r) =>
-        `${r.s.name}'s tightening was not held in the service step: its cut moved ${formatNumber(r.moved, 3)} mm`,
+        `${r.s.name}'s tightening was not held in the service step: it moved ${formatNumber(r.moved, 3)} mm`,
     ),
     ...(leaked > LEAKED * totalPreload
       ? [
@@ -275,7 +275,7 @@ export const judgePreload = (input: PreloadInput): PreloadOutcome => {
   // Each contact pair's slave nodes, owned by the nearest bolt whose stack crosses the pair.
   const bolts = sources.flatMap((s, i) =>
     s.connector.kind === "bolt" && s.stack !== null
-      ? [{ s, i, stack: s.stack, at: s.connector.headAt, axis: s.connector.nutAt }]
+      ? [{ s, i, stack: s.stack, at: s.connector.headAt, nut: s.connector.nutAt }]
       : [],
   )
   const crossing = new Map<number, typeof bolts>()
@@ -307,7 +307,7 @@ export const judgePreload = (input: PreloadInput): PreloadOutcome => {
       let best = -1
       let bestDistance = Infinity
       for (const b of crossers) {
-        const a = sub(b.axis, b.at)
+        const a = sub(b.nut, b.at)
         const off = vecLength(cross(sub(x, b.at), a)) / vecLength(a)
         if (off < bestDistance) {
           bestDistance = off
