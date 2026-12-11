@@ -50,7 +50,9 @@ Several agents and the person's own work run on one laptop. A frozen machine cos
 check.
 
 - `bun run check` and `bun run bench` queue on one lock for the whole machine (`scripts/heavy.sh`), so
-  only one runs at a time across every checkout and agent; waiting in that queue is normal. Run any
+  only one runs at a time across every checkout and agent, in the order they arrived. Waiting in that
+  queue is normal: it prints your place ("position 3 in queue") when you join and every few minutes
+  as it moves. Don't cancel and restart a waiting job: you lose your place. Run any
   other heavy job the same way: `sh scripts/heavy.sh <command>` (`bench:sweep`, gallery, a desktop
   build).
 - Cap what you start: `OMP_NUM_THREADS=4` for CalculiX, `--maxWorkers=4` for Vitest, and prefix heavy
