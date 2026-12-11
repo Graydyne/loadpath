@@ -44,3 +44,4 @@ export {
   osFor,
 } from "@loadpath/packaging/os"
 export { errnoCode } from "./errno.ts"
+export { OpenMpRegistry } from "./openmp.ts"
