@@ -217,4 +217,29 @@ describe("the standards in words", () => {
     const command = Result.getOrThrow(parseCommand(companyMaterialCommand(material)))
     expect(command.cmd).toBe("material.assign")
   })
+
+  it("carries a company material's cited stress-strain curve into its command (PRD H10)", () => {
+    const [first] = valid.materials.company
+    const plastic = {
+      points: [
+        { stress: "240 MPa", strain: 0 },
+        { stress: "290 MPa", strain: 0.08 },
+      ],
+      source: "Acme spec AM-12 rev C, figure 4 (true stress-strain)",
+    }
+    const withCurve = Result.getOrThrow(
+      parsed({ ...valid, materials: { ...valid.materials, company: [{ ...first, plastic }] } }),
+    )
+    const material = withCurve.materials?.company?.[0]
+    if (material === undefined) throw new Error("no company material")
+    const command = Result.getOrThrow(parseCommand(companyMaterialCommand(material)))
+    expect("custom" in command && command.custom.plastic?.source).toBe(plastic.source)
+    // A curve without its source is refused: the file names the field.
+    const { source: _, ...unsourced } = plastic
+    const refused = parsed({
+      ...valid,
+      materials: { ...valid.materials, company: [{ ...first, plastic: unsourced }] },
+    })
+    expect(Result.isFailure(refused)).toBe(true)
+  })
 })

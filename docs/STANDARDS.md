@@ -62,7 +62,10 @@ Only `name` and `version` are required. Every other part is optional.
   of "Holds".
 - **`materials.company`**: your own materials, listed beside the built-in library in the material
   picker and in the study snapshot agents read. Give each one an id of your own, its values with
-  units, and `source`, which the report prints.
+  units, and `source`, which the report prints. A material may also carry `plastic`, its true
+  stress-strain curve past yield with its own source (`{"points": [{"stress": "240 MPa",
+"strain": 0}, {"stress": "290 MPa", "strain": 0.08}], "source": "NB-M-12 rev C, figure 4"}`),
+  so a study with plasticity can use it; without one, such a study is refused.
 - **`materials.forbid`**: built-in materials your team does not use, by id. They leave the
   picker, and a study that uses one shows a warning that names your materials instead.
 - **`require.meshConvergence`**: a result is not trusted until a mesh-convergence study has been
