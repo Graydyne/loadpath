@@ -1,0 +1,23 @@
+{
+  "id": "nafems-le3",
+  "tier": 2,
+  "status": "pending",
+  "title": "NAFEMS LE3: hemisphere under point loads",
+  "summary": "A hemisphere of radius 10 m and wall 40 mm (R/t = 250) with an 18° hole at the top, E = 68.25 GPa, ν = 0.3, loaded by four 2 kN radial point loads round its equator, alternately in and out, modelled as a quarter. The displacement at a loaded point against the NAFEMS target. At R/t = 250 a solid model needs shell elements (or an impractical number of tets through 40 mm over a 10 m sphere), and point loads on solids are singular.",
+  "reason": "shell elements and point loads",
+  "checks": [
+    {
+      "id": "displacement-a",
+      "quantity": "Displacement at the loaded point A, along the load (mm)",
+      "kind": "displacement",
+      "reference": {
+        "documented": {
+          "published": 0.185,
+          "scale": 1000,
+          "text": "Displacement 0.185 m at point A, along the load",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE3; as reproduced in the Abaqus Benchmarks Guide §4.2.3 (LE3: Hemispherical shell with point loads)"
+        }
+      }
+    }
+  ]
+}

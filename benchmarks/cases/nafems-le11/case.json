@@ -1,0 +1,23 @@
+{
+  "id": "nafems-le11",
+  "tier": 2,
+  "status": "pending",
+  "title": "NAFEMS LE11: solid cylinder, taper and sphere under temperature",
+  "summary": "An axisymmetric solid of a cylinder, a taper and a sphere (E = 210 GPa, ν = 0.3, α = 2.3E-4 /°C) heated by a temperature field linear in radius and height, T = (x² + y²)^½ + z °C (x, y, z in m). σzz at point A against the NAFEMS target. Thermal stress studies exist, but take only a uniform temperature or the temperatures of a heat study; this field is prescribed by a formula, which no heat boundary condition reproduces exactly.",
+  "reason": "a prescribed temperature field (a formula in x, y, z) for a thermal stress study",
+  "checks": [
+    {
+      "id": "stress-a",
+      "quantity": "σzz at point A (MPa)",
+      "kind": "stress",
+      "reference": {
+        "documented": {
+          "published": -105,
+          "scale": 1,
+          "text": "σzz = −105 MPa at point A",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE11; as reproduced in the Abaqus Benchmarks Guide §4.2.11 (LE11: Solid cylinder/taper/sphere—temperature loading)"
+        }
+      }
+    }
+  ]
+}

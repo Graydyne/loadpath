@@ -66,7 +66,8 @@ const loaded = ok(
   "Invalid benchmark case",
 )
 
-const supported = loaded.filter((c) => c.status === "supported")
+// A known failure misses its reference by design, so it has no value to freeze.
+const supported = loaded.filter((c) => c.status === "supported" && c.knownFailure === null)
 const sampleNames: readonly string[] = pins.samples.map((p) => p.sample)
 const wanted = values.all === true ? [...supported.map((c) => c.id), ...sampleNames] : positionals
 const unknown = wanted.filter(
@@ -76,7 +77,7 @@ if (unknown.length > 0) {
   const notRunnable = loaded.filter((c) => unknown.includes(c.id))
   fail(
     notRunnable.length > 0
-      ? `Only cases that run can be frozen: ${notRunnable.map((c) => `${c.id} is ${c.status}`).join(", ")}.`
+      ? `Only cases that run and pass can be frozen: ${notRunnable.map((c) => `${c.id} is ${c.status === "supported" ? "a known failure" : c.status}`).join(", ")}.`
       : `Unknown case or sample: ${unknown.join(", ")}.`,
   )
 }

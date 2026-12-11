@@ -1,0 +1,93 @@
+{
+  "id": "clamped-plate-frequency",
+  "tier": 1,
+  "status": "supported",
+  "title": "First natural frequency of a clamped square plate",
+  "summary": "Steel plate 200 x 200 x 4 mm (a/h = 50) clamped on all four edges, frequency study. Modelled as one quarter: the two cut faces slide (symmetry), which keeps the first mode, symmetric about both centre lines, exactly. The first frequency against Kirchhoff plate theory (λ² = 35.99); at a/h = 50 shear deformation lowers it by a few tenths of a per cent.",
+  "meshSizes": ["4 mm", "2 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "name": "Clamped edge x = 100"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Y"
+        }
+      },
+      "name": "Clamped edge y = 100"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "modal",
+        "modes": 2
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "first-frequency",
+      "quantity": "First frequency (Hz)",
+      "field": {
+        "metric": "f1"
+      },
+      "reference": {
+        "formula": "clampedSquarePlateFrequency",
+        "args": {
+          "E": 210000,
+          "nu": 0.3,
+          "rho": 7.85e-9,
+          "a": 200,
+          "h": 4
+        }
+      }
+    }
+  ]
+}

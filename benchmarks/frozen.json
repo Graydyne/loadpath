@@ -188,6 +188,18 @@
             "elongation-beamd3": 0.0000379533
           }
         },
+        "clamped-plate-frequency": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "first-frequency": 893.6101490017496
+          }
+        },
         "code-aster-sslv04": {
           "frozen": "2026-12-11",
           "tools": {
@@ -260,6 +272,19 @@
             "contact-pressure": 10.0055
           }
         },
+        "curved-bar-bending": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "inner-fibre": -46.77995532114769,
+            "outer-fibre": 29.271122480197874
+          }
+        },
         "cylinder-radial-gradient": {
           "frozen": "2026-12-11",
           "tools": {
@@ -299,31 +324,6 @@
             "bending-stress": 297.0668999834833
           }
         },
-        "elastica-cantilever": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "spooles",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "tip-deflection": 30.145308066659712,
-            "tip-shortening": 5.63513743995984
-          }
-        },
-        "elastica-linear-flagged": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "flagged": 1
-          }
-        },
         "elliptic-shaft-torsion": {
           "frozen": "2026-12-11",
           "tools": {
@@ -360,6 +360,18 @@
             "fin-heat": 5.063662430026012,
             "tip-temperature": 55.5684,
             "mid-temperature": 65.7943
+          }
+        },
+        "free-free-beam": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "first-frequency": 588.3975681232189
           }
         },
         "friction-block-hold": {
@@ -494,6 +506,83 @@
             "at-three-tau": 30.048757142857145
           }
         },
+        "mh-curved-beam": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "in-plane-shear": 0.08851298300354715,
+            "out-of-plane-shear": 0.49796077668774164
+          }
+        },
+        "mh-straight-beam": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "extension": 0.000029978943590471766,
+            "in-plane-shear": 0.107937,
+            "out-of-plane-shear": 0.431128
+          }
+        },
+        "mh-thick-cylinder-49": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "radial-displacement-inner": 0.05039900008143951,
+            "hoop-stress-inner": 1.24927079606747
+          }
+        },
+        "mh-thick-cylinder-4999": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "radial-displacement-inner": 0.050620799938965975,
+            "hoop-stress-inner": 1.2503742323636444
+          }
+        },
+        "mh-twisted-beam-y": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-displacement": 0.0017533800000000001
+          }
+        },
+        "mh-twisted-beam-z": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "tip-displacement": 0.0054247
+          }
+        },
         "nafems-le1": {
           "frozen": "2026-12-11",
           "tools": {
@@ -504,6 +593,21 @@
           },
           "values": {
             "stress-d": 92.76486940159997
+          }
+        },
+        "patch-test-block": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "stress-x": -29.9997,
+            "stress-z": -9.999899999999997,
+            "corner-x": -0.001,
+            "corner-z": 0.000142857
           }
         },
         "plane-wall-conduction": {
@@ -518,47 +622,6 @@
             "heat-through": 4,
             "temperature-quarter": 80,
             "temperature-middle": 60
-          }
-        },
-        "plastic-bar-limit": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": null,
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "limit-load": 0.909079,
-            "refused": 1
-          }
-        },
-        "plastic-bar-tension": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "spooles",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "elongation": 4.135,
-            "plastic-strain": 0.0399996,
-            "permanent-set": 4.009987531152684,
-            "yields-locally": 1
-          }
-        },
-        "plastic-cylinder-limit": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": null,
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "limit-pressure": 0.909595,
-            "refused": 1
           }
         },
         "plate-hole-kt": {
@@ -2286,93 +2349,7 @@
     {
       "at": "2026-12-11",
       "platform": "darwin-arm64",
-      "reason": "First frozen values for the nonlinear static cases (PRD H10)",
-      "tools": {
-        "ccx": "2.24",
-        "linearSolver": null,
-        "gmsh": "4.15.2",
-        "occ": "8.0.2"
-      },
-      "changes": [
-        {
-          "id": "plastic-bar-limit",
-          "check": "limit-load",
-          "from": null,
-          "to": 0.909079
-        },
-        {
-          "id": "plastic-bar-limit",
-          "check": "refused",
-          "from": null,
-          "to": 1
-        },
-        {
-          "id": "plastic-cylinder-limit",
-          "check": "limit-pressure",
-          "from": null,
-          "to": 0.909595
-        },
-        {
-          "id": "plastic-cylinder-limit",
-          "check": "refused",
-          "from": null,
-          "to": 1
-        }
-      ]
-    },
-    {
-      "at": "2026-12-11",
-      "platform": "darwin-arm64",
-      "reason": "First frozen values for the nonlinear static cases (PRD H10)",
-      "tools": {
-        "ccx": "2.24",
-        "linearSolver": "spooles",
-        "gmsh": "4.15.2",
-        "occ": "8.0.2"
-      },
-      "changes": [
-        {
-          "id": "elastica-cantilever",
-          "check": "tip-deflection",
-          "from": null,
-          "to": 30.145308066659712
-        },
-        {
-          "id": "elastica-cantilever",
-          "check": "tip-shortening",
-          "from": null,
-          "to": 5.63513743995984
-        },
-        {
-          "id": "plastic-bar-tension",
-          "check": "elongation",
-          "from": null,
-          "to": 4.135
-        },
-        {
-          "id": "plastic-bar-tension",
-          "check": "plastic-strain",
-          "from": null,
-          "to": 0.0399996
-        },
-        {
-          "id": "plastic-bar-tension",
-          "check": "permanent-set",
-          "from": null,
-          "to": 4.009987531152684
-        },
-        {
-          "id": "plastic-bar-tension",
-          "check": "yields-locally",
-          "from": null,
-          "to": 1
-        }
-      ]
-    },
-    {
-      "at": "2026-12-11",
-      "platform": "darwin-arm64",
-      "reason": "First frozen values for the nonlinear static cases (PRD H10)",
+      "reason": "new reference case: MacNeal and Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3-20",
       "tools": {
         "ccx": "2.24",
         "linearSolver": "pastix",
@@ -2381,10 +2358,231 @@
       },
       "changes": [
         {
-          "id": "elastica-linear-flagged",
-          "check": "flagged",
+          "id": "mh-curved-beam",
+          "check": "in-plane-shear",
           "from": null,
-          "to": 1
+          "to": 0.0885111593274035
+        },
+        {
+          "id": "mh-curved-beam",
+          "check": "out-of-plane-shear",
+          "from": null,
+          "to": 0.49795027383035706
+        },
+        {
+          "id": "mh-straight-beam",
+          "check": "extension",
+          "from": null,
+          "to": 0.000029978943590471766
+        },
+        {
+          "id": "mh-straight-beam",
+          "check": "in-plane-shear",
+          "from": null,
+          "to": 0.107937
+        },
+        {
+          "id": "mh-straight-beam",
+          "check": "out-of-plane-shear",
+          "from": null,
+          "to": 0.431128
+        },
+        {
+          "id": "mh-thick-cylinder-49",
+          "check": "radial-displacement-inner",
+          "from": null,
+          "to": 0.05039969987781585
+        },
+        {
+          "id": "mh-thick-cylinder-49",
+          "check": "hoop-stress-inner",
+          "from": null,
+          "to": 1.2495295059603118
+        },
+        {
+          "id": "mh-thick-cylinder-4999",
+          "check": "radial-displacement-inner",
+          "from": null,
+          "to": 0.05062570057015959
+        },
+        {
+          "id": "mh-thick-cylinder-4999",
+          "check": "hoop-stress-inner",
+          "from": null,
+          "to": 1.2474095180017843
+        },
+        {
+          "id": "mh-twisted-beam-y",
+          "check": "tip-displacement",
+          "from": null,
+          "to": 0.0017533800000000001
+        },
+        {
+          "id": "mh-twisted-beam-z",
+          "check": "tip-displacement",
+          "from": null,
+          "to": 0.0054247
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "new reference case: constant-stress patch test (Zienkiewicz and Taylor, The Finite Element Method, vol. 1, ch. 9)",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "patch-test-block",
+          "check": "stress-x",
+          "from": null,
+          "to": -29.9997
+        },
+        {
+          "id": "patch-test-block",
+          "check": "stress-z",
+          "from": null,
+          "to": -9.999899999999997
+        },
+        {
+          "id": "patch-test-block",
+          "check": "corner-x",
+          "from": null,
+          "to": -0.001
+        },
+        {
+          "id": "patch-test-block",
+          "check": "corner-z",
+          "from": null,
+          "to": 0.000142857
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "new reference case: Winkler-Bach curved beam, Boresi and Schmidt, Advanced Mechanics of Materials, ch. 9",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "curved-bar-bending",
+          "check": "inner-fibre",
+          "from": null,
+          "to": -46.78373448822421
+        },
+        {
+          "id": "curved-bar-bending",
+          "check": "outer-fibre",
+          "from": null,
+          "to": 29.268801840872154
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "new reference case: Blevins, Formulas for Natural Frequency and Mode Shape, Table 8-1 (free-free beam)",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "free-free-beam",
+          "check": "first-frequency",
+          "from": null,
+          "to": 588.3975681232189
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "new reference case: Leissa, Vibration of Plates, NASA SP-160 (1969), clamped square plate",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "clamped-plate-frequency",
+          "check": "first-frequency",
+          "from": null,
+          "to": 893.6101490017496
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "The singularity tie fix (main 051fe2c) moved these by at most 0.24 % (the nu = 0.4999 bore hoop stress), all well inside their references",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "curved-bar-bending",
+          "check": "inner-fibre",
+          "from": -46.78373448822421,
+          "to": -46.77995532114769
+        },
+        {
+          "id": "curved-bar-bending",
+          "check": "outer-fibre",
+          "from": 29.268801840872154,
+          "to": 29.271122480197874
+        },
+        {
+          "id": "mh-curved-beam",
+          "check": "in-plane-shear",
+          "from": 0.0885111593274035,
+          "to": 0.08851298300354715
+        },
+        {
+          "id": "mh-curved-beam",
+          "check": "out-of-plane-shear",
+          "from": 0.49795027383035706,
+          "to": 0.49796077668774164
+        },
+        {
+          "id": "mh-thick-cylinder-49",
+          "check": "radial-displacement-inner",
+          "from": 0.05039969987781585,
+          "to": 0.05039900008143951
+        },
+        {
+          "id": "mh-thick-cylinder-49",
+          "check": "hoop-stress-inner",
+          "from": 1.2495295059603118,
+          "to": 1.24927079606747
+        },
+        {
+          "id": "mh-thick-cylinder-4999",
+          "check": "radial-displacement-inner",
+          "from": 0.05062570057015959,
+          "to": 0.050620799938965975
+        },
+        {
+          "id": "mh-thick-cylinder-4999",
+          "check": "hoop-stress-inner",
+          "from": 1.2474095180017843,
+          "to": 1.2503742323636444
         }
       ]
     }

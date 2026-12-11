@@ -17,6 +17,9 @@ import { loadSamplePins } from "../src/samples.ts"
  *
  * One exception, chosen by decision S3: the part size band ends at 20 m, so the 32 m beam of
  * long-beam-self-weight is flagged (a warning, which does not block its run).
+ *
+ * The MacNeal–Harder thick cylinders are nearly incompressible on purpose (ν = 0.49 and 0.4999,
+ * the point of the test), so the nearly-incompressible material warning is right for them.
  */
 
 const SANITY: readonly ProblemCode[] = [
@@ -26,6 +29,8 @@ const SANITY: readonly ProblemCode[] = [
 ]
 const EXPECTED: Readonly<Record<string, readonly ProblemCode[]>> = {
   "long-beam-self-weight": ["SuspiciousPartSize"],
+  "mh-thick-cylinder-49": ["SuspiciousMaterial"],
+  "mh-thick-cylinder-4999": ["SuspiciousMaterial"],
 }
 
 const EXAMPLES = resolve(import.meta.dirname, "..", "..", "examples")

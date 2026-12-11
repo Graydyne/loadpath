@@ -171,6 +171,110 @@ describe("pending cases", () => {
   })
 })
 
+describe("known failures", () => {
+  // The format benchmarks/README.md documents, for cases that run but miss their reference.
+  const known = {
+    id: "bad-case",
+    tier: 2,
+    status: "known-failure",
+    title: "Bar in tension",
+    summary: "A bar pulled at one end.",
+    reason: "the mesh is too coarse at the preset",
+    grade: "B",
+    meshSizes: ["2 mm"],
+    script: [
+      { cmd: "geometry.import", path: "part.step" },
+      {
+        cmd: "material.assign",
+        custom: { name: "s", E: "210 GPa", nu: 0.3, density: "7.85 g/cm^3" },
+      },
+    ],
+    checks: [
+      {
+        id: "elongation",
+        quantity: "End displacement (mm)",
+        at: [0, 0, 0],
+        field: { displacement: [1, 0, 0] },
+        reference: { formula: "axialBarElongation", args: { F: 1, L: 1, A: 1, E: 210000 } },
+      },
+    ],
+  }
+
+  it("decode as runnable cases that carry their reason and grade", () => {
+    const loaded = loadCase(caseDir(known))
+    if (Result.isFailure(loaded)) throw new Error(loaded.failure)
+    if (loaded.success.status !== "supported") throw new Error("a known failure must run")
+    expect(loaded.success.knownFailure).toEqual({
+      reason: "the mesh is too coarse at the preset",
+      grade: "B",
+    })
+  })
+
+  it("must say why they fail and how badly", () => {
+    const { reason: _, ...noReason } = known
+    expect(Result.isFailure(loadCase(caseDir(noReason)))).toBe(true)
+    const { grade: __, ...noGrade } = known
+    expect(Result.isFailure(loadCase(caseDir(noGrade)))).toBe(true)
+    expect(Result.isFailure(loadCase(caseDir({ ...known, reason: "" })))).toBe(true)
+    expect(Result.isFailure(loadCase(caseDir({ ...known, grade: "E" })))).toBe(true)
+  })
+
+  it("an ordinary case cannot carry a reason or grade", () => {
+    expect(Result.isFailure(loadCase(caseDir({ ...known, status: "supported" })))).toBe(true)
+  })
+})
+
+describe("references read from charts", () => {
+  const fillet = { sigma: 100, D: 24, d: 20, r: 2 }
+  const peak = {
+    id: "bad-case",
+    tier: 1,
+    status: "supported",
+    title: "t",
+    summary: "s",
+    meshSizes: ["2 mm"],
+    script: [{ cmd: "geometry.import", path: "part.step" }],
+    checks: [
+      {
+        id: "fillet-peak",
+        quantity: "q",
+        over: { query: { kind: "torus" } },
+        field: "principalMax",
+        reference: { formula: "steppedBarTensionPeak", args: fillet },
+      },
+    ],
+  }
+
+  it("Peterson's shoulder fillet (Pilkey's fit): Kt = 1.69 at r/d = 0.1, D/d = 1.2", () => {
+    expect(value("steppedBarTensionPeak", fillet) / 100).toBeCloseTo(1.69, 2)
+  })
+
+  it("take the chart tolerance, whatever the stress check", () => {
+    const loaded = loadCase(caseDir(peak))
+    if (Result.isFailure(loaded)) throw new Error(loaded.failure)
+    if (loaded.success.status !== "supported") throw new Error("not supported")
+    expect(loaded.success.checks[0]?.tolerance).toBe(TOLERANCE.chartStress)
+  })
+
+  it("cannot judge a displacement", () => {
+    const check = {
+      id: "x",
+      quantity: "q",
+      at: [0, 0, 0],
+      field: { displacement: [1, 0, 0] },
+      reference: { formula: "steppedBarTensionPeak", args: fillet },
+    }
+    const loaded = loadCase(caseDir({ ...peak, checks: [check] }))
+    expect(Result.isFailure(loaded) ? loaded.failure : "").toMatch(/chart/)
+  })
+
+  it("a peak check's faces must be a selector", () => {
+    const check = { ...peak.checks[0], over: { query: { kind: "nonsense" } } }
+    const loaded = loadCase(caseDir({ ...peak, checks: [check] }))
+    expect(Result.isFailure(loaded) ? loaded.failure : "").toMatch(/selector/)
+  })
+})
+
 const reference = (id: string, check: string) => {
   const loaded = loadCase(join(CASES_DIR, id))
   if (Result.isFailure(loaded)) throw new Error(loaded.failure)

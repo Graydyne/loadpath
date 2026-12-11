@@ -1,0 +1,26 @@
+{
+  "id": "rotating-disc",
+  "tier": 1,
+  "status": "pending",
+  "title": "Rotating annular disc",
+  "summary": "A thin steel annulus, inner radius 20 mm, outer 100 mm, spinning at 1000 rad/s (about 9550 rpm) about its axis. The hoop stress at the bore, where it is largest, against Timoshenko and Goodier's rotating-disc solution. It needs a centrifugal (angular velocity) load.",
+  "reason": "a centrifugal load",
+  "checks": [
+    {
+      "id": "hoop-stress-inner",
+      "quantity": "Hoop stress at the bore (MPa)",
+      "kind": "stress",
+      "reference": {
+        "formula": "rotatingDiscHoopStress",
+        "args": {
+          "rho": 7.85e-9,
+          "omega": 1000,
+          "nu": 0.3,
+          "ri": 20,
+          "ro": 100,
+          "r": 20
+        }
+      }
+    }
+  ]
+}

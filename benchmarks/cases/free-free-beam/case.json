@@ -1,0 +1,49 @@
+{
+  "id": "free-free-beam",
+  "tier": 1,
+  "status": "supported",
+  "title": "First natural frequency of a free beam",
+  "summary": "Steel bar 300 x 10 x 10 mm with no supports at all, frequency study. Its six rigid-body modes are found and skipped; the first bending frequency against Euler–Bernoulli theory for a free-free beam. At L/h = 30 shear and rotary inertia lower it by about 0.4 %. The square section bends the same both ways, so modes 1 and 2 are a pair.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "modal",
+        "modes": 4
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "first-frequency",
+      "quantity": "First bending frequency (Hz)",
+      "field": {
+        "metric": "f1"
+      },
+      "reference": {
+        "formula": "freeFreeFirstFrequency",
+        "args": {
+          "E": 210000,
+          "rho": 7.85e-9,
+          "b": 10,
+          "h": 10,
+          "L": 300
+        }
+      }
+    }
+  ]
+}

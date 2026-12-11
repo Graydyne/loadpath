@@ -1,15 +1,75 @@
 {
   "id": "plastic-cantilever-collapse",
   "tier": 1,
-  "status": "pending",
+  "status": "known-failure",
+  "reason": "The solve carries 12.9 % more than beam theory's collapse load Mp/L at 2.5 mm and 11.9 % more at 1.25 mm: refining barely moves it, so the gap is the model, not the mesh. The root is a fixed face, which holds the section where the hinge forms from narrowing and warping, and that restraint lets it carry more than a free beam section's σy b h²/4; Mp/L leaves it out. A clean check needs the hinge away from a support (a rigid remote moment, LD-8, or a symmetric four-point bend).",
+  "grade": "B",
   "title": "Cantilever's fully plastic moment (Mp = σy Z)",
   "summary": "The 100 x 10 x 10 mm cantilever, root fixed, on an elastic-perfectly-plastic curve (250 MPa), 750 N down on its tip face: 1.2 times the load at which the root becomes fully plastic, P = σy b h²/(4L) = 625 N. The solve stops at the collapse load. Beam theory leaves out shear and the root's restraint of the section's Poisson narrowing.",
-  "reason": "a hinge away from a fixed face: the run misses Mp/L by +12.9% at 2.5 mm and +11.9% at 1.25 mm, so the gap is the model, not the mesh (the fixed root restrains the section where the hinge forms); it needs a rigid remote moment (LD-8) or a four-point bend",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Ideal steel (stated curve)",
+        "E": "200 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "yield": "250 MPa",
+        "plastic": {
+          "points": [
+            {
+              "stress": "250 MPa",
+              "strain": 0
+            }
+          ],
+          "source": "The benchmark's stated idealised curve (Lubliner, Plasticity Theory, §1.2): not a real material's data"
+        }
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "750 N",
+      "direction": "-Z",
+      "name": "Tip load"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "static",
+        "plasticity": true
+      }
+    }
+  ],
   "checks": [
     {
       "id": "collapse-load",
       "quantity": "Share of the load carried (collapse load / load)",
-      "kind": "limitLoad",
+      "field": {
+        "metric": "loadReached"
+      },
       "reference": {
         "formula": "cantileverCollapseShare",
         "args": {
@@ -18,6 +78,19 @@
           "b": 10,
           "h": 10,
           "sy": 250
+        }
+      }
+    },
+    {
+      "id": "refused",
+      "quantity": "Refused, no numbers (1 = yes)",
+      "field": {
+        "metric": "refused"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
         }
       }
     }
