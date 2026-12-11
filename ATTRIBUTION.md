@@ -3,6 +3,192 @@
 Third-party design and code that Loadpath adapts or ships. Each is used under its licence; the
 copyright notices are reproduced here as the licences require.
 
+## Asset register
+
+Every file in the repository that is not code (pictures, icons, fonts, CAD parts, solver decks
+and output, example studies), every source the material library cites and every benchmark
+case's reference has an entry here: where it came from, its licence and who made it.
+`test/attribution.test.ts` fails on an asset with no entry, on an entry missing its source,
+licence or author, and on an entry that matches nothing. "Made for Loadpath" means it was made in
+this repository, by its contributors or their tools, and is under the repository's licence (MIT
+OR Apache-2.0). A file may match several entries; one is enough. Patterns take `*` within a
+folder, `**` across folders and `{a,b}` for alternatives.
+
+- `apps/web/public/brand/*`, `apps/desktop/build/icon.*`
+  - Source: Written by `packaging/brand/generate.ts` from the mark geometry in `packages/brand` and
+    the colour tokens in `apps/web/src/styles.css`
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `apps/desktop/build/background*.png`, `packaging/brand/dmg-background.svg`
+  - Source: The DMG window artwork, written by `packaging/brand/dmg-background.ts`; its text is set
+    in Inter and Geist Mono (see Inter and Geist Mono below)
+  - Licence: MIT OR Apache-2.0; the fonts OFL 1.1
+  - Author: made for Loadpath
+- `apps/web/src/assets/logos/*.svg`, `docs/hero/src/assets/claude-code.svg`
+  - Source: https://svgl.app, unaltered (see Third-party logos below)
+  - Licence: trademarks of their owners, used to name the clients Loadpath works with
+  - Author: Anthropic, OpenAI, Anysphere, Google
+- `docs/images/features/*.svg`
+  - Source: lucide icons `bot`, `wifi-off`, `file-text`, `list-tree`, `shield-check` and `gauge`,
+    stroke colour set for the README
+  - Licence: ISC
+  - Author: Lucide Icons and Contributors
+- `docs/images/download-macos-*.svg`
+  - Source: The README's download button, written by `docs/hero/scripts/download-button.mjs`, with
+    lucide's `laptop` icon
+  - Licence: MIT OR Apache-2.0; the icon ISC
+  - Author: made for Loadpath; the icon Lucide Icons and Contributors
+- `docs/diagrams/how-it-works.mmd`, `docs/images/how-it-works-*.svg`
+  - Source: The README diagram's Mermaid source, rendered by `scripts/diagrams.ts` with pele
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `docs/images/demo-*`, `docs/images/hero-*`, `docs/images/social-preview.png`
+  - Source: Built and filmed from `docs/hero` (its README), with the Stageshow kit and pictures of
+    the part drawn by Loadpath's headless renderer; the Claude Code window in them is drawn to look
+    like Claude Code's terminal
+  - Licence: MIT OR Apache-2.0; the kit MIT
+  - Author: made for Loadpath
+- `docs/hero/src/render/**`, `docs/hero/src/link/render/**`
+  - Source: Loadpath's headless renderer, run on `examples/l-bracket.step` and
+    `examples/robot-arm-link.loadpath.json` by `docs/hero/scripts/real/`
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `docs/images/real-run*`, `docs/images/tour/*`
+  - Source: Screen recordings of Loadpath with an agent at the controls, made by
+    `scripts/record-demo.ts` (the tour from `scripts/demo-tour/`)
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `examples/*.step`, `examples/rematch/*.step`
+  - Source: Written by `examples/make_parts.py` with Gmsh's OpenCASCADE kernel
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `examples/robot-arm-link.loadpath.json`
+  - Source: The sample study for `examples/robot-arm-link.step`, saved by Loadpath
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `examples/standards/loadpath.standards.json`
+  - Source: The example company standards file
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `benchmarks/cases/*/part.step`
+  - Source: Written by `benchmarks/geometry/make_geometry.py`; the dimensions are those of the
+    problems the cases cite
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `packages/mesher-gmsh/test/fixtures/*.step`
+  - Source: Written by `packages/mesher-gmsh/test/fixtures/make_fixtures.py`
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `apps/server/test/fixtures/*.step`
+  - Source: Written by `apps/server/test/fixtures/make_fixtures.py`
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `apps/cli/test/fixtures/cantilever-in-metres.step`
+  - Source: Origin unknown, to be confirmed. The 100 mm cantilever with its lengths in metres; its
+    header matches the repository's Gmsh generators (OpenCASCADE writer, fixed 2026-01-01
+    timestamp), but no script here writes it. Added in the initial import
+  - Licence: to be confirmed
+  - Author: origin unknown, to be confirmed
+- `packages/solver-calculix/test/deck-kinds.inp`
+  - Source: The deck writer's golden output, every load and support kind
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `packages/solver-calculix/test/fixtures/*`
+  - Source: Output files of CalculiX 2.24 runs, kept as input for the readers' tests (contact in
+    `88bc5f1`, ties in `2d3c2c6`); the decks that produced them are not kept
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath, by CalculiX
+- `benchmarks/spikes/assemblies/*/*.inp`
+  - Source: Written by `benchmarks/spikes/assemblies/make_decks.py`
+  - Licence: MIT OR Apache-2.0
+  - Author: made for Loadpath
+- `packages/viewport/scripts/fonts/Geist-Variable.ttf`
+  - Source: The `geist` npm package 1.9.2, unmodified (see Geist and Geist Mono below)
+  - Licence: OFL 1.1
+  - Author: Vercel, with basement.studio
+- `benchmarks/cases/code-aster-sslv04/case.json`
+  - Source: Reference value from the code_aster validation manual V3.04.004, SSLV04, §2.1 (EDF R&D,
+    2017); the number is cited, no text copied
+  - Licence: the manual is under the GNU FDL; a cited value is a fact
+  - Author: EDF R&D
+- `benchmarks/cases/code-aster-sslv100/case.json`
+  - Source: Reference value from the code_aster validation manual V3.04.100, SSLV100, §2.1 (EDF
+    R&D, 2017); the number is cited, no text copied
+  - Licence: the manual is under the GNU FDL; a cited value is a fact
+  - Author: EDF R&D
+- `benchmarks/cases/nafems-le1/case.json`
+  - Source: Reference value from NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test
+    LE1, as reproduced in the Abaqus Benchmarks Guide §4.2.1 and COMSOL's elliptic_membrane model;
+    the number is cited
+  - Licence: a cited value is a fact; the document is not redistributed
+  - Author: NAFEMS
+- `benchmarks/cases/ccx-beam-*/case.json`
+  - Source: Reference results of the CalculiX 2.24 test suite decks `beam20p` and `beampset`,
+    downloaded at run time from https://www.dhondt.de/ccx_2.24.test.tar.bz2
+    (`benchmarks/src/calculix-tests.ts`); nothing from the suite is committed
+  - Licence: GPL (CalculiX's), not redistributed
+  - Author: Guido Dhondt
+- `benchmarks/cases/{axial-bar,bar-spring-series,bimetal-bar,bolt-axial-stiffness}/case.json`,
+  `benchmarks/cases/{bolt-pattern,bolted-lap-shear,bolted-tee-pull}/case.json`,
+  `benchmarks/cases/{cantilever-end-load,cantilever-natural-frequency}/case.json`,
+  `benchmarks/cases/{cantilever-self-weight,cantilever-tied-incompatible}/case.json`,
+  `benchmarks/cases/{cattaneo-mindlin-partial-slip,contact-blocks-compressed}/case.json`,
+  `benchmarks/cases/{contact-blocks-opening,contact-patch-test,deep-beam-end-load}/case.json`,
+  `benchmarks/cases/{elliptic-shaft-torsion,euler-buckling,friction-block-hold}/case.json`,
+  `benchmarks/cases/{friction-block-slip,friction-onset-above,friction-onset-below}/case.json`,
+  `benchmarks/cases/{hertz-cylinder-flat,hertz-sphere-flat,lame-cylinder}/case.json`,
+  `benchmarks/cases/{long-beam-self-weight,plate-hole-kt,plate-hole-kt-peak}/case.json`,
+  `benchmarks/cases/{split-bar-bonded,split-bar-tied,spring-torsion}/case.json`,
+  `benchmarks/cases/{ss-plate-pressure,stacked-blocks-free}/case.json`,
+  `benchmarks/cases/{stacked-blocks-two-materials,thick-sphere,torsion-shaft}/case.json`,
+  `benchmarks/cases/{two-cantilevers-rigid-link}/case.json`
+  - Source: Closed forms in `benchmarks/src/formulas.ts`, each naming where it comes from:
+    Timoshenko & Gere (Mechanics of Materials; Theory of Elastic Stability), Timoshenko & Goodier
+    (Theory of Elasticity), Timoshenko & Woinowsky-Krieger (Theory of Plates and Shells), K. L.
+    Johnson (Contact Mechanics), R. D. Mindlin (1949), Blevins (Formulas for Natural Frequency and
+    Mode Shape), Pilkey & Pilkey (Peterson's Stress Concentration Factors), Roark's Formulas for
+    Stress and Strain, or plain statics
+  - Licence: formulas are facts, cited; no text, table or figure copied
+  - Author: the authors named
+- `material-source:mil-hdbk-5j`, `material-source:qq-a-200-9d`, `material-source:nist-cryo`
+  - Source: MIL-HDBK-5J (U.S. Department of Defense, 2003, Distribution Statement A), Federal
+    Specification QQ-A-200/9D (General Services Administration, 1983) and the NIST cryogenic
+    material properties database; values cited with their table
+    (`packages/contracts/src/material-sources.ts`)
+  - Licence: U.S. government works, public release; values cited as facts
+  - Author: U.S. DoD, GSA, NIST
+- `material-source:astm-a36`, `material-source:astm-a48`, `material-source:astm-a500`,
+  `material-source:astm-a572`, `material-source:astm-a992`
+  - Source: ASTM specified minimums, quoted as facts with the clause they come from
+  - Licence: the standards are ASTM's copyright and are not redistributed; values cited as facts
+  - Author: ASTM International
+- `material-source:shigley-10`
+  - Source: Budynas and Nisbett, Shigley's Mechanical Engineering Design, 10th ed. (McGraw-Hill,
+    2015), Appendix A, cited by table
+  - Licence: values cited as facts; no table copied whole
+  - Author: R. G. Budynas, J. K. Nisbett
+- `material-source:alcoa-6063`, `material-source:rolled-alloys-410`,
+  `material-source:rolled-alloys-2205`
+  - Source: Producers' published datasheets: Alcoa's 6063 (2002) and Rolled Alloys' 410 and 2205
+  - Licence: values cited as facts; the datasheets are not redistributed
+  - Author: Alcoa, Rolled Alloys
+- `material-source:ductile-iron-data`, `material-source:copper-org`
+  - Source: Ductile Iron Data for Design Engineers (Rio Tinto Iron & Titanium, 1990, published free
+    by the Ductile Iron Society) and the Copper Development Association's alloy pages
+  - Licence: values cited as facts; not redistributed
+  - Author: Rio Tinto Iron & Titanium, Copper Development Association
+- `material-source:song-2017`
+  - Source: Song et al., Measurements of the mechanical response of unidirectional 3D-printed PLA,
+    Materials & Design 123 (2017), accepted manuscript
+  - Licence: open access; values cited as facts
+  - Author: Y. Song et al.
+- `material-source:filament-datasheets`
+  - Source: Origin unknown, to be confirmed. Manufacturers' FDM filament and PA12 powder datasheets
+    in general (e.g. Prusament, HP, EOS), carried over from Loadpath's first material table; which
+    datasheet gave each value is not recorded
+  - Licence: to be confirmed
+  - Author: origin unknown, to be confirmed
+
 ## Pascal Editor
 
 - Source: https://github.com/pascalorg/editor, `packages/viewer/src/ui/theme.css` and the
