@@ -596,7 +596,15 @@ export const checkStudy = (study: Study): readonly Problem[] => {
       ...withAdvice(targets),
     })
   }
-  if (requiresItems(study.analysis, "load") && active(itemsOf(study, "load")).length === 0) {
+  // A preloaded bolt loads the part too: the joint is the analysis (assemblies spec 09).
+  const preloaded = active(itemsOf(study, "connector")).some(
+    (c) => c.command.kind === "bolt" && c.command.preload !== undefined,
+  )
+  if (
+    requiresItems(study.analysis, "load") &&
+    active(itemsOf(study, "load")).length === 0 &&
+    !preloaded
+  ) {
     const targets = advised(study, "load")
     problems.push({
       code: "NoLoads",

@@ -131,6 +131,7 @@ export function problemText(p: Problem, snap: Labelled): string {
     case "TieGapTooLarge":
     case "ContactUnheldBody":
     case "FrictionNotGiven":
+    case "PreloadNotGiven":
     case "ConnectorOnSupportedFace":
     case "HolesNotCoaxial":
     case "ConnectorMisfit":
@@ -215,6 +216,7 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   TieGapTooLarge: null,
   ContactUnheldBody: "fixtures",
   FrictionNotGiven: null,
+  PreloadNotGiven: null,
   ConnectorOnSupportedFace: null,
   HolesNotCoaxial: null,
   ConnectorMisfit: null,

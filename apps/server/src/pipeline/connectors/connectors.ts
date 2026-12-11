@@ -22,6 +22,7 @@ import type { PatchImprint, PatchRegion, VolumeMesh } from "@loadpath/mesher-gms
 import type { Connector, ConnectorForces } from "@loadpath/solver-calculix"
 import {
   type Bearing,
+  type BoltStack,
   type LoadedGeometry,
   type PlannedConnector,
   type Study,
@@ -52,6 +53,8 @@ export interface ConnectorSource {
   readonly connector: Connector
   /** mm: how far its faces reach from its centre (a bolt's grip), the arm its moments are judged on. */
   readonly size: number
+  /** A bolt's hole stack: the bodies it clamps and how thick each is; null for the other kinds. */
+  readonly stack: BoltStack | null
 }
 
 /** The key of a bearing annulus's patch in the mesh (request.ts meshes every patch once). */
@@ -169,6 +172,7 @@ const facesConnector = (
         planned: p,
         name: p.name,
         where: "",
+        stack: null,
         size: reach(mesh, [...from.nodes, ...to.nodes], plan.centre),
         connector: {
           kind: "spring",
@@ -190,6 +194,7 @@ const facesConnector = (
         planned: p,
         name: p.name,
         where: "",
+        stack: null,
         size: reach(
           mesh,
           [first, ...rest].flatMap((g) => g.nodes),
@@ -213,6 +218,8 @@ const boltConnectors = (
   const names = boltNames(p.name, plan.stacks.length)
   const { d } = BOLT_SIZE[plan.size]
   const strength = BOLT_GRADE[plan.grade].at(d)
+  const { command } = p.item
+  const preload = command.kind === "bolt" ? (command.preload?.value ?? null) : null
   const out: ConnectorSource[] = []
   for (const [k, stack] of plan.stacks.entries()) {
     const head = patches[bearingKey(stack.head)]
@@ -224,6 +231,7 @@ const boltConnectors = (
       name: names[k] ?? p.name,
       where: stackWords(geometry, stack),
       size: stack.grip,
+      stack,
       connector: {
         kind: "bolt",
         head: { nodes: head.nodes },
@@ -232,6 +240,7 @@ const boltConnectors = (
         nutAt: stack.nut.centre,
         diameter: d,
         material: { E: strength.E, nu: strength.nu },
+        preload,
       },
     })
   }
@@ -342,10 +351,17 @@ const rowOf = (source: ConnectorSource, forces: ConnectorForces): ConnectorRow =
 export const connectorRows = (
   sources: readonly ConnectorSource[],
   forces: readonly ConnectorForces[],
+  /** Per source, a preloaded bolt's preload and the tension it reached (preload.ts). */
+  preloads: readonly ({ readonly target: number; readonly reached: number } | null)[] = [],
 ): readonly ConnectorRow[] =>
   sources.flatMap((s, i) => {
     const f = forces[i]
-    return f === undefined ? [] : [rowOf(s, f)]
+    if (f === undefined) return []
+    const row = rowOf(s, f)
+    const preload = preloads[i] ?? null
+    return [
+      preload === null || row.bolt === undefined ? row : { ...row, bolt: { ...row.bolt, preload } },
+    ]
   })
 
 const PASS = 1e-3

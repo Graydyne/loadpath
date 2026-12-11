@@ -28,6 +28,7 @@ export {
   solve,
 } from "./steps.ts"
 export { penaltySlope, type PenaltySlope } from "./contact.ts"
+export { nodalAreas } from "./faces.ts"
 export { runCcx, solveDeck, type CcxRun, type DeckResult, type DeckRun } from "./runner.ts"
 export { parseBuckleDat, parseFrequencyDat } from "./readers/eigen.ts"
 export type {
@@ -40,6 +41,7 @@ export type {
   Connector,
   ConnectorEnd,
   ConnectorForces,
+  FirstStepResult,
   SpringStiffness,
   ElementFace,
   IncrementProgress,

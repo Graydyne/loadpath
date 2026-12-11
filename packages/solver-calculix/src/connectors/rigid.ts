@@ -40,6 +40,7 @@ export const RIGID_WRITER: ConnectorWriter<"rigid"> = {
         centre: link.centre,
         ends: link.groups.map((g) => endForce(mesh, g.nodes, printed, link.centre)),
         relative: null,
+        pretension: null,
       }),
     }
   },

@@ -93,6 +93,8 @@ export interface ContactInput {
   readonly output: ContactOutput
   /** Every applied nodal load: their magnitudes sum to the load the springs are measured against. */
   readonly nodalLoads: ReadonlyMap<number, Vec3>
+  /** The bolts' preloads, N, summed: a load the springs are measured against too. */
+  readonly preloads: number
   /** Whether this solve already had the stiffened contact. */
   readonly penaltyRaised: boolean
   /** The same study's pass on the coarser mesh, when the mesh was refined. */
@@ -233,7 +235,8 @@ export const judgeContact = (input: ContactInput): ContactOutcome => {
   const chatter = last.length >= 2 && new Set(last).size > 1
 
   // Stabilising springs.
-  const loadScale = [...input.nodalLoads.values()].reduce((s, f) => s + Math.hypot(...f), 0)
+  const loadScale =
+    [...input.nodalLoads.values()].reduce((s, f) => s + Math.hypot(...f), 0) + input.preloads
   const leaning = output.stabilised
     .map((s) => ({ s, share: loadScale > 0 ? s.springForce / loadScale : 0 }))
     .filter((x) => x.share > STABILISED_LIMIT)

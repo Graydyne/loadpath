@@ -154,6 +154,22 @@ export const BOLT_GRADE: { readonly [G in BoltGrade]: BoltGradeRow } = {
   },
 }
 
+/**
+ * The most a bolt of this size and class may be tightened to, N: its stress area times the class's
+ * limit (ISO 898-1's proof stress; R_p0.2 for A2-70). A preload above it is refused (assemblies
+ * spec 09 §3, PRD decision 1).
+ */
+export const proofLoad = (bolt: BoltSize, grade: BoltGrade): number =>
+  BOLT_SIZE[bolt].stressArea * BOLT_GRADE[grade].at(BOLT_SIZE[bolt].d).limit
+
+/** What a preload is bounded by, in words: "the M6 8.8 proof load of 11.7 kN". */
+export const proofLoadWords = (bolt: BoltSize, grade: BoltGrade): string => {
+  const strength = BOLT_GRADE[grade].at(BOLT_SIZE[bolt].d)
+  const kN = proofLoad(bolt, grade) / 1000
+  const name = strength.limitIs === PROOF ? "proof load" : "load at its 0.2% stress"
+  return `the ${bolt} ${grade} ${name} of ${kN.toFixed(kN < 10 ? 2 : 1)} kN`
+}
+
 /** What the head and nut bear on: an annulus out to this share of the width across flats. */
 export const BEARING_SHARE = 0.45
 

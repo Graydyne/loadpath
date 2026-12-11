@@ -14,7 +14,8 @@ import { listWords } from "@loadpath/text"
 import { Result } from "effect"
 import { ANALYSIS_KIND } from "../../analysis-kinds"
 import { bodyWords } from "../../body-words"
-import { tiedPairs } from "../../connections"
+import { connectionsOf, tiedPairs } from "../../connections"
+import { CONTACT_STUDY } from "../contacts"
 import { itemLabel } from "../../describe"
 import type { LoadedGeometry } from "../../features"
 import { connectorStudyOf } from "../connectors"
@@ -214,6 +215,8 @@ export const connectorChecks = (study: Study): readonly Problem[] => {
       })
       continue
     }
+    const unclamped = unclampedContact(item, plan.success, geometry, study)
+    if (unclamped !== null) problems.push(unclamped)
     const held = holds(plan.success)
     const clash = held
       .map((h) => ({ h, by: supported.get(h.face) ?? clashing(claimed, h) }))
@@ -235,4 +238,40 @@ export const connectorChecks = (study: Study): readonly Problem[] => {
       ])
   }
   return problems
+}
+
+/**
+ * A bolt without preload across faces in contact (assemblies spec 09): it carries nothing until
+ * they part, so the joint's clamp, separation and slip are not what the run shows. Loadpath never
+ * guesses a preload; an agent asks for one.
+ */
+const unclampedContact = (
+  item: ConnectorItem,
+  plan: ConnectorPlan,
+  geometry: LoadedGeometry,
+  study: Study,
+): Problem | null => {
+  if (plan.kind !== "bolt" || item.command.kind !== "bolt" || item.command.preload !== undefined)
+    return null
+  const contact = connectionsOf(study, geometry).find(
+    (c) =>
+      c.kind !== null &&
+      CONTACT_STUDY[c.kind].oneSided &&
+      plan.stacks.some((s) =>
+        s.bodies.some(
+          (b, k) =>
+            k + 1 < s.bodies.length &&
+            c.interface.bodies.includes(b) &&
+            c.interface.bodies.includes(s.bodies[k + 1] ?? b),
+        ),
+      ),
+  )
+  if (contact === undefined) return null
+  return {
+    code: "PreloadNotGiven",
+    severity: "warning",
+    message: `${itemLabel(item)} clamps ${contact.between[0]} and ${contact.between[1]}, which are in contact, but has no preload: it carries nothing until they part, so the clamp force, separation and slip of the joint are not judged.`,
+    fix: "Give the bolt's preload as a force (item.update with preload, e.g. \"16 kN\") from the person's specification. Loadpath never guesses one; ask for it.",
+    items: [item.id],
+  }
 }

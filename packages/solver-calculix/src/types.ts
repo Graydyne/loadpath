@@ -115,15 +115,18 @@ export interface ContactPair {
   readonly friction: number | null
 }
 
-/** How far a contact solve has got: its step (stage) and the share of that step's load. */
+/**
+ * How far a solve has got: its step of `steps`, and for a contact solve the increment and the
+ * share of that step's load (a linear step reports only its start).
+ */
 export interface IncrementProgress {
   /** 1-based step of `steps`. */
   readonly step: number
   readonly steps: number
-  /** The increment being tried in this step, 1-based. */
-  readonly increment: number
-  /** Step time reached, 0 to 1: the share of this step's load applied. */
-  readonly stepTime: number
+  /** The increment being tried in this step, 1-based; null for a linear step. */
+  readonly increment: number | null
+  /** Step time reached, 0 to 1: the share of this step's load applied; null for a linear step. */
+  readonly stepTime: number | null
 }
 
 /**
@@ -168,8 +171,9 @@ export type Connector =
       readonly centre: Vec3
     }
   /**
-   * A bolt without preload: a B32 shank of circular section from the head spider's reference
-   * `headAt` to the nut spider's `nutAt`, knotted at both ends (spec 08 section 6).
+   * A bolt: a B32 shank of circular section from the head spider's reference `headAt` to the nut
+   * spider's `nutAt`, knotted at both ends (spec 08 section 6). With a preload it is cut at
+   * mid-grip and tightened in a first step, then held there (spec 09 section 6).
    */
   | {
       readonly kind: "bolt"
@@ -180,6 +184,8 @@ export type Connector =
       /** Shank diameter, mm. */
       readonly diameter: number
       readonly material: { readonly E: number; readonly nu: number }
+      /** The clamp force to tighten to, N, > 0; null for a bolt without preload. */
+      readonly preload: number | null
     }
 
 /** What a connector passed to the bodies, from the forces ccx printed at its spiders' nodes. */
@@ -201,6 +207,24 @@ export interface ConnectorForces {
     /** The largest printed translation and rotation of its plain nodes: how fine `u` and `theta` are. */
     readonly sizes: { readonly u: number; readonly theta: number }
   } | null
+  /**
+   * A preloaded bolt: how far its cut has closed, mm (the pretension node's dof 1 as ccx printed
+   * it), so a later step shows the cut held where tightening left it. Null for any other.
+   */
+  readonly pretension: number | null
+}
+
+/**
+ * The end of a two-step solve's first step (a bolt's tightening, a press): what its outputs
+ * printed, read the same way as the last step's.
+ */
+export interface FirstStepResult {
+  /** Per request connector, in order. */
+  readonly connectors: readonly ConnectorForces[]
+  /** Per request support, in order, its reaction, N. */
+  readonly reactions: readonly Vec3[]
+  /** Per request contact pair, in order; empty without contact. */
+  readonly contacts: readonly ContactPairResult[]
 }
 
 /**
@@ -286,6 +310,8 @@ export interface SolveResult {
   readonly contact: ContactOutput | null
   /** Per request connector, in order, what it passed to the bodies. */
   readonly connectors: readonly ConnectorForces[]
+  /** A two-step solve's first step; null for one step. */
+  readonly firstStep: FirstStepResult | null
   readonly logTail: string
   /** Whole call, ms. */
   readonly wallTimeMs: number
