@@ -137,7 +137,7 @@ export interface Solution {
 }
 
 /** A fatigue run's fields per node. */
-export interface FatigueFields {
+interface FatigueFields {
   /** Miner's sum of the required duty on the surface (0 inside, capped at DAMAGE_CAP). */
   readonly damage: Float64Array
 }

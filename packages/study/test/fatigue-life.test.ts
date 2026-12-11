@@ -140,12 +140,10 @@ describe("mean stress (Shigley §6-12 and §6-14)", () => {
     const sak = 1.85 * sa
     const use = useOf(data, su, { marin, meanStress: "gerber" })
     const nf = dutyFactor(use, 2 * sak, [{ scale: 1, ratio: 0, cycles: 1e6 }])
-    const r = sak / su
     const want =
       0.5 * (su / sak) ** 2 * (sak / se) * (-1 + Math.sqrt(1 + ((2 * sak * se) / (su * sak)) ** 2))
     expect(nf).toBeCloseTo(want, 4)
     expect(nf).toBeCloseTo(3.68, 1)
-    expect(r).toBeGreaterThan(0)
   })
 
   it("does not credit a compressive mean: the amplitude alone is judged", () => {

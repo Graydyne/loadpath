@@ -1,6 +1,14 @@
 import type { AnalysisOf } from "@loadpath/contracts"
 import type { CurveUse, LifeReading } from "./curve"
-import { type DutyBlock, cycleAt, dutyDamage, dutyFactor, governingNode, ratioOf } from "./assess"
+import {
+  type DutyBlock,
+  cycleAt,
+  damageOf,
+  dutyDamage,
+  dutyFactor,
+  governingNode,
+  ratioOf,
+} from "./assess"
 
 /*
  * A fatigue study's numbers from a static field: the duty it must last, the governing node, its
@@ -94,13 +102,7 @@ export const evaluateFatigue = (
   const blocks: BlockResult[] = duty.blocks.map((b) => {
     const { amplitude, mean } = cycleAt(p, b)
     const reading: LifeReading = amplitude > 0 ? curve.life(amplitude, mean) : { kind: "endless" }
-    const damage =
-      reading.kind === "endless"
-        ? 0
-        : reading.kind === "short"
-          ? Number.POSITIVE_INFINITY
-          : b.cycles / reading.cycles
-    return { ...b, reading, damage }
+    return { ...b, reading, damage: damageOf(reading, b.cycles) }
   })
   const worst = blocks.reduce<BlockResult | undefined>(
     (w, b) => (w === undefined || b.scale > w.scale ? b : w),
