@@ -107,10 +107,7 @@ const tensionOf = (source: ConnectorSource, forces: ConnectorForces | undefined)
  * 10th ed., §8-5, eq. 8-20; Wileman, Choudhury and Green, J. Mech. Des. 113 (1991) 432-437). A
  * cross-check of the model's C, never a check.
  */
-const textbookConstant = (
-  source: ConnectorSource,
-  modulusOf: (body: BodyId) => number,
-): number => {
+const textbookConstant = (source: ConnectorSource, modulusOf: (body: BodyId) => number): number => {
   const { connector: c, stack } = source
   if (c.kind !== "bolt" || stack === null) return Number.NaN
   const d = c.diameter
