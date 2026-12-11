@@ -58,6 +58,9 @@ export const INSTALLERS_DIR = join(PACKAGING, "out", "installers")
 /** The commit container.ts read on the host, for a build from a copy without .git. */
 export const GIT_HASH_ENV = "LOADPATH_RELEASE_GIT_HASH"
 export const reportPath = (p: Platform): string => join(PACKAGING, "out", p, "report.json")
+/** The version being released: apps/desktop/package.json's. */
+export const desktopVersion = (): string =>
+  (JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")) as { version: string }).version
 
 export interface ReleaseArgs {
   readonly platform: Platform
@@ -576,12 +579,10 @@ const main = async () => {
     ])
   if (built && args.verify)
     checks.push(...timed("verify", () => verifyChecks(args.platform, host, args.sign)))
-  const desktop = JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")) as {
-    version: string
-  }
+  const version = desktopVersion()
   // SHA256SUMS over every installer and feed in the folder, this run's and earlier platforms'.
   if (built) {
-    const summed = await writeChecksums(INSTALLERS_DIR)
+    const summed = await writeChecksums(INSTALLERS_DIR, version)
     checks.push({
       name: "checksums",
       ok: summed.length > 0,
@@ -589,7 +590,7 @@ const main = async () => {
     })
   }
   const report: Report = {
-    version: desktop.version,
+    version,
     gitHash: gitHash(),
     platform: args.platform,
     signed: args.sign && built,

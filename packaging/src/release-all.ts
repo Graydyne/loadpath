@@ -21,7 +21,7 @@ import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
 import { SHA256SUMS, writeChecksums } from "./checksums.ts"
 import { type Platform, parsePlatform } from "./platform.ts"
-import { INSTALLERS_DIR } from "./release.ts"
+import { INSTALLERS_DIR, desktopVersion } from "./release.ts"
 
 const SRC = dirname(fileURLToPath(import.meta.url))
 
@@ -71,7 +71,7 @@ const main = async () => {
     return { name: step.name, ok: r.status === 0 }
   })
   for (const r of results) console.warn(`${r.ok ? "pass" : "FAIL"}  ${r.name}`)
-  const summed = await writeChecksums(INSTALLERS_DIR)
+  const summed = await writeChecksums(INSTALLERS_DIR, desktopVersion())
   console.warn(`${SHA256SUMS}: ${summed.length} files in ${INSTALLERS_DIR}`)
   process.exitCode = results.every((r) => r.ok) ? 0 : 1
 }
