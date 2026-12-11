@@ -222,7 +222,7 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   thermalStress: {
     title: ANALYSIS_TITLE.thermalStress,
-    available: false,
+    available: true,
     items: {
       support: "required",
       load: "used",

@@ -33,24 +33,47 @@ interface ThermalRules {
    * temperature load still adds expansion, below).
    */
   readonly temperatures: "boundaries" | "either" | "none"
+  /** Whether a uniform temperature load can be solved with its loads (not in a buckling step). */
+  readonly takesUniform: boolean
 }
 
 /** Per analysis type: what it reads from the material and where its temperatures come from. */
 export const THERMAL_RULES: { readonly [K in AnalysisType]: ThermalRules } = {
-  static: { needs: [], withHeat: [], needsHeatPath: false, temperatures: "none" },
-  modal: { needs: [], withHeat: [], needsHeatPath: false, temperatures: "none" },
-  buckling: { needs: [], withHeat: [], needsHeatPath: false, temperatures: "none" },
+  static: {
+    needs: [],
+    withHeat: [],
+    needsHeatPath: false,
+    temperatures: "none",
+    takesUniform: true,
+  },
+  modal: {
+    needs: [],
+    withHeat: [],
+    needsHeatPath: false,
+    temperatures: "none",
+    takesUniform: false,
+  },
+  // CalculiX takes no temperature in a linear buckling step (manual §6.9.4).
+  buckling: {
+    needs: [],
+    withHeat: [],
+    needsHeatPath: false,
+    temperatures: "none",
+    takesUniform: false,
+  },
   thermal: {
     needs: ["conductivity"],
     withHeat: [],
     needsHeatPath: true,
     temperatures: "boundaries",
+    takesUniform: false,
   },
   thermalStress: {
     needs: ["expansion"],
     withHeat: ["conductivity"],
     needsHeatPath: true,
     temperatures: "either",
+    takesUniform: true,
   },
   // A transient may heat without bound: no way out is a valid run (spec 08 §4).
   transientThermal: {
@@ -58,8 +81,15 @@ export const THERMAL_RULES: { readonly [K in AnalysisType]: ThermalRules } = {
     withHeat: [],
     needsHeatPath: false,
     temperatures: "boundaries",
+    takesUniform: false,
   },
-  fatigue: { needs: [], withHeat: [], needsHeatPath: false, temperatures: "none" },
+  fatigue: {
+    needs: [],
+    withHeat: [],
+    needsHeatPath: false,
+    temperatures: "none",
+    takesUniform: true,
+  },
 }
 
 interface NeedInfo {
@@ -97,7 +127,7 @@ const NEED: { readonly [N in MaterialNeed]: NeedInfo } = {
 const activeThermals = (study: Study): readonly ItemOf<"thermal">[] =>
   itemsOf(study, "thermal").filter((i) => !i.suppressed)
 
-const temperatureLoads = (study: Study): readonly ItemOf<"load">[] =>
+const uniformLoads = (study: Study): readonly ItemOf<"load">[] =>
   itemsOf(study, "load").filter((i) => !i.suppressed && i.command.kind === "temperature")
 
 /** The material properties this study reads, from its type, its items and its loads. */
@@ -107,10 +137,7 @@ export const materialNeeds = (study: Study): readonly MaterialNeed[] => {
   const needs = new Set<MaterialNeed>(rules.needs)
   if (heat && activeThermals(study).length > 0) for (const n of rules.withHeat) needs.add(n)
   // A uniform temperature in a study that solves loads expands the part.
-  if (
-    ANALYSIS_KIND[study.analysis.type].items.load !== "ignored" &&
-    temperatureLoads(study).length > 0
-  )
+  if (ANALYSIS_KIND[study.analysis.type].items.load !== "ignored" && uniformLoads(study).length > 0)
     needs.add("expansion")
   return [...needs]
 }
@@ -196,7 +223,7 @@ export const thermalChecks = (study: Study): readonly Problem[] => {
   const rules = THERMAL_RULES[type]
   const kind = ANALYSIS_KIND[type]
   const items = kind.items.thermal === "ignored" ? [] : activeThermals(study)
-  const uniform = kind.items.load === "ignored" ? [] : temperatureLoads(study)
+  const uniform = kind.items.load === "ignored" ? [] : uniformLoads(study)
   const problems: Problem[] = [...materialProblems(study)]
   if (rules.temperatures === "boundaries" && items.length === 0)
     problems.push({
@@ -237,6 +264,14 @@ export const thermalChecks = (study: Study): readonly Problem[] => {
         items: items.map((i) => i.id),
       })
   }
+  if (kind.items.load !== "ignored" && !rules.takesUniform && uniformLoads(study).length > 0)
+    problems.push({
+      code: "ThermalConflict",
+      severity: "error",
+      message: `A ${kind.title.toLowerCase()} study cannot take a temperature load: CalculiX has no thermal load in its step.`,
+      fix: "Remove the temperature load, or run a static or thermal stress study for the temperature.",
+      items: uniformLoads(study).map((i) => i.id),
+    })
   for (const p of conflictProblems(items)) problems.push(p)
   for (const p of magnitudeProblems(items)) problems.push(p)
   return problems

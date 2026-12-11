@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { answer, example, fail, newSession, ok, summaryOf } from "./helpers.ts"
+import { answer, example, fail, newSession, ok, pointOf, summaryOf } from "./helpers.ts"
 
 /*
  * Heat studies through the product path (import, commands, study.run, results.summary) on
@@ -94,5 +94,70 @@ describe("a steady thermal study", () => {
     expect(s.boundaries[0]?.heat).toBeCloseTo(2, 6)
     expect(s.balance.residualPct).toBeLessThan(0.1)
     expect(s.verdict.detail).toMatch(/2 W in; 2 W leaves by convection\.$/)
+  })
+})
+
+/** The bar held so it cannot grow along X, but free across: σx = −E α ΔT (Timoshenko and Goodier, ch. 13). */
+const heldEnds = [
+  { cmd: "support.add", kind: "sliding", target: plane("-X") },
+  { cmd: "support.add", kind: "sliding", target: plane("+X") },
+  { cmd: "support.add", kind: "sliding", target: plane("-Y") },
+  { cmd: "support.add", kind: "sliding", target: plane("-Z") },
+]
+
+describe("a uniform temperature in a static study", () => {
+  it("stresses a bar whose ends cannot move by −E α ΔT", async () => {
+    const session = await bar([
+      ...heldEnds,
+      { cmd: "load.add", kind: "temperature", value: "120 °C" },
+    ])
+    const s = summaryOf("static", await answer(session, { cmd: "results.summary" }))
+    // 210 GPa × 12e-6 /K × 100 K = 252 MPa, uniform.
+    expect(Math.abs((s.peaks.vonMises.value ?? 0) / 252 - 1)).toBeLessThan(0.02)
+    const probe = pointOf(await answer(session, { cmd: "results.probe", at: [50, 5, 5] }))
+    expect(probe.principal[2]).toBeCloseTo(-252, -1)
+  })
+
+  it("is refused in a buckling study, in study.check and study.run alike", async () => {
+    const session = newSession()
+    await ok(session, { cmd: "geometry.import", path: example("cantilever") })
+    await ok(session, { cmd: "material.assign", custom: steel })
+    for (const c of heldEnds) await ok(session, c)
+    await ok(session, { cmd: "load.add", kind: "temperature", value: "120 °C" })
+    await ok(session, { cmd: "study.set", analysis: { type: "buckling" } })
+    expect(JSON.stringify(await answer(session, { cmd: "study.check" }))).toContain(
+      "cannot take a temperature load",
+    )
+    expect((await fail(session, { cmd: "study.run" })).code).toBe("CheckFailed")
+  })
+})
+
+describe("a thermal stress study", () => {
+  it("loads the stress solve with the heat solve's temperatures, node for node", async () => {
+    const session = await bar([
+      ...heldEnds,
+      { cmd: "study.set", analysis: { type: "thermalStress", referenceTemperature: "20 °C" } },
+      { cmd: "thermal.add", kind: "temperature", target: plane("-X"), value: "120 °C" },
+      { cmd: "thermal.add", kind: "temperature", target: plane("+X"), value: "20 °C" },
+    ])
+    const s = summaryOf("thermalStress", await answer(session, { cmd: "results.summary" }))
+    expect(s.status).not.toBe("refused")
+    expect(s.temperature.max.value).toBeCloseTo(120, 3)
+    expect(s.temperature.min.value).toBeCloseTo(20, 3)
+    expect(s.heat?.balance.residualPct).toBeLessThan(0.1)
+    expect(s.quality.checks[0]?.id).toBe("heatBalance")
+    // Held at both ends: σx = −E α (T_mean − T_ref) = −210000 × 12e-6 × 50 = −126 MPa at mid-length.
+    const probe = pointOf(await answer(session, { cmd: "results.probe", at: [50, 5, 5] }))
+    expect(Math.abs(probe.principal[2] / -126 - 1)).toBeLessThan(0.05)
+    expect(s.verdict.detail).toContain("Temperatures 20 to 120 °C, stress-free at 20 °C.")
+  })
+
+  it("refuses a study with neither thermal loads nor a temperature load", async () => {
+    const session = newSession()
+    await ok(session, { cmd: "geometry.import", path: example("cantilever") })
+    await ok(session, { cmd: "material.assign", custom: steel })
+    for (const c of heldEnds) await ok(session, c)
+    await ok(session, { cmd: "study.set", analysis: { type: "thermalStress" } })
+    expect(JSON.stringify(await answer(session, { cmd: "study.check" }))).toContain("NoThermal")
   })
 })

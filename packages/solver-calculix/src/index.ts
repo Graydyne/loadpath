@@ -58,6 +58,7 @@ export type {
   Load,
   Material,
   SolveRequest,
+  SolveTemperature,
   SolverMaterials,
   SolveResult,
   SolverError,

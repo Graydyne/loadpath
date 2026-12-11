@@ -227,8 +227,19 @@ export interface ConnectorForces {
  */
 export type LinearSolver = LinearSolverName
 
+/**
+ * Temperatures a static step carries (docs/specs/study-types/06 and 07): stress-free at
+ * `reference` °C, loaded with one uniform temperature or one per node of this mesh (a heat
+ * solve's field), °C. The material needs an expansion coefficient.
+ */
+export type SolveTemperature =
+  | { readonly reference: number; readonly uniform: number }
+  | { readonly reference: number; readonly nodal: Float64Array }
+
 export interface SolveRequest {
   readonly mesh: SolverMesh
+  /** Thermal expansion against the supports; absent: no temperature, a deck as it always was. */
+  readonly temperature?: SolveTemperature
   readonly materials: SolverMaterials
   readonly supports: readonly Support[]
   readonly loads: readonly Load[]

@@ -12,7 +12,7 @@ import {
   type VolumeMesh,
   autoMesh,
 } from "@loadpath/mesher-gmsh"
-import type { Load, SolveRequest, Support, Tie } from "@loadpath/solver-calculix"
+import type { Load, SolveRequest, SolveTemperature, Support, Tie } from "@loadpath/solver-calculix"
 import {
   type LoadedGeometry,
   type LoadItem,
@@ -164,6 +164,21 @@ export const meshFor = (
   })
 }
 
+/** Room temperature: a uniform temperature load's stress-free state when it names none. */
+const ROOM = 20
+
+/**
+ * The study's uniform temperature load as the static step's temperature field: stress-free at
+ * its reference (20 °C unless it says), or at `reference` when given (a thermal stress study's
+ * own). Null when the study has none.
+ */
+export const uniformTemperature = (study: Study, reference?: number): SolveTemperature | null => {
+  const load = itemsOf(study, "load").find((i) => !i.suppressed && i.command.kind === "temperature")
+  if (load === undefined || load.command.kind !== "temperature") return null
+  const c = load.command
+  return { reference: c.reference?.value ?? reference ?? ROOM, uniform: c.value.value }
+}
+
 /** Map the study's active supports and loads onto a mesh of its geometry. */
 export const solveRequest = (
   ready: ReadyStudy,
@@ -212,8 +227,10 @@ export const solveRequest = (
   }
   const connectors = connectorRequest(study, geometry, mesh, patches)
   if (Result.isFailure(connectors)) return Result.fail(connectors.failure)
+  const temperature = uniformTemperature(study)
   return Result.succeed({
     request: {
+      ...(temperature === null ? {} : { temperature }),
       mesh: { nodes: mesh.nodes, elements: mesh.elements },
       materials: solverMaterials(materials.success),
       supports,
