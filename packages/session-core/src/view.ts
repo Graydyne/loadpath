@@ -32,7 +32,7 @@ import {
 import { facesPlace, findItem, loadedGeometry, queryGeometry, targetFaces } from "@loadpath/study"
 import { Result } from "effect"
 import { looked } from "./agents.ts"
-import { probeResults, resultSpot, type Spot } from "./results-now.ts"
+import { maxSpot, probeResults, resultSpot, type Spot } from "./results-now.ts"
 import type { Call, Core, Outcome } from "./state.ts"
 
 /*
@@ -352,7 +352,7 @@ export const pinProbe = (
   if (pin !== true) return probed
   return Result.map(probed, (p): ProbeResult => {
     if (viewers.camera(nowMs(core)).kind === "no-app") return { ...p, pinned: "no-app" }
-    const at = "at" in p ? p.at : p.vonMises.maxAt
+    const at = "at" in p ? p.at : "vonMises" in p ? p.vonMises.maxAt : p.temperature.maxAt
     core.emit({ type: "probe.pinned", author: call.author, at }, call.events)
     return { ...p, pinned: "shown" }
   })
@@ -362,5 +362,7 @@ export const pinProbe = (
 export const probeSpot = (core: Core, command: ResultsProbe): Outcome<ProbeResult> => {
   const { at } = command
   if (at !== "weakest" && at !== "max") return probeResults(core, { ...command, at })
-  return Result.flatMap(resultSpot(core), (s) => probeResults(core, { ...command, at: s.at }))
+  // "max" on a heat run alone is its hottest point; "weakest" is always the stress peak.
+  const spot = at === "max" ? maxSpot(core) : resultSpot(core)
+  return Result.flatMap(spot, (s) => probeResults(core, { ...command, at: s.at }))
 }

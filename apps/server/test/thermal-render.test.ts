@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import type { HeatPointProbe, HeatRegionProbe, ProbeResult } from "@loadpath/contracts"
 import { answer, example, fail, newSession, ok } from "./helpers.ts"
 
 /*
@@ -6,7 +7,7 @@ import { answer, example, fail, newSession, ok } from "./helpers.ts"
  * ones it does not, naming those it does; view.set holds to the same list.
  */
 
-const plane = (normal: string) => ({ query: { kind: "plane", normal } })
+const plane = (normal: "+X" | "-X") => ({ query: { kind: "plane" as const, normal } })
 const steel = {
   name: "Steel",
   E: "210 GPa",
@@ -36,6 +37,18 @@ const heatedBar = async () => {
   })
   await ok(session, { cmd: "study.run" })
   return session
+}
+
+/** A heat run's probe of a point: temperature and heat flux, no stress. */
+const heatPoint = (p: ProbeResult): HeatPointProbe => {
+  if (!("at" in p) || "vonMises" in p) throw new Error("expected a heat probe of a point")
+  return p
+}
+
+/** A heat run's probe over faces. */
+const heatRegion = (p: ProbeResult): HeatRegionProbe => {
+  if ("at" in p || "vonMises" in p) throw new Error("expected a heat probe over faces")
+  return p
 }
 
 interface Drawn {
@@ -79,10 +92,19 @@ describe("drawing a thermal run", () => {
     expect(shown.message).toContain('"temperature" or "heatFlux"')
   })
 
-  it("says a probe reads stress and where the temperatures are", async () => {
+  // A 100 mm steel bar held at 100 °C and 20 °C at its ends conducts in one dimension: 60 °C at
+  // its middle, and a flux of k ΔT / L = 50 × 80 / 0.1 = 40,000 W/m² everywhere.
+  it("probes temperature and heat flux at a point, over faces and at the hottest spot", async () => {
     const session = await heatedBar()
-    const e = await fail(session, { cmd: "results.probe", at: [50, 5, 5] })
-    expect(e.message).toContain("solved temperatures, not stress")
-    expect(e.fix).toContain('"temperature"')
+    const point = heatPoint(await answer(session, { cmd: "results.probe", at: [50, 0, 0] }))
+    expect(point.temperature).toBeCloseTo(60, 0)
+    expect(point.heatFlux / 40_000).toBeCloseTo(1, 1)
+    expect(point.time).toBeNull()
+    expect(point.trusted).toBe(true)
+    expect(point.units).toEqual({ length: "mm", temperature: "°C", heatFlux: "W/m^2" })
+    const face = heatRegion(await answer(session, { cmd: "results.probe", at: plane("-X") }))
+    expect(face.temperature.min).toBeCloseTo(100, 3)
+    const hottest = heatPoint(await answer(session, { cmd: "results.probe", at: "max" }))
+    expect(hottest.temperature).toBeCloseTo(100, 1)
   })
 })

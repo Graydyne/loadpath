@@ -313,8 +313,8 @@ const noFields = (what: string, where: string) =>
 const heatOnly = (what: string) =>
   loadpathError(
     "NoResults",
-    `A ${what} solved temperatures, not stress, so there is no stress or displacement to probe or list.`,
-    `Read its temperatures in ${commandText({ cmd: "results.summary" })}, or draw them: ${commandText({ cmd: "results.render", field: "temperature" })}.`,
+    `A ${what} solved temperatures, not stress, so there is no stress or displacement to list or export.`,
+    `Read its temperatures with ${commandText({ cmd: "results.probe", at: "max" })} or ${commandText({ cmd: "results.summary" })}, or draw them: ${commandText({ cmd: "results.render", field: "temperature" })}.`,
   )
 
 const NO_FIELDS: SummaryTable<LoadpathError> = {
