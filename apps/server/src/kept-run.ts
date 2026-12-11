@@ -53,6 +53,7 @@ const Assessed = {
     localSize: Schema.Finite,
     faces: Schema.Array(FaceIdSchema),
     ball: Schema.optionalKey(Schema.Finite),
+    size: Schema.optionalKey(Schema.Finite),
     cause: Schema.NullOr(SpotCauseSchema),
   }),
   before: Schema.Finite,

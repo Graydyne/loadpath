@@ -1,0 +1,23 @@
+{
+  "id": "nafems-le10",
+  "tier": 2,
+  "status": "pending",
+  "title": "NAFEMS LE10: thick plate under pressure",
+  "summary": "The elliptic plate of LE1 made 600 mm thick (inner semi-axes 2 m and 1 m, outer 3.25 m and 2.75 m), E = 210 GPa, ν = 0.3, 1 MPa pressure on the upper face. The outer curved face is held in x and y but free in z, and only the line round its mid-thickness is held in z. σyy on the upper face at point D (2 m, 0) against the NAFEMS target. The geometry and load are easy; the supports are not: Loadpath has no support that holds chosen displacement components of a face, nor one on an edge.",
+  "reason": "a support that holds chosen displacement components, and a support on an edge",
+  "checks": [
+    {
+      "id": "stress-d",
+      "quantity": "σyy at D (2000, 0), upper face (MPa)",
+      "kind": "stress",
+      "reference": {
+        "documented": {
+          "published": -5.38,
+          "scale": 1,
+          "text": "σyy = −5.38 MPa at point D (2, 0, 0.3) m, on the upper face",
+          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE10 (target as corrected in Rev. 3); as reproduced in the Abaqus Benchmarks Guide §4.2.10 (LE10: Thick plate under pressure)"
+        }
+      }
+    }
+  ]
+}

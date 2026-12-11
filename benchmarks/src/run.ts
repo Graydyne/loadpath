@@ -22,6 +22,7 @@ import type {
   Check,
   Field,
   Metric,
+  PeakCheck,
   PointCheck,
   QuantityKind,
   SupportedCase,
@@ -207,6 +208,49 @@ const evaluateAlong = async (
     pass: untrusted === 0 && Math.abs(worst.error) <= check.tolerance,
     note: notes.join("; "),
     points,
+  }
+}
+
+/**
+ * The peak of a stress over some faces: one results.list over their nodes, the largest value (the
+ * most negative for principalMin) among the trusted ones.
+ */
+const evaluatePeak = async (
+  session: Session,
+  check: PeakCheck,
+  base: Omit<CheckResult, "computed" | "error" | "pass" | "note">,
+): Promise<CheckResult> => {
+  const missing = (note: string): CheckResult => ({
+    ...base,
+    computed: null,
+    error: null,
+    pass: false,
+    note,
+  })
+  const result = await session.execute(
+    { cmd: "results.list", target: check.over, fields: [check.field] },
+    BENCH_AUTHOR,
+  )
+  if (!result.ok) return missing(`${result.error.code}: ${result.error.message}`)
+  const listed = result.value as ResultsListed
+  if (listed.format !== "json") return missing("results.list answered CSV, not rows")
+  const column = listed.columns.findIndex((c) => c.key === check.field)
+  if (column < 0) return missing(`results.list has no ${check.field} column`)
+  const trusted = listed.rows.filter((row) => row.at(-1) === true).map((row) => Number(row[column]))
+  if (trusted.length === 0) return missing("no trusted node on those faces")
+  const computed = check.field === "principalMin" ? Math.min(...trusted) : Math.max(...trusted)
+  const error = relativeError(computed, check.reference.value)
+  const untrusted = listed.count - trusted.length
+  const notes = [
+    `peak of ${trusted.length} nodes`,
+    ...(untrusted === 0 ? [] : [`${untrusted} nodes inside an excluded singular region left out`]),
+  ]
+  return {
+    ...base,
+    computed,
+    error,
+    pass: Math.abs(error) <= check.tolerance,
+    note: notes.join("; "),
   }
 }
 
@@ -399,6 +443,7 @@ const evaluateCheck = async (
     const error = relativeError(computed, check.reference.value)
     return { ...base, computed, error, pass: Math.abs(error) <= check.tolerance, note: null }
   }
+  if ("over" in check) return evaluatePeak(session, check, base)
   if (!("at" in check)) {
     const { metric, time } = check.field
     const history = matchSummary(summary, HISTORY)

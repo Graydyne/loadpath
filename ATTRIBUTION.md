@@ -122,6 +122,20 @@ folder, `**` across folders and `{a,b}` for alternatives.
     the number is cited
   - Licence: a cited value is a fact; the document is not redistributed
   - Author: NAFEMS
+- `benchmarks/cases/{nafems-le2,nafems-le3,nafems-le10,nafems-le11}/case.json`
+  - Source: Reference values from NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990),
+    tests LE2, LE3, LE10 and LE11, as reproduced in the Abaqus Benchmarks Guide §4.2; the numbers
+    are cited, the problems described in our own words
+  - Licence: a cited value is a fact; the document is not redistributed
+  - Author: NAFEMS
+- `benchmarks/cases/{mh-straight-beam,mh-straight-beam-twist,mh-curved-beam}/case.json`,
+  `benchmarks/cases/{mh-twisted-beam-y,mh-twisted-beam-z,mh-patch-test}/case.json`,
+  `benchmarks/cases/{mh-thick-cylinder-49,mh-thick-cylinder-4999}/case.json`
+  - Source: Reference values from R. H. MacNeal and R. L. Harder, A proposed standard set of
+    problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985)
+    3–20; the numbers are cited, the problems described in our own words
+  - Licence: a cited value is a fact; the paper is not redistributed
+  - Author: R. H. MacNeal and R. L. Harder
 - `benchmarks/cases/ccx-beam-*/case.json`
   - Source: Reference results of the CalculiX 2.24 test suite decks `beam20p` and `beampset`,
     downloaded at run time from https://www.dhondt.de/ccx_2.24.test.tar.bz2
@@ -147,13 +161,18 @@ folder, `**` across folders and `{a,b}` for alternatives.
   `benchmarks/cases/{preloaded-bolt-bonded,preloaded-bolt-holds,preloaded-bolt-loaded}/case.json`,
   `benchmarks/cases/{preloaded-bolt-near-separation,preloaded-bolt-separates}/case.json`,
   `benchmarks/cases/{preloaded-bolt-skew}/case.json`,
+  `benchmarks/cases/{clamped-plate-frequency,curved-bar-bending,free-free-beam}/case.json`,
+  `benchmarks/cases/{patch-test-block,rotating-disc,shoulder-fillet-kt}/case.json`,
+  `benchmarks/cases/{ss-plate-buckling}/case.json`,
   `benchmarks/cases/{plane-wall-conduction,cylinder-wall-conduction,fin-convection}/case.json`,
   `benchmarks/cases/{lumped-cooling,semi-infinite-step}/case.json`,
   `benchmarks/cases/{bar-fixed-ends-thermal,cylinder-radial-gradient}/case.json`
   - Source: Closed forms in `benchmarks/src/formulas.ts`, each naming where it comes from:
     Timoshenko & Gere (Mechanics of Materials; Theory of Elastic Stability), Timoshenko & Goodier
     (Theory of Elasticity), Timoshenko & Woinowsky-Krieger (Theory of Plates and Shells), K. L.
-    Johnson (Contact Mechanics), Budynas and Nisbett (Shigley's Mechanical Engineering Design, the
+    Johnson (Contact Mechanics), Boresi and Schmidt (Advanced Mechanics of Materials), A. W. Leissa
+    (Vibration of Plates), Zienkiewicz and Taylor (The Finite Element Method), W. D. Pilkey
+    (Formulas for Stress, Strain, and Structural Matrices), Budynas and Nisbett (Shigley's Mechanical Engineering Design, the
     joint constant), R. D. Mindlin (1949), Blevins (Formulas for Natural Frequency and
     Mode Shape), Pilkey & Pilkey (Peterson's Stress Concentration Factors), Roark's Formulas for
     Stress and Strain, Incropera, DeWitt, Bergman and Lavine (Fundamentals of Heat and Mass

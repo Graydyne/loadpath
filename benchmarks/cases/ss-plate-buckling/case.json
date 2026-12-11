@@ -1,0 +1,25 @@
+{
+  "id": "ss-plate-buckling",
+  "tier": 1,
+  "status": "pending",
+  "title": "Buckling of a simply supported plate in compression",
+  "summary": "A steel plate 200 mm wide and 4 mm thick, its length a whole number of widths, simply supported on all four edges and compressed by 10 MPa across two of them. The first buckling load factor against k = 4. A solid plate's edges are simply supported along a line at mid-thickness that must still move in the plane as the plate shortens; Loadpath's supports act on whole faces, so it needs a support on an edge line (or shell elements).",
+  "reason": "a support on an edge line, or shell elements",
+  "checks": [
+    {
+      "id": "load-factor",
+      "quantity": "First buckling load factor",
+      "kind": "loadFactor",
+      "reference": {
+        "formula": "ssPlateBucklingFactor",
+        "args": {
+          "E": 210000,
+          "nu": 0.3,
+          "h": 4,
+          "b": 200,
+          "sigma": 10
+        }
+      }
+    }
+  ]
+}

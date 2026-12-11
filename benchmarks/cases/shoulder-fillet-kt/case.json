@@ -1,0 +1,114 @@
+{
+  "id": "shoulder-fillet-kt",
+  "tier": 1,
+  "status": "known-failure",
+  "reason": "The fillet's peak stress converges about 12 % above Peterson's chart (Kt 1.89 against 1.69), within 0.3 % of that at both meshes, while the far-field stress is exact. Peterson's tension values for shoulder fillets were drawn from early photoelastic work, and later finite-element studies (Tipton, Sorem and Rolovic, 1996) found them low at some proportions, so the chart is the likely fault; an independent value for r/d = 0.1, D/d = 1.2 would settle it.",
+  "grade": "A",
+  "title": "Stepped round bar in tension, shoulder fillet (Peterson)",
+  "summary": "A steel bar stepping from 20 mm to 24 mm diameter through a 2 mm fillet (r/d = 0.1, D/d = 1.2), pulled with 100 MPa nominal stress in the small shaft. One quarter: the two cut planes slide, as does the large end; the pressure pulls the small end. The peak of the largest principal stress over the fillet (one results.list over its nodes) against Peterson's chart, read through Pilkey's curve fit and held to the chart tolerance of 10 %, because the chart itself is good to about that; the far-field stress in the small shaft against P/A.",
+  "meshSizes": ["2 mm", "1 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Structural steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "name": "Large end"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "value": "-100 MPa",
+      "name": "Tension on the small end"
+    },
+    {
+      "cmd": "mesh.refine",
+      "target": {
+        "query": {
+          "kind": "torus"
+        }
+      },
+      "size": "0.25 mm",
+      "name": "Fillet"
+    }
+  ],
+  "checks": [
+    {
+      "id": "fillet-peak",
+      "quantity": "Peak principal stress on the fillet (MPa)",
+      "over": {
+        "query": {
+          "kind": "torus"
+        }
+      },
+      "field": "principalMax",
+      "reference": {
+        "formula": "steppedBarTensionPeak",
+        "args": {
+          "sigma": 100,
+          "D": 24,
+          "d": 20,
+          "r": 2
+        }
+      }
+    },
+    {
+      "id": "nominal-stress",
+      "quantity": "Axial stress in the small shaft, 20 mm from its end (MPa)",
+      "at": [4, 4, 20],
+      "field": "principalMax",
+      "reference": {
+        "formula": "axialBarStress",
+        "args": {
+          "F": 7853.981633974483,
+          "A": 78.53981633974483
+        }
+      }
+    }
+  ]
+}

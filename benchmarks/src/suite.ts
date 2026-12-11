@@ -3,6 +3,7 @@ import { type DeckCheckResult, runDeckChecks } from "./calculix-tests.ts"
 import { type BenchCase, type SupportedCase, TOLERANCE, type Tier } from "./cases.ts"
 import { type CrossCheckResult, crossCheck } from "./crosscheck.ts"
 import type { Reference } from "./formulas.ts"
+import { GRADE_MEANING, type Grade, gradeOf } from "./grade.ts"
 import { type Drift, type FrozenView, judgeDrift } from "./frozen.ts"
 import { type MeshRun, frozenQuantities, meshSlug, runCase } from "./run.ts"
 
@@ -63,6 +64,19 @@ export interface SupportedResult {
   readonly crossCheck: CrossCheckResult | null
   /** The final run against its frozen values; null when not held to any (no values, quick run). */
   readonly drift: Drift | null
+  /**
+   * A known failure: why it fails and the grade it is written down with, the grade this run
+   * measured (null: it passed) and whether the two agree. Null for an ordinary case.
+   */
+  readonly knownFailure: KnownFailureOutcome | null
+}
+
+export interface KnownFailureOutcome {
+  readonly reason: string
+  readonly grade: Grade
+  readonly measured: Grade | null
+  /** The case still fails, with the grade it is written down with. */
+  readonly holds: boolean
 }
 
 interface PendingResult {
@@ -95,8 +109,11 @@ type DeckChecks = { readonly rows: readonly DeckCheckResult[] } | { readonly una
 export interface SuiteResult {
   readonly mode: MeshMode
   readonly cases: readonly CaseResult[]
+  /** Ordinary cases (known failures apart) that pass, and how many there are. */
   readonly passed: number
   readonly supported: number
+  /** Cases that run and miss their reference for a written-down reason, graded. */
+  readonly knownFailures: number
   readonly pending: number
   readonly skipped: number
   /** CalculiX test-suite decks run with our ccx; null when not run. */
@@ -177,6 +194,44 @@ const judge = (final: MeshRun, refusalExpected: boolean): string[] => {
   return reasons
 }
 
+/**
+ * The grade a failing run earns: its worst quantity's error in tolerances (grade.ts); D when the
+ * run failed, a quantity has no value or the equilibrium check did not pass. Null: it passed.
+ */
+export const measuredGrade = (
+  final: Pick<MeshRun, "failure" | "equilibrium" | "checks">,
+  reasons: readonly string[],
+): Grade | null => {
+  if (reasons.length === 0) return null
+  if (final.failure !== null) return "D"
+  if (final.equilibrium !== null && final.equilibrium.status !== "pass") return "D"
+  let worst = 0
+  for (const c of final.checks) {
+    if (c.error === null) return "D"
+    worst = Math.max(worst, Math.abs(c.error) / c.tolerance)
+  }
+  // Failing for another reason (a mesh that did not converge) with every quantity in tolerance.
+  return gradeOf(worst) ?? "A"
+}
+
+/** A known failure against what its case file says: why it no longer matches, if it does not. */
+export const judgeKnownFailure = (
+  declared: { readonly reason: string; readonly grade: Grade },
+  measured: Grade | null,
+): { readonly outcome: KnownFailureOutcome; readonly reasons: readonly string[] } => {
+  const holds = measured === declared.grade
+  const reasons = holds
+    ? []
+    : measured === null
+      ? [
+          `known failure now passes: make it a supported case and freeze it with bun run bench:bless`,
+        ]
+      : [
+          `known failure grade moved from ${declared.grade} to ${measured} (${GRADE_MEANING[measured]}): update the case's grade and reason`,
+        ]
+  return { outcome: { ...declared, measured, holds }, reasons }
+}
+
 const convergenceOf = (runs: readonly MeshRun[]): ConvergenceRow[] | null => {
   const fine = runs[runs.length - 1]
   const coarse = runs[runs.length - 2]
@@ -228,8 +283,12 @@ const runSupported = async (
       ? [`${row.id}: not converged, changed ${pct(row.change)} between the last two meshes`]
       : []
   })
+  // A known failure has no frozen values: bless refuses a case that misses its reference.
   const drift =
-    options.frozen === null || options.mode === "quick" || final === undefined
+    options.frozen === null ||
+    options.mode === "quick" ||
+    final === undefined ||
+    bench.knownFailure !== null
       ? null
       : judgeDrift(options.frozen, "cases", bench.id, frozenQuantities(final.checks), final.tools)
   const reasons =
@@ -241,6 +300,13 @@ const runSupported = async (
           ...errorProbeReasons(bench.errorProbe, runs),
           ...(final.failure === null ? (drift?.reasons ?? []) : []),
         ]
+  const known =
+    bench.knownFailure === null
+      ? null
+      : judgeKnownFailure(
+          bench.knownFailure,
+          final === undefined ? "D" : measuredGrade(final, reasons),
+        )
   return {
     id: bench.id,
     tier: bench.tier,
@@ -248,12 +314,13 @@ const runSupported = async (
     summary: bench.summary,
     status: "supported",
     pass: reasons.length === 0,
-    reasons,
+    reasons: [...reasons, ...(known?.reasons ?? [])],
     references: bench.checks.map((c) => ({ ...c.reference, check: c.id })),
     runs,
     convergence,
     crossCheck: cross,
     drift,
+    knownFailure: known?.outcome ?? null,
   }
 }
 
@@ -322,13 +389,15 @@ export const runSuite = async (
           },
   )
   const decks = await runDecks(options)
-  const supported = results.filter((r) => r.status === "supported")
-  const crossChecks = supported.flatMap((r) => (r.crossCheck === null ? [] : [r.crossCheck]))
+  const runnable = results.filter((r) => r.status === "supported")
+  const supported = runnable.filter((r) => r.knownFailure === null)
+  const crossChecks = runnable.flatMap((r) => (r.crossCheck === null ? [] : [r.crossCheck]))
   return {
     mode: options.mode,
     cases: results,
     passed: supported.filter((r) => r.pass).length,
     supported: supported.length,
+    knownFailures: runnable.length - supported.length,
     pending: results.filter((r) => r.status === "pending").length,
     skipped: results.filter((r) => r.status === "skipped").length,
     decks,
@@ -346,13 +415,20 @@ export const runSuite = async (
 }
 
 /**
- * The suite fails when a supported tier 1 or tier 3 case fails, a cross-check fails, or a CalculiX
- * test-suite deck disagrees with its reference. Tier 2 cases are reported but do not gate.
+ * The suite fails when a supported tier 1 or tier 3 case fails, a known failure of those tiers no
+ * longer fails the way its case file says (it passes, or its grade moved), a cross-check fails, or
+ * a CalculiX test-suite deck disagrees with its reference. Tier 2 cases are reported but do not
+ * gate.
  */
 export const suiteFailed = (result: SuiteResult): boolean => {
   const decks = deckCount(result)
   return (
-    result.cases.some((c) => c.status === "supported" && c.tier !== 2 && !c.pass) ||
+    result.cases.some(
+      (c) =>
+        c.status === "supported" &&
+        c.tier !== 2 &&
+        (c.knownFailure === null ? !c.pass : !c.knownFailure.holds),
+    ) ||
     result.crossChecks.passed < result.crossChecks.total ||
     decks.passed < decks.total
   )
@@ -360,6 +436,9 @@ export const suiteFailed = (result: SuiteResult): boolean => {
 
 export const headline = (result: SuiteResult): string =>
   `${result.passed} of ${result.supported} cases pass` +
+  (result.knownFailures > 0
+    ? `; ${result.knownFailures} known ${result.knownFailures === 1 ? "failure" : "failures"} (run, graded and explained)`
+    : "") +
   (result.pending > 0
     ? `; ${result.pending} more pending (written down before the features they need)`
     : "") +

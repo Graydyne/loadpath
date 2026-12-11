@@ -1,0 +1,123 @@
+{
+  "id": "mh-straight-beam",
+  "tier": 2,
+  "status": "supported",
+  "title": "MacNeal–Harder straight cantilever: extension and bending",
+  "summary": "MacNeal and Harder's straight cantilever (6 x 0.2 x 0.1, E = 1.0E7, ν = 0.3, unit tip loads), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: 600 mm long, 20 mm wide (Y), 10 mm deep (Z), E = 100 GPa, root face fixed. A 1 N extension, a 1 N in-plane shear (along the width) and a 1 N out-of-plane shear (along the depth) act together on the tip face; the section is symmetric both ways, so each tip displacement comes from its own load alone. The tip centre's displacement along each load against the published values, which come from beam theory.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "MacNeal–Harder beam",
+        "E": "100 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Root"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "1 N",
+      "direction": "+X",
+      "name": "Extension"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "1 N",
+      "direction": "+Y",
+      "name": "In-plane shear"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "1 N",
+      "direction": "+Z",
+      "name": "Out-of-plane shear"
+    }
+  ],
+  "checks": [
+    {
+      "id": "extension",
+      "quantity": "Tip displacement under extension (mm)",
+      "at": [600, 0, 0],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 3e-5,
+          "scale": 1,
+          "text": "Tip displacement 3.0E-5 under a unit extension load",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam"
+        }
+      }
+    },
+    {
+      "id": "in-plane-shear",
+      "quantity": "Tip displacement under in-plane shear (mm)",
+      "at": [600, 0, 0],
+      "field": {
+        "displacement": [0, 1, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 0.1081,
+          "scale": 1,
+          "text": "Tip displacement 0.1081 under a unit in-plane shear",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam"
+        }
+      }
+    },
+    {
+      "id": "out-of-plane-shear",
+      "quantity": "Tip displacement under out-of-plane shear (mm)",
+      "at": [600, 0, 0],
+      "field": {
+        "displacement": [0, 0, 1]
+      },
+      "reference": {
+        "documented": {
+          "published": 0.4321,
+          "scale": 1,
+          "text": "Tip displacement 0.4321 under a unit out-of-plane shear",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam"
+        }
+      }
+    }
+  ]
+}

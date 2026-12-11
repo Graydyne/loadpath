@@ -1,0 +1,112 @@
+{
+  "id": "mh-thick-cylinder-4999",
+  "tier": 2,
+  "status": "supported",
+  "title": "MacNeal–Harder thick-walled cylinder, ν = 0.4999",
+  "summary": "MacNeal and Harder's nearly incompressible thick cylinder in plane strain (inner radius 3, outer 9, unit internal pressure, E = 1000, ν = 0.4999), built with every length x 10: inner radius 30 mm, outer 90 mm, a 10 mm slice held between two sliding faces (plane strain), a quarter with sliding symmetry planes, E = 1 GPa, 1 MPa inside. The radial displacement of the bore (published for radius 3, so x 10 here) and the hoop stress at the bore against Lamé. As ν approaches 0.5 the volume barely changes, which locks elements that cannot represent that.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../mh-thick-cylinder-49/part.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Nearly incompressible",
+        "E": "1 GPa",
+        "nu": 0.4999,
+        "density": "1 g/cm^3"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Plane strain, bottom"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "name": "Plane strain, top"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "cylinder",
+          "radius": "30 mm"
+        }
+      },
+      "value": "1 MPa",
+      "name": "Internal pressure"
+    }
+  ],
+  "checks": [
+    {
+      "id": "radial-displacement-inner",
+      "quantity": "Radial displacement of the bore (mm)",
+      "at": [30, 0, 5],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "documented": {
+          "published": 0.0050623,
+          "scale": 10,
+          "text": "Radial displacement 0.0050623 of the inner surface for ν = 0.4999 (radius 3 in the paper, 30 mm here)",
+          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, thick-walled cylinder"
+        }
+      }
+    },
+    {
+      "id": "hoop-stress-inner",
+      "quantity": "Hoop stress at the bore (MPa)",
+      "at": [30, 0, 5],
+      "field": "principalMax",
+      "reference": {
+        "formula": "lameHoopStress",
+        "args": {
+          "p": 1,
+          "ri": 30,
+          "ro": 90,
+          "r": 30
+        }
+      }
+    }
+  ]
+}

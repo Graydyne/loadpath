@@ -57,7 +57,7 @@ import {
   nodeDensity,
   planCheck,
   trustedMask,
-  trustedPeakSpot,
+  trustedPeakSpots,
   withoutWeakest,
 } from "./singularity.ts"
 import { type MeshCache, meshCacheKey, meshingError } from "./mesh-preview.ts"
@@ -516,11 +516,11 @@ export const runStatic = async (
     input.ready.geometry,
     exclusionOf,
   )
-  // The place the verdict will be read is refined too, so the check compares that number.
-  const peakSpot =
+  // Every place the verdict may be read is refined too, so the check compares that number.
+  const peakSpots =
     hot.length === 0
-      ? null
-      : trustedPeakSpot(
+      ? []
+      : trustedPeakSpots(
           first.success.mesh,
           first.success.result.vonMises,
           hot,
@@ -528,7 +528,7 @@ export const runStatic = async (
           exclusionOf,
           plan.globalSize,
         )
-  const spots = peakSpot === null ? hot : [...hot, peakSpot]
+  const spots = [...hot, ...peakSpots]
   let final = first.success
   let finalBasis: MeshBasis = basisOf(plan, first.success.curvatureFloor)
   let assessments: readonly SpotAssessment[] = []
@@ -552,7 +552,9 @@ export const runStatic = async (
     )
     if (Result.isFailure(planned)) return Result.fail(planned.failure)
     const { check, meshed } = planned.success
-    unchecked = check.unchecked
+    // Only hot spots: a place the verdict is read that the budget left coarse is the convergence
+    // check's to say ("not checked where it is read"), once, not once per ball.
+    unchecked = check.unchecked.filter((s) => s.ball === undefined)
     if (meshed !== null) {
       const second = await solveMeshed(
         input,

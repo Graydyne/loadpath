@@ -66,19 +66,37 @@ export const GROWTH_LIMIT = 0.1
  * median at its fixed edge on a 5 mm mesh (26% on 2.5 mm: singular), which must still be checked.
  */
 const SPOT_CONTRAST = 1.01
+/**
+ * Two stresses within this share of each other are a tie: which reads higher is mesh noise. The
+ * L-bracket's mirror-image bolt holes read 91.9 and 88.4 MPa on one mesh and 92.66 and 92.65 on
+ * another build of the same mesher, and the top and underside of its base beside a hole swap
+ * places. Every choice the check makes by ranking stresses (which spots, which fit the node
+ * budget, where the verdict is read) takes a tie whole, so the answer never depends on which of
+ * two near-equal places a mesh happens to number first.
+ */
+const TIE_BAND = 0.05
+
+/** `a` and `b` (MPa, either order) are a tie. */
+const ties = (a: number, b: number): boolean => Math.min(a, b) >= (1 - TIE_BAND) * Math.max(a, b)
 
 export interface HotSpot {
   readonly at: Vec3
   readonly vonMises: number
   /** Mean element edge length around the spot in the first mesh, mm. */
   readonly localSize: number
-  /** Faces re-meshed finer for the check. */
+  /** Faces re-meshed finer for the check; for a ball, the faces its centre lies on. */
   readonly faces: readonly FaceId[]
   /** Instead of faces: a ball of this radius (mm) about `at` re-meshed finer. */
   readonly ball?: number
+  /** Element size the check re-meshes to, mm; half `localSize` when absent (see `checkSize`). */
+  readonly size?: number
   /** The sharp edge or support/load boundary the spot sits on, if any. */
   readonly cause: SpotCause | null
 }
+
+/** The element size the check re-meshes a spot to, mm: half the first mesh's, unless set. */
+const checkSize = (spot: Pick<HotSpot, "localSize" | "size">): number =>
+  spot.size ?? spot.localSize / 2
 
 /** Mean corner-to-corner edge length of the elements that use `node`. */
 export const elementSizeAround = (mesh: VolumeMesh, node: number, fallback: number): number => {
@@ -317,6 +335,8 @@ const refinementFaces = (
  * and once a spot sits on a sharp edge or boundary no other spot is taken in its zone, so one long
  * singular edge cannot use up every slot and hide another hot spot. A spot's cause is the feature
  * it sits on; a spot only near a feature has none, and leaves the feature to a spot on it.
+ * Past MAX_SPOTS or the floor, a spot that ties the weakest one taken is taken too: a mirror image
+ * of the last spot is never left out because the mesh read it a little lower.
  */
 export const findHotSpots = (
   mesh: VolumeMesh,
@@ -333,25 +353,46 @@ export const findHotSpots = (
   if (!(peak > 0)) return []
   const typical = vonMises[skin[Math.floor(skin.length / 2)] ?? 0] ?? 0
   const floor = Math.max(SPOT_FLOOR * peak, SPOT_CONTRAST * typical)
-  const picked: { node: number; at: Vec3; localSize: number; on: FeatureAnchor | null }[] = []
+  const picked: {
+    node: number
+    at: Vec3
+    localSize: number
+    on: FeatureAnchor | null
+    /** Faces of the places this spot stood in for: they tied it within its cluster. */
+    also: Set<FaceId>
+  }[] = []
+  /** The weakest spot taken within MAX_SPOTS and the floor; null while there is room. */
+  let last: number | null = null
   for (const node of skin) {
-    if ((vonMises[node] ?? 0) <= floor || picked.length >= MAX_SPOTS) break
+    const value = vonMises[node] ?? 0
+    if (last === null && (value <= floor || picked.length >= MAX_SPOTS))
+      last = picked.length === 0 ? 0 : (vonMises[picked.at(-1)?.node ?? 0] ?? 0)
+    if (last !== null && !(last > 0 && ties(value, last))) break
     const at = nodeAt(mesh, node)
-    const far = picked.every(
+    const near = picked.find(
       (p) =>
-        Math.hypot(p.at[0] - at[0], p.at[1] - at[1], p.at[2] - at[2]) > CLUSTER_SIZES * globalSize,
+        Math.hypot(p.at[0] - at[0], p.at[1] - at[1], p.at[2] - at[2]) <= CLUSTER_SIZES * globalSize,
     )
-    if (!far) continue
     const taken = new Set(picked.flatMap((p) => (p.on === null ? [] : [p.on.key])))
-    if (zonesAt(mesh, anchors, at, globalSize, exclusionOf).some((a) => taken.has(a.key))) continue
+    const inTaken = () =>
+      zonesAt(mesh, anchors, at, globalSize, exclusionOf).some((a) => taken.has(a.key))
+    if (near !== undefined) {
+      // A smooth spot stands for its cluster: a place in it that ties the spot (the other face of
+      // a thin wall) is refined with it, so which of the two a mesh reads higher changes nothing.
+      if (near.on === null && ties(value, vonMises[near.node] ?? 0) && !inTaken())
+        for (const f of refinementFaces(mesh, geometry, at, near.localSize)) near.also.add(f)
+      continue
+    }
+    if (inTaken()) continue
     const localSize = elementSizeAround(mesh, node, globalSize)
-    picked.push({ node, at, localSize, on: featureUnder(mesh, anchors, at, localSize) })
+    const on = featureUnder(mesh, anchors, at, localSize)
+    picked.push({ node, at, localSize, on, also: new Set() })
   }
-  return picked.map(({ node, at, localSize, on }) => ({
+  return picked.map(({ node, at, localSize, on, also }) => ({
     at,
     vonMises: vonMises[node] ?? 0,
     localSize,
-    faces: refinementFaces(mesh, geometry, at, localSize),
+    faces: [...new Set([...refinementFaces(mesh, geometry, at, localSize), ...also])],
     cause: on?.cause ?? null,
   }))
 }
@@ -362,7 +403,7 @@ export const findHotSpots = (
  */
 export const RESOLVE_NODE_FACTOR = 2
 
-/** The mesh plan for the check: the original plan plus half-size refinement around each spot. */
+/** The mesh plan for the check: the original plan plus each spot's refinement (`checkSize`). */
 const refinedPlan = (plan: MeshPlan, spots: readonly HotSpot[]): MeshPlan => ({
   // The same size and patches: the re-solve must apply every support and load as the first did.
   ...plan,
@@ -370,9 +411,9 @@ const refinedPlan = (plan: MeshPlan, spots: readonly HotSpot[]): MeshPlan => ({
     ...plan.refinements,
     ...spots.flatMap((s): Refinement[] =>
       s.ball !== undefined
-        ? [{ by: "around", around: { center: s.at, radius: s.ball }, size: s.localSize / 2 }]
+        ? [{ by: "around", around: { center: s.at, radius: s.ball }, size: checkSize(s) }]
         : s.faces.length > 0
-          ? [{ by: "faces", faces: s.faces, size: s.localSize / 2 }]
+          ? [{ by: "faces", faces: s.faces, size: checkSize(s) }]
           : [],
     ),
   ],
@@ -421,9 +462,16 @@ export const refinementNodes = (
   )
 }
 
-/** Nodes that refining a ball of `radius` (mm) to half the element size `edge` adds. */
-const ballRefinementNodes = (radius: number, edge: number, density: number): number => {
-  const size = edge / 2
+/**
+ * Nodes that refining a ball of `radius` (mm) to elements of `size` (mm) adds, where the first
+ * mesh's elements are `edge` (mm).
+ */
+const ballRefinementNodes = (
+  radius: number,
+  size: number,
+  edge: number,
+  density: number,
+): number => {
   const first = edge / EDGE_PER_FIELD_SIZE
   const volume = (4 / 3) * Math.PI * radius ** 3
   return (density / EDGE_PER_FIELD_SIZE ** 3) * volume * Math.max(0, 1 / size ** 3 - 1 / first ** 3)
@@ -467,11 +515,61 @@ export const nodeDensity = (mesh: VolumeMesh): number => {
 }
 
 /**
+ * What a spot's check decides: whether a feature is excluded from the verdict (a spot on a sharp
+ * edge or boundary), only whether the convergence check warns (a smooth spot), or how fine the
+ * mesh is where the verdict is read (a ball).
+ */
+const purpose = (spot: HotSpot): "feature" | "smooth" | "readOut" =>
+  spot.ball !== undefined ? "readOut" : spot.cause === null ? "smooth" : "feature"
+
+/**
+ * The order the node budget serves purposes in: what the verdict leaves out, then where it is
+ * read, then what only warns.
+ */
+const PRIORITY = ["feature", "readOut", "smooth"] as const
+
+/**
+ * Spots cut into ties, in PRIORITY order and strongest first within it: in descending stress
+ * order each group runs on while the next spot of its purpose ties the one before it. A budget
+ * keeps or drops a group whole. Spots of different purposes never share a group: on a
+ * near-uniform field the smooth spots and the balls tie everything, and a fixed bar's root edge,
+ * 2% above the rest, must still be checked when they do not fit; mirror-image features (two bolt
+ * holes) share one.
+ */
+const tieGroups = (spots: readonly HotSpot[]): readonly (readonly HotSpot[])[] => {
+  const chained = (kind: readonly HotSpot[]): HotSpot[][] => {
+    const groups: HotSpot[][] = []
+    for (const spot of kind.toSorted((a, b) => b.vonMises - a.vonMises)) {
+      const group = groups.at(-1)
+      const previous = group?.at(-1)
+      if (group !== undefined && previous !== undefined && ties(spot.vonMises, previous.vonMises))
+        group.push(spot)
+      else groups.push([spot])
+    }
+    return groups
+  }
+  return PRIORITY.flatMap((p) => chained(spots.filter((s) => purpose(s) === p)))
+}
+
+/**
+ * A geometric order for tied spots: by position, x then y then z. Which of two tied spots a mesh
+ * reads higher is noise; where they are is not, so a tie broken this way picks the same places on
+ * every mesh of the part.
+ */
+const byPosition = (a: HotSpot, b: HotSpot): number =>
+  a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2]
+
+/**
  * Choose the spots to check so the refined mesh stays within RESOLVE_NODE_FACTOR × the first
- * mesh's nodes: in stress order, each spot is checked if the estimated added nodes of all checked
- * refinements still fit. A refinement halves the element size the first mesh has at the spot, so
- * it adds nodes only where its field is finer than that size. The estimate is coarse;
- * `withoutWeakest` is the fallback when the real mesh still comes out too large.
+ * mesh's nodes: group by group (`tieGroups`), each group of tied spots is checked whole if the
+ * estimated added nodes of all checked refinements still fit with it. A group that does not fit
+ * whole (a near-uniform field ties everything) is checked a spot at a time in `byPosition` order,
+ * never by which of its spots the mesh read higher. A ball whose place lies on a face a checked
+ * spot already refines at least as finely is left out: it would add nothing there but a change of
+ * size around it (on a plate's refined hole, beside the very point a benchmark probes). A
+ * refinement makes the element size at the spot finer (`checkSize`), so it adds nodes only where
+ * its field is finer than the first mesh. The estimate is coarse; `withoutWeakest` is the fallback
+ * when the real mesh still comes out too large.
  */
 export const planCheck = (
   plan: MeshPlan,
@@ -494,26 +592,39 @@ export const planCheck = (
   const checked: HotSpot[] = []
   const unchecked: HotSpot[] = []
   let balls = 0
-  for (const spot of spots) {
+  /** Check `some` if they fit with everything checked so far; whether they did. */
+  const fits = (some: readonly HotSpot[]): boolean => {
     const trial = new Map(finest)
-    const ball =
-      spot.ball === undefined ? 0 : ballRefinementNodes(spot.ball, spot.localSize, first.density)
-    if (spot.ball === undefined)
-      for (const face of spot.faces)
-        trial.set(face, Math.min(trial.get(face) ?? Infinity, spot.localSize))
-    if (cost(trial) + balls + ball <= budget) {
-      checked.push(spot)
-      balls += ball
-      for (const [face, size] of trial) finest.set(face, size)
-    } else unchecked.push(spot)
+    let ball = 0
+    for (const spot of some)
+      if (spot.ball === undefined)
+        for (const face of spot.faces)
+          trial.set(face, Math.min(trial.get(face) ?? Infinity, spot.localSize))
+      else ball += ballRefinementNodes(spot.ball, checkSize(spot), spot.localSize, first.density)
+    if (cost(trial) + balls + ball > budget) return false
+    for (const spot of some) checked.push(spot)
+    balls += ball
+    for (const [face, size] of trial) finest.set(face, size)
+    return true
   }
-  return { plan: refinedPlan(plan, checked), checked, unchecked }
+  /** A ball on a face a checked spot already refines to the ball's size or finer (or a tie). */
+  const covered = (spot: HotSpot): boolean =>
+    spot.ball !== undefined &&
+    spot.faces.some((f) => (1 - TIE_BAND) * ((finest.get(f) ?? Infinity) / 2) <= checkSize(spot))
+  for (const all of tieGroups(spots)) {
+    const group = all.filter((s) => !covered(s))
+    if (!fits(group))
+      for (const spot of group.toSorted(byPosition)) if (!fits([spot])) unchecked.push(spot)
+  }
+  const inStressOrder = checked.toSorted((a, b) => b.vonMises - a.vonMises)
+  return { plan: refinedPlan(plan, inStressOrder), checked: inStressOrder, unchecked }
 }
 
-/** The same check without its weakest checked spot, for a refined mesh that came out too big. */
+/** The same check without its weakest group of tied spots, for a refined mesh too big to solve. */
 export const withoutWeakest = (plan: MeshPlan, check: CheckPlan): CheckPlan => {
-  const checked = check.checked.slice(0, -1)
-  const dropped = check.checked.slice(-1)
+  const groups = tieGroups(check.checked)
+  const checked = groups.slice(0, -1).flat()
+  const dropped = groups.slice(-1).flat()
   const unchecked = [...check.unchecked, ...dropped].toSorted((a, b) => b.vonMises - a.vonMises)
   return { plan: refinedPlan(plan, checked), checked, unchecked }
 }
@@ -679,50 +790,99 @@ export const singularEdge = (
   return nearest !== undefined && nearest.d <= a.radius ? nearest.id : null
 }
 
+/** A trusted-peak ball's radius, in local element sizes. */
+const PEAK_BALL_SIZES = 2
+
 /**
- * The trusted peak of the first mesh as it would be if every spot on a sharp edge or boundary
- * proved singular, as a spot of its own: the refined mesh halves a ball around it, so the
- * convergence check compares the number the verdict reports where it is read. Null when a spot's
- * refinement already covers that place, or there is no trusted peak.
+ * Where the verdict may be read: the trusted peak of the first mesh as it would be if every spot
+ * on a sharp edge or boundary proved singular, and every other trusted surface place within
+ * GROWTH_LIMIT of it (its mirror image, the other face of a thin wall), each as a spot of its own
+ * whose ball the refined mesh makes finer. The check calls a peak that moves by up to GROWTH_LIMIT
+ * converged, so any of these places may be where the refined mesh reads the verdict; every
+ * trusted surface node among them lies in one of the balls, so the verdict is never read on
+ * elements the check left coarse, whichever place the first mesh read highest. On the
+ * L-bracket a 5 % band missed the underside beside one hole, which the refined mesh then read
+ * as the peak on 1.55 mm elements. The balls are added even where another spot's face refinement
+ * reaches: that refinement may be coarser, or may not fit the node budget. Empty when there is
+ * no trusted peak.
  */
-export const trustedPeakSpot = (
+export const trustedPeakSpots = (
   mesh: VolumeMesh,
   vonMises: Float64Array,
   spots: readonly HotSpot[],
   anchors: readonly FeatureAnchor[],
   exclusionOf: ExclusionOf,
   globalSize: number,
-): HotSpot | null => {
+): readonly HotSpot[] => {
   const provisional = spots.map((spot): SpotAssessment => {
     const measured = { spot, before: 0, after: 0, growthPct: 0 }
     return spot.cause === null
       ? { ...measured, kind: "converged", cause: null, radius: 0 }
       : { ...measured, kind: "singularity", cause: spot.cause, radius: exclusionOf(spot.cause) }
   })
-  const peak: Extreme | undefined = spanOver(
-    mesh,
-    vonMises,
-    surfaceNodes(mesh),
-    trustedMask(mesh, provisional, anchors),
-  )?.max
-  if (peak === undefined) return null
-  const covered = spots.some(
-    (s) =>
-      s.ball === undefined &&
-      facesNear(mesh, peak.at, ON_FACE_SIZES * s.localSize).some((f) => s.faces.includes(f.face)),
-  )
-  if (covered) return null
-  const localSize = elementSizeAround(mesh, peak.node, globalSize)
-  // On a sharp edge or boundary no spot took, it is that feature's spot: it may prove singular.
-  const on = featureUnder(mesh, anchors, peak.at, localSize)
-  return {
-    at: peak.at,
-    vonMises: peak.value,
-    localSize,
-    faces: [],
-    ball: 2 * localSize,
-    cause: on?.cause ?? null,
+  const zones = exclusionZones(mesh, provisional, anchors)
+  const trusted = maskOutside(mesh, zones)
+  const peak: Extreme | undefined = spanOver(mesh, vonMises, surfaceNodes(mesh), trusted)?.max
+  if (peak === undefined) return []
+  // The refined mesh may read any of these as its peak: up to GROWTH_LIMIT counts as converged.
+  const contenders = (1 - GROWTH_LIMIT) * peak.value
+  const tied = [...new Set(mesh.surfaceTriangles)]
+    .filter((n) => trusted[n] === 1 && (vonMises[n] ?? 0) >= contenders)
+    .toSorted((a, b) => (vonMises[b] ?? 0) - (vonMises[a] ?? 0))
+  const balls: HotSpot[] = []
+  for (const node of tied) {
+    const at = nodeAt(mesh, node)
+    const inside = balls.some(
+      (b) => Math.hypot(b.at[0] - at[0], b.at[1] - at[1], b.at[2] - at[2]) <= (b.ball ?? 0),
+    )
+    if (inside) continue
+    const localSize = elementSizeAround(mesh, node, globalSize)
+    // On a sharp edge or boundary no spot took, it is that feature's spot: it may prove singular.
+    const on = featureUnder(mesh, anchors, at, localSize)
+    const readOut = readOutDistance(zones, at, localSize)
+    balls.push({
+      at,
+      vonMises: vonMises[node] ?? 0,
+      localSize,
+      faces: facesNear(mesh, at, ON_FACE_SIZES * localSize).map((f) => f.face),
+      ...(readOut === null
+        ? { ball: PEAK_BALL_SIZES * localSize }
+        : {
+            ball: readOut,
+            size: Math.min(localSize / 2, readOut / READ_OUT_DIVISIONS),
+          }),
+      cause: on?.cause ?? null,
+    })
   }
+  return balls
+}
+
+/**
+ * Elements across an exclusion distance where the verdict is read at a zone's edge. There the
+ * stress still falls off the singular edge on the scale of the distance itself (0.4 t), so the
+ * elements must be small against it, not against the first mesh: at half the first mesh's 2 mm
+ * the L-bracket's tied places beside its bolt holes read 54.25 and 55.45 MPa on two numberings
+ * of one part (2.2 %), and at 0.35–0.5 mm they agree within 0.6 %. The ball reaches one distance
+ * about the place, from the singular edge to as far again outside the zone.
+ */
+const READ_OUT_DIVISIONS = 4
+
+/**
+ * The exclusion distance of the zone whose edge `at` lies on (within `localSize`), the smallest if
+ * several: the verdict read there is read at that distance from a singular edge. Null elsewhere.
+ */
+const readOutDistance = (
+  zones: readonly ExclusionZone[],
+  at: Vec3,
+  localSize: number,
+): number | null => {
+  const radii = zones.flatMap((zone) => {
+    const gap =
+      Math.min(...zone.centres.map((c) => Math.hypot(c[0] - at[0], c[1] - at[1], c[2] - at[2]))) -
+      zone.radius
+    return gap <= localSize ? [zone.radius] : []
+  })
+  return radii.length === 0 ? null : Math.min(...radii)
 }
 
 /**

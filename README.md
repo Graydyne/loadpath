@@ -158,65 +158,84 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 
 <!-- verification:start -->
 
-**54 of 54 cases pass; 1 more pending (written down before the features they need).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
+**64 of 64 cases pass; 2 known failures (run, graded and explained); 8 more pending (written down before the features they need).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution or a published benchmark value (displacement, frequency and buckling factor within 2 %, stress within 5 %, a stress read from a design chart within 10 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. A known failure runs and is published with its numbers, but misses its reference for a reason given in the report, graded by how many tolerances it is off. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
-| Case                                                                                  | Result                                                   |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Bar in axial tension                                                                  | pass                                                     |
-| Bar with fixed ends heated uniformly                                                  | pass                                                     |
-| Bar in tension, two halves joined by a spring                                         | pass                                                     |
-| Bonded steel and aluminium strips in axial tension                                    | pass                                                     |
-| One M12 bolt between stiff blocks, pulled along its axis                              | pass                                                     |
-| Four M8 bolts on an 80 mm square under a moment                                       | pass                                                     |
-| Lap joint, one M10 bolt in shear                                                      | pass                                                     |
-| Tee bolted to a base by two M8 bolts, pulled along their axes                         | pass                                                     |
-| Cantilever under an end load                                                          | pass                                                     |
-| First natural frequency of a cantilever                                               | pass                                                     |
-| Cantilever under its own weight                                                       | pass                                                     |
-| Cantilever cut in two and tied across a gap, meshes that do not match                 | pass                                                     |
-| A steel block pressed onto another through frictionless contact                       | pass                                                     |
-| Two blocks in contact pulled apart: the interface opens                               | pass                                                     |
-| Contact patch test: uniform pressure across two meshes that do not match              | pass                                                     |
-| Thick cylinder with a radial temperature gradient                                     | pass                                                     |
-| Conduction through a thick cylinder wall                                              | pass                                                     |
-| Deep cantilever with an end load                                                      | pass                                                     |
-| Torsion of an elliptic shaft                                                          | pass                                                     |
-| Euler buckling of a column                                                            | pass                                                     |
-| Pin fin with convection                                                               | pass                                                     |
-| A clamped block held by friction below the slip limit                                 | pass                                                     |
-| A clamped block pushed past the friction limit slides, and the run says so            | pass                                                     |
-| Slip onset: 5 % above the friction limit the block slides                             | pass                                                     |
-| Slip onset: 5 % below the friction limit the block holds                              | pass                                                     |
-| Thick-walled cylinder under internal pressure (Lamé)                                  | pass                                                     |
-| Slender cantilever under self-weight                                                  | pass                                                     |
-| Lumped body cooling by convection                                                     | pass                                                     |
-| Conduction through a plane wall                                                       | pass                                                     |
-| Plate with a central hole in tension (stress concentration)                           | pass                                                     |
-| Plate with a central hole in tension, uniform mesh (error estimate peak)              | pass                                                     |
-| Preloaded bolt through bonded plates: separation is not judged                        | pass                                                     |
-| Preloaded bolt clamping two plates, no external load                                  | pass                                                     |
-| Preloaded bolt with a tensile service load                                            | pass                                                     |
-| Preloaded joint just below its separation load                                        | pass                                                     |
-| Preloaded joint pulled past its separation load                                       | pass                                                     |
-| Preloaded bolt along no global axis, sheared                                          | pass                                                     |
-| Semi-infinite solid with a sudden surface temperature                                 | pass                                                     |
-| Bar in axial tension, made of two bonded halves                                       | pass                                                     |
-| Bar in axial tension, two halves bonded across a 0.1 mm gap                           | pass                                                     |
-| Block on a torsion spring, turned by a couple                                         | pass                                                     |
-| Simply supported square plate under uniform pressure                                  | pass                                                     |
-| Two touching blocks left free: each carries its own load, and the overlap is reported | pass                                                     |
-| A steel block with an aluminium block bonded on top, pressed down                     | pass                                                     |
-| Thick-walled sphere under internal pressure                                           | pass                                                     |
-| Torsion of a circular shaft                                                           | pass                                                     |
-| Two cantilevers whose tips a rigid link joins                                         | pass                                                     |
-| Cattaneo–Mindlin partial slip of a sphere pressed then pushed sideways                | pending (loads applied in sequence (assemblies spec 09)) |
-| code_aster SSLV04: hollow cylinder, plane stress                                      | pass                                                     |
-| code_aster SSLV100: hollow cylinder, plane strain                                     | pass                                                     |
-| Hertz contact: a steel cylinder pressed on a steel flat in plane strain               | pass                                                     |
-| Hertz contact: a steel sphere pressed on a steel flat                                 | pass                                                     |
-| NAFEMS LE1: elliptic membrane                                                         | pass                                                     |
-| CalculiX test beam under tip shear                                                    | pass                                                     |
-| CalculiX test beam under end tension                                                  | pass                                                     |
+| Case                                                                                  | Result                                                                                     |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Bar in axial tension                                                                  | pass                                                                                       |
+| Bar with fixed ends heated uniformly                                                  | pass                                                                                       |
+| Bar in tension, two halves joined by a spring                                         | pass                                                                                       |
+| Bonded steel and aluminium strips in axial tension                                    | pass                                                                                       |
+| One M12 bolt between stiff blocks, pulled along its axis                              | pass                                                                                       |
+| Four M8 bolts on an 80 mm square under a moment                                       | pass                                                                                       |
+| Lap joint, one M10 bolt in shear                                                      | pass                                                                                       |
+| Tee bolted to a base by two M8 bolts, pulled along their axes                         | pass                                                                                       |
+| Cantilever under an end load                                                          | pass                                                                                       |
+| First natural frequency of a cantilever                                               | pass                                                                                       |
+| Cantilever under its own weight                                                       | pass                                                                                       |
+| Cantilever cut in two and tied across a gap, meshes that do not match                 | pass                                                                                       |
+| First natural frequency of a clamped square plate                                     | pass                                                                                       |
+| A steel block pressed onto another through frictionless contact                       | pass                                                                                       |
+| Two blocks in contact pulled apart: the interface opens                               | pass                                                                                       |
+| Contact patch test: uniform pressure across two meshes that do not match              | pass                                                                                       |
+| Thick curved bar in pure bending (Winkler)                                            | pass                                                                                       |
+| Thick cylinder with a radial temperature gradient                                     | pass                                                                                       |
+| Conduction through a thick cylinder wall                                              | pass                                                                                       |
+| Deep cantilever with an end load                                                      | pass                                                                                       |
+| Torsion of an elliptic shaft                                                          | pass                                                                                       |
+| Euler buckling of a column                                                            | pass                                                                                       |
+| Pin fin with convection                                                               | pass                                                                                       |
+| First natural frequency of a free beam                                                | pass                                                                                       |
+| A clamped block held by friction below the slip limit                                 | pass                                                                                       |
+| A clamped block pushed past the friction limit slides, and the run says so            | pass                                                                                       |
+| Slip onset: 5 % above the friction limit the block slides                             | pass                                                                                       |
+| Slip onset: 5 % below the friction limit the block holds                              | pass                                                                                       |
+| Thick-walled cylinder under internal pressure (Lamé)                                  | pass                                                                                       |
+| Slender cantilever under self-weight                                                  | pass                                                                                       |
+| Lumped body cooling by convection                                                     | pass                                                                                       |
+| Constant-stress patch test, three pressures                                           | pass                                                                                       |
+| Conduction through a plane wall                                                       | pass                                                                                       |
+| Plate with a central hole in tension (stress concentration)                           | pass                                                                                       |
+| Plate with a central hole in tension, uniform mesh (error estimate peak)              | pass                                                                                       |
+| Preloaded bolt through bonded plates: separation is not judged                        | pass                                                                                       |
+| Preloaded bolt clamping two plates, no external load                                  | pass                                                                                       |
+| Preloaded bolt with a tensile service load                                            | pass                                                                                       |
+| Preloaded joint just below its separation load                                        | pass                                                                                       |
+| Preloaded joint pulled past its separation load                                       | pass                                                                                       |
+| Preloaded bolt along no global axis, sheared                                          | pass                                                                                       |
+| Rotating annular disc                                                                 | pending (a centrifugal load)                                                               |
+| Semi-infinite solid with a sudden surface temperature                                 | pass                                                                                       |
+| Stepped round bar in tension, shoulder fillet (Peterson)                              | known failure, grade A                                                                     |
+| Bar in axial tension, made of two bonded halves                                       | pass                                                                                       |
+| Bar in axial tension, two halves bonded across a 0.1 mm gap                           | pass                                                                                       |
+| Block on a torsion spring, turned by a couple                                         | pass                                                                                       |
+| Buckling of a simply supported plate in compression                                   | pending (a support on an edge line, or shell elements)                                     |
+| Simply supported square plate under uniform pressure                                  | pass                                                                                       |
+| Two touching blocks left free: each carries its own load, and the overlap is reported | pass                                                                                       |
+| A steel block with an aluminium block bonded on top, pressed down                     | pass                                                                                       |
+| Thick-walled sphere under internal pressure                                           | pass                                                                                       |
+| Torsion of a circular shaft                                                           | pass                                                                                       |
+| Two cantilevers whose tips a rigid link joins                                         | pass                                                                                       |
+| Cattaneo–Mindlin partial slip of a sphere pressed then pushed sideways                | pending (loads applied in sequence (assemblies spec 09))                                   |
+| code_aster SSLV04: hollow cylinder, plane stress                                      | pass                                                                                       |
+| code_aster SSLV100: hollow cylinder, plane strain                                     | pass                                                                                       |
+| Hertz contact: a steel cylinder pressed on a steel flat in plane strain               | pass                                                                                       |
+| Hertz contact: a steel sphere pressed on a steel flat                                 | pass                                                                                       |
+| MacNeal–Harder curved cantilever                                                      | pass                                                                                       |
+| MacNeal–Harder patch test for solids                                                  | pending (a support that prescribes a displacement)                                         |
+| MacNeal–Harder straight cantilever: extension and bending                             | pass                                                                                       |
+| MacNeal–Harder straight cantilever: twist                                             | known failure, grade B                                                                     |
+| MacNeal–Harder thick-walled cylinder, ν = 0.49                                        | pass                                                                                       |
+| MacNeal–Harder thick-walled cylinder, ν = 0.4999                                      | pass                                                                                       |
+| MacNeal–Harder twisted cantilever, tip load along the root's width                    | pass                                                                                       |
+| MacNeal–Harder twisted cantilever, tip load across the root's width                   | pass                                                                                       |
+| NAFEMS LE1: elliptic membrane                                                         | pass                                                                                       |
+| NAFEMS LE10: thick plate under pressure                                               | pending (a support that holds chosen displacement components, and a support on an edge)    |
+| NAFEMS LE11: solid cylinder, taper and sphere under temperature                       | pending (a prescribed temperature field (a formula in x, y, z) for a thermal stress study) |
+| NAFEMS LE2: cylindrical shell patch test                                              | pending (shell elements and an edge moment load)                                           |
+| NAFEMS LE3: hemisphere under point loads                                              | pending (shell elements and point loads)                                                   |
+| CalculiX test beam under tip shear                                                    | pass                                                                                       |
+| CalculiX test beam under end tension                                                  | pass                                                                                       |
 
 <!-- verification:end -->
 

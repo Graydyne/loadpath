@@ -163,6 +163,8 @@ if (published) {
 for (const c of result.cases) {
   if (c.status === "pending") log(`  pending  ${c.id} (${c.reason})`)
   else if (c.status === "skipped") log(`  skipped  ${c.id} (${c.reason})`)
+  else if (c.knownFailure?.holds === true)
+    log(`  known    ${c.id} (grade ${c.knownFailure.grade}: ${c.knownFailure.reason})`)
   else log(`  ${c.pass ? "pass" : "FAIL"}     ${c.id}${c.pass ? "" : `: ${c.reasons.join("; ")}`}`)
 }
 for (const r of samples) log(sampleLine(r))

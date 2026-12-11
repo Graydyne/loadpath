@@ -2,7 +2,7 @@
 
 Run from the repo root (or via `bun run --cwd benchmarks geometry`):
 
-    .tools/env/bin/python benchmarks/geometry/make_geometry.py
+    .tools/env/bin/python benchmarks/geometry/make_geometry.py [case id ...]
 
 Each part is written to `benchmarks/cases/<case id>/part.step`. Cases that reuse a sample part
 from `examples/` (the cantilever bar and the thick cylinder) are not generated here. The STEP header timestamp is
@@ -32,6 +32,42 @@ thick-sphere
 
 euler-buckling
     Square column 10 x 10, 250 long along X, centred on the X axis: x in [0, 250].
+
+mh-straight-beam
+    MacNeal–Harder straight cantilever, every length x 100: 600 long along X, 20 wide (Y) and
+    10 deep (Z), centred on the X axis: x in [0, 600].
+
+mh-curved-beam
+    MacNeal–Harder curved cantilever, every length x 100: a quarter ring, inner radius 412, outer
+    432, 10 thick (z in [-5, 5]), from the root face on y = 0 to the tip face on x = 0.
+
+mh-twisted-beam-y (also used by mh-twisted-beam-z)
+    MacNeal–Harder twisted cantilever, every length x 100: 1200 long along X, 110 wide and 32
+    thick, the section turning 90° about the X axis from root (width along Y) to tip (width along
+    Z). A loft through 25 sections, each turned by its share of the twist.
+
+mh-thick-cylinder-49 (also used by mh-thick-cylinder-4999)
+    MacNeal–Harder thick-walled cylinder, every length x 10: a quarter of a ring, inner radius 30,
+    outer 90, a 10 mm slice (z in [0, 10]) held between two sliding faces for plane strain.
+
+patch-test-block
+    A block 10 x 8 x 6 with one corner at the origin, for the constant-stress patch test.
+
+curved-bar-bending
+    Half a thick ring, inner radius 50, outer 100, 20 thick (z in [0, 20]), y >= 0: the root
+    end face on y = 0 at x > 0 and the loaded end face on y = 0 at x < 0.
+
+free-free-beam
+    Square bar 10 x 10, 300 long along X, centred on the X axis: x in [0, 300].
+
+clamped-plate-frequency
+    One quarter of a square plate, side 200, 4 thick: x, y in [0, 100], z in [0, 4]. x = 0 and
+    y = 0 are symmetry planes; x = 100 and y = 100 are the clamped edges.
+
+shoulder-fillet-kt
+    One quarter of a stepped round bar along Z: diameter 20 for z in [0, 60], diameter 24 for z
+    in [60, 120], joined by a shoulder fillet of radius 2 (r/d = 0.1, D/d = 1.2, so h/r = 1: the fillet
+    meets the large diameter with no flat shoulder), in x, y >= 0.
 """
 
 from __future__ import annotations
@@ -39,6 +75,7 @@ from __future__ import annotations
 import math
 import pathlib
 import re
+import sys
 
 import gmsh
 
@@ -139,6 +176,85 @@ def nafems_le1() -> None:
     occ.extrude(face, 0, 0, 50)
 
 
+def mh_straight_beam() -> None:
+    occ.addBox(0, -10, -5, 600, 20, 10)
+
+
+def mh_curved_beam() -> None:
+    outer = occ.addCylinder(0, 0, -5, 0, 0, 10, 432)
+    inner = occ.addCylinder(0, 0, -5, 0, 0, 10, 412)
+    ring, _ = occ.cut([(3, outer)], [(3, inner)])
+    quadrant = occ.addBox(0, 0, -6, 440, 440, 12)
+    occ.intersect(ring, [(3, quadrant)])
+
+
+def mh_twisted_beam() -> None:
+    length, width, thick, sections = 1200.0, 110.0, 32.0, 25
+    wires = []
+    for i in range(sections):
+        x = length * i / (sections - 1)
+        angle = (math.pi / 2) * i / (sections - 1)
+        c, s = math.cos(angle), math.sin(angle)
+        corners = [(-width / 2, -thick / 2), (width / 2, -thick / 2), (width / 2, thick / 2), (-width / 2, thick / 2)]
+        points = [occ.addPoint(x, y * c - z * s, y * s + z * c) for y, z in corners]
+        lines = [occ.addLine(points[k], points[(k + 1) % 4]) for k in range(4)]
+        wires.append(occ.addWire(lines))
+    occ.addThruSections(wires, makeSolid=True, makeRuled=False)
+
+
+def mh_thick_cylinder() -> None:
+    outer = occ.addCylinder(0, 0, 0, 0, 0, 10, 90)
+    inner = occ.addCylinder(0, 0, 0, 0, 0, 10, 30)
+    ring, _ = occ.cut([(3, outer)], [(3, inner)])
+    quadrant = occ.addBox(0, 0, 0, 91, 91, 10)
+    occ.intersect(ring, [(3, quadrant)])
+
+
+def patch_test_block() -> None:
+    occ.addBox(0, 0, 0, 10, 8, 6)
+
+
+def curved_bar_bending() -> None:
+    outer = occ.addCylinder(0, 0, 0, 0, 0, 20, 100)
+    inner = occ.addCylinder(0, 0, 0, 0, 0, 20, 50)
+    ring, _ = occ.cut([(3, outer)], [(3, inner)])
+    half = occ.addBox(-101, 0, 0, 202, 101, 20)
+    occ.intersect(ring, [(3, half)])
+
+
+def free_free_beam() -> None:
+    occ.addBox(0, -5, -5, 300, 10, 10)
+
+
+def clamped_plate_frequency() -> None:
+    occ.addBox(0, 0, 0, 100, 100, 4)
+
+
+def shoulder_fillet_kt() -> None:
+    # The half profile in the XZ plane (x the radius), revolved a quarter turn about Z. The step
+    # h = (D - d) / 2 equals the fillet radius, so the fillet runs from tangent with the small
+    # shaft (x = 10, z = 58) straight to the large shaft's surface (x = 12, z = 60).
+    d, big, r, step = 20.0, 24.0, 2.0, 60.0
+    pts = [
+        occ.addPoint(0, 0, 0),
+        occ.addPoint(d / 2, 0, 0),
+        occ.addPoint(d / 2, 0, step - r),
+        occ.addPoint(big / 2, 0, step),
+        occ.addPoint(big / 2, 0, 2 * step),
+        occ.addPoint(0, 0, 2 * step),
+    ]
+    centre = occ.addPoint(d / 2 + r, 0, step - r)
+    curves = [
+        occ.addLine(pts[0], pts[1]),
+        occ.addLine(pts[1], pts[2]),
+        occ.addCircleArc(pts[2], centre, pts[3]),
+        occ.addLine(pts[3], pts[4]),
+        occ.addLine(pts[4], pts[5]),
+        occ.addLine(pts[5], pts[0]),
+    ]
+    face = occ.addPlaneSurface([occ.addCurveLoop(curves)])
+    occ.revolve([(2, face)], 0, 0, 0, 0, 0, 1, math.pi / 2)
+
 PARTS = {
     "plate-hole-kt": plate_hole_kt,
     "ss-plate-pressure": ss_plate_pressure,
@@ -153,6 +269,15 @@ PARTS = {
     "deep-beam-end-load": deep_beam,
     "nafems-le1": nafems_le1,
     "euler-buckling": euler_column,
+    "mh-straight-beam": mh_straight_beam,
+    "mh-curved-beam": mh_curved_beam,
+    "mh-twisted-beam-y": mh_twisted_beam,
+    "mh-thick-cylinder-49": mh_thick_cylinder,
+    "patch-test-block": patch_test_block,
+    "curved-bar-bending": curved_bar_bending,
+    "free-free-beam": free_free_beam,
+    "clamped-plate-frequency": clamped_plate_frequency,
+    "shoulder-fillet-kt": shoulder_fillet_kt,
 }
 
 
@@ -175,11 +300,16 @@ def write_part(case_id: str, build) -> None:
 
 
 def main() -> None:
+    # Case ids on the command line write only those parts; none writes every part.
+    wanted = sys.argv[1:] or list(PARTS)
+    unknown = [w for w in wanted if w not in PARTS]
+    if unknown:
+        raise SystemExit(f"unknown part(s): {', '.join(unknown)}")
     gmsh.initialize()
     gmsh.option.setNumber("General.Terminal", 0)
     try:
-        for case_id, build in PARTS.items():
-            write_part(case_id, build)
+        for case_id in wanted:
+            write_part(case_id, PARTS[case_id])
     finally:
         gmsh.finalize()
 
