@@ -25,6 +25,7 @@ import { STANDARDS_APPLIED, STANDARDS_BROKEN } from "../standards-fixtures"
 import { TitleBar } from "@/components/shell/TitleBar"
 import { UpdatePillButton } from "@/components/update/UpdatePill"
 import { updatePill } from "@/lib/update-pill"
+import type { CheckStatus } from "@/lib/update-check"
 import { HintLine } from "@/components/viewport/HintLine"
 import { Workspace } from "@/components/shell/Workspace"
 import type { ConnectionStatus } from "@/client/session-client"
@@ -84,6 +85,8 @@ interface Seed {
   readonly askClose?: boolean
   /** The app's own update, as main would push it. */
   readonly update?: UpdateView
+  /** The person's Check for Updates, as Settings' row shows it. */
+  readonly updateCheck?: CheckStatus
   /** The company standards in force; none found unless given. */
   readonly standards?: StudySnapshot["standards"]
 }
@@ -166,6 +169,9 @@ const fakeBridge = (
     dismiss: noop,
     download: noop,
     skip: noop,
+    check: () => Promise.resolve(null),
+    onCheckRequested: () => noop,
+    checkHere: noop,
   },
 })
 
@@ -224,7 +230,12 @@ async function seed(o: Seed) {
           })
         : execute(cmd, by)
   }
-  useDesktop.setState({ update: o.update ?? null, updateDismissed: null, restartRefused: null })
+  useDesktop.setState({
+    update: o.update ?? null,
+    updateDismissed: null,
+    restartRefused: null,
+    updateCheck: o.updateCheck ?? { state: "idle" },
+  })
   if (o.ui) useUi.setState(o.ui)
   useTabs.setState({ view: o.tabs ?? null })
   const shown = o.tabs?.shown
@@ -448,6 +459,39 @@ const settings = (
     </Scene>
   ),
 })
+
+/** Settings with its version row in one state of Check for Updates (running 0.1.10). */
+const checkRowEntry = (
+  e: Named<"UpdateCheckRow">,
+  update: UpdateView["update"],
+  updateCheck: CheckStatus,
+): GalleryEntry => ({
+  ...e,
+  id: `check-updates-${e.id}`,
+  area: "chrome",
+  width: 1248,
+  render: () => (
+    <Scene
+      seed={{
+        ui: { settingsOpen: true },
+        standards: STANDARDS_APPLIED,
+        platform: "darwin",
+        update: { running: "0.1.10", update },
+        updateCheck,
+      }}
+    >
+      <DialogRoom>
+        <SettingsDialog />
+      </DialogRoom>
+    </Scene>
+  ),
+})
+
+const IDLE_UPDATE = { state: "idle", checkedAt: null } as const
+const NOT_ON_MAC = {
+  state: "off",
+  reason: "Loadpath updates itself on macOS only, for now.",
+} as const
 
 const hint = (e: Named<"HintLine">, ui: UiPatch): GalleryEntry => ({
   ...e,
@@ -712,6 +756,45 @@ export const entries: readonly GalleryEntry[] = [
     },
     STANDARDS_APPLIED,
     false,
+  ),
+
+  // Settings' version row: Check for Updates where the person asked
+  checkRowEntry({ id: "idle", component: "UpdateCheckRow", state: "idle" }, IDLE_UPDATE, {
+    state: "idle",
+  }),
+  checkRowEntry(
+    { id: "checking", component: "UpdateCheckRow", state: "checking: disabled" },
+    { state: "checking" },
+    { state: "checking" },
+  ),
+  checkRowEntry({ id: "latest", component: "UpdateCheckRow", state: "up to date" }, IDLE_UPDATE, {
+    state: "answered",
+    answer: { state: "latest", running: "0.1.10" },
+  }),
+  checkRowEntry(
+    { id: "available", component: "UpdateCheckRow", state: "available: Install" },
+    { state: "available", version: "0.2.0" },
+    { state: "answered", answer: { state: "available", version: "0.2.0" } },
+  ),
+  checkRowEntry(
+    { id: "failed", component: "UpdateCheckRow", state: "failed: Try again" },
+    { state: "failed", stage: "check", error: "offline", retryAt: ago(-3_600_000) },
+    {
+      state: "answered",
+      answer: {
+        state: "failed",
+        error: "Couldn't reach the update server. Check your connection and try again.",
+      },
+    },
+  ),
+  checkRowEntry(
+    {
+      id: "download",
+      component: "UpdateCheckRow",
+      state: "Windows and Linux: Download from GitHub",
+    },
+    NOT_ON_MAC,
+    { state: "answered", answer: { state: "download", version: "0.2.0" } },
   ),
 
   // Hint line at the canvas's foot

@@ -12,7 +12,7 @@ import {
   type IpcReply,
   type RendererCall,
 } from "@loadpath/contracts/desktop"
-import type { RestartAnswer, UpdateView } from "@loadpath/contracts"
+import type { CheckAnswer, RestartAnswer, UpdateView } from "@loadpath/contracts"
 import { Option, Schema } from "effect"
 
 /**
@@ -84,6 +84,12 @@ export interface DesktopBridge extends Bootstrap {
     readonly download: () => void
     /** The person chose Skip this version. */
     readonly skip: () => void
+    /** Check for Updates: what it found; null when main refused. A running check is joined. */
+    readonly check: () => Promise<CheckAnswer | null>
+    /** The app menu's Check for Updates, sent here while this window shows Settings. */
+    readonly onCheckRequested: Listen<undefined>
+    /** Whether this window shows update checks itself now (Settings is open). */
+    readonly checkHere: (here: boolean) => void
   }
 }
 
@@ -149,6 +155,9 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     updatesDismiss: updates?.["dismiss"],
     updatesDownload: updates?.["download"],
     updatesSkip: updates?.["skip"],
+    updatesCheck: updates?.["check"],
+    updatesOnCheckRequested: updates?.["onCheckRequested"],
+    updatesCheckHere: updates?.["checkHere"],
   }
   if (
     Option.isNone(data) ||
@@ -167,7 +176,10 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
     !isFn(f.updatesRestart) ||
     !isFn(f.updatesDismiss) ||
     !isFn(f.updatesDownload) ||
-    !isFn(f.updatesSkip)
+    !isFn(f.updatesSkip) ||
+    !isFn(f.updatesCheck) ||
+    !isFn(f.updatesOnCheckRequested) ||
+    !isFn(f.updatesCheckHere)
   ) {
     if (r !== null) console.error("window.loadpathDesktop does not match the bridge contract.")
     return null
@@ -177,6 +189,7 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
   const dismiss = f.updatesDismiss
   const download = f.updatesDownload
   const skip = f.updatesSkip
+  const checkHere = f.updatesCheckHere
   const showInFolder = f.showInFolder
   const standardsChoose = f.standardsChoose
   const standardsOpen = f.standardsOpen
@@ -215,6 +228,9 @@ export function parseDesktopBridge(raw: unknown): DesktopBridge | null {
       dismiss: () => void dismiss(),
       download: () => void download(),
       skip: () => void skip(),
+      check: invoker("updateCheck", f.updatesCheck),
+      onCheckRequested: listener("updateCheckRequested", f.updatesOnCheckRequested),
+      checkHere: (here) => void checkHere(here),
     },
   }
 }

@@ -1632,8 +1632,20 @@ after Restart (Squirrel refused the update, or a build that cannot install), the
 failed install (`stage: "install"`) and the button says so, with Retry: it never spins on
 "Restarting" for good. The state is one union, `UpdatePhase` in
 `@loadpath/contracts`, changed only by `stepUpdate`; main pushes it to the window (`updateChanged`).
-Run from source with `LOADPATH_FAKE_UPDATE=0.9.0` (or `0.9.0,fail`) to try it against a stand-in
-feed (`updates/fake.ts`); an installed app ignores it.
+Run from source with `LOADPATH_FAKE_UPDATE=0.9.0` (or `0.9.0,fail`, `0.9.0,offline`; the running
+version itself is an up-to-date check) to try it against a stand-in feed (`updates/fake.ts`); an
+installed app ignores it.
+
+Check for Updates checks at once (`Updates.check`, answering a `CheckAnswer`): in the macOS app
+menu under About Loadpath (File on Windows and Linux), the ⌘K palette, and Settings' row
+"Loadpath 0.1.10 · Check for updates". The answer shows where the person asked: in the row; in a
+notice from the palette; from the menu, in a native alert (`updates/check-dialog.ts`), since the
+menu works with no window open, unless the focused window shows Settings (`updateCheckHere`), which
+then answers in its row. A press while a check runs, the schedule's included, joins it. A version
+found goes through the title bar's own flow (Install, Restart); a failed check says "Couldn't
+reach the update server. Check your connection and try again." and logs the detail. Builds that do
+not update themselves (Windows, Linux, unsigned) look up GitHub's latest release instead
+(`updates/latest.ts`) and offer one action, Download from GitHub, which opens that release's page.
 
 - Restart goes the way quitting goes: a run or sweep in any tab refuses it, unsaved tabs are asked
   about one by one, then the open tabs' files are written to `<userData>/restart-tabs.json`, which
@@ -1641,8 +1653,10 @@ feed (`updates/fake.ts`); an installed app ignores it.
   so the verdict and plots come back with no new solve.
 - `app.update { restart? }` (access `control`) answers the `UpdateView` from the `AppHost` the
   desktop lends its workspace; elsewhere it is `NoUpdate`. An agent's `restart: true` only asks:
-  the button names the agent and the person chooses when. Install, Skip, Later and Retry have no
-  agent command: they are the person's choices about their own copy of the app
+  the button names the agent and the person chooses when. An agent reads what Check for Updates
+  would find (the running version and whether a newer one is on offer) but starts no check.
+  Install, Skip, Later and Retry have no agent command: they are the person's choices about their
+  own copy of the app
   (`apps/web/test/agent-parity.test.ts`). `GET /health` carries the view, so
   `loadpath doctor` reports an update that is ready.
 - Only a signed macOS release carries a feed; Squirrel.Mac installs an update only when it is

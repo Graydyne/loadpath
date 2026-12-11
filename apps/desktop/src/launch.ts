@@ -39,13 +39,17 @@ export interface LaunchConfig {
 }
 
 /**
- * LOADPATH_FAKE_UPDATE=0.9.0 (or "0.9.0,fail": the first download fails) offers that version from
- * a stand-in feed. Only unpackaged: an installed app always uses its real feed, or none.
+ * LOADPATH_FAKE_UPDATE=0.9.0 offers that version from a stand-in feed; "0.9.0,fail" fails the
+ * first download, "0.9.0,offline" every check. Only unpackaged: an installed app always uses its
+ * real feed, or none.
  */
 export interface FakeUpdate {
   readonly version: string
   readonly failFirstDownload: boolean
+  readonly offline: boolean
 }
+
+const FAKE_FLAGS = ["fail", "offline"]
 
 const isReleaseVersion = Schema.is(ReleaseVersionSchema)
 
@@ -103,12 +107,12 @@ export const parseLaunch = (input: LaunchInput): LaunchResult => {
   let fakeUpdate: FakeUpdate | null = null
   if (fake !== undefined && fake !== "") {
     const [version = "", flag] = fake.split(",")
-    if (!isReleaseVersion(version) || (flag !== undefined && flag !== "fail"))
+    if (!isReleaseVersion(version) || (flag !== undefined && !FAKE_FLAGS.includes(flag)))
       return {
         ok: false,
-        error: `LOADPATH_FAKE_UPDATE takes a version, optionally ",fail" ("0.9.0,fail"), got "${fake}".`,
+        error: `LOADPATH_FAKE_UPDATE takes a version, optionally ",fail" or ",offline" ("0.9.0,fail"), got "${fake}".`,
       }
-    fakeUpdate = { version, failFirstDownload: flag === "fail" }
+    fakeUpdate = { version, failFirstDownload: flag === "fail", offline: flag === "offline" }
   }
   // Tests and side-by-side runs keep their studies (and copied samples) in a folder of their own.
   const studyDir = input.env["LOADPATH_STUDY_DIR"]
