@@ -62,9 +62,11 @@ const historyOf = (pass: HeatPass): History => {
     }
     return { time: f.time, max, min }
   })
+  // The latest instant at the hottest value: a face held at a temperature is that hot from the
+  // start, and its field is the one worth showing at the end of the run.
   let peakFrame = 0
   rows.forEach((r, i) => {
-    if (r.max > (rows[peakFrame]?.max ?? -Infinity)) peakFrame = i
+    if (r.max >= (rows[peakFrame]?.max ?? -Infinity)) peakFrame = i
   })
   return { rows, peakFrame }
 }

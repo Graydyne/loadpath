@@ -64,6 +64,12 @@ gap-plates.step
     Two plates 0.1 mm apart, as a modelling gap: "Lower plate" 100 x 50 x 5 (x [0, 100], y [0, 50],
     z [0, 5]) and "Upper plate" the same at z [5.1, 10.1].
 
+electronics-housing.step
+    Open-topped electronics housing, a die-cast box: outside 80 x 60 x 30 (x [-40, 40],
+    y [-30, 30], z [0, 30]), walls and floor 3 thick, with a 20 x 20 x 2 pad standing on the inside
+    floor at its centre (z [3, 5]) where a power component is bolted. Heat goes in at the pad's top
+    face and leaves from the outside walls and bottom.
+
 cover-housing.step
     "Housing" 40 x 40 x 20 (x, y [-20, 20], z [0, 20]) with a 20 mm bore along Z through the origin,
     "Cover" 40 x 40 x 5 on top of it (z [20, 25]) with the same bore, and "Shaft" of diameter 19.94
@@ -210,6 +216,13 @@ def overlap_blocks() -> None:
 def gap_plates() -> None:
     occ.addBox(0, 0, 0, 100, 50, 5)
     occ.addBox(0, 0, 5.1, 100, 50, 5)
+
+
+def electronics_housing() -> None:
+    box = occ.addBox(-40, -30, 0, 80, 60, 30)
+    occ.cut([(3, box)], [(3, occ.addBox(-37, -27, 3, 74, 54, 28))])
+    pad = occ.addBox(-10, -10, 3, 20, 20, 2)
+    occ.fuse([(3, box)], [(3, pad)])
 
 
 def cover_housing() -> None:
@@ -658,6 +671,7 @@ PARTS = {
     "overlap-blocks": overlap_blocks,
     "gap-plates": gap_plates,
     "cover-housing": cover_housing,
+    "electronics-housing": electronics_housing,
     "dowel-press": dowel_press,
     "ball-on-plate": ball_on_plate,
     "split-bar-gap": split_bar_gap,
