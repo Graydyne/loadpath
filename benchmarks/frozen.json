@@ -347,8 +347,8 @@
           },
           "values": {
             "trusted": 1,
-            "contact-area": 0.9276041,
-            "peak-pressure": 1356.05
+            "contact-area": 0.9277666,
+            "peak-pressure": 1355.89
           }
         },
         "hertz-sphere-flat": {
@@ -361,9 +361,9 @@
           },
           "values": {
             "trusted": 1,
-            "contact-area": 0.1971951,
-            "peak-pressure": 1850.84,
-            "approach": 0.012654723501356425
+            "contact-area": 0.1970681,
+            "peak-pressure": 1857.86,
+            "approach": 0.012658012676038877
           }
         },
         "lame-cylinder": {
@@ -1507,6 +1507,49 @@
           "check": "tension-right",
           "from": 5000.0845429,
           "to": 5000.654903000002
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "A body only a point or line contact holds is now pressed onto it in a first step (its stabilising springs' grounds moved 1/16 of the element size at the point of touch): the sphere's springs fall from 0.093 % to 0.045 % of the load, and the patch values move by up to 0.38 %",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "contact-area",
+          "from": 0.9276041,
+          "to": 0.9277666
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "peak-pressure",
+          "from": 1356.05,
+          "to": 1355.89
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "contact-area",
+          "from": 0.1971951,
+          "to": 0.1970681
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "peak-pressure",
+          "from": 1850.84,
+          "to": 1857.86
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "approach",
+          "from": 0.012654723501356425,
+          "to": 0.012658012676038877
         }
       ]
     }

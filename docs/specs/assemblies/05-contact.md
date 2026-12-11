@@ -145,7 +145,8 @@ export interface ContactControls {
 - Geometry stays linear (no `NLGEOM`, PRD non-goal; also the manual's first convergence rule).
 - **Two steps** when the study has friction or a shrink fit or a preload: step 1 brings the
   pairs into contact (the fit or preload, spec 06 and 09), step 2 adds the external loads. With
-  frictionless contact only, one step.
+  frictionless contact only, one step. As built, a body that only one point or line contact holds
+  is pressed onto it in a first step (spec 09's Built section, "Point contact").
 - **Unheld bodies** (`ContactUnheldBody`, spec 02): a body held only through contact is singular
   until contact closes. Three SPRING1 elements per such body, at three non-collinear nodes on
   its largest face, each with k = 1e-6 × E × L (L the body's diagonal), hold it. The check
