@@ -232,6 +232,21 @@ describe("study tabs", () => {
       ])
     }),
   )
+
+  // Saving changes no history and sends no event, yet the tab is saved now. The strip said
+  // "l-bracket, unsaved" for a study autosave had already written, until something else changed.
+  it.effect("tell subscribers when a tab's study is saved", () =>
+    Effect.gen(function* () {
+      const w = yield* newWorkspace
+      const views: TabsView[] = []
+      w.onTabs((v) => views.push(v))
+      yield* Effect.promise(() => ok(send(w, { cmd: "study.set", name: "Bracket" })))
+      expect(views.at(-1)?.shown.unsaved).toBe(true)
+      yield* Effect.promise(() => ok(send(w, { cmd: "study.save", path: "bracket.loadpath.json" })))
+      yield* Effect.promise(() => Promise.resolve())
+      expect(views.at(-1)?.shown).toMatchObject({ title: "bracket", unsaved: false })
+    }),
+  )
 })
 
 describe("a session outside a workspace", () => {
