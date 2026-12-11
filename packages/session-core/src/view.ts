@@ -204,7 +204,7 @@ const quoted = (fields: readonly string[]): string => {
  * it does: field names are per type, so the schema cannot hold this (study-types README T1).
  * Drawings that are not result fields (setup, mesh, mesh quality) pass.
  */
-export const fieldOfStudy = (core: Core, field: string): Outcome<void> => {
+const fieldOfStudy = (core: Core, field: string): Outcome<void> => {
   if (!isResultField(field)) return Result.void
   const type = core.timeline.present.analysis.type
   const fields = ANALYSIS_FIELDS[type].filter(isResultField)

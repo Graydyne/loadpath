@@ -23,7 +23,6 @@ export {
   STEFAN_BOLTZMANN,
   type HeatBoundary,
   type HeatBoundaryKind,
-  type NodalHeat,
   type TimeProfile,
 } from "./thermals/kinds.ts"
 

@@ -22,7 +22,7 @@ export interface GeometryScene {
 }
 
 /** A heat solve's per-vertex fields on the result skin. */
-export interface HeatScene {
+interface HeatScene {
   /** °C. */
   readonly temperature: Float32Array
   /** The heat flux's magnitude, W/m². */

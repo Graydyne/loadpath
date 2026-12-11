@@ -26,7 +26,7 @@ export interface ThermalField {
     | { readonly kind: "number"; readonly min: number; readonly max: number }
 }
 
-export interface ThermalUi {
+interface ThermalUi {
   /** "Heat Power", as the tree and the report name the kind. */
   readonly title: string
   readonly icon: IconName

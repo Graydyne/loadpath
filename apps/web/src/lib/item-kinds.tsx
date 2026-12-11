@@ -32,7 +32,6 @@ import {
 
 export type { LoadEditor, LoadUi, SupportEditor, SupportUi } from "./kinds/types"
 export { THERMAL_UI } from "./kinds/thermals"
-export type { ThermalEditor, ThermalUi } from "./kinds/thermals"
 
 /*
  * How each fixture and load kind this build applies looks and starts in the UI, one file per kind

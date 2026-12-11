@@ -2,7 +2,7 @@ import { LOAD_TITLE } from "@loadpath/study"
 import { FACES_BOX, type LoadEditor } from "../types"
 
 /** Room temperature: where the part is stress-free unless the load says (spec 06 §3). */
-export const STRESS_FREE_AT = "20 °C"
+const STRESS_FREE_AT = "20 °C"
 
 /**
  * The whole part at one service temperature (docs/specs/study-types/06 §8): no faces, no

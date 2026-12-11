@@ -97,7 +97,7 @@ const bodyHeat = (mesh: SolverMesh, q: number): NodalHeat => {
 }
 
 /** Faces that carry heat out at their temperature: their heat flux out at `t` °C, mW/mm². */
-export interface Surface {
+interface Surface {
   readonly faces: readonly ElementFace[]
   readonly out: (t: number) => number
 }
@@ -123,7 +123,7 @@ const NO_HEAT = (): NodalHeat => new Map()
 const faceLines = (faces: readonly ElementFace[], label: string, a: number, b: number) =>
   faces.map(([element, face]) => `${element + 1}, ${label}${face}, ${num(a)}, ${num(b)}`)
 
-export const HEAT_KIND: { readonly [K in HeatBoundaryKind]: HeatKind<K> } = {
+const HEAT_KIND: { readonly [K in HeatBoundaryKind]: HeatKind<K> } = {
   temperature: {
     nodalHeat: NO_HEAT,
     holds: (b) => ({ nodes: b.nodes, value: b.value }),

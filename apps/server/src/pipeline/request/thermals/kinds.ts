@@ -34,7 +34,7 @@ const facesOf = (item: Thermal) => (item.target === null ? [] : [...targetFaces(
 const elementFaces = (item: Thermal, mesh: VolumeMesh) =>
   collect(facesOf(item), mesh.faceElementFaces)
 
-export const THERMAL_REQUEST: { readonly [K in ThermalKind]: ThermalRequest<K> } = {
+const THERMAL_REQUEST: { readonly [K in ThermalKind]: ThermalRequest<K> } = {
   temperature: (c, item, mesh) =>
     Result.map(nodesOf(facesOf(item), mesh), (nodes) =>
       withProfile(
