@@ -274,14 +274,17 @@ const run = async (config: LaunchConfig, host: Host) => {
     packaged: app.isPackaged,
     log,
   })
-  // Check for Updates in the menu: in Settings when the focused window shows it (the page says
+  // Check for Updates in the menu: in Settings when the window in front shows it (the page says
   // so through updateCheckHere), else as a native alert, which needs no window at all.
   const checksHere = new Set<number>()
   let menuChecking = false
   const checkFromMenu = async () => {
-    const focused = BrowserWindow.getFocusedWindow()
-    if (focused !== null && checksHere.has(focused.webContents.id)) {
-      push(focused.webContents, "updateCheckRequested", undefined)
+    // The window in front: the focused one, else the app's window while it is on screen.
+    const front =
+      BrowserWindow.getFocusedWindow() ??
+      (window.isDestroyed() || !window.isVisible() ? null : window)
+    if (front !== null && checksHere.has(front.webContents.id)) {
+      push(front.webContents, "updateCheckRequested", undefined)
       return
     }
     menuChecking = true
