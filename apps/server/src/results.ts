@@ -70,7 +70,7 @@ interface SkinFields {
 }
 
 /** A heat solve's fields on the skin it is drawn on (the stress skin, else its own). */
-export interface HeatOnSkin {
+interface HeatOnSkin {
   readonly skin: Skin
   readonly temperature: Float32Array
   readonly heatFlux: Float32Array

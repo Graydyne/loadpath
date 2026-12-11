@@ -38,7 +38,7 @@ import { meshCheck, solverCheck } from "./summary.ts"
  */
 
 /** A steady heat solve judged: its numbers, its checks and what it publishes. */
-export interface JudgedHeat {
+interface JudgedHeat {
   readonly results: HeatResults
   readonly checks: readonly Check[]
   readonly pass: HeatPass
@@ -56,7 +56,7 @@ const coldest = (p: HeatPass) =>
 const frameOf = (p: HeatPass) => p.result.frames.at(-1)
 
 /** Solve steady heat on the study's mesh and on one refined around the hottest point; judge both. */
-export const judgedSteadyHeat = async (
+const judgedSteadyHeat = async (
   input: AnalysisInput,
   progress: { readonly meshing: number; readonly solving: number; readonly checking: number },
 ): Promise<Result.Result<JudgedHeat, LoadpathError>> => {

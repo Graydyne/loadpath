@@ -22,7 +22,7 @@ export const densityOf = (materials: SolverMaterials): ((e: number) => number) =
 }
 
 /** No cards beyond the elastic ones: a static deck without temperatures. */
-export const ELASTIC_ONLY: MaterialCards = {
+const ELASTIC_ONLY: MaterialCards = {
   conductivity: false,
   specificHeat: false,
   expansionZero: null,

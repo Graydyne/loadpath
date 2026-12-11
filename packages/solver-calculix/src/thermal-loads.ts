@@ -1,5 +1,5 @@
 import { num } from "./cards.ts"
-import { faceArea, faceNodes, forEachFacePoint } from "./faces.ts"
+import { faceArea, forEachFacePoint } from "./faces.ts"
 import { forEachVolumePoint } from "./loads.ts"
 import type { ElementFace, SolverMesh } from "./types.ts"
 
@@ -66,7 +66,7 @@ export const STEFAN_BOLTZMANN = 5.670374419e-11
 export const ABSOLUTE_ZERO = -273.15
 
 /** Nodal heat, node index → mW. */
-export type NodalHeat = Map<number, number>
+type NodalHeat = Map<number, number>
 
 const add = (heat: NodalHeat, node: number, q: number): void => {
   heat.set(node, (heat.get(node) ?? 0) + q)
@@ -82,7 +82,7 @@ const faceHeat = (mesh: SolverMesh, faces: readonly ElementFace[], q: number): N
 }
 
 /** The mesh's volume, mm³, with the same rule as the body heat. */
-export const meshVolume = (mesh: SolverMesh): number => {
+const meshVolume = (mesh: SolverMesh): number => {
   let volume = 0
   forEachVolumePoint(mesh, (_e, _ids, _n, dV) => (volume += dV))
   return volume
@@ -152,20 +152,7 @@ export const compileHeat = (
 /** The node set of temperature boundary `k` (from 0): its printed heat. */
 export const temperatureSetName = (k: number): string => `NT${k + 1}`
 /** The amplitude of boundary `i` (from 0). */
-export const amplitudeName = (i: number): string => `A${i + 1}`
-/** Every node on a convection or radiation face: their temperatures are printed each increment. */
-export const SURFACE_SET = "NSURF"
-
-/** Nodes of the convection and radiation faces, sorted. */
-export const surfaceNodes = (mesh: SolverMesh, boundaries: readonly HeatBoundary[]): number[] => {
-  const nodes = new Set<number>()
-  for (const b of boundaries) {
-    if (b.kind !== "convection" && b.kind !== "radiation") continue
-    for (const face of b.faces) for (const node of faceNodes(mesh, face)) nodes.add(node)
-  }
-  return [...nodes].toSorted((a, b) => a - b)
-}
-
+const amplitudeName = (i: number): string => `A${i + 1}`
 const writeIds = (out: string[], ids: readonly number[]): void => {
   for (let i = 0; i < ids.length; i += 10)
     out.push(
@@ -178,7 +165,7 @@ const writeIds = (out: string[], ids: readonly number[]): void => {
 
 /**
  * The model cards a heat step needs before `*STEP`: the temperature node sets, the surface set
- * (transient), absolute zero and σ for radiation, each varying boundary's amplitude, and the
+ absolute zero and σ for radiation, each varying boundary's amplitude, and the
  * starting temperature.
  */
 export const writeHeatModel = (
@@ -198,11 +185,6 @@ export const writeHeatModel = (
     writeIds(out, nodes)
   })
   if (input.transient) {
-    const surface = surfaceNodes(input.mesh, input.boundaries)
-    if (surface.length > 0) {
-      out.push(`*NSET, NSET=${SURFACE_SET}`)
-      writeIds(out, surface)
-    }
     input.boundaries.forEach((b, i) => {
       const profile = profileOf(b)
       if (profile === undefined) return

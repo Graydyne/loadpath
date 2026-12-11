@@ -9,7 +9,7 @@ import type { ThermalAdd, ThermalKind } from "@loadpath/contracts"
 export type ThermalOf<K extends ThermalKind> = Extract<ThermalAdd, { readonly kind: K }>
 
 /** How a quantity reads in a sentence: as typed, in Loadpath's number style. */
-export type QuantityWords = (q: { readonly text: string }) => string
+type QuantityWords = (q: { readonly text: string }) => string
 
 export interface ThermalStudy<K extends ThermalKind> {
   /** The tree's default label stem: "Convection" gives "Convection-2". */
