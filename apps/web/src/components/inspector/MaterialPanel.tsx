@@ -8,7 +8,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -115,13 +114,7 @@ function Properties({
                 r.key
               ) : (
                 <Tip label={r.key} detail={`From ${r.source}`}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-auto p-0 text-xs font-normal text-dim"
-                  >
-                    {r.key}
-                  </Button>
+                  <span className="cursor-default">{r.key}</span>
                 </Tip>
               )}
             </TableCell>
@@ -364,7 +357,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
               kind={NEED_ROW[n].field.quantity}
               value={thermal[n]}
               onChange={(v) => setThermal({ ...thermal, [n]: v })}
-              help="This study's type reads it from the material."
+              help={NEED_ROW[n].help}
             />
           ))}
         </TabsContent>

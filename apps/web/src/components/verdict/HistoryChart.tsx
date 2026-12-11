@@ -65,10 +65,10 @@ export function HistoryChart({
           className="stroke-line"
         />
         <text x={PAD.left - 4} y={y(hi) + 3} textAnchor="end" className="fill-dim">
-          {formatNumber(hi, 3)}
+          {formatNumber(hi, 3)}°
         </text>
         <text x={PAD.left - 4} y={y(lo) + 3} textAnchor="end" className="fill-dim">
-          {formatNumber(lo, 3)}
+          {formatNumber(lo, 3)}°
         </text>
         <text x={PAD.left} y={H - 4} className="fill-dim">
           0 s
@@ -86,13 +86,13 @@ export function HistoryChart({
               strokeDasharray="4 3"
               className="stroke-dim"
             />
-            <text x={W - PAD.right + 4} y={y(limit.value) + 3} className="fill-dim">
-              limit
+            <text x={PAD.left + 4} y={y(limit.value) - 4} className="fill-dim">
+              limit {limit.text}
             </text>
           </>
         ) : null}
-        <path d={line((p) => p.min)} fill="none" strokeWidth={2} className="stroke-icon" />
-        <path d={line((p) => p.max)} fill="none" strokeWidth={2} className="stroke-thermal" />
+        <path d={line((p) => p.min)} fill="none" strokeWidth={2} className="stroke-dim" />
+        <path d={line((p) => p.max)} fill="none" strokeWidth={2} className="stroke-foreground" />
         <text x={x(last.time) + 4} y={y(last.max) + 3} className="fill-foreground">
           hottest
         </text>

@@ -8,7 +8,12 @@ import {
 } from "@loadpath/contracts"
 import { QUALITY_WORD, type ReportCheck, reportCheck } from "@loadpath/report"
 import { type HeadlineParts, splitHeadline, verdictTitle } from "@loadpath/study"
-import { type HeatBudget, type TemperatureHistory, VERDICT_NUMBERS } from "./analysis-kinds"
+import {
+  type HeatBudget,
+  type TemperatureHistory,
+  VERDICT_NUMBERS,
+  type VerdictNumbers,
+} from "./analysis-kinds"
 import { capitalise } from "./format"
 
 /*
@@ -102,6 +107,16 @@ function placeSentence(detail: string): string {
 /** A note that asks for what the verdict's fix does: "Set a target safety factor to …". */
 const restatesFix = (note: string): boolean => /^Set a target\b/i.test(note)
 
+/**
+ * The card's short title from study's verdict model, with a temperature failure named: a heat
+ * type that fails on no other criterion failed on its temperature limit.
+ */
+function cardTitle(outcome: ResultSummary["verdict"]["outcome"], n: VerdictNumbers): string {
+  const failing = n.order.some((c) => c.state === "fail")
+  if (outcome === "fails" && n.judgesTemperature && !failing) return "Fails on temperature"
+  return verdictTitle(outcome, n.order)
+}
+
 /** The verdict as the card shows it, judged against the limits the run itself was solved with. */
 export function verdictView(s: ResultSummary): VerdictView {
   const checks = s.quality.checks.map((c): CheckLine => ({
@@ -120,7 +135,7 @@ export function verdictView(s: ResultSummary): VerdictView {
   const refused = s.verdict.outcome === "refused"
   return {
     headline: splitHeadline(s.verdict.outcome, tidyNumbers(s.verdict.headline)),
-    title: splitHeadline(s.verdict.outcome, verdictTitle(s.verdict.outcome, numbers.order)),
+    title: splitHeadline(s.verdict.outcome, cardTitle(s.verdict.outcome, numbers)),
     // A refused run has no numbers: its facts are the reason the server gives.
     facts: refused
       ? [tidyNumbers(capitalise(s.verdict.headline.replace(/^[^:]*:\s*/, "")))]

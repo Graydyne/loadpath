@@ -110,7 +110,12 @@ export function ThermalGlyphs({
       const faces = t.faces as readonly FaceId[]
       const way = heatWay(t)
       if (faces.length === 0) {
-        if (way !== null) arrows.push(glyphMatrix(centroid, [0, 0, -1], len * 1.3))
+        // Heat made in the part points into its centre; heat drawn out points away from it.
+        if (way === "in") arrows.push(glyphMatrix(centroid, [0, 0, -1], len * 1.3))
+        if (way === "out")
+          arrows.push(
+            glyphMatrix([centroid[0], centroid[1], centroid[2] + len * 1.3], [0, 0, 1], len * 1.3),
+          )
         continue
       }
       const triangles = faces.map((f) => byFace.get(f) ?? [])

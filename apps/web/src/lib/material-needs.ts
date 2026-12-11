@@ -36,6 +36,8 @@ export interface NeedRow {
   /** The library value, its unit shown: "167 W/(m·K)"; "unknown" when the library has none. */
   readonly of: (m: Partial<MaterialProperties>) => string
   readonly cited: CitedProperty
+  /** What it is and what is typical, for the custom field's tooltip. */
+  readonly help: string
   /** The custom material's field: the material.assign key, its quantity and where it starts. */
   readonly field: {
     readonly key: "conductivity" | "specificHeat" | "expansion"
@@ -56,6 +58,7 @@ export const NEED_ROW: { readonly [N in MaterialNeed]: NeedRow } = {
     label: "Thermal conductivity",
     of: (m) => shown(m.thermalConductivity, "W/(m·K)"),
     cited: "thermalConductivity",
+    help: "How easily heat flows through it: aluminium about 170, steel about 50 W/(m·K).",
     field: {
       key: "conductivity",
       quantity: { dimension: "thermalConductivity", sign: "positive" },
@@ -67,6 +70,7 @@ export const NEED_ROW: { readonly [N in MaterialNeed]: NeedRow } = {
     label: "Specific heat",
     of: (m) => shown(scaled(m.specificHeat, 1e-6), "J/(kg·K)"),
     cited: "specificHeat",
+    help: "Heat to warm a kilogram by one kelvin: aluminium about 900, steel about 480 J/(kg·K).",
     field: {
       key: "specificHeat",
       quantity: { dimension: "specificHeat", sign: "positive" },
@@ -77,10 +81,11 @@ export const NEED_ROW: { readonly [N in MaterialNeed]: NeedRow } = {
     label: "Thermal expansion",
     of: (m) => shown(scaled(m.thermalExpansion, 1e6), "µm/(m·K)"),
     cited: "thermalExpansion",
+    help: "How much it grows per kelvin: aluminium about 23, steel about 12 µm/(m·K).",
     field: {
       key: "expansion",
       quantity: { dimension: "thermalExpansion", sign: "positive" },
-      start: "23.6e-6 /K",
+      start: "23.6 um/m/K",
     },
   },
 }

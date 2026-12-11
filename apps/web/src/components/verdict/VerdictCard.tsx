@@ -250,7 +250,7 @@ function HeatBudgetTable({ budget }: { budget: HeatBudget }) {
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="h-7 pl-0 font-normal">Thermal load</TableHead>
-            <TableHead className="h-7 pr-0 text-right font-normal">Heat in, W</TableHead>
+            <TableHead className="h-7 pr-0 text-right font-normal">Into the part, W</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

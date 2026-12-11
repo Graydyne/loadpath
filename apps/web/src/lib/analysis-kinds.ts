@@ -171,6 +171,11 @@ export interface VerdictNumbers {
   readonly heat: HeatBudget | null
   /** The hottest and coldest point over time, for a transient run; null otherwise. */
   readonly history: TemperatureHistory | null
+  /**
+   * The type judges the hottest point against a temperature limit: a failure no other criterion
+   * explains is a failure on temperature ("Fails on temperature").
+   */
+  readonly judgesTemperature: boolean
 }
 
 /** "Where the heat goes": one row per thermal boundary, W formatted, positive into the part. */
@@ -207,6 +212,7 @@ const staticNumbers = (s: StaticView): VerdictNumbers => {
     figures: figuresOf(s, limit),
     heat: null,
     history: null,
+    judgesTemperature: false,
     singular: s.singularities.map((x, i) => ({
       key: `${x.at.join()}-${i}`,
       name: singularName(x),
@@ -232,6 +238,7 @@ const factsOnly = (facts: readonly string[]): VerdictNumbers => ({
   singular: [],
   heat: null,
   history: null,
+  judgesTemperature: false,
 })
 
 /** "71 °C", "71.4 °C": a temperature as the card and the legend print it. */
@@ -247,9 +254,8 @@ const heatBudget = (boundaries: readonly HeatBoundaryRow[], heatIn: number): Hea
 
 /** A steady heat solve's card: its hottest point, the heat in and how well in and out agree. */
 const heatFacts = (h: HeatResults): string[] => [
-  celsius(h.temperature.max.value),
-  `· ${watts(h.balance.in)} in`,
-  `· balance ${formatNumber(Math.abs(h.balance.residualPct), 2)} %`,
+  `Hottest ${celsius(h.temperature.max.value)}.`,
+  `${watts(h.balance.in)} in.`,
 ]
 
 const thermalNumbers = (s: ThermalSummary): VerdictNumbers => ({
@@ -259,6 +265,7 @@ const thermalNumbers = (s: ThermalSummary): VerdictNumbers => ({
     `${watts(s.balance.in)} in, ${watts(Math.abs(s.balance.out))} out.`,
   ],
   heat: heatBudget(s.boundaries, s.balance.in),
+  judgesTemperature: true,
 })
 
 /** Thermal stress: static's numbers, with the temperatures the stress came from. */
@@ -270,6 +277,7 @@ const thermalStressNumbers = (s: SummaryOf<"thermalStress">): VerdictNumbers => 
     brief: [...stat.brief, range],
     facts: [...stat.facts, range],
     heat: s.heat === null ? null : heatBudget(s.heat.boundaries, s.heat.balance.in),
+    judgesTemperature: true,
   }
 }
 
@@ -288,6 +296,7 @@ const transientNumbers = (s: SummaryOf<"transientThermal">): VerdictNumbers => {
       s.boundaries.reduce((n, b) => n + Math.max(0, b.heat), 0),
     ),
     history: { points: s.history, duration: s.duration },
+    judgesTemperature: true,
   }
 }
 

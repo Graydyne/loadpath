@@ -171,15 +171,14 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const [name, setName] = useState(studyName(snap))
   const [hasTarget, setHasTarget] = useState(s.targetSafetyFactor !== null)
   const inForce = snap.standards.inForce
-  const companyMin =
-    inForce.state === "applied" ? companyMinimum(inForce.rules, snap.analysis.type) : null
+  const companyMin = inForce.state === "applied" ? companyMinimum(inForce.rules, type) : null
   const [target, setTarget] = useState(String(s.targetSafetyFactor ?? companyMin ?? 2))
   const [hasDisp, setHasDisp] = useState(s.maxDisplacement !== null)
   const [disp, setDisp] = useState(s.maxDisplacement?.text ?? "0.5 mm")
   const [objective, setObjective] = useState(current === null ? null : objectiveOf(current))
   const close = useUi((st) => st.closeEditor)
   const setOpen = useUi((st) => st.setOpen)
-  const line = standardsWords(inForce, snap.analysis.type, hasTarget)
+  const line = standardsWords(inForce, type, hasTarget)
   const t = Number(target)
   const targetOk = !hasTarget || (target.trim() !== "" && Number.isFinite(t) && t >= 1)
   const dispParsed = parseField(disp, LENGTH)
