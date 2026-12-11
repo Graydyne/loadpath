@@ -1693,3 +1693,32 @@ benchmarks/              verification suite: cases with cited references, frozen
 evals/                   agent task suite
 examples/                sample STEP parts + study files
 ```
+
+### Package layers
+
+The workspace packages import one way, down. From the bottom:
+
+| Layer | Packages                                  | What they are                                                        |
+| ----- | ----------------------------------------- | -------------------------------------------------------------------- |
+| 0     | `contracts`, `temp`, `brand`              | the shared vocabulary, temp folders, the brand marks; import nothing |
+| 1     | `packaging`                               | paths, processes and the bundled tools' licences (`src/os.ts`)       |
+| 2     | `tools`, `text`, `viewport`               | the tool lookup, words and pictures over contracts                   |
+| 3     | `study`, `mesher-gmsh`, `solver-calculix` | the study model and the two adapters                                 |
+| 4     | `report`                                  | the report over a study                                              |
+| 5     | `session-core`                            | the session over host services                                       |
+| 6     | `server`                                  | the core service                                                     |
+| 7     | `mcp`, `web`                              | the agent tools and the UI                                           |
+| 8     | `cli`                                     | the command line, which serves MCP                                   |
+| 9     | `desktop`                                 | the Electron app, which bundles the CLI and the server               |
+| 10    | `benchmarks`, `evals`                     | the suites that drive the whole stack                                |
+
+A package's `src/` imports only lower layers, and lists them under `dependencies`; its tests and
+scripts may also import a package in its own layer, from `devDependencies` (the solver's tests
+mesh with the mesher). A test may borrow another package's fixtures by path under the same rules.
+`packaging` sits low because `tools` re-exports its platform helpers; its installer scripts drive
+the built app as a process, never by import. Two recorded exceptions: the desktop lists its
+workspace packages under `devDependencies` because its build bundles them, and
+`apps/server/src/version.ts` reads the version from `apps/desktop/package.json`, the one place a
+release bumps it. `test/package-layers.test.ts` holds this table and fails on an import up a
+layer, beside one in production, by path from production, or not declared, and on a new package
+with no layer.

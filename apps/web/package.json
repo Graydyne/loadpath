@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./desktop-bridge": "./src/client/desktop-bridge.ts"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

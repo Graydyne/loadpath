@@ -25,6 +25,7 @@
     "notices": "node src/notices.ts"
   },
   "dependencies": {
+    "@loadpath/brand": "workspace:*",
     "@loadpath/temp": "workspace:*"
   },
   "devDependencies": {

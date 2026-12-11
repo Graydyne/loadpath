@@ -1,6 +1,6 @@
 import { DESKTOP_IPC } from "@loadpath/contracts/desktop"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { parseDesktopBridge } from "../../web/src/client/desktop-bridge.ts"
+import { parseDesktopBridge } from "@loadpath/web/desktop-bridge"
 import { ipcMainSide } from "../src/ipc.ts"
 
 // The preload and the web app's bridge contract ship together. Load the real preload against a

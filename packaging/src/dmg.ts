@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { AGENT_PATH, ENGINEER_PATH } from "../../packages/brand/src/index.ts"
+import { AGENT_PATH, ENGINEER_PATH } from "@loadpath/brand"
 import { themeTokens } from "./brand-tokens.ts"
 
 type Point = { readonly x: number; readonly y: number }
