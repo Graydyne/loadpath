@@ -1,0 +1,141 @@
+{
+  "id": "preloaded-bolt-loaded",
+  "tier": 1,
+  "status": "supported",
+  "title": "Preloaded bolt with a tensile service load",
+  "summary": "examples/preloaded-joint.step: two steel plates 16 x 16 x 10 mm in frictionless contact (about as wide as the bolt's pressure cone, so a pull on their outer faces reaches the joint as the textbook joint diagram has it), one M10 8.8 bolt through 11 mm holes, a 20 mm grip, the lower plate held at one end face. Tightened to 20 kN, then the plates' outer faces are pulled apart by 5 kN. Statics of the upper plate, positive magnitudes, while the joint is closed: F_bolt − F_contact = F_ext (spec 09 §9 as corrected by the PRD's decision 2), so the bolt's tension rises by C F_ext and the clamp force falls by (1 − C) F_ext. The model's joint constant C is held loosely (30 %) to Shigley's frustum estimate, a cross-check only.",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/preloaded-joint.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "contact",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [-8, 0, 5],
+          "count": 1
+        }
+      },
+      "name": "Lower plate end"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": "hole1",
+      "size": "M10",
+      "grade": "8.8",
+      "preload": "20 kN",
+      "name": "Bolt"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z",
+          "near": [0, 0, 20],
+          "count": 1
+        }
+      },
+      "value": "5 kN",
+      "direction": "+Z",
+      "name": "Pull on the upper plate"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z",
+          "near": [0, 0, 0],
+          "count": 1
+        }
+      },
+      "value": "5 kN",
+      "direction": "-Z",
+      "name": "Pull on the lower plate"
+    }
+  ],
+  "checks": [
+    {
+      "id": "preload-reached",
+      "quantity": "Bolt tension when tightened (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "preloadReached"
+      },
+      "reference": {
+        "formula": "preloadReached",
+        "args": {
+          "F": 20000.0
+        }
+      }
+    },
+    {
+      "id": "statics-identity",
+      "quantity": "Bolt tension less clamp force after loading (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "boltMinusClamp"
+      },
+      "reference": {
+        "formula": "jointStatics",
+        "args": {
+          "P": 5000
+        }
+      }
+    },
+    {
+      "id": "joint-constant",
+      "quantity": "Joint constant C from the two steps",
+      "field": {
+        "connector": "Bolt",
+        "value": "jointConstant"
+      },
+      "reference": {
+        "formula": "frustumJointConstant",
+        "args": {
+          "d": 10,
+          "l": 20,
+          "Eb": 210000,
+          "E": 210000,
+          "Dw": 14.4
+        }
+      }
+    },
+    {
+      "id": "closed",
+      "quantity": "No joint separated (1 = yes)",
+      "field": {
+        "metric": "jointClosed"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "id": "preloaded-bolt-skew",
+  "tier": 1,
+  "status": "supported",
+  "title": "Preloaded bolt along no global axis, sheared",
+  "summary": "examples/preloaded-joint-skew.step: the preloaded joint turned 30° about X and then 20° about Z, so the bolt's axis lies along no global axis. Tightened to 5 kN, then 2 kN pushes the upper plate sideways along its own x axis. The contact is frictionless, so statics puts the whole side load through the bolt as shear (CalculiX's contact turns its normal with the plate's small tilt, which adds the clamp force times that tilt, about 0.2 % here; at a 20 kN preload it would be 0.9 %, past the 0.5 % tolerance); the bolt's preload end must pass shear and rotation through equations that mix every direction (spec 09 §6; a dropped term would leave the plate free).",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/preloaded-joint-skew.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "contact",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": [-0.9396926, -0.3420201, 0],
+          "near": [-6.6624, -5.0854, 4.3301],
+          "count": 1
+        }
+      },
+      "name": "Lower plate end"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": "hole1",
+      "size": "M10",
+      "grade": "8.8",
+      "preload": "5 kN",
+      "name": "Bolt"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": [0.9396926, 0.3420201, 0],
+          "near": [10.0827, -4.3115, 12.9904],
+          "count": 1
+        }
+      },
+      "value": "2 kN",
+      "direction": [0.9396926, 0.3420201, 0],
+      "name": "Side push"
+    }
+  ],
+  "checks": [
+    {
+      "id": "preload-reached",
+      "quantity": "Bolt tension when tightened (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "preloadReached"
+      },
+      "reference": {
+        "formula": "preloadReached",
+        "args": {
+          "F": 5000
+        }
+      }
+    },
+    {
+      "id": "clamp-tightened",
+      "quantity": "Clamp force between the plates when tightened (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "clampTightened"
+      },
+      "reference": {
+        "formula": "preloadReached",
+        "args": {
+          "F": 5000
+        }
+      }
+    },
+    {
+      "id": "shear",
+      "quantity": "Bolt shear (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "shear"
+      },
+      "reference": {
+        "formula": "boltShare",
+        "args": {
+          "P": 2000,
+          "n": 1
+        }
+      }
+    }
+  ]
+}
