@@ -51,7 +51,7 @@ export function HistoryChart({
     <figure className="grid gap-1">
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="tnum w-full overflow-visible text-[10px]"
+        className="tnum w-full overflow-visible text-xs"
         role="img"
         aria-label={`Hottest point from ${celsius(first.max)} to ${celsius(last.max)} over ${durationWords(end)}; coldest from ${celsius(first.min)} to ${celsius(last.min)}.`}
         onPointerMove={onMove}
@@ -115,7 +115,7 @@ export function HistoryChart({
         ) : null}
       </svg>
       {/* The instant under the pointer, in words: the chart's hover readout. */}
-      <figcaption className="tnum min-h-4 text-xs" aria-live="polite">
+      <figcaption className="tnum min-h-4 text-xs text-pretty" aria-live="polite">
         {at
           ? `At ${durationWords(at.time)}: hottest ${celsius(at.max)}, coldest ${celsius(at.min)}.`
           : `Hottest ${celsius(last.max)} at the end of ${durationWords(end)}.`}
