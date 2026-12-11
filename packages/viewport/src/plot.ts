@@ -188,7 +188,13 @@ export function summaryExtremes(
   const g = peaks.governing
   // A signed principal stress has no located extreme in the summary, nor has the mesh before a
   // solve: their callers locate their own, or the legend says the range.
-  if (field === "principalMax" || field === "principalMin" || field === "meshQuality") return []
+  if (
+    field === "principalMax" ||
+    field === "principalMin" ||
+    field === "meshQuality" ||
+    field === "damage"
+  )
+    return []
   if (field === "safetyFactor" || field === "belowTarget") {
     const sf = peaks.safetyFactor.min
     return sf === null || g === null ? [] : [{ label: "Min", at: g.at, value: sf }]

@@ -85,6 +85,7 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "plot.stress-element": { cmd: "view.set", field: "stress" },
   "plot.p1": { cmd: "view.set", field: "plot" },
   "plot.p3": { cmd: "view.set", field: "plot" },
+  "plot.damage": { cmd: "view.set", field: "plot" },
   "plot.fos-below": { cmd: "view.set", field: "fos" },
   "results.deformed": { cmd: "view.set", field: "deformed" },
   // view.set deformed: "auto", or a factor (1 is the true scale).

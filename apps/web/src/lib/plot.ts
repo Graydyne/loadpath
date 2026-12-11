@@ -67,6 +67,7 @@ const values = (plot: Plot, r: ResultScene): Float32Array | null => {
     principalMin: principalComponent(r.principal, 2),
     // Mesh quality is a field of the mesh on its own (meshQualityField), never of a run.
     meshQuality: null,
+    damage: r.damage,
   }
   return of[plot]
 }

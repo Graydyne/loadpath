@@ -36,6 +36,8 @@ export interface ResultScene {
   readonly error: Float32Array
   /** 1 where the stress is trusted, 0 inside an excluded singular region. */
   readonly trusted: Uint8Array
+  /** A fatigue run's Miner's sum of its required cycles; null for any other run. */
+  readonly damage: Float32Array | null
 }
 
 /** The mesh mesh.generate made, before any run: its skin and each vertex's element quality. */
@@ -110,6 +112,7 @@ export async function loadResultScene(
     trusted,
     vonMisesElement,
     error,
+    damage,
   ] = await Promise.all([
     f32(skin.positions),
     client.fetchBlob(skin.indices, "uint32", signal),
@@ -122,6 +125,9 @@ export async function loadResultScene(
     client.fetchBlob(fields.trusted.blob, "uint8", signal),
     f32(fields.vonMisesElement.blob),
     f32(fields.error.blob),
+    fields.damage === undefined || fields.damage === null
+      ? Promise.resolve(null)
+      : f32(fields.damage.blob),
   ])
   const n = skin.vertices
   expectLength("result skin's positions", positions, n * 3)
@@ -135,6 +141,7 @@ export async function loadResultScene(
   expectLength("trusted mask", trusted, n)
   expectLength("element von Mises field", vonMisesElement, n)
   expectLength("error field", error, n)
+  if (damage !== null) expectLength("fatigue damage field", damage, n)
   return {
     key: skin.positions,
     surface: surfaceFromPacked({ positions, indices, faceTags }),
@@ -146,6 +153,7 @@ export async function loadResultScene(
     vonMisesElement,
     error,
     trusted,
+    damage,
   }
 }
 

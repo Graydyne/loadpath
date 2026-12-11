@@ -317,6 +317,19 @@ const renderWith = (
           ? { kind: "none" }
           : { kind: "stress", values: volume.safetyFactor },
       )
+    case "damage": {
+      if (skin.damage === null)
+        return Result.fail(
+          loadpathError(
+            "NoResults",
+            "Only a fatigue study that sets its required life has a damage plot.",
+            `Set the cycles it must last, e.g. ${commandText({ cmd: "study.set", minLife: "1e6" })}, and run again.`,
+          ),
+        )
+      return plotted(plotModel({ ...common, ...singular, field: "damage", values: skin.damage }), {
+        kind: "none",
+      })
+    }
     case "principalMax":
     case "principalMin": {
       // P1 is the first of the three sorted principal stresses at each node, P3 the last.

@@ -1,4 +1,4 @@
-import { type FatigueData, materialLibrary } from "@loadpath/contracts"
+import { type FatigueData, inUnits, materialLibrary } from "@loadpath/contracts"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import {
@@ -22,10 +22,11 @@ import {
 
 const KSI = 6.894757
 const ksi = (v: number) => v * KSI
+const mpa = (v: number) => inUnits("pressure", v)
 
 /** Shigley's estimated S-N line: Se' and f, everything else from the ultimate strength. */
 const endurance = (limitKsi: number, f: number): FatigueData => ({
-  curve: { kind: "endurance", limit: ksi(limitKsi), f },
+  curve: { kind: "endurance", limit: mpa(ksi(limitKsi)), f },
   conditions: "test curve",
   source: "test",
 })
@@ -198,7 +199,7 @@ describe("data limits", () => {
       {
         curve: {
           kind: "basquin",
-          coefficient: 1000,
+          coefficient: mpa(1000),
           exponent: -0.1,
           from: 1e3,
           to: 1e6,
@@ -219,8 +220,8 @@ describe("data limits", () => {
         curve: {
           kind: "points",
           points: [
-            { cycles: 1e3, amplitude: 500 },
-            { cycles: 1e6, amplitude: 250 },
+            { cycles: 1e3, amplitude: mpa(500) },
+            { cycles: 1e6, amplitude: mpa(250) },
           ],
           test: "axial",
         },

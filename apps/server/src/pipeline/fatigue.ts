@@ -13,13 +13,12 @@ import {
   badgeOf,
   curveUse,
   curveTest,
+  damageField,
   dutyOf,
   evaluateFatigue,
-  factorField,
   fatigueMaterialOf,
   fatigueNotes,
   fatigueVerdictOf,
-  lifeField,
   marinFactors,
   marinProduct,
   marinWords,
@@ -186,7 +185,8 @@ export const runFatigue = async (
 
   const { mesh, globalSize, result } = solution.solved
   const peak = signedEquivalent(analysis.measure, result.vonMises, result.principal)
-  const judged = Array.from(surfaceNodes(mesh)).filter((n) => solution.trusted[n] === 1)
+  const surface = Array.from(surfaceNodes(mesh))
+  const judged = surface.filter((n) => solution.trusted[n] === 1)
   const duty = dutyOf(analysis)
   const evaluation = evaluateFatigue(use, peak, judged, duty)
   if (evaluation === null)
@@ -292,10 +292,8 @@ export const runFatigue = async (
     summary,
     solution: {
       ...solution,
-      fatigue: {
-        life: lifeField(use, peak, judged, duty),
-        factor: duty.required === null ? null : factorField(use, peak, judged, duty),
-      },
+      // Every surface node, trusted or not: the plot hatches the excluded ones as stress plots do.
+      fatigue: duty.required === null ? null : { damage: damageField(use, peak, surface, duty) },
     },
   })
 }

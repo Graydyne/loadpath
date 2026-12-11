@@ -302,6 +302,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   error: "error estimate (relative to the part's mean stress)",
   principalMax: "largest principal stress P1 (MPa)",
   principalMin: "smallest principal stress P3 (MPa)",
+  damage: "fatigue damage (Miner's sum of the required cycles)",
   mesh: "mesh",
   setup: "setup (supports and loads)",
 }

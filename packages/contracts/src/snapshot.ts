@@ -391,6 +391,8 @@ export const ResultsSnapshotSchema = Schema.Struct({
       safetyFactor: Schema.NullOr(FieldRefSchema),
       /** uint8: 1 where the stress is trusted, 0 inside an excluded singular region. */
       trusted: FieldRefSchema,
+      /** A fatigue run's Miner's sum of the required cycles; absent or null for any other run. */
+      damage: Schema.optionalKey(Schema.NullOr(FieldRefSchema)),
     }),
   ),
   /**

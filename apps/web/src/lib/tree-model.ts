@@ -250,13 +250,16 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
       ? []
       : [
           folder("results", { status: rowStatus("results", run, unseen) }),
-          ...PLOTS.map((plot): TreeNode => ({
-            kind: "result",
-            id: plot,
-            parentId: "results",
-            plot,
-            warn: snap.results?.stale ? `Out of date. ${STALE_CHANGED}` : null,
-          })),
+          // A fatigue run that judged a required life leads with its damage plot.
+          ...[...(snap.results.fields?.damage ? (["damage"] as const) : []), ...PLOTS].map(
+            (plot): TreeNode => ({
+              kind: "result",
+              id: plot,
+              parentId: "results",
+              plot,
+              warn: snap.results?.stale ? `Out of date. ${STALE_CHANGED}` : null,
+            }),
+          ),
         ]
   return [
     { kind: "study", id: "study", parentId: null, name: studyName(snap) },

@@ -142,10 +142,7 @@ export const keptFieldsOf = (analysis: Analysis): KeptFields => {
       ...(solution.bodyStress === null
         ? {}
         : { bodyVonMises: concatenated(solution.bodyStress.vonMises) }),
-      ...(solution.fatigue === null ? {} : { fatigueLife: solution.fatigue.life }),
-      ...(solution.fatigue === null || solution.fatigue.factor === null
-        ? {}
-        : { fatigueFactor: solution.fatigue.factor }),
+      ...(solution.fatigue === null ? {} : { fatigueDamage: solution.fatigue.damage }),
     },
   }
 }
@@ -267,15 +264,9 @@ export const analysisFrom = (
         ? null
         : yield* arrayOf(arrays, "safetyFactor", Float64Array, perNode(1))
     const fatigue =
-      arrays["fatigueLife"] === undefined
+      arrays["fatigueDamage"] === undefined
         ? null
-        : {
-            life: yield* arrayOf(arrays, "fatigueLife", Float64Array, perNode(1)),
-            factor:
-              arrays["fatigueFactor"] === undefined
-                ? null
-                : yield* arrayOf(arrays, "fatigueFactor", Float64Array, perNode(1)),
-          }
+        : { damage: yield* arrayOf(arrays, "fatigueDamage", Float64Array, perNode(1)) }
     return solutionOf({
       solved: {
         mesh: {

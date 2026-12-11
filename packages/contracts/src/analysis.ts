@@ -502,8 +502,7 @@ export const ALL_RESULT_FIELDS = [
   "bucklingShape",
   "temperature",
   "heatFlux",
-  "life",
-  "lifeFactor",
+  "damage",
 ] as const
 export type AnyResultField = (typeof ALL_RESULT_FIELDS)[number]
 
@@ -524,7 +523,15 @@ export const ANALYSIS_FIELDS: { readonly [K in AnalysisType]: readonly AnyResult
     "heatFlux",
   ],
   transientThermal: ["temperature", "heatFlux"],
-  fatigue: ["life", "lifeFactor", "vonMises"],
+  fatigue: [
+    "damage",
+    "vonMises",
+    "displacement",
+    "safetyFactor",
+    "error",
+    "principalMax",
+    "principalMin",
+  ],
 }
 
 /** The `--assert` and sweep metric names each type is judged by (quality and pass apply to all). */

@@ -129,30 +129,20 @@ export const evaluateFatigue = (
   }
 }
 
-/** Per node: cycles of the duty's mix to failure (Infinity: no damage), for the life plot. */
-export const lifeField = (
-  curve: CurveUse,
-  peak: Float64Array,
-  nodes: Iterable<number>,
-  duty: Duty,
-): Float64Array => {
-  const out = new Float64Array(peak.length).fill(Number.NaN)
-  const total = duty.blocks.reduce((n, b) => n + b.cycles, 0)
-  for (const n of nodes) {
-    const d = dutyDamage(curve, peak[n] ?? 0, duty.blocks)
-    out[n] = d === 0 ? Number.POSITIVE_INFINITY : total / d
-  }
-  return out
-}
+/** A node's damage beyond this (a life below the curve's data) is drawn as this. */
+export const DAMAGE_CAP = 1000
 
-/** Per node: the fatigue safety factor against the duty (capped), for the factor plot. */
-export const factorField = (
+/**
+ * Per node: Miner's sum of the required duty (0 where it does no damage, capped), for the damage
+ * plot. Every node of `nodes` is computed, trusted or not: the plot hatches the untrusted ones.
+ */
+export const damageField = (
   curve: CurveUse,
   peak: Float64Array,
   nodes: Iterable<number>,
   duty: Duty,
 ): Float64Array => {
-  const out = new Float64Array(peak.length).fill(FACTOR_CAP)
-  for (const n of nodes) out[n] = Math.min(FACTOR_CAP, dutyFactor(curve, peak[n] ?? 0, duty.blocks))
+  const out = new Float64Array(peak.length)
+  for (const n of nodes) out[n] = Math.min(DAMAGE_CAP, dutyDamage(curve, peak[n] ?? 0, duty.blocks))
   return out
 }

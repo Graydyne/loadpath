@@ -185,8 +185,8 @@ export {
   type Life,
   dutyOf,
   evaluateFatigue,
-  factorField,
-  lifeField,
+  DAMAGE_CAP,
+  damageField,
 } from "./fatigue/evaluate"
 export {
   type MarinFactors,

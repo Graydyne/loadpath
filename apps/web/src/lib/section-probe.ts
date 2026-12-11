@@ -32,6 +32,8 @@ export const volumeValues = (plot: Plot, v: VolumeScene): Float32Array | null =>
     principalMax: v.principal === null ? null : principalComponent(v.principal, 0),
     principalMin: v.principal === null ? null : principalComponent(v.principal, 2),
     meshQuality: null,
+    // Damage is drawn on the surface only, where fatigue cracks start.
+    damage: null,
   }
   return of[plot]
 }

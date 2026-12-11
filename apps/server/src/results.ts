@@ -63,6 +63,20 @@ interface SkinFields {
   readonly vonMisesElement: Float32Array
   readonly error: Float32Array
   readonly trusted: Uint8Array
+  /** A fatigue run's Miner's sum per skin vertex; null for any other run. */
+  readonly damage: Float32Array | null
+}
+
+/** [min, max] of a skin field over its trusted vertices; [0, 0] when none is. */
+const trustedRange = (values: Float32Array, trusted: Uint8Array): readonly [number, number] => {
+  let lo = Number.POSITIVE_INFINITY
+  let hi = Number.NEGATIVE_INFINITY
+  values.forEach((v, i) => {
+    if (trusted[i] !== 1) return
+    lo = Math.min(lo, v)
+    hi = Math.max(hi, v)
+  })
+  return lo > hi ? [0, 0] : [lo, hi]
 }
 
 /** [min, max] of a field's extremes; [0, 0] when no node qualifies (nothing trusted). */
@@ -119,6 +133,7 @@ export const publishResults = (
     vonMisesElement: onSkin(skin, solution.vonMisesElement),
     error: onSkin(skin, solution.error),
     trusted,
+    damage: solution.fatigue === null ? null : onSkin(skin, solution.fatigue.damage),
   }
   const arrays: Record<string, { array: TypedArray; itemSize: number }> = {
     positions: { array: skin.positions, itemSize: 3 },
@@ -134,6 +149,7 @@ export const publishResults = (
     vonMisesElement: { array: fields.vonMisesElement, itemSize: 1 },
     error: { array: fields.error, itemSize: 1 },
     trusted: { array: trusted, itemSize: 1 },
+    ...(fields.damage === null ? {} : { damage: { array: fields.damage, itemSize: 1 } }),
     ...volumeArrays(volume),
   }
   const ids: Readonly<Record<string, string>> = blobs.publish(group, arrays)
@@ -200,6 +216,15 @@ export const publishResults = (
         },
         error: { blob: id("error"), itemSize: 1, range: spanRange(extremes.error), unit: "" },
         trusted: { blob: id("trusted"), itemSize: 1, range: [0, 1], unit: "" },
+        damage:
+          fields.damage === null
+            ? null
+            : {
+                blob: id("damage"),
+                itemSize: 1,
+                range: trustedRange(fields.damage, trusted),
+                unit: "",
+              },
       },
       volume: volumeRef(volume, id),
     },

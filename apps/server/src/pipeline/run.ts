@@ -132,15 +132,14 @@ export interface Solution {
   readonly skin: Skin
   /** The one source of every peak, minimum and legend range (see extremes.ts). */
   readonly extremes: Extremes
-  /** A fatigue run's own fields per node; null for a static run. */
+  /** A fatigue run's own fields per node; null for a static run or one that requires no life. */
   readonly fatigue: FatigueFields | null
 }
 
-/** Per node: cycles to failure (Infinity: no damage) and the fatigue safety factor (capped). */
+/** A fatigue run's fields per node. */
 export interface FatigueFields {
-  readonly life: Float64Array
-  /** Null when the study requires no life, so there is no factor to draw. */
-  readonly factor: Float64Array | null
+  /** Miner's sum of the required duty on the surface (0 inside, capped at DAMAGE_CAP). */
+  readonly damage: Float64Array
 }
 
 /**

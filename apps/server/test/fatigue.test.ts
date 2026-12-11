@@ -74,6 +74,9 @@ describe("a fatigue study of a uniformly stressed bar", () => {
     // The static solve's stress stays readable: the probe answers as for a static study.
     const probe = await answer(session, { cmd: "results.probe", at: [50, 0, 5] })
     expect(probe).toBeDefined()
+    // The damage plot: Miner's sum of the required 100,000 cycles, uniform along the bar.
+    const picture = await answer(session, { cmd: "results.render", field: "damage" })
+    expect(JSON.stringify(picture.annotations)).toContain("Fatigue damage")
   })
 
   it("is refused with a fix when the material has no fatigue data, and the check says so first", async () => {

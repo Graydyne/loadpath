@@ -32,6 +32,7 @@ function scene(): ResultScene {
     // P1, P2, P3 per vertex: P1 tension, P3 compression.
     principal: Float32Array.of(5, 0, -1, 20, 0, -4, 35, 0, -7, 50, 0, -10, 200, 0, -40),
     safetyFactor: Float32Array.of(27.6, 6.9, 3.94, 2.76, 0.69),
+    damage: null,
     vonMisesElement: Float32Array.of(12, 46, 81, 118, 520),
     error: Float32Array.of(0.01, 0.03, 0.08, 0.12, 0.9),
     trusted: Uint8Array.of(1, 1, 1, 1, 0),

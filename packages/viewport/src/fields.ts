@@ -157,6 +157,21 @@ export const RESULT_FIELD_PRESENTATION = {
     scheme: "twoTone",
     limit: null,
   },
+  // A fatigue study's Miner's sum of its required cycles at each node: 1 is the end of its life.
+  // Read from the same trusted stress as the verdict, so singular regions are hatched.
+  damage: {
+    quantity: "Fatigue damage",
+    unit: null,
+    shortUnit: null,
+    plot: { name: "Fatigue1", note: "Miner's damage" },
+    singular: true,
+    callouts: [],
+    inverted: false,
+    yieldMarker: false,
+    note: "Miner's sum of the required cycles; fails above 1",
+    scheme: "sequential",
+    limit: null,
+  },
   // Element quality before any solve: Gmsh's scaled inverse condition number, worst element at
   // each vertex. Low is the danger, as for a factor of safety.
   meshQuality: {
