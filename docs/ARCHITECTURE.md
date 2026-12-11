@@ -1042,8 +1042,13 @@ PARAMETERS=CONTACT` `, 0.` (no random removal of contact elements, spike
   A linear run whose element rotation passes 0.1 rad (`ROTATION_LIMIT`, where the elastica's tip
   deflection is 0.5% below the linear one) gets a `rotation` warning, `largeRotation`, and the fix
   `study.set` with large deformation. The verdict with plasticity judges plastic strain, not yield
-  (`verdictOf`'s `plastic`): within the limit (`maxPlasticStrain`, default 5%, EN 1993-1-5 Annex C)
-  a yielded part is `yieldsLocally` with its permanent set in the headline, past it `fails`.
+  (`verdictOf`'s `plastic`): within the limit a yielded part is `yieldsLocally` with its permanent
+  set in the headline, past it `fails`. The limit (`PlasticLimit`, contracts `plastic-limit.ts`)
+  is the study's `maxPlasticStrain`, else each material's default: the lower of 5% (EN 1993-1-5
+  Annex C, a steel rule) and half its cited elongation at break, or 5% said to come from steel
+  when no elongation is cited. Each node takes its material's limit (a node two bodies share, the
+  lower), and the node furthest past its own limit governs; the headline, the summary's
+  `plasticStrain.limit`, the notes and the report say where the limit came from.
 - The ccx log decides success, not the exit code (`src/log.ts`): a card or parameter ccx skipped
   is `SolverFailed` (ccx exits 0 and solves a different model), a nonpositive Jacobian names the
   element and where it is, and every other warning of a good run is returned in

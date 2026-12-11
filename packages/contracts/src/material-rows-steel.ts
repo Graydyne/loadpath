@@ -52,6 +52,11 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["1020", "C1020", "mild steel", "low carbon steel", "hot rolled"],
     printed: false,
+    elongation: {
+      percent: 25,
+      basis: "minimum",
+      ref: shigley("Table A-20, 1020 HR, elongation in 2 in."),
+    },
     ...carbonSteel,
     yield: { value: "210 MPa", basis: "minimum", ref: shigley("Table A-20, 1020 HR") },
     ultimate: { value: "380 MPa", basis: "minimum", ref: shigley("Table A-20, 1020 HR") },
@@ -65,6 +70,11 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["1045", "C1045", "medium carbon steel", "hot rolled"],
     printed: false,
+    elongation: {
+      percent: 16,
+      basis: "minimum",
+      ref: shigley("Table A-20, 1045 HR, elongation in 2 in."),
+    },
     ...carbonSteel,
     yield: { value: "310 MPa", basis: "minimum", ref: shigley("Table A-20, 1045 HR") },
     ultimate: { value: "570 MPa", basis: "minimum", ref: shigley("Table A-20, 1045 HR") },
@@ -78,6 +88,11 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["1045", "C1045", "medium carbon steel", "bright bar", "shafting"],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: shigley("Table A-20, 1045 CD, elongation in 2 in."),
+    },
     ...carbonSteel,
     yield: { value: "530 MPa", basis: "minimum", ref: shigley("Table A-20, 1045 CD") },
     ultimate: { value: "630 MPa", basis: "minimum", ref: shigley("Table A-20, 1045 CD") },
@@ -91,6 +106,11 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["A572", "grade 50", "HSLA", "structural steel", "S355"],
     printed: false,
+    elongation: {
+      percent: 18,
+      basis: "minimum",
+      ref: { source: "astm-a572", at: "tensile requirements, grade 50, elongation in 8 in." },
+    },
     ...carbonSteel,
     yield: {
       value: "50 ksi",
@@ -109,6 +129,11 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["A992", "wide flange", "W shape", "I-beam", "structural steel"],
     printed: false,
+    elongation: {
+      percent: 18,
+      basis: "minimum",
+      ref: { source: "astm-a992", at: "Table 2, tensile requirements, elongation in 8 in." },
+    },
     ...carbonSteel,
     yield: {
       value: "50 ksi",
@@ -127,6 +152,10 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["A500", "grade B", "HSS", "box section", "square tube", "rectangular tube"],
     printed: false,
+    elongation: {
+      value: null,
+      why: "ASTM A500 ties grade B's minimum elongation to wall thickness, and the limits differ between editions; not confirmed for A500-18, so left out rather than guessed.",
+    },
     ...carbonSteel,
     yield: {
       value: "46 ksi",
@@ -151,6 +180,13 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["4340", "alloy steel", "NiCrMo"],
     printed: false,
+    elongation: {
+      percent: 3,
+      basis: "minimum",
+      ref: h5j(
+        "Table 2.3.1.0(e), p. 2-21 (referred to by Table 2.3.1.0(g2)), Ftu = 180 ksi, sheet under 0.032 in., the lowest wrought form, elongation in 2 in.",
+      ),
+    },
     ...lowAlloySteel,
     yield: {
       value: "163 ksi",
@@ -180,6 +216,11 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["300M", "4340M", "landing gear steel", "ultra high strength"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "minimum",
+      ref: h5j("Table 2.3.1.0(f1), p. 2-22, 0.40C 300M (AMS 6417), S-basis, L, e"),
+    },
     ...highStrengthSteel,
     yield: {
       value: "220 ksi",
@@ -206,6 +247,11 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["D6AC", "D6", "rocket motor case steel", "ultra high strength"],
     printed: false,
+    elongation: {
+      percent: 9,
+      basis: "minimum",
+      ref: h5j("Table 2.3.1.0(f1), p. 2-22, D6AC (AMS 6431), S-basis, LT, e"),
+    },
     ...highStrengthSteel,
     yield: {
       value: "190 ksi",
@@ -228,6 +274,11 @@ export const STEEL_ROWS = {
     family: "Steel",
     aliases: ["maraging", "18Ni 250", "C250", "grade 250"],
     printed: false,
+    elongation: {
+      percent: 4,
+      basis: "minimum",
+      ref: h5j("Table 2.5.1.0(b), p. 2-94, bar under 4.000 in., maraged at 900 °F, S-basis, T, e"),
+    },
     E: { value: "26.5 Msi", ref: h5j("Table 2.5.1.0(b), p. 2-94") },
     nu: { value: 0.31, ref: h5j("Table 2.5.1.0(b), p. 2-94") },
     density: { value: "0.286 lb/in^3", ref: h5j("Table 2.5.1.0(b), p. 2-94") },
@@ -266,6 +317,14 @@ export const STEEL_ROWS = {
     family: "Stainless steel",
     aliases: ["410", "S41000", "martensitic stainless", "12% chromium"],
     printed: false,
+    elongation: {
+      percent: 20,
+      basis: "minimum",
+      ref: {
+        source: "rolled-alloys-410",
+        at: "Mechanical Properties panel, ASTM A240 annealed minimum, elongation",
+      },
+    },
     E: { value: "29e6 psi", ref: ra410("Physical Properties, modulus of elasticity at 68 °F") },
     nu: { value: 0.28, ref: ra410("Physical Properties, Poisson ratio") },
     density: { value: "0.28 lb/in^3", ref: ra410("Physical Properties, density") },
@@ -307,6 +366,14 @@ export const STEEL_ROWS = {
     family: "Stainless steel",
     aliases: ["2205", "duplex", "S32205", "1.4462"],
     printed: false,
+    elongation: {
+      percent: 25,
+      basis: "minimum",
+      ref: {
+        source: "rolled-alloys-2205",
+        at: "Mechanical Properties panel, ASTM A240 minimum, elongation",
+      },
+    },
     E: { value: "29e6 psi", ref: ra2205("Physical Properties, modulus of elasticity at 68 °F") },
     nu: { value: 0.3, ref: ra2205("Physical Properties, Poisson ratio") },
     density: { value: "0.283 lb/in^3", ref: ra2205("Physical Properties, density") },
@@ -346,6 +413,11 @@ export const STEEL_ROWS = {
     family: "Stainless steel",
     aliases: ["15-5", "15-5PH", "15-5 PH", "XM-12", "S15500", "precipitation hardening"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "minimum",
+      ref: h5j("Table 2.6.7.0(b), p. 2-169, H1025 bar up to 12 in., S-basis, T, e"),
+    },
     E: { value: "28.5 Msi", ref: h5j("Table 2.6.7.0(b), p. 2-169") },
     nu: { value: 0.27, ref: h5j("Table 2.6.7.0(b), p. 2-169") },
     density: { value: "0.283 lb/in^3", ref: h5j("Table 2.6.7.0(b), p. 2-169") },
@@ -373,6 +445,11 @@ export const STEEL_ROWS = {
     family: "Stainless steel",
     aliases: ["13-8", "PH13-8Mo", "13-8Mo", "XM-13", "S13800", "precipitation hardening"],
     printed: false,
+    elongation: {
+      percent: 10,
+      basis: "minimum",
+      ref: h5j("Table 2.6.6.0(b), p. 2-158, H1000 bar under 8.0 in., S-basis, L and T, e"),
+    },
     E: { value: "28.3 Msi", ref: h5j("Table 2.6.6.0(b), p. 2-158") },
     nu: { value: 0.28, ref: h5j("Table 2.6.6.0(b), p. 2-158") },
     density: { value: "0.279 lb/in^3", ref: h5j("Table 2.6.6.0(b), p. 2-158") },
@@ -406,6 +483,13 @@ export const STEEL_ROWS = {
     family: "Stainless steel",
     aliases: ["A-286", "A286", "S66286", "iron-base superalloy", "heat resistant"],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: h5j(
+        "Table 6.2.1.0(b), p. 6-6, AMS 5737 bar up to 2.499 in., solution treated and aged, S-basis, L, e",
+      ),
+    },
     E: { value: "29.1 Msi", ref: h5j("Table 6.2.1.0(b), p. 6-6") },
     nu: { value: 0.31, ref: h5j("Table 6.2.1.0(b), p. 6-6") },
     density: { value: "0.287 lb/in^3", ref: h5j("Table 6.2.1.0(b), p. 6-6") },

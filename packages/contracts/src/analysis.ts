@@ -111,7 +111,7 @@ export const CRITERION_FIELDS = {
     Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1, exclusiveMinimum: true })),
   ).annotate({
     description:
-      "Static with plasticity: the largest equivalent plastic strain allowed, a fraction (0.02 for 2%; default 0.05); null clears it.",
+      "Static with plasticity: the largest equivalent plastic strain allowed, a fraction (0.02 for 2%; default 0.05, or half the elongation if less); null clears it.",
   }),
   minFrequency: Schema.NullOr(FrequencySchema).annotate({
     description: 'Frequency: the first mode must be above this, e.g. "100 Hz"; null clears it.',

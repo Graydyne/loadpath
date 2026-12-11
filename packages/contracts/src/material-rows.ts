@@ -224,12 +224,24 @@ export const copperNu = (alloy: string, e: number, g: number) => ({
 const printedNote =
   "3D-printed parts are weaker across layers (Z) than these in-plane (XY) values: often half as strong. Treat the result as optimistic."
 
+const NO_PLASTIC_MODEL = {
+  value: null,
+  why: "Not given: Loadpath has no plastic model for printed plastics.",
+} as const
+
 export const FIRST_ROWS = {
   "al-2024-t3": {
     name: "Aluminium 2024-T3 (sheet)",
     family: "Aluminium",
     aliases: ["2024", "2024-T3", "duralumin", "aircraft aluminium"],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: h5j(
+        "Table 3.2.3.0(c), p. 3-74 (footnote c of Table 3.2.3.0(b1)), T3 sheet 0.010-0.020 in., the thinnest step of the row's range, S-basis, LT, e",
+      ),
+    },
     E: { value: "10.5 Msi", ref: h5j("Table 3.2.3.0(b1), p. 3-71, T3 sheet") },
     ...al2024,
     yield: {
@@ -262,6 +274,11 @@ export const FIRST_ROWS = {
     family: "Aluminium",
     aliases: ["2024", "2024-T351", "2024 plate"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "minimum",
+      ref: h5j("Table 3.2.3.0(b1), p. 3-71, T351 plate 0.500-1.000 in., S-basis, LT, e"),
+    },
     E: { value: "10.7 Msi", ref: h5j("Table 3.2.3.0(b1), p. 3-71, T351 plate") },
     ...al2024,
     yield: {
@@ -284,6 +301,13 @@ export const FIRST_ROWS = {
     family: "Aluminium",
     aliases: ["5052", "5052-O", "marine aluminium", "sheet metal"],
     printed: false,
+    elongation: {
+      percent: 14,
+      basis: "minimum",
+      ref: h5j(
+        "Table 3.5.1.0(b2) (footnote b of Table 3.5.1.0(b1), p. 3-220), O temper 0.008-0.012 in., the thinnest step of the row's range, L, e",
+      ),
+    },
     ...al5052,
     yield: {
       value: "9.5 ksi",
@@ -302,6 +326,13 @@ export const FIRST_ROWS = {
     family: "Aluminium",
     aliases: ["5052", "5052-H32", "marine aluminium", "sheet metal"],
     printed: false,
+    elongation: {
+      percent: 4,
+      basis: "minimum",
+      ref: h5j(
+        "Table 3.5.1.0(b2) (footnote b of Table 3.5.1.0(b1), p. 3-220), H32 0.017-0.019 in., the thinnest step of the row's range, L, e",
+      ),
+    },
     ...al5052,
     yield: {
       value: "22 ksi",
@@ -323,6 +354,13 @@ export const FIRST_ROWS = {
     family: "Aluminium",
     aliases: ["6061", "6061-T6", "6061-T651", "structural aluminium"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "minimum",
+      ref: h5j(
+        "Table 3.6.2.0(b3), p. 3-266 (footnote c of Table 3.6.2.0(b1)), T6 sheet 0.010-0.020 in., the thinnest step of the row's range, LT, e",
+      ),
+    },
     ...al6061,
     yield: {
       value: "35 ksi",
@@ -359,6 +397,14 @@ export const FIRST_ROWS = {
     family: "Aluminium",
     aliases: ["6063", "6063-T6", "extrusion", "architectural aluminium"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "minimum",
+      ref: {
+        source: "qq-a-200-9d",
+        at: "Table II, p. 4, T6 up to 0.124 in., the thinnest step of the row's range, elongation in 2 in. or 4D",
+      },
+    },
     E: {
       value: "9.9 Msi",
       ref: h5j("Table 3.6.2.0(b1), p. 3-264: the 6061 value; MIL-HDBK-5J has no 6063 table"),
@@ -411,6 +457,11 @@ export const FIRST_ROWS = {
     family: "Aluminium",
     aliases: ["7075", "7075-T6", "aircraft aluminium", "zicral"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "minimum",
+      ref: h5j("Table 3.7.6.0(b1), p. 3-371, T6 sheet 0.040-0.125 in., S-basis, LT, e"),
+    },
     ...al7075,
     yield: {
       value: "68 ksi",
@@ -429,6 +480,11 @@ export const FIRST_ROWS = {
     family: "Aluminium",
     aliases: ["7075", "7075-T651", "7075 plate", "aircraft aluminium"],
     printed: false,
+    elongation: {
+      percent: 7,
+      basis: "minimum",
+      ref: h5j("Table 3.7.6.0(b1), p. 3-371, T651 plate 0.500-1.000 in., S-basis, LT, e"),
+    },
     ...al7075,
     yield: {
       value: "68 ksi",
@@ -450,6 +506,13 @@ export const FIRST_ROWS = {
     family: "Titanium",
     aliases: ["Ti64", "Ti-6-4", "grade 5", "titanium"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "minimum",
+      ref: h5j(
+        "Table 5.4.1.0(b), p. 5-53, annealed sheet up to 0.1875 in., S-basis, e (footnote e: 8% for 0.025-0.062 in., 10% above)",
+      ),
+    },
     ...ti64,
     yield: {
       value: "126 ksi",
@@ -482,6 +545,10 @@ export const FIRST_ROWS = {
     family: "Steel",
     aliases: ["1025", "plain carbon steel", "mild steel", "low carbon steel"],
     printed: false,
+    elongation: {
+      value: null,
+      why: "MIL-HDBK-5J Table 2.2.1.0(b) gives no elongation for AISI 1025: it refers to the applicable specification.",
+    },
     E: { value: "29.0 Msi", ref: h5j("Table 2.2.1.0(b), p. 2-8") },
     nu: { value: 0.32, ref: h5j("Table 2.2.1.0(b), p. 2-8") },
     density: { value: "0.284 lb/in^3", ref: h5j("Table 2.2.1.0(b), p. 2-8") },
@@ -512,6 +579,13 @@ export const FIRST_ROWS = {
     family: "Steel",
     aliases: ["4130", "chromoly", "chrome moly", "CrMo"],
     printed: false,
+    elongation: {
+      percent: 10,
+      basis: "minimum",
+      ref: h5j(
+        "Table 2.3.1.0(d), p. 2-21 (referred to by Table 2.3.1.0(c1)), normalized over 0.188 in., tubing strip specimen, the lowest form in the column, e",
+      ),
+    },
     ...lowAlloySteel,
     yield: {
       value: "70 ksi",
@@ -547,6 +621,13 @@ export const FIRST_ROWS = {
     family: "Steel",
     aliases: ["4140", "chromoly", "CrMo", "alloy steel"],
     printed: false,
+    elongation: {
+      percent: 5,
+      basis: "minimum",
+      ref: h5j(
+        "Table 2.3.1.0(e), p. 2-21 (referred to by Table 2.3.1.0(g2)), Ftu = 125 ksi, sheet under 0.032 in., the lowest wrought form, elongation in 2 in.",
+      ),
+    },
     ...lowAlloySteel,
     yield: {
       value: "100 ksi",
@@ -578,6 +659,13 @@ export const FIRST_ROWS = {
     family: "Steel",
     aliases: ["4340", "alloy steel", "NiCrMo"],
     printed: false,
+    elongation: {
+      percent: 4,
+      basis: "minimum",
+      ref: h5j(
+        "Table 2.3.1.0(e), p. 2-21 (referred to by Table 2.3.1.0(g2)), Ftu = 150 ksi, sheet under 0.032 in., the lowest wrought form, elongation in 2 in.",
+      ),
+    },
     ...lowAlloySteel,
     yield: {
       value: "132 ksi",
@@ -620,6 +708,11 @@ export const FIRST_ROWS = {
     family: "Stainless steel",
     aliases: ["304", "18-8", "A2", "S30400"],
     printed: false,
+    elongation: {
+      percent: 40,
+      basis: "minimum",
+      ref: h5j("Table 2.7.1.0(b), p. 2-223, annealed, S-basis, LT, e"),
+    },
     ...austenitic,
     thermalExpansion: {
       value: "8.5e-6 /F",
@@ -644,6 +737,11 @@ export const FIRST_ROWS = {
     family: "Stainless steel",
     aliases: ["316", "A4", "marine stainless", "S31600"],
     printed: false,
+    elongation: {
+      percent: 40,
+      basis: "minimum",
+      ref: h5j("Table 2.7.1.0(b), p. 2-223, annealed, S-basis, LT, e"),
+    },
     ...austenitic,
     thermalExpansion: {
       value: "8.5e-6 /F",
@@ -668,6 +766,13 @@ export const FIRST_ROWS = {
     family: "Stainless steel",
     aliases: ["17-4", "17-4PH", "630", "S17400", "precipitation hardening"],
     printed: false,
+    elongation: {
+      percent: 5,
+      basis: "minimum",
+      ref: h5j(
+        "Table 2.6.9.0(c), p. 2-197 (footnote b of Table 2.6.9.0(b)), H900 0.015-0.186 in., the thinnest step of the row's range, LT, e",
+      ),
+    },
     ...ph174,
     density: { value: "0.282 lb/in^3", ref: h5j("Table 2.6.9.0(b), p. 2-197, H900") },
     yield: {
@@ -704,6 +809,13 @@ export const FIRST_ROWS = {
     family: "Stainless steel",
     aliases: ["17-4", "17-4PH", "630", "S17400", "precipitation hardening"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "minimum",
+      ref: h5j(
+        "Table 2.6.9.0(c), p. 2-197 (footnote b of Table 2.6.9.0(b)), H1150 0.015-0.186 in., the thinnest step of the row's range, LT, e",
+      ),
+    },
     ...ph174,
     density: { value: "0.284 lb/in^3", ref: h5j("Table 2.6.9.0(b), p. 2-197, H1150") },
     yield: {
@@ -727,6 +839,11 @@ export const FIRST_ROWS = {
     family: "Steel",
     aliases: ["1018", "mild steel", "low carbon steel", "bright bar", "C1018"],
     printed: false,
+    elongation: {
+      percent: 15,
+      basis: "minimum",
+      ref: shigley("Table A-20, 1018 CD, elongation in 2 in."),
+    },
     ...carbonSteel,
     yield: { value: "370 MPa", basis: "minimum", ref: shigley("Table A-20, 1018 CD") },
     ultimate: { value: "440 MPa", basis: "minimum", ref: shigley("Table A-20, 1018 CD") },
@@ -740,6 +857,14 @@ export const FIRST_ROWS = {
     family: "Steel",
     aliases: ["A36", "structural steel", "mild steel", "S235"],
     printed: false,
+    elongation: {
+      percent: 20,
+      basis: "minimum",
+      ref: {
+        source: "astm-a36",
+        at: "tensile requirements, plates, bars and shapes, elongation in 8 in.",
+      },
+    },
     ...carbonSteel,
     yield: {
       value: "36 ksi",
@@ -758,6 +883,10 @@ export const FIRST_ROWS = {
     family: "Cast iron",
     aliases: ["gray iron", "grey iron", "class 30", "A48", "cast iron"],
     printed: false,
+    elongation: {
+      value: null,
+      why: "Gray iron is brittle: it breaks with almost no plastic elongation, and ASTM A48 sets none.",
+    },
     ...grayIron,
     E: { value: "13.0 Msi", ref: shigley("Table A-24, ASTM 30: low end of 13.0-16.4 Mpsi") },
     ultimate: {
@@ -772,6 +901,10 @@ export const FIRST_ROWS = {
     family: "Cast iron",
     aliases: ["gray iron", "grey iron", "class 40", "A48", "cast iron"],
     printed: false,
+    elongation: {
+      value: null,
+      why: "Gray iron is brittle: it breaks with almost no plastic elongation, and ASTM A48 sets none.",
+    },
     ...grayIron,
     E: { value: "16.0 Msi", ref: shigley("Table A-24, ASTM 40: low end of 16.0-20.0 Mpsi") },
     ultimate: {
@@ -793,6 +926,13 @@ export const FIRST_ROWS = {
       "cast iron",
     ],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: dis(
+        "p. 3-9: the grade designation 65-45-12 sets the minimum elongation (ASTM A536); Figure 3.5, p. 3-6",
+      ),
+    },
     ...ductileIron,
     yield: {
       value: "45 ksi",
@@ -822,6 +962,13 @@ export const FIRST_ROWS = {
       "cast iron",
     ],
     printed: false,
+    elongation: {
+      percent: 6,
+      basis: "minimum",
+      ref: dis(
+        "p. 3-9: the grade designation 80-55-06 sets the minimum elongation (ASTM A536); Figure 3.5, p. 3-6",
+      ),
+    },
     ...ductileIron,
     yield: {
       value: "55 ksi",
@@ -846,6 +993,11 @@ export const FIRST_ROWS = {
     family: "Copper alloy",
     aliases: ["copper", "ETP copper", "C110", "C11000", "bus bar"],
     printed: false,
+    elongation: {
+      percent: 16,
+      basis: "typical",
+      ref: cda("C11000", "Mechanical Properties, rod, hard H04, 1 in., elongation"),
+    },
     E: { value: "17000 ksi", ref: cda("C11000", "Physical Properties") },
     nu: copperNu("C11000", 17000, 6400),
     density: { value: "0.322 lb/in^3", ref: cda("C11000", "Physical Properties") },
@@ -882,6 +1034,11 @@ export const FIRST_ROWS = {
     family: "Copper alloy",
     aliases: ["brass", "cartridge brass", "70/30 brass", "C260", "C26000"],
     printed: false,
+    elongation: {
+      percent: 8,
+      basis: "typical",
+      ref: cda("C26000", "Mechanical Properties, flat products, hard H04, 0.04 in., elongation"),
+    },
     E: { value: "16000 ksi", ref: cda("C26000", "Physical Properties") },
     nu: copperNu("C26000", 16000, 6000),
     density: { value: "0.308 lb/in^3", ref: cda("C26000", "Physical Properties") },
@@ -918,6 +1075,11 @@ export const FIRST_ROWS = {
     family: "Copper alloy",
     aliases: ["brass", "free machining brass", "free-cutting brass", "C360", "C36000"],
     printed: false,
+    elongation: {
+      percent: 7,
+      basis: "typical",
+      ref: cda("C36000", "Mechanical Properties, rod, half hard H02, under 0.50 in., elongation"),
+    },
     E: { value: "14000 ksi", ref: cda("C36000", "Physical Properties") },
     nu: copperNu("C36000", 14000, 5300),
     density: { value: "0.307 lb/in^3", ref: cda("C36000", "Physical Properties") },
@@ -959,6 +1121,11 @@ export const FIRST_ROWS = {
     family: "Copper alloy",
     aliases: ["beryllium copper", "BeCu", "C172", "C17200", "spring copper"],
     printed: false,
+    elongation: {
+      percent: 6,
+      basis: "typical",
+      ref: cda("C17200", "Mechanical Properties, flat products, TF00, elongation"),
+    },
     E: { value: "18500 ksi", ref: cda("C17200", "Physical Properties") },
     nu: copperNu("C17200", 18500, 7300),
     density: {
@@ -1004,6 +1171,7 @@ export const FIRST_ROWS = {
     family: "Printed plastic",
     aliases: ["PLA", "polylactic acid", "3D print", "FDM"],
     printed: true,
+    elongation: NO_PLASTIC_MODEL,
     E: {
       value: "3.98 GPa",
       ref: { source: "song-2017", at: "Table 4, tension along the filaments (0°)" },
@@ -1036,6 +1204,7 @@ export const FIRST_ROWS = {
     family: "Printed plastic",
     aliases: ["PETG", "PET-G", "3D print", "FDM"],
     printed: true,
+    elongation: NO_PLASTIC_MODEL,
     E: { value: "2.1 GPa", ref: legacy("Prusament PETG datasheet, tensile modulus, XY") },
     nu: { value: 0.38, ref: legacy("typical value carried over; no datasheet gives it") },
     density: { value: "1.27 g/cm^3", ref: legacy("Prusament PETG datasheet, density") },
@@ -1062,6 +1231,7 @@ export const FIRST_ROWS = {
     family: "Printed plastic",
     aliases: ["ABS", "acrylonitrile butadiene styrene", "3D print", "FDM"],
     printed: true,
+    elongation: NO_PLASTIC_MODEL,
     E: { value: "2.2 GPa", ref: legacy("typical FDM ABS filament datasheets, XY") },
     nu: { value: 0.35, ref: legacy("typical value carried over; no datasheet gives it") },
     density: { value: "1.04 g/cm^3", ref: legacy("typical FDM ABS filament datasheets, density") },
@@ -1090,6 +1260,7 @@ export const FIRST_ROWS = {
     family: "Printed plastic",
     aliases: ["PA12", "nylon", "polyamide", "SLS", "MJF", "3D print"],
     printed: true,
+    elongation: NO_PLASTIC_MODEL,
     E: { value: "1.7 GPa", ref: legacy("HP MJF PA12 and EOS PA2200 datasheets, XY") },
     nu: { value: 0.39, ref: legacy("typical value carried over; no datasheet gives it") },
     density: { value: "1.01 g/cm^3", ref: legacy("HP MJF PA12 datasheet, density of parts") },

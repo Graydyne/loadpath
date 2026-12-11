@@ -1,11 +1,13 @@
 import {
   type MaterialProperties,
   type GoverningPoint,
+  type PlasticLimit,
   type ResultSummary,
   type SuggestedFix,
   type VerdictOutcome,
   formatFactor,
   formatNumber,
+  plasticLimitWords,
 } from "@loadpath/contracts"
 import type { StaticCriteria } from "./model"
 import { listWords } from "@loadpath/text"
@@ -45,23 +47,21 @@ export interface VerdictInput {
   readonly plastic?: PlasticVerdictInput
 }
 
-/** What a plastic run's verdict reads: the trusted peak plastic strain, its limit, the set left. */
+/** What a plastic run's verdict reads: the governing plastic strain, its limit, the set left. */
 export interface PlasticVerdictInput {
-  /** The trusted peak equivalent plastic strain (a fraction) and where; null: stays elastic. */
+  /** The governing equivalent plastic strain (a fraction) and where; null: stays elastic. */
   readonly peak: { readonly value: number; readonly region: string } | null
-  /** The limit, a fraction (the study's own, or the default). */
-  readonly limit: number
+  /** The limit and where it came from: the study's own, or the material's default. */
+  readonly limit: PlasticLimit
   /** The largest displacement left after unloading, mm; null without an unload step. */
   readonly permanentSet: number | null
 }
 
 /**
- * The plastic strain a run is judged against when the study sets none: EN 1993-1-5:2006 Annex C
- * (C.8, note 2) recommends a 5% limit on principal strain for plastic design of steel members by
- * finite elements. A study sets its own with `maxPlasticStrain`; a material whose stress-strain
- * data ends sooner is flagged where the strain passes its last point (the `curveRange` check).
+ * The default limit and how it is chosen live with the result schema (contracts plastic-limit.ts):
+ * the lower of 5% and half the material's cited elongation, else 5% taken from steel.
  */
-export const DEFAULT_PLASTIC_STRAIN_LIMIT = 0.05
+export { DEFAULT_PLASTIC_STRAIN_LIMIT } from "@loadpath/contracts"
 
 /** A strain fraction in words: 0.004 → "0.4%". */
 export const strainText = (strain: number): string => `${formatNumber(strain * 100, 2)}%`
@@ -136,7 +136,7 @@ type CriteriaInput = Pick<
 
 /** "0.4% plastic strain at the fillet, below the 5% limit; springs back with 0.02 mm permanent set". */
 const plasticCriterion = (p: PlasticVerdictInput): Criterion => {
-  const limit = `the ${strainText(p.limit)} limit`
+  const limit = plasticLimitWords(p.limit)
   const set =
     p.permanentSet === null
       ? ""
@@ -148,11 +148,11 @@ const plasticCriterion = (p: PlasticVerdictInput): Criterion => {
       severity: 0,
       text: `stays elastic: no plastic strain, within ${limit}`,
     }
-  const fails = p.peak.value > p.limit
+  const fails = p.peak.value > p.limit.value
   return {
     id: "plasticStrain",
     state: fails ? "fail" : "pass",
-    severity: p.peak.value / p.limit,
+    severity: p.peak.value / p.limit.value,
     text: `${strainText(p.peak.value)} plastic strain at ${p.peak.region}, ${fails ? "above" : "below"} ${limit}${fails ? "" : set}`,
   }
 }

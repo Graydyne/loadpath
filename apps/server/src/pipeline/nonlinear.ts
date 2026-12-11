@@ -1,7 +1,8 @@
 import {
+  type MaterialProperties,
   type Nonlinear,
   type NonlinearResult,
-  type PlasticCurveData,
+  type PlasticLimit,
   type ResultLocation,
   type ResultSummary,
   type SuggestedFix,
@@ -9,12 +10,14 @@ import {
   curveEnd,
   formatGrowth,
   formatNumber,
+  plasticLimitOf,
+  plasticLimitSource,
 } from "@loadpath/contracts"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 import type { NonlinearControls, SolveResult } from "@loadpath/solver-calculix"
-import { DEFAULT_PLASTIC_STRAIN_LIMIT, type PlasticVerdictInput, strainText } from "@loadpath/study"
+import { type PlasticVerdictInput, strainText } from "@loadpath/study"
 import { belowTargetShare } from "./below-target.ts"
-import { type Span, spanOver, surfaceNodes } from "./extremes.ts"
+import { type Extreme, type Span, spanOver, surfaceNodes } from "./extremes.ts"
 import { displacementMagnitude } from "./fields.ts"
 import { nodeAt } from "./regions.ts"
 
@@ -174,15 +177,22 @@ export interface NonlinearJudgement {
   readonly notes: readonly string[]
 }
 
+/** What the plastic judgement reads of a node's material. */
+export type NodeMaterial = Pick<MaterialProperties, "name" | "plastic" | "elongation">
+
 export interface NonlinearInput {
   readonly options: Nonlinear
   readonly mesh: VolumeMesh
-  readonly result: SolveResult
+  /** The solve's nonlinear output: its steps, plastic strain and unloaded state. */
+  readonly result: Pick<SolveResult, "nonlinear">
   readonly trusted: Uint8Array
-  /** The study's own limit, a fraction; null: the default. */
+  /** The study's own limit, a fraction; null: each material's default (`plasticLimitOf`). */
   readonly limit: number | null
-  /** The curve of the material the peak plastic strain sits in. */
-  readonly curve: (node: number) => PlasticCurveData | null
+  /**
+   * The material at a node: its curve, and its name and elongation for its default limit. A node
+   * two bodies share is the one with the lower limit.
+   */
+  readonly material: (node: number) => NodeMaterial
   /** The peak plastic strain on the first (coarser) mesh; null when no refined re-solve ran. */
   readonly increments: IncrementCheckRun | null
   /** The place a point is, in words. */
@@ -190,6 +200,66 @@ export interface NonlinearInput {
 }
 
 const ratio = (a: number, b: number) => (b > 0 ? a / b - 1 : 0)
+
+/**
+ * Each node's material, for its curve and its limit: a node two bodies share (a bonded interface)
+ * takes the material with the lower limit, so a joint is judged by its less ductile side.
+ */
+export const nodeMaterials = (
+  mesh: VolumeMesh,
+  ofElement: (element: number) => NodeMaterial,
+  own: number | null,
+): ((node: number) => NodeMaterial) => {
+  const table: (NodeMaterial | undefined)[] = []
+  const limit = new Map<NodeMaterial, number>()
+  const limitOf = (m: NodeMaterial) => limit.get(m) ?? plasticLimitOf(own, m).value
+  for (let e = 0; e < mesh.elements.length / NODES; e++) {
+    const m = ofElement(e)
+    limit.set(m, limitOf(m))
+    for (let k = 0; k < NODES; k++) {
+      const n = mesh.elements[NODES * e + k] ?? 0
+      const was = table[n]
+      if (was === undefined || limitOf(m) < limitOf(was)) table[n] = m
+    }
+  }
+  return (node) => table[node] ?? ofElement(0)
+}
+
+/** Each node's limit: the study's own, else its material's default, worked out once per material. */
+const limitsOf = (input: Pick<NonlinearInput, "limit" | "material">) => {
+  const known = new Map<NodeMaterial, PlasticLimit>()
+  return (node: number): PlasticLimit => {
+    const m = input.material(node)
+    const limit = known.get(m) ?? plasticLimitOf(input.limit, m)
+    known.set(m, limit)
+    return limit
+  }
+}
+
+/** A plastic strain below a millionth is round-off, not yield. */
+const ROUND_OFF = 1e-6
+
+/**
+ * The plastic strain that governs: of the trusted surface nodes that yielded, the one furthest
+ * past its own material's limit (with one limit everywhere, the largest). Null: stays elastic.
+ */
+const governingNode = (
+  mesh: VolumeMesh,
+  peeq: Float64Array,
+  surface: Uint32Array,
+  trusted: Uint8Array,
+  limitAt: (node: number) => PlasticLimit,
+): Extreme | null => {
+  let best = -1
+  let bestShare = -Infinity
+  for (const n of surface) {
+    const v = peeq[n] ?? 0
+    if (trusted[n] !== 1 || !(v > ROUND_OFF)) continue
+    const share = v / limitAt(n).value
+    if (share > bestShare) [best, bestShare] = [n, share]
+  }
+  return best < 0 ? null : { node: best, value: peeq[best] ?? 0, at: nodeAt(mesh, best) }
+}
 
 /** The trust gates and numbers a nonlinear run adds to its summary (PRD H10). */
 export const judgeNonlinear = (input: NonlinearInput): NonlinearJudgement => {
@@ -207,16 +277,18 @@ export const judgeNonlinear = (input: NonlinearInput): NonlinearJudgement => {
   ]
   const surface = surfaceNodes(mesh)
   const peeq = result.nonlinear?.plasticStrain ?? null
-  const span = peeq === null ? null : spanOver(mesh, peeq, surface, input.trusted)
-  // A plastic strain below a millionth is round-off, not yield.
-  const peakNode = span !== null && span.max.value > 1e-6 ? span.max : null
+  const limitAt = limitsOf(input)
+  const peakNode = peeq === null ? null : governingNode(mesh, peeq, surface, input.trusted, limitAt)
   const place = (e: { value: number; at: Vec3 }): ResultLocation => ({
     value: e.value,
     at: e.at,
     region: input.region(e.at),
   })
-  const limit = input.limit ?? DEFAULT_PLASTIC_STRAIN_LIMIT
-  const curve = peakNode === null ? null : input.curve(peakNode.node)
+  // Elastic everywhere: judged against the limit of the most strained place, as when it yields.
+  const limitNode =
+    peakNode?.node ?? (peeq === null ? null : spanOver(mesh, peeq, surface)?.max.node) ?? 0
+  const limit = limitAt(limitNode)
+  const curve = peakNode === null ? null : (input.material(peakNode.node).plastic ?? null)
   const end = curve === null ? null : curveEnd(curve)
   if (options.plasticity) {
     const past = peakNode !== null && end !== null && peakNode.value > end
@@ -316,7 +388,7 @@ export const judgeNonlinear = (input: NonlinearInput): NonlinearJudgement => {
       ? {
           peak: peakNode === null ? null : place(peakNode),
           trusted: true,
-          limit: { value: limit, set: input.limit !== null },
+          limit,
           curveEnd: end,
           yieldedShare: yielded,
         }
@@ -338,11 +410,7 @@ export const judgeNonlinear = (input: NonlinearInput): NonlinearJudgement => {
           },
   }
   const notes = [
-    ...(options.plasticity && input.limit === null
-      ? [
-          `Plastic strain is judged against the default ${strainText(DEFAULT_PLASTIC_STRAIN_LIMIT)} limit (EN 1993-1-5 Annex C's recommended limit for steel); set your own with maxPlasticStrain.`,
-        ]
-      : []),
+    ...(options.plasticity && limit.from !== "study" ? [plasticLimitSource(limit)] : []),
     ...(options.largeDeformation
       ? [
           "Large deformation is followed: loads keep their direction as the part deflects (a pressure does not turn with its face).",

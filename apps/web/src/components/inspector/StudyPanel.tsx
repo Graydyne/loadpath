@@ -403,9 +403,13 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
               mono
               label="Max plastic strain, %"
               value={strainLimit}
-              placeholder="5"
+              placeholder="Default"
               onChange={setStrainLimit}
-              error={limitOk ? null : "Use a percent above 0 and below 100; empty is 5."}
+              error={
+                limitOk
+                  ? null
+                  : "Use a percent above 0 and below 100; empty is 5%, or half the elongation at break when that is less."
+              }
             />
           )}
         </Section>

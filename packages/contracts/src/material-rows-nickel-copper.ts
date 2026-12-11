@@ -39,6 +39,13 @@ export const NICKEL_COPPER_ROWS = {
     family: "Nickel alloy",
     aliases: ["718", "alloy 718", "N07718", "Inconel 718", "IN718", "superalloy"],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: h5j(
+        "Table 6.3.5.0(b), p. 6-52, AMS 5596 sheet 0.010-0.187 in., solution treated and aged, S-basis, LT, e",
+      ),
+    },
     E: { value: "29.4 Msi", ref: h5j("Table 6.3.5.0(b), p. 6-52") },
     nu: { value: 0.29, ref: h5j("Table 6.3.5.0(b), p. 6-52") },
     density: { value: "0.297 lb/in^3", ref: h5j("Table 6.3.5.0(b), p. 6-52") },
@@ -70,6 +77,11 @@ export const NICKEL_COPPER_ROWS = {
     family: "Nickel alloy",
     aliases: ["625", "alloy 625", "N06625", "Inconel 625", "IN625", "superalloy"],
     printed: false,
+    elongation: {
+      percent: 30,
+      basis: "minimum",
+      ref: h5j("Table 6.3.3.0(c), p. 6-36, AMS 5666 annealed bar 0.500-3.999 in., S-basis, L, e"),
+    },
     E: { value: "29.8 Msi", ref: h5j("Table 6.3.3.0(c), p. 6-36") },
     nu: { value: 0.28, ref: h5j("Table 6.3.3.0(c), p. 6-36") },
     density: { value: "0.305 lb/in^3", ref: h5j("Table 6.3.3.0(c), p. 6-36") },
@@ -103,6 +115,13 @@ export const NICKEL_COPPER_ROWS = {
     family: "Nickel alloy",
     aliases: ["X-750", "X750", "alloy X-750", "N07750", "Inconel X-750", "superalloy"],
     printed: false,
+    elongation: {
+      percent: 20,
+      basis: "minimum",
+      ref: h5j(
+        "Table 6.3.6.0(b), p. 6-78, AMS 5667 bars and forgings under 4.000 in., equalized and aged, L, e",
+      ),
+    },
     E: { value: "30.6 Msi", ref: h5j("Table 6.3.6.0(b), p. 6-78") },
     nu: { value: 0.3, ref: h5j("Table 6.3.6.0(b), p. 6-78") },
     density: { value: "0.298 lb/in^3", ref: h5j("Table 6.3.6.0(b), p. 6-78") },
@@ -134,6 +153,14 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C932", "C93200", "SAE 660", "bearing bronze", "leaded tin bronze", "bushing"],
     printed: false,
+    elongation: {
+      percent: 10,
+      basis: "minimum",
+      ref: cda(
+        "C93200",
+        "Mechanical Properties, as continuous cast M07, elongation, minimum for the standard",
+      ),
+    },
     E: { value: "14500 ksi", ref: cda("C93200", "Physical Properties") },
     nu: {
       ...copperNu("C51000", 16000, 6000),
@@ -174,6 +201,14 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C954", "C95400", "aluminum bronze", "aluminium bronze", "cast bronze"],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: cda(
+        "C95400",
+        "Mechanical Properties, as sand cast M01, elongation, minimum for the standard",
+      ),
+    },
     E: { value: "15500 ksi", ref: cda("C95400", "Physical Properties") },
     nu: {
       ...copperNu("C63000", 17500, 6400),
@@ -217,6 +252,11 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C510", "C51000", "phosphor bronze", "spring bronze"],
     printed: false,
+    elongation: {
+      percent: 7,
+      basis: "typical",
+      ref: cda("C51000", "Mechanical Properties, flat products, hard H04, 0.04 in., elongation"),
+    },
     E: { value: "16000 ksi", ref: cda("C51000", "Physical Properties") },
     nu: copperNu("C51000", 16000, 6000),
     density: { value: "0.320 lb/in^3", ref: cda("C51000", "Physical Properties") },
@@ -250,6 +290,14 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C630", "C63000", "nickel aluminum bronze", "NAB", "aluminium bronze"],
     printed: false,
+    elongation: {
+      percent: 15,
+      basis: "typical",
+      ref: cda(
+        "C63000",
+        "Mechanical Properties, rod, drawn and stress relieved HR50, 1 in., elongation",
+      ),
+    },
     E: { value: "17500 ksi", ref: cda("C63000", "Physical Properties") },
     nu: copperNu("C63000", 17500, 6400),
     density: { value: "0.274 lb/in^3", ref: cda("C63000", "Physical Properties") },
@@ -283,6 +331,11 @@ export const NICKEL_COPPER_ROWS = {
     family: "Copper alloy",
     aliases: ["C655", "C65500", "silicon bronze", "high silicon bronze"],
     printed: false,
+    elongation: {
+      percent: 22,
+      basis: "typical",
+      ref: cda("C65500", "Mechanical Properties, rod, hard H04, 1 in., elongation"),
+    },
     E: { value: "15000 ksi", ref: cda("C65500", "Physical Properties") },
     nu: copperNu("C65500", 15000, 5600),
     density: { value: "0.308 lb/in^3", ref: cda("C65500", "Physical Properties") },

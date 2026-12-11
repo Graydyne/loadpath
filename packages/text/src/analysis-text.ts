@@ -18,6 +18,7 @@ import {
   formatNumber,
   formatVector,
   matchAnalysis,
+  plasticLimitWords,
 } from "@loadpath/contracts"
 import { magnitude } from "./numbers.ts"
 
@@ -56,7 +57,7 @@ const nonlinearLines = (s: StaticResults): readonly string[] => {
   )
   const p = n.plasticStrain
   if (p !== null) {
-    const limit = `limit ${strain(p.limit.value)}${p.limit.set ? "" : ", the default"}`
+    const limit = plasticLimitWords(p.limit)
     lines.push(
       p.peak === null
         ? `  plastic strain none: the part stays elastic (${limit})`

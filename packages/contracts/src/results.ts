@@ -25,6 +25,7 @@ import { BOLT_GRADES, BOLT_SIZES } from "./bolts"
 import { CONNECTOR_KINDS } from "./commands/connector"
 import { THERMAL_KINDS } from "./commands/thermal"
 import { MeshStudySchema } from "./mesh-study"
+import { PlasticLimitSchema } from "./plastic-limit"
 import { ProgressSchema } from "./progress"
 import { StandardsStampSchema } from "./standards"
 import { RunInfoSchema, runChangeSentence } from "./toolchain"
@@ -753,14 +754,15 @@ export const NonlinearResultSchema = Schema.Struct({
   plasticStrain: Schema.NullOr(
     Schema.Struct({
       /**
-       * The largest equivalent plastic strain over trusted surface nodes, singular spots left out
-       * as for stress; null when the part stays elastic (or no trusted value is left).
+       * The equivalent plastic strain that governs, over trusted surface nodes, singular spots left
+       * out as for stress: the largest against its material's limit (with one limit, the largest).
+       * Null when the part stays elastic (or no trusted value is left).
        */
       peak: Schema.NullOr(ResultLocationSchema),
       /** False when the peak moved more than the convergence limit on the refined mesh. */
       trusted: Schema.Boolean,
-      /** The limit it is judged against: the study's `maxPlasticStrain`, else the default. */
-      limit: Schema.Struct({ value: Schema.Finite, set: Schema.Boolean }),
+      /** The governing limit and where it came from: the study's own, else the material's default. */
+      limit: PlasticLimitSchema,
       /** The governing curve's last plastic strain; null for a perfectly plastic (one-point) curve. */
       curveEnd: Schema.NullOr(Schema.Finite),
       /** The share of the trusted volume that yielded (plastic strain above zero). */

@@ -245,7 +245,7 @@ const plasticVerdict = (n: NonlinearResult | undefined) => {
     ? null
     : {
         peak: p.peak === null ? null : { value: p.peak.value, region: p.peak.region },
-        limit: p.limit.value,
+        limit: p.limit,
         permanentSet: n?.unloaded?.permanentSet.value ?? null,
       }
 }

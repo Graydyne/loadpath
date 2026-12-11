@@ -48,6 +48,17 @@ interface CitedStrength extends Cited {
 }
 
 /**
+ * Elongation at break in percent, as the source states it. MIL-HDBK-5J's room-temperature tables
+ * give the procurement specification's minimum (section 1.4.1.1); where a row's thickness range
+ * spans several steps, the thinnest step's (lowest) value is taken.
+ */
+interface CitedElongation {
+  readonly percent: number
+  readonly basis: StrengthBasis
+  readonly ref: Ref
+}
+
+/**
  * A value the library does not have: no yield point (gray cast iron), or no public source found
  * yet. The reference says which.
  */
@@ -98,6 +109,8 @@ export interface MaterialRow {
   readonly density: Cited
   readonly yield: CitedStrength | Missing
   readonly ultimate: CitedStrength
+  /** Elongation at break: what the default plastic-strain limit is set from (half of it). */
+  readonly elongation: CitedElongation | Missing
   readonly thermalExpansion: Cited | Missing
   readonly thermalConductivity: Cited | Missing
   /** Specific heat near room temperature (MA-5), what a transient heat solve needs. */

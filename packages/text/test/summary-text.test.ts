@@ -150,7 +150,7 @@ describe("a nonlinear run's summary text (PRD H10)", () => {
         plasticStrain: {
           peak: { value: 0.004, ...fillet },
           trusted: true,
-          limit: { value: 0.05, set: false },
+          limit: { from: "steelDefault", value: 0.05, material: "Test steel" },
           curveEnd: 0.1,
           yieldedShare: 0.02,
         },
@@ -165,7 +165,7 @@ describe("a nonlinear run's summary text (PRD H10)", () => {
       "Nonlinear: plasticity (isotropic hardening on the material's curve); the whole load was applied.",
     )
     expect(text).toContain(
-      "plastic strain 0.4% max at the fillet (1, 2, 3) (limit 5%, the default)",
+      "plastic strain 0.4% max at the fillet (1, 2, 3) (the 5% default limit, taken from steel)",
     )
     expect(text).toContain("permanent set  0.02 mm at the fillet after unloading")
     expect(text).toContain("residual stress 140 MPa von Mises at the fillet")

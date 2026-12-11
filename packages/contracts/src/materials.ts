@@ -1,6 +1,7 @@
 import { Record as Rec, Result, Struct } from "effect"
 import { type FatigueData, type HandbookCurve } from "./material-fatigue"
 import type { PlasticCurveData } from "./material-plastic"
+import type { Elongation } from "./plastic-limit"
 import {
   type Cited,
   type MaterialFamily,
@@ -66,6 +67,11 @@ export interface MaterialProperties {
   readonly printed: boolean
   /** Ultimate tensile strength. */
   readonly ultimate?: Megapascals
+  /**
+   * Elongation at break, a fraction, with its source; absent or null when no source gives it. Sets
+   * the default plastic-strain limit (`plasticLimitOf`).
+   */
+  readonly elongation?: Elongation | null
   /** Linear coefficient of thermal expansion near room temperature; null when not known. */
   readonly thermalExpansion?: PerKelvin | null
   /** Thermal conductivity near room temperature; null when not known. */
@@ -93,6 +99,7 @@ export type CitedProperty =
   | "density"
   | "yield"
   | "ultimate"
+  | "elongation"
   | "thermalExpansion"
   | "thermalConductivity"
   | "specificHeat"
@@ -113,6 +120,7 @@ export interface LibraryMaterial extends MaterialProperties {
   readonly family: MaterialFamily
   readonly aliases: readonly string[]
   readonly ultimate: Megapascals
+  readonly elongation: Elongation | null
   readonly thermalExpansion: PerKelvin | null
   readonly thermalConductivity: WattsPerMetreKelvin | null
   readonly specificHeat: SpecificHeat | null
@@ -204,6 +212,15 @@ const summary = (row: MaterialRow): string => {
   return `${shorts.join("; ")} (${basis === "minimum" ? "minimum" : "typical"} strengths).`
 }
 
+/** A row's elongation as a fraction, with its source in one line ("MIL-HDBK-5J (2003), Table …"). */
+const elongationFrom = (row: MaterialRow): Elongation | null =>
+  "why" in row.elongation
+    ? null
+    : {
+        value: row.elongation.percent / 100,
+        source: `${MATERIAL_SOURCES[row.elongation.ref.source].short}, ${row.elongation.ref.at}`,
+      }
+
 const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
   const fatigue = fatigueFrom(id, row)
   return {
@@ -219,6 +236,7 @@ const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
     yieldBasis: "basis" in row.yield ? row.yield.basis : null,
     ultimate: parse(id, "ultimate", row.ultimate, "pressure"),
     ultimateBasis: row.ultimate.basis,
+    elongation: elongationFrom(row),
     thermalExpansion: parseOrNull(id, "thermalExpansion", row.thermalExpansion, "thermalExpansion"),
     thermalConductivity: parseOrNull(
       id,
@@ -242,6 +260,7 @@ const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
       density: cite(row.density),
       yield: cite(row.yield),
       ultimate: cite(row.ultimate),
+      elongation: cite(row.elongation),
       thermalExpansion: cite(row.thermalExpansion),
       thermalConductivity: cite(row.thermalConductivity),
       specificHeat: cite(row.specificHeat),

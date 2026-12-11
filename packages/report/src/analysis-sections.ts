@@ -11,6 +11,7 @@ import {
   formatGrowth,
   formatRefinement,
   formatNumber,
+  plasticLimitBasis,
   tidyNumbers,
 } from "@loadpath/contracts"
 import { ESTIMATE, NOT_MODELLED } from "@loadpath/study"
@@ -152,11 +153,7 @@ const nonlinearRows = (s: StaticResults): readonly (readonly [string, string, st
             p.peak === null ? "None (stays elastic)" : strain(p.peak.value),
             p.peak?.region ?? "",
           ] as const,
-          [
-            "Plastic strain limit",
-            `${strain(p.limit.value)}${p.limit.set ? "" : " (default)"}`,
-            "",
-          ] as const,
+          ["Plastic strain limit", strain(p.limit.value), plasticLimitBasis(p.limit)] as const,
         ]),
     ...(n.unloaded === null
       ? []

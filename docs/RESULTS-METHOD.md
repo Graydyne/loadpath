@@ -439,6 +439,27 @@ regions. It is null when there is no minimum safety factor. The below-target vie
 "belowTarget"`) draws the same split in two colours, red below and grey at or above, and its
 legend states the share.
 
+## Plastic strain (static study with plasticity)
+
+With plasticity on, the metal yields along its true stress-strain curve (isotropic hardening,
+CalculiX `*PLASTIC`), and the verdict judges the equivalent plastic strain instead of the safety
+factor. The plastic strain is read like stress: over trusted surface nodes, with singular spots
+left out, compared between meshes, and checked again with the load steps halved.
+
+**The limit.** A study sets its own with `maxPlasticStrain`, and that always wins. Without one,
+each material has a default: the lower of 5% and half its elongation at break, when the library
+cites that elongation. 5% is the limit EN 1993-1-5:2006 Annex C (C.8, note 2) recommends on
+principal strain for plastic design of steel members by finite elements. Steel stretches 20% or
+more before it breaks, so 5% leaves a wide margin; a 7075-T6 sheet stretches 8% (MIL-HDBK-5J
+Table 3.7.6.0(b1)), and 5% would leave it little. Half the elongation keeps the margin. Library
+elongations are the handbook's specification minimums (MIL-HDBK-5J section 1.4.1.1), or the
+producer's or association's stated value; where a row's thickness range spans several values,
+the thinnest step's (the lowest) is taken. A material with no cited elongation (a custom
+material, AISI 1025, gray iron) is held to 5%, and the verdict says that limit is a default
+taken from steel. Each node takes its material's limit; a node two bodies share takes the lower
+one; the node furthest past its own limit governs. The verdict's headline names the limit's
+kind, and its notes and the report name the source.
+
 ## Natural frequencies (frequency study)
 
 A frequency study solves the undamped eigenproblem K φ = ω² M φ on the same C3D10 mesh as a static

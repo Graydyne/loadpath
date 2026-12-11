@@ -63,7 +63,7 @@ describe("a bar pulled past yield (bilinear curve, 100 mm², 27 kN)", () => {
     expect(summary.verdict.outcome).toBe("yieldsLocally")
     // The set is the end's 4 mm along the bar and its plastic narrowing (ν = 0.5) across it.
     expect(summary.verdict.headline).toMatch(
-      /^Yields locally: 4% plastic strain at .*, below the 5% limit; springs back with 4\.01 mm permanent set\.$/,
+      /^Yields locally: 4% plastic strain at .*, below the 5% default limit, taken from steel; springs back with 4\.01 mm permanent set\.$/,
     )
     const nonlinear = summary.nonlinear
     expect(nonlinear?.reached).toBe(1)
@@ -76,7 +76,7 @@ describe("a bar pulled past yield (bilinear curve, 100 mm², 27 kN)", () => {
     expect(status("incrementSize")).toBe("pass")
     expect(status("curveRange")).toBe("pass")
     expect(status("equilibrium")).toBe("pass")
-    expect(summary.verdict.notes.join(" ")).toContain("default 5% limit")
+    expect(summary.verdict.notes.join(" ")).toContain("a default taken from steel")
     expect(summary.verdict.notes.join(" ")).not.toContain("target safety factor")
   }, 240_000)
 
@@ -85,7 +85,7 @@ describe("a bar pulled past yield (bilinear curve, 100 mm², 27 kN)", () => {
       { cmd: "study.set", analysis: { type: "static", plasticity: true }, maxPlasticStrain: 0.02 },
     ])
     expect(summary.verdict.outcome).toBe("fails")
-    expect(summary.verdict.headline).toContain("above the 2% limit")
+    expect(summary.verdict.headline).toContain("above the study's 2% limit")
   }, 240_000)
 
   it("refuses a load past the limit load, saying how much of it was carried", async () => {

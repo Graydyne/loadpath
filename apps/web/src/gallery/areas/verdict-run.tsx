@@ -13,6 +13,8 @@ import {
   type StudySnapshot,
   type CandidateRecord,
   judgeCandidates,
+  materialLibrary,
+  plasticLimitOf,
   standingOf,
   verdictDiff,
 } from "@loadpath/contracts"
@@ -202,7 +204,7 @@ const verdictEntries: GalleryEntry[] = [
         plasticStrain: {
           peak: { value: 0.0041, at: [12, 20, 8], region: "the inside face of hole3" },
           trusted: true,
-          limit: { value: 0.05, set: false },
+          limit: plasticLimitOf(null, materialLibrary["al-6061-t6"]),
           curveEnd: 0.1,
           yieldedShare: 0.012,
         },

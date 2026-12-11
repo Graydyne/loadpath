@@ -29,7 +29,13 @@ describe("a nonlinear run's report", () => {
             plasticStrain: {
               peak: { value: 0.004, ...fillet },
               trusted: true,
-              limit: { value: 0.05, set: false },
+              limit: {
+                from: "elongation",
+                value: 0.04,
+                material: "Aluminium 7075-T6 (sheet)",
+                elongation: 0.08,
+                source: "MIL-HDBK-5J (2003), Table 3.7.6.0(b1), p. 3-371",
+              },
               curveEnd: 0.1,
               yieldedShare: 0.02,
             },
@@ -60,7 +66,9 @@ describe("a nonlinear run's report", () => {
 
   it("lists the plastic strain against its limit, the permanent set and the residual stress", () => {
     expect(html).toContain("Maximum plastic strain 0.4% the fillet")
-    expect(html).toContain("Plastic strain limit 5% (default)")
+    expect(html).toContain(
+      "Plastic strain limit 4% half the 8% elongation at break (MIL-HDBK-5J (2003), Table 3.7.6.0(b1), p. 3-371)",
+    )
     expect(html).toContain("Permanent set after unloading 0.02 mm the fillet")
     expect(html).toContain("Residual von Mises stress 140 MPa the fillet")
   })

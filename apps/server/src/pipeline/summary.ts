@@ -62,7 +62,12 @@ import type { MeshMaterials } from "./body-materials.ts"
 import type { BodyPeak } from "./body-stress.ts"
 import { bodyRows, governingRow, summaryBodies } from "./body-summary.ts"
 import { materialOfElement } from "./body-materials.ts"
-import { type IncrementCheckRun, judgeNonlinear, rotationCheck } from "./nonlinear.ts"
+import {
+  type IncrementCheckRun,
+  judgeNonlinear,
+  nodeMaterials,
+  rotationCheck,
+} from "./nonlinear.ts"
 import {
   GROWTH_LIMIT,
   type HotSpot,
@@ -857,10 +862,11 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
           result,
           trusted: input.fields.trusted,
           limit: nonlinearIn.limit,
-          curve: (node) => {
-            const element = elementAt(mesh, node)
-            return materialOfElement(solved.materials)(element).properties.plastic ?? null
-          },
+          material: nodeMaterials(
+            mesh,
+            (e) => materialOfElement(solved.materials)(e).properties,
+            nonlinearIn.limit,
+          ),
           increments: nonlinearIn.increments,
           region,
         })
@@ -1022,12 +1028,6 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
 
 /** A plastic strain below this is round-off, not yield. */
 const PLASTIC_ROUND_OFF = 1e-6
-
-/** The first element that has `node` among its ten. */
-const elementAt = (mesh: VolumeMesh, node: number): number => {
-  const at = mesh.elements.indexOf(node)
-  return at < 0 ? 0 : Math.floor(at / 10)
-}
 
 /** The element size at a point: that of the nearest checked hot spot, else the global size. */
 const localSizeAt = (p: Vec3, assessments: readonly SpotAssessment[], globalSize: number) => {

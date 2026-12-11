@@ -64,6 +64,11 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["2014", "2014-T6", "aircraft aluminium"],
     printed: false,
+    elongation: {
+      percent: 7,
+      basis: "minimum",
+      ref: h5j("Table 3.2.1.0(b1), p. 3-28, T6 sheet 0.040-0.249 in., S-basis, LT, e"),
+    },
     ...al2014,
     yield: {
       value: "58 ksi",
@@ -82,6 +87,11 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["2219", "2219-T87", "weldable aluminium", "cryogenic tank"],
     printed: false,
+    elongation: {
+      percent: 7,
+      basis: "minimum",
+      ref: h5j("Table 3.2.8.0(b3), p. 3-170, T87 plate 0.250-1.000 in., S-basis, LT, e"),
+    },
     E: { value: "10.5 Msi", ref: h5j("Table 3.2.8.0(b3), p. 3-170") },
     nu: { value: 0.33, ref: h5j("Table 3.2.8.0(b3), p. 3-170") },
     density: { value: "0.103 lb/in^3", ref: h5j("Table 3.2.8.0(b3), p. 3-170") },
@@ -112,6 +122,11 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["5083", "5083-H321", "5083-H116", "H116", "marine aluminium"],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: h5j("Table 3.5.2.0(b), p. 3-232, H321 sheet and plate 0.188-1.500 in., S-basis, L, e"),
+    },
     E: { value: "10.2 Msi", ref: h5j("Table 3.5.2.0(b), p. 3-232") },
     nu: { value: 0.33, ref: h5j("Table 3.5.2.0(b), p. 3-232") },
     density: { value: "0.096 lb/in^3", ref: h5j("Table 3.5.2.0(b), p. 3-232") },
@@ -145,6 +160,11 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["5456", "5456-H321", "marine aluminium"],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: h5j("Table 3.5.5.0(b), p. 3-253, H321 sheet and plate 0.188-0.624 in., L, e"),
+    },
     E: { value: "10.2 Msi", ref: h5j("Table 3.5.5.0(b), p. 3-253") },
     nu: { value: 0.33, ref: h5j("Table 3.5.5.0(b), p. 3-253") },
     density: { value: "0.096 lb/in^3", ref: h5j("Table 3.5.5.0(b), p. 3-253") },
@@ -172,6 +192,13 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["6061", "6061-T4", "solution treated aluminium"],
     printed: false,
+    elongation: {
+      percent: 14,
+      basis: "minimum",
+      ref: h5j(
+        "Table 3.6.2.0(b3), p. 3-266 (footnote c of Table 3.6.2.0(b1)), T4 sheet 0.010-0.020 in., the thinnest step of the row's range, LT, e",
+      ),
+    },
     ...al6061,
     yield: {
       value: "16 ksi",
@@ -194,6 +221,11 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["7050", "7050-T7451", "aircraft aluminium", "thick plate"],
     printed: false,
+    elongation: {
+      percent: 9,
+      basis: "minimum",
+      ref: h5j("Table 3.7.4.0(b1), p. 3-324, T7451 plate 0.250-1.500 in., S-basis, LT, e"),
+    },
     E: { value: "10.3 Msi", ref: h5j("Table 3.7.4.0(b1), p. 3-324") },
     nu: { value: 0.33, ref: h5j("Table 3.7.4.0(b1), p. 3-324") },
     density: { value: "0.102 lb/in^3", ref: h5j("Table 3.7.4.0(b1), p. 3-324") },
@@ -233,6 +265,11 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["7075", "7075-T73", "7075-T7351", "overaged aluminium"],
     printed: false,
+    elongation: {
+      percent: 7,
+      basis: "minimum",
+      ref: h5j("Table 3.7.6.0(b3), p. 3-373, T7351 plate 0.500-1.000 in., S-basis, LT, e"),
+    },
     ...al7075Physical,
     yield: {
       value: "57 ksi",
@@ -258,6 +295,11 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["7475", "7475-T7651", "aircraft aluminium"],
     printed: false,
+    elongation: {
+      percent: 9,
+      basis: "minimum",
+      ref: h5j("Table 3.7.10.0(b), p. 3-460, T7651 plate 0.250-0.499 in., S-basis, L and LT, e"),
+    },
     E: { value: "10.2 Msi", ref: h5j("Table 3.7.10.0(b), p. 3-460, T7651 plate") },
     nu: { value: 0.33, ref: h5j("Table 3.7.10.0(b), p. 3-460") },
     density: { value: "0.101 lb/in^3", ref: h5j("Table 3.7.10.0(b), p. 3-460") },
@@ -296,6 +338,13 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["356", "356.0", "356-T6", "cast aluminium", "casting"],
     printed: false,
+    elongation: {
+      percent: 0.7,
+      basis: "minimum",
+      ref: h5j(
+        "Table 3.9.4.0(b), p. 3-504, T6 permanent mould casting, S-basis, e (footnote a: specimens cut from the casting only where the drawing says so)",
+      ),
+    },
     E: { value: "10.3 Msi", ref: h5j("Table 3.9.4.0(b), p. 3-504") },
     ...al356,
     yield: {
@@ -327,6 +376,13 @@ export const LIGHT_ROWS = {
     family: "Aluminium",
     aliases: ["A356", "A356.0", "A356-T6", "cast aluminium", "casting"],
     printed: false,
+    elongation: {
+      percent: 5,
+      basis: "minimum",
+      ref: h5j(
+        "Table 3.9.5.0(b), p. 3-507, AMS-A-21180 strength class 10, nondesignated area, S-basis, e",
+      ),
+    },
     E: { value: "10.4 Msi", ref: h5j("Table 3.9.5.0(b), p. 3-507") },
     nu: { value: 0.33, ref: h5j("Table 3.9.5.0(b), p. 3-507") },
     density: { value: "0.097 lb/in^3", ref: h5j("Table 3.9.5.0(b), p. 3-507") },
@@ -365,6 +421,11 @@ export const LIGHT_ROWS = {
     family: "Magnesium",
     aliases: ["AZ31", "AZ31B", "AZ31B-O", "magnesium sheet"],
     printed: false,
+    elongation: {
+      percent: 12,
+      basis: "minimum",
+      ref: h5j("Table 4.2.1.0(b), p. 4-7, O sheet 0.016-0.060 in., S-basis, L, e"),
+    },
     ...az31b,
     yield: {
       value: "18 ksi",
@@ -386,6 +447,11 @@ export const LIGHT_ROWS = {
     family: "Magnesium",
     aliases: ["AZ31", "AZ31B", "AZ31B-H24", "magnesium sheet"],
     printed: false,
+    elongation: {
+      percent: 6,
+      basis: "minimum",
+      ref: h5j("Table 4.2.1.0(b), p. 4-7, H24 sheet 0.063-0.249 in., S-basis, L, e"),
+    },
     ...az31b,
     yield: {
       value: "29 ksi",
@@ -404,6 +470,13 @@ export const LIGHT_ROWS = {
     family: "Magnesium",
     aliases: ["AZ61", "AZ61A", "AZ61A-F", "magnesium extrusion"],
     printed: false,
+    elongation: {
+      percent: 9,
+      basis: "minimum",
+      ref: h5j(
+        "Table 4.2.2.0(b), p. 4-18, F extruded bar, rod and solid shapes 0.250-2.499 in., S-basis, L, e",
+      ),
+    },
     E: { value: "6.3 Msi", ref: h5j("Table 4.2.2.0(b), p. 4-18") },
     nu: { value: 0.31, ref: h5j("Table 4.2.2.0(b), p. 4-18") },
     density: { value: "0.0647 lb/in^3", ref: h5j("Table 4.2.2.0(b), p. 4-18") },
@@ -444,6 +517,13 @@ export const LIGHT_ROWS = {
     family: "Magnesium",
     aliases: ["ZK60", "ZK60A", "ZK60A-T5", "magnesium extrusion"],
     printed: false,
+    elongation: {
+      percent: 4,
+      basis: "minimum",
+      ref: h5j(
+        "Table 4.2.3.0(c), p. 4-21, T5 extruded bar, rod and solid shapes under 2.000 in.², S-basis, L, e",
+      ),
+    },
     E: { value: "6.5 Msi", ref: h5j("Table 4.2.3.0(c), p. 4-21") },
     nu: { value: 0.35, ref: h5j("Table 4.2.3.0(c), p. 4-21") },
     density: { value: "0.0659 lb/in^3", ref: h5j("Table 4.2.3.0(c), p. 4-21") },
@@ -477,6 +557,11 @@ export const LIGHT_ROWS = {
     family: "Magnesium",
     aliases: ["AZ91", "AZ91C", "AZ91C-T6", "cast magnesium", "casting"],
     printed: false,
+    elongation: {
+      percent: 0.75,
+      basis: "minimum",
+      ref: h5j("Table 4.3.2.0(b), p. 4-30, T6 sand casting, any area, S-basis, e"),
+    },
     E: { value: "6.5 Msi", ref: h5j("Table 4.3.2.0(b), p. 4-30") },
     nu: { value: 0.35, ref: h5j("Table 4.3.2.0(b), p. 4-30") },
     density: { value: "0.0652 lb/in^3", ref: h5j("Table 4.3.2.0(b), p. 4-30") },
@@ -513,6 +598,11 @@ export const LIGHT_ROWS = {
     family: "Magnesium",
     aliases: ["ZE41", "ZE41A", "ZE41A-T5", "cast magnesium", "casting"],
     printed: false,
+    elongation: {
+      percent: 2,
+      basis: "minimum",
+      ref: h5j("Table 4.3.6.0(b), p. 4-49, T5 sand casting, any area, S-basis, e"),
+    },
     E: { value: "6.5 Msi", ref: h5j("Table 4.3.6.0(b), p. 4-49") },
     nu: { value: 0.35, ref: h5j("Table 4.3.6.0(b), p. 4-49") },
     density: { value: "0.0656 lb/in^3", ref: h5j("Table 4.3.6.0(b), p. 4-49") },
@@ -551,6 +641,13 @@ export const LIGHT_ROWS = {
     family: "Titanium",
     aliases: ["grade 2", "CP titanium", "commercially pure titanium", "CP-3", "titanium"],
     printed: false,
+    elongation: {
+      percent: 20,
+      basis: "minimum",
+      ref: h5j(
+        "Table 5.2.1.0(b), p. 5-7, CP-3 annealed sheet, strip and plate, S-basis, L and LT, e (footnote d: 0.025 in. and over)",
+      ),
+    },
     E: { value: "15.5 Msi", ref: h5j("Table 5.2.1.0(b), p. 5-7") },
     nu: { value: 0.34, ref: shigley("Table A-5, titanium alloys") },
     density: { value: "0.163 lb/in^3", ref: h5j("Table 5.2.1.0(b), p. 5-7") },
@@ -585,6 +682,13 @@ export const LIGHT_ROWS = {
     family: "Titanium",
     aliases: ["Ti64", "Ti-6-4", "grade 5", "STA", "titanium"],
     printed: false,
+    elongation: {
+      percent: 3,
+      basis: "minimum",
+      ref: h5j(
+        "Table 5.4.1.0(b), p. 5-53, solution treated and aged, 0.032 in. and under (footnote f), the thinnest step of the row's range, S-basis, e",
+      ),
+    },
     ...ti64,
     yield: {
       value: "145 ksi",
