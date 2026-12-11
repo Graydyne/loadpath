@@ -64,13 +64,18 @@ const cell = (s: string) => s.replace(/\|/g, "\\|")
 
 const row = (cells: readonly string[]) => `| ${cells.map(cell).join(" | ")} |`
 
-/** A quantity's drift from its frozen value: bold when it is outside the band. */
+/** A check's frozen rows: itself, or each of its points ("id@1", …) for a check along a path. */
+const driftRows = (c: SupportedResult, check: string) =>
+  c.drift?.rows.filter((r) => r.check === check || r.check.startsWith(`${check}@`)) ?? []
+
+/** A quantity's drift from its frozen value (a path's largest): bold when it is outside the band. */
 const driftCell = (c: SupportedResult, check: string): string => {
-  const d = c.drift?.rows.find((r) => r.check === check)
-  if (d === undefined) return "–"
-  if (d.frozen === null) return "**not frozen**"
+  const rows = driftRows(c, check)
+  if (rows.length === 0) return "–"
+  if (rows.some((r) => r.frozen === null)) return "**not frozen**"
+  const d = rows.reduce((a, b) => (Math.abs(b.drift ?? 0) > Math.abs(a.drift ?? 0) ? b : a))
   const text = pct(d.drift, 3)
-  return d.pass ? text : `**${text}**`
+  return rows.every((r) => r.pass) ? text : `**${text}**`
 }
 
 const supportedRows = (c: SupportedResult): string[] => {
@@ -94,7 +99,7 @@ const supportedRows = (c: SupportedResult): string[] => {
       pct(k.error),
       tol(k.tolerance),
       driftCell(c, k.id),
-      k.pass && (c.drift?.rows.find((r) => r.check === k.id)?.pass ?? true) ? "pass" : "**fail**",
+      k.pass && driftRows(c, k.id).every((r) => r.pass) ? "pass" : "**fail**",
       i === 0 ? mesh : "",
     ]),
   )
@@ -216,7 +221,7 @@ const frozenLine = (result: SuiteResult): string => {
   const f = result.frozen
   if (f === null) return "These numbers were not held to frozen values."
   return f.held
-    ? `On ${f.platform} every quantity must also stay within ±${Number((100 * f.band).toPrecision(2))} % of its frozen value (\`benchmarks/frozen.json\`), so a toolchain change that moves a result is caught even inside its reference tolerance; the drift column shows how far each moved.`
+    ? `On ${f.platform} every quantity must also stay within ±${Number((100 * f.band).toPrecision(2))} % of its frozen value (\`benchmarks/frozen.json\`), or within one unit of its last printed digit where that is wider (CalculiX prints six significant digits), so a toolchain change that moves a result is caught even inside its reference tolerance; the drift column shows how far each moved.`
     : `${f.platform} has no frozen values yet, so only the reference tolerances applied; freeze them with \`bun run bench:bless\`.`
 }
 

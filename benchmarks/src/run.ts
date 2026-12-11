@@ -50,7 +50,22 @@ interface CheckResult {
   readonly tolerance: number
   readonly pass: boolean
   readonly note: string | null
+  /** A check along a path: each point's value, in path order (`computed` is the worst point's). */
+  readonly points?: readonly number[]
 }
+
+/**
+ * The quantities a run freezes and is held to: each check's value, but each point of a check
+ * along a path, never its worst point's value, which jumps when nearly tied errors swap places.
+ */
+export const frozenQuantities = (
+  checks: readonly CheckResult[],
+): { readonly check: string; readonly value: number | null }[] =>
+  checks.flatMap((c) =>
+    c.points === undefined
+      ? [{ check: c.id, value: c.computed }]
+      : c.points.map((value, i) => ({ check: `${c.id}@${i + 1}`, value })),
+  )
 
 type CheckStatus = "pass" | "warn" | "fail" | "missing"
 
@@ -142,6 +157,7 @@ const evaluateAlong = async (
   if (listed.format !== "json") return missing("results.list answered CSV, not rows")
   let worst: { computed: number; reference: number; error: number; r: number } | null = null
   let untrusted = 0
+  const points: number[] = []
   for (const row of listed.rows) {
     const at: Vec3 = [Number(row[1]), Number(row[2]), Number(row[3])]
     const values = row.slice(4, -1).map(Number)
@@ -154,6 +170,7 @@ const evaluateAlong = async (
             values[1] ?? 0,
             values[2] ?? 0,
           ])
+    points.push(computed)
     const r = radiusOf(at, along.radius.axis)
     const reference = evaluateReference({
       formula: check.reference.formula,
@@ -177,6 +194,7 @@ const evaluateAlong = async (
     error: worst.error,
     pass: untrusted === 0 && Math.abs(worst.error) <= check.tolerance,
     note: notes.join("; "),
+    points,
   }
 }
 
