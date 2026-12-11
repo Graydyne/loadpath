@@ -5,6 +5,7 @@ import { LOAD_STUDY } from "@loadpath/study"
 import { Result, Schema } from "effect"
 import { SOURCE_NOTE, referenceDisplacement } from "./calculix-tests.ts"
 import { type Reference, evaluateReference } from "./formulas.ts"
+import { GRADES, type Grade } from "./grade.ts"
 
 /*
  * Benchmark cases live in `benchmarks/cases/<id>/case.json`. This module is the boundary: it reads
@@ -23,6 +24,11 @@ export const CASES_DIR = resolve(import.meta.dirname, "..", "cases")
 export const TOLERANCE = {
   displacement: 0.02,
   stress: 0.05,
+  // A stress whose reference is read from a design chart or its curve fit (Peterson's stress
+  // concentration factors): the fits reproduce the charts to a few per cent and the charts come
+  // from photoelastic and early numerical work, so the reference itself is good to about 10 %.
+  // The formula, not the case, says it is a chart (`chart` in formulas.ts).
+  chartStress: 0.1,
   crossCheck: 0.03,
   // A natural frequency (√(K/M)) and a buckling factor are whole-part stiffness results, read
   // without stress recovery, so they are held to the displacement tolerance.
@@ -176,6 +182,22 @@ const PointCheckSchema = Schema.Struct({
   reference: Schema.Union([ReferenceSchema, CalculixReferenceSchema, DocumentedReferenceSchema]),
 })
 
+/**
+ * The largest (or, for principalMin, the most negative) value of a stress over every node of some
+ * faces, read with one `results.list` over `over`: a peak whose place on the face is not known in
+ * advance, such as the hot spot of a fillet. `over` is a selector, as commands take it.
+ */
+const PeakFieldSchema = Schema.Literals(["principalMax", "principalMin", "vonMises"])
+export type PeakField = typeof PeakFieldSchema.Type
+
+const PeakCheckSchema = Schema.Struct({
+  id: CheckId,
+  quantity: Schema.NonEmptyString,
+  over: Schema.Unknown,
+  field: PeakFieldSchema,
+  reference: ReferenceSchema,
+})
+
 const MetricCheckSchema = Schema.Struct({
   id: CheckId,
   quantity: Schema.NonEmptyString,
@@ -214,10 +236,17 @@ const ConnectorCheckSchema = Schema.Struct({
   reference: ReferenceSchema,
 })
 
-const CheckSchema = Schema.Union([PointCheckSchema, MetricCheckSchema, ConnectorCheckSchema])
+const CheckSchema = Schema.Union([
+  PointCheckSchema,
+  PeakCheckSchema,
+  MetricCheckSchema,
+  ConnectorCheckSchema,
+])
 
 const isConnectorCheck = (c: typeof CheckSchema.Type): c is typeof ConnectorCheckSchema.Type =>
   typeof c.field === "object" && "connector" in c.field
+
+const isPeakCheck = (c: typeof CheckSchema.Type): c is typeof PeakCheckSchema.Type => "over" in c
 
 const MeshSize = Schema.String.check(Schema.isPattern(/^\d+(\.\d+)? mm$/))
 
@@ -258,9 +287,7 @@ const CommonFields = {
   summary: Schema.NonEmptyString,
 }
 
-const SupportedCaseSchema = Schema.Struct({
-  ...CommonFields,
-  status: Schema.Literal("supported"),
+const RunnableFields = {
   /** Coarse to fine; the last size is the reference (converged) mesh. */
   meshSizes: Schema.NonEmptyArray(MeshSize),
   script: Schema.NonEmptyArray(Schema.Unknown),
@@ -276,6 +303,26 @@ const SupportedCaseSchema = Schema.Struct({
       at: Schema.Union([Vec3, Schema.Literal("peak")]),
     }),
   ),
+}
+
+const SupportedCaseSchema = Schema.Struct({
+  ...CommonFields,
+  status: Schema.Literal("supported"),
+  ...RunnableFields,
+})
+
+/**
+ * A case that runs but misses its reference for a reason that is understood. It is run and
+ * reported with its numbers, and neither passes nor fails the suite while it fails the way it is
+ * written down: `reason` says why, in words, and `grade` how far it misses (grade.ts). Every run
+ * measures the grade again; a case whose grade moves, or that now passes, no longer matches.
+ */
+const KnownFailureCaseSchema = Schema.Struct({
+  ...CommonFields,
+  status: Schema.Literal("known-failure"),
+  reason: Schema.NonEmptyString,
+  grade: Schema.Literals(GRADES),
+  ...RunnableFields,
 })
 
 /**
@@ -299,7 +346,11 @@ const PendingCaseSchema = Schema.Struct({
   ),
 })
 
-const CaseFileSchema = Schema.Union([SupportedCaseSchema, PendingCaseSchema])
+const CaseFileSchema = Schema.Union([
+  SupportedCaseSchema,
+  KnownFailureCaseSchema,
+  PendingCaseSchema,
+])
 
 interface CheckBase {
   readonly id: string
@@ -317,6 +368,12 @@ export interface PointCheck extends CheckBase {
   readonly field: Field
 }
 
+/** The peak of a stress over the nodes of some faces. */
+export interface PeakCheck extends CheckBase {
+  readonly over: unknown
+  readonly field: PeakField
+}
+
 /** A whole-part number from results.summary. */
 interface MetricCheck extends CheckBase {
   readonly field: { readonly metric: Metric }
@@ -327,7 +384,7 @@ interface ConnectorCheck extends CheckBase {
   readonly field: { readonly connector: string; readonly value: ConnectorValue }
 }
 
-export type Check = PointCheck | MetricCheck | ConnectorCheck
+export type Check = PointCheck | PeakCheck | MetricCheck | ConnectorCheck
 
 interface CaseBase {
   readonly id: string
@@ -351,6 +408,8 @@ export interface SupportedCase extends CaseBase {
   readonly crossCheck: CrossCheckSpec | null
   /** Probed at every mesh size, even in reference mode; the estimate must fall each time. */
   readonly errorProbe: { readonly quantity: string; readonly at: Vec3 | "peak" } | null
+  /** Why the case misses its reference and by how much, when it is a known failure. */
+  readonly knownFailure: { readonly reason: string; readonly grade: Grade } | null
 }
 
 /** A pending check: its reference and the tolerance it will be held to. */
@@ -556,6 +615,20 @@ const decodeCase = (
               reference,
             }))
           }
+          if (isPeakCheck(c)) {
+            const { id, quantity, over, field } = c
+            return Result.flatMap(
+              Result.mapError(
+                decodeCommand({ cmd: "results.list", target: over, fields: [field] }),
+                (e) => `check ${id}: "over" is not a selector: ${e.message} ${e.fix}`,
+              ),
+              () =>
+                Result.map(evaluateReference(c.reference), (reference): Check => {
+                  const kind = reference.chart === true ? "chartStress" : "stress"
+                  return { id, quantity, over, field, kind, tolerance: TOLERANCE[kind], reference }
+                }),
+            )
+          }
           if (!("at" in c)) {
             const kind = METRIC_KIND[c.field.metric]
             const field = c.field
@@ -585,12 +658,20 @@ const decodeCase = (
                 tolerance: TOLERANCE.crossCheck,
                 reference,
               }))
-            : Result.map(evaluateReference(ref), (reference): Check => ({
-                ...c,
-                kind,
-                tolerance: TOLERANCE[kind],
-                reference,
-              }))
+            : Result.flatMap(evaluateReference(ref), (reference): Result.Result<Check, string> => {
+                if (reference.chart !== true)
+                  return Result.succeed({ ...c, kind, tolerance: TOLERANCE[kind], reference })
+                return kind === "stress"
+                  ? Result.succeed({
+                      ...c,
+                      kind: "chartStress",
+                      tolerance: TOLERANCE.chartStress,
+                      reference,
+                    })
+                  : Result.fail(
+                      `check ${c.id}: ${reference.formula} is read from a chart of stresses, so the check must read a stress`,
+                    )
+              })
         }),
       )
       return Result.flatMap(checks, (decoded) =>
@@ -604,6 +685,8 @@ const decodeCase = (
             checks: decoded,
             crossCheck: file.crossCheck ?? null,
             errorProbe: file.errorProbe ?? null,
+            knownFailure:
+              file.status === "known-failure" ? { reason: file.reason, grade: file.grade } : null,
           })),
         ),
       )

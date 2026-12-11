@@ -13,11 +13,14 @@ export interface Reference {
   readonly source: string
   readonly args: Readonly<Record<string, number>>
   readonly value: number
+  /** Read from a design chart or its curve fit, not an exact solution: a looser tolerance. */
+  readonly chart?: true
 }
 
 interface FormulaSpec<A> {
   readonly text: string
   readonly source: string
+  readonly chart?: true
   readonly args: Schema.ConstraintDecoder<A>
   readonly value: (args: A) => number
 }
@@ -42,6 +45,7 @@ const define = <A extends Readonly<Record<string, number>>>(spec: FormulaSpec<A>
           source: spec.source,
           args,
           value: spec.value(args),
+          ...(spec.chart === true ? { chart: true as const } : {}),
         }),
       ),
       (error) => `arguments for ${name}: ${error.message}`,
@@ -341,6 +345,26 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
     args: Schema.Struct({ T: Positive, R: Positive }),
     value: ({ T, R }) => (2 * T) / (Math.PI * R ** 3),
   }),
+  rectangleTwistDisplacement: define({
+    text: "u = r T L / (G k b t³), k = (1/3) (1 − (192/π⁵) (t/b) Σ tanh(n π b / (2t)) / n⁵, n odd), b ≥ t: the twist of a rectangular bar at length L, read at radius r",
+    source:
+      "Saint-Venant torsion of a bar of rectangular cross section, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §109 (k = 0.229 for b/t = 2)",
+    args: Schema.Struct({
+      T: Positive,
+      L: Positive,
+      b: Positive,
+      t: Positive,
+      r: Positive,
+      E: Positive,
+      nu: Poisson,
+    }),
+    value: ({ T, L, b, t, r, E, nu }) => {
+      let sum = 0
+      for (let n = 1; n < 200; n += 2) sum += Math.tanh((n * Math.PI * b) / (2 * t)) / n ** 5
+      const k = (1 - ((192 / Math.PI ** 5) * t * sum) / b) / 3
+      return (r * T * L) / (shearModulus(E, nu) * k * b * t ** 3)
+    },
+  }),
   ellipticTorsionShearStress: define({
     text: "τ = 2 T y / (π a b³) on the minor axis (x = 0), semi-axes a ≥ b; at y = b this is τmax = 2 T / (π a b²) (the shear equals the largest principal stress)",
     source:
@@ -394,6 +418,106 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
     value: ({ E, rho, b, h, L }) =>
       (1.875104068711961 ** 2 / (2 * Math.PI)) *
       Math.sqrt((E * rectI(b, h)) / (rho * b * h * L ** 4)),
+  }),
+  freeFreeFirstFrequency: define({
+    text: "f1 = (4.73004² / (2π)) √(E I / (ρ A L⁴)), the first bending mode of a free beam",
+    source:
+      "Euler–Bernoulli beam vibration, Blevins, Formulas for Natural Frequency and Mode Shape, Table 8-1 (free-free, λ₁ = 4.73004)",
+    args: Schema.Struct({ E: Positive, rho: Positive, b: Positive, h: Positive, L: Positive }),
+    value: ({ E, rho, b, h, L }) =>
+      (4.730040744862704 ** 2 / (2 * Math.PI)) *
+      Math.sqrt((E * rectI(b, h)) / (rho * b * h * L ** 4)),
+  }),
+  clampedSquarePlateFrequency: define({
+    text: "f1 = (35.99 / (2π a²)) √(D / (ρ h)), D = E h³ / (12 (1 − ν²)): a square plate clamped on every edge",
+    source:
+      "Kirchhoff plate vibration, A. W. Leissa, Vibration of Plates, NASA SP-160 (1969), ch. 4 (clamped square plate, λ² = ω a² √(ρh/D) = 35.99); Blevins, Formulas for Natural Frequency and Mode Shape, Table 11-4",
+    args: Schema.Struct({ E: Positive, nu: Poisson, rho: Positive, a: Positive, h: Positive }),
+    value: ({ E, nu, rho, a, h }) => {
+      const D = (E * h ** 3) / (12 * (1 - nu ** 2))
+      return (35.99 / (2 * Math.PI * a ** 2)) * Math.sqrt(D / (rho * h))
+    },
+  }),
+  winklerCurvedBarStress: define({
+    text: "σθ(r) = M (r − rₙ) / (A e r), rₙ = h / ln(ro / ri), e = (ri + ro)/2 − rₙ, A = h t: a curved bar of rectangular section under a moment M that tightens its curvature",
+    source:
+      "Winkler–Bach curved-beam theory, A. P. Boresi and R. J. Schmidt, Advanced Mechanics of Materials, 6th ed., ch. 9 (curved beams); it agrees with the exact plane-stress solution of Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §29, to well under 1 % for ro/ri = 2",
+    args: Schema.Struct({ M: Positive, ri: Positive, ro: Positive, t: Positive, r: Positive }),
+    value: ({ M, ri, ro, t, r }) => {
+      const h = ro - ri
+      const rn = h / Math.log(ro / ri)
+      const e = (ri + ro) / 2 - rn
+      return (M * (r - rn)) / (h * t * e * r)
+    },
+  }),
+  triaxialPatchDisplacement: define({
+    text: "u = L (σa − ν (σb + σc)) / E: the stretch of a block of length L in a uniform stress state",
+    source:
+      "Constant-stress patch test (B. M. Irons; O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): under uniform face pressures the exact solution is a uniform stress, which any element that passes the patch test reproduces; Hooke's law in three dimensions",
+    args: Schema.Struct({
+      L: Positive,
+      sa: Schema.Finite,
+      sb: Schema.Finite,
+      sc: Schema.Finite,
+      E: Positive,
+      nu: Poisson,
+    }),
+    value: ({ L, sa, sb, sc, E, nu }) => (L * (sa - nu * (sb + sc))) / E,
+  }),
+  patchStress: define({
+    text: "σ = −p, the pressure on the faces normal to it",
+    source:
+      "Constant-stress patch test (O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): the stress is uniform and equal to the applied tractions everywhere",
+    args: Schema.Struct({ p: Positive }),
+    value: ({ p }) => -p,
+  }),
+  steppedBarTensionPeak: define({
+    text: "σmax = Kt · 4 P / (π d²) = Kt σnom, Kt = C1 + C2 (2h/D) + C3 (2h/D)² + C4 (2h/D)³ with, for 0.1 ≤ h/r ≤ 2, C1 = 0.926 + 1.157 √(h/r) − 0.099 h/r, C2 = 0.012 − 3.036 √(h/r) + 0.961 h/r, C3 = −0.302 + 3.977 √(h/r) − 1.744 h/r, C4 = 0.365 − 2.098 √(h/r) + 0.878 h/r; h = (D − d)/2",
+    source:
+      "Stepped round bar with a shoulder fillet in tension: W. D. Pilkey and D. F. Pilkey, Peterson's Stress Concentration Factors, 3rd ed., ch. 3, and the curve fit to that chart in W. D. Pilkey, Formulas for Stress, Strain, and Structural Matrices, 2nd ed. (2005). S. M. Tipton, J. R. Sorem and R. D. Rolovic (Updated stress concentration factors for filleted shafts in bending and tension, J. Mech. Des. 118, 1996) found Peterson's shoulder-fillet values low at some proportions",
+    chart: true,
+    args: Schema.Struct({ sigma: Positive, D: Positive, d: Positive, r: Positive }).check(
+      Schema.makeFilter(({ D, d, r }) => {
+        const hr = (D - d) / 2 / r
+        return (hr >= 0.1 && hr <= 2) || "the curve fit covers 0.1 ≤ h/r ≤ 2 only"
+      }),
+    ),
+    value: ({ sigma, D, d, r }) => {
+      const hr = (D - d) / 2 / r
+      const s = Math.sqrt(hr)
+      const x = (D - d) / D
+      const c1 = 0.926 + 1.157 * s - 0.099 * hr
+      const c2 = 0.012 - 3.036 * s + 0.961 * hr
+      const c3 = -0.302 + 3.977 * s - 1.744 * hr
+      const c4 = 0.365 - 2.098 * s + 0.878 * hr
+      return sigma * (c1 + c2 * x + c3 * x ** 2 + c4 * x ** 3)
+    },
+  }),
+  rotatingDiscHoopStress: define({
+    text: "σθ(r) = ((3 + ν)/8) ρ ω² (ri² + ro² + ri² ro² / r² − (1 + 3ν)/(3 + ν) r²): a thin annular disc spinning at ω",
+    source:
+      "Rotating disc of uniform thickness, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §32",
+    args: Schema.Struct({
+      rho: Positive,
+      omega: Positive,
+      nu: Poisson,
+      ri: Positive,
+      ro: Positive,
+      r: Positive,
+    }),
+    value: ({ rho, omega, nu, ri, ro, r }) =>
+      ((3 + nu) / 8) *
+      rho *
+      omega ** 2 *
+      (ri ** 2 + ro ** 2 + (ri ** 2 * ro ** 2) / r ** 2 - ((1 + 3 * nu) / (3 + nu)) * r ** 2),
+  }),
+  ssPlateBucklingFactor: define({
+    text: "λ = σcr / σ, σcr = 4 π² E / (12 (1 − ν²)) (h / b)²: a long simply supported plate in uniaxial compression (k = 4)",
+    source:
+      "Buckling of a simply supported rectangular plate, Timoshenko & Gere, Theory of Elastic Stability, 2nd ed., §9.2 (k = 4 for a/b a whole number)",
+    args: Schema.Struct({ E: Positive, nu: Poisson, h: Positive, b: Positive, sigma: Positive }),
+    value: ({ E, nu, h, b, sigma }) =>
+      (((4 * Math.PI ** 2 * E) / (12 * (1 - nu ** 2))) * (h / b) ** 2) / sigma,
   }),
 }
 
