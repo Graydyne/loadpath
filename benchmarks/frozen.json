@@ -1,6 +1,6 @@
 {
   "band": {
-    "relative": 1e-6,
+    "relative": 0.000001,
     "why": "Measured on darwin-arm64 on 2026-12-10: five full runs of every case and both samples, three with four cases solving at once and two one at a time (so CalculiX's PaStiX ran on different thread counts), with the machine's load average between 10 and 30. Every mesh had the same element count in every run, 90 of the 93 quantities were bit-identical, and the largest spread was 1.5e-12 relative (the elliptic shaft's shear stress; two others differed by 2e-16). 1e-6 is six orders of magnitude above that noise and more than three below a 0.5 % change, so it catches any toolchain change that moves a number and never fails on noise. CalculiX prints its results to six significant digits (.frd) or seven (.dat), and round-off on another thread count can still flip the last printed digit (ccx-beam-tension, once in a full bench: 3.79533E-05 against 3.79534E-05, 2.6e-6 relative), so a quantity may also move by one unit of its sixth significant digit, and by no more (frozen.ts, PRINTED_DIGITS)."
   },
   "platforms": {
@@ -184,8 +184,8 @@
             "occ": "8.0.2"
           },
           "values": {
-            "elongation-beamd": 3.79533e-5,
-            "elongation-beamd3": 3.79533e-5
+            "elongation-beamd": 0.0000379533,
+            "elongation-beamd3": 0.0000379533
           }
         },
         "code-aster-sslv04": {
@@ -321,6 +321,56 @@
           },
           "values": {
             "load-factor": 6.912917
+          }
+        },
+        "fatigue-goodman-mean-stress": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "goodman-factor": 5.594033687717191
+          }
+        },
+        "fatigue-handbook-mean-stress": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "life": 1396890.5029395197
+          }
+        },
+        "fatigue-miner-spectrum": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "spectrum-life": 83593.92951595326,
+            "spectrum-damage": 1.1962591132997973
+          }
+        },
+        "fatigue-reversed-specimen": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "life": 439586.071204249,
+            "fatigue-factor": 1.12327229018941
           }
         },
         "fin-convection": {
@@ -1091,13 +1141,13 @@
           "id": "ccx-beam-tension",
           "check": "elongation-beamd",
           "from": null,
-          "to": 3.79533e-5
+          "to": 0.0000379533
         },
         {
           "id": "ccx-beam-tension",
           "check": "elongation-beamd3",
           "from": null,
-          "to": 3.79533e-5
+          "to": 0.0000379533
         },
         {
           "id": "l-bracket",
@@ -1834,6 +1884,55 @@
           "check": "hoop-stress-through-wall@11",
           "from": null,
           "to": 66.6594002509762
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "First frozen values for the fatigue cases (study-types spec 09)",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "fatigue-goodman-mean-stress",
+          "check": "goodman-factor",
+          "from": null,
+          "to": 5.594033687717191
+        },
+        {
+          "id": "fatigue-handbook-mean-stress",
+          "check": "life",
+          "from": null,
+          "to": 1396890.5029395197
+        },
+        {
+          "id": "fatigue-miner-spectrum",
+          "check": "spectrum-life",
+          "from": null,
+          "to": 83593.92951595326
+        },
+        {
+          "id": "fatigue-miner-spectrum",
+          "check": "spectrum-damage",
+          "from": null,
+          "to": 1.1962591132997973
+        },
+        {
+          "id": "fatigue-reversed-specimen",
+          "check": "life",
+          "from": null,
+          "to": 439586.071204249
+        },
+        {
+          "id": "fatigue-reversed-specimen",
+          "check": "fatigue-factor",
+          "from": null,
+          "to": 1.12327229018941
         }
       ]
     }
