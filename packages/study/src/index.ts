@@ -167,6 +167,14 @@ export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
 export { type ResponseInput, responseNotes } from "./response-notes"
 export { type ModalVerdict, modalVerdictOf, modePairs } from "./analysis/modal"
 export { NO_KNOCKDOWN, bucklingVerdictOf } from "./analysis/buckling"
+export {
+  durationWords,
+  temperatureWords,
+  thermalVerdictOf,
+  transientVerdictOf,
+} from "./analysis/thermal"
+export { THERMAL_RULES, type MaterialNeed, materialNeeds, thermalChecks } from "./thermal-checks"
+export { THERMAL_STUDY, type ThermalOf, type ThermalStudy, thermalStudyOf } from "./kinds/thermals"
 export { meshFailureDetails, meshFailureSentence } from "./mesh-failure"
 export { meshKey } from "./mesh-key"
 export { meshSummary } from "./mesh-summary"

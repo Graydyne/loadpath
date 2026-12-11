@@ -1,0 +1,130 @@
+{
+  "id": "housing-under-85",
+  "area": "thermal",
+  "title": "Does an electronics housing stay under 85 °C",
+  "prompt": "electronics-housing.step is an open-topped die-cast housing in aluminium 6061-T6. A regulator bolted to the 20 x 20 mm pad on the inside floor dissipates 8 W into the pad's top face. The air around the housing is at 40 °C, and its outside walls and bottom shed heat at about 12 W/(m²·K); the inside and the open top can be treated as insulated. The regulator must stay below 85 °C. What is the hottest temperature on the housing, and does it stay under 85 °C?",
+  "fixture": "electronics-housing.step",
+  "values": [
+    {
+      "key": "peakTemperature",
+      "dimension": "temperature",
+      "means": "the hottest temperature on the housing"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "electronics-housing.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "study.set",
+              "analysis": {
+                "type": "thermal"
+              },
+              "maxTemperature": "85 °C"
+            },
+            {
+              "cmd": "thermal.add",
+              "kind": "heatPower",
+              "target": {
+                "query": {
+                  "kind": "plane",
+                  "normal": "+Z",
+                  "near": [0, 0, 5],
+                  "count": 1
+                }
+              },
+              "value": "8 W",
+              "name": "Regulator"
+            },
+            {
+              "cmd": "thermal.add",
+              "kind": "convection",
+              "target": {
+                "names": ["face.+X", "face.-X", "face.+Y", "face.-Y", "face.bottom"]
+              },
+              "ambient": "40 °C",
+              "coefficient": "12 W/(m^2*K)",
+              "name": "Outside"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "results_summary",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "peakTemperature",
+          "path": "temperature.max.value"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "analysis",
+      "type": "thermal"
+    },
+    {
+      "kind": "temperatureLimit",
+      "celsius": 85
+    },
+    {
+      "kind": "thermal",
+      "type": "heatPower",
+      "covers": ["f16"]
+    },
+    {
+      "kind": "thermal",
+      "type": "convection",
+      "covers": ["face.+X", "face.-X", "face.+Y", "face.-Y", "face.bottom"]
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "outcome": "fails"
+    },
+    {
+      "kind": "value",
+      "key": "peakTemperature",
+      "tolerance": 0.03
+    },
+    {
+      "kind": "agentAuthored"
+    }
+  ],
+  "reference": {
+    "values": {
+      "peakTemperature": 94.34
+    }
+  }
+}

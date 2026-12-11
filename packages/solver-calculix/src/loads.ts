@@ -47,17 +47,15 @@ const TET_SHAPES = (() => {
 })()
 
 /**
- * Consistent nodal body forces ρ a ∫ N_i dV, integrated with the same 4-point rule ccx uses for
- * GRAV, so they equal ccx's own load vector (corner shares are negative, as for any C3D10).
+ * Visit every integration point of every element with ccx's 4-point rule for C3D10: the element,
+ * its ten node indices, the shape function values there and the point's volume weight. Exact for
+ * a quadratic integrand, so a quadratic field's volume integral is exact.
  */
-const bodyForceLoads = (
+export const forEachVolumePoint = (
   mesh: SolverMesh,
-  acceleration: Vec3,
-  densityOf: (e: number) => number,
-): NodalForces => {
-  const forces: NodalForces = new Map()
+  visit: (element: number, ids: readonly number[], n: readonly number[], dV: number) => void,
+): void => {
   for (let e = 0; e < mesh.elements.length / 10; e++) {
-    const forcePerVolume = scale(acceleration, densityOf(e))
     const ids = Array.from({ length: 10 }, (_, k) => mesh.elements[10 * e + k] ?? 0)
     const xs = ids.map((i) => nodeAt(mesh, i))
     for (const { n, grads, w } of TET_SHAPES) {
@@ -70,10 +68,25 @@ const bodyForceLoads = (
         js = add(js, scale(x, g[1]))
         jt = add(jt, scale(x, g[2]))
       })
-      const dV = dot(cross(jr, js), jt) * w
-      ids.forEach((node, k) => accumulate(forces, node, scale(forcePerVolume, (n[k] ?? 0) * dV)))
+      visit(e, ids, n, dot(cross(jr, js), jt) * w)
     }
   }
+}
+
+/**
+ * Consistent nodal body forces ρ a ∫ N_i dV, integrated with the same 4-point rule ccx uses for
+ * GRAV, so they equal ccx's own load vector (corner shares are negative, as for any C3D10).
+ */
+const bodyForceLoads = (
+  mesh: SolverMesh,
+  acceleration: Vec3,
+  densityOf: (e: number) => number,
+): NodalForces => {
+  const forces: NodalForces = new Map()
+  forEachVolumePoint(mesh, (e, ids, n, dV) => {
+    const forcePerVolume = scale(acceleration, densityOf(e))
+    ids.forEach((node, k) => accumulate(forces, node, scale(forcePerVolume, (n[k] ?? 0) * dV)))
+  })
   return forces
 }
 

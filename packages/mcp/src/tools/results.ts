@@ -302,6 +302,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   error: "error estimate (relative to the part's mean stress)",
   principalMax: "largest principal stress P1 (MPa)",
   principalMin: "smallest principal stress P3 (MPa)",
+  temperature: "temperature (°C)",
+  heatFlux: "heat flux (W/m^2)",
   mesh: "mesh",
   setup: "setup (supports and loads)",
 }

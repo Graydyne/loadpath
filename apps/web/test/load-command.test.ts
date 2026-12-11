@@ -52,6 +52,8 @@ const draftFor = (kind: AvailableLoadKind): LoadDraft => {
       return { kind, value: "9.81 m/s^2", direction: "-Z", name: "" }
     case "pressure":
       return { kind, value: "1 MPa", target: "face.top", name: "" }
+    case "temperature":
+      return { kind, value: "120 °C", reference: "25 °C", name: "" }
     case "force":
     case "bearing":
       return { kind, value: "500 N", direction: "-Z", target: "hole3", name: "" }

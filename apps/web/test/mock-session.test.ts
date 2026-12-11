@@ -160,9 +160,9 @@ describe("MockSessionClient", () => {
     const skin = snap.results?.skin
     const fields = snap.results?.fields
     if (!skin || !fields) throw new Error("no result blobs")
-    const res = await loadResultScene(c, skin, fields, signal)
-    expect(res.vonMises.length).toBe(res.surface.positions.length / 3)
-    expect(res.trusted.some((t) => t === 0)).toBe(true)
+    const res = await loadResultScene(c, skin, fields, null, signal)
+    expect(res.stress?.vonMises.length).toBe(res.surface.positions.length / 3)
+    expect(res.stress?.trusted.some((t) => t === 0)).toBe(true)
   })
 })
 

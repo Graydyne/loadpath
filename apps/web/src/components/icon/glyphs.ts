@@ -16,6 +16,7 @@ export type GlyphNode = readonly (readonly [tag: "path" | "circle" | "rect", att
 
 const FIX = { stroke: "var(--fixture)" }
 const LOAD = { stroke: "var(--load)" }
+const HEAT = { stroke: "var(--thermal)" }
 
 /** The face a load acts on: a slab along the bottom of the grid. */
 const SLAB = ["rect", { x: 3, y: 16, width: 18, height: 5, rx: 1 }] as const
@@ -52,6 +53,33 @@ export const GLYPHS = {
     SLAB,
     ["circle", { cx: 17, cy: 5, r: 2, ...LOAD }],
     ["path", { d: "M15.6 6.4 7 13M17 7.5V13", ...LOAD }],
+  ],
+  // Heat boundaries, in the thermal colour: what heats or cools the part.
+  "thermal-temperature": [
+    SLAB,
+    ["path", { d: "M10 10.5V5a2 2 0 1 1 4 0v5.5", ...HEAT }],
+    ["path", { d: "M12 7v4", ...HEAT }],
+  ],
+  "thermal-convection": [
+    SLAB,
+    ["path", { d: "M6 13c-1.5-1.5 1.5-3 0-4.5S7.5 5.5 6 4", ...HEAT }],
+    ["path", { d: "M12 13c-1.5-1.5 1.5-3 0-4.5S13.5 5.5 12 4", ...HEAT }],
+    ["path", { d: "M18 13c-1.5-1.5 1.5-3 0-4.5S19.5 5.5 18 4", ...HEAT }],
+  ],
+  "thermal-flux": [SLAB, ["path", { d: "M8 3v10M6 11l2 2 2-2M16 3v10M14 11l2 2 2-2", ...HEAT }]],
+  "thermal-power": [
+    ["rect", { x: 3, y: 5, width: 18, height: 14, rx: 2 }],
+    ["path", { d: "M6 12h2l2-3 4 6 2-3h2", ...HEAT }],
+  ],
+  "thermal-radiation": [SLAB, ["path", { d: "M12 12V3M8 12 5 6M16 12l3-6", ...HEAT }]],
+  // Result plots of a heat solve, in ink.
+  "plot-temperature": [
+    ["path", { d: "M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0" }],
+    ["path", { d: "M12 9v6" }],
+  ],
+  "plot-heat-flux": [
+    ["rect", { x: 7, y: 3, width: 10, height: 18, rx: 2 }],
+    ["path", { d: "M3 8h18M18 5l3 3-3 3M3 16h18M18 13l3 3-3 3" }],
   ],
   material: [
     ["rect", { x: 3, y: 3, width: 18, height: 18, rx: 2 }],

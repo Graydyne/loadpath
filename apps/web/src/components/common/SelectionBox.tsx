@@ -25,7 +25,7 @@ export interface SelectionBoxProps {
   tokens: readonly Token[]
   onChange: (tokens: Token[]) => void
   snapshot: StudySnapshot
-  tone?: "fixture" | "load" | "brand"
+  tone?: "fixture" | "load" | "thermal" | "brand"
   placeholder?: string
   /** Why the picked faces don't fit, on the line the row keeps for it; null while they do. */
   error?: ReactNode | null
@@ -35,9 +35,15 @@ export interface SelectionBoxProps {
 const TONE = {
   fixture: "focus-within:border-fixture",
   load: "focus-within:border-load",
+  thermal: "focus-within:border-thermal",
   brand: "focus-within:border-input",
 } as const
-const CHIP = { fixture: "bg-fixture-soft", load: "bg-load-soft", brand: "bg-accent" } as const
+const CHIP = {
+  fixture: "bg-fixture-soft",
+  load: "bg-load-soft",
+  thermal: "bg-thermal-soft",
+  brand: "bg-accent",
+} as const
 
 /** One chip per token; a suggestion may add several tokens at once. */
 const asItem = (t: Token): Suggestion => ({ label: tokenLabel(t), detail: "", tokens: [t] })

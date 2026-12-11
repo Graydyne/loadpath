@@ -143,13 +143,13 @@ export const rpcResult = <M extends RpcMethod>(method: M, reply: unknown): RpcRe
 
 /** A probe that must be of a point. */
 export const pointOf = (probe: ProbeResult): PointProbe => {
-  if ("faces" in probe) throw new Error("a region probe, not a point")
+  if ("faces" in probe || !("vonMises" in probe)) throw new Error("a region probe, not a point")
   return probe
 }
 
 /** A probe that must be of a region. */
 export const regionOf = (probe: ProbeResult): RegionProbe => {
-  if (!("faces" in probe)) throw new Error("a point probe, not a region")
+  if (!("faces" in probe) || !("vonMises" in probe)) throw new Error("a point probe, not a region")
   return probe
 }
 

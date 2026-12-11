@@ -32,6 +32,9 @@ export const volumeValues = (plot: Plot, v: VolumeScene): Float32Array | null =>
     principalMax: v.principal === null ? null : principalComponent(v.principal, 0),
     principalMin: v.principal === null ? null : principalComponent(v.principal, 2),
     meshQuality: null,
+    // The volume carries a stress solve's fields; a heat solve's are drawn on the skin only.
+    temperature: null,
+    heatFlux: null,
   }
   return of[plot]
 }

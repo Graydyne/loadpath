@@ -106,11 +106,11 @@ describe("a run on two bodies of two materials", () => {
 })
 
 const pointOf = (p: ProbeResult) => {
-  if (!("at" in p)) throw new Error("expected a point probe")
+  if (!("at" in p && "vonMises" in p)) throw new Error("expected a point probe")
   return p
 }
 const regionOf = (p: ProbeResult) => {
-  if ("at" in p) throw new Error("expected a region probe")
+  if ("at" in p || !("vonMises" in p)) throw new Error("expected a region probe")
   return p
 }
 

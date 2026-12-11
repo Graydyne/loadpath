@@ -1,0 +1,152 @@
+{
+  "id": "lumped-cooling",
+  "tier": 1,
+  "status": "supported",
+  "title": "Lumped body cooling by convection",
+  "summary": "Steel bar 100 x 10 x 10 mm (k = 50 W/(m·K), ρ = 7850 kg/m³, c = 500 J/(kg·K)) starting at 200 °C, every face cooled at h = 25 W/(m²·K) to 20 °C for 1,200 s. Biot number h (V/A) / k = 0.0012, so the bar cools as one lump: T = T∞ + (T₀ − T∞) e^(−t/τ), τ = ρ c V / (h A) = 373.8 s. Read at τ and 3τ from the run's history.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "conductivity": "50 W/(m*K)",
+        "expansion": "12e-6 /K",
+        "specificHeat": "500 J/(kg*K)"
+      }
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "transientThermal",
+        "duration": "1200 s",
+        "initialTemperature": "200 °C"
+      }
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Y"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "convection",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "ambient": "20 °C",
+      "coefficient": "25 W/(m^2*K)"
+    }
+  ],
+  "checks": [
+    {
+      "id": "at-one-tau",
+      "quantity": "Hottest point at t = τ = 373.8 s (°C)",
+      "field": {
+        "metric": "tmaxAt",
+        "time": 373.8095238095238
+      },
+      "span": 180,
+      "reference": {
+        "formula": "lumpedTemperature",
+        "args": {
+          "T0": 200,
+          "Tinf": 20,
+          "h": 25,
+          "rho": 7.85e-9,
+          "c": 500000000.0,
+          "V": 10000,
+          "A": 4200,
+          "t": 373.8095238095238
+        }
+      }
+    },
+    {
+      "id": "at-three-tau",
+      "quantity": "Hottest point at t = 3τ = 1121.4 s (°C)",
+      "field": {
+        "metric": "tmaxAt",
+        "time": 1121.4285714285713
+      },
+      "span": 180,
+      "reference": {
+        "formula": "lumpedTemperature",
+        "args": {
+          "T0": 200,
+          "Tinf": 20,
+          "h": 25,
+          "rho": 7.85e-9,
+          "c": 500000000.0,
+          "V": 10000,
+          "A": 4200,
+          "t": 1121.4285714285713
+        }
+      }
+    }
+  ]
+}

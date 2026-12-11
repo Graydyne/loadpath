@@ -3,6 +3,7 @@ import { plotLabel } from "@loadpath/viewport"
 import type { Author, CommandJson } from "@loadpath/contracts"
 import { MockSessionClient } from "../src/client/mock/mock-session"
 import { problemText } from "../src/lib/problems"
+import { resultPlots } from "../src/lib/analysis-kinds"
 import {
   abilitiesOf,
   menuOf,
@@ -141,6 +142,7 @@ describe("what a row can do follows from its kind", () => {
       "Gravity…",
       "Bearing Load…",
       "Remote Load…",
+      "Temperature…",
     ])
     expect(labels("study")).toEqual(["Copy study…"])
   })
@@ -180,5 +182,52 @@ describe("what a row can do follows from its kind", () => {
       checked: true,
       action: { type: "apply", command: { cmd: "study.follow", autoRerun: false } },
     })
+  })
+})
+
+describe("a thermal study's tree", () => {
+  const THERMAL: CommandJson[] = [
+    IMPORT,
+    { cmd: "material.assign", material: "al-6061-t6" },
+    { cmd: "study.set", analysis: { type: "thermal" } },
+  ]
+
+  it("shows Thermal Loads, warned while nothing heats the part, and no fixtures or loads", async () => {
+    const rows = treeModel(await studyAfter(THERMAL), IDLE)
+    const folders = rows.flatMap((r) => (r.kind === "folder" ? [r.id] : []))
+    expect(folders).toEqual(["thermals", "mesh"])
+    const thermals = rows.find((r) => r.id === "thermals")
+    expect(thermals?.kind === "folder" ? thermals.warn : null).toMatch(/heats or cools/)
+  })
+
+  it("lists each heat boundary under Thermal Loads with its values", async () => {
+    const rows = treeModel(
+      await studyAfter([
+        ...THERMAL,
+        {
+          cmd: "thermal.add",
+          kind: "convection",
+          target: "face.top",
+          ambient: "20 °C",
+          coefficient: "10 W/(m^2*K)",
+        },
+      ]),
+      IDLE,
+    )
+    const item = rows.find((r) => r.kind === "item" && r.parentId === "thermals")
+    expect(item?.kind === "item" ? item.summary : null).toBe("20 °C · 10 W/(m^2*K)")
+  })
+
+  it("lists temperature and heat flux as a heat run's plots, before the stress of thermal stress", () => {
+    expect(resultPlots("thermal")).toEqual(["temperature", "heatFlux"])
+    expect(resultPlots("thermalStress")).toEqual([
+      "temperature",
+      "heatFlux",
+      "vonMises",
+      "displacement",
+      "safetyFactor",
+      "error",
+    ])
+    expect(resultPlots("static")).toEqual(["vonMises", "displacement", "safetyFactor", "error"])
   })
 })

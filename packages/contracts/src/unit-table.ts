@@ -12,6 +12,8 @@ const LBF = 4.4482216152605
 const INCH = 25.4
 const FOOT = 304.8
 const DEGREE = Math.PI / 180
+/** International Table Btu: 1 Btu/(lb·°F) is 4186.8 J/(kg·K) exactly. */
+const BTU_PER_LB_F = 4186.8
 
 export interface DimensionInfo {
   readonly noun: string
@@ -173,6 +175,8 @@ export const UNIT_TABLE = {
       "J/(kgK)": 1e6,
       "J/kg/K": 1e6,
       "kJ/(kg*K)": 1e9,
+      "Btu/(lb*F)": BTU_PER_LB_F * 1e6,
+      "Btu/lb/F": BTU_PER_LB_F * 1e6,
     },
   },
   angularVelocity: {

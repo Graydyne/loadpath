@@ -18,6 +18,7 @@ import { ProposalPanel } from "./ProposalPanel"
 import { RefinePanel } from "./RefinePanel"
 import { SetupGuide } from "./SetupGuide"
 import { StudyPanel } from "./StudyPanel"
+import { ThermalPanel } from "./ThermalPanel"
 
 /**
  * The right dock: the open PropertiesPanel, else the verdict, else the setup checklist. It is not
@@ -36,6 +37,8 @@ export function Inspector({ panel }: { panel: Exclude<RightPanel, null> }) {
       body = <FixturePanel key={key} snap={snap} target={editor.target} />
     else if (editor?.kind === "load")
       body = <LoadPanel key={key} snap={snap} target={editor.target} />
+    else if (editor?.kind === "thermal")
+      body = <ThermalPanel key={key} snap={snap} target={editor.target} />
     else if (editor?.kind === "material") body = <MaterialPanel key={key} snap={snap} />
     else if (editor?.kind === "mesh") body = <MeshPanel key={key} snap={snap} />
     else if (editor?.kind === "refine")

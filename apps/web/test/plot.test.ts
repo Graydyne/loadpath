@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { type FaceId, type StaticSummary, type RunInfo, VersionSchema } from "@loadpath/contracts"
 import { drawnPlot, plotField } from "../src/lib/plot"
-import type { ResultScene } from "../src/state/scene-loader"
+import { thermalFixture } from "../src/gallery/fixtures"
+import type { ResultScene, StressScene } from "../src/state/scene-loader"
 
 const TEST_RUN: RunInfo = {
   toolchain: {
@@ -26,16 +27,24 @@ function scene(): ResultScene {
       indices: new Uint32Array(),
       triangleFace: new Uint32Array(),
     },
-    vonMises: Float32Array.of(10, 40, 70, 100, 400),
-    displacement: new Float32Array(15),
-    displacementMagnitude: Float32Array.of(0, 0.1, 0.5, 0.2, 0.05),
-    // P1, P2, P3 per vertex: P1 tension, P3 compression.
-    principal: Float32Array.of(5, 0, -1, 20, 0, -4, 35, 0, -7, 50, 0, -10, 200, 0, -40),
-    safetyFactor: Float32Array.of(27.6, 6.9, 3.94, 2.76, 0.69),
-    vonMisesElement: Float32Array.of(12, 46, 81, 118, 520),
-    error: Float32Array.of(0.01, 0.03, 0.08, 0.12, 0.9),
-    trusted: Uint8Array.of(1, 1, 1, 1, 0),
+    stress: {
+      vonMises: Float32Array.of(10, 40, 70, 100, 400),
+      displacement: new Float32Array(15),
+      displacementMagnitude: Float32Array.of(0, 0.1, 0.5, 0.2, 0.05),
+      // P1, P2, P3 per vertex: P1 tension, P3 compression.
+      principal: Float32Array.of(5, 0, -1, 20, 0, -4, 35, 0, -7, 50, 0, -10, 200, 0, -40),
+      safetyFactor: Float32Array.of(27.6, 6.9, 3.94, 2.76, 0.69),
+      vonMisesElement: Float32Array.of(12, 46, 81, 118, 520),
+      error: Float32Array.of(0.01, 0.03, 0.08, 0.12, 0.9),
+      trusted: Uint8Array.of(1, 1, 1, 1, 0),
+    },
+    heat: null,
   }
+}
+
+function stressOf(r: ResultScene): StressScene {
+  if (r.stress === null) throw new Error("no stress")
+  return r.stress
 }
 
 function summary(): StaticSummary {
@@ -145,7 +154,12 @@ describe("plotField", () => {
 
   it("has no factor-of-safety plot without a yield strength", () => {
     expect(
-      plotField("safetyFactor", { ...scene(), safetyFactor: null }, summary(), NO_OPTIONS),
+      plotField(
+        "safetyFactor",
+        { ...scene(), stress: { ...stressOf(scene()), safetyFactor: null } },
+        summary(),
+        NO_OPTIONS,
+      ),
     ).toBeNull()
   })
 
@@ -211,5 +225,55 @@ describe("plotField", () => {
     expect(error.unit).toBe("")
     expect(error.trusted[4]).toBe(0)
     expect(error.model.range.max).toBeCloseTo(0.12, 6)
+  })
+})
+
+/** A heat run alone: temperatures from 21 to 84 °C on the five vertices, no stress. */
+function heatScene(): ResultScene {
+  const positions = new Float32Array(15)
+  positions.set([0, 0, 0], 0)
+  positions.set([10, 20, 30], 12)
+  return {
+    key: "heat",
+    surface: {
+      faceIds: [],
+      positions,
+      indices: new Uint32Array(),
+      triangleFace: new Uint32Array(),
+    },
+    stress: null,
+    heat: {
+      temperature: Float32Array.of(21.3, 40, 60, 70, 84.2),
+      heatFlux: Float32Array.of(10, 200, 900, 1820, 300),
+      time: null,
+    },
+  }
+}
+
+describe("heat plots", () => {
+  it("draws temperature with its legend, Max and Min where the summary puts them", () => {
+    const f = plotField("temperature", heatScene(), thermalFixture(), NO_OPTIONS)
+    expect(f?.model.heading).toBe("Temperature (°C)")
+    expect(f?.model.callouts.map((c) => c.text)).toEqual(["84.2 °C", "21.3 °C"])
+    expect(f?.unit).toBe("°C")
+    expect(f?.trustedAt(4)).toBe(true)
+  })
+
+  it("draws heat flux with a Max only", () => {
+    const f = plotField("heatFlux", heatScene(), thermalFixture(), NO_OPTIONS)
+    expect(f?.model.heading).toBe("Heat flux (W/m²)")
+    expect(f?.model.callouts.map((c) => c.label)).toEqual(["Max"])
+  })
+
+  it("never deforms a heat run alone, and has no stress plot", () => {
+    const f = plotField("temperature", heatScene(), thermalFixture(), {
+      deformation: { scale: 12, auto: true },
+    })
+    expect(f?.model.deformation).toBeNull()
+    expect(plotField("vonMises", heatScene(), thermalFixture(), NO_OPTIONS)).toBeNull()
+  })
+
+  it("has no temperature plot on a static run", () => {
+    expect(plotField("temperature", scene(), summary(), NO_OPTIONS)).toBeNull()
   })
 })
