@@ -147,7 +147,10 @@ folder, `**` across folders and `{a,b}` for alternatives.
   `benchmarks/cases/{preloaded-bolt-skew}/case.json`,
   `benchmarks/cases/{plane-wall-conduction,cylinder-wall-conduction,fin-convection}/case.json`,
   `benchmarks/cases/{lumped-cooling,semi-infinite-step}/case.json`,
-  `benchmarks/cases/{bar-fixed-ends-thermal,cylinder-radial-gradient}/case.json`
+  `benchmarks/cases/{bar-fixed-ends-thermal,cylinder-radial-gradient}/case.json`,
+  `benchmarks/cases/{plastic-bar-tension,plastic-bar-limit,plastic-cylinder-limit}/case.json`,
+  `benchmarks/cases/{plastic-cantilever-collapse,elastica-cantilever}/case.json`,
+  `benchmarks/cases/{elastica-linear-flagged}/case.json`
   - Source: Closed forms in `benchmarks/src/formulas.ts`, each naming where it comes from:
     Timoshenko & Gere (Mechanics of Materials; Theory of Elastic Stability), Timoshenko & Goodier
     (Theory of Elasticity), Timoshenko & Woinowsky-Krieger (Theory of Plates and Shells), K. L.

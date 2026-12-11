@@ -379,7 +379,7 @@ const percentRange = ([lo, hi]: readonly [number, number]): readonly [number, nu
 export const NO_PLASTIC_STRAIN = loadpathError(
   "NoResults",
   "This run has no plastic strain: it was solved without plasticity, so the material stayed elastic.",
-  'Turn plasticity on with {"cmd":"study.set","analysis":{"type":"static","plasticity":true}} (the material needs a true stress-strain curve with its source) and run again.',
+  `Turn plasticity on with ${commandText({ cmd: "study.set", analysis: { type: "static", plasticity: true } })} (the material needs a true stress-strain curve with its source) and run again.`,
 )
 
 /** Safety factor from a stress value (not interpolated: yield / σ is not linear in σ). */
