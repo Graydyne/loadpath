@@ -3,7 +3,7 @@ import { num, reactionSetName } from "./cards.ts"
 import { type CompiledConstraints, supportEquations } from "./constraints.ts"
 import { writeEquations } from "./equations.ts"
 import type { DeckPart } from "./parts/types.ts"
-import { writeStaticBlock } from "./static-step.ts"
+import { type Stepping, writeStaticBlock } from "./static-step.ts"
 import { writeMaterials } from "./materials.ts"
 import type { LinearSolver, SolverMaterials, SolverMesh } from "./types.ts"
 
@@ -29,9 +29,11 @@ export interface DeckInput {
   readonly solver: LinearSolver
   /** Every request item's part, supports then loads, in request order: their own cards. */
   readonly parts: readonly DeckPart[]
-  /** A contact deck: nonlinear increments (static-step.ts). Default false, a linear step. */
-  readonly contact?: boolean
+  /** How the load is stepped (static-step.ts). Default: one linear step. */
+  readonly stepping?: Stepping
 }
+
+const LINEAR: Stepping = { contact: false, nonlinear: null, plastic: false }
 
 /**
  * CalculiX input deck, a fixed order of sections: heading, nodes, elements, material and section,
@@ -40,14 +42,19 @@ export interface DeckInput {
  * the parts arrive merged (`constraints`, `loads`). Node and element ids are index + 1.
  */
 export const writeDeck = (input: DeckInput): string =>
-  writeStepDeck(input, "Loadpath linear static", (out) =>
-    writeStaticBlock(out, {
-      loads: input.loads,
-      reactionSets: input.reactionSets,
-      solver: input.solver,
-      parts: input.parts,
-      contact: input.contact ?? false,
-    }),
+  writeStepDeck(
+    input,
+    (input.stepping?.nonlinear ?? null) === null
+      ? "Loadpath linear static"
+      : "Loadpath nonlinear static",
+    (out) =>
+      writeStaticBlock(out, {
+        loads: input.loads,
+        reactionSets: input.reactionSets,
+        solver: input.solver,
+        parts: input.parts,
+        stepping: input.stepping ?? LINEAR,
+      }),
   )
 
 /** The model part of a deck: everything before its `*STEP` block. */

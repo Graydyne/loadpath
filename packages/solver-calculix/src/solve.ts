@@ -31,7 +31,7 @@ import {
   stabiliserPart,
   stabilisers,
 } from "./contact.ts"
-import { staticSteps } from "./static-step.ts"
+import { type Stepping, incremental, loadedStep, staticSteps } from "./static-step.ts"
 import {
   solverError,
   type Connector,
@@ -44,7 +44,7 @@ import {
   type StageTimings,
   type Vec3,
 } from "./types.ts"
-import { densityOf, materialsProblem } from "./materials.ts"
+import { densityOf, hasPlastic, materialsProblem } from "./materials.ts"
 
 /**
  * The solve's stage timings and size, written next to the deck and the solver log (JSON), so a
@@ -103,13 +103,15 @@ export const chooseSolver = (
 }
 
 /**
- * Whether the request is a contact solve, which factorises once per iteration. PaStiX is not used
- * for one: ccx 2.24 with PaStiX 6.4 kept growing over the iterations until it was stopped at the
- * 19.3 GB memory cap, on a 4,700-element frictional block after 120 iterations
- * (friction-block-hold) and on a frictionless line contact after 30 (hertz-cylinder-flat,
- * 2026-12-10), while SPOOLES solved the same decks to the end.
+ * Whether the request is an incremental solve (contact, plasticity, large deformation), which
+ * factorises once per iteration. PaStiX is not used for one: ccx 2.24 with PaStiX 6.4 kept growing
+ * over the iterations until it was stopped at the 19.3 GB memory cap, on a 4,700-element
+ * frictional block after 120 iterations (friction-block-hold) and on a frictionless line contact
+ * after 30 (hertz-cylinder-flat, 2026-12-10), while SPOOLES solved the same decks to the end. A
+ * plastic or large-deformation solve iterates the same way, so it takes SPOOLES too.
  */
-const iterates = (req: Pick<SolveRequest, "contacts">): boolean => req.contacts.length > 0
+const iterates = (req: Pick<SolveRequest, "contacts" | "nonlinear">): boolean =>
+  req.contacts.length > 0 || req.nonlinear !== undefined
 
 /**
  * The solver to run again with after `solver` failed with `error`: SPOOLES, once, when the failure
@@ -206,6 +208,17 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
   }
   if (req.penaltyScale !== undefined && !(req.penaltyScale > 0))
     return badRequest("The penalty scale must be above 0.", "Leave it out, or pass 10.")
+  if (hasPlastic(req.materials) && req.nonlinear === undefined)
+    return badRequest(
+      "A material has a plastic curve but the request does not say how to step the load.",
+      "Pass `nonlinear` with the largest increment (0.1), or leave the curve out for a linear solve.",
+    )
+  const most = req.nonlinear?.maxIncrement
+  if (most !== undefined && !(most > 0 && most <= 1))
+    return badRequest(
+      "The largest increment must be a share of the load above 0 and at most 1.",
+      "Pass 0.1, or 0.05 to check the answer against smaller increments.",
+    )
   return undefined
 }
 
@@ -270,6 +283,41 @@ export const notHeldError = (free: readonly FreeMotion[], supports: number): Sol
       ? "Add a support: fix a face, or pin a hole and support a second face."
       : "Add or change supports so these motions are blocked: for example fix a face, or add a sliding support whose normal points along the free direction.",
   )
+}
+
+/**
+ * A nonlinear solve's own results: its steps' increments, the plastic strain at the end (after
+ * unloading, when there is an unload step) and the unloaded state; null for a request without
+ * `nonlinear`, or why it cannot be read.
+ */
+const nonlinearOutput = (
+  req: SolveRequest,
+  stepping: Stepping,
+  run: DeckResult,
+): SolveResult["nonlinear"] | string => {
+  if (req.nonlinear === undefined) return null
+  if (run.increments === null) return "the .sta file was not read"
+  const final = run.unloaded ?? run
+  if (stepping.plastic && final.plasticStrain === null)
+    return "the .frd file has no equivalent plastic strain (PE) block"
+  const unloaded =
+    run.unloaded === null
+      ? null
+      : {
+          displacement: run.unloaded.displacement,
+          vonMises: vonMisesOf(run.unloaded.stress),
+        }
+  return { steps: run.increments, plasticStrain: final.plasticStrain, unloaded }
+}
+
+/** Von Mises per node from 6 stress components per node. */
+const vonMisesOf = (stress: Float64Array): Float64Array => {
+  const out = new Float64Array(stress.length / 6)
+  for (let i = 0; i < out.length; i++) {
+    const s = stress.subarray(6 * i, 6 * i + 6)
+    out[i] = vonMises(s[0] ?? 0, s[1] ?? 0, s[2] ?? 0, s[3] ?? 0, s[4] ?? 0, s[5] ?? 0)
+  }
+  return out
 }
 
 /** Each node reports its reaction under the first support that holds it. */
@@ -356,7 +404,12 @@ export const solveLinearStatic = (
       ...contacts.map((c) => c.part),
       ...(stabilised.length === 0 ? [] : [stabiliserPart(stabilised, extra)]),
     ]
-    const steps = staticSteps(parts)
+    const stepping: Stepping = {
+      contact: contacts.length > 0,
+      nonlinear: req.nonlinear ?? null,
+      plastic: hasPlastic(req.materials),
+    }
+    const steps = staticSteps(parts, stepping)
     const contactReading =
       contacts.length === 0
         ? undefined
@@ -365,7 +418,7 @@ export const solveLinearStatic = (
             steps,
           }
     const onLog =
-      (contacts.length === 0 && steps === 1) || req.onIncrement === undefined
+      (!incremental(stepping) && steps === 1) || req.onIncrement === undefined
         ? undefined
         : incrementWatcher(steps, req.onIncrement)
     const loads = compileLoads(req.mesh, loadPartsOrError.success, densityOf(req.materials))
@@ -402,7 +455,7 @@ export const solveLinearStatic = (
           reactionSets,
           solver: with_,
           parts,
-          contact: contacts.length > 0,
+          stepping,
         })
         formatMs += performance.now() - formatStart
         return solveDeck({
@@ -413,7 +466,13 @@ export const solveLinearStatic = (
           ...(req.threads === undefined ? {} : { threads: req.threads }),
           ...(req.timeoutMs === undefined ? {} : { timeoutMs: req.timeoutMs }),
           ...(contactReading === undefined ? {} : { contact: contactReading }),
-          steps,
+          steps: {
+            count: steps,
+            first: parts.some((p) => p.twoStep !== undefined),
+            loaded: loadedStep(parts, stepping),
+            unload: stepping.nonlinear?.unload === true,
+            incremental: incremental(stepping),
+          },
           ...(onLog === undefined ? {} : { onLog }),
           locateElement: (e) => {
             let c: Vec3 = [0, 0, 0]
@@ -563,6 +622,17 @@ export const solveLinearStatic = (
         ),
       )
     }
+    const nonlinear = nonlinearOutput(req, stepping, run)
+    if (typeof nonlinear === "string") {
+      return yield* Effect.fail(
+        solverError(
+          "ResultsUnreadable",
+          `CalculiX finished but its results could not be read: ${nonlinear}.`,
+          "Run the study again; if it repeats, report it with the deck in the work directory.",
+          run.logTail,
+        ),
+      )
+    }
     const timings: StageTimings = {
       prepareMs: prepared - started,
       deckWriteMs: formatMs + run.timings.writeMs,
@@ -609,6 +679,7 @@ export const solveLinearStatic = (
         run.contact === null
           ? null
           : contactOutput(contacts, stabilised, run.contact, run.displacement),
+      nonlinear,
       logTail: run.logTail,
       wallTimeMs: performance.now() - started,
       solver: ran,

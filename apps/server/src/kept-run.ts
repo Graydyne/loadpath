@@ -138,6 +138,7 @@ export const keptFieldsOf = (analysis: Analysis): KeptFields => {
       vonMisesElement: solution.vonMisesElement,
       error: solution.error,
       ...(solution.safetyFactor === null ? {} : { safetyFactor: solution.safetyFactor }),
+      ...(solution.plasticStrain === null ? {} : { plasticStrain: solution.plasticStrain }),
       ...(solution.bodyStress === null
         ? {}
         : { bodyVonMises: concatenated(solution.bodyStress.vonMises) }),
@@ -250,6 +251,10 @@ export const analysisFrom = (
       arrays["safetyFactor"] === undefined
         ? null
         : yield* arrayOf(arrays, "safetyFactor", Float64Array, perNode(1))
+    const plasticStrain =
+      arrays["plasticStrain"] === undefined
+        ? null
+        : yield* arrayOf(arrays, "plasticStrain", Float64Array, perNode(1))
     return solutionOf({
       solved: {
         mesh: {
@@ -271,6 +276,7 @@ export const analysisFrom = (
       bodyStress,
       vonMisesElement,
       error,
+      plasticStrain,
     })
   })
   return Result.map(solution, (s) => ({ ready, summary, solution: s }))

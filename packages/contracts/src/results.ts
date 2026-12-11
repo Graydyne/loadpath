@@ -137,6 +137,8 @@ export const PROBLEM_CODES = [
   "FrictionNotGiven",
   // A bolt clamping faces in contact with no preload: it carries nothing until they part.
   "PreloadNotGiven",
+  // A study with plasticity whose material has no true stress-strain curve: refused, never guessed.
+  "PlasticCurveMissing",
   "ConnectorOnSupportedFace",
   "HolesNotCoaxial",
   // A connector its faces cannot carry now: a bolt larger than its holes, a head off its face.
@@ -317,6 +319,13 @@ export const QUALITY_CHECK_IDS = [
   "meshIndependence",
   // Company standards: a check the standards file requires (a mesh-convergence study) is missing.
   "standard",
+  // Nonlinear static (PRD H10): every increment converged and the whole load was applied; the
+  // answer held when the largest increment was halved; plastic strain stayed within the curve's
+  // data; and a linear run that turned far is flagged for large deformation.
+  "increments",
+  "incrementSize",
+  "curveRange",
+  "rotation",
 ] as const
 export type QualityCheckId = (typeof QUALITY_CHECK_IDS)[number]
 
@@ -363,6 +372,9 @@ export type GoverningPoint = typeof GoverningPointSchema.Type
  * - "fails" (Fails): at least one criterion set is not met. pass = false.
  * - "yields" (Yields): the trusted safety factor is below 1 (stress above yield), whether or not
  *   a target is set; failing criteria are named as for "fails". pass = false.
+ * - "yieldsLocally" (Yields locally): a run with plasticity in which the material yields, but its
+ *   trusted plastic strain stays within the limit and every other criterion set is met: the part
+ *   springs back with a permanent set the headline states. pass = true.
  * - "unchecked" (no verb): no criterion could be judged (none set, or no safety factor). pass = null.
  * - "refused" (no verb): the run produced no trusted numbers (status "refused"). pass = null.
  * - "buckles" (Buckles): the first buckling load factor is below 1, so the part buckles under
@@ -376,6 +388,7 @@ export const VERDICT_OUTCOMES = [
   "belowStandard",
   "fails",
   "yields",
+  "yieldsLocally",
   "buckles",
   "unchecked",
   "refused",
@@ -716,6 +729,59 @@ export const IncrementsSchema = Schema.Struct({
   penaltyRaised: Schema.Boolean,
 })
 
+/** A value seen on two runs: the first, and the one that checks it. */
+const PairSchema = Schema.Struct({ first: Schema.Finite, second: Schema.Finite })
+
+/**
+ * What a nonlinear static run adds (PRD H10): how far the load got, the plastic strain and its
+ * limit, what unloading left, and the increment-size check. Strains are fractions (0.004 = 0.4%).
+ */
+export const NonlinearResultSchema = Schema.Struct({
+  plasticity: Schema.Boolean,
+  largeDeformation: Schema.Boolean,
+  /** The share of the load applied when the solve ended: 1 on a run that gave numbers. */
+  reached: ShareSchema,
+  /** Plasticity only; null without it. */
+  plasticStrain: Schema.NullOr(
+    Schema.Struct({
+      /**
+       * The largest equivalent plastic strain over trusted surface nodes, singular spots left out
+       * as for stress; null when the part stays elastic (or no trusted value is left).
+       */
+      peak: Schema.NullOr(ResultLocationSchema),
+      /** False when the peak moved more than the convergence limit on the refined mesh. */
+      trusted: Schema.Boolean,
+      /** The limit it is judged against: the study's `maxPlasticStrain`, else the default. */
+      limit: Schema.Struct({ value: Schema.Finite, set: Schema.Boolean }),
+      /** The governing curve's last plastic strain; null for a perfectly plastic (one-point) curve. */
+      curveEnd: Schema.NullOr(Schema.Finite),
+      /** The share of the trusted volume that yielded (plastic strain above zero). */
+      yieldedShare: ShareSchema,
+    }),
+  ),
+  /** After the unload step: null without one. */
+  unloaded: Schema.NullOr(
+    Schema.Struct({
+      /** The largest displacement left once the load is off, mm. */
+      permanentSet: ResultLocationSchema,
+      /** The largest trusted von Mises stress left once the load is off, MPa; null if none. */
+      residualStress: Schema.NullOr(ResultLocationSchema),
+    }),
+  ),
+  /**
+   * The same model solved again with the largest increment halved: the peak plastic strain (or
+   * displacement without plasticity) on both; null when the check did not run.
+   */
+  incrementCheck: Schema.NullOr(
+    Schema.Struct({
+      maxIncrement: PairSchema,
+      displacement: PairSchema,
+      plasticStrain: Schema.NullOr(PairSchema),
+    }),
+  ),
+}).annotate({ identifier: "NonlinearResult" })
+export type NonlinearResult = typeof NonlinearResultSchema.Type
+
 /** A linear static solve's own numbers: peaks, reactions, the applied total and singularities. */
 const STATIC_RESULTS = {
   peaks: Schema.Struct({
@@ -857,6 +923,13 @@ const STATIC_RESULTS = {
   increments: Schema.optionalKey(IncrementsSchema),
   /** Each interface a preloaded bolt clamps, per bolt; absent without preloaded bolts. */
   joints: Schema.optionalKey(Schema.Array(JointResultSchema)),
+  /** A nonlinear run's own results (plasticity, large deformation); absent on a linear run. */
+  nonlinear: Schema.optionalKey(NonlinearResultSchema),
+  /**
+   * A linear run whose part turned further than small-deflection theory allows: the largest
+   * rotation, rad, and where. Absent when it stayed small (or the run was nonlinear).
+   */
+  largeRotation: Schema.optionalKey(ResultLocationSchema),
 }
 
 export const StaticSummarySchema = Schema.Struct({

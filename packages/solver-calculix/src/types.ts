@@ -1,4 +1,4 @@
-import type { LinearSolverName } from "@loadpath/contracts"
+import type { LinearSolverName, PlasticPoint } from "@loadpath/contracts"
 
 /**
  * Input and output types of the CalculiX adapter. Units: mm, N, MPa, tonne/mm³, s.
@@ -29,6 +29,26 @@ export interface Material {
   readonly nu: number
   /** tonne/mm³ (steel: 7.85e-9) */
   readonly density: number
+  /**
+   * The true stress-strain curve past yield (`*PLASTIC`, isotropic hardening): true stress, MPa,
+   * against true equivalent plastic strain, the first point at 0. Absent: linear elastic. A
+   * request with a curve must say how to step its load (`SolveRequest.nonlinear`).
+   */
+  readonly plastic?: readonly [PlasticPoint, ...PlasticPoint[]]
+}
+
+/**
+ * How a nonlinear static solve steps its load (PRD H10): the load ramps from 0 to all of it in
+ * increments of at most `maxIncrement` of the step, which ccx cuts back where an increment does
+ * not converge. Plasticity comes from the materials' curves; this says the rest.
+ */
+export interface NonlinearControls {
+  /** `NLGEOM`: large rotations and strains; loads keep their direction (dead loads). */
+  readonly largeDeformation: boolean
+  /** The largest increment, a share of the step: 0.1, and 0.05 for the check that halves it. */
+  readonly maxIncrement: number
+  /** A last step that takes every load off again, for the permanent set and residual stress. */
+  readonly unload: boolean
 }
 
 /**
@@ -250,6 +270,11 @@ export interface SolveRequest {
   readonly penaltyScale?: number
   /** Called as a contact solve moves through its increments; never for a linear solve. */
   readonly onIncrement?: (progress: IncrementProgress) => void
+  /**
+   * Nonlinear stepping: required when a material has a plastic curve or large deformation is
+   * wanted; absent for a linear (or contact-only) solve.
+   */
+  readonly nonlinear?: NonlinearControls
   /** Springs, rigid links and bolts between faces. */
   readonly connectors: readonly Connector[]
   readonly workDir: string
@@ -312,6 +337,8 @@ export interface SolveResult {
   readonly connectors: readonly ConnectorForces[]
   /** A two-step solve's first step; null for one step. */
   readonly firstStep: FirstStepResult | null
+  /** What a nonlinear solve adds; null exactly when the request had no `nonlinear`. */
+  readonly nonlinear: NonlinearOutput | null
   readonly logTail: string
   /** Whole call, ms. */
   readonly wallTimeMs: number
@@ -320,6 +347,24 @@ export interface SolveResult {
   readonly solver: LinearSolver
   /** The solver that failed first when the result came from SPOOLES after it; else null. */
   readonly fallback: { readonly from: LinearSolver; readonly reason: string } | null
+}
+
+/** A nonlinear solve's own results (PRD H10). */
+export interface NonlinearOutput {
+  /** Every `*STEP`'s increments, from the `.sta` (each reached its whole load, or the solve failed). */
+  readonly steps: readonly ContactStep[]
+  /**
+   * 1 per node: the equivalent plastic strain at the end (after unloading, when there is an unload
+   * step: it never falls), extrapolated and averaged by ccx (PEEQ); null without a plastic curve.
+   */
+  readonly plasticStrain: Float64Array | null
+  /** The end of the unload step; null without one. */
+  readonly unloaded: {
+    /** 3 per node: the permanent set, mm. */
+    readonly displacement: Float64Array
+    /** 1 per node: the residual von Mises stress, MPa. */
+    readonly vonMises: Float64Array
+  } | null
 }
 
 /** One slave node of a contact pair at the end of the solve, from the `.frd` CONTACT block. */
@@ -395,6 +440,8 @@ export type SolverErrorCode =
   | "ResultsUnreadable"
   /** A contact step stopped before its load was all applied (too many cut-backs). */
   | "ContactNotConverged"
+  /** A nonlinear (plastic or large-deformation) step stopped before its load was all applied. */
+  | "LoadNotReached"
 
 export interface SolverError {
   readonly _tag: "SolverError"
@@ -408,6 +455,11 @@ export interface SolverError {
    * the model: another linear solver may well solve it (`solveLinearStatic` retries with SPOOLES).
    */
   readonly linearSolverFault?: true
+  /**
+   * Where an incremental solve stopped (ContactNotConverged, LoadNotReached): its step of
+   * `steps` and the share of that step's load it had applied, from the `.sta`.
+   */
+  readonly stopped?: { readonly step: number; readonly steps: number; readonly stepTime: number }
 }
 
 /** `error`, marked as the linear solver's fault rather than the model's. */

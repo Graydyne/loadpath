@@ -86,7 +86,7 @@ describe("the contact deck", () => {
       reactionSets: [[0]],
       solver: "spooles",
       parts: [],
-      contact: true,
+      stepping: { contact: true, nonlinear: null, plastic: false },
     })
     expect(out.slice(0, 5)).toEqual([
       "*STEP, INC=200",
@@ -112,7 +112,7 @@ describe("the contact deck", () => {
           firstOutput: (o) => o.push("** read the close"),
         },
       ],
-      contact: true,
+      stepping: { contact: true, nonlinear: null, plastic: false },
     })
     const steps = out.flatMap((l, i) => (l.startsWith("*STEP") ? [i] : []))
     expect(steps).toHaveLength(2)

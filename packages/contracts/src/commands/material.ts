@@ -3,7 +3,7 @@ import type { SuggestAnnotations } from "../decode"
 import { loadpathError } from "../errors"
 import { commandText } from "../fix"
 import { impossibleMaterial } from "../material-sanity"
-import { MATERIAL_FAMILIES, MATERIAL_IDS, searchMaterials } from "../materials"
+import { MATERIAL_FAMILIES, MATERIAL_IDS, PlasticCurveSchema, searchMaterials } from "../materials"
 import { DensitySchema, StressSchema, rangeSchema } from "../quantities"
 import { issueFromError } from "../schema-util"
 import { target } from "./shared"
@@ -63,6 +63,7 @@ export const StoredCustomMaterialSchema = Schema.Struct({
       description: "Where the values come from, for the report: a specification and its table.",
     }),
   ),
+  plastic: Schema.optionalKey(PlasticCurveSchema),
 })
 export type CustomMaterial = typeof StoredCustomMaterialSchema.Type
 /** A custom material as a command or file writes it: values as typed. */

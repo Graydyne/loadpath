@@ -31,6 +31,7 @@ import {
   plural,
   formatVector,
   tidyNumbers,
+  nonlinearOf,
 } from "@loadpath/contracts"
 import {
   type CriterionEdit,
@@ -41,7 +42,7 @@ import {
   changeText,
   plainText,
 } from "@loadpath/text"
-import { Result } from "effect"
+import { Result, Struct } from "effect"
 import { criterionChanges } from "./analysis-kinds"
 import { kindEntryOf } from "./kinds/available"
 import { CONNECTOR_STUDY, connectorStudyOf } from "./kinds/connectors"
@@ -541,6 +542,34 @@ const plainOrNull = (s: string | null): PlainText | null => (s === null ? null :
 export const goalWords = (goal: Goal | null | undefined): PlainText | null =>
   goal === null || goal === undefined ? null : plainText(goalText(goal))
 
+const NONLINEAR_WORDS = {
+  plasticity: "plasticity",
+  largeDeformation: "large deformation",
+  unload: "unloading after the load",
+} as const
+
+/** The nonlinear switches a study.set names (PRD H10): "Set plasticity off → on". */
+const nonlinearEdits = (
+  command: StudySet,
+  before: Study["analysis"] | null,
+): readonly { criterion: string; from: string | null; to: string | null }[] => {
+  const input = command.analysis
+  if (input === undefined) return []
+  const was = before === null ? null : nonlinearOf(before)
+  if (!("plasticity" in input || "largeDeformation" in input || "unload" in input)) return []
+  const given = {
+    plasticity: "plasticity" in input ? input.plasticity : undefined,
+    largeDeformation: "largeDeformation" in input ? input.largeDeformation : undefined,
+    unload: "unload" in input ? input.unload : undefined,
+  }
+  return Struct.keys(NONLINEAR_WORDS).flatMap((key) => {
+    const to = given[key]
+    if (to === undefined) return []
+    const from = before === null ? null : (was?.[key] ?? false) ? "on" : "off"
+    return [{ criterion: NONLINEAR_WORDS[key], from, to: to ? "on" : "off" }]
+  })
+}
+
 /** The name and criteria a study.set names, `from` the study's values before it (null when unknown). */
 export const criterionEdits = (
   command: StudySet,
@@ -557,6 +586,7 @@ export const criterionEdits = (
           },
         ]),
     ...criterionChanges(command, before?.analysis ?? null),
+    ...nonlinearEdits(command, before?.analysis ?? null),
     ...(command.up === undefined
       ? []
       : [

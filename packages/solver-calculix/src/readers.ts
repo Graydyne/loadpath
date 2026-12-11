@@ -17,33 +17,54 @@ export interface FrdFields {
   readonly displacement: Float64Array
   /** 6 per node: xx yy zz xy yz zx */
   readonly stress: Float64Array
+  /** 1 per node: the equivalent plastic strain (PEEQ) when the step wrote it; null otherwise. */
+  readonly plasticStrain: Float64Array | null
 }
 
+/** The step a result block belongs to: the last number of its `1PSTEP` line. */
+const PSTEP_RE = /^\s*1PSTEP\s.*\s(\d+)\s*$/
+
 /**
- * Parse the DISP and STRESS blocks of an ASCII .frd file. Node ids are 1-based and map to index
- * id - 1. Returns a message when a block is missing or a node has no value.
+ * Parse the DISP, STRESS and (when written) PE blocks of an ASCII .frd file: those of `step` (1-based,
+ * as ccx numbers its `*STEP`s), or with "last" whichever block came last. Node ids are 1-based and
+ * map to index id - 1. Returns a message when a block is missing or a node has no value.
  */
-export const parseFrd = (text: string, nodeCount: number): FrdFields | string => {
+export const parseFrd = (
+  text: string,
+  nodeCount: number,
+  step: number | "last" = "last",
+): FrdFields | string => {
   const displacement = new Float64Array(3 * nodeCount)
   const stress = new Float64Array(6 * nodeCount)
-  // Per node: bit 1 when DISP has a line for it, bit 2 when STRESS has.
+  const plastic = new Float64Array(nodeCount)
+  // Per node: bit 1 when DISP has a line for it, bit 2 when STRESS has, bit 4 when PE has.
   const written = new Uint8Array(nodeCount)
   let target: { array: Float64Array; width: number; bit: number } | undefined
   const seen = new Set<string>()
+  let current = 0
   let start = 0
   while (start < text.length) {
     let end = text.indexOf("\n", start)
     if (end < 0) end = text.length
     const line = text.slice(start, end)
     start = end + 1
+    const header = PSTEP_RE.exec(line)
+    if (header !== null) {
+      current = Number(header[1])
+      continue
+    }
     if (line.startsWith(" -4")) {
       const name = line.slice(3).trim().split(/\s+/)[0] ?? ""
       target =
-        name === "DISP"
-          ? { array: displacement, width: 3, bit: 1 }
-          : name === "STRESS"
-            ? { array: stress, width: 6, bit: 2 }
-            : undefined
+        step !== "last" && current !== step
+          ? undefined
+          : name === "DISP"
+            ? { array: displacement, width: 3, bit: 1 }
+            : name === "STRESS"
+              ? { array: stress, width: 6, bit: 2 }
+              : name === "PE"
+                ? { array: plastic, width: 1, bit: 4 }
+                : undefined
       if (target !== undefined) seen.add(name)
       continue
     }
@@ -61,14 +82,22 @@ export const parseFrd = (text: string, nodeCount: number): FrdFields | string =>
       )
     }
   }
+  const where = step === "last" ? "" : ` for step ${step}`
   if (!seen.has("DISP") || !seen.has("STRESS")) {
-    return `the .frd file has no ${seen.has("DISP") ? "STRESS" : "DISP"} block`
+    return `the .frd file has no ${seen.has("DISP") ? "STRESS" : "DISP"} block${where}`
   }
-  if (written.some((bits) => bits !== 3)) return "the .frd file is missing values for some nodes"
-  if (!displacement.every(Number.isFinite) || !stress.every(Number.isFinite)) {
+  const hasPlastic = seen.has("PE")
+  const all = hasPlastic ? 7 : 3
+  if (written.some((bits) => bits !== all))
+    return `the .frd file is missing values for some nodes${where}`
+  if (
+    !displacement.every(Number.isFinite) ||
+    !stress.every(Number.isFinite) ||
+    !plastic.every(Number.isFinite)
+  ) {
     return "the .frd file holds values that are not a number (NaN or infinite): the solution diverged"
   }
-  return { displacement, stress }
+  return { displacement, stress, plasticStrain: hasPlastic ? plastic : null }
 }
 
 export interface DatResults {
@@ -113,6 +142,22 @@ export const splitDatSteps = (dat: string): { first: string; last: string } | nu
       : null
   }
   return null
+}
+
+/**
+ * The `.dat` as printed up to the end of step `step` (1-based): every block titled with a total
+ * time up to `step`, since each static step has a period of 1. ccx keeps a step's print requests
+ * in the steps after it, so an unload step prints the reactions and stresses again at zero load:
+ * the loaded step's values are read from the text before it.
+ */
+export const datUpTo = (dat: string, step: number): string => {
+  const lines = dat.split("\n")
+  for (let i = 0; i < lines.length; i++) {
+    const m = BLOCK_TIME_RE.exec(lines[i] ?? "")
+    if (m === null) continue
+    if (fortranNumber(m[1] ?? "") > step + 1e-9) return lines.slice(0, i).join("\n")
+  }
+  return dat
 }
 
 /** C3D10 is integrated at 4 points; `*EL PRINT` prints one line per point. */

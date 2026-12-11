@@ -1,4 +1,4 @@
-import { ANALYSIS_KIND } from "./analysis-kinds"
+import { linearInLoads } from "./analysis-kinds"
 import { LOAD_STUDY } from "./kinds/loads"
 import { SUPPORT_STUDY } from "./kinds/supports"
 import type { Item, Study } from "./model"
@@ -37,7 +37,7 @@ const active = (s: Study): readonly Item[] => s.items.filter((i) => !i.suppresse
  * same part with one load between them, which differs only in its magnitude. Null otherwise.
  */
 export const loadScale = (reference: Study, variant: Study): number | null => {
-  if (!ANALYSIS_KIND[reference.analysis.type].linearInLoads) return null
+  if (!linearInLoads(reference.analysis)) return null
   if (variant.geometry !== reference.geometry) return null
   if (setting(reference) !== setting(variant)) return null
   const items = active(reference)

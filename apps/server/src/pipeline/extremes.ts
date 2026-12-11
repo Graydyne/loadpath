@@ -36,6 +36,8 @@ export interface Extremes {
   readonly vonMisesElement: Span | null
   /** The error indicator over trusted surface nodes: its max is where the mesh is too coarse. */
   readonly error: Span | null
+  /** Equivalent plastic strain over trusted surface nodes; null without plasticity. */
+  readonly plasticStrain: Span | null
 }
 
 /** Unique node indices of a mesh's outer skin (corner and midside nodes). */
@@ -80,6 +82,8 @@ export interface ExtremesInput {
   readonly principal: Float64Array
   readonly vonMisesElement: Float64Array
   readonly error: Float64Array
+  /** Null without plasticity. */
+  readonly plasticStrain: Float64Array | null
 }
 
 export const resultExtremes = (input: ExtremesInput): Extremes => {
@@ -103,5 +107,7 @@ export const resultExtremes = (input: ExtremesInput): Extremes => {
     principal: pLo <= pHi ? [pLo, pHi] : null,
     vonMisesElement: spanOver(mesh, input.vonMisesElement, surface, trusted),
     error: spanOver(mesh, input.error, surface, trusted),
+    plasticStrain:
+      input.plasticStrain === null ? null : spanOver(mesh, input.plasticStrain, surface, trusted),
   }
 }

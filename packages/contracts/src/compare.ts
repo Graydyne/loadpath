@@ -47,6 +47,7 @@ export const OUTCOME_WORDS: { readonly [O in VerdictOutcome]: string } = {
   belowStandard: "Holds, below company standard",
   fails: "Fails",
   yields: "Yields",
+  yieldsLocally: "Yields locally",
   buckles: "Buckles",
   unchecked: "No verdict",
   refused: "Refused",

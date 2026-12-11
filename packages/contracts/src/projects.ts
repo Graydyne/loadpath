@@ -32,6 +32,7 @@ const OUTCOME_WORD: Readonly<Record<VerdictOutcome, string | null>> = {
   belowStandard: "Holds, below company standard",
   fails: "Fails",
   yields: "Yields",
+  yieldsLocally: "Yields locally",
   buckles: "Buckles",
   unchecked: null,
   refused: null,

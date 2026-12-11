@@ -42,7 +42,7 @@ import type { ShapeError } from "./support-geometry"
 import { patchTargetError, patchesOverlap, placedPatchOf } from "./patch"
 import { suggestTargets } from "./suggest"
 import { loadIntoSupportChecks } from "./load-into-support"
-import { materialChecks } from "./material-checks"
+import { materialChecks, plasticChecks } from "./material-checks"
 import { bodyWords } from "./body-words"
 import { bodyMaterialChecks, interfaceLoadChecks, studyMaterials } from "./bodies"
 import { type Connection, connectionChecks, connectionsOf, joinedBodies } from "./connections"
@@ -590,6 +590,7 @@ export const checkStudy = (study: Study): readonly Problem[] => {
   for (const x of connectorChecks(study)) problems.push(x)
   for (const x of partSizeChecks(study)) problems.push(x)
   for (const x of materialChecks(study)) problems.push(x)
+  for (const x of plasticChecks(study)) problems.push(x)
   if (requiresItems(study.analysis, "support") && active(itemsOf(study, "support")).length === 0) {
     const targets = advised(study, "support")
     problems.push({

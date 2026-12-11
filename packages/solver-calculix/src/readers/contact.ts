@@ -87,27 +87,39 @@ export interface FrdContact {
   readonly written: Uint8Array
 }
 
+/** The step a result block belongs to: the last number of its `1PSTEP` line. */
+const PSTEP_RE = /^\s*1PSTEP\s.*\s(\d+)\s*$/
+
 /**
- * The last CONTACT block of an ASCII .frd, or with `which: "first"` the first (a two-step deck's
- * first step's end); a reason when there is none or a value is not a number.
+ * The last CONTACT block of an ASCII .frd, with `which: "first"` the first (a two-step deck's
+ * first step's end), or the last of step `which` (1-based; the loaded step before an unload
+ * step); a reason when there is none or a value is not a number.
  */
 export const parseContactFrd = (
   frd: string,
   nodeCount: number,
-  which: "first" | "last" = "last",
+  which: "first" | "last" | number = "last",
 ): FrdContact | string => {
   let values: Float64Array | null = null
   let written: Uint8Array | null = null
   let inside = false
   let blocks = 0
+  let step = 0
   let start = 0
   while (start < frd.length) {
     let end = frd.indexOf("\n", start)
     if (end < 0) end = frd.length
     const line = frd.slice(start, end)
     start = end + 1
+    const header = PSTEP_RE.exec(line)
+    if (header !== null) {
+      step = Number(header[1])
+      continue
+    }
     if (line.startsWith(" -4")) {
-      inside = (line.slice(3).trim().split(/\s+/)[0] ?? "") === "CONTACT"
+      inside =
+        (line.slice(3).trim().split(/\s+/)[0] ?? "") === "CONTACT" &&
+        (typeof which !== "number" || step === which)
       if (inside && which === "first" && blocks > 0) break
       if (inside) {
         blocks++

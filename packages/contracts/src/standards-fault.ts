@@ -51,6 +51,15 @@ export const STANDARDS_FIELD_LABELS: { readonly [F in StandardsField]: string } 
   "materials.company[].yield": "yield strength of company material {n}",
   "materials.company[].ultimate": "ultimate strength of company material {n}",
   "materials.company[].source": "source of company material {n}",
+  "materials.company[].plastic": "stress-strain curve of company material {n}",
+  "materials.company[].plastic.points": "points of the stress-strain curve of company material {n}",
+  "materials.company[].plastic.points[]":
+    "a point of the stress-strain curve of company material {n}",
+  "materials.company[].plastic.points[].stress":
+    "true stress of a curve point of company material {n}",
+  "materials.company[].plastic.points[].strain":
+    "plastic strain of a curve point of company material {n}",
+  "materials.company[].plastic.source": "source of the stress-strain curve of company material {n}",
   "materials.forbid": "list of forbidden materials",
   "materials.forbid[]": "forbidden material {n}",
   require: "required checks",

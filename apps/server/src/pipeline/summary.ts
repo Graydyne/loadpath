@@ -10,6 +10,7 @@ import {
   type GoverningPoint,
   type InterfaceResult,
   type ItemId,
+  type Nonlinear,
   type ResultSummary,
   type RunInfo,
   type StaticSummary,
@@ -34,6 +35,7 @@ import {
   responseNotes,
   verdictOf,
   safetyFactorOf,
+  strainText,
 } from "@loadpath/study"
 import type { Extreme, Extremes } from "./extremes.ts"
 import { nearestNode, regionAt } from "./regions.ts"
@@ -59,6 +61,8 @@ import { bodyBalanceCheck } from "./body-balance.ts"
 import type { MeshMaterials } from "./body-materials.ts"
 import type { BodyPeak } from "./body-stress.ts"
 import { bodyRows, governingRow, summaryBodies } from "./body-summary.ts"
+import { materialOfElement } from "./body-materials.ts"
+import { type IncrementCheckRun, judgeNonlinear, rotationCheck } from "./nonlinear.ts"
 import {
   GROWTH_LIMIT,
   type HotSpot,
@@ -258,6 +262,18 @@ export interface SummaryInput {
   readonly fields: { readonly safetyFactor: Float64Array | null; readonly trusted: Uint8Array }
   /** Each mesh body's own peak, for an assembly; null for a single body. */
   readonly bodyPeaks: readonly BodyPeak[] | null
+  /** A nonlinear study's options and checks (PRD H10); null for a linear one. */
+  readonly nonlinear: {
+    readonly options: Nonlinear
+    /** The study's plastic strain limit, a fraction; null: the default. */
+    readonly limit: number | null
+    /** The increment-size check's two solves; null when it could not run. */
+    readonly increments: IncrementCheckRun | null
+    /** The first mesh's trusted peak plastic strain; null when no refined re-solve ran. */
+    readonly plasticBefore: PeakBefore | null
+  } | null
+  /** A linear run's largest rotation past small-deflection theory's limit, rad; null otherwise. */
+  readonly rotation: { readonly value: number; readonly at: Vec3 } | null
 }
 
 const nice = (x: number): number => {
@@ -350,7 +366,7 @@ const refineAround = (s: Pick<ComparedSpot, "at" | "localSize">): SuggestedFix =
 
 /** The reported number on both meshes: the minimum safety factor, or the peak stress without a yield. */
 export interface ComparedNumber extends Omit<ComparedSpot, "growthPct"> {
-  readonly quantity: "safetyFactor" | "vonMises"
+  readonly quantity: "safetyFactor" | "vonMises" | "plasticStrain"
   readonly before: number
   readonly after: number
   /** Whether the refined mesh is finer where the first mesh's peak was read. */
@@ -358,7 +374,24 @@ export interface ComparedNumber extends Omit<ComparedSpot, "growthPct"> {
 }
 
 const numberText = (q: ComparedNumber["quantity"], v: number) =>
-  q === "safetyFactor" ? formatFactor(v) : `${formatNumber(v)} MPa`
+  q === "safetyFactor"
+    ? formatFactor(v)
+    : q === "plasticStrain"
+      ? `${strainText(v)} plastic strain`
+      : `${formatNumber(v)} MPa`
+
+/**
+ * A plastic strain change smaller than this, outright, is held as converged whatever its ratio:
+ * near first yield a 0.01% strain doubling to 0.02% is noise, not a mesh-dependent answer.
+ */
+const PLASTIC_STRAIN_NOISE = 2e-4
+
+/** How far the reported number moved between the meshes, as the growth the limit is held to. */
+const growthOf = (reported: ComparedNumber): number =>
+  reported.quantity === "plasticStrain" &&
+  Math.abs(reported.after - reported.before) <= PLASTIC_STRAIN_NOISE
+    ? 0
+    : (reported.after / reported.before - 1) * 100
 
 /**
  * Whether the number the verdict reports held still when the mesh around the hot spots and the
@@ -405,8 +438,13 @@ export const convergenceCheck = (c: {
         }
   }
   const peak = reported
-  const growthPct = (reported.after / reported.before - 1) * 100
-  const name = reported.quantity === "safetyFactor" ? "safety factor" : "peak stress"
+  const growthPct = growthOf(reported)
+  const name =
+    reported.quantity === "safetyFactor"
+      ? "safety factor"
+      : reported.quantity === "plasticStrain"
+        ? "peak plastic strain"
+        : "peak stress"
   const change = `${numberText(reported.quantity, reported.before)} to ${numberText(reported.quantity, reported.after)} (${formatGrowth(growthPct)})`
   if (Math.abs(growthPct) > GROWTH_LIMIT * 100) {
     return {
@@ -534,7 +572,13 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     elements: quality.elements,
     size: solved.globalSize,
   }
-  const equilibrium = equilibriumCheck(result, mesh.nodes)
+  // With large deformation the loads and reactions act on the deformed part: moments about it.
+  const nonlinearIn = input.nonlinear
+  const deformed = nonlinearIn?.options.largeDeformation === true
+  const balanceNodes = deformed
+    ? mesh.nodes.map((x, i) => x + (result.displacement[i] ?? 0))
+    : mesh.nodes
+  const equilibrium = equilibriumCheck(result, balanceNodes)
   const meshQuality = meshCheck(quality)
   const ties = tiesCheck({
     geometry: ready.geometry,
@@ -544,7 +588,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     globalSize: solved.globalSize,
   })
   const balanced = bodyBalanceCheck({
-    mesh,
+    mesh: deformed ? { ...mesh, nodes: balanceNodes } : mesh,
     bodyCount: mesh.bodies.ids.length,
     integrationStress: result.integrationStress,
     nodalLoads: result.nodalLoads,
@@ -730,8 +774,30 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
                 after: safetyFactorOf(yieldStrength, peakValue),
               }),
         }
+  // With plasticity and a yielding part, the number the verdict reads is the peak plastic strain:
+  // that is what the convergence check compares between the meshes.
+  const plasticPeak = extremes.plasticStrain?.max
+  const plasticBefore = nonlinearIn?.plasticBefore ?? null
+  const plasticReported: ComparedNumber | null =
+    plasticPeak === undefined ||
+    !(plasticPeak.value > PLASTIC_ROUND_OFF) ||
+    plasticBefore === null ||
+    !(plasticBefore.vonMises > PLASTIC_ROUND_OFF)
+      ? null
+      : {
+          at: plasticPeak.at,
+          region: region(plasticPeak.at),
+          localSize: localSizeAt(plasticPeak.at, assessments, solved.globalSize),
+          refined: plasticBefore.refined,
+          quantity: "plasticStrain",
+          before: plasticBefore.vonMises,
+          after: plasticPeak.value,
+        }
+  const compared = plasticReported ?? reported
   const peakGrowth = reported === null ? null : (reported.after / reported.before - 1) * 100
   const peakConverged = peakGrowth === null || Math.abs(peakGrowth) <= GROWTH_LIMIT * 100
+  const plasticGrowth = plasticReported === null ? null : growthOf(plasticReported)
+  const plasticConverged = plasticGrowth === null || Math.abs(plasticGrowth) <= GROWTH_LIMIT * 100
   const disp = extremes.displacement?.max
   const dispValue = disp?.value ?? 0
   const dispAt = disp?.at ?? ORIGIN
@@ -765,15 +831,15 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
               : "No singularities: no hot spot on a sharp corner or support edge kept growing with a finer mesh.") +
             uncheckedNote,
         }
-  const compared = (a: SpotAssessment): ComparedSpot => ({
+  const comparedSpot = (a: SpotAssessment): ComparedSpot => ({
     at: a.spot.at,
     region: region(a.spot.at),
     localSize: a.spot.localSize,
     growthPct: a.growthPct,
   })
   const convergence = convergenceCheck({
-    reported,
-    unconverged: unconverged.map(compared),
+    reported: compared,
+    unconverged: unconverged.map(comparedSpot),
     hotSpots: assessments.length,
     largestError:
       errorPeak === undefined ? null : { region: region(errorPeak.at), value: errorPeak.value },
@@ -782,6 +848,37 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
         ? null
         : { averaged: peakValue, element: elementPeak.value },
   })
+  const judgedNonlinear =
+    nonlinearIn === null
+      ? null
+      : judgeNonlinear({
+          options: nonlinearIn.options,
+          mesh,
+          result,
+          trusted: input.fields.trusted,
+          limit: nonlinearIn.limit,
+          curve: (node) => {
+            const element = elementAt(mesh, node)
+            return materialOfElement(solved.materials)(element).properties.plastic ?? null
+          },
+          increments: nonlinearIn.increments,
+          region,
+        })
+  const rotation =
+    input.rotation === null
+      ? null
+      : { value: input.rotation.value, at: input.rotation.at, region: region(input.rotation.at) }
+  const incrementGate: readonly Check[] =
+    nonlinearIn !== null && nonlinearIn.increments === null
+      ? [
+          {
+            id: "incrementSize",
+            status: "warn",
+            message:
+              "The check with half the load step did not finish, so whether the answer depends on the step size is unknown.",
+          },
+        ]
+      : []
   const checks = [
     rigidBodyPass,
     equilibrium,
@@ -789,6 +886,9 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     singularityCheck,
     convergence,
     ...tieChecks,
+    ...(judgedNonlinear?.checks ?? []),
+    ...incrementGate,
+    ...(rotation === null ? [] : [rotationCheck(rotation)]),
     solverCheck(result.warnings),
   ]
   const badge = badgeOf(checks)
@@ -803,6 +903,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     )
   const boltSf = weakestBolt?.safetyFactor ?? null
   const boltGoverns = boltSf !== null && (minSf === null || boltSf < minSf)
+  const plasticVerdict = judgedNonlinear?.verdict ?? null
   const verdict = verdictOf({
     criteria,
     minSf: boltGoverns ? boltSf : minSf,
@@ -810,6 +911,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     peakVonMises: peakValue,
     material: props,
     separation: preload.separation,
+    ...(plasticVerdict === null ? {} : { plastic: plasticVerdict }),
   })
   // The detail is one sentence: where the part is weakest. Everything else that qualifies the
   // verdict has its own field: singularities explain themselves, checks carry their warnings,
@@ -827,7 +929,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     boltGoverns && weakestBolt !== null
       ? `Weakest is ${weakestBolt.name}: tension ${formatNumber(convert("force", weakestBolt.axial, "N", "kN"), 3)} kN, safety factor ${formatFactor(weakestBolt.safetyFactor ?? 0)} against its ${weakestBolt.bolt === undefined ? "limit" : `${formatNumber(weakestBolt.bolt.limit)} MPa proof stress`}.`
       : partDetail
-  const verdictSaid = verdictNotes({ criteria, material: props })
+  const verdictSaid = verdictNotes({ criteria, material: props, plastic: plasticVerdict !== null })
   // What the response says about the inputs (spec 51 L6, L7) comes first: a unit slip undoes
   // every other reading of the result.
   const responseSaid = responseNotes({
@@ -842,6 +944,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     ...(solved.contact?.notes ?? []),
     ...connectorNotes(connectorRowsOf),
     ...preload.notes,
+    ...(judgedNonlinear?.notes ?? []),
     ...verdictSaid.notes,
   ]
   const fix = responseSaid.fix ?? verdictSaid.fix
@@ -901,8 +1004,29 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
     limits: judged.limits,
     ...(rows === null ? {} : { bodies: summaryBodies(rows) }),
     ...assemblyFields,
+    ...(judgedNonlinear === null
+      ? {}
+      : {
+          nonlinear: {
+            ...judgedNonlinear.block,
+            plasticStrain:
+              judgedNonlinear.block.plasticStrain === null
+                ? null
+                : { ...judgedNonlinear.block.plasticStrain, trusted: plasticConverged },
+          },
+        }),
+    ...(rotation === null ? {} : { largeRotation: rotation }),
     units: UNITS,
   }
+}
+
+/** A plastic strain below this is round-off, not yield. */
+const PLASTIC_ROUND_OFF = 1e-6
+
+/** The first element that has `node` among its ten. */
+const elementAt = (mesh: VolumeMesh, node: number): number => {
+  const at = mesh.elements.indexOf(node)
+  return at < 0 ? 0 : Math.floor(at / 10)
 }
 
 /** The element size at a point: that of the nearest checked hot spot, else the global size. */

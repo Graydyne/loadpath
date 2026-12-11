@@ -3,7 +3,14 @@ import { join, resolve } from "node:path"
 import { formatPoint } from "@loadpath/contracts"
 import { type ToolServices, Tools, ToolsLive, runProcess } from "@loadpath/tools"
 import { Effect, Result, Semaphore } from "effect"
-import { parseDat, parseFrd, splitDatSteps, type DatResults, type FrdFields } from "./readers.ts"
+import {
+  datUpTo,
+  parseDat,
+  parseFrd,
+  splitDatSteps,
+  type DatResults,
+  type FrdFields,
+} from "./readers.ts"
 import { solverCores } from "./cores.ts"
 import { diagnoseLog } from "./log.ts"
 import {
@@ -41,8 +48,22 @@ export interface DeckRun {
   readonly onLog?: (chunk: string) => void
   /** The contact pairs and steps to read back; absent for a linear deck. */
   readonly contact?: ContactReading
-  /** How many `*STEP`s the deck has; with 2 the first step's end is read too. Default 1. */
-  readonly steps?: 1 | 2
+  /** How the deck's steps are read; absent: one linear step. */
+  readonly steps?: StepReading
+}
+
+/** Which of a static deck's `*STEP`s hold what (static-step.ts writes them in this order). */
+export interface StepReading {
+  /** How many `*STEP`s the deck has. */
+  readonly count: number
+  /** Whether a first step tightens or presses (a part's `twoStep`): its end is read too. */
+  readonly first: boolean
+  /** The step with the loads, 1-based: its fields are the result. */
+  readonly loaded: number
+  /** Whether a last step takes the loads off: its fields are the unloaded state. */
+  readonly unload: boolean
+  /** Whether the deck runs in increments (contact, plasticity, large deformation): read its `.sta`. */
+  readonly incremental: boolean
 }
 
 /** What a two-step deck printed at its first step's end: nodes and totals, and its contact. */
@@ -57,6 +78,10 @@ export interface DeckResult extends FrdFields, DatResults {
   readonly contact: ContactFiles | null
   /** A two-step deck's first step; null for one step. */
   readonly first: FirstStepPrinted | null
+  /** Each step's increments from the `.sta`, each to its whole load; null for a linear deck. */
+  readonly increments: readonly ContactStep[] | null
+  /** The fields at the end of the unload step; null without one. */
+  readonly unloaded: FrdFields | null
   /** ccx warnings of a run that otherwise succeeded, one line each. */
   readonly warnings: readonly string[]
   /** Slave nodes (0-based) no tie could connect, from the log. */
@@ -72,6 +97,7 @@ const tail = (log: string): string => log.trimEnd().split("\n").slice(-LOG_TAIL_
 const classifyLog = (
   log: string,
   locate: ((element: number) => Vec3) | undefined,
+  contact: boolean,
 ): SolverError | { readonly warnings: readonly string[]; readonly untied: readonly number[] } => {
   const diagnosis = diagnoseLog(log)
   switch (diagnosis.kind) {
@@ -107,14 +133,23 @@ const classifyLog = (
           tail(log),
         ),
       )
-    case "incrementsStopped":
+    case "incrementsStopped": {
       // The model's doing, not the linear solver's: another solver would stop the same way.
-      return solverError(
-        "ContactNotConverged",
-        `The contact solve stopped before all the load was applied: CalculiX said "${diagnosis.line.replace(/^\*ERROR:?\s*/, "")}".`,
-        "Start the bodies touching, hold every body so it cannot slide off, or refine the mesh where they touch.",
-        tail(log),
-      )
+      const said = `CalculiX said "${diagnosis.line.replace(/^\*ERROR:?\s*/, "")}"`
+      return contact
+        ? solverError(
+            "ContactNotConverged",
+            `The contact solve stopped before all the load was applied: ${said}.`,
+            "Start the bodies touching, hold every body so it cannot slide off, or refine the mesh where they touch.",
+            tail(log),
+          )
+        : solverError(
+            "LoadNotReached",
+            `The solve stopped before all the load was applied: ${said}.`,
+            "The part may collapse plastically, or turn too far, before the full load: lower the load to see how it behaves below that, or stiffen the part where it yields.",
+            tail(log),
+          )
+    }
     case "inputIgnored":
       return solverError(
         "SolverFailed",
@@ -266,22 +301,67 @@ const lockFor = (dir: string): Semaphore.Semaphore => {
   return lock
 }
 
+const ONE_LINEAR_STEP: StepReading = {
+  count: 1,
+  first: false,
+  loaded: 1,
+  unload: false,
+  incremental: false,
+}
+
 /** Run a CalculiX deck in `workDir` and parse displacement, stress and printed reaction totals. */
-export const solveDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServices> =>
-  Effect.map(
+export const solveDeck = (run: DeckRun): Effect.Effect<DeckResult, SolverError, ToolServices> => {
+  const steps = run.steps ?? ONE_LINEAR_STEP
+  return Effect.map(
     solveJob(run, (files) => {
-      const fields = parseFrd(files.frd, run.nodeCount)
+      const fields = parseFrd(files.frd, run.nodeCount, steps.count === 1 ? "last" : steps.loaded)
       if (typeof fields === "string") return fields
-      const printed = parseDat(files.dat, run.elementCount)
+      const unloaded = steps.unload ? parseFrd(files.frd, run.nodeCount, steps.count) : null
+      if (typeof unloaded === "string") return unloaded
+      // With an unload step, what was printed while loaded: ccx prints again while unloading.
+      const loaded = steps.unload ? { ...files, dat: datUpTo(files.dat, steps.loaded) } : files
+      const printed = parseDat(loaded.dat, run.elementCount)
       if (typeof printed === "string") return printed
       const contact =
-        run.contact === undefined ? null : readContact(files, run.contact, run.nodeCount)
+        run.contact === undefined
+          ? null
+          : readContact(loaded, run.contact, run.nodeCount, steps.unload ? steps.loaded : "last")
       if (typeof contact === "string") return contact
-      const first = (run.steps ?? 1) === 2 ? readFirstStep(files, run) : null
-      return typeof first === "string" ? first : { ...fields, ...printed, contact, first }
+      const increments = steps.incremental ? readIncrements(files.sta, steps.count) : null
+      if (typeof increments === "string") return increments
+      const first = steps.first ? readFirstStep(files, run) : null
+      return typeof first === "string"
+        ? first
+        : { ...fields, ...printed, contact, first, increments, unloaded }
     }),
     ({ result, ...rest }) => ({ ...result, ...rest }),
   )
+}
+
+/** Each step's increments, every one to its whole load (ccx fails a step it cannot finish first). */
+const readIncrements = (sta: string, count: number): readonly ContactStep[] | string => {
+  const steps = parseSta(sta, count)
+  if (typeof steps === "string") return steps
+  const short = steps.findIndex((s) => s.reached < 1)
+  return short >= 0
+    ? `step ${short + 1} of ${count} reached only ${Math.round((steps[short]?.reached ?? 0) * 100)}% of its load`
+    : steps
+}
+
+/**
+ * Where an incremental solve that gave up stopped: the first step the `.sta` shows short of its
+ * load, and how far into it the last converged increment got; null when the `.sta` cannot say.
+ */
+const stoppedAt = (
+  sta: string,
+  count: number,
+): { step: number; steps: number; stepTime: number } | null => {
+  const steps = parseSta(sta, count)
+  if (typeof steps === "string") return null
+  const short = steps.findIndex((s) => s.reached < 1)
+  const at = steps[short]
+  return at === undefined ? null : { step: short + 1, steps: count, stepTime: at.reached }
+}
 
 /** What a contact deck asks the readers for: its pairs' surface names and how many steps it has. */
 interface ContactReading {
@@ -301,6 +381,7 @@ const readContact = (
   files: JobFiles,
   reading: ContactReading,
   nodeCount: number,
+  step: number | "last",
 ): ContactFiles | string => {
   const steps = parseSta(files.sta, reading.steps)
   if (typeof steps === "string") return steps
@@ -309,7 +390,7 @@ const readContact = (
     return `contact step ${short + 1} of ${reading.steps} reached only ${Math.round((steps[short]?.reached ?? 0) * 100)}% of its load`
   const forces = parseContactForces(files.dat, reading.pairs)
   if (typeof forces === "string") return forces
-  const frd = parseContactFrd(files.frd, nodeCount)
+  const frd = parseContactFrd(files.frd, nodeCount, step)
   if (typeof frd === "string") return frd
   return { forces, frd, steps, lastCounts: parseCvgCounts(files.cvg) }
 }
@@ -391,8 +472,17 @@ const runJob = <A>(
     const ccxMs = performance.now() - started
     yield* io("write the solver log", () => writeFile(join(dir, `${job}.log`), result.log))
 
-    const classified = classifyLog(result.log, run.locateElement)
-    if ("_tag" in classified) return yield* Effect.fail(classified)
+    const classified = classifyLog(result.log, run.locateElement, run.contact !== undefined)
+    if ("_tag" in classified) {
+      if (classified.code !== "ContactNotConverged" && classified.code !== "LoadNotReached")
+        return yield* Effect.fail(classified)
+      // How far the load got: the person reads "stopped at 96% of the load", the server the rest.
+      const sta = yield* Effect.promise(() =>
+        readFile(join(dir, `${job}.sta`), "utf8").catch(() => ""),
+      )
+      const stopped = stoppedAt(sta, run.steps?.count ?? 1)
+      return yield* Effect.fail(stopped === null ? classified : { ...classified, stopped })
+    }
     if (result.exitCode !== 0) {
       return yield* Effect.fail(
         linearSolverFault(

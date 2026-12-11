@@ -4,6 +4,7 @@ import {
   type LoadpathError,
   type SupportKind,
   loadpathError,
+  nonlinearOf,
 } from "@loadpath/contracts"
 import {
   type PatchImprint,
@@ -31,6 +32,7 @@ import {
 import type { ReadyStudy } from "@loadpath/session-core"
 import { Result } from "effect"
 import { type MeshMaterials, meshMaterials, solverMaterials } from "./body-materials.ts"
+import { MAX_INCREMENT, controlsOf } from "./nonlinear.ts"
 import { type ContactInterface, type FreePair, separateBodies } from "./interfaces.ts"
 import { requestLoad } from "./request/loads.ts"
 import { collect } from "./request/mesh-sets.ts"
@@ -166,8 +168,11 @@ export const solveRequest = (
   meshed: VolumeMesh,
   workDir: string,
   patches: Readonly<Record<string, PatchRegion>>,
+  /** A nonlinear study's largest increment: MAX_INCREMENT, halved for the increment-size check. */
+  maxIncrement = MAX_INCREMENT,
 ): Result.Result<MappedRequest, LoadpathError> => {
   const { study, geometry } = ready
+  const nonlinear = nonlinearOf(study.analysis)
   // Free and contact pairs get their own nodes first; every item then maps onto that mesh.
   const separated = separateBodies(study, geometry, meshed)
   const { mesh } = separated
@@ -211,7 +216,8 @@ export const solveRequest = (
   return Result.succeed({
     request: {
       mesh: { nodes: mesh.nodes, elements: mesh.elements },
-      materials: solverMaterials(materials.success),
+      materials: solverMaterials(materials.success, nonlinear?.plasticity === true),
+      ...(nonlinear === null ? {} : { nonlinear: controlsOf(nonlinear, maxIncrement) }),
       supports,
       loads,
       ties,

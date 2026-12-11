@@ -12,6 +12,7 @@ import {
   type StaticSummary,
   type Version,
   loadpathError,
+  nonlinearOf,
   runInfo,
 } from "@loadpath/contracts"
 import {
@@ -62,6 +63,13 @@ import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 import { LOADPATH_VERSION } from "../version.ts"
 import { preloadTotal } from "./connectors/preload.ts"
+import {
+  type IncrementCheckRun,
+  MAX_INCREMENT,
+  largestRotation,
+  peaksOf,
+  ROTATION_LIMIT,
+} from "./nonlinear.ts"
 
 /*
  * The static results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) →
@@ -126,6 +134,8 @@ export interface Solution {
   readonly vonMisesElement: Float64Array
   /** The Zienkiewicz–Zhu error indicator per node (stress-recovery.ts). */
   readonly error: Float64Array
+  /** Equivalent plastic strain per node at the end of the run; null without plasticity. */
+  readonly plasticStrain: Float64Array | null
   /** Each body's own stress on a part of two or more materials (body-stress.ts); null otherwise. */
   readonly bodyStress: BodyFields | null
   /** The outer surface the fields are drawn on. */
@@ -169,6 +179,7 @@ export const solutionOf = (fields: SolutionFields): Solution => {
     principal: solved.result.principal,
     vonMisesElement: fields.vonMisesElement,
     error: fields.error,
+    plasticStrain: fields.plasticStrain,
   })
   return { ...fields, skin, extremes }
 }
@@ -244,6 +255,19 @@ export const meshOn = async (
   return Result.mapError(meshed, (e) => meshingError(e, input.ready.geometry))
 }
 
+/**
+ * The share of the service load a solve that gave up had applied: its step time in the loaded
+ * step, all of it when it stopped while unloading, none when it stopped while tightening.
+ */
+const reachedShare = (error: SolverError, unloads: boolean): number => {
+  const stopped = error.stopped
+  if (stopped === undefined) return 0
+  const loaded = stopped.steps - (unloads ? 1 : 0)
+  if (stopped.step < loaded) return 0
+  if (stopped.step > loaded) return 1
+  return Math.min(1, Math.max(0, stopped.stepTime))
+}
+
 /** The contact slope multiplier of the one stiffened re-solve (spec 05 §7). */
 const STIFFENED_PENALTY = 10
 
@@ -262,14 +286,17 @@ const solveMeshed = async (
   dir: string,
   progress: [RunStage, number],
   pass: ContactPass = { coarser: null, penaltyScale: 1 },
+  maxIncrement = MAX_INCREMENT,
 ): Promise<Step<Solved>> => {
-  const mapped = solveRequest(input.ready, meshed.mesh, dir, meshed.patches)
+  const mapped = solveRequest(input.ready, meshed.mesh, dir, meshed.patches, maxIncrement)
   if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
   input.onProgress(...progress)
   const [stage, from] = progress
   // A solve moves through its steps (a contact solve through its increments): the share of the
   // stage after `from`. A first step tightens the preloaded bolts, else presses a point contact.
   const first = preloadTotal(mapped.success.request.connectors) > 0 ? "tightening" : "pressing"
+  // A last step that takes the load off (nonlinear static's unload step) is named too.
+  const unloads = mapped.success.request.nonlinear?.unload === true
   const onIncrement = (p: IncrementProgress) =>
     input.onProgress(
       stage,
@@ -277,7 +304,8 @@ const solveMeshed = async (
       {
         step: p.step,
         steps: p.steps,
-        ...(p.steps > 1 ? { first } : {}),
+        ...(p.steps - (unloads ? 1 : 0) > 1 ? { first } : {}),
+        ...(unloads ? { last: "unloading" as const } : {}),
         ...(p.increment === null || p.increment < 1 ? {} : { increment: p.increment }),
         ...(p.stepTime === null ? {} : { load: p.stepTime }),
       },
@@ -310,6 +338,41 @@ const solveMeshed = async (
   }
   if (Result.isFailure(solved)) {
     const error = solved.failure
+    if (error.code === "LoadNotReached") {
+      const nonlinear = nonlinearOf(input.ready.study.analysis)
+      const reached = reachedShare(error, unloads)
+      const share = `${Math.round(reached * 100)}%`
+      return {
+        refused: {
+          ...refusedSummary(
+            "No result: the part could not carry the whole load.",
+            `The solve stopped at ${share} of the load: past it the part gives way plastically or turns too far for the solve to follow.`,
+            [error.fix],
+            [{ id: "increments", status: "fail", message: `${error.message} ${error.fix}` }],
+            runOf(input, ccx, meshed, mapped.success.request.solver ?? null, plan.globalSize),
+            [0, 0, 0],
+            {
+              nodes: meshed.quality.nodes,
+              elements: meshed.quality.elements,
+              size: plan.globalSize,
+            },
+            judgedBy(analysis.criteria, weakestMaterial(input.ready).properties),
+          ),
+          ...(nonlinear === null
+            ? {}
+            : {
+                nonlinear: {
+                  plasticity: nonlinear.plasticity,
+                  largeDeformation: nonlinear.largeDeformation,
+                  reached,
+                  plasticStrain: null,
+                  unloaded: null,
+                  incrementCheck: null,
+                },
+              }),
+        },
+      }
+    }
     if (error.code === "ContactNotConverged") {
       return {
         refused: refusedSummary(
@@ -367,20 +430,6 @@ const solveMeshed = async (
   })
 }
 
-const solveOn = async (
-  input: AnalysisInput,
-  ccx: Version | null,
-  analysis: AnalysisOf<"static">,
-  plan: MeshPlan,
-  dir: string,
-  progress: { meshing: [RunStage, number]; solving: [RunStage, number] },
-): Promise<Step<Solved>> => {
-  const meshed = await meshOn(input, plan, dir, progress.meshing)
-  return Result.isFailure(meshed)
-    ? Result.fail(meshed.failure)
-    : solveMeshed(input, ccx, analysis, plan, meshed.success, dir, progress.solving)
-}
-
 /**
  * Mesh for the singularity check within the re-solve's node budget: the estimate in `planCheck`
  * picks the spots, and if the real mesh still comes out too large the weakest spot is dropped
@@ -416,6 +465,57 @@ const basisOf = (plan: MeshPlan, curvatureFloor: number): MeshBasis => ({
  */
 const REFINED_SHARE = 0.8
 
+/**
+ * The field hot spots are found and compared in: von Mises, or with plasticity the equivalent
+ * plastic strain once the part yields (a yielding part's stress is capped by its curve, so its
+ * stress peak no longer marks where it is worst; plastic strain at a singular edge grows with the
+ * mesh as stress does, and is excluded the same way).
+ */
+const hotField = (solved: Solved): Float64Array => {
+  const peeq = solved.result.nonlinear?.plasticStrain ?? null
+  return peeq !== null && peeq.some((v) => v > PLASTIC_ROUND_OFF) ? peeq : solved.result.vonMises
+}
+
+/** A plastic strain below this is round-off, not yield. */
+const PLASTIC_ROUND_OFF = 1e-6
+
+/** The increment-size check: the final model solved again with the largest increment halved. */
+const incrementCheck = async (
+  input: AnalysisInput,
+  ccx: Version | null,
+  analysis: AnalysisOf<"static">,
+  final: { plan: MeshPlan; meshed: Meshed; solved: Solved },
+  trusted: Uint8Array,
+): Promise<IncrementCheckRun | null> => {
+  const halved = MAX_INCREMENT / 2
+  const second = await solveMeshed(
+    input,
+    ccx,
+    analysis,
+    final.plan,
+    final.meshed,
+    join(input.workDir, "pass3"),
+    ["post", 0.1],
+    { coarser: final.solved.contact, penaltyScale: final.solved.penaltyScale },
+    halved,
+  )
+  // A check that could not run leaves the answer unchecked, not refused: the summary says so.
+  if ("refused" in second || Result.isFailure(second)) return null
+  const before = peaksOf({ mesh: final.solved.mesh, result: final.solved.result }, trusted)
+  const after = peaksOf({ mesh: second.success.mesh, result: second.success.result }, trusted)
+  return {
+    maxIncrement: { first: MAX_INCREMENT, second: halved },
+    first: {
+      plasticStrain: before.plasticStrain?.max.value ?? null,
+      displacement: before.displacement,
+    },
+    second: {
+      plasticStrain: after.plasticStrain?.max.value ?? null,
+      displacement: after.displacement,
+    },
+  }
+}
+
 export const runStatic = async (
   input: AnalysisInput,
   analysis: AnalysisOf<"static">,
@@ -423,10 +523,18 @@ export const runStatic = async (
   const plan = meshPlan(input.ready)
   const ccx = await run(ccxVersion, input)
   if (Result.isFailure(ccx)) return Result.fail(fromAdapter(ccx.failure))
-  const first = await solveOn(input, ccx.success, analysis, plan, join(input.workDir, "pass1"), {
-    meshing: ["meshing", 0],
-    solving: ["solving", 0],
-  })
+  const firstDir = join(input.workDir, "pass1")
+  const firstMeshed = await meshOn(input, plan, firstDir, ["meshing", 0])
+  if (Result.isFailure(firstMeshed)) return Result.fail(firstMeshed.failure)
+  const first = await solveMeshed(
+    input,
+    ccx.success,
+    analysis,
+    plan,
+    firstMeshed.success,
+    firstDir,
+    ["solving", 0],
+  )
   if ("refused" in first)
     return Result.succeed({ ready: input.ready, summary: first.refused, solution: null })
   if (Result.isFailure(first)) return Result.fail(first.failure)
@@ -435,9 +543,10 @@ export const runStatic = async (
   const boundary = boundaryFaces(input.ready.study)
   const anchors = featureAnchors(first.success.mesh, input.ready.geometry, boundary)
   const exclusionOf = exclusionDistances(input.ready.geometry)
+  const firstField = hotField(first.success)
   const hot = findHotSpots(
     first.success.mesh,
-    first.success.result.vonMises,
+    firstField,
     plan.globalSize,
     anchors,
     input.ready.geometry,
@@ -447,20 +556,15 @@ export const runStatic = async (
   const peakSpot =
     hot.length === 0
       ? null
-      : trustedPeakSpot(
-          first.success.mesh,
-          first.success.result.vonMises,
-          hot,
-          anchors,
-          exclusionOf,
-          plan.globalSize,
-        )
+      : trustedPeakSpot(first.success.mesh, firstField, hot, anchors, exclusionOf, plan.globalSize)
   const spots = peakSpot === null ? hot : [...hot, peakSpot]
   let final = first.success
+  let finalOf = { plan, meshed: firstMeshed.success, solved: first.success }
   let finalBasis: MeshBasis = basisOf(plan, first.success.curvatureFloor)
   let assessments: readonly SpotAssessment[] = []
   let unchecked: readonly HotSpot[] = []
   let peakBefore: PeakBefore | null = null
+  let plasticBefore: PeakBefore | null = null
   let refinedAnchors = anchors
   if (spots.length > 0) {
     const firstNodes = first.success.quality.nodes
@@ -495,42 +599,52 @@ export const runStatic = async (
         return Result.succeed({ ready: input.ready, summary: second.refused, solution: null })
       if (Result.isFailure(second)) return Result.fail(second.failure)
       refinedAnchors = featureAnchors(second.success.mesh, input.ready.geometry, boundary)
+      // The same field on both meshes: plastic strain when the first mesh yielded.
+      const secondField =
+        firstField === first.success.result.vonMises
+          ? second.success.result.vonMises
+          : (second.success.result.nonlinear?.plasticStrain ?? second.success.result.vonMises)
       assessments = assessSpots(
         check.checked,
-        { mesh: first.success.mesh, vonMises: first.success.result.vonMises, anchors },
-        {
-          mesh: second.success.mesh,
-          vonMises: second.success.result.vonMises,
-          anchors: refinedAnchors,
-        },
+        { mesh: first.success.mesh, vonMises: firstField, anchors },
+        { mesh: second.success.mesh, vonMises: secondField, anchors: refinedAnchors },
         exclusionOf,
       )
       final = second.success
+      finalOf = { plan: check.plan, meshed, solved: second.success }
       finalBasis = basisOf(check.plan, meshed.curvatureFloor)
       // Found the same way as the final peak (trusted surface nodes, the same exclusion), so the
       // two compare; and whether the refined mesh is finer where that first peak was read.
       const mesh = first.success.mesh
-      const before = spanOver(
-        mesh,
-        first.success.result.vonMises,
-        surfaceNodes(mesh),
-        trustedMask(mesh, assessments, anchors),
-      )?.max
-      if (before !== undefined) {
+      const firstTrusted = trustedMask(mesh, assessments, anchors)
+      const beforeOf = (field: Float64Array): PeakBefore | null => {
+        const before = spanOver(mesh, field, surfaceNodes(mesh), firstTrusted)?.max
+        if (before === undefined) return null
         const firstSize = elementSizeAround(mesh, before.node, plan.globalSize)
         const refinedNode = nearestNode(second.success.mesh, before.at)
         const refinedSize = elementSizeAround(second.success.mesh, refinedNode, plan.globalSize)
-        peakBefore = {
+        return {
           vonMises: before.value,
           at: before.at,
           refined: refinedSize <= REFINED_SHARE * firstSize,
         }
       }
+      peakBefore = beforeOf(first.success.result.vonMises)
+      const firstPlastic = first.success.result.nonlinear?.plasticStrain ?? null
+      plasticBefore = firstPlastic === null ? null : beforeOf(firstPlastic)
     }
   }
 
   input.onProgress("post", 0)
   const trusted = trustedMask(final.mesh, assessments, refinedAnchors)
+  const options = nonlinearOf(input.ready.study.analysis)
+  // The answer must hold with half the largest increment (PRD H10): one more solve on the final
+  // model, only for a nonlinear study.
+  const increments =
+    options === null ? null : await incrementCheck(input, ccx.success, analysis, finalOf, trusted)
+  // A linear run that turned past small-deflection theory's limit is flagged (PRD H10).
+  const rotation = options === null ? largestRotation(final.mesh, final.result.displacement) : null
+  input.onProgress("post", 0.5)
   const magnitude = displacementMagnitude(final.result.displacement)
   const stress = stressOf(final, trusted)
   const solution = solutionOf({
@@ -554,6 +668,7 @@ export const runStatic = async (
       const { E, nu } = materialOfElement(final.materials)(e).properties
       return { E, nu }
     }).indicator,
+    plasticStrain: final.result.nonlinear?.plasticStrain ?? null,
   })
   const summary = buildSummary({
     ready: input.ready,
@@ -565,6 +680,16 @@ export const runStatic = async (
     peakBefore,
     fields: { safetyFactor: stress.safetyFactor, trusted },
     bodyPeaks: stress.peaks,
+    nonlinear:
+      options === null
+        ? null
+        : {
+            options,
+            limit: analysis.criteria.maxPlasticStrain ?? null,
+            increments,
+            plasticBefore,
+          },
+    rotation: rotation === null || rotation.value <= ROTATION_LIMIT ? null : rotation,
   })
   return Result.succeed({ ready: input.ready, summary, solution })
 }

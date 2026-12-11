@@ -3,6 +3,7 @@ import {
   ANALYSIS_TITLE,
   AnalysisSettingsSchema,
   type AnalysisInput,
+  type AnalysisInputOf,
   type AnalysisOf,
   type AnalysisSettings,
   type AnalysisType,
@@ -25,6 +26,7 @@ import {
   type SuggestedFix,
   type VerdictOutcome,
   commandText,
+  nonlinearOf,
   loadpathError,
   parseQuantity,
 } from "@loadpath/contracts"
@@ -58,9 +60,18 @@ export interface AnalysisKind<K extends AnalysisType> {
   readonly checks: readonly QualityCheckId[]
   /**
    * True when every displacement and stress it reports is linear in the loads, and its checks
-   * compare ratios: a run times k is the run with every load times k (sweep-scale).
+   * compare ratios: a run times k is the run with every load times k (sweep-scale). A static
+   * study with plasticity or large deformation is not.
    */
-  readonly linearInLoads: boolean
+  readonly linearInLoads: (analysis: AnalysisOf<K>) => boolean
+  /**
+   * study.set's `analysis` settings applied to `base` (the current settings when the type stays,
+   * the type's defaults when it changes), or why they cannot be.
+   */
+  readonly input: (
+    base: AnalysisSettings,
+    input: AnalysisInputOf<K>,
+  ) => Result.Result<AnalysisSettings, LoadpathError>
   /** Whether its solve ties bonded bodies whose meshes do not share nodes (assemblies spec 03). */
   readonly ties: boolean
   /**
@@ -93,7 +104,9 @@ const NO_CRITERIA = {
   maxTemperature: null,
   excitation: null,
   minLife: null,
-} as const satisfies { readonly [K in Exclude<CriterionKey, "noSeparation">]: unknown }
+} as const satisfies {
+  readonly [K in Exclude<CriterionKey, "noSeparation" | "maxPlasticStrain">]: unknown
+}
 
 /** The criteria a type judges by, all unset: decoding drops the keys the type does not judge by. */
 const noCriteria = <S extends Schema.Decoder<unknown>>(criteria: S): S["Type"] =>
@@ -109,6 +122,47 @@ const checkedSettings = (candidate: unknown): AnalysisSettings => {
     throw new Error(`Analysis settings that fit no type: ${JSON.stringify(candidate)}`)
   }
   return candidate
+}
+
+/** Settings that are only the input's keys: the input's values over the base's. */
+const plainInput = (
+  base: AnalysisSettings,
+  input: AnalysisInput,
+): Result.Result<AnalysisSettings, LoadpathError> =>
+  Result.succeed(checkedSettings({ ...base, ...given(input) }))
+
+const NOT_NONLINEAR = { plasticity: false, largeDeformation: false, unload: false } as const
+
+/**
+ * A static study's nonlinear switches (PRD H10): each given one replaces the base's. Turning
+ * plasticity off turns unloading off with it; unloading asked for without plasticity is refused,
+ * since only a yielded part keeps a permanent set. Both off leaves `nonlinear` out: linear.
+ */
+const staticInput = (
+  base: AnalysisSettings,
+  input: AnalysisInputOf<"static">,
+): Result.Result<AnalysisSettings, LoadpathError> => {
+  const was = nonlinearOf(base) ?? NOT_NONLINEAR
+  const plasticity = input.plasticity ?? was.plasticity
+  const largeDeformation = input.largeDeformation ?? was.largeDeformation
+  if (input.unload === true && !plasticity)
+    return Result.fail(
+      loadpathError(
+        "InvalidCommand",
+        "Unloading shows a permanent set only when the material can yield, and this study has no plasticity.",
+        `Turn plasticity on too: ${commandText({ cmd: "study.set", analysis: { type: "static", plasticity: true, unload: true } })}.`,
+        { path: ["analysis", "unload"] },
+      ),
+    )
+  const unload = plasticity && (input.unload ?? was.unload)
+  const { nonlinear: _was, ...rest } = { nonlinear: undefined, ...base }
+  return Result.succeed(
+    checkedSettings(
+      plasticity || largeDeformation
+        ? { ...rest, nonlinear: { plasticity, largeDeformation, unload } }
+        : rest,
+    ),
+  )
 }
 
 const ROOM_TEMPERATURE = Result.getOrThrow(parseQuantity("20 °C", "temperature"))
@@ -137,9 +191,10 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       shell: "used",
       beam: "used",
     },
-    outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
-    checks: STRESS_CHECKS,
-    linearInLoads: true,
+    outcomes: ["holds", "fails", "yields", "yieldsLocally", "unchecked", "refused"],
+    checks: [...STRESS_CHECKS, "increments", "incrementSize", "curveRange", "rotation"],
+    linearInLoads: (a) => a.nonlinear === undefined,
+    input: staticInput,
     ties: true,
     contact: true,
     connectors: true,
@@ -162,7 +217,8 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "modesFound", "rigidModes", "massParticipation"],
-    linearInLoads: false,
+    linearInLoads: () => false,
+    input: plainInput,
     ties: false,
     contact: false,
     connectors: false,
@@ -189,7 +245,8 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "buckles", "unchecked", "refused"],
     checks: ["mesh", "solver", "equilibrium"],
-    linearInLoads: false,
+    linearInLoads: () => false,
+    input: plainInput,
     ties: false,
     contact: false,
     connectors: false,
@@ -216,7 +273,8 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "heatBalance", "convergence"],
-    linearInLoads: false,
+    linearInLoads: () => false,
+    input: plainInput,
     ties: false,
     contact: false,
     connectors: false,
@@ -238,7 +296,8 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "yields", "unchecked", "refused"],
     checks: ["heatBalance", ...STRESS_CHECKS],
-    linearInLoads: false,
+    linearInLoads: () => false,
+    input: plainInput,
     ties: false,
     contact: false,
     connectors: false,
@@ -265,7 +324,8 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: ["mesh", "solver", "heatBalance", "timeStep"],
-    linearInLoads: false,
+    linearInLoads: () => false,
+    input: plainInput,
     ties: false,
     contact: false,
     connectors: false,
@@ -294,7 +354,8 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
     },
     outcomes: ["holds", "fails", "unchecked", "refused"],
     checks: [...STRESS_CHECKS, "notch"],
-    linearInLoads: false,
+    linearInLoads: () => false,
+    input: plainInput,
     ties: false,
     contact: false,
     connectors: false,
@@ -334,6 +395,7 @@ const CRITERION_HISTORY_NAME: { readonly [K in CriterionKey]: string } = {
   targetSafetyFactor: "target safety factor",
   maxDisplacement: "max displacement",
   noSeparation: "no separation of bolted joints",
+  maxPlasticStrain: "max plastic strain",
   minFrequency: "minimum frequency",
   avoid: "frequency bands to avoid",
   minLoadFactor: "minimum load factor",
@@ -390,14 +452,33 @@ const given = (input: AnalysisInput): Partial<AnalysisSettings> =>
  * The settings after `input`. The same type keeps its criteria and changes only the settings
  * given; a new type starts from its defaults and keeps the criteria both types judge by.
  */
-const changeType = (current: AnalysisSettings, input: AnalysisInput): AnalysisChange => {
+/** The input applied to settings of its own type, through that type's `input`. */
+const inputOf = <K extends AnalysisType>(
+  base: AnalysisSettings,
+  input: AnalysisInputOf<K> & { readonly type: K },
+): Result.Result<AnalysisSettings, LoadpathError> => {
+  // Both are the input's type: changeType passes the current settings only when they are.
+  if (base.type !== input.type)
+    throw new Error(`Settings of ${base.type} given ${input.type} input`)
+  return ANALYSIS_KIND[input.type].input(base, input)
+}
+
+/** The input applied to settings of its own type, through that type's `input`. */
+const applyInput = (
+  base: AnalysisSettings,
+  input: AnalysisInput,
+): Result.Result<AnalysisSettings, LoadpathError> => inputOf(base, input)
+
+const changeType = (
+  current: AnalysisSettings,
+  input: AnalysisInput,
+): Result.Result<AnalysisChange, LoadpathError> => {
   if (input.type === current.type) {
-    // Each input member's keys are a subset of its own type's settings (contracts analysis.ts).
-    return {
-      analysis: checkedSettings({ ...current, ...given(input) }),
+    return Result.map(applyInput(current, input), (analysis) => ({
+      analysis,
       changedTo: null,
       dropped: [],
-    }
+    }))
   }
   const kind = ANALYSIS_KIND[input.type]
   const keep = CRITERIA_KEYS[input.type]
@@ -412,17 +493,17 @@ const changeType = (current: AnalysisSettings, input: AnalysisInput): AnalysisCh
   // The goal stays when the new type produces its quantity (mass, always), else it goes.
   const goal = current.goal
   const keepsGoal = goal !== undefined && GOAL_OBJECTIVES[input.type].includes(objectiveOf(goal))
-  return {
-    analysis: checkedSettings({
-      ...kind.defaults,
-      ...given(input),
-      criteria: { ...kind.defaults.criteria, ...carried },
-      ...(keepsGoal ? { goal } : {}),
-    }),
+  const base = checkedSettings({
+    ...kind.defaults,
+    criteria: { ...kind.defaults.criteria, ...carried },
+    ...(keepsGoal ? { goal } : {}),
+  })
+  return Result.map(applyInput(base, input), (analysis) => ({
+    analysis,
     changedTo: kind.title,
     dropped:
       goal === undefined || keepsGoal ? dropped : [...dropped, `the goal to ${goalText(goal)}`],
-  }
+  }))
 }
 
 /** A goal whose quantity the study's type does not produce. */
@@ -476,10 +557,12 @@ export const setAnalysis = (
   current: AnalysisSettings,
   command: StudySet,
 ): Result.Result<AnalysisChange, LoadpathError> => {
-  const change =
+  const changed =
     command.analysis === undefined
-      ? { analysis: current, changedTo: null, dropped: [] }
+      ? Result.succeed<AnalysisChange>({ analysis: current, changedTo: null, dropped: [] })
       : changeType(current, command.analysis)
+  if (Result.isFailure(changed)) return Result.fail(changed.failure)
+  const change = changed.success
   const allowed = CRITERIA_KEYS[change.analysis.type]
   const patch: Partial<Record<CriterionKey, unknown>> = {}
   for (const key of CRITERION_KEYS) {
@@ -541,6 +624,12 @@ export const unsavableError = (
 /** What study.run answers for a type this build cannot solve; null when it can. */
 export const analysisUnavailable = (analysis: AnalysisSettings): LoadpathError | null =>
   ANALYSIS_KIND[analysis.type].available ? null : notAvailableError(analysis)
+
+/** Whether every response of a study with these settings scales with its loads (sweep-scale). */
+export const linearInLoads = (analysis: AnalysisSettings): boolean => linearOf(analysis)
+
+const linearOf = <K extends AnalysisType>(a: AnalysisOf<K> & { readonly type: K }): boolean =>
+  ANALYSIS_KIND[a.type].linearInLoads(a)
 
 /** Whether the study's type needs at least one item of `kind` to run. */
 export const requiresItems = (analysis: AnalysisSettings, kind: ItemKind): boolean =>

@@ -204,6 +204,11 @@ export class ContactNotConverged extends Schema.TaggedError<ContactNotConverged>
 ) {}
 /** Friction cannot hold the load and nothing else does. */
 export class ContactSlips extends Schema.TaggedError<ContactSlips>()("ContactSlips", ErrorFields) {}
+/** A nonlinear (plastic or large-deformation) solve stopped before the whole load was applied. */
+export class LoadNotReached extends Schema.TaggedError<LoadNotReached>()(
+  "LoadNotReached",
+  ErrorFields,
+) {}
 /** A bolt or pin through holes that do not share an axis. */
 export class HolesNotCoaxial extends Schema.TaggedError<HolesNotCoaxial>()(
   "HolesNotCoaxial",
@@ -434,6 +439,7 @@ export const LOADPATH_ERRORS = {
   TieIncomplete,
   ContactNotConverged,
   ContactSlips,
+  LoadNotReached,
   HolesNotCoaxial,
   ConnectorOnSupportedFace,
   SweepTooLarge,
@@ -569,6 +575,7 @@ export const ERROR_RETRY: { readonly [C in LoadpathErrorCode]: RetryDisposition 
   TieIncomplete: "after-fix",
   ContactNotConverged: "after-fix",
   ContactSlips: "after-fix",
+  LoadNotReached: "after-fix",
   HolesNotCoaxial: "after-fix",
   ConnectorOnSupportedFace: "after-fix",
   SweepTooLarge: "after-fix",

@@ -162,6 +162,9 @@ export {
   verdictNotes,
   verdictOf,
   type JointSeparation,
+  DEFAULT_PLASTIC_STRAIN_LIMIT,
+  type PlasticVerdictInput,
+  strainText,
 } from "./verdict"
 export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
 export { type ResponseInput, responseNotes } from "./response-notes"

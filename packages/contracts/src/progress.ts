@@ -32,6 +32,8 @@ export const SolveIncrementSchema = Schema.Struct({
   step: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   steps: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   first: Schema.optionalKey(Schema.Literals(FIRST_STEPS)),
+  /** A last step that takes the load off again (nonlinear static's unload step, PRD H10). */
+  last: Schema.optionalKey(Schema.Literal("unloading")),
   increment: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   load: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
 }).annotate({ identifier: "SolveIncrement" })
@@ -50,13 +52,17 @@ export type Progress = typeof ProgressSchema.Type
 
 /**
  * "Increment 6 · 80% of the load"; with two steps the step first, named: "Step 1 of 2: tightening
- * · increment 2 · 40% of the load", "Step 2 of 2: service load".
+ * · increment 2 · 40% of the load", "Step 2 of 2: service load", "Step 2 of 2: unloading".
  */
 export const incrementWords = (i: SolveIncrement): string => {
-  const step =
-    i.steps > 1
-      ? `Step ${i.step} of ${i.steps}${i.first === undefined ? "" : `: ${i.step === 1 ? i.first : "service load"}`}`
-      : null
+  const named = i.first !== undefined || i.last !== undefined
+  const label =
+    i.step === 1 && i.first !== undefined
+      ? i.first
+      : i.step === i.steps && i.last !== undefined
+        ? i.last
+        : "service load"
+  const step = i.steps > 1 ? `Step ${i.step} of ${i.steps}${named ? `: ${label}` : ""}` : null
   const increment =
     i.increment === undefined
       ? null

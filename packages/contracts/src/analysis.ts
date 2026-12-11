@@ -83,6 +83,12 @@ export const CRITERION_FIELDS = {
     description:
       "Static: true fails the verdict if a preloaded bolted joint separates; null clears it.",
   }),
+  maxPlasticStrain: Schema.NullOr(
+    Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1, exclusiveMinimum: true })),
+  ).annotate({
+    description:
+      "Static with plasticity: the largest equivalent plastic strain allowed, a fraction (0.02 for 2%; default 0.05); null clears it.",
+  }),
   minFrequency: Schema.NullOr(FrequencySchema).annotate({
     description: 'Frequency: the first mode must be above this, e.g. "100 Hz"; null clears it.',
   }),
@@ -112,13 +118,14 @@ export const CRITERION_KEYS: readonly CriterionKey[] = Struct.keys(CRITERION_FIE
 
 /**
  * Stored criteria: as the command takes them, except a stored safety target is any number, and the
- * no-separation requirement is written only once someone set it, so a study that never used it
- * saves as it did before the requirement existed.
+ * no-separation requirement and the plastic strain limit are written only once someone set them,
+ * so a study that never used them saves as it did before they existed.
  */
 const STORED_CRITERIA = {
   ...CRITERION_FIELDS,
   targetSafetyFactor: Schema.NullOr(Schema.Finite),
   noSeparation: Schema.optionalKey(CRITERION_FIELDS.noSeparation),
+  maxPlasticStrain: Schema.optionalKey(CRITERION_FIELDS.maxPlasticStrain),
 } as const
 
 const criteria = <const Keys extends readonly CriterionKey[]>(keys: Keys) =>
@@ -129,6 +136,7 @@ export const CRITERION_TEXT: { readonly [K in CriterionKey]: string } = {
   targetSafetyFactor: "safety factor target",
   maxDisplacement: "displacement limit",
   noSeparation: "no-separation requirement",
+  maxPlasticStrain: "plastic strain limit",
   minFrequency: "minimum frequency",
   avoid: "frequency bands to avoid",
   minLoadFactor: "minimum load factor",
@@ -157,6 +165,34 @@ const goal = (type: AnalysisType) => Schema.optionalKey(goalSchemaOf(GOAL_OBJECT
 // ---------------------------------------------------------------------------------------------
 // Settings per type
 
+/**
+ * A static study's nonlinear options (PRD H10): plasticity on each material's cited true
+ * stress-strain curve, large deformation (`NLGEOM`), and an unload step after the load for the
+ * permanent set and residual stress. Absent on a linear study, so its file reads as before.
+ * Unloading only shows something when the material can yield, so it needs plasticity.
+ */
+export const NonlinearSchema = Schema.Struct({
+  plasticity: Schema.Boolean,
+  largeDeformation: Schema.Boolean,
+  unload: Schema.Boolean,
+})
+  .check(
+    Schema.makeFilter(
+      (n) =>
+        n.plasticity ||
+        n.largeDeformation ||
+        "a nonlinear study has plasticity, large deformation or both; leave `nonlinear` out for a linear one.",
+    ),
+    Schema.makeFilter(
+      (n) =>
+        !n.unload ||
+        n.plasticity ||
+        "unloading leaves a permanent set only when the material can yield: turn plasticity on too.",
+    ),
+  )
+  .annotate({ identifier: "Nonlinear" })
+export type Nonlinear = typeof NonlinearSchema.Type
+
 const Modes = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })).annotate({
   description: "How many modes to find, 1 to 50.",
 })
@@ -165,7 +201,14 @@ const Modes = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })).an
 export const ANALYSIS_SCHEMAS = {
   static: Schema.Struct({
     type: Schema.Literal("static"),
-    criteria: criteria(["targetSafetyFactor", "maxDisplacement", "noSeparation"]),
+    /** Absent: linear (small deformation, linear elastic materials). */
+    nonlinear: Schema.optionalKey(NonlinearSchema),
+    criteria: criteria([
+      "targetSafetyFactor",
+      "maxDisplacement",
+      "noSeparation",
+      "maxPlasticStrain",
+    ]),
     goal: goal("static"),
   }),
   modal: Schema.Struct({
@@ -253,7 +296,27 @@ export const CRITERIA_KEYS: { readonly [K in AnalysisType]: readonly CriterionKe
  * on a change of type; absent keeps the current value). Criteria are not here: they stay flat.
  */
 export const ANALYSIS_INPUT_SCHEMAS = {
-  static: Schema.Struct({ type: Schema.Literal("static") }),
+  static: Schema.Struct({
+    type: Schema.Literal("static"),
+    plasticity: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Let the material yield on its true stress-strain curve (each material needs one, with its source); the verdict then judges plastic strain. Default false.",
+      }),
+    ),
+    largeDeformation: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Follow large rotations and deflections (thin flexures, NLGEOM); loads keep their direction. Default false.",
+      }),
+    ),
+    unload: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "With plasticity: take the load off afterwards, for the permanent set and residual stress. Default false.",
+      }),
+    ),
+  }),
   modal: Schema.Struct({
     type: Schema.Literal("modal"),
     modes: Schema.optionalKey(
@@ -331,6 +394,7 @@ const STRESS_CRITERIA: AnalysisTable<StressCriteria | null> = {
     targetSafetyFactor,
     maxDisplacement,
     noSeparation: null,
+    maxPlasticStrain: null,
   }),
   transientThermal: () => null,
   // Fatigue judges life, not a safety factor on yield (09-fatigue).
@@ -343,6 +407,20 @@ const STRESS_CRITERIA: AnalysisTable<StressCriteria | null> = {
  */
 export const stressCriteriaOf = (analysis: AnalysisSettings): StressCriteria | null =>
   matchAnalysis(analysis, STRESS_CRITERIA)
+
+const NONLINEAR: AnalysisTable<Nonlinear | null> = {
+  static: (a) => a.nonlinear ?? null,
+  modal: () => null,
+  buckling: () => null,
+  thermal: () => null,
+  thermalStress: () => null,
+  transientThermal: () => null,
+  fatigue: () => null,
+}
+
+/** A static study's nonlinear options (plasticity, large deformation, unloading); null when linear. */
+export const nonlinearOf = (analysis: AnalysisSettings): Nonlinear | null =>
+  matchAnalysis(analysis, NONLINEAR)
 
 /** A lower bound a design must reach; `set: false` is the one every verdict holds unasked (1). */
 export interface GoalFloor {
@@ -404,6 +482,7 @@ const GOAL_LIMITS: AnalysisTable<GoalLimits> = {
       targetSafetyFactor: a.criteria.targetSafetyFactor,
       maxDisplacement: a.criteria.maxDisplacement,
       noSeparation: null,
+      maxPlasticStrain: null,
     }),
   transientThermal: () => NO_LIMITS,
   fatigue: () => NO_LIMITS,
@@ -430,12 +509,22 @@ export const ALL_RESULT_FIELDS = [
   "heatFlux",
   "life",
   "lifeFactor",
+  "plasticStrain",
 ] as const
 export type AnyResultField = (typeof ALL_RESULT_FIELDS)[number]
 
 /** The result fields each type publishes: render and probe accept only these. */
 export const ANALYSIS_FIELDS: { readonly [K in AnalysisType]: readonly AnyResultField[] } = {
-  static: ["vonMises", "displacement", "safetyFactor", "error", "principalMax", "principalMin"],
+  // Plastic strain only on a run with plasticity: render and probe refuse it on a linear run.
+  static: [
+    "vonMises",
+    "displacement",
+    "safetyFactor",
+    "error",
+    "principalMax",
+    "principalMin",
+    "plasticStrain",
+  ],
   modal: ["modeShape"],
   buckling: ["bucklingShape", "vonMises"],
   thermal: ["temperature", "heatFlux"],

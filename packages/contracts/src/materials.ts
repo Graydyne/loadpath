@@ -1,5 +1,6 @@
 import { Record as Rec, Result, Struct } from "effect"
 import { type FatigueData, type SNCurve } from "./material-fatigue"
+import type { PlasticCurveData } from "./material-plastic"
 import {
   type Cited,
   type MaterialFamily,
@@ -24,6 +25,16 @@ import type {
 import { inUnits, parseQuantity } from "./units"
 
 export type { FatigueData, SNCurve, StressCycle } from "./material-fatigue"
+export {
+  type PlasticCurve,
+  type PlasticCurveData,
+  type PlasticCurveJson,
+  type PlasticPoint,
+  PLASTIC_CURVE_MAX_POINTS,
+  PlasticCurveSchema,
+  curveEnd,
+  plasticCurveData,
+} from "./material-plastic"
 export { cyclesToFailure } from "./material-fatigue"
 export { MATERIAL_FAMILIES } from "./material-row-kit"
 export type { MaterialFamily, StrengthBasis } from "./material-row-kit"
@@ -50,6 +61,11 @@ export interface MaterialProperties {
   readonly thermalConductivity?: WattsPerMetreKelvin | null
   /** A stress-life curve for smooth specimens, where a public source publishes one. */
   readonly fatigue?: FatigueData
+  /**
+   * The true stress-strain curve past yield, with its source, for studies with plasticity. Absent
+   * when no source gives one: such a study is refused, never solved on an invented curve.
+   */
+  readonly plastic?: PlasticCurveData
 }
 
 /** The properties every library value is cited for. */

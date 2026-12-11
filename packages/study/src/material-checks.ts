@@ -6,6 +6,7 @@ import {
   commandText,
   implausibleMaterial,
   impossibleMaterial,
+  nonlinearOf,
 } from "@loadpath/contracts"
 import { studyMaterials } from "./bodies"
 import { selectorJson } from "./expect-words"
@@ -60,3 +61,27 @@ export const materialChecks = (study: Study): readonly Problem[] =>
     if (impossible !== null) return [problemOf(impossible, "error", command.target)]
     return implausibleMaterial(command.custom).map((f) => problemOf(f, "warning", command.target))
   })
+
+/**
+ * A study with plasticity needs a true stress-strain curve, with its source, for every material
+ * it solves with: one without is refused, never given an invented curve (PRD H10).
+ */
+export const plasticChecks = (study: Study): readonly Problem[] => {
+  if (nonlinearOf(study.analysis)?.plasticity !== true) return []
+  return studyMaterials(study).flatMap(({ properties }): readonly Problem[] => {
+    if (properties.plastic !== undefined) return []
+    const off: SuggestedFix = {
+      cmd: "study.set",
+      analysis: { type: "static", plasticity: false },
+    }
+    return [
+      {
+        code: "PlasticCurveMissing",
+        severity: "error",
+        message: `${properties.name} has no true stress-strain curve, so it cannot yield in this study: Loadpath never makes one up.`,
+        fix: `Give it a curve with its source in material.assign's custom values, e.g. "plastic": {"points": [{"stress": "<true stress at first yield>", "strain": 0}, {"stress": "<true stress>", "strain": 0.05}], "source": "<test report or handbook figure>"}; or turn plasticity off with ${commandText(off)}.`,
+        command: off,
+      },
+    ]
+  })
+}

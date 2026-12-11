@@ -23,7 +23,29 @@ export const densityOf = (materials: SolverMaterials): ((e: number) => number) =
 
 const materialCards = (out: string[], name: string, m: Material): void => {
   out.push(`*MATERIAL, NAME=${name}`, "*ELASTIC", `${num(m.E)}, ${num(m.nu)}`)
+  // Isotropic hardening (ccx's default for *PLASTIC): true stress, true plastic strain per line.
+  if (m.plastic !== undefined) {
+    out.push("*PLASTIC")
+    for (const p of m.plastic) out.push(`${num(p.stress)}, ${num(p.strain)}`)
+  }
   out.push("*DENSITY", num(m.density))
+}
+
+/** Whether any element is made of a material with a plastic curve. */
+export const hasPlastic = (materials: SolverMaterials): boolean =>
+  materialTable(materials).some((m) => m.plastic !== undefined)
+
+/** Why a curve is not one ccx hardens along (first point at 0, rising strain, no softening), or null. */
+const curveProblem = (curve: NonNullable<Material["plastic"]>): string | null => {
+  if (curve[0].strain !== 0) return "its first point is not at zero plastic strain"
+  for (const [i, p] of curve.entries()) {
+    if (!(Number.isFinite(p.stress) && p.stress > 0 && Number.isFinite(p.strain)))
+      return "a point is not a positive stress and a finite strain"
+    const before = curve[i - 1]
+    if (before !== undefined && !(p.strain > before.strain && p.stress >= before.stress))
+      return "its strains do not rise, or its stress falls"
+  }
+  return null
 }
 
 /** Appends the material, element set and section cards for `materials`. */
@@ -53,6 +75,8 @@ export const materialsProblem = (
   for (const m of materialTable(materials)) {
     if (!(m.E > 0) || !(m.nu > -1 && m.nu < 0.5) || !(m.density >= 0))
       return `Material values are out of range (E ${m.E} MPa, ν ${m.nu}, density ${m.density} t/mm³).`
+    const curve = m.plastic === undefined ? null : curveProblem(m.plastic)
+    if (curve !== null) return `A material's plastic curve cannot be solved: ${curve}.`
   }
   if ("all" in materials) return null
   if (materials.ofElement.length !== elementCount)

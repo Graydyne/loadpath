@@ -6,7 +6,7 @@ import { type LoadpathError, loadpathError } from "./errors"
 import { StoredCustomMaterialSchema } from "./commands/material"
 import { impossibleMaterial } from "./material-sanity"
 import { type StandardsFault, decodeFault, fileName, notJsonFault } from "./standards-fault"
-import { MATERIAL_IDS, isMaterialId } from "./materials"
+import { MATERIAL_IDS, PlasticCurveSchema, isMaterialId } from "./materials"
 import { DensitySchema, LengthSchema, StressSchema } from "./quantities"
 import { issueFromError } from "./schema-util"
 
@@ -57,6 +57,8 @@ export const CompanyMaterialSchema = Schema.Struct({
   ultimate: Schema.optionalKey(StressSchema),
   /** Where the values come from: the company specification, its revision and table. */
   source: Schema.NonEmptyString,
+  /** The true stress-strain curve past yield, with its own source, for studies with plasticity. */
+  plastic: Schema.optionalKey(PlasticCurveSchema),
 }).check(
   Schema.makeFilter((m) => {
     // The same refusal a custom material gets: no solid has these values (spec 51 M1 to M3).
@@ -354,6 +356,8 @@ export const reportCompany = (inForce: StandardsInForce): ReportCompany | null =
   }
 }
 
+const encodeCurve = Schema.encodeSync(PlasticCurveSchema)
+
 /** A company material as the material.assign command that sets it: its values, as written. */
 export const companyMaterialCommand = (m: CompanyMaterial) =>
   ({
@@ -366,6 +370,7 @@ export const companyMaterialCommand = (m: CompanyMaterial) =>
       yield: m.yield.text,
       ...(m.ultimate === undefined ? {} : { ultimate: m.ultimate.text }),
       source: m.source,
+      ...(m.plastic === undefined ? {} : { plastic: encodeCurve(m.plastic) }),
     },
   }) as const
 

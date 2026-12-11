@@ -303,6 +303,10 @@ const CHECK_LABEL: { readonly [K in Check["id"]]: string } = {
   connectors: "Connectors",
   preload: "Preload",
   standard: "Company standard",
+  increments: "Load steps",
+  incrementSize: "Step size",
+  curveRange: "Stress-strain data",
+  rotation: "Rotation",
 }
 
 function checkLine(c: Check, s: ResultSummary): string {
@@ -361,6 +365,20 @@ function checkLine(c: Check, s: ResultSummary): string {
     case "preload":
     case "standard":
       return c.message
+    case "increments":
+      return c.status === "pass"
+        ? "Every load step converged to the full load"
+        : "The full load was not reached"
+    case "incrementSize":
+      return c.status === "pass"
+        ? "Held with half the load step"
+        : "Changed with half the load step"
+    case "curveRange":
+      return c.status === "pass"
+        ? "Plastic strain within the curve's data"
+        : "Plastic strain past the curve's data"
+    case "rotation":
+      return c.status === "pass" ? "Rotations small" : "Turns too far for a linear answer"
   }
 }
 

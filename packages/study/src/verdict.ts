@@ -37,7 +37,34 @@ export interface VerdictInput {
   /** Trusted peak von Mises, MPa; null when every hot spot is singular. */
   readonly peakVonMises: number | null
   readonly material: Pick<MaterialProperties, "name" | "yield">
+  /**
+   * A run with plasticity (PRD H10): judged by its plastic strain, not by yield. A safety factor
+   * below 1 then says only that the material yielded; the plastic strain says whether that is
+   * acceptable. Absent on a linear-elastic run.
+   */
+  readonly plastic?: PlasticVerdictInput
 }
+
+/** What a plastic run's verdict reads: the trusted peak plastic strain, its limit, the set left. */
+export interface PlasticVerdictInput {
+  /** The trusted peak equivalent plastic strain (a fraction) and where; null: stays elastic. */
+  readonly peak: { readonly value: number; readonly region: string } | null
+  /** The limit, a fraction (the study's own, or the default). */
+  readonly limit: number
+  /** The largest displacement left after unloading, mm; null without an unload step. */
+  readonly permanentSet: number | null
+}
+
+/**
+ * The plastic strain a run is judged against when the study sets none: EN 1993-1-5:2006 Annex C
+ * (C.8, note 2) recommends a 5% limit on principal strain for plastic design of steel members by
+ * finite elements. A study sets its own with `maxPlasticStrain`; a material whose stress-strain
+ * data ends sooner is flagged where the strain passes its last point (the `curveRange` check).
+ */
+export const DEFAULT_PLASTIC_STRAIN_LIMIT = 0.05
+
+/** A strain fraction in words: 0.004 → "0.4%". */
+export const strainText = (strain: number): string => `${formatNumber(strain * 100, 2)}%`
 
 /** What the run says about its bolted joints separating (server preload.ts). */
 export type JointSeparation =
@@ -64,6 +91,7 @@ export const VERDICT_WORD: { readonly [K in VerdictOutcome]: string | null } = {
   belowStandard: "Holds, below company standard",
   fails: "Fails",
   yields: "Yields",
+  yieldsLocally: "Yields locally",
   buckles: "Buckles",
   unchecked: null,
   refused: null,
@@ -73,13 +101,14 @@ export const VERDICT_PASS: { readonly [K in VerdictOutcome]: boolean | null } = 
   belowStandard: false,
   fails: false,
   yields: false,
+  yieldsLocally: true,
   buckles: false,
   unchecked: null,
   refused: null,
 }
 
 /** What a verdict is judged on. */
-type CriterionId = "safetyFactor" | "displacement" | "separation"
+type CriterionId = "safetyFactor" | "displacement" | "separation" | "plasticStrain"
 
 /** One criterion's state, for the card's title: what it is and whether it passed. */
 export interface CriterionState {
@@ -100,13 +129,40 @@ const noSafetyFactor = ({ material, peakVonMises }: VerdictInput): string =>
     ? `Peak stress ${peakVonMises === null ? "not reported" : `${formatNumber(peakVonMises)} MPa`}; no safety factor because ${material.name} has no yield strength.`
     : "No trusted peak stress: every hot spot is a singularity."
 
-type CriteriaInput = Pick<VerdictInput, "criteria" | "minSf" | "displacement" | "separation">
+type CriteriaInput = Pick<
+  VerdictInput,
+  "criteria" | "minSf" | "displacement" | "separation" | "plastic"
+>
+
+/** "0.4% plastic strain at the fillet, below the 5% limit; springs back with 0.02 mm permanent set". */
+const plasticCriterion = (p: PlasticVerdictInput): Criterion => {
+  const limit = `the ${strainText(p.limit)} limit`
+  const set =
+    p.permanentSet === null
+      ? ""
+      : `; springs back with ${formatNumber(p.permanentSet, 3)} mm permanent set`
+  if (p.peak === null)
+    return {
+      id: "plasticStrain",
+      state: "pass",
+      severity: 0,
+      text: `stays elastic: no plastic strain, within ${limit}`,
+    }
+  const fails = p.peak.value > p.limit
+  return {
+    id: "plasticStrain",
+    state: fails ? "fail" : "pass",
+    severity: p.peak.value / p.limit,
+    text: `${strainText(p.peak.value)} plastic strain at ${p.peak.region}, ${fails ? "above" : "below"} ${limit}${fails ? "" : set}`,
+  }
+}
 
 const criteriaOf = (input: CriteriaInput): Criterion[] => {
   const { minSf, displacement } = input
   const target = input.criteria.targetSafetyFactor
   const maxDisplacement = input.criteria.maxDisplacement
-  const out: Criterion[] = []
+  // A plastic run's plastic strain comes first: it is what the verdict is about.
+  const out: Criterion[] = input.plastic === undefined ? [] : [plasticCriterion(input.plastic)]
   if (target !== null) {
     out.push(
       minSf === null
@@ -118,8 +174,8 @@ const criteriaOf = (input: CriteriaInput): Criterion[] => {
             text: `safety factor ${formatFactor(minSf)} against a target of ${formatNumber(target)}`,
           },
     )
-  } else if (minSf !== null && minSf < 1) {
-    // No target, but stress above yield fails regardless.
+  } else if (minSf !== null && minSf < 1 && input.plastic === undefined) {
+    // No target, but stress above yield fails regardless; with plasticity, plastic strain judges.
     out.push({
       id: "safetyFactor",
       state: "fail",
@@ -163,17 +219,21 @@ export const verdictOf = (input: VerdictInput): Verdict => {
   const failing = all.filter((c) => c.state === "fail").toSorted((a, b) => b.severity - a.severity)
   const passing = all.filter((c) => c.state === "pass")
   const unknown = all.some((c) => c.state === "unknown")
+  const yielded = input.plastic !== undefined && input.plastic.peak !== null
   const outcome: VerdictOutcome =
-    input.minSf !== null && input.minSf < 1
+    input.minSf !== null && input.minSf < 1 && input.plastic === undefined
       ? "yields"
       : failing.length > 0
         ? "fails"
         : unknown || passing.length === 0
           ? "unchecked"
-          : "holds"
+          : yielded
+            ? "yieldsLocally"
+            : "holds"
   const word = VERDICT_WORD[outcome]
   const headline = (() => {
-    if (word !== null) return sentence(word, outcome === "holds" ? passing : failing)
+    if (word !== null)
+      return sentence(word, outcome === "holds" || outcome === "yieldsLocally" ? passing : failing)
     const known = passing.length === 0 ? "" : ` ${capitalised(sentence("", passing).slice(2))}`
     const separation = all.find((c) => c.id === "separation" && c.state === "unknown")
     if (separation !== undefined) return `No verdict: ${separation.text}.${known}`
@@ -197,6 +257,7 @@ const CRITERION_NAME: { readonly [K in CriterionId]: string } = {
   safetyFactor: "safety factor",
   displacement: "displacement",
   separation: "joint separation",
+  plasticStrain: "plastic strain",
 }
 
 /**
@@ -215,6 +276,8 @@ export const verdictTitle = (
       return `Fails on ${listWords(names("fail"))}`
     case "yields":
       return "Yields under this load"
+    case "yieldsLocally":
+      return "Yields locally, within its limit"
     case "buckles":
       return "Buckles under this load"
     case "holds":
@@ -276,6 +339,8 @@ export const verdictDetail = (input: {
 export const verdictNotes = (input: {
   readonly criteria: StaticCriteria
   readonly material: Pick<MaterialProperties, "name" | "printed">
+  /** A run with plasticity is always judged, by its plastic strain limit: no target to ask for. */
+  readonly plastic?: boolean
 }): { readonly notes: readonly string[]; readonly fix?: SuggestedFix } => {
   const notes: string[] = []
   if (input.material.printed)
@@ -283,7 +348,8 @@ export const verdictNotes = (input: {
       `${input.material.name} is printed: it is weaker across its layers (often half as strong) than these properties assume, so this result is optimistic. Orient the print so loads run along the layers, or use a larger safety target.`,
     )
   const { targetSafetyFactor, maxDisplacement } = input.criteria
-  if (targetSafetyFactor !== null || maxDisplacement !== null) return { notes }
+  if (targetSafetyFactor !== null || maxDisplacement !== null || input.plastic === true)
+    return { notes }
   // The headline already says no criteria are set; the note only says what to do about it.
   notes.push("Set a target safety factor to get a pass or fail.")
   return { notes, fix: { cmd: "study.set", targetSafetyFactor: 2 } }

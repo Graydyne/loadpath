@@ -150,6 +150,10 @@ export const UNTRUSTED_BECAUSE: { readonly [K in QualityCheckId]: string } = {
   preload: "a bolt did not reach or keep its preload",
   meshIndependence: "its numbers changed between meshes",
   standard: "it doesn't meet the company standards' checks",
+  increments: "its load could not all be applied",
+  incrementSize: "its answer changed when the load steps were halved",
+  curveRange: "its plastic strain ran past the material's stress-strain data",
+  rotation: "it turned too far for a small-deflection answer",
 }
 
 // ---------------------------------------------------------------------------------------------

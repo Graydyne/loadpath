@@ -41,10 +41,22 @@ export const meshMaterials = (
   return Result.succeed({ table, ofBody, elementBody: bodies.elementBody })
 }
 
-const solverOf = ({ properties: p }: Material) => ({ E: p.E, nu: p.nu, density: p.density })
+/** The solver's material: elastic, and with plasticity on its cited curve (study.check refuses one without). */
+const solverMaterialOf =
+  (plastic: boolean) =>
+  ({ properties: p }: Material) => ({
+    E: p.E,
+    nu: p.nu,
+    density: p.density,
+    ...(plastic && p.plastic !== undefined ? { plastic: p.plastic.points } : {}),
+  })
 
-/** What the solver needs: one material, or a table and each element's index into it. */
-export const solverMaterials = (materials: MeshMaterials): SolverMaterials => {
+/**
+ * What the solver needs: one material, or a table and each element's index into it. With
+ * `plastic`, each material yields on its true stress-strain curve (PRD H10).
+ */
+export const solverMaterials = (materials: MeshMaterials, plastic = false): SolverMaterials => {
+  const solverOf = solverMaterialOf(plastic)
   const [first, ...rest] = materials.table
   const [second, ...more] = rest
   if (second === undefined) return { all: solverOf(first) }

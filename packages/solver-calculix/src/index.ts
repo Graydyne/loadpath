@@ -45,6 +45,8 @@ export type {
   SpringStiffness,
   ElementFace,
   IncrementProgress,
+  NonlinearControls,
+  NonlinearOutput,
   StabilisedBody,
   LinearSolver,
   Load,
