@@ -4,6 +4,7 @@ import {
   type ResultsSnapshot,
   type SummaryTable,
   type Vec3,
+  commandText,
   distance,
   loadpathError,
   matchSummary,
@@ -308,14 +309,22 @@ const noFields = (what: string, where: string) =>
     `Read ${where} in results.summary.`,
   )
 
+/** A heat run alone: temperatures, no stress; probes and lists read stress. */
+const heatOnly = (what: string) =>
+  loadpathError(
+    "NoResults",
+    `A ${what} solved temperatures, not stress, so there is no stress or displacement to probe or list.`,
+    `Read its temperatures in ${commandText({ cmd: "results.summary" })}, or draw them: ${commandText({ cmd: "results.render", field: "temperature" })}.`,
+  )
+
 const NO_FIELDS: SummaryTable<LoadpathError> = {
   static: () => REFUSED_NO_FIELDS,
   modal: () => noFields("frequency study", "its modes (frequency, motion and mass moved for each)"),
   buckling: () =>
     noFields("buckling study", "its load factors, the critical loads and the preload stress"),
-  thermal: () => noFields("thermal study", "its temperatures"),
+  thermal: () => heatOnly("thermal study"),
   thermalStress: () => REFUSED_NO_FIELDS,
-  transientThermal: () => noFields("transient thermal study", "its temperatures"),
+  transientThermal: () => heatOnly("transient thermal study"),
   fatigue: () => REFUSED_NO_FIELDS,
 }
 
