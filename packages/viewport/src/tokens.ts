@@ -36,6 +36,8 @@ export interface ViewportTokens {
   readonly agent: Hex
   readonly fixture: Hex
   readonly load: Hex
+  /** Heat boundaries: temperatures, convection, heat flux and power, radiation. */
+  readonly thermal: Hex
   /** Fail and the yield arrow. */
   readonly fail: Hex
 }
@@ -64,6 +66,7 @@ export const VIEWPORT_TOKENS: Record<"dark" | "light", ViewportTokens> = {
     agent: "#a78bfa",
     fixture: "#3ecf8e",
     load: "#d65bf0",
+    thermal: "#ff8a3d",
     fail: "#ff6b6b",
   },
   light: {
@@ -89,6 +92,7 @@ export const VIEWPORT_TOKENS: Record<"dark" | "light", ViewportTokens> = {
     agent: "#7c3aed",
     fixture: "#0e8959",
     load: "#b23fd0",
+    thermal: "#b84a00",
     fail: "#c42b2b",
   },
 }
@@ -116,6 +120,7 @@ const CSS_NAMES: Record<Exclude<keyof ViewportTokens, "agent">, string> = {
   axisZ: "--vp-axis-z",
   fixture: "--fixture",
   load: "--load",
+  thermal: "--thermal",
   fail: "--fail",
 }
 

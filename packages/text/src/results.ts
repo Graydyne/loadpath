@@ -1,4 +1,6 @@
 import type {
+  HeatPointProbe,
+  HeatRegionProbe,
   ProbeResult,
   ResultMetrics,
   ResultSummary,
@@ -106,7 +108,39 @@ const PIN_LINES = {
   "no-app": ["  No Loadpath app is showing this session, so no probe marker went up."],
 } as const
 
+/** "Temperature 71.4 °C, heat flux 1,820 W/m²": a heat solve's values at a point. */
+const heatLine = (temperature: number, heatFlux: number): string =>
+  `  temperature ${formatNumber(temperature)} °C, heat flux ${formatNumber(heatFlux)} W/m²`
+
+/** "at 6 min 40 s": the instant a transient run's values are from; nothing for a steady state. */
+const instant = (time: number | null): string =>
+  time === null ? "" : ` at ${formatNumber(time)} s into the run`
+
+/** A heat run's probe (thermal, transient thermal): temperatures are always real values. */
+const formatHeatProbe = (p: HeatPointProbe | HeatRegionProbe): string => {
+  const pin = p.pinned === undefined ? [] : PIN_LINES[p.pinned]
+  if ("at" in p) {
+    const where =
+      p.method === "interpolated"
+        ? p.region
+        : `nearest node, ${formatNumber(p.distance ?? 0)} mm away (the point is outside the part), ${p.region}`
+    return [
+      `Probe at ${formatVector(p.at)} (${where})${instant(p.time)}:`,
+      heatLine(p.temperature, p.heatFlux),
+      ...pin,
+    ].join("\n")
+  }
+  return [
+    `Probe over ${plural(p.faces.length, "face")} (${p.faces.join(", ")}), ${p.nodes} nodes${instant(p.time)}:`,
+    `  temperature min ${formatNumber(p.temperature.min)} / mean ${formatNumber(p.temperature.mean)} / max ${formatNumber(p.temperature.max)} °C (max at ${formatVector(p.temperature.maxAt)})`,
+    `  heat flux max ${formatNumber(p.heatFlux.max)} W/m² (at ${formatVector(p.heatFlux.maxAt)})`,
+    `  ${p.note}`,
+    ...pin,
+  ].join("\n")
+}
+
 export const formatProbe = (p: ProbeResult): string => {
+  if (!("vonMises" in p)) return formatHeatProbe(p)
   const flag = p.trusted ? "" : NOT_TRUSTED
   const why = p.trusted ? [] : [`  Why not trusted: ${p.untrustedReason}`]
   const pin = p.pinned === undefined ? [] : PIN_LINES[p.pinned]
@@ -123,6 +157,9 @@ export const formatProbe = (p: ProbeResult): string => {
       `  displacement ${formatNumber(p.displacementMagnitude)} mm (ux ${formatNumber(p.displacement[0])}, uy ${formatNumber(p.displacement[1])}, uz ${formatNumber(p.displacement[2])})`,
       `  safety factor ${p.safetyFactor === null ? "n/a (no yield strength)" : `${formatFactor(p.safetyFactor)}${flag}`}`,
       `  error indicator ${formatNumber(p.error, 2)} (relative to the part's mean stress)`,
+      ...(p.temperature === undefined || p.heatFlux === undefined
+        ? []
+        : [heatLine(p.temperature, p.heatFlux)]),
       ...why,
       ...pin,
     ].join("\n")
@@ -135,6 +172,11 @@ export const formatProbe = (p: ProbeResult): string => {
       ? "  safety factor n/a (no yield strength)"
       : `  safety factor min ${formatFactor(p.safetyFactor.min)} (at ${formatVector(p.safetyFactor.minAt)})${flag}`,
     `  error indicator max ${formatNumber(p.error.max, 2)} (at ${formatVector(p.error.maxAt)}), relative to the part's mean stress`,
+    ...(p.temperature === undefined
+      ? []
+      : [
+          `  temperature min ${formatNumber(p.temperature.min)} / max ${formatNumber(p.temperature.max)} °C (max at ${formatVector(p.temperature.maxAt)})`,
+        ]),
     ...why,
   ]
   if (p.trusted && p.excludedNodes > 0) {

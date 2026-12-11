@@ -16,6 +16,7 @@ import {
 } from "./frozen.ts"
 import { acquireRunLock } from "./lock.ts"
 import { loadSamplePins, runSample, sampleValues } from "./samples.ts"
+import { frozenQuantities } from "./run.ts"
 import { runSuite } from "./suite.ts"
 
 /*
@@ -116,7 +117,7 @@ for (const c of suite.cases) {
   blessed.push({
     group: "cases",
     id: c.id,
-    values: numbers(final.checks.map((k) => ({ check: k.id, value: k.computed }))),
+    values: numbers(frozenQuantities(final.checks)),
   })
 }
 for (const pin of pinsWanted) {

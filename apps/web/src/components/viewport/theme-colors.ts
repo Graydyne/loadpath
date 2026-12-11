@@ -8,6 +8,8 @@ export interface ViewportColors {
   readonly ghost: string
   readonly fixture: string
   readonly load: string
+  /** Heat boundaries. */
+  readonly thermal: string
   /** Selection: picked faces, and the open panel's draft glyphs. */
   readonly selected: string
   /** Mesh controls (refined regions). */
@@ -45,6 +47,7 @@ export function viewportColors(theme: "dark" | "light"): ViewportColors {
     ghost: t.ghost,
     fixture: t.fixture,
     load: t.load,
+    thermal: t.thermal,
     selected: t.selected,
     mesh: t.mesh,
     preview: t.preview,

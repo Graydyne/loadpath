@@ -1,7 +1,7 @@
 {
-  "headline": "57 of 57 cases pass; 2 known failures (run, graded and explained); 8 more pending (written down before the features they need)",
+  "headline": "54 of 54 cases pass; 1 more pending (written down before the features they need)",
   "environment": {
-    "generatedAt": "2026-12-11T08:07:05.766Z",
+    "generatedAt": "2026-12-11T07:45:48.489Z",
     "node": "24.22.1",
     "platform": "darwin-arm64"
   },
@@ -49,7 +49,7 @@
           "headline": "Peak stress 100 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000030889252772886518
+            "value": 0.0000030889269395759
           },
           "mesh": {
             "nodes": 7708,
@@ -87,7 +87,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 1.203297167
+          "seconds": 1.121209875
         }
       ],
       "convergence": null,
@@ -110,8 +110,82 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
+    },
+    {
+      "id": "bar-fixed-ends-thermal",
+      "tier": 1,
+      "title": "Bar with fixed ends heated uniformly",
+      "summary": "Steel bar 100 x 10 x 10 mm (E = 210 GPa, α = 12e-6 /K) heated uniformly from 20 °C to 120 °C, its end faces held so it cannot grow along its length but free across (sliding supports, plus one side face each way against rigid motion). The axial stress is −E α ΔT, uniform.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "restrainedBarStress",
+          "text": "σ = −E α ΔT",
+          "source": "S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill (1970), ch. 13 (thermal stress): a bar whose ends cannot move",
+          "args": {
+            "E": 210000,
+            "alpha": 0.000012,
+            "dT": 100
+          },
+          "value": -252,
+          "check": "axial-stress"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "Peak stress 252 MPa; no safety factor because Steel has no yield strength.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 1.9841263889713955e-7
+          },
+          "mesh": {
+            "nodes": 7708,
+            "elements": 4356,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "axial-stress",
+              "quantity": "Axial stress at mid-length (MPa)",
+              "kind": "stress",
+              "reference": -252,
+              "tolerance": 0.05,
+              "computed": -251.997,
+              "error": 0.000011904761904705964,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 1.120460208
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "axial-stress",
+            "frozen": -251.99699999999996,
+            "computed": -251.997,
+            "drift": -2.255718078421887e-16,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      }
     },
     {
       "id": "bar-spring-series",
@@ -156,7 +230,7 @@
           "headline": "Peak stress 204.8 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 5.023434409137076e-7
+            "value": 5.023434428861135e-7
           },
           "mesh": {
             "nodes": 11617,
@@ -194,7 +268,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 2.534605541
+          "seconds": 2.4022092089999996
         }
       ],
       "convergence": null,
@@ -217,8 +291,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "bimetal-bar",
@@ -281,7 +354,7 @@
           "headline": "Peak stress 148.1 MPa; no safety factor because Steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.809112360990303e-7
+            "value": 3.809110615962533e-7
           },
           "mesh": {
             "nodes": 63512,
@@ -317,8 +390,8 @@
               "kind": "stress",
               "reference": 51.851851851851855,
               "tolerance": 0.05,
-              "computed": 51.85130000000001,
-              "error": -0.000010642857142738445,
+              "computed": 51.851300000000016,
+              "error": -0.000010642857142601412,
               "pass": true,
               "note": null
             }
@@ -330,7 +403,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 10.668488375
+          "seconds": 11.120035791
         }
       ],
       "convergence": null,
@@ -354,14 +427,13 @@
           {
             "check": "aluminium-stress",
             "frozen": 51.85130000000002,
-            "computed": 51.85130000000001,
-            "drift": -2.7406940067465997e-16,
+            "computed": 51.851300000000016,
+            "drift": -1.3703470033732999e-16,
             "pass": true
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "bolt-axial-stiffness",
@@ -465,7 +537,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.6193562499999996
+          "seconds": 3.4785678749999995
         }
       ],
       "convergence": null,
@@ -495,8 +567,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "bolt-pattern",
@@ -576,7 +647,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 5.61194175
+          "seconds": 5.1490409999999995
         }
       ],
       "convergence": null,
@@ -599,8 +670,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "bolted-lap-shear",
@@ -680,7 +750,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 4.89339925
+          "seconds": 5.2836497090000005
         }
       ],
       "convergence": null,
@@ -703,8 +773,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "bolted-tee-pull",
@@ -784,7 +853,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 9.5703915
+          "seconds": 8.966527957999999
         }
       ],
       "convergence": null,
@@ -807,8 +876,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "cantilever-end-load",
@@ -857,7 +925,7 @@
           "headline": "Peak stress 56.95 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.3772336897685935e-7
+            "value": 3.377168732823096e-7
           },
           "mesh": {
             "nodes": 13998,
@@ -895,7 +963,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 4.056006292000001
+          "seconds": 2.7287888750000002
         }
       ],
       "convergence": null,
@@ -918,8 +986,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "cantilever-natural-frequency",
@@ -977,7 +1044,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 1.7092800000000006
+          "seconds": 1.738625582999999
         }
       ],
       "convergence": null,
@@ -993,8 +1060,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "cantilever-self-weight",
@@ -1083,7 +1149,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 5.483165083
+          "seconds": 5.431609208
         }
       ],
       "convergence": null,
@@ -1133,8 +1199,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "cantilever-tied-incompatible",
@@ -1221,7 +1286,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 5.719830333
+          "seconds": 4.779137791000001
         }
       ],
       "convergence": null,
@@ -1244,83 +1309,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "clamped-plate-frequency",
-      "tier": 1,
-      "title": "First natural frequency of a clamped square plate",
-      "summary": "Steel plate 200 x 200 x 4 mm (a/h = 50) clamped on all four edges, frequency study. Modelled as one quarter: the two cut faces slide (symmetry), which keeps the first mode, symmetric about both centre lines, exactly. The first frequency against Kirchhoff plate theory (λ² = 35.99); at a/h = 50 shear deformation lowers it by a few tenths of a per cent.",
-      "status": "supported",
-      "pass": true,
-      "reasons": [],
-      "references": [
-        {
-          "formula": "clampedSquarePlateFrequency",
-          "text": "f1 = (35.99 / (2π a²)) √(D / (ρ h)), D = E h³ / (12 (1 − ν²)): a square plate clamped on every edge",
-          "source": "Kirchhoff plate vibration, A. W. Leissa, Vibration of Plates, NASA SP-160 (1969), ch. 4 (clamped square plate, λ² = ω a² √(ρh/D) = 35.99); Blevins, Formulas for Natural Frequency and Mode Shape, Table 11-4",
-          "args": {
-            "E": 210000,
-            "nu": 0.3,
-            "rho": 7.85e-9,
-            "a": 200,
-            "h": 4
-          },
-          "value": 896.5313448126278,
-          "check": "first-frequency"
-        }
-      ],
-      "runs": [
-        {
-          "meshSize": "2 mm",
-          "failure": null,
-          "status": "warning",
-          "headline": "The first mode is 893.6 Hz. Set a minimum frequency or a band to avoid to judge it.",
-          "equilibrium": null,
-          "mesh": {
-            "nodes": 51007,
-            "elements": 28675,
-            "size": 2
-          },
-          "checks": [
-            {
-              "id": "first-frequency",
-              "quantity": "First frequency (Hz)",
-              "kind": "frequency",
-              "reference": 896.5313448126278,
-              "tolerance": 0.02,
-              "computed": 893.6101490017496,
-              "error": -0.0032583309304023535,
-              "pass": true,
-              "note": null
-            }
-          ],
-          "errorProbe": null,
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "seconds": 4.892785375
-        }
-      ],
-      "convergence": null,
-      "crossCheck": null,
-      "drift": {
-        "rows": [
-          {
-            "check": "first-frequency",
-            "frozen": 893.6101490017496,
-            "computed": 893.6101490017496,
-            "drift": 0,
-            "pass": true
-          }
-        ],
-        "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "contact-blocks-compressed",
@@ -1421,7 +1410,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 23.897245958
+          "seconds": 17.470786417
         }
       ],
       "convergence": null,
@@ -1451,8 +1440,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "contact-blocks-opening",
@@ -1551,7 +1539,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 28.312701583
+          "seconds": 26.893018124999998
         }
       ],
       "convergence": null,
@@ -1581,8 +1569,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "contact-patch-test",
@@ -1634,7 +1621,7 @@
           "headline": "Peak stress 10.06 MPa; no safety factor because Steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0012518194621266967
+            "value": 0.001251819461924183
           },
           "mesh": {
             "nodes": 12945,
@@ -1683,7 +1670,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 15.022408499999997
+          "seconds": 13.677192333999999
         }
       ],
       "convergence": null,
@@ -1713,82 +1700,88 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
-      "id": "curved-bar-bending",
+      "id": "cylinder-radial-gradient",
       "tier": 1,
-      "title": "Thick curved bar in pure bending (Winkler)",
-      "summary": "Half of a thick steel ring, inner radius 50 mm, outer 100 mm, 20 mm thick (ro/ri = 2, strongly curved). One end face is fixed; the other carries a couple of 300 N·m that tightens the curve, as two opposite 10 kN remote forces 30 mm apart. Statics makes the moment the same at every section; the hoop stress at the inner fibre and just inside the outer one (0.2 mm in, so the probe is inside the meshed facets of the convex face) of the section half way round (90° from both ends, far from where the loads go in) against Winkler–Bach curved-beam theory, whose hyperbolic stress puts the inner fibre well above the straight-beam value.",
+      "title": "Thick cylinder with a radial temperature gradient",
+      "summary": "Quarter of the steel thick cylinder (bore 50 mm, outside 100 mm, 20 mm long; E = 210 GPa, ν = 0.3, α = 12e-6 /K, k = 50 W/(m·K)), stress-free at 20 °C. A thermal stress study: the bore held at 100 °C and the outside at 20 °C give the logarithmic temperature of a cylinder wall, which loads the stress solve node for node. The cut faces and both end faces slide (plane strain). At the outside the hoop stress is the largest principal stress; at the bore the axial stress is the smallest.",
       "status": "supported",
       "pass": true,
       "reasons": [],
       "references": [
         {
-          "formula": "winklerCurvedBarStress",
-          "text": "σθ(r) = M (r − rₙ) / (A e r), rₙ = h / ln(ro / ri), e = (ri + ro)/2 − rₙ, A = h t: a curved bar of rectangular section under a moment M that tightens its curvature",
-          "source": "Winkler–Bach curved-beam theory, A. P. Boresi and R. J. Schmidt, Advanced Mechanics of Materials, 6th ed., ch. 9 (curved beams); it agrees with the exact plane-stress solution of Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §29, to well under 1 % for ro/ri = 2",
+          "formula": "cylinderGradientHoop",
+          "text": "σθ(r) = α E (Tᵢ − Tₒ) / (2(1 − ν) ln(b/a)) · [1 − ln(b/r) − a²/(b² − a²) (1 + b²/r²) ln(b/a)]",
+          "source": "S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill (1970), ch. 13, the long circular cylinder (§151; section number not checked against the book): hollow cylinder, logarithmic temperature, plane strain",
           "args": {
-            "M": 300000,
-            "ri": 50,
-            "ro": 100,
-            "t": 20,
-            "r": 50
+            "E": 210000,
+            "nu": 0.3,
+            "alpha": 0.000012,
+            "Ti": 100,
+            "To": 20,
+            "a": 50,
+            "b": 100,
+            "r": 100
           },
-          "value": -46.351490107288555,
-          "check": "inner-fibre"
+          "value": 111.74808588801075,
+          "check": "hoop-stress-outside"
         },
         {
-          "formula": "winklerCurvedBarStress",
-          "text": "σθ(r) = M (r − rₙ) / (A e r), rₙ = h / ln(ro / ri), e = (ri + ro)/2 − rₙ, A = h t: a curved bar of rectangular section under a moment M that tightens its curvature",
-          "source": "Winkler–Bach curved-beam theory, A. P. Boresi and R. J. Schmidt, Advanced Mechanics of Materials, 6th ed., ch. 9 (curved beams); it agrees with the exact plane-stress solution of Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §29, to well under 1 % for ro/ri = 2",
+          "formula": "cylinderGradientAxial",
+          "text": "σz(r) = ν σθ(r) − α E (T(r) − T_ref) at a free surface (σr = 0) of a cylinder held in plane strain",
+          "source": "S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill (1970), ch. 13, the long circular cylinder (§151; section number not checked against the book): hollow cylinder, logarithmic temperature, plane strain",
           "args": {
-            "M": 300000,
-            "ri": 50,
-            "ro": 100,
-            "t": 20,
-            "r": 99.8
+            "E": 210000,
+            "nu": 0.3,
+            "alpha": 0.000012,
+            "Ti": 100,
+            "To": 20,
+            "Tref": 20,
+            "a": 50,
+            "b": 100,
+            "r": 50
           },
-          "value": 29.024387868953028,
-          "check": "outer-fibre"
+          "value": -254.47557423359675,
+          "check": "axial-stress-bore"
         }
       ],
       "runs": [
         {
-          "meshSize": "2.5 mm",
+          "meshSize": "4 mm",
           "failure": null,
-          "status": "warning",
-          "headline": "Peak stress 48.1 MPa; no safety factor because Structural steel has no yield strength.",
+          "status": "ok",
+          "headline": "Peak stress 225.8 MPa; no safety factor because Steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.9624435203703432e-7
+            "value": 9.550410221857616e-8
           },
           "mesh": {
-            "nodes": 135357,
-            "elements": 86764,
-            "size": 2.5
+            "nodes": 24948,
+            "elements": 15208,
+            "size": 4
           },
           "checks": [
             {
-              "id": "inner-fibre",
-              "quantity": "Hoop stress at the inner fibre, 90° round (MPa)",
+              "id": "hoop-stress-outside",
+              "quantity": "Hoop stress at the outside (MPa)",
               "kind": "stress",
-              "reference": -46.351490107288555,
+              "reference": 111.74808588801075,
               "tolerance": 0.05,
-              "computed": -46.78373448822421,
-              "error": -0.009325361060348925,
+              "computed": 111.7710010701963,
+              "error": 0.00020506107109987814,
               "pass": true,
               "note": null
             },
             {
-              "id": "outer-fibre",
-              "quantity": "Hoop stress just inside the outer fibre (r = 99.8 mm), 90° round (MPa)",
+              "id": "axial-stress-bore",
+              "quantity": "Axial stress at the bore (MPa)",
               "kind": "stress",
-              "reference": 29.024387868953028,
+              "reference": -254.47557423359675,
               "tolerance": 0.05,
-              "computed": 29.268801840872154,
-              "error": 0.008420986276185084,
+              "computed": -254.4640000625674,
+              "error": 0.000045482443901327936,
               "pass": true,
               "note": null
             }
@@ -1800,7 +1793,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 30.850280208999997
+          "seconds": 17.543736458999998
         }
       ],
       "convergence": null,
@@ -1808,23 +1801,133 @@
       "drift": {
         "rows": [
           {
-            "check": "inner-fibre",
-            "frozen": -46.78373448822421,
-            "computed": -46.78373448822421,
+            "check": "hoop-stress-outside",
+            "frozen": 111.7710010701963,
+            "computed": 111.7710010701963,
             "drift": 0,
             "pass": true
           },
           {
-            "check": "outer-fibre",
-            "frozen": 29.268801840872154,
-            "computed": 29.268801840872154,
+            "check": "axial-stress-bore",
+            "frozen": -254.4640000625674,
+            "computed": -254.4640000625674,
             "drift": 0,
             "pass": true
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
+    },
+    {
+      "id": "cylinder-wall-conduction",
+      "tier": 1,
+      "title": "Conduction through a thick cylinder wall",
+      "summary": "Quarter of the steel thick cylinder (bore radius 50 mm, outer radius 100 mm, 20 mm long; k = 50 W/(m·K)): bore at 100 °C, outer surface at 20 °C, the cut and end faces insulated. The temperature falls with ln r, and the heat through the quarter is a quarter of 2π k L ΔT / ln(b/a).",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "cylinderWallHeat",
+          "text": "q = share × 2π k L (Tᵢ − Tₒ) / ln(b / a)",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §3.3.1 (the cylinder: conduction through a cylindrical wall)",
+          "args": {
+            "k": 50,
+            "L": 20,
+            "Ti": 100,
+            "To": 20,
+            "a": 50,
+            "b": 100,
+            "share": 0.25
+          },
+          "value": 181.29440567308774,
+          "check": "heat-through"
+        },
+        {
+          "formula": "cylinderWallTemperature",
+          "text": "T(r) = Tᵢ − (Tᵢ − Tₒ) ln(r / a) / ln(b / a)",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §3.3.1 (the cylinder: conduction through a cylindrical wall)",
+          "args": {
+            "Ti": 100,
+            "To": 20,
+            "a": 50,
+            "b": 100,
+            "r": 70.71067811865476
+          },
+          "value": 59.99999999999999,
+          "check": "temperature-mid-wall"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "4 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "The hottest point is 100 °C. Set a temperature limit to judge it.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0
+          },
+          "mesh": {
+            "nodes": 18521,
+            "elements": 11314,
+            "size": 4
+          },
+          "checks": [
+            {
+              "id": "heat-through",
+              "quantity": "Heat through the quarter wall (W)",
+              "kind": "heat",
+              "reference": 181.29440567308774,
+              "tolerance": 0.02,
+              "computed": 181.2945,
+              "error": 5.202968724341855e-7,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "temperature-mid-wall",
+              "quantity": "Temperature at r = 70.7 mm, the geometric mean radius (°C)",
+              "kind": "temperature",
+              "reference": 59.99999999999999,
+              "tolerance": 0.02,
+              "computed": 59.99904555791194,
+              "error": -0.000011930526100645266,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 2.6714341249999998
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "heat-through",
+            "frozen": 181.2945,
+            "computed": 181.2945,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "temperature-mid-wall",
+            "frozen": 59.99904555791194,
+            "computed": 59.99904555791194,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      }
     },
     {
       "id": "deep-beam-end-load",
@@ -1911,7 +2014,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 13.548985582999999
+          "seconds": 4.700769416999999
         }
       ],
       "convergence": null,
@@ -1934,8 +2037,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "elliptic-shaft-torsion",
@@ -1982,8 +2084,8 @@
               "kind": "stress",
               "reference": 2.2918311805232925,
               "tolerance": 0.05,
-              "computed": 2.2919038573448436,
-              "error": 0.00003171124564877611,
+              "computed": 2.2919038573449093,
+              "error": 0.00003171124567745414,
               "pass": true,
               "note": null
             }
@@ -1995,7 +2097,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 14.212225791999998
+          "seconds": 11.439925333
         }
       ],
       "convergence": null,
@@ -2005,14 +2107,13 @@
           {
             "check": "minor-axis-shear",
             "frozen": 2.2919038573449093,
-            "computed": 2.2919038573448436,
-            "drift": -2.8677120485302393e-14,
+            "computed": 2.2919038573449093,
+            "drift": 0,
             "pass": true
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "euler-buckling",
@@ -2074,7 +2175,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 8.659614542000003
+          "seconds": 10.052112750000004
         }
       ],
       "convergence": null,
@@ -2090,31 +2191,66 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
-      "id": "free-free-beam",
+      "id": "fin-convection",
       "tier": 1,
-      "title": "First natural frequency of a free beam",
-      "summary": "Steel bar 300 x 10 x 10 mm with no supports at all, frequency study. Its six rigid-body modes are found and skipped; the first bending frequency against Euler–Bernoulli theory for a free-free beam. At L/h = 30 shear and rotary inertia lower it by about 0.4 %. The square section bends the same both ways, so modes 1 and 2 are a pair.",
+      "title": "Pin fin with convection",
+      "summary": "Steel bar 100 x 10 x 10 mm (k = 50 W/(m·K)) as a fin: its root held at 100 °C, every other face cooled at h = 25 W/(m²·K) to 20 °C, the tip included. Biot number h t / k = 0.0025, so the one-dimensional fin solution with a convective tip holds: the tip temperature and the heat the fin sheds.",
       "status": "supported",
       "pass": true,
       "reasons": [],
       "references": [
         {
-          "formula": "freeFreeFirstFrequency",
-          "text": "f1 = (4.73004² / (2π)) √(E I / (ρ A L⁴)), the first bending mode of a free beam",
-          "source": "Euler–Bernoulli beam vibration, Blevins, Formulas for Natural Frequency and Mode Shape, Table 8-1 (free-free, λ₁ = 4.73004)",
+          "formula": "finHeat",
+          "text": "q_f = √(hPkA) θb [sinh mL + (h/mk) cosh mL] / [cosh mL + (h/mk) sinh mL]",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §3.6.2 and Table 3.4, case A (fin of uniform cross section with a convective tip)",
           "args": {
-            "E": 210000,
-            "rho": 7.85e-9,
-            "b": 10,
-            "h": 10,
-            "L": 300
+            "h": 25,
+            "k": 50,
+            "P": 40,
+            "A": 100,
+            "L": 100,
+            "Tb": 100,
+            "Tinf": 20
           },
-          "value": 590.7334751473298,
-          "check": "first-frequency"
+          "value": 5.066338149131486,
+          "check": "fin-heat"
+        },
+        {
+          "formula": "finTemperature",
+          "text": "θ(x)/θb = [cosh m(L−x) + (h/mk) sinh m(L−x)] / [cosh mL + (h/mk) sinh mL], m = √(hP/(kA))",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §3.6.2 and Table 3.4, case A (fin of uniform cross section with a convective tip)",
+          "args": {
+            "h": 25,
+            "k": 50,
+            "P": 40,
+            "A": 100,
+            "L": 100,
+            "x": 100,
+            "Tb": 100,
+            "Tinf": 20
+          },
+          "value": 55.6093890352716,
+          "check": "tip-temperature"
+        },
+        {
+          "formula": "finTemperature",
+          "text": "θ(x)/θb = [cosh m(L−x) + (h/mk) sinh m(L−x)] / [cosh mL + (h/mk) sinh mL], m = √(hP/(kA))",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §3.6.2 and Table 3.4, case A (fin of uniform cross section with a convective tip)",
+          "args": {
+            "h": 25,
+            "k": 50,
+            "P": 40,
+            "A": 100,
+            "L": 100,
+            "x": 50,
+            "Tb": 100,
+            "Tinf": 20
+          },
+          "value": 65.85520296335547,
+          "check": "mid-temperature"
         }
       ],
       "runs": [
@@ -2122,22 +2258,47 @@
           "meshSize": "2.5 mm",
           "failure": null,
           "status": "ok",
-          "headline": "The first mode is 588.4 Hz. Set a minimum frequency or a band to avoid to judge it.",
-          "equilibrium": null,
+          "headline": "The hottest point is 100 °C. Set a temperature limit to judge it.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0.00000559953775970114
+          },
           "mesh": {
-            "nodes": 22642,
-            "elements": 12892,
+            "nodes": 10286,
+            "elements": 5981,
             "size": 2.5
           },
           "checks": [
             {
-              "id": "first-frequency",
-              "quantity": "First bending frequency (Hz)",
-              "kind": "frequency",
-              "reference": 590.7334751473298,
+              "id": "fin-heat",
+              "quantity": "Heat the fin sheds (W)",
+              "kind": "heat",
+              "reference": 5.066338149131486,
               "tolerance": 0.02,
-              "computed": 588.3975681232189,
-              "error": -0.003954248611911443,
+              "computed": 5.063662430026012,
+              "error": -0.000528136698876389,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "tip-temperature",
+              "quantity": "Coldest temperature, at the tip (°C)",
+              "kind": "temperature",
+              "reference": 55.6093890352716,
+              "tolerance": 0.02,
+              "computed": 55.5684,
+              "error": -0.0005123629408950059,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "mid-temperature",
+              "quantity": "Temperature halfway along the fin (°C)",
+              "kind": "temperature",
+              "reference": 65.85520296335547,
+              "tolerance": 0.02,
+              "computed": 65.7943,
+              "error": -0.0007612870419432483,
               "pass": true,
               "note": null
             }
@@ -2145,11 +2306,11 @@
           "errorProbe": null,
           "tools": {
             "ccx": "2.24",
-            "linearSolver": "spooles",
+            "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 7.049630792000004
+          "seconds": 8.704397708000004
         }
       ],
       "convergence": null,
@@ -2157,16 +2318,29 @@
       "drift": {
         "rows": [
           {
-            "check": "first-frequency",
-            "frozen": 588.3975681232189,
-            "computed": 588.3975681232189,
+            "check": "fin-heat",
+            "frozen": 5.063662430026012,
+            "computed": 5.063662430026012,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "tip-temperature",
+            "frozen": 55.5684,
+            "computed": 55.5684,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "mid-temperature",
+            "frozen": 65.7943,
+            "computed": 65.7943,
             "drift": 0,
             "pass": true
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "friction-block-hold",
@@ -2216,7 +2390,7 @@
           "headline": "Peak stress 4.591 MPa; no safety factor because Steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.00034132048877423993
+            "value": 0.00034132048234176396
           },
           "mesh": {
             "nodes": 1779,
@@ -2265,7 +2439,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 23.948991499999998
+          "seconds": 21.248243624999997
         }
       ],
       "convergence": null,
@@ -2295,8 +2469,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "friction-block-slip",
@@ -2326,7 +2499,7 @@
           "headline": "No result: the smaller body slides.",
           "equilibrium": {
             "status": "fail",
-            "value": 4.078482133908242
+            "value": 4.078482113359959
           },
           "mesh": {
             "nodes": 1779,
@@ -2353,7 +2526,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 7.680467666999997
+          "seconds": 7.420729749999999
         }
       ],
       "convergence": null,
@@ -2369,8 +2542,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "friction-onset-above",
@@ -2427,7 +2599,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.4901109579999976
+          "seconds": 3.364951083
         }
       ],
       "convergence": null,
@@ -2443,8 +2615,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "friction-onset-below",
@@ -2543,7 +2714,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 19.281226333000006
+          "seconds": 18.9581845
         }
       ],
       "convergence": null,
@@ -2573,8 +2744,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "lame-cylinder",
@@ -2648,7 +2818,7 @@
           "headline": "Peak stress 233.4 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.7776713832299645e-7
+            "value": 3.777671917955792e-7
           },
           "mesh": {
             "nodes": 20473,
@@ -2708,7 +2878,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 19.062064042000006
+          "seconds": 20.247874125000003
         }
       ],
       "convergence": null,
@@ -2772,8 +2942,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "long-beam-self-weight",
@@ -2824,7 +2993,7 @@
           "headline": "Peak stress 229.7 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.1297270984250017e-7
+            "value": 3.2963367850991036e-7
           },
           "mesh": {
             "nodes": 79344,
@@ -2862,7 +3031,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 23.249095084
+          "seconds": 25.906462958999995
         }
       ],
       "convergence": null,
@@ -2885,126 +3054,87 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
-      "id": "patch-test-block",
+      "id": "lumped-cooling",
       "tier": 1,
-      "title": "Constant-stress patch test, three pressures",
-      "summary": "A steel block 10 x 8 x 6 mm meshed with irregular tets, sliding on its three faces through the origin and pressed by 30, 20 and 10 MPa on the three opposite faces. The exact answer is a uniform stress (−30, −20, −10) MPa and a linear displacement, which every element that passes the patch test reproduces whatever the mesh: the stress at an inside point and the displacement of the far corner against Hooke's law.",
+      "title": "Lumped body cooling by convection",
+      "summary": "Steel bar 100 x 10 x 10 mm (k = 50 W/(m·K), ρ = 7850 kg/m³, c = 500 J/(kg·K)) starting at 200 °C, every face cooled at h = 25 W/(m²·K) to 20 °C for 1,200 s. Biot number h (V/A) / k = 0.0012, so the bar cools as one lump: T = T∞ + (T₀ − T∞) e^(−t/τ), τ = ρ c V / (h A) = 373.8 s. Read at τ and 3τ from the run's history.",
       "status": "supported",
       "pass": true,
       "reasons": [],
       "references": [
         {
-          "formula": "patchStress",
-          "text": "σ = −p, the pressure on the faces normal to it",
-          "source": "Constant-stress patch test (O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): the stress is uniform and equal to the applied tractions everywhere",
+          "formula": "lumpedTemperature",
+          "text": "T(t) = T∞ + (T₀ − T∞) exp(−t h A / (ρ c V))",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §5.1 to §5.2 (the lumped capacitance method, valid for Bi < 0.1)",
           "args": {
-            "p": 30
+            "T0": 200,
+            "Tinf": 20,
+            "h": 25,
+            "rho": 7.85e-9,
+            "c": 500000000,
+            "V": 10000,
+            "A": 4200,
+            "t": 373.8095238095238
           },
-          "value": -30,
-          "check": "stress-x"
+          "value": 86.21829941085961,
+          "check": "at-one-tau"
         },
         {
-          "formula": "patchStress",
-          "text": "σ = −p, the pressure on the faces normal to it",
-          "source": "Constant-stress patch test (O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): the stress is uniform and equal to the applied tractions everywhere",
+          "formula": "lumpedTemperature",
+          "text": "T(t) = T∞ + (T₀ − T∞) exp(−t h A / (ρ c V))",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §5.1 to §5.2 (the lumped capacitance method, valid for Bi < 0.1)",
           "args": {
-            "p": 10
+            "T0": 200,
+            "Tinf": 20,
+            "h": 25,
+            "rho": 7.85e-9,
+            "c": 500000000,
+            "V": 10000,
+            "A": 4200,
+            "t": 1121.4285714285713
           },
-          "value": -10,
-          "check": "stress-z"
-        },
-        {
-          "formula": "triaxialPatchDisplacement",
-          "text": "u = L (σa − ν (σb + σc)) / E: the stretch of a block of length L in a uniform stress state",
-          "source": "Constant-stress patch test (B. M. Irons; O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): under uniform face pressures the exact solution is a uniform stress, which any element that passes the patch test reproduces; Hooke's law in three dimensions",
-          "args": {
-            "L": 10,
-            "sa": -30,
-            "sb": -20,
-            "sc": -10,
-            "E": 210000,
-            "nu": 0.3
-          },
-          "value": -0.001,
-          "check": "corner-x"
-        },
-        {
-          "formula": "triaxialPatchDisplacement",
-          "text": "u = L (σa − ν (σb + σc)) / E: the stretch of a block of length L in a uniform stress state",
-          "source": "Constant-stress patch test (B. M. Irons; O. C. Zienkiewicz and R. L. Taylor, The Finite Element Method, vol. 1, ch. 9): under uniform face pressures the exact solution is a uniform stress, which any element that passes the patch test reproduces; Hooke's law in three dimensions",
-          "args": {
-            "L": 6,
-            "sa": -10,
-            "sb": -30,
-            "sc": -20,
-            "E": 210000,
-            "nu": 0.3
-          },
-          "value": 0.00014285714285714287,
-          "check": "corner-z"
+          "value": 28.96167230621551,
+          "check": "at-three-tau"
         }
       ],
       "runs": [
         {
-          "meshSize": "1 mm",
+          "meshSize": "2.5 mm",
           "failure": null,
           "status": "ok",
-          "headline": "Peak stress 17.32 MPa; no safety factor because Structural steel has no yield strength.",
+          "headline": "The hottest point reaches 200 °C at 0.0732 s. Set a temperature limit to judge it.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.9572175914812987e-7
+            "value": 8.276160931971329e-7
           },
           "mesh": {
-            "nodes": 4602,
-            "elements": 2705,
-            "size": 1
+            "nodes": 7708,
+            "elements": 4356,
+            "size": 2.5
           },
           "checks": [
             {
-              "id": "stress-x",
-              "quantity": "Most compressive principal stress inside (MPa)",
-              "kind": "stress",
-              "reference": -30,
-              "tolerance": 0.05,
-              "computed": -29.9997,
-              "error": 0.000009999999999976694,
-              "pass": true,
-              "note": null
-            },
-            {
-              "id": "stress-z",
-              "quantity": "Least compressive principal stress inside (MPa)",
-              "kind": "stress",
-              "reference": -10,
-              "tolerance": 0.05,
-              "computed": -9.999899999999997,
-              "error": 0.000010000000000331965,
-              "pass": true,
-              "note": null
-            },
-            {
-              "id": "corner-x",
-              "quantity": "Far corner's displacement along X (mm)",
-              "kind": "displacement",
-              "reference": -0.001,
+              "id": "at-one-tau",
+              "quantity": "Hottest point at t = τ = 373.8 s (°C)",
+              "kind": "temperature",
+              "reference": 86.21829941085961,
               "tolerance": 0.02,
-              "computed": -0.001,
-              "error": 0,
+              "computed": 88.65427936507936,
+              "error": 0.01353322196788748,
               "pass": true,
               "note": null
             },
             {
-              "id": "corner-z",
-              "quantity": "Far corner's displacement along Z (mm)",
-              "kind": "displacement",
-              "reference": 0.00014285714285714287,
+              "id": "at-three-tau",
+              "quantity": "Hottest point at t = 3τ = 1121.4 s (°C)",
+              "kind": "temperature",
+              "reference": 28.96167230621551,
               "tolerance": 0.02,
-              "computed": 0.000142857,
-              "error": -0.0000010000000000428503,
+              "computed": 30.048757142857145,
+              "error": 0.006039360203564629,
               "pass": true,
               "note": null
             }
@@ -3016,7 +3146,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 0.7437141249999986
+          "seconds": 40.615191958
         }
       ],
       "convergence": null,
@@ -3024,37 +3154,161 @@
       "drift": {
         "rows": [
           {
-            "check": "stress-x",
-            "frozen": -29.9997,
-            "computed": -29.9997,
+            "check": "at-one-tau",
+            "frozen": 88.65427936507936,
+            "computed": 88.65427936507936,
             "drift": 0,
             "pass": true
           },
           {
-            "check": "stress-z",
-            "frozen": -9.999899999999997,
-            "computed": -9.999899999999997,
-            "drift": 0,
-            "pass": true
-          },
-          {
-            "check": "corner-x",
-            "frozen": -0.001,
-            "computed": -0.001,
-            "drift": 0,
-            "pass": true
-          },
-          {
-            "check": "corner-z",
-            "frozen": 0.000142857,
-            "computed": 0.000142857,
+            "check": "at-three-tau",
+            "frozen": 30.048757142857145,
+            "computed": 30.048757142857145,
             "drift": 0,
             "pass": true
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
+    },
+    {
+      "id": "plane-wall-conduction",
+      "tier": 1,
+      "title": "Conduction through a plane wall",
+      "summary": "Steel bar 100 x 10 x 10 mm (k = 50 W/(m·K)) as a one-dimensional wall: one end held at 100 °C, the other at 20 °C, the sides insulated. The temperature falls linearly and the heat through it is k A ΔT / L.",
+      "status": "supported",
+      "pass": true,
+      "reasons": [],
+      "references": [
+        {
+          "formula": "planeWallHeat",
+          "text": "q = k A (T₁ − T₂) / L",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §3.1 (the plane wall, constant k, no generation)",
+          "args": {
+            "k": 50,
+            "A": 100,
+            "T1": 100,
+            "T2": 20,
+            "L": 100
+          },
+          "value": 4,
+          "check": "heat-through"
+        },
+        {
+          "formula": "planeWallTemperature",
+          "text": "T(x) = T₁ − (T₁ − T₂) x / L",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §3.1 (the plane wall, constant k, no generation)",
+          "args": {
+            "T1": 100,
+            "T2": 20,
+            "L": 100,
+            "x": 25
+          },
+          "value": 80,
+          "check": "temperature-quarter"
+        },
+        {
+          "formula": "planeWallTemperature",
+          "text": "T(x) = T₁ − (T₁ − T₂) x / L",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §3.1 (the plane wall, constant k, no generation)",
+          "args": {
+            "T1": 100,
+            "T2": 20,
+            "L": 100,
+            "x": 50
+          },
+          "value": 60,
+          "check": "temperature-middle"
+        }
+      ],
+      "runs": [
+        {
+          "meshSize": "2.5 mm",
+          "failure": null,
+          "status": "ok",
+          "headline": "The hottest point is 100 °C. Set a temperature limit to judge it.",
+          "equilibrium": {
+            "status": "pass",
+            "value": 0
+          },
+          "mesh": {
+            "nodes": 10286,
+            "elements": 5981,
+            "size": 2.5
+          },
+          "checks": [
+            {
+              "id": "heat-through",
+              "quantity": "Heat through the wall (W)",
+              "kind": "heat",
+              "reference": 4,
+              "tolerance": 0.02,
+              "computed": 4,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "temperature-quarter",
+              "quantity": "Temperature a quarter of the way through (°C)",
+              "kind": "temperature",
+              "reference": 80,
+              "tolerance": 0.02,
+              "computed": 80,
+              "error": 0,
+              "pass": true,
+              "note": null
+            },
+            {
+              "id": "temperature-middle",
+              "quantity": "Temperature halfway through (°C)",
+              "kind": "temperature",
+              "reference": 60,
+              "tolerance": 0.02,
+              "computed": 60,
+              "error": 0,
+              "pass": true,
+              "note": null
+            }
+          ],
+          "errorProbe": null,
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "seconds": 3.51845175
+        }
+      ],
+      "convergence": null,
+      "crossCheck": null,
+      "drift": {
+        "rows": [
+          {
+            "check": "heat-through",
+            "frozen": 4,
+            "computed": 4,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "temperature-quarter",
+            "frozen": 80,
+            "computed": 80,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "temperature-middle",
+            "frozen": 60,
+            "computed": 60,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
+      }
     },
     {
       "id": "plate-hole-kt",
@@ -3098,7 +3352,7 @@
           "headline": "Peak stress 31.71 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000011240932690652353
+            "value": 0.0000011240941789765123
           },
           "mesh": {
             "nodes": 33213,
@@ -3129,14 +3383,14 @@
               "note": null
             }
           ],
-          "errorProbe": 0.0010783932243365504,
+          "errorProbe": 0.0010783932243325514,
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 5.078345291999998
+          "seconds": 8.69134895900001
         },
         {
           "meshSize": "1.25 mm",
@@ -3145,7 +3399,7 @@
           "headline": "Peak stress 31.71 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.140627381021511e-7
+            "value": 1.1406405013045925e-7
           },
           "mesh": {
             "nodes": 86915,
@@ -3176,14 +3430,14 @@
               "note": null
             }
           ],
-          "errorProbe": 0.0005479423892936137,
+          "errorProbe": 0.0005479423892936177,
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 22.294160625000004
+          "seconds": 32.136404417
         }
       ],
       "convergence": null,
@@ -3233,8 +3487,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "plate-hole-kt-peak",
@@ -3278,7 +3531,7 @@
           "headline": "Peak stress 31.64 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000023507308801088276
+            "value": 0.000002350730715811636
           },
           "mesh": {
             "nodes": 14854,
@@ -3309,14 +3562,14 @@
               "note": null
             }
           ],
-          "errorProbe": 0.019813327599058236,
+          "errorProbe": 0.019813327599058204,
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.2064303750000107
+          "seconds": 8.527939500000008
         },
         {
           "meshSize": "1.25 mm",
@@ -3325,7 +3578,7 @@
           "headline": "Peak stress 31.69 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 8.442200224992387e-7
+            "value": 8.442207840873789e-7
           },
           "mesh": {
             "nodes": 68240,
@@ -3356,14 +3609,14 @@
               "note": null
             }
           ],
-          "errorProbe": 0.0091143075932658,
+          "errorProbe": 0.009114307593265817,
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 16.071127875000006
+          "seconds": 26.042655625
         }
       ],
       "convergence": null,
@@ -3386,8 +3639,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "preloaded-bolt-bonded",
@@ -3465,7 +3717,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 1.4405147920000017
+          "seconds": 1.2711440409999923
         }
       ],
       "convergence": null,
@@ -3488,8 +3740,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "preloaded-bolt-holds",
@@ -3609,7 +3860,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 14.235866832999992
+          "seconds": 15.690090209000001
         }
       ],
       "convergence": null,
@@ -3646,8 +3897,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "preloaded-bolt-loaded",
@@ -3771,7 +4021,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 14.477310415999993
+          "seconds": 21.56280920799999
         }
       ],
       "convergence": null,
@@ -3808,8 +4058,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "preloaded-bolt-near-separation",
@@ -3887,7 +4136,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 19.781654792
+          "seconds": 19.755399915999995
         }
       ],
       "convergence": null,
@@ -3910,8 +4159,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "preloaded-bolt-separates",
@@ -4031,7 +4279,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 10.998901916000003
+          "seconds": 5.875772458000006
         }
       ],
       "convergence": null,
@@ -4068,8 +4316,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "preloaded-bolt-skew",
@@ -4169,7 +4416,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 6.269390249999997
+          "seconds": 6.671953125
         }
       ],
       "convergence": null,
@@ -4199,107 +4446,85 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
-      "id": "rotating-disc",
+      "id": "semi-infinite-step",
       "tier": 1,
-      "title": "Rotating annular disc",
-      "summary": "A thin steel annulus, inner radius 20 mm, outer 100 mm, spinning at 1000 rad/s (about 9550 rpm) about its axis. The hoop stress at the bore, where it is largest, against Timoshenko and Goodier's rotating-disc solution. It needs a centrifugal (angular velocity) load.",
-      "status": "pending",
-      "reason": "a centrifugal load",
-      "references": [
-        {
-          "formula": "rotatingDiscHoopStress",
-          "text": "σθ(r) = ((3 + ν)/8) ρ ω² (ri² + ro² + ri² ro² / r² − (1 + 3ν)/(3 + ν) r²): a thin annular disc spinning at ω",
-          "source": "Rotating disc of uniform thickness, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §32",
-          "args": {
-            "rho": 7.85e-9,
-            "omega": 1000,
-            "nu": 0.3,
-            "ri": 20,
-            "ro": 100,
-            "r": 20
-          },
-          "value": 65.312,
-          "quantity": "Hoop stress at the bore (MPa)",
-          "tolerance": 0.05
-        }
-      ]
-    },
-    {
-      "id": "shoulder-fillet-kt",
-      "tier": 1,
-      "title": "Stepped round bar in tension, shoulder fillet (Peterson)",
-      "summary": "A steel bar stepping from 20 mm to 24 mm diameter through a 2 mm fillet (r/d = 0.1, D/d = 1.2), pulled with 100 MPa nominal stress in the small shaft. One quarter: the two cut planes slide, as does the large end; the pressure pulls the small end. The peak of the largest principal stress over the fillet (one results.list over its nodes) against Peterson's chart, read through Pilkey's curve fit and held to the chart tolerance of 10 %, because the chart itself is good to about that; the far-field stress in the small shaft against P/A.",
+      "title": "Semi-infinite solid with a sudden surface temperature",
+      "summary": "Steel bar 100 x 10 x 10 mm (k = 50 W/(m·K), ρ = 7850 kg/m³, c = 500 J/(kg·K)) at 20 °C; at t = 0 its end face is held at 100 °C and every other face is insulated. After 20 s the heat has reached about 30 mm (2√(κt) = 32 mm), far from the other end, so the bar is a semi-infinite solid: T = Tₛ + (Tᵢ − Tₛ) erf(x / (2√(κt))). Read 10 and 20 mm from the heated end.",
       "status": "supported",
-      "pass": false,
-      "reasons": [
-        "Peak principal stress on the fillet (MPa): error 12.13 % exceeds 10.00 % (peak of 15317 nodes)"
-      ],
+      "pass": true,
+      "reasons": [],
       "references": [
         {
-          "formula": "steppedBarTensionPeak",
-          "text": "σmax = Kt · 4 P / (π d²) = Kt σnom, Kt = C1 + C2 (2h/D) + C3 (2h/D)² + C4 (2h/D)³ with, for 0.1 ≤ h/r ≤ 2, C1 = 0.926 + 1.157 √(h/r) − 0.099 h/r, C2 = 0.012 − 3.036 √(h/r) + 0.961 h/r, C3 = −0.302 + 3.977 √(h/r) − 1.744 h/r, C4 = 0.365 − 2.098 √(h/r) + 0.878 h/r; h = (D − d)/2",
-          "source": "Stepped round bar with a shoulder fillet in tension: W. D. Pilkey and D. F. Pilkey, Peterson's Stress Concentration Factors, 3rd ed., ch. 3, and the curve fit to that chart in W. D. Pilkey, Formulas for Stress, Strain, and Structural Matrices, 2nd ed. (2005). S. M. Tipton, J. R. Sorem and R. D. Rolovic (Updated stress concentration factors for filleted shafts in bending and tension, J. Mech. Des. 118, 1996) found Peterson's shoulder-fillet values low at some proportions",
+          "formula": "semiInfiniteTemperature",
+          "text": "T(x, t) = Tₛ + (Tᵢ − Tₛ) erf(x / (2 √(κ t))), κ = k / (ρ c)",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §5.7 (the semi-infinite solid, case 1: constant surface temperature)",
           "args": {
-            "sigma": 100,
-            "D": 24,
-            "d": 20,
-            "r": 2
+            "Ts": 100,
+            "Ti": 20,
+            "k": 50,
+            "rho": 7.85e-9,
+            "c": 500000000,
+            "x": 10,
+            "t": 20
           },
-          "value": 168.98472222222225,
-          "chart": true,
-          "check": "fillet-peak"
+          "value": 72.62119811225305,
+          "check": "at-10mm"
         },
         {
-          "formula": "axialBarStress",
-          "text": "σ = F / A",
-          "source": "Timoshenko & Gere, Mechanics of Materials §1.2",
+          "formula": "semiInfiniteTemperature",
+          "text": "T(x, t) = Tₛ + (Tᵢ − Tₛ) erf(x / (2 √(κ t))), κ = k / (ρ c)",
+          "source": "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011), §5.7 (the semi-infinite solid, case 1: constant surface temperature)",
           "args": {
-            "F": 7853.981633974483,
-            "A": 78.53981633974483
+            "Ts": 100,
+            "Ti": 20,
+            "k": 50,
+            "rho": 7.85e-9,
+            "c": 500000000,
+            "x": 20,
+            "t": 20
           },
-          "value": 100,
-          "check": "nominal-stress"
+          "value": 50.04929936798781,
+          "check": "at-20mm"
         }
       ],
       "runs": [
         {
-          "meshSize": "1 mm",
+          "meshSize": "1.5 mm",
           "failure": null,
           "status": "ok",
-          "headline": "Peak stress 173.8 MPa; no safety factor because Structural steel has no yield strength.",
+          "headline": "The hottest point reaches 100 °C by 20 s. Set a temperature limit to judge it.",
           "equilibrium": {
             "status": "pass",
-            "value": 7.635336063340621e-7
+            "value": 0.24171533975696533
           },
           "mesh": {
-            "nodes": 147718,
-            "elements": 94285,
-            "size": 1
+            "nodes": 24694,
+            "elements": 14910,
+            "size": 1.5
           },
           "checks": [
             {
-              "id": "fillet-peak",
-              "quantity": "Peak principal stress on the fillet (MPa)",
-              "kind": "chartStress",
-              "reference": 168.98472222222225,
-              "tolerance": 0.1,
-              "computed": 189.48822681113876,
-              "error": 0.12133348103477375,
-              "pass": false,
-              "note": "peak of 15317 nodes"
+              "id": "at-10mm",
+              "quantity": "Temperature 10 mm from the heated end at 20 s (°C)",
+              "kind": "temperature",
+              "reference": 72.62119811225305,
+              "tolerance": 0.02,
+              "computed": 72.41095600000003,
+              "error": -0.002628026403162842,
+              "pass": true,
+              "note": null
             },
             {
-              "id": "nominal-stress",
-              "quantity": "Axial stress in the small shaft, 20 mm from its end (MPa)",
-              "kind": "stress",
-              "reference": 100,
-              "tolerance": 0.05,
-              "computed": 99.99877971658897,
-              "error": -0.000012202834110297545,
+              "id": "at-20mm",
+              "quantity": "Temperature 20 mm from the heated end at 20 s (°C)",
+              "kind": "temperature",
+              "reference": 50.04929936798781,
+              "tolerance": 0.02,
+              "computed": 49.80432400000004,
+              "error": -0.0030621920998471276,
               "pass": true,
               "note": null
             }
@@ -4311,17 +4536,29 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 24.708535917000003
+          "seconds": 106.36318016700001
         }
       ],
       "convergence": null,
       "crossCheck": null,
-      "drift": null,
-      "knownFailure": {
-        "reason": "The fillet's peak stress converges about 12 % above Peterson's chart (Kt 1.89 against 1.69), within 0.3 % of that at both meshes, while the far-field stress is exact. Peterson's tension values for shoulder fillets were drawn from early photoelastic work, and later finite-element studies (Tipton, Sorem and Rolovic, 1996) found them low at some proportions, so the chart is the likely fault; an independent value for r/d = 0.1, D/d = 1.2 would settle it.",
-        "grade": "A",
-        "measured": "A",
-        "holds": true
+      "drift": {
+        "rows": [
+          {
+            "check": "at-10mm",
+            "frozen": 72.41095600000003,
+            "computed": 72.41095600000003,
+            "drift": 0,
+            "pass": true
+          },
+          {
+            "check": "at-20mm",
+            "frozen": 49.80432400000004,
+            "computed": 49.80432400000004,
+            "drift": 0,
+            "pass": true
+          }
+        ],
+        "reasons": []
       }
     },
     {
@@ -4377,7 +4614,7 @@
           "headline": "Peak stress 100 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000015110742457246126
+            "value": 0.0000015110737425305756
           },
           "mesh": {
             "nodes": 7920,
@@ -4426,7 +4663,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 5.949367125000005
+          "seconds": 7.445743000000002
         }
       ],
       "convergence": null,
@@ -4456,8 +4693,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "split-bar-tied",
@@ -4512,7 +4748,7 @@
           "headline": "Peak stress 101.4 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0000418069874108974
+            "value": 0.00004180698699104835
           },
           "mesh": {
             "nodes": 10261,
@@ -4561,7 +4797,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 6.207902667000002
+          "seconds": 7.720498833000005
         }
       ],
       "convergence": null,
@@ -4591,8 +4827,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "spring-torsion",
@@ -4624,7 +4859,7 @@
           "headline": "Peak stress 1.912 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 2.5842235756339267e-7
+            "value": 2.554405110259578e-7
           },
           "mesh": {
             "nodes": 31023,
@@ -4651,7 +4886,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 4.970774125000011
+          "seconds": 5.610287041999996
         }
       ],
       "convergence": null,
@@ -4667,33 +4902,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "ss-plate-buckling",
-      "tier": 1,
-      "title": "Buckling of a simply supported plate in compression",
-      "summary": "A steel plate 200 mm wide and 4 mm thick, its length a whole number of widths, simply supported on all four edges and compressed by 10 MPa across two of them. The first buckling load factor against k = 4. A solid plate's edges are simply supported along a line at mid-thickness that must still move in the plane as the plate shortens; Loadpath's supports act on whole faces, so it needs a support on an edge line (or shell elements).",
-      "status": "pending",
-      "reason": "a support on an edge line, or shell elements",
-      "references": [
-        {
-          "formula": "ssPlateBucklingFactor",
-          "text": "λ = σcr / σ, σcr = 4 π² E / (12 (1 − ν²)) (h / b)²: a long simply supported plate in uniaxial compression (k = 4)",
-          "source": "Buckling of a simply supported rectangular plate, Timoshenko & Gere, Theory of Elastic Stability, 2nd ed., §9.2 (k = 4 for a/b a whole number)",
-          "args": {
-            "E": 210000,
-            "nu": 0.3,
-            "h": 4,
-            "b": 200,
-            "sigma": 10
-          },
-          "value": 30.36801354181341,
-          "quantity": "First buckling load factor",
-          "tolerance": 0.02
-        }
-      ]
+      }
     },
     {
       "id": "ss-plate-pressure",
@@ -4740,7 +4949,7 @@
           "headline": "Peak stress 45.51 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 1.6306793489434195e-7
+            "value": 1.631090965457625e-7
           },
           "mesh": {
             "nodes": 280598,
@@ -4778,7 +4987,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 306.223760625
+          "seconds": 93.61020666700001
         }
       ],
       "convergence": null,
@@ -4801,8 +5010,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "stacked-blocks-free",
@@ -4901,7 +5109,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 2.722729000000007
+          "seconds": 4.321380749999997
         }
       ],
       "convergence": null,
@@ -4931,8 +5139,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "stacked-blocks-two-materials",
@@ -4990,7 +5197,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 14.612440791999994
+          "seconds": 19.65052379200001
         }
       ],
       "convergence": null,
@@ -5006,8 +5213,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "thick-sphere",
@@ -5068,7 +5274,7 @@
           "headline": "Peak stress 171.5 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.642226533801146e-7
+            "value": 3.6422264832284273e-7
           },
           "mesh": {
             "nodes": 35705,
@@ -5117,7 +5323,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 10.893258167000008
+          "seconds": 17.001642958000012
         }
       ],
       "convergence": null,
@@ -5174,8 +5380,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "torsion-shaft",
@@ -5220,7 +5425,7 @@
           "headline": "Peak stress 110.9 MPa; no safety factor because Structural steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 2.258823442094832e-7
+            "value": 2.25882345080698e-7
           },
           "mesh": {
             "nodes": 27867,
@@ -5258,7 +5463,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 3.943129541999995
+          "seconds": 4.03726449999999
         }
       ],
       "convergence": null,
@@ -5281,8 +5486,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "two-cantilevers-rigid-link",
@@ -5366,7 +5570,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 7.932614250000014
+          "seconds": 6.240052833000023
         }
       ],
       "convergence": null,
@@ -5389,8 +5593,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "cattaneo-mindlin-partial-slip",
@@ -5480,7 +5683,7 @@
           "headline": "Peak stress 140 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.936879096085134e-7
+            "value": 3.9368787535592514e-7
           },
           "mesh": {
             "nodes": 39767,
@@ -5540,7 +5743,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 7.150159375000017
+          "seconds": 6.894555292000004
         }
       ],
       "convergence": null,
@@ -5577,8 +5780,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "code-aster-sslv100",
@@ -5642,7 +5844,7 @@
           "headline": "Peak stress 138.8 MPa; no safety factor because Steel (code_aster test) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 9.148128111812221e-8
+            "value": 9.148228270087388e-8
           },
           "mesh": {
             "nodes": 39767,
@@ -5702,7 +5904,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 7.284039917000002
+          "seconds": 42.58947699999998
         }
       ],
       "convergence": null,
@@ -5739,8 +5941,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "hertz-cylinder-flat",
@@ -5799,7 +6000,7 @@
           "headline": "Peak stress 778.8 MPa; no safety factor because Steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.0022644770854832294
+            "value": 0.002264477085392086
           },
           "mesh": {
             "nodes": 35806,
@@ -5848,7 +6049,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 325.405342083
+          "seconds": 327.878945041
         }
       ],
       "convergence": null,
@@ -5878,8 +6079,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "hertz-sphere-flat",
@@ -5949,7 +6149,7 @@
           "headline": "Peak stress 1,155 MPa; no safety factor because Steel has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 0.01635091138805715
+            "value": 0.016350911387537404
           },
           "mesh": {
             "nodes": 27068,
@@ -6009,7 +6209,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 257.812622833
+          "seconds": 277.059967417
         }
       ],
       "convergence": null,
@@ -6046,727 +6246,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "mh-curved-beam",
-      "tier": 2,
-      "title": "MacNeal–Harder curved cantilever",
-      "summary": "MacNeal and Harder's curved cantilever (a 90° arc, inner radius 4.12, outer 4.32, 0.1 thick, E = 1.0E7, ν = 0.25, unit tip loads), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: inner radius 412 mm, outer 432 mm, 10 mm thick, E = 100 GPa. The root face (on y = 0) is fixed; a 1 N in-plane shear (along Y, in the plane of the ring) and a 1 N out-of-plane shear (along Z) act together on the tip face (on x = 0). The ring is symmetric about its mid-plane, so the two loads do not couple. The tip centre's displacement along each load against the published values.",
-      "status": "supported",
-      "pass": true,
-      "reasons": [],
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Tip displacement 0.08734 under a unit in-plane load",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, curved beam",
-          "args": {
-            "published": 0.08734,
-            "scale": 1
-          },
-          "value": 0.08734,
-          "check": "in-plane-shear"
-        },
-        {
-          "formula": "documented",
-          "text": "Tip displacement 0.5022 under a unit out-of-plane load",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, curved beam",
-          "args": {
-            "published": 0.5022,
-            "scale": 1
-          },
-          "value": 0.5022,
-          "check": "out-of-plane-shear"
-        }
-      ],
-      "runs": [
-        {
-          "meshSize": "2.5 mm",
-          "failure": null,
-          "status": "warning",
-          "headline": "Peak stress 2.898 MPa; no safety factor because MacNeal–Harder beam has no yield strength.",
-          "equilibrium": {
-            "status": "pass",
-            "value": 0.0000016450459770292982
-          },
-          "mesh": {
-            "nodes": 78130,
-            "elements": 46055,
-            "size": 2.5
-          },
-          "checks": [
-            {
-              "id": "in-plane-shear",
-              "quantity": "Tip displacement under in-plane shear (mm)",
-              "kind": "displacement",
-              "reference": 0.08734,
-              "tolerance": 0.02,
-              "computed": 0.0885111593274035,
-              "error": 0.013409197703268812,
-              "pass": true,
-              "note": null
-            },
-            {
-              "id": "out-of-plane-shear",
-              "quantity": "Tip displacement under out-of-plane shear (mm)",
-              "kind": "displacement",
-              "reference": 0.5022,
-              "tolerance": 0.02,
-              "computed": 0.49795027383035706,
-              "error": -0.008462218577544645,
-              "pass": true,
-              "note": null
-            }
-          ],
-          "errorProbe": null,
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "seconds": 261.093140042
-        }
-      ],
-      "convergence": null,
-      "crossCheck": null,
-      "drift": {
-        "rows": [
-          {
-            "check": "in-plane-shear",
-            "frozen": 0.0885111593274035,
-            "computed": 0.0885111593274035,
-            "drift": 0,
-            "pass": true
-          },
-          {
-            "check": "out-of-plane-shear",
-            "frozen": 0.49795027383035706,
-            "computed": 0.49795027383035706,
-            "drift": 0,
-            "pass": true
-          }
-        ],
-        "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "mh-patch-test",
-      "tier": 2,
-      "title": "MacNeal–Harder patch test for solids",
-      "summary": "A unit cube cut into irregular elements, E = 1.0E6, ν = 0.25, with every boundary node moved to u = 10⁻³ (2x + y + z)/2, v = 10⁻³ (x + 2y + z)/2, w = 10⁻³ (x + y + 2z)/2. The exact strain is constant, so every element must return σx = σy = σz = 2000 and τxy = τyz = τzx = 400. patch-test-block runs the same idea with pressures; this, the original displacement form, needs a support that moves faces by a prescribed amount.",
-      "status": "pending",
-      "reason": "a support that prescribes a displacement",
-      "references": [
-        {
-          "formula": "documented",
-          "text": "σx = σy = σz = 2000 everywhere (with τ = 400)",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, patch test for solids",
-          "args": {
-            "published": 2000,
-            "scale": 1
-          },
-          "value": 2000,
-          "quantity": "σx anywhere inside",
-          "tolerance": 0.05
-        }
-      ]
-    },
-    {
-      "id": "mh-straight-beam",
-      "tier": 2,
-      "title": "MacNeal–Harder straight cantilever: extension and bending",
-      "summary": "MacNeal and Harder's straight cantilever (6 x 0.2 x 0.1, E = 1.0E7, ν = 0.3, unit tip loads), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: 600 mm long, 20 mm wide (Y), 10 mm deep (Z), E = 100 GPa, root face fixed. A 1 N extension, a 1 N in-plane shear (along the width) and a 1 N out-of-plane shear (along the depth) act together on the tip face; the section is symmetric both ways, so each tip displacement comes from its own load alone. The tip centre's displacement along each load against the published values, which come from beam theory.",
-      "status": "supported",
-      "pass": true,
-      "reasons": [],
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Tip displacement 3.0E-5 under a unit extension load",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam",
-          "args": {
-            "published": 0.00003,
-            "scale": 1
-          },
-          "value": 0.00003,
-          "check": "extension"
-        },
-        {
-          "formula": "documented",
-          "text": "Tip displacement 0.1081 under a unit in-plane shear",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam",
-          "args": {
-            "published": 0.1081,
-            "scale": 1
-          },
-          "value": 0.1081,
-          "check": "in-plane-shear"
-        },
-        {
-          "formula": "documented",
-          "text": "Tip displacement 0.4321 under a unit out-of-plane shear",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam",
-          "args": {
-            "published": 0.4321,
-            "scale": 1
-          },
-          "value": 0.4321,
-          "check": "out-of-plane-shear"
-        }
-      ],
-      "runs": [
-        {
-          "meshSize": "2.5 mm",
-          "failure": null,
-          "status": "warning",
-          "headline": "Peak stress 2.633 MPa; no safety factor because MacNeal–Harder beam has no yield strength.",
-          "equilibrium": {
-            "status": "pass",
-            "value": 1.0231226478150027e-7
-          },
-          "mesh": {
-            "nodes": 93868,
-            "elements": 55306,
-            "size": 2.5
-          },
-          "checks": [
-            {
-              "id": "extension",
-              "quantity": "Tip displacement under extension (mm)",
-              "kind": "displacement",
-              "reference": 0.00003,
-              "tolerance": 0.02,
-              "computed": 0.000029978943590471766,
-              "error": -0.0007018803176078192,
-              "pass": true,
-              "note": null
-            },
-            {
-              "id": "in-plane-shear",
-              "quantity": "Tip displacement under in-plane shear (mm)",
-              "kind": "displacement",
-              "reference": 0.1081,
-              "tolerance": 0.02,
-              "computed": 0.107937,
-              "error": -0.0015078630897316972,
-              "pass": true,
-              "note": null
-            },
-            {
-              "id": "out-of-plane-shear",
-              "quantity": "Tip displacement under out-of-plane shear (mm)",
-              "kind": "displacement",
-              "reference": 0.4321,
-              "tolerance": 0.02,
-              "computed": 0.431128,
-              "error": -0.002249479287201974,
-              "pass": true,
-              "note": null
-            }
-          ],
-          "errorProbe": null,
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "seconds": 34.172542625
-        }
-      ],
-      "convergence": null,
-      "crossCheck": null,
-      "drift": {
-        "rows": [
-          {
-            "check": "extension",
-            "frozen": 0.000029978943590471766,
-            "computed": 0.000029978943590471766,
-            "drift": 0,
-            "pass": true
-          },
-          {
-            "check": "in-plane-shear",
-            "frozen": 0.107937,
-            "computed": 0.107937,
-            "drift": 0,
-            "pass": true
-          },
-          {
-            "check": "out-of-plane-shear",
-            "frozen": 0.431128,
-            "computed": 0.431128,
-            "drift": 0,
-            "pass": true
-          }
-        ],
-        "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "mh-straight-beam-twist",
-      "tier": 2,
-      "title": "MacNeal–Harder straight cantilever: twist",
-      "summary": "The beam of mh-straight-beam (every length x 100, E x 1/100) twisted by a tip torque. MacNeal and Harder's unit torque scales to 10 000 N·mm here (torque goes as E times length cubed), applied as two opposite 100 N remote forces along Z, 50 mm either side of the axis, on the tip face. The published twist is a rotation, 0.03208 rad; it is read as the displacement along Z of the point on the side face's centre line at the tip, 10 mm from the axis (warping moves points along X only). The same displacement is checked against Saint-Venant's rectangular-bar solution, which it matches.",
-      "status": "supported",
-      "pass": false,
-      "reasons": [
-        "Tip twist, as the displacement 10 mm from the axis (mm): error 6.12 % exceeds 2.00 %"
-      ],
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Tip rotation 0.03208 rad under a unit twisting moment, times the 10 mm radius of the probe",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, straight cantilever beam",
-          "args": {
-            "published": 0.03208,
-            "scale": 10
-          },
-          "value": 0.3208,
-          "check": "twist"
-        },
-        {
-          "formula": "rectangleTwistDisplacement",
-          "text": "u = r T L / (G k b t³), k = (1/3) (1 − (192/π⁵) (t/b) Σ tanh(n π b / (2t)) / n⁵, n odd), b ≥ t: the twist of a rectangular bar at length L, read at radius r",
-          "source": "Saint-Venant torsion of a bar of rectangular cross section, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §109 (k = 0.229 for b/t = 2)",
-          "args": {
-            "T": 10000,
-            "L": 600,
-            "b": 20,
-            "t": 10,
-            "r": 10,
-            "E": 100000,
-            "nu": 0.3
-          },
-          "value": 0.3410854817040279,
-          "check": "twist-saint-venant"
-        }
-      ],
-      "runs": [
-        {
-          "meshSize": "2.5 mm",
-          "failure": null,
-          "status": "warning",
-          "headline": "Peak stress 39.92 MPa; no safety factor because MacNeal–Harder beam has no yield strength.",
-          "equilibrium": {
-            "status": "pass",
-            "value": 0.000002231430078791774
-          },
-          "mesh": {
-            "nodes": 70675,
-            "elements": 41736,
-            "size": 2.5
-          },
-          "checks": [
-            {
-              "id": "twist",
-              "quantity": "Tip twist, as the displacement 10 mm from the axis (mm)",
-              "kind": "displacement",
-              "reference": 0.3208,
-              "tolerance": 0.02,
-              "computed": 0.340421,
-              "error": 0.061162718204488785,
-              "pass": false,
-              "note": null
-            },
-            {
-              "id": "twist-saint-venant",
-              "quantity": "Tip twist against Saint-Venant, 10 mm from the axis (mm)",
-              "kind": "displacement",
-              "reference": 0.3410854817040279,
-              "tolerance": 0.02,
-              "computed": 0.340421,
-              "error": -0.0019481383397154856,
-              "pass": true,
-              "note": null
-            }
-          ],
-          "errorProbe": null,
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "seconds": 24.089717416999978
-        }
-      ],
-      "convergence": null,
-      "crossCheck": null,
-      "drift": null,
-      "knownFailure": {
-        "reason": "MacNeal and Harder's published twist, 0.03208 rad, is 6 % below Saint-Venant's θ = TL/(GJ) = 0.0341 rad for this 2 : 1 section; Loadpath agrees with Saint-Venant to 0.2 % on the finer mesh (1 % on the coarser), so the published number, not the solver, looks to be off. It stays as published rather than be replaced with the value we get.",
-        "grade": "B",
-        "measured": "B",
-        "holds": true
       }
-    },
-    {
-      "id": "mh-thick-cylinder-49",
-      "tier": 2,
-      "title": "MacNeal–Harder thick-walled cylinder, ν = 0.49",
-      "summary": "MacNeal and Harder's nearly incompressible thick cylinder in plane strain (inner radius 3, outer 9, unit internal pressure, E = 1000, ν = 0.49), built with every length x 10: inner radius 30 mm, outer 90 mm, a 10 mm slice held between two sliding faces (plane strain), a quarter with sliding symmetry planes, E = 1 GPa, 1 MPa inside. The radial displacement of the bore (published for radius 3, so x 10 here) and the hoop stress at the bore against Lamé. As ν approaches 0.5 the volume barely changes, which locks elements that cannot represent that.",
-      "status": "supported",
-      "pass": true,
-      "reasons": [],
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Radial displacement 0.0050399 of the inner surface for ν = 0.49 (radius 3 in the paper, 30 mm here)",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, thick-walled cylinder",
-          "args": {
-            "published": 0.0050399,
-            "scale": 10
-          },
-          "value": 0.050399,
-          "check": "radial-displacement-inner"
-        },
-        {
-          "formula": "lameHoopStress",
-          "text": "σθ(r) = p ri² / (ro² − ri²) · (1 + ro² / r²)",
-          "source": "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
-          "args": {
-            "p": 1,
-            "ri": 30,
-            "ro": 90,
-            "r": 30
-          },
-          "value": 1.25,
-          "check": "hoop-stress-inner"
-        }
-      ],
-      "runs": [
-        {
-          "meshSize": "2.5 mm",
-          "failure": null,
-          "status": "ok",
-          "headline": "Peak stress 1.951 MPa; no safety factor because Nearly incompressible has no yield strength.",
-          "equilibrium": {
-            "status": "pass",
-            "value": 2.6946688398066855e-7
-          },
-          "mesh": {
-            "nodes": 37191,
-            "elements": 22517,
-            "size": 2.5
-          },
-          "checks": [
-            {
-              "id": "radial-displacement-inner",
-              "quantity": "Radial displacement of the bore (mm)",
-              "kind": "displacement",
-              "reference": 0.050399,
-              "tolerance": 0.02,
-              "computed": 0.05039969987781585,
-              "error": 0.00001388674013070948,
-              "pass": true,
-              "note": null
-            },
-            {
-              "id": "hoop-stress-inner",
-              "quantity": "Hoop stress at the bore (MPa)",
-              "kind": "stress",
-              "reference": 1.25,
-              "tolerance": 0.05,
-              "computed": 1.2495295059603118,
-              "error": -0.00037639523175059253,
-              "pass": true,
-              "note": null
-            }
-          ],
-          "errorProbe": null,
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "seconds": 12.723071499999962
-        }
-      ],
-      "convergence": null,
-      "crossCheck": null,
-      "drift": {
-        "rows": [
-          {
-            "check": "radial-displacement-inner",
-            "frozen": 0.05039969987781585,
-            "computed": 0.05039969987781585,
-            "drift": 0,
-            "pass": true
-          },
-          {
-            "check": "hoop-stress-inner",
-            "frozen": 1.2495295059603118,
-            "computed": 1.2495295059603118,
-            "drift": 0,
-            "pass": true
-          }
-        ],
-        "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "mh-thick-cylinder-4999",
-      "tier": 2,
-      "title": "MacNeal–Harder thick-walled cylinder, ν = 0.4999",
-      "summary": "MacNeal and Harder's nearly incompressible thick cylinder in plane strain (inner radius 3, outer 9, unit internal pressure, E = 1000, ν = 0.4999), built with every length x 10: inner radius 30 mm, outer 90 mm, a 10 mm slice held between two sliding faces (plane strain), a quarter with sliding symmetry planes, E = 1 GPa, 1 MPa inside. The radial displacement of the bore (published for radius 3, so x 10 here) and the hoop stress at the bore against Lamé. As ν approaches 0.5 the volume barely changes, which locks elements that cannot represent that.",
-      "status": "supported",
-      "pass": true,
-      "reasons": [],
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Radial displacement 0.0050623 of the inner surface for ν = 0.4999 (radius 3 in the paper, 30 mm here)",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, thick-walled cylinder",
-          "args": {
-            "published": 0.0050623,
-            "scale": 10
-          },
-          "value": 0.050622999999999994,
-          "check": "radial-displacement-inner"
-        },
-        {
-          "formula": "lameHoopStress",
-          "text": "σθ(r) = p ri² / (ro² − ri²) · (1 + ro² / r²)",
-          "source": "Lamé thick-walled cylinder, Timoshenko & Goodier, Theory of Elasticity, 3rd ed., §28",
-          "args": {
-            "p": 1,
-            "ri": 30,
-            "ro": 90,
-            "r": 30
-          },
-          "value": 1.25,
-          "check": "hoop-stress-inner"
-        }
-      ],
-      "runs": [
-        {
-          "meshSize": "2.5 mm",
-          "failure": null,
-          "status": "ok",
-          "headline": "Peak stress 1.96 MPa; no safety factor because Nearly incompressible has no yield strength.",
-          "equilibrium": {
-            "status": "pass",
-            "value": 1.4997155281817832e-7
-          },
-          "mesh": {
-            "nodes": 37191,
-            "elements": 22517,
-            "size": 2.5
-          },
-          "checks": [
-            {
-              "id": "radial-displacement-inner",
-              "quantity": "Radial displacement of the bore (mm)",
-              "kind": "displacement",
-              "reference": 0.050622999999999994,
-              "tolerance": 0.02,
-              "computed": 0.05062570057015959,
-              "error": 0.000053346703269155565,
-              "pass": true,
-              "note": null
-            },
-            {
-              "id": "hoop-stress-inner",
-              "quantity": "Hoop stress at the bore (MPa)",
-              "kind": "stress",
-              "reference": 1.25,
-              "tolerance": 0.05,
-              "computed": 1.24740951800197,
-              "error": -0.0020723855984240203,
-              "pass": true,
-              "note": null
-            }
-          ],
-          "errorProbe": null,
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "seconds": 10.699599916999984
-        }
-      ],
-      "convergence": null,
-      "crossCheck": null,
-      "drift": {
-        "rows": [
-          {
-            "check": "radial-displacement-inner",
-            "frozen": 0.05062570057015959,
-            "computed": 0.05062570057015959,
-            "drift": 0,
-            "pass": true
-          },
-          {
-            "check": "hoop-stress-inner",
-            "frozen": 1.2474095180017843,
-            "computed": 1.24740951800197,
-            "drift": 1.488118272615751e-13,
-            "pass": true
-          }
-        ],
-        "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "mh-twisted-beam-y",
-      "tier": 2,
-      "title": "MacNeal–Harder twisted cantilever, tip load along the root's width",
-      "summary": "MacNeal and Harder's twisted cantilever (12 long, 1.1 wide, 0.32 thick, twisted 90° from root to tip, E = 29.0E6, ν = 0.22), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: 1200 mm long, 110 x 32 mm, E = 290 GPa. Root face fixed (width along Y there), a 1 N load along the root's width (Y) on the tip face. The tip centre's displacement along the load against the published value. The paper names the loads by the tip's plane; here they are named by the root, where the bending moment is largest: the beam is stiffest along the root's width, so that load gives the smaller value.",
-      "status": "supported",
-      "pass": true,
-      "reasons": [],
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Tip displacement 0.001754 under a unit load along the root's width (Y) (the 0.32 thick twisted beam)",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, twisted beam",
-          "args": {
-            "published": 0.001754,
-            "scale": 1
-          },
-          "value": 0.001754,
-          "check": "tip-displacement"
-        }
-      ],
-      "runs": [
-        {
-          "meshSize": "8 mm",
-          "failure": null,
-          "status": "warning",
-          "headline": "Peak stress 0.03196 MPa; no safety factor because MacNeal–Harder twisted beam has no yield strength.",
-          "equilibrium": {
-            "status": "pass",
-            "value": 1.1519257050779034e-7
-          },
-          "mesh": {
-            "nodes": 105173,
-            "elements": 62980,
-            "size": 8
-          },
-          "checks": [
-            {
-              "id": "tip-displacement",
-              "quantity": "Tip displacement along the load (mm)",
-              "kind": "displacement",
-              "reference": 0.001754,
-              "tolerance": 0.02,
-              "computed": 0.0017533800000000001,
-              "error": -0.00035347776510820264,
-              "pass": true,
-              "note": null
-            }
-          ],
-          "errorProbe": null,
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "seconds": 20.697866207999994
-        }
-      ],
-      "convergence": null,
-      "crossCheck": null,
-      "drift": {
-        "rows": [
-          {
-            "check": "tip-displacement",
-            "frozen": 0.0017533800000000001,
-            "computed": 0.0017533800000000001,
-            "drift": 0,
-            "pass": true
-          }
-        ],
-        "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "mh-twisted-beam-z",
-      "tier": 2,
-      "title": "MacNeal–Harder twisted cantilever, tip load across the root's width",
-      "summary": "MacNeal and Harder's twisted cantilever (12 long, 1.1 wide, 0.32 thick, twisted 90° from root to tip, E = 29.0E6, ν = 0.22), built with every length x 100 and E x 1/100 so the tip displacements keep the published numbers: 1200 mm long, 110 x 32 mm, E = 290 GPa. Root face fixed (width along Y there), a 1 N load along the root's thickness (Z), which is the tip's width on the tip face. The tip centre's displacement along the load against the published value. The paper names the loads by the tip's plane; here they are named by the root, where the bending moment is largest: the beam is stiffest along the root's width, so that load gives the smaller value.",
-      "status": "supported",
-      "pass": true,
-      "reasons": [],
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Tip displacement 0.005424 under a unit load along the root's thickness (Z), which is the tip's width (the 0.32 thick twisted beam)",
-          "source": "R. H. MacNeal and R. L. Harder, A proposed standard set of problems to test finite element accuracy, Finite Elements in Analysis and Design 1 (1985) 3–20, doi:10.1016/0168-874X(85)90003-4, twisted beam",
-          "args": {
-            "published": 0.005424,
-            "scale": 1
-          },
-          "value": 0.005424,
-          "check": "tip-displacement"
-        }
-      ],
-      "runs": [
-        {
-          "meshSize": "8 mm",
-          "failure": null,
-          "status": "warning",
-          "headline": "Peak stress 0.0374 MPa; no safety factor because MacNeal–Harder twisted beam has no yield strength.",
-          "equilibrium": {
-            "status": "pass",
-            "value": 0.0000012843169676013853
-          },
-          "mesh": {
-            "nodes": 110284,
-            "elements": 65701,
-            "size": 8
-          },
-          "checks": [
-            {
-              "id": "tip-displacement",
-              "quantity": "Tip displacement along the load (mm)",
-              "kind": "displacement",
-              "reference": 0.005424,
-              "tolerance": 0.02,
-              "computed": 0.0054247,
-              "error": 0.00012905604719767324,
-              "pass": true,
-              "note": null
-            }
-          ],
-          "errorProbe": null,
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "seconds": 24.861633333000004
-        }
-      ],
-      "convergence": null,
-      "crossCheck": null,
-      "drift": {
-        "rows": [
-          {
-            "check": "tip-displacement",
-            "frozen": 0.0054247,
-            "computed": 0.0054247,
-            "drift": 0,
-            "pass": true
-          }
-        ],
-        "reasons": []
-      },
-      "knownFailure": null
     },
     {
       "id": "nafems-le1",
@@ -6797,7 +6277,7 @@
           "headline": "Peak stress 92.67 MPa; no safety factor because Steel (NAFEMS) has no yield strength.",
           "equilibrium": {
             "status": "pass",
-            "value": 3.8375808910951103e-7
+            "value": 3.8375887826944626e-7
           },
           "mesh": {
             "nodes": 31350,
@@ -6824,7 +6304,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 9.782851083000017
+          "seconds": 262.461102917
         }
       ],
       "convergence": null,
@@ -6840,96 +6320,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
-    },
-    {
-      "id": "nafems-le10",
-      "tier": 2,
-      "title": "NAFEMS LE10: thick plate under pressure",
-      "summary": "The elliptic plate of LE1 made 600 mm thick (inner semi-axes 2 m and 1 m, outer 3.25 m and 2.75 m), E = 210 GPa, ν = 0.3, 1 MPa pressure on the upper face. The outer curved face is held in x and y but free in z, and only the line round its mid-thickness is held in z. σyy on the upper face at point D (2 m, 0) against the NAFEMS target. The geometry and load are easy; the supports are not: Loadpath has no support that holds chosen displacement components of a face, nor one on an edge.",
-      "status": "pending",
-      "reason": "a support that holds chosen displacement components, and a support on an edge",
-      "references": [
-        {
-          "formula": "documented",
-          "text": "σyy = −5.38 MPa at point D (2, 0, 0.3) m, on the upper face",
-          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE10 (target as corrected in Rev. 3); as reproduced in the Abaqus Benchmarks Guide §4.2.10 (LE10: Thick plate under pressure)",
-          "args": {
-            "published": -5.38,
-            "scale": 1
-          },
-          "value": -5.38,
-          "quantity": "σyy at D (2000, 0), upper face (MPa)",
-          "tolerance": 0.05
-        }
-      ]
-    },
-    {
-      "id": "nafems-le11",
-      "tier": 2,
-      "title": "NAFEMS LE11: solid cylinder, taper and sphere under temperature",
-      "summary": "An axisymmetric solid of a cylinder, a taper and a sphere (E = 210 GPa, ν = 0.3, α = 2.3E-4 /°C) heated by a temperature field linear in radius and height, T = (x² + y²)^½ + z °C (x, y, z in m). σzz at point A against the NAFEMS target. It needs a thermal stress study: a temperature field put into a static solve.",
-      "status": "pending",
-      "reason": "thermal stress (a temperature field in a static study)",
-      "references": [
-        {
-          "formula": "documented",
-          "text": "σzz = −105 MPa at point A",
-          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE11; as reproduced in the Abaqus Benchmarks Guide §4.2.11 (LE11: Solid cylinder/taper/sphere—temperature loading)",
-          "args": {
-            "published": -105,
-            "scale": 1
-          },
-          "value": -105,
-          "quantity": "σzz at point A (MPa)",
-          "tolerance": 0.05
-        }
-      ]
-    },
-    {
-      "id": "nafems-le2",
-      "tier": 2,
-      "title": "NAFEMS LE2: cylindrical shell patch test",
-      "summary": "A 30° sector of a thin cylindrical shell (10 mm thick, E = 210 GPa, ν = 0.3), clamped on one curved edge, with axial displacement held on the straight edges and a uniform normal edge moment of 1000 per unit length on the other curved edge. The tangential stress on the outer surface at point E against the NAFEMS target. A 10 mm wall needs shell elements to model honestly, and Loadpath has no edge moment load.",
-      "status": "pending",
-      "reason": "shell elements and an edge moment load",
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Tangential stress 60 MPa on the outer surface at point E",
-          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE2; as reproduced in the Abaqus Benchmarks Guide §4.2.2 (LE2: Cylindrical shell patch test)",
-          "args": {
-            "published": 60,
-            "scale": 1
-          },
-          "value": 60,
-          "quantity": "Outer surface tangential stress at E (MPa)",
-          "tolerance": 0.05
-        }
-      ]
-    },
-    {
-      "id": "nafems-le3",
-      "tier": 2,
-      "title": "NAFEMS LE3: hemisphere under point loads",
-      "summary": "A hemisphere of radius 10 m and wall 40 mm (R/t = 250) with an 18° hole at the top, E = 68.25 GPa, ν = 0.3, loaded by four 2 kN radial point loads round its equator, alternately in and out, modelled as a quarter. The displacement at a loaded point against the NAFEMS target. At R/t = 250 a solid model needs shell elements (or an impractical number of tets through 40 mm over a 10 m sphere), and point loads on solids are singular.",
-      "status": "pending",
-      "reason": "shell elements and point loads",
-      "references": [
-        {
-          "formula": "documented",
-          "text": "Displacement 0.185 m at point A, along the load",
-          "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3 (1990), test LE3; as reproduced in the Abaqus Benchmarks Guide §4.2.3 (LE3: Hemispherical shell with point loads)",
-          "args": {
-            "published": 0.185,
-            "scale": 1000
-          },
-          "value": 185,
-          "quantity": "Displacement at the loaded point A, along the load (mm)",
-          "tolerance": 0.02
-        }
-      ]
+      }
     },
     {
       "id": "ccx-beam-shear",
@@ -7003,7 +6394,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 14.631487584000046
+          "seconds": 260.620099375
         }
       ],
       "convergence": null,
@@ -7026,8 +6417,7 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     },
     {
       "id": "ccx-beam-tension",
@@ -7101,7 +6491,7 @@
             "gmsh": "4.15.2",
             "occ": "8.0.2"
           },
-          "seconds": 8.823428332999988
+          "seconds": 4.009287708999997
         }
       ],
       "convergence": null,
@@ -7124,14 +6514,12 @@
           }
         ],
         "reasons": []
-      },
-      "knownFailure": null
+      }
     }
   ],
-  "passed": 57,
-  "supported": 57,
-  "knownFailures": 2,
-  "pending": 8,
+  "passed": 54,
+  "supported": 54,
+  "pending": 1,
   "skipped": 0,
   "decks": {
     "rows": [
@@ -7145,7 +6533,7 @@
         "what": "C3D8 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07686866700003156
+        "seconds": 0.06948391599999741
       },
       {
         "maxError": 3.181896444444444e-12,
@@ -7157,7 +6545,7 @@
         "what": "C3D10 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.05775124999997206
+        "seconds": 0.052060416000022085
       },
       {
         "maxError": 7.836403410329108e-11,
@@ -7169,7 +6557,7 @@
         "what": "C3D20 cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07051733399997465
+        "seconds": 0.06255212499998743
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -7181,7 +6569,7 @@
         "what": "C3D20R cantilever, tip shear",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.06726154199999292
+        "seconds": 0.06356874999997672
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -7193,7 +6581,7 @@
         "what": "C3D20R cantilever, tip shear (set names)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.06666808400000446
+        "seconds": 0.05690020800003549
       },
       {
         "maxError": 3.1934597962057455e-9,
@@ -7205,7 +6593,7 @@
         "what": "C3D20R cantilever, tip shear (two-card set)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.06477637500001583
+        "seconds": 0.05863641600002302
       },
       {
         "maxError": 0.00004112121949918271,
@@ -7217,7 +6605,7 @@
         "what": "C3D20R cantilever, iterative Cholesky solver",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.08582524999999441
+        "seconds": 0.08252791699999944
       },
       {
         "maxError": 0.000023359272167678532,
@@ -7229,7 +6617,7 @@
         "what": "C3D20R cantilever, iterative scaling solver",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.0743885419999715
+        "seconds": 0.06679241599998204
       },
       {
         "maxError": 1.2122447621485522e-10,
@@ -7241,7 +6629,7 @@
         "what": "C3D20R cantilever, end tension (element face pressure)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07160170800000196
+        "seconds": 0.06438899999996647
       },
       {
         "maxError": 1.2122447621485522e-10,
@@ -7253,7 +6641,7 @@
         "what": "C3D20R cantilever, end tension (surface pressure)",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.07091129200003343
+        "seconds": 0.0639672080000164
       },
       {
         "maxError": 0,
@@ -7265,7 +6653,7 @@
         "what": "C3D20R cube, nodal forces",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.06003533399995649
+        "seconds": 0.05244383399997605
       },
       {
         "maxError": 0,
@@ -7277,7 +6665,7 @@
         "what": "C3D20R cube, gravity",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.0598609169999836
+        "seconds": 0.05315583300002618
       },
       {
         "maxError": 4.536129506371994e-25,
@@ -7289,7 +6677,7 @@
         "what": "C3D20R cantilever, natural frequencies",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.09143908300000475
+        "seconds": 0.08436245900002541
       },
       {
         "maxError": 0,
@@ -7301,7 +6689,7 @@
         "what": "C3D20R cantilever, buckling factors",
         "tolerance": 0.03,
         "pass": true,
-        "seconds": 0.09379179200000362
+        "seconds": 0.08817008300003362
       }
     ]
   },
@@ -7314,5 +6702,5 @@
     "band": 0.000001,
     "held": true
   },
-  "seconds": 457.141239458
+  "seconds": 481.78791041700003
 }

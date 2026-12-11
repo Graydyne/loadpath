@@ -1,7 +1,7 @@
 import { type LoadpathError, loadpathError } from "@loadpath/contracts"
 import type { MeshBodies } from "@loadpath/mesher-gmsh"
 import { type ReadyStudy, readyMaterials } from "@loadpath/session-core"
-import type { SolverMaterials } from "@loadpath/solver-calculix"
+import type { Material as SolverMaterial, SolverMaterials } from "@loadpath/solver-calculix"
 import type { Material } from "@loadpath/study"
 import { Result } from "effect"
 
@@ -41,7 +41,21 @@ export const meshMaterials = (
   return Result.succeed({ table, ofBody, elementBody: bodies.elementBody })
 }
 
-const solverOf = ({ properties: p }: Material) => ({ E: p.E, nu: p.nu, density: p.density })
+/** A material as the solver takes it: elastic values, and the thermal ones it has. */
+const solverOf = ({ properties: p }: Material): SolverMaterial => ({
+  E: p.E,
+  nu: p.nu,
+  density: p.density,
+  ...(p.thermalConductivity === null || p.thermalConductivity === undefined
+    ? {}
+    : { conductivity: p.thermalConductivity }),
+  ...(p.specificHeat === null || p.specificHeat === undefined
+    ? {}
+    : { specificHeat: p.specificHeat }),
+  ...(p.thermalExpansion === null || p.thermalExpansion === undefined
+    ? {}
+    : { expansion: p.thermalExpansion }),
+})
 
 /** What the solver needs: one material, or a table and each element's index into it. */
 export const solverMaterials = (materials: MeshMaterials): SolverMaterials => {

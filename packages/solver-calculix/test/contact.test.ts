@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { compileContact, penaltySlope } from "../src/contact.ts"
+import { allocator } from "../src/connectors/nodes.ts"
+import {
+  compileContact,
+  contactOutput,
+  penaltySlope,
+  stabiliserPart,
+  stabilisers,
+} from "../src/contact.ts"
 import type { CompiledLoads } from "../src/loads.ts"
 import { diagnoseLog } from "../src/log.ts"
 import {
@@ -12,7 +19,8 @@ import {
 } from "../src/readers/contact.ts"
 import { incrementWatcher } from "../src/solve.ts"
 import { writeStaticBlock } from "../src/static-step.ts"
-import type { IncrementProgress, SolverMesh } from "../src/types.ts"
+import type { ContactTouch, IncrementProgress, SolverMesh } from "../src/types.ts"
+import { compiledConstraints } from "./compile.ts"
 
 /*
  * Face-to-face penalty contact (assemblies spec 05): the deck cards, and the readers on output
@@ -50,7 +58,14 @@ const STEEL = { all: { E: 210_000, nu: 0.3, density: 7.85e-9 } }
 const SIDES = [[[0, 1] as const], [[1, 1] as const]] as const
 
 const cards = (friction: number | null, scale = 1) => {
-  const c = compileContact({ sides: SIDES, friction }, 0, TWO_TETS, STEEL, new Set(), scale)
+  const c = compileContact(
+    { sides: SIDES, friction, touch: "area" },
+    0,
+    TWO_TETS,
+    STEEL,
+    new Set(),
+    scale,
+  )
   const out: string[] = []
   c.part.model?.(out)
   return { c, out }
@@ -198,5 +213,116 @@ describe("reading contact output of ccx 2.24", () => {
       kind: "incrementsStopped",
       line: "*ERROR: increment size smaller than minimum best solution and residuals are in the frd file",
     })
+  })
+})
+
+/**
+ * A cone resting its tip on a slab: the slab's tet is fixed, the cone's (its tip at the origin, its
+ * base at z = 3) is held by nothing but the contact with the slab's top face.
+ */
+const TIP_ON_SLAB: SolverMesh = {
+  nodes: Float64Array.from([
+    // The cone: its tip, then its base.
+    0,
+    0,
+    0,
+    1,
+    0,
+    3,
+    -0.5,
+    Math.sqrt(3) / 2,
+    3,
+    -0.5,
+    -Math.sqrt(3) / 2,
+    3,
+    // The slab: its top face, then its bottom corner.
+    -1,
+    -1,
+    0,
+    2,
+    -1,
+    0,
+    -1,
+    2,
+    0,
+    0,
+    0,
+    -1,
+  ]),
+  elements: Uint32Array.from([...tet(0), ...tet(4)]),
+}
+/** The cone's three faces round its tip (each holds corner 0), and the slab's top face. */
+const TIP_SIDES = [[[0, 1] as const, [0, 2] as const, [0, 4] as const], [[1, 1] as const]] as const
+
+const pressedDeck = (touch: ContactTouch) => {
+  const mesh = TIP_ON_SLAB
+  const constraints = compiledConstraints(mesh, [{ kind: "fixed", nodes: [4, 5, 6, 7] }])
+  const contact = compileContact(
+    { sides: TIP_SIDES, friction: null, touch },
+    0,
+    mesh,
+    STEEL,
+    new Set([4, 5, 6, 7]),
+    1,
+  )
+  const held = stabilisers(mesh, STEEL, constraints, [], [], [contact])
+  const part = stabiliserPart(held, mesh, allocator(mesh))
+  const model: string[] = []
+  part.model?.(model)
+  const block: string[] = []
+  writeStaticBlock(block, {
+    loads: NO_LOADS,
+    reactionSets: [],
+    solver: "spooles",
+    parts: [part],
+    contact: true,
+  })
+  return { held, part, model, block }
+}
+
+describe("pressing a point or line contact shut (spike press-point-contact)", () => {
+  it("holds a body that touches at a point on springs to grounds, pressed along the contact normal in a first step", () => {
+    const { held, model, block } = pressedDeck("pointOrLine")
+    expect(held).toHaveLength(1)
+    const press = held[0]?.press
+    if (press === null || press === undefined) throw new Error("the tip should be pressed")
+    // Straight down onto the slab.
+    expect(press[0]).toBeCloseTo(0, 9)
+    expect(press[1]).toBeCloseTo(0, 9)
+    expect(press[2]).toBeLessThan(0)
+    expect(model.some((l) => l.startsWith("*ELEMENT, TYPE=SPRING2"))).toBe(true)
+    expect(model.some((l) => l.startsWith("*ELEMENT, TYPE=SPRING1"))).toBe(false)
+    expect(model).toContain("STAB1G, 1, 3, 0.")
+    const steps = block.flatMap((l, i) => (l.startsWith("*STEP") ? [i] : []))
+    expect(steps).toHaveLength(2)
+    const moved = block.findIndex((l) => l.startsWith("STAB1G, 3, 3, -"))
+    expect(moved).toBeGreaterThan(steps[0] ?? 0)
+    expect(moved).toBeLessThan(steps[1] ?? 0)
+    // The grounds stay where the press left them while the loads go on.
+    expect(block.slice(steps[1]).some((l) => l === block[moved])).toBe(true)
+  })
+
+  it("measures the springs' force from their grounds, so a body that followed the press carries nothing", () => {
+    const { held } = pressedDeck("pointOrLine")
+    const press = held[0]?.press ?? [0, 0, 0]
+    const u = new Float64Array(3 * 8)
+    for (let n = 0; n < 4; n++) u.set(press, 3 * n)
+    const files = {
+      forces: new Map(),
+      frd: { values: new Float64Array(), written: new Uint8Array() },
+      steps: [],
+      lastCounts: [],
+    }
+    expect(contactOutput([], held, files, u).stabilised[0]?.springForce).toBeCloseTo(0, 12)
+    expect(
+      contactOutput([], held, files, new Float64Array(3 * 8)).stabilised[0]?.springForce,
+    ).toBeGreaterThan(0)
+  })
+
+  it("leaves a body that touches over an area on grounded springs, in one step", () => {
+    const { held, model, block } = pressedDeck("area")
+    expect(held[0]?.press).toBeNull()
+    expect(model.some((l) => l.startsWith("*ELEMENT, TYPE=SPRING1"))).toBe(true)
+    expect(block.filter((l) => l.startsWith("*STEP"))).toHaveLength(1)
   })
 })

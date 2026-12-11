@@ -23,7 +23,7 @@ interface DraftBase {
 }
 
 /** Kinds that act along a direction on faces or a patch of one. */
-type FaceForceKind = Exclude<AvailableLoadKind, "gravity" | "remote" | "pressure">
+type FaceForceKind = Exclude<AvailableLoadKind, "gravity" | "remote" | "pressure" | "temperature">
 
 /**
  * What the load editor holds, one shape per kind, so a pressure can't carry a direction and a
@@ -32,6 +32,8 @@ type FaceForceKind = Exclude<AvailableLoadKind, "gravity" | "remote" | "pressure
 export type LoadDraft =
   | (DraftBase & { readonly kind: "gravity"; readonly direction: FixedDirectionJson })
   | (DraftBase & { readonly kind: "pressure"; readonly target: TargetJson })
+  /** The whole part at a temperature: no faces, no direction; stress-free at `reference`. */
+  | (DraftBase & { readonly kind: "temperature"; readonly reference?: string })
   | {
       readonly [K in FaceForceKind]: DraftBase & {
         readonly kind: K
@@ -66,5 +68,7 @@ export interface LoadFields {
   readonly faces: SelectorJson | null
   readonly direction: DirectionJson
   readonly point: Vec3
+  /** A temperature load's stress-free temperature, parsed; null for every other kind. */
+  readonly reference: string | null
   readonly name: string
 }

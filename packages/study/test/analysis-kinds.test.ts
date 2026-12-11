@@ -38,8 +38,8 @@ describe("study.set analysis", () => {
   })
 
   it("lists a type this build cannot solve as the study's first problem", () => {
-    const thermal = apply(bracketStudy(), { cmd: "study.set", analysis: { type: "thermal" } }).study
-    const [first] = checkStudy(thermal)
+    const fatigue = apply(bracketStudy(), { cmd: "study.set", analysis: { type: "fatigue" } }).study
+    const [first] = checkStudy(fatigue)
     expect(first?.code).toBe("AnalysisNotAvailable")
     expect(first?.severity).toBe("error")
     expect(checkStudy(bracketStudy()).map((p) => p.code)).not.toContain("AnalysisNotAvailable")

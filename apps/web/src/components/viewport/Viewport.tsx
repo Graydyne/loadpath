@@ -8,8 +8,9 @@ import { OverlayColumn } from "./OverlayColumn"
 import { drawnPlot, meshQualityField, plotField } from "../../lib/plot"
 import { agentPhrase } from "../../lib/agent-phrase"
 import { pendingProposal } from "../../lib/proposal"
-import { loadsOf, partPlaces, refinementsOf, supportsOf } from "../../lib/study-view"
+import { loadsOf, partPlaces, refinementsOf, supportsOf, thermalsOf } from "../../lib/study-view"
 import { draftScene, withoutHidden } from "../../lib/draft-preview"
+import { displacementOf } from "../../state/scene-loader"
 import { useSession } from "../../state/session-store"
 import { useUi } from "../../state/ui-store"
 import { AgentCursorMark } from "./AgentCursor"
@@ -22,6 +23,7 @@ import { FrameDemand } from "./FrameDemand"
 import { FreeMotionGhost } from "./FreeMotionGhost"
 import { Glyphs } from "./Glyphs"
 import { RefineGlyphs } from "./RefineGlyphs"
+import { ThermalGlyphs } from "./ThermalGlyphs"
 import { GroundGrid } from "./GroundGrid"
 import { HoverLabel, type HoverLabelRef } from "./HoverLabel"
 import { Legend } from "./Legend"
@@ -193,12 +195,23 @@ export function Viewport({
     [snap, hidden],
   )
   const loads = useMemo(() => withoutHidden(snap ? loadsOf(snap) : [], hidden), [snap, hidden])
+  const thermals = useMemo(
+    () => withoutHidden(snap ? thermalsOf(snap) : [], hidden),
+    [snap, hidden],
+  )
   const refinements = useMemo(
     () => withoutHidden(snap ? refinementsOf(snap) : [], hidden),
     [snap, hidden],
   )
   const ghosts = useMemo(
-    () => (proposal === null ? null : { supports: supportsOf(proposal), loads: loadsOf(proposal) }),
+    () =>
+      proposal === null
+        ? null
+        : {
+            supports: supportsOf(proposal),
+            loads: loadsOf(proposal),
+            thermals: thermalsOf(proposal),
+          },
     [proposal],
   )
   const byFace = useMemo(() => (surface ? trianglesByFace(surface) : null), [surface])
@@ -214,7 +227,7 @@ export function Viewport({
       surface && geo
         ? floorBelow(
             surface.positions,
-            showResult && result ? result.displacement : null,
+            showResult && result ? displacementOf(result) : null,
             deform,
             geo.diagonal,
             upComponent(up),
@@ -237,7 +250,7 @@ export function Viewport({
         ? {
             key: result.key,
             positions: result.surface.positions,
-            displacement: result.displacement,
+            displacement: displacementOf(result),
           }
         : null
     // Review notes are pinned on the part whatever is drawn; over a result they ride its shape.
@@ -301,7 +314,7 @@ export function Viewport({
               <PartMesh
                 surface={surface}
                 field={field}
-                displacement={showResult && result ? result.displacement : null}
+                displacement={showResult && result ? displacementOf(result) : null}
                 resultKey={showResult && result ? result.key : null}
                 palette={colors.part}
                 colormap={drawnMap}
@@ -373,6 +386,16 @@ export function Viewport({
                   color={colors.mesh}
                 />
               ) : null}
+              {snap && !showResult ? (
+                <ThermalGlyphs
+                  surface={tess}
+                  byFace={tessByFace}
+                  thermals={thermals}
+                  diagonal={geo.diagonal}
+                  centroid={geo.center}
+                  color={colors.thermal}
+                />
+              ) : null}
               {snap && !showResult && draft ? (
                 <>
                   <RefineGlyphs
@@ -391,6 +414,14 @@ export function Viewport({
                     centroid={geo.center}
                     colors={{ fixture: colors.selected, load: colors.selected }}
                   />
+                  <ThermalGlyphs
+                    surface={tess}
+                    byFace={tessByFace}
+                    thermals={draft.thermals}
+                    diagonal={geo.diagonal}
+                    centroid={geo.center}
+                    color={colors.selected}
+                  />
                 </>
               ) : null}
               {snap && !showResult && ghosts ? (
@@ -403,6 +434,17 @@ export function Viewport({
                   diagonal={geo.diagonal}
                   centroid={geo.center}
                   colors={{ fixture: colors.fixture, load: colors.load }}
+                />
+              ) : null}
+              {snap && !showResult && ghosts ? (
+                <ThermalGlyphs
+                  ghost
+                  surface={tess}
+                  byFace={tessByFace}
+                  thermals={ghosts.thermals}
+                  diagonal={geo.diagonal}
+                  centroid={geo.center}
+                  color={colors.thermal}
                 />
               ) : null}
               {tess && !showResult ? (

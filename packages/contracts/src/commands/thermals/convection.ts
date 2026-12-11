@@ -26,10 +26,16 @@ export const ConvectionSchema = Schema.Struct({
 
 export const CONVECTION_KIND = kindEntry({
   schema: ConvectionSchema,
-  available: false,
+  available: true,
   noun: "convection",
-  when: "Faces cooled or heated by surrounding air or fluid, from a known film coefficient or from still or moving air.",
+  when: "Faces cooled or heated by surrounding air or fluid, from a film coefficient (free convection in air is about 2 to 25 W/(m^2*K), forced 25 to 250; Incropera Table 1.1).",
   examples: [
-    { cmd: "thermal.add", kind: "convection", target: "face.top", ambient: "25 °C", air: "still" },
+    {
+      cmd: "thermal.add",
+      kind: "convection",
+      target: "face.top",
+      ambient: "25 °C",
+      coefficient: "10 W/(m^2*K)",
+    },
   ],
 })

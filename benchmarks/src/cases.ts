@@ -52,6 +52,11 @@ export const TOLERANCE = {
   connectorForce: 0.005,
   connectorMoment: 0.05,
   boltStress: 0.01,
+  // Heat (docs/specs/study-types/00 §3): a temperature within 2 % of the case's temperature span
+  // (°C has an arbitrary zero, so a share of 80 °C means nothing), the heat through a boundary
+  // within 2 %, like a reaction read from the field.
+  temperature: 0.02,
+  heat: 0.02,
   // A bolt's stretch between its head and nut against its shank's FL/(EA), 1% (spec 08).
   connectorStretch: 0.01,
   // Each bolt's share of a group's load against rigid-plate statics, 2% (spec 08): the bolts'
@@ -89,11 +94,19 @@ const FieldSchema = Schema.Union([
   // A contact approach: the displacement along a direction, held to the Hertz tolerance.
   Schema.Struct({ approach: Vec3 }),
   Schema.Literals(["principalMax", "principalMin", "vonMises"]),
+  // A heat study's temperature at the point, °C.
+  Schema.Literal("temperature"),
 ])
 export type Field = typeof FieldSchema.Type
 
 const kindOf = (field: Field): QuantityKind =>
-  typeof field === "string" ? "stress" : "approach" in field ? "contactLength" : "displacement"
+  field === "temperature"
+    ? "temperature"
+    : typeof field === "string"
+      ? "stress"
+      : "approach" in field
+        ? "contactLength"
+        : "displacement"
 
 /**
  * A number the summary reports for the whole part, read from results.summary, not probed at a
@@ -110,6 +123,12 @@ const MetricSchema = Schema.Literals([
   "contactArea",
   "contactPeakPressure",
   "patchPeakPressure",
+  // Heat: the hottest and coldest temperature (°C), the heat in (W, the sum of the boundaries that
+  // let heat in), and a transient's hottest point at `time` (°C, between its solved instants).
+  "tmax",
+  "tmin",
+  "heatIn",
+  "tmaxAt",
   // 1 or 0: the run gave numbers; it was refused; a contact pair opened; a free pair overlapped.
   "trusted",
   "refused",
@@ -132,6 +151,10 @@ const METRIC_KIND: { readonly [M in Metric]: QuantityKind } = {
   contactArea: "contactArea",
   contactPeakPressure: "contactPressure",
   patchPeakPressure: "patchPressure",
+  tmax: "temperature",
+  tmin: "temperature",
+  heatIn: "heat",
+  tmaxAt: "temperature",
   trusted: "outcome",
   refused: "outcome",
   contactOpen: "outcome",
@@ -187,6 +210,9 @@ export type Along = typeof AlongSchema.Type
 
 const CheckId = Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/))
 
+/** °C: the case's temperature span, what a temperature check's error is a share of. */
+const Span = Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0)))
+
 const PointCheckSchema = Schema.Struct({
   id: CheckId,
   quantity: Schema.NonEmptyString,
@@ -194,6 +220,7 @@ const PointCheckSchema = Schema.Struct({
   along: Schema.optionalKey(AlongSchema),
   field: FieldSchema,
   reference: Schema.Union([ReferenceSchema, CalculixReferenceSchema, DocumentedReferenceSchema]),
+  span: Span,
 })
 
 /**
@@ -215,8 +242,13 @@ const PeakCheckSchema = Schema.Struct({
 const MetricCheckSchema = Schema.Struct({
   id: CheckId,
   quantity: Schema.NonEmptyString,
-  field: Schema.Struct({ metric: MetricSchema }),
+  field: Schema.Struct({
+    metric: MetricSchema,
+    /** s: the instant a transient metric is read at (tmaxAt). */
+    time: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+  }),
   reference: ReferenceSchema,
+  span: Span,
 })
 
 /**
@@ -385,6 +417,8 @@ interface CheckBase {
   readonly kind: QuantityKind
   readonly tolerance: number
   readonly reference: Reference
+  /** °C: a temperature's error is a share of this span, never of the °C value. */
+  readonly span?: number
 }
 
 /** A value probed on the part's fields. */
@@ -403,7 +437,7 @@ export interface PeakCheck extends CheckBase {
 
 /** A whole-part number from results.summary. */
 interface MetricCheck extends CheckBase {
-  readonly field: { readonly metric: Metric }
+  readonly field: { readonly metric: Metric; readonly time?: number }
 }
 
 /** A number of one connector's row in results.summary. */
@@ -533,6 +567,9 @@ const consistent = (
       scriptValues["E"] = c.custom.E.value
       scriptValues["nu"] = c.custom.nu
       scriptValues["rho"] = c.custom.density.value
+      if (c.custom.conductivity !== undefined) scriptValues["k"] = c.custom.conductivity.value
+      if (c.custom.specificHeat !== undefined) scriptValues["c"] = c.custom.specificHeat.value
+      if (c.custom.expansion !== undefined) scriptValues["alpha"] = c.custom.expansion.value
     }
     // A load whose value is an acceleration (gravity) gives the formulas their g.
     if (c.cmd === "load.add" && LOAD_STUDY[c.kind].magnitude === "acceleration")
@@ -659,6 +696,8 @@ const decodeCase = (
           if (!("at" in c)) {
             const kind = METRIC_KIND[c.field.metric]
             const field = c.field
+            if (kind === "temperature" && c.span === undefined)
+              return Result.fail(`check ${c.id}: a temperature check needs the case's "span" (°C)`)
             return Result.map(evaluateReference(c.reference), (reference): Check => ({
               id: c.id,
               quantity: c.quantity,
@@ -666,9 +705,12 @@ const decodeCase = (
               kind,
               tolerance: TOLERANCE[kind],
               reference,
+              ...(c.span === undefined ? {} : { span: c.span }),
             }))
           }
           const kind = kindOf(c.field)
+          if (kind === "temperature" && c.span === undefined)
+            return Result.fail(`check ${c.id}: a temperature check needs the case's "span" (°C)`)
           const ref = c.reference
           if ("documented" in ref) {
             return Result.succeed<Check>({

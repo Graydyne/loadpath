@@ -157,6 +157,35 @@ export const RESULT_FIELD_PRESENTATION = {
     scheme: "twoTone",
     limit: null,
   },
+  // A heat solve's temperature: both ends matter (the hottest point is judged, the coldest says
+  // how far the heat spread), so both get a callout. Never singular: temperature is always real.
+  temperature: {
+    quantity: "Temperature",
+    unit: "°C",
+    shortUnit: "°C",
+    plot: { name: "Thermal1", note: "Temperature" },
+    singular: false,
+    callouts: ["max", "min"],
+    inverted: false,
+    yieldMarker: false,
+    note: null,
+    scheme: "sequential",
+    limit: null,
+  },
+  // The heat flux's magnitude: where heat crowds through the part.
+  heatFlux: {
+    quantity: "Heat flux",
+    unit: "W/m²",
+    shortUnit: "W/m²",
+    plot: { name: "Thermal2", note: "Heat flux" },
+    singular: false,
+    callouts: ["max"],
+    inverted: false,
+    yieldMarker: false,
+    note: null,
+    scheme: "sequential",
+    limit: null,
+  },
   // Element quality before any solve: Gmsh's scaled inverse condition number, worst element at
   // each vertex. Low is the danger, as for a factor of safety.
   meshQuality: {

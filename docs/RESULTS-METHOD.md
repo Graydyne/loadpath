@@ -179,13 +179,16 @@ peak would make the safety factor depend on the mesh, so Loadpath checks for it 
 (`apps/server/src/pipeline/singularity.ts`):
 
 1. **Find hot spots**: after the first solve, surface nodes are taken in descending von Mises
-   order, keeping up to 3 spots. A spot must exceed both 30% of the peak and 1.1 × the median
-   surface stress, must be at least 4 element sizes from another spot, and only one spot may sit
-   on each sharp edge or support/load boundary. A spot **sits on** a feature when it is within
-   one local element size of it; a spot only near a feature has no cause of its own.
+   order, keeping up to 3 spots, and any further spot that ties the weakest of them (see "Ties"
+   below). A spot must exceed both 30% of the peak and 1.01 × the median surface stress, must be
+   at least 4 element sizes from another spot, and only one spot may sit on each sharp edge or
+   support/load boundary. A spot **sits on** a feature when it is within one local element size
+   of it; a spot only near a feature has no cause of its own.
 2. **Refine and solve again**: the smallest face each spot lies on is re-meshed at half the local
-   element size, and the whole model is solved again. The second mesh may have at most twice the
-   first one's nodes; spots that do not fit are reported as unchecked.
+   element size, and so is a ball around each place the verdict will be read (the first mesh's
+   trusted peak and every place that ties it), and the whole model is solved again. The second
+   mesh may have at most twice the first one's nodes; spots that do not fit, a tie at a time, are
+   reported as unchecked.
 3. **Compare**: within 1.5 local element sizes of each spot, the peak von Mises on the two meshes
    is compared, leaving out nodes within one element of any feature the spot does not sit on, so
    a fillet beside a singular edge is not charged with the edge's growth.
@@ -203,6 +206,46 @@ peak would make the safety factor depend on the mesh, so Loadpath checks for it 
    "How far from a singularity" below). Its advice is the modelling change (add a fillet, hold
    the clamped mating face, spread the load), never a refinement; the summary's type has no room
    for one, and a spot inside an excluded region is never offered "refine here" either.
+
+### Ties
+
+Two stresses within 5% of each other are a **tie**: which reads higher is mesh noise, not
+mechanics. A symmetric part is full of ties. The L-bracket's two bolt holes read 91.9 and
+88.4 MPa on one mesh and 92.66 and 92.65 on another build of the same Gmsh, and beside each hole
+the top and the underside of its 5 mm base read within a few percent of each other. Every choice
+the check makes by ranking stresses takes a tie whole, so the verdict never depends on which of
+two mirror-image places a mesh happens to read, or number, first:
+
+- A spot that ties the weakest of the 3 kept is kept too.
+- A spot stands for the places of its cluster that tie it: their faces are re-meshed with its
+  own (the top and the underside of a plate beside a hole).
+- The node budget serves spots by purpose: those on a feature first (they decide what the
+  verdict leaves out), then the places the verdict may be read, then smooth spots (they only
+  decide a warning); within each, tied groups in stress order, each checked whole if it fits.
+  One that does not (a near-uniform field ties everything) is checked a spot at a time in order
+  of position, x then y then z: where the spots are does not depend on the mesh, which of them it
+  read higher does. Spots are tied only within their purpose, so smooth spots and read-out places
+  that cover a near-uniform part never take a singular edge's check down with them.
+- The verdict may be read at any trusted surface place within 10% of the first mesh's trusted
+  peak (the convergence check calls a change of up to 10% converged, so the refined mesh may
+  name any of them): each gets a ball of its own, unless a feature spot already checked refines
+  the face it lies on at least as finely. A face that merely reaches it is not enough: its
+  elements may be coarser, or it may not fit the budget, as on the L-bracket. With 5% the
+  bracket's refined mesh read its peak at an underside place the band had missed, on 1.55 mm
+  elements.
+- Where such a place is at the edge of an excluded region, the stress still falls off the
+  singular edge on the scale of the exclusion distance, so the ball reaches one exclusion
+  distance about the place and its elements are a quarter of that distance, not half the first
+  mesh's.
+
+Before this, the L-bracket read a safety factor of 4.4434 on macOS, 4.3785 on Linux x86-64 and
+4.5636 here with its faces numbered differently (`examples/rematch/l-bracket--reordered.step`):
+the place the verdict was read was refined to 1.3 mm, or not at all, depending on which smooth
+spot beside a hole the first mesh read highest and whether its face fitted the budget. It now
+reads 4.4397 on macOS, 4.4325 with its faces renumbered and 4.4157 on Linux x86-64 (0.54% apart),
+with all four places beside its holes refined to 0.5 mm on every mesh.
+`apps/server/test/numbering-independence.test.ts` holds the two numberings to the 1%
+cross-platform tolerance.
 
 ### How far from a singularity
 
@@ -281,8 +324,9 @@ Every run carries a quality block (`apps/server/src/pipeline/summary.ts`):
 - **Convergence**: the check compares exactly what the verdict reports. The minimum safety factor
   (and the trusted peak von Mises behind it) on the first mesh is compared with the same quantity
   on the refined mesh, with singular regions excluded from both by the same exclusion distance.
-  The place of the first mesh's trusted peak is always among the places the refined mesh halves,
-  so the comparison tests the number that is reported, not a neighbour of it.
+  The place of the first mesh's trusted peak, and every place that ties it, is always among the
+  places the refined mesh makes finer (see "Ties"), so the comparison tests the number that is
+  reported, not a neighbour of it.
   - A change of 10% or less passes.
   - A change above 10% **fails**: the result reads "Not trusted" and says plainly that the safety
     factor depends on the mesh, with both values. The suggested fix halves the mesh again in a ball
@@ -463,6 +507,103 @@ long.
 CalculiX's own `beamf` (frequency) and `beamb` (buckling) test decks run in the deck checks: our
 ccx binary's eigenvalue and buckling factor tables, read by the product's readers, must match the
 shipped reference within 3 %.
+
+## Temperatures (thermal studies)
+
+A thermal study solves CalculiX's `*HEAT TRANSFER` step on the same C3D10 mesh a static study
+uses: temperature is the element's eleventh degree of freedom, so heat and stress share the mesh
+node for node (`packages/solver-calculix/src/heat.ts`; CalculiX 2.24 manual, the `*HEAT TRANSFER` card). Its boundaries (`thermal.add`) are written the way loads are:
+
+- **Heat in** (a heat flux, a heat power on faces, a heat power in the whole part) becomes
+  consistent nodal heat ∫ Nᵢ q dA (or dV), integrated by Loadpath with the 7-point face rule and
+  the 4-point volume rule loads use, and is written as `*CFLUX`. The heat applied is then known
+  exactly. A heat power on faces is spread by their true curved area.
+- **Convection** is `*FILM` on the faces (a film coefficient and an ambient temperature);
+  **radiation** is `*RADIATE` (emissivity, ambient), in absolute temperature whatever unit the
+  person wrote (`*PHYSICAL CONSTANTS, ABSOLUTE ZERO=-273.15`, σ = 5.670374419e-8 W/(m²·K⁴),
+  CODATA 2018). Each radiating face sees only the surroundings; cavity radiation is not offered.
+- **A fixed temperature** is `*BOUNDARY` on degree of freedom 11 of the faces' nodes.
+
+Properties are constant: conductivity, specific heat and expansion are the material's values at
+the temperature the library quotes them (MIL-HDBK-5J reads them at 70 °F), and a film coefficient
+is as entered (Loadpath does not work it out from the air's flow yet). Bodies that touch conduct
+perfectly across their shared faces: there is no contact conductance.
+
+**Heat balance.** The heat through every boundary is worked out from the solved temperatures,
+not read from the solver's claim (`packages/solver-calculix/src/heat-flows.ts`): convection
+∫ h (T − T∞) dA and radiation ∫ εσ(θ⁴ − θ∞⁴) dA over the faces with the same 7-point rule; a fixed
+temperature's heat from the heat CalculiX prints for its nodes (`*NODE PRINT … RFL`), less any heat
+applied on those nodes (ccx prints a held node's internal heat, as it prints RF for a supported
+node) and plus the film and radiation heat at those nodes, which the printed heat leaves out (a
+fin read 0.8% apart without it); heat in as applied. In a steady state the heat in equals the heat out. The mismatch, as a
+share of the larger, must be at most 0.1% to pass; up to 1% warns; beyond, the run is refused and
+no temperatures are shown. A boundary written on the wrong faces shows up here, because the
+integral runs over the faces the study names and CalculiX solved the faces the deck named.
+
+**No heat path.** Heat going in with no face held at a temperature and nothing to carry it out
+(convection, radiation, a negative flux) has no steady state: its temperatures have no unique
+answer, the thermal analogue of a part nothing holds. `study.check` refuses it before the run
+(`NoHeatPath`).
+
+**Convergence.** After the first solve, the part is meshed again with the elements around the
+hottest point halved (a ball of four local element sizes) and solved again. The hottest point's
+rise above the coldest boundary temperature, and each boundary's heat as a share of the heat in,
+must move by at most 2% (pass); up to 5% warns; beyond fails ("Not trusted"), with a mesh
+refinement around the peak as the fix. The reported numbers come from the refined mesh.
+
+**Verdict.** With a temperature limit (`maxTemperature`) the hottest point holds or fails against
+it; without one the verdict reports the peak. The summary lists the heat through each boundary
+item (W, positive into the part) and the balance.
+
+The benchmarks `plane-wall-conduction`, `cylinder-wall-conduction` and `fin-convection` check the
+temperatures and the heat through the part against Incropera et al., _Fundamentals of Heat and
+Mass Transfer_, 7th ed. (2011), §3.1, §3.3.1 and §3.6.2 (Table 3.4), the temperature within 2% of
+the case's temperature span (°C has an arbitrary zero, so a share of the value itself would mean
+nothing) and the heat within 2%.
+
+## Temperatures over time (transient thermal studies)
+
+A transient study starts the part at one temperature and solves `*HEAT TRANSFER` over a duration.
+Loadpath chooses the increments itself and runs each fixed (`DIRECT`): knots at the duration halved
+twelve times (heating is fastest at the start) and wherever a load's time profile turns, at least
+four increments between knots and none longer than a fortieth of the duration. Every increment is
+written, so:
+
+- **Energy balance.** CalculiX's heat step is implicit Euler, so over a run the heat stored,
+  ∫ ρ c (T_end − T₀) dV (exact for the quadratic field with the 4-point rule), equals the sum of
+  each increment's boundary heat times its length. Loadpath sums both from the field: within 1%
+  passes, 3% warns, beyond refuses. On the lumped bar of `heat.test.ts` the two agree to 2e-8. CalculiX's printed heat at a held node leaves out the heat that node's row stores (and the film there), so those are counted back into the boundary holding it; a face stepped suddenly to a new temperature still reads about 0.4% apart on a coarse mesh, from its first increments.
+- **Time step.** The run is solved again with every increment halved, and the hottest point's
+  history is compared at the first run's instants. The largest difference, as a share of how far
+  the hottest point moved from the start, must be at most 1% (3% warns). A part that cools is
+  judged on its fall as one that heats is on its rise.
+- **Where it heads.** When heat can leave, one extra steady solve gives the temperature it settles
+  at; the summary says how far the run got towards it, and when the hottest point reached 63% of
+  its change (the time constant a person can compare across designs).
+
+Heat loads may follow a time profile (`profile`, `*AMPLITUDE`, linear between points); convection
+and radiation hold their values through the run. The verdict judges the whole history: the first
+time the hottest point passes the limit, interpolated between increments. The benchmarks
+`lumped-cooling` and `semi-infinite-step` check the history and the field against Incropera §5.1
+to §5.2 (lumped capacitance) and §5.7 (the semi-infinite solid).
+
+## Thermal stress
+
+A static step takes temperatures (`packages/solver-calculix/src/parts/temperature.ts`): stress-free
+at a reference (`*INITIAL CONDITIONS, TYPE=TEMPERATURE`), loaded with one uniform temperature or a
+value per node (`*TEMPERATURE`), with `*EXPANSION` about the reference, so the thermal strain is
+α (T − T_ref) (manual §7.57). A static study takes one uniform temperature
+(`load.add {kind: "temperature"}`); a buckling study refuses it, since CalculiX has no thermal load
+in a buckling step.
+
+A thermal stress study runs the static pipeline with every stress solve loaded by a heat solve on
+its own mesh, the singularity check's refined mesh included, so the refined stresses have
+temperatures solved there rather than interpolated, and singularity exclusion, convergence and the
+safety factor apply exactly as to any static result. The final mesh's heat balance is judged
+first: a failed balance refuses the stress. The verdict is static's, failing too when the hottest
+point passes the temperature limit. The benchmarks `bar-fixed-ends-thermal` (σ = −E α ΔT) and
+`cylinder-radial-gradient` (the hollow cylinder with a logarithmic temperature, plane strain) check
+the stress against Timoshenko and Goodier, _Theory of Elasticity_, 3rd ed. (1970), ch. 13.
 
 ## Springs, rigid links and bolts
 

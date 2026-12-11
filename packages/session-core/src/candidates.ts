@@ -78,7 +78,10 @@ const probeOf = (goal: Goal, solved: Solved): CandidateRecord["probe"] => {
     return null
   const at = goal.at
   const read = solved.probe({ cmd: "results.probe", at })
-  const point = Result.isSuccess(read) && "at" in read.success ? read.success : null
+  const point =
+    Result.isSuccess(read) && "at" in read.success && "vonMises" in read.success
+      ? read.success
+      : null
   // A point farther from the mesh than the probe reads inside is not on this version of the part.
   return {
     at,

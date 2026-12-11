@@ -18,7 +18,7 @@ import type { Vec3 } from "@loadpath/viewport/three"
 import { type PlotField, plotField } from "../../lib/plot"
 import { reportInputOf } from "../../lib/report-input"
 import type { StudySnapshot } from "../../protocol"
-import type { ResultScene } from "../../state/scene-loader"
+import { displacementOf, type ResultScene } from "../../state/scene-loader"
 import { useSession } from "../../state/session-store"
 import { AuthorBadge } from "@/components/common/AuthorBadge"
 import { Logo } from "@/components/brand/Logo"
@@ -217,7 +217,7 @@ function PlotCanvas({
           <PartMesh
             surface={result.surface}
             field={field}
-            displacement={result.displacement}
+            displacement={displacementOf(result)}
             resultKey={result.key}
             palette={colors.part}
             colormap={colormap}

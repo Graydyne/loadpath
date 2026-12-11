@@ -1,0 +1,86 @@
+{
+  "id": "semi-infinite-step",
+  "tier": 1,
+  "status": "supported",
+  "title": "Semi-infinite solid with a sudden surface temperature",
+  "summary": "Steel bar 100 x 10 x 10 mm (k = 50 W/(m·K), ρ = 7850 kg/m³, c = 500 J/(kg·K)) at 20 °C; at t = 0 its end face is held at 100 °C and every other face is insulated. After 20 s the heat has reached about 30 mm (2√(κt) = 32 mm), far from the other end, so the bar is a semi-infinite solid: T = Tₛ + (Tᵢ − Tₛ) erf(x / (2√(κt))). Read 10 and 20 mm from the heated end.",
+  "meshSizes": ["2 mm", "1.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "conductivity": "50 W/(m*K)",
+        "expansion": "12e-6 /K",
+        "specificHeat": "500 J/(kg*K)"
+      }
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "transientThermal",
+        "duration": "20 s",
+        "initialTemperature": "20 °C"
+      }
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "temperature",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "value": "100 °C",
+      "name": "Heated end"
+    }
+  ],
+  "checks": [
+    {
+      "id": "at-10mm",
+      "quantity": "Temperature 10 mm from the heated end at 20 s (°C)",
+      "at": [10, 5, 5],
+      "field": "temperature",
+      "span": 80,
+      "reference": {
+        "formula": "semiInfiniteTemperature",
+        "args": {
+          "Ts": 100,
+          "Ti": 20,
+          "k": 50,
+          "rho": 7.85e-9,
+          "c": 500000000.0,
+          "t": 20,
+          "x": 10
+        }
+      }
+    },
+    {
+      "id": "at-20mm",
+      "quantity": "Temperature 20 mm from the heated end at 20 s (°C)",
+      "at": [20, 5, 5],
+      "field": "temperature",
+      "span": 80,
+      "reference": {
+        "formula": "semiInfiniteTemperature",
+        "args": {
+          "Ts": 100,
+          "Ti": 20,
+          "k": 50,
+          "rho": 7.85e-9,
+          "c": 500000000.0,
+          "t": 20,
+          "x": 20
+        }
+      }
+    }
+  ]
+}

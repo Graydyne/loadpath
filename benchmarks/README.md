@@ -17,7 +17,10 @@ sources and tolerances are in [REPORT.md](REPORT.md).
 2. **Equilibrium**: reactions balance the applied loads within 0.1 %.
 3. **Frozen value**, the check within one platform: each quantity within the drift band of the
    value frozen for this platform in [frozen.json](frozen.json). A CalculiX or Gmsh upgrade that
-   moves a result by 0.5 % still passes step 1, so only this step notices it.
+   moves a result by 0.5 % still passes step 1, so only this step notices it. Every quantity is
+   read from what CalculiX prints (six significant digits in the `.frd`), so the band is never
+   tighter than one unit of the last printed digit. A check along a path freezes each point's
+   value, not the worst point's, which jumps when nearly tied points swap places.
 
 The samples (`sample-verdicts.json`) follow the same two levels: the pinned verdict within 1 % on
 every platform, and the safety factor and peak stress within the drift band of their frozen

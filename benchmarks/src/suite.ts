@@ -5,7 +5,7 @@ import { type CrossCheckResult, crossCheck } from "./crosscheck.ts"
 import type { Reference } from "./formulas.ts"
 import { GRADE_MEANING, type Grade, gradeOf } from "./grade.ts"
 import { type Drift, type FrozenView, judgeDrift } from "./frozen.ts"
-import { type MeshRun, meshSlug, runCase } from "./run.ts"
+import { type MeshRun, frozenQuantities, meshSlug, runCase } from "./run.ts"
 
 /*
  * A suite run: every case at its mesh sizes, in parallel up to a limit, judged against the PRD's
@@ -290,13 +290,7 @@ const runSupported = async (
     final === undefined ||
     bench.knownFailure !== null
       ? null
-      : judgeDrift(
-          options.frozen,
-          "cases",
-          bench.id,
-          final.checks.map((c) => ({ check: c.id, value: c.computed })),
-          final.tools,
-        )
+      : judgeDrift(options.frozen, "cases", bench.id, frozenQuantities(final.checks), final.tools)
   const reasons =
     final === undefined
       ? ["no run"]

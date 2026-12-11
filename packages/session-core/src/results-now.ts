@@ -4,8 +4,11 @@ import {
   type LoadpathError,
   type PlacedProbe,
   type ProbeResult,
+  type ResultLocation,
+  type SummaryTable,
   type Vec3,
   loadpathError,
+  matchSummary,
   staticResultsOf,
   missingWords,
   prerequisiteError,
@@ -61,4 +64,27 @@ export const resultSpot = (core: Core): Outcome<Spot> =>
           ),
         )
       : Result.succeed({ at: g.at, faces: g.faces, place: g.region })
+  })
+
+/** Where a heat run's hottest point is, from its summary; null for a run that solved no heat. */
+const HOTTEST: SummaryTable<ResultLocation | null> = {
+  static: () => null,
+  modal: () => null,
+  buckling: () => null,
+  thermal: (s) => s.temperature.max,
+  thermalStress: () => null,
+  transientThermal: (s) => s.temperature.max,
+  fatigue: () => null,
+}
+
+/**
+ * The "max" spot of the last run: the trusted stress peak, or for a heat run alone (no stress)
+ * its hottest point.
+ */
+export const maxSpot = (core: Core): Outcome<Spot> =>
+  Result.flatMap(currentResults(core), (r) => {
+    const hot = matchSummary(r.solved.summary, HOTTEST)
+    return hot === null
+      ? resultSpot(core)
+      : Result.succeed({ at: hot.at, faces: [], place: hot.region })
   })
