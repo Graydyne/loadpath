@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, join } from "node:path"
 import { applicationsOf } from "@loadpath/cli/mcp-clients"
-import { loadpathError } from "@loadpath/contracts"
+import { loadpathError, releaseNotesUrl } from "@loadpath/contracts"
 import { AGENT_PORT, type Bootstrap } from "@loadpath/contracts/desktop"
 import { envFolderLimits, mergeFolderLimits, paperFor, tabTitle } from "@loadpath/server"
 import {
@@ -39,6 +39,8 @@ import { type UnsavedPrompt, createUnsavedGuard } from "./unsaved.ts"
 import { createMainWindow, hardenSessions, registerAppScheme } from "./window.ts"
 import { electronUpdater, systemClock } from "./updates/electron.ts"
 import { fakeUpdater } from "./updates/fake.ts"
+import { checkDialog } from "./updates/check-dialog.ts"
+import { githubLatest } from "./updates/latest.ts"
 import { holdRestart } from "./updates/restart.ts"
 import { keepTabs, reopenTabs } from "./updates/restart-tabs.ts"
 import { type Updates, createUpdates, updateSource } from "./updates/updates.ts"
@@ -156,8 +158,12 @@ const run = async (config: LaunchConfig, host: Host) => {
               hasFeed: existsSync(join(process.resourcesPath, "app-update.yml")),
             },
             electronUpdater(log),
+            githubLatest(fetch),
           )
-        : { kind: "on", connect: fakeUpdater(config.fakeUpdate, systemClock, log) },
+        : {
+            kind: "on",
+            connect: fakeUpdater(config.fakeUpdate, app.getVersion(), systemClock, log),
+          },
     clock: systemClock,
     log,
     onChange: (view) => {
@@ -268,6 +274,61 @@ const run = async (config: LaunchConfig, host: Host) => {
     packaged: app.isPackaged,
     log,
   })
+  // Check for Updates in the menu: in Settings when the focused window shows it (the page says
+  // so through updateCheckHere), else as a native alert, which needs no window at all.
+  const checksHere = new Set<number>()
+  let menuChecking = false
+  const checkFromMenu = async () => {
+    const focused = BrowserWindow.getFocusedWindow()
+    if (focused !== null && checksHere.has(focused.webContents.id)) {
+      push(focused.webContents, "updateCheckRequested", undefined)
+      return
+    }
+    menuChecking = true
+    applyMenu()
+    const answer = await updates.check().finally(() => {
+      menuChecking = false
+      applyMenu()
+    })
+    const shown = checkDialog(answer, updates.view())
+    if (shown === null) return
+    const options = {
+      type: shown.type,
+      message: shown.message,
+      ...(shown.detail === undefined ? {} : { detail: shown.detail }),
+      buttons: [...shown.buttons],
+      defaultId: 0,
+      cancelId: shown.buttons.length - 1,
+      noLink: true,
+    }
+    const parent = window.isDestroyed() || !window.isVisible() ? null : window
+    const { response } =
+      parent === null
+        ? await dialog.showMessageBox(options)
+        : await dialog.showMessageBox(parent, options)
+    if (response !== 0 || shown.action === null) return
+    switch (shown.action) {
+      case "github":
+        if (answer.state === "download") void shell.openExternal(releaseNotesUrl(answer.version))
+        return
+      case "install":
+        // The title bar's button shows the download from here.
+        if (!window.isDestroyed()) window.show()
+        return updates.download()
+      case "restart": {
+        const restart = await updates.restart()
+        if (restart.state === "refused")
+          await dialog.showMessageBox({
+            type: "info",
+            message: "Loadpath did not restart.",
+            detail: restart.reason,
+            buttons: ["OK"],
+          })
+        return
+      }
+    }
+  }
+
   let agentsPaused = false
   const applyMenu = () =>
     Menu.setApplicationMenu(
@@ -280,6 +341,7 @@ const run = async (config: LaunchConfig, host: Host) => {
         chooseProjectsFolder: () => void chooseProjectsFolder(),
         installCommandLineTool:
           installCommandLineTool === null ? null : () => void installCommandLineTool(),
+        checkForUpdates: { checking: menuChecking, run: () => void checkFromMenu() },
       }),
     )
   followPaused(core.workspace, (paused) => {
@@ -407,6 +469,11 @@ const run = async (config: LaunchConfig, host: Host) => {
   handle("updateDismiss", () => updates.answered())
   handle("updateDownload", () => updates.download())
   handle("updateSkip", () => updates.skip())
+  handle("updateCheck", () => updates.check())
+  handle("updateCheckHere", (here, event) => {
+    if (here) checksHere.add(event.sender.id)
+    else checksHere.delete(event.sender.id)
+  })
   window.webContents.once("did-finish-load", () => updates.start())
   void reopenTabs(core.workspace, restartTabs, log)
 

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { DESKTOP_CHANNELS as C } from "./desktop-channels"
-import { RestartAnswerSchema, UpdateViewSchema } from "./updates"
+import { CheckAnswerSchema, RestartAnswerSchema, UpdateViewSchema } from "./updates"
 
 /**
  * The Electron IPC between the desktop main process and its preload: one table, built on the
@@ -138,6 +138,12 @@ export const DESKTOP_IPC = {
   updateDownload: { ...C.updateDownload, arg: None, reply: None },
   /** The person chose Skip this version: it is not offered again; a newer one is. */
   updateSkip: { ...C.updateSkip, arg: None, reply: None },
+  /** The person asked to check for updates now; a check already running is joined, not repeated. */
+  updateCheck: { ...C.updateCheck, arg: None, reply: CheckAnswerSchema },
+  /** Check for Updates in the app menu, while this window shows Settings: check, and say it there. */
+  updateCheckRequested: { ...C.updateCheckRequested, arg: None, reply: None },
+  /** Whether this window shows update checks itself now (Settings is open), so the menu's go there. */
+  updateCheckHere: { ...C.updateCheckHere, arg: Schema.Boolean, reply: None },
   /** Show a project's study file in Finder (the lobby's Show in Finder). Only study files. */
   showInFolder: {
     ...C.showInFolder,

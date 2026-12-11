@@ -1,4 +1,7 @@
 import { notify } from "@/lib/toast"
+import { type CheckStatus, checkNotice } from "@/lib/update-check"
+import { type UpdateAction, updatePill } from "@/lib/update-pill"
+import type { CheckAnswer } from "@loadpath/contracts"
 import { create } from "zustand"
 import type { AgentClients } from "@loadpath/contracts/desktop"
 import {
@@ -22,6 +25,8 @@ interface DesktopState {
   restartRefused: { readonly key: string; readonly reason: string } | null
   /** The key of the update the person put off ("Later"): its pill hides until there is news. */
   updateDismissed: string | null
+  /** The person's Check for Updates (Settings, the palette, the menu while Settings is open). */
+  updateCheck: CheckStatus
   /** The agents Loadpath can connect to, as main last read their configs; null until read. */
   agentClients: AgentClients | null
   /** The agent being connected or disconnected now. */
@@ -40,6 +45,7 @@ export const useDesktop = create<DesktopState>(() => ({
   update: null,
   restartRefused: null,
   updateDismissed: null,
+  updateCheck: { state: "idle" },
 }))
 
 const applyUpdate = (update: UpdateView | null) => {
@@ -47,7 +53,7 @@ const applyUpdate = (update: UpdateView | null) => {
 }
 
 /** Restart to install the update; main asks about unsaved tabs and says why when it will not. */
-export function restartToUpdate(key: string): Promise<void> {
+function restartToUpdate(key: string): Promise<void> {
   const bridge = useDesktop.getState().bridge
   if (bridge === null) return Promise.resolve()
   useDesktop.setState({ restartRefused: null })
@@ -58,19 +64,91 @@ export function restartToUpdate(key: string): Promise<void> {
 }
 
 /** Put the update off until there is something new to say; answers an agent's request. */
-export function dismissUpdate(key: string): void {
+function dismissUpdate(key: string): void {
   useDesktop.setState({ updateDismissed: key, restartRefused: null })
   useDesktop.getState().bridge?.updates.dismiss()
 }
 
 /** Install (or Retry): download the update on offer; main pushes the progress. */
-export function installUpdate(): void {
+function installUpdate(): void {
   useDesktop.getState().bridge?.updates.download()
 }
 
 /** Skip this version: it is not offered again, a newer one is. */
-export function skipUpdate(): void {
+function skipUpdate(): void {
   useDesktop.getState().bridge?.updates.skip()
+}
+
+/** The person's check running now, which a second press joins. */
+let checking: Promise<CheckAnswer | null> | null = null
+
+/**
+ * Check for Updates: check now and keep the answer for where the person asked. A press while a
+ * check runs gets the same answer. An update found brings back the title bar's button even if it
+ * was put off: the person asked.
+ */
+export function checkForUpdates(): Promise<CheckAnswer | null> {
+  const bridge = useDesktop.getState().bridge
+  if (bridge === null) return Promise.resolve(null)
+  checking ??= (async () => {
+    useDesktop.setState({ updateCheck: { state: "checking" } })
+    const answer = (await bridge.updates.check()) ?? { state: "failed", error: CHECK_REFUSED }
+    useDesktop.setState({
+      updateCheck: { state: "answered", answer },
+      ...(answer.state === "available" ? { updateDismissed: null } : {}),
+    })
+    return answer
+  })().finally(() => {
+    checking = null
+  })
+  return checking
+}
+
+const CHECK_REFUSED = "Loadpath could not check for updates. Try again."
+
+/** Settings closed: its row starts over next time. */
+export function forgetUpdateCheck(): void {
+  if (useDesktop.getState().updateCheck.state === "answered")
+    useDesktop.setState({ updateCheck: { state: "idle" } })
+}
+
+/** The palette's Check for Updates: the answer as a notice, with at most one action. */
+export async function checkForUpdatesNotice(): Promise<void> {
+  const answer = await checkForUpdates()
+  if (answer === null) return
+  const notice = checkNotice(answer, useDesktop.getState().update)
+  const action = notice.action
+  notify({
+    tone: notice.tone,
+    message: notice.message,
+    ...(action === null
+      ? {}
+      : {
+          action: {
+            label: action.label,
+            onClick: () =>
+              action.kind === "download"
+                ? void window.open(action.url, "_blank", "noreferrer")
+                : actOnUpdate(action.action),
+          },
+        }),
+  })
+  forgetUpdateCheck()
+}
+
+/** The title bar button's own actions, wherever one is offered (the button, Settings, a notice). */
+export function actOnUpdate(action: UpdateAction): void {
+  const pill = updatePill(useDesktop.getState().update, null)
+  switch (action) {
+    case "install":
+      return installUpdate()
+    case "restart":
+      return pill === null ? undefined : void restartToUpdate(pill.key)
+    case "skip":
+      return skipUpdate()
+    case "later":
+      return pill === null ? undefined : dismissUpdate(pill.key)
+  }
 }
 
 const applyFullScreen = (fullScreen: boolean | null) => {
@@ -127,6 +205,7 @@ export function initDesktop(): DesktopBridge | null {
     void bridge.fullScreen.get().then(applyFullScreen)
     bridge.updates.onChange(applyUpdate)
     void bridge.updates.get().then(applyUpdate)
+    bridge.updates.onCheckRequested(() => void checkForUpdates())
     // Entries the app repaired at launch are the person's files: say what changed in them.
     void loadAgentClients().then(() => {
       for (const line of useDesktop.getState().agentClients?.repaired ?? [])

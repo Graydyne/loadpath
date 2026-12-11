@@ -73,6 +73,25 @@ export const UpdateViewSchema = Schema.Struct({
 }).annotate({ identifier: "UpdateView" })
 export type UpdateView = typeof UpdateViewSchema.Type
 
+/**
+ * What a check the person asked for (Check for Updates) found, shown where they asked:
+ * - latest: nothing newer than `running`.
+ * - available: this build updates itself and `version` is on offer; the title bar's button takes
+ *   it from there (Install, Restart), the one way an update installs.
+ * - download: a build that does not update itself (Windows, Linux, unsigned) found a newer
+ *   release; all it offers is that release's GitHub page (`releaseNotesUrl`).
+ * - failed: no answer came; `error` is a plain sentence, and the detail is only logged.
+ * - off: this build cannot check at all (run from source); `reason` says why.
+ */
+export const CheckAnswerSchema = Schema.Union([
+  Schema.Struct({ state: Schema.Literal("latest"), running: Version }),
+  Schema.Struct({ state: Schema.Literal("available"), version: Version }),
+  Schema.Struct({ state: Schema.Literal("download"), version: Version }),
+  Schema.Struct({ state: Schema.Literal("failed"), error: Schema.String }),
+  Schema.Struct({ state: Schema.Literal("off"), reason: Schema.String }),
+]).annotate({ identifier: "CheckAnswer" })
+export type CheckAnswer = typeof CheckAnswerSchema.Type
+
 /** What Restart answered: the app is going down now, or why it is not (in a sentence). */
 export const RestartAnswerSchema = Schema.Union([
   Schema.Struct({ state: Schema.Literal("restarting") }),
