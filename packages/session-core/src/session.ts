@@ -52,6 +52,7 @@ import { DEFAULT_FOLLOW, type Watcher, createWatcher, followState } from "./foll
 import { designState, withStanding } from "./candidates.ts"
 import { diffFor } from "./run-log.ts"
 import { stopJob } from "./jobs.ts"
+import { type Life, sessionEnded } from "./life.ts"
 import { judgedSolver, refreshStandards, standardsSnapshot, watchStandards } from "./standards.ts"
 import {
   type FileState,
@@ -120,10 +121,14 @@ export interface Session {
     author: Author,
   ) => Promise<Result.Result<string, LoadpathError>>
   /**
-   * The session ends: the job in progress (any kind) is stopped and awaited, recovery copies stop,
-   * and nothing writes to the scratch folder after this resolves, so the host can remove it.
+   * The session ends: it refuses commands from now on (SessionEnded), its watchers stop, the job in
+   * progress (any kind) is stopped and awaited, autosave writes a last change only if the study's
+   * file is still there, and recovery copies stop. Nothing writes after this resolves, so the host
+   * can remove the scratch folder. Ending again waits for the first end.
    */
   readonly end: () => Promise<void>
+  /** Where the session is in its life (life.ts); only `end` moves it on. */
+  readonly life: () => Life
 }
 
 /** What a host and the app's restore prompt do with recovery copies. */
@@ -211,6 +216,9 @@ const sessionOn = (
   let recovery: Recovery | null = null
   let autosave: Autosave | null = null
   let watcher: Watcher | null = null
+  let life:
+    | { readonly state: "live" }
+    | { readonly state: "ending" | "ended"; readonly done: Promise<void> } = { state: "live" }
   const revisionOf = createRevisions()
   const savedRevisionOf = (file: FileState): number | null => {
     const saved = savedOf(file)
@@ -267,11 +275,22 @@ const sessionOn = (
   // the person edits, adds or removes applies within a check, with no command in between.
   const stopStandards = watchStandards(core, (config.follow ?? DEFAULT_FOLLOW).checkMs)
 
+  /** Everything that runs or writes on its own stops, the job first, then the writers. */
+  const stopAll = async () => {
+    core.endScratch()
+    stopStandards()
+    await watcher?.stop()
+    await stopJob(core)
+    await autosave?.stop()
+    await recovery?.stop()
+  }
+
   const execute = async (
     input: unknown,
     authorInput: unknown,
     client?: number,
   ): Promise<CommandResult> => {
+    if (life.state !== "live") return refused(sessionEnded())
     const author = decodeOrError(AuthorSchema, authorInput, {
       what: "author",
       code: "InvalidAuthor",
@@ -399,13 +418,15 @@ const sessionOn = (
       flush: async () => recovery?.flush(),
       stop: async () => recovery?.stop(),
     },
-    end: async () => {
-      core.endScratch()
-      stopStandards()
-      await watcher?.stop()
-      await stopJob(core)
-      await recovery?.stop()
+    end: () => {
+      if (life.state !== "live") return life.done
+      const done = stopAll().then(() => {
+        life = { state: "ended", done }
+      })
+      life = { state: "ending", done }
+      return done
     },
+    life: () => life.state,
     connect: () => {
       const id = connections.open()
       return {

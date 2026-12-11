@@ -150,6 +150,57 @@ describe("study tabs", () => {
     }),
   )
 
+  it.effect("end a closed tab's session, and the lobby's blank tab a study replaces", () =>
+    Effect.gen(function* () {
+      const w = yield* newWorkspace
+      const first = w.shown()
+      yield* Effect.promise(() => ok(send(w, { cmd: "study.set", name: "Hook" })))
+      yield* Effect.promise(() =>
+        ok(send(w, { cmd: "study.save", path: "/study/hook.loadpath.json" })),
+      )
+      yield* Effect.promise(() => tabsOf(send(w, { cmd: "tab.close", tab: "tab-1" })))
+      expect(first.life()).toBe("ended")
+      // The last tab gave way to a blank one, which a study opened from it replaces.
+      const blank = w.shown()
+      yield* Effect.promise(() =>
+        tabsOf(send(w, { cmd: "tab.open", path: "/study/hook.loadpath.json" })),
+      )
+      expect(blank.life()).toBe("ended")
+      expect(w.sessions().map((s) => s.life())).toEqual(["live"])
+      const late = yield* Effect.promise(() => blank.execute({ cmd: "study.set", name: "X" }, maya))
+      expect(late.ok === false && late.error.code).toBe("SessionEnded")
+    }),
+  )
+
+  it.effect("close a tab closed twice at once only once, so it reopens once", () =>
+    Effect.gen(function* () {
+      const w = yield* newWorkspace
+      yield* Effect.promise(() => tabsOf(send(w, { cmd: "tab.open" })))
+      const close = { cmd: "tab.close", tab: "tab-2", discard: true }
+      // ⌘W pressed twice, or the person and an agent at the same moment.
+      const [a, b] = yield* Effect.promise(() =>
+        Promise.all([send(w, close), send(w, close, claude)]),
+      )
+      expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
+      const refused = a.ok ? b : a
+      expect(refused.ok === false && refused.error.code).toBe("TabNotFound")
+      yield* Effect.promise(() => tabsOf(send(w, { cmd: "tab.reopen" })))
+      const again = yield* Effect.promise(() => send(w, { cmd: "tab.reopen" }))
+      expect(again.ok === false && again.error.code).toBe("NothingToReopen")
+      expect(ids(w.tabs())).toHaveLength(2)
+    }),
+  )
+
+  it.effect("close the last tab twice at once, leaving one blank tab and no stray session", () =>
+    Effect.gen(function* () {
+      const w = yield* newWorkspace
+      const close = { cmd: "tab.close", tab: "tab-1", discard: true }
+      yield* Effect.promise(() => Promise.all([send(w, close), send(w, close)]))
+      expect(ids(w.tabs())).toHaveLength(1)
+      expect(w.sessions().map((s) => s.life())).toEqual(["live"])
+    }),
+  )
+
   it.effect("move a tab, and refuse ids that are not open", () =>
     Effect.gen(function* () {
       const w = yield* newWorkspace

@@ -201,11 +201,22 @@ export const workspaceScoped = (
       mkdirSync(dir, { recursive: true })
       return dir
     }
-    const tab = () =>
-      Effect.suspend(() => {
+    // Each tab's session in a scope of its own: ending the session (the workspace retires a closed
+    // tab) closes that scope, which lets go of everything the session held.
+    const runTab = Effect.runPromiseWith(yield* Effect.context())
+    const tab = (): Effect.Effect<Session> =>
+      Effect.flatMap(Scope.fork(tabsScope), (scope) => {
         opened += 1
-        return sessionIn({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings)
-      }).pipe(Scope.provide(tabsScope))
+        return sessionIn({ ...options, scratchDir: folder(`tab-${opened}`) }, siblings).pipe(
+          Scope.provide(scope),
+          Effect.map((session) => ({
+            ...session,
+            // Closing an already closed scope returns at once; the session's own end then waits
+            // for the first end to finish.
+            end: () => runTab(Scope.close(scope, Exit.void)).then(session.end),
+          })),
+        )
+      })
     const projects =
       options.projects === undefined
         ? undefined
@@ -217,7 +228,6 @@ export const workspaceScoped = (
               trash: options.projects?.trash ?? systemTrash(),
             })
           }).pipe(Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)))
-    const runTab = Effect.runPromiseWith(yield* Effect.context())
     const workspace = makeWorkspace({
       first: yield* tab(),
       tabs: { open: () => runTab(tab()), closedDir: folder("closed-tabs") },

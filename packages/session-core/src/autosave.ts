@@ -2,6 +2,7 @@ import type { Author } from "@loadpath/contracts"
 import { Effect, Result } from "effect"
 import { writeStudyAt } from "./files.ts"
 import { writeBytes } from "./write.ts"
+import { sessionEnded } from "./life.ts"
 import { cleanName, freeName, studyFileName } from "./projects/names.ts"
 import { resolveWrite } from "./paths.ts"
 import {
@@ -52,6 +53,12 @@ export interface Autosave {
     to: string,
     move: (from: string) => Promise<Outcome<void>>,
   ) => Promise<Outcome<void>>
+  /**
+   * The session ends: a change its file lacks is written one last time, only if that file is still
+   * there (a project moved to the Trash stays there); then the write in progress finishes, and
+   * nothing is written after this resolves.
+   */
+  readonly stop: () => Promise<void>
 }
 
 /** Who a write is made for: whoever chose the file, so an agent's file stays an agent's. */
@@ -64,8 +71,13 @@ const same = (a: Uint8Array, b: Uint8Array) =>
 export const createAutosave = (core: Core, config: AutosaveConfig): Autosave => {
   const { files, path } = core.platform
   let cancelTimer: (() => void) | null = null
-  // One write at a time, in order.
+  // One write at a time, in order; once stopped, none is queued.
   let queue: Promise<string | null> = Promise.resolve(null)
+  let state: "writing" | "stopped" = "writing"
+  const stopTimer = () => {
+    cancelTimer?.()
+    cancelTimer = null
+  }
 
   const exists = (file: string) =>
     Effect.runPromise(files.exists(file).pipe(Effect.orElseSucceed(() => false)))
@@ -133,15 +145,19 @@ export const createAutosave = (core: Core, config: AutosaveConfig): Autosave => 
     return target
   }
 
-  const flush = (name?: string) => {
-    cancelTimer?.()
-    cancelTimer = null
+  const flush = (name?: string): Promise<string | null> => {
+    stopTimer()
+    if (state === "stopped") return queue.then(() => null)
     const next = queue.then(() => settle(name))
     queue = next.catch(() => null)
     return next
   }
 
-  const relocate = (to: string, move: (from: string) => Promise<Outcome<void>>) => {
+  const relocate = (
+    to: string,
+    move: (from: string) => Promise<Outcome<void>>,
+  ): Promise<Outcome<void>> => {
+    if (state === "stopped") return Promise.resolve(Result.fail(sessionEnded()))
     // Settled first, then the file read once, before the move is awaited.
     const next = queue
       .then(() => settle(undefined))
@@ -168,10 +184,22 @@ export const createAutosave = (core: Core, config: AutosaveConfig): Autosave => 
 
   return {
     schedule: () => {
-      cancelTimer?.()
+      if (state === "stopped") return
+      stopTimer()
       cancelTimer = config.clock.after(config.debounceMs, () => flush())
     },
     flush,
     relocate,
+    stop: async () => {
+      stopTimer()
+      if (state === "stopped") return queue.then(() => undefined)
+      state = "stopped"
+      const file = fileOf(core.file)
+      const last = queue.then(async () =>
+        file !== null && (await exists(file.path)) ? settle(undefined) : null,
+      )
+      queue = last.catch(() => null)
+      await queue
+    },
   }
 }

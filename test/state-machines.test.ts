@@ -173,3 +173,198 @@ describe("time and flags in lifecycle modules", () => {
     expect(stale).toEqual([])
   })
 })
+
+/*
+ * Every resource ends. The worst lifecycle bugs were a thing that kept running after its owner
+ * closed: a recovery timer that wrote after its session ended (45ba55d), a closed tab whose session
+ * kept watching its part, re-ran and autosaved where no one saw it, and an autosave timer with no
+ * way to stop it. A resource that runs on its own is stopped where its owner ends, and a tab leaves
+ * the workspace only by being retired, which ends its session.
+ */
+
+/** Top-level functions (`const name =` or `function name` at column 0) and their text. */
+const topLevel = (text: string) =>
+  [...text.matchAll(/^(?:export )?(?:const|function) (\w+)[\s\S]*?\n}\n?/gm)].map((m) => ({
+    name: m[1] ?? "",
+    body: m[0],
+    at: m.index,
+  }))
+
+/** A module that sets a timer or watches a file: what it makes must be stopped. */
+const RUNS_ON_ITS_OWN = /\b(setTimeout|setInterval)\s*\(|\.after\s*\(|\.watch\s*\(/
+
+/** What session.ts makes from the core: `name = ... factory(core`. */
+export const madeFromCore = (text: string) =>
+  [...text.matchAll(/(\w+)\s*=(?!=)[^\n]*?\b((?:create|watch)[A-Z]\w*)\(\s*core\b/g)].map((m) => ({
+    name: m[1] ?? "",
+    factory: m[2] ?? "",
+  }))
+
+/** Is `name` stopped in `body`: `name.stop(`, `name?.stop(` or, for a stop function, `name()`. */
+export const stopsIn = (body: string, name: string) =>
+  new RegExp(`\\b${name}(\\?\\.|\\.)stop\\(|\\b${name}\\(\\)`).test(body)
+
+describe("every resource ends", () => {
+  const sessionFile = join(ROOT, "packages/session-core/src/session.ts")
+  const sessionText = source(sessionFile)
+  const moduleOf = (factory: string) =>
+    files("packages/session-core/src").find((f) =>
+      new RegExp(`^export (const|function) ${factory}\\b`, "m").test(source(f)),
+    )
+
+  it("the scans find what they look for", () => {
+    expect(
+      madeFromCore(
+        "  recovery = x === null ? null : createRecovery(core, x)\n  const stop = watchY(core)",
+      ),
+    ).toEqual([
+      { name: "recovery", factory: "createRecovery" },
+      { name: "stop", factory: "watchY" },
+    ])
+    expect(stopsIn("await autosave?.stop(last)", "autosave")).toBe(true)
+    expect(stopsIn("stopStandards()", "stopStandards")).toBe(true)
+    expect(stopsIn("await recovery?.flush()", "recovery")).toBe(false)
+  })
+
+  it("stops, where a session ends, everything session.ts makes that sets a timer or watches", () => {
+    const stopAll = topLevel(sessionText)
+      .flatMap((f) => [...f.body.matchAll(/const stopAll = async \(\) => \{[\s\S]*?\n {2}\}\n/g)])
+      .map((m) => m[0])
+      .join("")
+    expect(stopAll, "session.ts ends everything in one stopAll, which end calls").not.toBe("")
+    expect(/end: \(\) => \{[\s\S]*?stopAll\(\)/.test(sessionText)).toBe(true)
+    const running = madeFromCore(sessionText).filter(({ factory }) => {
+      const file = moduleOf(factory)
+      return file !== undefined && RUNS_ON_ITS_OWN.test(source(file))
+    })
+    // The four known today; a new one joins them without changing this test.
+    expect(running.map((r) => r.factory)).toEqual(
+      expect.arrayContaining([
+        "createRecovery",
+        "createAutosave",
+        "createWatcher",
+        "watchStandards",
+      ]),
+    )
+    expect(running.filter(({ name }) => !stopsIn(stopAll, name))).toEqual([])
+  })
+
+  it("lets a tab leave the workspace's tab map only through retire, which ends its session", () => {
+    const text = source(join(ROOT, "packages/session-core/src/workspace.ts"))
+    const retire = /const retire = [\s\S]*?\n {2}\}\n/.exec(text)?.[0] ?? ""
+    expect(retire).toContain("tab.session.end()")
+    expect(retire.match(/\btabs\.delete\(/g) ?? []).toHaveLength(1)
+    expect(text.match(/\btabs\.delete\(/g) ?? []).toHaveLength(1)
+  })
+})
+
+/*
+ * Flags inside factories. A `let done = false` or `let pending = null` in a function that returns
+ * an object of closures is lifecycle state the module-scope check above cannot see: two of them
+ * combine in ways no one meant (stopped but writing; closed but watching). Make it one union with
+ * one writer instead (session.ts `life`, autosave.ts `state`). Each existing one is listed with
+ * its reason; the list only shrinks.
+ */
+const FACTORY_SCOPE = [
+  ...files("packages/session-core/src"),
+  ...files("apps/server/src").filter((f) => /\/agent-[^/]*\.ts$/.test(f)),
+]
+
+const KNOWN_FLAGS: Readonly<Record<string, string>> = {
+  "packages/session-core/src/state.ts:ended":
+    "makeCore refuses new scratch folders once set; one-way, set only by endScratch, which session end calls first",
+  "packages/session-core/src/session.ts:cached":
+    "the snapshot cache, cleared on every change; a memo, not a state",
+  "packages/session-core/src/session.ts:recovery":
+    "the recovery handle, null when the host keeps no copies; made once, before the core's first change, and stopped in stopAll",
+  "packages/session-core/src/session.ts:autosave":
+    "the autosave handle, null when the host saves only on study.save; made once and stopped in stopAll",
+  "packages/session-core/src/session.ts:watcher":
+    "the part-file watcher, made after the core it watches; made once and stopped in stopAll",
+  "packages/session-core/src/selection.ts:latest":
+    "the last selection a connection reported; a value, replaced whole",
+  "packages/session-core/src/workspace.ts:paused":
+    "who paused agents, repeated on new tabs; a value, replaced whole by agents.pause",
+  "packages/session-core/src/workspace.ts:standardsChoice":
+    "the person's standards.use, repeated on new tabs; a value, replaced whole",
+  "packages/session-core/src/workspace.ts:changing":
+    "coalesces tab pushes to one per microtask; reset in the same microtask",
+  "packages/session-core/src/workspace.ts:ended":
+    "one-way: the workspace opens no session once it ends; set only by end",
+  "packages/session-core/src/workspace.ts:fresh":
+    "the blank tab made before the last tab closes, inside one serialized tab command",
+  "packages/session-core/src/autosave.ts:cancelTimer":
+    "the debounce timer's cancel; dropped by stop, and schedule arms none once stopped",
+  "packages/session-core/src/recovery.ts:written":
+    "the study the recovery copy holds; a value compared with the study now",
+  "packages/session-core/src/recovery.ts:cancelTimer":
+    "the debounce timer's cancel; dropped by stop",
+  "packages/session-core/src/recovery.ts:stopped":
+    "one-way, set only by stop; the module predates the union rule (fold into a writing | stopped state as autosave.ts has)",
+  "packages/session-core/src/follow.ts:followed":
+    "the one file followed now; replaced whole by sync, ended by stop",
+  "packages/session-core/src/follow.ts:stopped":
+    "one-way, set only by stop; queued re-runs check it",
+  "packages/session-core/src/follow.ts:attempted":
+    "the part version an automatic re-run was last started for; a value, so each change re-runs once",
+  "packages/session-core/src/follow.ts:ended": "one-way per followed file, set only by its end",
+  "packages/session-core/src/follow.ts:looking":
+    "the look coalescer (audit #14): one look at a time; due to become one coalesced() helper",
+  "packages/session-core/src/follow.ts:again":
+    "the look coalescer (audit #14): a change during a look asks for another",
+  "packages/session-core/src/follow.ts:last":
+    "the last stamp seen inside one settle loop; a local value",
+  "packages/session-core/src/projects/thumbnails.ts:working":
+    "the picture job in progress, awaited by idle and stop",
+  "packages/session-core/src/projects/thumbnails.ts:stopped":
+    "one-way, set only by stop; no picture is drawn after it",
+  "packages/session-core/src/projects/thumbnails.ts:pictures":
+    "the pictures one draw produced; a local value",
+  "packages/session-core/src/projects/library.ts:index":
+    "the projects index, read once and replaced whole; a cache",
+  "apps/server/src/agent-token-keeper.ts:endpoint": "the endpoint now; a value, replaced whole",
+  "apps/server/src/agent-token-keeper.ts:fileError":
+    "the last token file problem; a value reported in words",
+  "apps/server/src/agent-token-keeper.ts:endpointError":
+    "the last endpoint problem; a value reported in words",
+  "apps/server/src/agent-token-keeper.ts:reported":
+    "the problem last reported, so each is reported once",
+  "apps/server/src/agent-token-keeper.ts:watcher":
+    "the token folder's watcher; replaced on error, closed by close (audit #13: keepWatching after close)",
+  "apps/server/src/agent-token-keeper.ts:closed": "one-way, set only by close (audit #13)",
+  "apps/server/src/agent-token-keeper.ts:kept": "whether the token file was ever kept; one-way",
+  "apps/server/src/agent-token-keeper.ts:running":
+    "the check coalescer (audit #14): the check in progress",
+  "apps/server/src/agent-token-keeper.ts:again":
+    "the check coalescer (audit #14): a change during a check asks for another",
+}
+
+/** `let name ... = true | false | null` in a top-level function that returns an object. */
+export const factoryFlags = (text: string): string[] =>
+  topLevel(text)
+    .filter((f) => /\n {2}return \{/.test(f.body))
+    .flatMap((f) =>
+      [...f.body.matchAll(/^\s+let\s+(\w+)\b[^\n]*=\s*(true|false|null)\s*$/gm)].map(
+        (m) => m[1] ?? "",
+      ),
+    )
+
+describe("flags inside factories", () => {
+  it("the scan finds a flag in a factory, and not in a plain function", () => {
+    const factory =
+      "export const createX = () => {\n  let done = false\n  return {\n    a: 1,\n  }\n}\n"
+    const plain =
+      "export const sum = () => {\n  let total: number | null = null\n  return total\n}\n"
+    expect(factoryFlags(factory)).toEqual(["done"])
+    expect(factoryFlags(plain)).toEqual([])
+  })
+
+  it("keeps no `let x = true | false | null` in a factory outside the list", () => {
+    const found = FACTORY_SCOPE.flatMap((f) =>
+      factoryFlags(source(f)).map((name) => `${relative(ROOT, f)}:${name}`),
+    )
+    expect(found.filter((key) => !(key in KNOWN_FLAGS))).toEqual([])
+    // Lists only flags that are still there.
+    expect(Object.keys(KNOWN_FLAGS).filter((key) => !found.includes(key))).toEqual([])
+  })
+})
