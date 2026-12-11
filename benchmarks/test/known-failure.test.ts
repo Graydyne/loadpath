@@ -51,6 +51,13 @@ describe("grades", () => {
     expect(measuredGrade(refused, ["off"])).toBe("D")
     expect(measuredGrade(refused, ["off"], true)).toBe("B")
   })
+
+  it("counts an exact outcome (tolerance 0) that matched as no error, not as D", () => {
+    const limit = run([0.1286]).checks[0]
+    const outcome = { ...run([0], 0).checks[0], id: "refused" }
+    if (limit === undefined || outcome === undefined) throw new Error("fixture")
+    expect(measuredGrade({ ...run([]), checks: [limit, outcome] }, ["off"])).toBe("B")
+  })
 })
 
 describe("a known failure", () => {

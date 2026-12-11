@@ -212,7 +212,8 @@ export const measuredGrade = (
   let worst = 0
   for (const c of final.checks) {
     if (c.error === null) return "D"
-    worst = Math.max(worst, Math.abs(c.error) / c.tolerance)
+    // Within its tolerance a quantity is no error at all (an exact outcome has tolerance 0).
+    if (Math.abs(c.error) > c.tolerance) worst = Math.max(worst, Math.abs(c.error) / c.tolerance)
   }
   // Failing for another reason (a mesh that did not converge) with every quantity in tolerance.
   return gradeOf(worst) ?? "A"
