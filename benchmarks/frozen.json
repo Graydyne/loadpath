@@ -338,7 +338,7 @@
           }
         },
         "hertz-cylinder-flat": {
-          "frozen": "2026-12-10",
+          "frozen": "2026-12-11",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "spooles",
@@ -347,8 +347,23 @@
           },
           "values": {
             "trusted": 1,
-            "contact-area": 0.9254623,
-            "peak-pressure": 1357.13
+            "contact-area": 0.9276041,
+            "peak-pressure": 1356.05
+          }
+        },
+        "hertz-sphere-flat": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-area": 0.1971951,
+            "peak-pressure": 1850.84,
+            "approach": 0.012654723501356425
           }
         },
         "lame-cylinder": {
@@ -415,6 +430,91 @@
           "values": {
             "peak-stress-midplane": 31.865912596983875,
             "peak-stress-surface": 30.976933332079064
+          }
+        },
+        "preloaded-bolt-bonded": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 20000.000484999997,
+            "not-judged": 1
+          }
+        },
+        "preloaded-bolt-holds": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 20000.000016820002,
+            "clamp-tightened": 19999.94,
+            "clamp-kept": 20000.09,
+            "closed": 1
+          }
+        },
+        "preloaded-bolt-loaded": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 20000.000016820002,
+            "statics-identity": 5000.039623191657,
+            "joint-constant": 0.29107510848984797,
+            "closed": 1
+          }
+        },
+        "preloaded-bolt-near-separation": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 20000.000016820002,
+            "closed": 1
+          }
+        },
+        "preloaded-bolt-separates": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 19999.999813000013,
+            "separated": 1,
+            "verdict-fails": 1,
+            "trusted": 1
+          }
+        },
+        "preloaded-bolt-skew": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "preload-reached": 4999.999964288573,
+            "clamp-tightened": 4999.978,
+            "shear": 2002.7706707249383
           }
         },
         "split-bar-bonded": {
@@ -1181,6 +1281,195 @@
           "check": "peak-pressure",
           "from": null,
           "to": 1357.13
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "Interface detection no longer pairs the symmetry planes that touch at the contact line (assemblies spec 09, point contact fix); the pair holds only the roller and the block's top",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "contact-area",
+          "from": 0.9254623,
+          "to": 0.9276041
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "peak-pressure",
+          "from": 1357.13,
+          "to": 1356.05
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 09",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "preloaded-bolt-holds",
+          "check": "preload-reached",
+          "from": null,
+          "to": 20000.000016820002
+        },
+        {
+          "id": "preloaded-bolt-holds",
+          "check": "clamp-tightened",
+          "from": null,
+          "to": 19999.94
+        },
+        {
+          "id": "preloaded-bolt-holds",
+          "check": "clamp-kept",
+          "from": null,
+          "to": 20000.09
+        },
+        {
+          "id": "preloaded-bolt-holds",
+          "check": "closed",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-loaded",
+          "check": "preload-reached",
+          "from": null,
+          "to": 20000.000016820002
+        },
+        {
+          "id": "preloaded-bolt-loaded",
+          "check": "statics-identity",
+          "from": null,
+          "to": 5000.039623191657
+        },
+        {
+          "id": "preloaded-bolt-loaded",
+          "check": "joint-constant",
+          "from": null,
+          "to": 0.29107510848984797
+        },
+        {
+          "id": "preloaded-bolt-loaded",
+          "check": "closed",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-near-separation",
+          "check": "preload-reached",
+          "from": null,
+          "to": 20000.000016820002
+        },
+        {
+          "id": "preloaded-bolt-near-separation",
+          "check": "closed",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-separates",
+          "check": "preload-reached",
+          "from": null,
+          "to": 19999.999813000013
+        },
+        {
+          "id": "preloaded-bolt-separates",
+          "check": "separated",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-separates",
+          "check": "verdict-fails",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-separates",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "preloaded-bolt-skew",
+          "check": "preload-reached",
+          "from": null,
+          "to": 4999.999964288573
+        },
+        {
+          "id": "preloaded-bolt-skew",
+          "check": "clamp-tightened",
+          "from": null,
+          "to": 4999.978
+        },
+        {
+          "id": "preloaded-bolt-skew",
+          "check": "shear",
+          "from": null,
+          "to": 2002.7706707249383
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "contact-area",
+          "from": null,
+          "to": 0.1971951
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "peak-pressure",
+          "from": null,
+          "to": 1850.84
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "approach",
+          "from": null,
+          "to": 0.012654723501356425
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 09",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "preloaded-bolt-bonded",
+          "check": "preload-reached",
+          "from": null,
+          "to": 20000.000484999997
+        },
+        {
+          "id": "preloaded-bolt-bonded",
+          "check": "not-judged",
+          "from": null,
+          "to": 1
         }
       ]
     }
