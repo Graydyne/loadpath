@@ -61,7 +61,7 @@
           }
         },
         "bolt-pattern": {
-          "frozen": "2026-12-10",
+          "frozen": "2026-12-11",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
@@ -69,8 +69,8 @@
             "occ": "8.0.2"
           },
           "values": {
-            "front-right": 3698.702663500002,
-            "back-right": 3697.5883848999997
+            "front-right": 3698.1430365000006,
+            "back-right": 3698.009718899999
           }
         },
         "bolted-lap-shear": {
@@ -87,7 +87,7 @@
           }
         },
         "bolted-tee-pull": {
-          "frozen": "2026-12-10",
+          "frozen": "2026-12-11",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
@@ -95,8 +95,8 @@
             "occ": "8.0.2"
           },
           "values": {
-            "tension-left": 4999.915343400003,
-            "tension-right": 5000.0845429
+            "tension-left": 4999.344978100003,
+            "tension-right": 5000.654903000002
           }
         },
         "cantilever-end-load": {
@@ -1470,6 +1470,43 @@
           "check": "not-judged",
           "from": null,
           "to": 1
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "A bolt's end equations now make the spider's plain nodes the dependent terms, not the knotted shank end (assemblies spec 09: an equation with a knot as its dependent fails in a contact step); the symmetric bolts' shares moved by 0.015% at most",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "bolt-pattern",
+          "check": "front-right",
+          "from": 3698.702663500002,
+          "to": 3698.1430365000006
+        },
+        {
+          "id": "bolt-pattern",
+          "check": "back-right",
+          "from": 3697.5883848999997,
+          "to": 3698.009718899999
+        },
+        {
+          "id": "bolted-tee-pull",
+          "check": "tension-left",
+          "from": 4999.915343400003,
+          "to": 4999.344978100003
+        },
+        {
+          "id": "bolted-tee-pull",
+          "check": "tension-right",
+          "from": 5000.0845429,
+          "to": 5000.654903000002
         }
       ]
     }
