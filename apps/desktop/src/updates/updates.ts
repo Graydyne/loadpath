@@ -1,5 +1,6 @@
 import {
   type Author,
+  type CheckAnswer,
   type LoadpathError,
   type RestartAnswer,
   type UpdatePhase,
@@ -9,6 +10,7 @@ import {
 } from "@loadpath/contracts"
 import type { AppHost } from "@loadpath/server"
 import { Result } from "effect"
+import { type LatestRelease, isNewer } from "./latest.ts"
 import { type UpdateEvent, stepUpdate } from "./machine.ts"
 
 /*
@@ -23,6 +25,10 @@ import { type UpdateEvent, stepUpdate } from "./machine.ts"
  * failed download is shown, with Retry. A restart that has not happened RESTART_TIMEOUT_MS after
  * installing began (Squirrel refused it, or a build that cannot install) is a failed install, with
  * Retry: the button never says "Restarting" for longer than that.
+ *
+ * Check for Updates (the person's own check) checks at once and answers where they asked. It
+ * shares the schedule's check and the title bar's button; a build that does not update itself
+ * looks up the latest release instead and offers its page, never an install.
  */
 
 /** After start-up, so the first check never competes with the window opening. */
@@ -53,9 +59,13 @@ export interface UpdaterPort {
   readonly install: () => void
 }
 
-/** Whether this build updates itself: its updater, or why not. */
+/**
+ * Whether this build updates itself: its updater; or why not, with where a person can still look
+ * for a newer release (`elsewhere`: GitHub, never installed); or nothing at all (`off`).
+ */
 export type UpdateSource =
   | { readonly kind: "off"; readonly reason: string }
+  | { readonly kind: "elsewhere"; readonly reason: string; readonly latest: LatestRelease }
   | {
       readonly kind: "on"
       readonly connect: (listener: (event: UpdaterEvent) => void) => UpdaterPort
@@ -65,6 +75,7 @@ export type UpdateSource =
  * Whether this build updates itself. Only a signed macOS release carries an update feed
  * (`app-update.yml`, written by `dist:release`): Squirrel.Mac installs an update only when it is
  * signed by the same Developer ID as the running app, so an unsigned build could never install one.
+ * Every other installed build can still look up the latest release, for the person to download.
  */
 export const updateSource = (
   build: {
@@ -74,18 +85,23 @@ export const updateSource = (
     readonly hasFeed: boolean
   },
   connect: (listener: (event: UpdaterEvent) => void) => UpdaterPort,
+  latest: LatestRelease,
 ): UpdateSource => {
   if (!build.isPackaged)
     return { kind: "off", reason: "Loadpath runs from source here, so it does not update itself." }
   if (build.platform !== "darwin")
-    return { kind: "off", reason: "Loadpath updates itself on macOS only, for now." }
+    return { kind: "elsewhere", reason: "Loadpath updates itself on macOS only, for now.", latest }
   if (!build.hasFeed)
     return {
-      kind: "off",
+      kind: "elsewhere",
       reason: "This build is not a signed release, so it does not update itself.",
+      latest,
     }
   return { kind: "on", connect }
 }
+
+/** A person's check that got no answer, in plain words; what went wrong is in the log. */
+export const CHECK_FAILED = "Couldn't reach the update server. Check your connection and try again."
 
 export interface Clock {
   readonly now: () => number
@@ -115,6 +131,12 @@ export interface Updates {
   readonly view: () => UpdateView
   /** Begin checking: the first check a little later, then every few hours. */
   readonly start: () => void
+  /**
+   * The person asked (Check for Updates): check now and answer when it is known. A check already
+   * running, theirs or the schedule's, is joined rather than started again. An update already on
+   * offer answers at once. A version they skipped is offered again: they asked.
+   */
+  readonly check: () => Promise<CheckAnswer>
   /** The person pressed Restart: install now, unless a run or unsaved changes hold it back. */
   readonly restart: () => Promise<RestartAnswer>
   /** The person dismissed the update (Later): an agent's request to restart is answered. */
@@ -144,13 +166,49 @@ const refused = (reason: string): RestartAnswer => ({ state: "refused", reason }
 
 export const createUpdates = (options: UpdatesOptions): Updates => {
   const { clock, log } = options
+  const { source } = options
   let phase: UpdatePhase =
-    options.source.kind === "off"
-      ? { state: "off", reason: options.source.reason }
-      : { state: "idle", checkedAt: null }
+    source.kind === "on"
+      ? { state: "idle", checkedAt: null }
+      : { state: "off", reason: source.reason }
   let cancelTimer: (() => void) | null = null
   let restarting: Promise<RestartAnswer> | null = null
+  /** The person's checks waiting for the one running now. */
+  let waiting: ((answer: CheckAnswer) => void)[] = []
+  /** The person's check of the latest release, in a build that does not update itself. */
+  let lookingUp: Promise<CheckAnswer> | null = null
   const view = (): UpdateView => ({ running: options.running, update: phase })
+
+  /** What the update on offer now means to a person who asked; null while nothing is known. */
+  const answerNow = (): CheckAnswer | null => {
+    switch (phase.state) {
+      case "off":
+        return { state: "off", reason: phase.reason }
+      case "checking":
+        return null
+      case "idle":
+        return { state: "latest", running: options.running }
+      case "failed":
+        return phase.stage === "check"
+          ? { state: "failed", error: CHECK_FAILED }
+          : { state: "available", version: phase.version }
+      case "available":
+      case "downloading":
+      case "ready":
+      case "restarting":
+        return { state: "available", version: phase.version }
+    }
+  }
+
+  /** Answer the person's checks once the one running has an answer. */
+  const answerWaiting = () => {
+    const answer = answerNow()
+    if (answer === null || waiting.length === 0) return
+    const answered = waiting
+    waiting = []
+    log(`update: the person's check found ${answer.state}`)
+    for (const resolve of answered) resolve(answer)
+  }
 
   const dispatch = (event: UpdateEvent) => {
     const next = stepUpdate(phase, event)
@@ -166,38 +224,44 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
   }
 
   const port: UpdaterPort | null =
-    options.source.kind === "off"
-      ? null
-      : options.source.connect((event) => {
-          switch (event.type) {
-            case "found":
-              if (event.version === options.skipped()) {
-                log(`update: ${event.version} was skipped`)
-                dispatch({ type: "none", at: iso(clock.now()) })
-                return schedule(CHECK_EVERY_MS)
-              }
-              return dispatch(event)
-            case "progress":
-            case "downloaded":
-              return dispatch(event)
-            case "none":
-              dispatch({ type: "none", at: iso(clock.now()) })
-              return schedule(CHECK_EVERY_MS)
-            case "error": {
-              log(`update failed: ${event.message}`)
-              // A wrongly signed update would fail the same way again soon: wait the long interval.
-              const wait = SIGNATURE.test(event.message) ? CHECK_EVERY_MS : RETRY_AFTER_MS
-              const installing = phase.state === "restarting"
-              dispatch({
-                type: "failed",
-                error: plainError(event.message),
-                retryAt: iso(clock.now() + wait),
-              })
-              // A failed install keeps its download for Retry; checking again would drop it.
-              return installing ? undefined : schedule(wait)
-            }
-          }
+    source.kind === "on"
+      ? source.connect((event) => {
+          heard(event)
+          answerWaiting()
         })
+      : null
+
+  function heard(event: UpdaterEvent) {
+    switch (event.type) {
+      case "found":
+        // A person who asked is shown even the version they skipped.
+        if (event.version === options.skipped() && waiting.length === 0) {
+          log(`update: ${event.version} was skipped`)
+          dispatch({ type: "none", at: iso(clock.now()) })
+          return schedule(CHECK_EVERY_MS)
+        }
+        return dispatch(event)
+      case "progress":
+      case "downloaded":
+        return dispatch(event)
+      case "none":
+        dispatch({ type: "none", at: iso(clock.now()) })
+        return schedule(CHECK_EVERY_MS)
+      case "error": {
+        log(`update failed: ${event.message}`)
+        // A wrongly signed update would fail the same way again soon: wait the long interval.
+        const wait = SIGNATURE.test(event.message) ? CHECK_EVERY_MS : RETRY_AFTER_MS
+        const installing = phase.state === "restarting"
+        dispatch({
+          type: "failed",
+          error: plainError(event.message),
+          retryAt: iso(clock.now() + wait),
+        })
+        // A failed install keeps its download for Retry; checking again would drop it.
+        return installing ? undefined : schedule(wait)
+      }
+    }
+  }
 
   function check() {
     cancelTimer = null
@@ -269,8 +333,42 @@ export const createUpdates = (options: UpdatesOptions): Updates => {
         )
   }
 
+  const lookUp = async (latest: LatestRelease): Promise<CheckAnswer> => {
+    try {
+      const version = await latest()
+      log(`update: the latest release is ${version}`)
+      return isNewer(version, options.running)
+        ? { state: "download", version }
+        : { state: "latest", running: options.running }
+    } catch (error) {
+      log(`update check failed: ${error instanceof Error ? error.message : String(error)}`)
+      return { state: "failed", error: CHECK_FAILED }
+    }
+  }
+
+  const checkNow = (): Promise<CheckAnswer> => {
+    if (source.kind === "elsewhere") {
+      lookingUp ??= lookUp(source.latest).finally(() => {
+        lookingUp = null
+      })
+      return lookingUp
+    }
+    const known = phase.state === "checking" ? null : answerNow()
+    // Only idle or a failed check asks the feed again; anything on offer is answered as it is.
+    if (known !== null && known.state !== "latest" && known.state !== "failed")
+      return Promise.resolve(known)
+    const answer = new Promise<CheckAnswer>((resolve) => waiting.push(resolve))
+    if (phase.state !== "checking") {
+      cancelTimer?.()
+      check()
+      answerWaiting()
+    }
+    return answer
+  }
+
   return {
     view,
+    check: checkNow,
     start: () => {
       if (port === null) return
       log(

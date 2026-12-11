@@ -21,6 +21,7 @@ import { freeMotionSentence } from "@loadpath/viewport"
 import { geometryNames, type ItemView, itemView } from "../src/lib/study-view"
 import { bulkDelete, bulkEdit, sharedFields } from "../src/lib/shared-fields"
 import { type UpdateAction, updatePill } from "../src/lib/update-pill"
+import { checkRow } from "../src/lib/update-check"
 import { partSizeReadings, problemFix } from "../src/lib/problems"
 import { type BoltEdit, boltFields } from "../src/lib/kinds/connectors"
 import { changedOnly } from "../src/lib/edit-command"
@@ -157,6 +158,10 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "proposal.reject": { cmd: "proposal.reject" },
   "demo.agent": { chrome: "Plays the scripted agent session of the in-browser demo." },
   "app.shortcuts": { chrome: "Lists the keyboard shortcuts, which only a person types." },
+  // Check for Updates: an agent reads what it would find with app.update, the running version and
+  // whether a newer one is on offer (the app checks by itself every few hours). It never downloads
+  // or installs one: those stay the person's choices (UPDATE_PARITY below, and the test there).
+  "app.checkUpdates": { cmd: "app.update" },
   // Study tabs: an agent opens, shows, closes and reopens them with the same commands.
   "tab.new": { cmd: "tab.open" },
   "tab.close": { cmd: "tab.close" },
@@ -415,6 +420,18 @@ describe("an agent and the app's update", () => {
     }
     const people = Object.entries(UPDATE_PARITY).flatMap(([a, p]) => ("person" in p ? [a] : []))
     expect(people.toSorted()).toEqual(["install", "later", "skip"])
+  })
+
+  it("reads what Check for Updates finds, and has no way to install it", () => {
+    // The running version and the update on offer: the same view Settings' row is drawn from.
+    const view = { running: "0.1.10", update: { state: "idle", checkedAt: null } } as const
+    expect(checkRow(view, { state: "idle" }).text).toBe("Loadpath 0.1.10")
+    const offered = { running: "0.1.10", update: { state: "available", version: "0.2.0" } } as const
+    expect(checkRow(offered, { state: "idle" }).text).toBe("Loadpath 0.2.0 is available.")
+    // app.update takes nothing but `restart`, which only asks the person.
+    const appUpdate = commandCatalog.find((c) => c.name === "app.update")
+    const fields = (appUpdate?.jsonSchema["properties"] ?? {}) as Record<string, unknown>
+    expect(Object.keys(fields).toSorted()).toEqual(["cmd", "restart"])
   })
 })
 

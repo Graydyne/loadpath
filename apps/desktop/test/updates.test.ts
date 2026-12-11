@@ -2,8 +2,11 @@ import { type Author, type UpdateView, RELEASE_REPO, releaseNotesUrl } from "@lo
 import { RELEASE_REPO as FEED_REPO } from "@loadpath/packaging/update-feed"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
+import { type LatestRelease, githubLatest, isNewer } from "../src/updates/latest.ts"
+import { checkDialog } from "../src/updates/check-dialog.ts"
 import {
   CHECK_EVERY_MS,
+  CHECK_FAILED,
   FIRST_CHECK_MS,
   RESTART_TIMEOUT_MS,
   RETRY_AFTER_MS,
@@ -46,7 +49,7 @@ const testClock = () => {
 
 const setup = (
   options: {
-    readonly source?: "off"
+    readonly source?: "off" | { readonly elsewhere: LatestRelease }
     readonly hold?: () => Promise<string | null>
     readonly skipped?: string
   } = {},
@@ -54,33 +57,40 @@ const setup = (
   const clock = testClock()
   const updater: { emit: (event: UpdaterEvent) => void } = { emit: () => undefined }
   const calls = { checks: 0, downloads: 0, installs: 0, saved: 0 }
+  const logs: string[] = []
   let skipped = options.skipped ?? null
   const source: UpdateSource =
     options.source === "off"
       ? { kind: "off", reason: "Loadpath runs from source here, so it does not update itself." }
-      : {
-          kind: "on",
-          connect: (listener) => {
-            updater.emit = listener
-            return {
-              check: () => {
-                calls.checks += 1
-              },
-              download: () => {
-                calls.downloads += 1
-              },
-              install: () => {
-                calls.installs += 1
-              },
-            }
-          },
-        }
+      : options.source !== undefined
+        ? {
+            kind: "elsewhere",
+            reason: "Loadpath updates itself on macOS only, for now.",
+            latest: options.source.elsewhere,
+          }
+        : {
+            kind: "on",
+            connect: (listener) => {
+              updater.emit = listener
+              return {
+                check: () => {
+                  calls.checks += 1
+                },
+                download: () => {
+                  calls.downloads += 1
+                },
+                install: () => {
+                  calls.installs += 1
+                },
+              }
+            },
+          }
   const changes: UpdateView[] = []
   const updates = createUpdates({
     running: "0.1.0",
     source,
     clock,
-    log: () => undefined,
+    log: (line) => logs.push(line),
     onChange: (view) => changes.push(view),
     holdRestart: options.hold ?? (() => Promise.resolve(null)),
     beforeRestart: async () => {
@@ -96,6 +106,7 @@ const setup = (
     updates,
     calls,
     changes,
+    logs,
     emit: (e: UpdaterEvent) => updater.emit(e),
     skipped: () => skipped,
   }
@@ -409,9 +420,10 @@ const connect = () => ({
   download: () => undefined,
   install: () => undefined,
 })
+const latest = () => Promise.resolve("0.2.0")
 const off = (input: Parameters<typeof updateSource>[0]) => {
-  const source = updateSource(input, connect)
-  return source.kind === "off" ? source.reason : null
+  const source = updateSource(input, connect, latest)
+  return source.kind === "on" ? null : { kind: source.kind, reason: source.reason }
 }
 
 describe("which builds update themselves", () => {
@@ -420,18 +432,22 @@ describe("which builds update themselves", () => {
   })
 
   it("nothing else, each saying why without an error", () => {
-    expect(off({ platform: "darwin", isPackaged: false, hasFeed: false })).toBe(
-      "Loadpath runs from source here, so it does not update itself.",
-    )
-    expect(off({ platform: "darwin", isPackaged: true, hasFeed: false })).toBe(
-      "This build is not a signed release, so it does not update itself.",
-    )
+    expect(off({ platform: "darwin", isPackaged: false, hasFeed: false })).toEqual({
+      kind: "off",
+      reason: "Loadpath runs from source here, so it does not update itself.",
+    })
+    // An installed build that cannot update itself can still look for a newer release.
+    expect(off({ platform: "darwin", isPackaged: true, hasFeed: false })).toEqual({
+      kind: "elsewhere",
+      reason: "This build is not a signed release, so it does not update itself.",
+    })
     // Windows and Linux builds are unsigned and carry no feed yet (packaging/PLATFORMS.md): even
-    // one given a feed by hand stays off, so an unsigned update is never offered there.
+    // one given a feed by hand never updates itself, so an unsigned update is never offered there.
     for (const platform of ["win32", "linux"] as const)
-      expect(off({ platform, isPackaged: true, hasFeed: true })).toBe(
-        "Loadpath updates itself on macOS only, for now.",
-      )
+      expect(off({ platform, isPackaged: true, hasFeed: true })).toEqual({
+        kind: "elsewhere",
+        reason: "Loadpath updates itself on macOS only, for now.",
+      })
   })
 })
 
@@ -444,14 +460,31 @@ describe("the release notes link", () => {
   })
 })
 
+/** What the stand-in feed answers one check, running 0.1.10. */
+const answers = (fake: { version: string; offline: boolean }) => {
+  const clock = setup().clock
+  const seen: UpdaterEvent[] = []
+  fakeUpdater(
+    { ...fake, failFirstDownload: false },
+    "0.1.10",
+    clock,
+    () => undefined,
+  )((e) => seen.push(e)).check()
+  clock.advance(300)
+  return seen
+}
+
 describe("the stand-in feed (LOADPATH_FAKE_UPDATE)", () => {
   it("offers its version, fails the first download when asked, then installs nothing", () => {
     const logged: string[] = []
     const t = setup()
     const clock = t.clock
     const seen: UpdaterEvent[] = []
-    const port = fakeUpdater({ version: "0.9.0", failFirstDownload: true }, clock, (l) =>
-      logged.push(l),
+    const port = fakeUpdater(
+      { version: "0.9.0", failFirstDownload: true, offline: false },
+      "0.1.0",
+      clock,
+      (l) => logged.push(l),
     )((e) => seen.push(e))
     port.check()
     clock.advance(300)
@@ -464,5 +497,184 @@ describe("the stand-in feed (LOADPATH_FAKE_UPDATE)", () => {
     expect(seen.at(-1)).toEqual({ type: "downloaded", version: "0.9.0" })
     port.install()
     expect(logged).toEqual(["stand-in feed: would install 0.9.0 and restart"])
+  })
+
+  it("finds nothing newer when given the running version", () => {
+    expect(answers({ version: "0.1.10", offline: false })).toEqual([{ type: "none" }])
+  })
+
+  it("cannot reach the feed when offline", () => {
+    expect(answers({ version: "0.9.0", offline: true })[0]?.type).toBe("error")
+  })
+})
+
+describe("Check for Updates, where this build updates itself", () => {
+  it("checks at once and says when nothing is newer", async () => {
+    const t = setup()
+    t.updates.start()
+    const answer = t.updates.check()
+    expect(t.calls.checks).toBe(1)
+    expect(t.updates.view().update.state).toBe("checking")
+    t.emit({ type: "none" })
+    expect(await answer).toEqual({ state: "latest", running: "0.1.0" })
+    // The scheduled first check does not run as well; the next is the usual few hours away.
+    t.clock.advance(FIRST_CHECK_MS)
+    expect(t.calls.checks).toBe(1)
+    t.clock.advance(CHECK_EVERY_MS)
+    expect(t.calls.checks).toBe(2)
+  })
+
+  it("offers a newer version through the title bar's own flow", async () => {
+    const t = setup()
+    const answer = t.updates.check()
+    t.emit({ type: "found", version: "0.2.0" })
+    expect(await answer).toEqual({ state: "available", version: "0.2.0" })
+    expect(t.updates.view().update).toEqual({ state: "available", version: "0.2.0" })
+    expect(t.calls.downloads).toBe(0)
+  })
+
+  it("starts one check for presses while one runs, and answers them all", async () => {
+    const t = setup()
+    const first = t.updates.check()
+    const second = t.updates.check()
+    expect(t.calls.checks).toBe(1)
+    t.emit({ type: "none" })
+    expect(await Promise.all([first, second])).toEqual([
+      { state: "latest", running: "0.1.0" },
+      { state: "latest", running: "0.1.0" },
+    ])
+  })
+
+  it("joins the schedule's check when one is already running", async () => {
+    const t = setup()
+    t.updates.start()
+    t.clock.advance(FIRST_CHECK_MS)
+    const answer = t.updates.check()
+    expect(t.calls.checks).toBe(1)
+    t.emit({ type: "found", version: "0.2.0" })
+    expect(await answer).toEqual({ state: "available", version: "0.2.0" })
+  })
+
+  it("says it failed in plain words, and logs why", async () => {
+    const t = setup()
+    const answer = t.updates.check()
+    t.emit({ type: "error", message: "HttpError: 404 Not Found\n  at feed (latest-mac.yml)" })
+    expect(await answer).toEqual({ state: "failed", error: CHECK_FAILED })
+    expect(CHECK_FAILED).toBe(
+      "Couldn't reach the update server. Check your connection and try again.",
+    )
+    expect(t.logs.some((l) => l.includes("404 Not Found"))).toBe(true)
+    // A press after a failure checks again.
+    void t.updates.check()
+    expect(t.calls.checks).toBe(2)
+  })
+
+  it("offers the version the person skipped, since they asked", async () => {
+    const t = setup({ skipped: "0.2.0" })
+    const answer = t.updates.check()
+    t.emit({ type: "found", version: "0.2.0" })
+    expect(await answer).toEqual({ state: "available", version: "0.2.0" })
+  })
+
+  it("answers at once, without checking, while an update is on offer or downloaded", async () => {
+    const t = setup()
+    toReady(t)
+    expect(await t.updates.check()).toEqual({ state: "available", version: "0.2.0" })
+    expect(t.calls.checks).toBe(1)
+  })
+
+  it("says why a build that cannot check does not", async () => {
+    const t = setup({ source: "off" })
+    expect(await t.updates.check()).toEqual({
+      state: "off",
+      reason: "Loadpath runs from source here, so it does not update itself.",
+    })
+  })
+})
+
+describe("Check for Updates, where this build does not update itself (Windows, Linux)", () => {
+  it("offers a newer release to download, and never an install", async () => {
+    const t = setup({ source: { elsewhere: () => Promise.resolve("0.2.0") } })
+    expect(await t.updates.check()).toEqual({ state: "download", version: "0.2.0" })
+    // The update itself stays off: nothing downloads or installs here.
+    expect(t.updates.view().update.state).toBe("off")
+    t.updates.download()
+    expect(t.calls.downloads).toBe(0)
+  })
+
+  it("says it is up to date when the latest release is this one", async () => {
+    const t = setup({ source: { elsewhere: () => Promise.resolve("0.1.0") } })
+    expect(await t.updates.check()).toEqual({ state: "latest", running: "0.1.0" })
+  })
+
+  it("says a lookup that failed in plain words, and logs why", async () => {
+    const t = setup({
+      source: { elsewhere: () => Promise.reject(new Error("api.github.com answered 503")) },
+    })
+    expect(await t.updates.check()).toEqual({ state: "failed", error: CHECK_FAILED })
+    expect(t.logs.some((l) => l.includes("answered 503"))).toBe(true)
+  })
+
+  it("looks up once for presses while it runs", async () => {
+    let lookups = 0
+    let resolve: ((version: string) => void) | undefined
+    const t = setup({
+      source: {
+        elsewhere: () => {
+          lookups += 1
+          return new Promise<string>((r) => {
+            resolve = r
+          })
+        },
+      },
+    })
+    const both = Promise.all([t.updates.check(), t.updates.check()])
+    resolve?.("0.2.0")
+    expect((await both).map((a) => a.state)).toEqual(["download", "download"])
+    expect(lookups).toBe(1)
+    void t.updates.check()
+    expect(lookups).toBe(2)
+  })
+
+  it("offers one action from the menu: Download from GitHub", () => {
+    const view = { running: "0.1.0", update: { state: "off", reason: "macOS only." } } as const
+    expect(checkDialog({ state: "download", version: "0.2.0" }, view)).toMatchObject({
+      message: "Loadpath 0.2.0 is available.",
+      buttons: ["Download from GitHub", "Later"],
+      action: "github",
+    })
+    expect(checkDialog({ state: "latest", running: "0.1.0" }, view)).toMatchObject({
+      message: "Loadpath 0.1.0 is the latest version.",
+      buttons: ["OK"],
+      action: null,
+    })
+  })
+})
+
+/** A stand-in for fetch that answers every request with `body`. */
+const replying =
+  (status: number, body: unknown): typeof fetch =>
+  () =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }))
+
+describe("the latest release on GitHub", () => {
+  it("reads the version from the release's tag", async () => {
+    expect(await githubLatest(replying(200, { tag_name: "v0.2.0", name: "x" }))()).toBe("0.2.0")
+  })
+
+  it("refuses a reply that is not a release version", async () => {
+    await expect(githubLatest(replying(200, { tag_name: "nightly" }))()).rejects.toThrow()
+    await expect(githubLatest(replying(200, { message: "Not Found" }))()).rejects.toThrow()
+    await expect(githubLatest(replying(403, { message: "rate limited" }))()).rejects.toThrow()
+  })
+
+  it("orders versions as releases do", () => {
+    expect(isNewer("0.1.11", "0.1.10")).toBe(true)
+    expect(isNewer("0.2.0", "0.1.99")).toBe(true)
+    expect(isNewer("0.1.10", "0.1.10")).toBe(false)
+    expect(isNewer("0.1.9", "0.1.10")).toBe(false)
+    expect(isNewer("0.2.0", "0.2.0-beta.1")).toBe(true)
+    expect(isNewer("0.2.0-beta.2", "0.2.0")).toBe(false)
+    expect(isNewer("0.2.0-beta.10", "0.2.0-beta.9")).toBe(true)
   })
 })
