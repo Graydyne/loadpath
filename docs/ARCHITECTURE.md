@@ -125,6 +125,14 @@ files read the value. Dividing by zero, a bare number in a sum and a term of the
 refused in plain words (`"3 mm" in "2 kN + 3 mm" is a length, but a force is expected here.`).
 Temperatures take no arithmetic. The app's fields, the CLI and MCP all go through this parser.
 
+Every unit is one row of the units table (`unit-table.ts`), which the parser reads. Code that
+shows a value in another unit asks the same table: `toUnit("pressure", material.E, "GPa")`,
+`convert("mass", kg, "kg", "g")`, `unitRatio("length", "in", "mm")`, or the phrases built on them
+(`forceText`, `lengthText`, `massText`). `test/no-unit-factors.test.ts` fails on a conversion
+factor typed in place outside the units module (`E / 1000`, `* 25.4`, `const G_CM3 = 1e9`); a
+power of ten that is not a conversion (a tolerance, a timer) needs an allow-list entry with its
+reason only when its line also names a physical unit.
+
 ## Geometry and naming (M6)
 
 `GeometryIndex` is produced by the mesher adapter on import. It is the only description of

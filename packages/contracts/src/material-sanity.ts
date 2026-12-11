@@ -18,6 +18,7 @@ import {
 import type { MaterialFamily } from "./material-row-kit"
 import { type LibraryMaterial, MATERIAL_IDS, type MaterialId, searchMaterials } from "./materials"
 import { slipReading, slipSentence, shownQuantity, typedWords } from "./slip-words"
+import { convert, toUnit } from "./unit-table"
 
 /*
  * Whether a custom material's values can be right (spec 51 §3.1). M1 to M3 are impossible for any
@@ -57,12 +58,10 @@ type Match =
   | { readonly kind: "family"; readonly families: readonly MaterialFamily[] }
   | { readonly kind: "none" }
 
-const G_CM3 = 1e9
-
 const valuesOf = (m: CustomMaterial): Values => ({
   E: m.E.value,
   nu: m.nu,
-  density: m.density.value * G_CM3,
+  density: toUnit("density", m.density.value, "g/cm^3"),
   yield: m.yield?.value ?? null,
 })
 
@@ -108,13 +107,19 @@ const familyRange = (
 const ROW_FACTOR = 1.5
 
 const rowValue = (row: LibraryMaterial, field: "E" | "density" | "yield"): number | null =>
-  field === "density" ? row.density * G_CM3 : row[field]
+  field === "density" ? toUnit("density", row.density, "g/cm^3") : row[field]
 
 const offRow = (value: number, cited: number | null): boolean =>
   cited !== null && (value > cited * ROW_FACTOR || value < cited / ROW_FACTOR)
 
-/** Bar wave speed √(E/ρ), km/s, from MPa and g/cm³. */
-const waveSpeed = (v: Values): number => Math.sqrt((v.E * 1e6) / (v.density * 1000)) / 1000
+/** Bar wave speed √(E/ρ), km/s, from MPa and g/cm³ (the internal units give mm/s). */
+const waveSpeed = (v: Values): number =>
+  convert(
+    "velocity",
+    Math.sqrt(v.E / convert("density", v.density, "g/cm^3", "t/mm^3")),
+    "mm/s",
+    "km/s",
+  )
 
 const isMetal = (match: Match): boolean => match.kind !== "none"
 
@@ -122,7 +127,7 @@ const isMetal = (match: Match): boolean => match.kind !== "none"
 const broken = (v: Values, match: Match): readonly (readonly [MaterialRule, MaterialField])[] => {
   const out: [MaterialRule, MaterialField][] = []
   if (v.density > MAX_DENSITY_G_CM3) out.push(["M1", "density"])
-  if (v.E > MAX_MODULUS_GPA * 1000) out.push(["M2", "E"])
+  if (v.E > convert("pressure", MAX_MODULUS_GPA, "GPa", "MPa")) out.push(["M2", "E"])
   if (waveSpeed(v) > MAX_BAR_WAVE_KM_S) out.push(["M3", "density"])
   if (match.kind === "row") {
     for (const field of ["E", "density", "yield"] as const) {
@@ -158,7 +163,7 @@ const QUANTITY: Readonly<Record<"E" | "density" | "yield", SlipQuantity>> = {
 
 /** In the units the rules use, from internal units (MPa stays MPa, t/mm³ becomes g/cm³). */
 const ruleUnits = (field: "E" | "density" | "yield", internal: number): number =>
-  field === "density" ? internal * G_CM3 : internal
+  field === "density" ? convert("density", internal, "t/mm^3", "g/cm^3") : internal
 
 /**
  * The slips on `field` after which the material breaks neither `rule` nor any rule on that

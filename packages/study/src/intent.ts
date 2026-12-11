@@ -1,13 +1,14 @@
 import {
+  convert,
   CRITERION_KEYS,
-  type IntentLine,
-  type SetBy,
-  type Vec3,
   formatNumber,
   formatQuantity,
   formatVector,
+  type IntentLine,
   printsAsAxis,
+  type SetBy,
   tidyNumbers,
+  type Vec3,
 } from "@loadpath/contracts"
 import { criteriaPhrases } from "@loadpath/text"
 import { Result } from "effect"
@@ -137,7 +138,7 @@ export const partMassKg = (study: Study): number | null => {
   let kg = 0
   for (const { body, material } of bodyMaterials(study, geometry)) {
     if (material === null) return null
-    kg += body.volume * material.properties.density * 1000
+    kg += convert("mass", body.volume * material.properties.density, "t", "kg")
   }
   return kg
 }
@@ -147,9 +148,10 @@ export const partMassKg = (study: Study): number | null => {
  * thousand or a million times off shows a size or density slip at a glance (spec 51 §3.3).
  */
 const massWords = (volume: number, density: number): string => {
-  const kg = volume * density * 1000
-  if (kg < 0.01) return `${formatNumber(kg * 1000, 2)} g`
-  if (kg >= 1000) return `${formatNumber(kg / 1000, 2)} t`
+  const t = volume * density
+  const kg = convert("mass", t, "t", "kg")
+  if (kg < 0.01) return `${formatNumber(convert("mass", t, "t", "g"), 2)} g`
+  if (kg >= 1000) return `${formatNumber(t, 2)} t`
   return `${formatNumber(kg, 2)} kg`
 }
 

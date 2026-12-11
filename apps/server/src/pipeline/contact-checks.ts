@@ -1,9 +1,10 @@
 import {
+  forceText,
+  formatNumber,
+  formatPercent,
   type InterfaceResult,
   type ResultSummary,
   type Vec3,
-  formatNumber,
-  formatPercent,
 } from "@loadpath/contracts"
 import type { VolumeMesh } from "@loadpath/mesher-gmsh"
 import type { ContactOutput, PointForce } from "@loadpath/solver-calculix"
@@ -100,8 +101,6 @@ export interface ContactInput {
 }
 
 const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
-const kN = (n: number): string =>
-  Math.abs(n) >= 1000 ? `${formatNumber(n / 1000, 3)} kN` : `${formatNumber(n, 3)} N`
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[1] * b[2] - a[2] * b[1],
@@ -254,7 +253,7 @@ export const judgeContact = (input: ContactInput): ContactOutcome => {
             Math.abs(now.area - was.area) > AREA_CHANGE * Math.max(now.area, was.area, 1e-9)
           return moved
             ? [
-                `${p.c.between[0]} and ${p.c.between[1]} went from ${was.state}, ${kN(was.normalForce)} over ${formatNumber(was.area, 3)} mm², to ${now.state}, ${kN(now.normalForce)} over ${formatNumber(now.area, 3)} mm²`,
+                `${p.c.between[0]} and ${p.c.between[1]} went from ${was.state}, ${forceText(was.normalForce)} over ${formatNumber(was.area, 3)} mm², to ${now.state}, ${forceText(now.normalForce)} over ${formatNumber(now.area, 3)} mm²`,
               ]
             : []
         })
@@ -339,7 +338,7 @@ export const judgeContact = (input: ContactInput): ContactOutcome => {
     const carries =
       p.state === "open"
         ? `${pair} have separated: they no longer touch`
-        : `Contact between ${p.c.between[0]} and ${p.c.between[1]} carries ${kN(p.r.normalForce)}${p.r.shearForce > 1e-6 * p.r.normalForce ? ` and ${kN(p.r.shearForce)} across` : ""} over ${formatNumber(p.r.area, 3)} mm²${p.state === "sliding" ? ", sliding" : p.result.contact.slidingShare > 0 ? `, ${formatPercent(p.result.contact.slidingShare * 100)} of it at the friction limit` : ""}`
+        : `Contact between ${p.c.between[0]} and ${p.c.between[1]} carries ${forceText(p.r.normalForce)}${p.r.shearForce > 1e-6 * p.r.normalForce ? ` and ${forceText(p.r.shearForce)} across` : ""} over ${formatNumber(p.r.area, 3)} mm²${p.state === "sliding" ? ", sliding" : p.result.contact.slidingShare > 0 ? `, ${formatPercent(p.result.contact.slidingShare * 100)} of it at the friction limit` : ""}`
     return `${carries} (${friction}; penalty contact, slope ${formatNumber(p.r.slope, 3)} N/mm³ from the softer side's modulus and the element size).`
   })
 

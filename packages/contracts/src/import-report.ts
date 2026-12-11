@@ -3,6 +3,7 @@ import { formatNumber, plural } from "./format"
 import { BodyIdSchema, EdgeIdSchema, type FaceId, FaceIdSchema } from "./ids"
 import type { DeclaredUnit } from "./length-units"
 import { partSizeFinding } from "./part-size"
+import { unitRatio } from "./unit-table"
 
 /*
  * What import found wrong with a STEP file, and what it changed to make a solid of it. Made by the
@@ -155,7 +156,8 @@ const ISSUE_NOUNS: Readonly<
 
 const ISSUE_KINDS: readonly ImportIssueKind[] = Struct.keys(ISSUE_NOUNS)
 
-const cm3 = (mm3: number): string => `${formatNumber(mm3 / 1000, 3)} cm³`
+const cm3 = (mm3: number): string =>
+  `${formatNumber(mm3 / unitRatio("length", "cm", "mm") ** 3, 3)} cm³`
 
 const facesOf = (issue: ImportIssue): readonly FaceId[] => {
   switch (issue.kind) {

@@ -1,20 +1,21 @@
 import {
   type ConnectorRow,
-  type ItemId,
-  type InterfaceResult,
-  type GoverningPoint,
-  type ResultSummary,
-  type RunInfo,
-  type StaticSummary,
-  type SuggestedFix,
-  type Vec3,
+  convert,
   formatCount,
   formatDataNumber,
   formatFactor,
   formatGrowth,
   formatNumber,
   formatPercent,
+  type GoverningPoint,
+  type InterfaceResult,
+  type ItemId,
+  type ResultSummary,
+  type RunInfo,
+  type StaticSummary,
   sub,
+  type SuggestedFix,
+  type Vec3,
 } from "@loadpath/contracts"
 import { type MeshQuality, type VolumeMesh, surfaceFixSentence } from "@loadpath/mesher-gmsh"
 import { type SolveResult, resultBalance } from "@loadpath/solver-calculix"
@@ -796,7 +797,7 @@ export const buildSummary = (input: SummaryInput): StaticSummary => {
   })
   const detail =
     boltGoverns && weakestBolt !== null
-      ? `Weakest is ${weakestBolt.name}: tension ${formatNumber(weakestBolt.axial / 1000, 3)} kN, safety factor ${formatFactor(weakestBolt.safetyFactor ?? 0)} against its ${weakestBolt.bolt === undefined ? "limit" : `${formatNumber(weakestBolt.bolt.limit)} MPa proof stress`}.`
+      ? `Weakest is ${weakestBolt.name}: tension ${formatNumber(convert("force", weakestBolt.axial, "N", "kN"), 3)} kN, safety factor ${formatFactor(weakestBolt.safetyFactor ?? 0)} against its ${weakestBolt.bolt === undefined ? "limit" : `${formatNumber(weakestBolt.bolt.limit)} MPa proof stress`}.`
       : partDetail
   const verdictSaid = verdictNotes({ criteria, material: props })
   // What the response says about the inputs (spec 51 L6, L7) comes first: a unit slip undoes

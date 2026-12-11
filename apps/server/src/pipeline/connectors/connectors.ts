@@ -1,21 +1,22 @@
 import {
-  type ConnectorRow,
-  type FaceId,
-  type LoadpathError,
-  type ResultSummary,
-  type Vec3,
+  add,
   BOLT_GRADE,
   BOLT_SIZE,
-  add,
+  type ConnectorRow,
+  convert,
   cross,
   dot,
+  type FaceId,
   formatCount,
   formatNumber,
   formatPercent,
+  type LoadpathError,
   loadpathError,
+  type ResultSummary,
   scale,
   stressDiameter,
   sub,
+  type Vec3,
   vecLength,
 } from "@loadpath/contracts"
 import type { PatchImprint, PatchRegion, VolumeMesh } from "@loadpath/mesher-gmsh"
@@ -440,11 +441,11 @@ export const connectorNotes = (rows: readonly ConnectorRow[]): readonly string[]
   for (const r of bolts) {
     if (r.bolt?.inCompression === true)
       notes.push(
-        `${r.name} is pushed, not pulled (${formatNumber(-r.axial / 1000, 3)} kN): the plates carry that in a real joint, so the bolt is not judged.`,
+        `${r.name} is pushed, not pulled (${formatNumber(convert("force", -r.axial, "N", "kN"), 3)} kN): the plates carry that in a real joint, so the bolt is not judged.`,
       )
     else if (r.shear > r.axial)
       notes.push(
-        `${r.name} carries shear (${formatNumber(r.shear / 1000, 3)} kN) through its head and nut only; a real clearance bolt would slip until its shank bears on the hole. A preload, so friction carries it, comes in a later build.`,
+        `${r.name} carries shear (${formatNumber(convert("force", r.shear, "N", "kN"), 3)} kN) through its head and nut only; a real clearance bolt would slip until its shank bears on the hole. A preload, so friction carries it, comes in a later build.`,
       )
   }
   return notes
