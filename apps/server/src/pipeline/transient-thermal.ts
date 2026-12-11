@@ -227,7 +227,6 @@ export const runTransientThermal = async (
     residualPct: scale > 0 ? (100 * Math.abs(stored - (energyIn - energyOut))) / scale : 0,
   }
   const peak = hottest.value
-  const rise = Math.abs(peak - initial)
   const timeStep = Result.isSuccess(halved)
     ? timeStepOf(history.rows, historyOf(halved.success).rows, initial)
     : null
