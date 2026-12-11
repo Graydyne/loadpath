@@ -8,7 +8,13 @@ import { Schema } from "effect"
  */
 
 /** The verdict numbers a mesh study converges, each read as the verdict reads it. */
-export const MESH_STUDY_QUANTITIES = ["vonMises", "safetyFactor", "displacement"] as const
+export const MESH_STUDY_QUANTITIES = [
+  "vonMises",
+  "safetyFactor",
+  "displacement",
+  // A run with plasticity: the peak equivalent plastic strain, a fraction (PRD H10).
+  "plasticStrain",
+] as const
 export type MeshStudyQuantityName = (typeof MESH_STUDY_QUANTITIES)[number]
 
 /**

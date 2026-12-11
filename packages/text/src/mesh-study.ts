@@ -32,6 +32,7 @@ const NAME: Readonly<Record<MeshStudyQuantityName, string>> = {
   vonMises: "peak stress",
   safetyFactor: "safety factor",
   displacement: "largest displacement",
+  plasticStrain: "peak plastic strain",
 }
 
 const valueText = (quantity: MeshStudyQuantityName, v: number): string =>
@@ -39,12 +40,15 @@ const valueText = (quantity: MeshStudyQuantityName, v: number): string =>
     ? formatFactor(v)
     : quantity === "displacement"
       ? formatNumber(v, 3)
-      : formatNumber(v)
+      : quantity === "plasticStrain"
+        ? formatNumber(v * 100, 3)
+        : formatNumber(v)
 
 const UNIT: Readonly<Record<MeshStudyQuantityName, string>> = {
   vonMises: " MPa",
   safetyFactor: "",
   displacement: " mm",
+  plasticStrain: "%",
 }
 
 /** "118, 141, 172 MPa": the values from the coarsest mesh to the finest. */
@@ -144,6 +148,7 @@ const COLUMN: Readonly<Record<MeshStudyQuantityName, string>> = {
   vonMises: "Peak stress (MPa)",
   safetyFactor: "Safety factor",
   displacement: "Largest displacement (mm)",
+  plasticStrain: "Peak plastic strain (%)",
 }
 
 /**

@@ -82,6 +82,8 @@ interface StudyMesh {
   readonly mesh: VolumeMesh
   readonly vonMises: Float64Array
   readonly displacement: Float64Array
+  /** Equivalent plastic strain per node; null without plasticity. */
+  readonly plasticStrain: Float64Array | null
   readonly factor: number
   readonly nodes: number
   readonly elements: number
@@ -322,6 +324,7 @@ export const runMeshStudy = async (
       mesh: volume,
       vonMises: solved.success.vonMises,
       displacement: displacementMagnitude(solved.success.displacement),
+      plasticStrain: solved.success.nonlinear?.plasticStrain ?? null,
       factor: made.factor,
       nodes: quality.nodes,
       elements: quality.elements,
@@ -420,6 +423,10 @@ const studyOf = (
     "vonMises",
     ...(summary.limits.yield === null ? [] : (["safetyFactor"] as const)),
     ...(region === "part" ? (["displacement"] as const) : []),
+    // A yielded run's verdict reads its plastic strain: the study measures that too (PRD H10).
+    ...((summary.nonlinear?.plasticStrain?.peak ?? null) === null
+      ? []
+      : (["plasticStrain"] as const)),
   ]
   const [first, second] = extra
   if (first === undefined || second === undefined) {
@@ -438,6 +445,7 @@ const studyOf = (
     mesh: solution.solved.mesh,
     vonMises: solution.solved.result.vonMises,
     displacement: solution.displacementMagnitude,
+    plasticStrain: solution.plasticStrain,
     factor: 1,
     nodes: summary.mesh.nodes,
     elements: summary.mesh.elements,
@@ -477,14 +485,28 @@ const studyOf = (
       ? unavailableQuantity("vonMises", "these results have no trusted peak stress.")
       : meshStudyOf({ quantity: "vonMises", values: peaks, h: h(stressBall) })
   const displacements = three((m) => surfaceMax(m.mesh, m.displacement))
+  const plasticPeak = summary.nonlinear?.plasticStrain?.peak ?? null
+  const plastic = three((m, i) =>
+    m.plasticStrain === null ? null : surfaceMax(m.mesh, m.plasticStrain, masks[i]),
+  )
+  const plasticStrain: MeshStudyQuantity =
+    plastic === null || plasticPeak === null || !(plastic[0] > 0)
+      ? unavailableQuantity("plasticStrain", "these results have no trusted plastic strain.")
+      : meshStudyOf({
+          quantity: "plasticStrain",
+          values: plastic,
+          h: h(measuringBall(plasticPeak.at)),
+        })
   const quantities: MeshStudyQuantity[] = names.map((name) =>
     name === "vonMises"
       ? vonMises
-      : name === "safetyFactor"
-        ? safetyFactorStudyOf(vonMises, summary.limits.yield ?? 1)
-        : displacements === null || !(displacements[0] > 0)
-          ? unavailableQuantity("displacement", "the part does not move.")
-          : meshStudyOf({ quantity: "displacement", values: displacements, h: h(null) }),
+      : name === "plasticStrain"
+        ? plasticStrain
+        : name === "safetyFactor"
+          ? safetyFactorStudyOf(vonMises, summary.limits.yield ?? 1)
+          : displacements === null || !(displacements[0] > 0)
+            ? unavailableQuantity("displacement", "the part does not move.")
+            : meshStudyOf({ quantity: "displacement", values: displacements, h: h(null) }),
   )
   return {
     region,

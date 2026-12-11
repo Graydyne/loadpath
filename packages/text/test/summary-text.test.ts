@@ -1,4 +1,10 @@
-import { FaceIdSchema, type ResultSummary, type RunInfo, VersionSchema } from "@loadpath/contracts"
+import {
+  FaceIdSchema,
+  type ResultSummary,
+  type RunInfo,
+  VersionSchema,
+  staticSummaryOf,
+} from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { formatSummary } from "../src/index.ts"
 
@@ -129,7 +135,9 @@ describe("results_summary text", () => {
 })
 
 describe("a nonlinear run's summary text (PRD H10)", () => {
-  const base = summary({ id: "solver", status: "pass", message: "Clean." })
+  const any = summary({ id: "solver", status: "pass", message: "Clean." })
+  const base = staticSummaryOf(any)
+  if (base === null) throw new Error("the fixture is a static summary")
   const fillet = { at: [1, 2, 3] as const, region: "the fillet" }
 
   it("states the plastic strain against its limit and what unloading left", () => {
