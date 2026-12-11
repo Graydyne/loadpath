@@ -3,6 +3,7 @@ import {
   type ProblemCode,
   type SuggestedFix,
   partSizeFinding,
+  prerequisiteReason,
 } from "@loadpath/contracts"
 import { freeMotionWords } from "@loadpath/viewport"
 import type { StudySnapshot } from "../protocol"
@@ -38,13 +39,13 @@ export function problemText(p: Problem, snap: Labelled): string {
       // The study's own words: "This build cannot run a frequency study yet."
       return p.message
     case "NoGeometry":
-      return "No part is open."
+      return prerequisiteReason("part")
     case "NoMaterial":
-      return "No material is assigned."
+      return prerequisiteReason("material")
     case "NoSupports":
-      return "Nothing holds the part. Add a fixture."
+      return prerequisiteReason("support")
     case "NoLoads":
-      return "No loads are applied. Add an external load."
+      return prerequisiteReason("load")
     case "UnderConstrained": {
       const names = (p.items ?? []).flatMap((id) => labelOf(snap, id) ?? [])
       const who = names.length > 0 ? list(names) : "The fixtures"

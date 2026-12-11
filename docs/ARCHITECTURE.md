@@ -429,6 +429,18 @@ checks that this table and the union list the same codes.
 | MCP         | `InvalidArguments`, `NotASetupCommand`, `UnknownTool`, `UnexpectedResult`, `AppNotRunning`, `AppDisconnected`, `AgentTokenMissing`, `AppVersionMismatch`, `BridgeError`, `InternalError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | CLI         | `Usage`, `ScriptInvalid`, `PortInUse`, `ClientConfigUnreadable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
+**Missing steps.** The earlier steps a command can be refused for (a part, a material, a
+support, a load, results, fresh results, an earlier run) are declared once, in
+`@loadpath/contracts` `prerequisites.ts`: `COMMAND_PREREQUISITES` lists each command's, and must
+name every command. A refusal for one starts with what is missing and its fix names the command
+that supplies it (`prerequisiteError`: "No part yet, so there is nothing to mesh." /
+`Import one with {"cmd":"geometry.import",...}`), and so do the run's `NoGeometry`, `NoMaterial`,
+`NoSupports` and `NoLoads` problems. The app greys out a button whose command (`sends`) lacks a
+step, with `prerequisiteReason` as its tooltip ("No load yet. Add one with load.add.").
+`apps/server/test/prerequisites.test.ts` runs every catalog example at each stage of a setup and
+fails when a refusal does not say the step and its command, or a command is refused for a step it
+does not list; `apps/web/test/commands.test.ts` holds the buttons to the same words.
+
 Every error that leaves Loadpath also carries `retry`, the code's disposition from the
 exhaustive `ERROR_RETRY` map (a new code without one does not compile): `"safe"` means send the
 same request again (`Busy`, `WriteFailed`, `RenderFailed`, `AppDisconnected`, `BridgeError`),

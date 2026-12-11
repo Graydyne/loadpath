@@ -1,5 +1,4 @@
 import {
-  commandText,
   type Command,
   type CommandName,
   type CommandValue,
@@ -7,7 +6,7 @@ import {
   allowedDuringJob,
   findMaterials,
   isHumanOnly,
-  loadpathError,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import { checkAgainst, queryGeometry, standardsProblems } from "@loadpath/study"
 import { Result } from "effect"
@@ -64,12 +63,7 @@ type Handler<K extends CommandName> = (command: CommandOf<K>, call: Call) => Ans
 
 export type Handlers = { readonly [K in CommandName]: Handler<K> }
 
-const noGeometry = (): LoadpathError =>
-  loadpathError(
-    "NoGeometry",
-    "There is no geometry to query.",
-    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-  )
+const noGeometry = (): LoadpathError => prerequisiteError("part", "there is nothing to query")
 
 export const handlers = (core: Core, connections: Connections, viewers: Viewers): Handlers => {
   return {

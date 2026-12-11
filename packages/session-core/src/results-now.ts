@@ -7,6 +7,9 @@ import {
   type Vec3,
   loadpathError,
   staticResultsOf,
+  missingWords,
+  prerequisiteError,
+  prerequisiteFix,
 } from "@loadpath/contracts"
 import { Result } from "effect"
 import { type Core, type Outcome, type RunResults, keptResults, resultsNote } from "./state.ts"
@@ -18,18 +21,11 @@ import { type Core, type Outcome, type RunResults, keptResults, resultsNote } fr
 
 /** No results to read: the study was never run, or (`note`) its saved results were not used. */
 const noResults = (note: string | null): LoadpathError =>
-  loadpathError(
-    "NoResults",
-    note ?? "The study has not been run yet.",
-    `Run it first: ${commandText({ cmd: "study.run" })}.`,
-  )
+  note === null
+    ? prerequisiteError("results")
+    : loadpathError("NoResults", `${missingWords("results")}: ${note}`, prerequisiteFix("results"))
 
-export const staleError = (): LoadpathError =>
-  loadpathError(
-    "ResultsStale",
-    "The study changed after the last run, so its results no longer describe the current setup.",
-    `Run it again: ${commandText({ cmd: "study.run" })}.`,
-  )
+export const staleError = (): LoadpathError => prerequisiteError("freshResults")
 
 /** The kept results, refused when there are none or the study changed since they were made. */
 export const currentResults = (core: Core): Outcome<RunResults> => {

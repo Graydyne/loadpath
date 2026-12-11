@@ -31,6 +31,7 @@ import {
   makeItemId,
   materialLibrary,
   quoteList,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import { type ChangeFact, type PlainText, changeText } from "@loadpath/text"
 import { wholeBodies, withBodyMaterial } from "./bodies"
@@ -94,11 +95,7 @@ export interface Applied {
 }
 
 const noGeometry = (what: string): LoadpathError =>
-  loadpathError(
-    "NoGeometry",
-    `Cannot ${what}: no geometry is loaded.`,
-    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-  )
+  prerequisiteError("part", `Loadpath cannot ${what}`)
 
 const requireGeometry = (
   study: Study,
