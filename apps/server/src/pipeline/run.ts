@@ -402,7 +402,9 @@ export const runStatic = async (
     )
     if (Result.isFailure(planned)) return Result.fail(planned.failure)
     const { check, meshed } = planned.success
-    unchecked = check.unchecked
+    // Only hot spots: a place the verdict is read that the budget left coarse is the convergence
+    // check's to say ("not checked where it is read"), once, not once per ball.
+    unchecked = check.unchecked.filter((s) => s.ball === undefined)
     if (meshed !== null) {
       const second = await solveMeshed(input, ccx.success, analysis, check.plan, meshed, dir, [
         "checking-singularities",

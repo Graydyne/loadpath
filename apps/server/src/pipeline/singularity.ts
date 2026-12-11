@@ -74,7 +74,7 @@ const SPOT_CONTRAST = 1.01
  * budget, where the verdict is read) takes a tie whole, so the answer never depends on which of
  * two near-equal places a mesh happens to number first.
  */
-export const TIE_BAND = 0.05
+const TIE_BAND = 0.05
 
 /** `a` and `b` (MPa, either order) are a tie. */
 const ties = (a: number, b: number): boolean => Math.min(a, b) >= (1 - TIE_BAND) * Math.max(a, b)
@@ -84,7 +84,7 @@ export interface HotSpot {
   readonly vonMises: number
   /** Mean element edge length around the spot in the first mesh, mm. */
   readonly localSize: number
-  /** Faces re-meshed finer for the check. */
+  /** Faces re-meshed finer for the check; for a ball, the faces its centre lies on. */
   readonly faces: readonly FaceId[]
   /** Instead of faces: a ball of this radius (mm) about `at` re-meshed finer. */
   readonly ball?: number
@@ -95,7 +95,7 @@ export interface HotSpot {
 }
 
 /** The element size the check re-meshes a spot to, mm: half the first mesh's, unless set. */
-export const checkSize = (spot: Pick<HotSpot, "localSize" | "size">): number =>
+const checkSize = (spot: Pick<HotSpot, "localSize" | "size">): number =>
   spot.size ?? spot.localSize / 2
 
 /** Mean corner-to-corner edge length of the elements that use `node`. */
@@ -453,7 +453,10 @@ export const refinementNodes = (
   )
 }
 
-/** Nodes that refining a ball of `radius` (mm) to `size` (mm), where the first mesh's elements are `edge`, adds. */
+/**
+ * Nodes that refining a ball of `radius` (mm) to elements of `size` (mm) adds, where the first
+ * mesh's elements are `edge` (mm).
+ */
 const ballRefinementNodes = (
   radius: number,
   size: number,
@@ -503,28 +506,61 @@ export const nodeDensity = (mesh: VolumeMesh): number => {
 }
 
 /**
- * Spots in descending stress order, cut into ties: each group runs on while the next spot ties
- * the one before it. A budget keeps or drops a group whole.
+ * What a spot's check decides: whether a feature is excluded from the verdict (a spot on a sharp
+ * edge or boundary), only whether the convergence check warns (a smooth spot), or how fine the
+ * mesh is where the verdict is read (a ball).
+ */
+const purpose = (spot: HotSpot): "feature" | "smooth" | "readOut" =>
+  spot.ball !== undefined ? "readOut" : spot.cause === null ? "smooth" : "feature"
+
+/**
+ * The order the node budget serves purposes in: what the verdict leaves out, then where it is
+ * read, then what only warns.
+ */
+const PRIORITY = ["feature", "readOut", "smooth"] as const
+
+/**
+ * Spots cut into ties, in PRIORITY order and strongest first within it: in descending stress
+ * order each group runs on while the next spot of its purpose ties the one before it. A budget
+ * keeps or drops a group whole. Spots of different purposes never share a group: on a
+ * near-uniform field the smooth spots and the balls tie everything, and a fixed bar's root edge,
+ * 2% above the rest, must still be checked when they do not fit; mirror-image features (two bolt
+ * holes) share one.
  */
 const tieGroups = (spots: readonly HotSpot[]): readonly (readonly HotSpot[])[] => {
-  const groups: HotSpot[][] = []
-  for (const spot of spots.toSorted((a, b) => b.vonMises - a.vonMises)) {
-    const group = groups.at(-1)
-    const previous = group?.at(-1)
-    if (group !== undefined && previous !== undefined && ties(spot.vonMises, previous.vonMises))
-      group.push(spot)
-    else groups.push([spot])
+  const chained = (kind: readonly HotSpot[]): HotSpot[][] => {
+    const groups: HotSpot[][] = []
+    for (const spot of kind.toSorted((a, b) => b.vonMises - a.vonMises)) {
+      const group = groups.at(-1)
+      const previous = group?.at(-1)
+      if (group !== undefined && previous !== undefined && ties(spot.vonMises, previous.vonMises))
+        group.push(spot)
+      else groups.push([spot])
+    }
+    return groups
   }
-  return groups
+  return PRIORITY.flatMap((p) => chained(spots.filter((s) => purpose(s) === p)))
 }
 
 /**
+ * A geometric order for tied spots: by position, x then y then z. Which of two tied spots a mesh
+ * reads higher is noise; where they are is not, so a tie broken this way picks the same places on
+ * every mesh of the part.
+ */
+const byPosition = (a: HotSpot, b: HotSpot): number =>
+  a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2]
+
+/**
  * Choose the spots to check so the refined mesh stays within RESOLVE_NODE_FACTOR × the first
- * mesh's nodes: in stress order, each group of tied spots is checked if the estimated added nodes
- * of all checked refinements still fit with the whole group. A refinement halves the element size
- * the first mesh has at the spot, so it adds nodes only where its field is finer than that size.
- * The estimate is coarse; `withoutWeakest` is the fallback when the real mesh still comes out too
- * large.
+ * mesh's nodes: group by group (`tieGroups`), each group of tied spots is checked whole if the
+ * estimated added nodes of all checked refinements still fit with it. A group that does not fit
+ * whole (a near-uniform field ties everything) is checked a spot at a time in `byPosition` order,
+ * never by which of its spots the mesh read higher. A ball whose place lies on a face a checked
+ * spot already refines at least as finely is left out: it would add nothing there but a change of
+ * size around it (on a plate's refined hole, beside the very point a benchmark probes). A
+ * refinement makes the element size at the spot finer (`checkSize`), so it adds nodes only where
+ * its field is finer than the first mesh. The estimate is coarse; `withoutWeakest` is the fallback
+ * when the real mesh still comes out too large.
  */
 export const planCheck = (
   plan: MeshPlan,
@@ -547,24 +583,35 @@ export const planCheck = (
   const checked: HotSpot[] = []
   const unchecked: HotSpot[] = []
   let balls = 0
-  for (const group of tieGroups(spots)) {
+  /** Check `some` if they fit with everything checked so far; whether they did. */
+  const fits = (some: readonly HotSpot[]): boolean => {
     const trial = new Map(finest)
     let ball = 0
-    for (const spot of group)
+    for (const spot of some)
       if (spot.ball === undefined)
         for (const face of spot.faces)
           trial.set(face, Math.min(trial.get(face) ?? Infinity, spot.localSize))
       else ball += ballRefinementNodes(spot.ball, checkSize(spot), spot.localSize, first.density)
-    if (cost(trial) + balls + ball <= budget) {
-      checked.push(...group)
-      balls += ball
-      for (const [face, size] of trial) finest.set(face, size)
-    } else unchecked.push(...group)
+    if (cost(trial) + balls + ball > budget) return false
+    checked.push(...some)
+    balls += ball
+    for (const [face, size] of trial) finest.set(face, size)
+    return true
   }
-  return { plan: refinedPlan(plan, checked), checked, unchecked }
+  /** A ball on a face a checked spot already refines to the ball's size or finer (or a tie). */
+  const covered = (spot: HotSpot): boolean =>
+    spot.ball !== undefined &&
+    spot.faces.some((f) => (1 - TIE_BAND) * ((finest.get(f) ?? Infinity) / 2) <= checkSize(spot))
+  for (const all of tieGroups(spots)) {
+    const group = all.filter((s) => !covered(s))
+    if (!fits(group))
+      for (const spot of group.toSorted(byPosition)) if (!fits([spot])) unchecked.push(spot)
+  }
+  const inStressOrder = checked.toSorted((a, b) => b.vonMises - a.vonMises)
+  return { plan: refinedPlan(plan, inStressOrder), checked: inStressOrder, unchecked }
 }
 
-/** The same check without its weakest group of tied spots, for a refined mesh that came out too big. */
+/** The same check without its weakest group of tied spots, for a refined mesh too big to solve. */
 export const withoutWeakest = (plan: MeshPlan, check: CheckPlan): CheckPlan => {
   const groups = tieGroups(check.checked)
   const checked = groups.slice(0, -1).flat()
@@ -768,7 +815,7 @@ export const trustedPeakSpots = (
   const trusted = maskOutside(mesh, zones)
   const peak: Extreme | undefined = spanOver(mesh, vonMises, surfaceNodes(mesh), trusted)?.max
   if (peak === undefined) return []
-  // The refined mesh may read any of these as the peak: the check calls up to GROWTH_LIMIT converged.
+  // The refined mesh may read any of these as its peak: up to GROWTH_LIMIT counts as converged.
   const contenders = (1 - GROWTH_LIMIT) * peak.value
   const tied = [...new Set(mesh.surfaceTriangles)]
     .filter((n) => trusted[n] === 1 && (vonMises[n] ?? 0) >= contenders)
@@ -788,7 +835,7 @@ export const trustedPeakSpots = (
       at,
       vonMises: vonMises[node] ?? 0,
       localSize,
-      faces: [],
+      faces: facesNear(mesh, at, ON_FACE_SIZES * localSize).map((f) => f.face),
       ...(readOut === null
         ? { ball: PEAK_BALL_SIZES * localSize }
         : {

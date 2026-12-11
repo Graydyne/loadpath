@@ -219,12 +219,20 @@ two mirror-image places a mesh happens to read, or number, first:
 - A spot that ties the weakest of the 3 kept is kept too.
 - A spot stands for the places of its cluster that tie it: their faces are re-meshed with its
   own (the top and the underside of a plate beside a hole).
-- The node budget keeps or drops a tied group whole, in stress order.
+- The node budget serves spots by purpose: those on a feature first (they decide what the
+  verdict leaves out), then the places the verdict may be read, then smooth spots (they only
+  decide a warning); within each, tied groups in stress order, each checked whole if it fits.
+  One that does not (a near-uniform field ties everything) is checked a spot at a time in order
+  of position, x then y then z: where the spots are does not depend on the mesh, which of them it
+  read higher does. Spots are tied only within their purpose, so smooth spots and read-out places
+  that cover a near-uniform part never take a singular edge's check down with them.
 - The verdict may be read at any trusted surface place within 10% of the first mesh's trusted
   peak (the convergence check calls a change of up to 10% converged, so the refined mesh may
-  name any of them): each gets a ball of its own, whether or not another spot's face reaches it
-  (that face's elements may be coarser, or may not fit the budget). With 5% the L-bracket's
-  refined mesh read its peak at an underside place the band had missed, on 1.55 mm elements.
+  name any of them): each gets a ball of its own, unless a feature spot already checked refines
+  the face it lies on at least as finely. A face that merely reaches it is not enough: its
+  elements may be coarser, or it may not fit the budget, as on the L-bracket. With 5% the
+  bracket's refined mesh read its peak at an underside place the band had missed, on 1.55 mm
+  elements.
 - Where such a place is at the edge of an excluded region, the stress still falls off the
   singular edge on the scale of the exclusion distance, so the ball reaches one exclusion
   distance about the place and its elements are a quarter of that distance, not half the first
@@ -233,7 +241,9 @@ two mirror-image places a mesh happens to read, or number, first:
 Before this, the L-bracket read a safety factor of 4.4434 on macOS, 4.3785 on Linux x86-64 and
 4.5636 here with its faces numbered differently (`examples/rematch/l-bracket--reordered.step`):
 the place the verdict was read was refined to 1.3 mm, or not at all, depending on which smooth
-spot beside a hole the first mesh read highest and whether its face fitted the budget.
+spot beside a hole the first mesh read highest and whether its face fitted the budget. It now
+reads 4.4397 on macOS, 4.4325 with its faces renumbered and 4.4157 on Linux x86-64 (0.54% apart),
+with all four places beside its holes refined to 0.5 mm on every mesh.
 `apps/server/test/numbering-independence.test.ts` holds the two numberings to the 1%
 cross-platform tolerance.
 

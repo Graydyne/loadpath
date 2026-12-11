@@ -43,7 +43,7 @@ reports are `packaging/out/<platform>/report.json` and the `smoke-*.json` beside
 | Installed from the package on a clean system with no network                                                       | n/a (DMG)                                                                          | pass: Debian 12 with only Node, `apt install ./loadpath_0.1.8_amd64.deb` pulled the app's libraries, then every check below offline | **not verified**: the NSIS install aborts in Wine 6 (exit 2)                                                                                                                                                                              |
 | `loadpath --version`; `loadpath doctor` finds ccx (with PaStiX where shipped), gmsh, Python                        | pass                                                                               | pass (AppImage and .deb)                                                                                                            | **not verified**: Electron 45 does not start in Wine 6                                                                                                                                                                                    |
 | Robot arm link solves to its pin, 3.7187 ±1 %                                                                      | pass: 3.7187, PaStiX                                                               | pass: 3.7313 (Ubuntu 22.04), 3.7374 (Debian 12), PaStiX                                                                             | not verified (as above)                                                                                                                                                                                                                   |
-| L-bracket solves to its pin, 4.4434 ±1 %                                                                           | pass: 4.4434, PaStiX                                                               | **fail: 4.3785 (−1.46 %)**, both systems, PaStiX; see below                                                                         | not verified (as above)                                                                                                                                                                                                                   |
+| L-bracket solves to its pin, 4.4434 ±1 %                                                                           | pass: 4.4434, PaStiX                                                               | **fail: 4.3785 (−1.46 %)**, both systems, PaStiX; 4.4157 (−0.54 %) from source with the tie fix, see below                          | not verified (as above)                                                                                                                                                                                                                   |
 | `loadpath report` writes the HTML report of the saved L-bracket study                                              | pass: 1.89 MB                                                                      | pass (.deb): 1.55 MB                                                                                                                | not verified (as above)                                                                                                                                                                                                                   |
 | `loadpath mcp --headless` lists its 21 tools, opens the saved study by its path, solves it to the CLI's own result | pass                                                                               | pass (.deb)                                                                                                                         | not verified (as above)                                                                                                                                                                                                                   |
 | Ctrl-C mid-solve stops the run, and every ccx, gmsh and Python it started                                          | pass (during Python)                                                               | pass (AppImage: during ccx; .deb: during Python)                                                                                    | not verified (as above)                                                                                                                                                                                                                   |
@@ -57,34 +57,38 @@ reports are `packaging/out/<platform>/report.json` and the `smoke-*.json` beside
 The macOS column is this branch's unsigned build, run natively from its DMG by
 `release.ts --verify`, and `smoke.ts` against the same DMG's command.
 
-### The L-bracket on Linux is 1.46 % off its pin
+### The L-bracket on Linux was 1.46 % off its pin (fixed in the method)
 
-The robot arm link agrees with macOS to 0.34 %, but the L-bracket's safety factor on Linux x86-64
-is 4.3785 against the pin of 4.4434 (peak von Mises 55.11 against 54.308 MPa), outside the 1 %
+The robot arm link agreed with macOS to 0.34 %, but the L-bracket's safety factor on Linux x86-64
+was 4.3785 against the pin of 4.4434 (peak von Mises 55.11 against 54.308 MPa), outside the 1 %
 cross-platform tolerance in `benchmarks/sample-verdicts.json`. The tolerance was not loosened.
-Why, from the mesher's own requests and logs on both machines:
+Why, from the singularity check's own choices on both machines:
 
 1. Gmsh 4.15.2 and OCCT 8.0.2 (the same conda-forge versions on both) mesh the part slightly
    differently on x86-64 and arm64: 27,878 nodes on Linux against 27,643 on macOS at the same
    1.95 mm size. The imported geometry is identical to every printed digit.
-2. The singularity check then picks its hot spots from that first solve. The bracket is
-   symmetric, so its hot spots at the two bolt holes are near ties, and `findHotSpots`
-   (`apps/server/src/pipeline/singularity.ts`, at most three spots) picks two on Linux (the two
-   hole bores, faces f10 and f11) and three on macOS (f10, f11 and the top of the base, f5).
-3. The verdict's mesh, refined around those spots, is therefore 19,339 elements on Linux against
-   26,001 on macOS, and the trusted peak moves from beside the right hole to beside the left one.
+2. The bracket is symmetric, so its hot spots are near ties: the two bolt holes read 92.66 and
+   92.65 MPa on Linux, 91.9 and 88.4 on macOS, and beside each hole the top and the underside
+   of the 5 mm base read within a few percent of each other. The third spot, ranked by stress,
+   was the top of the base (f5) on macOS and the underside (f3) on Linux.
+3. Refining that whole face fitted the node budget on macOS and not on Linux, and the trusted
+   peak's own refinement was skipped on both because that face "covered" it. So the place the
+   verdict was read was refined to 1.3 mm on macOS and not at all on Linux: 26,001 elements
+   against 19,339.
 
-So the difference is a discrete choice amplifying small floating-point differences between two
-builds of the same mesher, not a packaging fault. Emulation is unlikely to be the cause (QEMU
-does x86-64's IEEE arithmetic in software, bit for bit), but only a run on an x86-64 PC can rule
-it out. The robot arm shows the same effect at a smaller scale: 3.7313 in the Ubuntu 22.04 build
+The same happens on one machine with the faces numbered differently
+(`examples/rematch/l-bracket--reordered.step` read 4.5636 here), so it was a robustness bug in
+the method, not a packaging fault. Since the tie fix (docs/RESULTS-METHOD.md, "Ties") every
+choice takes near-equal spots whole and every place the verdict may be read is refined to a
+quarter of the exclusion distance: the bracket reads 4.4397 on macOS, 4.4325 with its faces
+renumbered and 4.4157 on Linux x86-64 (in the build machine, from source, under QEMU), 0.54 %
+apart. `apps/server/test/numbering-independence.test.ts` holds the two numberings to the 1 %
+tolerance on every platform.
+
+The robot arm shows the per-system effect at a smaller scale: 3.7313 in the Ubuntu 22.04 build
 container and 3.7374 on Debian 12, the same build on two Linux systems (their glibc maths
 libraries differ), both within the pin. "One machine gives these numbers to every digit" holds
 per system, not per build.
-
-It needs a decision, not a wider tolerance slipped in here: make the hot-spot choice treat
-near-equal spots alike (all of them, or none) and re-pin, or state a wider cross-platform
-tolerance for samples whose peak sits by symmetric singular features.
 
 ## What needs a real machine
 
