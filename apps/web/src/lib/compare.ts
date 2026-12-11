@@ -48,11 +48,13 @@ const DIFFERENCE_PLOTS: { readonly [P in Plot]?: DifferenceField } = {
 }
 
 const valuesOf = (field: DifferenceField, r: ResultScene): Float32Array | null =>
-  field === "vonMises"
-    ? r.vonMises
-    : field === "displacement"
-      ? r.displacementMagnitude
-      : r.safetyFactor
+  r.stress === null
+    ? null
+    : field === "vonMises"
+      ? r.stress.vonMises
+      : field === "displacement"
+        ? r.stress.displacementMagnitude
+        : r.stress.safetyFactor
 
 /**
  * What the middle of the compare view says while it draws no runs; null when there is no earlier
@@ -92,10 +94,10 @@ export function differenceField(
   if (field === undefined) return null
   const [before, now] = [valuesOf(field, previous), valuesOf(field, current)]
   if (before === null || now === null || before.length !== now.length) return null
+  if (current.stress === null || previous.stress === null) return null
+  const [was, is] = [previous.stress.trusted, current.stress.trusted]
   const trusted =
-    field === "displacement"
-      ? null
-      : current.trusted.map((t, i) => (t === 1 && previous.trusted[i] === 1 ? 1 : 0))
+    field === "displacement" ? null : is.map((t, i) => (t === 1 && was[i] === 1 ? 1 : 0))
   const model = differencePlot({
     field,
     current: now,

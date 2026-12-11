@@ -11,7 +11,12 @@ import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { Icon, type IconName } from "../icon"
 
-const TONE = { fixture: "text-fixture", load: "text-load", default: "text-icon" } as const
+const TONE = {
+  fixture: "text-fixture",
+  load: "text-load",
+  thermal: "text-thermal",
+  default: "text-icon",
+} as const
 
 /**
  * The properties panel frame: title, sections, OK / Cancel. Enter submits; Escape cancels

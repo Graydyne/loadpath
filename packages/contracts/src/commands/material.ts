@@ -4,7 +4,15 @@ import { loadpathError } from "../errors"
 import { commandText } from "../fix"
 import { impossibleMaterial } from "../material-sanity"
 import { MATERIAL_FAMILIES, MATERIAL_IDS, searchMaterials } from "../materials"
-import { DensitySchema, StressSchema, rangeSchema } from "../quantities"
+import {
+  ConductivitySchema,
+  DensitySchema,
+  ExpansionSchema,
+  SpecificHeatSchema,
+  StressSchema,
+  TemperatureSchema,
+  rangeSchema,
+} from "../quantities"
 import { issueFromError } from "../schema-util"
 import { target } from "./shared"
 
@@ -33,6 +41,28 @@ export const MaterialLibrarySchema = Schema.Struct({
 })
 
 /**
+ * The thermal properties a custom or company material may carry (MA-5): what thermal studies,
+ * thermal stress and a temperature load need. Each is optional; a study type that needs one it
+ * lacks says so before the run (material-needs.ts in the study).
+ */
+export const THERMAL_MATERIAL_FIELDS = {
+  conductivity: Schema.optionalKey(
+    ConductivitySchema.annotate({ description: 'Thermal conductivity, e.g. "167 W/(m*K)".' }),
+  ),
+  expansion: Schema.optionalKey(
+    ExpansionSchema.annotate({ description: 'Thermal expansion coefficient, e.g. "23.6e-6 /K".' }),
+  ),
+  specificHeat: Schema.optionalKey(
+    SpecificHeatSchema.annotate({ description: 'Specific heat, e.g. "896 J/(kg*K)".' }),
+  ),
+  thermalReference: Schema.optionalKey(
+    TemperatureSchema.annotate({
+      description: 'The temperature these values hold at, e.g. "20 °C" (the default).',
+    }),
+  ),
+} as const
+
+/**
  * A custom material as study files and history store it: every value a command ever accepted,
  * so a study saved before the impossible-value checks still opens (spec 51 S1).
  */
@@ -58,6 +88,7 @@ export const StoredCustomMaterialSchema = Schema.Struct({
   ultimate: Schema.optionalKey(
     StressSchema.annotate({ description: 'Ultimate tensile strength, e.g. "310 MPa".' }),
   ),
+  ...THERMAL_MATERIAL_FIELDS,
   source: Schema.optionalKey(
     Schema.NonEmptyString.annotate({
       description: "Where the values come from, for the report: a specification and its table.",

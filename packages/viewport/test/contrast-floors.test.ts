@@ -9,7 +9,17 @@ import { contrast, VIEWPORT_TOKENS } from "../src"
  */
 
 /** Marks drawn straight on the viewport background: supports, loads, selection, agent, fail, triad. */
-const MARKS = ["selected", "agent", "fixture", "load", "fail", "axisX", "axisY", "axisZ"] as const
+const MARKS = [
+  "selected",
+  "agent",
+  "fixture",
+  "load",
+  "thermal",
+  "fail",
+  "axisX",
+  "axisY",
+  "axisZ",
+] as const
 
 const GRID_MINOR = 1.2
 const GRID_MAJOR = 1.5

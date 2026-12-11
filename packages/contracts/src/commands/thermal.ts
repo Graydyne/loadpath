@@ -14,6 +14,7 @@ import { TEMPERATURE_BOUNDARY_KIND, TemperatureBoundarySchema } from "./thermals
 export * from "./thermals/convection"
 export * from "./thermals/heat-flux"
 export * from "./thermals/heat-power"
+export * from "./thermals/profile"
 export * from "./thermals/radiation"
 export * from "./thermals/temperature"
 

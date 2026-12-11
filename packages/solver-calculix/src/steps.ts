@@ -8,14 +8,9 @@ import {
   solveBuckle,
   solveFrequency,
 } from "./eigen.ts"
+import { type HeatRequest, type HeatResult, solveHeat } from "./heat.ts"
 import { solveLinearStatic } from "./solve.ts"
-import {
-  type SolveRequest,
-  type SolveResult,
-  type SolverError,
-  type SolverMesh,
-  solverError,
-} from "./types.ts"
+import { type SolveRequest, type SolveResult, type SolverError } from "./types.ts"
 
 export type {
   BuckleRequest,
@@ -36,23 +31,7 @@ export type {
 export const STEP_KINDS = ["static", "frequency", "buckle", "heat"] as const
 export type StepKind = (typeof STEP_KINDS)[number]
 
-/** Steady-state heat transfer on the same mesh: `*HEAT TRANSFER, STEADY STATE`. */
-export interface HeatRequest {
-  readonly mesh: SolverMesh
-  /** W/(m·K) in the internal system (numerically mW/(mm·K)). */
-  readonly conductivity: number
-  readonly workDir: string
-  readonly timeoutMs?: number
-}
-
-export interface HeatResult {
-  /** 1 per node, °C */
-  readonly temperature: Float64Array
-  /** 3 per node, mW/mm² */
-  readonly flux: Float64Array
-  readonly logTail: string
-  readonly wallTimeMs: number
-}
+export type { HeatRequest, HeatResult } from "./heat.ts"
 
 interface StepRequests {
   readonly static: SolveRequest
@@ -80,24 +59,12 @@ interface Step<K extends StepKind> {
   ) => Effect.Effect<SolveResultOf<K>, SolverError, ToolServices>
 }
 
-/** A step this build has no writer or reader for yet: its wave fills the entry in. */
-const notYet =
-  <K extends StepKind>(kind: K, procedure: string) =>
-  (_req: SolveRequestOf<K>): Effect.Effect<SolveResultOf<K>, SolverError, ToolServices> =>
-    Effect.fail(
-      solverError(
-        "BadRequest",
-        `This build of the CalculiX adapter cannot write a ${procedure} step (${kind}) yet.`,
-        "Run a static study instead.",
-      ),
-    )
-
 export const STEPS: { readonly [K in StepKind]: Step<K> } = {
   // Its block is `writeStaticBlock` (static-step.ts), which deck.ts writes after the shared model.
   static: { procedure: "*STATIC", solve: (req) => solveLinearStatic(req) },
   frequency: { procedure: "*FREQUENCY", solve: (req) => solveFrequency(req) },
   buckle: { procedure: "*BUCKLE", solve: (req) => solveBuckle(req) },
-  heat: { procedure: "*HEAT TRANSFER", solve: notYet("heat", "*HEAT TRANSFER") },
+  heat: { procedure: "*HEAT TRANSFER", solve: (req) => solveHeat(req) },
 }
 
 /** Solve one step of kind `kind`: the adapter's entry point for every analysis. */

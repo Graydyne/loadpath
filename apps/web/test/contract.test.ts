@@ -259,8 +259,8 @@ async function loadScenes(client: Pick<SessionClient, "fetchBlob">, s: StudySnap
   const skin = s.results?.skin
   const fields = s.results?.fields
   if (!skin || !fields) throw new Error("no results")
-  const res = await loadResultScene(client as SessionClient, skin, fields, signal)
-  return { faces: geo.surface.faceIds.length, vertices: res.vonMises.length }
+  const res = await loadResultScene(client as SessionClient, skin, fields, null, signal)
+  return { faces: geo.surface.faceIds.length, vertices: res.stress?.vonMises.length ?? 0 }
 }
 
 describe("the demo and the server say the same things", () => {

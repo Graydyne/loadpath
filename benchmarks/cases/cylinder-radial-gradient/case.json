@@ -1,0 +1,142 @@
+{
+  "id": "cylinder-radial-gradient",
+  "tier": 1,
+  "status": "supported",
+  "title": "Thick cylinder with a radial temperature gradient",
+  "summary": "Quarter of the steel thick cylinder (bore 50 mm, outside 100 mm, 20 mm long; E = 210 GPa, ν = 0.3, α = 12e-6 /K, k = 50 W/(m·K)), stress-free at 20 °C. A thermal stress study: the bore held at 100 °C and the outside at 20 °C give the logarithmic temperature of a cylinder wall, which loads the stress solve node for node. The cut faces and both end faces slide (plane strain). At the outside the hoop stress is the largest principal stress; at the bore the axial stress is the smallest.",
+  "meshSizes": ["8 mm", "4 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/thick-cylinder.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "conductivity": "50 W/(m*K)",
+        "expansion": "12e-6 /K",
+        "specificHeat": "500 J/(kg*K)"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Symmetry x = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Symmetry y = 0"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Bottom"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z"
+        }
+      },
+      "name": "Top"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "thermalStress",
+        "referenceTemperature": "20 °C"
+      }
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "temperature",
+      "target": {
+        "query": {
+          "kind": "cylinder",
+          "radius": "50 mm"
+        }
+      },
+      "value": "100 °C",
+      "name": "Bore"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "temperature",
+      "target": {
+        "query": {
+          "kind": "cylinder",
+          "radius": "100 mm"
+        }
+      },
+      "value": "20 °C",
+      "name": "Outside"
+    }
+  ],
+  "checks": [
+    {
+      "id": "hoop-stress-outside",
+      "quantity": "Hoop stress at the outside (MPa)",
+      "at": [100, 0, 10],
+      "field": "principalMax",
+      "reference": {
+        "formula": "cylinderGradientHoop",
+        "args": {
+          "E": 210000,
+          "nu": 0.3,
+          "alpha": 1.2e-5,
+          "Ti": 100,
+          "To": 20,
+          "a": 50,
+          "b": 100,
+          "r": 100
+        }
+      }
+    },
+    {
+      "id": "axial-stress-bore",
+      "quantity": "Axial stress at the bore (MPa)",
+      "at": [50, 0, 10],
+      "field": "principalMin",
+      "reference": {
+        "formula": "cylinderGradientAxial",
+        "args": {
+          "E": 210000,
+          "nu": 0.3,
+          "alpha": 1.2e-5,
+          "Ti": 100,
+          "To": 20,
+          "a": 50,
+          "b": 100,
+          "Tref": 20,
+          "r": 50
+        }
+      }
+    }
+  ]
+}

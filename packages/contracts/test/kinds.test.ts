@@ -106,6 +106,7 @@ describe("kind registries", () => {
       "gravity",
       "bearing",
       "remote",
+      "temperature",
     ])
     expect(SUPPORT_KINDS.filter((k) => SUPPORT_KIND[k].available)).toEqual([
       "fixed",
@@ -149,6 +150,7 @@ describe("tables keyed by a kind list", () => {
       "gravity",
       "bearing",
       "remote",
+      "temperature",
     ]
     // @ts-expect-error: a kind this build cannot apply is not an AvailableLoadKind.
     const unbuilt: AvailableLoadKind = "torque"

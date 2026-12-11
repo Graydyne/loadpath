@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { plotLabel, plotName } from "@loadpath/viewport"
 import type { Author, FaceId } from "@loadpath/contracts"
-import { loadUi, supportUi } from "../../lib/item-kinds"
+import { THERMAL_UI, loadUi, supportUi } from "../../lib/item-kinds"
 import {
   abilitiesOf,
   menuOf,
@@ -40,6 +40,8 @@ const PLOT_ICON: { readonly [P in Plot]: IconName } = {
   error: "mesh-control",
   principalMax: "stress",
   principalMin: "stress",
+  temperature: "plot-temperature",
+  heatFlux: "plot-heat-flux",
 }
 
 const itemIcon = (v: ItemView): IconName =>
@@ -47,14 +49,18 @@ const itemIcon = (v: ItemView): IconName =>
     ? supportUi(v.command.kind).icon
     : v.kind === "load"
       ? loadUi(v.command.kind).icon
-      : "mesh-control"
+      : v.kind === "thermal"
+        ? THERMAL_UI[v.command.kind].icon
+        : "mesh-control"
 
 const itemEditor = (v: ItemView): Editor =>
   v.kind === "support"
     ? { kind: "fixture", target: { edit: v.id } }
     : v.kind === "load"
       ? { kind: "load", target: { edit: v.id } }
-      : { kind: "refine", target: { edit: v.id } }
+      : v.kind === "thermal"
+        ? { kind: "thermal", target: { edit: v.id } }
+        : { kind: "refine", target: { edit: v.id } }
 
 /** A row's hover text: its name and, when there is one, its detail in parentheses. */
 const withDetail = (name: string, detail: string | null | undefined) =>
@@ -148,6 +154,7 @@ const FOLDER_TITLE = {
   connectors: "Connectors",
   fixtures: "Fixtures",
   loads: "External Loads",
+  thermals: "Thermal Loads",
   mesh: "Mesh",
   results: "Results",
 } as const
@@ -392,6 +399,9 @@ function StudyTreeRows({ snap }: { snap: StudySnapshot }) {
         return
       case "addLoad":
         openEditor({ kind: "load", target: { new: a.kind } })
+        return
+      case "addThermal":
+        openEditor({ kind: "thermal", target: { new: a.kind } })
         return
       case "meshControl":
         openEditor({ kind: "refine", target: { new: "refine" } })

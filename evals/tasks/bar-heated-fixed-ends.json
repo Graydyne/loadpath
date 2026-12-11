@@ -1,0 +1,104 @@
+{
+  "id": "bar-heated-fixed-ends",
+  "area": "thermal",
+  "title": "Thermal stress in a bar held between two walls",
+  "prompt": "cantilever.step is a 100 mm steel (A36) bar. Both of its end faces (x = 0 and x = 100 mm) are welded to rigid walls at 20 °C, so it cannot grow along its length; then the whole bar warms to 70 °C in service. What axial stress does the temperature cause halfway along the bar, at (50, 0, 0) mm (negative in compression), and does the bar yield?",
+  "fixture": "cantilever.step",
+  "values": [
+    {
+      "key": "axialStress",
+      "dimension": "pressure",
+      "means": "the axial stress at (50, 0, 0) mm, negative in compression"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "cantilever.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "steel-a36"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.+X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "temperature",
+              "value": "70 °C",
+              "reference": "20 °C"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      },
+      {
+        "tool": "results_probe",
+        "args": {
+          "at": [50, 0, 0],
+          "format": "json"
+        },
+        "capture": {
+          "key": "axialStress",
+          "path": "probe.principal.2"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "steel-a36"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["face.-X", "face.+X"]
+    },
+    {
+      "kind": "temperatureLoad",
+      "celsius": 70,
+      "reference": 20
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "value",
+      "key": "axialStress",
+      "tolerance": 0.05
+    },
+    {
+      "kind": "agentAuthored"
+    }
+  ],
+  "reference": {
+    "values": {
+      "axialStress": -111.1
+    }
+  }
+}

@@ -14,10 +14,12 @@ import { NICKEL_COPPER_ROWS } from "./material-rows-nickel-copper"
 import { STEEL_ROWS } from "./material-rows-steel"
 import { MATERIAL_SOURCES, type MaterialSource } from "./material-sources"
 import type {
+  Celsius,
   Dimension,
   InternalUnits,
   Megapascals,
   PerKelvin,
+  SpecificHeat,
   TonnesPerCubicMillimetre,
   WattsPerMetreKelvin,
 } from "./units"
@@ -48,13 +50,28 @@ export interface MaterialProperties {
   readonly thermalExpansion?: PerKelvin | null
   /** Thermal conductivity near room temperature; null when not known. */
   readonly thermalConductivity?: WattsPerMetreKelvin | null
+  /** Specific heat near room temperature; null when not known. */
+  readonly specificHeat?: SpecificHeat | null
+  /**
+   * The temperature the thermal values hold at and a mean expansion coefficient is measured from;
+   * absent: room temperature, 20 °C (`thermalReferenceOf`).
+   */
+  readonly thermalReference?: Celsius
   /** A stress-life curve for smooth specimens, where a public source publishes one. */
   readonly fatigue?: FatigueData
 }
 
 /** The properties every library value is cited for. */
 export type CitedProperty =
-  "E" | "nu" | "density" | "yield" | "ultimate" | "thermalExpansion" | "thermalConductivity"
+  | "E"
+  | "nu"
+  | "density"
+  | "yield"
+  | "ultimate"
+  | "thermalExpansion"
+  | "thermalConductivity"
+  | "specificHeat"
+  | "thermalReference"
 
 /**
  * Where a value comes from. For a value the library leaves out (no yield point, or no public
@@ -73,6 +90,8 @@ export interface LibraryMaterial extends MaterialProperties {
   readonly ultimate: Megapascals
   readonly thermalExpansion: PerKelvin | null
   readonly thermalConductivity: WattsPerMetreKelvin | null
+  readonly specificHeat: SpecificHeat | null
+  readonly thermalReference: Celsius
   /** Whether yield and ultimate are design minimums or typical values. */
   readonly yieldBasis: StrengthBasis | null
   readonly ultimateBasis: StrengthBasis
@@ -116,6 +135,13 @@ const parseOrNull = <D extends Dimension>(
   dimension: D,
 ): InternalUnits[D] | null => ("why" in value ? null : parse(id, property, value, dimension))
 
+/** Room temperature: where a material's thermal values hold when its source does not say. */
+export const DEFAULT_THERMAL_REFERENCE: Celsius = inUnits("temperature", 20)
+
+/** The temperature a material's thermal values hold at (MaterialProperties.thermalReference). */
+export const thermalReferenceOf = (m: MaterialProperties): Celsius =>
+  m.thermalReference ?? DEFAULT_THERMAL_REFERENCE
+
 const fatigueFrom = (id: MaterialId, row: MaterialRow): FatigueData | undefined => {
   const f = row.fatigue
   if (f === undefined) return undefined
@@ -140,6 +166,7 @@ const summary = (row: MaterialRow): string => {
     row.ultimate,
     row.thermalExpansion,
     row.thermalConductivity,
+    row.specificHeat,
   ].flatMap((c) => ("why" in c ? [] : [c.ref.source]))
   const shorts = [...new Set(refs)].map((s) => MATERIAL_SOURCES[s].short)
   const basis = "basis" in row.yield ? row.yield.basis : row.ultimate.basis
@@ -168,6 +195,15 @@ const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
       row.thermalConductivity,
       "thermalConductivity",
     ),
+    specificHeat: parseOrNull(id, "specificHeat", row.specificHeat, "specificHeat"),
+    thermalReference:
+      row.thermalReference === undefined
+        ? DEFAULT_THERMAL_REFERENCE
+        : Result.getOrElse(parseQuantity(row.thermalReference.value, "temperature"), (e) => {
+            throw new Error(
+              `Material table entry ${id}.thermalReference is malformed: ${e.message}`,
+            )
+          }).value,
     ...(fatigue === undefined ? {} : { fatigue }),
     citations: {
       E: cite(row.E),
@@ -177,6 +213,11 @@ const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
       ultimate: cite(row.ultimate),
       thermalExpansion: cite(row.thermalExpansion),
       thermalConductivity: cite(row.thermalConductivity),
+      specificHeat: cite(row.specificHeat),
+      thermalReference:
+        row.thermalReference === undefined
+          ? { source: null, at: "Room temperature: the source quotes its values near it." }
+          : cite(row.thermalReference),
     },
     fatigueCitation: row.fatigue === undefined ? null : cite(row.fatigue),
     notes: row.notes,

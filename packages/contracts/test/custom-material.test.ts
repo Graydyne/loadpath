@@ -115,3 +115,29 @@ describe("the library's own rows, typed in as custom materials", () => {
     }
   })
 })
+
+describe("a custom material's thermal properties (MA-5)", () => {
+  it("parses conductivity, expansion, specific heat and their temperature into internal units", () => {
+    const r = assign({
+      conductivity: "16 W/(m*K)",
+      expansion: "17.3e-6 /K",
+      specificHeat: "500 J/(kg*K)",
+      thermalReference: "68 °F",
+    })
+    if (Result.isFailure(r)) throw new Error(r.failure.message)
+    if (r.success.cmd !== "material.assign" || !("custom" in r.success))
+      throw new Error("not custom")
+    const c = r.success.custom
+    expect(c.conductivity?.value).toBe(16)
+    expect(c.expansion?.value).toBeCloseTo(17.3e-6, 12)
+    // mJ/(t·K): 1 J/(kg·K) is 1e6.
+    expect(c.specificHeat?.value).toBe(5e8)
+    expect(c.thermalReference?.value).toBeCloseTo(20, 9)
+  })
+
+  it("refuses a bare number for conductivity", () => {
+    const e = refusal({ conductivity: "16" })
+    expect(e._tag).toBe("InvalidCommand")
+    expect(e.message).toContain('"custom.conductivity": "16" has no unit')
+  })
+})

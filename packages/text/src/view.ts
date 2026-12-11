@@ -64,6 +64,8 @@ const PLOT_WORDS = {
   error: "error estimate",
   principalMax: "largest principal stress (P1)",
   principalMin: "smallest principal stress (P3)",
+  temperature: "temperature",
+  heatFlux: "heat flux",
 } as const satisfies Record<ResultField, string>
 
 const FOS_WORDS = {
