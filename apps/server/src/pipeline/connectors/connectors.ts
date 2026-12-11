@@ -460,7 +460,7 @@ export const connectorNotes = (rows: readonly ConnectorRow[]): readonly string[]
       )
     else if (r.shear > r.axial)
       notes.push(
-        `${r.name} carries shear (${formatNumber(r.shear / 1000, 3)} kN) through its head and nut only; a real clearance bolt would slip until its shank bears on the hole. A preload, so friction carries it, comes in a later build.`,
+        `${r.name} carries shear (${formatNumber(r.shear / 1000, 3)} kN) through its head and nut only; a real clearance bolt would slip until its shank bears on the hole${r.bolt?.preload === undefined ? "; a preload with friction between the plates would carry it instead" : ""}.`,
       )
   }
   return notes

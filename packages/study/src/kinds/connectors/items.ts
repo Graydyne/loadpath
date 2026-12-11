@@ -159,7 +159,8 @@ export const stackWords = (
 
 /**
  * The problems of the study's connectors: one that cannot solve (lost faces, holes that do not
- * line up, a preload before its build), and one whose faces something else already holds.
+ * line up), one whose faces something else already holds, and a bolt across contact without a
+ * preload.
  */
 export const connectorChecks = (study: Study): readonly Problem[] => {
   const geometry = loadedGeometry(study)
