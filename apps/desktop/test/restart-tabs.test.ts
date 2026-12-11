@@ -2,9 +2,11 @@ import { existsSync } from "node:fs"
 import { copyFile, writeFile } from "node:fs/promises"
 import { basename, join } from "node:path"
 import { tempDir } from "@loadpath/temp/testing"
-import { tabsInOrder } from "@loadpath/contracts"
+import { type TabsView, tabsInOrder } from "@loadpath/contracts"
 import { afterEach, describe, expect, it } from "vitest"
 import { type Core, startCore } from "../src/server.ts"
+import { createUnsavedGuard } from "../src/unsaved.ts"
+import { holdRestart } from "../src/updates/restart.ts"
 import { keepTabs, reopenTabs } from "../src/updates/restart-tabs.ts"
 
 /*
@@ -137,6 +139,45 @@ describe("tabs across a restart to update", () => {
     const run = await after.workspace.execute({ cmd: "study.run" }, maya)
     expect(run.ok && run.value).toMatchObject({ outcome: "alreadyFresh" })
   }, 300_000)
+
+  it("keeps a person's and an agent's latest edits, which autosave wrote, without asking", async () => {
+    const { workDir, userData, file } = await scratch()
+    await copyFile(join(EXAMPLES, "l-bracket.step"), join(workDir, "l-bracket.step"))
+    const before = await launch(workDir, userData)
+    const w = before.workspace
+    const strip: TabsView[] = []
+    w.onTabs((view) => strip.push(view))
+    const ok = async (command: unknown, author: unknown = maya) => {
+      const reply = await w.execute(command, author)
+      if (!reply.ok) throw new Error(reply.error.message)
+    }
+    await ok({ cmd: "study.sample", name: "l-bracket" })
+    await ok({ cmd: "material.assign", material: "al-6061-t6" })
+    await ok({ cmd: "mesh.set", size: "coarse" }, { kind: "agent", name: "Claude" })
+    await Promise.resolve()
+    // The strip says what the restart will find: nothing unsaved.
+    expect(strip.at(-1)?.shown).toMatchObject({ title: "l-bracket", unsaved: false })
+    const unsaved = createUnsavedGuard({
+      sessions: w.sessions,
+      workDir,
+      prompt: {
+        ask: () => Promise.reject(new Error("Asked about changes that were saved.")),
+        chooseFile: () => Promise.resolve(null),
+        failed: () => Promise.resolve(),
+      },
+    })
+    expect(await holdRestart({ running: () => null, unsaved })).toBeNull()
+    await keepTabs(w, file)
+    await before.close()
+    cores.length = 0
+
+    const after = await launch(workDir, userData)
+    await reopenTabs(after.workspace, file, () => undefined)
+    const study = after.workspace.shown().snapshot()
+    expect(study.material?.id).toBe("al-6061-t6")
+    expect(study.mesh.size).toBe("coarse")
+    expect(after.workspace.tabs().shown).toMatchObject({ title: "l-bracket", unsaved: false })
+  }, 60_000)
 
   it("ignores a file it cannot read", async () => {
     const { workDir, userData, file } = await scratch()

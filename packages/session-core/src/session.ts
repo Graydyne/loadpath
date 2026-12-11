@@ -82,6 +82,11 @@ export interface Session {
    */
   readonly execute: (command: unknown, author: unknown) => Promise<CommandResult>
   readonly subscribe: (listener: Listener) => () => void
+  /**
+   * Every change to the snapshot, whether or not an event says so (a save sends none). Called
+   * while the change is made: read the snapshot later, not inside the call.
+   */
+  readonly watch: (listener: () => void) => () => void
   readonly snapshot: () => StudySnapshot
   /** Binary payloads referenced by the snapshot. */
   readonly blob: (id: string) => Blob | undefined
@@ -200,6 +205,7 @@ const sessionOn = (
   session: SessionId,
 ): Session => {
   const listeners = new Set<Listener>()
+  const watchers = new Set<() => void>()
   let version = 0
   let cached: StudySnapshot | null = null
   let recovery: Recovery | null = null
@@ -231,6 +237,7 @@ const sessionOn = (
       dropMovedProposal(core)
       // A new part (or the same part read again) changes which file is watched and what waits.
       watcher?.sync()
+      for (const w of watchers) w()
     },
     version: () => version,
     revision: (study) => revisionOf(study),
@@ -355,6 +362,10 @@ const sessionOn = (
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    watch: (listener) => {
+      watchers.add(listener)
+      return () => watchers.delete(listener)
     },
     snapshot,
     blob: (id) => blobs.get(id),
