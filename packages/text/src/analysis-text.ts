@@ -27,6 +27,53 @@ import { magnitude } from "./numbers.ts"
 /** The command a summary suggests, for agents; only the formatter prints commands. */
 export const fixLine = (fix: SuggestedFix): string => `Fix: ${commandText(fix)}`
 
+/** A strain fraction as a percentage: 0.004 → "0.4%". */
+const strain = (v: number): string => `${formatNumber(v * 100, 2)}%`
+
+/**
+ * A nonlinear run's own lines (PRD H10): what was switched on and how far the load got, the
+ * plastic strain against its limit, and what unloading left. Empty for a linear run.
+ */
+const nonlinearLines = (s: StaticResults): readonly string[] => {
+  const n = s.nonlinear
+  const lines: string[] = []
+  if (s.largeRotation !== undefined) {
+    const degrees = (s.largeRotation.value * 180) / Math.PI
+    lines.push(
+      `Rotation: ${formatNumber(degrees, 2)}° at ${s.largeRotation.region}, past what a small-deflection answer allows (5.7°): run with large deformation.`,
+    )
+  }
+  if (n === undefined) return lines
+  const on = [
+    ...(n.plasticity ? ["plasticity (isotropic hardening on the material's curve)"] : []),
+    ...(n.largeDeformation ? ["large deformation"] : []),
+  ]
+  lines.push(
+    `Nonlinear: ${on.join(" and ")}; ${n.reached >= 1 ? "the whole load was applied" : `stopped at ${formatPercent(n.reached * 100)} of the load`}.`,
+  )
+  const p = n.plasticStrain
+  if (p !== null) {
+    const limit = `limit ${strain(p.limit.value)}${p.limit.set ? "" : ", the default"}`
+    lines.push(
+      p.peak === null
+        ? `  plastic strain none: the part stays elastic (${limit})`
+        : `  plastic strain ${strain(p.peak.value)} max at ${p.peak.region} ${formatVector(p.peak.at)} (${limit})${p.trusted ? "" : "  NOT TRUSTED"}`,
+    )
+    if (p.peak !== null)
+      lines.push(`  yielded        ${formatPercent(p.yieldedShare * 100)} of the volume`)
+    if (p.curveEnd !== null && p.peak !== null && p.peak.value > p.curveEnd)
+      lines.push(`  past the curve's last point at ${strain(p.curveEnd)}: see the curveRange check`)
+  }
+  if (n.unloaded !== null) {
+    const set = n.unloaded.permanentSet
+    lines.push(`  permanent set  ${formatNumber(set.value, 3)} mm at ${set.region} after unloading`)
+    const r = n.unloaded.residualStress
+    if (r !== null)
+      lines.push(`  residual stress ${formatNumber(r.value)} MPa von Mises at ${r.region}`)
+  }
+  return lines
+}
+
 /** A static solve's peaks, singularities and reactions; also thermal stress's second step. */
 const staticLines = (
   s: StaticResults,
@@ -65,6 +112,7 @@ const staticLines = (
     lines.push(
       `  below target   ${formatPercent(sf.belowTarget * 100)} of the volume below ${sf.target === null ? "1 (yield; no target set)" : formatNumber(sf.target)}`,
     )
+  for (const line of nonlinearLines(s)) lines.push(line)
   if (s.singularities.length > 0) {
     lines.push("Singularities, left out of the peaks:")
     for (const g of s.singularities) {
@@ -117,7 +165,9 @@ const REFUSED_TEXT: { readonly [K in AnalysisType]: string } = {
  */
 export const SUMMARY_TEXT: SummaryTable<readonly string[]> = {
   static: (s) =>
-    s.status === "refused" ? [REFUSED_TEXT.static] : staticLines(s, s.quality.checks),
+    s.status === "refused"
+      ? [...nonlinearLines(s), REFUSED_TEXT.static]
+      : staticLines(s, s.quality.checks),
   modal: (s) =>
     s.status === "refused"
       ? [REFUSED_TEXT.modal]
@@ -185,6 +235,9 @@ export const CRITERIA_TEXT: AnalysisTable<readonly string[]> = {
       ? []
       : [`safety factor >= ${formatNumber(c.targetSafetyFactor)}`]),
     ...(c.maxDisplacement === null ? [] : [`displacement <= ${c.maxDisplacement.text}`]),
+    ...(c.maxPlasticStrain === undefined || c.maxPlasticStrain === null
+      ? []
+      : [`plastic strain <= ${strain(c.maxPlasticStrain)}`]),
   ],
   modal: ({ criteria: c }) => [
     ...(c.minFrequency === null ? [] : [`first mode >= ${c.minFrequency.text}`]),

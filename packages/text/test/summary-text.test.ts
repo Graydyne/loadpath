@@ -127,3 +127,57 @@ describe("results_summary text", () => {
     expect(text).not.toContain("CAVEATS")
   })
 })
+
+describe("a nonlinear run's summary text (PRD H10)", () => {
+  const base = summary({ id: "solver", status: "pass", message: "Clean." })
+  const fillet = { at: [1, 2, 3] as const, region: "the fillet" }
+
+  it("states the plastic strain against its limit and what unloading left", () => {
+    const text = formatSummary({
+      ...base,
+      nonlinear: {
+        plasticity: true,
+        largeDeformation: false,
+        reached: 1,
+        plasticStrain: {
+          peak: { value: 0.004, ...fillet },
+          trusted: true,
+          limit: { value: 0.05, set: false },
+          curveEnd: 0.1,
+          yieldedShare: 0.02,
+        },
+        unloaded: {
+          permanentSet: { value: 0.02, ...fillet },
+          residualStress: { value: 140, ...fillet },
+        },
+        incrementCheck: null,
+      },
+    })
+    expect(text).toContain(
+      "Nonlinear: plasticity (isotropic hardening on the material's curve); the whole load was applied.",
+    )
+    expect(text).toContain(
+      "plastic strain 0.4% max at the fillet (1, 2, 3) (limit 5%, the default)",
+    )
+    expect(text).toContain("permanent set  0.02 mm at the fillet after unloading")
+    expect(text).toContain("residual stress 140 MPa von Mises at the fillet")
+  })
+
+  it("says how far a refused run's load got, and flags a linear run that turned far", () => {
+    const refused = formatSummary({
+      ...base,
+      status: "refused",
+      nonlinear: {
+        plasticity: true,
+        largeDeformation: false,
+        reached: 0.91,
+        plasticStrain: null,
+        unloaded: null,
+        incrementCheck: null,
+      },
+    })
+    expect(refused).toContain("stopped at 91% of the load")
+    const turned = formatSummary({ ...base, largeRotation: { value: 0.3, ...fillet } })
+    expect(turned).toContain("Rotation: 17° at the fillet")
+  })
+})

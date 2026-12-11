@@ -1134,6 +1134,8 @@ export type StaticResults = Pick<
   | "meshStudy"
   | "interfaces"
   | "joints"
+  | "nonlinear"
+  | "largeRotation"
 >
 
 const STATIC_RESULTS_OF: SummaryTable<StaticResults | null> = {

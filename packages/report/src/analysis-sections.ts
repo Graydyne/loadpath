@@ -80,6 +80,90 @@ const PRELOAD_ASSUMPTIONS = [
   "Separation and slip are judged only where the clamped faces are in contact; bonded faces cannot separate in this model, and slip is a friction-limit indicator, not a measured slide.",
 ]
 
+/**
+ * What a nonlinear static run assumes and leaves out (PRD H10), in place of the linear limits it
+ * lifts: said whenever a run had plasticity or large deformation.
+ */
+const PLASTIC_ASSUMPTIONS = [
+  "Metal plasticity: von Mises yield with isotropic hardening on the material's true stress-strain curve, as cited; past the curve's last point the stress is held flat.",
+  "Monotonic loading: the load rises once (and falls once when unloaded); cyclic loading, the Bauschinger effect and ratcheting are not modelled.",
+  "No rate or temperature effects: the curve is the same however fast the load comes and however warm the part is.",
+  "No damage or fracture: the material never cracks or tears in the model, so the plastic strain is judged against a limit instead.",
+]
+const LARGE_DEFORMATION_ASSUMPTIONS = [
+  "Large deformation: rotations and the change of shape are followed as the load ramps up in increments; the loads keep their direction (a pressure does not turn with its face).",
+]
+const NONLINEAR_STEPS =
+  "The load is applied in increments of at most a tenth, each converged; the answer was checked again with increments half that size."
+
+const LINEAR_ONLY = new Set<string>([
+  "Linear static: the loads are applied at once and held; no inertia, damping or time effects.",
+  "Small displacements: stiffness and loads stay on the undeformed shape, so large rotations, stress stiffening and snap-through are not modelled.",
+  ELASTIC,
+])
+
+/** The linear limits a nonlinear run lifts, replaced by what it assumes instead. */
+const withNonlinear = (list: readonly string[], s: StaticResults): readonly string[] => {
+  const n = s.nonlinear
+  if (n === undefined) return list
+  const kept = list.filter(
+    (a) =>
+      !LINEAR_ONLY.has(a) ||
+      (a === ELASTIC && !n.plasticity) ||
+      (a.startsWith("Small displacements") && !n.largeDeformation),
+  )
+  return [
+    "Nonlinear static: no inertia, damping or time effects.",
+    NONLINEAR_STEPS,
+    ...(n.plasticity ? PLASTIC_ASSUMPTIONS : []),
+    ...(n.largeDeformation ? LARGE_DEFORMATION_ASSUMPTIONS : []),
+    ...kept,
+  ]
+}
+
+const strain = (v: number): string => `${formatNumber(v * 100, 2)}%`
+
+/** A nonlinear run's rows: the plastic strain against its limit, and what unloading left. */
+const nonlinearRows = (s: StaticResults): readonly (readonly [string, string, string])[] => {
+  const n = s.nonlinear
+  if (n === undefined) return []
+  const p = n.plasticStrain
+  return [
+    ...(p === null
+      ? []
+      : [
+          [
+            "Maximum plastic strain",
+            p.peak === null ? "None (stays elastic)" : strain(p.peak.value),
+            p.peak?.region ?? "",
+          ] as const,
+          [
+            "Plastic strain limit",
+            `${strain(p.limit.value)}${p.limit.set ? "" : " (default)"}`,
+            "",
+          ] as const,
+        ]),
+    ...(n.unloaded === null
+      ? []
+      : [
+          [
+            "Permanent set after unloading",
+            `${formatNumber(n.unloaded.permanentSet.value, 3)} mm`,
+            n.unloaded.permanentSet.region,
+          ] as const,
+          ...(n.unloaded.residualStress === null
+            ? []
+            : [
+                [
+                  "Residual von Mises stress",
+                  `${formatNumber(n.unloaded.residualStress.value)} MPa`,
+                  n.unloaded.residualStress.region,
+                ] as const,
+              ]),
+        ]),
+  ]
+}
+
 const withContact = (list: readonly string[], checks: readonly { id: string }[]) => [
   ...(checks.some((c) => c.id === "contact") ? list.filter((a) => a !== NO_CONTACT) : list),
   ...(checks.some((c) => c.id === "preload") ? PRELOAD_ASSUMPTIONS : []),
@@ -121,6 +205,7 @@ function staticNumbers(s: StaticResults): AnalysisSections["numbers"] {
           ] as const,
         ]),
     ...jointRows(s),
+    ...nonlinearRows(s),
   ]
   return { columns: PEAK_COLUMNS, rows }
 }
@@ -257,9 +342,9 @@ const keyLines =
 export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => AnalysisSections> = {
   static: (s) =>
     staticSections(s, s.status === "refused", {
-      analysis: "Linear static analysis",
+      analysis: s.nonlinear === undefined ? "Linear static analysis" : "Nonlinear static analysis",
       units: "mm, N, MPa (N/mm²)",
-      assumptions: withContact(STATIC_ASSUMPTIONS, s.quality.checks),
+      assumptions: withNonlinear(withContact(STATIC_ASSUMPTIONS, s.quality.checks), s),
     }),
   modal: (s) =>
     keyLines(
