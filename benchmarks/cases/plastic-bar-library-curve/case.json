@@ -1,0 +1,123 @@
+{
+  "id": "plastic-bar-library-curve",
+  "tier": 1,
+  "status": "supported",
+  "title": "Bar pulled past yield on the library's 2024-T3 curve (Ramberg–Osgood)",
+  "summary": "The 100 x 10 x 10 mm bar of examples/cantilever.step in the library's Aluminium 2024-T3 (sheet), whose stress-strain curve is MIL-HDBK-5J's typical curve (Figure 3.2.3.1.6(a), LT-tension: n = 12, TYS 46 ksi = 317.16 MPa, E = 10.5 Msi = 72 395 MPa). Held by sliding supports on its root and two sides so it narrows freely, pulled with 33 kN (330 MPa on the original section) with large deformation on. The Ramberg–Osgood relation evaluated directly gives e = f/E + 0.002 (f/TYS)^12 = 0.778%, so the end moves 0.778 mm, and a log plastic strain ln(1 + e) − f(1 + e)/E = 0.316%: the library's true stress-strain points must reproduce the relation they were made from.",
+  "meshSizes": ["5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "material": "al-2024-t3"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "Sliding -X"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Sliding -Y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Sliding -Z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "33 kN",
+      "direction": "+X",
+      "name": "Pull"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "static",
+        "plasticity": true,
+        "largeDeformation": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "elongation",
+      "quantity": "End displacement under load (mm)",
+      "at": [100, 0, 0],
+      "field": {
+        "displacement": [1, 0, 0]
+      },
+      "reference": {
+        "formula": "rambergOsgoodBarElongation",
+        "args": {
+          "F": 33000,
+          "A": 100,
+          "E": 72394.95,
+          "tys": 317.1588,
+          "n": 12,
+          "L": 100
+        }
+      }
+    },
+    {
+      "id": "plastic-strain",
+      "quantity": "Peak equivalent plastic strain",
+      "field": {
+        "metric": "plasticStrainPeak"
+      },
+      "reference": {
+        "formula": "rambergOsgoodBarPlasticStrain",
+        "args": {
+          "F": 33000,
+          "A": 100,
+          "E": 72394.95,
+          "tys": 317.1588,
+          "n": 12
+        }
+      }
+    },
+    {
+      "id": "yields-locally",
+      "quantity": "Verdict is Yields locally (1 = yes)",
+      "field": {
+        "metric": "verdictYieldsLocally"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}

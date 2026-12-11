@@ -242,6 +242,14 @@ export const FIRST_ROWS = {
         "Table 3.2.3.0(c), p. 3-74 (footnote c of Table 3.2.3.0(b1)), T3 sheet 0.010-0.020 in., the thinnest step of the row's range, S-basis, LT, e",
       ),
     },
+    plastic: {
+      n: 12,
+      yield: "46 ksi",
+      yieldFrom: "read",
+      upTo: 0.0049,
+      curve: "LT-tension, bare sheet up to 0.249 in.",
+      ref: h5j("Figure 3.2.3.1.6(a), p. 3-95"),
+    },
     E: { value: "10.5 Msi", ref: h5j("Table 3.2.3.0(b1), p. 3-71, T3 sheet") },
     ...al2024,
     yield: {
@@ -278,6 +286,14 @@ export const FIRST_ROWS = {
       percent: 8,
       basis: "minimum",
       ref: h5j("Table 3.2.3.0(b1), p. 3-71, T351 plate 0.500-1.000 in., S-basis, LT, e"),
+    },
+    plastic: {
+      n: 9.0,
+      yield: "47 ksi",
+      yieldFrom: "printed",
+      upTo: 0.0048,
+      curve: "LT-tension, plate 0.500-2.000 in.",
+      ref: h5j("Figure 3.2.3.1.6(i), p. 3-99"),
     },
     E: { value: "10.7 Msi", ref: h5j("Table 3.2.3.0(b1), p. 3-71, T351 plate") },
     ...al2024,
@@ -360,6 +376,14 @@ export const FIRST_ROWS = {
       ref: h5j(
         "Table 3.6.2.0(b3), p. 3-266 (footnote c of Table 3.6.2.0(b1)), T6 sheet 0.010-0.020 in., the thinnest step of the row's range, LT, e",
       ),
+    },
+    plastic: {
+      n: 21,
+      yield: "40.5 ksi",
+      yieldFrom: "read",
+      upTo: 0.0048,
+      curve: "LT-tension, sheet up to 0.249 in.",
+      ref: h5j("Figure 3.6.2.2.6(a), p. 3-279"),
     },
     ...al6061,
     yield: {
@@ -462,6 +486,15 @@ export const FIRST_ROWS = {
       basis: "minimum",
       ref: h5j("Table 3.7.6.0(b1), p. 3-371, T6 sheet 0.040-0.125 in., S-basis, LT, e"),
     },
+    plastic: {
+      n: 50,
+      yield: "76.4 ksi",
+      yieldFrom: "read",
+      upTo: 0.0044,
+      curve:
+        "L-tension, T6 and T651 rolled bar, rod and shape up to 3.000 in. (the handbook draws no curve for bare T6 sheet)",
+      ref: h5j("Figure 3.7.6.1.6(j), p. 3-400"),
+    },
     ...al7075,
     yield: {
       value: "68 ksi",
@@ -484,6 +517,14 @@ export const FIRST_ROWS = {
       percent: 7,
       basis: "minimum",
       ref: h5j("Table 3.7.6.0(b1), p. 3-371, T651 plate 0.500-1.000 in., S-basis, LT, e"),
+    },
+    plastic: {
+      n: 17,
+      yield: "75 ksi",
+      yieldFrom: "read",
+      upTo: 0.0044,
+      curve: "LT-tension, plate 0.250-2.000 in.",
+      ref: h5j("Figure 3.7.6.1.6(g), p. 3-398"),
     },
     ...al7075,
     yield: {
@@ -512,6 +553,15 @@ export const FIRST_ROWS = {
       ref: h5j(
         "Table 5.4.1.0(b), p. 5-53, annealed sheet up to 0.1875 in., S-basis, e (footnote e: 8% for 0.025-0.062 in., 10% above)",
       ),
+    },
+    plastic: {
+      n: 33,
+      yield: "131 ksi",
+      yieldFrom: "read",
+      upTo: 0.0048,
+      curve:
+        "tension at room temperature, annealed extrusion (the handbook draws no room-temperature curve for annealed sheet)",
+      ref: h5j("Figure 5.4.1.1.6(a), p. 5-64"),
     },
     ...ti64,
     yield: {
@@ -773,6 +823,14 @@ export const FIRST_ROWS = {
         "Table 2.6.9.0(c), p. 2-197 (footnote b of Table 2.6.9.0(b)), H900 0.015-0.186 in., the thinnest step of the row's range, LT, e",
       ),
     },
+    plastic: {
+      n: 11,
+      yield: "185.1 ksi",
+      yieldFrom: "read",
+      upTo: 0.0046,
+      curve: "L-tension, H900 bar 1.000-4.500 in.",
+      ref: h5j("Figure 2.6.9.2.6(a), p. 2-208"),
+    },
     ...ph174,
     density: { value: "0.282 lb/in^3", ref: h5j("Table 2.6.9.0(b), p. 2-197, H900") },
     yield: {
@@ -815,6 +873,14 @@ export const FIRST_ROWS = {
       ref: h5j(
         "Table 2.6.9.0(c), p. 2-197 (footnote b of Table 2.6.9.0(b)), H1150 0.015-0.186 in., the thinnest step of the row's range, LT, e",
       ),
+    },
+    plastic: {
+      n: 13,
+      yield: "125.3 ksi",
+      yieldFrom: "read",
+      upTo: 0.0041,
+      curve: "L-tension, H1150 bar 1.000-4.500 in.",
+      ref: h5j("Figure 2.6.9.2.6(a), p. 2-208"),
     },
     ...ph174,
     density: { value: "0.284 lb/in^3", ref: h5j("Table 2.6.9.0(b), p. 2-197, H1150") },
@@ -1125,6 +1191,14 @@ export const FIRST_ROWS = {
       percent: 6,
       basis: "typical",
       ref: cda("C17200", "Mechanical Properties, flat products, TF00, elongation"),
+    },
+    plastic: {
+      n: 11,
+      yield: "153.6 ksi",
+      yieldFrom: "read",
+      upTo: 0.0046,
+      curve: "L-tension, TF00 bar and rod 1.625-4.000 in.",
+      ref: h5j("Figure 7.3.2.1.6(a), p. 7-19"),
     },
     E: { value: "18500 ksi", ref: cda("C17200", "Physical Properties") },
     nu: copperNu("C17200", 18500, 7300),

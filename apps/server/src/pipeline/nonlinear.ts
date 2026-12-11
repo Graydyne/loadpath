@@ -411,6 +411,12 @@ export const judgeNonlinear = (input: NonlinearInput): NonlinearJudgement => {
   }
   const notes = [
     ...(options.plasticity && limit.from !== "study" ? [plasticLimitSource(limit)] : []),
+    // A typical curve is not a design minimum: what yields on it behaves typically, no more.
+    ...(peakNode !== null && curve?.basis === "typical"
+      ? [
+          `${input.material(peakNode.node).name} yields on MIL-HDBK-5J's typical stress-strain curve, not a design minimum: these plastic results are typical behaviour, not a design allowable.`,
+        ]
+      : []),
     ...(options.largeDeformation
       ? [
           "Large deformation is followed: loads keep their direction as the part deflects (a pressure does not turn with its face).",

@@ -446,6 +446,27 @@ CalculiX `*PLASTIC`), and the verdict judges the equivalent plastic strain inste
 factor. The plastic strain is read like stress: over trusted surface nodes, with singular spots
 left out, compared between meshes, and checked again with the load steps halved.
 
+**The curve.** A custom or company material gives its own true stress-strain curve with its
+source. Library metals that MIL-HDBK-5J draws a typical room-temperature tensile curve for carry
+that curve (21 of them; `material-plastic-library.test.ts` lists each reading). The handbook
+draws these curves from the Ramberg–Osgood relation e = f/E + 0.002 (f/TYS)^n (eq. 1.3.9) and
+prints n on each figure; TYS, the product's average 0.2% offset yield (section 9.8.4.1), is
+printed on some figures and tables and otherwise read where the vector curve crosses the 0.2%
+offset line. The relation with the printed n reproduces the drawn curves to within 0.2% in stress
+above 0.05% plastic strain (2% for C17200). Loadpath evaluates it at 24 plastic strains spaced
+evenly in their logarithm from the proportional limit (0.01%, section 1.4.4.2) to where the
+figure stops drawing (0.2% to 0.5% plastic strain), and converts each at constant volume to true
+stress σ = f (1 + e) and true plastic strain ln(1 + e) − σ/E. Past the last point CalculiX holds
+the stress flat and the `curveRange` check says so. Where a figure shows several directions the
+curve with the lowest yield is taken; where the handbook draws the temper only in another product
+form (7075-T6 and 2014-T6 sheet, annealed Ti-6Al-4V sheet) that product's curve is used and the
+source says so. Metals the handbook draws no curve for keep none, and a plastic study on them is
+refused (`PlasticCurveMissing`): curves drawn only by strength level with a yield drop (AISI
+4340), or only as scanned images (ZE41A-T5, CP titanium), are left out. These are typical curves,
+not design minimums: the verdict's notes say plastic results on one are typical behaviour, not a
+design allowable. Benchmark `plastic-bar-library-curve` pulls a bar of 2024-T3 past yield and
+compares it with the relation evaluated directly.
+
 **The limit.** A study sets its own with `maxPlasticStrain`, and that always wins. Without one,
 each material has a default: the lower of 5% and half its elongation at break, when the library
 cites that elongation. 5% is the limit EN 1993-1-5:2006 Annex C (C.8, note 2) recommends on

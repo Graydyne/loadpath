@@ -73,14 +73,24 @@ describe("study.set nonlinear options", () => {
     expect(e._tag).toBe("InvalidCommand")
   })
 
-  it("refuses plasticity on a material without a curve, and never invents one", () => {
+  it("runs plasticity on a library metal with a MIL-HDBK-5J curve, no curve asked for", () => {
     const plastic = apply(bracketStudy(), {
+      cmd: "study.set",
+      analysis: { type: "static", plasticity: true },
+    }).study
+    expect(checkStudy(plastic).map((p) => p.code)).not.toContain("PlasticCurveMissing")
+  })
+
+  it("refuses plasticity on a material without a curve, and never invents one", () => {
+    // MIL-HDBK-5J draws no curve for AISI 1018: the library gives it none.
+    const noCurve = apply(bracketStudy(), { cmd: "material.assign", material: "steel-1018" }).study
+    const plastic = apply(noCurve, {
       cmd: "study.set",
       analysis: { type: "static", plasticity: true },
     }).study
     const missing = checkStudy(plastic).find((p) => p.code === "PlasticCurveMissing")
     expect(missing?.severity).toBe("error")
-    expect(missing?.message).toContain("Aluminium 6061-T6")
+    expect(missing?.message).toContain("Steel AISI 1018")
     expect(missing?.command).toEqual({
       cmd: "study.set",
       analysis: { type: "static", plasticity: false },

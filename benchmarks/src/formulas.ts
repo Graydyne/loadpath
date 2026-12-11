@@ -144,6 +144,20 @@ const HILL_CYLINDER =
 const BISSHOPP_DRUCKER =
   "Elastica of a cantilever under a vertical dead tip load, α = P L²/(E I): K. E. Bisshopp and D. C. Drucker, Large deflection of cantilever beams, Quart. Appl. Math. 3 (1945) 272–275, doi:10.1090/qam/13360; tabulated by K. Mattiasson, Int. J. Numer. Meth. Engng 17 (1981) 145–153, doi:10.1002/nme.1620170113. Solved here by shooting on θ'' = −α cos θ (θ(0) = 0, θ'(1) = 0); α = 1 gives w/L = 0.30172, u/L = 0.05643, as tabulated"
 
+const RAMBERG_OSGOOD =
+  "Ramberg–Osgood relation e = f/E + 0.002 (f/TYS)^n for a bar under a dead load, f = F/A on the original section: W. Ramberg and W. R. Osgood, Description of stress-strain curves by three parameters, NACA TN 902 (1943); in this form MIL-HDBK-5J (2003) eq. 1.3.9. Log plastic strain ln(1 + e) − σ/E with σ = f (1 + e) at constant volume"
+
+const RambergOsgoodBar = Schema.Struct({
+  F: Positive,
+  A: Positive,
+  E: Positive,
+  tys: Positive,
+  n: Positive,
+})
+/** The engineering strain of a bar at f = F/A on a Ramberg–Osgood curve. */
+const rambergOsgoodStrain = ({ F, A, E, tys, n }: typeof RambergOsgoodBar.Type): number =>
+  F / A / E + 0.002 * (F / A / tys) ** n
+
 const BilinearBar = Schema.Struct({
   F: Positive,
   A: Positive,
@@ -262,6 +276,21 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
     source: LUBLINER,
     args: Schema.Struct({ ...BilinearBar.fields, L: Positive, b: Positive, h: Positive }),
     value: (a) => bilinearStrain(a) * Math.hypot(a.L, a.b / 2, a.h / 2),
+  }),
+  rambergOsgoodBarElongation: define({
+    text: "δ = L (f/E + 0.002 (f/TYS)^n), f = F/A",
+    source: RAMBERG_OSGOOD,
+    args: Schema.Struct({ ...RambergOsgoodBar.fields, L: Positive }),
+    value: (a) => a.L * rambergOsgoodStrain(a),
+  }),
+  rambergOsgoodBarPlasticStrain: define({
+    text: "εp = ln(1 + e) − f (1 + e)/E, e = f/E + 0.002 (f/TYS)^n, f = F/A",
+    source: RAMBERG_OSGOOD,
+    args: RambergOsgoodBar,
+    value: (a) => {
+      const e = rambergOsgoodStrain(a)
+      return Math.log(1 + e) - ((a.F / a.A) * (1 + e)) / a.E
+    },
   }),
   barLimitShare: define({
     text: "σy A / F: the share of F a perfectly plastic bar carries",

@@ -169,7 +169,7 @@ folder, `**` across folders and `{a,b}` for alternatives.
   `benchmarks/cases/{bar-fixed-ends-thermal,cylinder-radial-gradient}/case.json`,
   `benchmarks/cases/{plastic-bar-tension,plastic-bar-limit,plastic-cylinder-limit}/case.json`,
   `benchmarks/cases/{plastic-cantilever-collapse,elastica-cantilever}/case.json`,
-  `benchmarks/cases/{elastica-linear-flagged}/case.json`
+  `benchmarks/cases/{elastica-linear-flagged,plastic-bar-library-curve}/case.json`
   - Source: Closed forms in `benchmarks/src/formulas.ts`, each naming where it comes from:
     Timoshenko & Gere (Mechanics of Materials; Theory of Elastic Stability), Timoshenko & Goodier
     (Theory of Elasticity), Timoshenko & Woinowsky-Krieger (Theory of Plates and Shells), K. L.
@@ -179,13 +179,14 @@ folder, `**` across folders and `{a,b}` for alternatives.
     joint constant), R. D. Mindlin (1949), Blevins (Formulas for Natural Frequency and
     Mode Shape), Pilkey & Pilkey (Peterson's Stress Concentration Factors), Roark's Formulas for
     Stress and Strain, Incropera, DeWitt, Bergman and Lavine (Fundamentals of Heat and Mass
-    Transfer), or plain statics
+    Transfer), Ramberg and Osgood (NACA TN 902), or plain statics
   - Licence: formulas are facts, cited; no text, table or figure copied
   - Author: the authors named
 - `material-source:mil-hdbk-5j`, `material-source:qq-a-200-9d`, `material-source:nist-cryo`
   - Source: MIL-HDBK-5J (U.S. Department of Defense, 2003, Distribution Statement A), Federal
     Specification QQ-A-200/9D (General Services Administration, 1983) and the NIST cryogenic
-    material properties database; values cited with their table
+    material properties database; values cited with their table, and MIL-HDBK-5J's typical
+    stress-strain curves as the Ramberg-Osgood exponent and yield each figure gives
     (`packages/contracts/src/material-sources.ts`)
   - Licence: U.S. government works, public release; values cited as facts
   - Author: U.S. DoD, GSA, NIST

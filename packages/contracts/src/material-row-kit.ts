@@ -98,6 +98,26 @@ type FatigueRow =
     })
   | (FatigueRowBase & { readonly kind: "fully-reversed" })
 
+/**
+ * A MIL-HDBK-5J typical room-temperature stress-strain curve, as the Ramberg–Osgood relation its
+ * figure prints: e = f/E + 0.002 (f/TYS)^n (section 1.3.9). The handbook's typical curves use the
+ * product's average yield, not a design minimum (section 9.8.4.1); materials.ts turns it into the
+ * true stress-strain points the plastic model reads.
+ */
+interface RambergOsgoodRow {
+  /** The Ramberg–Osgood exponent the figure (or its table) prints for this curve. */
+  readonly n: number
+  /** The 0.2% offset yield the typical curve is drawn to, in the source's unit. */
+  readonly yield: string
+  /** "printed": the figure or table states it; "read": read at the 0.2% offset of the drawn curve. */
+  readonly yieldFrom: "printed" | "read"
+  /** The engineering plastic strain at the end of the drawn curve, rounded down: nothing past it. */
+  readonly upTo: number
+  /** Which curve of the figure: direction, product and thickness. */
+  readonly curve: string
+  readonly ref: Ref
+}
+
 export interface MaterialRow {
   readonly name: string
   readonly family: MaterialFamily
@@ -121,6 +141,8 @@ export interface MaterialRow {
    */
   readonly thermalReference?: Cited
   readonly fatigue?: FatigueRow
+  /** A typical stress-strain curve past yield, where MIL-HDBK-5J draws one for this material. */
+  readonly plastic?: RambergOsgoodRow
   /** Caveats an engineer should read before trusting the values: direction, basis, conflicts. */
   readonly notes: readonly string[]
 }

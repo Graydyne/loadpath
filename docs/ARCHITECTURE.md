@@ -1029,7 +1029,9 @@ PARAMETERS=CONTACT` `, 0.` (no random removal of contact elements, spike
   stops short is `LoadNotReached` (contact's stays `ContactNotConverged`) with `stopped`, the step
   and the share of its load reached, from the `.sta`. An incremental solve uses SPOOLES (see the
   PaStiX note above). Plasticity needs a curve with its source for every material
-  (`PlasticCurveSchema` on custom and company materials; study.check's `PlasticCurveMissing`
+  (`PlasticCurveSchema` on custom and company materials; library metals carry MIL-HDBK-5J's
+  typical curve where it draws one, made from its Ramberg–Osgood n and yield by
+  `rambergOsgoodPoints` and marked `basis: "typical"`; study.check's `PlasticCurveMissing`
   refuses one without, never an invented curve). On the server (`pipeline/nonlinear.ts`): hot
   spots are found and compared on the plastic strain once the part yields (`hotField`), so a
   singular edge's plastic strain is excluded as its stress is; the convergence check compares the

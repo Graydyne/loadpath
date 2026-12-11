@@ -55,6 +55,13 @@ describe("a plastic run's limit", () => {
     )
   })
 
+  it("says plastic results on the library's typical curve are typical behaviour", () => {
+    const { notes } = judge(null)
+    expect(notes.join(" ")).toContain(
+      "Aluminium 7075-T6 (sheet) yields on MIL-HDBK-5J's typical stress-strain curve, not a design minimum: these plastic results are typical behaviour, not a design allowable.",
+    )
+  })
+
   it("holds both materials to the study's own limit when it sets one", () => {
     const { verdict, notes } = judge(0.06)
     expect(verdict?.peak).toEqual({ value: 0.045, region: "the steel plate" })

@@ -1,7 +1,12 @@
 import { Record as Rec, Result, Struct } from "effect"
 import { type FatigueData, type HandbookCurve } from "./material-fatigue"
-import type { PlasticCurveData } from "./material-plastic"
+import {
+  type PlasticCurveData,
+  PROPORTIONAL_LIMIT_STRAIN,
+  rambergOsgoodPoints,
+} from "./material-plastic"
 import type { Elongation } from "./plastic-limit"
+import { formatNumber } from "./format"
 import {
   type Cited,
   type MaterialFamily,
@@ -133,6 +138,10 @@ export interface LibraryMaterial extends MaterialProperties {
   readonly fatigue?: FatigueData & { readonly curve: HandbookCurve }
   /** The fatigue curve's citation, when the material has one. */
   readonly fatigueCitation: Citation | null
+  /** A typical stress-strain curve from MIL-HDBK-5J, where the handbook draws one. */
+  readonly plastic?: PlasticCurveData
+  /** The stress-strain curve's citation, when the material has one. */
+  readonly plasticCitation: Citation | null
   /** Caveats to read before trusting the values. */
   readonly notes: readonly string[]
   /** One line naming the sources, for reports: "MIL-HDBK-5J (2003); NIST cryogenic material properties". */
@@ -212,6 +221,30 @@ const summary = (row: MaterialRow): string => {
   return `${shorts.join("; ")} (${basis === "minimum" ? "minimum" : "typical"} strengths).`
 }
 
+/** What every material with a library curve says about it. */
+const TYPICAL_CURVE_NOTE =
+  "Its stress-strain curve is MIL-HDBK-5J's typical curve, drawn to the product's average yield: plastic results on it are typical behaviour, not a design allowable."
+
+const percentText = (strain: number): string => `${formatNumber(strain * 100, 2)}%`
+
+/**
+ * A row's MIL-HDBK-5J curve as true stress-strain points, with a source that names the figure and
+ * says how the points were made from it.
+ */
+const plasticFrom = (id: MaterialId, row: MaterialRow): PlasticCurveData | undefined => {
+  const p = row.plastic
+  if (p === undefined) return undefined
+  const E = parse(id, "E", row.E, "pressure")
+  const yieldStrength = parse(id, "plastic.yield", { value: p.yield, ref: p.ref }, "pressure")
+  const yieldWords =
+    p.yieldFrom === "printed" ? `TYS ${p.yield}` : `TYS ${p.yield} read at its 0.2% offset`
+  return {
+    points: rambergOsgoodPoints({ E, yield: yieldStrength, n: p.n, upTo: p.upTo }),
+    source: `${MATERIAL_SOURCES[p.ref.source].short}, ${p.ref.at}, ${p.curve}: typical curve, Ramberg–Osgood n = ${p.n}, ${yieldWords}; points from e = f/E + 0.002 (f/TYS)^n between the proportional limit (${percentText(PROPORTIONAL_LIMIT_STRAIN)} plastic strain) and the end of the drawn curve (${percentText(p.upTo)}), converted at constant volume to true stress σ = f (1 + e) and true plastic strain ln(1 + e) − σ/E.`,
+    basis: "typical",
+  }
+}
+
 /** A row's elongation as a fraction, with its source in one line ("MIL-HDBK-5J (2003), Table …"). */
 const elongationFrom = (row: MaterialRow): Elongation | null =>
   "why" in row.elongation
@@ -223,6 +256,7 @@ const elongationFrom = (row: MaterialRow): Elongation | null =>
 
 const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
   const fatigue = fatigueFrom(id, row)
+  const plastic = plasticFrom(id, row)
   return {
     id,
     name: row.name,
@@ -270,7 +304,9 @@ const build = (id: MaterialId, row: MaterialRow): LibraryMaterial => {
           : cite(row.thermalReference),
     },
     fatigueCitation: row.fatigue === undefined ? null : cite(row.fatigue),
-    notes: row.notes,
+    ...(plastic === undefined ? {} : { plastic }),
+    plasticCitation: row.plastic === undefined ? null : cite(row.plastic),
+    notes: plastic === undefined ? row.notes : [...row.notes, TYPICAL_CURVE_NOTE],
     source: summary(row),
   }
 }

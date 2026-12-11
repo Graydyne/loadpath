@@ -69,6 +69,17 @@ export const LIGHT_ROWS = {
       basis: "minimum",
       ref: h5j("Table 3.2.1.0(b1), p. 3-28, T6 sheet 0.040-0.249 in., S-basis, LT, e"),
     },
+    plastic: {
+      n: 23,
+      yield: "62 ksi",
+      yieldFrom: "printed",
+      upTo: 0.0045,
+      curve:
+        "L-tension, T6 extrusion 0.125-0.499 in. (the handbook draws no curve for bare T6 sheet)",
+      ref: h5j(
+        "Table 3.2.1.0(h), p. 3-36, n and TYS; the curve drawn in Figure 3.2.1.1.6(o), p. 3-54",
+      ),
+    },
     ...al2014,
     yield: {
       value: "58 ksi",
@@ -91,6 +102,14 @@ export const LIGHT_ROWS = {
       percent: 7,
       basis: "minimum",
       ref: h5j("Table 3.2.8.0(b3), p. 3-170, T87 plate 0.250-1.000 in., S-basis, LT, e"),
+    },
+    plastic: {
+      n: 14,
+      yield: "55 ksi",
+      yieldFrom: "read",
+      upTo: 0.0048,
+      curve: "L and LT tension, sheet and plate 0.125-1.000 in.",
+      ref: h5j("Figure 3.2.8.4.6(a), p. 3-191"),
     },
     E: { value: "10.5 Msi", ref: h5j("Table 3.2.8.0(b3), p. 3-170") },
     nu: { value: 0.33, ref: h5j("Table 3.2.8.0(b3), p. 3-170") },
@@ -226,6 +245,14 @@ export const LIGHT_ROWS = {
       basis: "minimum",
       ref: h5j("Table 3.7.4.0(b1), p. 3-324, T7451 plate 0.250-1.500 in., S-basis, LT, e"),
     },
+    plastic: {
+      n: 10,
+      yield: "62 ksi",
+      yieldFrom: "read",
+      upTo: 0.0024,
+      curve: "ST-tension, plate 0.500-4.000 in.",
+      ref: h5j("Figure 3.7.4.2.6(a), p. 3-337"),
+    },
     E: { value: "10.3 Msi", ref: h5j("Table 3.7.4.0(b1), p. 3-324") },
     nu: { value: 0.33, ref: h5j("Table 3.7.4.0(b1), p. 3-324") },
     density: { value: "0.102 lb/in^3", ref: h5j("Table 3.7.4.0(b1), p. 3-324") },
@@ -299,6 +326,14 @@ export const LIGHT_ROWS = {
       percent: 9,
       basis: "minimum",
       ref: h5j("Table 3.7.10.0(b), p. 3-460, T7651 plate 0.250-0.499 in., S-basis, L and LT, e"),
+    },
+    plastic: {
+      n: 19,
+      yield: "66.5 ksi",
+      yieldFrom: "read",
+      upTo: 0.0024,
+      curve: "LT-tension, plate 0.250-1.500 in.",
+      ref: h5j("Figure 3.7.10.3.6(i), p. 3-482"),
     },
     E: { value: "10.2 Msi", ref: h5j("Table 3.7.10.0(b), p. 3-460, T7651 plate") },
     nu: { value: 0.33, ref: h5j("Table 3.7.10.0(b), p. 3-460") },
@@ -382,6 +417,14 @@ export const LIGHT_ROWS = {
       ref: h5j(
         "Table 3.9.5.0(b), p. 3-507, AMS-A-21180 strength class 10, nondesignated area, S-basis, e",
       ),
+    },
+    plastic: {
+      n: 10,
+      yield: "32.5 ksi",
+      yieldFrom: "read",
+      upTo: 0.0022,
+      curve: "tension, A356.0-T6P casting",
+      ref: h5j("Figure 3.9.5.1.6(a), p. 3-509"),
     },
     E: { value: "10.4 Msi", ref: h5j("Table 3.9.5.0(b), p. 3-507") },
     nu: { value: 0.33, ref: h5j("Table 3.9.5.0(b), p. 3-507") },
@@ -523,6 +566,14 @@ export const LIGHT_ROWS = {
       ref: h5j(
         "Table 4.2.3.0(c), p. 4-21, T5 extruded bar, rod and solid shapes under 2.000 in.², S-basis, L, e",
       ),
+    },
+    plastic: {
+      n: 7.0,
+      yield: "39.3 ksi",
+      yieldFrom: "read",
+      upTo: 0.0047,
+      curve: "tension, T5 extrusion, room temperature",
+      ref: h5j("Figure 4.2.3.2.6(a), p. 4-23"),
     },
     E: { value: "6.5 Msi", ref: h5j("Table 4.2.3.0(c), p. 4-21") },
     nu: { value: 0.35, ref: h5j("Table 4.2.3.0(c), p. 4-21") },
@@ -688,6 +739,14 @@ export const LIGHT_ROWS = {
       ref: h5j(
         "Table 5.4.1.0(b), p. 5-53, solution treated and aged, 0.032 in. and under (footnote f), the thinnest step of the row's range, S-basis, e",
       ),
+    },
+    plastic: {
+      n: 16,
+      yield: "153.7 ksi",
+      yieldFrom: "read",
+      upTo: 0.0048,
+      curve: "L and LT tension at room temperature, solution treated and aged sheet",
+      ref: h5j("Figure 5.4.1.2.6(a), p. 5-77"),
     },
     ...ti64,
     yield: {
