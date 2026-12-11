@@ -984,6 +984,36 @@ const pmEntries: GalleryEntry[] = [
     { kind: "material" },
   ),
   pm(
+    {
+      id: "material-transient",
+      component: "MaterialPanel",
+      state: "library, transient thermal study: conductivity and specific heat, sources on hover",
+    },
+    () =>
+      study({
+        commands: [IMPORT, MATERIAL, { cmd: "study.set", analysis: { type: "transientThermal" } }],
+      }),
+    { kind: "material" },
+  ),
+  pm(
+    {
+      id: "material-custom-thermal",
+      component: "MaterialPanel",
+      state: "custom material in a thermal study: conductivity asked",
+    },
+    () =>
+      study({ commands: [IMPORT, MATERIAL, { cmd: "study.set", analysis: { type: "thermal" } }] }),
+    { kind: "material" },
+    {
+      act: () => {
+        const tab = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find(
+          (t) => t.textContent === "Custom",
+        )
+        tab?.click()
+      },
+    },
+  ),
+  pm(
     { id: "material-none", component: "MaterialPanel", state: "no material yet" },
     () => study({}),
     {
