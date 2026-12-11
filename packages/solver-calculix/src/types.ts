@@ -130,7 +130,15 @@ export interface ContactPair {
   readonly sides: readonly [readonly ElementFace[], readonly ElementFace[]]
   /** Coulomb coefficient, > 0; null for frictionless (no `*FRICTION` card is written). */
   readonly friction: number | null
+  /** How the faces meet before loading, as interface detection classified them. */
+  readonly touch: ContactTouch
 }
+
+/**
+ * `area`: faces that meet over an area. `pointOrLine`: a curved face touching at a point or along
+ * a line; a body that only such a pair holds is pressed shut in a first step (contact.ts).
+ */
+export type ContactTouch = "area" | "pointOrLine"
 
 /**
  * How far a solve has got: its step of `steps`, and for a contact solve the increment and the

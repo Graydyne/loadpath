@@ -1,6 +1,6 @@
-import type { BodyId, FaceId, InterfaceId, ItemId, Vec3 } from "@loadpath/contracts"
+import type { BodyId, FaceId, Interface, InterfaceId, ItemId, Vec3 } from "@loadpath/contracts"
 import { type ElementFace, type UnzipPairs, type VolumeMesh, unzip } from "@loadpath/mesher-gmsh"
-import type { ContactPair } from "@loadpath/solver-calculix"
+import type { ContactPair, ContactTouch } from "@loadpath/solver-calculix"
 import {
   CONTACT_STUDY,
   type Connection,
@@ -52,6 +52,10 @@ const sideFaces = (mesh: VolumeMesh, faces: readonly FaceId[], body: BodyId): El
     return [...(shared === undefined ? (mesh.faceElementFaces[f] ?? []) : (shared[body] ?? []))]
   })
 
+/** A point or line of touch is pressed shut before the loads go on (contact.ts in the adapter). */
+const touchOf = (i: Interface): ContactTouch =>
+  i.shape === "point" || i.shape === "line" ? "pointOrLine" : "area"
+
 const keptApart = (c: Connection): boolean =>
   c.kind !== null && !CONTACT_STUDY[c.kind].joins && c.status !== "unconfirmed"
 
@@ -93,7 +97,7 @@ export const separateBodies = (
           between: c.between,
           interface: c.interface.id,
           item: c.item,
-          pair: { sides, friction: c.friction },
+          pair: { sides, friction: c.friction, touch: touchOf(c.interface) },
         },
       ]
     }),

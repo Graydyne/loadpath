@@ -357,7 +357,7 @@ export const solveLinearStatic = (
       ...ties.map((t) => t.part),
       ...connectors.map((c) => c.part),
       ...contacts.map((c) => c.part),
-      ...(stabilised.length === 0 ? [] : [stabiliserPart(stabilised, extra)]),
+      ...(stabilised.length === 0 ? [] : [stabiliserPart(stabilised, req.mesh, extra)]),
       ...(req.temperature === undefined ? [] : [temperaturePart(req.temperature)]),
     ]
     const steps = staticSteps(parts)

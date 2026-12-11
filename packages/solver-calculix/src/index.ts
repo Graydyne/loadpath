@@ -47,6 +47,7 @@ export type {
   ContactNode,
   ContactOutput,
   ContactPair,
+  ContactTouch,
   ContactPairResult,
   ContactStep,
   Connector,

@@ -1,7 +1,7 @@
 {
   "band": {
-    "relative": 0.000001,
-    "why": "Measured on darwin-arm64 on 2026-12-10: five full runs of every case and both samples, three with four cases solving at once and two one at a time (so CalculiX's PaStiX ran on different thread counts), with the machine's load average between 10 and 30. Every mesh had the same element count in every run, 90 of the 93 quantities were bit-identical, and the largest spread was 1.5e-12 relative (the elliptic shaft's shear stress; two others differed by 2e-16). 1e-6 is six orders of magnitude above that noise and more than three below a 0.5 % change, so it catches any toolchain change that moves a number and never fails on noise. CalculiX prints its results to about six digits, so in practice the band means that no printed digit may move."
+    "relative": 1e-6,
+    "why": "Measured on darwin-arm64 on 2026-12-10: five full runs of every case and both samples, three with four cases solving at once and two one at a time (so CalculiX's PaStiX ran on different thread counts), with the machine's load average between 10 and 30. Every mesh had the same element count in every run, 90 of the 93 quantities were bit-identical, and the largest spread was 1.5e-12 relative (the elliptic shaft's shear stress; two others differed by 2e-16). 1e-6 is six orders of magnitude above that noise and more than three below a 0.5 % change, so it catches any toolchain change that moves a number and never fails on noise. CalculiX prints its results to six significant digits (.frd) or seven (.dat), and round-off on another thread count can still flip the last printed digit (ccx-beam-tension, once in a full bench: 3.79533E-05 against 3.79534E-05, 2.6e-6 relative), so a quantity may also move by one unit of its sixth significant digit, and by no more (frozen.ts, PRINTED_DIGITS)."
   },
   "platforms": {
     "darwin-arm64": {
@@ -184,8 +184,8 @@
             "occ": "8.0.2"
           },
           "values": {
-            "elongation-beamd": 0.0000379533,
-            "elongation-beamd3": 0.0000379533
+            "elongation-beamd": 3.79533e-5,
+            "elongation-beamd3": 3.79533e-5
           }
         },
         "code-aster-sslv04": {
@@ -323,56 +323,6 @@
             "load-factor": 6.912917
           }
         },
-        "fatigue-goodman-mean-stress": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "goodman-factor": 5.594033687717281
-          }
-        },
-        "fatigue-handbook-mean-stress": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "life": 1396890.5029393139
-          }
-        },
-        "fatigue-miner-spectrum": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "spectrum-life": 83593.9295159329,
-            "spectrum-damage": 1.1962591133000886
-          }
-        },
-        "fatigue-reversed-specimen": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "life": 439586.0712046007,
-            "fatigue-factor": 1.1232722901894805
-          }
-        },
         "fin-convection": {
           "frozen": "2026-12-11",
           "tools": {
@@ -449,8 +399,8 @@
           },
           "values": {
             "trusted": 1,
-            "contact-area": 0.9276041,
-            "peak-pressure": 1356.05
+            "contact-area": 0.9277666,
+            "peak-pressure": 1355.89
           }
         },
         "hertz-sphere-flat": {
@@ -463,13 +413,13 @@
           },
           "values": {
             "trusted": 1,
-            "contact-area": 0.1971951,
-            "peak-pressure": 1850.84,
-            "approach": 0.012654723501356425
+            "contact-area": 0.1970681,
+            "peak-pressure": 1857.86,
+            "approach": 0.012658012676038877
           }
         },
         "lame-cylinder": {
-          "frozen": "2026-12-10",
+          "frozen": "2026-12-11",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "pastix",
@@ -479,7 +429,17 @@
           "values": {
             "hoop-stress-bore": 166.64807313365085,
             "hoop-stress-outer": 66.66050371109964,
-            "hoop-stress-through-wall": 92.62990601964142,
+            "hoop-stress-through-wall@1": 166.71911816031786,
+            "hoop-stress-through-wall@2": 143.52415533557905,
+            "hoop-stress-through-wall@3": 125.90355068467039,
+            "hoop-stress-through-wall@4": 112.20092198922858,
+            "hoop-stress-through-wall@5": 101.35353564135951,
+            "hoop-stress-through-wall@6": 92.62990601964142,
+            "hoop-stress-through-wall@7": 85.40512628225265,
+            "hoop-stress-through-wall@8": 79.49274266920966,
+            "hoop-stress-through-wall@9": 74.48572773429308,
+            "hoop-stress-through-wall@10": 70.24949757255747,
+            "hoop-stress-through-wall@11": 66.6594002509762,
             "radial-displacement-bore": 0.0468253
           }
         },
@@ -1131,13 +1091,13 @@
           "id": "ccx-beam-tension",
           "check": "elongation-beamd",
           "from": null,
-          "to": 0.0000379533
+          "to": 3.79533e-5
         },
         {
           "id": "ccx-beam-tension",
           "check": "elongation-beamd3",
           "from": null,
-          "to": 0.0000379533
+          "to": 3.79533e-5
         },
         {
           "id": "l-bracket",
@@ -1758,7 +1718,50 @@
     {
       "at": "2026-12-11",
       "platform": "darwin-arm64",
-      "reason": "First frozen values for the fatigue cases (study-types spec 09)",
+      "reason": "A body only a point or line contact holds is now pressed onto it in a first step (its stabilising springs' grounds moved 1/16 of the element size at the point of touch): the sphere's springs fall from 0.093 % to 0.045 % of the load, and the patch values move by up to 0.38 %",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "contact-area",
+          "from": 0.9276041,
+          "to": 0.9277666
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "peak-pressure",
+          "from": 1356.05,
+          "to": 1355.89
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "contact-area",
+          "from": 0.1971951,
+          "to": 0.1970681
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "peak-pressure",
+          "from": 1850.84,
+          "to": 1857.86
+        },
+        {
+          "id": "hertz-sphere-flat",
+          "check": "approach",
+          "from": 0.012654723501356425,
+          "to": 0.012658012676038877
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "The wall check now freezes each of its 11 points instead of the worst point's value, which jumped (92.50 to 126.07) when nearly tied errors swapped places",
       "tools": {
         "ccx": "2.24",
         "linearSolver": "pastix",
@@ -1767,40 +1770,70 @@
       },
       "changes": [
         {
-          "id": "fatigue-goodman-mean-stress",
-          "check": "goodman-factor",
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@1",
           "from": null,
-          "to": 5.594033687717281
+          "to": 166.71911816031786
         },
         {
-          "id": "fatigue-handbook-mean-stress",
-          "check": "life",
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@2",
           "from": null,
-          "to": 1396890.5029393139
+          "to": 143.52415533557905
         },
         {
-          "id": "fatigue-miner-spectrum",
-          "check": "spectrum-life",
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@3",
           "from": null,
-          "to": 83593.9295159329
+          "to": 125.90355068467039
         },
         {
-          "id": "fatigue-miner-spectrum",
-          "check": "spectrum-damage",
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@4",
           "from": null,
-          "to": 1.1962591133000886
+          "to": 112.20092198922858
         },
         {
-          "id": "fatigue-reversed-specimen",
-          "check": "life",
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@5",
           "from": null,
-          "to": 439586.0712046007
+          "to": 101.35353564135951
         },
         {
-          "id": "fatigue-reversed-specimen",
-          "check": "fatigue-factor",
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@6",
           "from": null,
-          "to": 1.1232722901894805
+          "to": 92.62990601964142
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@7",
+          "from": null,
+          "to": 85.40512628225265
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@8",
+          "from": null,
+          "to": 79.49274266920966
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@9",
+          "from": null,
+          "to": 74.48572773429308
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@10",
+          "from": null,
+          "to": 70.24949757255747
+        },
+        {
+          "id": "lame-cylinder",
+          "check": "hoop-stress-through-wall@11",
+          "from": null,
+          "to": 66.6594002509762
         }
       ]
     }

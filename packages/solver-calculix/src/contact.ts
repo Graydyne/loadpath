@@ -6,9 +6,9 @@ import {
   freeRigidMotions,
   type PartialCoupling,
 } from "./constraints.ts"
-import type { Allocator } from "./connectors/nodes.ts"
+import { type Allocator, writeNodes } from "./connectors/nodes.ts"
 import { faceArea, faceNodes, nodeAt } from "./faces.ts"
-import { norm, sub } from "./math.ts"
+import { cross, dot, norm, scale as times, sub, unit } from "./math.ts"
 import type { DeckPart } from "./parts/types.ts"
 import type { ContactFiles } from "./runner.ts"
 import type {
@@ -39,6 +39,15 @@ const PENALTY_FACTOR = 10
 const STICK_RATIO = 100
 /** Grounded springs holding a body that only contact holds: k = 1e-6 · E · L (spec 05 §6). */
 const STABILISE_FACTOR = 1e-6
+/**
+ * A body only a point or line contact holds is pressed shut first: its springs' grounds move this
+ * share of the element size at the point of touch towards the other body, then stay there while
+ * the loads go on (spike press-point-contact: 0.005 mm at the Hertz sphere's 0.08 mm elements
+ * halved the springs' share of the load). Any press well above 1/K closes the pair, since the body
+ * moves rigidly until it touches; the springs then carry k times the gap between the press and the
+ * final approach, which the stabilisation check still judges.
+ */
+const PRESS_SHARE = 1 / 16
 
 /** A penalty slope, MPa/mm; only `penaltySlope` makes one, so no deck carries a hand-set slope. */
 export type PenaltySlope = number & Brand.Brand<"PenaltySlope">
@@ -115,6 +124,8 @@ const slaveSide = (
 /** A pair as written: its sides, slave, slope and the cards that write it. */
 export interface CompiledContact {
   readonly part: DeckPart
+  readonly sides: ContactPair["sides"]
+  readonly touch: ContactPair["touch"]
   readonly slave: 0 | 1
   readonly slaveName: string
   readonly masterName: string
@@ -184,6 +195,8 @@ export const compileContact = (
         out.push(`*CONTACT PRINT, SLAVE=${slaveName}, MASTER=${masterName}, FREQUENCY=1000`, "CF")
       },
     },
+    sides: pair.sides,
+    touch: pair.touch,
     slave,
     slaveName,
     masterName,
@@ -204,6 +217,76 @@ export interface Stabiliser {
   /** The spring nodes (three, not on one line) and the stiffness of each spring, N/mm. */
   readonly nodes: readonly number[]
   readonly stiffness: number
+  /**
+   * How far the springs' grounds move in the first step, mm, pressing a point or line contact
+   * shut; null when the body is not pressed and its springs hold it to zero displacement.
+   */
+  readonly press: Vec3 | null
+}
+
+/** Each corner node of the faces with the sum of the outward unit normals of the faces round it. */
+const outwardNormals = (mesh: SolverMesh, faces: readonly ElementFace[]): Map<number, Vec3> => {
+  const sum = new Map<number, Vec3>()
+  for (const face of faces) {
+    const [a = 0, b = 0, c = 0] = faceNodes(mesh, face)
+    const [pa, pb, pc] = [nodeAt(mesh, a), nodeAt(mesh, b), nodeAt(mesh, c)]
+    let n = cross(sub(pb, pa), sub(pc, pa))
+    const corners = [0, 1, 2, 3].map((k) => mesh.elements[10 * face[0] + k] ?? 0)
+    const inner = corners.find((k) => k !== a && k !== b && k !== c) ?? a
+    if (dot(n, sub(nodeAt(mesh, inner), pa)) > 0) n = times(n, -1)
+    const len = norm(n)
+    if (len === 0) continue
+    for (const node of [a, b, c]) {
+      const was = sum.get(node) ?? [0, 0, 0]
+      sum.set(node, [was[0] + n[0] / len, was[1] + n[1] / len, was[2] + n[2] / len])
+    }
+  }
+  return sum
+}
+
+/** The closest node of `b` to a node of `a`: a sweep along x, so sides that touch cost little. */
+const closestPair = (
+  mesh: SolverMesh,
+  a: readonly number[],
+  b: readonly number[],
+): readonly [number, number] | null => {
+  const byX = (ns: readonly number[]) =>
+    ns.map((n) => ({ n, p: nodeAt(mesh, n) })).toSorted((u, v) => u.p[0] - v.p[0])
+  const [sa, sb] = [byX(a), byX(b)]
+  let best: { d: number; pair: readonly [number, number] } | null = null
+  let lo = 0
+  for (const u of sa) {
+    while (lo < sb.length && (sb[lo]?.p[0] ?? Infinity) < u.p[0] - (best?.d ?? Infinity)) lo++
+    for (let j = lo; j < sb.length; j++) {
+      const v = sb[j]
+      if (v === undefined || v.p[0] > u.p[0] + (best?.d ?? Infinity)) break
+      const d = norm(sub(u.p, v.p))
+      if (best === null || d < best.d) best = { d, pair: [u.n, v.n] }
+    }
+  }
+  return best?.pair ?? null
+}
+
+/**
+ * The press of a body that only `contact`, a point or line pair, holds: along the common normal at
+ * the closest nodes of the two sides (the body's outward normal there less the other side's), by
+ * PRESS_SHARE of the body's element size at its closest node.
+ */
+const pressOf = (
+  mesh: SolverMesh,
+  contact: CompiledContact,
+  isBody: (node: number) => boolean,
+): Vec3 | null => {
+  const [first] = contact.sides[0]
+  const mine = first !== undefined && faceNodes(mesh, first).some(isBody) ? 0 : 1
+  const own = outwardNormals(mesh, contact.sides[mine])
+  const other = outwardNormals(mesh, contact.sides[mine === 0 ? 1 : 0])
+  const closest = closestPair(mesh, [...own.keys()], [...other.keys()])
+  if (closest === null) return null
+  const [p, q] = closest
+  const direction = sub(own.get(p) ?? [0, 0, 0], other.get(q) ?? [0, 0, 0])
+  const size = nodeSizes(mesh, contact.sides[mine]).get(p) ?? 0
+  return norm(direction) < 1e-9 || !(size > 0) ? null : times(unit(direction), PRESS_SHARE * size)
 }
 
 /** Three nodes of `nodes` far apart and not on one line: the first, the farthest, then the most off it. */
@@ -227,7 +310,8 @@ const threeApart = (mesh: SolverMesh, nodes: readonly number[]): number[] => {
 /**
  * The bodies the supports and bonds leave free whose only hold is a contact pair: each gets three
  * grounded springs in x, y and z (spec 05 §6). The run then shows whether contact holds them: the
- * springs' force is measured afterwards and a run whose springs carry the load is refused.
+ * springs' force is measured afterwards and a run whose springs carry the load is refused. A body
+ * whose one pair is a point or line contact is pressed onto it first (`press`).
  */
 export const stabilisers = (
   mesh: SolverMesh,
@@ -262,40 +346,84 @@ export const stabilisers = (
       hi = [Math.max(hi[0], x[0]), Math.max(hi[1], x[1]), Math.max(hi[2], x[2])]
     }
     const L = norm(sub(hi, lo))
+    const pairs = contacts.filter((c) => c.nodes.some((n) => of[n] === b))
+    const [only] = pairs
     out.push({
       component: b,
       body,
       nodes: threeApart(mesh, body),
       stiffness: STABILISE_FACTOR * E(elementOf[b] ?? 0) * L,
+      press:
+        pairs.length === 1 && only?.touch === "pointOrLine"
+          ? pressOf(mesh, only, (n) => of[n] === b)
+          : null,
     })
   }
   return out
 }
 
-/** Element numbers for the springs start past the solid elements. */
-export const stabiliserPart = (stabilised: readonly Stabiliser[], extra: Allocator): DeckPart => {
-  // Element ids are taken now, once, so every write of the deck numbers them the same.
-  const springs = stabilised.map((s) =>
-    [1, 2, 3].map((dof) => ({
-      dof,
-      ids: s.nodes.map((n) => [extra.element() + 1, n + 1] as const),
-    })),
-  )
+/**
+ * The springs' deck part; element numbers start past the solid elements. An unpressed body's
+ * springs are SPRING1, grounded at zero displacement. A pressed body's are SPRING2 to ground nodes
+ * at the same places, held in the model, moved by the press in a first step and kept there in
+ * every step after (spike press-point-contact).
+ */
+export const stabiliserPart = (
+  stabilised: readonly Stabiliser[],
+  mesh: SolverMesh,
+  extra: Allocator,
+): DeckPart => {
+  // Node and element ids are taken now, once, so every write of the deck numbers them the same.
+  const bodies = stabilised.map((s, b) => {
+    const grounds =
+      s.press === null
+        ? null
+        : s.nodes.map((n) => {
+            const at = nodeAt(mesh, n)
+            return { index: extra.node(at), at }
+          })
+    return {
+      s,
+      set: `STAB${b + 1}G`,
+      grounds,
+      springs: [1, 2, 3].map((dof) => ({
+        dof,
+        ids: s.nodes.map(
+          (n, k) => [extra.element() + 1, n + 1, grounds?.[k]?.index ?? -1] as const,
+        ),
+      })),
+    }
+  })
+  const press = (out: string[]) => {
+    out.push("*BOUNDARY")
+    for (const { s, set } of bodies) {
+      const by = s.press ?? [0, 0, 0]
+      by.forEach((value, k) => {
+        if (Math.abs(value) > 1e-9 * norm(by)) out.push(`${set}, ${k + 1}, ${k + 1}, ${num(value)}`)
+      })
+    }
+  }
   return {
     id: "stabilise",
     model: (out) => {
-      springs.forEach((dofs, b) => {
-        for (const { dof, ids } of dofs) {
-          out.push(`*ELEMENT, TYPE=SPRING1, ELSET=STAB${b + 1}D${dof}`)
-          for (const [id, node] of ids) out.push(`${id}, ${node}`)
+      bodies.forEach(({ s, set, grounds, springs }, b) => {
+        if (grounds !== null) writeNodes(out, set, grounds)
+        const type = grounds === null ? "SPRING1" : "SPRING2"
+        for (const { dof, ids } of springs) {
+          out.push(`*ELEMENT, TYPE=${type}, ELSET=STAB${b + 1}D${dof}`)
+          for (const [id, node, ground] of ids)
+            out.push(grounds === null ? `${id}, ${node}` : `${id}, ${node}, ${ground + 1}`)
           out.push(
             `*SPRING, ELSET=STAB${b + 1}D${dof}`,
-            String(dof),
-            num(stabilised[b]?.stiffness ?? 0),
+            grounds === null ? String(dof) : `${dof}, ${dof}`,
+            num(s.stiffness),
           )
         }
+        if (grounds !== null) out.push("*BOUNDARY", `${set}, 1, 3, 0.`)
       })
     },
+    // The loaded step states the press again, so the grounds stay where the first step left them.
+    ...(bodies.some((b) => b.grounds !== null) ? { twoStep: { first: press, hold: press } } : {}),
   }
 }
 
@@ -343,12 +471,16 @@ export const pairResults = (
     }
   })
 
-/** Total force the springs carry at displacement `u` (3 per node), N. */
-const springForce = (s: Stabiliser, u: Float64Array): number =>
-  s.nodes.reduce(
+/** Total force the springs carry at displacement `u` (3 per node), N: k times their stretch from the grounds. */
+const springForce = (s: Stabiliser, u: Float64Array): number => {
+  const [gx, gy, gz] = s.press ?? [0, 0, 0]
+  return s.nodes.reduce(
     (sum, n) =>
       sum +
       s.stiffness *
-        (Math.abs(u[3 * n] ?? NaN) + Math.abs(u[3 * n + 1] ?? NaN) + Math.abs(u[3 * n + 2] ?? NaN)),
+        (Math.abs((u[3 * n] ?? NaN) - gx) +
+          Math.abs((u[3 * n + 1] ?? NaN) - gy) +
+          Math.abs((u[3 * n + 2] ?? NaN) - gz)),
     0,
   )
+}
