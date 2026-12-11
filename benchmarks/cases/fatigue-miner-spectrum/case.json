@@ -1,0 +1,108 @@
+{
+  "id": "fatigue-miner-spectrum",
+  "tier": 1,
+  "status": "supported",
+  "title": "Miner's rule over a block spectrum",
+  "summary": "Shigley Example 6-17's rotating-beam specimen (S'e = 50 kpsi, Su = 100 kpsi, f = 0.9), fully reversed: 20 % of its cycles at 70 kpsi, 50 % at 55 kpsi and 30 % at 40 kpsi, below the endurance limit, so that block does no damage. The 100 x 10 x 10 mm bar slides on its root and two sides (uniform stress); the load gives 70 kpsi and the blocks scale it. A spectrum of 100,000 cycles: its life (cycles of the mix to failure) and its Miner's damage.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever.step" },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Specimen steel",
+        "E": "207 GPa",
+        "nu": 0.29,
+        "density": "7.85 g/cm^3",
+        "ultimate": "689.476 MPa",
+        "fatigue": {
+          "kind": "endurance",
+          "limit": "344.738 MPa",
+          "f": 0.9,
+          "source": "Budynas and Nisbett, Shigley's Mechanical Engineering Design, 10th ed., Example 6-17 (S'e and f as given)"
+        }
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Side y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Side z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X" } },
+      "value": "48263.3 N",
+      "direction": "+X",
+      "name": "Pull"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "fatigue",
+        "surface": "polished",
+        "reliability": 0.5,
+        "loading": "bending",
+        "blocks": [
+          { "scale": 1, "cycle": { "kind": "reversed" }, "cycles": "20000" },
+          { "scale": 0.785714, "cycle": { "kind": "reversed" }, "cycles": "50000" },
+          { "scale": 0.571429, "cycle": { "kind": "reversed" }, "cycles": "30000" }
+        ]
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "spectrum-life",
+      "quantity": "Cycles of the spectrum to failure",
+      "field": { "metric": "life" },
+      "reference": {
+        "formula": "minerSpectrumLife",
+        "args": {
+          "su": 689.476,
+          "se": 344.738,
+          "f": 0.9,
+          "s1": 482.633,
+          "p1": 0.2,
+          "s2": 379.212,
+          "p2": 0.5,
+          "s3": 275.790,
+          "p3": 0.3
+        }
+      }
+    },
+    {
+      "id": "spectrum-damage",
+      "quantity": "Miner's damage of 100,000 cycles",
+      "field": { "metric": "damage" },
+      "reference": {
+        "formula": "minerSpectrumDamage",
+        "args": {
+          "su": 689.476,
+          "se": 344.738,
+          "f": 0.9,
+          "s1": 482.633,
+          "p1": 0.2,
+          "s2": 379.212,
+          "p2": 0.5,
+          "s3": 275.790,
+          "p3": 0.3,
+          "n": 100000
+        }
+      }
+    }
+  ]
+}

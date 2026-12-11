@@ -76,6 +76,40 @@ const navierSquare = (term: (m: number, n: number) => number): number => {
   return sum
 }
 
+const SHIGLEY_SN =
+  "S-N line from f·Su at 10³ cycles to the endurance limit Se at 10⁶, Budynas & Nisbett, Shigley's Mechanical Engineering Design, 10th ed., §6-8, eqs. 6-13 to 6-16"
+
+/** Shigley's S-N line through (10³, f Su) and (10⁶, Se): σ = a N^b. */
+const shigleyLine = (su: number, se: number, f: number) => ({
+  a: (f * su) ** 2 / se,
+  b: -Math.log10((f * su) / se) / 3,
+})
+const shigleyLife = (sa: number, su: number, se: number, f: number) => {
+  const { a, b } = shigleyLine(su, se, f)
+  return (sa / a) ** (1 / b)
+}
+
+const MINER = `Palmgren–Miner rule, ${SHIGLEY_SN}, and §6-16`
+
+/** Three blocks of fully reversed amplitude sᵢ, each a share pᵢ of the cycles. */
+const Spectrum = Schema.Struct({
+  su: Positive,
+  se: Positive,
+  f: Positive,
+  s1: Positive,
+  p1: Positive,
+  s2: Positive,
+  p2: Positive,
+  s3: Positive,
+  p3: Positive,
+})
+
+/** Σ pᵢ / Nᵢ: the damage of one cycle of the mix; a block at or below Se does none. */
+const spectrumShare = (s: typeof Spectrum.Type): number => {
+  const share = (sa: number, p: number) => (sa <= s.se ? 0 : p / shigleyLife(sa, s.su, s.se, s.f))
+  return share(s.s1, s.p1) + share(s.s2, s.p2) + share(s.s3, s.p3)
+}
+
 const JOHNSON_SPHERE =
   "Hertz, sphere on a half-space: K. L. Johnson, Contact Mechanics, Cambridge University Press (1985), ch. 4 §4.2 (doi:10.1017/CBO9781139171731); 1/E* = (1 − ν₁²)/E₁ + (1 − ν₂²)/E₂"
 const JOHNSON_CYLINDER =
@@ -385,6 +419,65 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
       P: Positive,
     }),
     value: ({ E, b, h, L, K, P }) => (Math.PI ** 2 * E * rectI(b, h)) / (K * L) ** 2 / P,
+  }),
+  shigleyEnduranceLife: define({
+    text: "N = (σa / a)^(1/b), a = (f Su)² / Se, b = −log(f Su / Se) / 3",
+    source: SHIGLEY_SN,
+    args: Schema.Struct({ sa: Positive, su: Positive, se: Positive, f: Positive }),
+    value: ({ sa, su, se, f }) => shigleyLife(sa, su, se, f),
+  }),
+  shigleyStrengthFactor: define({
+    text: "nf = Sf(N) / σa, Sf(N) = a N^b, a = (f Su)² / Se, b = −log(f Su / Se) / 3",
+    source: SHIGLEY_SN,
+    args: Schema.Struct({ sa: Positive, su: Positive, se: Positive, f: Positive, n: Positive }),
+    value: ({ sa, su, se, f, n }) => {
+      const { a, b } = shigleyLine(su, se, f)
+      return (a * n ** b) / sa
+    },
+  }),
+  goodmanFatigueFactor: define({
+    text: "nf = 1 / (σa / Se + σm / Su), Se = ka kc S'e, ka = 4.51 Su^−0.265 (machined)",
+    source:
+      "Modified Goodman line, Budynas & Nisbett, Shigley's Mechanical Engineering Design, 10th ed., eq. 6-41, with Marin's factors from Table 6-2 and eq. 6-26",
+    args: Schema.Struct({
+      sa: Positive,
+      sm: NonNegative,
+      sePrime: Positive,
+      su: Positive,
+      kc: Positive,
+    }),
+    value: ({ sa, sm, sePrime, su, kc }) => {
+      const se = 4.51 * su ** -0.265 * kc * sePrime
+      return 1 / (sa / se + sm / su)
+    },
+  }),
+  walkerEquivalentLife: define({
+    text: "log N = a − b log(Seq − c), Seq = Smax (1 − R)^m, stresses in ksi",
+    source:
+      "Equivalent-stress fit of MIL-HDBK-5J (2003), Figure 3.6.2.2.8, p. 3-289 (6061-T6, unnotched axial specimens)",
+    args: Schema.Struct({
+      smax: Positive,
+      r: Schema.Finite,
+      a: Positive,
+      b: Positive,
+      c: NonNegative,
+      m: Positive,
+      ksi: Positive,
+    }),
+    value: ({ smax, r, a, b, c, m, ksi }) =>
+      10 ** (a - b * Math.log10((smax / ksi) * (1 - r) ** m - c)),
+  }),
+  minerSpectrumLife: define({
+    text: "N = 1 / Σ (pᵢ / Nᵢ), Nᵢ from the S-N line, none below Se",
+    source: MINER,
+    args: Spectrum,
+    value: (s) => 1 / spectrumShare(s),
+  }),
+  minerSpectrumDamage: define({
+    text: "D = n Σ (pᵢ / Nᵢ), Nᵢ from the S-N line, none below Se",
+    source: MINER,
+    args: Schema.Struct({ ...Spectrum.fields, n: Positive }),
+    value: (s) => s.n * spectrumShare(s),
   }),
   cantileverFirstFrequency: define({
     text: "f1 = (1.87510² / (2π)) √(E I / (ρ A L⁴))",

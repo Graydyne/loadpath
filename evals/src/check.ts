@@ -327,6 +327,13 @@ const CHECKS: {
     const sf = snap.analysis.criteria.targetSafetyFactor ?? null
     return out(sf === check.targetSafetyFactor, `target safety factor is ${sf ?? "not set"}`)
   },
+  minLife: (check, { snap, out }) => {
+    const life = snap.analysis.criteria.minLife ?? null
+    return out(
+      life !== null && within(life.value, check.cycles, 0.001),
+      `required life is ${life === null ? "not set" : `${life.text} cycles`}`,
+    )
+  },
   displacementLimit: (check, { snap, out }) => {
     const limit = snap.analysis.criteria.maxDisplacement ?? null
     return out(

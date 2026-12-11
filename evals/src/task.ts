@@ -77,11 +77,13 @@ export const CheckSchema = Schema.Union([
   /** The named set holds exactly the faces of these features, whatever selector made it. */
   Schema.Struct({ kind: Schema.Literal("selection"), name: Schema.String, faces: Features }),
   Schema.Struct({ kind: Schema.Literal("criteria"), targetSafetyFactor: Schema.Finite }),
-  /** The study's analysis type: "static", "modal" (frequency) or "buckling". */
+  /** The study's analysis type: "static", "modal" (frequency), "buckling" or "fatigue". */
   Schema.Struct({
     kind: Schema.Literal("analysis"),
-    type: Schema.Literals(["static", "modal", "buckling"]),
+    type: Schema.Literals(["static", "modal", "buckling", "fatigue"]),
   }),
+  /** A fatigue study's required life, cycles. */
+  Schema.Struct({ kind: Schema.Literal("minLife"), cycles: Schema.Finite }),
   /** The displacement limit, mm. */
   Schema.Struct({ kind: Schema.Literal("displacementLimit"), millimetres: Schema.Finite }),
   /** The global mesh size: a preset ("fine") or a length ("1.5 mm", compared after parsing). */
@@ -199,6 +201,7 @@ export const TASK_AREAS = [
   "connectors",
   "trap",
   "contact",
+  "fatigue",
 ] as const
 
 export const TaskSchema = Schema.Struct({

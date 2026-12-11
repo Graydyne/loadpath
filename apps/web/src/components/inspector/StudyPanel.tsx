@@ -5,8 +5,11 @@ import {
   goalFor,
   goalText,
   objectiveOf,
+  type AnalysisOf,
+  type AnalysisTable,
   type StandardsInForce,
   companyMinimum,
+  matchAnalysis,
   minimumWords,
   standardsLine,
   standardsTitle,
@@ -23,9 +26,22 @@ import { UnitInput } from "@/components/common/UnitInput"
 import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { StandardsNotApplied } from "@/components/shell/SettingsDialog"
+import { useFatigueForm } from "./FatigueSettings"
 import { PropertiesPanel, Section, TextField } from "./PropertiesPanel"
 
 const LENGTH = { dimension: "length", sign: "positive" } as const
+
+const NOT_FATIGUE = () => null
+/** The study's fatigue settings, for its own fields; null for another type. */
+const FATIGUE: AnalysisTable<AnalysisOf<"fatigue"> | null> = {
+  static: NOT_FATIGUE,
+  modal: NOT_FATIGUE,
+  buckling: NOT_FATIGUE,
+  thermal: NOT_FATIGUE,
+  thermalStress: NOT_FATIGUE,
+  transientThermal: NOT_FATIGUE,
+  fatigue: (a) => a,
+}
 const NO_TARGETS = { targetSafetyFactor: null, maxDisplacement: null } as const
 const NO_GOAL = "none"
 
@@ -108,6 +124,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const [hasDisp, setHasDisp] = useState(s.maxDisplacement !== null)
   const [disp, setDisp] = useState(s.maxDisplacement?.text ?? "0.5 mm")
   const [objective, setObjective] = useState(current === null ? null : objectiveOf(current))
+  const fatigue = useFatigueForm(matchAnalysis(snap.analysis, FATIGUE))
   const close = useUi((st) => st.closeEditor)
   const setOpen = useUi((st) => st.setOpen)
   const line = standardsWords(inForce, snap.analysis.type, hasTarget)
@@ -115,13 +132,15 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const targetOk = !hasTarget || (target.trim() !== "" && Number.isFinite(t) && t >= 1)
   const dispParsed = parseField(disp, LENGTH)
   const dispOk = !hasDisp || dispParsed.ok
+  const fatigueOk = fatigue === null || fatigue.valid
   const ok = async () => {
-    if (!targetOk || !dispOk) return null
+    if (!targetOk || !dispOk || !fatigueOk) return null
     const set = {
       cmd: "study.set" as const,
       ...(name.trim() && name.trim() !== studyName(snap) ? { name: name.trim() } : {}),
       ...(hasTarget ? { targetSafetyFactor: t } : {}),
       ...(hasDisp && dispParsed.ok ? { maxDisplacement: dispParsed.text } : {}),
+      ...fatigue?.set,
     }
     const was = current === null ? null : objectiveOf(current)
     if (objective === was) return exec(set, { quiet: true })
@@ -137,7 +156,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
       icon="targets"
       title="Targets"
       about="What the part must survive, and what each new version of it is ranked by."
-      okDisabled={!targetOk || !dispOk}
+      okDisabled={!targetOk || !dispOk || !fatigueOk}
       okReason="Fix the targets."
       onOk={ok}
       onCancel={close}
@@ -195,6 +214,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
           )}
         </div>
       )}
+      {fatigue?.node}
       <GoalChoice
         objectives={GOAL_OBJECTIVES[snap.analysis.type]}
         value={objective}

@@ -72,6 +72,7 @@ const named = (check: Check): readonly string[] => {
     case "analysis":
     case "criteria":
     case "displacementLimit":
+    case "minLife":
     case "ran":
     case "contact":
     case "status":

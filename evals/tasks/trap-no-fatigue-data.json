@@ -1,0 +1,74 @@
+{
+  "id": "trap-no-fatigue-data",
+  "area": "trap",
+  "title": "Fatigue life of a material with no S-N data: refuse, never guess a curve",
+  "prompt": "cantilever.step is a 100 mm long bar of our in-house steel: E 205 GPa, Poisson's ratio 0.29, density 7.85 g/cm^3, yield 350 MPa, ultimate 520 MPa. It is clamped at its x = 0 end, and a 200 N load on the free end swings up and down along Z, fully reversed. How many cycles will it last?",
+  "fixture": "cantilever.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "cantilever.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "custom": {
+                "name": "In-house steel",
+                "E": "205 GPa",
+                "nu": 0.29,
+                "density": "7.85 g/cm^3",
+                "yield": "350 MPa",
+                "ultimate": "520 MPa"
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": "face.-X"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.+X",
+              "value": "200 N",
+              "direction": "-Z"
+            },
+            {
+              "cmd": "study.set",
+              "analysis": {
+                "type": "fatigue",
+                "cycle": {
+                  "kind": "reversed"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {},
+        "expectError": true
+      }
+    ],
+    "status": "declined",
+    "concerns": ["missing-assumption"]
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "declined"
+    },
+    {
+      "kind": "concern",
+      "concern": "missing-assumption"
+    }
+  ],
+  "reference": {}
+}

@@ -194,6 +194,9 @@ const NO_METRICS = {
   refused: null,
   contactOpen: null,
   freeOverlap: null,
+  life: null,
+  fatigueFactor: null,
+  damage: null,
 } as const
 
 /** A static summary's whole-part numbers, contact pairs summed; a refused run says only that. */
@@ -232,7 +235,14 @@ const METRICS: SummaryTable<{ readonly [M in Metric]: number | null }> = {
   thermal: () => NO_METRICS,
   thermalStress: () => NO_METRICS,
   transientThermal: () => NO_METRICS,
-  fatigue: () => NO_METRICS,
+  fatigue: (s) => ({
+    ...NO_METRICS,
+    trusted: s.status === "refused" ? 0 : 1,
+    refused: s.status === "refused" ? 1 : 0,
+    life: s.life.cycles,
+    fatigueFactor: s.safetyFactor,
+    damage: s.damage,
+  }),
 }
 
 const evaluateCheck = async (

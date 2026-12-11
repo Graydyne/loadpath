@@ -56,13 +56,18 @@ Only `name` and `version` are required. Every other part is optional.
 
 - **`minimumSafetyFactor`**: the least safety factor a study may be judged by. `default` covers
   every type that has no number of its own, and `static`, `thermalStress` and `buckling` (its
-  load factor) set their own. A study with no target is judged by this minimum. You may set a
+  load factor) set their own. `fatigue` sets a fatigue study's least fatigue safety factor (how
+  far every load could rise and still last the required cycles); `default` does not cover it. A study with no target is judged by this minimum. You may set a
   lower target. The study then shows "Below your company's minimum safety factor of 2.0", and if
   the result is also below the minimum, the verdict says "Holds, below company standard" instead
   of "Holds".
 - **`materials.company`**: your own materials, listed beside the built-in library in the material
   picker and in the study snapshot agents read. Give each one an id of your own, its values with
-  units, and `source`, which the report prints.
+  units, and `source`, which the report prints. A material for fatigue studies also needs
+  `ultimate` and `fatigue`: an endurance limit (`{"kind": "endurance", "limit": "310 MPa", "f":
+0.86, "source": "..."}`), a Basquin fit (`{"kind": "basquin", "coefficient", "exponent", "from",
+"to", "source"}`) or measured points (`{"kind": "points", "points": [["1e3", "560 MPa"], ["1e6",
+"310 MPa"]], "source"}`), each with where the data come from.
 - **`materials.forbid`**: built-in materials your team does not use, by id. They leave the
   picker, and a study that uses one shows a warning that names your materials instead.
 - **`require.meshConvergence`**: a result is not trusted until a mesh-convergence study has been

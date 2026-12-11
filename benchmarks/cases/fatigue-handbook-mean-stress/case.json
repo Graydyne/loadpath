@@ -1,0 +1,67 @@
+{
+  "id": "fatigue-handbook-mean-stress",
+  "tier": 1,
+  "status": "supported",
+  "title": "Fatigue life from a handbook curve with its own mean stress (R = 0)",
+  "summary": "The library's 6061-T6 aluminium and its MIL-HDBK-5J equivalent-stress fit, cycled from zero to 30 ksi (206.8 MPa, below yield): R = 0, so the fit's own mean-stress model sets the life and the study's Goodman setting must not be applied on top. Polished and at 50 % survival, as the fit's specimens. The 100 x 10 x 10 mm bar slides on its root and two sides, so the stress is uniform at F/A.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever.step" },
+    { "cmd": "material.assign", "material": "al-6061-t6" },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Side y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Side z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X" } },
+      "value": "20684.3 N",
+      "direction": "+X",
+      "name": "Pull"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "fatigue",
+        "cycle": { "kind": "zeroBased" },
+        "surface": "polished",
+        "reliability": 0.5
+      },
+      "minLife": "1e6"
+    }
+  ],
+  "checks": [
+    {
+      "id": "life",
+      "quantity": "Life from zero to 30 ksi (cycles)",
+      "field": { "metric": "life" },
+      "reference": {
+        "formula": "walkerEquivalentLife",
+        "args": {
+          "smax": 206.843,
+          "r": 0,
+          "a": 20.68,
+          "b": 9.84,
+          "c": 0,
+          "m": 0.63,
+          "ksi": 6.894757
+        }
+      }
+    }
+  ]
+}

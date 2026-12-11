@@ -521,8 +521,9 @@ is, in the run log of `follow.json` (below).
 ### Company standards
 
 A `loadpath.standards.json` (or `.jsonc`) holds a team's engineering rules: a minimum safety
-factor by default and per type (`static`, `thermalStress`, `buckling` as its load factor), company
-materials with their source, built-in materials it forbids, required checks (a mesh-convergence
+factor by default and per type (`static`, `thermalStress`, `buckling` as its load factor,
+`fatigue` as its fatigue safety factor, which `default` does not cover), company materials with
+their source and optional fatigue data, built-in materials it forbids, required checks (a mesh-convergence
 study, a least trust), a largest element size, report units and report metadata (company,
 document-number prefix, a "Checked by" line). `StandardsFileSchema` in
 `contracts/src/standards.ts` decodes it once, refusing unknown fields; `parseStandards` turns any
@@ -576,8 +577,8 @@ when set, so it needs no new format version; its candidates are kept results, be
 
 ### Analysis types
 
-A study is one of `static`, `modal`, `buckling`, `thermal`, `thermalStress`
-(`contracts/src/analysis.ts`). Settings and criteria are a union per type, so a frequency study
+A study is one of `static`, `modal`, `buckling`, `thermal`, `thermalStress`, `transientThermal`
+and `fatigue` (`contracts/src/analysis.ts`). Settings and criteria are a union per type, so a frequency study
 cannot hold a safety-factor target; `study.set` keeps flat criterion keys and refuses one the
 study's type does not judge by (`InvalidCommand`). Each layer says what a type does in one table
 keyed by the type, and dispatches through `matchAnalysis` / `matchSummary`:
@@ -592,9 +593,30 @@ keyed by the type, and dispatches through `matchAnalysis` / `matchSummary`:
 | Report         | `report/src/analysis-sections.ts` (`REPORT_SECTIONS`)         |
 | App            | `web/src/lib/analysis-kinds.ts` (`VERDICT_NUMBERS`, targets)  |
 
-`test/no-kind-switch.test.ts` fails on a comparison or `case` on a type anywhere else. This build
-solves `static` only: `study.check` lists `AnalysisNotAvailable` for the others and `study.run`
-fails with it.
+`test/no-kind-switch.test.ts` fails on a comparison or `case` on a type anywhere else. A type whose
+`ANALYSIS_KIND` entry is not `available` is listed by `study.check` as `AnalysisNotAvailable`, and
+`study.run` fails with it.
+
+### Fatigue
+
+A fatigue study (`fatigue`, docs/specs/study-types/09-fatigue.md, RESULTS-METHOD "Fatigue life")
+carries the static setup and post-processes the static pipeline's trusted stress
+(`server/src/pipeline/fatigue.ts` runs `runStatic`, then reads the stress). Its settings are the
+cycle (reversed, from zero, a ratio), the surface, survival, mean-stress line, stress measure,
+loading and an optional diameter for Marin's factors, and an optional spectrum (`blocks`: each a
+scale of the loads, a cycle and a count); its criteria are `minLife` and `targetSafetyFactor` (the
+fatigue safety factor). Keys added after the type's first files decode with their defaults, so
+older study files read unchanged. The computation is pure and lives in `study/src/fatigue/`:
+`curve.ts` is the one place that looks at a curve's kind and holds the data limits (a reading is
+a life, "beyond" a cap, "endless" under an endurance limit, or "short" below the data);
+`assess.ts` and `evaluate.ts` turn a field into the governing spot, Miner's damage and the
+fatigue safety factor; `marin.ts`, `measure.ts`, `notes.ts` and `material.ts` (what the material
+must carry, and the pre-solve problems `NoFatigueData`, `NoFatigueCycles`,
+`FatigueMaterialsDiffer`). Materials carry curves as `FatigueData` (`contracts/src/
+material-fatigue.ts`): the library's handbook fits, or a custom or company material's
+`fatigue` input (`material-fatigue-input.ts`). The summary is `FatigueSummary`, with the static
+numbers inside (`staticResultsOf`); the run keeps a per-node `damage` field beside the static ones,
+drawn as the `damage` plot.
 
 ## Pre-solve checks (M3)
 

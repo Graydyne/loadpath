@@ -1,0 +1,85 @@
+{
+  "id": "fatigue-reversed-specimen",
+  "tier": 1,
+  "status": "supported",
+  "title": "Fatigue life of a polished specimen under fully reversed load",
+  "summary": "Budynas and Nisbett's 1050 HR steel (Shigley Example 6-2: Su 90 kpsi, Sy 50 kpsi, S'e = 0.5 Su = 45 kpsi, f = 0.86) as a polished specimen at 50 % survival, re-derived at 48 kpsi fully reversed, below yield (the book's 55 kpsi is above it). The 100 x 10 x 10 mm bar slides on its root and two sides, so the axial stress is uniform at F/A; a fatigue study cycles it from +F to -F and must last 100,000 cycles. Life against the S-N line from f·Su at 10³ cycles to S'e at 10⁶, and the fatigue safety factor Sf(10⁵) / σa.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever.step" },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "1050 HR steel",
+        "E": "207 GPa",
+        "nu": 0.29,
+        "density": "7.85 g/cm^3",
+        "yield": "344.738 MPa",
+        "ultimate": "620.528 MPa",
+        "fatigue": {
+          "kind": "endurance",
+          "limit": "310.264 MPa",
+          "f": 0.86,
+          "source": "Budynas and Nisbett, Shigley's Mechanical Engineering Design, 10th ed., Example 6-2 (S'e = 0.5 Su, eq. 6-8; f from Fig. 6-18)"
+        }
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Side y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Side z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X" } },
+      "value": "33094.8 N",
+      "direction": "+X",
+      "name": "Pull"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "fatigue",
+        "cycle": { "kind": "reversed" },
+        "surface": "polished",
+        "reliability": 0.5,
+        "loading": "bending"
+      },
+      "minLife": "1e5"
+    }
+  ],
+  "checks": [
+    {
+      "id": "life",
+      "quantity": "Life at 48 kpsi fully reversed (cycles)",
+      "field": { "metric": "life" },
+      "reference": {
+        "formula": "shigleyEnduranceLife",
+        "args": { "sa": 330.948, "su": 620.528, "se": 310.264, "f": 0.86 }
+      }
+    },
+    {
+      "id": "fatigue-factor",
+      "quantity": "Fatigue safety factor at 100,000 cycles",
+      "field": { "metric": "fatigueFactor" },
+      "reference": {
+        "formula": "shigleyStrengthFactor",
+        "args": { "sa": 330.948, "su": 620.528, "se": 310.264, "f": 0.86, "n": 100000 }
+      }
+    }
+  ]
+}

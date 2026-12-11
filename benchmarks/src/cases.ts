@@ -51,6 +51,14 @@ export const TOLERANCE = {
   // Each bolt's share of a group's load against rigid-plate statics, 2% (spec 08): the bolts'
   // own bending takes a little of a moment, which rigid-plate statics leaves out.
   boltGroupForce: 0.02,
+  // Fatigue (study-types spec 09 §9). A fatigue safety factor is a ratio of stresses: the stress
+  // tolerance. Life and Miner's damage go as the stress to the power k (k is 8 to 13 for the
+  // curves in the cases), so they are held to the same 5 % only on uniformly stressed bars, where
+  // the solved stress is exact to well under 0.1 %; a case at a stress concentration checks its
+  // fatigue safety factor instead.
+  fatigueFactor: 0.05,
+  life: 0.05,
+  damage: 0.05,
 } as const
 
 export type QuantityKind = keyof typeof TOLERANCE
@@ -104,6 +112,10 @@ const MetricSchema = Schema.Literals([
   "refused",
   "contactOpen",
   "freeOverlap",
+  // A fatigue study's life at the governing spot (cycles), fatigue safety factor and Miner's sum.
+  "life",
+  "fatigueFactor",
+  "damage",
 ])
 export type Metric = typeof MetricSchema.Type
 
@@ -120,6 +132,9 @@ const METRIC_KIND: { readonly [M in Metric]: QuantityKind } = {
   refused: "outcome",
   contactOpen: "outcome",
   freeOverlap: "outcome",
+  life: "life",
+  fatigueFactor: "fatigueFactor",
+  damage: "damage",
 }
 
 const ReferenceSchema = Schema.Struct({ formula: Schema.NonEmptyString, args: Schema.Unknown })
