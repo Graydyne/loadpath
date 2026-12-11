@@ -24,16 +24,7 @@
  * It is a heavy job: run it as `sh scripts/heavy.sh node packaging/src/release.ts ...`.
  */
 import { execFileSync, spawnSync } from "node:child_process"
-import {
-  createReadStream,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  writeFileSync,
-} from "node:fs"
-import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
@@ -50,6 +41,13 @@ import { PASTIX_CCX_PREFIX } from "./build.ts"
 import { pastixPrefixProblem } from "./ccx-build.ts"
 import { CCX_BUILDS } from "./solvers.ts"
 import { checkArches } from "./verify-arch.ts"
+import { SHA256SUMS, sha256File, writeChecksums } from "./checksums.ts"
+import {
+  type PackageReader,
+  dirReader,
+  noticesDetail,
+  packageNoticeProblems,
+} from "./package-notices.ts"
 import { withTempDirSync } from "@loadpath/temp"
 
 const PACKAGING = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -117,15 +115,6 @@ export const finish = (report: Report, file: string): number => {
   return report.checks.every((c) => c.ok) ? 0 : 1
 }
 
-const sha256File = (file: string): Promise<string> =>
-  new Promise((done, fail) => {
-    const hash = createHash("sha256")
-    createReadStream(file)
-      .on("data", (chunk) => hash.update(chunk))
-      .on("end", () => done(hash.digest("hex")))
-      .on("error", fail)
-  })
-
 /** The top-level files `dir` gained or changed since `since`: this run's installers and feeds. */
 const artefactsSince = async (dir: string, since: number): Promise<Artefact[]> => {
   if (!existsSync(dir)) return []
@@ -133,7 +122,7 @@ const artefactsSince = async (dir: string, since: number): Promise<Artefact[]> =
     .toSorted()
     .filter((name) => {
       const s = statSync(join(dir, name))
-      return s.isFile() && s.mtimeMs >= since && name !== "builder-debug.yml"
+      return s.isFile() && s.mtimeMs >= since && name !== "builder-debug.yml" && name !== SHA256SUMS
     })
   return Promise.all(
     files.map(async (file) => ({
@@ -175,6 +164,66 @@ const runsHere = (p: Platform, host: Platform): string | null => {
   return `${p} binaries do not run on ${host}`
 }
 
+/** The licence files and source offer in one package (package-notices.ts). */
+const noticesCheck = (name: string, p: Platform, read: PackageReader): Check => {
+  const problems = packageNoticeProblems(p, read)
+  return { name, ok: problems.length === 0, detail: noticesDetail(problems) }
+}
+
+/** A reader over a zip's app, by `unzip -p`: the Mac zip holds Loadpath.app at its top. */
+const zipReader =
+  (zip: string, resources: string): PackageReader =>
+  (fromResources) => {
+    const r = spawnSync("unzip", ["-p", zip, `${resources}/${fromResources}`], {
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+    })
+    return r.status === 0 ? r.stdout : null
+  }
+
+/** The folder under `root` that holds an app's resources/licenses (an installed or unpacked app). */
+const resourcesUnder = (root: string, depth = 4): string | null => {
+  if (existsSync(join(root, "resources", "licenses"))) return join(root, "resources")
+  if (depth === 0 || !existsSync(root) || !statSync(root).isDirectory()) return null
+  for (const name of readdirSync(root)) {
+    const found = resourcesUnder(join(root, name), depth - 1)
+    if (found !== null) return found
+  }
+  return null
+}
+
+/** Unpack a package into a scratch folder and check the app inside. */
+const unpackedNoticesCheck = (
+  name: string,
+  p: Platform,
+  unpack: (into: string) => { ok: boolean; detail: string },
+): Check =>
+  withTempDirSync(`loadpath-notices-${p}-`, (scratch): Check => {
+    const r = unpack(scratch)
+    if (!r.ok) return { name, ok: false, detail: `not verified: ${r.detail}` }
+    const resources = resourcesUnder(scratch)
+    return resources === null
+      ? { name, ok: false, detail: "no app with a resources/licenses folder inside" }
+      : noticesCheck(name, p, dirReader(resources))
+  })
+
+/** The Debian package's app, unpacked by dpkg-deb. */
+const debNoticesCheck = (deb: string): Check =>
+  unpackedNoticesCheck("licences deb", "linux-64", (into) => run("dpkg-deb", ["-x", deb, into]))
+
+/** The Windows portable exe: a 7-Zip payload holding the app's own 7z archive. */
+const portableNoticesCheck = (exe: string): Check =>
+  unpackedNoticesCheck("licences portable", "win-64", (into) => {
+    const outer = run("7z", ["x", "-y", `-o${join(into, "outer")}`, exe])
+    if (!outer.ok) return outer
+    const inner = readdirSync(join(into, "outer"), { recursive: true, encoding: "utf8" }).find(
+      (f) => f.endsWith("app-64.7z"),
+    )
+    return inner === undefined
+      ? { ok: true, detail: "" }
+      : run("7z", ["x", "-y", `-o${join(into, "app")}`, join(into, "outer", inner)])
+  })
+
 /** smoke.ts against an installed app's command; its own report beside the release's. */
 const smokeCheck = (
   name: string,
@@ -214,6 +263,18 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
     const r = run("codesign", ["--verify", "--deep", "--strict", app])
     checks.push({ name: "signature", ...r })
   }
+  const zip = readdirSync(INSTALLERS_DIR).find((f) =>
+    f.endsWith(`-${p === "osx-arm64" ? "arm64" : "x64"}.zip`),
+  )
+  checks.push(
+    zip === undefined
+      ? { name: "licences zip", ok: false, detail: "no zip was built" }
+      : noticesCheck(
+          "licences zip",
+          p,
+          zipReader(join(INSTALLERS_DIR, zip), "Loadpath.app/Contents/Resources"),
+        ),
+  )
   const dmg = readdirSync(INSTALLERS_DIR).find((f) =>
     f.endsWith(`-${p === "osx-arm64" ? "arm64" : "x64"}.dmg`),
   )
@@ -238,6 +299,9 @@ const verifyMac = (p: MacPlatform, host: Platform, signed: boolean): Check[] => 
     ])
     try {
       const mounted = join(mount, "Loadpath.app")
+      checks.push(
+        noticesCheck("licences dmg", p, dirReader(join(mounted, "Contents", "Resources"))),
+      )
       const tools = run("node", [
         join(PACKAGING, "src", "verify.ts"),
         "--skip-hashes",
@@ -290,7 +354,12 @@ const verifyLinux = (): Check[] => {
     const extract = run(join(INSTALLERS_DIR, image), ["--appimage-extract"], { cwd: scratch })
     if (!extract.ok) return [{ name: "appimage", ...extract }]
     const resources = join(scratch, "squashfs-root", "resources")
+    const deb = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith(".deb"))
     return [
+      noticesCheck("licences appimage", "linux-64", dirReader(resources)),
+      deb === undefined
+        ? { name: "licences deb", ok: false, detail: "no .deb was built" }
+        : debNoticesCheck(join(INSTALLERS_DIR, deb)),
       {
         name: "installed tools",
         ...run("node", [join(PACKAGING, "src", "verify.ts"), "--tools", join(resources, "tools")]),
@@ -355,11 +424,15 @@ const verifyWindows = (): Check[] => {
   const setup = readdirSync(INSTALLERS_DIR).find((f) => /-Setup-.*\.exe$/.test(f))
   if (setup === undefined) return [{ name: "nsis", ok: false, detail: "no installer was built" }]
   const tools = join(INSTALLERS_DIR, builderAppDir("win-64"), "resources", "tools")
+  const portable = readdirSync(INSTALLERS_DIR).find((f) => f.endsWith("-portable.exe"))
   const checks: Check[] = [
     {
       name: "bundled tools",
       ...run("node", [join(PACKAGING, "src", "verify.ts"), "--static", "--tools", tools]),
     },
+    portable === undefined
+      ? { name: "licences portable", ok: false, detail: "no portable exe was built" }
+      : portableNoticesCheck(join(INSTALLERS_DIR, portable)),
   ]
   return withTempDirSync("loadpath-release-win-", (scratch): Check[] => {
     const env = { ...process.env, WINEPREFIX: join(scratch, "wine"), WINEDEBUG: "-all" }
@@ -380,6 +453,11 @@ const verifyWindows = (): Check[] => {
       ok: install.ok && installed !== undefined,
       detail: installed === undefined ? `nothing installed: ${install.detail}` : installed,
     })
+    checks.push(
+      installed === undefined
+        ? { name: "licences installed", ok: false, detail: "not verified: nothing installed" }
+        : noticesCheck("licences installed", "win-64", dirReader(join(installed, "resources"))),
+    )
     // Without an install, the app the installer packs (win-unpacked, the same files) is tested.
     if (installed === undefined)
       return [
@@ -425,6 +503,7 @@ const verifyWindows = (): Check[] => {
 const verifyWindowsNative = (): Check[] => {
   const resources = join(INSTALLERS_DIR, builderAppDir("win-64"), "resources")
   return [
+    noticesCheck("licences unpacked", "win-64", dirReader(resources)),
     {
       name: "installed tools",
       ...run("node", [
@@ -499,6 +578,15 @@ const main = async () => {
     checks.push(...timed("verify", () => verifyChecks(args.platform, host, args.sign)))
   const desktop = JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")) as {
     version: string
+  }
+  // SHA256SUMS over every installer and feed in the folder, this run's and earlier platforms'.
+  if (built) {
+    const summed = await writeChecksums(INSTALLERS_DIR)
+    checks.push({
+      name: "checksums",
+      ok: summed.length > 0,
+      detail: `${SHA256SUMS}: ${summed.length} files`,
+    })
   }
   const report: Report = {
     version: desktop.version,
