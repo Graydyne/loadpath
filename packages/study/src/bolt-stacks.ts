@@ -63,6 +63,8 @@ export interface BoltStack {
   readonly grip: number
   /** The smallest hole's diameter, mm. */
   readonly hole: number
+  /** Each body it clamps, head side first, and how thick it is along the axis, mm. */
+  readonly layers: readonly { readonly body: BodyId; readonly thickness: number }[]
 }
 
 interface Bore {
@@ -84,12 +86,27 @@ const offAxis = (p: Vec3, origin: Vec3, axis: Vec3): number =>
 
 const angleBetween = (a: Vec3, b: Vec3): number => Math.acos(Math.min(1, Math.abs(dot(a, b))))
 
-/** The two ends of a bore along `axis` through `origin`, from its box (exact for square axes). */
+/**
+ * The two ends of a bore along `axis` through `origin`: where the flat faces square to the axis
+ * that it meets lie (exact whatever way the bore points), else from its box (exact for a bore along
+ * a global axis only, so a skew bolt's head would miss its face).
+ */
 const span = (
+  geometry: LoadedGeometry,
   f: FaceInfo & { readonly kind: "cylinder" },
   origin: Vec3,
   axis: Vec3,
 ): readonly [number, number] => {
+  const ends = f.adjacent
+    .map((id) => geometry.faces.get(id))
+    .filter(
+      (g): g is FaceInfo & { readonly kind: "plane" } =>
+        g !== undefined &&
+        g.kind === "plane" &&
+        Math.abs(dot(g.normal, axis)) > Math.cos(AXIS_ANGLE),
+    )
+    .map((g) => dot(sub(g.centroid, origin), axis))
+  if (ends.length >= 2) return [Math.min(...ends), Math.max(...ends)]
   const { min, max } = f.bbox
   const corners: Vec3[] = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [
     k & 1 ? max[0] : min[0],
@@ -176,7 +193,7 @@ export const boltStacks = (
       )
       .flatMap((f) => {
         const body = bodyOf(geometry, f.id)
-        const [from, to] = span(f, line.origin, line.axis)
+        const [from, to] = span(geometry, f, line.origin, line.axis)
         return body === null ? [] : [{ face: f, body, from, to }]
       })
       .toSorted((a, b) => a.from - b.from)
@@ -268,6 +285,13 @@ const stackOf = (
     nut: bearing(nutFace, end, lastBore),
     grip: end - start,
     hole: 2 * Math.min(...run.map((b) => b.face.radius)),
+    layers: bodies.map((body) => {
+      const own = run.filter((b) => b.body === body)
+      return {
+        body,
+        thickness: Math.max(...own.map((b) => b.to)) - Math.min(...own.map((b) => b.from)),
+      }
+    }),
   })
 }
 

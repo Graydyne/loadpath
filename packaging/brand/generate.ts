@@ -16,14 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { withTempDirSync } from "@loadpath/temp"
-// Relative path: this script runs under plain Node, outside any workspace package.
-import {
-  AGENT_PATH,
-  ENGINEER_PATH,
-  MARK_VIEWBOX,
-  WORDMARK,
-  markSvg,
-} from "../../packages/brand/src/index.ts"
+import { AGENT_PATH, ENGINEER_PATH, MARK_VIEWBOX, WORDMARK, markSvg } from "@loadpath/brand"
 import { themeTokens } from "../src/brand-tokens.ts"
 import { checkoutOf } from "../src/checkout.ts"
 

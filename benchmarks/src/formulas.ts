@@ -232,6 +232,35 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
     args: Schema.Struct({ P: Positive, n: Positive }),
     value: ({ P, n }) => P / n,
   }),
+  preloadReached: define({
+    text: "F_i: the preload the bolt is tightened to, carried by the bolt and, with nothing else loaded, pressed through the joint",
+    source:
+      "Statics of the clamped joint: a preload is internal, so the bolt's tension and the plates' contact force are equal and opposite (assemblies spec 09 §9)",
+    args: Schema.Struct({ F: Positive }),
+    value: ({ F }) => F,
+  }),
+  jointStatics: define({
+    text: "F_bolt − F_contact = F_ext: the clamped plate balances the bolt's pull against the contact's push and the external pull",
+    source:
+      "Statics of the upper plate of a closed joint, positive magnitudes (assemblies spec 09 §9, corrected by the PRD's decision 2)",
+    args: Schema.Struct({ P: Positive }),
+    value: ({ P }) => P,
+  }),
+  frustumJointConstant: define({
+    text: "C = k_b / (k_b + k_m), k_b = E_b π d² / (4 l), k_m two 30° frusta from washer faces of diameter D_w meeting at mid-grip: k = π E d tan 30° / ln[(2 t tan 30° + D − d)(D + d) / ((2 t tan 30° + D + d)(D − d))]",
+    source:
+      "Budynas and Nisbett, Shigley's Mechanical Engineering Design, 10th ed., §8-5, eq. 8-20 (a cross-check: the frustum is an estimate)",
+    args: Schema.Struct({ d: Positive, l: Positive, Eb: Positive, E: Positive, Dw: Positive }),
+    value: ({ d, l, Eb, E, Dw }) => {
+      const kb = (Eb * Math.PI * d * d) / (4 * l)
+      const tan30 = Math.tan(Math.PI / 6)
+      const t = l / 2
+      const k =
+        (Math.PI * E * d * tan30) /
+        Math.log(((2 * t * tan30 + Dw - d) * (Dw + d)) / ((2 * t * tan30 + Dw + d) * (Dw - d)))
+      return kb / (kb + k / 2)
+    },
+  }),
   boltShankStretch: define({
     text: "δ = F L / (Eb A_d), A_d = π d² / 4: the shank alone (bolt modulus Eb), between rigid blocks",
     source: "Hooke's law for the bolt's shank as a prismatic bar, Timoshenko & Gere §2.2",

@@ -21,6 +21,7 @@ import {
   sweepRow,
   ResultSummarySchema,
   SweepResultSchema,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import {
   type Study,
@@ -145,11 +146,7 @@ export const runStudy = async (
 }
 
 const noPartToReimport = (): LoadpathError =>
-  loadpathError(
-    "NoGeometry",
-    "There is no part to read again.",
-    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-  )
+  prerequisiteError("part", "there is nothing to read again")
 
 const partFileGone = (path: string): LoadpathError =>
   loadpathError(

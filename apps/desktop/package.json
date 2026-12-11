@@ -1,6 +1,6 @@
 {
   "name": "@loadpath/desktop",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "private": true,
   "type": "module",
   "productName": "Loadpath",
@@ -22,6 +22,7 @@
     "@loadpath/packaging": "workspace:*",
     "@loadpath/server": "workspace:*",
     "@loadpath/temp": "workspace:*",
+    "@loadpath/web": "workspace:*",
     "@loadpath/tools": "workspace:*",
     "effect": "catalog:",
     "electron": "^45.6.0",

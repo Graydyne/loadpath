@@ -8,7 +8,8 @@
 #   electron-builder's own image, aborts under QEMU's x86-64 emulation (anon_mmap_fixed), which is
 #   how an Apple-silicon Mac runs this image; Wine 6 runs there.
 # - patchelf for the ELF rpaths build.ts sets, rsync to copy the checkout in, make and patch for
-#   scripts/build-ccx-pastix.sh (its compilers come from its conda lock).
+#   scripts/build-ccx-pastix.sh (its compilers come from its conda lock), and 7-Zip to unpack the
+#   Windows portable exe so release.ts can check the licence files inside it.
 # - The libraries the .deb depends on: the app's `loadpath` command runs the app's own executable
 #   as Node, and that executable links GTK, NSS, ALSA and GBM even then.
 # - Node, Bun and micromamba, pinned by version and hash. Bun's baseline build: an emulated
@@ -19,7 +20,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN dpkg --add-architecture i386 \
   && apt-get update -qq \
   && apt-get install -y -qq --no-install-recommends \
-    ca-certificates curl xz-utils bzip2 unzip make patch binutils patchelf rsync procps \
+    ca-certificates curl xz-utils bzip2 unzip p7zip-full make patch binutils patchelf rsync procps \
     wine wine64 wine32 \
     libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 libatspi2.0-0 libuuid1 libsecret-1-0 \
     libgbm1 libasound2 xdg-utils \

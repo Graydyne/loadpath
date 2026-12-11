@@ -19,7 +19,7 @@ const STUB_LENGTH = 1
 const STUB_DIAMETER = 0.5
 
 /** A unit vector square to `axis`: across it from the global axis it is least along. */
-const across = (axis: Vec3): Vec3 => {
+export const across = (axis: Vec3): Vec3 => {
   const a = unit(axis)
   const least = [0, 1, 2].reduce((m, k) => (Math.abs(a[k] ?? 0) < Math.abs(a[m] ?? 0) ? k : m), 0)
   const e: Vec3 = [least === 0 ? 1 : 0, least === 1 ? 1 : 0, least === 2 ? 1 : 0]

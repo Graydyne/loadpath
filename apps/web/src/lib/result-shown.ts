@@ -1,3 +1,4 @@
+import { prerequisiteReason } from "@loadpath/contracts"
 import type { Plot } from "../state/ui-store"
 
 /** Why the 3D view is not drawing the result contour, or null when it is. */
@@ -23,7 +24,7 @@ export function resultHidden(v: {
 
 /** What a disabled result tool says, per reason. */
 export const RESULT_HIDDEN_REASON: Readonly<Record<ResultHidden, string>> = {
-  "no-results": "Run the study to see results.",
+  "no-results": prerequisiteReason("results"),
   proposal: "Answer the agent's proposal first.",
   "mesh-quality": "Hide the mesh quality plot first.",
   "plot-hidden": "Show a result plot first.",

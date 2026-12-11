@@ -15,6 +15,7 @@ import { allowedMaterialIds } from "@loadpath/study"
 import {
   type CompanyMaterial,
   companyMaterialCommand,
+  convert,
   formatNumber,
   isMaterialId,
   MATERIAL_FAMILIES,
@@ -61,9 +62,9 @@ const companyOf = (snap: StudySnapshot): readonly CompanyMaterial[] =>
 /** A material's properties; `basis` says how its yield was measured (library materials only). */
 function Properties({ m, basis }: { m: Shown; basis: StrengthBasis | null }) {
   const rows: [string, string, string][] = [
-    ["Elastic modulus", formatNumber(m.E / 1000, 3), "GPa"],
+    ["Elastic modulus", formatNumber(convert("pressure", m.E, "MPa", "GPa"), 3), "GPa"],
     ["Poisson's ratio", formatNumber(m.nu, 3), ""],
-    ["Mass density", formatNumber(m.density * 1e9, 3), "g/cm³"],
+    ["Mass density", formatNumber(convert("density", m.density, "t/mm^3", "g/cm^3"), 3), "g/cm³"],
     [
       "Yield strength",
       m.yield === null ? "unknown" : formatNumber(m.yield),

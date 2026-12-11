@@ -31,6 +31,7 @@ import {
   makeItemId,
   materialLibrary,
   quoteList,
+  prerequisiteError,
 } from "@loadpath/contracts"
 import { type ChangeFact, type PlainText, changeText } from "@loadpath/text"
 import { wholeBodies, withBodyMaterial } from "./bodies"
@@ -94,11 +95,7 @@ export interface Applied {
 }
 
 const noGeometry = (what: string): LoadpathError =>
-  loadpathError(
-    "NoGeometry",
-    `Cannot ${what}: no geometry is loaded.`,
-    `Import a part first: ${commandText({ cmd: "geometry.import", path: "part.step" })}.`,
-  )
+  prerequisiteError("part", `Loadpath cannot ${what}`)
 
 const requireGeometry = (
   study: Study,
@@ -355,8 +352,7 @@ const setConnection = (
 
 /**
  * connector.add: each of its kind's selectors resolved, and what it solves as worked out once, so
- * holes that do not line up or a bolt larger than its hole are refused now, not at the run. A
- * preload is kept as given; until its build lands, study.check and study.run say so.
+ * holes that do not line up or a bolt larger than its hole are refused now, not at the run.
  */
 const buildConnector = (
   study: Study,

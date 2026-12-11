@@ -18,7 +18,7 @@ import type {
   ReportFormat,
   ToolVersions,
 } from "@loadpath/contracts"
-import { LINEAR_SOLVERS, loadpathError } from "@loadpath/contracts"
+import { LINEAR_SOLVERS, loadpathError, prerequisiteError } from "@loadpath/contracts"
 import { withMeshStudy } from "@loadpath/study"
 import { mesherVersions } from "@loadpath/mesher-gmsh"
 import { ccxSolvers, ccxVersion } from "@loadpath/solver-calculix"
@@ -174,13 +174,7 @@ const solvedFields = (
     if (command.compare === undefined) return picture(command, results.study, tessellation, results)
     const before = previous === undefined ? undefined : published.get(previous)
     return before === undefined
-      ? Result.fail(
-          loadpathError(
-            "NoResults",
-            "There is no earlier run's fields to compare with.",
-            "Run the study twice, then compare.",
-          ),
-        )
+      ? Result.fail(prerequisiteError("earlierRun", "there are no earlier fields to compare with"))
       : comparePicture({ ...command, compare: command.compare }, results, before, tessellation)
   },
   list: (command) => listResults(results, command),

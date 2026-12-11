@@ -46,6 +46,7 @@ const FEATURES: Readonly<Record<string, readonly string[]>> = {
   "bolted-tee.step": ["hole1", "hole2", "face.top"],
   "bolted-square.step": ["hole1", "hole2", "hole3", "hole4"],
   "bolted-lap.step": ["hole1", "face.-X", "face.+X"],
+  "preloaded-joint.step": ["hole1"],
   // f6 is the 100 mm bore, f1 the 200 mm outside.
   "thick-cylinder.step": ["face.top", "face.bottom", "face.-X", "face.-Y", "f1", "f6"],
 }
@@ -71,6 +72,7 @@ const named = (check: Check): readonly string[] => {
     case "meshSize":
     case "analysis":
     case "criteria":
+    case "noSeparation":
     case "displacementLimit":
     case "ran":
     case "contact":

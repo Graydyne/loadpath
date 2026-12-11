@@ -80,7 +80,10 @@ export interface AnalysisKind<K extends AnalysisType> {
   readonly fileFrom: number
 }
 
-/** Every criterion unset: what a type starts with. */
+/**
+ * Every criterion unset: what a type starts with. The no-separation requirement is absent rather
+ * than null, so a study that never set it saves without it.
+ */
 const NO_CRITERIA = {
   targetSafetyFactor: null,
   maxDisplacement: null,
@@ -90,7 +93,7 @@ const NO_CRITERIA = {
   maxTemperature: null,
   excitation: null,
   minLife: null,
-} as const satisfies { readonly [K in CriterionKey]: unknown }
+} as const satisfies { readonly [K in Exclude<CriterionKey, "noSeparation">]: unknown }
 
 /** The criteria a type judges by, all unset: decoding drops the keys the type does not judge by. */
 const noCriteria = <S extends Schema.Decoder<unknown>>(criteria: S): S["Type"] =>
@@ -320,6 +323,7 @@ type CriterionValue = {
 const criterionWords = (value: CriterionValue | undefined): string | null => {
   if (value === undefined || value === null) return null
   if (typeof value === "number") return String(value)
+  if (typeof value === "boolean") return value ? "on" : "off"
   if ("text" in value) return value.text
   if ("frequency" in value) return value.frequency.text
   return value.length === 0 ? null : value.map((b) => `${b.from.text}–${b.to.text}`).join(", ")
@@ -329,6 +333,7 @@ const criterionWords = (value: CriterionValue | undefined): string | null => {
 const CRITERION_HISTORY_NAME: { readonly [K in CriterionKey]: string } = {
   targetSafetyFactor: "target safety factor",
   maxDisplacement: "max displacement",
+  noSeparation: "no separation of bolted joints",
   minFrequency: "minimum frequency",
   avoid: "frequency bands to avoid",
   minLoadFactor: "minimum load factor",

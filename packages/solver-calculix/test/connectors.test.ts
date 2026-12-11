@@ -168,6 +168,7 @@ describe("a bolt from the tip's end face to the root half's gap face", () => {
     nutAt: [50, 0, 0],
     diameter: 8,
     material: { E: 210_000, nu: 0.3 },
+    preload: null,
   }
 
   it("carries the push on the tip half as tension, balanced at its two ends", async () => {
@@ -215,6 +216,92 @@ describe("a bolt from the tip's end face to the root half's gap face", () => {
     expect(failure.code).toBe("BadRequest")
   })
 })
+
+describe("a preloaded bolt's deck (assemblies spec 09)", () => {
+  // A bolt along no global axis, so the end's equations mix every direction.
+  const skew: Vec3 = [0.3, -0.5, 0.812404]
+  const length = Math.hypot(...skew)
+  const preloaded: Connector = {
+    kind: "bolt",
+    head: end(tipEnd),
+    nut: end(rootGap),
+    headAt: [0, 0, 0],
+    nutAt: skew,
+    diameter: 8,
+    material: { E: 210_000, nu: 0.3 },
+    preload: 12_000,
+  }
+
+  it("tightens in a first step and holds the tightening, with FIXED, in every step after", () => {
+    const { part } = compiled(preloaded)
+    const first: string[] = []
+    const hold: string[] = []
+    part.twoStep?.first(first)
+    part.twoStep?.hold(hold)
+    expect(first[0]).toBe("*CLOAD")
+    expect(first[1]).toMatch(/, 1, 1\.20000000000e\+4$/)
+    expect(hold[0]).toBe("*BOUNDARY, FIXED")
+    expect(hold[1]?.split(", ")[0]).toBe(first[1]?.split(", ")[0])
+    // It is read at the end of both steps.
+    expect(part.firstOutput).toBe(part.output)
+    expect(compiled({ ...preloaded, preload: null }).part.twoStep).toBeUndefined()
+  })
+
+  it("never makes a knotted shank node the dependent term of an equation", () => {
+    for (const c of [preloaded, { ...preloaded, preload: null }]) {
+      const equations = compiled(c).part.equations ?? []
+      // A node with a rotational term is a knot (equations.ts types it so).
+      const knots = new Set(
+        equations.flatMap((e) => e.terms.filter((t) => t.dof >= 4).map((t) => t.node)),
+      )
+      expect(knots.size).toBe(2)
+      expect(equations.filter((e) => knots.has(e.terms[0].node))).toEqual([])
+    }
+  })
+
+  it("keeps the head end rigid across the axis and free along it only through the pretension node", () => {
+    const equations = compiled(preloaded).part.equations ?? []
+    const knots = new Set(
+      equations.flatMap((e) => e.terms.filter((t) => t.dof >= 4).map((t) => t.node)),
+    )
+    // The head end's three translation equations: the ones naming the pretension node or a knot's
+    // translations, and its spider's reference node as the dependent.
+    const withKnot = equations.filter(
+      (e) => e.terms.some((t) => knots.has(t.node) && t.dof <= 3) && e.terms.length > 2,
+    )
+    const pretension = withKnot.flatMap((e) =>
+      e.terms.filter((t) => !knots.has(t.node) && t !== e.terms[0] && t.dof === 1 && t.coef === -1),
+    )
+    expect(withKnot).toHaveLength(3)
+    expect(pretension).toHaveLength(1)
+    const a: Vec3 = [skew[0] / length, skew[1] / length, skew[2] / length]
+    // Σ coef · u with the spider's reference node moved by `d` from the shank end, the pretension
+    // node by `p`.
+    const residual = (d: Vec3, p: number) =>
+      withKnot.map((e) =>
+        e.terms.reduce((s, t) => {
+          if (t.dof > 3) return s
+          const dof = t.dof - 1
+          if (knots.has(t.node)) return s
+          if (t === pretension[0]) return s + t.coef * p
+          return s + t.coef * (d[dof] ?? 0)
+        }, 0),
+      )
+    // Moving the head 0.01 mm along the axis is the pretension node's 0.01 mm, nothing else.
+    for (const r of residual(scaleVec(a, 0.01), 0.01)) expect(Math.abs(r)).toBeLessThan(1e-12)
+    // Any move across the axis is refused by some equation, whatever the pretension.
+    const across: Vec3 = [a[1], -a[0], 0]
+    expect(Math.max(...residual(across, 0).map(Math.abs))).toBeGreaterThan(0.1)
+  })
+})
+
+const scaleVec = (v: Vec3, k: number): Vec3 => [v[0] * k, v[1] * k, v[2] * k]
+
+const compiled = (c: Connector) => {
+  const [only] = compileConnectors([c], bar.mesh, allocator(bar.mesh))
+  if (only === undefined) throw new Error("one connector")
+  return only
+}
 
 describe("the deck's equations", () => {
   const src = join(import.meta.dirname, "..", "src")

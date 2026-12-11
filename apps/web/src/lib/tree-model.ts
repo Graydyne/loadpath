@@ -9,7 +9,7 @@ import type {
   RunStage,
   SupportKind,
 } from "@loadpath/contracts"
-import { type FollowState, formatNumber, plural } from "@loadpath/contracts"
+import { type FollowState, formatNumber, lengthText, plural } from "@loadpath/contracts"
 import type { StudySnapshot } from "../protocol"
 import { confirmAll, connectionChoices, connectionLabel, type ConnectionView } from "./connections"
 import type { IconName } from "../components/icon"
@@ -101,7 +101,7 @@ export type TreeNode =
       readonly parentId: "connectors"
       readonly connector: ConnectorView
       readonly faces: readonly FaceId[]
-      /** A connector that cannot run (lost faces, a preload before its build). */
+      /** A connector that cannot run (lost faces, holes that do not line up). */
       readonly warn: string | null
     }
   | {
@@ -155,7 +155,7 @@ function itemSummary(v: ItemView): string {
 export function partSizeWords(g: StudySnapshot["geometry"]): string | null {
   if (g.status !== "loaded") return null
   const mm = Math.hypot(...g.bbox.max.map((hi, i) => hi - (g.bbox.min[i] ?? 0)))
-  const size = mm >= 1000 ? `${formatNumber(mm / 1000, 3)} m` : `${formatNumber(mm, 3)} mm`
+  const size = lengthText(mm)
   const file =
     g.declaredUnit === undefined
       ? null

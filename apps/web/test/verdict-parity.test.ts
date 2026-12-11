@@ -2,9 +2,10 @@ import { type StaticSummary, materialLibrary, parseQuantity } from "@loadpath/co
 import type { StaticCriteria } from "@loadpath/study"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-// The web app's in-browser mock: it must say the same verdict as the server for the same numbers.
-import { judge } from "../../web/src/client/mock/solve.ts"
-import { example, newSession, ok, solve } from "./helpers.ts"
+// The in-browser mock must say the same verdict as the server for the same numbers, so this runs
+// the real session through the server's test helpers.
+import { judge } from "../src/client/mock/solve.ts"
+import { example, newSession, ok, solve } from "../../server/test/helpers.ts"
 
 const solved = async (criteria: Record<string, unknown>, load: string) => {
   const session = newSession()
@@ -74,6 +75,7 @@ describe("the web mock and the server give the same verdict for the same summary
           "maxDisplacement" in criteria
             ? Result.getOrThrow(parseQuantity(criteria.maxDisplacement, "length"))
             : null,
+        noSeparation: null,
       })
       expect({ outcome: mock.outcome, headline: mock.headline, pass: mock.pass }).toEqual({
         outcome: summary.verdict.outcome,

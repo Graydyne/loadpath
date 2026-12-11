@@ -12,6 +12,7 @@ import type {
 } from "@loadpath/contracts"
 import {
   commandText,
+  convert,
   errorReply,
   formatNumber,
   formatTime,
@@ -266,7 +267,7 @@ export const formatSnapshot = (snap: StudySnapshot): string => {
   lines.push(
     m === null
       ? "Material: none."
-      : `Material: ${m.name}${m.id === null ? " (custom)" : ` (${m.id})`}, E ${formatNumber(m.E / 1000)} GPa, yield ${m.yield === null ? "unknown" : `${formatNumber(m.yield)} MPa`}${m.printed ? ", 3D-printed" : ""} [${authorText(m.createdBy)}].`,
+      : `Material: ${m.name}${m.id === null ? " (custom)" : ` (${m.id})`}, E ${formatNumber(convert("pressure", m.E, "MPa", "GPa"))} GPa, yield ${m.yield === null ? "unknown" : `${formatNumber(m.yield)} MPa`}${m.printed ? ", 3D-printed" : ""} [${authorText(m.createdBy)}].`,
   )
   for (const kind of ["support", "load", "refine"] as const) {
     const items = snap.items.filter((i) => i.kind === kind)

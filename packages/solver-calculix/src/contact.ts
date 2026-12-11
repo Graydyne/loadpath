@@ -179,6 +179,10 @@ export const compileContact = (
       output: (out) => {
         out.push(`*CONTACT PRINT, SLAVE=${slaveName}, MASTER=${masterName}, FREQUENCY=1000`, "CF")
       },
+      // A two-step deck reads the pair at the first step's end too (a clamp force when tightened).
+      firstOutput: (out) => {
+        out.push(`*CONTACT PRINT, SLAVE=${slaveName}, MASTER=${masterName}, FREQUENCY=1000`, "CF")
+      },
     },
     slave,
     slaveName,
@@ -302,7 +306,18 @@ export const contactOutput = (
   files: ContactFiles,
   displacement: Float64Array,
 ): ContactOutput => ({
-  pairs: contacts.map((c): ContactPairResult => {
+  pairs: pairResults(contacts, files),
+  steps: files.steps,
+  lastCounts: files.lastCounts,
+  stabilised: stabilised.map((s) => ({ nodes: s.body, springForce: springForce(s, displacement) })),
+})
+
+/** Each pair's force and slave nodes, from one step's CF statistics and CONTACT block. */
+export const pairResults = (
+  contacts: readonly CompiledContact[],
+  files: Pick<ContactFiles, "forces" | "frd">,
+): ContactPairResult[] =>
+  contacts.map((c): ContactPairResult => {
     // parseContactForces checked every pair is there.
     const f = files.forces.get(`${c.slaveName}/${c.masterName}`)
     if (f === undefined) throw new Error(`contact pair ${c.slaveName} was not read`)
@@ -326,11 +341,7 @@ export const contactOutput = (
         shear: Math.hypot(v[6 * node + 4] ?? NaN, v[6 * node + 5] ?? NaN),
       })),
     }
-  }),
-  steps: files.steps,
-  lastCounts: files.lastCounts,
-  stabilised: stabilised.map((s) => ({ nodes: s.body, springForce: springForce(s, displacement) })),
-})
+  })
 
 /** Total force the springs carry at displacement `u` (3 per node), N. */
 const springForce = (s: Stabiliser, u: Float64Array): number =>

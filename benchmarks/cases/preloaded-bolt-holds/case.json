@@ -1,0 +1,111 @@
+{
+  "id": "preloaded-bolt-holds",
+  "tier": 1,
+  "status": "supported",
+  "title": "Preloaded bolt clamping two plates, no external load",
+  "summary": "examples/preloaded-joint.step: two steel plates 16 x 16 x 10 mm in frictionless contact (about as wide as the bolt's pressure cone, so a pull on their outer faces reaches the joint as the textbook joint diagram has it), one M10 8.8 bolt through 11 mm holes, a 20 mm grip, the lower plate held at one end face. The bolt is tightened to 20 kN and nothing else is loaded. A preload is internal, so statics gives the bolt's tension and the plates' contact force both equal to the preload (assemblies spec 09 §9, preloaded-bolt-holds; 0.5 %).",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/preloaded-joint.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      }
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "contact",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [-8, 0, 5],
+          "count": 1
+        }
+      },
+      "name": "Lower plate end"
+    },
+    {
+      "cmd": "connector.add",
+      "kind": "bolt",
+      "through": "hole1",
+      "size": "M10",
+      "grade": "8.8",
+      "preload": "20 kN",
+      "name": "Bolt"
+    },
+    {
+      "cmd": "study.set",
+      "noSeparation": true
+    }
+  ],
+  "checks": [
+    {
+      "id": "preload-reached",
+      "quantity": "Bolt tension when tightened (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "preloadReached"
+      },
+      "reference": {
+        "formula": "preloadReached",
+        "args": {
+          "F": 20000.0
+        }
+      }
+    },
+    {
+      "id": "clamp-tightened",
+      "quantity": "Clamp force between the plates when tightened (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "clampTightened"
+      },
+      "reference": {
+        "formula": "preloadReached",
+        "args": {
+          "F": 20000.0
+        }
+      }
+    },
+    {
+      "id": "clamp-kept",
+      "quantity": "Clamp force after the (empty) service step (N)",
+      "field": {
+        "connector": "Bolt",
+        "value": "clampLoaded"
+      },
+      "reference": {
+        "formula": "preloadReached",
+        "args": {
+          "F": 20000.0
+        }
+      }
+    },
+    {
+      "id": "closed",
+      "quantity": "No joint separated (1 = yes)",
+      "field": {
+        "metric": "jointClosed"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    }
+  ]
+}

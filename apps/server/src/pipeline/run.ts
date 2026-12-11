@@ -61,6 +61,7 @@ import { type BodyFields, stressOf } from "./body-stress.ts"
 import { elementVonMises, errorEstimate } from "./stress-recovery.ts"
 import { type PeakBefore, type Solved, buildSummary, judgedBy, refusedSummary } from "./summary.ts"
 import { LOADPATH_VERSION } from "../version.ts"
+import { preloadTotal } from "./connectors/preload.ts"
 
 /*
  * The static results pipeline: mesh → solve → hot spots → refined mesh (within a node budget) →
@@ -266,14 +267,21 @@ const solveMeshed = async (
   if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
   input.onProgress(...progress)
   const [stage, from] = progress
-  // A contact solve moves through its increments: the share of the stage after `from`.
+  // A solve moves through its steps (a contact solve through its increments): the share of the
+  // stage after `from`. A first step tightens the preloaded bolts, else presses a point contact.
+  const first = preloadTotal(mapped.success.request.connectors) > 0 ? "tightening" : "pressing"
   const onIncrement = (p: IncrementProgress) =>
-    input.onProgress(stage, from + (1 - from) * ((p.step - 1 + p.stepTime) / p.steps) * 0.9, {
-      step: p.step,
-      steps: p.steps,
-      increment: Math.max(1, p.increment),
-      load: p.stepTime,
-    })
+    input.onProgress(
+      stage,
+      from + (1 - from) * ((p.step - 1 + (p.stepTime ?? 0)) / p.steps) * 0.9,
+      {
+        step: p.step,
+        steps: p.steps,
+        ...(p.steps > 1 ? { first } : {}),
+        ...(p.increment === null || p.increment < 1 ? {} : { increment: p.increment }),
+        ...(p.stepTime === null ? {} : { load: p.stepTime }),
+      },
+    )
   const solveWith = (penaltyScale: number) =>
     run(solveLinearStatic({ ...mapped.success.request, penaltyScale, onIncrement }), input)
   let penaltyScale = pass.penaltyScale
@@ -287,6 +295,7 @@ const solveMeshed = async (
           contacts: mapped.success.contacts,
           output: result.contact,
           nodalLoads: result.nodalLoads,
+          preloads: preloadTotal(mapped.success.request.connectors),
           penaltyRaised: penaltyScale > 1,
           coarser: pass.coarser,
         })
@@ -351,6 +360,7 @@ const solveMeshed = async (
     contact,
     penaltyScale,
     connectors: mapped.success.connectors,
+    contactPairs: mapped.success.contacts,
     materials: mapped.success.materials,
     run: runOf(input, ccx, meshed, solved.success.solver, plan.globalSize),
     curvatureFloor: meshed.curvatureFloor,

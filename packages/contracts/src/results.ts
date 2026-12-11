@@ -135,6 +135,8 @@ export const PROBLEM_CODES = [
   "ContactUnheldBody",
   // A contact pair with no friction coefficient: solved frictionless, never a guessed one.
   "FrictionNotGiven",
+  // A bolt clamping faces in contact with no preload: it carries nothing until they part.
+  "PreloadNotGiven",
   "ConnectorOnSupportedFace",
   "HolesNotCoaxial",
   // A connector its faces cannot carry now: a bolt larger than its holes, a head off its face.
@@ -309,6 +311,8 @@ export const QUALITY_CHECK_IDS = [
   "bodyBalance",
   "contact",
   "connectors",
+  // Preloaded bolts: each reached its preload when tightened, and kept it locked after.
+  "preload",
   // Static, on demand (study.converge): the verdict's numbers on three meshes. Absent until run.
   "meshIndependence",
   // Company standards: a check the standards file requires (a mesh-convergence study) is missing.
@@ -599,6 +603,11 @@ export const ConnectorRowSchema = Schema.Struct({
       limit: Schema.Finite,
       /** The plates are pushed together, so a bolt without preload carries nothing in truth. */
       inCompression: Schema.Boolean,
+      /**
+       * A preloaded bolt (assemblies spec 09): the preload asked for and the tension it reached
+       * when tightened, N; `axial` is its tension after the service load. Absent without preload.
+       */
+      preload: Schema.optionalKey(Schema.Struct({ target: Schema.Finite, reached: Schema.Finite })),
     }),
   ),
 }).annotate({ identifier: "ConnectorRow" })
@@ -656,6 +665,45 @@ export const InterfaceResultSchema = Schema.Struct({
   contact: Schema.optionalKey(ContactPairResultSchema),
 }).annotate({ identifier: "InterfaceResult" })
 export type InterfaceResult = typeof InterfaceResultSchema.Type
+
+/**
+ * How a preloaded bolt's clamped faces ended (assemblies spec 09 §7), physical not numerical: still
+ * pressed all round the bolt (closed), pressed over less of the bolt's footprint than after
+ * tightening (opening), or no longer pressed near the bolt (separated).
+ */
+export const JOINT_STATES = ["closed", "opening", "separated"] as const
+export type JointState = (typeof JOINT_STATES)[number]
+
+/** One interface a preloaded bolt clamps: two faces its stack passes between. */
+export const JointResultSchema = Schema.Struct({
+  itemId: Schema.String,
+  /** The bolt's row name, as in `connectors`. */
+  bolt: Schema.String,
+  /** The two bodies it clamps, in words. */
+  between: Schema.Tuple([Schema.String, Schema.String]),
+  /** How the faces are joined: contact can open, bonded cannot in this model. */
+  kind: Schema.Literals(["contact", "bonded"]),
+  /**
+   * N, contact only: the force pressing the faces together near this bolt (its share of the pair,
+   * nearer this bolt than any other) after tightening and after the service load; null if bonded.
+   */
+  clamp: Schema.NullOr(Schema.Struct({ tightened: Schema.Finite, loaded: Schema.Finite })),
+  /** Closed, opening or separated; null when bonded (it cannot open in this model). */
+  state: Schema.NullOr(Schema.Literals(JOINT_STATES)),
+  /**
+   * The share of the external tension the bolt took, C = ΔF_bolt / (ΔF_bolt + clamp lost), from
+   * the two steps; null when the joint opened, is bonded, or the load barely changed it.
+   */
+  jointConstant: Schema.NullOr(Schema.Finite),
+  /** The textbook C (frustum member stiffness, Shigley ch. 8): a cross-check, never a check. */
+  textbookConstant: Schema.Finite,
+  /**
+   * Contact with friction: the pair's shear over μ times its normal force after the service load;
+   * 1 or more means the faces slip. Null when frictionless or bonded.
+   */
+  slip: Schema.NullOr(Schema.Struct({ friction: Schema.Finite, utilisation: Schema.Finite })),
+}).annotate({ identifier: "JointResult" })
+export type JointResult = typeof JointResultSchema.Type
 
 export const IncrementsSchema = Schema.Struct({
   /** Converged increments over every step. */
@@ -807,6 +855,8 @@ const STATIC_RESULTS = {
   interfaces: Schema.optionalKey(Schema.Array(InterfaceResultSchema)),
   /** How a contact solve went: its increments; absent for a linear solve. */
   increments: Schema.optionalKey(IncrementsSchema),
+  /** Each interface a preloaded bolt clamps, per bolt; absent without preloaded bolts. */
+  joints: Schema.optionalKey(Schema.Array(JointResultSchema)),
 }
 
 export const StaticSummarySchema = Schema.Struct({
@@ -1010,6 +1060,7 @@ export type StaticResults = Pick<
   | "limits"
   | "meshStudy"
   | "interfaces"
+  | "joints"
 >
 
 const STATIC_RESULTS_OF: SummaryTable<StaticResults | null> = {

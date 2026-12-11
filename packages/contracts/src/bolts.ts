@@ -1,3 +1,5 @@
+import { formatNumber } from "./format"
+import { convert } from "./unit-table"
 /*
  * Metric bolt sizes and property classes a bolt connector takes
  * (docs/specs/assemblies/08-bolt-connector.md). Every number is a value of a public standard, and
@@ -152,6 +154,22 @@ export const BOLT_GRADE: { readonly [G in BoltGrade]: BoltGradeRow } = {
         "ISO 3506-1:2009 Table 3, austenitic A2, property class 70, d ≤ 24 mm: R_p0.2 min 450 MPa, R_m min 700 MPa (ISO 3506-1 gives no proof stress, so R_p0.2 is the limit). E = 200,000 MPa and ν = 0.3 from EN 1993-1-4 §2.1 (physical properties of austenitic stainless steel).",
     }),
   },
+}
+
+/**
+ * The most a bolt of this size and class may be tightened to, N: its stress area times the class's
+ * limit (ISO 898-1's proof stress; R_p0.2 for A2-70). A preload above it is refused (assemblies
+ * spec 09 §3, PRD decision 1).
+ */
+export const proofLoad = (bolt: BoltSize, grade: BoltGrade): number =>
+  BOLT_SIZE[bolt].stressArea * BOLT_GRADE[grade].at(BOLT_SIZE[bolt].d).limit
+
+/** What a preload is bounded by, in words: "the M6 8.8 proof load of 11.7 kN". */
+export const proofLoadWords = (bolt: BoltSize, grade: BoltGrade): string => {
+  const strength = BOLT_GRADE[grade].at(BOLT_SIZE[bolt].d)
+  const kN = convert("force", proofLoad(bolt, grade), "N", "kN")
+  const name = strength.limitIs === PROOF ? "proof load" : "load at its 0.2% stress"
+  return `the ${bolt} ${grade} ${name} of ${formatNumber(kN, 3)} kN`
 }
 
 /** What the head and nut bear on: an annulus out to this share of the width across flats. */
