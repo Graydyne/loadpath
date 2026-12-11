@@ -68,6 +68,9 @@ Only `name` and `version` are required. Every other part is optional.
 0.86, "source": "..."}`), a Basquin fit (`{"kind": "basquin", "coefficient", "exponent", "from",
 "to", "source"}`) or measured points (`{"kind": "points", "points": [["1e3", "560 MPa"], ["1e6",
 "310 MPa"]], "source"}`), each with where the data come from.
+  units, and `source`, which the report prints. Thermal studies also read the optional
+  `conductivity` ("167 W/(m*K)"), `expansion` ("23.6e-6 /K"), `specificHeat` ("896 J/(kg*K)")
+  and `thermalReference` (the temperature those values hold at, "20 °C" when left out).
 - **`materials.forbid`**: built-in materials your team does not use, by id. They leave the
   picker, and a study that uses one shows a warning that names your materials instead.
 - **`require.meshConvergence`**: a result is not trusted until a mesh-convergence study has been

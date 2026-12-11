@@ -29,6 +29,9 @@ import {
   customMaterial,
   criteriaOf,
   bucklingFixture,
+  thermalFixture,
+  thermalStressFixture,
+  transientFixture,
   refusedFixture,
   singularityWarn,
   snapshotFixture,
@@ -38,6 +41,7 @@ import {
   type SummaryFixtureInput,
 } from "../fixtures"
 import type { GalleryEntry } from "../types"
+import { HistoryChart } from "../../components/verdict/HistoryChart"
 import { underStandards } from "../standards-fixtures"
 import type { ExecError } from "@/protocol/rpc"
 
@@ -107,7 +111,8 @@ const slug = (s: string) =>
 
 /** Entries keep `component` and `state` as literals: test/gallery-coverage.test.ts reads them. */
 function entry(e: {
-  component: "VerdictCard" | "RunControl" | "ResultsNote" | "DesignChange" | "Candidates"
+  component:
+    "VerdictCard" | "RunControl" | "ResultsNote" | "DesignChange" | "Candidates" | "HistoryChart"
   state: string
   width?: number
   render: () => ReactNode
@@ -201,6 +206,58 @@ const verdictEntries: GalleryEntry[] = [
       analysis: { type: "buckling", modes: 4, criteria: { minLoadFactor: 1.5 } },
       results: bucklingFixture(),
     }),
+  }),
+  // Heat studies: the hottest point, the heat in and the balance in one row; where the heat goes
+  // one click away; a transient run's temperatures against time.
+  verdict({
+    component: "VerdictCard",
+    state: "holds: thermal, hottest point under the limit",
+    snap: snapshotFixture({
+      name: "Bracket thermal",
+      analysis: { type: "thermal", criteria: { maxTemperature: "120 °C" } },
+      results: thermalFixture(),
+    }),
+  }),
+  verdict({
+    component: "VerdictCard",
+    state: "holds: thermal stress, temperatures in the row, details open",
+    open: true,
+    snap: snapshotFixture({
+      name: "Bracket thermal stress",
+      analysis: {
+        type: "thermalStress",
+        referenceTemperature: "20 °C",
+        criteria: { targetSafetyFactor: 2, maxDisplacement: null, maxTemperature: null },
+      },
+      results: thermalStressFixture(),
+    }),
+  }),
+  verdict({
+    component: "VerdictCard",
+    state: "fails: transient, first over the limit at 6 min 40 s",
+    snap: snapshotFixture({
+      name: "Bracket warm-up",
+      analysis: {
+        type: "transientThermal",
+        duration: "600 s",
+        initialTemperature: "20 °C",
+        criteria: { maxTemperature: "60 °C" },
+      },
+      results: transientFixture(),
+    }),
+  }),
+  entry({
+    component: "HistoryChart",
+    state: "hottest and coldest over 10 min, the 60 °C limit dashed",
+    width: 336,
+    render: () => (
+      <div className="p-4">
+        <HistoryChart
+          history={{ points: transientFixture().history, duration: 600 }}
+          limit={{ value: 60, text: "60 °C" }}
+        />
+      </div>
+    ),
   }),
   verdict({
     component: "VerdictCard",

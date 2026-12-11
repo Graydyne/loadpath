@@ -135,6 +135,16 @@ export type StudyChecked = typeof StudyCheckedSchema.Type
 const ProbeUnitsSchema = Schema.Struct({
   length: Schema.Literal("mm"),
   stress: Schema.Literal("MPa"),
+  /** Present when the probe carries a heat solve's values (thermal stress). */
+  temperature: Schema.optionalKey(Schema.Literal("°C")),
+  heatFlux: Schema.optionalKey(Schema.Literal("W/m^2")),
+})
+
+/** A heat probe's units: lengths, temperatures and heat flux. */
+const HeatProbeUnitsSchema = Schema.Struct({
+  length: Schema.Literal("mm"),
+  temperature: Schema.Literal("°C"),
+  heatFlux: Schema.Literal("W/m^2"),
 })
 
 /**
@@ -167,6 +177,10 @@ export const PointProbeSchema = trust({
   safetyFactor: Schema.NullOr(Schema.Finite),
   /** The error indicator: the local energy-norm error over the part's mean, a ratio. */
   error: Schema.Finite,
+  /** °C, for a run that solved heat with the stress (thermal stress). */
+  temperature: Schema.optionalKey(Schema.Finite),
+  /** W/m², the heat flux's magnitude, for a run that solved heat with the stress. */
+  heatFlux: Schema.optionalKey(Schema.Finite),
   units: ProbeUnitsSchema,
 }).annotate({ identifier: "PointProbe" })
 export type PointProbe = typeof PointProbeSchema.Type
@@ -187,6 +201,9 @@ export const RegionProbeSchema = trust({
   displacementMagnitude: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
   safetyFactor: Schema.NullOr(Schema.Struct({ ...StatsFields, minAt: Vec3Schema })),
   error: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
+  /** °C and W/m², for a run that solved heat with the stress (thermal stress). */
+  temperature: Schema.optionalKey(Schema.Struct({ ...StatsFields, maxAt: Vec3Schema })),
+  heatFlux: Schema.optionalKey(Schema.Struct({ ...StatsFields, maxAt: Vec3Schema })),
   /** Nodes inside excluded singular regions, left out of the stress statistics when trusted. */
   excludedNodes: Schema.Finite,
   note: Schema.String,
@@ -194,7 +211,46 @@ export const RegionProbeSchema = trust({
 }).annotate({ identifier: "RegionProbe" })
 export type RegionProbe = typeof RegionProbeSchema.Type
 
-export const ProbeResultSchema = Schema.Union([PointProbeSchema, RegionProbeSchema]).annotate({
+/**
+ * A heat run's values at a point (thermal, transient thermal): the temperature, °C, and the heat
+ * flux's magnitude, W/m², at the instant the run shows (`time`, s; null for a steady state).
+ * Temperatures are always real values, so always trusted.
+ */
+export const HeatPointProbeSchema = Schema.Struct({
+  at: Vec3Schema,
+  pinned,
+  method: Schema.Literals(["interpolated", "nearest-node"]),
+  distance: Schema.optionalKey(Schema.Finite),
+  note: Schema.optionalKey(Schema.String),
+  region: Schema.String,
+  temperature: Schema.Finite,
+  heatFlux: Schema.Finite,
+  time: Schema.NullOr(Schema.Finite),
+  units: HeatProbeUnitsSchema,
+  trusted: Schema.Literal(true),
+}).annotate({ identifier: "HeatPointProbe" })
+export type HeatPointProbe = typeof HeatPointProbeSchema.Type
+
+/** A heat run's temperatures and heat flux over faces. */
+export const HeatRegionProbeSchema = Schema.Struct({
+  faces: Schema.Array(FaceIdSchema),
+  pinned,
+  nodes: Schema.Finite,
+  temperature: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
+  heatFlux: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
+  time: Schema.NullOr(Schema.Finite),
+  note: Schema.String,
+  units: HeatProbeUnitsSchema,
+  trusted: Schema.Literal(true),
+}).annotate({ identifier: "HeatRegionProbe" })
+export type HeatRegionProbe = typeof HeatRegionProbeSchema.Type
+
+export const ProbeResultSchema = Schema.Union([
+  PointProbeSchema,
+  RegionProbeSchema,
+  HeatPointProbeSchema,
+  HeatRegionProbeSchema,
+]).annotate({
   identifier: "ProbeResult",
 })
 export type ProbeResult = typeof ProbeResultSchema.Type

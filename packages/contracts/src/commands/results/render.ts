@@ -4,8 +4,10 @@ import { ClipSchema, type PlacedClip } from "./clip"
 /* results.render: a picture of a result, the mesh or the setup. */
 
 /**
- * The plots of a static solve (principalMax is P1, largest, tension; principalMin P3), and a
- * fatigue study's damage: Miner's sum of its required cycles.
+ * The plots a run can draw: a static solve's (principalMax is P1, largest, tension; principalMin
+ * P3), a heat solve's (temperature, °C; heatFlux, the flux's magnitude, W/m²) and a fatigue
+ * study's damage (Miner's sum of its required cycles). Which of them a study has depends on its
+ * type (ANALYSIS_FIELDS).
  */
 export const RESULT_FIELDS = [
   "vonMises",
@@ -15,6 +17,8 @@ export const RESULT_FIELDS = [
   "principalMax",
   "principalMin",
   "damage",
+  "temperature",
+  "heatFlux",
 ] as const
 export type ResultField = (typeof RESULT_FIELDS)[number]
 

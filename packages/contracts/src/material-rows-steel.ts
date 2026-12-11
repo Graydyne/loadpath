@@ -5,6 +5,7 @@ import {
   type MaterialRow,
   READ_OFF,
   type Ref,
+  from70F,
   h5j,
   notInHandbook,
   readAt,
@@ -38,6 +39,8 @@ const highStrengthSteel = {
       `Figure 2.3.1.0, p. 2-26, K (4340) ${READ_OFF}; the handbook plots 4130 and 4340 only`,
     ),
   },
+  specificHeat: lowAlloySteel.specificHeat,
+  thermalReference: lowAlloySteel.thermalReference,
 } as const
 
 const HIGH_STRENGTH_NOTE =
@@ -246,6 +249,13 @@ export const STEEL_ROWS = {
       value: "14.3 Btu/hr/ft/F",
       ref: h5j(`Figure 2.5.1.0, p. 2-96, K (250 and 280) ${READ_OFF}`),
     },
+    // The figure's C curve reads 0.086 Btu/(lb·°F) at 70 °F, about 20% below every other steel's;
+    // a reading off a printed graph that far out stays out until a second source agrees.
+    specificHeat: {
+      value: null,
+      why: "MIL-HDBK-5J Figure 2.5.1.0 (p. 2-96) reads about 20% below every other steel at 70 °F; left out until a second public source confirms it.",
+    },
+    thermalReference: from70F("Figure 2.5.1.0, p. 2-96"),
     notes: [
       A_BASIS,
       "Its modulus is about 10% below other steels'; the thermal values are read from closely spaced curves.",
@@ -277,6 +287,17 @@ export const STEEL_ROWS = {
       value: "14.4 Btu/hr/ft/F",
       ref: ra410("Physical Properties, at 212 °F, the only temperature given"),
     },
+    specificHeat: {
+      value: "0.11 Btu/(lb*F)",
+      ref: {
+        source: "upmet-410",
+        at: "Physical Properties of 410, specific heat (no temperature stated)",
+      },
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: ra410("Physical Properties: expansion is the mean over 68-212 °F"),
+    },
     notes: [
       "Strengths are the ASTM A240 annealed minimums the supplier quotes. Hardened and tempered 410 is far stronger; use a custom material for it.",
     ],
@@ -307,6 +328,17 @@ export const STEEL_ROWS = {
       value: "8.4 Btu/hr/ft/F",
       ref: ra2205("Physical Properties, at 212 °F, the only temperature given"),
     },
+    specificHeat: {
+      value: "480 J/(kg*K)",
+      ref: {
+        source: "alleima-saf-2205",
+        at: "Physical properties, specific heat capacity at 20 °C (another producer's 2205, same UNS grades)",
+      },
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: ra2205("Physical Properties: expansion is the mean over 68-212 °F"),
+    },
     notes: ["Strengths are the ASTM A240 minimums the supplier quotes."],
   },
   "stainless-15-5-h1025": {
@@ -331,6 +363,9 @@ export const STEEL_ROWS = {
       "Figure 2.6.7.0 plots expansion for H900, H1075 and H1150 only",
     ),
     thermalConductivity: notInHandbook("Figure 2.6.7.0 plots conductivity for H900 only"),
+    specificHeat: notInHandbook(
+      "Table 2.6.7.0(b) leaves C blank and Figure 2.6.7.0 does not plot it",
+    ),
     notes: [A_BASIS],
   },
   "stainless-13-8-h1000": {
@@ -359,6 +394,11 @@ export const STEEL_ROWS = {
       value: "8.1 Btu/hr/ft/F",
       ref: h5j(`Figure 2.6.6.0, p. 2-160, ${readAt("220 °F")}`),
     },
+    specificHeat: {
+      value: "0.11 Btu/(lb*F)",
+      ref: h5j("Table 2.6.6.0(b), p. 2-158, mean over 32-212 °F, marked estimated"),
+    },
+    thermalReference: from70F("Figure 2.6.6.0, p. 2-160"),
     notes: [A_BASIS, "Its conductivity rises steeply with temperature; the value is at 220 °F."],
   },
   "stainless-a286": {
@@ -388,6 +428,8 @@ export const STEEL_ROWS = {
       value: "7.1 Btu/hr/ft/F",
       ref: h5j(`Figure 6.2.1.0, p. 6-5, ${READ_OFF}`),
     },
+    specificHeat: { value: "0.110 Btu/(lb*F)", ref: h5j(`Figure 6.2.1.0, p. 6-5, C ${READ_OFF}`) },
+    thermalReference: from70F("Figure 6.2.1.0, p. 6-5"),
     notes: [
       A_BASIS,
       "Bar solution treated at 1800 °F (AMS 5732) is weaker: 85 ksi yield, 130 ksi ultimate.",

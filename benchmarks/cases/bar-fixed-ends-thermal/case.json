@@ -1,0 +1,93 @@
+{
+  "id": "bar-fixed-ends-thermal",
+  "tier": 1,
+  "status": "supported",
+  "title": "Bar with fixed ends heated uniformly",
+  "summary": "Steel bar 100 x 10 x 10 mm (E = 210 GPa, α = 12e-6 /K) heated uniformly from 20 °C to 120 °C, its end faces held so it cannot grow along its length but free across (sliding supports, plus one side face each way against rigid motion). The axial stress is −E α ΔT, uniform.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "conductivity": "50 W/(m*K)",
+        "expansion": "12e-6 /K",
+        "specificHeat": "500 J/(kg*K)"
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "name": "End -X"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "name": "End +X"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y"
+        }
+      },
+      "name": "Side -Y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z"
+        }
+      },
+      "name": "Side -Z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "temperature",
+      "value": "120 °C",
+      "reference": "20 °C",
+      "name": "Heated"
+    }
+  ],
+  "checks": [
+    {
+      "id": "axial-stress",
+      "quantity": "Axial stress at mid-length (MPa)",
+      "at": [50, 5, 5],
+      "field": "principalMin",
+      "reference": {
+        "formula": "restrainedBarStress",
+        "args": {
+          "E": 210000,
+          "alpha": 1.2e-5,
+          "dT": 100
+        }
+      }
+    }
+  ]
+}

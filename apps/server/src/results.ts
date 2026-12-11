@@ -4,6 +4,7 @@ import {
   type ResultsSnapshot,
   type SummaryTable,
   type Vec3,
+  commandText,
   distance,
   loadpathError,
   matchSummary,
@@ -15,6 +16,7 @@ import { type BlobStore, type TypedArray } from "@loadpath/session-core"
 import type { Span } from "./pipeline/extremes.ts"
 import { type Skin, locatePoint, onSkin, onSkinByBody } from "./pipeline/fields.ts"
 import type { Analysis } from "./pipeline/run.ts"
+import type { HeatSolution } from "./pipeline/heat-core.ts"
 import { nodeAt } from "./pipeline/regions.ts"
 import { type VolumeFields, volumeArrays, volumeOf, volumeRef } from "./volume.ts"
 
@@ -28,6 +30,8 @@ export interface RunResults {
   /** The solved volume, for section views and results.list; null when refused. */
   readonly volume: VolumeFields | null
   readonly snapshot: Omit<ResultsSnapshot, "stale" | "staleReason">
+  /** A heat solve's temperature and heat flux on `skin` (or on `heatSkin` when there is no stress skin). */
+  readonly heat: HeatOnSkin | null
   /** The blob group this run's fields are published in, its own, so an earlier run's survive. */
   readonly group: string
   /** Bytes of the published fields: what keeping this run costs. */
@@ -79,6 +83,47 @@ const trustedRange = (values: Float32Array, trusted: Uint8Array): readonly [numb
   return lo > hi ? [0, 0] : [lo, hi]
 }
 
+/** A heat solve's fields on the skin it is drawn on (the stress skin, else its own). */
+interface HeatOnSkin {
+  readonly skin: Skin
+  readonly temperature: Float32Array
+  readonly heatFlux: Float32Array
+  /** °C per node and W/m² per node: what probes and lists read. */
+  readonly solution: HeatSolution
+}
+
+const rangeOf = (values: Float64Array): readonly [number, number] => {
+  let [lo, hi] = [Infinity, -Infinity]
+  for (const v of values) {
+    if (v < lo) lo = v
+    if (v > hi) hi = v
+  }
+  return Number.isFinite(lo) ? [lo, hi] : [0, 0]
+}
+
+/** Publish a heat solve's fields on `skin`; their blob ids and refs. */
+const heatArrays = (heat: HeatSolution, skin: Skin) => {
+  const temperature = onSkin(skin, heat.temperature)
+  const heatFlux = onSkin(skin, heat.heatFlux)
+  return {
+    onSkin: { skin, temperature, heatFlux, solution: heat },
+    arrays: {
+      temperature: { array: temperature, itemSize: 1 },
+      heatFlux: { array: heatFlux, itemSize: 1 },
+    },
+    refs: (id: (key: string) => string) => ({
+      temperature: {
+        blob: id("temperature"),
+        itemSize: 1,
+        range: rangeOf(heat.temperature),
+        unit: "°C",
+      },
+      heatFlux: { blob: id("heatFlux"), itemSize: 1, range: rangeOf(heat.heatFlux), unit: "W/m^2" },
+      time: heat.time,
+    }),
+  }
+}
+
 /** [min, max] of a field's extremes; [0, 0] when no node qualifies (nothing trusted). */
 const spanRange = (span: Span | null): readonly [number, number] =>
   span === null ? [0, 0] : [span.min.value, span.max.value]
@@ -93,17 +138,56 @@ export const publishResults = (
   const solution = analysis.solution
   published += 1
   const group = `results-${published}`
+  const heat = analysis.heat ?? null
   if (solution === null) {
+    if (heat === null)
+      return {
+        study,
+        analysis,
+        finishedAt,
+        group,
+        bytes: 0,
+        meshKey: "",
+        skin: null,
+        volume: null,
+        heat: null,
+        snapshot: { finishedAt, summary: analysis.summary, skin: null, fields: null, volume: null },
+      }
+    // A heat run alone: its own skin with temperature and heat flux, and no stress fields.
+    const alone = heatArrays(heat, heat.skin)
+    const skin = heat.skin
+    const arrays: Record<string, { array: TypedArray; itemSize: number }> = {
+      positions: { array: skin.positions, itemSize: 3 },
+      indices: { array: skin.indices, itemSize: 3 },
+      faceIds: { array: skin.faceIds, itemSize: 1 },
+      ...alone.arrays,
+    }
+    const ids: Readonly<Record<string, string>> = blobs.publish(group, arrays)
+    const id = (key: string): string => ids[key] ?? ""
     return {
       study,
       analysis,
       finishedAt,
       group,
-      bytes: 0,
-      meshKey: "",
+      bytes: Object.values(arrays).reduce((n, a) => n + a.array.byteLength, 0),
+      meshKey: meshKeyOf(heat.mesh.nodes, heat.mesh.elements),
       skin: null,
       volume: null,
-      snapshot: { finishedAt, summary: analysis.summary, skin: null, fields: null, volume: null },
+      heat: alone.onSkin,
+      snapshot: {
+        finishedAt,
+        summary: analysis.summary,
+        skin: {
+          positions: id("positions"),
+          indices: id("indices"),
+          faceIds: id("faceIds"),
+          vertices: skin.nodes.length,
+          triangles: skin.indices.length / 3,
+        },
+        fields: null,
+        volume: null,
+        heat: alone.refs(id),
+      },
     }
   }
   const { result } = solution.solved
@@ -114,6 +198,8 @@ export const publishResults = (
     trusted[i] = solution.trusted[n] ?? 0
   })
   const volume = volumeOf(solution)
+  // Thermal stress: the heat was solved on the stress mesh, node for node, so it shares its skin.
+  const withHeat = heat === null ? null : heatArrays(heat, skin)
   const fields: SkinFields = {
     skin,
     vonMises: onSkinByBody(skin, result.vonMises, (b, n) => own?.vonMises[b]?.[n] ?? 0),
@@ -151,6 +237,7 @@ export const publishResults = (
     trusted: { array: trusted, itemSize: 1 },
     ...(fields.damage === null ? {} : { damage: { array: fields.damage, itemSize: 1 } }),
     ...volumeArrays(volume),
+    ...(withHeat === null ? {} : withHeat.arrays),
   }
   const ids: Readonly<Record<string, string>> = blobs.publish(group, arrays)
   const id = (key: string): string => ids[key] ?? ""
@@ -163,6 +250,7 @@ export const publishResults = (
     meshKey: meshKeyOf(solution.solved.mesh.nodes, solution.solved.mesh.elements),
     skin: fields,
     volume,
+    heat: withHeat === null ? null : withHeat.onSkin,
     snapshot: {
       finishedAt,
       summary: analysis.summary,
@@ -227,6 +315,7 @@ export const publishResults = (
               },
       },
       volume: volumeRef(volume, id),
+      ...(withHeat === null ? {} : { heat: withHeat.refs(id) }),
     },
   }
 }
@@ -245,14 +334,22 @@ const noFields = (what: string, where: string) =>
     `Read ${where} in results.summary.`,
   )
 
+/** A heat run alone: temperatures, no stress; probes and lists read stress. */
+const heatOnly = (what: string) =>
+  loadpathError(
+    "NoResults",
+    `A ${what} solved temperatures, not stress, so there is no stress or displacement to list or export.`,
+    `Read its temperatures with ${commandText({ cmd: "results.probe", at: "max" })} or ${commandText({ cmd: "results.summary" })}, or draw them: ${commandText({ cmd: "results.render", field: "temperature" })}.`,
+  )
+
 const NO_FIELDS: SummaryTable<LoadpathError> = {
   static: () => REFUSED_NO_FIELDS,
   modal: () => noFields("frequency study", "its modes (frequency, motion and mass moved for each)"),
   buckling: () =>
     noFields("buckling study", "its load factors, the critical loads and the preload stress"),
-  thermal: () => noFields("thermal study", "its temperatures"),
+  thermal: () => heatOnly("thermal study"),
   thermalStress: () => REFUSED_NO_FIELDS,
-  transientThermal: () => noFields("transient thermal study", "its temperatures"),
+  transientThermal: () => heatOnly("transient thermal study"),
   fatigue: () => REFUSED_NO_FIELDS,
 }
 

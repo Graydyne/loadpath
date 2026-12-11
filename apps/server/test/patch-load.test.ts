@@ -52,7 +52,7 @@ describe("a pressure on a disc patch", () => {
     expect(Math.abs(probe.vonMises / vonMises - 1)).toBeLessThan(0.15)
 
     // Away from the patch nothing presses on the plate.
-    const outside = await answer(session, { cmd: "results.probe", at: [-50, 0, 2.5] })
+    const outside = pointOf(await answer(session, { cmd: "results.probe", at: [-50, 0, 2.5] }))
     expect(outside.vonMises).toBeLessThan(0.05 * P)
   }, 300_000)
 })

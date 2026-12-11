@@ -3,8 +3,9 @@
 Loadpath answers "does this part hold, by how much, and how sure are we". You describe the part
 (STEP), how it is held (supports), what it carries (loads) and what it must survive (criteria);
 Loadpath meshes, solves with CalculiX and returns a verdict with a quality block. A study is static
-(stress, safety factor, deflection; the default), frequency (natural frequencies) or buckling (load
-factors): see "Frequency and buckling studies" below.
+(stress, safety factor, deflection; the default), frequency (natural frequencies), buckling (load
+factors), thermal, transient thermal or thermal stress: see "Frequency and buckling studies" and
+"Heat studies" below.
 
 - Never report a number without its quality status.
 - Never invent a load, support or material the user did not give: ask, or state the assumption.
@@ -124,6 +125,30 @@ variant and then change the setup back, run again before you report the numbers.
   it buckles under them; set `minLoadFactor` to judge. The factor is for a perfect part with no
   knockdown, so real parts buckle earlier: say so. Negative factors need the load reversed.
 - Both report their numbers in `results.summary` only; there are no stress fields to probe.
+
+## Heat studies
+
+- Heat goes in and out through `thermal.add`: `temperature` (a face held at a temperature),
+  `convection` (a `coefficient` and an `ambient`; free convection in air is about 2 to 25
+  W/(m²·K), forced 25 to 250), `heatFlux`, `heatPower` (on faces, or in the whole part with no
+  target) and `radiation` (`emissivity`, `ambient`). Never invent a film coefficient: ask, or
+  state it as an assumption. The material needs a conductivity (library metals have one cited).
+- Thermal (`{analysis: {type: "thermal"}}`): the steady temperatures. Set `maxTemperature` to
+  judge the hottest point. A part with heat in but nothing held at a temperature or cooled has no
+  steady state: study.check refuses it (`NoHeatPath`). Its quality block judges heat in against
+  heat out (`heatBalance`) and the hottest point on a refined mesh (`convergence`);
+  `boundaries` says where the heat goes.
+- Transient thermal (`{type: "transientThermal", duration: "10 min", initialTemperature:
+"20 °C"}`): temperatures over time; heat loads may follow a `profile`. The summary gives the
+  history, `firstExceeds` (when the limit is first passed) and `settled` (where it heads); its
+  checks are the energy balance and `timeStep` (the run again with halved steps). It needs a
+  specific heat.
+- Thermal stress (`{type: "thermalStress", referenceTemperature: "20 °C"}`): a static study loaded
+  by the steady temperatures, solved on the same mesh (supports and loads as static, plus thermal
+  loads). For one uniform temperature, a static study takes `load.add {kind: "temperature",
+value: "120 °C"}` instead. Both need an expansion coefficient.
+- Results: `results_render {field: "temperature"}` or `"heatFlux"`; say the assumptions the summary
+  notes (constant properties, no contact conductance between bodies).
 
 ## Looking inside: sections
 

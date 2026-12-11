@@ -6,8 +6,9 @@ import type {
   LoadAddSchema,
   MeshRefineSchema,
   SupportAddSchema,
+  ThermalAddSchema,
 } from "@loadpath/contracts"
-import { formatCount, formatNumber, formatVector } from "@loadpath/contracts"
+import { ANALYSIS_TITLE, formatCount, formatNumber, formatVector } from "@loadpath/contracts"
 import type { ItemSnapshot, StudySnapshot } from "../protocol/snapshot"
 
 /*
@@ -18,6 +19,7 @@ import type { ItemSnapshot, StudySnapshot } from "../protocol/snapshot"
 export type SupportAddJson = typeof SupportAddSchema.Encoded
 export type LoadAddJson = typeof LoadAddSchema.Encoded
 export type MeshRefineJson = typeof MeshRefineSchema.Encoded
+export type ThermalAddJson = typeof ThermalAddSchema.Encoded
 
 export type SupportView = ItemSnapshot & {
   readonly kind: "support"
@@ -28,7 +30,13 @@ export type RefineView = ItemSnapshot & {
   readonly kind: "refine"
   readonly command: MeshRefineJson
 }
-export type ItemView = SupportView | LoadView | RefineView
+/** A heat boundary: a temperature, convection, heat flux, heat power or radiation. */
+export type ThermalView = ItemSnapshot & {
+  readonly kind: "thermal"
+  readonly command: ThermalAddJson
+}
+
+export type ItemView = SupportView | LoadView | RefineView | ThermalView
 
 export function itemView(item: ItemSnapshot): ItemView | null {
   const c = item.command
@@ -37,6 +45,8 @@ export function itemView(item: ItemSnapshot): ItemView | null {
   if (item.kind === "load" && c.cmd === "load.add") return { ...item, kind: "load", command: c }
   if (item.kind === "refine" && c.cmd === "mesh.refine")
     return { ...item, kind: "refine", command: c }
+  if (item.kind === "thermal" && c.cmd === "thermal.add")
+    return { ...item, kind: "thermal", command: c }
   return null
 }
 
@@ -55,6 +65,8 @@ export const loadsOf = (snap: HasItems): LoadView[] =>
   views(snap).filter((v): v is LoadView => v.kind === "load")
 export const refinementsOf = (snap: StudySnapshot): RefineView[] =>
   views(snap).filter((v): v is RefineView => v.kind === "refine")
+export const thermalsOf = (snap: HasItems): ThermalView[] =>
+  views(snap).filter((v): v is ThermalView => v.kind === "thermal")
 export const findItem = (snap: Pick<StudySnapshot, "items">, id: string): ItemView | null => {
   const item = snap.items.find((i) => i.id === id)
   return item === undefined ? null : itemView(item)
@@ -89,7 +101,9 @@ export function geometryPart(snap: StudySnapshot | null): PartName | null {
 export const geometryName = (snap: StudySnapshot | null): string | null =>
   geometryPart(snap)?.name ?? null
 
-export const studyName = (snap: StudySnapshot): string => snap.name ?? "Static study"
+/** The study's name, else its type's: "Thermal study". */
+export const studyName = (snap: StudySnapshot): string =>
+  snap.name ?? `${ANALYSIS_TITLE[snap.analysis.type]} study`
 
 /** A name the selection box can offer: a derived feature, a named set, or one of its members. */
 export interface GeometryName {

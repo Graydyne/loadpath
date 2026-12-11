@@ -57,6 +57,10 @@ const EvalSnapshotSchema = Schema.Struct({
       minLife: Schema.optionalKey(
         Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),
       ),
+      // A heat study's limit on the hottest point, °C.
+      maxTemperature: Schema.optionalKey(
+        Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),
+      ),
       noSeparation: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
     }),
   }),

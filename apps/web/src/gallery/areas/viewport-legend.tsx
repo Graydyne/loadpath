@@ -84,7 +84,10 @@ function field(
     deformation,
     ...view,
   }
-  return s.plot === "displacement" || s.plot === "meshQuality"
+  return s.plot === "displacement" ||
+    s.plot === "meshQuality" ||
+    s.plot === "temperature" ||
+    s.plot === "heatFlux"
     ? plotModel({ ...common, field: s.plot, trusted: null })
     : plotModel({
         ...common,
@@ -578,6 +581,15 @@ export const entries: GalleryEntry[] = [
     { id: "legend-displacement", component: "Legend", state: "displacement" },
     { plot: "displacement", min: 0, max: 0.4127 },
   ),
+  // A heat solve's plots: temperature with Max and Min, heat flux with its peak.
+  legend(
+    { id: "legend-temperature", component: "Legend", state: "temperature, steady" },
+    { plot: "temperature", min: 21.3, max: 84.2 },
+  ),
+  legend(
+    { id: "legend-heat-flux", component: "Legend", state: "heatFlux, steady" },
+    { plot: "heatFlux", min: 4.1, max: 1820 },
+  ),
   // Element quality of a mesh made on its own: low is poor, as for a factor of safety.
   legend(
     { id: "legend-mesh-quality", component: "Legend", state: "meshQuality, none poor" },
@@ -1069,6 +1081,29 @@ export const entries: GalleryEntry[] = [
           ...BRACKET_SETUP,
           { cmd: "mesh.refine", target: "hole2", size: "0.5 mm" },
           { cmd: "mesh.refine", around: { center: [0, 0, 0], radius: "8 mm" }, size: "0.5 mm" },
+        ],
+      }).then(() => undefined),
+  ),
+  viewport(
+    {
+      id: "viewport-thermal-loads",
+      component: "Viewport",
+      state: "thermal study: heat power in, convection out, a held temperature",
+    },
+    () =>
+      mockStudy({
+        commands: [
+          ...BRACKET_SETUP,
+          { cmd: "study.set", analysis: { type: "thermal" } },
+          { cmd: "thermal.add", kind: "heatPower", target: "hole2", value: "15 W" },
+          {
+            cmd: "thermal.add",
+            kind: "convection",
+            target: "face.top",
+            ambient: "20 °C",
+            coefficient: "10 W/(m^2*K)",
+          },
+          { cmd: "thermal.add", kind: "temperature", target: "face.bottom", value: "40 °C" },
         ],
       }).then(() => undefined),
   ),

@@ -198,6 +198,14 @@ export {
 export { type FatigueMaterial, fatigueMaterialOf } from "./fatigue/material"
 export { signedEquivalent } from "./fatigue/measure"
 export { ESTIMATE, NOT_MODELLED, fatigueNotes } from "./fatigue/notes"
+export {
+  durationWords,
+  temperatureWords,
+  thermalVerdictOf,
+  transientVerdictOf,
+} from "./analysis/thermal"
+export { THERMAL_RULES, type MaterialNeed, materialNeeds, thermalChecks } from "./thermal-checks"
+export { THERMAL_STUDY, type ThermalOf, type ThermalStudy, thermalStudyOf } from "./kinds/thermals"
 export { meshFailureDetails, meshFailureSentence } from "./mesh-failure"
 export { meshKey } from "./mesh-key"
 export { meshSummary } from "./mesh-summary"

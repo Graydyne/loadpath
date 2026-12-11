@@ -13,6 +13,8 @@ import { CLAUDE } from "../../client/mock/agent-demo"
 import { Dock, Inspector } from "../../components/inspector/Inspector"
 import { FixturePanel } from "../../components/inspector/FixturePanel"
 import { LoadPanel } from "../../components/inspector/LoadPanel"
+import { THERMAL_KINDS } from "@loadpath/contracts"
+import { THERMAL_UI } from "../../lib/item-kinds"
 import { MaterialPanel } from "../../components/inspector/MaterialPanel"
 import { NotesPanel, type SendMarkup } from "../../components/inspector/NotesPanel"
 import { StudyTree } from "../../components/tree/StudyTree"
@@ -734,6 +736,36 @@ const pmEntries: GalleryEntry[] = [
     { kind: "fixture", target: { new: "pinned" } },
     { pick: () => nameTokens("hole1") },
   ),
+  // Heat boundaries (docs/specs/study-types/04 §8): one panel per kind, faces picked.
+  ...THERMAL_KINDS.map((kind) =>
+    pm(
+      {
+        id: `thermal-${kind}`,
+        component: "ThermalPanel",
+        state: `${kind}: new, ${THERMAL_UI[kind].faces === "optional" ? "no faces: the whole part" : "faces picked"}`,
+      },
+      setup,
+      { kind: "thermal", target: { new: kind } },
+      { pick: () => (THERMAL_UI[kind].faces === "optional" ? [] : nameTokens("face.top")) },
+    ),
+  ),
+  pm(
+    {
+      id: "thermal-radiation-emissivity-error",
+      component: "ThermalPanel",
+      state: "radiation: emissivity over 1, refused on its line",
+    },
+    setup,
+    { kind: "thermal", target: { new: "radiation" } },
+    {
+      pick: () => nameTokens("face.top"),
+      act: () => {
+        const input = inputsLabelled("Emissivity")[0]
+        if (input === undefined) throw new Error("gallery: no Emissivity")
+        typeInto(input, "1.4")
+      },
+    },
+  ),
 
   pm(
     {
@@ -833,6 +865,16 @@ const pmEntries: GalleryEntry[] = [
     { id: "load-gravity", component: "LoadPanel", state: "gravity: new" },
     setup,
     { kind: "load", target: { new: "gravity" } },
+    { pick: () => [] },
+  ),
+  pm(
+    {
+      id: "load-temperature",
+      component: "LoadPanel",
+      state: "temperature: new, the whole part, stress-free at 20 °C",
+    },
+    setup,
+    { kind: "load", target: { new: "temperature" } },
     { pick: () => [] },
   ),
   pm(
@@ -940,6 +982,36 @@ const pmEntries: GalleryEntry[] = [
     { id: "material-library", component: "MaterialPanel", state: "library, a material chosen" },
     setup,
     { kind: "material" },
+  ),
+  pm(
+    {
+      id: "material-transient",
+      component: "MaterialPanel",
+      state: "library, transient thermal study: conductivity and specific heat, sources on hover",
+    },
+    () =>
+      study({
+        commands: [IMPORT, MATERIAL, { cmd: "study.set", analysis: { type: "transientThermal" } }],
+      }),
+    { kind: "material" },
+  ),
+  pm(
+    {
+      id: "material-custom-thermal",
+      component: "MaterialPanel",
+      state: "custom material in a thermal study: conductivity asked",
+    },
+    () =>
+      study({ commands: [IMPORT, MATERIAL, { cmd: "study.set", analysis: { type: "thermal" } }] }),
+    { kind: "material" },
+    {
+      act: () => {
+        const tab = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find(
+          (t) => t.textContent === "Custom",
+        )
+        tab?.click()
+      },
+    },
   ),
   pm(
     { id: "material-none", component: "MaterialPanel", state: "no material yet" },

@@ -70,9 +70,19 @@ const BUCKLING_ASSUMPTIONS = [
   SUPPORTS,
 ]
 const THERMAL_ASSUMPTIONS = [
-  "Conduction only, with constant conductivity: temperature does not change the material.",
-  "Radiation is not modelled unless the setup adds it as a heat load.",
+  "Constant properties: conductivity, specific heat and expansion are taken at room temperature and do not change with temperature.",
+  "No contact conductance: bodies that touch conduct perfectly across their shared faces.",
+  "Radiation is modelled only where the setup adds it, and each radiating face sees the surroundings, not other faces.",
+  "Film coefficients are as entered: Loadpath does not work them out from the air's flow.",
 ]
+
+/** The heat through each boundary, W, positive into the part: the report's heat budget table. */
+const budgetTable = (
+  rows: readonly { readonly name: string; readonly heat: number }[],
+): AnalysisSections["numbers"] => ({
+  columns: ["Boundary", "Heat (W)", "Direction"],
+  rows: rows.map((r) => [r.name, formatNumber(Math.abs(r.heat), 4), r.heat >= 0 ? "in" : "out"]),
+})
 
 /** Hides the no-contact limit when the study does model contact. */
 /**
@@ -355,7 +365,12 @@ export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => Analysis
           quantity: "Minimum temperature",
           line: `${formatNumber(s.temperature.min.value)} °C, at ${s.temperature.min.region}.`,
         },
+        {
+          quantity: "Heat balance",
+          line: `${formatNumber(s.balance.in, 4)} W in, ${formatNumber(s.balance.out, 4)} W out: they agree within ${formatNumber(s.balance.residualPct, 2)}%.`,
+        },
       ],
+      budgetTable(s.boundaries),
     ),
   thermalStress: (s) =>
     staticSections(s.static, s.status === "refused", {
@@ -383,7 +398,26 @@ export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => Analysis
           quantity: "Maximum temperature",
           line: `${formatNumber(s.temperature.max.value)} °C, at ${s.temperature.max.region}, after ${formatNumber(s.temperature.time)} s.`,
         },
+        {
+          quantity: "Settled temperature",
+          line:
+            s.settled === null
+              ? "None: nothing lets heat leave, so the part keeps heating."
+              : `${formatNumber(s.settled.max)} °C; the run reached ${formatNumber(100 * s.settled.fraction, 3)}% of the way there.`,
+        },
+        {
+          quantity: "Energy balance",
+          line: `${formatNumber(s.energy.stored)} J stored against ${formatNumber(s.energy.in - s.energy.out)} J net in: they agree within ${formatNumber(s.energy.residualPct, 2)}%.`,
+        },
       ],
+      {
+        columns: ["Time (s)", "Hottest (°C)", "Coldest (°C)"],
+        rows: s.history.map((h) => [
+          formatNumber(h.time),
+          formatNumber(h.max),
+          formatNumber(h.min),
+        ]),
+      },
     ),
   fatigue: (s) => {
     const refused = s.status === "refused"

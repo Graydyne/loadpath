@@ -1,0 +1,107 @@
+{
+  "id": "plane-wall-conduction",
+  "tier": 1,
+  "status": "supported",
+  "title": "Conduction through a plane wall",
+  "summary": "Steel bar 100 x 10 x 10 mm (k = 50 W/(m·K)) as a one-dimensional wall: one end held at 100 °C, the other at 20 °C, the sides insulated. The temperature falls linearly and the heat through it is k A ΔT / L.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/cantilever.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3",
+        "conductivity": "50 W/(m*K)",
+        "expansion": "12e-6 /K",
+        "specificHeat": "500 J/(kg*K)"
+      }
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "thermal"
+      }
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "temperature",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X"
+        }
+      },
+      "value": "100 °C",
+      "name": "Hot face"
+    },
+    {
+      "cmd": "thermal.add",
+      "kind": "temperature",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+X"
+        }
+      },
+      "value": "20 °C",
+      "name": "Cold face"
+    }
+  ],
+  "checks": [
+    {
+      "id": "heat-through",
+      "quantity": "Heat through the wall (W)",
+      "field": {
+        "metric": "heatIn"
+      },
+      "reference": {
+        "formula": "planeWallHeat",
+        "args": {
+          "k": 50,
+          "A": 100,
+          "T1": 100,
+          "T2": 20,
+          "L": 100
+        }
+      }
+    },
+    {
+      "id": "temperature-quarter",
+      "quantity": "Temperature a quarter of the way through (°C)",
+      "at": [25, 5, 5],
+      "field": "temperature",
+      "span": 80,
+      "reference": {
+        "formula": "planeWallTemperature",
+        "args": {
+          "T1": 100,
+          "T2": 20,
+          "L": 100,
+          "x": 25
+        }
+      }
+    },
+    {
+      "id": "temperature-middle",
+      "quantity": "Temperature halfway through (°C)",
+      "at": [50, 5, 5],
+      "field": "temperature",
+      "span": 80,
+      "reference": {
+        "formula": "planeWallTemperature",
+        "args": {
+          "T1": 100,
+          "T2": 20,
+          "L": 100,
+          "x": 50
+        }
+      }
+    }
+  ]
+}

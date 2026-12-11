@@ -294,6 +294,14 @@ export const FieldRefSchema = Schema.Struct({
 }).annotate({ identifier: "FieldRef" })
 export type FieldRef = typeof FieldRefSchema.Type
 
+/** A heat solve's fields on the result skin. */
+export const HeatFieldsSchema = Schema.Struct({
+  temperature: FieldRefSchema,
+  heatFlux: FieldRefSchema,
+  time: Schema.NullOr(Schema.Finite),
+}).annotate({ identifier: "HeatFields" })
+export type HeatFields = typeof HeatFieldsSchema.Type
+
 /** Blob ids of the solved volume: every node, the C3D10 elements and nodal fields. */
 export const VolumeRefSchema = Schema.Struct({
   /** float32, 3 per node (mm, undeformed). */
@@ -401,6 +409,13 @@ export const ResultsSnapshotSchema = Schema.Struct({
    * refused run, the in-browser demo).
    */
   volume: Schema.optionalKey(Schema.NullOr(VolumeRefSchema)),
+  /**
+   * Per skin vertex, for a run that solved heat (thermal, transient thermal, thermal stress):
+   * temperature (°C) and the heat flux's magnitude (W/m²), with the instant they show (s; null
+   * for a steady state). Absent or null when the run solved no heat. A thermal run has these and
+   * no `fields`.
+   */
+  heat: Schema.optionalKey(Schema.NullOr(HeatFieldsSchema)),
 }).annotate({ identifier: "ResultsSnapshot" })
 export type ResultsSnapshot = typeof ResultsSnapshotSchema.Type
 

@@ -16,9 +16,10 @@ const KIND_HOME = /\/(kinds|loads|supports|contacts|connectors|thermals)\//
 
 /** Kinds declared ahead of their build: no code outside their own files may branch on them. */
 const PLANNED =
-  "(?:torque|centrifugal|mass|components|symmetry|elastic|bonded|shrinkFit|spring|rigid|bolt|pin|convection|heatFlux|heatPower|radiation)"
+  "(?:torque|centrifugal|mass|components|symmetry|elastic|bonded|shrinkFit|spring|rigid|bolt|pin)"
 /** Kinds this build applies. */
-const BUILT = "(?:force|pressure|gravity|bearing|remote|fixed|sliding|pinned)"
+const BUILT =
+  "(?:force|pressure|gravity|bearing|remote|fixed|sliding|pinned|convection|heatFlux|heatPower|radiation)"
 
 const switchOn = (kinds: string) =>
   new RegExp(

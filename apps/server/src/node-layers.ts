@@ -231,7 +231,7 @@ const solvedFields = (
 /** `results` with `study` in its summary (and the check and band that come with it). */
 const withStudy = (results: RunResults, study: MeshStudy): RunResults => {
   const analysis = results.analysis
-  // Only a static run with numbers has a solution, and only such a run is studied.
+  // Only a static run with numbers is studied.
   const own = staticSummaryOf(analysis.summary)
   if (analysis.solution === null || own === null) return results
   const summary = withMeshStudy(
@@ -241,7 +241,7 @@ const withStudy = (results: RunResults, study: MeshStudy): RunResults => {
   )
   return {
     ...results,
-    analysis: { ...analysis, summary },
+    analysis: { ready: analysis.ready, summary, solution: analysis.solution },
     snapshot: { ...results.snapshot, summary },
   }
 }

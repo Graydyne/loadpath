@@ -1,3 +1,4 @@
+import { ANALYSIS_TYPES } from "@loadpath/contracts"
 import { describe, expect, it } from "vitest"
 import { checkStudy, describeEntry } from "../src"
 import { apply, bracketStudy, expectFailure, tryApply } from "./helpers"
@@ -37,11 +38,10 @@ describe("study.set analysis", () => {
     expect(e.message).toContain("minFrequency")
   })
 
-  it("lists a type this build cannot solve as the study's first problem", () => {
-    const thermal = apply(bracketStudy(), { cmd: "study.set", analysis: { type: "thermal" } }).study
-    const [first] = checkStudy(thermal)
-    expect(first?.code).toBe("AnalysisNotAvailable")
-    expect(first?.severity).toBe("error")
-    expect(checkStudy(bracketStudy()).map((p) => p.code)).not.toContain("AnalysisNotAvailable")
+  it("lists no type as one this build cannot solve: every type has its solver now", () => {
+    for (const type of ANALYSIS_TYPES) {
+      const study = apply(bracketStudy(), { cmd: "study.set", analysis: { type } }).study
+      expect(checkStudy(study).map((p) => p.code)).not.toContain("AnalysisNotAvailable")
+    }
   })
 })

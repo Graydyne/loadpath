@@ -19,12 +19,13 @@ export interface Range {
   readonly max: number
 }
 
-/** One family's room-temperature values, in display units (GPa, g/cm³, 1e-6/K, W/(m·K)). */
+/** One family's room-temperature values, in display units (GPa, g/cm³, 1e-6/K, W/(m·K), J/(kg·K)). */
 export interface FamilyRange {
   readonly E: Range
   readonly density: Range
   readonly expansion: Range
   readonly conductivity: Range
+  readonly specificHeat: Range
   readonly nu: Range
 }
 
@@ -40,6 +41,7 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 2.6, max: 2.9 },
     expansion: { min: 20, max: 25 },
     conductivity: { min: 100, max: 240 },
+    specificHeat: { min: 800, max: 1000 },
     nu: { min: 0.3, max: 0.36 },
   },
   Magnesium: {
@@ -47,6 +49,7 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 1.7, max: 1.9 },
     expansion: { min: 24, max: 29 },
     conductivity: { min: 60, max: 140 },
+    specificHeat: { min: 950, max: 1100 },
     nu: { min: 0.27, max: 0.37 },
   },
   // Maraging steel is the outlier: E 183 GPa, α 8.8e-6/K, k 25 W/(m·K).
@@ -55,6 +58,7 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 7.75, max: 7.95 },
     expansion: { min: 8.5, max: 14 },
     conductivity: { min: 20, max: 65 },
+    specificHeat: { min: 420, max: 560 },
     nu: { min: 0.27, max: 0.33 },
   },
   "Stainless steel": {
@@ -62,6 +66,7 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 7.7, max: 8.1 },
     expansion: { min: 9.5, max: 18 },
     conductivity: { min: 12, max: 25 },
+    specificHeat: { min: 420, max: 520 },
     nu: { min: 0.25, max: 0.33 },
   },
   // Unalloyed titanium conducts heat about three times as well as Ti-6Al-4V.
@@ -70,6 +75,7 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 4.4, max: 4.55 },
     expansion: { min: 8, max: 10 },
     conductivity: { min: 5, max: 25 },
+    specificHeat: { min: 480, max: 600 },
     nu: { min: 0.29, max: 0.36 },
   },
   "Nickel alloy": {
@@ -77,6 +83,7 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 8.1, max: 8.6 },
     expansion: { min: 11, max: 14.5 },
     conductivity: { min: 8, max: 16 },
+    specificHeat: { min: 380, max: 480 },
     nu: { min: 0.27, max: 0.33 },
   },
   "Cast iron": {
@@ -84,6 +91,7 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 6.8, max: 7.4 },
     expansion: { min: 9, max: 13 },
     conductivity: { min: 25, max: 60 },
+    specificHeat: { min: 420, max: 560 },
     nu: { min: 0.2, max: 0.3 },
   },
   // Aluminium bronzes are light (7.5 g/cm³) and bronzes conduct far less than copper.
@@ -92,6 +100,7 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 7.4, max: 9.0 },
     expansion: { min: 16, max: 21 },
     conductivity: { min: 30, max: 400 },
+    specificHeat: { min: 360, max: 440 },
     nu: { min: 0.25, max: 0.37 },
   },
   "Printed plastic": {
@@ -99,11 +108,21 @@ export const FAMILY_RANGES: Readonly<Record<MaterialFamily, FamilyRange>> = {
     density: { min: 0.9, max: 1.5 },
     expansion: { min: 40, max: 150 },
     conductivity: { min: 0.1, max: 0.5 },
+    specificHeat: { min: 1000, max: 2500 },
     nu: { min: 0.33, max: 0.45 },
   },
 }
 
 export const within = (value: number, r: Range): boolean => value >= r.min && value <= r.max
+
+/**
+ * What any metal's or plastic's specific heat can be near room temperature, in J/(kg·K). A value
+ * in Btu/(lb·°F) or kJ/(kg·K) typed as J/(kg·K) lands orders of magnitude outside.
+ */
+export const SPECIFIC_HEAT_BOUNDS: Readonly<Record<"metal" | "plastic", Range>> = {
+  metal: { min: 100, max: 1100 },
+  plastic: { min: 1000, max: 2500 },
+}
 
 /** No solid is denser than about 23 g/cm³ (osmium, iridium: 22.6). In g/cm³. */
 export const MAX_DENSITY_G_CM3 = 23

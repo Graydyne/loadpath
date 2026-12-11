@@ -3,18 +3,24 @@ import {
   type ResultField,
   type ResultSummary,
   type StressMode,
+  type SummaryTable,
+  matchSummary,
   singularName,
   staticResultsOf,
 } from "@loadpath/contracts"
 import {
+  type HeatFieldKey,
+  type HeatPeaks,
+  heatExtremes,
   plotModel,
   RESULT_FIELD_PRESENTATION,
   summaryExtremes,
+  valueExtremes,
   type PlotInput,
   type PlotModel,
   type ResultFieldKey,
 } from "@loadpath/viewport"
-import type { MeshScene, ResultScene } from "../state/scene-loader"
+import type { MeshScene, ResultScene, StressScene } from "../state/scene-loader"
 
 /** What a plot draws: a field as its legend presents it (von Mises averaged or element). */
 export type Plot = ResultFieldKey
@@ -55,8 +61,10 @@ export interface PlotField {
   readonly trustedAt: (vertex: number) => boolean
 }
 
-const values = (plot: Plot, r: ResultScene): Float32Array | null => {
-  const of: { readonly [P in Plot]: Float32Array | null } = {
+type StressPlot = Exclude<Plot, HeatFieldKey | "meshQuality">
+
+const stressValues = (plot: StressPlot, r: StressScene): Float32Array | null => {
+  const of: { readonly [P in StressPlot]: Float32Array | null } = {
     vonMises: r.vonMises,
     vonMisesElement: r.vonMisesElement,
     displacement: r.displacementMagnitude,
@@ -65,16 +73,65 @@ const values = (plot: Plot, r: ResultScene): Float32Array | null => {
     error: r.error,
     principalMax: principalComponent(r.principal, 0),
     principalMin: principalComponent(r.principal, 2),
-    // Mesh quality is a field of the mesh on its own (meshQualityField), never of a run.
-    meshQuality: null,
     damage: r.damage,
   }
   return of[plot]
 }
 
+const HEAT_FIELDS: ReadonlySet<Plot> = new Set<HeatFieldKey>(["temperature", "heatFlux"])
+const isHeatPlot = (plot: Plot): plot is HeatFieldKey => HEAT_FIELDS.has(plot)
+
+/**
+ * Where each type's summary locates its heat extremes: a steady solve's own (thermal, and the
+ * heat half of thermal stress); null where the drawn values locate them (an instant of a
+ * transient run, or a thermal stress run under one uniform temperature).
+ */
+const HEAT_PEAKS: SummaryTable<HeatPeaks | null> = {
+  static: () => null,
+  modal: () => null,
+  buckling: () => null,
+  thermal: (s) => s,
+  thermalStress: (s) => s.heat,
+  transientThermal: () => null,
+  fatigue: () => null,
+}
+
+/** A heat solve's plot: never singular, never deformed unless a stress solve came with it. */
+function heatField(
+  plot: HeatFieldKey,
+  r: ResultScene,
+  summary: ResultSummary,
+  view: PlotView,
+): PlotField | null {
+  if (r.heat === null) return null
+  const v = plot === "temperature" ? r.heat.temperature : r.heat.heatFlux
+  const positions = r.surface.positions
+  const peaks = matchSummary(summary, HEAT_PEAKS)
+  const model = plotModel({
+    ...view,
+    // A heat run alone has no displacement to draw the shape by.
+    deformation: r.stress === null ? null : view.deformation,
+    field: plot,
+    values: v,
+    positions,
+    yieldStrength: null,
+    targetSafetyFactor: null,
+    extremes: peaks === null ? valueExtremes(v, positions) : heatExtremes(plot, peaks),
+    trusted: null,
+  })
+  return {
+    plot,
+    model,
+    trusted: new Float32Array(v.length).fill(1),
+    unit: RESULT_FIELD_PRESENTATION[plot].shortUnit,
+    valueAt: (i) => v[i] ?? 0,
+    trustedAt: () => true,
+  }
+}
+
 /**
  * The active plot of a run. Null when the run has no such field (no yield strength → no factor
- * of safety).
+ * of safety; a heat run alone has no stress, a static run no temperature).
  */
 export function plotField(
   plot: Plot,
@@ -82,7 +139,10 @@ export function plotField(
   summary: ResultSummary,
   view: PlotView,
 ): PlotField | null {
-  const v = values(plot, r)
+  if (isHeatPlot(plot)) return heatField(plot, r, summary, view)
+  // Mesh quality is a field of the mesh on its own (meshQualityField), never of a run.
+  if (plot === "meshQuality" || r.stress === null) return null
+  const v = stressValues(plot, r.stress)
   // Stress and displacement plots read a static solve's peaks; other types draw their own fields.
   const stat = staticResultsOf(summary)
   if (v === null || stat === null) return null
@@ -96,12 +156,12 @@ export function plotField(
     ...view,
   }
   const model =
-    plot === "displacement" || plot === "meshQuality"
+    plot === "displacement"
       ? plotModel({ ...common, field: plot, trusted: null })
       : plotModel({
           ...common,
           field: plot,
-          trusted: r.trusted,
+          trusted: r.stress.trusted,
           singularities: stat.singularities.map((s) => ({
             at: s.at,
             name: singularName(s),

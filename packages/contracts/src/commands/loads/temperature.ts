@@ -24,7 +24,7 @@ export type TemperatureLoad = typeof TemperatureLoadSchema.Type
 
 export const TEMPERATURE_KIND = kindEntry({
   schema: TemperatureLoadSchema,
-  available: false,
+  available: true,
   noun: "a service temperature",
   when: "The whole part at a service temperature: it grows or shrinks and the fixtures resist it.",
   examples: [{ cmd: "load.add", kind: "temperature", value: "80 °C" }],

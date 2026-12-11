@@ -23,6 +23,7 @@ import {
 import { AxisSchema, EdgeIdSchema, FaceIdSchema, ItemIdSchema, Vec3Schema } from "./geometry"
 import { BOLT_GRADES, BOLT_SIZES } from "./bolts"
 import { CONNECTOR_KINDS } from "./commands/connector"
+import { THERMAL_KINDS } from "./commands/thermal"
 import { MeshStudySchema } from "./mesh-study"
 import { ProgressSchema } from "./progress"
 import { StandardsStampSchema } from "./standards"
@@ -146,6 +147,8 @@ export const PROBLEM_CODES = [
   "LoadOnInterface",
   // Heat and fatigue (docs/specs/study-types).
   "NoHeatPath",
+  // A study type that needs heat boundaries (or a temperature) has none.
+  "NoThermal",
   "ThermalConflict",
   "NoConductivity",
   "NoExpansion",
@@ -936,35 +939,103 @@ const TemperatureRangeSchema = Schema.Struct({
   unit: Schema.Literal("°C"),
 })
 
-/** A steady-state heat transfer solve: the temperature field and heat flux. Wave 3 fills it in. */
-export const ThermalSummarySchema = Schema.Struct({
-  ...summaryCommon("thermal"),
+/** Heat through one thermal boundary item, W: positive flows into the part. */
+export const HeatBoundaryRowSchema = Schema.Struct({
+  itemId: Schema.String,
+  /** The item as the tree calls it: its name, else "Convection-1". */
+  name: Schema.String,
+  kind: Schema.Literals(THERMAL_KINDS),
+  heat: Schema.Finite,
+}).annotate({ identifier: "HeatBoundaryRow" })
+export type HeatBoundaryRow = typeof HeatBoundaryRowSchema.Type
+
+/**
+ * A steady heat solve's numbers (docs/specs/study-types/05 §3): the temperature range, the
+ * largest heat flux, the heat through each boundary, the balance of heat in against heat out
+ * (worked out from the solved field), and how the peak and the boundary heat moved on a mesh
+ * refined at the hottest point.
+ */
+const HEAT_RESULTS = {
   temperature: TemperatureRangeSchema,
   heatFlux: Schema.Struct({ max: ResultLocationSchema, unit: Schema.Literal("W/m^2") }),
-  /** Heat through each thermal boundary item, W; positive flows into the part. */
-  boundaries: Schema.Array(
-    Schema.Struct({ itemId: Schema.String, name: Schema.String, heat: Schema.Finite }),
+  boundaries: Schema.Array(HeatBoundaryRowSchema),
+  /** W: the sum of the boundaries' heat into the part and out of it, and their mismatch, %. */
+  balance: Schema.Struct({ in: Schema.Finite, out: Schema.Finite, residualPct: Schema.Finite }),
+  /**
+   * The peak temperature on the first mesh and on the mesh refined around it, °C; how much the
+   * peak's rise above the coldest boundary temperature changed, %; and the largest change of a
+   * boundary's heat, % of the heat in. Null when the refined solve did not run.
+   */
+  convergence: Schema.NullOr(
+    Schema.Struct({
+      first: Schema.Finite,
+      refined: Schema.Finite,
+      risePct: Schema.Finite,
+      heatPct: Schema.Finite,
+    }),
   ),
+}
+export const HeatResultsSchema = Schema.Struct(HEAT_RESULTS).annotate({
+  identifier: "HeatResults",
+})
+export type HeatResults = typeof HeatResultsSchema.Type
+
+/** A steady-state heat transfer solve (docs/specs/study-types/05). */
+export const ThermalSummarySchema = Schema.Struct({
+  ...summaryCommon("thermal"),
+  ...HEAT_RESULTS,
 }).annotate({ identifier: "ThermalSummary" })
 export type ThermalSummary = typeof ThermalSummarySchema.Type
 
-/** A heat solve, then a static solve under its temperatures on the same mesh. Wave 3 fills it in. */
+/**
+ * A heat solve, then a static solve under its temperatures on the same mesh (docs/specs/
+ * study-types/07); or a static solve under one uniform temperature, when `heat` is null.
+ */
 export const ThermalStressSummarySchema = Schema.Struct({
   ...summaryCommon("thermalStress"),
   static: Schema.Struct(STATIC_RESULTS),
+  /** The temperatures the static solve was loaded with. */
   temperature: TemperatureRangeSchema,
+  /** The stress-free temperature, °C. */
+  referenceTemperature: Schema.Finite,
+  /** The heat solve's own numbers; null when the temperature was one uniform value. */
+  heat: Schema.NullOr(HeatResultsSchema),
 }).annotate({ identifier: "ThermalStressSummary" })
 export type ThermalStressSummary = typeof ThermalStressSummarySchema.Type
 
-/** A heat solve over time from a starting temperature. 08-transient-thermal fills it in. */
+/** A heat solve over time from a starting temperature (docs/specs/study-types/08). */
 export const TransientThermalSummarySchema = Schema.Struct({
   ...summaryCommon("transientThermal"),
+  /** s: how long the run is. */
+  duration: Schema.Finite,
   /** Over the whole run; `time` is when the hottest point was reached, s. */
   temperature: Schema.Struct({ ...TemperatureRangeSchema.fields, time: Schema.Finite }),
-  /** One row per stored time: s, °C. */
+  /** One row per solved instant: s, °C. */
   history: Schema.Array(
     Schema.Struct({ time: Schema.Finite, max: Schema.Finite, min: Schema.Finite }),
   ),
+  /** When the hottest point first passed `maxTemperature`, s, and where; null when it never did. */
+  firstExceeds: Schema.NullOr(
+    Schema.Struct({ time: Schema.Finite, at: Vec3Schema, region: Schema.String }),
+  ),
+  /**
+   * Where it was heading: the steady state's hottest point, °C, and how far the run's peak got
+   * from the start towards it (0 to 1). Null when nothing lets heat leave (it keeps heating).
+   */
+  settled: Schema.NullOr(Schema.Struct({ max: Schema.Finite, fraction: Schema.Finite })),
+  /** s: when the hottest point reached 63% of its rise; null when it never rose. */
+  timeConstant: Schema.NullOr(Schema.Finite),
+  /** Heat through each boundary at the end, W. */
+  boundaries: Schema.Array(HeatBoundaryRowSchema),
+  /** J over the run: stored in the part, in and out through the boundaries, and the mismatch, %. */
+  energy: Schema.Struct({
+    stored: Schema.Finite,
+    in: Schema.Finite,
+    out: Schema.Finite,
+    residualPct: Schema.Finite,
+  }),
+  /** The peak with every increment halved, °C, and its change, % of the rise; null when not run. */
+  timeStep: Schema.NullOr(Schema.Struct({ halved: Schema.Finite, changePct: Schema.Finite })),
 }).annotate({ identifier: "TransientThermalSummary" })
 export type TransientThermalSummary = typeof TransientThermalSummarySchema.Type
 

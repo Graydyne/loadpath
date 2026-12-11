@@ -10,7 +10,7 @@ import {
   type EdgeMaterial,
 } from "@loadpath/viewport/three"
 import type { ClipPlane } from "@loadpath/viewport"
-import type { ResultScene } from "../../state/scene-loader"
+import { displacementOf, type ResultScene } from "../../state/scene-loader"
 import { deformAt } from "./frame"
 
 /** CAD feature edges; they follow the deformed shape by borrowing the nearest node's displacement. */
@@ -43,7 +43,8 @@ export function Edges({
     invalidate()
   }, [material, color, invalidate])
   useEffect(() => {
-    if (result) writeEdgeDisplacement(geometry, result.surface.positions, result.displacement)
+    const shift = displacementOf(result)
+    if (result && shift) writeEdgeDisplacement(geometry, result.surface.positions, shift)
     invalidate()
   }, [geometry, result, invalidate])
   useEffect(() => {

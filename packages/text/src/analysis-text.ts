@@ -120,6 +120,36 @@ const fatigueLines = (s: SummaryOf<"fatigue">): string[] => {
   ]
 }
 
+/** "W" with a sign that says which way: "+4 W in", "−3.2 W out". */
+const heatWords = (w: number): string =>
+  w >= 0 ? `${formatNumber(w, 4)} W in` : `${formatNumber(-w, 4)} W out`
+
+/** Where the heat goes: one line per boundary, with its item id for follow-up commands. */
+const boundaryLines = (rows: SummaryOf<"thermal">["boundaries"]): string[] => [
+  "Where the heat goes:",
+  ...rows.map((r) => `  ${r.name} [${r.itemId}] ${heatWords(r.heat)}`),
+]
+
+/** A steady heat solve's numbers: peaks, the heat budget and its balance. */
+const heatLines = (
+  s: Pick<SummaryOf<"thermal">, "temperature" | "heatFlux" | "boundaries" | "balance">,
+): string[] => [
+  "Peaks:",
+  temperatureLine(s.temperature),
+  `  heat flux      ${formatNumber(s.heatFlux.max.value)} W/m^2 max at ${s.heatFlux.max.region}`,
+  ...boundaryLines(s.boundaries),
+  `  balance        ${formatNumber(s.balance.in, 4)} W in, ${formatNumber(s.balance.out, 4)} W out (${formatNumber(s.balance.residualPct, 2)}% apart)`,
+]
+
+/** At most 12 rows of a history, evenly picked, the last always: enough to read its shape. */
+const thin = <A>(rows: readonly A[]): readonly A[] => {
+  if (rows.length <= 12) return rows
+  const step = (rows.length - 1) / 11
+  return Array.from({ length: 12 }, (_, i) => rows[Math.round(i * step)]).flatMap((r) =>
+    r === undefined ? [] : [r],
+  )
+}
+
 /** Why a refused run has no numbers, in each type's own words. */
 const REFUSED_TEXT: { readonly [K in AnalysisType]: string } = {
   static:
@@ -171,24 +201,40 @@ export const SUMMARY_TEXT: SummaryTable<readonly string[]> = {
               ]),
           ...s.criticalLoads.map((l) => `  critical ${l.name} [${l.itemId}] ${l.value}`),
         ],
-  thermal: (s) =>
-    s.status === "refused"
-      ? [REFUSED_TEXT.thermal]
-      : [
-          "Peaks:",
-          temperatureLine(s.temperature),
-          `  heat flux      ${formatNumber(s.heatFlux.max.value)} W/m^2 max at ${s.heatFlux.max.region}`,
-        ],
+  thermal: (s) => (s.status === "refused" ? [REFUSED_TEXT.thermal] : heatLines(s)),
   thermalStress: (s) =>
     s.status === "refused"
       ? [REFUSED_TEXT.thermalStress]
-      : [temperatureLine(s.temperature), ...staticLines(s.static, s.quality.checks)],
+      : [
+          `Temperatures (stress-free at ${formatNumber(s.referenceTemperature)} °C):`,
+          temperatureLine(s.temperature),
+          ...(s.heat === null ? [] : boundaryLines(s.heat.boundaries)),
+          ...staticLines(s.static, s.quality.checks),
+        ],
   transientThermal: (s) =>
     s.status === "refused"
       ? [REFUSED_TEXT.transientThermal]
       : [
           "Peaks:",
           `${temperatureLine(s.temperature)}, hottest at ${formatNumber(s.temperature.time)} s`,
+          ...(s.firstExceeds === null
+            ? []
+            : [
+                `  over the limit from ${formatNumber(s.firstExceeds.time)} s at ${s.firstExceeds.region}`,
+              ]),
+          ...(s.settled === null
+            ? ["  settled        never: nothing lets heat leave, so it keeps heating"]
+            : [
+                `  settled        ${formatNumber(s.settled.max)} °C; the run got ${formatNumber(100 * s.settled.fraction, 3)}% of the way there`,
+              ]),
+          ...(s.timeConstant === null
+            ? []
+            : [`  63% of the rise at ${formatNumber(s.timeConstant)} s`]),
+          "History (s, max °C, min °C):",
+          ...thin(s.history).map(
+            (h) => `  ${formatNumber(h.time)}  ${formatNumber(h.max)}  ${formatNumber(h.min)}`,
+          ),
+          `  energy         ${formatNumber(s.energy.stored)} J stored, ${formatNumber(s.energy.in)} J in, ${formatNumber(s.energy.out)} J out (${formatNumber(s.energy.residualPct, 2)}% apart)`,
         ],
   fatigue: (s) =>
     s.status === "refused"
