@@ -602,7 +602,7 @@ export const planCheck = (
           trial.set(face, Math.min(trial.get(face) ?? Infinity, spot.localSize))
       else ball += ballRefinementNodes(spot.ball, checkSize(spot), spot.localSize, first.density)
     if (cost(trial) + balls + ball > budget) return false
-    checked.push(...some)
+    for (const spot of some) checked.push(spot)
     balls += ball
     for (const [face, size] of trial) finest.set(face, size)
     return true

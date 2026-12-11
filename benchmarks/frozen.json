@@ -1,6 +1,6 @@
 {
   "band": {
-    "relative": 1e-6,
+    "relative": 0.000001,
     "why": "Measured on darwin-arm64 on 2026-12-10: five full runs of every case and both samples, three with four cases solving at once and two one at a time (so CalculiX's PaStiX ran on different thread counts), with the machine's load average between 10 and 30. Every mesh had the same element count in every run, 90 of the 93 quantities were bit-identical, and the largest spread was 1.5e-12 relative (the elliptic shaft's shear stress; two others differed by 2e-16). 1e-6 is six orders of magnitude above that noise and more than three below a 0.5 % change, so it catches any toolchain change that moves a number and never fails on noise. CalculiX prints its results to about six digits, so in practice the band means that no printed digit may move."
   },
   "platforms": {
@@ -172,8 +172,8 @@
             "occ": "8.0.2"
           },
           "values": {
-            "elongation-beamd": 3.79533e-5,
-            "elongation-beamd3": 3.79533e-5
+            "elongation-beamd": 0.0000379533,
+            "elongation-beamd3": 0.0000379533
           }
         },
         "code-aster-sslv04": {
@@ -338,7 +338,7 @@
           }
         },
         "hertz-cylinder-flat": {
-          "frozen": "2026-12-10",
+          "frozen": "2026-12-11",
           "tools": {
             "ccx": "2.24",
             "linearSolver": "spooles",
@@ -347,8 +347,8 @@
           },
           "values": {
             "trusted": 1,
-            "contact-area": 0.9254623,
-            "peak-pressure": 1357.13
+            "contact-area": 0.9200444,
+            "peak-pressure": 1358.29
           }
         },
         "lame-cylinder": {
@@ -889,13 +889,13 @@
           "id": "ccx-beam-tension",
           "check": "elongation-beamd",
           "from": null,
-          "to": 3.79533e-5
+          "to": 0.0000379533
         },
         {
           "id": "ccx-beam-tension",
           "check": "elongation-beamd3",
           "from": null,
-          "to": 3.79533e-5
+          "to": 0.0000379533
         },
         {
           "id": "l-bracket",
@@ -1675,6 +1675,31 @@
           "check": "tip-deflection-c3d20r",
           "from": 0.08807917151172479,
           "to": 0.08807906807633344
+        }
+      ]
+    },
+    {
+      "at": "2026-12-11",
+      "platform": "darwin-arm64",
+      "reason": "Frozen on main under the previous singularity check; the tie fix (docs/RESULTS-METHOD.md, Ties) changes its re-solve mesh: contact area -0.585 %, peak pressure +0.085 %, both within their references.",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "contact-area",
+          "from": 0.9254623,
+          "to": 0.9200444
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "peak-pressure",
+          "from": 1357.13,
+          "to": 1358.29
         }
       ]
     }
