@@ -4,6 +4,7 @@ import { decodeOrError } from "./decode"
 import { formatNumber } from "./format"
 import { type LoadpathError, loadpathError } from "./errors"
 import { StoredCustomMaterialSchema } from "./commands/material"
+import { FatigueInputSchema } from "./material-fatigue-input"
 import { impossibleMaterial } from "./material-sanity"
 import { type StandardsFault, decodeFault, fileName, notJsonFault } from "./standards-fault"
 import { MATERIAL_IDS, isMaterialId } from "./materials"
@@ -30,6 +31,8 @@ export const STANDARD_FACTOR_CRITERION = {
   static: "targetSafetyFactor",
   thermalStress: "targetSafetyFactor",
   buckling: "minLoadFactor",
+  // The fatigue safety factor at the required life (09-fatigue).
+  fatigue: "targetSafetyFactor",
 } as const satisfies Partial<Record<AnalysisType, string>>
 export type FactorKind = keyof typeof STANDARD_FACTOR_CRITERION
 
@@ -40,6 +43,8 @@ const MinimumSafetyFactorSchema = Schema.Struct({
   thermalStress: Schema.optionalKey(Factor),
   /** A buckling study's minimum load factor. */
   buckling: Schema.optionalKey(Factor),
+  /** A fatigue study's minimum fatigue safety factor; `default` does not cover it. */
+  fatigue: Schema.optionalKey(Factor),
 })
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
@@ -55,6 +60,8 @@ export const CompanyMaterialSchema = Schema.Struct({
   density: DensitySchema,
   yield: StressSchema,
   ultimate: Schema.optionalKey(StressSchema),
+  /** Stress-life data with its own source, for fatigue studies. */
+  fatigue: StoredCustomMaterialSchema.fields.fatigue,
   /** Where the values come from: the company specification, its revision and table. */
   source: Schema.NonEmptyString,
 }).check(
@@ -315,12 +322,14 @@ export const standardsChange = (
 
 type MinimumSafetyFactor = typeof MinimumSafetyFactorSchema.Type
 
+/** Each type's own minimum; `default` covers the stress and buckling types, never fatigue. */
 const OWN_MINIMUM: {
-  readonly [K in FactorKind]: (m: MinimumSafetyFactor) => number | undefined
+  readonly [K in FactorKind]: (m: MinimumSafetyFactor) => number | null
 } = {
-  static: (m) => m.static,
-  thermalStress: (m) => m.thermalStress,
-  buckling: (m) => m.buckling,
+  static: (m) => m.static ?? m.default ?? null,
+  thermalStress: (m) => m.thermalStress ?? m.default ?? null,
+  buckling: (m) => m.buckling ?? m.default ?? null,
+  fatigue: (m) => m.fatigue ?? null,
 }
 
 export const isFactorKind = (type: AnalysisType): type is FactorKind =>
@@ -330,7 +339,7 @@ export const isFactorKind = (type: AnalysisType): type is FactorKind =>
 export const companyMinimum = (rules: StandardsFile, type: AnalysisType): number | null => {
   const min = rules.minimumSafetyFactor
   if (min === undefined || !isFactorKind(type)) return null
-  return OWN_MINIMUM[type](min) ?? min.default ?? null
+  return OWN_MINIMUM[type](min)
 }
 
 /** What a report prints from the standards in force: the company, the document number, a signature. */
@@ -366,6 +375,9 @@ export const companyMaterialCommand = (m: CompanyMaterial) =>
       yield: m.yield.text,
       ...(m.ultimate === undefined ? {} : { ultimate: m.ultimate.text }),
       source: m.source,
+      ...(m.fatigue === undefined
+        ? {}
+        : { fatigue: Schema.encodeSync(FatigueInputSchema)(m.fatigue) }),
     },
   }) as const
 

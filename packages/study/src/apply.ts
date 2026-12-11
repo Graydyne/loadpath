@@ -29,6 +29,7 @@ import {
   isDirectionRef,
   loadpathError,
   makeItemId,
+  fatigueDataOf,
   materialLibrary,
   quoteList,
 } from "@loadpath/contracts"
@@ -153,6 +154,7 @@ export const materialFrom = (command: MaterialAssign, createdBy: Author): Materi
       yield: c.yield?.value ?? null,
       printed: c.printed ?? false,
       ...(c.ultimate === undefined ? {} : { ultimate: c.ultimate.value }),
+      ...(c.fatigue === undefined ? {} : { fatigue: fatigueDataOf(c.fatigue) }),
     },
   }
 }

@@ -277,8 +277,9 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
   },
   fatigue: {
     title: ANALYSIS_TITLE.fatigue,
-    available: false,
-    // Post-processing of a static solve: it uses what static uses.
+    available: true,
+    // Post-processing of a static solve: it uses what static uses, as long as the solve stays
+    // linear, so every block is the one solve scaled (no contact, no connectors).
     items: {
       support: "required",
       load: "required",
@@ -289,15 +290,22 @@ export const ANALYSIS_KIND: { readonly [K in AnalysisType]: AnalysisKind<K> } = 
       shell: "used",
       beam: "used",
     },
-    outcomes: ["holds", "fails", "unchecked", "refused"],
+    outcomes: ["holds", "belowStandard", "fails", "unchecked", "refused"],
     checks: [...STRESS_CHECKS, "notch"],
     linearInLoads: false,
-    ties: false,
+    ties: true,
     contact: false,
     connectors: false,
     defaults: {
       type: "fatigue",
       cycle: { kind: "reversed" },
+      surface: "machined",
+      reliability: 0.9,
+      meanStress: "goodman",
+      measure: "signedVonMises",
+      loading: "axial",
+      size: null,
+      blocks: [],
       criteria: noCriteria(ANALYSIS_SCHEMAS.fatigue.fields.criteria),
     },
     // Joins the study file with v4 (assemblies spec 01 claims it).

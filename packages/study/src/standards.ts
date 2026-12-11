@@ -48,7 +48,7 @@ const OWN_FACTOR: AnalysisTable<number | null> = {
   modal: () => null,
   thermal: () => null,
   transientThermal: () => null,
-  fatigue: () => null,
+  fatigue: (a) => a.criteria.targetSafetyFactor,
 }
 
 /** The settings with `min` as the factor criterion when the study sets none. */
@@ -68,7 +68,10 @@ const DEFAULTED: AnalysisTable<(min: number) => AnalysisSettings> = {
   modal: (a) => () => a,
   thermal: (a) => () => a,
   transientThermal: (a) => () => a,
-  fatigue: (a) => () => a,
+  fatigue: (a) => (min) =>
+    a.criteria.targetSafetyFactor === null
+      ? { ...a, criteria: { ...a.criteria, targetSafetyFactor: min } }
+      : a,
 }
 
 /** The factor a result is judged on: the trusted minimum safety factor, or the first load factor. */
@@ -79,7 +82,7 @@ const RESULT_FACTOR: SummaryTable<number | null> = {
   modal: () => null,
   thermal: () => null,
   transientThermal: () => null,
-  fatigue: () => null,
+  fatigue: (s) => s.safetyFactor,
 }
 
 /** A company minimum as written in a rule: "2.0", "3.0", "1.25". */

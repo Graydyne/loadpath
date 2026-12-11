@@ -1,6 +1,10 @@
 import {
+  STRESS_MEASURE_WORDS,
   type StaticResults,
+  type SummaryOf,
   type SummaryTable,
+  cyclesText,
+  lifeText,
   formatColumn,
   formatFactor,
   formatGrowth,
@@ -8,6 +12,7 @@ import {
   formatNumber,
   tidyNumbers,
 } from "@loadpath/contracts"
+import { ESTIMATE, NOT_MODELLED } from "@loadpath/study"
 import { formatMeshStudy, meshStudyTable } from "@loadpath/text"
 import type { ReportModelInput } from "./input"
 import type { ForceCells, ReportKeyResult, ReportReactions, ReportResults } from "./model"
@@ -208,6 +213,44 @@ const keyLines =
     numbers: refused ? NO_NUMBERS(numbers.columns) : numbers,
   })
 
+/** A fatigue run's key results: life, safety factor, damage, the cycle, the curve. */
+const fatigueKeyLines = (s: SummaryOf<"fatigue">): ReportKeyResult[] => [
+  {
+    quantity: "Life",
+    line: `${sentenceCase(lifeText(s.life))}, at ${s.governing.region}${s.required === null ? "" : `; ${cyclesText(s.required)} required`}.`,
+  },
+  ...(s.safetyFactor === null
+    ? []
+    : [
+        {
+          quantity: "Fatigue safety factor",
+          line: `${formatFactor(s.safetyFactor)} against the required life (target ${formatNumber(s.target)}).`,
+        },
+      ]),
+  ...(s.damage === null
+    ? []
+    : [
+        {
+          quantity: "Miner's damage",
+          line: `${formatNumber(s.damage, 3)} for the required cycles (fails above 1).`,
+        },
+      ]),
+  {
+    quantity: "Cycle at the governing spot",
+    line: `Amplitude ${formatNumber(s.governing.amplitude)} MPa, mean ${formatNumber(s.governing.mean)} MPa; the curve is read at ${formatNumber(s.governing.equivalent)} MPa.`,
+  },
+  ...(s.blocks.length > 1
+    ? s.blocks.map((b, i) => ({
+        quantity: `Block ${i + 1}`,
+        line: `${cyclesText(b.cycles)} cycles at ${formatNumber(b.scale)}× the loads, R = ${formatNumber(b.ratio)}: ${b.life === null ? "no damage" : `life ${cyclesText(b.life)} cycles, damage ${formatNumber(b.damage, 3)}`}.`,
+      }))
+    : []),
+  {
+    quantity: "S-N curve",
+    line: `${s.curve.material}: ${s.curve.conditions} Source: ${s.curve.source}.`,
+  },
+]
+
 export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => AnalysisSections> = {
   static: (s) =>
     staticSections(s, s.status === "refused", {
@@ -296,25 +339,31 @@ export const REPORT_SECTIONS: SummaryTable<(input: ReportModelInput) => Analysis
         },
       ],
     ),
-  fatigue: (s) =>
-    keyLines(
-      s.status === "refused",
-      {
-        analysis: "Fatigue analysis",
-        units: "mm, MPa, cycles",
-        assumptions: [
-          "Life comes from the material's stress-life curve at the stresses of a linear static solve; surface finish, size and notch effects beyond the curve's data are not modelled.",
-          ELASTIC,
-        ],
-      },
-      [
-        {
-          quantity: "Shortest life",
-          line:
-            s.life.min === null
-              ? "Beyond the curve's data everywhere."
-              : `About ${formatNumber(s.life.min.value)} cycles, at ${s.life.min.region}.`,
-        },
+  fatigue: (s) => {
+    const refused = s.status === "refused"
+    const lines = fatigueKeyLines(s)
+    const about: About = {
+      analysis: "Fatigue analysis (stress-life, high cycle)",
+      units: "mm, N, MPa (N/mm²), cycles",
+      assumptions: [
+        "Stress-life fatigue from the stresses of one linear static solve, scaled between each cycle's peak and valley.",
+        s.blocks.length > 1
+          ? "Load spectrum summed by Miner's rule: damage adds linearly whatever the order of the blocks."
+          : "Constant amplitude: every cycle has the same peak and valley.",
+        `Stress measure: the ${STRESS_MEASURE_WORDS[s.measure]}.`,
+        s.curve.meanStress,
+        `Marin factors applied: surface ${formatNumber(s.factors.surface, 3)}, size ${formatNumber(s.factors.size, 3)}, load ${formatNumber(s.factors.load, 3)}, reliability ${formatNumber(s.factors.reliability, 3)}, temperature ${formatNumber(s.factors.temperature, 3)}.`,
+        NOT_MODELLED,
+        ESTIMATE,
+        ...withContact(STATIC_ASSUMPTIONS, s.quality.checks),
       ],
-    ),
+    }
+    return (input) => ({
+      ...staticSections(s.static, refused, about)(input),
+      keyResults: refused ? "refused" : lines,
+      numbers: refused
+        ? NO_NUMBERS(["Quantity", "Value"])
+        : { columns: ["Quantity", "Value"], rows: lines.map((l) => [l.quantity, l.line]) },
+    })
+  },
 }

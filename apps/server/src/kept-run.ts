@@ -3,13 +3,14 @@ import {
   EdgeIdSchema,
   FaceIdSchema,
   type BucklingSummary,
+  type FatigueSummary,
   type ModalSummary,
+  type StaticSummary,
   type ResultSummary,
   type SummaryTable,
   SUPPORT_KINDS,
   Vec3Schema,
   matchSummary,
-  staticSummaryOf,
 } from "@loadpath/contracts"
 import { oneBody } from "@loadpath/mesher-gmsh"
 import type { KeptArray, KeptFields, ReadyStudy } from "@loadpath/session-core"
@@ -141,6 +142,10 @@ export const keptFieldsOf = (analysis: Analysis): KeptFields => {
       ...(solution.bodyStress === null
         ? {}
         : { bodyVonMises: concatenated(solution.bodyStress.vonMises) }),
+      ...(solution.fatigue === null ? {} : { fatigueLife: solution.fatigue.life }),
+      ...(solution.fatigue === null || solution.fatigue.factor === null
+        ? {}
+        : { fatigueFactor: solution.fatigue.factor }),
     },
   }
 }
@@ -183,6 +188,17 @@ const FIELDLESS: SummaryTable<ModalSummary | BucklingSummary | null> = {
   fatigue: () => null,
 }
 
+/** The summaries kept with a solution beside them: a static solve's, or one built on it. */
+const WITH_SOLUTION: SummaryTable<StaticSummary | FatigueSummary | null> = {
+  static: (s) => s,
+  modal: () => null,
+  buckling: () => null,
+  thermal: () => null,
+  thermalStress: () => null,
+  transientThermal: () => null,
+  fatigue: (s) => s,
+}
+
 /** The analysis a kept run describes, for `ready`'s study; a reason when it cannot be one. */
 export const analysisFrom = (
   ready: ReadyStudy,
@@ -191,8 +207,8 @@ export const analysisFrom = (
 ): Result.Result<Analysis, string> => {
   const fieldless = matchSummary(resultSummary, FIELDLESS)
   if (fieldless !== null) return Result.succeed({ ready, summary: fieldless, solution: null })
-  const summary = staticSummaryOf(resultSummary)
-  if (summary === null) return Result.fail("the kept run is not a static analysis")
+  const summary = matchSummary(resultSummary, WITH_SOLUTION)
+  if (summary === null) return Result.fail("the kept run has no fields this build keeps")
   const decoded = Schema.decodeUnknownResult(DocumentSchema)(fields.document)
   if (Result.isFailure(decoded)) return Result.fail("the kept run's document does not decode")
   const kept = decoded.success.solution
@@ -250,6 +266,16 @@ export const analysisFrom = (
       arrays["safetyFactor"] === undefined
         ? null
         : yield* arrayOf(arrays, "safetyFactor", Float64Array, perNode(1))
+    const fatigue =
+      arrays["fatigueLife"] === undefined
+        ? null
+        : {
+            life: yield* arrayOf(arrays, "fatigueLife", Float64Array, perNode(1)),
+            factor:
+              arrays["fatigueFactor"] === undefined
+                ? null
+                : yield* arrayOf(arrays, "fatigueFactor", Float64Array, perNode(1)),
+          }
     return solutionOf({
       solved: {
         mesh: {
@@ -271,6 +297,7 @@ export const analysisFrom = (
       bodyStress,
       vonMisesElement,
       error,
+      fatigue,
     })
   })
   return Result.map(solution, (s) => ({ ready, summary, solution: s }))

@@ -18,7 +18,7 @@ import type {
   ReportFormat,
   ToolVersions,
 } from "@loadpath/contracts"
-import { LINEAR_SOLVERS, loadpathError } from "@loadpath/contracts"
+import { LINEAR_SOLVERS, loadpathError, staticSummaryOf } from "@loadpath/contracts"
 import { withMeshStudy } from "@loadpath/study"
 import { mesherVersions } from "@loadpath/mesher-gmsh"
 import { ccxSolvers, ccxVersion } from "@loadpath/solver-calculix"
@@ -233,9 +233,10 @@ const solvedFields = (
 const withStudy = (results: RunResults, study: MeshStudy): RunResults => {
   const analysis = results.analysis
   // Only a static run with numbers has a solution, and only such a run is studied.
-  if (analysis.solution === null) return results
+  const own = staticSummaryOf(analysis.summary)
+  if (analysis.solution === null || own === null) return results
   const summary = withMeshStudy(
-    analysis.summary,
+    own,
     study,
     readyMaterials(analysis.ready).some((m) => m.properties.printed),
   )

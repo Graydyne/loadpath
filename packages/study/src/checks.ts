@@ -40,6 +40,7 @@ import { patchTargetError, patchesOverlap, placedPatchOf } from "./patch"
 import { suggestTargets } from "./suggest"
 import { loadIntoSupportChecks } from "./load-into-support"
 import { materialChecks } from "./material-checks"
+import { analysisMaterialProblems } from "./fatigue/material"
 import { bodyWords } from "./body-words"
 import { bodyMaterialChecks, interfaceLoadChecks, studyMaterials } from "./bodies"
 import { type Connection, connectionChecks, connectionsOf, joinedBodies } from "./connections"
@@ -581,6 +582,8 @@ export const checkStudy = (study: Study): readonly Problem[] => {
     })
   } else {
     for (const x of bodyMaterialChecks(study)) problems.push(x)
+    for (const x of analysisMaterialProblems(study.analysis, studyMaterials(study)))
+      problems.push(x)
   }
   for (const x of connectionChecks(study)) problems.push(x)
   for (const x of connectorChecks(study)) problems.push(x)

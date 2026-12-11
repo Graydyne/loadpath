@@ -39,6 +39,33 @@ export function formatNumber(v: number, sig = 4): string {
   return `${signOf(v, body)}${body}`
 }
 
+/**
+ * A count of load cycles as people say it, to two figures (a fatigue life is never known closer):
+ * "78,000", "1.2 million", "3 billion".
+ */
+export function cyclesText(n: number): string {
+  if (n >= 1e9) return `${formatNumber(n / 1e9, 2)} billion`
+  if (n >= 1e6) return `${formatNumber(n / 1e6, 2)} million`
+  if (n < 100) return formatNumber(Math.round(n), 2)
+  const step = 10 ** (Math.floor(Math.log10(n)) - 1)
+  return formatNumber(Math.round(n / step) * step)
+}
+
+/**
+ * A fatigue life as every surface says it: "about 1.2 million cycles", "more than 10 million
+ * cycles", "no failure predicted"; null cycles and no cap: the run gave no life.
+ */
+export function lifeText(life: {
+  readonly cycles: number | null
+  readonly beyond: number | null
+  readonly infinite: boolean
+}): string {
+  if (life.infinite) return "no failure predicted (below the endurance limit)"
+  if (life.cycles !== null) return `about ${cyclesText(life.cycles)} cycles`
+  if (life.beyond !== null) return `more than ${cyclesText(life.beyond)} cycles (end of the data)`
+  return "no life"
+}
+
 /** A part's mass as people say it: "182 g", "2.46 kg", "1.23 t". */
 export function massText(kg: number): string {
   if (kg < 1) return `${formatNumber(kg * 1000, 3)} g`

@@ -4,7 +4,9 @@ import {
   type StaticResults,
   type SummaryTable,
   type VerdictOutcome,
+  cyclesText,
   formatFactor,
+  lifeText,
   formatGrowth,
   formatRefinement,
   singularName,
@@ -40,8 +42,12 @@ const TARGETS: AnalysisTable<string | null> = {
       : `Safety factor ${formatNumber(c.targetSafetyFactor)}${c.maxTemperature ? `, temperature ${c.maxTemperature.text}` : ""}`,
   transientThermal: ({ criteria: c }) =>
     c.maxTemperature === null ? null : `Temperature at most ${c.maxTemperature.text}`,
-  fatigue: ({ criteria: c }) =>
-    c.minLife === null ? null : `Life at least ${c.minLife.text} cycles`,
+  fatigue: (a) =>
+    a.blocks.length > 0
+      ? `Spectrum of ${a.blocks.length} blocks`
+      : a.criteria.minLife === null
+        ? null
+        : `Life at least ${a.criteria.minLife.text} cycles${a.criteria.targetSafetyFactor === null ? "" : `, safety factor ${formatNumber(a.criteria.targetSafetyFactor)}`}`,
 }
 
 export const targetsLine = (analysis: AnalysisSettings): string | null =>
@@ -203,8 +209,21 @@ export const VERDICT_NUMBERS: SummaryTable<VerdictNumbers> = {
   thermalStress: (s) => staticNumbers({ ...s.static, verdict: s.verdict }),
   transientThermal: (s) =>
     factsOnly([`Peak temperature ${formatNumber(s.temperature.max.value)} °C.`]),
-  fatigue: (s) =>
-    factsOnly(
-      s.life.min === null ? [] : [`Shortest life about ${formatNumber(s.life.min.value)} cycles.`],
-    ),
+  fatigue: (s) => {
+    const facts = [
+      `Life ${lifeText(s.life)}${s.required === null ? "" : ` (required ${cyclesText(s.required)})`}.`,
+      ...(s.safetyFactor === null
+        ? []
+        : [
+            `Fatigue safety factor ${formatFactor(s.safetyFactor)} (target ${formatNumber(s.target)}).`,
+          ]),
+      ...(s.damage === null || s.blocks.length < 2
+        ? []
+        : [`Miner's damage ${formatNumber(s.damage, 2)} of 1.`]),
+    ]
+    return {
+      ...factsOnly(facts),
+      singular: staticNumbers({ ...s.static, verdict: s.verdict }).singular,
+    }
+  },
 }

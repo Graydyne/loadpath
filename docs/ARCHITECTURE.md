@@ -719,7 +719,9 @@ gap:
 | `NoConductivity`           | The material has no thermal conductivity.                                                 |
 | `NoExpansion`              | The material has no thermal expansion coefficient.                                        |
 | `NoSpecificHeat`           | The material has no specific heat.                                                        |
-| `NoFatigueData`            | The material has no fatigue (S-N) data.                                                   |
+| `NoFatigueData`            | The material has no fatigue (S-N) data, or no ultimate strength to use it with.           |
+| `NoFatigueCycles`          | A fatigue study sets neither a required life nor a load spectrum (warning).               |
+| `FatigueMaterialsDiffer`   | A fatigue study over bodies of different materials: this build judges one.                |
 | `StandardsFileInvalid`     | The company standards file has an error, so built-in defaults apply.                      |
 | `BelowCompanyMinimum`      | The target safety factor is below the company standards' minimum.                         |
 | `MaterialNotAllowed`       | The company standards forbid the assigned built-in material.                              |

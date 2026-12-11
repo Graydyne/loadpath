@@ -1,5 +1,6 @@
 import { Effect, Result, Schema } from "effect"
 import type { AnalysisType } from "./analysis"
+import { STRESS_MEASURES } from "./analysis/fatigue"
 import { DesignStandingSchema } from "./candidates"
 import { LOOK_COMMANDS } from "./catalog"
 import { CONTACT_KINDS } from "./commands/contact"
@@ -148,6 +149,10 @@ export const PROBLEM_CODES = [
   "NoExpansion",
   "NoSpecificHeat",
   "NoFatigueData",
+  // A fatigue study with neither a required life nor a load spectrum: its life cannot be judged.
+  "NoFatigueCycles",
+  // A fatigue study over bodies of different materials: this build judges one material.
+  "FatigueMaterialsDiffer",
   // Company standards (loadpath.standards.json): the file has an error, so none apply; a target
   // below the company's minimum; a material it does not allow; a mesh coarser than it allows.
   "StandardsFileInvalid",
@@ -913,34 +918,75 @@ export const TransientThermalSummarySchema = Schema.Struct({
 }).annotate({ identifier: "TransientThermalSummary" })
 export type TransientThermalSummary = typeof TransientThermalSummarySchema.Type
 
-/** The Marin factors a fatigue life applies to the material's curve. */
+/** The Marin factors a fatigue life applies to the material's curve (1: none applied). */
 const FatigueFactorsSchema = Schema.Struct({
   surface: Schema.Finite,
-  reliability: Schema.Finite,
   size: Schema.Finite,
+  load: Schema.Finite,
+  reliability: Schema.Finite,
+  temperature: Schema.Finite,
 })
 
-/** Cycles to failure from a static solve and the material's S-N curve. 09-fatigue fills it in. */
+/** One block of the duty at the governing spot: its cycle, the life it allows and its damage. */
+const FatigueBlockResultSchema = Schema.Struct({
+  /** The peak as a multiple of the study's loads. */
+  scale: Schema.Finite,
+  /** R = Smin / Smax of the block's cycle. */
+  ratio: Schema.Finite,
+  cycles: Schema.Finite,
+  /** Cycles to failure under this block alone; null when it does no damage (below the limit). */
+  life: Schema.NullOr(Schema.Finite),
+  /** cycles / life: its share of Miner's sum. */
+  damage: Schema.Finite,
+})
+
+/**
+ * Cycles to failure from a static solve and the material's S-N curve (docs/specs/study-types/
+ * 09-fatigue.md). Every number is read at the governing spot: the trusted surface node with the
+ * most damage, outside the static run's excluded singular regions.
+ */
 export const FatigueSummarySchema = Schema.Struct({
   ...summaryCommon("fatigue"),
+  /** The equivalent stress the curve is entered with. */
+  measure: Schema.Literals(STRESS_MEASURES),
   life: Schema.Struct({
-    /** The shortest life, cycles, and where; null when every point is beyond the curve's data. */
-    min: Schema.NullOr(ResultLocationSchema),
-    /** The minimum life asked for, cycles; null when none was set. */
-    target: Schema.NullOr(Schema.Finite),
-    /** The material's curve documents an endurance limit and no point reaches it. */
+    /** Cycles to failure at the governing spot (repeats of a spectrum); null beyond the data. */
+    cycles: Schema.NullOr(Schema.Finite),
+    /** Life is more than this, where the curve's data (as Loadpath uses it) end; else null. */
+    beyond: Schema.NullOr(Schema.Finite),
+    /** Below the material's endurance limit everywhere: no failure predicted. */
     infinite: Schema.Boolean,
   }),
-  /** The cycle at the governing point: amplitude (MPa, where), mean (MPa) and R. */
-  cycle: Schema.Struct({
-    amplitude: ResultLocationSchema,
+  /** The cycles the part must last (minLife, or the spectrum's total); null when none is set. */
+  required: Schema.NullOr(Schema.Finite),
+  /**
+   * The factor every load could be multiplied by and still last the required cycles; null with
+   * nothing required, or when that life is outside the curve's data.
+   */
+  safetyFactor: Schema.NullOr(Schema.Finite),
+  /** The safety factor the verdict judges against: the target, a company minimum, or 1. */
+  target: Schema.Finite,
+  /** Miner's sum of the required duty at the governing spot (above 1 fails); null when none. */
+  damage: Schema.NullOr(Schema.Finite),
+  /**
+   * The cycle at the governing spot (MPa): its amplitude and mean in the stress measure, and the
+   * fully reversed amplitude the curve is read at after mean stress and Marin's factors.
+   */
+  governing: Schema.Struct({
+    ...ResultLocationSchema.fields,
+    amplitude: Schema.Finite,
     mean: Schema.Finite,
-    ratio: Schema.Finite,
+    equivalent: Schema.Finite,
   }),
+  blocks: Schema.Array(FatigueBlockResultSchema),
   factors: FatigueFactorsSchema,
   curve: Schema.Struct({
     material: Schema.String,
+    /** Where the curve comes from: a handbook figure, a book's equation, own test data. */
     source: Schema.String,
+    /** The test the curve fits, in words. */
+    conditions: Schema.String,
+    /** How mean stress was taken into account, in words. */
     meanStress: Schema.String,
   }),
   /** The static solve the cycle came from. */

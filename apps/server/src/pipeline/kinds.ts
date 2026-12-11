@@ -8,6 +8,7 @@ import type { StepKind } from "@loadpath/solver-calculix"
 import { notAvailableError } from "@loadpath/study"
 import { Result } from "effect"
 import { runBuckling } from "./buckling.ts"
+import { runFatigue } from "./fatigue.ts"
 import { runModal } from "./modal.ts"
 import { type Analysis, type AnalysisInput, runStatic } from "./run.ts"
 
@@ -47,7 +48,7 @@ const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   // Transient heat is the heat step over a time period (08).
   transientThermal: { steps: ["heat"], singularityCheck: false, run: notAvailable },
   // Fatigue post-processes a static solve's trusted stress (09).
-  fatigue: { steps: ["static"], singularityCheck: true, run: notAvailable },
+  fatigue: { steps: ["static"], singularityCheck: true, run: runFatigue },
 }
 
 /** Run the study's analysis: the one entry point of the results pipeline. */
