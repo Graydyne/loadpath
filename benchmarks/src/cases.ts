@@ -188,7 +188,7 @@ const PointCheckSchema = Schema.Struct({
  * advance, such as the hot spot of a fillet. `over` is a selector, as commands take it.
  */
 const PeakFieldSchema = Schema.Literals(["principalMax", "principalMin", "vonMises"])
-export type PeakField = typeof PeakFieldSchema.Type
+type PeakField = typeof PeakFieldSchema.Type
 
 const PeakCheckSchema = Schema.Struct({
   id: CheckId,

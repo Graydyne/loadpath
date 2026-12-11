@@ -41,12 +41,12 @@ mh-curved-beam
     MacNeal–Harder curved cantilever, every length x 100: a quarter ring, inner radius 412, outer
     432, 10 thick (z in [-5, 5]), from the root face on y = 0 to the tip face on x = 0.
 
-mh-twisted-beam
+mh-twisted-beam-y (also used by mh-twisted-beam-z)
     MacNeal–Harder twisted cantilever, every length x 100: 1200 long along X, 110 wide and 32
     thick, the section turning 90° about the X axis from root (width along Y) to tip (width along
     Z). A loft through 25 sections, each turned by its share of the twist.
 
-mh-thick-cylinder
+mh-thick-cylinder-49 (also used by mh-thick-cylinder-4999)
     MacNeal–Harder thick-walled cylinder, every length x 10: a quarter of a ring, inner radius 30,
     outer 90, a 10 mm slice (z in [0, 10]) held between two sliding faces for plane strain.
 
@@ -271,8 +271,8 @@ PARTS = {
     "euler-buckling": euler_column,
     "mh-straight-beam": mh_straight_beam,
     "mh-curved-beam": mh_curved_beam,
-    "mh-twisted-beam": mh_twisted_beam,
-    "mh-thick-cylinder": mh_thick_cylinder,
+    "mh-twisted-beam-y": mh_twisted_beam,
+    "mh-thick-cylinder-49": mh_thick_cylinder,
     "patch-test-block": patch_test_block,
     "curved-bar-bending": curved_bar_bending,
     "free-free-beam": free_free_beam,

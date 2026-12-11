@@ -10,7 +10,7 @@ export const GRADES = ["A", "B", "C", "D"] as const
 export type Grade = (typeof GRADES)[number]
 
 /** The largest error, in tolerances, each grade allows; D is everything beyond C, or no value. */
-export const GRADE_LIMIT: { readonly [G in Exclude<Grade, "D">]: number } = {
+const GRADE_LIMIT: { readonly [G in Exclude<Grade, "D">]: number } = {
   A: 2,
   B: 4,
   C: 10,
