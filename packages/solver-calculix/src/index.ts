@@ -27,15 +27,23 @@ export {
   type StepKind,
   solve,
 } from "./steps.ts"
+export { penaltySlope, type PenaltySlope } from "./contact.ts"
 export { runCcx, solveDeck, type CcxRun, type DeckResult, type DeckRun } from "./runner.ts"
 export { parseBuckleDat, parseFrequencyDat } from "./readers/eigen.ts"
 export type {
   Axis,
+  ContactNode,
+  ContactOutput,
+  ContactPair,
+  ContactPairResult,
+  ContactStep,
   Connector,
   ConnectorEnd,
   ConnectorForces,
   SpringStiffness,
   ElementFace,
+  IncrementProgress,
+  StabilisedBody,
   LinearSolver,
   Load,
   Material,

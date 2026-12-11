@@ -47,6 +47,7 @@ const request = (connectors: readonly Connector[], pull: FaceInfo = tipEnd): Sol
   loads: [{ kind: "faceForce", faces: elementFacesOf(bar, pull), total: [F, 0, 0] }],
   ties: [],
   connectors,
+  contacts: [],
   workDir: workDir(),
 })
 

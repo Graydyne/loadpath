@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { plural } from "@loadpath/contracts"
+import { incrementWords, plural } from "@loadpath/contracts"
 import { timeLeft } from "../../lib/run-progress"
 import { Tip } from "@/components/common/Tip"
 import { Button } from "@/components/ui/button"
@@ -181,15 +181,22 @@ export function runActivity(snapshotJob: RunSnapshot, run: Run): RunActivity | n
   // Imports, opens, sweeps and reports have no stages; they show their kind.
   // The estimate is as of the latest progress event, not of render.
   const startedAt = run.state === "running" && progress !== null ? run.startedAt : null
+  // A contact solve says where it is in its load: "Solving · Increment 6 · 80% of the load".
+  const increment =
+    progress?.progress.increment ??
+    (snapshotJob.state === "busy" ? snapshotJob.progress?.increment : undefined)
+  const stageLabel = stage === null ? null : (STAGES.find((s) => s.id === stage)?.label ?? stage)
   return {
     kind,
     stage,
     label:
-      stage === null
+      stage === null || stageLabel === null
         ? JOB_LABEL[kind]
         : kind === "converge"
           ? convergeLabel(stage, total)
-          : (STAGES.find((s) => s.id === stage)?.label ?? stage),
+          : increment === undefined
+            ? stageLabel
+            : `${stageLabel} · ${incrementWords(increment)}`,
     total,
     left: stage === null ? null : timeLeft(startedAt, progress?.at ?? 0, total),
     waiting: stage === null && total === 0,

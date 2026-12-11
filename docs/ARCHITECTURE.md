@@ -708,6 +708,7 @@ gap:
 | `NoInterface`              | A connection's sides neither touch nor come within reach.                                 |
 | `TieGapTooLarge`           | A bonded pair is farther apart than Loadpath would propose; the bond adds stiffness.      |
 | `ContactUnheldBody`        | A body held only by contact may slide or turn away.                                       |
+| `FrictionNotGiven`         | A contact pair has no friction coefficient: it is solved frictionless, never a guess.     |
 | `ConnectorOnSupportedFace` | A connector's faces are already held by a support or tie.                                 |
 | `HolesNotCoaxial`          | A bolt or pin goes through holes that do not share an axis.                               |
 | `ConnectorMisfit`          | A connector its faces cannot carry now: a bolt larger than its hole, a head off its face. |
@@ -863,6 +864,41 @@ of failing.
   come from the log's "no tied MPC generated" warnings, never from the `.nam` file, into the
   required `SolveResult.tieMisses`; the server's `ties` check refuses a run that leaves more than
   1% of a slave face unconnected. The rigid-body check counts tied bodies as one.
+- Free and contact pairs (assemblies specs 04 and 05). The mesh stays a function of the STEP file
+  alone: bodies that touch share nodes, and a pair set free or to contact is separated after
+  meshing by `unzip` (`packages/mesher-gmsh/src/unzip.ts`), which gives each side its own copy of
+  the shared nodes (a node stays shared by bodies still bonded there) and returns the node pairs.
+  The server does it in `solveRequest` (`apps/server/src/pipeline/interfaces.ts`), so face ids and
+  the mesh cache never change with a connection setting.
+- Contact (`src/contact.ts`): face-to-face penalty contact, one `*SURFACE INTERACTION` and
+  `*CONTACT PAIR` per pair, `PRESSURE-OVERCLOSURE=LINEAR` with K = 10 E_soft / h_slave (the
+  `PenaltySlope` brand: only `penaltySlope` makes one), stick slope K/100, `*FRICTION` only for
+  μ > 0. The slave is the finer side, then the side no support holds, then the smaller. A contact
+  deck runs in increments (`0.1, 1., 1.e-5, 0.25`, at most 200) with `*CONTROLS,
+PARAMETERS=CONTACT` `, 0.` (no random removal of contact elements, spike
+  `contact-determinism`), writes only each step's last increment (`FREQUENCY=1000`), and writes a
+  first step when a part has `firstStep` cards (preload and fit, specs 06 and 09). A body that
+  only contact holds gets grounded `SPRING1`s at three nodes (k = 1e-6 E L) so its stiffness is
+  not singular; their force is returned and judged. A contact solve uses SPOOLES: with PaStiX,
+  ccx grew over the iterations until the memory cap stopped it (`iterates` in `src/solve.ts`).
+  Readers (`src/readers/contact.ts`) take CF from the `.dat` statistics block (an open pair
+  prints zeros and NaN, read as open), COPEN/CPRESS/CSHEAR/CSLIP from the `.frd` CONTACT block,
+  increments and cut-backs from the `.sta` and the last iterations' contact-element counts from
+  the `.cvg`; a missing block, a NaN where a number must be or a step short of its load is
+  `ResultsUnreadable`. A step ccx gives up on is `ContactNotConverged`, never a linear-solver
+  fault (no SPOOLES retry). The log is read as it streams (`onIncrement`), so clients see
+  "Increment 6 · 80% of the load" (`Progress.increment`).
+- The contact trust checks (`apps/server/src/pipeline/contact-checks.ts`, `judgeContact`, whose
+  branded `ContactOutcome` is the only way contact numbers reach a summary): every step reached
+  its load; overlap ≤ 0.1% of an element passes, ≤ 1% warns, more is solved once again ten times
+  stiffer and then refused; a contact count still changing in the last iterations warns;
+  stabilising springs carrying more than 0.1% of the load refuse ("slides" when friction should
+  hold it); a pair that ends another way on the refined mesh warns. Each pair's CF counts on both
+  bodies in `bodyBalance`. The physical state (closed, sliding, open) is reported, never judged:
+  an open joint is a valid answer. The edge of a contact face is a `contactBoundary` singularity.
+  `study.check` warns `FrictionNotGiven` for a contact pair without a coefficient (solved
+  frictionless, never a guessed value) and `ContactUnheldBody` for a body only contact holds, and
+  refuses contact in a type without contact (`ANALYSIS_KIND[type].contact`), naming static.
 - Connectors (`src/connectors/`, assemblies specs 07 and 08): `SolveRequest.connectors` holds
   springs, rigid links and bolts. Every end is a linear rigid spider (`spider.ts`): for each face
   node, u_i − u_R − θ × (x_i − x_R) = 0 as `*EQUATION`, with a plain reference node R and a plain

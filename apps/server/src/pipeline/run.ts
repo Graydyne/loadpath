@@ -6,6 +6,7 @@ import {
   type PreviousRun,
   type RUN_STAGES,
   type RunInfo,
+  type SolveIncrement,
   type BucklingSummary,
   type ModalSummary,
   type StaticSummary,
@@ -23,6 +24,7 @@ import {
   mesh as meshStep,
 } from "@loadpath/mesher-gmsh"
 import {
+  type IncrementProgress,
   type LinearSolver,
   type SolveResult,
   type SolverError,
@@ -32,6 +34,7 @@ import {
 import { NOT_HELD_HEADLINE } from "@loadpath/study"
 import type { ToolServices } from "@loadpath/tools"
 import { Effect, type Layer, Result } from "effect"
+import { type ContactOutcome, judgeContact, placesOf } from "./contact-checks.ts"
 import { type Extremes, resultExtremes, spanOver, surfaceNodes } from "./extremes.ts"
 import { type Skin, buildSkin, displacementMagnitude } from "./fields.ts"
 import { type MeshPlan, type ReadyStudy, boundaryFaces, meshPlan, solveRequest } from "./request.ts"
@@ -74,7 +77,7 @@ export interface AnalysisInput {
   /** Scratch directory for this run (created if missing). */
   readonly workDir: string
   /** The stage and how far into it, 0 to 1: a fraction of that stage, never of the whole run. */
-  readonly onProgress: (stage: RunStage, withinStage: number) => void
+  readonly onProgress: (stage: RunStage, withinStage: number, increment?: SolveIncrement) => void
   /** Aborted by study.cancel: interrupts the mesher and solver, which kill their child processes. */
   readonly signal: AbortSignal
   /** The native tools and the process spawner the mesher and solver run with. */
@@ -240,6 +243,15 @@ export const meshOn = async (
   return Result.mapError(meshed, (e) => meshingError(e, input.ready.geometry))
 }
 
+/** The contact slope multiplier of the one stiffened re-solve (spec 05 §7). */
+const STIFFENED_PENALTY = 10
+
+/** How a contact pass was solved: its judgement, and the penalty scale it took to get there. */
+interface ContactPass {
+  readonly coarser: ContactOutcome | null
+  readonly penaltyScale: number
+}
+
 const solveMeshed = async (
   input: AnalysisInput,
   ccx: Version | null,
@@ -248,13 +260,65 @@ const solveMeshed = async (
   meshed: Meshed,
   dir: string,
   progress: [RunStage, number],
+  pass: ContactPass = { coarser: null, penaltyScale: 1 },
 ): Promise<Step<Solved>> => {
   const mapped = solveRequest(input.ready, meshed.mesh, dir, meshed.patches)
   if (Result.isFailure(mapped)) return Result.fail(mapped.failure)
   input.onProgress(...progress)
-  const solved = await run(solveLinearStatic(mapped.success.request), input)
+  const [stage, from] = progress
+  // A contact solve moves through its increments: the share of the stage after `from`.
+  const onIncrement = (p: IncrementProgress) =>
+    input.onProgress(stage, from + (1 - from) * ((p.step - 1 + p.stepTime) / p.steps) * 0.9, {
+      step: p.step,
+      steps: p.steps,
+      increment: Math.max(1, p.increment),
+      load: p.stepTime,
+    })
+  const solveWith = (penaltyScale: number) =>
+    run(solveLinearStatic({ ...mapped.success.request, penaltyScale, onIncrement }), input)
+  let penaltyScale = pass.penaltyScale
+  let solved = await solveWith(penaltyScale)
+  let contact: ContactOutcome | null = null
+  const judge = (result: SolveResult): ContactOutcome | null =>
+    result.contact === null
+      ? null
+      : judgeContact({
+          places: placesOf(input.ready.geometry, mapped.success.mesh, plan.globalSize),
+          contacts: mapped.success.contacts,
+          output: result.contact,
+          nodalLoads: result.nodalLoads,
+          penaltyRaised: penaltyScale > 1,
+          coarser: pass.coarser,
+        })
+  if (Result.isSuccess(solved)) {
+    contact = judge(solved.success)
+    // Too much overlap: once, the contact ten times stiffer (spec 05 §7), recorded in the summary.
+    if (contact?.stiffen === true) {
+      penaltyScale = STIFFENED_PENALTY
+      solved = await solveWith(penaltyScale)
+      if (Result.isSuccess(solved)) contact = judge(solved.success)
+    }
+  }
   if (Result.isFailure(solved)) {
     const error = solved.failure
+    if (error.code === "ContactNotConverged") {
+      return {
+        refused: refusedSummary(
+          "No result: the contact solve did not converge.",
+          error.message,
+          [error.fix],
+          [{ id: "contact", status: "fail", message: `${error.message} ${error.fix}` }],
+          runOf(input, ccx, meshed, mapped.success.request.solver ?? null, plan.globalSize),
+          [0, 0, 0],
+          {
+            nodes: meshed.quality.nodes,
+            elements: meshed.quality.elements,
+            size: plan.globalSize,
+          },
+          judgedBy(analysis.criteria, weakestMaterial(input.ready).properties),
+        ),
+      }
+    }
     if (error.code === "RigidBodyMotion") {
       return {
         refused: refusedSummary(
@@ -277,12 +341,15 @@ const solveMeshed = async (
     return Result.fail(fromAdapter(error))
   }
   return Result.succeed({
-    mesh: meshed.mesh,
+    mesh: mapped.success.mesh,
     quality: meshed.quality,
     globalSize: plan.globalSize,
     result: solved.success,
     reactionOwners: mapped.success.reactionOwners,
     ties: mapped.success.ties,
+    free: mapped.success.free,
+    contact,
+    penaltyScale,
     connectors: mapped.success.connectors,
     materials: mapped.success.materials,
     run: runOf(input, ccx, meshed, solved.success.solver, plan.globalSize),
@@ -406,10 +473,16 @@ export const runStatic = async (
     // check's to say ("not checked where it is read"), once, not once per ball.
     unchecked = check.unchecked.filter((s) => s.ball === undefined)
     if (meshed !== null) {
-      const second = await solveMeshed(input, ccx.success, analysis, check.plan, meshed, dir, [
-        "checking-singularities",
-        0.5,
-      ])
+      const second = await solveMeshed(
+        input,
+        ccx.success,
+        analysis,
+        check.plan,
+        meshed,
+        dir,
+        ["checking-singularities", 0.5],
+        { coarser: first.success.contact, penaltyScale: first.success.penaltyScale },
+      )
       if ("refused" in second)
         return Result.succeed({ ready: input.ready, summary: second.refused, solution: null })
       if (Result.isFailure(second)) return Result.fail(second.failure)

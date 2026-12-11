@@ -29,6 +29,8 @@ export interface DeckInput {
   readonly solver: LinearSolver
   /** Every request item's part, supports then loads, in request order: their own cards. */
   readonly parts: readonly DeckPart[]
+  /** A contact deck: nonlinear increments (static-step.ts). Default false, a linear step. */
+  readonly contact?: boolean
 }
 
 /**
@@ -44,6 +46,7 @@ export const writeDeck = (input: DeckInput): string =>
       reactionSets: input.reactionSets,
       solver: input.solver,
       parts: input.parts,
+      contact: input.contact ?? false,
     }),
   )
 

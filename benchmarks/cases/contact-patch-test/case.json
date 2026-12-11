@@ -1,0 +1,173 @@
+{
+  "id": "contact-patch-test",
+  "tier": 1,
+  "status": "supported",
+  "title": "Contact patch test: uniform pressure across two meshes that do not match",
+  "summary": "examples/patch-blocks.step: two steel blocks 20 x 20 x 10 mm, one above the other 0.002 mm apart and meshed apart, the upper one's bottom face meshed at 1.3 mm against 2.5 mm below, so no node of one side lies on a node of the other. The pair is set to frictionless contact. 10 MPa presses on the upper block's top; the lower block rests on a roller (sliding support) and both blocks are held on the planes x = 0 and y = 0 by rollers only, so neither is stopped from spreading sideways and both are in a uniform state of stress, so the contact pressure must be 10 MPa everywhere on the 400 mm² interface and the contact force 4 kN: the peak pressure is held to 0.5 %, the penalty's own overlap being about 1e-6 of an element at this load.",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/patch-blocks.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body1"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body2"
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "contact",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z",
+          "near": [10, 10, 0],
+          "count": 1
+        }
+      },
+      "name": "Base roller"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [0, 10, 5],
+          "count": 1
+        }
+      },
+      "name": "Base symmetry x"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y",
+          "near": [10, 0, 5],
+          "count": 1
+        }
+      },
+      "name": "Base symmetry y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [0, 10, 15.002],
+          "count": 1
+        }
+      },
+      "name": "Block symmetry x"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y",
+          "near": [10, 0, 15.002],
+          "count": 1
+        }
+      },
+      "name": "Block symmetry y"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z",
+          "near": [10, 10, 20.002],
+          "count": 1
+        }
+      },
+      "value": "10 MPa",
+      "name": "Press"
+    },
+    {
+      "cmd": "mesh.refine",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z",
+          "near": [10, 10, 10.002],
+          "count": 1
+        }
+      },
+      "size": "1.3 mm"
+    }
+  ],
+  "checks": [
+    {
+      "id": "trusted",
+      "quantity": "Result given, not refused (1 = yes)",
+      "field": {
+        "metric": "trusted"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    },
+    {
+      "id": "contact-normal",
+      "quantity": "Contact normal force (N)",
+      "field": {
+        "metric": "contactNormal"
+      },
+      "reference": {
+        "formula": "pressureResultant",
+        "args": {
+          "p": 10,
+          "A": 400
+        }
+      }
+    },
+    {
+      "id": "contact-pressure",
+      "quantity": "Peak contact pressure (MPa)",
+      "field": {
+        "metric": "patchPeakPressure"
+      },
+      "reference": {
+        "formula": "uniformPressure",
+        "args": {
+          "F": 4000,
+          "A": 400
+        }
+      }
+    }
+  ]
+}

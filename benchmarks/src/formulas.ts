@@ -76,7 +76,81 @@ const navierSquare = (term: (m: number, n: number) => number): number => {
   return sum
 }
 
+const JOHNSON_SPHERE =
+  "Hertz, sphere on a half-space: K. L. Johnson, Contact Mechanics, Cambridge University Press (1985), ch. 4 §4.2 (doi:10.1017/CBO9781139171731); 1/E* = (1 − ν₁²)/E₁ + (1 − ν₂²)/E₂"
+const JOHNSON_CYLINDER =
+  "Hertz, cylinder on a half-space in plane strain: K. L. Johnson, Contact Mechanics, Cambridge University Press (1985), ch. 4 §4.3 (doi:10.1017/CBO9781139171731)"
+
+/** E* of two bodies of one material. */
+const contactModulus = (E: number, nu: number) => E / (2 * (1 - nu ** 2))
+const Hertz = Schema.Struct({ F: Positive, R: Positive, E: Positive, nu: Poisson })
+/** The share of the full contact a symmetric model holds (¼ for a quarter model). */
+const Share = Schema.Finite.check(
+  Schema.isBetween({ minimum: 0, maximum: 1, exclusiveMinimum: true }),
+)
+const sphereRadius = (F: number, R: number, E: number, nu: number) =>
+  Math.cbrt((3 * F * R) / (4 * contactModulus(E, nu)))
+/** Half-width of a line contact under P per unit length. */
+const cylinderHalfWidth = (P: number, R: number, E: number, nu: number) =>
+  Math.sqrt((4 * P * R) / (Math.PI * contactModulus(E, nu)))
+
 const FORMULAS: Readonly<Record<string, Formula>> = {
+  hertzSphereArea: define({
+    text: "share · π a², a = (3 F R / (4 E*))^(1/3)",
+    source: JOHNSON_SPHERE,
+    args: Schema.Struct({ ...Hertz.fields, share: Share }),
+    value: ({ F, R, E, nu, share }) => share * Math.PI * sphereRadius(F, R, E, nu) ** 2,
+  }),
+  hertzSpherePeakPressure: define({
+    text: "p₀ = 3 F / (2 π a²)",
+    source: JOHNSON_SPHERE,
+    args: Hertz,
+    value: ({ F, R, E, nu }) => (3 * F) / (2 * Math.PI * sphereRadius(F, R, E, nu) ** 2),
+  }),
+  hertzSphereApproach: define({
+    text: "δ = a² / R",
+    source: JOHNSON_SPHERE,
+    args: Hertz,
+    value: ({ F, R, E, nu }) => sphereRadius(F, R, E, nu) ** 2 / R,
+  }),
+  cattaneoStickRadius: define({
+    text: "c = a (1 − Q / (μ F))^(1/3), a the Hertz contact radius",
+    source:
+      "Cattaneo–Mindlin partial slip: R. D. Mindlin, Compliance of elastic bodies in contact, J. Appl. Mech. (1949), doi:10.1115/1.4009973; K. L. Johnson, Contact Mechanics (1985), ch. 7",
+    args: Schema.Struct({ ...Hertz.fields, Q: Positive, mu: Positive }),
+    value: ({ F, R, E, nu, Q, mu }) => sphereRadius(F, R, E, nu) * Math.cbrt(1 - Q / (mu * F)),
+  }),
+  hertzCylinderArea: define({
+    text: "share · 2 b t, b = (4 P R / (π E*))^(1/2), P = F / t per unit length",
+    source: JOHNSON_CYLINDER,
+    args: Schema.Struct({ ...Hertz.fields, t: Positive, share: Share }),
+    value: ({ F, R, E, nu, t, share }) => share * 2 * cylinderHalfWidth(F / t, R, E, nu) * t,
+  }),
+  hertzCylinderPeakPressure: define({
+    text: "p₀ = 2 P / (π b), P = F / t per unit length",
+    source: JOHNSON_CYLINDER,
+    args: Schema.Struct({ ...Hertz.fields, t: Positive }),
+    value: ({ F, R, E, nu, t }) => (2 * (F / t)) / (Math.PI * cylinderHalfWidth(F / t, R, E, nu)),
+  }),
+  appliedForce: define({
+    text: "F",
+    source: "Static equilibrium: the contact carries the whole force applied across it",
+    args: Schema.Struct({ F: Positive }),
+    value: ({ F }) => F,
+  }),
+  uniformPressure: define({
+    text: "p = F / A",
+    source:
+      "Contact patch test: two prisms pressed by a uniform pressure are in a uniform state of stress, so the exact contact pressure is p everywhere on the flat interface, whatever the two meshes",
+    args: Schema.Struct({ F: Positive, A: Positive }),
+    value: ({ F, A }) => F / A,
+  }),
+  outcome: define({
+    text: "1 when it happens",
+    source: "The expected outcome, from statics or the case's own design (see the case summary)",
+    args: Schema.Struct({ expected: Schema.Literal(1) }),
+    value: () => 1,
+  }),
   cantileverEndLoadDeflection: define({
     text: "δ = F L³ / (3 E I) + F L / (κ G A), I = b h³/12",
     source: TIMOSHENKO_GERE,

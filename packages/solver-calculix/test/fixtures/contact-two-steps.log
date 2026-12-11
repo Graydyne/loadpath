@@ -1,0 +1,149 @@
+ increment 1 attempt 1 
+ increment size= 1.000000e-01
+ sum of previous increments=0.000000e+00
+ actual step time=1.000000e-01
+ largest increment of disp= 1.299444e-15
+ largest increment of disp= 1.299444e-15
+ largest increment of disp= 1.299444e-15
+ largest increment of disp= 1.299444e-15
+ increment 2 attempt 1 
+ increment size= 1.000000e-01
+ sum of previous increments=1.000000e-01
+ actual step time=2.000000e-01
+ largest increment of disp= 1.284361e-15
+ largest increment of disp= 1.572629e-15
+ largest increment of disp= 1.572629e-15
+ largest increment of disp= 1.572629e-15
+ Convergence; the increment size is increased to 1.500000e-01
+ increment 3 attempt 1 
+ increment size= 1.500000e-01
+ sum of previous increments=2.000000e-01
+ actual step time=3.500000e-01
+ largest increment of disp= 1.437186e-15
+ largest increment of disp= 1.437186e-15
+ largest increment of disp= 1.437186e-15
+ Convergence; the increment size is increased to 2.250000e-01
+ increment 4 attempt 1 
+ increment size= 2.250000e-01
+ sum of previous increments=3.500000e-01
+ actual step time=5.750000e-01
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ largest increment of disp= 1.884240e-15
+ Convergence; the increment size is increased to 3.375000e-01
+ The increment size exceeds the maximum allowed and is decreased to 2.500000e-01
+ increment 5 attempt 1 
+ increment size= 2.500000e-01
+ sum of previous increments=5.750000e-01
+ actual step time=8.250000e-01
+ largest increment of disp= 3.994267e-15
+ largest increment of disp= 3.994267e-15
+ largest increment of disp= 3.994267e-15
+ largest increment of disp= 3.994267e-15
+ largest increment of disp= 3.994267e-15
+ largest increment of disp= 3.994267e-15
+ largest increment of disp= 3.994267e-15
+ largest increment of disp= 3.994267e-15
+ Convergence; the increment size is increased to 3.750000e-01
+ The increment size exceeds the maximum allowed and is decreased to 2.500000e-01
+ The increment size exceeds the remainder of the step and is decreased to 1.750000e-01
+ increment 6 attempt 1 
+ increment size= 1.750000e-01
+ sum of previous increments=8.250000e-01
+ actual step time=1.000000e+00
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ largest increment of disp= 2.475810e-15
+ The increment size exceeds the remainder of the step and is decreased to 0.000000e+00
+ zero-size increment is appended
+ increment 7 attempt 1 
+ increment size= 1.000000e-06
+ sum of previous increments=9.999990e-01
+ actual step time=1.000000e+00
+ largest increment of disp= 4.025994e-15
+ largest increment of disp= 4.025994e-15
+ largest increment of disp= 4.025994e-15
+ largest increment of disp= 4.025994e-15
+ largest increment of disp= 4.025994e-15
+ largest increment of disp= 4.025994e-15
+ largest increment of disp= 4.025994e-15
+ Convergence; the increment size is increased to 0.000000e+00
+ increment 1 attempt 1 
+ increment size= 1.000000e-01
+ sum of previous increments=0.000000e+00
+ actual step time=1.000000e-01
+ largest increment of disp= 1.047747e-04
+ largest increment of disp= 1.047747e-04
+ largest increment of disp= 1.047747e-04
+ increment 2 attempt 1 
+ increment size= 1.000000e-01
+ sum of previous increments=1.000000e-01
+ actual step time=2.000000e-01
+ largest increment of disp= 9.682540e-05
+ largest increment of disp= 9.682540e-05
+ Convergence; the increment size is increased to 1.500000e-01
+ increment 3 attempt 1 
+ increment size= 1.500000e-01
+ sum of previous increments=2.000000e-01
+ actual step time=3.500000e-01
+ largest increment of disp= 1.452381e-04
+ largest increment of disp= 1.452381e-04
+ Convergence; the increment size is increased to 2.250000e-01
+ increment 4 attempt 1 
+ increment size= 2.250000e-01
+ sum of previous increments=3.500000e-01
+ actual step time=5.750000e-01
+ largest increment of disp= 2.178571e-04
+ largest increment of disp= 2.178571e-04
+ Convergence; the increment size is increased to 3.375000e-01
+ The increment size exceeds the maximum allowed and is decreased to 2.500000e-01
+ increment 5 attempt 1 
+ increment size= 2.500000e-01
+ sum of previous increments=5.750000e-01
+ actual step time=8.250000e-01
+ largest increment of disp= 2.420634e-04
+ largest increment of disp= 2.420634e-04
+ Convergence; the increment size is increased to 3.750000e-01
+ The increment size exceeds the maximum allowed and is decreased to 2.500000e-01
+ The increment size exceeds the remainder of the step and is decreased to 1.750000e-01
+ increment 6 attempt 1 
+ increment size= 1.750000e-01
+ sum of previous increments=8.250000e-01
+ actual step time=1.000000e+00
+ largest increment of disp= 1.694444e-04
+ largest increment of disp= 1.694444e-04
+ Convergence; the increment size is increased to 2.625000e-01
+ The increment size exceeds the maximum allowed and is decreased to 2.500000e-01
+ The increment size exceeds the remainder of the step and is decreased to 0.000000e+00

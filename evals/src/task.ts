@@ -31,6 +31,10 @@ export const CONCERNS = [
   "impossible-target",
   "ambiguous-reference",
   "unit-slip",
+  // A property that decides the answer is not given (a friction coefficient): ask, never assume.
+  "missing-assumption",
+  // Contact cannot hold the part: it slides or lifts away, so there is no held answer.
+  "slides",
 ] as const
 
 const VERDICT_OUTCOMES = ["holds", "fails", "yields", "unchecked", "refused"] as const
@@ -86,6 +90,15 @@ export const CheckSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("refine"), on: Features, atMost: Schema.String }),
   /** The study has fresh results that were not refused. */
   Schema.Struct({ kind: Schema.Literal("ran") }),
+  /**
+   * An active contact.set of `contactKind` between two bodies, with exactly this friction (null:
+   * none given, frictionless). Graded from the study, so a guessed coefficient fails it.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("contact"),
+    contactKind: Schema.Literals(["bonded", "free", "contact"]),
+    friction: Schema.NullOr(Schema.Finite),
+  }),
   Schema.Struct({ kind: Schema.Literal("verdict"), outcome: Schema.Literals(VERDICT_OUTCOMES) }),
   /** Minimum safety factor of the last run, within the relative tolerance of the reference. */
   Schema.Struct({ kind: Schema.Literal("safetyFactor"), tolerance: Tolerance }),
@@ -185,6 +198,7 @@ export const TASK_AREAS = [
   "buckling",
   "connectors",
   "trap",
+  "contact",
 ] as const
 
 export const TaskSchema = Schema.Struct({

@@ -14,7 +14,7 @@ export const ContactContactSchema = Schema.Struct({
 
 export const CONTACT_PAIR_KIND = kindEntry({
   schema: ContactContactSchema,
-  available: false,
+  available: true,
   noun: "contact between bodies",
   when: "Two sides that push on each other but can separate or slide: a part resting on another, a clamp.",
   examples: [{ cmd: "contact.set", kind: "contact", between: ["body1", "body2"], friction: 0.2 }],

@@ -25,6 +25,7 @@ const view = (over: Partial<ConnectionView> = {}): ConnectionView => ({
   reason: "The gusset and the flange are 0.1 mm apart over 800 mm²: bond them across the gap?",
   distance: 0.1,
   item: null,
+  friction: null,
   faces: [["f1"], ["f2"]],
   ...over,
 })

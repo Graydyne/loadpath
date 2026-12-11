@@ -64,6 +64,7 @@ describe("reading the CalculiX log", () => {
         materials: { all: { E: 1000, nu: 0.3, density: 0 } },
         supports: [{ kind: "fixed", nodes: [0, 1, 2] }],
         ties: [],
+        contacts: [],
         connectors: [],
         loads: [{ kind: "faceForce", faces: [[0, 3]], total: [0, 0, 1] }],
         workDir: workDir(),

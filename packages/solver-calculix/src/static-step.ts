@@ -12,7 +12,31 @@ export interface StaticBlockInput {
   readonly solver: LinearSolver
   /** Their step cards follow the loads; their output requests follow the readers'. */
   readonly parts: readonly DeckPart[]
+  /**
+   * Whether the step is nonlinear (contact): it then runs in increments with contact controls,
+   * and every output is written for its last increment only.
+   */
+  readonly contact: boolean
 }
+
+/**
+ * Increments of a contact step (spec 05 §6): start at 10% of the load, never below 1e-5, at most
+ * 25% (at least four increments, manual §6.7.8), at most 200 of them.
+ */
+const CONTACT_STATIC = "0.1, 1., 1.e-5, 0.25"
+const CONTACT_MAX_INCREMENTS = 200
+/**
+ * `delcon` left at its default, `alea` 0: no random removal of contact elements after a
+ * divergence, whose unseeded draw would make two runs of one deck differ (spike
+ * `contact-determinism`, spec 05 §6, determinism).
+ */
+const CONTACT_CONTROLS = ["*CONTROLS, PARAMETERS=CONTACT", ", 0."]
+/** Larger than any increment count, so only each step's last increment is written. */
+const LAST_INCREMENT_ONLY = ", FREQUENCY=1000"
+
+/** The number of `*STEP`s a static deck with these parts writes. */
+export const staticSteps = (parts: readonly DeckPart[]): 1 | 2 =>
+  parts.some((p) => p.firstStep !== undefined) ? 2 : 1
 
 export const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
   pastix: "PASTIX",
@@ -27,18 +51,35 @@ export const SOLVER_KEYWORD: { readonly [K in LinearSolver]: string } = {
  */
 export const writeStaticBlock = (
   out: string[],
-  { loads, reactionSets, solver, parts }: StaticBlockInput,
+  { loads, reactionSets, solver, parts, contact }: StaticBlockInput,
 ): void => {
-  out.push("*STEP", `*STATIC, SOLVER=${SOLVER_KEYWORD[solver]}`)
+  const open = () => {
+    if (!contact) {
+      out.push("*STEP", `*STATIC, SOLVER=${SOLVER_KEYWORD[solver]}`)
+      return
+    }
+    out.push(`*STEP, INC=${CONTACT_MAX_INCREMENTS}`, `*STATIC, SOLVER=${SOLVER_KEYWORD[solver]}`)
+    out.push(CONTACT_STATIC)
+    for (const line of CONTACT_CONTROLS) out.push(line)
+  }
+  if (staticSteps(parts) === 2) {
+    open()
+    for (const part of parts) part.firstStep?.(out)
+    out.push("*END STEP")
+  }
+  open()
   writeStepLoads(out, loads, parts)
+  const every = contact ? LAST_INCREMENT_ONLY : ""
   // NOE: since 2.14 asking for S also writes ccx's ERR field, a heuristic (30 × the spread of the
   // worst principal stress inside each element, in %), not an energy-norm estimate. Loadpath
   // computes its own error from the integration-point stresses (server recovery.ts).
-  out.push("*NODE FILE", "U", "*EL FILE", "S, NOE")
+  out.push(`*NODE FILE${every}`, "U", `*EL FILE${every}`, "S, NOE")
   reactionSets.forEach((nodes, i) => {
-    if (nodes.length > 0) out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES`, "RF")
+    if (nodes.length > 0)
+      out.push(`*NODE PRINT, NSET=${reactionSetName(i)}, TOTALS=YES${every}`, "RF")
   })
-  out.push("*EL PRINT, ELSET=EALL", "S")
+  out.push(`*EL PRINT, ELSET=EALL${every}`, "S")
+  if (contact) out.push(`*CONTACT FILE${every}`, "CSTR, CDIS")
   for (const part of parts) part.output?.(out)
   out.push("*END STEP")
 }

@@ -22,6 +22,8 @@ export type LogDiagnosis =
   | { readonly kind: "singular" }
   /** The iterative solver stopped without converging. */
   | { readonly kind: "notConverged" }
+  /** A nonlinear (contact) step stopped before its load was all applied: too many cut-backs. */
+  | { readonly kind: "incrementsStopped"; readonly line: string }
   /** Any other *ERROR line. */
   | { readonly kind: "error"; readonly line: string }
 
@@ -31,6 +33,9 @@ const JACOBIAN_RE = /nonpositive jacobian/i
 /** A tie's own warnings: a slave node with no master face, or one a support already holds. */
 const TIE_WARNING_RE = /^\*WARNING in gentiedmpc/
 const UNTIED_RE = /no tied MPC\s+generated for node\s+(\d+)/
+/** checkconvergence.c's ways of giving up on a step (ccx 2.24). */
+const STEP_STOPPED_RE =
+  /increment size smaller than minimum|too many cutbacks|too many iterations needed/i
 const JACOBIAN_ELEMENT_RE = /determinant in element\s+(\d+)/gi
 
 /** A message and its indented continuation lines, up to the next blank or unindented line. */
@@ -66,6 +71,7 @@ export const diagnoseLog = (log: string): LogDiagnosis => {
   if (SINGULAR_RE.test(log)) return { kind: "singular" }
   const error = all.find((m) => m.startsWith("*ERROR"))
   if (error !== undefined) {
+    if (STEP_STOPPED_RE.test(error)) return { kind: "incrementsStopped", line: error }
     return /\bPCG\b.*no convergence/i.test(error)
       ? { kind: "notConverged" }
       : { kind: "error", line: error }

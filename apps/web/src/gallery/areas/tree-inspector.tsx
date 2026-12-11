@@ -552,6 +552,7 @@ const withGapBond = (s: StudySnapshot): StudySnapshot => ({
       reason: "The base plate and the strap are 0.1 mm apart over 800 mm².",
       distance: 0.1,
       item: null,
+      friction: null,
       faces: [["f5"], ["f6"]],
     },
   ],

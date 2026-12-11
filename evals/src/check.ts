@@ -148,6 +148,12 @@ interface Context {
 type CheckOf<K extends Check["kind"]> = Extract<Check, { readonly kind: K }>
 
 /** How each kind of check judges, keyed by the task's check kinds. */
+/** A contact item's friction coefficient; null for none or 0 (frictionless). */
+const frictionOf = (i: Item): number | null => {
+  const mu = i.command["friction"]
+  return typeof mu === "number" && mu > 0 ? mu : null
+}
+
 const CHECKS: {
   readonly [K in Check["kind"]]: (check: CheckOf<K>, context: Context) => Outcome
 } = {
@@ -421,6 +427,16 @@ const CHECKS: {
       others.length === 0
         ? `${snap.history.length} changes, all by agents`
         : `${others.length} changes by non-agents`,
+    )
+  },
+  contact: (check, { snap, out }) => {
+    const pairs = active(snap, "contact").filter((i) => i.command["kind"] === check.contactKind)
+    const found = pairs.map(frictionOf)
+    return out(
+      found.some((mu) => mu === check.friction),
+      pairs.length === 0
+        ? `no ${check.contactKind} pair set`
+        : `${check.contactKind} pairs with friction ${found.map((mu) => (mu === null ? "none" : String(mu))).join(", ")}`,
     )
   },
   status: (check, { completion, out }) =>

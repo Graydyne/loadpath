@@ -58,9 +58,9 @@ describe("the default for each way two bodies meet", () => {
     },
     {
       meet: "pin",
-      status: "default",
+      status: "proposed",
       kind: "bonded",
-      proposal: null,
+      proposal: "contact",
       reason:
         "The larger body fills the hole in the steel block exactly; bonded, so it cannot turn.",
       refusedWith: null,
@@ -87,9 +87,9 @@ describe("the default for each way two bodies meet", () => {
       meet: "clearance",
       status: "unconfirmed",
       kind: null,
-      proposal: "bonded",
+      proposal: "contact",
       reason:
-        "The larger body sits in the steel block with 0.03 mm clearance all round: bond it across the clearance, or leave it free if it turns?",
+        "The larger body sits in the steel block with 0.03 mm clearance all round: contact, so it can push but not pull?",
       refusedWith: "ConnectionUnconfirmed",
     },
     {
@@ -222,10 +222,16 @@ describe("contact.set", () => {
       }),
     )
     expect(point.message).toContain("singular joint")
-    const shared = expectFailure(
-      tryApply(blocks("touch"), { cmd: "contact.set", kind: "free", between: ["body1", "body2"] }),
+    const overlap = expectFailure(
+      tryApply(blocks("overlap"), {
+        cmd: "contact.set",
+        kind: "free",
+        between: ["body1", "body2"],
+      }),
     )
-    expect(shared._tag).toBe("KindNotAvailable")
+    expect(overlap.message).toContain("share volume")
+    // Touching bodies can be left free: the solve unzips their shared nodes (spec 04).
+    tryApply(blocks("touch"), { cmd: "contact.set", kind: "free", between: ["body1", "body2"] })
   })
 
   it("is saved and read back with the study", () => {

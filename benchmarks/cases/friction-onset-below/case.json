@@ -1,0 +1,123 @@
+{
+  "id": "friction-onset-below",
+  "tier": 1,
+  "status": "supported",
+  "title": "Slip onset: 5 % below the friction limit the block holds",
+  "summary": "examples/stacked-blocks.step with the pair set to contact with friction 0.2 (assemblies spec 05 §9, PRD bolted assemblies §9 friction below and above the threshold). 2.5 MPa presses the upper block onto the lower (400 mm², 1 kN) and 190 N pushes the upper block sideways along +X on its −X face; the lower block's base is fixed and nothing else holds the upper block. Coulomb: friction holds up to μN = 0.2 x 1,000 N = 200 N. At 190 N, 5 % below the limit, it still sticks and the contact carries all 190 N; with friction-onset-above this places the onset of sliding between 0.95 and 1.05 μN. Statics alone fixes these forces, so a 5 mm mesh is enough.",
+  "meshSizes": ["5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/stacked-blocks.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body1"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body2"
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "contact",
+      "between": ["body1", "body2"],
+      "friction": 0.2
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z",
+          "near": [20, 10, 0],
+          "count": 1
+        }
+      },
+      "name": "Base"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "pressure",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z",
+          "near": [20, 10, 20],
+          "count": 1
+        }
+      },
+      "value": "2.5 MPa",
+      "name": "Clamp"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [10, 10, 15],
+          "count": 1
+        }
+      },
+      "value": "190 N",
+      "direction": "+X",
+      "name": "Push"
+    }
+  ],
+  "checks": [
+    {
+      "id": "trusted",
+      "quantity": "Result given, not refused (1 = yes)",
+      "field": {
+        "metric": "trusted"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    },
+    {
+      "id": "contact-normal",
+      "quantity": "Contact normal force (N)",
+      "field": {
+        "metric": "contactNormal"
+      },
+      "reference": {
+        "formula": "appliedForce",
+        "args": {
+          "F": 1000
+        }
+      }
+    },
+    {
+      "id": "contact-shear",
+      "quantity": "Contact shear force (N)",
+      "field": {
+        "metric": "contactShear"
+      },
+      "reference": {
+        "formula": "appliedForce",
+        "args": {
+          "F": 190
+        }
+      }
+    }
+  ]
+}

@@ -79,6 +79,7 @@ const SETUPS: Record<string, (index: GeometryIndexRaw, m: VolumeMesh) => Setup> 
       material: PLA,
       supports: [{ kind: "fixed", nodes: [...(m.faceNodeSets[back.id] ?? [])] }],
       ties: [],
+      contacts: [],
       loads: [
         { kind: "faceForce", faces: [...(m.faceElementFaces[arm.id] ?? [])], total: [0, 0, -50] },
         { kind: "gravity", accel: [0, 0, -9810] },
@@ -96,6 +97,7 @@ const SETUPS: Record<string, (index: GeometryIndexRaw, m: VolumeMesh) => Setup> 
         nodes: [...(m.faceNodeSets[f.id] ?? [])],
       })),
       ties: [],
+      contacts: [],
       loads: [
         {
           kind: "bearing",
@@ -158,6 +160,7 @@ for (const part of (values.parts ?? "").split(",")) {
           mesh: meshed.mesh,
           materials: { all: material },
           ties: [],
+          contacts: [],
           connectors: [],
           supports,
           loads,

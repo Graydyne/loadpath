@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react"
-import type { SuggestedFix } from "@loadpath/contracts"
+import type { ContactState, SuggestedFix } from "@loadpath/contracts"
 import { runCommand } from "../shell/command-context"
 import { commandById } from "../../lib/commands"
 import { fixLabel } from "../../lib/suggested-fix"
@@ -237,6 +237,66 @@ function Reactions({ snap }: { snap: StudySnapshot }) {
   )
 }
 
+/** How a contact pair ended, as the table says it (assemblies spec 05). */
+const CONTACT_STATE_WORDS: { readonly [S in ContactState]: string } = {
+  closed: "Closed",
+  sliding: "Sliding",
+  open: "Open",
+}
+
+/**
+ * Each contact pair's forces and how it ended: pressed (closed), at the friction limit (sliding)
+ * or apart (open). Numbers right-aligned; an open pair has no pressure to show.
+ */
+function Contacts({ snap }: { snap: StudySnapshot }) {
+  const s = snap.results ? staticResultsOf(snap.results.summary) : null
+  const rows = (s?.interfaces ?? []).flatMap((i) =>
+    i.contact === undefined ? [] : [{ between: i.between, c: i.contact }],
+  )
+  if (rows.length === 0) return null
+  return (
+    <section aria-label="Contact" className="pl-[22px]">
+      <h3 className="mb-1 text-xs font-medium">Contact</h3>
+      <Table className="text-xs">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="h-7 pl-0 font-normal">Pair</TableHead>
+            <TableHead className="h-7 font-normal">State</TableHead>
+            <TableHead className="h-7 text-right font-normal">Normal, N</TableHead>
+            <TableHead className="h-7 text-right font-normal">Shear, N</TableHead>
+            <TableHead className="h-7 text-right font-normal">Area, mm²</TableHead>
+            <TableHead className="h-7 pr-0 text-right font-normal">Peak pressure, MPa</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ between, c }) => (
+            <TableRow key={between.join("|")} className="hover:bg-transparent">
+              <TableCell className="max-w-0 truncate py-1.5 pl-0">
+                {`${capitalise(between[0])} and ${between[1]}`}
+              </TableCell>
+              <TableCell className="py-1.5">{CONTACT_STATE_WORDS[c.state]}</TableCell>
+              <TableCell numeric className="num py-1.5">
+                {n(c.normalForce)}
+              </TableCell>
+              <TableCell numeric className="num py-1.5">
+                {n(c.shearForce)}
+              </TableCell>
+              <TableCell numeric className="num py-1.5">
+                {n(c.area)}
+              </TableCell>
+              <TableCell numeric className="num py-1.5 pr-0">
+                {c.peakPressure === null ? "" : n(c.peakPressure.value)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  )
+}
+
+const capitalise = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
+
 /** The server's headline, verbatim; only the outcome's word is styled, red only for a failure. */
 export function VerdictHeadline({ h, muted = false }: { h: Headline; muted?: boolean }) {
   return (
@@ -462,6 +522,7 @@ export function VerdictPanel({
                 </Fold>
               ) : null}
               <Reactions snap={snap} />
+              <Contacts snap={snap} />
               <ConnectorForces snap={snap} />
             </div>
             {candidates}

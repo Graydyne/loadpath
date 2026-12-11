@@ -112,6 +112,8 @@ const components = (
   geometry: LoadedGeometry,
   connections: readonly Connection[],
   connectors: readonly (readonly BodyId[])[],
+  /** Also join bodies through a contact pair: it holds them in the solve when it presses. */
+  throughContact = false,
 ): readonly (readonly FaceInfo[])[] => {
   const ids = geometry.index.faces.map((f) => f.id)
   const parent = new Map<FaceId, FaceId>(ids.map((id) => [id, id]))
@@ -130,7 +132,7 @@ const components = (
     if (first !== undefined) for (const other of rest) join(first, other)
   }
   const firstFace = new Map(geometry.index.bodies.map((b) => [b.id, b.faces[0]]))
-  for (const [body, others] of joinedBodies(connections)) {
+  for (const [body, others] of joinedBodies(connections, throughContact)) {
     const a = firstFace.get(body)
     for (const other of others) {
       const b = firstFace.get(other)
@@ -149,6 +151,8 @@ const components = (
   }
   return [...groups.values()]
 }
+
+const capitalFirst = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
 
 /** A connection nobody confirmed between these faces' bodies and another part: the missing edge. */
 const missingConnection = (
@@ -199,8 +203,28 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
     }
   }
   const connections = connectionsOf(study, geometry)
-  return components(geometry, connections, connectorJoins(study, geometry)).flatMap(
-    (faces): Problem[] => {
+  const joins = connectorJoins(study, geometry)
+  // A part that only a contact pair holds: the solve adds weak springs, and refuses the result if
+  // they carry the load (spec 05 §6); said before the run so nobody is surprised by it.
+  const unheld = components(geometry, connections, joins).flatMap((faces): Problem[] =>
+    faces.some((face) => touched.has(face.id)) ||
+    !components(geometry, connections, joins, true).some(
+      (group) => group.some((f) => f.id === faces[0]?.id) && group.some((f) => touched.has(f.id)),
+    )
+      ? []
+      : [
+          {
+            code: "ContactUnheldBody",
+            severity: "warning",
+            message: `${capitalFirst(bodyLabel(faces, geometry))} is held only by contact: if the contact does not hold it (it slides off or lifts away), the run is refused rather than solved with something else holding it.`,
+            fix: "Add a support that holds it, or give the contact's friction coefficient if the surfaces grip.",
+            faces: faces.map((f) => f.id),
+          },
+        ],
+  )
+  return [
+    ...unheld,
+    ...components(geometry, connections, joins, true).flatMap((faces): Problem[] => {
       const label = bodyLabel(faces, geometry)
       const [first] = faces
       if (first !== undefined && !faces.some((face) => touched.has(face.id))) {
@@ -245,8 +269,8 @@ const supportChecks = (study: Study, geometry: LoadedGeometry): readonly Problem
           motions: motions.map(motionData),
         },
       ]
-    },
-  )
+    }),
+  ]
 }
 
 const shapeProblem = (id: ItemId, target: Target, e: ShapeError): Problem => ({

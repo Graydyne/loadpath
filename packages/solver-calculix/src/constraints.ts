@@ -104,7 +104,7 @@ export const compileConstraints = (parts: readonly DeckPart[]): CompiledConstrai
 }
 
 /** Connected components of the mesh (elements sharing a node), as node -> component id. */
-const components = (
+export const components = (
   mesh: SolverMesh,
   joins: readonly (readonly number[])[],
 ): { of: Int32Array; count: number } => {

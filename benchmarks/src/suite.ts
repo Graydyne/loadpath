@@ -143,8 +143,20 @@ export const errorProbeReasons = (
 
 const pct = (x: number) => `${(100 * x).toFixed(2)} %`
 
-const judge = (final: MeshRun): string[] => {
+/**
+ * A case that checks the `refused` metric expects the run to be refused (a block friction cannot
+ * hold): the refusal is its answer, judged by that check, and a refused run's equilibrium is not
+ * asked for (the stabilising springs that carry the load sit outside the supports).
+ */
+const expectsRefusal = (bench: SupportedCase): boolean =>
+  bench.checks.some(
+    (c) => typeof c.field === "object" && "metric" in c.field && c.field.metric === "refused",
+  )
+
+const judge = (final: MeshRun, refusalExpected: boolean): string[] => {
   if (final.failure !== null) return [`${final.failure.code}: ${final.failure.message}`]
+  if (refusalExpected && final.status === "refused")
+    return final.checks.flatMap((c) => (c.pass ? [] : [`${c.quantity}: not as expected`]))
   const reasons: string[] = []
   if (final.status === "refused") reasons.push(`result refused: ${final.headline ?? ""}`)
   // A refusal without fields leaves nothing to probe; the refusal itself is the reason.
@@ -230,7 +242,7 @@ const runSupported = async (
     final === undefined
       ? ["no run"]
       : [
-          ...judge(final),
+          ...judge(final, expectsRefusal(bench)),
           ...unconverged,
           ...errorProbeReasons(bench.errorProbe, runs),
           ...(final.failure === null ? (drift?.reasons ?? []) : []),

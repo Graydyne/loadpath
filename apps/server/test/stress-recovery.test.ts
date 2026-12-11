@@ -287,6 +287,7 @@ describe("stress recovery", () => {
             supports: [{ kind: "fixed", nodes: atX(0) }],
             loads: [{ kind: "faceForce", faces: tip, total: [0, 50, -100] }],
             ties: [],
+            contacts: [],
             connectors: [],
             workDir: dir,
             threads: 1,

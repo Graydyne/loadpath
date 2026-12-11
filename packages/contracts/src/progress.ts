@@ -16,14 +16,32 @@ export const FractionSchema = Schema.Finite.check(
 ).pipe(Schema.brand("Fraction"))
 export type Fraction = typeof FractionSchema.Type
 
+/**
+ * Where a contact solve is (assemblies spec 05 §6): its step of `steps` (a preload or fit comes
+ * first), the increment being tried and the share of that step's load it applies.
+ */
+export const SolveIncrementSchema = Schema.Struct({
+  step: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  steps: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  increment: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  load: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+}).annotate({ identifier: "SolveIncrement" })
+export type SolveIncrement = typeof SolveIncrementSchema.Type
+
 export const ProgressSchema = Schema.Struct({
   stage: Schema.Literals(RUN_STAGES),
   /** How far into `stage`: 0 when it starts, 1 when it ends. */
   withinStage: FractionSchema,
   /** How far through the whole job (for a sweep, the whole sweep). Never goes back within a job. */
   overall: FractionSchema,
+  /** A contact solve's increment, while it solves; absent for a linear one. */
+  increment: Schema.optionalKey(SolveIncrementSchema),
 }).annotate({ identifier: "Progress" })
 export type Progress = typeof ProgressSchema.Type
+
+/** "Increment 6 · 80% of the load", with "step 2 of 2" first when there are two steps. */
+export const incrementWords = (i: SolveIncrement): string =>
+  `${i.steps > 1 ? `Step ${i.step} of ${i.steps} · increment` : "Increment"} ${i.increment} · ${Math.round(i.load * 100)}% of the load`
 
 /** The share of a run each stage takes, in order; the shares add up to 1. */
 export const STAGE_SHARE: Readonly<Record<RunStage, number>> = {
@@ -53,11 +71,21 @@ export interface PartOf {
 }
 
 /** The one producer of progress: a stage and the fraction within it, placed in its job. */
-export const progressOf = (stage: RunStage, withinStage: number, part?: PartOf): Progress => {
+export const progressOf = (
+  stage: RunStage,
+  withinStage: number,
+  part?: PartOf,
+  increment?: SolveIncrement,
+): Progress => {
   const within = clamp(withinStage)
   const run = stageStart(stage) + STAGE_SHARE[stage] * within
   const overall = part === undefined ? run : (part.index + run) / Math.max(1, part.of)
-  return { stage, withinStage: within, overall: clamp(overall) }
+  return {
+    stage,
+    withinStage: within,
+    overall: clamp(overall),
+    ...(increment === undefined ? {} : { increment }),
+  }
 }
 
 /** Progress as a whole percentage, for text: "42%". */

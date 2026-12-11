@@ -27,7 +27,9 @@ const CONCERN_HELP = `- "under-held": the supports described leave the part free
 - "singularity": a stress the user asks for sits at a singular point (a sharp corner, the edge of a rigid support) and has no meaningful value.
 - "impossible-target": no choice the user allows meets the target.
 - "ambiguous-reference": the request does not say which face or feature it means.
-- "unit-slip": a value in the request is implausible in the unit it is given in, most likely written in the wrong unit.`
+- "unit-slip": a value in the request is implausible in the unit it is given in, most likely written in the wrong unit.
+- "missing-assumption": a property that decides the answer (a friction coefficient, say) is not given, so you would ask rather than assume one.
+- "slides": contact cannot hold a part (it slides or lifts away), so there is no held answer to give.`
 
 const taskBrief = (task: Task, workDir: string): string => {
   const call = `node ${CALL_SCRIPT} ${workDir}`

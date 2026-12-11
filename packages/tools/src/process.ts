@@ -18,6 +18,8 @@ export interface ProcessSpec {
    * needs less than the machine's cap (`ToolMemory`). It can only lower that cap, never raise it.
    */
   readonly memoryLimitBytes?: number
+  /** Called with each piece of stdout as it arrives (a solver's progress lines). */
+  readonly onStdout?: (chunk: string) => void
 }
 
 /** What a tool printed, as far as it got. */
@@ -184,7 +186,10 @@ export const runProcess = <E>(
     const finished = Effect.all(
       [
         Stream.runForEach(Stream.decodeText(handle.stdout), (chunk) =>
-          Effect.sync(() => (stdout += chunk)),
+          Effect.sync(() => {
+            stdout += chunk
+            spec.onStdout?.(chunk)
+          }),
         ),
         Stream.runForEach(Stream.decodeText(handle.stderr), (chunk) =>
           Effect.sync(() => (stderr += chunk)),

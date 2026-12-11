@@ -1,0 +1,203 @@
+{
+  "id": "hertz-cylinder-flat",
+  "tier": 2,
+  "status": "supported",
+  "title": "Hertz contact: a steel cylinder pressed on a steel flat in plane strain",
+  "summary": "examples/hertz-cylinder.step: half of a 2 mm slice of a steel half-cylinder of radius 20 mm (axis along y) resting on a steel block 40 x 2 x 20 mm (half 20 x 2 x 20), touching along a line. Sliding supports on both faces of the slice (y = 0 and y = 2) hold it in plane strain, on the symmetry plane x = 0 of both bodies, the block's base fixed, 1 kN down on the half roller's flat top (2 kN on the whole slice, P = 1,000 N per mm), frictionless contact. Johnson's line-contact solution gives the half-width b = (4PR/πE*)^(1/2) = 0.47 mm and the peak pressure p₀ = 2P/(πb) = 1,355 MPa. The half model's contact area b t is held to 10 % (5 % on b) and the peak pressure to 10 %; the case refines a 0.8 mm ball along the contact line to 0.1 mm. The approach of a line contact depends on the bodies' size (it has no half-space value), so it is not checked.",
+  "meshSizes": ["2.5 mm"],
+  "script": [
+    {
+      "cmd": "geometry.import",
+      "path": "../../../examples/hertz-cylinder.step"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body1"
+    },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "Steel",
+        "E": "210 GPa",
+        "nu": 0.3,
+        "density": "7.85 g/cm^3"
+      },
+      "target": "body2"
+    },
+    {
+      "cmd": "contact.set",
+      "kind": "contact",
+      "between": ["body1", "body2"]
+    },
+    {
+      "cmd": "support.add",
+      "kind": "fixed",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Z",
+          "near": [10, 1, -20],
+          "count": 1
+        }
+      },
+      "name": "Base"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [0, 1, -10],
+          "count": 1
+        }
+      },
+      "name": "Block symmetry"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-X",
+          "near": [0, 1, 12],
+          "count": 1
+        }
+      },
+      "name": "Roller symmetry"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y",
+          "near": [10, 0, -10],
+          "count": 1
+        }
+      },
+      "name": "Block front"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Y",
+          "near": [10, 2, -10],
+          "count": 1
+        }
+      },
+      "name": "Block back"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "-Y",
+          "near": [5, 0, 12],
+          "count": 1
+        }
+      },
+      "name": "Roller front"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Y",
+          "near": [5, 2, 12],
+          "count": 1
+        }
+      },
+      "name": "Roller back"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": {
+        "query": {
+          "kind": "plane",
+          "normal": "+Z",
+          "near": [5, 1, 20],
+          "count": 1
+        }
+      },
+      "value": "1000 N",
+      "direction": "-Z",
+      "name": "Press"
+    },
+    {
+      "cmd": "mesh.refine",
+      "around": {
+        "center": [0, 1, 0],
+        "radius": "1.2 mm"
+      },
+      "size": "0.1 mm"
+    }
+  ],
+  "checks": [
+    {
+      "id": "trusted",
+      "quantity": "Result given, not refused (1 = yes)",
+      "field": {
+        "metric": "trusted"
+      },
+      "reference": {
+        "formula": "outcome",
+        "args": {
+          "expected": 1
+        }
+      }
+    },
+    {
+      "id": "contact-area",
+      "quantity": "Contact area of the half model (mm²), b t",
+      "field": {
+        "metric": "contactArea"
+      },
+      "reference": {
+        "formula": "hertzCylinderArea",
+        "args": {
+          "F": 2000,
+          "R": 20,
+          "E": 210000,
+          "nu": 0.3,
+          "t": 2,
+          "share": 0.5
+        }
+      }
+    },
+    {
+      "id": "peak-pressure",
+      "quantity": "Peak contact pressure p₀ (MPa)",
+      "field": {
+        "metric": "contactPeakPressure"
+      },
+      "reference": {
+        "formula": "hertzCylinderPeakPressure",
+        "args": {
+          "F": 2000,
+          "R": 20,
+          "E": 210000,
+          "nu": 0.3,
+          "t": 2
+        }
+      }
+    }
+  ]
+}

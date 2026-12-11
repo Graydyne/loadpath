@@ -1,0 +1,23 @@
+     10147          1  9.999764E+00  0.000000E+00  0.000000E+00
+     10147          1  9.999764E+00  0.000000E+00  0.000000E+00
+     10147          1  9.999764E+00  0.000000E+00  0.000000E+00
+     10147          1  9.999764E+00  0.000000E+00  0.000000E+00
+
+
+ statistics for slave set C1S, master set C1M and time  0.1000000E+01
+
+   total surface force (fx,fy,fz) and moment about the origin (mx,my,mz)
+
+    3.639025E-12  3.527572E-12  1.000000E+03  5.000071E+03 -5.000071E+03 -3.052979E-13
+
+   center of gravity and mean normal
+
+    5.000071E+00  5.000071E+00  9.999508E+00 -3.639025E-15 -3.527572E-15 -1.000000E+00
+
+   moment about the center of gravity(mx,my,mz)
+
+   -9.193379E-09  8.087997E-09  2.519743E-13
+
+   area,  normal force (+ = tension) and shear force (size)
+
+    1.000024E+02 -1.000000E+03  9.991507E-22

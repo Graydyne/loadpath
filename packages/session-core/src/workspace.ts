@@ -223,20 +223,36 @@ export const makeWorkspace = (options: WorkspaceOptions): Workspace => {
   let standardsChoice: { readonly command: unknown; readonly by: unknown } | null = null
   let lastSent = ""
 
+  let changing = false
+  /** A change no event announced (a save): tell tab subscribers once it is made. */
+  const changedSoon = () => {
+    if (changing) return
+    changing = true
+    queueMicrotask(() => {
+      changing = false
+      changed()
+    })
+  }
+
   const add = (session: Session): Tab => {
     const id = nextId()
+    const unsubscribe = session.subscribe((event) => {
+      if (event.type === "job.ended" && (event.kind === "run" || event.kind === "sweep"))
+        tab.failed = event.outcome === "failed"
+      else if (event.type === "study.changed" || event.type === "command.applied")
+        tab.failed = false
+      for (const listener of listeners) listener(event)
+      changed()
+    })
+    const unwatch = session.watch(changedSoon)
     const tab: Tab = {
       id,
       session,
       failed: false,
-      stop: session.subscribe((event) => {
-        if (event.type === "job.ended" && (event.kind === "run" || event.kind === "sweep"))
-          tab.failed = event.outcome === "failed"
-        else if (event.type === "study.changed" || event.type === "command.applied")
-          tab.failed = false
-        for (const listener of listeners) listener(event)
-        changed()
-      }),
+      stop: () => {
+        unsubscribe()
+        unwatch()
+      },
     }
     tabs.set(id, tab)
     return tab

@@ -1,6 +1,6 @@
 {
   "band": {
-    "relative": 0.000001,
+    "relative": 1e-6,
     "why": "Measured on darwin-arm64 on 2026-12-10: five full runs of every case and both samples, three with four cases solving at once and two one at a time (so CalculiX's PaStiX ran on different thread counts), with the machine's load average between 10 and 30. Every mesh had the same element count in every run, 90 of the 93 quantities were bit-identical, and the largest spread was 1.5e-12 relative (the elliptic shaft's shear stress; two others differed by 2e-16). 1e-6 is six orders of magnitude above that noise and more than three below a 0.5 % change, so it catches any toolchain change that moves a number and never fails on noise. CalculiX prints its results to about six digits, so in practice the band means that no printed digit may move."
   },
   "platforms": {
@@ -172,8 +172,8 @@
             "occ": "8.0.2"
           },
           "values": {
-            "elongation-beamd": 0.0000379533,
-            "elongation-beamd3": 0.0000379533
+            "elongation-beamd": 3.79533e-5,
+            "elongation-beamd3": 3.79533e-5
           }
         },
         "code-aster-sslv04": {
@@ -204,6 +204,48 @@
             "hoop-stress-a": 99.99350388120807,
             "radial-displacement-b": 0.0364,
             "hoop-stress-b": 40.000000017216905
+          }
+        },
+        "contact-blocks-compressed": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "reaction": 3999.988000000069,
+            "contact-normal": 3999.988
+          }
+        },
+        "contact-blocks-opening": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "open": 1,
+            "reaction": 400
+          }
+        },
+        "contact-patch-test": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-normal": 3999.95,
+            "contact-pressure": 10.0055
           }
         },
         "deep-beam-end-load": {
@@ -241,6 +283,72 @@
           },
           "values": {
             "load-factor": 6.912917
+          }
+        },
+        "friction-block-hold": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-normal": 999.9971,
+            "contact-shear": 149.9984
+          }
+        },
+        "friction-block-slip": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "refused": 1
+          }
+        },
+        "friction-onset-above": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "refused": 1
+          }
+        },
+        "friction-onset-below": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-normal": 999.9972,
+            "contact-shear": 189.9972
+          }
+        },
+        "hertz-cylinder-flat": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "spooles",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "contact-area": 0.9254623,
+            "peak-pressure": 1357.13
           }
         },
         "lame-cylinder": {
@@ -360,6 +468,20 @@
           "values": {
             "centre-deflection": 0.26754899605856997,
             "centre-stress": 45.508497560308484
+          }
+        },
+        "stacked-blocks-free": {
+          "frozen": "2026-12-10",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "trusted": 1,
+            "reaction": 200.0000480642347,
+            "overlap": 1
           }
         },
         "stacked-blocks-two-materials": {
@@ -767,13 +889,13 @@
           "id": "ccx-beam-tension",
           "check": "elongation-beamd",
           "from": null,
-          "to": 0.0000379533
+          "to": 3.79533e-5
         },
         {
           "id": "ccx-beam-tension",
           "check": "elongation-beamd3",
           "from": null,
-          "to": 0.0000379533
+          "to": 3.79533e-5
         },
         {
           "id": "l-bracket",
@@ -895,6 +1017,170 @@
           "check": "link-force",
           "from": null,
           "to": 499.99439489570017
+        }
+      ]
+    },
+    {
+      "at": "2026-12-10",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 04/05",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "pastix",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "stacked-blocks-free",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "stacked-blocks-free",
+          "check": "reaction",
+          "from": null,
+          "to": 200.0000480642347
+        },
+        {
+          "id": "stacked-blocks-free",
+          "check": "overlap",
+          "from": null,
+          "to": 1
+        }
+      ]
+    },
+    {
+      "at": "2026-12-10",
+      "platform": "darwin-arm64",
+      "reason": "new case from assemblies spec 04/05",
+      "tools": {
+        "ccx": "2.24",
+        "linearSolver": "spooles",
+        "gmsh": "4.15.2",
+        "occ": "8.0.2"
+      },
+      "changes": [
+        {
+          "id": "contact-blocks-compressed",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "contact-blocks-compressed",
+          "check": "reaction",
+          "from": null,
+          "to": 3999.988000000069
+        },
+        {
+          "id": "contact-blocks-compressed",
+          "check": "contact-normal",
+          "from": null,
+          "to": 3999.988
+        },
+        {
+          "id": "contact-blocks-opening",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "contact-blocks-opening",
+          "check": "open",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "contact-blocks-opening",
+          "check": "reaction",
+          "from": null,
+          "to": 400
+        },
+        {
+          "id": "contact-patch-test",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "contact-patch-test",
+          "check": "contact-normal",
+          "from": null,
+          "to": 3999.95
+        },
+        {
+          "id": "contact-patch-test",
+          "check": "contact-pressure",
+          "from": null,
+          "to": 10.0055
+        },
+        {
+          "id": "friction-block-hold",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "friction-block-hold",
+          "check": "contact-normal",
+          "from": null,
+          "to": 999.9971
+        },
+        {
+          "id": "friction-block-hold",
+          "check": "contact-shear",
+          "from": null,
+          "to": 149.9984
+        },
+        {
+          "id": "friction-block-slip",
+          "check": "refused",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "friction-onset-above",
+          "check": "refused",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "friction-onset-below",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "friction-onset-below",
+          "check": "contact-normal",
+          "from": null,
+          "to": 999.9972
+        },
+        {
+          "id": "friction-onset-below",
+          "check": "contact-shear",
+          "from": null,
+          "to": 189.9972
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "trusted",
+          "from": null,
+          "to": 1
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "contact-area",
+          "from": null,
+          "to": 0.9254623
+        },
+        {
+          "id": "hertz-cylinder-flat",
+          "check": "peak-pressure",
+          "from": null,
+          "to": 1357.13
         }
       ]
     },

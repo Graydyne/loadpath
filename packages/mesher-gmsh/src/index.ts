@@ -24,6 +24,7 @@ export {
 } from "./auto-mesh.ts"
 export { type WallFace, wallFaces } from "./thin-walls.ts"
 export { oneBody } from "./types.ts"
+export { type UnzipPairs, type Unzipped, unzip } from "./unzip.ts"
 export type {
   BodyId,
   BallRefinement,
