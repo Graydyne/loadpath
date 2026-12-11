@@ -300,11 +300,29 @@ differences from sections 3 to 10:
   symmetry plane meets every other at the axis) ranked above the curved face's true point of
   touch, so the pair had no face that presses (spike `press-point-contact`). Detection now skips
   them, and a plane touching a curved face from behind (`interfaces.py`). With the right faces
-  `hertz-sphere-flat` passes in one step (17,139 elements, a 0.08 mm ball at the contact): contact area −2.16% (radius −1.1%; tolerances 10% and 5%), peak pressure −0.52% (10%), approach −1.37% (5%). `hertz-cylinder-flat` moved +0.23% on its area and −0.08% on its peak pressure now that its symmetry faces left its pair, and was frozen again. No pressing step is built: the spike's
-  press (stabiliser grounds moved 0.005 mm in a first step) also works and halves the springs'
-  share (0.049% against 0.093%, limit 0.1%), at about 50 more iterations; it is the recipe to use
-  if the margin proves too thin elsewhere. Cattaneo–Mindlin stays pending: on C3D10 with the press,
+  `hertz-sphere-flat` passes in one step (17,139 elements, a 0.08 mm ball at the contact): contact area −2.16% (radius −1.1%; tolerances 10% and 5%), peak pressure −0.52% (10%), approach −1.37% (5%). `hertz-cylinder-flat` moved +0.23% on its area and −0.08% on its peak pressure now that its symmetry faces left its pair, and was frozen again. That left the sphere's stabilising springs carrying 0.093% of the load against the
+  0.1% limit, so since 2026-12-11 the spike's press is the default: a body whose one contact pair
+  was detected as a point or line (`ContactPair.touch`) gets its springs as SPRING2 to ground
+  nodes, which a first step moves 1/16 of the body's element size at the point of touch along the
+  common normal and the loaded step keeps there (`solver-calculix/src/contact.ts`); the springs'
+  force is measured from the grounds. A body with several pairs, or an area pair, is not pressed.
+  Measured on one run each at load 18 to 30:
+
+  | Case                  | Springs' share (limit 0.1%) | Increments | Iterations   | ccx time      |
+  | --------------------- | --------------------------- | ---------- | ------------ | ------------- |
+  | `hertz-sphere-flat`   | 0.093% → 0.045%             | 6 → 6 + 7  | 76 → 57 + 63 | 295 s → 447 s |
+  | `hertz-cylinder-flat` | 0.041% → 0.031%             | 7 → 6 + 6  | 59 → 35 + 51 | 404 s → 549 s |
+
+  The press was 0.0056 mm on the sphere and 0.0057 mm on the cylinder. The sphere's peak
+  pressure moved −0.52% → −0.15%, its area −2.16% → −2.22% and its approach −1.37% → −1.35%; the
+  cylinder's area −1.27% → −1.26% and peak pressure +0.07% → +0.06%. Both were frozen again.
+  Cattaneo–Mindlin stays pending: on C3D10 with the press,
   P then Q, the stick radius is +9.3% with spec 05's stick slope λ = K/100 and +0.9% with K/10;
-  the slope is spec 05's decision. A point of touch is now proposed as contact, as a line is.
+  the slope is spec 05's decision. K/10 was tried on every friction case on 2026-12-11 and not
+  adopted: it helps the block held at 0.75 μN (no cut-backs instead of 2) but the block at
+  0.95 μN (`friction-onset-below`) no longer converges (6 cut-backs in its second increment, then
+  refused), so Loadpath would refuse a joint that holds. Spec 05 §6 has the numbers. A point of
+  touch is now proposed as contact, as a line is.
+
 - **Kim, Yoon and Kang (2007)** stays a written entry in spec 08 until someone transcribes the
   paper's values.

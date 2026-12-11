@@ -97,6 +97,9 @@ export function LoadPanel({
       : ["0", "0", "80"],
   )
   const [name, setName] = useState(item?.name ?? "")
+  const [stressFree, setStressFree] = useState(
+    c !== undefined && "reference" in c && typeof c.reference === "string" ? c.reference : null,
+  )
   const pick = useUi((s) => s.pick)
   const setPick = useUi((s) => s.setPick)
   const close = useUi((s) => s.closeEditor)
@@ -105,6 +108,8 @@ export function LoadPanel({
   // Where it acts and which way it pushes: study's words for the kind, as the session uses them.
   const { acts, way } = LOAD_STUDY[kind]
   const parsed = parseField(value, ui.quantity)
+  const referenceText = ui.reference === undefined ? null : (stressFree ?? ui.reference.start)
+  const referenceParsed = referenceText === null ? null : parseField(referenceText, ui.quantity)
   const { target, reason: patchReason } = usePanelTarget(snap, ui.patch)
   const needsFaces = acts !== "body"
   const pointVec: Vec3 = [Number(point[0]), Number(point[1]), Number(point[2])]
@@ -131,7 +136,7 @@ export function LoadPanel({
   const reason =
     needsFaces && !target
       ? (patchReason ?? "Pick the faces the load acts on.")
-      : !parsed.ok
+      : !parsed.ok || referenceParsed?.ok === false
         ? "Fix the value."
         : !pointOk
           ? "Enter the point in mm."
@@ -156,6 +161,7 @@ export function LoadPanel({
           faces: tokensToSelector(pick),
           direction,
           point: pointVec,
+          reference: referenceParsed?.ok ? referenceParsed.text : null,
           name,
         })
   const command = sent ? loadCommand(item, sent) : null
@@ -216,81 +222,95 @@ export function LoadPanel({
         // Only a physical constant is a default to reset to; other values are the user's.
         defaultValue={ui.resets ? ui.defaultValue : undefined}
       />
-      <Section title="Direction">
-        {way === "normal" ? (
-          // It acts along each face's normal: the only choice is into the part or out of it.
-          <ToggleGroup
-            aria-label="Direction"
-            variant="outline"
-            size="sm"
-            value={[reversed ? "pull" : "push"]}
-            onValueChange={(v: string[]) => {
-              if (v[0] === "push" || v[0] === "pull") setReversed(v[0] === "pull")
-            }}
-            className="grid w-full grid-cols-2 gap-1"
-          >
-            <ToggleGroupItem value="push">Push in</ToggleGroupItem>
-            <ToggleGroupItem value="pull">Pull out</ToggleGroupItem>
-          </ToggleGroup>
-        ) : (
-          // Axes by column (X, Y, Z), sign by row, so each ± pair sits one above the other.
-          <ToggleGroup
-            aria-label="Direction"
-            variant="outline"
-            size="sm"
-            value={[dir === "custom" && reversed ? "custom-reversed" : dir]}
-            onValueChange={(v: string[]) => {
-              const d = AXIS_LABELS.find((a) => a === v[0])
-              if (d) {
-                setDir(d)
-                setReversed(false)
-                setReference(null)
-              } else if (isRefChoice(v[0])) {
-                // Taken from the part: the next click on it chooses the face or edge.
-                setDir(v[0])
-                setReversed(false)
-                setReference({ by: v[0], tokens: [], picking: true })
-              } else if (custom !== null && (v[0] === "custom" || v[0] === "custom-reversed")) {
-                setDir("custom")
-                setReversed(v[0] === "custom-reversed")
-              }
-            }}
-            className="grid w-full grid-cols-6 gap-1"
-          >
-            {AXIS_GRID.map((d) => (
-              <ToggleGroupItem key={d} value={d} className="num col-span-2">
-                {d.replace("-", "−")}
+      {ui.reference !== undefined && referenceText !== null ? (
+        <UnitInput
+          label={ui.reference.label}
+          help={ui.reference.help}
+          kind={ui.quantity}
+          value={referenceText}
+          onChange={setStressFree}
+          defaultValue={ui.reference.start}
+        />
+      ) : null}
+      {way === "none" ? null : (
+        <Section title="Direction">
+          {way === "normal" ? (
+            // It acts along each face's normal: the only choice is into the part or out of it.
+            <ToggleGroup
+              aria-label="Direction"
+              variant="outline"
+              size="sm"
+              value={[reversed ? "pull" : "push"]}
+              onValueChange={(v: string[]) => {
+                if (v[0] === "push" || v[0] === "pull") setReversed(v[0] === "pull")
+              }}
+              className="grid w-full grid-cols-2 gap-1"
+            >
+              <ToggleGroupItem value="push">Push in</ToggleGroupItem>
+              <ToggleGroupItem value="pull">Pull out</ToggleGroupItem>
+            </ToggleGroup>
+          ) : (
+            // Axes by column (X, Y, Z), sign by row, so each ± pair sits one above the other.
+            <ToggleGroup
+              aria-label="Direction"
+              variant="outline"
+              size="sm"
+              value={[dir === "custom" && reversed ? "custom-reversed" : dir]}
+              onValueChange={(v: string[]) => {
+                const d = AXIS_LABELS.find((a) => a === v[0])
+                if (d) {
+                  setDir(d)
+                  setReversed(false)
+                  setReference(null)
+                } else if (isRefChoice(v[0])) {
+                  // Taken from the part: the next click on it chooses the face or edge.
+                  setDir(v[0])
+                  setReversed(false)
+                  setReference({ by: v[0], tokens: [], picking: true })
+                } else if (custom !== null && (v[0] === "custom" || v[0] === "custom-reversed")) {
+                  setDir("custom")
+                  setReversed(v[0] === "custom-reversed")
+                }
+              }}
+              className="grid w-full grid-cols-6 gap-1"
+            >
+              {AXIS_GRID.map((d) => (
+                <ToggleGroupItem key={d} value={d} className="num col-span-2">
+                  {d.replace("-", "−")}
+                </ToggleGroupItem>
+              ))}
+              {custom !== null ? (
+                <>
+                  <ToggleGroupItem value="custom" className="num col-span-6">
+                    {directionText(custom)}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="custom-reversed" className="num col-span-6">
+                    {directionText(negate(custom))}
+                  </ToggleGroupItem>
+                </>
+              ) : null}
+              <ToggleGroupItem value="normal" className="col-span-3">
+                Normal
               </ToggleGroupItem>
-            ))}
-            {custom !== null ? (
-              <>
-                <ToggleGroupItem value="custom" className="num col-span-6">
-                  {directionText(custom)}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="custom-reversed" className="num col-span-6">
-                  {directionText(negate(custom))}
-                </ToggleGroupItem>
-              </>
-            ) : null}
-            <ToggleGroupItem value="normal" className="col-span-3">
-              Normal
-            </ToggleGroupItem>
-            <ToggleGroupItem value="along" className="col-span-3">
-              Along
-            </ToggleGroupItem>
-          </ToggleGroup>
-        )}
-        {way !== "normal" && isRefChoice(dir) ? (
-          <ReferenceRow
-            by={dir}
-            picking={reference?.picking === true}
-            words={resolved?.words ?? null}
-            reversed={reversed}
-            onPick={() => setReference({ by: dir, tokens: reference?.tokens ?? [], picking: true })}
-            onReverse={() => setReversed((r) => !r)}
-          />
-        ) : null}
-      </Section>
+              <ToggleGroupItem value="along" className="col-span-3">
+                Along
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
+          {way !== "normal" && isRefChoice(dir) ? (
+            <ReferenceRow
+              by={dir}
+              picking={reference?.picking === true}
+              words={resolved?.words ?? null}
+              reversed={reversed}
+              onPick={() =>
+                setReference({ by: dir, tokens: reference?.tokens ?? [], picking: true })
+              }
+              onReverse={() => setReversed((r) => !r)}
+            />
+          ) : null}
+        </Section>
+      )}
       {acts === "point" ? (
         // One row like every other field: the label, then x, y and z.
         <GroupRow label="Point (mm)">

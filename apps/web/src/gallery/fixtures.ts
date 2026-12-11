@@ -12,7 +12,9 @@ import {
   type StaticSummary,
   type ModalSummary,
   type BucklingSummary,
+  type ThermalStressSummary,
   type ThermalSummary,
+  type TransientThermalSummary,
   type StudySnapshot,
   type Vec3,
   type FaceId,
@@ -550,8 +552,8 @@ export function thermalFixture(checks: readonly Check[] = []): ThermalSummary {
     status: badge === "green" ? "ok" : "warning",
     verdict: typeVerdict(
       "holds",
-      "Holds: temperature 84 °C, below the 120 °C maximum.",
-      "Hottest at the top of the upright.",
+      "Holds: the hottest point is 84 °C, under the 120 °C limit.",
+      "Hottest at the top of the upright. 12.0 W in; 12.0 W leaves by convection.",
     ),
     quality: { badge, checks: [...checks] },
     mesh: MESH,
@@ -563,10 +565,88 @@ export function thermalFixture(checks: readonly Check[] = []): ThermalSummary {
       unit: "°C",
     },
     heatFlux: { max: { value: 1820, ...WEAKEST }, unit: "W/m^2" },
-    boundaries: [],
+    boundaries: [
+      { itemId: "thermal-1", name: "Heat Power-1", kind: "heatPower", heat: 12 },
+      { itemId: "thermal-2", name: "Convection-2", kind: "convection", heat: -11.999 },
+    ],
+    balance: { in: 12, out: 11.999, residualPct: 0.008 },
+    convergence: { first: 84.0, refined: 84.2, risePct: 0.3, heatPct: 0.01 },
   }
 }
 
+/** A transient run: heating for 10 minutes, the hottest point passing the limit at 6 min 40 s. */
+export function transientFixture(checks: readonly Check[] = []): TransientThermalSummary {
+  const badge = badgeOf(checks)
+  const history = Array.from({ length: 21 }, (_, i) => {
+    const time = i * 30
+    const rise = 1 - Math.exp(-time / 240)
+    return { time, max: 20 + 52 * rise, min: 20 + 18 * rise * rise }
+  })
+  return {
+    analysis: "transientThermal",
+    status: badge === "green" ? "ok" : "warning",
+    verdict: {
+      outcome: "fails",
+      headline:
+        "Fails: reaches 60 °C after 6 min 40 s at the top of the upright, and 72 °C by 10 min.",
+      detail: "Hottest at the top of the upright.",
+      pass: false,
+      notes: [],
+    },
+    quality: { badge, checks: [...checks] },
+    mesh: MESH,
+    run: RUN,
+    units: UNITS,
+    duration: 600,
+    temperature: {
+      max: { value: 71.9, ...DISPLACED },
+      min: { value: 20, at: [0, 0, 0], region: "the bolt holes" },
+      unit: "°C",
+      time: 600,
+    },
+    history,
+    firstExceeds: { time: 400, ...DISPLACED },
+    settled: { max: 73.4, fraction: 0.97 },
+    timeConstant: 240,
+    boundaries: [
+      { itemId: "thermal-1", name: "Heat Power-1", kind: "heatPower", heat: 15 },
+      { itemId: "thermal-2", name: "Convection-2", kind: "convection", heat: -10.6 },
+    ],
+    energy: { stored: 3100, in: 9000, out: 5880, residualPct: 0.2 },
+    timeStep: { halved: 71.8, changePct: 0.2 },
+  }
+}
+
+/** Thermal stress: a static solve under the heat solve's temperatures, stress-free at 20 °C. */
+export function thermalStressFixture(checks: readonly Check[] = []): ThermalStressSummary {
+  const stat = summaryFixture({ criteria: criteriaOf(2), vonMises: 96.4, displacement: 0.083 })
+  const heat = thermalFixture(checks)
+  return {
+    analysis: "thermalStress",
+    status: stat.status,
+    verdict: stat.verdict,
+    quality: stat.quality,
+    mesh: stat.mesh,
+    run: stat.run,
+    units: stat.units,
+    static: {
+      peaks: stat.peaks,
+      reactions: stat.reactions,
+      appliedTotal: stat.appliedTotal,
+      singularities: stat.singularities,
+      limits: stat.limits,
+    },
+    temperature: heat.temperature,
+    referenceTemperature: 20,
+    heat: {
+      temperature: heat.temperature,
+      heatFlux: heat.heatFlux,
+      boundaries: heat.boundaries,
+      balance: heat.balance,
+      convergence: heat.convergence,
+    },
+  }
+}
 // ---------------------------------------------------------------------------------------------
 // Review notes: one per place a note can be in, and one per decision, worded as the session
 // words them (packages/study/src/markup-anchor.ts).

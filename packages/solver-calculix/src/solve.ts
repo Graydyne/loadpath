@@ -1,3 +1,4 @@
+import { temperatureCards, temperaturePart, temperatureProblem } from "./parts/temperature.ts"
 import { writeFile } from "node:fs/promises"
 import { totalmem } from "node:os"
 import { join } from "node:path"
@@ -206,6 +207,8 @@ export const validate = (req: SolveRequest): SolverError | undefined => {
   }
   if (req.penaltyScale !== undefined && !(req.penaltyScale > 0))
     return badRequest("The penalty scale must be above 0.", "Leave it out, or pass 10.")
+  if (req.temperature !== undefined)
+    return temperatureProblem(req.temperature, req.materials, nodeCount)
   return undefined
 }
 
@@ -354,7 +357,8 @@ export const solveLinearStatic = (
       ...ties.map((t) => t.part),
       ...connectors.map((c) => c.part),
       ...contacts.map((c) => c.part),
-      ...(stabilised.length === 0 ? [] : [stabiliserPart(stabilised, extra)]),
+      ...(stabilised.length === 0 ? [] : [stabiliserPart(stabilised, req.mesh, extra)]),
+      ...(req.temperature === undefined ? [] : [temperaturePart(req.temperature)]),
     ]
     const steps = staticSteps(parts)
     const contactReading =
@@ -403,6 +407,9 @@ export const solveLinearStatic = (
           solver: with_,
           parts,
           contact: contacts.length > 0,
+          ...(req.temperature === undefined
+            ? {}
+            : { materialCards: temperatureCards(req.temperature) }),
         })
         formatMs += performance.now() - formatStart
         return solveDeck({

@@ -3,7 +3,7 @@ import type { AnalysisType } from "./analysis"
 import { decodeOrError } from "./decode"
 import { formatNumber } from "./format"
 import { type LoadpathError, loadpathError } from "./errors"
-import { StoredCustomMaterialSchema } from "./commands/material"
+import { StoredCustomMaterialSchema, THERMAL_MATERIAL_FIELDS } from "./commands/material"
 import { impossibleMaterial } from "./material-sanity"
 import { type StandardsFault, decodeFault, fileName, notJsonFault } from "./standards-fault"
 import { MATERIAL_IDS, isMaterialId } from "./materials"
@@ -55,6 +55,8 @@ export const CompanyMaterialSchema = Schema.Struct({
   density: DensitySchema,
   yield: StressSchema,
   ultimate: Schema.optionalKey(StressSchema),
+  /** Conductivity, expansion, specific heat and their temperature, for thermal studies (MA-5). */
+  ...THERMAL_MATERIAL_FIELDS,
   /** Where the values come from: the company specification, its revision and table. */
   source: Schema.NonEmptyString,
 }).check(
@@ -365,6 +367,10 @@ export const companyMaterialCommand = (m: CompanyMaterial) =>
       density: m.density.text,
       yield: m.yield.text,
       ...(m.ultimate === undefined ? {} : { ultimate: m.ultimate.text }),
+      ...(m.conductivity === undefined ? {} : { conductivity: m.conductivity.text }),
+      ...(m.expansion === undefined ? {} : { expansion: m.expansion.text }),
+      ...(m.specificHeat === undefined ? {} : { specificHeat: m.specificHeat.text }),
+      ...(m.thermalReference === undefined ? {} : { thermalReference: m.thermalReference.text }),
       source: m.source,
     },
   }) as const

@@ -11,6 +11,7 @@ import {
   loadFrozen,
   viewFor,
 } from "../src/frozen.ts"
+import { frozenQuantities } from "../src/run.ts"
 import { type SupportedResult, runSuite } from "../src/suite.ts"
 
 /*
@@ -148,9 +149,47 @@ describe("judging drift", () => {
     expect(judgeDrift(view, "cases", "axial-bar", at(1 + view.band / 2), TOOLS)?.reasons).toEqual(
       [],
     )
-    expect(
-      judgeDrift(view, "cases", "axial-bar", at(1 + 2 * view.band), TOOLS)?.reasons,
-    ).toHaveLength(1)
+    // One unit of the sixth significant digit of 1 is 1e-5: the band cannot be tighter.
+    expect(judgeDrift(view, "cases", "axial-bar", at(1.00002), TOOLS)?.reasons).toHaveLength(1)
+  })
+
+  it("lets a value read from CalculiX's print move by its last printed digit, and no more", () => {
+    // ccx-beam-tension's elongation, printed as 3.79533E-05: once a full bench printed 3.79534E-05.
+    const printed = viewFor(seeded({ elongation: 3.79533e-5 }), PLATFORM)
+    expect(printed.band).toBeLessThan(1e-10 / 3.79533e-5)
+    expect(judgeDrift(printed, "cases", "axial-bar", at(3.79534e-5), TOOLS)?.reasons).toEqual([])
+    expect(judgeDrift(printed, "cases", "axial-bar", at(3.79532e-5), TOOLS)?.reasons).toEqual([])
+    expect(judgeDrift(printed, "cases", "axial-bar", at(3.79535e-5), TOOLS)?.reasons).toHaveLength(
+      1,
+    )
+    // At the top of a decade one printed digit is a smaller share of the value: still one digit.
+    const high = viewFor(seeded({ elongation: 9.99998 }), PLATFORM)
+    expect(judgeDrift(high, "cases", "axial-bar", at(9.99999), TOOLS)?.reasons).toEqual([])
+    expect(judgeDrift(high, "cases", "axial-bar", at(10.0001), TOOLS)?.reasons).toHaveLength(1)
+  })
+
+  it("freezes each point of a check along a path, not the worst point's value", () => {
+    // lame-cylinder's wall: the errors are nearly tied, so the worst point can move between runs.
+    const along = {
+      id: "hoop-stress-through-wall",
+      quantity: "Hoop stress through the wall, worst of 3 points (MPa)",
+      kind: "stress" as const,
+      reference: 92.5,
+      computed: 92.5,
+      error: 0.001,
+      tolerance: 0.05,
+      pass: true,
+      note: null,
+      points: [166.7, 126.07, 92.5],
+    }
+    const probe = { ...along, id: "radial-displacement-bore", computed: 0.0468253 }
+    const { points: _, ...plain } = probe
+    expect(frozenQuantities([along, plain])).toEqual([
+      { check: "hoop-stress-through-wall@1", value: 166.7 },
+      { check: "hoop-stress-through-wall@2", value: 126.07 },
+      { check: "hoop-stress-through-wall@3", value: 92.5 },
+      { check: "radial-displacement-bore", value: 0.0468253 },
+    ])
   })
 
   it("does not judge a platform with no frozen values: the reference tolerance is the check there", () => {

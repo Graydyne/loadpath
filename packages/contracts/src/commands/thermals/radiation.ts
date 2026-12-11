@@ -16,7 +16,7 @@ export const RadiationSchema = Schema.Struct({
 
 export const RADIATION_KIND = kindEntry({
   schema: RadiationSchema,
-  available: false,
+  available: true,
   noun: "radiation",
   when: "Faces radiating heat to their surroundings: hot parts, anything in vacuum.",
   examples: [

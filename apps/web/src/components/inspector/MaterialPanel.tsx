@@ -11,13 +11,14 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { allowedMaterialIds } from "@loadpath/study"
+import { type MaterialNeed, allowedMaterialIds } from "@loadpath/study"
 import {
   type CompanyMaterial,
   companyMaterialCommand,
   convert,
   formatNumber,
   isMaterialId,
+  type LibraryMaterial,
   MATERIAL_FAMILIES,
   materialLibrary,
   type MaterialProperties,
@@ -33,6 +34,8 @@ import type { StudySnapshot } from "@/protocol"
 import { exec } from "@/state/session-store"
 import { useUi } from "@/state/ui-store"
 import { PropertiesPanel, TextField } from "./PropertiesPanel"
+import { Tip } from "@/components/common/Tip"
+import { NEED_ROW, citationText, materialNeedsOf } from "@/lib/material-needs"
 
 const STRESS = { dimension: "pressure", sign: "positive" } as const
 const DENSITY = { dimension: "density", sign: "positive" } as const
@@ -59,8 +62,21 @@ const companyOf = (snap: StudySnapshot): readonly CompanyMaterial[] =>
     ? (snap.standards.inForce.rules.materials?.company ?? [])
     : []
 
-/** A material's properties; `basis` says how its yield was measured (library materials only). */
-function Properties({ m, basis }: { m: Shown; basis: StrengthBasis | null }) {
+/**
+ * A material's properties; `basis` says how its yield was measured (library materials only). The
+ * thermal rows the study reads follow (`needs`), each with its source on hover for a library one.
+ */
+function Properties({
+  m,
+  basis,
+  needs = [],
+  library = null,
+}: {
+  m: Shown & Partial<MaterialProperties>
+  basis: StrengthBasis | null
+  needs?: readonly MaterialNeed[]
+  library?: LibraryMaterial | null
+}) {
   const rows: [string, string, string][] = [
     ["Elastic modulus", formatNumber(convert("pressure", m.E, "MPa", "GPa"), 3), "GPa"],
     ["Poisson's ratio", formatNumber(m.nu, 3), ""],
@@ -71,6 +87,14 @@ function Properties({ m, basis }: { m: Shown; basis: StrengthBasis | null }) {
       m.yield === null ? "" : basis === null ? "MPa" : `MPa, ${BASIS[basis]}`,
     ],
   ]
+  const thermal = needs.map((n) => {
+    const row = NEED_ROW[n]
+    return {
+      key: row.label,
+      value: row.of(m),
+      source: library === null ? null : citationText(library, row.cited),
+    }
+  })
   // Hairline rows straight on the panel: no box around the table (DESIGN.md "Spacing over boxes").
   return (
     <Table className="text-xs">
@@ -81,6 +105,22 @@ function Properties({ m, basis }: { m: Shown; basis: StrengthBasis | null }) {
             <TableCell numeric className="num h-7 py-0 pr-0">
               {v}
               {u ? ` ${u}` : ""}
+            </TableCell>
+          </TableRow>
+        ))}
+        {thermal.map((r) => (
+          <TableRow key={r.key}>
+            <TableCell className="h-7 py-0 pl-0 text-dim">
+              {r.source === null ? (
+                r.key
+              ) : (
+                <Tip label={r.key} detail={`From ${r.source}`}>
+                  <span className="cursor-default">{r.key}</span>
+                </Tip>
+              )}
+            </TableCell>
+            <TableCell numeric className="num h-7 py-0 pr-0">
+              {r.value}
             </TableCell>
           </TableRow>
         ))}
@@ -109,6 +149,14 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
     density: "2.7 g/cm^3",
     yield: "276 MPa",
   })
+  // The thermal properties this study reads: shown, and asked of a custom material.
+  const needs = materialNeedsOf(snap)
+  const [thermal, setThermal] = useState<Readonly<Record<MaterialNeed, string>>>({
+    conductivity: NEED_ROW.conductivity.field.start,
+    specificHeat: NEED_ROW.specificHeat.field.start,
+    expansion: NEED_ROW.expansion.field.start,
+  })
+  const thermalOk = needs.every((n) => parseField(thermal[n], NEED_ROW[n].field.quantity).ok)
   const close = useUi((s) => s.closeEditor)
   const def = isMaterialId(chosen) ? materialLibrary[chosen] : undefined
   const companyChosen = company.find((m) => `${COMPANY}${m.id}` === chosen)
@@ -122,6 +170,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
     parseField(custom.E, STRESS).ok &&
     parseField(custom.density, DENSITY).ok &&
     parseField(custom.yield, STRESS).ok &&
+    thermalOk &&
     nuOk
   // The library's own search, the one agents use: it also knows the trade names a material is
   // searched by, without ever showing them.
@@ -160,6 +209,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
               nu,
               density: custom.density,
               yield: custom.yield,
+              ...Object.fromEntries(needs.map((n) => [NEED_ROW[n].field.key, thermal[n].trim()])),
             },
             ...forBodies,
           },
@@ -264,7 +314,7 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
               <p className="text-xs text-pretty">{companyChosen.source}</p>
             </>
           ) : def ? (
-            <Properties m={def} basis={def.yieldBasis} />
+            <Properties m={def} basis={def.yieldBasis} needs={needs} library={def} />
           ) : null}
         </TabsContent>
         <TabsContent value="custom" className="flex flex-col gap-3">
@@ -301,6 +351,16 @@ export function MaterialPanel({ snap }: { snap: StudySnapshot }) {
             onChange={(v) => setCustom({ ...custom, yield: v })}
             help="Used for the factor of safety."
           />
+          {needs.map((n) => (
+            <UnitInput
+              key={n}
+              label={NEED_ROW[n].label}
+              kind={NEED_ROW[n].field.quantity}
+              value={thermal[n]}
+              onChange={(v) => setThermal({ ...thermal, [n]: v })}
+              help={NEED_ROW[n].help}
+            />
+          ))}
         </TabsContent>
       </Tabs>
     </PropertiesPanel>

@@ -60,6 +60,8 @@ An unedited run, with Claude Code driving the app through the MCP server (the so
 
 <img src="docs/images/features/trust.svg" width="18" height="18" align="top" alt=""> **Results you can trust, or a clear reason not to.** Every run checks force equilibrium, whether the peak stress converges on refinement, and mesh quality. It also finds stress singularities at sharp corners, hatches them, and leaves them out of the verdict.
 
+<img src="docs/images/features/heat.svg" width="18" height="18" align="top" alt=""> **Heat too.** Thermal studies give the temperatures under fixed temperatures, convection, heat flux, heat power and radiation, steady or over time, and judge the hottest point against your limit. Each run checks that heat in equals heat out; a steady run also checks the peak on a finer mesh, and a run over time checks the time step. Thermal stress loads a static study with those temperatures on the same mesh, or with one uniform temperature.
+
 <img src="docs/images/features/setup.svg" width="18" height="18" align="top" alt=""> **Familiar terms.** The study tree, fixtures (Fixed Geometry, Roller/Slider, Fixed Hinge), loads (Force, Pressure, Gravity, Bearing, Remote) and plots use the terms engineers already know. Coming from SolidWorks Simulation? The study tree, fixtures, loads and plots work the way you expect.
 
 <img src="docs/images/features/agents.svg" width="18" height="18" align="top" alt=""> **Built for agents.** Loadpath has an MCP server with 25 tools (21 without the app) and a CLI with JSON output. Agents pick faces by name, or by a CadQuery-style selector such as `>Z` or `%CYLINDER and |Z`. Their edits appear live in the app, with an agent cursor, and can be undone like yours.
@@ -156,11 +158,12 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 
 <!-- verification:start -->
 
-**47 of 47 cases pass; 1 more pending (written down before the features they need).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
+**54 of 54 cases pass; 1 more pending (written down before the features they need).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution (displacement, frequency and buckling factor within 2 %, stress within 5 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
 | Case                                                                                  | Result                                                   |
 | ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | Bar in axial tension                                                                  | pass                                                     |
+| Bar with fixed ends heated uniformly                                                  | pass                                                     |
 | Bar in tension, two halves joined by a spring                                         | pass                                                     |
 | Bonded steel and aluminium strips in axial tension                                    | pass                                                     |
 | One M12 bolt between stiff blocks, pulled along its axis                              | pass                                                     |
@@ -174,15 +177,20 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 | A steel block pressed onto another through frictionless contact                       | pass                                                     |
 | Two blocks in contact pulled apart: the interface opens                               | pass                                                     |
 | Contact patch test: uniform pressure across two meshes that do not match              | pass                                                     |
+| Thick cylinder with a radial temperature gradient                                     | pass                                                     |
+| Conduction through a thick cylinder wall                                              | pass                                                     |
 | Deep cantilever with an end load                                                      | pass                                                     |
 | Torsion of an elliptic shaft                                                          | pass                                                     |
 | Euler buckling of a column                                                            | pass                                                     |
+| Pin fin with convection                                                               | pass                                                     |
 | A clamped block held by friction below the slip limit                                 | pass                                                     |
 | A clamped block pushed past the friction limit slides, and the run says so            | pass                                                     |
 | Slip onset: 5 % above the friction limit the block slides                             | pass                                                     |
 | Slip onset: 5 % below the friction limit the block holds                              | pass                                                     |
 | Thick-walled cylinder under internal pressure (Lamé)                                  | pass                                                     |
 | Slender cantilever under self-weight                                                  | pass                                                     |
+| Lumped body cooling by convection                                                     | pass                                                     |
+| Conduction through a plane wall                                                       | pass                                                     |
 | Plate with a central hole in tension (stress concentration)                           | pass                                                     |
 | Plate with a central hole in tension, uniform mesh (error estimate peak)              | pass                                                     |
 | Preloaded bolt through bonded plates: separation is not judged                        | pass                                                     |
@@ -191,6 +199,7 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 | Preloaded joint just below its separation load                                        | pass                                                     |
 | Preloaded joint pulled past its separation load                                       | pass                                                     |
 | Preloaded bolt along no global axis, sheared                                          | pass                                                     |
+| Semi-infinite solid with a sudden surface temperature                                 | pass                                                     |
 | Bar in axial tension, made of two bonded halves                                       | pass                                                     |
 | Bar in axial tension, two halves bonded across a 0.1 mm gap                           | pass                                                     |
 | Block on a torsion spring, turned by a couple                                         | pass                                                     |
@@ -223,11 +232,11 @@ work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](
 
 <!-- agent-benchmark:start -->
 
-- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/54 tasks passed (10 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
-- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/54 tasks passed (10 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
-- **Scripted reference solution (2026-12-11): 54/54 tasks passed, 177 tool calls, 366 s solving.**
+- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/56 tasks passed (12 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
+- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/56 tasks passed (12 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
+- **Scripted reference solution (2026-12-11): 56/56 tasks passed, 185 tool calls, 364 s solving.**
 
-Each of the 54 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
+Each of the 56 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
 
 <!-- agent-benchmark:end -->
 

@@ -18,6 +18,7 @@ import { Icon, type IconName } from "../icon"
 import { useCommandContext } from "./command-context"
 import { commandEntry } from "./command-menu"
 import { RunControl } from "./RunControl"
+import { ANALYSIS_KIND } from "@loadpath/study"
 
 /*
  * The CommandManager as one floating bar (DESIGN.md): the SolidWorks verbs in study order,
@@ -102,6 +103,9 @@ export function CommandBar() {
   const ctx = useCommandContext()
   const editor = editorOf(ctx.ui.mode)
   const material = commandById("study.material")
+  // The verbs the study's type sets up with: no fixtures or loads in a thermal study, Thermal
+  // Loads only where heat is solved (study's ANALYSIS_KIND says which items a type uses).
+  const uses = ANALYSIS_KIND[ctx.snap?.analysis.type ?? "static"].items
   return (
     <nav
       aria-label="Commands"
@@ -110,20 +114,33 @@ export function CommandBar() {
       style={{ height: COMMAND_BAR_HEIGHT }}
     >
       <ActionVerb cmd={material} ctx={ctx} on={editing(editor, ["material"])} />
-      <MenuVerb
-        label="Fixtures"
-        icon="fixed"
-        menu="fixtures"
-        ctx={ctx}
-        on={editing(editor, ["fixture"])}
-      />
-      <MenuVerb
-        label="External Loads"
-        icon="force"
-        menu="loads"
-        ctx={ctx}
-        on={editing(editor, ["load"])}
-      />
+      {uses.support === "ignored" ? null : (
+        <MenuVerb
+          label="Fixtures"
+          icon="fixed"
+          menu="fixtures"
+          ctx={ctx}
+          on={editing(editor, ["fixture"])}
+        />
+      )}
+      {uses.load === "ignored" ? null : (
+        <MenuVerb
+          label="External Loads"
+          icon="force"
+          menu="loads"
+          ctx={ctx}
+          on={editing(editor, ["load"])}
+        />
+      )}
+      {uses.thermal === "ignored" ? null : (
+        <MenuVerb
+          label="Thermal Loads"
+          icon="thermal-convection"
+          menu="thermal"
+          ctx={ctx}
+          on={editing(editor, ["thermal"])}
+        />
+      )}
       <MenuVerb
         label="Mesh"
         icon="mesh"

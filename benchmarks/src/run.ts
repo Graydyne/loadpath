@@ -50,7 +50,22 @@ interface CheckResult {
   readonly tolerance: number
   readonly pass: boolean
   readonly note: string | null
+  /** A check along a path: each point's value, in path order (`computed` is the worst point's). */
+  readonly points?: readonly number[]
 }
+
+/**
+ * The quantities a run freezes and is held to: each check's value, but each point of a check
+ * along a path, never its worst point's value, which jumps when nearly tied errors swap places.
+ */
+export const frozenQuantities = (
+  checks: readonly CheckResult[],
+): { readonly check: string; readonly value: number | null }[] =>
+  checks.flatMap((c) =>
+    c.points === undefined
+      ? [{ check: c.id, value: c.computed }]
+      : c.points.map((value, i) => ({ check: `${c.id}@${i + 1}`, value })),
+  )
 
 type CheckStatus = "pass" | "warn" | "fail" | "missing"
 
@@ -95,15 +110,24 @@ const readField = (probe: PointProbe, field: Field): number => {
       return Math.min(...probe.principal)
     case "vonMises":
       return probe.vonMises
+    case "temperature":
+      // A heat study's probe carries the temperature there; NaN fails the check, with its note.
+      return "temperature" in probe && typeof probe.temperature === "number"
+        ? probe.temperature
+        : NaN
   }
 }
 
 export const relativeError = (computed: number, reference: number): number =>
   (computed - reference) / Math.abs(reference)
 
-/** The list columns a field reads: one stress, or the three displacement components. */
-const listFields = (field: Field): [ListField, ...ListField[]] =>
-  typeof field === "string" ? [field] : ["displacementX", "displacementY", "displacementZ"]
+/** The list columns a field reads: one stress, or the three displacement components; null: none. */
+const listFields = (field: Field): [ListField, ...ListField[]] | null =>
+  field === "temperature"
+    ? null
+    : typeof field === "string"
+      ? [field]
+      : ["displacementX", "displacementY", "displacementZ"]
 
 /** Distance of `p` from the line through the origin along `axis`. */
 const radiusOf = (p: Vec3, axis: Vec3): number => {
@@ -122,14 +146,6 @@ const evaluateAlong = async (
   along: Along,
   base: Omit<CheckResult, "computed" | "error" | "pass" | "note">,
 ): Promise<CheckResult> => {
-  const result = await session.execute(
-    {
-      cmd: "results.list",
-      path: { from: check.at, to: along.to, points: along.points },
-      fields: listFields(check.field),
-    },
-    BENCH_AUTHOR,
-  )
   const missing = (note: string): CheckResult => ({
     ...base,
     computed: null,
@@ -137,11 +153,23 @@ const evaluateAlong = async (
     pass: false,
     note,
   })
+  const fields = listFields(check.field)
+  if (fields === null)
+    return missing("results.list has no column for this field: check it at a point")
+  const result = await session.execute(
+    {
+      cmd: "results.list",
+      path: { from: check.at, to: along.to, points: along.points },
+      fields,
+    },
+    BENCH_AUTHOR,
+  )
   if (!result.ok) return missing(`${result.error.code}: ${result.error.message}`)
   const listed = result.value as ResultsListed
   if (listed.format !== "json") return missing("results.list answered CSV, not rows")
   let worst: { computed: number; reference: number; error: number; r: number } | null = null
   let untrusted = 0
+  const points: number[] = []
   for (const row of listed.rows) {
     const at: Vec3 = [Number(row[1]), Number(row[2]), Number(row[3])]
     const values = row.slice(4, -1).map(Number)
@@ -154,6 +182,7 @@ const evaluateAlong = async (
             values[1] ?? 0,
             values[2] ?? 0,
           ])
+    points.push(computed)
     const r = radiusOf(at, along.radius.axis)
     const reference = evaluateReference({
       formula: check.reference.formula,
@@ -177,6 +206,7 @@ const evaluateAlong = async (
     error: worst.error,
     pass: untrusted === 0 && Math.abs(worst.error) <= check.tolerance,
     note: notes.join("; "),
+    points,
   }
 }
 
@@ -190,6 +220,10 @@ const NO_METRICS = {
   contactArea: null,
   contactPeakPressure: null,
   patchPeakPressure: null,
+  tmax: null,
+  tmin: null,
+  heatIn: null,
+  tmaxAt: null,
   trusted: null,
   refused: null,
   contactOpen: null,
@@ -199,6 +233,63 @@ const NO_METRICS = {
   verdictFails: null,
   verdictUnchecked: null,
 } as const
+
+/** A heat solve's whole-part numbers: its temperature range and the heat in. */
+const heatMetrics = (
+  s: { readonly status: string },
+  temperature: {
+    readonly max: { readonly value: number }
+    readonly min: { readonly value: number }
+  },
+  heatIn: number | null,
+): { readonly [M in Metric]: number | null } => {
+  const refused = s.status === "refused"
+  return refused
+    ? { ...NO_METRICS, trusted: 0, refused: 1 }
+    : {
+        ...NO_METRICS,
+        trusted: 1,
+        refused: 0,
+        tmax: temperature.max.value,
+        tmin: temperature.min.value,
+        heatIn,
+      }
+}
+
+/**
+ * A transient's hottest point at `time`, linear between its solved instants (the history starts
+ * at its first increment, so before it the start temperature is not known here: null).
+ */
+const historyAt = (
+  rows: readonly { readonly time: number; readonly max: number }[],
+  time: number,
+): number | null => {
+  for (let i = 1; i < rows.length; i++) {
+    const [a, b] = [rows[i - 1], rows[i]]
+    if (a === undefined || b === undefined) continue
+    if (time >= a.time && time <= b.time)
+      return b.time === a.time
+        ? b.max
+        : a.max + ((b.max - a.max) * (time - a.time)) / (b.time - a.time)
+  }
+  return null
+}
+
+const HISTORY: SummaryTable<readonly { readonly time: number; readonly max: number }[] | null> = {
+  static: () => null,
+  modal: () => null,
+  buckling: () => null,
+  thermal: () => null,
+  thermalStress: () => null,
+  transientThermal: (s) => s.history,
+  fatigue: () => null,
+}
+
+/** A check's error: a share of the case's temperature span when it has one, else relative. */
+const errorOf = (check: Check, computed: number): number =>
+  check.span === undefined
+    ? relativeError(computed, check.reference.value)
+    : (computed - check.reference.value) / check.span
 
 /** A static summary's whole-part numbers, contact pairs summed; a refused run says only that. */
 const staticMetrics = (s: StaticSummary): { readonly [M in Metric]: number | null } => {
@@ -244,9 +335,9 @@ const METRICS: SummaryTable<{ readonly [M in Metric]: number | null }> = {
   static: staticMetrics,
   modal: (s) => ({ ...NO_METRICS, f1: s.modes[0]?.frequency ?? null }),
   buckling: (s) => ({ ...NO_METRICS, bf: s.factors[0]?.factor ?? null }),
-  thermal: () => NO_METRICS,
-  thermalStress: () => NO_METRICS,
-  transientThermal: () => NO_METRICS,
+  thermal: (s) => heatMetrics(s, s.temperature, s.balance.in),
+  thermalStress: (s) => heatMetrics(s, s.temperature, s.heat?.balance.in ?? null),
+  transientThermal: (s) => heatMetrics(s, s.temperature, null),
   fatigue: () => NO_METRICS,
 }
 
@@ -299,7 +390,14 @@ const evaluateCheck = async (
     return { ...base, computed, error, pass: Math.abs(error) <= check.tolerance, note: null }
   }
   if (!("at" in check)) {
-    const computed = matchSummary(summary, METRICS)[check.field.metric]
+    const { metric, time } = check.field
+    const history = matchSummary(summary, HISTORY)
+    const computed =
+      metric === "tmaxAt"
+        ? history === null || time === undefined
+          ? null
+          : historyAt(history, time)
+        : matchSummary(summary, METRICS)[metric]
     if (computed === null)
       return {
         ...base,
@@ -308,7 +406,7 @@ const evaluateCheck = async (
         pass: false,
         note: `results.summary of a ${summary.analysis} study has no ${check.field.metric}`,
       }
-    const error = relativeError(computed, check.reference.value)
+    const error = errorOf(check, computed)
     return { ...base, computed, error, pass: Math.abs(error) <= check.tolerance, note: null }
   }
   if (check.along !== undefined) return evaluateAlong(session, check, check.along, base)
@@ -324,7 +422,7 @@ const evaluateCheck = async (
   }
   const probe = result.value as PointProbe
   const computed = readField(probe, check.field)
-  const error = relativeError(computed, check.reference.value)
+  const error = errorOf(check, computed)
   const notes = [
     probe.method === "nearest-node"
       ? `probe point outside the mesh, nearest node ${probe.distance?.toFixed(3)} mm away`
@@ -410,8 +508,12 @@ export const runCase = async <A = undefined>(
   if (!answered.ok) return failed("UnexpectedAnswer", answered.failure)
   const { summary } = answered
   const statics = staticSummaryOf(summary)
-  const balances = ANALYSIS_KIND[summary.analysis].checks.includes("equilibrium")
-  const equilibrium = summary.quality.checks.find((c) => c.id === "equilibrium")
+  // Reactions against loads for a study that solves stress, heat in against heat out for one
+  // that solves heat alone: the balance a case must pass beside its quantities.
+  const kindChecks = ANALYSIS_KIND[summary.analysis].checks
+  const balanceId = kindChecks.includes("equilibrium") ? "equilibrium" : "heatBalance"
+  const balances = kindChecks.includes(balanceId)
+  const equilibrium = summary.quality.checks.find((c) => c.id === balanceId)
   const checks: CheckResult[] = []
   for (const check of bench.checks) checks.push(await evaluateCheck(session, check, summary))
   const errorProbe = await readErrorProbe(session, bench.errorProbe, statics)

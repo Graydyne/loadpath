@@ -94,6 +94,43 @@ const sphereRadius = (F: number, R: number, E: number, nu: number) =>
 const cylinderHalfWidth = (P: number, R: number, E: number, nu: number) =>
   Math.sqrt((4 * P * R) / (Math.PI * contactModulus(E, nu)))
 
+const INCROPERA =
+  "F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, Fundamentals of Heat and Mass Transfer, 7th ed., Wiley (2011)"
+const INCROPERA_WALL = `${INCROPERA}, §3.1 (the plane wall, constant k, no generation)`
+const INCROPERA_CYLINDER = `${INCROPERA}, §3.3.1 (the cylinder: conduction through a cylindrical wall)`
+const INCROPERA_FIN = `${INCROPERA}, §3.6.2 and Table 3.4, case A (fin of uniform cross section with a convective tip)`
+const INCROPERA_LUMPED = `${INCROPERA}, §5.1 to §5.2 (the lumped capacitance method, valid for Bi < 0.1)`
+const INCROPERA_SEMI_INFINITE = `${INCROPERA}, §5.7 (the semi-infinite solid, case 1: constant surface temperature)`
+const TIMOSHENKO_GOODIER_THERMAL =
+  "S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill (1970), ch. 13 (thermal stress): a bar whose ends cannot move"
+const TIMOSHENKO_GOODIER_CYLINDER =
+  "S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill (1970), ch. 13, the long circular cylinder (§151; section number not checked against the book): hollow cylinder, logarithmic temperature, plane strain"
+
+/** The error function, by Abramowitz and Stegun 7.1.26 (absolute error below 1.5e-7). */
+const erf = (x: number): number => {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x))
+  const poly =
+    t *
+    (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))))
+  const y = 1 - poly * Math.exp(-x * x)
+  return x >= 0 ? y : -y
+}
+
+/** Hoop stress in a hollow cylinder with a logarithmic temperature drop ΔT from bore to outside. */
+const cylinderHoop = (
+  E: number,
+  nu: number,
+  alpha: number,
+  dT: number,
+  a: number,
+  b: number,
+  r: number,
+): number => {
+  const ln = Math.log(b / a)
+  const K = (alpha * E * dT) / (2 * (1 - nu) * ln)
+  return K * (1 - Math.log(b / r) - ((a * a) / (b * b - a * a)) * (1 + (b * b) / (r * r)) * ln)
+}
+
 const FORMULAS: Readonly<Record<string, Formula>> = {
   hertzSphereArea: define({
     text: "share · π a², a = (3 F R / (4 E*))^(1/3)",
@@ -423,6 +460,176 @@ const FORMULAS: Readonly<Record<string, Formula>> = {
     value: ({ E, rho, b, h, L }) =>
       (1.875104068711961 ** 2 / (2 * Math.PI)) *
       Math.sqrt((E * rectI(b, h)) / (rho * b * h * L ** 4)),
+  }),
+  // ---------------------------------------------------------------------------------------------
+  // Heat (docs/specs/study-types/05, 07, 08). Temperatures °C, lengths mm, heat W; conductivity
+  // k in W/(m·K) (numerically mW/(mm·K)), film coefficient h in W/(m²·K) as a textbook quotes
+  // it, density rho in t/mm³ and specific heat c in mJ/(t·K) as the script's material holds them
+  // (the case loader checks rho, c, k and alpha against the script).
+  planeWallTemperature: define({
+    text: "T(x) = T₁ − (T₁ − T₂) x / L",
+    source: INCROPERA_WALL,
+    args: Schema.Struct({ T1: Schema.Finite, T2: Schema.Finite, L: Positive, x: NonNegative }),
+    value: ({ T1, T2, L, x }) => T1 - ((T1 - T2) * x) / L,
+  }),
+  planeWallHeat: define({
+    text: "q = k A (T₁ − T₂) / L",
+    source: INCROPERA_WALL,
+    args: Schema.Struct({
+      k: Positive,
+      A: Positive,
+      T1: Schema.Finite,
+      T2: Schema.Finite,
+      L: Positive,
+    }),
+    // k W/(m·K) is mW/(mm·K): k A ΔT / L is in mW.
+    value: ({ k, A, T1, T2, L }) => (k * A * (T1 - T2)) / L / 1000,
+  }),
+  cylinderWallTemperature: define({
+    text: "T(r) = Tᵢ − (Tᵢ − Tₒ) ln(r / a) / ln(b / a)",
+    source: INCROPERA_CYLINDER,
+    args: Schema.Struct({
+      Ti: Schema.Finite,
+      To: Schema.Finite,
+      a: Positive,
+      b: Positive,
+      r: Positive,
+    }),
+    value: ({ Ti, To, a, b, r }) => Ti - ((Ti - To) * Math.log(r / a)) / Math.log(b / a),
+  }),
+  cylinderWallHeat: define({
+    text: "q = share × 2π k L (Tᵢ − Tₒ) / ln(b / a)",
+    source: INCROPERA_CYLINDER,
+    args: Schema.Struct({
+      k: Positive,
+      L: Positive,
+      Ti: Schema.Finite,
+      To: Schema.Finite,
+      a: Positive,
+      b: Positive,
+      share: Positive,
+    }),
+    value: ({ k, L, Ti, To, a, b, share }) =>
+      (share * 2 * Math.PI * k * L * (Ti - To)) / Math.log(b / a) / 1000,
+  }),
+  finTemperature: define({
+    text: "θ(x)/θb = [cosh m(L−x) + (h/mk) sinh m(L−x)] / [cosh mL + (h/mk) sinh mL], m = √(hP/(kA))",
+    source: INCROPERA_FIN,
+    args: Schema.Struct({
+      h: Positive,
+      k: Positive,
+      P: Positive,
+      A: Positive,
+      L: Positive,
+      x: NonNegative,
+      Tb: Schema.Finite,
+      Tinf: Schema.Finite,
+    }),
+    value: ({ h, k, P, A, L, x, Tb, Tinf }) => {
+      // h W/(m²·K) is 1e-3 mW/(mm²·K); k W/(m·K) is mW/(mm·K): m in 1/mm.
+      const hi = h / 1000
+      const m = Math.sqrt((hi * P) / (k * A))
+      const r = hi / (m * k)
+      const shape = (s: number) => Math.cosh(m * s) + r * Math.sinh(m * s)
+      return Tinf + ((Tb - Tinf) * shape(L - x)) / shape(L)
+    },
+  }),
+  finHeat: define({
+    text: "q_f = √(hPkA) θb [sinh mL + (h/mk) cosh mL] / [cosh mL + (h/mk) sinh mL]",
+    source: INCROPERA_FIN,
+    args: Schema.Struct({
+      h: Positive,
+      k: Positive,
+      P: Positive,
+      A: Positive,
+      L: Positive,
+      Tb: Schema.Finite,
+      Tinf: Schema.Finite,
+    }),
+    value: ({ h, k, P, A, L, Tb, Tinf }) => {
+      const hi = h / 1000
+      const m = Math.sqrt((hi * P) / (k * A))
+      const r = hi / (m * k)
+      const M = Math.sqrt(hi * P * k * A) * (Tb - Tinf)
+      return (
+        (M * (Math.sinh(m * L) + r * Math.cosh(m * L))) /
+        (Math.cosh(m * L) + r * Math.sinh(m * L)) /
+        1000
+      )
+    },
+  }),
+  lumpedTemperature: define({
+    text: "T(t) = T∞ + (T₀ − T∞) exp(−t h A / (ρ c V))",
+    source: INCROPERA_LUMPED,
+    args: Schema.Struct({
+      T0: Schema.Finite,
+      Tinf: Schema.Finite,
+      h: Positive,
+      rho: Positive,
+      c: Positive,
+      V: Positive,
+      A: Positive,
+      t: NonNegative,
+    }),
+    // ρ c in mJ/(mm³·K) and h / 1000 in mW/(mm²·K): τ = ρ c (V / A) / (h / 1000) in s.
+    value: ({ T0, Tinf, h, rho, c, V, A, t }) =>
+      Tinf + (T0 - Tinf) * Math.exp(-t / ((rho * c * (V / A)) / (h / 1000))),
+  }),
+  semiInfiniteTemperature: define({
+    text: "T(x, t) = Tₛ + (Tᵢ − Tₛ) erf(x / (2 √(κ t))), κ = k / (ρ c)",
+    source: INCROPERA_SEMI_INFINITE,
+    args: Schema.Struct({
+      Ts: Schema.Finite,
+      Ti: Schema.Finite,
+      k: Positive,
+      rho: Positive,
+      c: Positive,
+      x: NonNegative,
+      t: Positive,
+    }),
+    // κ = k / (ρ c) in mm²/s.
+    value: ({ Ts, Ti, k, rho, c, x, t }) =>
+      Ts + (Ti - Ts) * erf(x / (2 * Math.sqrt((k / (rho * c)) * t))),
+  }),
+  restrainedBarStress: define({
+    text: "σ = −E α ΔT",
+    source: TIMOSHENKO_GOODIER_THERMAL,
+    args: Schema.Struct({ E: Positive, alpha: Positive, dT: Schema.Finite }),
+    value: ({ E, alpha, dT }) => -E * alpha * dT,
+  }),
+  cylinderGradientHoop: define({
+    text: "σθ(r) = α E (Tᵢ − Tₒ) / (2(1 − ν) ln(b/a)) · [1 − ln(b/r) − a²/(b² − a²) (1 + b²/r²) ln(b/a)]",
+    source: TIMOSHENKO_GOODIER_CYLINDER,
+    args: Schema.Struct({
+      E: Positive,
+      nu: Poisson,
+      alpha: Positive,
+      Ti: Schema.Finite,
+      To: Schema.Finite,
+      a: Positive,
+      b: Positive,
+      r: Positive,
+    }),
+    value: ({ E, nu, alpha, Ti, To, a, b, r }) => cylinderHoop(E, nu, alpha, Ti - To, a, b, r),
+  }),
+  cylinderGradientAxial: define({
+    text: "σz(r) = ν σθ(r) − α E (T(r) − T_ref) at a free surface (σr = 0) of a cylinder held in plane strain",
+    source: TIMOSHENKO_GOODIER_CYLINDER,
+    args: Schema.Struct({
+      E: Positive,
+      nu: Poisson,
+      alpha: Positive,
+      Ti: Schema.Finite,
+      To: Schema.Finite,
+      Tref: Schema.Finite,
+      a: Positive,
+      b: Positive,
+      r: Positive,
+    }),
+    value: ({ E, nu, alpha, Ti, To, Tref, a, b, r }) => {
+      const T = Ti - ((Ti - To) * Math.log(r / a)) / Math.log(b / a)
+      return nu * cylinderHoop(E, nu, alpha, Ti - To, a, b, r) - alpha * E * (T - Tref)
+    },
   }),
 }
 

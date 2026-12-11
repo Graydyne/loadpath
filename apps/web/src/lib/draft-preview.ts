@@ -10,6 +10,8 @@ import {
   type RefineView,
   type SupportAddJson,
   type SupportView,
+  type ThermalAddJson,
+  type ThermalView,
   findItem,
 } from "./study-view"
 
@@ -30,6 +32,7 @@ export interface DraftScene {
   readonly supports: readonly SupportView[]
   readonly loads: readonly LoadView[]
   readonly refinements: readonly RefineView[]
+  readonly thermals: readonly ThermalView[]
   /** The id of the item being edited: its committed glyph is hidden under the draft. */
   readonly hidden: string | null
 }
@@ -69,7 +72,12 @@ const loadView = (
   }
 }
 
-const EMPTY: Omit<DraftScene, "hidden"> = { supports: [], loads: [], refinements: [] }
+const EMPTY: Omit<DraftScene, "hidden"> = {
+  supports: [],
+  loads: [],
+  refinements: [],
+  thermals: [],
+}
 
 /** The scene for one add command: one ghost of its kind. */
 const sceneOf = (
@@ -102,6 +110,18 @@ const sceneOf = (
           type: "refine",
           command: command as MeshRefineJson,
           status: "target" in command ? "ok" : null,
+        },
+      ],
+    }
+  if (command.cmd === "thermal.add")
+    return {
+      ...EMPTY,
+      thermals: [
+        {
+          ...base(edited, faces),
+          kind: "thermal",
+          type: command.kind,
+          command: command as ThermalAddJson,
         },
       ],
     }

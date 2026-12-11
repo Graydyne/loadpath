@@ -21,8 +21,8 @@ import {
 
 /** The protocol number and the fingerprint of the shapes it stands for. */
 const RECORDED = {
-  protocol: 12,
-  fingerprint: "38fd3b8d7e077b7464de0f4392a2d116b4c779e3e724a292a8363021d4b44db3",
+  protocol: 13,
+  fingerprint: "acb9a6f6cfcba9d48f9dee8d6c0673ce555c9b8648a5eaffcba735cb8e9a5212",
 }
 
 /** Words that explain a shape without changing what it accepts. */

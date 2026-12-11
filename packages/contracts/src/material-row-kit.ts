@@ -84,6 +84,13 @@ export interface MaterialRow {
   readonly ultimate: CitedStrength
   readonly thermalExpansion: Cited | Missing
   readonly thermalConductivity: Cited | Missing
+  /** Specific heat near room temperature (MA-5), what a transient heat solve needs. */
+  readonly specificHeat: Cited | Missing
+  /**
+   * The temperature the thermal values are quoted at, and the one a mean expansion coefficient is
+   * measured from (MIL-HDBK-5J plots α as the mean from 70 °F). Absent: room temperature, 20 °C.
+   */
+  readonly thermalReference?: Cited
   readonly fatigue?: FatigueRow
   /** Caveats an engineer should read before trusting the values: direction, basis, conflicts. */
   readonly notes: readonly string[]
@@ -113,6 +120,12 @@ export const A_BASIS =
 // MIL-HDBK-5J thermal figures plot α as the mean from 70 °F; values here are read off the
 // curve at 70 °F (room temperature), so they carry the reading precision of a printed graph.
 export const READ_OFF = "read from the curve at 70 °F"
+
+/** The thermal reference of a row whose α comes from a MIL-HDBK-5J figure: its mean from 70 °F. */
+export const from70F = (figure: string): Cited => ({
+  value: "70 °F",
+  ref: h5j(`${figure}, α plotted as the mean from 70 °F`),
+})
 
 /** A value read off a MIL-HDBK-5J figure at its lowest plotted temperature, when that is above 70 °F. */
 export const readAt = (temperature: string) =>

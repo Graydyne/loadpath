@@ -23,6 +23,7 @@
   --vp-axis-z: #3e8cf0;
   --fixture: #3ecf8e;
   --load: #d65bf0;
+  --thermal: #ff8a3d;
   --fail: #ff6b6b;
 }
 
@@ -48,5 +49,6 @@
   --vp-axis-z: #3478d0;
   --fixture: #0e8959;
   --load: #b23fd0;
+  --thermal: #b84a00;
   --fail: #c42b2b;
 }

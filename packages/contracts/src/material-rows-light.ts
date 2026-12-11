@@ -3,6 +3,7 @@ import {
   CASTING_NOTE,
   type MaterialRow,
   READ_OFF,
+  from70F,
   h5j,
   magnesiumCompression,
   notInHandbook,
@@ -26,6 +27,8 @@ const al2014 = {
     value: "90 Btu/hr/ft/F",
     ref: h5j(`Figure 3.2.1.0, p. 3-37, K (T6) ${READ_OFF}`),
   },
+  specificHeat: { value: "0.206 Btu/(lb*F)", ref: h5j(`Figure 3.2.1.0, p. 3-37, C ${READ_OFF}`) },
+  thermalReference: from70F("Figure 3.2.1.0, p. 3-37"),
 } as const
 
 const al356 = {
@@ -35,6 +38,7 @@ const al356 = {
     value: "11.5e-6 /F",
     ref: h5j(`Figure 3.9.4.0, p. 3-505, ${READ_OFF}`),
   },
+  thermalReference: from70F("Figure 3.9.4.0, p. 3-505"),
 } as const
 
 const az31b = {
@@ -46,6 +50,8 @@ const az31b = {
     value: "44 Btu/hr/ft/F",
     ref: h5j(`Figure 4.2.1.0, p. 4-10, K (O and H24) ${READ_OFF}`),
   },
+  specificHeat: { value: "0.238 Btu/(lb*F)", ref: h5j(`Figure 4.2.1.0, p. 4-10, C ${READ_OFF}`) },
+  thermalReference: from70F("Figure 4.2.1.0, p. 4-10"),
 } as const
 
 export const LIGHT_ROWS = {
@@ -90,6 +96,11 @@ export const LIGHT_ROWS = {
       value: "70 Btu/hr/ft/F",
       ref: h5j(`Figure 3.2.8.0, p. 3-173, K (T8XX) ${READ_OFF}`),
     },
+    specificHeat: {
+      value: "0.204 Btu/(lb*F)",
+      ref: h5j(`Figure 3.2.8.0, p. 3-173, C ${READ_OFF}`),
+    },
+    thermalReference: from70F("Figure 3.2.8.0, p. 3-173"),
     notes: [A_BASIS, "Yield and ultimate are the lower L column."],
   },
   "al-5083-h321": {
@@ -115,6 +126,11 @@ export const LIGHT_ROWS = {
       value: "68 Btu/hr/ft/F",
       ref: h5j("Table 3.5.2.0(b), p. 3-232, at 77 °F"),
     },
+    specificHeat: {
+      value: "0.23 Btu/(lb*F)",
+      ref: h5j("Table 3.5.2.0(b), p. 3-232, at 212 °F, the only temperature given"),
+    },
+    thermalReference: from70F("Figure 3.5.2.0, p. 3-234"),
     notes: [
       A_BASIS,
       "Yield is the lower LT column (L is 31 ksi). The handbook tabulates H321; marine plate is often sold as H116.",
@@ -140,6 +156,11 @@ export const LIGHT_ROWS = {
     },
     thermalExpansion: { value: "13.2e-6 /F", ref: h5j(`Figure 3.5.5.0, p. 3-255, ${READ_OFF}`) },
     thermalConductivity: notInHandbook("Table 3.5.5.0(b) leaves K blank"),
+    specificHeat: {
+      value: "0.23 Btu/(lb*F)",
+      ref: h5j("Table 3.5.5.0(b), p. 3-253, at 212 °F, the only temperature given"),
+    },
+    thermalReference: from70F("Figure 3.5.5.0, p. 3-255"),
     notes: [A_BASIS, "Yield is the lower LT column (L is 33 ksi)."],
   },
   "al-6061-t4": {
@@ -189,6 +210,14 @@ export const LIGHT_ROWS = {
     thermalConductivity: {
       value: "91 Btu/hr/ft/F",
       ref: h5j("Table 3.7.4.0(b1), p. 3-324, at 77 °F"),
+    },
+    specificHeat: {
+      value: "0.23 Btu/(lb*F)",
+      ref: h5j("Table 3.7.4.0(b1), p. 3-324, at 212 °F, the only temperature given"),
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: h5j("Table 3.7.4.0(b1), p. 3-324: expansion is the mean over 68-212 °F"),
     },
     notes: [
       A_BASIS,
@@ -246,6 +275,16 @@ export const LIGHT_ROWS = {
       value: "90 Btu/hr/ft/F",
       ref: h5j("Table 3.7.10.0(b), p. 3-460, at 77 °F, T761 and T7651"),
     },
+    specificHeat: {
+      value: "0.23 Btu/(lb*F)",
+      ref: h5j(
+        "Table 3.7.10.0(b), p. 3-460, at 212 °F, the only temperature given (the row is misprinted 'C, K, and α'; the value is C)",
+      ),
+    },
+    thermalReference: {
+      value: "68 °F",
+      ref: h5j("Table 3.7.10.0(b), p. 3-460: expansion is the mean over 68-212 °F"),
+    },
     notes: [A_BASIS],
   },
   "al-356-t6": {
@@ -268,6 +307,10 @@ export const LIGHT_ROWS = {
     thermalConductivity: {
       value: "88 Btu/hr/ft/F",
       ref: h5j("Table 3.9.4.0(b), p. 3-504, at 77 °F"),
+    },
+    specificHeat: {
+      value: "0.23 Btu/(lb*F)",
+      ref: h5j("Table 3.9.4.0(b), p. 3-504, at 212 °F, the only temperature given"),
     },
     notes: [
       A_BASIS,
@@ -302,6 +345,11 @@ export const LIGHT_ROWS = {
       value: "88 Btu/hr/ft/F",
       ref: h5j("Table 3.9.5.0(b), p. 3-507, at 77 °F"),
     },
+    specificHeat: {
+      value: "0.23 Btu/(lb*F)",
+      ref: h5j("Table 3.9.5.0(b), p. 3-507, at 212 °F, the only temperature given"),
+    },
+    thermalReference: al356.thermalReference,
     notes: [
       A_BASIS,
       "Values hold only for castings made under the AMS-A-21180 quality provisions (approved foundry, tested lots). Lower strength classes go down to 22 ksi yield.",
@@ -377,6 +425,14 @@ export const LIGHT_ROWS = {
       value: "46 Btu/hr/ft/F",
       ref: h5j("Table 4.2.2.0(b), p. 4-18, over 212-572 °F, the only range given"),
     },
+    specificHeat: {
+      value: "0.25 Btu/(lb*F)",
+      ref: h5j("Table 4.2.2.0(b), p. 4-18, at 78 °F, marked estimated (footnote d)"),
+    },
+    thermalReference: {
+      value: "65 °F",
+      ref: h5j("Table 4.2.2.0(b), p. 4-18: expansion is the mean over 65-212 °F"),
+    },
     notes: [A_BASIS, magnesiumCompression("14 ksi")],
   },
   "mg-zk60a-t5": {
@@ -406,6 +462,10 @@ export const LIGHT_ROWS = {
       value: "71 Btu/hr/ft/F",
       ref: h5j(`Figure 4.2.3.0, p. 4-22, ${READ_OFF}`),
     },
+    specificHeat: notInHandbook(
+      "Figure 4.2.3.0 plots C from 300 °F up only, too far from room temperature to read off",
+    ),
+    thermalReference: from70F("Figure 4.2.3.0, p. 4-22"),
     notes: [A_BASIS, magnesiumCompression("30 ksi")],
   },
   "mg-az91c-t6": {
@@ -434,6 +494,14 @@ export const LIGHT_ROWS = {
       value: "41 Btu/hr/ft/F",
       ref: h5j("Table 4.3.2.0(b), p. 4-30, over 212-572 °F, the only range given"),
     },
+    specificHeat: {
+      value: "0.25 Btu/(lb*F)",
+      ref: h5j("Table 4.3.2.0(b), p. 4-30, marked estimated (footnote c), no temperature given"),
+    },
+    thermalReference: {
+      value: "65 °F",
+      ref: h5j("Table 4.3.2.0(b), p. 4-30: expansion is the mean over 65-212 °F"),
+    },
     notes: [A_BASIS, CASTING_NOTE, magnesiumCompression("12 ksi")],
   },
   "mg-ze41a-t5": {
@@ -461,6 +529,11 @@ export const LIGHT_ROWS = {
     thermalConductivity: {
       value: "71 Btu/hr/ft/F",
       ref: h5j(`Figure 4.3.6.0, p. 4-50, ${readAt("120 °F")}`),
+    },
+    specificHeat: { value: "0.234 Btu/(lb*F)", ref: h5j("Table 4.3.6.0(b), p. 4-49, at 68 °F") },
+    thermalReference: {
+      value: "68 °F",
+      ref: h5j("Table 4.3.6.0(b), p. 4-49: expansion is the mean over 68-212 °F"),
     },
     notes: [
       A_BASIS,
@@ -495,6 +568,8 @@ export const LIGHT_ROWS = {
       value: "11.7 Btu/hr/ft/F",
       ref: h5j(`Figure 5.2.1.0, p. 5-9, ${READ_OFF}`),
     },
+    specificHeat: { value: "0.123 Btu/(lb*F)", ref: h5j(`Figure 5.2.1.0, p. 5-9, C ${READ_OFF}`) },
+    thermalReference: from70F("Figure 5.2.1.0, p. 5-9"),
     notes: [
       A_BASIS,
       "The handbook's designation CP-3 has the minimums of ASTM grade 2 (40 ksi yield, 50 ksi ultimate).",

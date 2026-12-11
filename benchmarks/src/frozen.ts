@@ -116,6 +116,29 @@ export const viewFor = (file: FrozenFile, platform: Platform): FrozenView => ({
 
 export type Group = keyof PlatformValues
 
+/**
+ * Every quantity is read from what CalculiX prints: the `.frd` to 6 significant digits (E12.5),
+ * the `.dat` to 7 (E13.6). Round-off between identical runs (another thread count) can flip the
+ * last printed digit, so no quantity is held tighter than one unit of its sixth significant digit,
+ * the coarser of the two (ccx-beam-tension's 3.79533E-05 once printed as 3.79534E-05).
+ */
+const PRINTED_DIGITS = 6
+
+/** One unit of the last printed digit of a value of `x`'s size. */
+const printedUnit = (x: number): number => {
+  const size = Math.abs(x)
+  let exponent = Math.floor(Math.log10(size))
+  // log10 of an exact power of ten can land just below it.
+  if (10 ** (exponent + 1) <= size) exponent += 1
+  return 10 ** (exponent - PRINTED_DIGITS + 1)
+}
+
+/** Whether `computed` is within the band of `frozen`, or within its last printed digit. */
+const holds = (computed: number, frozen: number, band: number): boolean =>
+  Math.abs(computed - frozen) <=
+  // The 1e-9 keeps a one-digit step, which binary floating point can overshoot, inside.
+  Math.max(band * Math.abs(frozen), printedUnit(frozen) * (1 + 1e-9))
+
 /** One quantity against its frozen value. */
 interface DriftRow {
   readonly check: string
@@ -176,7 +199,7 @@ export const judgeDrift = (
       frozen,
       computed: c.value,
       drift,
-      pass: drift !== null && Math.abs(drift) <= view.band,
+      pass: frozen !== null && c.value !== null && holds(c.value, frozen, view.band),
     }
   })
   const moved = rows.filter((r) => !r.pass)
@@ -190,7 +213,7 @@ export const judgeDrift = (
       ? `${r.check}: no frozen value on ${view.platform}`
       : r.drift === null
         ? `${r.check}: no value to compare with its frozen ${r.frozen}`
-        : `${r.check}: ${r.computed} drifted ${pct(r.drift)} from its frozen ${r.frozen}, beyond the ${pct(view.band).slice(1)} band`,
+        : `${r.check}: ${r.computed} drifted ${pct(r.drift)} from its frozen ${r.frozen}, beyond the ${pct(view.band).slice(1)} band and its last printed digit`,
   )
   return {
     rows,

@@ -596,8 +596,8 @@ when set, so it needs no new format version; its candidates are kept results, be
 
 ### Analysis types
 
-A study is one of `static`, `modal`, `buckling`, `thermal`, `thermalStress`
-(`contracts/src/analysis.ts`). Settings and criteria are a union per type, so a frequency study
+A study is one of `static`, `modal`, `buckling`, `thermal`, `thermalStress`, `transientThermal`,
+`fatigue` (`contracts/src/analysis.ts`). Settings and criteria are a union per type, so a frequency study
 cannot hold a safety-factor target; `study.set` keeps flat criterion keys and refuses one the
 study's type does not judge by (`InvalidCommand`). Each layer says what a type does in one table
 keyed by the type, and dispatches through `matchAnalysis` / `matchSummary`:
@@ -613,8 +613,26 @@ keyed by the type, and dispatches through `matchAnalysis` / `matchSummary`:
 | App            | `web/src/lib/analysis-kinds.ts` (`VERDICT_NUMBERS`, targets)  |
 
 `test/no-kind-switch.test.ts` fails on a comparison or `case` on a type anywhere else. This build
-solves `static` only: `study.check` lists `AnalysisNotAvailable` for the others and `study.run`
+solves every type but `fatigue`: `study.check` lists `AnalysisNotAvailable` for it and `study.run`
 fails with it.
+
+**Heat studies.** `thermal.add` items (`thermal-1`, …; kinds temperature, convection, heatFlux,
+heatPower, radiation, the last three with optional time profiles) hold how heat enters and leaves;
+each type's `ANALYSIS_KIND.items.thermal` says whether it uses them. What each type reads from the
+material (conductivity, specific heat, expansion), whether it needs a heat path and where its
+temperatures come from are one table, `THERMAL_RULES` (`study/src/thermal-checks.ts`), which
+raises `NoThermal`, `NoHeatPath`, `ThermalConflict` and `NoConductivity`/`NoSpecificHeat`/
+`NoExpansion` before the run. The adapter's `heat` step (`solver-calculix/src/heat.ts`) solves
+steady or transient heat on the static mesh and returns, per written increment, the temperatures,
+the heat flux and the heat through every boundary worked out from the field
+(`heat-flows.ts`); a transient also returns the energy stored and through each boundary. The
+server's pipelines (`pipeline/thermal.ts`, `transient-thermal.ts`, `thermal-stress.ts`, sharing
+`heat-core.ts`) judge the heat balance like equilibrium and publish temperature and heat flux on
+the skin (`ResultsSnapshot.heat`); thermal stress passes the static pipeline a
+`TemperatureSource`, so every stress mesh, the singularity check's refined one included, is
+loaded by a heat solve on that mesh. A static step takes temperatures through
+`SolveRequest.temperature` (uniform or per node), from a uniform `load.add {kind:
+"temperature"}` or from a heat solve.
 
 ## Pre-solve checks (M3)
 
@@ -736,6 +754,7 @@ gap:
 | `NoBodyMaterial`           | A body has no material.                                                                   |
 | `LoadOnInterface`          | A load is on a face two bodies share, inside the part.                                    |
 | `NoHeatPath`               | No boundary lets heat leave or sets a temperature.                                        |
+| `NoThermal`                | A study type that needs temperatures has no thermal loads (nor a temperature load).       |
 | `ThermalConflict`          | Two thermal boundaries set the same faces in conflicting ways.                            |
 | `NoConductivity`           | The material has no thermal conductivity.                                                 |
 | `NoExpansion`              | The material has no thermal expansion coefficient.                                        |
