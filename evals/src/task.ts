@@ -91,7 +91,7 @@ export const CheckSchema = Schema.Union([
   /** The named set holds exactly the faces of these features, whatever selector made it. */
   Schema.Struct({ kind: Schema.Literal("selection"), name: Schema.String, faces: Features }),
   Schema.Struct({ kind: Schema.Literal("criteria"), targetSafetyFactor: Schema.Finite }),
-  /** The study's analysis type: "static", "modal" (frequency) or "buckling". */
+  /** The study's analysis type: "static", "modal" (frequency), "buckling" or "fatigue". */
   Schema.Struct({
     kind: Schema.Literal("analysis"),
     type: Schema.Literals([
@@ -101,8 +101,11 @@ export const CheckSchema = Schema.Union([
       "thermal",
       "thermalStress",
       "transientThermal",
+      "fatigue",
     ]),
   }),
+  /** A fatigue study's required life, cycles. */
+  Schema.Struct({ kind: Schema.Literal("minLife"), cycles: Schema.Finite }),
   /** The displacement limit, mm. */
   Schema.Struct({ kind: Schema.Literal("displacementLimit"), millimetres: Schema.Finite }),
   /** A heat study's temperature limit, °C. */
@@ -262,6 +265,7 @@ export const TASK_AREAS = [
   "trap",
   "contact",
   "plasticity",
+  "fatigue",
   "thermal",
 ] as const
 

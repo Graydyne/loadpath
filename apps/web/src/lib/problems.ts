@@ -146,6 +146,8 @@ export function problemText(p: Problem, snap: Labelled): string {
     case "NoExpansion":
     case "NoSpecificHeat":
     case "NoFatigueData":
+    case "NoFatigueCycles":
+    case "FatigueMaterialsDiffer":
     case "StandardsFileInvalid":
     case "BelowCompanyMinimum":
     case "MaterialNotAllowed":
@@ -233,6 +235,8 @@ const PROBLEM_ROW: { readonly [C in ProblemCode]: ProblemRow | null } = {
   NoExpansion: "part",
   NoSpecificHeat: "part",
   NoFatigueData: "part",
+  NoFatigueCycles: null,
+  FatigueMaterialsDiffer: "part",
   StandardsFileInvalid: null,
   BelowCompanyMinimum: null,
   MaterialNotAllowed: "part",

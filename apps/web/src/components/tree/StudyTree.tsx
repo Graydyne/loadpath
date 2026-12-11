@@ -41,6 +41,7 @@ const PLOT_ICON: { readonly [P in Plot]: IconName } = {
   principalMax: "stress",
   principalMin: "stress",
   plasticStrain: "stress",
+  damage: "safety-factor",
   temperature: "plot-temperature",
   heatFlux: "plot-heat-flux",
 }

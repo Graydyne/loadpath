@@ -90,6 +90,7 @@ const named = (check: Check): readonly string[] => {
     case "plasticStrain":
     case "permanentSet":
     case "displacementLimit":
+    case "minLife":
     case "temperatureLimit":
     case "temperatureLoad":
     case "ran":

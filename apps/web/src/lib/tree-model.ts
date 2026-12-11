@@ -281,9 +281,12 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
       ? []
       : [
           folder("results", { status: rowStatus("results", run, unseen) }),
-          // A run with plasticity adds its plastic strain plot (Strain1).
+          // A fatigue run draws damage only when it judged a required life; a run with
+          // plasticity adds its plastic strain plot (Strain1).
           ...[
-            ...resultPlots(snap.results.summary.analysis),
+            ...resultPlots(snap.results.summary.analysis).filter(
+              (plot) => plot !== "damage" || Boolean(snap.results?.fields?.damage),
+            ),
             ...(snap.results.fields?.plasticStrain === undefined ? [] : ["plasticStrain" as const]),
           ].map((plot): TreeNode => ({
             kind: "result",

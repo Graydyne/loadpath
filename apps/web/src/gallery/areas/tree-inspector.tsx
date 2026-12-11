@@ -1092,6 +1092,25 @@ const pmEntries: GalleryEntry[] = [
     { kind: "study" },
   ),
   pm(
+    {
+      id: "study-fatigue",
+      component: "FatigueSettings",
+      state: "fatigue study: cycle, required life, surface, survival, mean stress",
+    },
+    () =>
+      study({
+        commands: [
+          ...SETUP,
+          {
+            cmd: "study.set",
+            analysis: { type: "fatigue", cycle: { kind: "reversed" } },
+            minLife: "1e6",
+          },
+        ],
+      }),
+    { kind: "study" },
+  ),
+  pm(
     { id: "study-empty", component: "StudyPanel", state: "study criteria, none set" },
     () => study({ commands: [IMPORT, MATERIAL] }),
     { kind: "study" },

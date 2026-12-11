@@ -1,0 +1,77 @@
+{
+  "id": "fatigue-goodman-mean-stress",
+  "tier": 1,
+  "status": "supported",
+  "title": "Fatigue safety factor with a mean stress (modified Goodman)",
+  "summary": "Shigley Example 6-12's machined 1050 CD steel bar (Su 100 kpsi, Sy 84 kpsi, S'e = 50 kpsi) loaded in tension from zero to its peak, re-derived without the fillet (Kf = 1) at the book's nominal stress: 16 kip on 1.767 in² is 62.43 MPa, here 6.243 kN on the 100 mm² bar, which slides on its root and two sides so the stress is uniform. σa = σm = 31.21 MPa. Marin: machined ka = 4.51 Su^-0.265, axial kc = 0.85 on rotating-beam data, 50 % survival. Infinite life (10⁶ cycles): the fatigue safety factor against the modified Goodman line.",
+  "meshSizes": ["5 mm", "2.5 mm"],
+  "script": [
+    { "cmd": "geometry.import", "path": "../../../examples/cantilever.step" },
+    {
+      "cmd": "material.assign",
+      "custom": {
+        "name": "1050 CD steel",
+        "E": "207 GPa",
+        "nu": 0.29,
+        "density": "7.85 g/cm^3",
+        "yield": "579.160 MPa",
+        "ultimate": "689.476 MPa",
+        "fatigue": {
+          "kind": "endurance",
+          "limit": "344.738 MPa",
+          "f": 0.849,
+          "source": "Budynas and Nisbett, Shigley's Mechanical Engineering Design, 10th ed., Example 6-12 (S'e = 0.5 Su, eq. 6-8; f from Fig. 6-18)"
+        }
+      }
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-X" } },
+      "name": "Root"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Y" } },
+      "name": "Side y"
+    },
+    {
+      "cmd": "support.add",
+      "kind": "sliding",
+      "target": { "query": { "kind": "plane", "normal": "-Z" } },
+      "name": "Side z"
+    },
+    {
+      "cmd": "load.add",
+      "kind": "force",
+      "target": { "query": { "kind": "plane", "normal": "+X" } },
+      "value": "6242.6 N",
+      "direction": "+X",
+      "name": "Pull"
+    },
+    {
+      "cmd": "study.set",
+      "analysis": {
+        "type": "fatigue",
+        "cycle": { "kind": "zeroBased" },
+        "surface": "machined",
+        "reliability": 0.5,
+        "loading": "axial",
+        "meanStress": "goodman"
+      },
+      "minLife": "1e6"
+    }
+  ],
+  "checks": [
+    {
+      "id": "goodman-factor",
+      "quantity": "Fatigue safety factor, modified Goodman, infinite life",
+      "field": { "metric": "fatigueFactor" },
+      "reference": {
+        "formula": "goodmanFatigueFactor",
+        "args": { "sa": 31.213, "sm": 31.213, "sePrime": 344.738, "su": 689.476, "kc": 0.85 }
+      }
+    }
+  ]
+}

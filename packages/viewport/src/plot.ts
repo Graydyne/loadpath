@@ -198,6 +198,7 @@ export function summaryExtremes(
     field === "principalMax" ||
     field === "principalMin" ||
     field === "meshQuality" ||
+    field === "damage" ||
     field === "temperature" ||
     field === "heatFlux"
   )

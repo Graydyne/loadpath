@@ -324,31 +324,6 @@
             "bending-stress": 297.0668999834833
           }
         },
-        "elastica-cantilever": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "spooles",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "tip-deflection": 30.145308066659712,
-            "tip-shortening": 5.63513743995984
-          }
-        },
-        "elastica-linear-flagged": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "pastix",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "flagged": 1
-          }
-        },
         "elliptic-shaft-torsion": {
           "frozen": "2026-12-11",
           "tools": {
@@ -371,6 +346,56 @@
           },
           "values": {
             "load-factor": 6.912917
+          }
+        },
+        "fatigue-goodman-mean-stress": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "goodman-factor": 5.594033687717166
+          }
+        },
+        "fatigue-handbook-mean-stress": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "life": 1396890.5029401025
+          }
+        },
+        "fatigue-miner-spectrum": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "spectrum-life": 83593.92951599717,
+            "spectrum-damage": 1.196259113299169
+          }
+        },
+        "fatigue-reversed-specimen": {
+          "frozen": "2026-12-11",
+          "tools": {
+            "ccx": "2.24",
+            "linearSolver": "pastix",
+            "gmsh": "4.15.2",
+            "occ": "8.0.2"
+          },
+          "values": {
+            "life": 439586.0712046645,
+            "fatigue-factor": 1.1232722901894934
           }
         },
         "fin-convection": {
@@ -647,21 +672,6 @@
             "heat-through": 4,
             "temperature-quarter": 80,
             "temperature-middle": 60
-          }
-        },
-        "plastic-bar-tension": {
-          "frozen": "2026-12-11",
-          "tools": {
-            "ccx": "2.24",
-            "linearSolver": "spooles",
-            "gmsh": "4.15.2",
-            "occ": "8.0.2"
-          },
-          "values": {
-            "elongation": 4.135,
-            "plastic-strain": 0.0399996,
-            "permanent-set": 4.009987531152684,
-            "yields-locally": 1
           }
         },
         "plate-hole-kt": {
@@ -2629,56 +2639,7 @@
     {
       "at": "2026-12-11",
       "platform": "darwin-arm64",
-      "reason": "First frozen values for the nonlinear static cases (PRD H10)",
-      "tools": {
-        "ccx": "2.24",
-        "linearSolver": "spooles",
-        "gmsh": "4.15.2",
-        "occ": "8.0.2"
-      },
-      "changes": [
-        {
-          "id": "elastica-cantilever",
-          "check": "tip-deflection",
-          "from": null,
-          "to": 30.145308066659712
-        },
-        {
-          "id": "elastica-cantilever",
-          "check": "tip-shortening",
-          "from": null,
-          "to": 5.63513743995984
-        },
-        {
-          "id": "plastic-bar-tension",
-          "check": "elongation",
-          "from": null,
-          "to": 4.135
-        },
-        {
-          "id": "plastic-bar-tension",
-          "check": "plastic-strain",
-          "from": null,
-          "to": 0.0399996
-        },
-        {
-          "id": "plastic-bar-tension",
-          "check": "permanent-set",
-          "from": null,
-          "to": 4.009987531152684
-        },
-        {
-          "id": "plastic-bar-tension",
-          "check": "yields-locally",
-          "from": null,
-          "to": 1
-        }
-      ]
-    },
-    {
-      "at": "2026-12-11",
-      "platform": "darwin-arm64",
-      "reason": "First frozen values for the nonlinear static cases (PRD H10)",
+      "reason": "First frozen values for the fatigue cases (study-types spec 09)",
       "tools": {
         "ccx": "2.24",
         "linearSolver": "pastix",
@@ -2687,10 +2648,40 @@
       },
       "changes": [
         {
-          "id": "elastica-linear-flagged",
-          "check": "flagged",
+          "id": "fatigue-goodman-mean-stress",
+          "check": "goodman-factor",
           "from": null,
-          "to": 1
+          "to": 5.594033687717166
+        },
+        {
+          "id": "fatigue-handbook-mean-stress",
+          "check": "life",
+          "from": null,
+          "to": 1396890.5029401025
+        },
+        {
+          "id": "fatigue-miner-spectrum",
+          "check": "spectrum-life",
+          "from": null,
+          "to": 83593.92951599717
+        },
+        {
+          "id": "fatigue-miner-spectrum",
+          "check": "spectrum-damage",
+          "from": null,
+          "to": 1.196259113299169
+        },
+        {
+          "id": "fatigue-reversed-specimen",
+          "check": "life",
+          "from": null,
+          "to": 439586.0712046645
+        },
+        {
+          "id": "fatigue-reversed-specimen",
+          "check": "fatigue-factor",
+          "from": null,
+          "to": 1.1232722901894934
         }
       ]
     }

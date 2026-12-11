@@ -160,7 +160,7 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 
 <!-- verification:start -->
 
-**64 of 64 cases pass; 2 known failures (run, graded and explained); 8 more pending (written down before the features they need).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution or a published benchmark value (displacement, frequency and buckling factor within 2 %, stress within 5 %, a stress read from a design chart within 10 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. A known failure runs and is published with its numbers, but misses its reference for a reason given in the report, graded by how many tolerances it is off. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
+**68 of 68 cases pass; 2 known failures (run, graded and explained); 8 more pending (written down before the features they need).** Every case runs through the product path (STEP import, commands, `study.run`, `results.probe`) and is compared with a closed-form solution or a published benchmark value (displacement, frequency and buckling factor within 2 %, stress within 5 %, a stress read from a design chart within 10 %) or, for the `ccx-*` cases, with the reference results of CalculiX's own test decks (within 3 %); the equilibrium check must pass. A known failure runs and is published with its numbers, but misses its reference for a reason given in the report, graded by how many tolerances it is off. Tier 3 cross-checks against an independent CalculiX deck: 4 of 4 pass. CalculiX's own test decks run with Loadpath's ccx: 14 of 14 match their reference results. Full tables, mesh sizes and sources: [benchmarks/REPORT.md](benchmarks/REPORT.md). Run it with `bun run bench`.
 
 | Case                                                                                  | Result                                                                                     |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -186,6 +186,10 @@ Other agents can read the skill straight from [skills/loadpath-fea](skills/loadp
 | Deep cantilever with an end load                                                      | pass                                                                                       |
 | Torsion of an elliptic shaft                                                          | pass                                                                                       |
 | Euler buckling of a column                                                            | pass                                                                                       |
+| Fatigue safety factor with a mean stress (modified Goodman)                           | pass                                                                                       |
+| Fatigue life from a handbook curve with its own mean stress (R = 0)                   | pass                                                                                       |
+| Miner's rule over a block spectrum                                                    | pass                                                                                       |
+| Fatigue life of a polished specimen under fully reversed load                         | pass                                                                                       |
 | Pin fin with convection                                                               | pass                                                                                       |
 | First natural frequency of a free beam                                                | pass                                                                                       |
 | A clamped block held by friction below the slip limit                                 | pass                                                                                       |
@@ -253,11 +257,11 @@ work, and why a number may differ from another tool's: [docs/RESULTS-METHOD.md](
 
 <!-- agent-benchmark:start -->
 
-- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/56 tasks passed (12 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
-- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/56 tasks passed (12 not run), 0 confident wrong answers, 6/9 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
-- **Scripted reference solution (2026-12-11): 56/56 tasks passed, 185 tool calls, 364 s solving.**
+- **Claude Opus 5.5 (claude-opus-5-5) as a Claude Code subagent, run as `claude` (2026-12-09): 44/58 tasks passed (14 not run), 0 confident wrong answers, 6/10 traps flagged, 1 setup error caught before solving, 0 human interventions, 239 tool calls, 1086 s solving, 71 s per task (median).**
+- **GPT-6.2-sol (xhigh reasoning) via Codex CLI 0.174.0, run as `codex` (2026-12-09): 44/58 tasks passed (14 not run), 0 confident wrong answers, 6/10 traps flagged, 1 setup error caught before solving, 0 human interventions, 394 tool calls, 699 s solving, 52 s per task (median).**
+- **Scripted reference solution (2026-12-11): 58/58 tasks passed, 191 tool calls, 349 s solving.**
 
-Each of the 56 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
+Each of the 58 tasks is a plain-English engineering request done end to end through Loadpath's MCP server and graded from the run record, never from the agent's wording. What each number means, every task and how to run your own agent: [evals/REPORT.md](evals/REPORT.md).
 
 <!-- agent-benchmark:end -->
 

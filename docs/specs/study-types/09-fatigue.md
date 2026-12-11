@@ -251,3 +251,30 @@ feature finder (fillets and holes, `packages/study/src/features.ts` and `recogni
 3. Welded parts need detail-category S-N curves (Eurocode 3 part 1-9, IIW); out of scope, or a
    refusal ("welds are not assessed") when the geometry looks welded?
 4. Default reliability 50 % (the curve's) or 90 %? 50 % reads as unconservative to most people.
+
+## 14. As built (2026-12-10)
+
+Where the build departs from the sections above (DECISIONS.md wins where they disagree):
+
+- **Settings.** `meanStress` is `goodman` (default), `gerber` or `soderberg`; there is no
+  `auto` or `none`. A handbook fit with its own mean-stress model ignores the setting and says
+  so, which is the `CurveUse` guard in another form (`fatigue/curve.ts`). Added: `measure`
+  (signed von Mises or the signed principal stress of largest magnitude), `loading` and `size`
+  (Marin's load and size factors, for curves from rotating-bending tests), `blocks` (a spectrum),
+  and `targetSafetyFactor` as the fatigue safety factor's target. Reliability defaults to 90 %
+  (DECISIONS.md).
+- **Curves.** Besides the library's MIL-HDBK-5J fits, a custom or company material carries an
+  endurance limit (Shigley's S-N line), a Basquin fit over its cycles, or fully reversed points;
+  points at other stress ratios are not taken. Each handbook fit records the cycles its data cover
+  and the stress ratios tested, read off its MIL-HDBK-5J figure; cycles outside them are capped
+  or refused, and a stress ratio outside them is refused before the run. 7075-T7351 no longer
+  borrows the 7075-T6 curve: the handbook has no figure for the overaged temper.
+- **Spectrum before load cases.** `blocks` is implemented (scales of the one load state, each
+  with its own cycle and count), not reserved; load states that change direction still wait for
+  LC-1.
+- **Not built.** Notch relief (the `notch` check passes and says none was applied), the stress
+  factor to target (the verdict gives the cut in peak stress to reach the target safety factor
+  instead), the life and life-factor plots (one `damage` plot instead), the S-N chart in the
+  material panel, the singular-corner refusal case (a singular corner is excluded, never
+  refused: the life is read at the trusted peak), and the plate-with-hole case. Welds are not
+  detected; every result says welded joints are not assessed. One material per study.

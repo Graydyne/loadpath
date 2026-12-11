@@ -77,6 +77,8 @@ export const al7075 = {
   specificHeat: { value: "0.202 Btu/(lb*F)", ref: h5j(`Figure 3.7.6.0, p. 3-388, C ${READ_OFF}`) },
   thermalReference: from70F("Figure 3.7.6.0, p. 3-388"),
   fatigue: {
+    data: { cycles: { from: 3e3, to: 1e8 } },
+    ratios: { min: -1, max: 0.5 },
     kind: "equivalent-stress",
     a: 18.22,
     b: 7.77,
@@ -241,6 +243,8 @@ export const FIRST_ROWS = {
       ref: h5j("Table 3.2.3.0(b1), p. 3-71, T3 sheet 0.010-0.128 in., A-basis, LT"),
     },
     fatigue: {
+      data: { cycles: { from: 5e3, to: 1e7 } },
+      ratios: { min: -1, max: 0.5 },
       kind: "equivalent-stress",
       a: 11.1,
       b: 3.97,
@@ -333,6 +337,8 @@ export const FIRST_ROWS = {
       ref: h5j("Table 3.6.2.0(b1), p. 3-264, T6 sheet 0.010-0.249 in., A-basis"),
     },
     fatigue: {
+      data: { cycles: { from: 2e3, to: 1e8 } },
+      ratios: { min: -1, max: 0.5 },
       kind: "equivalent-stress",
       a: 20.68,
       b: 9.84,
@@ -456,6 +462,7 @@ export const FIRST_ROWS = {
       ref: h5j("Table 5.4.1.0(b), p. 5-53, annealed sheet up to 0.1875 in., A-basis"),
     },
     fatigue: {
+      data: { cycles: { from: 1e4, to: 4e6 } },
       kind: "fully-reversed",
       a: 19.18,
       b: 7.55,
@@ -521,6 +528,8 @@ export const FIRST_ROWS = {
       ref: h5j(`Figure 2.3.1.0, p. 2-26, K (4130) ${READ_OFF}`),
     },
     fatigue: {
+      data: { cycles: { from: 5e4, to: 3e6 } },
+      ratios: { min: -0.6, max: 0.02 },
       kind: "equivalent-stress",
       a: 9.65,
       b: 2.85,
@@ -589,6 +598,8 @@ export const FIRST_ROWS = {
       ref: h5j(`Figure 2.3.1.0, p. 2-26, K (4340) ${READ_OFF}`),
     },
     fatigue: {
+      data: { cycles: { from: 2e4, to: 1e7 } },
+      ratios: { min: -1, max: 0 },
       kind: "equivalent-stress",
       a: 10.76,
       b: 3.91,
@@ -674,6 +685,8 @@ export const FIRST_ROWS = {
       ref: h5j(`Figure 2.6.9.0, p. 2-201, α (H900) ${READ_OFF}`),
     },
     fatigue: {
+      data: { cycles: { from: 1e4, to: 1e6 } },
+      ratios: { min: -1, max: 0.1 },
       kind: "equivalent-stress",
       a: 30.6,
       b: 11.2,

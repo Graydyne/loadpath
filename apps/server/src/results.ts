@@ -69,6 +69,20 @@ interface SkinFields {
   readonly trusted: Uint8Array
   /** Equivalent plastic strain in percent, as plotted; null on a run without plasticity. */
   readonly plasticStrain: Float32Array | null
+  /** A fatigue run's Miner's sum per skin vertex; null for any other run. */
+  readonly damage: Float32Array | null
+}
+
+/** [min, max] of a skin field over its trusted vertices; [0, 0] when none is. */
+const trustedRange = (values: Float32Array, trusted: Uint8Array): readonly [number, number] => {
+  let lo = Number.POSITIVE_INFINITY
+  let hi = Number.NEGATIVE_INFINITY
+  values.forEach((v, i) => {
+    if (trusted[i] !== 1) return
+    lo = Math.min(lo, v)
+    hi = Math.max(hi, v)
+  })
+  return lo > hi ? [0, 0] : [lo, hi]
 }
 
 /** A heat solve's fields on the skin it is drawn on (the stress skin, else its own). */
@@ -209,6 +223,7 @@ export const publishResults = (
     trusted,
     plasticStrain:
       solution.plasticStrain === null ? null : onSkin(skin, percent(solution.plasticStrain)),
+    damage: solution.fatigue === null ? null : onSkin(skin, solution.fatigue.damage),
   }
   const arrays: Record<string, { array: TypedArray; itemSize: number }> = {
     positions: { array: skin.positions, itemSize: 3 },
@@ -227,6 +242,7 @@ export const publishResults = (
     ...(fields.plasticStrain === null
       ? {}
       : { plasticStrain: { array: fields.plasticStrain, itemSize: 1 } }),
+    ...(fields.damage === null ? {} : { damage: { array: fields.damage, itemSize: 1 } }),
     ...volumeArrays(volume),
     ...(withHeat === null ? {} : withHeat.arrays),
   }
@@ -305,6 +321,15 @@ export const publishResults = (
                 unit: "%",
               },
             }),
+        damage:
+          fields.damage === null
+            ? null
+            : {
+                blob: id("damage"),
+                itemSize: 1,
+                range: trustedRange(fields.damage, trusted),
+                unit: "",
+              },
       },
       volume: volumeRef(volume, id),
       ...(withHeat === null ? {} : { heat: withHeat.refs(id) }),

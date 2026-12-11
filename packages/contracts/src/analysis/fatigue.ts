@@ -69,3 +69,69 @@ export const CyclesSchema = stringCodec<CycleCount>({
   parse: parseCycles,
   format: (c) => c.text,
 })
+
+// ---------------------------------------------------------------------------------------------
+// How the material's curve is applied (Marin's factors, mean stress, the stress measure)
+
+/**
+ * The part's surface finish, for Marin's surface factor ka = a·Su^b (Budynas and Nisbett,
+ * _Shigley's Mechanical Engineering Design_, 10th ed., Table 6-2). "polished" is the specimens'
+ * own finish: no factor.
+ */
+export const SURFACES = ["polished", "ground", "machined", "hotRolled", "asForged"] as const
+export type Surface = (typeof SURFACES)[number]
+
+export const SURFACE_WORDS: { readonly [K in Surface]: string } = {
+  polished: "polished",
+  ground: "ground",
+  machined: "machined or cold-drawn",
+  hotRolled: "hot-rolled",
+  asForged: "as forged",
+}
+
+/** Survival probabilities with a reliability factor in Shigley Table 6-5; 0.5 is the curve's own. */
+export const RELIABILITIES = [0.5, 0.9, 0.95, 0.99, 0.999] as const
+export type Reliability = (typeof RELIABILITIES)[number]
+
+/** How a mean stress lowers the allowed amplitude, for a curve measured at zero mean stress. */
+export const MEAN_STRESS_MODELS = ["goodman", "gerber", "soderberg"] as const
+export type MeanStressModel = (typeof MEAN_STRESS_MODELS)[number]
+
+export const MEAN_STRESS_WORDS: { readonly [K in MeanStressModel]: string } = {
+  goodman: "Goodman",
+  gerber: "Gerber",
+  soderberg: "Soderberg",
+}
+
+/**
+ * The equivalent stress the curve is entered with. Signed von Mises suits ductile metals; the
+ * largest principal stress suits brittle-ish ones (cast irons, hard steels), where cracks open
+ * under tension.
+ */
+export const STRESS_MEASURES = ["signedVonMises", "maxPrincipal"] as const
+export type StressMeasure = (typeof STRESS_MEASURES)[number]
+
+export const STRESS_MEASURE_WORDS: { readonly [K in StressMeasure]: string } = {
+  signedVonMises: "signed von Mises stress",
+  maxPrincipal: "signed principal stress of largest magnitude",
+}
+
+/**
+ * How the governing stress is carried, for Marin's load factor kc on a curve from rotating-bending
+ * tests (Shigley §6-9: 1 in bending, 0.85 in axial loading). Curves from axial tests need none.
+ */
+export const LOADINGS = ["bending", "axial"] as const
+export type Loading = (typeof LOADINGS)[number]
+
+/**
+ * One block of a load spectrum: the study's loads times `scale` at the peak, cycled as `cycle`,
+ * for `cycles` cycles. The damage of every block adds up by the Palmgren–Miner rule.
+ */
+export const BlockSchema = Schema.Struct({
+  scale: Schema.Finite.check(Schema.isGreaterThan(0)).annotate({
+    description: "The peak as a multiple of the study's loads, e.g. 0.8.",
+  }),
+  cycle: CycleSchema,
+  cycles: CyclesSchema,
+}).annotate({ identifier: "Block" })
+export type Block = typeof BlockSchema.Type

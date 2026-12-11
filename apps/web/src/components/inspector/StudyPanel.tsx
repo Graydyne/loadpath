@@ -8,8 +8,11 @@ import {
   goalFor,
   goalText,
   objectiveOf,
+  type AnalysisOf,
+  type AnalysisTable,
   type StandardsInForce,
   companyMinimum,
+  matchAnalysis,
   minimumWords,
   nonlinearOf,
   standardsLine,
@@ -29,6 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { StandardsNotApplied } from "@/components/shell/SettingsDialog"
+import { useFatigueForm } from "./FatigueSettings"
 import { PropertiesPanel, Section, TextField } from "./PropertiesPanel"
 import { Tip } from "@/components/common/Tip"
 import {
@@ -44,6 +48,18 @@ type AnalysisInputJson = typeof AnalysisInputSchema.Encoded
 const TEMPERATURE = { dimension: "temperature", sign: "any" } as const
 /** A duration runs forward; a temperature may be below zero. */
 const SETTING_SIGN = { temperature: "any", time: "positive" } as const
+
+const NOT_FATIGUE = () => null
+/** A fatigue study's settings, for its own fields; null for another type. */
+const FATIGUE: AnalysisTable<AnalysisOf<"fatigue"> | null> = {
+  static: NOT_FATIGUE,
+  modal: NOT_FATIGUE,
+  buckling: NOT_FATIGUE,
+  thermal: NOT_FATIGUE,
+  thermalStress: NOT_FATIGUE,
+  transientThermal: NOT_FATIGUE,
+  fatigue: (a) => a,
+}
 
 /**
  * The study's type: every type the app can show, one 28px row each, the chosen row lifted; a
@@ -180,7 +196,8 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   // The type chosen here; its criteria and settings show, and OK sends it with them.
   const [type, setType] = useState<AnalysisType>(snap.analysis.type)
   const judges = CRITERIA_KEYS[type]
-  const stress = judges.includes("targetSafetyFactor")
+  // A stress study's safety factor and displacement; a fatigue study's own fields set its factor.
+  const stress = judges.includes("maxDisplacement")
   const settled = type === snap.analysis.type ? snap.analysis : ANALYSIS_KIND[type].defaults
   const settings = typeSettings(settled)
   const [settingText, setSettingText] = useState<Readonly<Record<string, string>>>({})
@@ -216,6 +233,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
     !plasticity ||
     strainLimit.trim() === "" ||
     (Number.isFinite(limitPct) && limitPct > 0 && limitPct < 100)
+  const fatigue = useFatigueForm(matchAnalysis(settled, FATIGUE))
   const close = useUi((st) => st.closeEditor)
   const setOpen = useUi((st) => st.setOpen)
   const line = standardsWords(inForce, type, hasTarget)
@@ -223,8 +241,9 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const targetOk = !hasTarget || (target.trim() !== "" && Number.isFinite(t) && t >= 1)
   const dispParsed = parseField(disp, LENGTH)
   const dispOk = !hasDisp || dispParsed.ok
+  const fatigueOk = fatigue === null || fatigue.valid
   const ok = async () => {
-    if (!targetOk || !dispOk || !heatOk || !settingsOk || !limitOk) return null
+    if (!targetOk || !dispOk || !heatOk || !settingsOk || !fatigueOk || !limitOk) return null
     const changed = settings.filter((k) => settingValue(k) !== k.value)
     const nonlinearChanged =
       nonlinearShown &&
@@ -257,6 +276,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
       ...(nonlinearShown && plasticity && limitText !== percentText(ownLimit)
         ? { maxPlasticStrain: limitText === "" ? null : limitPct / 100 }
         : {}),
+      ...fatigue?.set,
     }
     const was = current === null ? null : objectiveOf(current)
     if (objective === was) return exec(set, { quiet: true })
@@ -272,7 +292,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
       icon="targets"
       title="Study"
       about="The study's type, what the part must survive, and what each new version of it is ranked by."
-      okDisabled={!targetOk || !dispOk || !heatOk || !settingsOk || !limitOk}
+      okDisabled={!targetOk || !dispOk || !heatOk || !settingsOk || !fatigueOk || !limitOk}
       okReason="Fix the targets."
       onOk={ok}
       onCancel={close}
@@ -390,6 +410,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
           )}
         </Section>
       )}
+      {fatigue?.node}
       <GoalChoice objectives={GOAL_OBJECTIVES[type]} value={objective} onChange={setObjective} />
     </PropertiesPanel>
   )

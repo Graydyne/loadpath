@@ -1,15 +1,39 @@
-import { Schema, Struct } from "effect"
-import { CycleSchema, CyclesSchema } from "./analysis/fatigue"
+import { Effect, Schema, Struct } from "effect"
+import {
+  BlockSchema,
+  CycleSchema,
+  CyclesSchema,
+  LOADINGS,
+  MEAN_STRESS_MODELS,
+  RELIABILITIES,
+  STRESS_MEASURES,
+  SURFACES,
+} from "./analysis/fatigue"
 import { ExcitationSchema } from "./analysis/modal"
 import { type Objective, goalSchemaOf } from "./goal"
 import { DurationSchema, FrequencySchema, LengthSchema, TemperatureSchema } from "./quantities"
 
 export {
+  type Block,
+  BlockSchema,
   type Cycle,
   type CycleCount,
   type Cycles,
   CycleSchema,
   CyclesSchema,
+  LOADINGS,
+  type Loading,
+  MEAN_STRESS_MODELS,
+  MEAN_STRESS_WORDS,
+  type MeanStressModel,
+  RELIABILITIES,
+  type Reliability,
+  STRESS_MEASURES,
+  STRESS_MEASURE_WORDS,
+  type StressMeasure,
+  SURFACES,
+  SURFACE_WORDS,
+  type Surface,
   parseCycles,
 } from "./analysis/fatigue"
 export { type Excitation, ExcitationSchema } from "./analysis/modal"
@@ -72,7 +96,7 @@ export const CRITERION_FIELDS = {
   targetSafetyFactor: Schema.NullOr(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(1))).annotate(
     {
       description:
-        "Static and thermal stress: pass/fail threshold on minimum safety factor (yield / von Mises), e.g. 2; null clears it.",
+        "Static and thermal stress: least safety factor (yield / von Mises); fatigue: least fatigue safety factor at the required life. e.g. 2; null clears it.",
     },
   ),
   maxDisplacement: Schema.NullOr(LengthSchema).annotate({
@@ -249,7 +273,33 @@ export const ANALYSIS_SCHEMAS = {
   fatigue: Schema.Struct({
     type: Schema.Literal("fatigue"),
     cycle: CycleSchema,
-    criteria: criteria(["minLife"]),
+    // Added after the type's first files: each key reads its default when a file leaves it out.
+    surface: Schema.Literals(SURFACES).pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed("machined")),
+    ),
+    /** Survival probability; 0.5 is the curve's own (no factor). */
+    reliability: Schema.Literals(RELIABILITIES).pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed(0.9)),
+    ),
+    /** For a curve measured at zero mean stress; a curve with its own mean-stress fit ignores it. */
+    meanStress: Schema.Literals(MEAN_STRESS_MODELS).pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed("goodman")),
+    ),
+    measure: Schema.Literals(STRESS_MEASURES).pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed("signedVonMises")),
+    ),
+    loading: Schema.Literals(LOADINGS).pipe(Schema.withDecodingDefaultKey(Effect.succeed("axial"))),
+    /** The governing section's diameter, for Marin's size factor; null: no size factor. */
+    size: Schema.NullOr(LengthSchema).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+    /** A load spectrum; empty: the loads cycled as `cycle`, judged against minLife. */
+    blocks: Schema.Array(BlockSchema).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+    criteria: Schema.Struct({
+      minLife: STORED_CRITERIA.minLife,
+      // The fatigue safety factor's target joined after the type's first files: absent reads null.
+      targetSafetyFactor: STORED_CRITERIA.targetSafetyFactor.pipe(
+        Schema.withDecodingDefaultKey(Effect.succeed(null)),
+      ),
+    }),
     goal: goal("fatigue"),
   }),
 } as const satisfies { readonly [K in AnalysisType]: Schema.Top }
@@ -361,6 +411,42 @@ export const ANALYSIS_INPUT_SCHEMAS = {
     cycle: Schema.optionalKey(
       CycleSchema.annotate({
         description: 'How the load is cycled (default {"kind": "reversed"}).',
+      }),
+    ),
+    surface: Schema.optionalKey(
+      Schema.Literals(SURFACES).annotate({ description: 'Surface finish (default "machined").' }),
+    ),
+    reliability: Schema.optionalKey(
+      Schema.Literals(RELIABILITIES).annotate({
+        description: "Survival probability (default 0.9; 0.5 is the curve's own).",
+      }),
+    ),
+    meanStress: Schema.optionalKey(
+      Schema.Literals(MEAN_STRESS_MODELS).annotate({
+        description: 'Mean-stress correction (default "goodman").',
+      }),
+    ),
+    measure: Schema.optionalKey(
+      Schema.Literals(STRESS_MEASURES).annotate({
+        description:
+          'Equivalent stress: "signedVonMises" (default, ductile metals) or "maxPrincipal" (brittle-ish).',
+      }),
+    ),
+    loading: Schema.optionalKey(
+      Schema.Literals(LOADINGS).annotate({
+        description:
+          'How the governing stress is carried, for a rotating-bending curve (default "axial", the cautious one).',
+      }),
+    ),
+    size: Schema.optionalKey(
+      Schema.NullOr(LengthSchema).annotate({
+        description: 'Governing section diameter for the size factor, e.g. "20 mm"; null: none.',
+      }),
+    ),
+    blocks: Schema.optionalKey(
+      Schema.Array(BlockSchema).annotate({
+        description:
+          'A load spectrum summed by Miner\'s rule, e.g. [{"scale": 1, "cycle": {"kind": "reversed"}, "cycles": "1e5"}]; [] clears it.',
       }),
     ),
   }),
@@ -507,8 +593,7 @@ export const ALL_RESULT_FIELDS = [
   "bucklingShape",
   "temperature",
   "heatFlux",
-  "life",
-  "lifeFactor",
+  "damage",
   "plasticStrain",
 ] as const
 export type AnyResultField = (typeof ALL_RESULT_FIELDS)[number]
@@ -539,7 +624,15 @@ export const ANALYSIS_FIELDS: { readonly [K in AnalysisType]: readonly AnyResult
     "heatFlux",
   ],
   transientThermal: ["temperature", "heatFlux"],
-  fatigue: ["life", "lifeFactor", "vonMises"],
+  fatigue: [
+    "damage",
+    "vonMises",
+    "displacement",
+    "safetyFactor",
+    "error",
+    "principalMax",
+    "principalMin",
+  ],
 }
 
 /** The `--assert` and sweep metric names each type is judged by (quality and pass apply to all). */

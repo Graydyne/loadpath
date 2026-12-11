@@ -8,6 +8,7 @@ import {
   type RunInfo,
   type SolveIncrement,
   type BucklingSummary,
+  type FatigueSummary,
   type ModalSummary,
   type StaticSummary,
   type ThermalStressSummary,
@@ -147,6 +148,14 @@ export interface Solution {
   readonly skin: Skin
   /** The one source of every peak, minimum and legend range (see extremes.ts). */
   readonly extremes: Extremes
+  /** A fatigue run's own fields per node; null for a static run or one that requires no life. */
+  readonly fatigue: FatigueFields | null
+}
+
+/** A fatigue run's fields per node. */
+interface FatigueFields {
+  /** Miner's sum of the required duty on the surface (0 inside, capped at DAMAGE_CAP). */
+  readonly damage: Float64Array
 }
 
 /**
@@ -157,7 +166,7 @@ export type Analysis =
   | {
       /** The study as solved, with the geometry and material the run used. */
       readonly ready: ReadyStudy
-      readonly summary: StaticSummary
+      readonly summary: StaticSummary | FatigueSummary
       /** Null when the summary is refused before any numbers exist (e.g. rigid-body motion). */
       readonly solution: Solution | null
       readonly heat?: null
@@ -184,7 +193,9 @@ export type Analysis =
     }
 
 /** A solution's own fields, from which its skin and extremes follow. */
-export type SolutionFields = Omit<Solution, "skin" | "extremes">
+export type SolutionFields = Omit<Solution, "skin" | "extremes" | "fatigue"> & {
+  readonly fatigue?: FatigueFields | null
+}
 
 /** The solution with its skin and extremes, worked out the one way a run and a reopen share. */
 export const solutionOf = (fields: SolutionFields): Solution => {
@@ -202,7 +213,7 @@ export const solutionOf = (fields: SolutionFields): Solution => {
     error: fields.error,
     plasticStrain: fields.plasticStrain,
   })
-  return { ...fields, skin, extremes }
+  return { ...fields, fatigue: fields.fatigue ?? null, skin, extremes }
 }
 
 export const fromAdapter = (e: MesherError | SolverError): LoadpathError =>

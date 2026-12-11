@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import type { SuggestAnnotations } from "../decode"
 import { loadpathError } from "../errors"
 import { commandText } from "../fix"
+import { FatigueInputSchema } from "../material-fatigue-input"
 import { impossibleMaterial } from "../material-sanity"
 import { MATERIAL_FAMILIES, MATERIAL_IDS, PlasticCurveSchema, searchMaterials } from "../materials"
 import {
@@ -95,6 +96,8 @@ export const StoredCustomMaterialSchema = Schema.Struct({
     }),
   ),
   plastic: Schema.optionalKey(PlasticCurveSchema),
+  /** Stress-life data with its own source; a fatigue study needs it, with `ultimate`. */
+  fatigue: Schema.optionalKey(FatigueInputSchema),
 })
 export type CustomMaterial = typeof StoredCustomMaterialSchema.Type
 /** A custom material as a command or file writes it: values as typed. */

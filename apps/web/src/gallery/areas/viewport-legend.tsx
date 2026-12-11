@@ -743,6 +743,14 @@ export const entries: GalleryEntry[] = [
     { plot: "principalMax", min: -84.2, max: 212.5, yieldValue: 276 },
   ),
   legend(
+    {
+      id: "legend-damage",
+      component: "Legend",
+      state: "damage, Miner's sum of the required cycles",
+    },
+    { plot: "damage", min: 0, max: 0.82, excludedPeak: 3.4 },
+  ),
+  legend(
     { id: "legend-principal-p3", component: "Legend", state: "principalMin, scale to ±yield" },
     { plot: "principalMin", min: -230.4, max: 31.7, yieldValue: 276 },
     { view: { range: "limit" } },

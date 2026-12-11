@@ -149,6 +149,8 @@ folder, `**` across folders and `{a,b}` for alternatives.
   `benchmarks/cases/{cattaneo-mindlin-partial-slip,contact-blocks-compressed}/case.json`,
   `benchmarks/cases/{contact-blocks-opening,contact-patch-test,deep-beam-end-load}/case.json`,
   `benchmarks/cases/{elliptic-shaft-torsion,euler-buckling,friction-block-hold}/case.json`,
+  `benchmarks/cases/{fatigue-goodman-mean-stress,fatigue-handbook-mean-stress}/case.json`,
+  `benchmarks/cases/{fatigue-miner-spectrum,fatigue-reversed-specimen}/case.json`,
   `benchmarks/cases/{friction-block-slip,friction-onset-above,friction-onset-below}/case.json`,
   `benchmarks/cases/{hertz-cylinder-flat,hertz-sphere-flat,lame-cylinder}/case.json`,
   `benchmarks/cases/{long-beam-self-weight,plate-hole-kt,plate-hole-kt-peak}/case.json`,

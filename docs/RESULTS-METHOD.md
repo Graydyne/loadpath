@@ -508,6 +508,69 @@ CalculiX's own `beamf` (frequency) and `beamb` (buckling) test decks run in the 
 ccx binary's eigenvalue and buckling factor tables, read by the product's readers, must match the
 shipped reference within 3 %.
 
+## Fatigue life (fatigue study)
+
+A fatigue study runs the static pipeline in full (mesh, solve, singularity re-solve, every
+check) and reads life from its stress (`apps/server/src/pipeline/fatigue.ts`, the computation in
+`packages/study/src/fatigue/`). It is high-cycle, stress-life fatigue only: no strain-life, no
+crack growth, and no new solver step.
+
+- **The cycle.** The study's loads are the peak. A cycle reverses them (R = −1), runs from zero
+  (R = 0) or between R times and once the loads; a spectrum is blocks of the same loads scaled,
+  each with its own R and number of cycles. Every block is the one linear solve scaled, so the
+  principal directions stay put and one signed number per node describes the whole cycle.
+- **The stress measure.** Signed von Mises (von Mises with the sign of the principal stress of
+  largest magnitude, the hydrostatic stress deciding a tie; Lee, Pan, Hathaway and Barkey,
+  _Fatigue Testing and Analysis_, 2005, ch. 6), or for brittle-ish metals the principal stress
+  of largest magnitude, signed. From it, amplitude σa = |σmax − σmin| / 2 and mean
+  σm = (σmax + σmin) / 2; a compressive mean is not credited (taken as zero), as Budynas and
+  Nisbett, _Shigley's Mechanical Engineering Design_, 10th ed., §6-14, do.
+- **Where it is read.** Only at trusted surface nodes: outside every region the static run
+  excluded as singular. A singular corner never sets the life (`apps/server/test/fatigue.test.ts`
+  checks it on the L-bracket's sharp corner). The governing spot is the trusted node with the most
+  damage.
+- **The curve.** The library's MIL-HDBK-5J fits (equivalent stress Smax(1 − R)^m, which carry
+  their own mean-stress model, so the study's Goodman, Gerber or Soderberg setting does not apply
+  to them; or a fully reversed fit), or a custom or company material's endurance limit (Shigley's
+  S-N line from f·Su at 10³ cycles to Se at 10⁶, §6-8, with no failure below Se), Basquin fit
+  σa = a·N^b over the cycles it covers, or measured points (straight between them on log-log
+  axes). Every curve carries its source; a material without one is refused, never given an
+  estimated curve.
+- **Never past the data.** Below a curve's lowest stress or past its last cycle count, the life
+  is capped there and said to be "more than"; a life below its first count (10³ for the endurance
+  line) is low-cycle fatigue and fails or is left unjudged with that reason. Each handbook fit
+  carries the cycles its data cover and, for an equivalent-stress fit, the stress ratios it was
+  tested at, both read off its MIL-HDBK-5J figure (the best-fit curves are drawn only over the
+  data; the reading is rounded inward): 6061-T6 2 × 10³ to 10⁸, Ti-6Al-4V 10⁴ to 4 × 10⁶, 4130
+  5 × 10⁴ to 3 × 10⁶ at R = −0.60 to 0.02, and so on (`material-rows.ts`, checked by
+  `materials.test.ts`). A cycle at a stress ratio the fit was not tested at is refused before the
+  run. A required life past the end of the data leaves the verdict unchecked.
+- **Mean stress.** For a curve at zero mean stress, the equivalent fully reversed amplitude is
+  σa / (1 − σm/Su) (modified Goodman, the default, Shigley eq. 6-41), σa / (1 − (σm/Su)²)
+  (Gerber, eq. 6-42) or σa / (1 − σm/Sy) (Soderberg, eq. 6-40).
+- **Marin's factors** (Shigley §6-9) lower the specimen's strength once, dividing the stress:
+  surface ka = a·Su^b by finish (Table 6-2; never above 1), reliability (Table 6-5: 0.897 at the
+  default 90 % survival), and for curves from rotating-bending tests the load factor (0.85 in axial
+  loading) and the size factor (eq. 6-20, from a diameter the study gives). Temperature is 1.
+- **Damage and the safety factor.** Miner's sum D = Σ nᵢ / Nᵢ over the blocks (Palmgren, _VDI-Z_
+  68 (1924); Miner, _J. Appl. Mech._ 12 (1945) A159–A164); life is the cycles of the mix to D = 1.
+  The fatigue safety factor is the factor every load could be multiplied by while D stays at most
+  1 for the required cycles, found by bisection, so it is Shigley's nf for Goodman, Gerber and
+  Soderberg alike. It holds against the target (the study's, a company minimum, or 1).
+- **First cycle.** Where the static peak reaches yield at the largest block, the part yields on
+  the first cycle and the verdict fails: stress-life does not apply.
+- **Trust.** The static checks carry over. The convergence check is judged again for life: a
+  stress that moved more than 1 % between the two meshes warns, because life goes with stress to
+  a high power; and when life governs away from the stress peak the check compared, it says so.
+  The `notch` check says that no notch sensitivity was applied (the computed peak is used in full,
+  which is cautious at sharp notches). Weld fatigue is not assessed.
+
+The damage plot (`results.render {field: "damage"}`) draws D per node on the surface, hatched
+where the static run excluded a singularity. The cases `fatigue-reversed-specimen`,
+`fatigue-goodman-mean-stress`, `fatigue-miner-spectrum` (Shigley Examples 6-2, 6-12 and 6-17,
+re-derived) and `fatigue-handbook-mean-stress` (the 6061-T6 fit at R = 0) check life, damage and
+the safety factor against hand calculations through the product.
+
 ## Temperatures (thermal studies)
 
 A thermal study solves CalculiX's `*HEAT TRANSFER` step on the same C3D10 mesh a static study

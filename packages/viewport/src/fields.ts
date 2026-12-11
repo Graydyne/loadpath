@@ -173,6 +173,21 @@ export const RESULT_FIELD_PRESENTATION = {
     scheme: "twoTone",
     limit: null,
   },
+  // A fatigue study's Miner's sum of its required cycles at each node: 1 is the end of its life.
+  // Read from the same trusted stress as the verdict, so singular regions are hatched.
+  damage: {
+    quantity: "Fatigue damage",
+    unit: null,
+    shortUnit: null,
+    plot: { name: "Fatigue1", note: "Miner's damage" },
+    singular: true,
+    callouts: [],
+    inverted: false,
+    yieldMarker: false,
+    note: "Miner's sum of the required cycles; fails above 1",
+    scheme: "sequential",
+    limit: null,
+  },
   // A heat solve's temperature: both ends matter (the hottest point is judged, the coldest says
   // how far the heat spread), so both get a callout. Never singular: temperature is always real.
   temperature: {

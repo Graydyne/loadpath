@@ -75,6 +75,7 @@ const stressValues = (plot: StressPlot, r: StressScene): Float32Array | null => 
     principalMax: principalComponent(r.principal, 0),
     principalMin: principalComponent(r.principal, 2),
     plasticStrain: r.plasticStrain,
+    damage: r.damage,
   }
   return of[plot]
 }

@@ -53,6 +53,10 @@ const EvalSnapshotSchema = Schema.Struct({
       maxDisplacement: Schema.optionalKey(
         Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),
       ),
+      // A fatigue study's required life.
+      minLife: Schema.optionalKey(
+        Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),
+      ),
       // A heat study's limit on the hottest point, °C.
       maxTemperature: Schema.optionalKey(
         Schema.NullOr(Schema.Struct({ value: Schema.Finite, text: Schema.String })),

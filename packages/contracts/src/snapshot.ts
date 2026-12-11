@@ -403,6 +403,8 @@ export const ResultsSnapshotSchema = Schema.Struct({
       trusted: FieldRefSchema,
       /** Equivalent plastic strain, % (the legend's unit); absent on a run without plasticity. */
       plasticStrain: Schema.optionalKey(FieldRefSchema),
+      /** A fatigue run's Miner's sum of the required cycles; absent or null for any other run. */
+      damage: Schema.optionalKey(Schema.NullOr(FieldRefSchema)),
     }),
   ),
   /**

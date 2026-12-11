@@ -13,7 +13,9 @@ import {
   type SummaryTable,
   type ThermalSummary,
   type VerdictOutcome,
+  cyclesText,
   formatFactor,
+  lifeText,
   formatGrowth,
   formatRefinement,
   singularName,
@@ -57,8 +59,12 @@ const TARGETS: AnalysisTable<string | null> = {
       : `Safety factor ${formatNumber(c.targetSafetyFactor)}${c.maxTemperature ? `, temperature ${c.maxTemperature.text}` : ""}`,
   transientThermal: ({ criteria: c }) =>
     c.maxTemperature === null ? null : `Temperature at most ${c.maxTemperature.text}`,
-  fatigue: ({ criteria: c }) =>
-    c.minLife === null ? null : `Life at least ${c.minLife.text} cycles`,
+  fatigue: (a) =>
+    a.blocks.length > 0
+      ? `Spectrum of ${a.blocks.length} blocks`
+      : a.criteria.minLife === null
+        ? null
+        : `Life at least ${a.criteria.minLife.text} cycles${a.criteria.targetSafetyFactor === null ? "" : `, safety factor ${formatNumber(a.criteria.targetSafetyFactor)}`}`,
 }
 
 export const targetsLine = (analysis: AnalysisSettings): string | null =>
@@ -364,10 +370,23 @@ export const VERDICT_NUMBERS: SummaryTable<VerdictNumbers> = {
   thermal: thermalNumbers,
   thermalStress: thermalStressNumbers,
   transientThermal: transientNumbers,
-  fatigue: (s) =>
-    factsOnly(
-      s.life.min === null ? [] : [`Shortest life about ${formatNumber(s.life.min.value)} cycles.`],
-    ),
+  fatigue: (s) => {
+    const facts = [
+      `Life ${lifeText(s.life)}${s.required === null ? "" : ` (required ${cyclesText(s.required)})`}.`,
+      ...(s.safetyFactor === null
+        ? []
+        : [
+            `Fatigue safety factor ${formatFactor(s.safetyFactor)} (target ${formatNumber(s.target)}).`,
+          ]),
+      ...(s.damage === null || s.blocks.length < 2
+        ? []
+        : [`Miner's damage ${formatNumber(s.damage, 2)} of 1.`]),
+    ]
+    return {
+      ...factsOnly(facts),
+      singular: staticNumbers({ ...s.static, verdict: s.verdict }).singular,
+    }
+  },
 }
 
 /** A setting of the study's type that the Targets panel edits beside its criteria. */
@@ -417,7 +436,7 @@ export const ANALYSIS_UI = {
     about: "How temperatures change over time from a start temperature.",
     firstPlot: "temperature",
   },
-  fatigue: { offered: false, about: "Life under a repeated load.", firstPlot: "vonMises" },
+  fatigue: { offered: true, about: "Life under a repeated load.", firstPlot: "vonMises" },
 } as const satisfies { readonly [K in AnalysisType]: AnalysisUi }
 
 /** The types the study type menu lists. */
@@ -495,6 +514,7 @@ export const temperatureLimitOf = (analysis: AnalysisSettings): Limit2 =>
 
 /** The Results folder's plots, in the tree's order: the heat solve's first, then the stress. */
 const TREE_PLOTS: readonly ResultField[] = [
+  "damage",
   "temperature",
   "heatFlux",
   "vonMises",

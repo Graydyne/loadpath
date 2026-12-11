@@ -272,6 +272,9 @@ const NO_METRICS = {
   refused: null,
   contactOpen: null,
   freeOverlap: null,
+  life: null,
+  fatigueFactor: null,
+  damage: null,
   jointSeparated: null,
   jointClosed: null,
   verdictFails: null,
@@ -396,7 +399,14 @@ const METRICS: SummaryTable<{ readonly [M in Metric]: number | null }> = {
   thermal: (s) => heatMetrics(s, s.temperature, s.balance.in),
   thermalStress: (s) => heatMetrics(s, s.temperature, s.heat?.balance.in ?? null),
   transientThermal: (s) => heatMetrics(s, s.temperature, null),
-  fatigue: () => NO_METRICS,
+  fatigue: (s) => ({
+    ...NO_METRICS,
+    trusted: s.status === "refused" ? 0 : 1,
+    refused: s.status === "refused" ? 1 : 0,
+    life: s.life.cycles,
+    fatigueFactor: s.safetyFactor,
+    damage: s.damage,
+  }),
 }
 
 const evaluateCheck = async (

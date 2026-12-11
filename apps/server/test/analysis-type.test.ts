@@ -5,19 +5,7 @@ import { example, fail, maya, newSession, ok, tempDir } from "./helpers.ts"
 
 /* A study type this build cannot solve: checked, refused by name, and switched back. */
 
-describe("a fatigue study in a build that does not solve fatigue yet", () => {
-  it("is listed by study.check and refused by study.run, naming the way back", async () => {
-    const session = newSession()
-    await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
-    await ok(session, { cmd: "material.assign", material: "al-6061-t6" })
-    await ok(session, { cmd: "study.set", analysis: { type: "fatigue" } })
-    const check = await ok(session, { cmd: "study.check" })
-    expect(JSON.stringify(check.value)).toContain("AnalysisNotAvailable")
-    const e = await fail(session, { cmd: "study.run" })
-    expect(e.code).toBe("AnalysisNotAvailable")
-    expect(e.fix).toContain("static")
-  })
-
+describe("study types", () => {
   it("refuses a safety-factor target, naming the criteria a frequency study has", async () => {
     const session = newSession()
     await ok(session, { cmd: "study.set", analysis: { type: "modal" } })
@@ -30,15 +18,14 @@ describe("a fatigue study in a build that does not solve fatigue yet", () => {
 })
 
 describe("the study types declared ahead of their builds", () => {
-  it("lets a study be set to fatigue, then lists and refuses it by name", async () => {
+  it("lets a study be set to fatigue, which this build runs, and asks for its required life", async () => {
     const session = newSession()
     await ok(session, { cmd: "geometry.import", path: example("l-bracket") })
     await ok(session, { cmd: "material.assign", material: "al-6061-t6" })
     await ok(session, { cmd: "study.set", analysis: { type: "fatigue" } })
-    const check = await ok(session, { cmd: "study.check" })
-    expect(JSON.stringify(check.value)).toContain("AnalysisNotAvailable")
-    const e = await fail(session, { cmd: "study.run" })
-    expect(e.code).toBe("AnalysisNotAvailable")
+    const check = JSON.stringify((await ok(session, { cmd: "study.check" })).value)
+    expect(check).not.toContain("AnalysisNotAvailable")
+    expect(check).toContain("NoFatigueCycles")
   })
 
   it("takes a minimum life on a fatigue study only, naming a static study's criteria", async () => {

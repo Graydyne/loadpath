@@ -62,6 +62,8 @@ export interface StressScene {
   readonly trusted: Uint8Array
   /** Equivalent plastic strain, %; null on a run without plasticity. */
   readonly plasticStrain: Float32Array | null
+  /** A fatigue run's Miner's sum of its required cycles; null for any other run. */
+  readonly damage: Float32Array | null
 }
 
 /** The mesh mesh.generate made, before any run: its skin and each vertex's element quality. */
@@ -157,6 +159,7 @@ async function loadStress(
     vonMisesElement,
     error,
     plasticStrain,
+    damage,
   ] = await Promise.all([
     f32(fields.vonMises.blob),
     f32(fields.displacement.blob),
@@ -167,6 +170,9 @@ async function loadStress(
     f32(fields.vonMisesElement.blob),
     f32(fields.error.blob),
     fields.plasticStrain === undefined ? Promise.resolve(null) : f32(fields.plasticStrain.blob),
+    fields.damage === undefined || fields.damage === null
+      ? Promise.resolve(null)
+      : f32(fields.damage.blob),
   ])
   expectLength("von Mises field", vonMises, n)
   expectLength("displacement field", displacement, n * 3)
@@ -177,6 +183,7 @@ async function loadStress(
   expectLength("element von Mises field", vonMisesElement, n)
   expectLength("error field", error, n)
   if (plasticStrain !== null) expectLength("plastic strain field", plasticStrain, n)
+  if (damage !== null) expectLength("fatigue damage field", damage, n)
   return {
     vonMises,
     displacement,
@@ -187,6 +194,7 @@ async function loadStress(
     error,
     trusted,
     plasticStrain,
+    damage,
   }
 }
 

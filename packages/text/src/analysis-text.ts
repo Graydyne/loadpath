@@ -7,7 +7,10 @@ import {
   type SuggestedFix,
   type SummaryOf,
   type SummaryTable,
+  STRESS_MEASURE_WORDS,
   commandText,
+  cyclesText,
+  lifeText,
   formatFactor,
   formatGrowth,
   formatPercent,
@@ -145,6 +148,26 @@ const staticLines = (
 const temperatureLine = (t: SummaryOf<"thermal">["temperature"]): string =>
   `  temperature    ${formatNumber(t.max.value)} °C max at ${t.max.region}, ${formatNumber(t.min.value)} °C min at ${t.min.region}`
 
+/** A fatigue run's own lines: life, safety factor, damage, the cycle and the factors. */
+const fatigueLines = (s: SummaryOf<"fatigue">): string[] => {
+  const f = s.factors
+  return [
+    "Fatigue:",
+    `  life           ${lifeText(s.life)} at ${s.governing.region}${s.required === null ? "" : ` (required ${cyclesText(s.required)})`}`,
+    ...(s.safetyFactor === null
+      ? []
+      : [
+          `  safety factor  ${formatFactor(s.safetyFactor)} (fatigue, target ${formatNumber(s.target)})`,
+        ]),
+    ...(s.damage === null || s.blocks.length < 2
+      ? []
+      : [`  damage         ${formatNumber(s.damage, 3)} (Miner's sum, fails above 1)`]),
+    `  cycle          amplitude ${formatNumber(s.governing.amplitude)} MPa, mean ${formatNumber(s.governing.mean)} MPa (${STRESS_MEASURE_WORDS[s.measure]}); curve read at ${formatNumber(s.governing.equivalent)} MPa`,
+    `  factors        surface ${formatNumber(f.surface, 3)}, size ${formatNumber(f.size, 3)}, load ${formatNumber(f.load, 3)}, reliability ${formatNumber(f.reliability, 3)}, temperature ${formatNumber(f.temperature, 3)}`,
+    `  curve          ${s.curve.material}: ${s.curve.source}`,
+  ]
+}
+
 /** "W" with a sign that says which way: "+4 W in", "−3.2 W out". */
 const heatWords = (w: number): string =>
   w >= 0 ? `${formatNumber(w, 4)} W in` : `${formatNumber(-w, 4)} W out`
@@ -266,12 +289,7 @@ export const SUMMARY_TEXT: SummaryTable<readonly string[]> = {
   fatigue: (s) =>
     s.status === "refused"
       ? [REFUSED_TEXT.fatigue]
-      : [
-          s.life.min === null
-            ? "  life           beyond the curve's data"
-            : `  life           about ${formatNumber(s.life.min.value)} cycles at ${s.life.min.region}`,
-          ...staticLines(s.static, s.quality.checks),
-        ],
+      : [...fatigueLines(s), ...staticLines(s.static, s.quality.checks)],
 }
 
 /** The study's criteria, one phrase each ("safety factor >= 2"); empty when none is set. */
@@ -302,7 +320,16 @@ export const CRITERIA_TEXT: AnalysisTable<readonly string[]> = {
   ],
   transientThermal: ({ criteria: c }) =>
     c.maxTemperature === null ? [] : [`temperature <= ${c.maxTemperature.text}`],
-  fatigue: ({ criteria: c }) => (c.minLife === null ? [] : [`life >= ${c.minLife.text} cycles`]),
+  fatigue: (a) => [
+    ...(a.blocks.length > 0
+      ? [`Miner's damage <= 1 over ${a.blocks.length} blocks`]
+      : a.criteria.minLife === null
+        ? []
+        : [`life >= ${a.criteria.minLife.text} cycles`]),
+    ...(a.criteria.targetSafetyFactor === null
+      ? []
+      : [`fatigue safety factor >= ${formatNumber(a.criteria.targetSafetyFactor)}`]),
+  ],
 }
 
 /** The study's criteria as phrases ("safety factor >= 2"); empty when none is set. */

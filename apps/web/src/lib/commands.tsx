@@ -740,6 +740,21 @@ const COMMANDS = [
     run: (c) => c.ui.showPlot("principalMax"),
   },
   {
+    id: "plot.damage",
+    label: "Fatigue damage",
+    tab: "results",
+    group: "Plots",
+    icon: "safety-factor",
+    tooltip: "Miner's sum of the required cycles at each point: the part fails where it passes 1.",
+    keywords: "fatigue damage miner life cycles",
+    disabledReason: (c) =>
+      c.snap?.results?.fields?.damage
+        ? null
+        : "Run a fatigue study with a required life to see its damage.",
+    active: (c) => c.ui.plot === "damage",
+    run: (c) => c.ui.showPlot("damage"),
+  },
+  {
     id: "plot.p3",
     offered: plotOffered("principalMin"),
     label: "Principal P3",

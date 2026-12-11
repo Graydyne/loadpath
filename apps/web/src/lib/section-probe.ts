@@ -33,6 +33,8 @@ export const volumeValues = (plot: Plot, v: VolumeScene): Float32Array | null =>
     principalMin: v.principal === null ? null : principalComponent(v.principal, 2),
     meshQuality: null,
     plasticStrain: v.plasticStrain,
+    // Damage is drawn on the surface only, where fatigue cracks start.
+    damage: null,
     // The volume carries a stress solve's fields; a heat solve's are drawn on the skin only.
     temperature: null,
     heatFlux: null,

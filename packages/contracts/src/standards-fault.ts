@@ -40,6 +40,7 @@ export const STANDARDS_FIELD_LABELS: { readonly [F in StandardsField]: string } 
   "minimumSafetyFactor.static": "minimum safety factor for static studies",
   "minimumSafetyFactor.thermalStress": "minimum safety factor for thermal stress studies",
   "minimumSafetyFactor.buckling": "minimum load factor for buckling studies",
+  "minimumSafetyFactor.fatigue": "minimum fatigue safety factor",
   materials: "materials",
   "materials.company": "list of company materials",
   "materials.company[]": "company material {n}",
@@ -64,6 +65,9 @@ export const STANDARDS_FIELD_LABELS: { readonly [F in StandardsField]: string } 
   "materials.company[].plastic.points[].strain":
     "plastic strain of a curve point of company material {n}",
   "materials.company[].plastic.source": "source of the stress-strain curve of company material {n}",
+  "materials.company[].fatigue": "fatigue data of company material {n}",
+  "materials.company[].fatigue.kind": "kind of fatigue data of company material {n}",
+  "materials.company[].fatigue.source": "source of the fatigue data of company material {n}",
   "materials.forbid": "list of forbidden materials",
   "materials.forbid[]": "forbidden material {n}",
   require: "required checks",

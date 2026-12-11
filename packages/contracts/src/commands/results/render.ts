@@ -5,9 +5,10 @@ import { ClipSchema, type PlacedClip } from "./clip"
 
 /**
  * The plots a run can draw: a static solve's (principalMax is P1, largest, tension; principalMin
- * P3; plasticStrain, the equivalent plastic strain of a run with plasticity) and a heat solve's
- * (temperature, °C; heatFlux, the flux's magnitude, W/m²). Which of them a study has depends on
- * its type (ANALYSIS_FIELDS) and, for plastic strain, on its settings.
+ * P3; plasticStrain, the equivalent plastic strain of a run with plasticity), a heat solve's
+ * (temperature, °C; heatFlux, the flux's magnitude, W/m²) and a fatigue study's damage (Miner's
+ * sum of its required cycles). Which of them a study has depends on its type (ANALYSIS_FIELDS)
+ * and, for plastic strain, on its settings.
  */
 export const RESULT_FIELDS = [
   "vonMises",
@@ -17,6 +18,7 @@ export const RESULT_FIELDS = [
   "principalMax",
   "principalMin",
   "plasticStrain",
+  "damage",
   "temperature",
   "heatFlux",
 ] as const

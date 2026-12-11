@@ -1,5 +1,5 @@
 import { Record as Rec, Result, Struct } from "effect"
-import { type FatigueData, type SNCurve } from "./material-fatigue"
+import { type FatigueData, type HandbookCurve } from "./material-fatigue"
 import type { PlasticCurveData } from "./material-plastic"
 import {
   type Cited,
@@ -26,7 +26,16 @@ import type {
 } from "./units"
 import { inUnits, parseQuantity } from "./units"
 
-export type { FatigueData, SNCurve, StressCycle } from "./material-fatigue"
+export type {
+  BasquinCurve,
+  EnduranceCurve,
+  FatigueData,
+  FatigueTest,
+  HandbookCurve,
+  PointsCurve,
+  SNCurve,
+  StressCycle,
+} from "./material-fatigue"
 export {
   type PlasticCurve,
   type PlasticCurveData,
@@ -112,6 +121,8 @@ export interface LibraryMaterial extends MaterialProperties {
   readonly yieldBasis: StrengthBasis | null
   readonly ultimateBasis: StrengthBasis
   readonly citations: Readonly<Record<CitedProperty, Citation>>
+  /** A handbook stress-life curve, where a public source publishes one. */
+  readonly fatigue?: FatigueData & { readonly curve: HandbookCurve }
   /** The fatigue curve's citation, when the material has one. */
   readonly fatigueCitation: Citation | null
   /** Caveats to read before trusting the values. */
@@ -158,7 +169,10 @@ export const DEFAULT_THERMAL_REFERENCE: Celsius = inUnits("temperature", 20)
 export const thermalReferenceOf = (m: MaterialProperties): Celsius =>
   m.thermalReference ?? DEFAULT_THERMAL_REFERENCE
 
-const fatigueFrom = (id: MaterialId, row: MaterialRow): FatigueData | undefined => {
+const fatigueFrom = (
+  id: MaterialId,
+  row: MaterialRow,
+): (FatigueData & { readonly curve: HandbookCurve }) | undefined => {
   const f = row.fatigue
   if (f === undefined) return undefined
   // Restate a fit made in another stress unit in MPa: with S_unit = S_MPa / k,
@@ -166,10 +180,11 @@ const fatigueFrom = (id: MaterialId, row: MaterialRow): FatigueData | undefined 
   const k = parse(id, "fatigue.unit", { value: `1 ${f.unit}`, ref: f.ref }, "pressure")
   const a = f.a + f.b * Math.log10(k)
   const c = inUnits("pressure", f.c * k)
-  const curve: SNCurve =
+  const range = f.data.cycles
+  const curve: HandbookCurve =
     f.kind === "equivalent-stress"
-      ? { kind: f.kind, a, b: f.b, c, m: f.m }
-      : { kind: f.kind, a, b: f.b, c }
+      ? { kind: f.kind, a, b: f.b, c, m: f.m, range, ratios: f.ratios }
+      : { kind: f.kind, a, b: f.b, c, range }
   return { curve, conditions: f.conditions }
 }
 

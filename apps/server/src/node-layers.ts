@@ -18,9 +18,13 @@ import type {
   ReportFormat,
   ToolVersions,
 } from "@loadpath/contracts"
-import { LINEAR_SOLVERS, loadpathError, prerequisiteError } from "@loadpath/contracts"
+import {
+  LINEAR_SOLVERS,
+  loadpathError,
+  prerequisiteError,
+  staticSummaryOf,
+} from "@loadpath/contracts"
 import { withMeshStudy } from "@loadpath/study"
-import { staticSummaryOf } from "@loadpath/contracts"
 import { mesherVersions } from "@loadpath/mesher-gmsh"
 import { ccxSolvers, ccxVersion } from "@loadpath/solver-calculix"
 import {

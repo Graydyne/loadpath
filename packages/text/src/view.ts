@@ -65,6 +65,7 @@ const PLOT_WORDS = {
   principalMax: "largest principal stress (P1)",
   principalMin: "smallest principal stress (P3)",
   plasticStrain: "equivalent plastic strain",
+  damage: "fatigue damage",
   temperature: "temperature",
   heatFlux: "heat flux",
 } as const satisfies Record<ResultField, string>

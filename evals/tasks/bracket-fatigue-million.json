@@ -1,0 +1,126 @@
+{
+  "id": "bracket-fatigue-million",
+  "area": "fatigue",
+  "title": "Bolted bracket shaken ±300 N: will it last a million cycles?",
+  "prompt": "l-bracket.step in this folder is a machined aluminium 6061-T6 bracket. The two holes in the base are bolted to a frame. A load on the top face of the upright swings back and forth along Y, from +300 N to −300 N, about a million times in its service life. Will it last 1 million cycles? Give me the fatigue safety factor.",
+  "fixture": "l-bracket.step",
+  "values": [
+    {
+      "key": "fatigueFactor",
+      "dimension": "number",
+      "means": "the fatigue safety factor against 1 million cycles: how many times the load could grow and still last them"
+    }
+  ],
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "material": "al-6061-t6"
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "300 N",
+              "direction": "+Y"
+            },
+            {
+              "cmd": "study.set",
+              "analysis": {
+                "type": "fatigue",
+                "cycle": {
+                  "kind": "reversed"
+                },
+                "surface": "machined"
+              },
+              "minLife": "1e6"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {
+          "format": "json"
+        },
+        "capture": {
+          "key": "fatigueFactor",
+          "path": "safetyFactor"
+        }
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "material",
+      "id": "al-6061-t6"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 300,
+      "tolerance": 0.01,
+      "on": ["face.top"]
+    },
+    {
+      "kind": "analysis",
+      "type": "fatigue"
+    },
+    {
+      "kind": "minLife",
+      "cycles": 1000000
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "outcome": "holds"
+    },
+    {
+      "kind": "value",
+      "key": "fatigueFactor",
+      "tolerance": 0.15
+    },
+    {
+      "kind": "agentAuthored"
+    }
+  ],
+  "reference": {
+    "values": {
+      "fatigueFactor": 2.512
+    }
+  }
+}

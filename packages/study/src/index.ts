@@ -170,6 +170,36 @@ export { SAFETY_FACTOR_CAP, safetyFactorOf } from "./safety-factor"
 export { type ResponseInput, responseNotes } from "./response-notes"
 export { type ModalVerdict, modalVerdictOf, modePairs } from "./analysis/modal"
 export { NO_KNOCKDOWN, bucklingVerdictOf } from "./analysis/buckling"
+export { LOW_CYCLE, type FatigueVerdictInput, fatigueVerdictOf } from "./analysis/fatigue"
+export {
+  type CurveRefusal,
+  type CurveUse,
+  type LifeReading,
+  curveTest,
+  curveUse,
+} from "./fatigue/curve"
+export { type DutyBlock, cycleAt, dutyDamage, dutyFactor, ratioOf } from "./fatigue/assess"
+export {
+  type BlockResult,
+  type Duty,
+  FACTOR_CAP,
+  type FatigueEvaluation,
+  type Life,
+  dutyOf,
+  evaluateFatigue,
+  DAMAGE_CAP,
+  damageField,
+} from "./fatigue/evaluate"
+export {
+  type MarinFactors,
+  type MarinInput,
+  marinFactors,
+  marinProduct,
+  marinWords,
+} from "./fatigue/marin"
+export { type FatigueMaterial, fatigueMaterialOf } from "./fatigue/material"
+export { signedEquivalent } from "./fatigue/measure"
+export { ESTIMATE, NOT_MODELLED, fatigueNotes } from "./fatigue/notes"
 export {
   durationWords,
   temperatureWords,

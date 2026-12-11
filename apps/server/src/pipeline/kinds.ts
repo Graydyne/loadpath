@@ -5,9 +5,9 @@ import {
   matchAnalysis,
 } from "@loadpath/contracts"
 import type { StepKind } from "@loadpath/solver-calculix"
-import { notAvailableError } from "@loadpath/study"
 import { Result } from "effect"
 import { runBuckling } from "./buckling.ts"
+import { runFatigue } from "./fatigue.ts"
 import { runModal } from "./modal.ts"
 import { runThermal } from "./thermal.ts"
 import { runThermalStress } from "./thermal-stress.ts"
@@ -32,13 +32,6 @@ interface Pipeline<K extends AnalysisType> {
   ) => Promise<Result.Result<Analysis, LoadpathError>>
 }
 
-/** A type this build has no pipeline for: the study check refuses it first, so this is a backstop. */
-const notAvailable = (
-  _input: AnalysisInput,
-  analysis: AnalysisOf<AnalysisType>,
-): Promise<Result.Result<Analysis, LoadpathError>> =>
-  Promise.resolve(Result.fail(notAvailableError(analysis)))
-
 const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   static: { steps: ["static"], singularityCheck: true, run: runStatic },
   modal: { steps: ["frequency"], singularityCheck: false, run: runModal },
@@ -50,7 +43,7 @@ const PIPELINES: { readonly [K in AnalysisType]: Pipeline<K> } = {
   // Transient heat is the heat step over a time period (08).
   transientThermal: { steps: ["heat"], singularityCheck: false, run: runTransientThermal },
   // Fatigue post-processes a static solve's trusted stress (09).
-  fatigue: { steps: ["static"], singularityCheck: true, run: notAvailable },
+  fatigue: { steps: ["static"], singularityCheck: true, run: runFatigue },
 }
 
 /** Run the study's analysis: the one entry point of the results pipeline. */

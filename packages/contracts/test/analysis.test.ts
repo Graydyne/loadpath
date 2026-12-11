@@ -88,6 +88,22 @@ describe("the types declared ahead of their builds", () => {
     ).toThrow()
   })
 
+  it("read a fatigue study saved before its settings existed with their defaults", () => {
+    // The shape a v4 file held before the fatigue build: type, cycle and minLife only.
+    expect(
+      decode({ type: "fatigue", cycle: { kind: "reversed" }, criteria: { minLife: "1e6" } }),
+    ).toMatchObject({
+      surface: "machined",
+      reliability: 0.9,
+      meanStress: "goodman",
+      measure: "signedVonMises",
+      loading: "axial",
+      size: null,
+      blocks: [],
+      criteria: { minLife: { value: 1e6 }, targetSafetyFactor: null },
+    })
+  })
+
   it("read a number of cycles as written, whole and at least one", () => {
     expect(cycles("1e6")).toEqual(Result.succeed(1e6))
     expect(cycles("2 million")).toEqual(Result.succeed(2e6))
@@ -98,7 +114,7 @@ describe("the types declared ahead of their builds", () => {
 
   it("let study.set take every criterion, including the new ones", () => {
     expect(Object.keys(StudySetSchema.fields)).toEqual(expect.arrayContaining([...CRITERION_KEYS]))
-    expect(CRITERIA_KEYS.fatigue).toEqual(["minLife"])
+    expect(CRITERIA_KEYS.fatigue).toEqual(["minLife", "targetSafetyFactor"])
   })
 })
 
