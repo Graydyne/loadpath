@@ -29,6 +29,23 @@ export interface Material {
   readonly nu: number
   /** tonne/mm³ (steel: 7.85e-9) */
   readonly density: number
+  /** Thermal conductivity, mW/(mm·K) (numerically W/(m·K)); a heat step needs it. */
+  readonly conductivity?: number
+  /** Specific heat, mJ/(t·K) (1 J/(kg·K) is 1e6); a transient heat step needs it. */
+  readonly specificHeat?: number
+  /** Linear expansion coefficient, 1/K; a static step with temperatures needs it. */
+  readonly expansion?: number
+}
+
+/**
+ * Which property cards beyond the elastic ones a deck writes: only what its step reads, so a
+ * static deck without temperatures stays byte for byte what it always was.
+ */
+export interface MaterialCards {
+  readonly conductivity: boolean
+  readonly specificHeat: boolean
+  /** `*EXPANSION, ZERO=` at this temperature (°C); null writes none. */
+  readonly expansionZero: number | null
 }
 
 /**

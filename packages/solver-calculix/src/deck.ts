@@ -5,7 +5,7 @@ import { writeEquations } from "./equations.ts"
 import type { DeckPart } from "./parts/types.ts"
 import { writeStaticBlock } from "./static-step.ts"
 import { writeMaterials } from "./materials.ts"
-import type { LinearSolver, SolverMaterials, SolverMesh } from "./types.ts"
+import type { LinearSolver, MaterialCards, SolverMaterials, SolverMesh } from "./types.ts"
 
 /** Appends `ids` ten to a line; into `out`, as a set can hold every node of the mesh. */
 const writeIdLines = (out: string[], ids: readonly number[]): void => {
@@ -31,6 +31,10 @@ export interface DeckInput {
   readonly parts: readonly DeckPart[]
   /** A contact deck: nonlinear increments (static-step.ts). Default false, a linear step. */
   readonly contact?: boolean
+  /** Property cards beyond the elastic ones; default none (materials.ts ELASTIC_ONLY). */
+  readonly materialCards?: MaterialCards
+  /** Model cards written after the constraints, before `*STEP` (a heat step's set-up). */
+  readonly preStep?: (out: string[]) => void
 }
 
 /**
@@ -53,7 +57,7 @@ export const writeDeck = (input: DeckInput): string =>
 /** The model part of a deck: everything before its `*STEP` block. */
 export type DeckModel = Pick<
   DeckInput,
-  "mesh" | "materials" | "constraints" | "reactionSets" | "parts"
+  "mesh" | "materials" | "constraints" | "reactionSets" | "parts" | "materialCards" | "preStep"
 >
 
 /**
@@ -61,7 +65,7 @@ export type DeckModel = Pick<
  * (for the reason static-step.ts gives).
  */
 export const writeStepDeck = (
-  { mesh, materials, constraints, reactionSets, parts }: DeckModel,
+  { mesh, materials, constraints, reactionSets, parts, materialCards, preStep }: DeckModel,
   heading: string,
   writeBlock: (out: string[]) => void,
 ): string => {
@@ -79,7 +83,7 @@ export const writeStepDeck = (
     const ids = Array.from(mesh.elements.subarray(10 * e, 10 * e + 10), (n) => n + 1)
     out.push(`${e + 1}, ${ids.join(", ")}`)
   }
-  writeMaterials(out, materials)
+  writeMaterials(out, materials, materialCards)
 
   reactionSets.forEach((nodes, i) => {
     if (nodes.length === 0) return
@@ -100,6 +104,7 @@ export const writeStepDeck = (
     out.push("*BOUNDARY")
     for (const { node, dof } of constraints.spc) out.push(`${node + 1}, ${dof}, ${dof}, 0`)
   }
+  preStep?.(out)
 
   writeBlock(out)
   out.push("")
