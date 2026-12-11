@@ -8,11 +8,13 @@ import {
   type StandardsInForce,
   companyMinimum,
   minimumWords,
+  nonlinearOf,
   standardsLine,
   standardsTitle,
   stressCriteriaOf,
 } from "@loadpath/contracts"
 import { useState } from "react"
+import { takesNonlinear } from "../../lib/analysis-kinds"
 import { parseField } from "../../lib/quantity"
 import { studyName } from "../../lib/study-view"
 import type { StudySnapshot } from "../../protocol"
@@ -21,6 +23,7 @@ import { useUi } from "../../state/ui-store"
 import { Icon } from "../icon"
 import { UnitInput } from "@/components/common/UnitInput"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { StandardsNotApplied } from "@/components/shell/SettingsDialog"
 import { PropertiesPanel, Section, TextField } from "./PropertiesPanel"
@@ -73,6 +76,30 @@ function GoalChoice({
   )
 }
 
+/** One switch of the Nonlinear section, its label clickable. */
+function Option({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <label className="flex h-7 cursor-default items-center gap-2 px-1.5 text-xs has-disabled:opacity-60">
+      <Checkbox checked={checked} disabled={disabled === true} onCheckedChange={onChange} />
+      <span className="min-w-0 flex-1">{label}</span>
+    </label>
+  )
+}
+
+/** "5" for 0.05: a plastic strain limit as the percent field shows it. */
+const percentText = (fraction: number | undefined | null): string =>
+  fraction === undefined || fraction === null ? "" : String(Math.round(fraction * 1e6) / 1e4)
+
 /**
  * The one line naming the company standards: with the minimum the study is judged by while it
  * sets no target of its own. Null when no standards file was found.
@@ -108,6 +135,19 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const [hasDisp, setHasDisp] = useState(s.maxDisplacement !== null)
   const [disp, setDisp] = useState(s.maxDisplacement?.text ?? "0.5 mm")
   const [objective, setObjective] = useState(current === null ? null : objectiveOf(current))
+  // A static study's nonlinear options (PRD H10): each a study.set switch, sent with OK.
+  const nonlinear = nonlinearOf(snap.analysis)
+  const ownLimit = stressCriteriaOf(snap.analysis)?.maxPlasticStrain
+  const nonlinearShown = takesNonlinear(snap.analysis)
+  const [plasticity, setPlasticity] = useState(nonlinear?.plasticity ?? false)
+  const [large, setLarge] = useState(nonlinear?.largeDeformation ?? false)
+  const [unload, setUnload] = useState(nonlinear?.unload ?? false)
+  const [strainLimit, setStrainLimit] = useState(percentText(ownLimit))
+  const limitPct = Number(strainLimit)
+  const limitOk =
+    !plasticity ||
+    strainLimit.trim() === "" ||
+    (Number.isFinite(limitPct) && limitPct > 0 && limitPct < 100)
   const close = useUi((st) => st.closeEditor)
   const setOpen = useUi((st) => st.setOpen)
   const line = standardsWords(inForce, snap.analysis.type, hasTarget)
@@ -116,12 +156,30 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
   const dispParsed = parseField(disp, LENGTH)
   const dispOk = !hasDisp || dispParsed.ok
   const ok = async () => {
-    if (!targetOk || !dispOk) return null
+    if (!targetOk || !dispOk || !limitOk) return null
+    const changed =
+      plasticity !== (nonlinear?.plasticity ?? false) ||
+      large !== (nonlinear?.largeDeformation ?? false) ||
+      (plasticity && unload) !== (nonlinear?.unload ?? false)
+    const limitText = strainLimit.trim()
     const set = {
       cmd: "study.set" as const,
       ...(name.trim() && name.trim() !== studyName(snap) ? { name: name.trim() } : {}),
       ...(hasTarget ? { targetSafetyFactor: t } : {}),
       ...(hasDisp && dispParsed.ok ? { maxDisplacement: dispParsed.text } : {}),
+      ...(nonlinearShown && changed
+        ? {
+            analysis: {
+              type: "static" as const,
+              plasticity,
+              largeDeformation: large,
+              unload: plasticity && unload,
+            },
+          }
+        : {}),
+      ...(nonlinearShown && plasticity && limitText !== percentText(ownLimit)
+        ? { maxPlasticStrain: limitText === "" ? null : limitPct / 100 }
+        : {}),
     }
     const was = current === null ? null : objectiveOf(current)
     if (objective === was) return exec(set, { quiet: true })
@@ -137,7 +195,7 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
       icon="targets"
       title="Targets"
       about="What the part must survive, and what each new version of it is ranked by."
-      okDisabled={!targetOk || !dispOk}
+      okDisabled={!targetOk || !dispOk || !limitOk}
       okReason="Fix the targets."
       onOk={ok}
       onCancel={close}
@@ -194,6 +252,35 @@ export function StudyPanel({ snap }: { snap: StudySnapshot }) {
             </Button>
           )}
         </div>
+      )}
+      {nonlinearShown && (
+        <Section title="Nonlinear">
+          <Option
+            label="Material yields (plasticity)"
+            checked={plasticity}
+            onChange={(on) => {
+              setPlasticity(on)
+              if (!on) setUnload(false)
+            }}
+          />
+          <Option label="Large deformation" checked={large} onChange={setLarge} />
+          <Option
+            label={plasticity ? "Unload afterwards" : "Unload afterwards (needs plasticity)"}
+            checked={plasticity && unload}
+            disabled={!plasticity}
+            onChange={setUnload}
+          />
+          {plasticity && (
+            <TextField
+              mono
+              label="Max plastic strain, %"
+              value={strainLimit}
+              placeholder="5"
+              onChange={setStrainLimit}
+              error={limitOk ? null : "Use a percent above 0 and below 100; empty is 5."}
+            />
+          )}
+        </Section>
       )}
       <GoalChoice
         objectives={GOAL_OBJECTIVES[snap.analysis.type]}

@@ -83,6 +83,7 @@ const PARITY: Readonly<Record<CommandId, Parity>> = {
   "plot.displacement": { cmd: "view.set", field: "plot" },
   "plot.fos": { cmd: "view.set", field: "plot" },
   "plot.error": { cmd: "view.set", field: "plot" },
+  "plot.plastic-strain": { cmd: "view.set", field: "plot" },
   "plot.stress-element": { cmd: "view.set", field: "stress" },
   "plot.p1": { cmd: "view.set", field: "plot" },
   "plot.p3": { cmd: "view.set", field: "plot" },

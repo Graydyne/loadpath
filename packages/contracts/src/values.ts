@@ -167,6 +167,8 @@ export const PointProbeSchema = trust({
   safetyFactor: Schema.NullOr(Schema.Finite),
   /** The error indicator: the local energy-norm error over the part's mean, a ratio. */
   error: Schema.Finite,
+  /** Equivalent plastic strain, a fraction (0.004 = 0.4%); absent on a run without plasticity. */
+  plasticStrain: Schema.optionalKey(Schema.Finite),
   units: ProbeUnitsSchema,
 }).annotate({ identifier: "PointProbe" })
 export type PointProbe = typeof PointProbeSchema.Type
@@ -187,6 +189,8 @@ export const RegionProbeSchema = trust({
   displacementMagnitude: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
   safetyFactor: Schema.NullOr(Schema.Struct({ ...StatsFields, minAt: Vec3Schema })),
   error: Schema.Struct({ ...StatsFields, maxAt: Vec3Schema }),
+  /** Equivalent plastic strain, fractions; absent on a run without plasticity. */
+  plasticStrain: Schema.optionalKey(Schema.Struct({ ...StatsFields, maxAt: Vec3Schema })),
   /** Nodes inside excluded singular regions, left out of the stress statistics when trusted. */
   excludedNodes: Schema.Finite,
   note: Schema.String,

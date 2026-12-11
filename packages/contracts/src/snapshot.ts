@@ -318,6 +318,8 @@ export const VolumeRefSchema = Schema.Struct({
   principal: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** uint8 per node: 1 where the stress is trusted. */
   trusted: Schema.String,
+  /** float32 per node: equivalent plastic strain, %; absent on a run without plasticity. */
+  plasticStrain: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "VolumeRef" })
 export type VolumeRef = typeof VolumeRefSchema.Type
 
@@ -391,6 +393,8 @@ export const ResultsSnapshotSchema = Schema.Struct({
       safetyFactor: Schema.NullOr(FieldRefSchema),
       /** uint8: 1 where the stress is trusted, 0 inside an excluded singular region. */
       trusted: FieldRefSchema,
+      /** Equivalent plastic strain, % (the legend's unit); absent on a run without plasticity. */
+      plasticStrain: Schema.optionalKey(FieldRefSchema),
     }),
   ),
   /**

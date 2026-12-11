@@ -23,6 +23,8 @@ export interface VolumeFields {
   /** P1, P2, P3 per node (MPa), for sections of a principal stress plot. */
   readonly principal: Float32Array
   readonly trusted: Uint8Array
+  /** Equivalent plastic strain per node, %; null on a run without plasticity. */
+  readonly plasticStrain: Float32Array | null
 }
 
 export const volumeOf = (solution: Solution): VolumeFields => {
@@ -37,6 +39,10 @@ export const volumeOf = (solution: Solution): VolumeFields => {
     safetyFactor: solution.safetyFactor === null ? null : Float32Array.from(solution.safetyFactor),
     principal: Float32Array.from(result.principal),
     trusted: solution.trusted,
+    plasticStrain:
+      solution.plasticStrain === null
+        ? null
+        : Float32Array.from(solution.plasticStrain, (v) => v * 100),
   }
 }
 
@@ -56,6 +62,9 @@ export const volumeArrays = (
     : { "volume.safetyFactor": { array: v.safetyFactor, itemSize: 1 } }),
   "volume.principal": { array: v.principal, itemSize: 3 },
   "volume.trusted": { array: v.trusted, itemSize: 1 },
+  ...(v.plasticStrain === null
+    ? {}
+    : { "volume.plasticStrain": { array: v.plasticStrain, itemSize: 1 } }),
 })
 
 /** The snapshot's reference to the published volume. */
@@ -72,6 +81,7 @@ export const volumeRef = (v: VolumeFields, id: (key: string) => string): VolumeR
   safetyFactor: v.safetyFactor === null ? null : id("volume.safetyFactor"),
   principal: id("volume.principal"),
   trusted: id("volume.trusted"),
+  ...(v.plasticStrain === null ? {} : { plasticStrain: id("volume.plasticStrain") }),
 })
 
 /** What a section is drawn with: the plotted field ("mesh" has none), trusted or not. */

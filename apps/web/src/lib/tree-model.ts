@@ -250,7 +250,13 @@ export function treeModel(snap: StudySnapshot, { run, unseen }: TreeRunState): T
       ? []
       : [
           folder("results", { status: rowStatus("results", run, unseen) }),
-          ...PLOTS.map((plot): TreeNode => ({
+          // A run with plasticity adds its plastic strain plot (Strain1).
+          ...[
+            ...PLOTS,
+            ...(snap.results?.fields?.plasticStrain === undefined
+              ? []
+              : ["plasticStrain" as const]),
+          ].map((plot): TreeNode => ({
             kind: "result",
             id: plot,
             parentId: "results",

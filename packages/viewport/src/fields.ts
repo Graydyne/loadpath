@@ -142,6 +142,22 @@ export const RESULT_FIELD_PRESENTATION = {
     scheme: "diverging",
     limit: "yieldBothWays",
   },
+  // Equivalent plastic strain of a run with plasticity, in percent (0.4 = 0.4%). A spot that
+  // grows with the mesh (a sharp corner, a support's edge) is excluded, as for stress. The plot
+  // name is our own: no public source for the incumbent's name for this plot was confirmed.
+  plasticStrain: {
+    quantity: "Equivalent plastic strain",
+    unit: "%",
+    shortUnit: "%",
+    plot: { name: "Strain1", note: "Equivalent plastic" },
+    singular: true,
+    callouts: ["max"],
+    inverted: false,
+    yieldMarker: false,
+    note: "Zero where the material stays elastic",
+    scheme: "sequential",
+    limit: null,
+  },
   // The safety factor in two colours split at the target: SolidWorks' "areas below factor of
   // safety". The minimum keeps its callout; the legend says how much of the part is below.
   belowTarget: {

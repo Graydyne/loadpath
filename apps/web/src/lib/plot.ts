@@ -5,6 +5,7 @@ import {
   type StressMode,
   singularName,
   staticResultsOf,
+  staticSummaryOf,
 } from "@loadpath/contracts"
 import {
   plotModel,
@@ -67,6 +68,7 @@ const values = (plot: Plot, r: ResultScene): Float32Array | null => {
     principalMin: principalComponent(r.principal, 2),
     // Mesh quality is a field of the mesh on its own (meshQualityField), never of a run.
     meshQuality: null,
+    plasticStrain: r.plasticStrain,
   }
   return of[plot]
 }
@@ -90,7 +92,11 @@ export function plotField(
     positions: r.surface.positions,
     yieldStrength: stat.limits.yield,
     targetSafetyFactor: stat.peaks.safetyFactor.target,
-    extremes: summaryExtremes(plot, stat.peaks),
+    extremes: summaryExtremes(
+      plot,
+      stat.peaks,
+      staticSummaryOf(summary)?.nonlinear?.plasticStrain?.peak ?? null,
+    ),
     belowTarget: stat.peaks.safetyFactor.belowTarget,
     ...view,
   }

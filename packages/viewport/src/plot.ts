@@ -183,7 +183,12 @@ export const plotColormap = (
 export function summaryExtremes(
   field: ResultFieldKey,
   peaks: StaticResults["peaks"],
+  /** The summary's trusted peak plastic strain (a fraction), for the plastic strain plot. */
+  plastic: { readonly at: V3; readonly value: number } | null = null,
 ): SummaryExtreme[] {
+  // The plastic strain plot is drawn in percent; its peak is the summary's, a fraction.
+  if (field === "plasticStrain")
+    return plastic === null ? [] : [{ label: "Max", at: plastic.at, value: plastic.value * 100 }]
   // Stress Max and safety factor Min are both where the part is weakest: one point, read once.
   const g = peaks.governing
   // A signed principal stress has no located extreme in the summary, nor has the mesh before a

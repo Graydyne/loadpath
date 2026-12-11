@@ -135,6 +135,9 @@ const pointProbe = (results: RunResults, solution: Solution, at: Vec3): PointPro
       principal: vec(sample(result.principal, 3)),
       safetyFactor: read.safetyFactor,
       error: sample(solution.error)[0] ?? 0,
+      ...(solution.plasticStrain === null
+        ? {}
+        : { plasticStrain: sample(solution.plasticStrain)[0] ?? 0 }),
       units: UNITS,
     },
     solution.trusted[nearestNodeOf(mesh, location, at)] === 1,
@@ -168,6 +171,8 @@ const regionProbe = (
   const disp = nodeStats(mesh, solution.displacementMagnitude, nodes)
   const sf = reads.safetyFactor === null ? null : nodeStats(mesh, reads.safetyFactor, stressNodes)
   const error = nodeStats(mesh, solution.error, stressNodes)
+  const plastic =
+    solution.plasticStrain === null ? null : nodeStats(mesh, solution.plasticStrain, stressNodes)
   return Result.succeed(
     withTrust(
       {
@@ -179,6 +184,16 @@ const regionProbe = (
         safetyFactor:
           sf === null ? null : { min: sf.min, max: sf.max, mean: sf.mean, minAt: sf.minAt },
         error: { min: error.min, max: error.max, mean: error.mean, maxAt: error.maxAt },
+        ...(plastic === null
+          ? {}
+          : {
+              plasticStrain: {
+                min: plastic.min,
+                max: plastic.max,
+                mean: plastic.mean,
+                maxAt: plastic.maxAt,
+              },
+            }),
         excludedNodes: nodes.length - trustedNodes.length,
         note: "Mean is the plain average over the face nodes (not area-weighted).",
         units: UNITS,

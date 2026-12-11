@@ -613,6 +613,22 @@ const COMMANDS = [
     run: (c) => c.ui.showPlot("error"),
   },
   {
+    id: "plot.plastic-strain",
+    label: "Plastic strain",
+    tab: "results",
+    group: "Plots",
+    icon: "stress",
+    tooltip: "Equivalent plastic strain: where the material yielded, and by how much (Strain1).",
+    keywords: "peeq plasticity yield permanent strain1",
+    disabledReason: (c) =>
+      needResults(c) ??
+      (c.snap?.results?.fields?.plasticStrain === undefined
+        ? "This run has no plastic strain: turn plasticity on in the study's settings and run again."
+        : null),
+    active: (c) => c.ui.plot === "plasticStrain",
+    run: (c) => c.ui.showPlot("plasticStrain"),
+  },
+  {
     id: "plot.stress-element",
     label: "Element stress",
     tab: "results",

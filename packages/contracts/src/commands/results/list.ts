@@ -16,6 +16,7 @@ export const LIST_FIELDS = [
   "displacementY",
   "displacementZ",
   "safetyFactor",
+  "plasticStrain",
 ] as const
 export type ListField = (typeof LIST_FIELDS)[number]
 

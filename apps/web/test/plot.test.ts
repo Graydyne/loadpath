@@ -35,6 +35,7 @@ function scene(): ResultScene {
     vonMisesElement: Float32Array.of(12, 46, 81, 118, 520),
     error: Float32Array.of(0.01, 0.03, 0.08, 0.12, 0.9),
     trusted: Uint8Array.of(1, 1, 1, 1, 0),
+    plasticStrain: null,
   }
 }
 

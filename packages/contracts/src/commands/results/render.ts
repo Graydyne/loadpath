@@ -3,7 +3,10 @@ import { ClipSchema, type PlacedClip } from "./clip"
 
 /* results.render: a picture of a result, the mesh or the setup. */
 
-/** The plots of a static solve. principalMax is P1 (largest, tension), principalMin P3. */
+/**
+ * The plots of a static solve. principalMax is P1 (largest, tension), principalMin P3;
+ * plasticStrain is the equivalent plastic strain of a run with plasticity (none otherwise).
+ */
 export const RESULT_FIELDS = [
   "vonMises",
   "displacement",
@@ -11,6 +14,7 @@ export const RESULT_FIELDS = [
   "error",
   "principalMax",
   "principalMin",
+  "plasticStrain",
 ] as const
 export type ResultField = (typeof RESULT_FIELDS)[number]
 

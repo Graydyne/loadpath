@@ -213,6 +213,29 @@ export const REPORT_STATES: Readonly<Record<ReportState, StudySnapshot>> = {
         status: "pass",
         message: "Peak stress is 31.7 MPa within 0.1% on three meshes.",
       },
+      {
+        id: "increments",
+        status: "pass",
+        message: "The whole load was applied in 12 increments over 2 steps, each converged.",
+      },
+      {
+        id: "incrementSize",
+        status: "pass",
+        message:
+          "The answer held with the largest load step halved (10% to 5% of the load): the largest displacement moved +0.1% (limits 2% and 5%).",
+      },
+      {
+        id: "curveRange",
+        status: "pass",
+        message:
+          "The plastic strain (0.41% at most) stays within the curve's data, which reach 10%.",
+      },
+      {
+        id: "rotation",
+        status: "warn",
+        message:
+          "The part turns 9.2° at the tip of the arm, past the 5.7° a small-deflection answer allows. Turn large deformation on and run again.",
+      },
     ],
   }),
   "fail-sf": solved({ vonMises: 177.3 }),
@@ -524,6 +547,38 @@ export const entries: readonly GalleryEntry[] = [
     area: "report",
     component: "ReportPage",
     state: "preload: each bolt reached its preload and kept it",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-increments",
+    area: "report",
+    component: "ReportPage",
+    state: "increments: the whole load applied, every increment converged",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-incrementSize",
+    area: "report",
+    component: "ReportPage",
+    state: "incrementSize: the answer held with half the load step",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-curveRange",
+    area: "report",
+    component: "ReportPage",
+    state: "curveRange: plastic strain within the curve's data",
+    width: 820,
+    render: doc("declared-checks"),
+  },
+  {
+    id: "report-declared-rotation",
+    area: "report",
+    component: "ReportPage",
+    state: "rotation: a linear run turned too far, large deformation suggested",
     width: 820,
     render: doc("declared-checks"),
   },

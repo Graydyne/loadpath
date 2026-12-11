@@ -20,7 +20,13 @@ import { Result } from "effect"
 import { locatePoint, sampleAt } from "./pipeline/fields.ts"
 import { nodeAt } from "./pipeline/regions.ts"
 import type { Solution } from "./pipeline/run.ts"
-import { type RunResults, nearestNodeOf, noSolution, safetyFactorAt } from "./results.ts"
+import {
+  NO_PLASTIC_STRAIN,
+  type RunResults,
+  nearestNodeOf,
+  noSolution,
+  safetyFactorAt,
+} from "./results.ts"
 import { pointRead } from "./results/body-reads.ts"
 
 /*
@@ -43,6 +49,7 @@ const FIELD_COLUMNS: { readonly [F in ListField]: { label: string; unit: string 
   displacementY: { label: "displacement y", unit: "mm" },
   displacementZ: { label: "displacement z", unit: "mm" },
   safetyFactor: { label: "safety factor", unit: "" },
+  plasticStrain: { label: "equivalent plastic strain", unit: "%" },
 }
 
 const column = (key: string, label: string, unit: string): ListColumn => ({ key, label, unit })
@@ -56,6 +63,8 @@ interface Values {
   readonly displacement: number
   readonly vector: readonly number[]
   readonly safetyFactor: number | null
+  /** Equivalent plastic strain, %; null on a run without plasticity (refused before here). */
+  readonly plasticStrain: number | null
 }
 
 const pick = (v: Values, field: ListField): number | null => {
@@ -78,6 +87,8 @@ const pick = (v: Values, field: ListField): number | null => {
       return v.vector[2] ?? 0
     case "safetyFactor":
       return v.safetyFactor
+    case "plasticStrain":
+      return v.plasticStrain
   }
 }
 
@@ -142,6 +153,7 @@ const valuesAtNode = (solution: Solution, n: number): Values => {
     displacement: solution.displacementMagnitude[n] ?? 0,
     vector: [0, 1, 2].map((k) => result.displacement[3 * n + k] ?? 0),
     safetyFactor: solution.safetyFactor === null ? null : (solution.safetyFactor[n] ?? 0),
+    plasticStrain: solution.plasticStrain === null ? null : (solution.plasticStrain[n] ?? 0) * 100,
   }
 }
 
@@ -188,6 +200,8 @@ const listPath = (
         displacement: sample(solution.displacementMagnitude)[0] ?? 0,
         vector: sample(result.displacement, 3),
         safetyFactor: read.safetyFactor,
+        plasticStrain:
+          solution.plasticStrain === null ? null : (sample(solution.plasticStrain)[0] ?? 0) * 100,
       },
       trusted: solution.trusted[nearestNodeOf(mesh, location, at)] === 1,
     })
@@ -305,6 +319,8 @@ const listSection = (
         displacement: mix(solution.displacementMagnitude, i),
         vector: [0, 1, 2].map((k) => mix(result.displacement, i, 3, k)),
         safetyFactor: safetyFactorAt(results, vonMises),
+        plasticStrain:
+          solution.plasticStrain === null ? null : mix(solution.plasticStrain, i) * 100,
       },
       trusted: solution.trusted[a[i] ?? 0] === 1 && solution.trusted[b[i] ?? 0] === 1,
     })
@@ -337,6 +353,8 @@ export const listResults = (
         "Leave safetyFactor out of fields, or assign a material with a yield strength and run again.",
       ),
     )
+  if (fields.includes("plasticStrain") && solution.plasticStrain === null)
+    return Result.fail(NO_PLASTIC_STRAIN)
   if (command.path !== undefined)
     return Result.succeed(listPath(results, solution, command, command.path, fields))
   if (command.target !== undefined)

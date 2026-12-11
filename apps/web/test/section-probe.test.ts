@@ -21,6 +21,7 @@ const volume: VolumeScene = {
   safetyFactor: null,
   principal: null,
   trusted: new Uint8Array(nodes).fill(1),
+  plasticStrain: null,
 }
 const field = {
   plot: "vonMises",

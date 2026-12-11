@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect"
 import {
+  type NonlinearResult,
   formatGrowth,
   formatPercent,
   materialLibrary,
@@ -231,6 +232,20 @@ export interface SummaryFixtureInput {
   readonly weakestRegion?: string
   readonly elements?: number
   readonly reactions?: StaticSummary["reactions"]
+  /** A nonlinear run's own block (plasticity, unloading); absent on a linear run. */
+  readonly nonlinear?: NonlinearResult
+}
+
+/** What the verdict reads of a fixture's plastic run, as the server builds it. */
+const plasticVerdict = (n: NonlinearResult | undefined) => {
+  const p = n?.plasticStrain ?? null
+  return p === null
+    ? null
+    : {
+        peak: p.peak === null ? null : { value: p.peak.value, region: p.peak.region },
+        limit: p.limit.value,
+        permanentSet: n?.unloaded?.permanentSet.value ?? null,
+      }
 }
 
 /**
@@ -253,14 +268,20 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
     faces: ["f3" as FaceId],
   }
   const governing = i.vonMises === null ? null : weakest
+  const plastic = plasticVerdict(i.nonlinear)
   const verdict = verdictOf({
     criteria: i.criteria,
     minSf: sf,
     displacement: i.displacement,
     peakVonMises: i.vonMises,
     material,
+    ...(plastic === null ? {} : { plastic }),
   })
-  const { notes, fix } = verdictNotes({ criteria: i.criteria, material })
+  const { notes, fix } = verdictNotes({
+    criteria: i.criteria,
+    material,
+    plastic: plastic !== null,
+  })
   return {
     analysis: "static",
     status: badge !== "green" || material.printed ? "warning" : "ok",
@@ -309,6 +330,7 @@ export function summaryFixture(i: SummaryFixtureInput): StaticSummary {
           : { value: i.criteria.maxDisplacement.value, text: i.criteria.maxDisplacement.text },
     },
     run: RUN,
+    ...(i.nonlinear === undefined ? {} : { nonlinear: i.nonlinear }),
     units: UNITS,
   }
 }

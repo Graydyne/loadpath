@@ -574,6 +574,15 @@ export const entries: GalleryEntry[] = [
     },
     { plot: "error", min: 0.0021, max: 0.214, excludedPeak: 1.37 },
   ),
+  // A plastic run's equivalent plastic strain, in percent: zero where the part stays elastic.
+  legend(
+    {
+      id: "legend-plastic-strain",
+      component: "Legend",
+      state: "plasticStrain, percent, singular corner hatched",
+    },
+    { plot: "plasticStrain", min: 0, max: 0.41, excludedPeak: 3.2 },
+  ),
   legend(
     { id: "legend-displacement", component: "Legend", state: "displacement" },
     { plot: "displacement", min: 0, max: 0.4127 },

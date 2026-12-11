@@ -36,6 +36,8 @@ export interface ResultScene {
   readonly error: Float32Array
   /** 1 where the stress is trusted, 0 inside an excluded singular region. */
   readonly trusted: Uint8Array
+  /** Equivalent plastic strain, %; null on a run without plasticity. */
+  readonly plasticStrain: Float32Array | null
 }
 
 /** The mesh mesh.generate made, before any run: its skin and each vertex's element quality. */
@@ -110,6 +112,7 @@ export async function loadResultScene(
     trusted,
     vonMisesElement,
     error,
+    plasticStrain,
   ] = await Promise.all([
     f32(skin.positions),
     client.fetchBlob(skin.indices, "uint32", signal),
@@ -122,6 +125,7 @@ export async function loadResultScene(
     client.fetchBlob(fields.trusted.blob, "uint8", signal),
     f32(fields.vonMisesElement.blob),
     f32(fields.error.blob),
+    fields.plasticStrain === undefined ? Promise.resolve(null) : f32(fields.plasticStrain.blob),
   ])
   const n = skin.vertices
   expectLength("result skin's positions", positions, n * 3)
@@ -135,6 +139,7 @@ export async function loadResultScene(
   expectLength("trusted mask", trusted, n)
   expectLength("element von Mises field", vonMisesElement, n)
   expectLength("error field", error, n)
+  if (plasticStrain !== null) expectLength("plastic strain field", plasticStrain, n)
   return {
     key: skin.positions,
     surface: surfaceFromPacked({ positions, indices, faceTags }),
@@ -146,6 +151,7 @@ export async function loadResultScene(
     vonMisesElement,
     error,
     trusted,
+    plasticStrain,
   }
 }
 
@@ -164,6 +170,8 @@ export interface VolumeScene {
   /** P1, P2, P3 per node; null for a run saved before it was published. */
   readonly principal: Float32Array | null
   readonly trusted: Uint8Array
+  /** Equivalent plastic strain per node, %; null on a run without plasticity. */
+  readonly plasticStrain: Float32Array | null
 }
 
 export async function loadVolumeScene(
@@ -183,6 +191,7 @@ export async function loadVolumeScene(
     sf,
     principal,
     trusted,
+    plasticStrain,
   ] = await Promise.all([
     f32(ref.positions),
     client.fetchBlob(ref.elements, "uint32", signal),
@@ -194,6 +203,7 @@ export async function loadVolumeScene(
     ref.safetyFactor === null ? Promise.resolve(null) : f32(ref.safetyFactor),
     ref.principal === null ? Promise.resolve(null) : f32(ref.principal),
     client.fetchBlob(ref.trusted, "uint8", signal),
+    ref.plasticStrain === undefined ? Promise.resolve(null) : f32(ref.plasticStrain),
   ])
   const n = ref.nodes
   expectLength("volume's positions", positions, n * 3)
@@ -206,6 +216,7 @@ export async function loadVolumeScene(
   if (sf !== null) expectLength("volume's safety factor field", sf, n)
   if (principal !== null) expectLength("volume's principal stresses", principal, n * 3)
   expectLength("volume's trusted mask", trusted, n)
+  if (plasticStrain !== null) expectLength("volume's plastic strain field", plasticStrain, n)
   return {
     key: ref.positions,
     positions,
@@ -218,5 +229,6 @@ export async function loadVolumeScene(
     safetyFactor: sf,
     principal,
     trusted,
+    plasticStrain,
   }
 }

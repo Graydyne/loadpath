@@ -9,6 +9,7 @@ import {
   loadpathError,
   singularName,
   staticResultsOf,
+  staticSummaryOf,
   prerequisiteError,
 } from "@loadpath/contracts"
 import {
@@ -42,7 +43,7 @@ import {
   viewBasis,
 } from "@loadpath/viewport/headless"
 import { type SectionField, renderSection } from "../volume.ts"
-import { type RunResults, noSolution } from "../results.ts"
+import { NO_PLASTIC_STRAIN, type RunResults, noSolution } from "../results.ts"
 
 /* results.render: the setup, the mesh or a result field drawn headless, as a PNG. */
 
@@ -220,12 +221,13 @@ const renderWith = (
       surface,
       plot: null,
     })
+  const plasticPeak = staticSummaryOf(summary)?.nonlinear?.plasticStrain?.peak ?? null
   const common = {
     positions: skin.skin.positions,
     // The yield the run was solved with, not the study's material now.
     yieldStrength: summary.limits.yield,
     targetSafetyFactor: summary.peaks.safetyFactor.target,
-    extremes: summaryExtremes(drawnField(command.field, command), summary.peaks),
+    extremes: summaryExtremes(drawnField(command.field, command), summary.peaks, plasticPeak),
     deformation,
     undeformed: command.undeformed === true,
     range: command.range ?? "auto",
@@ -298,6 +300,14 @@ const renderWith = (
         volume === null || volume.safetyFactor === null
           ? { kind: "none" }
           : { kind: "stress", values: volume.safetyFactor },
+      )
+    case "plasticStrain":
+      if (skin.plasticStrain === null) return Result.fail(NO_PLASTIC_STRAIN)
+      return plotted(
+        plotModel({ ...common, ...singular, field: "plasticStrain", values: skin.plasticStrain }),
+        volume === null || volume.plasticStrain === null
+          ? { kind: "none" }
+          : { kind: "stress", values: volume.plasticStrain },
       )
     case "principalMax":
     case "principalMin": {

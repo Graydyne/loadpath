@@ -1,6 +1,7 @@
 import {
   type AnalysisSettings,
   type AnalysisTable,
+  type NonlinearResult,
   type StaticResults,
   type SummaryTable,
   type VerdictOutcome,
@@ -12,7 +13,13 @@ import {
   matchAnalysis,
   tidyNumbers,
 } from "@loadpath/contracts"
-import { type CriterionState, VERDICT_PASS, verdictCriteria } from "@loadpath/study"
+import {
+  type CriterionState,
+  type PlasticVerdictInput,
+  VERDICT_PASS,
+  strainText,
+  verdictCriteria,
+} from "@loadpath/study"
 import { capitalise } from "./format"
 import type { SingularSpot } from "./verdict"
 
@@ -46,6 +53,54 @@ const TARGETS: AnalysisTable<string | null> = {
 
 export const targetsLine = (analysis: AnalysisSettings): string | null =>
   matchAnalysis(analysis, TARGETS)
+
+/** Which types take the nonlinear options (plasticity, large deformation): static only. */
+const NONLINEAR: AnalysisTable<boolean> = {
+  static: () => true,
+  modal: () => false,
+  buckling: () => false,
+  thermal: () => false,
+  thermalStress: () => false,
+  transientThermal: () => false,
+  fatigue: () => false,
+}
+
+/** Whether the study's type can be solved nonlinear (the Study panel's Nonlinear section). */
+export const takesNonlinear = (analysis: AnalysisSettings): boolean =>
+  matchAnalysis(analysis, NONLINEAR)
+
+/** What the verdict reads of a plastic run, from its summary's nonlinear block; null without. */
+const plasticOf = (n: NonlinearResult | null): PlasticVerdictInput | null => {
+  const p = n?.plasticStrain ?? null
+  if (p === null) return null
+  return {
+    peak: p.peak === null ? null : { value: p.peak.value, region: p.peak.region },
+    limit: p.limit.value,
+    permanentSet: n?.unloaded?.permanentSet.value ?? null,
+  }
+}
+
+/**
+ * A plastic run's own numbers: its peak plastic strain against the limit, and with unloading
+ * the permanent set and the residual stress. "Plastic strain 0.4% (limit 5%)."
+ */
+const plasticFacts = (n: NonlinearResult | null): string[] => {
+  const p = n?.plasticStrain ?? null
+  const out: string[] = []
+  if (p !== null)
+    out.push(
+      p.peak === null
+        ? `No plastic strain (limit ${strainText(p.limit.value)}).`
+        : `Plastic strain ${strainText(p.peak.value)} (limit ${strainText(p.limit.value)}).`,
+    )
+  const u = n?.unloaded ?? null
+  if (u !== null) {
+    out.push(`Permanent set ${formatNumber(u.permanentSet.value, 3)} mm.`)
+    if (u.residualStress !== null)
+      out.push(`Residual stress ${formatNumber(u.residualStress.value)} MPa.`)
+  }
+  return out
+}
 
 /** A static solve's numbers with the verdict that judged them. */
 type StaticView = StaticResults & { readonly verdict: { readonly outcome: VerdictOutcome } }
@@ -156,17 +211,21 @@ export interface VerdictNumbers {
 }
 
 /** A static solve's numbers, judged against the limits it was solved with. */
-const staticNumbers = (s: StaticView): VerdictNumbers => {
+const staticNumbers = (s: StaticView, nonlinear: NonlinearResult | null = null): VerdictNumbers => {
   const limit = s.limits.maxDisplacement
+  const plastic = plasticOf(nonlinear)
   const order = verdictCriteria({
     criteria: { targetSafetyFactor: s.peaks.safetyFactor.target, maxDisplacement: limit },
     minSf: s.peaks.safetyFactor.min,
     displacement: s.peaks.displacement.value ?? 0,
+    ...(plastic === null ? {} : { plastic }),
   })
+  // A plastic run is judged by its plastic strain: it leads, before the stress numbers.
+  const lead = plasticFacts(nonlinear)
   return {
     order,
-    facts: factsOf(s, order, limit),
-    brief: cardFacts(s, order, limit),
+    facts: [...lead, ...factsOf(s, order, limit)],
+    brief: [...lead, ...cardFacts(s, order, limit)],
     figures: figuresOf(s, limit),
     singular: s.singularities.map((x, i) => ({
       key: `${x.at.join()}-${i}`,
@@ -194,7 +253,7 @@ const factsOnly = (facts: readonly string[]): VerdictNumbers => ({
 })
 
 export const VERDICT_NUMBERS: SummaryTable<VerdictNumbers> = {
-  static: (s) => staticNumbers(s),
+  static: (s) => staticNumbers(s, s.nonlinear ?? null),
   modal: (s) =>
     factsOnly(s.modes.slice(0, 3).map((m) => `Mode ${m.n} ${formatNumber(m.frequency)} Hz.`)),
   buckling: (s) =>

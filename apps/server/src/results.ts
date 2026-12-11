@@ -63,6 +63,8 @@ interface SkinFields {
   readonly vonMisesElement: Float32Array
   readonly error: Float32Array
   readonly trusted: Uint8Array
+  /** Equivalent plastic strain in percent, as plotted; null on a run without plasticity. */
+  readonly plasticStrain: Float32Array | null
 }
 
 /** [min, max] of a field's extremes; [0, 0] when no node qualifies (nothing trusted). */
@@ -119,6 +121,8 @@ export const publishResults = (
     vonMisesElement: onSkin(skin, solution.vonMisesElement),
     error: onSkin(skin, solution.error),
     trusted,
+    plasticStrain:
+      solution.plasticStrain === null ? null : onSkin(skin, percent(solution.plasticStrain)),
   }
   const arrays: Record<string, { array: TypedArray; itemSize: number }> = {
     positions: { array: skin.positions, itemSize: 3 },
@@ -134,6 +138,9 @@ export const publishResults = (
     vonMisesElement: { array: fields.vonMisesElement, itemSize: 1 },
     error: { array: fields.error, itemSize: 1 },
     trusted: { array: trusted, itemSize: 1 },
+    ...(fields.plasticStrain === null
+      ? {}
+      : { plasticStrain: { array: fields.plasticStrain, itemSize: 1 } }),
     ...volumeArrays(volume),
   }
   const ids: Readonly<Record<string, string>> = blobs.publish(group, arrays)
@@ -200,6 +207,16 @@ export const publishResults = (
         },
         error: { blob: id("error"), itemSize: 1, range: spanRange(extremes.error), unit: "" },
         trusted: { blob: id("trusted"), itemSize: 1, range: [0, 1], unit: "" },
+        ...(fields.plasticStrain === null
+          ? {}
+          : {
+              plasticStrain: {
+                blob: id("plasticStrain"),
+                itemSize: 1,
+                range: percentRange(spanRange(extremes.plasticStrain)),
+                unit: "%",
+              },
+            }),
       },
       volume: volumeRef(volume, id),
     },
@@ -249,6 +266,24 @@ export const nearestNodeOf = (
   }
   return best
 }
+
+/** A plastic strain field (fractions) in percent, as the plot and its legend show it. */
+export const percent = (strain: Float64Array): Float64Array => strain.map((v) => v * 100)
+
+const percentRange = ([lo, hi]: readonly [number, number]): readonly [number, number] => [
+  lo * 100,
+  hi * 100,
+]
+
+/**
+ * Why a plastic strain cannot be read: the run had no plasticity, so its material never yielded
+ * in the solve. Said by render, probe and list alike.
+ */
+export const NO_PLASTIC_STRAIN = loadpathError(
+  "NoResults",
+  "This run has no plastic strain: it was solved without plasticity, so the material stayed elastic.",
+  'Turn plasticity on with {"cmd":"study.set","analysis":{"type":"static","plasticity":true}} (the material needs a true stress-strain curve with its source) and run again.',
+)
 
 /** Safety factor from a stress value (not interpolated: yield / σ is not linear in σ). */
 export const safetyFactorAt = (results: RunResults, vonMises: number): number | null => {

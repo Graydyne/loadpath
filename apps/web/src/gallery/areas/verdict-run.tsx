@@ -184,6 +184,37 @@ const verdictEntries: GalleryEntry[] = [
   }),
   verdict({
     component: "VerdictCard",
+    state: "yieldsLocally: plastic strain within its limit, springs back, details open",
+    open: true,
+    snap: solved({
+      criteria: criteriaOf(null),
+      vonMises: 281.2,
+      displacement: 1.27,
+      nonlinear: {
+        plasticity: true,
+        largeDeformation: false,
+        reached: 1,
+        plasticStrain: {
+          peak: { value: 0.0041, at: [12, 20, 8], region: "the inside face of hole3" },
+          trusted: true,
+          limit: { value: 0.05, set: false },
+          curveEnd: 0.1,
+          yieldedShare: 0.012,
+        },
+        unloaded: {
+          permanentSet: { value: 0.021, at: [4, 20, 60], region: "the top of the upright" },
+          residualStress: { value: 118.4, at: [12, 20, 8], region: "the inside face of hole3" },
+        },
+        incrementCheck: {
+          maxIncrement: { first: 0.1, second: 0.05 },
+          displacement: { first: 1.27, second: 1.271 },
+          plasticStrain: { first: 0.0041, second: 0.00412 },
+        },
+      },
+    }),
+  }),
+  verdict({
+    component: "VerdictCard",
     state: "unchecked: no target set, details open",
     open: true,
     snap: solved({ criteria: criteriaOf(null) }),

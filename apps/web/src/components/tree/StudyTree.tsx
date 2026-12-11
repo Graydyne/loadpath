@@ -40,6 +40,7 @@ const PLOT_ICON: { readonly [P in Plot]: IconName } = {
   error: "mesh-control",
   principalMax: "stress",
   principalMin: "stress",
+  plasticStrain: "stress",
 }
 
 const itemIcon = (v: ItemView): IconName =>

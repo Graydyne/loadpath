@@ -29,7 +29,7 @@ export const resultExportFormatOf = (path: string): ResultExportFormat | null =>
   RESULT_EXPORT_FORMATS.find((f) => path.toLowerCase().endsWith(RESULT_EXPORT_FILE[f].ext)) ?? null
 
 /** The result plots an animation can show. */
-export const EXPORT_PLOTS = ["vonMises", "displacement", "safetyFactor"] as const
+export const EXPORT_PLOTS = ["vonMises", "displacement", "safetyFactor", "plasticStrain"] as const
 
 export const ResultsExportSchema = Schema.Struct({
   cmd: Schema.Literal("results.export"),

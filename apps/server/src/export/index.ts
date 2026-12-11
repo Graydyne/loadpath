@@ -53,7 +53,8 @@ const viewer = (
   generatedAt: string,
 ): Result.Result<ExportedFile, LoadpathError> => {
   const renders = EXPORT_PLOTS.flatMap((field) => {
-    // A material without a yield strength has no safety factor plot: the viewer leaves it out.
+    // A material without a yield strength has no safety factor plot, a run without plasticity
+    // no plastic strain plot: the viewer leaves them out.
     const r = options(results, tessellation, field, { width: 800, height: 600 })
     return Result.isSuccess(r) ? [r.success] : []
   })
@@ -92,6 +93,15 @@ const vtu = (results: RunResults): Result.Result<ExportedFile, LoadpathError> =>
         ? []
         : [{ name: "safety factor", components: 1 as const, values: solution.safetyFactor }]),
       { name: "error estimate", components: 1, values: solution.error },
+      ...(solution.plasticStrain === null
+        ? []
+        : [
+            {
+              name: "equivalent plastic strain",
+              components: 1 as const,
+              values: solution.plasticStrain,
+            },
+          ]),
       { name: "trusted", components: 1, values: solution.trusted, type: "UInt8" },
     ],
   })
