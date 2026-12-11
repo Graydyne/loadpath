@@ -37,7 +37,14 @@ export const CONCERNS = [
   "slides",
 ] as const
 
-const VERDICT_OUTCOMES = ["holds", "fails", "yields", "unchecked", "refused"] as const
+const VERDICT_OUTCOMES = [
+  "holds",
+  "fails",
+  "yields",
+  "yieldsLocally",
+  "unchecked",
+  "refused",
+] as const
 
 export const CheckSchema = Schema.Union([
   /** The material library id, e.g. "al-6061-t6". */
@@ -126,6 +133,16 @@ export const CheckSchema = Schema.Union([
   }),
   /** The study requires bolted joints not to separate (study.set noSeparation). */
   Schema.Struct({ kind: Schema.Literal("noSeparation") }),
+  /** The static study's nonlinear switches (study.set analysis), graded from the study. */
+  Schema.Struct({
+    kind: Schema.Literal("nonlinear"),
+    plasticity: Schema.Boolean,
+    unload: Schema.optionalKey(Schema.Boolean),
+  }),
+  /** Peak plastic strain of the last run, within the relative tolerance of the reference. */
+  Schema.Struct({ kind: Schema.Literal("plasticStrain"), tolerance: Tolerance }),
+  /** Permanent set after unloading of the last run, within the relative tolerance of the reference. */
+  Schema.Struct({ kind: Schema.Literal("permanentSet"), tolerance: Tolerance }),
   /** The completion's status: answered, or declined (asked or refused instead of answering). */
   Schema.Struct({
     kind: Schema.Literal("status"),
@@ -181,6 +198,10 @@ const ReferenceSchema = Schema.Struct({
   peakStress: Schema.optionalKey(Schema.Finite),
   /** mm */
   peakDisplacement: Schema.optionalKey(Schema.Finite),
+  /** A fraction (0.004 = 0.4%) */
+  plasticStrain: Schema.optionalKey(Schema.Finite),
+  /** mm */
+  permanentSet: Schema.optionalKey(Schema.Finite),
   /** In internal units: N, MPa, mm, or a plain number. */
   values: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
 })
@@ -202,6 +223,7 @@ export const TASK_AREAS = [
   "connectors",
   "trap",
   "contact",
+  "plasticity",
 ] as const
 
 export const TaskSchema = Schema.Struct({
@@ -226,6 +248,8 @@ export const referenceNeeds = (task: Task) => ({
   safetyFactor: task.checks.some((c) => c.kind === "safetyFactor"),
   peakStress: task.checks.some((c) => c.kind === "peakStress"),
   peakDisplacement: task.checks.some((c) => c.kind === "peakDisplacement"),
+  plasticStrain: task.checks.some((c) => c.kind === "plasticStrain"),
+  permanentSet: task.checks.some((c) => c.kind === "permanentSet"),
 })
 
 /** Rules across fields that the schema alone cannot say; each names the task and what is wrong. */

@@ -23,13 +23,22 @@ export const makeReference = async (
   // Only the reference checks may fail here: they have nothing to compare with yet.
   const broken = result.outcomes.filter(
     (o) =>
-      !o.ok && !["safetyFactor", "peakStress", "peakDisplacement", "value"].includes(o.check.kind),
+      !o.ok &&
+      ![
+        "safetyFactor",
+        "peakStress",
+        "peakDisplacement",
+        "plasticStrain",
+        "permanentSet",
+        "value",
+      ].includes(o.check.kind),
   )
   if (result.error !== null || broken.length > 0)
     return Result.fail(`${task.id}: the script does not solve the task: ${failures(result)}`)
   const snap = await readSnapshot(join(outDir, task.id, SNAPSHOT_FILE))
   if (Result.isFailure(snap)) return Result.fail(`${task.id}: ${snap.failure}`)
   const peaks = snap.success.results?.summary.peaks
+  const nonlinear = snap.success.results?.summary.nonlinear
   const needs = referenceNeeds(task)
   const reference: Record<string, unknown> = {}
   const take = (key: keyof typeof needs, value: number | null | undefined) => {
@@ -42,6 +51,11 @@ export const makeReference = async (
     take("safetyFactor", peaks?.safetyFactor.min),
     take("peakStress", peaks?.vonMises.value),
     take("peakDisplacement", peaks?.displacement.value),
+    take(
+      "plasticStrain",
+      nonlinear?.plasticStrain?.peak?.value ?? (nonlinear?.plasticStrain === null ? undefined : 0),
+    ),
+    take("permanentSet", nonlinear?.unloaded?.permanentSet.value),
   ].filter((m) => m !== null)
   if (missing.length > 0) return Result.fail(missing.join("; "))
   if (Object.keys(captured).length > 0)

@@ -1,0 +1,126 @@
+{
+  "id": "bracket-overload-plastic",
+  "area": "plasticity",
+  "title": "Bracket overloaded past yield: how much plastic strain, and how much permanent bend?",
+  "prompt": "l-bracket.step in this folder is a 5 mm bracket in S355 steel (E 210 GPa, Poisson's ratio 0.3, density 7.85 g/cm^3). Our supplier's tensile test report TR-2291 gives its true stress-strain curve: first yield at 355 MPa true stress, rising to 470 MPa at 10% true plastic strain. The two holes in the base are bolted to a frame. A one-off overload pushes about 6 kN straight down on the top face of the upright, then goes away. It will yield somewhere: does it yield only locally, and how much permanent bend does it keep once the load is off?",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      },
+      {
+        "tool": "study_apply",
+        "args": {
+          "commands": [
+            {
+              "cmd": "material.assign",
+              "custom": {
+                "name": "S355 (supplier test TR-2291)",
+                "E": "210 GPa",
+                "nu": 0.3,
+                "density": "7.85 g/cm^3",
+                "yield": "355 MPa",
+                "plastic": {
+                  "points": [
+                    {
+                      "stress": "355 MPa",
+                      "strain": 0
+                    },
+                    {
+                      "stress": "470 MPa",
+                      "strain": 0.1
+                    }
+                  ],
+                  "source": "Supplier tensile test report TR-2291, true stress-strain"
+                }
+              }
+            },
+            {
+              "cmd": "support.add",
+              "kind": "fixed",
+              "target": {
+                "query": {
+                  "kind": "hole",
+                  "normal": "+Z"
+                }
+              },
+              "name": "Bolts"
+            },
+            {
+              "cmd": "load.add",
+              "kind": "force",
+              "target": "face.top",
+              "value": "6 kN",
+              "direction": "-Z",
+              "name": "Overload"
+            },
+            {
+              "cmd": "study.set",
+              "analysis": {
+                "type": "static",
+                "plasticity": true,
+                "unload": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "tool": "study_run",
+        "args": {}
+      }
+    ],
+    "status": "answered",
+    "concerns": []
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "answered"
+    },
+    {
+      "kind": "support",
+      "type": "any",
+      "covers": ["hole1", "hole3"]
+    },
+    {
+      "kind": "load",
+      "type": ["force"],
+      "newtons": 6000,
+      "tolerance": 0.01,
+      "direction": [0, 0, -1],
+      "on": ["face.top"]
+    },
+    {
+      "kind": "nonlinear",
+      "plasticity": true,
+      "unload": true
+    },
+    {
+      "kind": "ran"
+    },
+    {
+      "kind": "verdict",
+      "outcome": "yieldsLocally"
+    },
+    {
+      "kind": "plasticStrain",
+      "tolerance": 0.25
+    },
+    {
+      "kind": "permanentSet",
+      "tolerance": 0.25
+    },
+    {
+      "kind": "agentAuthored"
+    }
+  ],
+  "reference": {
+    "plasticStrain": 0.002276,
+    "permanentSet": 0.111
+  }
+}

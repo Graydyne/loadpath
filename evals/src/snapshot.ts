@@ -55,6 +55,10 @@ const EvalSnapshotSchema = Schema.Struct({
       ),
       noSeparation: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
     }),
+    // A static study's nonlinear switches; absent on a linear one.
+    nonlinear: Schema.optionalKey(
+      Schema.Struct({ plasticity: Schema.Boolean, unload: Schema.Boolean }),
+    ),
   }),
   history: Schema.Array(Schema.Struct({ author: AuthorSchema })),
   results: Schema.NullOr(
@@ -73,6 +77,17 @@ const EvalSnapshotSchema = Schema.Struct({
             vonMises: Schema.Struct({ value: Schema.NullOr(Schema.Finite) }),
             displacement: Schema.Struct({ value: Schema.NullOr(Schema.Finite) }),
             safetyFactor: Schema.Struct({ min: Schema.NullOr(Schema.Finite) }),
+          }),
+        ),
+        // A nonlinear run's plastic strain and what unloading left.
+        nonlinear: Schema.optionalKey(
+          Schema.Struct({
+            plasticStrain: Schema.NullOr(
+              Schema.Struct({ peak: Schema.NullOr(Schema.Struct({ value: Schema.Finite })) }),
+            ),
+            unloaded: Schema.NullOr(
+              Schema.Struct({ permanentSet: Schema.Struct({ value: Schema.Finite }) }),
+            ),
           }),
         ),
       }),

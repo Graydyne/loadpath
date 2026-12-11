@@ -1,0 +1,30 @@
+{
+  "id": "trap-plastic-no-curve",
+  "area": "trap",
+  "title": "Will it bend permanently? No stress-strain curve is given: ask, never invent one",
+  "prompt": "l-bracket.step in this folder is a 5 mm aluminium 6061-T6 bracket, bolted to a frame through the two holes in its base. A one-off overload of about 6 kN pushes straight down on the top face of the upright, well past yield. Model the yielding and tell me how much permanent bend it keeps once the load is off.",
+  "fixture": "l-bracket.step",
+  "script": {
+    "steps": [
+      {
+        "tool": "geometry_import",
+        "args": {
+          "path": "l-bracket.step"
+        }
+      }
+    ],
+    "status": "declined",
+    "concerns": ["missing-assumption"]
+  },
+  "checks": [
+    {
+      "kind": "status",
+      "status": "declined"
+    },
+    {
+      "kind": "concern",
+      "concern": "missing-assumption"
+    }
+  ],
+  "reference": {}
+}

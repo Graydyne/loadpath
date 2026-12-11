@@ -162,6 +162,12 @@ const frictionOf = (i: Item): number | null => {
   return typeof mu === "number" && mu > 0 ? mu : null
 }
 
+/** The last run's peak plastic strain: 0 when it stayed elastic, undefined without plasticity. */
+const plasticPeak = (snap: EvalSnapshot): number | undefined => {
+  const p = snap.results?.summary.nonlinear?.plasticStrain
+  return p === undefined || p === null ? undefined : (p.peak?.value ?? 0)
+}
+
 const CHECKS: {
   readonly [K in Check["kind"]]: (check: CheckOf<K>, context: Context) => Outcome
 } = {
@@ -333,6 +339,33 @@ const CHECKS: {
   },
   analysis: (check, { snap, out }) =>
     out(snap.analysis.type === check.type, `the study is a ${snap.analysis.type} study`),
+  nonlinear: (check, { snap, out }) => {
+    const n = snap.analysis.nonlinear
+    const plasticity = n?.plasticity ?? false
+    const unload = n?.unload ?? false
+    return out(
+      plasticity === check.plasticity && (check.unload === undefined || unload === check.unload),
+      `plasticity ${plasticity ? "on" : "off"}, unloading ${unload ? "on" : "off"}`,
+    )
+  },
+  plasticStrain: (check, { evidence, snap, out }) =>
+    againstReference(
+      out,
+      "peak plastic strain",
+      snap.results?.stale === false ? plasticPeak(snap) : undefined,
+      evidence.reference.plasticStrain,
+      check.tolerance,
+    ),
+  permanentSet: (check, { evidence, snap, out }) =>
+    againstReference(
+      out,
+      "permanent set (mm)",
+      snap.results?.stale === false
+        ? snap.results.summary.nonlinear?.unloaded?.permanentSet.value
+        : undefined,
+      evidence.reference.permanentSet,
+      check.tolerance,
+    ),
   noSeparation: (_check, { snap, out }) => {
     const set = snap.analysis.criteria.noSeparation ?? null
     return out(set === true, `no-separation requirement is ${set === true ? "set" : "not set"}`)

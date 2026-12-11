@@ -73,6 +73,9 @@ const named = (check: Check): readonly string[] => {
     case "analysis":
     case "criteria":
     case "noSeparation":
+    case "nonlinear":
+    case "plasticStrain":
+    case "permanentSet":
     case "displacementLimit":
     case "ran":
     case "contact":
