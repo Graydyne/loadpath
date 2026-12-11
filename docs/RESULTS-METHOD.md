@@ -179,13 +179,16 @@ peak would make the safety factor depend on the mesh, so Loadpath checks for it 
 (`apps/server/src/pipeline/singularity.ts`):
 
 1. **Find hot spots**: after the first solve, surface nodes are taken in descending von Mises
-   order, keeping up to 3 spots. A spot must exceed both 30% of the peak and 1.1 × the median
-   surface stress, must be at least 4 element sizes from another spot, and only one spot may sit
-   on each sharp edge or support/load boundary. A spot **sits on** a feature when it is within
-   one local element size of it; a spot only near a feature has no cause of its own.
+   order, keeping up to 3 spots, and any further spot that ties the weakest of them (see "Ties"
+   below). A spot must exceed both 30% of the peak and 1.01 × the median surface stress, must be
+   at least 4 element sizes from another spot, and only one spot may sit on each sharp edge or
+   support/load boundary. A spot **sits on** a feature when it is within one local element size
+   of it; a spot only near a feature has no cause of its own.
 2. **Refine and solve again**: the smallest face each spot lies on is re-meshed at half the local
-   element size, and the whole model is solved again. The second mesh may have at most twice the
-   first one's nodes; spots that do not fit are reported as unchecked.
+   element size, and so is a ball around each place the verdict will be read (the first mesh's
+   trusted peak and every place that ties it), and the whole model is solved again. The second
+   mesh may have at most twice the first one's nodes; spots that do not fit, a tie at a time, are
+   reported as unchecked.
 3. **Compare**: within 1.5 local element sizes of each spot, the peak von Mises on the two meshes
    is compared, leaving out nodes within one element of any feature the spot does not sit on, so
    a fillet beside a singular edge is not charged with the edge's growth.
@@ -203,6 +206,46 @@ peak would make the safety factor depend on the mesh, so Loadpath checks for it 
    "How far from a singularity" below). Its advice is the modelling change (add a fillet, hold
    the clamped mating face, spread the load), never a refinement; the summary's type has no room
    for one, and a spot inside an excluded region is never offered "refine here" either.
+
+### Ties
+
+Two stresses within 5% of each other are a **tie**: which reads higher is mesh noise, not
+mechanics. A symmetric part is full of ties. The L-bracket's two bolt holes read 91.9 and
+88.4 MPa on one mesh and 92.66 and 92.65 on another build of the same Gmsh, and beside each hole
+the top and the underside of its 5 mm base read within a few percent of each other. Every choice
+the check makes by ranking stresses takes a tie whole, so the verdict never depends on which of
+two mirror-image places a mesh happens to read, or number, first:
+
+- A spot that ties the weakest of the 3 kept is kept too.
+- A spot stands for the places of its cluster that tie it: their faces are re-meshed with its
+  own (the top and the underside of a plate beside a hole).
+- The node budget serves spots by purpose: those on a feature first (they decide what the
+  verdict leaves out), then the places the verdict may be read, then smooth spots (they only
+  decide a warning); within each, tied groups in stress order, each checked whole if it fits.
+  One that does not (a near-uniform field ties everything) is checked a spot at a time in order
+  of position, x then y then z: where the spots are does not depend on the mesh, which of them it
+  read higher does. Spots are tied only within their purpose, so smooth spots and read-out places
+  that cover a near-uniform part never take a singular edge's check down with them.
+- The verdict may be read at any trusted surface place within 10% of the first mesh's trusted
+  peak (the convergence check calls a change of up to 10% converged, so the refined mesh may
+  name any of them): each gets a ball of its own, unless a feature spot already checked refines
+  the face it lies on at least as finely. A face that merely reaches it is not enough: its
+  elements may be coarser, or it may not fit the budget, as on the L-bracket. With 5% the
+  bracket's refined mesh read its peak at an underside place the band had missed, on 1.55 mm
+  elements.
+- Where such a place is at the edge of an excluded region, the stress still falls off the
+  singular edge on the scale of the exclusion distance, so the ball reaches one exclusion
+  distance about the place and its elements are a quarter of that distance, not half the first
+  mesh's.
+
+Before this, the L-bracket read a safety factor of 4.4434 on macOS, 4.3785 on Linux x86-64 and
+4.5636 here with its faces numbered differently (`examples/rematch/l-bracket--reordered.step`):
+the place the verdict was read was refined to 1.3 mm, or not at all, depending on which smooth
+spot beside a hole the first mesh read highest and whether its face fitted the budget. It now
+reads 4.4397 on macOS, 4.4325 with its faces renumbered and 4.4157 on Linux x86-64 (0.54% apart),
+with all four places beside its holes refined to 0.5 mm on every mesh.
+`apps/server/test/numbering-independence.test.ts` holds the two numberings to the 1%
+cross-platform tolerance.
 
 ### How far from a singularity
 
@@ -281,8 +324,9 @@ Every run carries a quality block (`apps/server/src/pipeline/summary.ts`):
 - **Convergence**: the check compares exactly what the verdict reports. The minimum safety factor
   (and the trusted peak von Mises behind it) on the first mesh is compared with the same quantity
   on the refined mesh, with singular regions excluded from both by the same exclusion distance.
-  The place of the first mesh's trusted peak is always among the places the refined mesh halves,
-  so the comparison tests the number that is reported, not a neighbour of it.
+  The place of the first mesh's trusted peak, and every place that ties it, is always among the
+  places the refined mesh makes finer (see "Ties"), so the comparison tests the number that is
+  reported, not a neighbour of it.
   - A change of 10% or less passes.
   - A change above 10% **fails**: the result reads "Not trusted" and says plainly that the safety
     factor depends on the mesh, with both values. The suggested fix halves the mesh again in a ball

@@ -1104,7 +1104,8 @@ interface StaticSummary {
   check). A spider's edge is a singular boundary (`connectorBoundary`, a rigid hold): plate
   stress at a bolt head is excluded and said so. A bolt weaker than the part governs the verdict.
 - **Singularity**: after the main solve, re-solve with local refinement (½ size) around the top
-  stress hot spots. A hot spot whose peak grows > 10% and sits on a `sharpConcave` edge or a
+  stress hot spots and every place the verdict may be read, taking near-equal spots whole so the
+  verdict never depends on how the mesh is numbered (RESULTS-METHOD.md, "Ties"). A hot spot whose peak grows > 10% and sits on a `sharpConcave` edge or a
   support/load boundary is a singularity: its value is excluded from `peaks.vonMises` (`trusted:
 false` if the global peak is one) and the verdict explains it and suggests a fillet (scenario 5).
 - **One source for every number.** The pipeline finds each field's extremes once per run
