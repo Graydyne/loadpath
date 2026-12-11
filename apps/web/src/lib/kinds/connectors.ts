@@ -6,8 +6,13 @@ import {
   type ConnectorAddSchema,
   type FaceInfo,
   type FaceId,
+  formatNumber,
+  parseQuantity,
+  proofLoad,
+  proofLoadWords,
   sizesForHole,
 } from "@loadpath/contracts"
+import { Result } from "effect"
 import type { ItemSnapshot, StudySnapshot } from "../../protocol/snapshot"
 
 /*
@@ -72,6 +77,24 @@ export const isBoltGrade = (g: string): g is BoltGrade =>
   (BOLT_GRADES as readonly string[]).includes(g)
 export const isBoltSize = (s: string): s is BoltSize =>
   (BOLT_SIZES as readonly string[]).includes(s)
+
+/** 75% of the bolt's proof load as an explicit force, kN to 3 digits (Shigley's reusable joint). */
+export const presetPreload = (e: BoltEdit): string =>
+  `${formatNumber((0.75 * proofLoad(e.size, e.grade)) / 1000, 3)} kN`
+
+/** A preload that parses but is above the proof load: the command would refuse it. */
+export const preloadOver = (
+  e: BoltEdit,
+): { readonly say: string; readonly suggestion: string | null } | null => {
+  const parsed = parseQuantity(e.preload.trim(), "force")
+  if (e.preload.trim() === "" || Result.isFailure(parsed)) return null
+  return parsed.success.value <= proofLoad(e.size, e.grade)
+    ? null
+    : {
+        say: `Above ${proofLoadWords(e.size, e.grade)}.`,
+        suggestion: `${formatNumber(proofLoad(e.size, e.grade) / 1000, 3)} kN`,
+      }
+}
 
 /**
  * A bolt edit as an item.update's patch: every field the panel shows, a cleared preload as null
